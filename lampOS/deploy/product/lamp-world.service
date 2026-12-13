@@ -2,10 +2,7 @@
 # world/state for the other parts to read (lampOS/docs/world.md, #9154, the core loop #9152).
 # Counts and states only: no words, names, face ids or pictures; no actuator, microphone or
 # speaker of its own.
-# The product unit (lampOS/docs/install.md). Off unless set: a drop-in turns it on,
-#   [Service]
-#   Environment=LAMP_WORLD=on
-# Off, it exits at once with nothing touched, and stays inactive.
+# The voice's use of the snapshot is controlled separately.
 [Unit]
 Description=lampOS world (lamp-world)
 PartOf=lampos.target
@@ -21,6 +18,7 @@ User=lampos
 Group=lampos
 Slice=lampos-parts.slice
 Nice=10
+Environment=LAMP_WORLD=on
 # The lamp's own zone, followed as it changes, for its quiet hours.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/lampos-eyes-image
