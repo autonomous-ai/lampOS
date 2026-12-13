@@ -84,6 +84,43 @@ These three builds do not form a combined arm.
 No Monday device start is requested by this update. The 100-minute plan and
 20-minute recovery reserve remain tentative until these gates are filled.
 
+## Combined build check on the host
+
+From the repository root, fetch Pipeline's announced base and combined
+commit. Check the successful ARM64 run's head, run ID, artifact ID, size
+and GitHub ZIP digest against Pipeline's receipt. Download that exact ZIP
+privately. Use full commit IDs and the 64 hexadecimal digest characters.
+
+```sh
+python3 -B lampOS/tools/experience-eval/core-loop-reads/verify_monday_build.py \
+  "$BASE" "$COMBINED" "$ZIP_SHA256" "$ZIP_PATH"
+```
+
+The check replays the three pinned diffs in a temporary Git index and
+requires the entire resulting tree to match the combined commit and ZIP
+TREE. It verifies each executable's checksum and ARM64 header without
+extracting or running it. Compare the printed binary and unit hashes with
+Pipeline's receipt, then record the run and artifact IDs alongside them.
+The expected file lists come from the individual inventories. Stop on a
+conflict, a changed list or a hash mismatch and review the difference.
+The output is build evidence only. It always leaves booking disabled.
+
+## Restoration requirements by row
+
+The reviewed kit writes ExecStart and Environment overrides. Those alone
+cannot exercise the following unit changes. Keep each row **NOT RUN** until
+the exact additional directives, restoration steps and test data for it
+are pinned and reviewed. Do not start partial staging to discover gaps.
+
+| Row | Before changing services | Required readback after restoration |
+|---|---|---|
+| Voice and bridge | Record the original unit fragments, executable identities, active states and directory metadata. Cover the bridge exclusions, voice mount restrictions and all three privileged pre-starts. Refuse existing directory metadata that the pre-starts would change without a scoped undo. | Remove only the test overrides, reload units, restore the original processes and check mount restrictions, directory ownership/modes, executable hashes, controls and input readiness against the receipt. Retain any newly populated directory for investigation. |
+| Root PATH | Check root voice and a controlled skills-manage@ instance. The ordinary skills service runs as lampos. Record only PATH equality and executable identity, never the whole environment. | Require the test instance gone and the original unit configuration and PATH restored. No updater invocation or persistent unit writes. |
+| Consent | Use a private fixture parent for both the old state and its sibling lampos-skills-consent. The privileged consent-move step must explicitly address the fixture. Verify isolation for the helper, skills and cloud readers before a grant. A failure of the optional pre-start can leave the service active, so check the copy independently. | Revoke the test grant, confirm both readers agree, detach fixture bindings and restore service identities. Compare the original consent files and metadata with the private receipt. Never replace live records with fixture data. |
+
+After interruption, any missing proof keeps the lock held. The helper's
+empty-override measurement does not cover these extra operations.
+
 ## Booking and person
 
 Reserve **100 minutes with a person in the room**, plus **20 minutes of
@@ -134,8 +171,8 @@ Before booking this as runnable, the card must name:
 |---|---|---|---|
 | 0–10 | Found state | Lock, installed/executing hashes, unit states, privacy/mute codes, updater state, pending schedule conflicts, available space; stage hashes | Confirm controls and an ordinary response (about 2 min) |
 | 10–30 | Put-back drill | Install the exact watchdog and restoration; end the detached runner; measure through original-state readback and actual input readiness; compare first and repeated recovery | Stay nearby; one ordinary response after recovery (about 2 min) |
-| 30–50 | #10349 voice unit | Stage the named runtime unit directives; check both privileged `ExecStartPre` steps succeeded in `systemctl status lamp-voice`, writable folders, service startup/readiness and first/repeated action timings; perform calls, a camera look, harmless made skill, identified memory write and reminder | Prepared requests and neutral object (about 6 min) |
-| 50–70 | #10359 PATH | Check the staged voice and skills executable paths and effective PATH against their pinned units without logging other environment values. Applied update and updater rollback stay NOT RUN | Observe readiness and repeat an ordinary request (about 2 min) |
+| 30–50 | #10349 voice unit | Check all three privileged pre-starts, mount restrictions, writable folders and readiness. Time first and repeated calls, a camera look, harmless made skill, identified memory write and reminder | Prepared requests and neutral object (about 6 min) |
+| 50–70 | #10359 PATH | Check root voice and skills-manage@ against their pinned units. Applied update and updater rollback stay NOT RUN | Observe readiness and repeat an ordinary request (about 2 min) |
 | 70–85 | #10354 consent | Stage the pinned compatible helper/readers/units; check owner/mode readback and only a separately scoped fixture migration, then grant/use/revoke the test skill's camera permission | App grant and revoke, and the test object (about 3 min) |
 | 85–100 | Final restore | Remove only test-created skill/memory/reminder records, restore the card-owned changes, check found hashes/settings, zero test overrides, inactive watchdog, found updater state; release lock after verification | Confirm controls and ordinary response (about 2 min) |
 | 100–120 | Reserve | Restore/investigate only; no new row | Stay until verified handback or explicit handoff |
