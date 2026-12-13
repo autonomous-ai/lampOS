@@ -638,14 +638,14 @@ pub(crate) fn set_installed_here(here: Option<std::path::PathBuf>) {
 /// on a heard line of the owner counts ([`run_named_here`]). None with
 /// nothing made, and none when the newest make was made in `request`
 /// itself: the owner asked for the make in that turn, not yet for its run.
-/// An older make once another was made is never it.
+/// An older make once another was made is never it, nor a make turned off
+/// or on by voice since: a stray turn on of one turned off in the app
+/// leaves no trace in the off list (the pre-review of 3d9a2ad675).
 pub fn named_make(events: &[Event], request: u64) -> Option<&str> {
-    events
-        .iter()
-        .rev()
-        .find(|event| event.done == Done::Made)
-        .filter(|made| made.request != Some(request))
-        .map(|made| made.name.as_str())
+    let at = events.iter().rposition(|event| event.done == Done::Made)?;
+    let made = &events[at];
+    let turned = events[at + 1..].iter().any(|event| event.name == made.name);
+    (!turned && made.request != Some(request)).then_some(made.name.as_str())
 }
 
 /// Whether a model's run of a made skill (`function`: its folder name for
@@ -1352,6 +1352,10 @@ mod tests {
         );
         // The newest made in this request: none, never the older one.
         assert_eq!(named(&mut kept, OWNER, secs(120), 5), None);
+        // Turned on (or off) by voice since its make, as a stray turn on of
+        // one turned off in the app: none.
+        kept.keep(OWNER, "desk-mail-check", Done::On, secs(150));
+        assert_eq!(named(&mut kept, OWNER, secs(160), 6), None);
     }
 
     /// #10046 (the pre-review of 7d286cf7dc, P2 and P3): on the lamp, the

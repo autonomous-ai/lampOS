@@ -2179,7 +2179,11 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   skill now" named no skill, so its run now was refused `NOT_NAMED`. With
   `LAMP_TASK_NO_YES` on (the voice's word is sent only then) and
   `LAMP_MADE_SKILL_OFF_SAID` on (the make is kept only then), both on in
-  the product, a model's run of a made skill on any route, on a line
+  the product, a model's run of a made skill (on the second route, the
+  product's; on the Live route too, but for a call of its own function
+  when that worker has no spoken-call settings, `provider_worker`'s
+  `answered_scoped`, which carries no word and is refused as before), on
+  a line
   heard in the room (never an app's text or the lamp's own turn), goes
   also when the skill is the owner's newest make in this conversation,
   within `just_made::KEPT_FOR` (10 minutes), as the conversation's memory
@@ -2211,7 +2215,9 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   the skill is turned off (lamp-skills' off list, by voice or in the app:
   a stray call is not named by it; one turned on for the ask is turned off
   again when refused), once it is gone from the made
-  skills' index, past the window, or once another skill was made after
+  skills' index, past the window, once it was turned off or on by voice
+  since its make (a stray turn on of one turned off in the app leaves the
+  off list, `just_made::named_make`), or once another skill was made after
   it. The window is per worker: the conversation's memory is this
   process's alone (`just_made`, the same limit as #7660), so a make on
   one route or before a restart of `lamp-voice` names nothing on another.

@@ -1218,7 +1218,7 @@ mod tests {
     /// guest's) keeps nothing, so it is not named; nor is a line not heard,
     /// nor a skill off when asked (turned on for the ask, P2 of the same
     /// pre-review). Fails with `ran_named`'s `run_named_here` taken out,
-    /// its word sent as `spoken_ask`, or `was_off` left unread.
+    /// its word sent as `spoken_ask`, or its `was_off` ignored.
     #[test]
     fn a_run_now_of_the_skill_just_made_says_just_made_only_on_the_owners_heard_line() {
         use std::io::{BufRead as _, Write as _};

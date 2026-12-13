@@ -3240,7 +3240,10 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   skill now" không gọi tên kỹ năng nào nên bị từ chối `NOT_NAMED` (#8475).
   Khi `LAMP_TASK_NO_YES` bật (chỉ khi đó lời của giọng nói mới được gửi)
   và `LAMP_MADE_SKILL_OFF_SAID` bật (chỉ khi đó lần tạo mới được giữ lại),
-  cả hai đều bật trong sản phẩm, lần chạy kỹ năng tự tạo trên mọi đường
+  cả hai đều bật trong sản phẩm, lần chạy kỹ năng tự tạo (trên tuyến thứ
+  hai của sản phẩm; cả trên tuyến Live, trừ lời gọi hàm riêng của kỹ năng
+  khi worker đó không có thiết lập cho lời gọi nói, `answered_scoped` của
+  `provider_worker`, lời gọi này không mang lời và bị từ chối như trước)
   (chạy ngay qua `run` của `make_skill`, hay gọi hàm riêng của kỹ năng
   hoặc `use_skill`, `tools::ask_with_context`), trên câu nghe được trong
   phòng (không bao giờ là tin nhắn từ app hay lượt tự nói của đèn), vẫn
@@ -3269,7 +3272,10 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   (`Event::request`), khi kỹ năng đã bị tắt (danh sách tắt của
   lamp-skills, bằng giọng nói hay trong app: một lời gọi lạc không được
   tính là gọi tên; nếu nó được bật cho lời gọi đó thì bị tắt lại khi từ chối), khi nó không còn trong danh mục kỹ năng tự tạo, quá 10 phút,
-  hay khi đã có kỹ năng khác tạo sau nó. Khoảng 10 phút tính theo từng
+  khi nó đã được tắt hay bật bằng giọng nói kể từ lần tạo (một lời bật lạc
+  cho kỹ năng đã tắt trong app thì làm nó rời danh sách tắt,
+  `just_made::named_make`), hay khi đã có kỹ năng khác tạo sau nó.
+  Khoảng 10 phút tính theo từng
   worker: bộ nhớ cuộc trò chuyện chỉ nằm trong tiến trình đó (`just_made`,
   cùng giới hạn như #7660), nên lần tạo trên route này hay trước khi
   `lamp-voice` khởi động lại không gọi tên gì trên route khác. Câu của
