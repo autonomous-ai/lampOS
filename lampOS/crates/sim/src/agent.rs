@@ -333,7 +333,8 @@ impl Plan {
         }
         tasks.env("HOME", &tasks_home);
         tasks.env("LAMP_SIM_OPENCLAW_TOKEN", &token_file);
-        // The product unit's switches, less skills' run steps and V1's tools.
+        // The product unit's switches, less skills' run steps, V1's tools and computer tasks (the stub Harness is signed out, so
+        // none could start: left off, not left to depend on the stub).
         for switch in [
             "LAMP_TASKS_STEPS",
             "LAMP_HARNESS_HOLD_UPDATES",
@@ -341,7 +342,6 @@ impl Plan {
             "LAMP_TASKS_ONE_SESSION",
             "LAMP_TASKS_KEPT_SESSION",
             "LAMP_TASKS_OPENCLAW_DIRECT",
-            "LAMP_TASKS_COMPUTER_TASKS",
         ] {
             tasks.env(switch, "on");
         }
