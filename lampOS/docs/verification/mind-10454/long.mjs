@@ -13,7 +13,7 @@ import { inventory } from './clips.mjs';
 import { extras } from './extras.mjs';
 import { prepare } from './scorer.mjs';
 import { markers } from './report.mjs';
-import { itinerary, publish, reserve as longReserve, restart } from './itinerary.mjs';
+import { itinerary, minimum, publish, reserve as longReserve, restart } from './itinerary.mjs';
 
 process.umask(0o077);
 process.exitCode = 2;
@@ -185,7 +185,7 @@ async function main() {
   };
   try {
     step = 'start';
-    assert(g.left() > reserve + (extended ? 150 : 2) * 60000);
+    assert(g.left() > reserve + (extended ? minimum : 120000));
     if (!direct) {
       await select.begin();
       await select.select('autonomous', arm);

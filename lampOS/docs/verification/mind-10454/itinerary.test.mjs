@@ -23,8 +23,14 @@ test('only the agreed absolute end is valid in long mode', () => {
   assert.throws(() => guard(end - 20000, end + 1, true));
   assert.throws(() => guard(end - 30000, end, true));
 });
-for (const minutes of [310, 195, 180])
-  for (const pace of [35000, 55000, 85000])
+test('reject an infeasible late start before the first group', async () => {
+  await assert.rejects(
+    itinerary({ left: () => 175 * 60000 - 1 }, ids),
+    /too late for mandatory legs/,
+  );
+});
+for (const minutes of [310, 285, 195, 180, 175])
+  for (const pace of [35000, 55000, 85000, 95000])
     test('one session, full legs and bounded loop at ' + pace + '/' + minutes, async () => {
       let left = minutes * 60000;
       const log = [],
@@ -69,7 +75,11 @@ for (const minutes of [310, 195, 180])
       assert.deepEqual(group('recall-before'), group('recall-after'));
       assert.equal(group('recall-before').length, 10);
       group('loop').forEach((id, i) => assert.equal(id, ids[i % 100]));
-      assert(group('loop').length >= (minutes === 310 ? 90 : 1));
+      if (minutes <= 195)
+        assert(
+          log.findIndex((p) => p.leg === 'loop') > log.findIndex((p) => p.leg === 'silence-60'),
+        );
+      assert(group('loop').length >= (minutes === 310 ? (pace === 95000 ? 80 : 90) : 1));
     });
 for (const mode of ['ok', 'timeout', 'wrong', 'preexisting', 'abort'])
   test('holder restart ' + mode, async (t) => {

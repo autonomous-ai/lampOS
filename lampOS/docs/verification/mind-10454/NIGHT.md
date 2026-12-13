@@ -1,9 +1,9 @@
 # Overnight single-arm card for #10454
 
 Use this only with the holder's reviewed package after a clean comparison
-handback. Follow the [PM release conditions](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7674589601).
-The prior notebook adapter is ineligible. Codex is conditional on the new
-version passing by 00:30 GMT+7. Claude needs both Mac and lamp PASS by
+handback. [The PM dropped Codex](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7674707868).
+Run only the Claude row. Skip control and Codex. The prior notebook
+adapter is ineligible. Claude needs both Mac and lamp PASS by
 01:30. Without release, do not start this card. The holder owns the lock,
 health check for the chosen engine, service staging, independent deadline,
 monitoring, inventories, recovery and final verified clean handback by 06:30.
@@ -37,10 +37,10 @@ the paired gate for these calls.
 | Codex alone, ten blocks of ten in sealed order | long | codex | sealed | 1797192000 |
 | Claude alone with MIND_EXTRA | long | claude | long | 1797203700 |
 
-Skip both first rows if Codex is dropped. Finish control and verify clean
+Both first rows are withdrawn for tonight. Finish control and verify clean
 stop before staging. Use separate fresh adapter sessions across arms.
 Codex reserves three minutes before 03:00, Claude ten before 06:15.
-A late sealed block can close partial. Claude requires 150 minutes of
+A late sealed block can close partial. Claude requires 165 minutes of
 play budget after startup. Leave margin for startup and collection.
 Never extend either deadline to finish a list.
 
@@ -48,7 +48,7 @@ Claude teaches ten facts, waits six minutes, plays five stories, waits
 twenty minutes, changes one fact and asks to forget another, probes all
 ten before and after the adapter restart, plays five further stories and
 waits sixty minutes. Each silence ends with a sealed question. The sealed
-loop fills spare time between legs. Watch restart-request.json and restart
+loop fills spare time between legs only with at least 225 minutes of play budget. Otherwise all repeats follow the final silence probe. Watch restart-request.json and restart
 only the adapter once with its session preserved. After verifying the new
 process, readiness, session and lock, atomically publish a private regular
 restart-ready.json containing exactly `{"nonce":"<request nonce>","ready":true}`

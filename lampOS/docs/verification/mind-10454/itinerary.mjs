@@ -7,6 +7,9 @@ import { performance } from 'node:perf_hooks';
 
 const minute = 60000;
 export const reserve = 10 * minute;
+// 86 quiet minutes + 45 groups at 95 seconds + five for restart,
+// rounded up with room to close the receipts. Reject late starts.
+export const minimum = 165 * minute;
 export function publish(path, value) {
   const tmp = path + '.' + randomBytes(12).toString('hex');
   writeFileSync(tmp, JSON.stringify(value) + '\n', { flag: 'wx', mode: 0o600 });
@@ -42,7 +45,15 @@ export async function itinerary(io, ids) {
   const budget = io.left() - reserve;
   const remaining = () => io.left() - reserve;
   const elapsed = () => budget - remaining();
-  assert(budget >= 150 * minute);
+  assert(budget >= minimum, 'too late for mandatory legs');
+  // Short sessions spend nothing on repeats until all three probes finish.
+  // For longer sessions reserve two minutes per outstanding group,
+  // including the optional one about to start, plus restart and collection.
+  const fill = async (fraction, quiet, groups, restartMinutes) => {
+    if (budget < 225 * minute) return;
+    const keep = (quiet + 2 * (groups + 1) + restartMinutes + 3) * minute;
+    await loop(Math.min(budget * fraction, budget - keep));
+  };
   let cursor = 0,
     epoch = 1;
   const play = async (id, leg) => {
@@ -64,10 +75,10 @@ export async function itinerary(io, ids) {
   };
   await many('tell', 'teach', 0, 10);
   await silence(6, 0);
-  await loop(Math.min(budget * 0.18, budget - 146 * minute));
+  await fill(0.18, 80, 34, 5);
   await many('story', 'interrupt', 0, 5);
   await silence(20, 1);
-  await loop(Math.min(budget * 0.45, budget - 108 * minute));
+  await fill(0.45, 60, 28, 5);
   await play('correct', 'change');
   await play('forget', 'change');
   await many('ask', 'recall-before', 0, 10);
@@ -76,7 +87,7 @@ export async function itinerary(io, ids) {
   epoch = 2;
   await many('ask', 'recall-after', 0, 10);
   await many('story', 'interrupt', 5, 10);
-  await loop(Math.min(budget * 0.68, budget - 67 * minute));
+  await fill(0.68, 60, 1, 0);
   await silence(60, 2);
   await loop(budget - 2 * minute);
   await io.flush();
