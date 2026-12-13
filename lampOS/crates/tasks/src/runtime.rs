@@ -5814,7 +5814,7 @@ fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64
 
 /// How the production adapter calls Harness: `serve`'s switches for it
 /// (`--harness-as-person`, `--folder-missing`, `--engines-ready`,
-/// `--route`, `--reply-named`, `--absolute-folder`), each [`CliConfig`]'s
+/// `--reply-named`, `--absolute-folder`), each [`CliConfig`]'s
 /// field of that
 /// name, and `--new-folder`, which keeps the folders seen in
 /// [`NEW_FOLDER_FILE`] of the tasks folder.
@@ -5823,7 +5823,6 @@ pub struct HarnessSwitches {
     pub as_person: bool,
     pub folder_missing: bool,
     pub engines_ready: bool,
-    pub route: bool,
     pub reply_named: bool,
     pub absolute_folder: bool,
     pub new_folder: bool,
@@ -5852,7 +5851,6 @@ impl HarnessSwitches {
         cli.as_person = self.as_person;
         cli.folder_missing = self.folder_missing;
         cli.engines_ready = self.engines_ready;
-        cli.route = self.route;
         cli.reply_named = self.reply_named;
         cli.absolute_folder = self.absolute_folder;
         cli.new_folder = (self.new_folder || from_machines).then(|| dir.join(NEW_FOLDER_FILE));

@@ -64,7 +64,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut sign_in_by_code = false;
     let mut folder_missing = false;
     let mut new_folder = false;
-    let mut route = false;
     let mut reply_named = false;
     let mut engines_ready = false;
     let mut absolute_folder = false;
@@ -87,7 +86,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--set-up-later" => set_up_later = true,
             "--sign-in-by-code" => sign_in_by_code = true,
             "--folder-missing" => folder_missing = true,
-            "--route" => route = true,
             "--reply-named" => reply_named = true,
             "--new-folder" => new_folder = true,
             "--engines-ready" => engines_ready = true,
@@ -236,7 +234,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             as_person,
             folder_missing,
             engines_ready,
-            route,
             reply_named,
             absolute_folder,
             new_folder,

@@ -2110,7 +2110,6 @@ impl SkillHarness {
         session: String,
         lamp: Box<dyn Fn() -> Option<crate::harness::Target> + Send + Sync>,
     ) -> Self {
-        config.route = false;
         config.reply_named = false;
         config.resume_closed = false;
         config.new_folder = None;
