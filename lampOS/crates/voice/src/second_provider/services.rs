@@ -583,6 +583,11 @@ impl Net {
     /// The chat's requests must call the function `force` names for their
     /// messages ([`net::Chat::forcing`]). Called after the chat is chosen.
     pub fn forcing(mut self, force: net::Force) -> Self {
+        if self.config.loopback_chat.is_some()
+            && let Some(fallback) = &self.refused_to
+        {
+            fallback.relay.forcing(force.clone());
+        }
         self.chat.forcing(force.clone());
         self.force.get_or_insert(force);
         self
@@ -859,6 +864,28 @@ impl Net {
                     && crate::second_provider::net::chat_gzip_on(),
             ),
         });
+        if let Some(url) = &self.config.loopback_chat {
+            if hosted.own_chat.is_some() || hosted.own_deepseek.is_some() {
+                return Err(net::Error::Url);
+            }
+            let adapter = Chat::deepseek_at(
+                url,
+                &hosted.deepseek_model,
+                "loopback-test",
+                self.declare.clone(),
+                false,
+            )?;
+            self.refused_to = Some(RefusedTo {
+                relay: self.chat.clone(),
+                told: Arc::new(|status| {
+                    eprintln!("lamp-voice second: loopback chat fallback {status}")
+                }),
+                answered: Some(Arc::new(|| {
+                    eprintln!("lamp-voice second: loopback chat answered")
+                })),
+            });
+            self.chat = Arc::new(adapter);
+        }
         Ok(self)
     }
 
@@ -3783,6 +3810,61 @@ pub(crate) mod tests {
             .collect::<Vec<_>>()
             .await
             .concat()
+    }
+
+    #[tokio::test]
+    async fn loopback_chat_warms_and_answers_with_a_dummy_key_or_uses_the_original_relay() {
+        use super::super::worker::{ChatRoute, RouteFlags, relay_routable};
+        use crate::second_config::{DEEPSEEK_BASE_URL_ENV, LOOPBACK_SERVICES_ENV};
+        for (answer, expected) in [
+            (answered("adapter"), "adapter"),
+            (
+                Some((
+                    "HTTP/1.1 503 Unavailable\r\ncontent-length: 0\r\n\r\n",
+                    vec![],
+                )),
+                "relay",
+            ),
+            (Some((SSE, b"data: [DONE]\n\n".to_vec())), "relay"),
+        ] {
+            let relay = stub("Bearer original", vec![(CHAT, answered("relay"))]).await;
+            let adapter = stub(
+                "authorization: Bearer loopback-test",
+                vec![
+                    ("/v1/models", json_answer(serde_json::json!({"data":[]}))),
+                    ("/v1/chat/completions", answer),
+                ],
+            )
+            .await;
+            let mut config = config_at("loopback-chat", "original", &relay.url, "x");
+            config.hosted.deepseek_base_url = Some(relay.url.clone());
+            let config = config
+                .with_environment(|name| match name {
+                    LOOPBACK_SERVICES_ENV => Some("on".into()),
+                    DEEPSEEK_BASE_URL_ENV => Some(format!("{}/v1", adapter.url).into()),
+                    _ => None,
+                })
+                .unwrap();
+            let route = RouteFlags {
+                chat: Some(ChatRoute::DeepSeek),
+                ..RouteFlags::default()
+            };
+            assert!(!relay_routable(&config, route, None).chat);
+            let net = Net::new(config, Arc::new(Vec::new))
+                .unwrap()
+                .chatting_with_deepseek("original")
+                .unwrap();
+            assert_eq!(net.chat.warm().await.unwrap().0, 200);
+            assert_eq!(words(&net).await, expected);
+            assert_eq!(
+                adapter.seen(),
+                [
+                    "GET /v1/models HTTP/1.1",
+                    "POST /v1/chat/completions HTTP/1.1"
+                ]
+            );
+            assert_eq!(relay.asked(CHAT), usize::from(expected == "relay"));
+        }
     }
 
     /// #2882 (b): the routes are read in the background, with the relay's

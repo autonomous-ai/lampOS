@@ -626,11 +626,12 @@ impl Chat {
 
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
-        let client = chat_client(&opens)?;
+        let client = chat_client(&opens, base_url)?;
         let watched = opens.clone();
+        let watched_url = base_url.to_owned();
         Ok(Self {
             client: Arc::new(std::sync::RwLock::new(client)),
-            make: Arc::new(move || chat_client(&watched)),
+            make: Arc::new(move || chat_client(&watched, &watched_url)),
             opens,
             last_ended: LastEnded::default(),
             kept: Kept::default(),
@@ -1549,7 +1550,7 @@ mod tests {
     }
 
     async fn ask(url: &str, latch: Option<&std::sync::atomic::AtomicBool>) -> Result<u16> {
-        let client = chat_client(&Opens::default()).unwrap();
+        let client = chat_client(&Opens::default(), url).unwrap();
         super::super::post_chat(
             &client,
             url,

@@ -146,8 +146,7 @@ fn http_client() -> Result<reqwest::Client> {
 /// Whether `base_url` is a plain local address of a speech service that
 /// `LAMP_VOICE_LOOPBACK_SERVICES=on` lets the real voice reach: its parsed host
 /// the literal `127.0.0.1` or `::1`, and the switch on (off in every product
-/// unit). Only the speech-to-text and text-to-speech clients ask; the language
-/// model's, Gemini's and the search's never do.
+/// unit). Spoken chat can use the same gate for the test adapter.
 pub(crate) fn plain_local_allowed(base_url: &str) -> bool {
     crate::second_config::loopback_services_on()
         && crate::second_config::is_loopback_literal(base_url)
@@ -175,8 +174,8 @@ pub(crate) fn fresh_client_to(base_url: &str) -> Result<reqwest::Client> {
 
 /// The chat's client: [`http_client`] with idle connections kept at most
 /// [`CHAT_POOL_IDLE`], its connector watched by `opens`.
-fn chat_client(opens: &watch::Opens) -> Result<reqwest::Client> {
-    kept_builder(Some(CHAT_POOL_IDLE))?
+fn chat_client(opens: &watch::Opens, url: &str) -> Result<reqwest::Client> {
+    chat_transport(kept_builder(Some(CHAT_POOL_IDLE))?, url)
         .connector_layer(opens.clone())
         .build()
         .map_err(|_| Error::Transport("HTTPS client setup"))
@@ -194,6 +193,14 @@ fn fresh_builder() -> Result<reqwest::ClientBuilder> {
         .read_timeout(STALL)
         .dns_resolver(race::Resolver(race::Race::lamps()))
         .pool_max_idle_per_host(0))
+}
+
+fn chat_transport(builder: reqwest::ClientBuilder, url: &str) -> reqwest::ClientBuilder {
+    if plain_local_allowed(url) {
+        builder.no_proxy().https_only(false)
+    } else {
+        builder
+    }
 }
 
 /// [`http_client`], with `idle` as its pool's idle limit when given, and then
