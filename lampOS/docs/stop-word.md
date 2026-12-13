@@ -1041,12 +1041,8 @@ once that backchannels aren't held, and nothing changes. On lamp-52e6 on 22 Octo
   again as words if a later final makes them more ("Okay." then "What was
   that?" commits). Where a result ends and where the yield began are read
   on one clock, the samples sent to the reply's streams, across a stream
-  still connecting and a stream replaced; on Flux the 80 ms of quiet an
-  idle stream sends every 5 s, which the reply never fed, is taken out of
-  each result's end, so it is on the reply's samples too; a result the
-  thread classified
-  before the yield's mark reached it decides nothing; on Flux only an
-  `EndOfTurn` is final; a result with no account of its finality decides
+  still connecting and a stream replaced. A result classified before the
+  yield's mark arrived or with no account of its finality decides
   nothing. Each errs toward no decision, so the yield then resumes at the
   bound, as with no words (reviewer-two on #3200; lamp-52e6 on #3200). The
   hold reads stop words itself: a stop phrase among them ("Stop, stop.",

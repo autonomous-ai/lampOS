@@ -577,7 +577,7 @@ on the same `keys.*` path and the same switch, with the contract agreed on
 `cloud/src/settings.rs` (`an_openai_compatible_key_goes_to_the_helper_*`),
 `voice/src/second_config.rs`
 (`the_persons_openai_compatible_model_is_used_only_with_the_switch`) and
-`voice/src/second_provider/tests/chat_second_try.rs`
+`voice/src/second_provider/services.rs`
 (`the_persons_endpoint_down_or_spent_falls_back_to_the_lamps_own`),
 `voice/src/second_provider/net/chat.rs`
 (`an_own_compatible_deepseek_model_is_asked_with_thinking_off_and_no_other`).
@@ -655,12 +655,9 @@ on the same `keys.*` path and the same switch, with the contract agreed on
     warning, and tries the next turn's own model afresh. A shorter head bound would hand
     healthy but slow own models to the relay, so it stays at 4 s; #8476's
     row times the hung case on the lamp. This is the Reviewer-lead's must-fix
-    on #8543, before the switch-on, with or without the second try.
+    on #8543, before the switch-on.
     A head that comes in time keeps the answer with the person's model, and
-    the wait for its first word is the stream's own. Where the turn's second
-    try is on (`LAMP_SECOND_CHAT_SECOND_TRY`, 2.5 s with no head, in no
-    product unit), it asks the lamp's own model at the relay, not the
-    person's again.
+    the wait for its first word is the stream's own.
   - **The warning:** it clears when the person's own model answers again. A
     failure with no HTTP status is told only once the relay has answered, so
     a lamp off its own Wi-Fi never blames the person's model.

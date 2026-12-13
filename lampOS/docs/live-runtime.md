@@ -298,37 +298,8 @@ its selected provider session before submission. A failed answer retains its
 already-received audio and ends as `provider_failed`, with the actual request
 stage and cause. An input interrupted by an outage drains through its real
 endpoint before a fresh utterance may be submitted on the recovered session.
-Input is never replayed and no answer is requested twice, with one
-exception under `LAMP_RESEND_LOST_LINE=on` (the provider worker's
-`--resend-lost-line`, [`crate::resend`], #705): a line lost with its
-connection after it ended, before any output or tool call for it, is sent once more on the
-next ready session, under the same request, if its privacy generation is
-unchanged, it is at most 15 s long, no newer line has begun, it did not go
-on from a line before it (`continues`, `continues_cut_off`) or with the eyes'
-picture (`Attached`; a note told beside it is told again on the new session,
-and a `--camera` frame is not yet counted, which no lamp unit uses), the failure is
-one a second try mends (a barrier, write or read timeout, a transport loss,
-a peer close, a go-away, a stalled response; never a quota, a refusal or a
-silent model) and the next session is ready within 5 s of its end. Its
-answer, or the held `TurnFailed` if that try fails too, is the request's one
-outcome. The provider worker writes `line_resent` or `resend_refused` JSON
-to its journal, with the request and monotonic time. `line_resent` means
-the replacement session accepted the replay attempt, not that its answer
-was received or heard; `resend_refused` says why a held line was given up.
-These are worker journal records, not coordinator trace records. A line
-still open when its connection is lost fails as before: the coordinator
-gives its input up on the link's change (`abandon_if_changed`). The worker
-keeps each line's blocks with their own sequence numbers as they are
-offered, starts the line again with `Supervisor::try_resend_for_session`
-(lamp-gemini keeps a request lost before any output open for that, only
-with `resend_lost_lines`), offers the kept blocks again as the queue has
-room with the capture time of now (each block is stamped as it is sent again), and its End. End also waits for queue
-space: if the last audio block fills the queue, the next worker tick tries
-again without blocking capture or control. The supervisor independently
-allows only one accepted resend per request, even if that replacement
-connection is also lost before output. A newer request has its own retry.
-The second `Started` is not handed on. Off
-unless set, nothing is ever sent twice. Require remains the
+The worker never replays input or asks for an answer twice.
+Require remains the
 cancellation policy; there is no automatic assumption of an unconfirmed cut-off.
 The library's explicit Legacy entry point remains for existing callers; worker
 and coordinator must be upgraded together. See the

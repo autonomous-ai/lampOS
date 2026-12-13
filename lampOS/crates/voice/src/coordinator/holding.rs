@@ -157,8 +157,7 @@ pub(super) struct Gates<'a> {
 
 /// Whether a written continuation may begin now: nothing queued or owed to
 /// the speaker, no input, a fresh second of quiet (`last_speech_us` is the
-/// continuation's own last speech) and the speaker's tail played. Shared
-/// with the look's note (`look_note`).
+/// continuation's own last speech) and the speaker's tail played.
 pub(super) fn ready(gates: &Gates<'_>, queue_empty: bool, last_speech_us: u64) -> bool {
     queue_empty
         && !gates.speaker_pending

@@ -2189,9 +2189,6 @@ pub struct Attention {
     /// "The lamp" said in passing is no call ([`called_by_name`],
     /// `LAMP_NAME_IN_PASSING=ignored`).
     name_in_passing_ignored: bool,
-    /// A remark to the room is not a reply to the lamp in a busy room
-    /// (`LAMP_REMARKS=on`, [`crate::remarks`], #829).
-    remarks: bool,
     /// An answer is played only when the lamp was spoken to
     /// (`LAMP_SPOKEN_TO=on`, #829).
     spoken_to: bool,
@@ -2370,16 +2367,6 @@ pub struct Attention {
 const MOST_HEARD_BYTES: usize = 2_048;
 
 impl Attention {
-    /// Hold a remark to the room in a busy room ([`crate::remarks`]).
-    pub fn hold_remarks(&mut self, on: bool) {
-        self.remarks = on;
-    }
-
-    /// Whether remarks are held ([`Self::hold_remarks`]).
-    pub fn holds_remarks(&self) -> bool {
-        self.remarks
-    }
-
     /// The name heard only in the room's sound counts only with a second
     /// sign ([`Self::weigh_the_name`]).
     pub fn ask_a_second_sign_of_the_name(&mut self, on: bool) {
@@ -4117,24 +4104,6 @@ impl Attention {
             {
                 Verdict::Play(NAMED)
             }
-            // #829, scene 3, with `LAMP_REMARKS=on`: a line let out only as
-            // the conversation going on, in a busy room, that asks nothing
-            // of the lamp and answers no question of its own, is a remark
-            // to the room ("I should bring an umbrella then.").
-            Verdict::Play(GOING_ON)
-                if self.remarks
-                    && room == Room::Busy
-                    && !called_in_text
-                    && !self.named
-                    && !self.named_sure
-                    && !self.face_shows(room, turned)
-                    && !self.near
-                    && !self.addressed
-                    && !self.lamp_asked
-                    && crate::remarks::remark(&self.heard) =>
-            {
-                Verdict::Hold(crate::remarks::REMARK)
-            }
             verdict => verdict,
         };
         self.verdict = Some(verdict);
@@ -4285,9 +4254,7 @@ impl Attention {
         read && (!self.hey_only || opens_with_hey(heard))
     }
 
-    /// The request in hand was carried as the same speaker's conversation
-    /// (`LAMP_SAME_SPEAKER_CARRIES`): a colleague's question held just
-    /// before it was no question to them (the reviewer-lead on #3331).
+    /// A question held from the same speaker is not another person’s question.
     /// [`AFTER_QUESTION`] does not hold it.
     pub fn carried_past_a_question(&mut self) {
         self.after_question = false;
@@ -5660,138 +5627,14 @@ mod tests {
         assert!(!about_its_work("I'll ask him about it."));
     }
 
-    /// One line said in a busy room while a conversation with the lamp is
-    /// going on, nobody's face turned to it (`strict`, as lamp-4ace runs),
-    /// after the lamp's line that `asked` or not, with `LAMP_REMARKS` on or
-    /// off: its verdict.
-    fn said_in_a_busy_conversation(
-        remarks: bool,
-        asked: bool,
-        line: &str,
-        turned: Option<bool>,
-    ) -> Verdict {
-        let mut attention = Attention::default();
-        attention.speak_when_spoken_to(true);
-        attention.hold_remarks(remarks);
-        attention.began_at(7, 4, 1_000_000);
-        attention.lamp_asked(asked);
-        attention.heard(line);
-        attention
-            .first_output_busy(7, Room::Busy, true, true, turned)
-            .unwrap()
-    }
-
-    /// #829, scene 3, and the night's scripted lines on lamp-4ace, by kind
-    /// (the first builder on #705, 18 October, 13:0x): with `LAMP_REMARKS`
-    /// the umbrella and the car (11) are held as remarks to the room, and
-    /// the 13 of ours said to the lamp still play (the 8 not ours are not
-    /// judged); without it, all play as today. Scene 3's lines are given as Gemini may write them
-    /// too, without their punctuation (Fourth, 13:01).
+    /// In a busy room an ongoing conversation keeps playing after a named call.
     #[test]
-    fn with_remarks_a_remark_to_the_room_is_held_and_what_is_said_to_the_lamp_plays() {
-        let remark = Verdict::Hold(crate::remarks::REMARK);
-        for (line, asked, with) in [
-            ("I should bring an umbrella then.", false, remark),
-            ("i should bring an umbrella then", false, remark),
-            ("Okay, I will book the car for eight.", false, remark),
-            ("Yes, and we should leave a bit early.", false, remark),
-            ("And what about tomorrow?", false, GOING_ON),
-            ("and what about tomorrow", false, GOING_ON),
-            (
-                "Remember that my favourite colour is green.",
-                false,
-                GOING_ON,
-            ),
-            // The answers to the lamp's "Shall I start it?".
-            ("No, not now.", true, GOING_ON),
-            ("No thanks, not now.", true, GOING_ON),
-            ("write me a poem about the moon", false, GOING_ON),
-            ("Thanks, that's perfect.", false, GOING_ON),
-            // Another language: none of the cues, never held here.
-            ("Mai mình đi sớm nhé", false, GOING_ON),
-        ] {
-            assert_eq!(
-                said_in_a_busy_conversation(true, asked, line, Some(false)),
-                with,
-                "{line}"
-            );
-            assert_eq!(
-                said_in_a_busy_conversation(false, asked, line, Some(false)),
-                GOING_ON,
-                "{line}, off"
-            );
-        }
-        // A bare answer plays whatever the lamp asked, even with its
-        // question missed (the reviewer on #1499).
-        for answer in ["No, not now.", "Yes go ahead", "Sure", "Not now"] {
-            assert_eq!(
-                said_in_a_busy_conversation(true, false, answer, Some(false)),
-                GOING_ON,
-                "{answer}"
-            );
-        }
-        // And a remark after the lamp's question is the answer to it.
-        assert_eq!(
-            said_in_a_busy_conversation(
-                true,
-                true,
-                "I should bring an umbrella then.",
-                Some(false)
-            ),
-            GOING_ON
-        );
-        // The replies to the lamp's own question without its `?` that look
-        // like remarks (the reviewer's second probe on #1499): its question
-        // known by its words, through the thread, they play.
-        for (lamps_line, reply) in [
-            ("Which one would you like", "I'll take the second one"),
-            (
-                "What time should I set it for",
-                "I think around seven thirty",
-            ),
-            (
-                "What would you like to hear",
-                "I think some jazz would be nice",
-            ),
-        ] {
-            let mut thread = crate::thread::Thread::new();
-            let now = std::time::Instant::now();
-            thread.lamp(6, lamps_line, now);
-            let asked = thread.lamp_asked_with(7, true);
-            assert!(asked, "{lamps_line}");
-            assert!(!thread.lamp_asked_with(7, false), "{lamps_line}, off");
-            assert_eq!(
-                said_in_a_busy_conversation(true, asked, reply, Some(false)),
-                GOING_ON,
-                "{reply}"
-            );
-        }
-        // A face turned to the lamp, or none seen, decides for it as before.
-        for turned in [Some(true), None] {
-            let verdict = said_in_a_busy_conversation(
-                true,
-                false,
-                "I should bring an umbrella then.",
-                turned,
-            );
-            assert_eq!(verdict == remark, turned.is_none(), "{turned:?}");
-        }
-    }
-
-    /// #1522, lamp-4ace on 18 October at 14:44, as the worker judges each
-    /// line (`provider_worker`: the room and the conversation from
-    /// `RoomTold` and the thread, the verdict told back with
-    /// `RoomTold::judged`), in a busy room with `LAMP_SPOKEN_TO`: the
-    /// battery's scene 3 after the call, then scene 4's opening, two people
-    /// talking with no name, 6 s on. Without `LAMP_REMARKS` every line is
-    /// let out as the conversation going on, re-armed by the lamp's own
-    /// replies, as on the lamp. With it, the follow-up is answered, the two
-    /// remarks are held and end the conversation, and the rest is held.
-    fn scene_three_and_four(remarks: bool) -> Vec<bool> {
-        scene_three_and_four_after(remarks, 6)
+    fn an_ongoing_conversation_keeps_playing_in_a_busy_room() {
+        let played = scene_three_and_four_after(6)
             .into_iter()
             .map(|(play, _)| play)
-            .collect()
+            .collect::<Vec<_>>();
+        assert_eq!(played, [true; 9]);
     }
 
     /// The same, the room made busy first by three lines of talk the lamp
@@ -5799,7 +5642,7 @@ mod tests {
     /// each line judged in the room `RoomTold` gives then (Eighth on #1594:
     /// the scene had been given a busy room whatever `RoomTold` said).
     /// Whether each line was played, and in what room.
-    fn scene_three_and_four_after(remarks: bool, pause_s: u64) -> Vec<(bool, Room)> {
+    fn scene_three_and_four_after(pause_s: u64) -> Vec<(bool, Room)> {
         let lines = [
             (0, "Hey Lamp, what's the weather in Hanoi today?"),
             (6, "And what about tomorrow?"),
@@ -5812,10 +5655,10 @@ mod tests {
             (33, "I know."),
             (36, "We need to cut something before Friday."),
         ];
-        lines_after_talk(remarks, pause_s, &lines)
+        lines_after_talk(pause_s, &lines)
     }
 
-    fn lines_after_talk(remarks: bool, pause_s: u64, lines: &[(u64, &str)]) -> Vec<(bool, Room)> {
+    fn lines_after_talk(pause_s: u64, lines: &[(u64, &str)]) -> Vec<(bool, Room)> {
         const S: u64 = 1_000_000;
         let start = std::time::Instant::now();
         let at = |us: u64| start + std::time::Duration::from_micros(us);
@@ -5830,7 +5673,6 @@ mod tests {
         }
         let mut attention = Attention::default();
         attention.speak_when_spoken_to(true);
-        attention.hold_remarks(remarks);
         let mut played = Vec::new();
         for (request, &(at_s, line)) in (17..).zip(lines) {
             let began = 100 * S + at_s * S;
@@ -5841,7 +5683,7 @@ mod tests {
             room.ended(request, began + S);
             attention.ended(request, began + S);
             let going_on = !room.talked_past_the_lamp() && thread.going_on(at(began + S));
-            attention.lamp_asked(thread.lamp_asked_with(request, remarks));
+            attention.lamp_asked(thread.lamp_asked(request));
             let now = room.at(began + S);
             let verdict = attention
                 .first_output_busy(request, now, going_on, true, Some(false))
@@ -5857,42 +5699,6 @@ mod tests {
             played.push((play, now));
         }
         played
-    }
-
-    #[test]
-    fn with_remarks_two_remarks_held_end_a_conversation_its_own_replies_kept_going() {
-        // As on lamp-4ace at 14:44: every line answered.
-        assert_eq!(scene_three_and_four(false), [true; 9]);
-        // The call and the follow-up answered; the umbrella and "leave a bit
-        // early" held as remarks, which end it; the car and scene 4 held.
-        assert_eq!(
-            scene_three_and_four(true),
-            [true, true, false, false, false, false, false, false, false]
-        );
-    }
-
-    /// Outside a busy room, or let out for its name, a remark plays as
-    /// before.
-    #[test]
-    fn with_remarks_a_remark_outside_a_busy_room_or_named_plays() {
-        let mut attention = Attention::default();
-        attention.speak_when_spoken_to(true);
-        attention.hold_remarks(true);
-        attention.began_at(7, 4, 1_000_000);
-        attention.heard("I should bring an umbrella then.");
-        assert_eq!(
-            attention.first_output_busy(7, Room::Quiet, true, true, Some(false)),
-            Some(Verdict::Play("the room is not known to be busy"))
-        );
-        let mut attention = Attention::default();
-        attention.speak_when_spoken_to(true);
-        attention.hold_remarks(true);
-        attention.began_at(7, 4, 1_000_000);
-        attention.heard("Lamp, I should bring an umbrella then.");
-        assert_ne!(
-            attention.first_output_busy(7, Room::Busy, true, true, Some(false)),
-            Some(Verdict::Hold(crate::remarks::REMARK))
-        );
     }
 
     /// A busy room after the lamp's own news, with `strict` and no face, as

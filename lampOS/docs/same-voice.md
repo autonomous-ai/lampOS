@@ -363,8 +363,8 @@ speakers, both judged right.)
       with a question word or a helping verb (after one "and", "so", "but"
       or "then" at most), or the lamp's name. The journal
       says `the conversation's voice (cosine …), a question after another
-      voice's line: the conversation goes on`. Not `remarks::asks`, which
-      takes any "you", "please", "thanks" or a doing word, all common in
+      voice's line: the conversation goes on`. A "you", "please", "thanks"
+      or a doing word alone does not make a question. These are common in
       talk to another person (the reviewer on #1636).
     - **Still held:**
       - a statement in that voice: the caller's talk to the other person,
@@ -691,7 +691,7 @@ prints for the services alone:
   window see none, as before. Nothing is kept past the process: no print is
   offered to the owner's enrolment. Where the services' child does run (not
   private, a service on), the gate has every line printed too, linked or not
-  (`prints_every_line`, as the confirm and the join do), so it is never blind
+  (`prints_every_line`, as the join does), so it is never blind
   between links. A privacy change (a mute, the camera closed) lets the
   caller's print go (`Voices::forget_the_caller`): a going-on line after it
   is never judged against a voice heard before it.
@@ -712,19 +712,19 @@ prints for the services alone:
   one a write is prepared in, is printed, with no restart; after the last
   unlink, the next line is not. The journal says each change once. The
   owner's enrolled print and its forgetting are as before. With
-  `LAMP_SAME_VOICE_CONFIRMS` or `LAMP_JOIN_SAME_VOICE` (#8003), which read
+  `LAMP_JOIN_SAME_VOICE` (#8003) or the same-caller gate, which read
   these prints, every heard line is printed, linked or not. In the private
   room (`LAMP_PRIVATE_ROOM=on`) or with no services the child is not
   started, as no line is held to a voice there; with `LAMP_JOIN_SAME_VOICE`
   (on in the product unit) one starts for the join of cut words alone (`Printing::ForTheJoin`): its
   prints are in RAM only, never written, and the services' judge, the
-  owner's enrolled print, the confirm and a write's wait see none of them
+  owner's enrolled print and a write's wait see none of them
   (`Heeding::join_prints_only`).
 - **What is fed.** The prints are kept apart from the rules'
   (`Heeding::for_services`, beside `Heeding::voices`, which stays empty).
   Each line's sound and each verdict feed them as before
   (`Heeding::kept_voices`: `began`, `heard`, `ended`, `decided`,
-  `seen_from_the_caller`, `sure_of_another_only`), so the conversation's
+  `seen_from_the_caller`), so the conversation's
   voice the read asks about is kept as it would be. With no other hook on
   the line's sound, its own hook feeds only the prints and the waiting
   write's "a line began" (`Heeding::hear_for_services`), so nothing a rule
@@ -740,10 +740,9 @@ prints for the services alone:
   than the conversation's (`Heeding::window_voices`, Twelve's P2 on #8656):
   the two conversation decisions that do, every heard line then printed, linked or
   not, so those prints also reach the services' judge and the owner's
-  enrolled print (`owner_voice::offer`) as the confirm's do; in the private
-  room the join's own prints reach neither, #8003), the
-  same speaker's carry and its held colleagues
-  (`LAMP_SAME_SPEAKER_CARRIES`), a line kept unjudged, the turned face's
+  enrolled print (`owner_voice::offer`); in the private
+  room the join's own prints reach neither, #8003), a line
+  kept unjudged, the turned face's
   sign (`LAMP_TURNED_FACE_SPEAKS`), the Policy's `like_asker` (`addressed.rs`),
   the memory that follows a face (`LAMP_MEMORY_FOLLOWS_FACE`), and
   `LAMP_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.
@@ -871,172 +870,6 @@ Shown in tests only (`owner_voice::tests`,
 `lamp-voice.service` sets `LAMP_SAME_VOICE_FOR=services` since 4 November
 ("For the services only", above); played check: see the PR's Lamp check.
 
-## One way only: the voice confirms (4 November)
-
-The memory owner's decision (4 Nov, 01:1x): CAM++ is used one way only,
-as a sign that confirms a line is the known person's, never as one that
-ends, holds or splits a conversation. `LAMP_SAME_VOICE_CONFIRMS=on`, beside
-`LAMP_SAME_VOICE_MODEL`, on the second route only (the coordinator reads it
-and passes `--same-voice-confirms BAR` after the model's path). Off in the
-product: the memory owner switched it on on 10 Nov, and the lead's ruling of 11 Nov (#1711) turned it
-off again, as the lead's 20 Oct ruling stands. The CAM++ weights are
-Apache-2.0 but trained on VoxCeleb (YouTube speech, released for research),
-so the switch stays off until a speaker model whose training data is cleared
-for commercial use. The code lands dark; where it is set, beside
-`LAMP_SAME_VOICE_FOR=services`:
-
-- **Their own voice, in RAM only** (`same_voice::OwnerVoice`). Nothing on
-  the lamp stores an enrolled voice print, so the known person's voice is
-  the prints of the first 4 lines (`OWNER_PRINTS`) whose speaking face was
-  theirs alone, their known face the one face in view through the line
-  (`SpeakingFaces::one_face_in_view`). No line is judged until 3 of them
-  are kept (`OWNER_LEAST_PRINTS`): one short print against another is too
-  loose to tell them from another voice. A line the voice confirmed is never
-  learnt from, so the voice never vouches for itself. Another known person
-  starts it afresh, and so does a restart of the voice. Nothing is written.
-  Validated `memory/forgot` events also clear the same Engine cache, including
-  app removal and a completed deletion whose tool receipt was lost. One bus
-  reader runs whenever its bus is available and polls every 500 ms;
-  cleanup does not depend on the summary switch. A person's id clears only their
-  prints and advances the observation generation; a null person clears all.
-  The literal room id `everyone` and rules scopes do not clear personal prints.
-  The existing source and payload checks still apply. Until an event is delivered
-  and handled, old prints may remain usable; this is not an atomic cross-process
-  cutoff or a guarantee of replay after a lost bus event.
-  Each poll handles at most eight messages; scheduling and backlog can delay
-  cleanup beyond one polling interval.
-  An update round must also install `lamp-same-voice` and its model; the
-  switch alone cannot provide confirmation when those artifacts are absent.
-  That round-install repair is a separate deployment dependency.
-
-  A successful reply to a heard and confirmed "forget everything" for the
-  admitted person clears their confirmation prints too; a successful face
-  forget reply clears the actual deleted person's prints. This applies to
-  both ordinary and optional requested-audio dispatch: capture the identity
-  before invoking either runner, then inspect its receipt before later
-  scope/output checks, preserving the complete reply and private audio offer.
-  Declined, failed, unheard or
-  unadmitted whole-forget results do not clear them. Another person's
-  stored prints remain. This RAM cache is separate from persisted services
-  enrollment, whose existing deletion path is unchanged.
-  Each spoken Start captures a cache generation when the Engine starts
-  processing that event, before `begin`, callbacks, locks or task spawning.
-  Events still queued upstream are outside this boundary. Both
-  normal and delayed face/print observations carry that generation into
-  learning and judging, checked under the same lock as the prints. A
-  forget advances it even if that person's prints are already absent, so
-  old work cannot restore them or use freshly relearned prints. Fresh
-  post-forget observations can learn again. One scalar generation keeps
-  this bookkeeping bounded without retaining forgotten person identifiers;
-  an unrelated person's forget can discard pending observations while
-  preserving the currently stored other-person prints.
-- **A confirm.** A line admitted as the known person's that no face was seen
-  speaking, their known face the one face in view through it, whose print
-  scores the bar or over against their kept prints, is taken as seen said
-  by them: the faces seen speaking it become their face
-  (`second_provider::confirmed_by_voice_at`). Every check after reads it so:
-  its keeps and reads (`speaking_faces::not_theirs`), the late look's
-  keeper, and the "seen saying" checks of `LAMP_PERSON_SCOPE_ONE_FACE`.
-  It is never done for a face not in view, another face, or two faces.
-- **The bar** is 0.45, fixed (`CONFIRM_BAR`), against the mean of their kept prints, each
-  of unit length. Set against Mac voices only, on lamp-06c1 (4 Nov, 20:48,
-  `drafts/memory-architecture/campp-voices/owner2/bar-20261104.md`): 5
-  segments of the memory owner's voice on the lamp's mic and 112 clips of
-  14 Mac `say` voices through its speaker, printed on the lamp's CPU (the
-  same prints as the Mac's, cosine 1.0000):
-
-  | Cut | Measure | Cosine |
-  |---|---|---|
-  | full | owner print (mean of 3) vs left-out segment | 0.72 / med 0.79 / 0.87 |
-  | full | owner print vs Mac voices | max 0.29 (med 0.05) |
-  | full | owner segment pairs | 0.59 / med 0.74 / 0.79 |
-  | full | single owner segment vs Mac clip | max 0.28 |
-  | 1.8 s | owner segment pairs | 0.29 / med 0.50 / 0.63 |
-  | 1.8 s | owner print (mean of 3) vs left-out segment | 0.47 / med 0.64 / 0.70 |
-  | 1.8 s | owner print vs Mac voices | max 0.28 (med 0.07) |
-  | 1.8 s | single owner segment vs Mac clip | max 0.31 |
-
-  At the 1.8 s cut the owner's mean-of-3 floor (0.47) is over every other
-  voice (0.28), so 0.45 confirms their short lines; the earlier 0.70
-  confirmed almost none. A single 1.8 s pair falls to 0.29, at the others'
-  0.31, so the bar holds only against a mean of 3 or more. The confirm has
-  no different-voice veto: a score under the bar does nothing. Not
-  measured: a real relative's voice, more than one owner. A similar voice
-  is not kept apart (Thirteen, 5 Nov, #5154: two similar synthetic voices,
-  both male, middle-aged British English, played through lamp-c0a4's
-  speaker and taken on its mic, one as the owner on a mean of 3 and one as
-  the "relative"): the relative's lines were wrongly confirmed as the
-  owner's on 4 of 5 at the full cut and 3 of 5 at the 1.8 s cut, where the
-  owner's lowest (0.43) is under the relative's highest (0.57), so no bar
-  separates them. The switch stays off until a real related pair (two
-  people of one home, on a lamp mic) is measured, beside the eyes-and-model
-  run below. (The memory owner switched it on with this risk accepted on
-  10 Nov; the lead's ruling of 11 Nov (#1711) keeps it off in the product, see above.)
-  Before, from Friday's Mac matrix (4 Nov, clean files with no speaker, room
-  or mic, `drafts/memory-architecture/campp-mac-matrix.md`): other voices
-  reached 0.62 on long lines and 0.53 on short ones against a mean of 3,
-  and the bar was 0.70. The highest of 3 instead of the mean confirmed 76%
-  of long lines against the mean's 89% at 0.70.
-- **Prints come from tract only.** onnxruntime 1.23.2 on the Mac gives a
-  different print for the same input (cosine 0.02 to tract's), and breaks
-  down past about 200 frames, so tests and tools must print with
-  `crates/same-voice` (tract), as the lamp does.
-- **Under the bar, nothing.** With the switch on, the check's voices judge
-  nothing (`Voices::confirming_only`): no likeness at a verdict, no late
-  other voice, no cosine of two lines or to the asker, and no print for
-  any other rule (the same-speaker carry, joined cut-ins, the memory that
-  follows a face). So no score ends a conversation, holds a line or marks
-  another voice, and none joins or carries one either. The Live route,
-  which has no confirm, starts no check at all with the switch on.
-- **With the prints for every rule, the services' voice checks fail
-  closed.** `services::judging_voices` reads the same voices
-  (`kept_voices()`), so under `confirming_only` its `VoiceAsk::Alike` (a send
-  begun in the lamp's echo tail), `VoiceAsk::Conversation` and
-  `VoiceAsk::Owner` all return None.
-- **Beside `LAMP_SAME_VOICE_FOR=services`, as in the product,** the confirm
-  reads the services' own prints (`worker::confirming_where`,
-  `confirm_print_of`). They are never `confirming_only`, so a read in full, a
-  send in the lamp's echo tail and the owner's enrolled print judge by them
-  as before, and no conversation rule reads a print either way. Every heard
-  line is printed, whether or not a service is linked
-  (`worker::services_prints_while`): the confirm needs the known person's
-  lines. Before 10 Nov the confirm ran only with the prints for every rule,
-  so beside the services it confirmed nothing.
-- **A confirm never stands in for the face at a linked service.** The line
-  the eyes' reading is kept with is marked `LineSeen::by_voice` when only
-  the voice made it theirs. Memory reads it as theirs
-  (`remember::speaker_of`), but `services::seen_saying_owner` does not: a
-  send, a read in full and the owner's enrolled print
-  (`owner_voice::offer`) still need their face seen saying the line. So a
-  voice like the owner's off camera, while they sit silent in view, sends
-  nothing and teaches the owner's print nothing.
-- **No other person is shown by a voice that only confirms.** The carry past
-  a silent face (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`) is safe only where
-  a voice can say "someone else". With the confirm on, none can, so it stays
-  inactive, as without a voice, said once at start
-  (`worker::voice_shows_another`). Before 10 Nov it acted beside the confirm
-  with the prints for every rule, and a guest off camera, their mouth not
-  read, was carried into the person's conversation. A carried line read as
-  theirs (`LAMP_CONVERSATION_CARRIED_MEMORY`) acts as it does with no voice
-  print for the rules (the memory owner's call of 10 Nov, #6004): another
-  voice is told apart only by the rule's other signs and the faces.
-
-Off, nothing changes: no flag is passed and the voices judge as above.
-Shown in tests only (`a_high_match_with_their_face_in_view_is_seen_said_by_them`,
-`a_high_match_with_no_face_in_view_does_nothing`, `a_low_match_does_nothing`,
-`a_low_match_confirming_only_ends_and_holds_nothing`,
-`the_switch_off_changes_nothing`, `the_confirm_bar_is_read_from_the_environment`,
-`the_voice_confirms_from_the_services_prints_and_they_still_judge`,
-`a_voice_that_only_confirms_shows_no_other_person_to_the_carry`,
-`services::tests::a_line_their_voice_alone_confirmed_is_not_their_face_seen_saying_it`).
-`lamp-same-voice` ships beside the voice (#5175) and the model is fetched by
-the updater (`LAMP_UPDATE_MODELS=on`, #5193). The switch stays off in the
-product (the lead's ruling of 11 Nov (#1711)): training data not cleared for commercial use. **Known
-risk, wherever it is set:** a voice like the owner's (a relative) off camera
-while they sit silent alone in view is read and kept as theirs, as the similar
-pair showed on lamp-c0a4; it never sends, reads in full or enrols for a linked
-service. A real related pair is still unmeasured.
-
 ## Not shown
 
 - **People.** Every voice was synthetic and played from one loudspeaker.
@@ -1048,8 +881,8 @@ service. A real related pair is still unmeasured.
   torchaudio's numbers. The same voice scoring 0.95 says they are close.
 - **Many voices.** Three voices, 47 clips.
 
-### Pending writes and confirmation forget delivery
+### Pending writes and forget delivery
 
-With a bus available, the second worker always subscribes to memory forgets, including when confirmation and summaries are both off. Each batch drains at most eight messages once. Pending writes for all matching events retire first: person IDs, `everyone`, or null clear them; rules scopes and malformed messages do not. One awaited blocking job then applies optional summary cleanup and invalidates the actual Engine confirmation cache. A person forget clears only that person's cached prints and fences pending observations; null clears all, while `everyone` and rules scopes do not erase personal prints. No enrollment-at-setup code or switch is part of this standalone confirmation change.
-
-The early boundary includes the existing pending mutex and log call; its unloaded host p95 target is below 1 ms, not yet measured for this head and not a hard bound under lock or log-sink contention. Summary locks and confirmation cleanup run off the reactor. The same subscriber returns only after cleanup, so later batches can wait; 500 ms polling is not a completion deadline. Existing `Thread::forget` still performs its later pending cleanup. A failed blocking job ends the listener. `shutdown_background` does not join a running cleanup, which process exit may interrupt; no replay or durable cross-process cutoff is promised.
+With a bus available the second worker checks for memory forgets every
+500 ms. It handles them inline, even with summaries off, so pending writes
+are cleared. With summaries enabled it also updates the thread and notes.

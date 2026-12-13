@@ -207,12 +207,6 @@ pub struct RoomTold {
     /// The request whose face turned to the lamp was seen not speaking it
     /// (`LAMP_TURNED_FACE_SPEAKS`, [`Self::face_not_speaking`]).
     not_speaking: Option<u64>,
-    /// The request let out only as the same speaker's conversation carried
-    /// on ([`Self::carried`]), until it is closed.
-    carried: Option<u64>,
-    /// The request held as someone else's while a carry stood, its first
-    /// in a row ([`Self::colleague_held`]).
-    colleague_held: Option<u64>,
     room: Room,
     /// The session last told, and what it was told.
     told: Option<(u64, Room)>,
@@ -249,8 +243,6 @@ impl RoomTold {
             held_not_spoken_to: false,
             held_room_talk: VecDeque::new(),
             not_speaking: None,
-            carried: None,
-            colleague_held: None,
             room: Room::Unknown,
             told: None,
         }
@@ -468,45 +460,16 @@ impl RoomTold {
         }
     }
 
-    /// `request` was let out only as the same speaker's conversation carried
-    /// on (`LAMP_SAME_SPEAKER_CARRIES`, `second_provider::worker::Heeding`):
-    /// the one the lamp answered, by their voice or face. Left unanswered by
-    /// the model it is no talk, so it neither ends the conversation nor keeps
-    /// the room busy: on lamp-4ace on 23 Oct at 18:5x the owner's own lines
-    /// the model chose not to answer were counted as people talking.
-    pub fn carried(&mut self, request: u64) {
-        self.carried = Some(request);
-    }
-
     /// The room is known quiet, for a test.
     #[cfg(test)]
     pub fn set_quiet(&mut self) {
         self.room = Room::Quiet;
     }
 
-    /// `request`, a line while the same speaker's conversation was carried,
-    /// was held and left the carry standing (`LAMP_SAME_SPEAKER_CARRIES`,
-    /// the first builder at 09:34 on #3296): a colleague's one
-    /// interjection, or a line in a voice not surely the owner's.
-    /// It is no talk and no second person: its verdict does not make the
-    /// room busy by its voice ([`Self::judged`]), and left unanswered it
-    /// neither ends the conversation nor joins the busy room's run
-    /// ([`Self::left_unanswered`]). A second line in a row ends the carry in
-    /// the worker, and is counted as before.
-    pub fn colleague_held(&mut self, request: u64) {
-        self.colleague_held = Some(request);
-    }
     /// What the rule's verdict on `request` tells the room, as the worker
     /// gives it: a request whose answer is held is not talk between people
     /// ([`Self::held`]); one held as another voice is, and ends the
-    /// conversation ([`Self::another_voice_held`]); and one held as a remark
-    /// to the room (`LAMP_REMARKS`, [`crate::remarks::REMARK`]) is talk, so
-    /// left unanswered it counts toward [`TALK_ENDS_CONVERSATION`]. On
-    /// lamp-4ace on 18 October at 14:44 the lamp answered every line of two
-    /// people's talk and spoke their words back, its "conversation going on"
-    /// re-armed by its own replies (#1522): two remarks held in a row end it.
-    /// Some held lines count as room talk without ending the conversation.
-    /// With [`Self::end_busy_sooner`] a line
+    /// conversation ([`Self::another_voice_held`]). With [`Self::end_busy_sooner`] a line
     /// held only because the room is busy and it wasn't called
     /// (`BUSY_UNCALLED`, `BUSY_NAMED_UNTURNED`, and with
     /// `LAMP_NAME_OR_FOLLOW_UP` `BUSY_TURNED_ALONE`) is the same: two people
@@ -526,11 +489,6 @@ impl RoomTold {
         verdict: Option<crate::attention::Verdict>,
         other_voice: bool,
     ) {
-        // `LAMP_SAME_SPEAKER_CARRIES`: a colleague's one line held under a
-        // carry is no second person and no talk.
-        if self.colleague_held == Some(request) {
-            return;
-        }
         // `LAMP_NAME_OR_FOLLOW_UP`: another voice is a second person.
         if other_voice {
             self.two_people(self.last_sound_us);
@@ -539,7 +497,6 @@ impl RoomTold {
             Some(crate::attention::Verdict::Hold(_)) if other_voice => {
                 self.another_voice_held(request)
             }
-            Some(crate::attention::Verdict::Hold(why)) if why == crate::remarks::REMARK => {}
             Some(crate::attention::Verdict::Hold(why))
                 if why == crate::going_on_same_one::HELD
                     || why == crate::turned_away::HELD
@@ -721,14 +678,6 @@ impl RoomTold {
         }
         if let Some(at) = self.held.iter().position(|held| *held == request) {
             self.held.remove(at);
-            return Left::Held;
-        }
-        if self.carried == Some(request) {
-            self.carried = None;
-            return Left::Held;
-        }
-        if self.colleague_held == Some(request) {
-            self.colleague_held = None;
             return Left::Held;
         }
         if self.held_by_policy == Some(request) {
@@ -2315,11 +2264,9 @@ mod tests {
         assert_eq!(room.left_alone_since_spoke(), 0);
     }
 
-    /// `LAMP_ROOM_HELD_TALK` (#7332): a line held as said to nobody that
-    /// the lamp then carries as the same speaker's, or answers, is no talk:
-    /// two such among three held lines leave the room as it was.
+    /// A held line the lamp answers does not count as talk.
     #[test]
-    fn with_the_switch_a_held_line_carried_or_answered_is_no_talk() {
+    fn with_the_switch_a_held_line_answered_is_no_talk() {
         use crate::attention::{NOT_SPOKEN_TO, Verdict};
         let mut room = RoomTold::new();
         room.count_only_talk(true);
@@ -2332,9 +2279,6 @@ mod tests {
         };
         held(&mut room, 1, 10);
         assert_eq!(room.left_unanswered(1, 11 * S), Left::Held);
-        held(&mut room, 2, 20);
-        room.carried(2);
-        assert_eq!(room.left_unanswered(2, 21 * S), Left::Held);
         held(&mut room, 3, 30);
         room.spoke(3, 31 * S);
         held(&mut room, 4, 40);
@@ -2548,29 +2492,5 @@ mod tests {
         off.ended(1, 31 * S);
         off.judged(1, Some(crate::attention::Verdict::Play("a face")), true);
         assert_eq!(off.at(32 * S), Room::Unknown);
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES`: lines let out only as the same speaker's
-    /// conversation carried on, then left unanswered by the model, are held,
-    /// not talk: three in a minute neither end the conversation nor make the
-    /// room busy. The same lines not carried are talk, and do both.
-    #[test]
-    fn a_carried_line_left_unanswered_is_not_talk() {
-        let room_after = |carried: bool| {
-            let mut room = RoomTold::new();
-            room.count_only_talk(true);
-            room.end_busy_sooner(true);
-            for (request, at) in [(1, 0), (2, 15), (3, 30)] {
-                said(&mut room, request, at);
-                if carried {
-                    room.carried(request);
-                }
-                let left = room.left_unanswered(request, (at + 6) * S);
-                assert_eq!(left == Left::Held, carried, "request {request}");
-            }
-            (room.at(40 * S), room.talked_past_the_lamp())
-        };
-        assert_eq!(room_after(true), (Room::Unknown, false), "carried");
-        assert_eq!(room_after(false), (Room::Busy, true), "not carried");
     }
 }

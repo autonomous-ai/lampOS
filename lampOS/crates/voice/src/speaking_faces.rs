@@ -129,13 +129,6 @@ pub struct LineSeen {
     pub known: Option<(String, String)>,
     /// Exact audio interval and words for opt-in requested enrollment.
     pub enrollment: Option<crate::remember_speaker::Proof>,
-    /// `speakers` is the known person's face only because their own voice
-    /// confirmed the line (`LAMP_SAME_VOICE_CONFIRMS`,
-    /// `second_provider::confirmed_by_voice_at`), no face having been seen
-    /// speaking it: memory reads it as theirs, but a linked service's
-    /// write, full read or the owner's enrolled print never does
-    /// (`services::seen_saying_owner`).
-    pub by_voice: bool,
 }
 
 /// Far more lines than run at once: an older answer still running keeps
@@ -3091,8 +3084,8 @@ mod tests {
         assert_eq!(eyes.speakers_reading(from, to, true), ["f1", "f2"]);
     }
 
-    /// Seventh's P3 on #7457: the turned speakers (`turned_near_speaks`,
-    /// `carried_by_the_same_speaker`) count as the speakers do: a turned
+    /// Seventh's P3 on #7457: the turned speakers (`turned_near_speaks`)
+    /// count as the speakers do: a turned
     /// face read `yes` in 3 of 8 looks, `no` in 3 and unread in 2 is not a
     /// turned speaker over every look, and is over its read looks.
     #[test]

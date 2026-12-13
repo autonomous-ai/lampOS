@@ -24,7 +24,7 @@
 //! - `--second-config` is the voice's own second route (default the
 //!   product's, [`lamp_voice::second_config::PRODUCT_PATH`]), read as the
 //!   voice and `lamp-voice stt-check` read it, the voice unit's environment
-//!   (`LAMP_SECOND_SPEECH_MODEL`, the key terms, Flux) over it. Its
+//!   (`LAMP_SECOND_SPEECH_MODEL`, the key terms) over it. Its
 //!   speech-to-text credential is the file it names: `deepgram_credential_file`,
 //!   else `stt_credential_file`, else `llm_credential_file`, an absolute
 //!   path, private. No key is printed: only the host the words are heard at.

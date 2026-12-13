@@ -413,7 +413,7 @@ run systemctl stop lamp-setup-change.socket 'lamp-setup-change@*.service'; rm -f
       # and the head is up about 2 s later. Its line: the skill's Done, when
       # the search ends (spoken over, or two minutes after the last look).
       ABOUT="look for my keys: look_for searches the desk, then a few places either side, until it's found or told to stop (#1871)"
-      NOTE="a build with #1871, the voice's full look (LAMP_LOOK_FULL=on, lamp-eyes --full-look; lamp-4ace has both) and the second route giving every function (no LAMP_SECOND_FEW_TOOLS). It MOVES: the head comes down over the desk and the base turns, so a hand near the arm. Put keys on the desk to one side first. Say the line; say \"stop\" to end it, or wait two minutes after it finds them"
+      NOTE="a build with #1871, the voice's full look (LAMP_LOOK_FULL=on, lamp-eyes --full-look; lamp-4ace has both) and the second route giving every function. It MOVES: the head comes down over the desk and the base turns, so a hand near the arm. Put keys on the desk to one side first. Say the line; say \"stop\" to end it, or wait two minutes after it finds them"
       SETASIDE="copy @SKILLS_DIR@/look-for-things"
       SETUP="rm -rf @SKILLS_DIR@/look-for-things && cp -a @SRC@/look-for-things @SKILLS_DIR@/look-for-things
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"

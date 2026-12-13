@@ -211,7 +211,6 @@ pub mod reminders;
 mod replay;
 pub mod reports_stop;
 pub mod requested_audio;
-pub mod resend;
 pub mod ring_asleep;
 pub mod ring_caps;
 pub mod ring_face;

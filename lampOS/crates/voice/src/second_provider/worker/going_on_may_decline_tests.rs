@@ -12,7 +12,7 @@ const S: u64 = 1_000_000;
 /// the switch `on` or not; the lamp's last words ended `ended_ago_s` ago.
 fn heeding(on: bool, ended_ago_s: Option<u64>) -> Heeding {
     let mut heeding = Heeding::new(true, false, None, None);
-    heeding.as_the_only_voice(false, true, false);
+    heeding.as_the_only_voice(true, false);
     heeding.hearing_only_said_to_me();
     heeding.taking_simple_calls();
     heeding.taking_the_line_after_a_heard_call();

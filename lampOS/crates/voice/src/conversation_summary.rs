@@ -600,11 +600,6 @@ pub(crate) fn memory_forgotten_waiting(forgotten: &[Option<String>]) -> usize {
     forgets
 }
 
-/// Apply an already-drained batch to this process's thread and notes.
-pub(crate) fn memory_forgotten(forgotten: &[Option<String>]) -> usize {
-    memory_forgotten_from(forgotten, &SUMMARIES, &crate::thread::THREAD)
-}
-
 /// The scope's note, while it is under [`crate::thread::REMEMBERED_FOR`]
 /// old. Notes are made only with the switch on and a model given.
 pub fn for_scope(whose: Option<&str>, now: Instant) -> Option<String> {

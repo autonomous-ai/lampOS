@@ -21,7 +21,7 @@ const S: u64 = 1_000_000;
 /// ended `ended_ago_s` before now, or it never spoke.
 fn heeding(simple: bool, ended_ago_s: Option<u64>) -> Heeding {
     let mut heeding = Heeding::new(true, false, None, None);
-    heeding.as_the_only_voice(false, true, false);
+    heeding.as_the_only_voice(true, false);
     heeding.hearing_only_said_to_me();
     if simple {
         heeding.taking_simple_calls();
@@ -2154,7 +2154,7 @@ mod same_caller {
                 services_prints_while(
                     &mut heeding.lock().unwrap(),
                     crate::services::Linked::told(false),
-                    prints_every_line(false, false, gate),
+                    prints_every_line(false, gate),
                 );
             }
             crate::person::set_private_room_for_test(None);
