@@ -2038,6 +2038,37 @@ mod same_caller {
     }
 
     #[test]
+    fn same_caller_checks_a_quiet_stop_but_never_prints_over_playback() {
+        let _one = crate::provider_worker::tests::one_thread();
+        for over in [false, true] {
+            let mut heeding = checked(true);
+            assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None);
+            // Keep the call's name hearing outside the second line.
+            let began = monotonic_us() + 4 * S;
+            heeding.said_until_us = Some(began - S);
+            heeding.hear(
+                2,
+                Heard::Began {
+                    over_the_lamps_voice: over,
+                },
+            );
+            heeding.hear(2, Heard::Samples(&vec![-1; 3 * 16_000]));
+            heeding.hear(2, Heard::Ended);
+            assert_eq!(
+                judged(
+                    &mut heeding,
+                    2,
+                    began,
+                    "Stop.",
+                    signs(None, crate::room_told::Room::Unknown, vec![]),
+                ),
+                (!over).then_some(HELD),
+                "over playback: {over}"
+            );
+        }
+    }
+
+    #[test]
     fn another_voice_than_the_callers_is_held_and_the_callers_goes_on() {
         let _one = crate::provider_worker::tests::one_thread();
         let mut heeding = checked(true);
