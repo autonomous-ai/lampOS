@@ -70,7 +70,10 @@ projection, every task flag is unknown and only the inclusive result is usable.
 The reader converts monotonic admissions to lamp wall time with the
 voice/turn header offset range and millisecond rounding. It uses the
 same target start to clip end plus 25 seconds as report.mjs, capped at the
-next target and block end. The task flag is null on uncertain boundaries,
+next target and block end. Widen possible and shrink certain intervals
+on both edges using uncertainty_ms or half the sampled RTT rounded up
+plus two milliseconds. Account for the next target’s own uncertainty
+when it can cap the window. The task flag is null on uncertain boundaries,
 missing coverage and skipped targets. The comparison drops both sides
 of any pair with a task or unknown on either side. Keep marks local and
 post aggregates only. This command never changes the gate or credit.

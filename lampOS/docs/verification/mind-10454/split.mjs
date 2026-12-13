@@ -28,6 +28,14 @@ export function admissions(lines, headers) {
   });
 }
 
+function uncertainty(p) {
+  if (p.uncertainty_ms !== undefined)
+    return Number.isSafeInteger(p.uncertainty_ms) && p.uncertainty_ms >= 0
+      ? p.uncertainty_ms
+      : null;
+  return Number.isFinite(p.rtt_ms) && p.rtt_ms >= 0 ? Math.ceil(p.rtt_ms / 2) + 2 : null;
+}
+
 export function split(collection, report, events, complete) {
   assert(
     collection.phase === 'paired' &&
@@ -41,14 +49,18 @@ export function split(collection, report, events, complete) {
     assert(r.id === p.id && r.block === p.block && b.arm === r.assigned);
     if (p.skip) return { ...r, task: null };
     const start = Number(p.start) * 1000;
-    const stop = Math.min(
-      Number(p.end) * 1000 + 25000,
-      b.end_ms,
-      collection.plays[i + 1]?.start ? Number(collection.plays[i + 1].start) * 1000 : Infinity,
-    );
+    const next = collection.plays[i + 1];
+    const cap = next?.start ? Number(next.start) * 1000 : Infinity;
+    const stop = Math.min(Number(p.end) * 1000 + 25000, b.end_ms, cap);
     assert(start >= b.start_ms && stop > start);
-    const hits = events.filter((e) => e.kind !== 'other' && e.hi >= start && e.lo < stop);
-    const certain = hits.some((e) => e.kind === 'task' && e.lo >= start && e.hi < stop);
+    const u = uncertainty(p),
+      v = Number.isFinite(cap) ? uncertainty(next) : 0;
+    if (u === null || v === null) return { ...r, task: null };
+    // Both the native end and a following target can bound the window.
+    const outerEnd = Math.min(Number(p.end) * 1000 + 25000 + u, b.end_ms + u, cap + Math.max(u, v));
+    const innerEnd = Math.min(stop - u, cap - v);
+    const hits = events.filter((e) => e.kind !== 'other' && e.hi >= start - u && e.lo < outerEnd);
+    const certain = hits.some((e) => e.kind === 'task' && e.lo >= start + u && e.hi < innerEnd);
     return { ...r, task: certain ? true : hits.length || !complete ? null : false };
   });
   const remove = new Set(marked.filter((r) => r.task !== false).map((r) => r.id));
