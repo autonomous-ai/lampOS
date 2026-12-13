@@ -144,13 +144,11 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
   const glb = join(folder, 'lamp.glb');
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
   const dir = join(folder, 'lamp');
-  let port;
-  let twinPort;
-  const running = await onFreePort((lampPort, pagePort) => {
-    [port, twinPort] = [lampPort, pagePort];
+  // Only the lamp stub needs a known port. Let the twin bind its own so another test cannot claim it first.
+  const running = await onFreePort((port) => {
     // The "python" is the body stub itself (a node script): it is given the script path first, which it ignores as its own argv[1].
-    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
-  }, { ports: 2 });
+    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': '0', glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+  });
   try {
     const note = JSON.parse(readFileSync(join(dir, 'sim-args.json'), 'utf8'));
     assert.equal(note.bodyAt, true, 'the body had started before lamp-sim did');
@@ -192,13 +190,10 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
   const glb = join(folder, 'lamp.glb');
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
   const dir = join(folder, 'lamp');
-  let port;
-  let twinPort;
-  const running = await onFreePort((lampPort, pagePort) => {
-    [port, twinPort] = [lampPort, pagePort];
+  const running = await onFreePort((port) => {
     // The "python" is the body stub itself (a node script): it is given the script path first, which it ignores as its own argv[1].
-    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'screen-camera': 'lavfi:testsrc', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
-  }, { ports: 2 });
+    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': '0', glb, body: 'mujoco', 'screen-camera': 'lavfi:testsrc', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+  });
   try {
     const given = JSON.parse(readFileSync(join(dir, 'body-started'), 'utf8'));
     assert.equal(given[given.indexOf('--screen-camera') + 1], 'lavfi:testsrc');
@@ -233,15 +228,12 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
   const dir = join(folder, 'lamp');
   process.env.BODY_EXIT = '1';
-  let port;
-  let twinPort;
   // The body ends 1.5 s after it says it is listening: before start() returns (a slow machine) or after; either way it is said as the body ending.
   let running;
   try {
-    running = await onFreePort((lampPort, pagePort) => {
-      [port, twinPort] = [lampPort, pagePort];
-      return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
-    }, { ports: 2 });
+    running = await onFreePort((port) => {
+      return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': '0', glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+    });
   } catch (error) {
     assert.match(error.message, /the MuJoCo body ended \(3\)/);
     delete process.env.BODY_EXIT;
