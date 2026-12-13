@@ -49,7 +49,7 @@ These three builds do not form a combined arm.
 
 ### #10359 at `dca16cc48fcfe8da147c3976a7b8cc429e703b92`
 
-- [Hosted run 49084277813](https://github.com/autonomous-ai/lampOS/actions/runs/49084277813) was still testing at artifact verification.
+- [Hosted run 49084277813](https://github.com/autonomous-ai/lampOS/actions/runs/49084277813) passed after artifact verification. [Reviewer 1 cleared the rebase](https://github.com/autonomous-ai/lampOS/pull/10359#issuecomment-7668771251).
 - Artifact `16663519699` contains 64 executables.
 - Archive SHA-256 `bed4fcae308202dbde1a243e84fc0b66f4859a802a637f7237f5a69509ca0f12` (231776941 bytes).
 - `SHA256SUMS` SHA-256 `63aa9142b0af66b9cc60784c810d0aaa451475a6e5896756bfc885a46e8494b1`.
@@ -65,7 +65,6 @@ These three builds do not form a combined arm.
 
 ### Gates still open
 
-- Require a fresh review and green checks for the rebased #10359 head.
 - [Pipeline's combined build](https://github.com/autonomous-ai/lampOS/issues/10173#issuecomment-7668337997)
   is expected by Monday 08:30 GMT+7. Pin the Monday base, all three heads,
   combined commit and tree, run, ZIP digest, executables and source units
@@ -75,7 +74,8 @@ These three builds do not form a combined arm.
   sequence, installed and running hashes, settings and service state after
   the night card and release selection. Stop on any mismatch with the
   approved receipt. Recheck immediately before staging.
-- The helper's separate 20-minute runner-death drill has a Monday
+- The helper's separate 20-minute [runner-death drill](https://github.com/autonomous-ai/lampOS/blob/052f2faa23945ccda5b28241c41b777521572828/lampOS/tools/experience-eval/kit-9199/RUNNER-DEATH-DRILL.md)
+  [passed file review](https://github.com/autonomous-ai/lampOS/issues/10173#issuecomment-7668965150) and has a Monday
   07:30–08:00 window. Require its measured result. The empty override
   cannot prove restoration of replaced binaries or consent changes.
   Require a reviewed restoration procedure and recovery evidence covering

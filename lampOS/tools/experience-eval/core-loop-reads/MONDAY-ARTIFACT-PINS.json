@@ -848,7 +848,7 @@
       "head": "dca16cc48fcfe8da147c3976a7b8cc429e703b92",
       "pr": 10359,
       "rollback_manifest": null,
-      "run_conclusion": null,
+      "run_conclusion": "success",
       "run_id": 49084277813,
       "run_url": "https://github.com/autonomous-ai/lampOS/actions/runs/49084277813",
       "scope": "Artifact verification only; PR workflow builds its test merge tree.",
