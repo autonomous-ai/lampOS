@@ -14,10 +14,15 @@
 //! to the one at or below its bottom are then a JPEG of their own: the
 //! frame's own header with its height changed, those intervals' bytes, and
 //! their markers numbered from RST0 again ([`cut`]). libjpeg decodes it into
-//! exactly the bytes it gives for those rows of the whole frame.
+//! exactly the bytes it gives for those rows of the whole frame, as the grey
+//! it gives is one component's alone, never filled in from rows next to it:
+//! a grey frame's, or a YCbCr frame's Y when Y is sampled the finest (a
+//! colour sampled finer than Y would leave Y upsampled; an RGB frame's grey
+//! is made from all three, G and B upsampled from the rows around each).
 //!
 //! A frame this can't be done for (progressive or arithmetic coding, no
-//! restart interval, intervals that don't begin at a row, markers out of
+//! restart interval, intervals that don't begin at a row, colours not YCbCr
+//! or grey as libjpeg reads them, Y not sampled the finest, markers out of
 //! order, a scan cut short) says why, and is decoded whole-width
 //! ([`super::decode_for_faces`]).
 
@@ -79,16 +84,33 @@ fn be16(bytes: &[u8], at: usize) -> Option<usize> {
     Some(usize::from(*bytes.get(at)?) << 8 | usize::from(*bytes.get(at + 1)?))
 }
 
+/// The colours libjpeg reads a frame's three components as, from its
+/// markers as libjpeg-turbo's `default_decompress_parms` reads them: YCbCr
+/// with a JFIF APP0; else by an Adobe APP14's transform (only 1 is YCbCr
+/// here: 0 is RGB, and libjpeg takes any other as YCbCr with a warning);
+/// else RGB only for the component IDs 'R', 'G', 'B'.
+fn ycbcr(jfif: bool, adobe: Option<u8>, ids: [u8; 3]) -> bool {
+    jfif || adobe.map_or(ids != *b"RGB", |transform| transform == 1)
+}
+
 /// The frame's [`Layout`], from its header alone, or why it can't be cut.
+/// Only a grey frame, or a YCbCr frame whose Y is sampled the finest across
+/// and down, is cut: libjpeg's grey of either is one component decoded
+/// without the rows around it, so the cut's rows are the whole frame's.
 pub fn layout(jpeg: &[u8]) -> Result<Layout, &'static str> {
     if jpeg.get(..2) != Some(&[0xFF, 0xD8][..]) {
         return Err("not a JPEG");
     }
     let mut at = 2;
-    // From the SOF: the frame's size, its height's place, its components and
-    // their largest sampling factors across and down; nothing allocated.
+    // From the SOF: the frame's size, its height's place, its components,
+    // their largest sampling factors across and down, the first's (Y's)
+    // factors and the first three's IDs; nothing allocated.
     let mut frame: Option<(usize, usize, usize)> = None;
     let (mut components, mut most_across, mut most_down) = (0, 1, 1);
+    let mut first_factors = (1, 1);
+    let mut ids = [0u8; 3];
+    // A JFIF APP0 and an Adobe APP14's transform, as libjpeg checks them.
+    let (mut jfif, mut adobe) = (false, None);
     let mut interval = 0;
     loop {
         // Fill bytes may come before a marker.
@@ -129,8 +151,21 @@ pub fn layout(jpeg: &[u8]) -> Result<Layout, &'static str> {
                     let factors = segment[7 + 3 * k];
                     most_across = most_across.max(usize::from(factors >> 4));
                     most_down = most_down.max(usize::from(factors & 15));
+                    if k == 0 {
+                        first_factors = (usize::from(factors >> 4), usize::from(factors & 15));
+                    }
+                    if let Some(id) = ids.get_mut(k) {
+                        *id = segment[6 + 3 * k];
+                    }
                 }
                 frame = Some((width, height, at + 5));
+            }
+            // libjpeg's JFIF: at least 14 bytes, "JFIF" and a zero first.
+            0xE0 if segment.len() >= 14 && segment.starts_with(b"JFIF\0") => jfif = true,
+            // libjpeg's Adobe marker: at least 12 bytes, "Adobe" first, the
+            // transform the 12th.
+            0xEE if segment.len() >= 12 && segment.starts_with(b"Adobe") => {
+                adobe = Some(segment[11]);
             }
             // Any other frame: progressive, lossless or arithmetic-coded.
             0xC2 | 0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => {
@@ -146,6 +181,14 @@ pub fn layout(jpeg: &[u8]) -> Result<Layout, &'static str> {
                 }
                 if width == 0 || height == 0 {
                     return Err("a frame of no size");
+                }
+                // Grey, or YCbCr (never RGB, CMYK or YCCK) as libjpeg reads it.
+                if !(components == 1 || (components == 3 && ycbcr(jfif, adobe, ids))) {
+                    return Err("colours not YCbCr or grey");
+                }
+                // Y upsampled would be filled in from the rows around it.
+                if components > 1 && first_factors != (most_across, most_down) {
+                    return Err("Y not sampled the finest");
                 }
                 if interval == 0 {
                     return Err("no restart interval");
@@ -276,11 +319,25 @@ pub fn cut(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::asd::decode_region;
+    use crate::asd::{ByRows, FaceBox, decode_for_faces, decode_region, decode_rows_for_faces};
+    use jpeg_encoder::SamplingFactor;
 
     /// A noisy colour frame as a camera-like JPEG: 4:2:2 with a restart
     /// interval of `interval` MCUs (0: none).
     fn camera_jpeg(width: u16, height: u16, interval: u16) -> Vec<u8> {
+        colour_jpeg(width, height, interval, SamplingFactor::F_2_1, None)
+    }
+
+    /// A noisy colour frame as a JFIF YCbCr JPEG sampled `sampling`, with a
+    /// restart interval of `interval` MCUs (0: none), and an Adobe APP14 of
+    /// transform `adobe` if given.
+    fn colour_jpeg(
+        width: u16,
+        height: u16,
+        interval: u16,
+        sampling: SamplingFactor,
+        adobe: Option<u8>,
+    ) -> Vec<u8> {
         let mut rgb = Vec::with_capacity(usize::from(width) * usize::from(height) * 3);
         let mut seed = 2024u32;
         for y in 0..usize::from(height) {
@@ -296,13 +353,61 @@ mod tests {
         }
         let mut jpeg = Vec::new();
         let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 90);
-        encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_2_1);
+        encoder.set_sampling_factor(sampling);
         if interval > 0 {
             encoder.set_restart_interval(interval);
+        }
+        if let Some(transform) = adobe {
+            // "Adobe", version 100, no flags, the transform.
+            let mut app14 = b"Adobe\0\x64\0\0\0\0".to_vec();
+            app14.push(transform);
+            encoder.add_app_segment(14, app14).expect("an APP14");
         }
         encoder
             .encode(&rgb, width, height, jpeg_encoder::ColorType::Rgb)
             .expect("encodes");
+        jpeg
+    }
+
+    /// Where `jpeg`'s first `marker` is, its segments walked from the SOI.
+    fn marker_at(jpeg: &[u8], marker: u8) -> usize {
+        let mut at = 2;
+        while jpeg[at + 1] != marker {
+            assert_eq!(jpeg[at], 0xFF, "a marker");
+            at += 2 + be16(jpeg, at + 2).expect("a length");
+        }
+        at
+    }
+
+    /// `jpeg` with its JFIF APP0 made an APP15 libjpeg passes over, its bytes
+    /// where they were.
+    fn without_jfif(mut jpeg: Vec<u8>) -> Vec<u8> {
+        assert_eq!(
+            (&jpeg[2..4], &jpeg[6..11]),
+            (&[0xFF, 0xE0][..], &b"JFIF\0"[..])
+        );
+        jpeg[3] = 0xEF;
+        jpeg
+    }
+
+    /// `jpeg` with its three components' IDs `ids`, in its frame and its
+    /// scan.
+    fn with_ids(mut jpeg: Vec<u8>, ids: [u8; 3]) -> Vec<u8> {
+        let (frame, scan) = (marker_at(&jpeg, 0xC0), marker_at(&jpeg, 0xDA));
+        for (k, id) in ids.into_iter().enumerate() {
+            jpeg[frame + 10 + 3 * k] = id;
+            jpeg[scan + 5 + 2 * k] = id;
+        }
+        jpeg
+    }
+
+    /// `jpeg` with its three components' sampling factors `factors` (across
+    /// in the high four bits, down in the low), its coded data as it was.
+    fn with_factors(mut jpeg: Vec<u8>, factors: [u8; 3]) -> Vec<u8> {
+        let at = marker_at(&jpeg, 0xC0);
+        for (k, both) in factors.into_iter().enumerate() {
+            jpeg[at + 11 + 3 * k] = both;
+        }
         jpeg
     }
 
@@ -419,6 +524,129 @@ mod tests {
             ..part
         };
         same_pixels(&moved, &whole);
+    }
+
+    #[test]
+    fn a_frame_libjpeg_reads_as_rgb_or_cmyk_is_not_cut() {
+        let ycc = colour_jpeg(640, 480, 40, SamplingFactor::F_2_2, None);
+        let fits = layout(&ycc).expect("a layout");
+        assert_eq!((fits.mcu_height, fits.unit_height()), (16, 16));
+        // No JFIF and the IDs 'R', 'G', 'B': libjpeg reads RGB.
+        let rgb = with_ids(without_jfif(ycc.clone()), *b"RGB");
+        assert_eq!(layout(&rgb), Err("colours not YCbCr or grey"));
+        // Why: libjpeg's grey of RGB is made from G and B too, each 4:2:0's
+        // upsampled from the rows around it, so the same cut made anyway
+        // (the header's bytes are where they were) gives other pixels at its
+        // edge than the whole frame's rows.
+        let whole = decode_region(&rgb, |_, _| None).expect("whole");
+        let mut out = Vec::new();
+        let top = cut(&rgb, &fits, 160, 300, &mut out).expect("cut");
+        assert_eq!(top, 160);
+        let part = decode_region(&out, |w, _| Some((0, 0, w, 140))).expect("the cut decodes");
+        assert_eq!((part.width, part.height), (640, 140));
+        let differ = (0..part.height)
+            .filter(|&y| {
+                part.bytes[y * 640..(y + 1) * 640]
+                    != whole.bytes[(top + y) * 640..(top + y + 1) * 640]
+            })
+            .count();
+        assert!(differ > 0, "the RGB frame's cut is its whole decode's rows");
+        // An Adobe APP14's transform 0 is RGB whatever the IDs; 1 is YCbCr
+        // whatever they are; any other is refused, not guessed.
+        let adobe = |transform| {
+            without_jfif(colour_jpeg(
+                640,
+                480,
+                40,
+                SamplingFactor::F_2_2,
+                Some(transform),
+            ))
+        };
+        assert_eq!(layout(&adobe(0)), Err("colours not YCbCr or grey"));
+        assert!(layout(&with_ids(adobe(1), *b"RGB")).is_ok());
+        assert_eq!(layout(&adobe(2)), Err("colours not YCbCr or grey"));
+        // JFIF is YCbCr whatever the IDs or an Adobe transform say.
+        assert!(layout(&with_ids(ycc.clone(), *b"RGB")).is_ok());
+        assert!(layout(&colour_jpeg(640, 480, 40, SamplingFactor::F_2_2, Some(0))).is_ok());
+        // Neither marker: YCbCr for any IDs but 'R', 'G', 'B'.
+        assert!(layout(&without_jfif(ycc.clone())).is_ok());
+        assert!(layout(&with_ids(without_jfif(ycc), [1, 2, 3])).is_ok());
+        // Four components: CMYK (here with JFIF too) is never cut.
+        let mut cmyk = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut cmyk, 90);
+        encoder.set_restart_interval(4);
+        encoder
+            .encode(&[40u8; 32 * 32 * 4], 32, 32, jpeg_encoder::ColorType::Cmyk)
+            .expect("encodes");
+        assert_eq!(layout(&cmyk), Err("colours not YCbCr or grey"));
+    }
+
+    #[test]
+    fn a_frame_whose_y_is_not_sampled_the_finest_is_not_cut() {
+        // A colour finer than Y across, down, or both: Y would be upsampled
+        // from the rows around it.
+        let ycc = colour_jpeg(640, 480, 40, SamplingFactor::F_2_2, None);
+        for factors in [[0x11, 0x22, 0x11], [0x21, 0x12, 0x11], [0x12, 0x11, 0x21]] {
+            assert_eq!(
+                layout(&with_factors(ycc.clone(), factors)),
+                Err("Y not sampled the finest"),
+                "{factors:x?}"
+            );
+        }
+        // A colour as fine as Y: Y is not upsampled.
+        assert!(layout(&with_factors(ycc, [0x22, 0x22, 0x11])).is_ok());
+    }
+
+    /// A frame refused for its colours or Y's sampling is decoded as the
+    /// whole-width decode gives it, never lost; a 4:2:0 YCbCr frame is cut
+    /// and its rows are the whole frame's.
+    #[test]
+    fn a_frame_refused_for_its_colours_decodes_as_the_whole_width_decode() {
+        let faces = [(
+            1u32,
+            FaceBox {
+                x1: 0.40,
+                y1: 0.60,
+                x2: 0.52,
+                y2: 0.80,
+            },
+        )];
+        let compared = |decoded: Option<super::super::Decoded>| {
+            decoded.map(|d| (d.origin, d.frame, d.width, d.bytes))
+        };
+        let ycc = colour_jpeg(640, 480, 40, SamplingFactor::F_2_2, None);
+        let mut buffer = Vec::new();
+        let (after, how) = decode_rows_for_faces(&ycc, &faces, &mut buffer);
+        assert_eq!(how, ByRows::Cut);
+        assert_eq!(compared(after), compared(decode_for_faces(&ycc, &faces)));
+        for (what, jpeg, why, decodes) in [
+            (
+                "RGB by its IDs",
+                with_ids(without_jfif(ycc.clone()), *b"RGB"),
+                "colours not YCbCr or grey",
+                true,
+            ),
+            (
+                "RGB by Adobe's transform 0",
+                without_jfif(colour_jpeg(640, 480, 40, SamplingFactor::F_2_2, Some(0))),
+                "colours not YCbCr or grey",
+                true,
+            ),
+            // Its coded data no longer fits its header: whatever decodes.
+            (
+                "Y not the finest",
+                with_factors(ycc.clone(), [0x11, 0x22, 0x11]),
+                "Y not sampled the finest",
+                false,
+            ),
+        ] {
+            let before = decode_for_faces(&jpeg, &faces);
+            assert!(before.is_some() || !decodes, "{what}");
+            let (after, how) = decode_rows_for_faces(&jpeg, &faces, &mut buffer);
+            super::super::forget_cut(&mut buffer);
+            assert_eq!(how, ByRows::Whole(why), "{what}");
+            assert_eq!(compared(after), compared(before), "{what}");
+        }
     }
 
     #[test]
