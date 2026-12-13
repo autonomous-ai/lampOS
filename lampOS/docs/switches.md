@@ -1494,11 +1494,7 @@ Their journal lines keep their old tags, which the experience kit counts.
   “Yes?” when the wait expires. There is no chat round. Night rest,
   a missing or refused decision, and an inserted name stay silent.
   The acknowledgment clears that name’s held carry. A question that
-  takes the wait gets its own turn instead. If the coordinator omitted
-  `Called`, an unjoined question can still use the original bare name’s
-  retained admission inside that wait. It cannot start an extra 15 s carry.
-  A positive different-speaker verdict prevents that name from authorizing
-  the question or being answered in its place.
+  takes the wait gets its own turn instead, under the existing speaker check and admission rules.
   Why: on Finn the reply to the name at 2.5 s landed on the question said
   after a pause, 10 of B-9820's 102 known bad moments in 2.792 scene-hours
   (3.58 an hour, #9784 c7537861290). By day a called name held with the

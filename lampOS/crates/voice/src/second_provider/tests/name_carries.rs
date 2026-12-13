@@ -2766,9 +2766,10 @@ fn m2_call(played: &Arc<Script>, score: f32) -> (Engine, Arc<Mutex<Instant>>) {
         played,
         true,
         &Judged::default(),
-        Some(Joined::Not(
-            "no voice check, and no one face was seen speaking both".to_owned(),
-        )),
+        Some(Joined::Not(format!(
+            "no voice check, and no one face was seen speaking both; {} 1",
+            crate::second_provider::NOTHING_KEPT_OF_THE_ROOM
+        ))),
         &Kept::default(),
     );
     (
@@ -2887,28 +2888,6 @@ async fn m2_daytime_ack_requires_active_admission_and_daylight() {
         assert!(
             !events.iter().any(|e| e.starts_with("audio:")),
             "{first} {events:?}"
-        );
-        assert!(asked(&played).is_empty());
-        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn m2_pause_different_speaker_never_receives_the_waiting_call() {
-    let _one = crate::provider_worker::tests::one_thread();
-    for called in [false, true] {
-        let played = script(&["Hey Lamp.", "What time is it?"]);
-        let (engine, now) = m2_call(&played, 0.95);
-        let mut engine = engine.telling_one_speaker(
-            Arc::new(|_, _| Joined::Not("two voices (cosine 0.12)".to_owned())),
-            Arc::new(|_, _| {}),
-        );
-        say_the_name(&mut engine, called, true);
-        say_after(&mut engine, &now, Duration::from_millis(3094)).await;
-        let events = turn_within(&mut engine, Duration::from_secs(8)).await;
-        assert!(
-            !events.iter().any(|e| e.starts_with("audio:")),
-            "{called} {events:?}"
         );
         assert!(asked(&played).is_empty());
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
