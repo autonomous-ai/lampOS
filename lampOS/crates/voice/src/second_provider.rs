@@ -2835,10 +2835,6 @@ struct Shared {
     /// Told the request whose line `name_near` ruled not the name
     /// ([`Engine::telling_near_not_the_name`], #8092).
     near_not_the_name: Option<RuledNotTheName>,
-    /// `LAMP_NAME_WORDLESS_BAR=on`: lamp-name's best hearing in a line, for
-    /// one marked as only the name whose words came back empty
-    /// ([`Engine::holding_a_wordless_call`]).
-    wordless_bar: Option<wordless_call::BestHeard>,
     /// `LAMP_NAME_FACE_OR_WORDS=on`: a line marked as only the name whose
     /// words came back empty is judged by its own (empty) words, not by the
     /// call word put in for it ([`Engine::judging_a_wordless_call_by_its_words`], #8114).
@@ -6507,7 +6503,6 @@ impl Engine {
                 name_near: None,
                 name_rule: None,
                 near_not_the_name: None,
-                wordless_bar: None,
                 wordless_by_own_words: false,
                 name_in_line: None,
                 name_as_a_sentence: false,
@@ -8083,11 +8078,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_NAME_WORDLESS_BAR=on` (#5385): a line marked as only the
-    /// lamp's name whose words came back empty is asked as the name only
-    /// when `best` says lamp-name heard it there at
-    /// [`wordless_call::BAR`] or more; under it, it is left as a sound.
-    /// Without it, as before. Before any turn only.
     /// A line that was only the lamp's name, with no words back, is judged
     /// by the rule with its own empty words, so the call word put in for it
     /// never counts as "its words calling it" (`LAMP_NAME_FACE_OR_WORDS`,
@@ -8095,13 +8085,6 @@ impl Engine {
     pub fn judging_a_wordless_call_by_its_words(mut self) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.wordless_by_own_words = true;
-        }
-        self
-    }
-
-    pub fn holding_a_wordless_call(mut self, best: wordless_call::BestHeard) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.wordless_bar = Some(best);
         }
         self
     }
@@ -13911,25 +13894,7 @@ async fn spoken(
     } else {
         called
     };
-    // With `LAMP_NAME_WORDLESS_BAR=on` (#5385), only on a sure hearing: a
-    // call heard under the bar with no words is no call, and is left as a
-    // sound, as a line with no words and no call is.
-    let called = match &shared.wordless_bar {
-        Some(best) if called && text.trim().is_empty() => {
-            let best = best(said.lock().map_or((0, 0), |said| *said));
-            let answered = wordless_call::answered(best);
-            if !answered {
-                eprintln!(
-                    "lamp-voice second: request {request}: only the lamp's name, and no words of it came back: {}, under {}: not answered as a call (LAMP_NAME_WORDLESS_BAR)",
-                    wordless_call::scored(best),
-                    wordless_call::BAR
-                );
-            }
-            answered
-        }
-        _ => called,
-    };
-    // Nor while a write waits for the answer its read-back asked for: there
+    // Hold the call while a write waits for the answer its read-back asked for: there
     // the lamp's own move, or the room, set the call off as the person was
     // to answer, and it is left as a sound (lamp-9adf, 13 Nov: a line of no
     // words at the arrival move's second was answered as the name, and the

@@ -2321,7 +2321,7 @@ fn the_product_takes_back_a_doubted_keep() {
 
 /// An unsure line is simply not kept, and nothing is asked, in the
 /// product (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739): the product owner's
-/// no-asks rule of 18 Nov. The near word's ask stays out of it.
+/// no-asks rule of 18 Nov.
 #[test]
 fn the_product_keeps_no_unsure_line_and_asks_nothing() {
     let voice = install::PRODUCT
@@ -4197,7 +4197,7 @@ fn the_product_sleeps_and_wakes_with_the_privacy_slide() {
 /// 6 Nov, #5464, and back on after their played checks on lamp-06c1 on 6 Nov,
 /// #5331 and #5503). Each sends its field only with Days on.
 #[test]
-fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
+fn the_product_keeps_tastes_first_and_marks_maybes() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-voice.service")

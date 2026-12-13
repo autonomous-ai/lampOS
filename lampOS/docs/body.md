@@ -1943,16 +1943,6 @@ log and no call is taken. On unless given `off` (the product passes
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
 - It never searches: one glance, then it lets it go.
-- With `LAMP_NAME_WORDLESS_BAR=on` in its environment (#5385), only a
-  hearing at 0.99 or more is a call (`name_in::bar_from`). The body cannot
-  know whether words follow a hearing (the voice knows about 1.7 s later),
-  and on lamp-75c9 a hearing at 0.941 in the body's own move's sound, with
-  no words, turned and glanced. A real call under 0.99 still gets the
-  voice's own listening, which lifts the head from early in the line
-  (0.45 s into it on lamp-52e6, before the name is heard), so the first
-  thing seen is not later; only the glance with nobody in view, and the
-  two seconds a call adds while the voice rests, are left out. Off, as
-  before. Test: `with_the_wordless_bar_only_a_sure_hearing_is_a_call`.
 - With `LAMP_BODY_CALL_NEEDS_LINE=on` (#9784), a hearing is held, not turned
   to, until the voice opens a line for it within 6500 ms (`name_in::LINE_WITHIN_MS`);
   no line in that time, no motion. See [switches.md](switches.md).
