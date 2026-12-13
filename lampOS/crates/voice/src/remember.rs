@@ -48884,15 +48884,14 @@ mod tests {
     }
 
     /// A remember in a request held by a face's gap moves no idle clock,
-    /// even once 16 later keep_outs have pushed the request out of
-    /// [`KEPT_OUT`], so the remember finds it unmarked and marks it.
+    /// even once the request's mark has left [`KEPT_OUT`] (dropped here by
+    /// [`keep_back`], as 16 later keep_outs would push it out), so the
+    /// remember finds it unmarked and marks it.
     #[test]
-    fn a_gap_held_remember_after_sixteen_keep_outs_moves_no_idle_clock() {
+    fn a_gap_held_remember_after_its_keep_out_is_dropped_moves_no_idle_clock() {
         let gap_then_evicted: fn(u64) = |request| {
             held_by_gap(request);
-            for other in 0..16 {
-                keep_out(u64::MAX - 10_493_200 - other);
-            }
+            keep_back(request);
             memory_called(request, REMEMBER);
             assert!(is_memory_called(request), "the remember marked it");
         };
@@ -48923,6 +48922,26 @@ mod tests {
                 Some("p-a"),
                 u64::MAX - 10_486_200,
                 Some(rule_remember)
+            ),
+            [json!([1, 2])]
+        );
+    }
+
+    /// A rule call after a remember in one request leaves the remember's
+    /// mark: the rule never clears it.
+    #[test]
+    fn a_remember_then_a_rule_still_moves_the_idle_clock() {
+        let remember_rule: fn(u64) = |request| {
+            memory_called(request, REMEMBER);
+            memory_called(request, crate::rules::KEEP_RULE);
+        };
+        assert_eq!(
+            idle_after_kept_out(
+                "idle-remember-rule",
+                Some("p-a"),
+                Some("p-a"),
+                u64::MAX - 10_486_300,
+                Some(remember_rule)
             ),
             [json!([1, 2])]
         );
