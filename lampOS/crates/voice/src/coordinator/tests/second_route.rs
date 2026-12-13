@@ -2587,8 +2587,7 @@ fn dropped_why(run: &Run) -> Vec<String> {
 }
 
 /// `LAMP_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: the route
-/// says "Let me look." at once and its round's call comes 16 s later (a
-/// resend after a lost link). Told the phrase was said at once, the
+/// says "Let me look." at once and its round's call comes 16 s later. Told the phrase was said at once, the
 /// coordinator takes the call's ask as the phrase's look, its wait counted
 /// from the call: the look goes, with a still asked again so it is fresh.
 /// A phrase of the model's own (not told) is counted from the phrase, as

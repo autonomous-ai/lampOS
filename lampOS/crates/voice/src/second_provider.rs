@@ -2048,9 +2048,6 @@ pub type CutIn = Arc<dyn Fn(u64) + Send + Sync>;
 /// whether the lamp hums for it (a misheard cut-in, `LAMP_MISHEARD_HUM`), as
 /// the Live worker tells the coordinator (`ProviderOutput::Unclear`, #926).
 pub type AskAgain = Arc<dyn Fn(u64) -> Option<(&'static str, bool)> + Send + Sync>;
-/// Whether the link is back: any service host takes a bare connection
-/// (`link::any_answers`), for a line lost on the network ([`Engine::resending`]).
-pub type LinkBack = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
 /// A spoken line's sound as this route takes it, for the same-voice check
 /// (`LAMP_SAME_VOICE_MODEL`, `worker::Heeding::hear`): its start, said over
 /// the lamp's voice or not, its samples, and its end.
@@ -2425,12 +2422,6 @@ struct Shared {
     /// round with no response head goes once more ([`Engine::trying_the_chat_twice`]).
     second_try: Option<Duration>,
     measure_stages: bool,
-    /// A test's copy of each second-try journal line.
-    #[cfg(test)]
-    second_try_journal: Option<Arc<Mutex<Vec<String>>>>,
-    /// [`Engine::resending`]: a spoken line whose chat was lost on the
-    /// network is asked once more when the link is back.
-    resend: Option<LinkBack>,
     hearing: Option<Hearing>,
     /// Told each line's span once it ends, words or none
     /// ([`Engine::telling_lines_heard`]).
@@ -6345,9 +6336,6 @@ impl Engine {
                 begin: begin_limits(false),
                 second_try: None,
                 measure_stages: false,
-                #[cfg(test)]
-                second_try_journal: None,
-                resend: None,
                 hearing: None,
                 line_heard: None,
                 line_voiced: None,
@@ -8811,41 +8799,6 @@ impl Engine {
     pub fn waiting_longer_after_cue(mut self, on: bool) -> Self {
         if on && let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.begin.1 = shared.begin.1.max(BEGIN_WITHIN_AFTER_CUE_LONGER);
-        }
-        self
-    }
-
-    /// `LAMP_SECOND_CHAT_SECOND_TRY=on` (#4710): `after` the words, a turn's
-    /// first round with no response head goes once more on a new connection, and
-    /// whichever try has the first event answers ([`second_try`]). Not a look, not
-    /// a round that follows something already run, and not with too little of
-    /// the wait left. The wait's sound, its limit and the slow line stay as they
-    /// are. Before any turn only.
-    pub fn trying_the_chat_twice(mut self, after: Option<Duration>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.second_try = after;
-        }
-        self
-    }
-
-    #[cfg(test)]
-    fn keeping_second_try_journal(mut self, journal: Arc<Mutex<Vec<String>>>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.second_try_journal = Some(journal);
-        }
-        self
-    }
-
-    /// `LAMP_RESEND_LOST_LINE=on`, as on Live (the first builder's 00:02 on
-    /// #1722): a spoken line whose chat was lost on the network
-    /// ([`link::lost`]) before any word was said or anything called is asked
-    /// once more, if `back` finds the link back within
-    /// `resend::RESEND_WITHIN_US` of the failure and no newer line has begun
-    /// meanwhile; otherwise the turn fails as before, and the link's own
-    /// check and down line follow. Never twice. Before any turn only.
-    pub fn resending(mut self, back: LinkBack) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.resend = Some(back);
         }
         self
     }
@@ -12158,44 +12111,6 @@ async fn limit_ring(shared: &Shared, request: u64, timer: bool) -> Result<bool, 
         return Err(Stop::Gone);
     }
     Ok(true)
-}
-
-/// How often a lost line's wait asks whether the link is back.
-const LINK_BACK_EVERY: Duration = Duration::from_millis(250);
-
-/// Whether the link is back (`back`) within `resend::RESEND_WITHIN_US` of
-/// now, with no newer line begun meanwhile (`begun` no longer `request`):
-/// asked every [`LINK_BACK_EVERY`], each ask bounded by what is left.
-async fn link_back_in_time(shared: &Shared, request: u64, back: &LinkBack) -> bool {
-    let until =
-        tokio::time::Instant::now() + Duration::from_micros(crate::resend::RESEND_WITHIN_US);
-    let newer = || {
-        shared
-            .begun
-            .lock()
-            .ok()
-            .and_then(|begun| *begun)
-            .is_some_and(|(of, _)| of != request)
-    };
-    loop {
-        if newer() {
-            eprintln!(
-                "lamp-voice second: request {request} lost on the network: a newer line has begun, so it is not asked again"
-            );
-            return false;
-        }
-        if tokio::time::timeout_at(until, back()).await == Ok(true) {
-            return !newer();
-        }
-        if tokio::time::Instant::now() + LINK_BACK_EVERY >= until {
-            eprintln!(
-                "lamp-voice second: request {request} lost on the network: the link was not back within {} s, so it is not asked again",
-                crate::resend::RESEND_WITHIN_US / 1_000_000
-            );
-            return false;
-        }
-        tokio::time::sleep(LINK_BACK_EVERY).await;
-    }
 }
 
 pub fn fault(error: &net::Error) -> Fault {
@@ -25043,10 +24958,8 @@ async fn answer(
             );
             messages.extend(rounds);
         }
-        // Round 1's bounds run from here (or from a held setup face save's
-        // end), or from its one ask again after a line lost on the network
-        // (`LAMP_RESEND_LOST_LINE`).
-        let mut from = saved_at.unwrap_or(begun);
+        // Round 1's bounds run from here or from a held setup face save's end.
+        let from = saved_at.unwrap_or(begun);
         // `LAMP_LOOK_WAITS_LONGER`: the holding line said, once a turn,
         // whatever round 1 is asked again (the review's P3 on #9930).
         let mut still_said = false;
@@ -25643,11 +25556,8 @@ async fn answer(
                     } else {
                         begin_within(heard, shared.written_wait, shared.begin.0)
                     };
-                    // The wait sound stays timed from the line's end (or a
-                    // resend), not from a held face save's end: the person
-                    // hears it as soon as before, and the chat still has its
-                    // whole bound after it.
-                    let first_at = if cues.is_some() && !resent {
+                    // The wait sound stays timed from the line's end.
+                    let first_at = if cues.is_some() {
                         begun + first_wait
                     } else {
                         at(first_wait)
@@ -25952,32 +25862,6 @@ async fn answer(
                             kept_calls_dropped = true;
                             refused = true;
                             break;
-                        }
-                        // Lost on the network before any word or call: asked
-                        // once more if the link is back in time (#1722).
-                        if first
-                            && round == 1
-                            && !resent
-                            && heard
-                            && !tries.as_ref().is_some_and(|tries| tries.went())
-                            && let Some(back) = &shared.resend
-                            && link::lost(&fault(&error))
-                        {
-                            resent = true;
-                            if link_back_in_time(shared, request, back).await {
-                                if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
-                                    return Err(Stop::Gone);
-                                }
-                                eprintln!(
-                                    "lamp-voice second: request {request} lost on the network ({error}): the link is back, asked once more"
-                                );
-                                from = tokio::time::Instant::now();
-                                stream = stage_clocks::Wire::observing(
-                                    round_wire.as_ref(),
-                                    chat_for(shared, scope.as_ref(), messages.clone()),
-                                );
-                                continue;
-                            }
                         }
                         // An onboarding fixed line whose chat failed before
                         // any word (a 402 in 0.9 s, lamp-52e6 29 Oct 07:35)

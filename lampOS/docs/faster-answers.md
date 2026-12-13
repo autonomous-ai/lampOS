@@ -1072,9 +1072,7 @@ after our endpoint.
   Gemini's own detection off (`automaticActivityDetection` disabled,
   `crates/gemini/src/wire.rs`), so our `activityEnd` is the only end. The
   worker passes the coordinator's end on at once (`ProviderInput::End`,
-  `provider_worker.rs`), unless `LAMP_RESEND_LOST_LINE` is set, when it
-  keeps the end while a lost line's blocks are sent again; that switch is
-  off on lamp-4ace. The session writes it at once (`Command::End` and
+  `provider_worker.rs`). The session writes it at once (`Command::End` and
   `commit()`, `crates/gemini/src/session.rs`), except while an earlier
   response's barrier is up, when it is held and the journal says for how
   long (`end_withheld_ms`). That hold covered 2 short asks a day, and 1 of

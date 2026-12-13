@@ -3,8 +3,8 @@
 Host verification for `second/resend-guards`, a follow-up to #1434 at
 `541fec889`, based on `lamp-voice` `0f49ed2c4`. The running gate checkout is
 `154df7fae` plus these fixes; all nine changed Rust files are byte-identical
-to this follow-up. The two parents differ only in the switch census. No lamp, cloud service, microphone or motor was used. The switch
-remains off unless `LAMP_RESEND_LOST_LINE=on`; neither deployment unit sets it.
+to this follow-up. The two parents differ only in the switch census. No lamp, cloud service, microphone or motor was used. Neither deployment unit enabled the retry in that build. The current
+worker no longer retries lost lines.
 The final source hashes and exact commands are recorded in `gates.json`.
 
 ## Behavior and bounds
