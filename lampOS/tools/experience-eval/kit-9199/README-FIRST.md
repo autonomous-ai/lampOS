@@ -260,6 +260,44 @@ lock. Nonzero exit, malformed output, or failed verification reports
 fresh recovery observation before moving the stage aside; this component alone
 does not establish full recovery, acoustic readiness, or the 15-minute result.
 
+**Timer restoration component (not yet invoked by the row).**
+`lamp/timer-restore.sh BINARY SEALED_SHA256 GENERATION` checks the absolute
+regular executable and its supplied full hash, then invokes its
+`restore-shared` mode with a 35-second KILL timeout. Standard input carries
+the caller's held recovery-lock description; the wrapper never reads that
+stream or unlocks it. The complete wrapper, including hashing and numeric
+validation, must itself have a 40-second KILL bound:
+
+```sh
+/usr/bin/timeout --signal=KILL 40s /bin/sh /absolute/staged/timer-restore.sh \
+  /absolute/staged/recovery-timer FULL_SEALED_SHA256 GENERATION <&9
+```
+
+The caller must retain descriptor 9 through the command and final readback.
+Future staging must verify root-owned path components and files with no
+untrusted writer, and supply the hash from the sealed artifact contract.
+The reviewed source is #10429's `f2f328ab39`, with artifact SHA
+`531775e476636d60ec2b741c7d18bb97ecb48d458a748d508f3fd78f63190c8e` in the separate
+artifact notes on `core-loop/coreb-lines`; this example does not install or
+select that artifact automatically.
+
+Success requires exit 0 and the pinned serializer's exact numeric state-2
+receipt, with code/ID/delivery/due zero, version 1 and a canonical u64 revision.
+State 1 is a candidate, not completed restoration. Hash mismatch, helper error,
+timeout, incomplete/malformed/extra output or invalid arguments report
+`TIMER-RESTORE-INCOMPLETE` and nonzero; an outer timeout or utility failure is
+also incomplete even without that marker. Raw helper errors are not printed.
+The caller keeps the recovery obligation after any such result. Success
+concerns that timer generation only, not units, voice readiness or speakers.
+
+Eight host tests use synthetic helpers and private stand-ins for Linux
+hash/timeout utilities. They exercise both timeout argument lists and actual
+inherited file-lock identity, success/error/kill retention, invalid inputs,
+numeric receipt bounds and malformed output. They do not execute GNU timeout
+on Linux or the ARM64 artifact. Manager dispatch/staging, the actual watchdog
+call and the exact frozen-kit device drill remain open. Existing run pins
+continue to select the prior kit.
+
 The updater's exact supported stable `ActiveState` (`active` or `inactive`) is saved;
 transient/failed/unreadable states refuse staging rather than being collapsed to
 inactive. Put-back restarts an originally active updater, explicitly stops an
