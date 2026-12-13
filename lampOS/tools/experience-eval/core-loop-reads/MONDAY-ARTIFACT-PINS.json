@@ -1,0 +1,593 @@
+{
+  "artifacts": [
+    {
+      "artifact_bytes": 231546807,
+      "artifact_id": 16622228613,
+      "artifact_name": "lampos-arm64-0c7c7c471a2ff15cf45b8776a79a74213c004d5f",
+      "artifact_sha256": "472d0d4b62cebd9ed1e3a8fe8bd39ea31751fbb66323c9c69cbe92bee7fa06bd",
+      "binaries": {
+        "lamp-actions": {
+          "bytes": 5012000,
+          "sha256": "fecaba6f5f5e562bc0b8fa3e9803fd73f0957f5c73875543846655118baed3da"
+        },
+        "lamp-addons": {
+          "bytes": 1263360,
+          "sha256": "2fd2a1960ed9f4f3c364ee755125de5853c66dd22365792fea02f5f84445942c"
+        },
+        "lamp-air": {
+          "bytes": 942360,
+          "sha256": "235fd87d500c7e1abbd96879db2a018786594dee4876c89d871d117d4117b22b"
+        },
+        "lamp-apps-manage": {
+          "bytes": 1754592,
+          "sha256": "afce265e9afbfed36d39ef482cfd632c32885e5de0742f1e1f92ab633db7e00b"
+        },
+        "lamp-audio": {
+          "bytes": 2144072,
+          "sha256": "17753a4393f77a0f12af4a46320a65e6552b871cf29e02751689712d239b3080"
+        },
+        "lamp-body": {
+          "bytes": 3635960,
+          "sha256": "0e35054e8e00d11ef946759598a9f5cafdad731401f346e68238ed86aa6cb636"
+        },
+        "lamp-body-inspect": {
+          "bytes": 662528,
+          "sha256": "5393d661fc2794691c881f867b93c4c9a893d45bc1d457a3fc64306213e03b54"
+        },
+        "lamp-body-measure": {
+          "bytes": 1616856,
+          "sha256": "417687167072a039a90bd508e4e749e52a2dcef82ad1bfa3d369d2adeba80bd2"
+        },
+        "lamp-body-mood": {
+          "bytes": 477072,
+          "sha256": "bfc3768f1d616de9d3257857a0dd305a322f0fa246b978ade57ef681e8895b0c"
+        },
+        "lamp-body-worker": {
+          "bytes": 1184048,
+          "sha256": "16c120ce28a882d0516dfafc2949aeab7e70d4105683448085fa695f602832a7"
+        },
+        "lamp-bridge": {
+          "bytes": 6982840,
+          "sha256": "67339e9c6ce06ff5e1c60727c9b38b06b17eb58198cc5818218bfcb26b821674"
+        },
+        "lamp-bus": {
+          "bytes": 1274584,
+          "sha256": "c8feb5b5b51dcd97f9195711dc79ada84de27e2bc1ba279c3ecb10a1fe80faa1"
+        },
+        "lamp-cloud": {
+          "bytes": 16661528,
+          "sha256": "b16029deac572e18bb4164a5765e303d462fa034ff0cc4e5f915db69db1257de"
+        },
+        "lamp-control": {
+          "bytes": 13761248,
+          "sha256": "a621664726b02aed86ecbb0d32ec8879c37d6398db274b2bf767743e3c259a00"
+        },
+        "lamp-controls": {
+          "bytes": 2661528,
+          "sha256": "a53c64ee14584fdbc0aadf5d590817cd6b55988143ca5841ca68ea7f467e018b"
+        },
+        "lamp-ears": {
+          "bytes": 24974264,
+          "sha256": "66c314fba29cc2f3bfbfe298d0a269596a77dfc8dba8c8de2914100f5b345bc3"
+        },
+        "lamp-expression": {
+          "bytes": 4370512,
+          "sha256": "b4f4f1f438547d55847639533d51222dbc40921d6ab2e0e004393993eb42552c"
+        },
+        "lamp-eyes": {
+          "bytes": 28544296,
+          "sha256": "c212986ee35c30716f76a59d25c6f8a48aab4cc86d96a2e0710870a8c208a403"
+        },
+        "lamp-eyes-replay": {
+          "bytes": 24999232,
+          "sha256": "6c5f5e0e1912cb2f3d482d2d9c9b9a86fe0708b5994eb0933a8825bbf3b66945"
+        },
+        "lamp-health": {
+          "bytes": 1413208,
+          "sha256": "0a9aac85fe217ece45d35d326202cefafb06c903fea29b94dadddac60ee4f494"
+        },
+        "lamp-ipc-probe": {
+          "bytes": 674664,
+          "sha256": "701ac39443625b310cb7d58ffea92ee5ca1f1be26a63e9959a826bc88c77bde4"
+        },
+        "lamp-keeper": {
+          "bytes": 3373736,
+          "sha256": "85552edb96e4e37564449029d97d82c10158302ed2c356cc9dd6ddc901e9620b"
+        },
+        "lamp-memory": {
+          "bytes": 35925376,
+          "sha256": "8630d936636bb5385d2b436da93cdf2e2e5a1970c9fd8c1121c6bcd3bac53e5e"
+        },
+        "lamp-memory-bench": {
+          "bytes": 30106280,
+          "sha256": "4f7b7601fd0091ccb8dac96d63621fce946f8217b48012848c5893f1479f0f9e"
+        },
+        "lamp-memory-eval": {
+          "bytes": 19176072,
+          "sha256": "9158b06b35a5bdb39b29238a64810497beacf5ad3e11809a030b049dddac2c2a"
+        },
+        "lamp-memory-fixture": {
+          "bytes": 36065464,
+          "sha256": "6ae2cb49af78d6fa9ae86923b77259ff09acb9e9691dbfa6f2e99379ceb4864b"
+        },
+        "lamp-memory-semantic-probe": {
+          "bytes": 28658192,
+          "sha256": "585dfdd0e2362f14e8f8013cf72fd1f2686dd840969446024a9b321cf74519be"
+        },
+        "lamp-memory-tiers-arm": {
+          "bytes": 5615432,
+          "sha256": "7cb813457c750f9670759fd60463cb9b21a1c2dbc05c3c00c2cb159c157816b5"
+        },
+        "lamp-mood": {
+          "bytes": 2051136,
+          "sha256": "8c9bd2484c7f4eddd8e12b3b3f2c10637049485933063a6c7f346e6b40086a22"
+        },
+        "lamp-name": {
+          "bytes": 24389496,
+          "sha256": "6762f2d8df362ab900e5a4e1d3a7e1343d7278dc197dda31610bf04d416d598b"
+        },
+        "lamp-npu": {
+          "bytes": 3476288,
+          "sha256": "485c68cf5f42145af0631b594030d19ede5080eb2198c224d2838a719562036d"
+        },
+        "lamp-observer": {
+          "bytes": 879048,
+          "sha256": "2148e3c0581762abe68c60a8ff0144ad17c379c96de8f3ba36c240219e2111a4"
+        },
+        "lamp-peek": {
+          "bytes": 3694296,
+          "sha256": "aa8c797ca1a8e1a553a4990303c9967e072993586a30b7bce971350a6ea1a5aa"
+        },
+        "lamp-phonon": {
+          "bytes": 12541464,
+          "sha256": "0464fc576fa26ffe82ab6d7d09de2089fa72457bf8d3410aa6d6af660ca5fc6e"
+        },
+        "lamp-play": {
+          "bytes": 2916680,
+          "sha256": "844ccfd7bef319efdc9983fb3b077bb5d43629659fe73fd7843ce08a894663b7"
+        },
+        "lamp-policy": {
+          "bytes": 5215536,
+          "sha256": "0871d44a0f35467df8bfeab5526ec8116aeef9d6111608771c476a6e1f64f4d8"
+        },
+        "lamp-policy-fit": {
+          "bytes": 919424,
+          "sha256": "d8a6ad5d4a978034254862ede19b12d401d3641c01c5b8b4c11a5aff8ffc15d9"
+        },
+        "lamp-policy-judges": {
+          "bytes": 4711056,
+          "sha256": "7a2513b7ff259f66e76067ec29298c30bc0984e51766514b23c6e636ca29e9ed"
+        },
+        "lamp-policy-replay": {
+          "bytes": 2930896,
+          "sha256": "6caec4584278773423ac0c5137c140f53db2846ae67cfe91552fe8600a82b93d"
+        },
+        "lamp-records": {
+          "bytes": 1446960,
+          "sha256": "dfcb91ec816bdaf4feb2b36211c6ac6db90713d47007f62cf4d70a7f49840630"
+        },
+        "lamp-records-fixture": {
+          "bytes": 1493816,
+          "sha256": "d2f1bf6fab62b6ae32c509bdf6445dd92d662f30426d1a5a0a1778d5408045e5"
+        },
+        "lamp-same-voice": {
+          "bytes": 24245464,
+          "sha256": "2e17054db936c95984ce4419a88ee7bd6a5b6f7dbedd11bc86c0359c9c865d23"
+        },
+        "lamp-schedule": {
+          "bytes": 4741712,
+          "sha256": "6ca066c5d0f37238d3ffe15e78e7f92ad5e013933f9c108b2ee47b3d6357832a"
+        },
+        "lamp-seems-measure": {
+          "bytes": 16754240,
+          "sha256": "029dced6239ec93a4b7e964b0f75245892880fb05316fd3f160bf4cbed04d52e"
+        },
+        "lamp-seen": {
+          "bytes": 6925816,
+          "sha256": "aa8b303ac1faa8675da52fcb6389e7ef8a8863379c3aefe34125a16a64c0b93d"
+        },
+        "lamp-selftest": {
+          "bytes": 1633688,
+          "sha256": "fc5baa125f03deecd8700481d89a16a1702afb1f6d726a61ccc2897974d76786"
+        },
+        "lamp-services": {
+          "bytes": 10643096,
+          "sha256": "49e900c92e69d49eaf9f394bf398432cb15bcbfed1675410d957058fd7a171ef"
+        },
+        "lamp-settings": {
+          "bytes": 1575288,
+          "sha256": "bbf8884423eea7a3c67237fca08f274d9968ade6dcf630bba63e50e4d500ea1b"
+        },
+        "lamp-setup": {
+          "bytes": 8654984,
+          "sha256": "0afd529554eeab53733205596e20d424e57e4e7eca7c20fa49e71ba782456a59"
+        },
+        "lamp-sim": {
+          "bytes": 27674336,
+          "sha256": "f4b3ee5f9148a83bb98ebf324d4541e651789d80418ac01646892a44e2d46cb0"
+        },
+        "lamp-skills": {
+          "bytes": 13210176,
+          "sha256": "ccf61f1cb4c7aa215f971aa6685fe597c2ace843fabb42c6319cec439ca557ba"
+        },
+        "lamp-sound-fixtures": {
+          "bytes": 1006032,
+          "sha256": "8c7fceeaedb359c310048f6a39ecaa905d0800d811066e439a4795bfbdaace68"
+        },
+        "lamp-station": {
+          "bytes": 1819504,
+          "sha256": "69f482cd717615c32282cf0d39b43a305864ffee5cee54447db9d80de84d6a52"
+        },
+        "lamp-surround": {
+          "bytes": 15048520,
+          "sha256": "d54578c644514d831485b78103eb2d5480cd2be08e4d22a74f390b209b95cd3a"
+        },
+        "lamp-tasks": {
+          "bytes": 14625016,
+          "sha256": "dbcbfd172c0033aeb3b1bc27e8f0ff7ed1d7d9f17e1c8f02c28f2fcd4501c4c1"
+        },
+        "lamp-tasks-harness-fixture": {
+          "bytes": 766880,
+          "sha256": "d065469c0e5122fb95b2949fc947f4ee6ac690e34f74305cb676a3b569694b62"
+        },
+        "lamp-turn-end": {
+          "bytes": 24809536,
+          "sha256": "e4f93889d3497470ed8d8816d88ccb6a0a3a4bc75ad91c5f3caf084b0883e231"
+        },
+        "lamp-update": {
+          "bytes": 9203288,
+          "sha256": "3bdb437f04761bd51aa6144d619209acc3b2e652547de1c6b7f36e0a1e8070a4"
+        },
+        "lamp-vision-eval": {
+          "bytes": 1176656,
+          "sha256": "7d809949fbdd6006103c9be5911f5cc726cd229d85839835de837a9763e70419"
+        },
+        "lamp-voice": {
+          "bytes": 46970240,
+          "sha256": "a7a21210cdaabc477bfa0f9cf879c7e564c89a92cee9a2c7c7052e40329fde55"
+        },
+        "lamp-voice-eval": {
+          "bytes": 30027944,
+          "sha256": "2cbfad1c38a057c6f450b14a330fff25ed4847ee3b737329aec6377ce0873b13"
+        },
+        "lamp-world": {
+          "bytes": 1968784,
+          "sha256": "abbf1bc501547d7535a7a41b2fe81d69d0deb26b62da812b31befba5184559ff"
+        },
+        "replay_cost": {
+          "bytes": 1620040,
+          "sha256": "80c9dccfeb6060e55b86d0c14a3d4cbd75580a39ac36f26ca10bf00009cc1b07"
+        },
+        "schedule_check": {
+          "bytes": 4923120,
+          "sha256": "d3d8af69bb23ed1fa8b06750969ce0bcdb646d4990d15062b1e0ac2592afe532"
+        }
+      },
+      "event": "pull_request",
+      "head": "0c7c7c471a2ff15cf45b8776a79a74213c004d5f",
+      "pr": 10349,
+      "rollback_manifest": null,
+      "run_conclusion": "failure",
+      "run_id": 48986697166,
+      "run_url": "https://github.com/autonomous-ai/lampOS/actions/runs/48986697166",
+      "scope": "Artifact verification only; PR workflow builds its test merge tree.",
+      "sha256sums_sha256": "5dab15f1c49ca8963c05b950d91e3e13ac3a62d43cf225f0529d091a6f0fdf67",
+      "signed_update_manifest": null,
+      "source_unit_files": {
+        "lampOS/deploy/product/lamp-bridge.service": {
+          "bytes": 6187,
+          "git_blob": "8147480feb774864d21522f20ceaf4a4dcdbfb56",
+          "sha256": "48f25c6485fa836223b9961ad4b5bbea0cccb2e238dc2ea0900bf3ab42848e48"
+        },
+        "lampOS/deploy/product/lamp-voice.service": {
+          "bytes": 45997,
+          "git_blob": "63f805fbc35d3319354bb16ccf4bb8f3c06f15c1",
+          "sha256": "862dcb5a9be97e90a73a478d64b6a1cb351fe86d5de7fd054f943b1fb81b2761"
+        }
+      },
+      "tree": "e852bf6780cdbc0a1273ebc2367ae7e91c85c454",
+      "tree_file_sha256": "b86bbaf5dca1b6eebe98969ab242576bdc56b5cf675f4f3ee3c51c4e7e4be0d8"
+    },
+    {
+      "artifact_bytes": 231445011,
+      "artifact_id": 16606480908,
+      "artifact_name": "lampos-arm64-910d070b9650430bbacc7e1eb0ea51889ab9dfff",
+      "artifact_sha256": "8e1a8e87e0f8de0f557d2168e521b9eb7785a9f88178650a9916c59291331b87",
+      "binaries": {
+        "lamp-actions": {
+          "bytes": 5017488,
+          "sha256": "ab5f525c4de4f1790b910ca4837b9a2f59f8e770ef64ec1041b6520ea275c162"
+        },
+        "lamp-addons": {
+          "bytes": 1255576,
+          "sha256": "cd837e18c2ccc78bc0d5db1206fd65ff56070685afde438367a3eb0f610db007"
+        },
+        "lamp-air": {
+          "bytes": 943000,
+          "sha256": "7313adb6119960de93301dc4eef0ac3830d9da1f23a263780fa3809f1bca2fe9"
+        },
+        "lamp-apps-manage": {
+          "bytes": 1761136,
+          "sha256": "fab999310687c0dc0d743193035a6403fe6a17e9332d6b967f5672f39e347b8e"
+        },
+        "lamp-audio": {
+          "bytes": 2143976,
+          "sha256": "bf79990c8e15456bbb9bde5567ab00989b2638a61cd84d9ea700362c4a0c53dd"
+        },
+        "lamp-body": {
+          "bytes": 3629936,
+          "sha256": "ddf5f5834f01a7dee05a427101cae8e31a83b5bcbf9218d36105a002c79d7848"
+        },
+        "lamp-body-inspect": {
+          "bytes": 665224,
+          "sha256": "f0bae3370ef2eadf466ed8a970542335d15bfd919b65d9ab4867454a88279f09"
+        },
+        "lamp-body-measure": {
+          "bytes": 1607064,
+          "sha256": "50a93728e1eb7379888f7924e99781a904a47f5f98b712522c87cda0e086070b"
+        },
+        "lamp-body-mood": {
+          "bytes": 477072,
+          "sha256": "bfc3768f1d616de9d3257857a0dd305a322f0fa246b978ade57ef681e8895b0c"
+        },
+        "lamp-body-worker": {
+          "bytes": 1184976,
+          "sha256": "05fa43a10ebc1977fb0aba0dc087c93fa4018dcadf60f3519d416bd914c5bcaa"
+        },
+        "lamp-bridge": {
+          "bytes": 6954168,
+          "sha256": "062aa00b810e9345bbb48bdc9f2611c25c1f02a4297311f37f38a2a63e5b34fb"
+        },
+        "lamp-bus": {
+          "bytes": 1261000,
+          "sha256": "20470d1f770af83e2844789b7e44f5323f86e5067921ed687c5e060fffa47e5d"
+        },
+        "lamp-cloud": {
+          "bytes": 16642240,
+          "sha256": "cc254c3a86592ea89ec3efdddf58347861caa3b3ead9a86be65566da364eaa4f"
+        },
+        "lamp-control": {
+          "bytes": 13721048,
+          "sha256": "4542b3d75962c588358a2ed7b42201e4bb3127ba9ef65c678bce65aab7c3d8ab"
+        },
+        "lamp-controls": {
+          "bytes": 2657296,
+          "sha256": "136275c776579edee3a432cf8511e62f8211740329d1d6212d1ce089030120b7"
+        },
+        "lamp-ears": {
+          "bytes": 24977672,
+          "sha256": "635be09c246cad9d009cc936a1170ed49d00c5e90b474649e20bbedd051ae651"
+        },
+        "lamp-expression": {
+          "bytes": 4370040,
+          "sha256": "580e151097c920f4d9c2f0581ff5e2ffa4579b733ca5eae80d0d2e6f9f0ab73a"
+        },
+        "lamp-eyes": {
+          "bytes": 28547816,
+          "sha256": "83f865b2aebd70b85c5ff5e2af14839dae4d4512bfc8b66cc3796d36dca205dc"
+        },
+        "lamp-eyes-replay": {
+          "bytes": 25007528,
+          "sha256": "77b7f565cbfa106cf9fe1b18eeeff45dcd422cc58430c47efba1f94f54f99ca6"
+        },
+        "lamp-health": {
+          "bytes": 1413688,
+          "sha256": "8b71feb038dbf13b1c3ca1158b9e29ec9dcc7d87cbb63b182c00a90ec13e7132"
+        },
+        "lamp-ipc-probe": {
+          "bytes": 674288,
+          "sha256": "b69db4d846719f3bc6365fba5df9a8f16d5121468595340bb86582291501e65c"
+        },
+        "lamp-keeper": {
+          "bytes": 3370384,
+          "sha256": "345db88ff3a0a38cb74901d3327b73684517d2624f4b1cdcd612ef77d18d2d0c"
+        },
+        "lamp-memory": {
+          "bytes": 35929776,
+          "sha256": "7464875e4f6ac4b74fe4de8468d74e0bc25433111d594a255b9e697091bcb7ea"
+        },
+        "lamp-memory-bench": {
+          "bytes": 30102176,
+          "sha256": "fe6210751b560e3fd0512977f6ad2ec9497c9bafd5af71e578e398500ea3617c"
+        },
+        "lamp-memory-eval": {
+          "bytes": 19176088,
+          "sha256": "d6c57ae656516ec858aa07a2f041f1a38a0fcc8adb8766b0c243523b8fd7bf49"
+        },
+        "lamp-memory-fixture": {
+          "bytes": 36073896,
+          "sha256": "bb9ac9d5cfc78af0aaf570c7bec2e0b37eebbd42ecc9569057b2fc2ac2d9ff06"
+        },
+        "lamp-memory-semantic-probe": {
+          "bytes": 28658264,
+          "sha256": "f3ae16f2c046c952b67091ec3a8e24a670fd4d83c4cc61e102c9ff445f4cf019"
+        },
+        "lamp-memory-tiers-arm": {
+          "bytes": 5615432,
+          "sha256": "7cb813457c750f9670759fd60463cb9b21a1c2dbc05c3c00c2cb159c157816b5"
+        },
+        "lamp-mood": {
+          "bytes": 2048656,
+          "sha256": "caf6d6dac571f4a33cce8604225a5d208876c22786df801e366ab3d0e7e3df8c"
+        },
+        "lamp-name": {
+          "bytes": 24389664,
+          "sha256": "cc9f7e7a55f7eb72a943e96b8c5755943b5f6d63a2658e93d2e1ebd488c0641a"
+        },
+        "lamp-npu": {
+          "bytes": 3490424,
+          "sha256": "c3f95c22ddb5d686493575a1456bbeb63502df3c21b412db10543fe177c50b0a"
+        },
+        "lamp-observer": {
+          "bytes": 878864,
+          "sha256": "307e46a47f795456faf7a544cb218563d7dbd8b720b07947bb426767d7c94ab5"
+        },
+        "lamp-peek": {
+          "bytes": 3596656,
+          "sha256": "fb5774c18a3784ffc926d28cc868acc999c7e5d74f2aca498baaeb599116c6c1"
+        },
+        "lamp-phonon": {
+          "bytes": 12540448,
+          "sha256": "23fea921eceec6f01bfc9d91e620a9c8d384ce5320e614bd162fb573fde547e5"
+        },
+        "lamp-play": {
+          "bytes": 2916680,
+          "sha256": "844ccfd7bef319efdc9983fb3b077bb5d43629659fe73fd7843ce08a894663b7"
+        },
+        "lamp-policy": {
+          "bytes": 5207576,
+          "sha256": "30e1e920cea8fdf2b28cf9546e6cf92175079fe7162a8147b0d372d0a6d2efc1"
+        },
+        "lamp-policy-fit": {
+          "bytes": 919432,
+          "sha256": "ae4d2810b28c0942e73130ad8f993f1e8dc6ba2abf99905bf22021f2e7e6f05d"
+        },
+        "lamp-policy-judges": {
+          "bytes": 4711064,
+          "sha256": "60a997061be3545b8cd61adc5feb4253426ccd39355e035cf9f9fe0ff6b4491e"
+        },
+        "lamp-policy-replay": {
+          "bytes": 2930600,
+          "sha256": "ca804e19de3758387fc64fe8ad21f2ad1d9bab7ac51fa5ce1e5a56978b67d99d"
+        },
+        "lamp-records": {
+          "bytes": 1450952,
+          "sha256": "390cfbbce2b4d8cfdcf41ec39b401e8efbf0a30568a5d0814211e49f90e3efa0"
+        },
+        "lamp-records-fixture": {
+          "bytes": 1493744,
+          "sha256": "eb5fad10f5fd5f282356776ad497ae88b4028b8b49b2750073a85923b156d4e4"
+        },
+        "lamp-same-voice": {
+          "bytes": 24245464,
+          "sha256": "2e17054db936c95984ce4419a88ee7bd6a5b6f7dbedd11bc86c0359c9c865d23"
+        },
+        "lamp-schedule": {
+          "bytes": 4750016,
+          "sha256": "8248b8651d5f14a22a0cca924dc8cdb53b775410da21ad650e0846f19e277029"
+        },
+        "lamp-seems-measure": {
+          "bytes": 16762928,
+          "sha256": "9d5222db0462baa7fea785f5caeea1fe51a9a750da6d93d3348d1d0611606376"
+        },
+        "lamp-seen": {
+          "bytes": 6911328,
+          "sha256": "98c53b3f2e00c52b481e81f7f6aecc5c57cea1e173c8a3db27e60fa1c31f8b08"
+        },
+        "lamp-selftest": {
+          "bytes": 1638960,
+          "sha256": "e70feb133bc03a3eb7b9fa5ab69c2047ab9c6d97571d1011a03015d856e93f17"
+        },
+        "lamp-services": {
+          "bytes": 10643096,
+          "sha256": "49e900c92e69d49eaf9f394bf398432cb15bcbfed1675410d957058fd7a171ef"
+        },
+        "lamp-settings": {
+          "bytes": 1579208,
+          "sha256": "e5310663fdb7b91bf7eac408b8efc8f6af7c8427919921ec556da0c7c6077181"
+        },
+        "lamp-setup": {
+          "bytes": 8638264,
+          "sha256": "a39d9accd55afccda951b45e7f4d6735f4e8a527c585b2504fbd2890374aeb17"
+        },
+        "lamp-sim": {
+          "bytes": 27638848,
+          "sha256": "a8471de161af85fdacf7f5e5cb62f7e8b02fe9aabe59def7dcd0854059ce30ec"
+        },
+        "lamp-skills": {
+          "bytes": 13216192,
+          "sha256": "1a1513938d149c1e91d29bf62d762e8ffeed0f8ffed2229cc8592a849ec42c33"
+        },
+        "lamp-sound-fixtures": {
+          "bytes": 1006032,
+          "sha256": "8c7fceeaedb359c310048f6a39ecaa905d0800d811066e439a4795bfbdaace68"
+        },
+        "lamp-station": {
+          "bytes": 1819752,
+          "sha256": "a7585ae7596c9d1e7fb12262ae17d7423dc653cdbbc8204d55f3e365bcd72cdd"
+        },
+        "lamp-surround": {
+          "bytes": 15035600,
+          "sha256": "6f9979e08f75674f2a7428e0a1a9ddb2becfcafc1463e569bf5d8b58db753ca8"
+        },
+        "lamp-tasks": {
+          "bytes": 14593992,
+          "sha256": "013fa091126bff7ced1aa988a811a9ec68683c84f74cb1babeeb0599b460713e"
+        },
+        "lamp-tasks-harness-fixture": {
+          "bytes": 766880,
+          "sha256": "d065469c0e5122fb95b2949fc947f4ee6ac690e34f74305cb676a3b569694b62"
+        },
+        "lamp-turn-end": {
+          "bytes": 24822208,
+          "sha256": "7a5feac50d198597f684ab61928fdf8ef96bbc8712f3370cf3f29fbc487f9d55"
+        },
+        "lamp-update": {
+          "bytes": 9175040,
+          "sha256": "b7f2d5bedb75bd06dd9243624b6333d2ad6d9a83c35e08bb8d834199be79fa3f"
+        },
+        "lamp-vision-eval": {
+          "bytes": 1176536,
+          "sha256": "5b9b864570709ad940311897af1f80b0aaebdf3d28aaf9733691f9640e158905"
+        },
+        "lamp-voice": {
+          "bytes": 47032464,
+          "sha256": "196f61c9815553f36b833e4de9c06066f17198a411bd362611547ae001a3a59d"
+        },
+        "lamp-voice-eval": {
+          "bytes": 29991488,
+          "sha256": "41d0c9f2db23d3f88a5c2f1a1f6dac7acf6a67fc90a2b767399a3ab76ef21afd"
+        },
+        "lamp-world": {
+          "bytes": 1963592,
+          "sha256": "4bdd65d988c9f7db8e6c354996c8cd0056dea24b1fa09b0f1862166ed1334943"
+        },
+        "replay_cost": {
+          "bytes": 1619776,
+          "sha256": "3c8f22b1a68b5ebb37286977cb2d825c49adeb28d396f2d242dd968106088a28"
+        },
+        "schedule_check": {
+          "bytes": 4918312,
+          "sha256": "9e86bbea1b599d6ecce18c55d6e07f732902c1de0fe541b12da8506ebade8fb2"
+        }
+      },
+      "event": "pull_request",
+      "head": "910d070b9650430bbacc7e1eb0ea51889ab9dfff",
+      "pr": 10354,
+      "rollback_manifest": null,
+      "run_conclusion": "success",
+      "run_id": 48948457993,
+      "run_url": "https://github.com/autonomous-ai/lampOS/actions/runs/48948457993",
+      "scope": "Artifact verification only; PR workflow builds its test merge tree.",
+      "sha256sums_sha256": "2a5ebffae441aefb582b9ba3cfff15039592191a666eb05fdfde7439c6b8ef87",
+      "signed_update_manifest": null,
+      "source_unit_files": {
+        "lampOS/deploy/product/lamp-bridge.service": {
+          "bytes": 6081,
+          "git_blob": "63033ec99b78ab7eb3cea115f08c10af43523dd7",
+          "sha256": "cc92f016236de64f11de7a1b26207d6baa9f23cc69430c41a82a39ef4579229b"
+        },
+        "lampOS/deploy/product/lamp-skills-manage@.service": {
+          "bytes": 4819,
+          "git_blob": "550050d9cc5fe900106583f66f593db1a91e5c73",
+          "sha256": "aebced4071ea656a845e5cbc80f37aead9cd2a5bc03386fabdd6a670e47d01fb"
+        },
+        "lampOS/deploy/product/lamp-skills.service": {
+          "bytes": 12459,
+          "git_blob": "bdeaccf6b48179b76030c88eb69a670b44317b53",
+          "sha256": "c58197262176691462ae707477131b6cb8a4375b50f370f0fde02dea1154fe01"
+        }
+      },
+      "tree": "1a188aafcc28de1d42af677e86845476c8af1e16",
+      "tree_file_sha256": "afbc65aff1661d74feab6d3be6e40d7a805c270c1351bf054431c3b0c13d545f"
+    }
+  ],
+  "bookable": false,
+  "method": "Downloaded each GitHub artifact zip; checked metadata ID, exact head, run, name, byte length and full digest; checked every SHA256SUMS entry against uncompressed bytes and ELF64 little-endian AArch64 header. No binary executed.",
+  "missing_hosted_build": {
+    "actions_runs_total_count": 0,
+    "head": "dd9addbec0aaf630c2eb2216b57ce4627cc78f21",
+    "pr": 10359
+  },
+  "verified_utc": "2026-12-13T06:25:30+00:00"
+}
