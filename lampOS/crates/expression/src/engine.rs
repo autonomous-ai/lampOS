@@ -38,10 +38,7 @@ pub enum Input {
     Activity(PersonActivity),
     Playout(VoicePlayout),
     Sound(VoiceSound),
-    /// The person at the desk has their head down, fresh from `room/activity`
-    /// (`LAMP_EXPRESSION_HEAD_DOWN=on`): `down` once the state has held a few
-    /// seconds, false for any other state. The only thing that stops
-    /// expressive motion for a person reading or writing.
+    /// A replay can supply the head-down state of a person at the desk.
     HeadDown {
         stamp: ClockStamp,
         down: bool,
@@ -853,8 +850,7 @@ impl Engine {
             .is_some_and(|at| now_us.saturating_sub(at) < self.catalogue.timing.joints_stale_us)
     }
 
-    /// Whether the person at the desk has their head down, as `room/activity`
-    /// said it within the last `context_stale_us` (`LAMP_EXPRESSION_HEAD_DOWN`):
+    /// Whether replay supplied a head-down state within the last `context_stale_us` for
     /// reading or writing, so no expressive move (no nod, look or tilt) while
     /// it lasts; the breath and the idle light stay. A stale or missing
     /// reading is not concentrating, never a quiet room alone.
