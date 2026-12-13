@@ -2093,7 +2093,6 @@ impl SkillHarness {
         config.new_folder = None;
         config.new_folder_only = None;
         config.session_index = None;
-        config.absolute_folder = false;
         config.engines_ready = false;
         config.restart_daemon = false;
         config.health_after_start = false;

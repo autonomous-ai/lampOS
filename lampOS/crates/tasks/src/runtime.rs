@@ -5809,24 +5809,16 @@ fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64
     }
 }
 
-/// How the production adapter calls Harness: `serve`'s switches for it
-/// (`--harness-as-person`, `--folder-missing`, `--engines-ready`,
-/// `--reply-named`, `--absolute-folder`), each [`CliConfig`]'s
-/// field of that
-/// name, and `--new-folder`, which keeps the folders seen in
-/// [`NEW_FOLDER_FILE`] of the tasks folder.
+/// Settings for the production Harness adapter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HarnessSwitches {
     pub as_person: bool,
     pub folder_missing: bool,
     pub engines_ready: bool,
     pub reply_named: bool,
-    pub absolute_folder: bool,
-    pub new_folder: bool,
 }
 
-/// The file in the tasks folder where `serve --new-folder` keeps the
-/// `~/harnesses/<name>` folders seen on each computer.
+/// Computers where the machines project folder has been seen.
 pub const NEW_FOLDER_FILE: &str = "folders-seen.json";
 
 /// The file in the tasks folder where `serve --reply-named` keeps the
@@ -5837,21 +5829,13 @@ pub const NEW_FOLDER_FILE: &str = "folders-seen.json";
 pub const SESSION_INDEX_FILE: &str = "sessions-started.json";
 
 impl HarnessSwitches {
-    /// Set `cli` as `serve` does: each switch its field, and the folders
-    /// seen kept in [`NEW_FOLDER_FILE`] of the tasks folder `dir`.
-    /// `from_machines` is whether `serve --targets-from-machines` is on: it
-    /// names [`MACHINES_PROJECT`], which nothing else makes, so it always
-    /// has that folder made on the first hand-over to each computer, as
-    /// `--new-folder` does, and only that one unless `--new-folder` is set
-    /// (#5541). The two cannot be split.
+    /// Only targets from machines need the first hand-over to create the project folder.
     pub fn apply(&self, cli: &mut CliConfig, dir: &Path, from_machines: bool) {
         cli.as_person = self.as_person;
         cli.folder_missing = self.folder_missing;
         cli.engines_ready = self.engines_ready;
         cli.reply_named = self.reply_named;
-        cli.absolute_folder = self.absolute_folder;
-        cli.new_folder = (self.new_folder || from_machines).then(|| dir.join(NEW_FOLDER_FILE));
-        cli.new_folder_only = (!self.new_folder && from_machines).then(|| MACHINES_PROJECT.into());
+        cli.new_folder = from_machines.then(|| dir.join(NEW_FOLDER_FILE));
         // Only a lamp that finds sessions by name keeps the ones it started.
         cli.session_index = self.reply_named.then(|| dir.join(SESSION_INDEX_FILE));
     }
