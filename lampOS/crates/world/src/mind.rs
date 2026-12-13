@@ -3,6 +3,7 @@
 use crate::{World, read::Clock};
 use lamp_bus::{Bus, Kind, Message};
 use lamp_msgs::*;
+use std::collections::BTreeMap;
 
 /// The executable cannot select Include. Both paths use the same cadence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,41 +63,42 @@ impl Anchor {
     }
 }
 
+// One entry per fixed input topic. A clock change invalidates the
+// conversion, but only a new publication may replace that decision.
+struct Legacy {
+    publisher: String,
+    sequence: u64,
+    observed: Option<u64>,
+}
+
 struct Sample<'a> {
+    legacy: &'a mut BTreeMap<&'static str, Legacy>,
     bus: &'a Bus,
     clock: Clock<'a>,
     anchor: Anchor,
 }
 
 impl Sample<'_> {
-    fn get(&self, topic: &str, ty: &str, source: &str, ms: u64) -> Option<(Time, Message)> {
+    fn get(
+        &mut self,
+        topic: &'static str,
+        ty: &str,
+        source: &str,
+        ms: u64,
+    ) -> Option<(Time, Message)> {
         let m = self.bus.latest(topic).ok()??;
         let h = &m.header;
         let boot = self.clock.boot?;
         // Legacy publishers have no kernel clock stamp. Only admit new
         // samples on this live bus, with both age checks, after startup.
         let lifetime = h.expires_ms.unwrap_or(ms).min(ms);
-        let at = match h.clock.as_deref() {
-            Some(id) if id == boot => h.at_us,
-            Some(_) => return None,
-            None => {
-                if self.clock.now_unix_ms.checked_sub(h.at_unix_ms)? >= lifetime {
-                    return None;
-                }
-                self.anchor.publication(h.at_unix_ms)?
-            }
-        };
-        let until = at.checked_add(lifetime * 1000)?;
-        if m.expired
-            || h.kind != Kind::Latest
+        if h.kind != Kind::Latest
             || h.enc != lamp_bus::JSON
             || h.topic != topic
             || h.type_name.as_deref() != Some(ty)
             || h.source != source
             || h.seq == 0
             || h.boot.is_empty()
-            || at > self.clock.now_us
-            || self.clock.now_us >= until
         {
             return None;
         }
@@ -109,6 +111,39 @@ impl Sample<'_> {
             .iter()
             .any(|p| p.name == source && p.boot == h.boot)
         {
+            return None;
+        }
+        let at = match h.clock.as_deref() {
+            Some(id) if id == boot => h.at_us,
+            Some(_) => return None,
+            None => {
+                let entry = self.legacy.entry(topic).or_insert_with(|| Legacy {
+                    publisher: h.boot.clone(),
+                    sequence: 0,
+                    observed: None,
+                });
+                if entry.publisher != h.boot || entry.sequence < h.seq {
+                    entry.publisher.clone_from(&h.boot);
+                    entry.sequence = h.seq;
+                    entry.observed = self.anchor.publication(h.at_unix_ms);
+                }
+                if entry.sequence != h.seq {
+                    return None;
+                }
+                if m.expired
+                    || self
+                        .clock
+                        .now_unix_ms
+                        .checked_sub(h.at_unix_ms)
+                        .is_none_or(|age| age >= lifetime)
+                {
+                    entry.observed = None;
+                }
+                entry.observed?
+            }
+        };
+        let until = at.checked_add(lifetime * 1000)?;
+        if m.expired || at > self.clock.now_us || self.clock.now_us >= until {
             return None;
         }
         Some((Time { at, until }, m))
@@ -196,7 +231,7 @@ fn colour(c: &str) -> Option<MindColour> {
 }
 
 impl Sample<'_> {
-    fn lamp(&self, v: &mut MindState) {
+    fn lamp(&mut self, v: &mut MindState) {
         if let Some((t, j)) = read!(self, JointState, "body", 300)
             && let Some((deg, counts)) = angles(&j)
         {
@@ -288,7 +323,7 @@ impl Sample<'_> {
         }
     }
 
-    fn controls(&self, v: &mut MindState, boot: &str) {
+    fn controls(&mut self, v: &mut MindState, boot: &str) {
         if let Some((t, c)) = read!(self, ControlsState, "controls", 300)
             && c.check().is_ok()
             && let Some(t) = self.stamped(t, &c.stamp, 300)
@@ -334,6 +369,7 @@ mod room;
 /// changes in omitted fields through the output schedule.
 pub struct Projection {
     anchor: Option<Anchor>,
+    legacy: BTreeMap<&'static str, Legacy>,
     covered_until: u64,
     next: u64,
     generation: Option<room::Generation>,
@@ -345,6 +381,7 @@ impl Projection {
     pub fn new(now: u64, personal: PersonalState) -> Self {
         Self {
             anchor: None,
+            legacy: BTreeMap::new(),
             covered_until: 0,
             next: now,
             generation: None,
@@ -362,12 +399,22 @@ impl Projection {
         quiet: bool,
     ) -> Option<MindState> {
         let now = clock.now_us;
-        let anchor = self.anchor.filter(|a| a.agrees(clock)).unwrap_or(Anchor {
+        if self.anchor.is_some_and(|a| !a.agrees(clock)) {
+            for entry in self.legacy.values_mut() {
+                entry.observed = None;
+            }
+            self.anchor = None;
+        }
+        let anchor = *self.anchor.get_or_insert(Anchor {
             mono: now,
             wall: clock.now_unix_ms,
         });
-        self.anchor = Some(anchor);
-        let s = Sample { bus, clock, anchor };
+        let mut s = Sample {
+            bus,
+            clock,
+            anchor,
+            legacy: &mut self.legacy,
+        };
         let mut v = MindState::default();
         let (generation, permit) = s.permission(&mut v).unzip();
         // A later lease cannot cover a gap, even within one generation.

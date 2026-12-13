@@ -11,7 +11,7 @@ pub(super) struct Generation {
 }
 
 impl Sample<'_> {
-    pub(super) fn permission(&self, v: &mut MindState) -> Option<(Generation, Time)> {
+    pub(super) fn permission(&mut self, v: &mut MindState) -> Option<(Generation, Time)> {
         let (mt, m) = self.get(VoiceMute::TOPIC, VoiceMute::TYPE, "voice", 3000)?;
         let mute = m.parse::<VoiceMute>().ok()?;
         mute.check().ok()?;
@@ -60,7 +60,7 @@ impl Sample<'_> {
     }
 
     pub(super) fn room(
-        &self,
+        &mut self,
         v: &mut MindState,
         since: u64,
         permit: Time,
@@ -164,7 +164,7 @@ impl Sample<'_> {
         }
     }
 
-    pub(super) fn conversation(&self, v: &mut MindState, w: &World, since: u64, permit: Time) {
+    pub(super) fn conversation(&mut self, v: &mut MindState, w: &World, since: u64, permit: Time) {
         let Some((t, state)) = read!(self, VoiceState, "voice", 3000) else {
             return;
         };

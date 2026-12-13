@@ -461,3 +461,43 @@ fn unstamped_body_uses_publication_time_not_process_uptime() {
     replacement.publish_json(100_000, &state).unwrap();
     assert_eq!(sample(700_000).unwrap().observed_us, start + 699_000);
 }
+
+#[test]
+fn backward_wall_step_never_revives_a_kept_publication() {
+    let dir = tempfile::Builder::new()
+        .prefix("split")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let wall = Arc::new(AtomicU64::new(600_000));
+    let mono = Arc::new(AtomicU64::new(600_000_000));
+    let wall_read = wall.clone();
+    let mono_read = mono.clone();
+    let bus = Bus::new(dir.path()).unwrap().clocks(
+        move || wall_read.load(Ordering::Relaxed),
+        move || mono_read.load(Ordering::Relaxed),
+    );
+    let mut body = bus
+        .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+        .unwrap();
+    let state =
+        json!({"name":JOINTS,"position":[0.,0.,0.,0.,0.],"velocity":[],"effort":[],"commanded":[]});
+    let mut p = Projection::new(600_000_000, PersonalState::Omit);
+    let mut sample = |mono_ms: u64, wall_ms: u64| {
+        mono.store(mono_ms * 1000, Ordering::Relaxed);
+        wall.store(wall_ms, Ordering::Relaxed);
+        p.sample(&bus, &World::new(), clock(&bus, mono_ms * 1000), false)
+            .unwrap()
+            .joint_deg
+    };
+    assert!(sample(600_000, 600_000).is_none());
+    wall.store(600_100, Ordering::Relaxed);
+    body.publish_json(10_100_000, &state).unwrap();
+    assert_eq!(sample(600_100, 600_100).unwrap().observed_us, 600_099_000);
+    assert!(sample(600_500, 600_500).is_none());
+    assert!(sample(600_600, 599_600).is_none());
+    // Wall age is zero again. No write since the expired sample.
+    assert!(sample(601_100, 600_100).is_none());
+    // Even the same wall millisecond can contain a genuinely new sequence.
+    body.publish_json(11_100_000, &state).unwrap();
+    assert_eq!(sample(601_200, 600_200).unwrap().observed_us, 601_099_000);
+}
