@@ -1742,7 +1742,8 @@ may supersede only a still-current observation of the same category that
 was included in the prepared input and is no newer than its evidence.
 A `supersedes` naming a supplied observation of another category loses
 only that link (`tidy::supersedes_another_category`): the observation is
-kept, the old one stays current, the job's other proposals are kept, and
+kept, the old one stays current until nightly settle (#10078,
+`LAMP_MEMORY_NIGHTLY_SETTLE`) retires it, the job's other proposals are kept, and
 the log counts the links dropped, never their words (#10078's row, 13 Dec:
 one such link refused the whole job). Any other invalid supersession still
 refuses the job.
