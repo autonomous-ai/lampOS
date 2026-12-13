@@ -6332,8 +6332,7 @@ after a take-over, but now for every turn:
       The speech to text is still asked for such a line.
     - **Set aside**: `said_to_me`
       (`not_said_to_me` is not read), every hold and let-out in
-      `judged_verdict` (the face as a sign, lone words, untied and others'
-      answers, the busy-room and turned-away rules, the trust and
+      `judged_verdict` (the face as a sign, lone words, the busy-room and turned-away rules, the trust and
       quiet-room voice checks), the Policy's wait, the notes that a line may
       be people's talk, the chains that kept an answer from renewing, the made
       skill's said-start face check (`holds_said_start`), and the model's

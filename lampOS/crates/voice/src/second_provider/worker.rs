@@ -821,6 +821,10 @@ pub fn checks_sounds(files: &crate::provider_worker::Files) -> bool {
     files.attention && files.sounds_checked
 }
 
+fn decline_offered(offered: bool, simple_call: bool) -> bool {
+    offered && !simple_call
+}
+
 /// The `worker second` flags: the Live provider worker's, as
 /// `coordinator::provider_arguments` passes them, parsed by the same code,
 /// but for `--keep-link`: this route has no link to keep.
@@ -833,9 +837,10 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // `LAMP_SIMPLE_CALL`: every line let out is the lamp's, so the model is
     // offered no `not_for_me`, and no note tells it a line may be people's
     // talk (the product owner, 27 Nov 2026).
-    if crate::second_provider::simple_call_on() {
-        parsed.2.tools.decline = false;
-    }
+    parsed.2.tools.decline = decline_offered(
+        parsed.2.tools.decline,
+        crate::second_provider::simple_call_on(),
+    );
     if parsed.2.keep_link {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,

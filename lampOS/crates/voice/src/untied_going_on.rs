@@ -611,6 +611,20 @@ mod tests {
     /// row condition on #8689) correct; desk talk opening "No," or saying
     /// "make it" further in does not.
     #[test]
+    fn a_set_off_name_distinguishes_desk_talk_from_a_cut_in() {
+        let line = "Ma'am, tell me a joke.";
+        assert!(desk_talk(line));
+        assert!(!tied(line, &["What time is it?", "Ten past two."]));
+        for line in [
+            "Okay, tell me a joke.",
+            "Lamp, tell me a joke.",
+            "Tell me a joke.",
+        ] {
+            assert!(!opens_with_a_set_off_name(line), "{line}");
+        }
+    }
+
+    #[test]
     fn a_correction_of_what_was_asked_corrects() {
         for line in [
             "No, I meant Spain.",

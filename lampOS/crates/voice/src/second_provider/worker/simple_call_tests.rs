@@ -103,6 +103,80 @@ fn judged(
     verdict
 }
 
+#[test]
+fn simple_call_removes_the_decline_tool() {
+    assert!(!decline_offered(true, true));
+    assert!(decline_offered(true, false));
+    assert!(!decline_offered(false, false));
+}
+
+#[test]
+fn admitted_lines_keep_the_simple_note_without_holding_round_one() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let now = monotonic_us();
+    let quiet = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    let check = |h: &Heeding, id| {
+        assert_eq!(h.conversation_note_for(id), None, "request {id}");
+        assert_eq!(h.call_note_for(id), SIMPLE_NOTE, "request {id}");
+        assert!(!h.holds_round_one(id), "request {id}");
+    };
+
+    let mut follow = heeding(true, Some(5));
+    assert_eq!(judged(&mut follow, 8, now, "And tomorrow?", quiet()), None);
+    check(&follow, 8);
+
+    let mut call = heeding(true, None);
+    call.taking_the_line_after_a_heard_call();
+    assert_eq!(
+        judged(
+            &mut call,
+            9,
+            now,
+            "Hey Lamp, what time is it?",
+            call_at(now)
+        ),
+        None
+    );
+    check(&call, 9);
+    assert_eq!(
+        judged(&mut call, 10, now + 3 * S, "In Hanoi.", quiet()),
+        None
+    );
+    check(&call, 10);
+
+    let mut heard = heeding(true, None);
+    heard.taking_the_line_after_a_heard_call();
+    let base = now.saturating_sub(30 * S);
+    assert_eq!(
+        judged(&mut heard, 11, base, "Something else entirely.", quiet()),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+    let orphan = signs(
+        None,
+        crate::room_told::Room::Unknown,
+        vec![(base + 3 * S, 0.95)],
+    );
+    assert_eq!(
+        judged(
+            &mut heard,
+            12,
+            base + 5 * S,
+            "What is eight minus two?",
+            orphan
+        ),
+        None
+    );
+    check(&heard, 12);
+
+    let mut own = heeding(true, None);
+    let owner = crate::attention::own_request();
+    let previous = owner.swap(13, std::sync::atomic::Ordering::AcqRel);
+    let verdict = judged(&mut own, 13, now, "Time for water.", quiet());
+    owner.store(previous, std::sync::atomic::Ordering::Release);
+    assert_eq!(verdict, None);
+    check(&own, 13);
+}
+
 /// Out of a conversation, one person facing the lamp, seen speaking a
 /// question with no "Hey Lamp": answered without the switch (the facing
 /// door), held with it.
