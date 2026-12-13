@@ -65,7 +65,11 @@ fn locked<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// (there is no slide to read, as lamp-controls says here, and no microphone of
 /// the stand-in's to mute). Only the stand-in voice runs this: with the real
 /// voice nobody else may say either.
-fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
+///
+/// `for_expression`: lamp-sim's own lamp-expression is beside it, so the voice also says what that reads
+/// of it (`voice/progress`, `room/state`). Where another lamp-expression runs (the container's, which
+/// the real voice feeds), nothing is said: with no voice it keeps still, and a feed moves the head.
+fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>>> {
     let state = Arc::new(Mutex::new(State {
         publisher: bus.publisher_declared(
             VoiceState::TOPIC,
@@ -81,9 +85,14 @@ fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
     )?;
     // What lamp-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
-    let mut progress =
-        bus.publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")?;
-    let mut room = bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "voice")?;
+    let mut expression = if for_expression {
+        Some((
+            bus.publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")?,
+            bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "voice")?,
+        ))
+    } else {
+        None
+    };
     let (session_id, clock_id) = (leases.boot().to_owned(), crate::boot_id());
     let controller_boot = format!("{:032x}", u128::from(std::process::id()) + 1);
     let told = Arc::clone(&state);
@@ -106,35 +115,37 @@ fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
                 no_slide: true,
             };
             let _ = leases.publish_json(at_us, &lease);
-            if sequence % 10 == 1 {
-                let now = locked(&told).now;
-                let timing = VoiceTiming {
-                    stamp: ClockStamp {
-                        clock_id: clock_id.clone(),
-                        at_us,
-                        sequence,
-                    },
-                    session_id: session_id.clone(),
-                    turn: 0,
-                    request: 0,
-                    state: now,
-                    accepting_input: now == Voice::Resting,
-                    event: VoiceEvent::State,
-                    first_audio_us: None,
-                };
-                let said = VoiceProgress {
-                    timing,
-                    audio_generation: 1,
-                    held: false,
-                };
-                let _ = progress.publish_json(at_us, &said);
-            }
-            if sequence % 100 == 1 {
-                let quiet = RoomState {
-                    state: Room::Quiet,
-                    another_voice: None,
-                };
-                let _ = room.publish_json(at_us, &quiet);
+            if let Some((progress, room)) = expression.as_mut() {
+                if sequence % 10 == 1 {
+                    let now = locked(&told).now;
+                    let timing = VoiceTiming {
+                        stamp: ClockStamp {
+                            clock_id: clock_id.clone(),
+                            at_us,
+                            sequence,
+                        },
+                        session_id: session_id.clone(),
+                        turn: 0,
+                        request: 0,
+                        state: now,
+                        accepting_input: now == Voice::Resting,
+                        event: VoiceEvent::State,
+                        first_audio_us: None,
+                    };
+                    let said = VoiceProgress {
+                        timing,
+                        audio_generation: 1,
+                        held: false,
+                    };
+                    let _ = progress.publish_json(at_us, &said);
+                }
+                if sequence % 100 == 1 {
+                    let quiet = RoomState {
+                        state: Room::Quiet,
+                        another_voice: None,
+                    };
+                    let _ = room.publish_json(at_us, &quiet);
+                }
             }
             if sequence % 100 == 1 {
                 let mut state = locked(&told);
@@ -150,14 +161,14 @@ fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
 /// Serves the say socket at `path`, forever, telling each line on `bus`'s
 /// `voice/line` and what the voice is doing on `voice/state`. The topics are
 /// declared before the socket exists, so a socket that is there means a
-/// subscriber can already find them.
-pub fn serve_say(path: &Path, bus: &Bus) -> std::io::Result<()> {
+/// subscriber can already find them. `for_expression`: see [`standing`].
+pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Result<()> {
     let lines = Arc::new(Mutex::new(bus.publisher_declared(
         SaidLine::TOPIC,
         &SaidLine::declaration(),
         "voice",
     )?));
-    let state = standing(bus)?;
+    let state = standing(bus, for_expression)?;
     // Phonon speaks the lines when the container asked for it (`LAMP_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
     let _ = std::fs::remove_file(path);
@@ -999,7 +1010,7 @@ mod tests {
             .unwrap();
         {
             let (socket, bus) = (socket.clone(), bus.clone());
-            thread::spawn(move || serve_say(&socket, &bus));
+            thread::spawn(move || serve_say(&socket, &bus, false));
         }
         let mut next = || {
             let message = states.recv(Duration::from_secs(3)).unwrap();
@@ -1022,6 +1033,31 @@ mod tests {
     }
 
     #[test]
+    fn the_stand_in_voice_feeds_expression_only_when_asked_to() {
+        for (asked, name) in [(true, "lsq"), (false, "lsr")] {
+            let dir = crate::test_root().join(format!("{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let bus = Bus::new(dir.join("bus")).unwrap();
+            let socket = dir.join("say.sock");
+            {
+                let (socket, bus) = (socket.clone(), bus.clone());
+                thread::spawn(move || serve_say(&socket, &bus, asked));
+            }
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !socket.exists() {
+                assert!(std::time::Instant::now() < deadline, "no say socket");
+                thread::sleep(Duration::from_millis(10));
+            }
+            thread::sleep(Duration::from_millis(1500));
+            for topic in [VoiceProgress::TOPIC, RoomState::TOPIC] {
+                let said = bus.latest(topic).ok().flatten().is_some();
+                assert_eq!(said, asked, "{topic}, asked {asked}");
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
     fn the_stand_in_voice_renews_a_lease_that_says_the_lamp_is_not_private() {
         let dir = crate::test_root().join(format!("lsp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1032,7 +1068,7 @@ mod tests {
             .unwrap();
         {
             let (socket, bus) = (socket.clone(), bus.clone());
-            thread::spawn(move || serve_say(&socket, &bus));
+            thread::spawn(move || serve_say(&socket, &bus, false));
         }
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         let mut accepted = Vec::new();
