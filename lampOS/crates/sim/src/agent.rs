@@ -66,6 +66,8 @@ pub struct Plan {
     lamp_tools: Option<PathBuf>,
     path: OsString,
     key: String,
+    /// `relay.url`'s DeepSeek base, when the developer gave one: the forwarder sends the key there, not to the company relay.
+    relay_base: Option<String>,
     /// The mark native-sim.sh keeps (its fetcher's pid) while OpenClaw is still downloading.
     coming: Option<PathBuf>,
 }
@@ -85,6 +87,21 @@ fn packages(environment: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     })
 }
 
+/// The agent's model goes where the voice's does: the company relay, or `relay.url`'s DeepSeek base when the developer names another
+/// (the forwarder then sends the key there). A bad address is said, not worked around: the key would go to it.
+fn relay_base_of(url: Option<&str>) -> Result<Option<String>, String> {
+    match url {
+        None => Ok(None),
+        Some(url) if crate::real_voice::service_url_ok(url) => {
+            Ok(Some(crate::real_voice::relay_deepseek(url)))
+        }
+        Some(_) => Err(
+            "relay.url must be an https:// address with a host and no ? # or @ (your relay key is sent there)"
+                .to_owned(),
+        ),
+    }
+}
+
 /// The plan, or why the real agent cannot run, in words that carry no key.
 pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Result<Plan, String> {
     let file = crate::keys::path_from(environment);
@@ -92,9 +109,10 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
     let key = keys
         .relay
         .as_ref()
-        .ok_or("no relay key (lamp-sim keys set relay)")?
+        .ok_or("no relay key (put LAMP_RELAY_KEY=... in .env)")?
         .expose()
         .to_owned();
+    let relay_base = relay_base_of(keys.relay_url.as_ref().map(|url| url.expose().trim()))?;
     let part = |name: &str| {
         let path = bin.join(name);
         path.is_file()
@@ -126,6 +144,7 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
         lamp_tools,
         path,
         key,
+        relay_base,
         coming,
     })
 }
@@ -258,11 +277,11 @@ impl Plan {
             &self.path,
             &home.join("forwarder.log"),
         )?;
-        let mut forwarder = forwarder
-            .arg("--state")
-            .arg(&cloud)
-            .stdin(Stdio::piped())
-            .spawn()?;
+        let forwarder = forwarder.arg("--state").arg(&cloud);
+        if let Some(base) = &self.relay_base {
+            forwarder.arg("--relay-base").arg(base);
+        }
+        let mut forwarder = forwarder.stdin(Stdio::piped()).spawn()?;
         if let Some(mut stdin) = forwarder.stdin.take() {
             writeln!(stdin, "{}", self.key)?;
         }
@@ -479,10 +498,39 @@ mod tests {
     }
 
     #[test]
+    fn the_forwarder_follows_relay_url_and_a_bad_address_is_said() {
+        assert_eq!(relay_base_of(None), Ok(None));
+        assert_eq!(
+            relay_base_of(Some("https://relay.example.invalid/team/ai/")),
+            Ok(Some(
+                "https://relay.example.invalid/team/ai/v1/deepseek".to_owned()
+            ))
+        );
+        assert_eq!(
+            relay_base_of(Some("https://relay.example.invalid/other")),
+            Ok(Some(
+                "https://relay.example.invalid/other/deepseek".to_owned()
+            ))
+        );
+        for bad in [
+            "http://relay.example.invalid/ai",
+            "https://x.invalid/a?b",
+            "https://u@x.invalid",
+        ] {
+            assert!(
+                relay_base_of(Some(bad))
+                    .unwrap_err()
+                    .contains("relay.url must be"),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
     fn no_key_says_how_to_set_one() {
         let none = |name: &str| (name == "HOME").then(|| OsString::from("/nonexistent"));
         let why = plan(Path::new("/nonexistent"), &none).err().unwrap();
-        assert_eq!(why, "no relay key (lamp-sim keys set relay)");
+        assert_eq!(why, "no relay key (put LAMP_RELAY_KEY=... in .env)");
     }
 
     /// A new home, signed out: lamp-tasks starts with no app choice kept, no look at Harness's engines (`reported` none) and the

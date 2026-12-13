@@ -1153,7 +1153,7 @@ pub fn second_route(keys: &crate::keys::Keys) -> Result<SecondRoute<'_>, String>
         }));
     }
     Err(format!(
-        "{} (or give the team's one relay key: lamp-sim keys set relay)",
+        "{} (or put the team's one relay key: LAMP_RELAY_KEY=... in .env)",
         own.into_text()
     ))
 }
@@ -1161,12 +1161,22 @@ pub fn second_route(keys: &crate::keys::Keys) -> Result<SecondRoute<'_>, String>
 /// DeepSeek through the relay at `base`, as lamp-voice derives it for the company's host (`second_config.rs`
 /// `relay_deepseek`): `…/ai` gives `…/ai/v1/deepseek`. Said in `second.json` so a relay at another address (a stand-in)
 /// is reached the same way.
-fn relay_deepseek(base: &str) -> String {
+pub(crate) fn relay_deepseek(base: &str) -> String {
     let base = base.trim_end_matches('/');
     if base.ends_with("/ai") {
         format!("{base}/v1/deepseek")
     } else {
         format!("{base}/deepseek")
+    }
+}
+
+/// The relay's ElevenLabs service at `base`, as the voice reaches it through the company relay: `…/ai` gives `…/ai/v1/elevenlabs`.
+pub(crate) fn relay_elevenlabs(base: &str) -> String {
+    let base = base.trim().trim_end_matches('/');
+    if base.ends_with("/ai") {
+        format!("{base}/v1/elevenlabs")
+    } else {
+        format!("{base}/elevenlabs")
     }
 }
 
@@ -2949,7 +2959,7 @@ mod tests {
         ));
         let why = second_route(&keys_with(&OWN[..1])).err().unwrap();
         assert!(
-            why.contains("own.deepgram") && why.contains("lamp-sim keys set relay"),
+            why.contains("own.deepgram") && why.contains("LAMP_RELAY_KEY"),
             "{why}"
         );
         let bad = [

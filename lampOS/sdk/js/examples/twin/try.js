@@ -12,7 +12,7 @@
 //                  (the token in it) can then speak to the lamp from their browser; it is off unless given.
 //
 // --controls, --real-voice[=second]  passed to `lamp-sim run`: the real lamp-controls beside the lamp, and the real lamp-voice (=second: its second
-//                  route, on your own keys or a team's relay key; `lamp-sim keys set relay`). The voice needs lamp-voice and lamp-controls in --bin-dir.
+//                  route, on your own keys or a team's relay key; LAMP_RELAY_KEY in a .env). The voice needs lamp-voice and lamp-controls in --bin-dir.
 //
 // --lan-address IP  the one network address the page is served on (default: the first real Ethernet or Wi-Fi address,
 //                  never a Docker, VM or VPN one; the others are listed). It must be one of this computer's own.

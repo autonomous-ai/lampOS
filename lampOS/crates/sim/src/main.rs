@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (lamp-sim starts that world itself)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (lamp-sim starts that world itself)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: LAMP_RELAY_KEY=...)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -560,6 +560,32 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         match lamp_sim::agent::plan(&bin, &|name| std::env::var_os(name)) {
             Ok(plan) => agent = Some(plan),
             Err(why) => eprintln!("lamp-sim: --agent: {why}; the stand-in answers instead"),
+        }
+    }
+    // The relay key is in use (the real agent, or the voice's second route on it): ask the relay once, off to the side, and say in one
+    // line if it refuses the key, is out of quota or does not answer. Never delays the start.
+    if agent.is_some() || args.iter().any(|a| a == "--real-voice=second") {
+        let keys = lamp_sim::keys::path_from(&|name| std::env::var_os(name)).and_then(|file| {
+            lamp_sim::keys::load(&|name| std::env::var_os(name), Some(&file)).ok()
+        });
+        let relay = keys.filter(|keys| {
+            agent.is_some()
+                || matches!(
+                    lamp_sim::real_voice::second_route(keys),
+                    Ok(lamp_sim::real_voice::SecondRoute::Relay(_))
+                )
+        });
+        if let Some(keys) = relay
+            && let Some(key) = keys.relay.as_ref().map(|key| key.expose().to_owned())
+        {
+            let url = keys
+                .relay_url
+                .as_ref()
+                .map(|url| url.expose().trim().to_owned());
+            drop(spawn_named("relay check", move || {
+                let line = lamp_sim::key_store::relay_start_line("curl", &key, url.as_deref());
+                eprintln!("lamp-sim: {line}");
+            }));
         }
     }
     let listen = option(args, "--listen").unwrap_or_else(|| "127.0.0.1:7731".to_owned());
@@ -1383,7 +1409,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 let mut command = lamp_sim::real_voice::watched_command(&launch, owner, given);
                 command.stderr(std::process::Stdio::piped());
                 eprintln!(
-                    "lamp-sim: real voice started (the Live route, not a customer lamp's; session {})",
+                    "lamp-sim: real voice started ({}; session {})",
+                    if plan.second {
+                        "the second route, the one a customer lamp runs"
+                    } else {
+                        "the Live route, not a customer lamp's"
+                    },
                     launch.session.display()
                 );
                 command.spawn()

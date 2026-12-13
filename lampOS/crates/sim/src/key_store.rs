@@ -281,7 +281,8 @@ pub fn remove(path: &Path, at: usize) -> Result<bool, Refusal> {
 pub enum Checked {
     Works,
     Refused,
-    /// Not 2xx, 401 or 403, or no way to ask: said, and nothing stored without `--no-check`.
+    /// Not 2xx, 401 or 403 (402 and 429 too: the check does not look at an allowance, so they say nothing of the key), or no
+    /// way to ask: said, and nothing stored without `--no-check`.
     Unknown(String),
     /// Nothing to ask (the DeepSeek address is not a secret).
     NotChecked,
@@ -290,6 +291,18 @@ pub enum Checked {
 /// The request for key `name`: the address and the header the service documents. None: not a secret to check.
 fn request_for(name: &str, key: &str, deepseek_url: Option<&str>) -> Option<(String, String)> {
     Some(match name {
+        // The company relay's (or `relay.url`'s) list of ElevenLabs' models, the GET the voice makes itself to warm its speech
+        // connection: no text is sent, so nothing is billed. The key is a bearer, as on every relay service. `deepseek_url` is the
+        // relay's address here.
+        "relay" => (
+            format!(
+                "{}/models",
+                crate::real_voice::relay_elevenlabs(
+                    deepseek_url.unwrap_or(crate::real_voice::RELAY_URL)
+                )
+            ),
+            format!("Authorization: Bearer {key}"),
+        ),
         "deepseek" => (
             format!(
                 "{}/models",
@@ -383,6 +396,19 @@ pub(crate) fn send_check(
         Ok(401 | 403) => Checked::Refused,
         Ok(0) | Err(_) => Checked::Unknown("the service could not be reached".to_owned()),
         Ok(other) => Checked::Unknown(format!("the service answered {other}")),
+    }
+}
+
+/// The one line the start says about the relay key in use: accepted, refused (401/403), or set but the relay could not check
+/// it now (no answer, 402/429, or nothing to ask). Never the key.
+pub fn relay_start_line(curl: &str, key: &str, url: Option<&str>) -> String {
+    match check_with(curl, "relay", key, url) {
+        Checked::Works => "relay key: accepted by the relay (its allowance is not checked)".to_owned(),
+        Checked::NotChecked => "relay key: set".to_owned(),
+        Checked::Refused => "relay key: refused (401/403): the voice and the agent will not answer; check LAMP_RELAY_KEY".to_owned(),
+        Checked::Unknown(why) => format!(
+            "relay key: set, the relay could not check it now ({why}): try again; is the network, or LAMP_RELAY_URL, right?"
+        ),
     }
 }
 
@@ -593,16 +619,20 @@ pub fn command(
                 let checked = if flags.contains(&"--no-check") {
                     Checked::NotChecked
                 } else {
-                    let url = if key_name == "deepseek" {
-                        crate::keys::load(&|_| None, Some(path))
+                    let relay = group == "relay" && key_name == "key";
+                    let url = if key_name == "deepseek" || relay {
+                        crate::keys::load_in(&|_| None, Some(path), &[])
                             .ok()
-                            .and_then(|k| k.deepseek_url.map(|u| u.expose().trim().to_owned()))
+                            .and_then(|k| {
+                                if relay { k.relay_url } else { k.deepseek_url }
+                                    .map(|u| u.expose().trim().to_owned())
+                            })
                     } else {
                         None
                     };
                     check_with(
                         curl,
-                        key_name,
+                        if relay { "relay" } else { key_name },
                         value.trim_end_matches(['\r', '\n']),
                         url.as_deref(),
                     )
@@ -949,6 +979,133 @@ mod tests {
         assert_eq!(run(&dir, &["set", "nope"], "200", KEY).1, 2);
         assert_eq!(run(&dir, &["set", "openai", "--key=abc"], "200", KEY).1, 2);
         assert_eq!(run(&dir, &["set", "openai"], "200", "").1, 2);
+    }
+
+    /// The relay key's check, against a stand-in curl (no real relay, no real key): the one request it makes, and every answer.
+    #[test]
+    fn the_relay_key_is_checked_with_one_cheap_request_and_valid_invalid_and_quota_are_told_apart()
+    {
+        let dir = folder("relay-check");
+        // The company relay by default, or `relay.url`; the key is a bearer on standard input only, and the request carries no text.
+        let program = stub(&dir, "200");
+        assert_eq!(check_with(&program, "relay", KEY, None), Checked::Works);
+        let sent = fs::read_to_string(dir.join("stdin")).unwrap();
+        assert!(
+            sent.contains(
+                "url = \"https://campaign-api.autonomous.ai/api/v1/ai/v1/elevenlabs/models\""
+            ) && sent.contains(&format!("Authorization: Bearer {KEY}")),
+            "{sent}"
+        );
+        assert!(!fs::read_to_string(dir.join("argv")).unwrap().contains(KEY));
+        assert_eq!(
+            check_with(
+                &program,
+                "relay",
+                KEY,
+                Some("https://relay.example.invalid/team/ai/")
+            ),
+            Checked::Works
+        );
+        assert!(
+            fs::read_to_string(dir.join("stdin"))
+                .unwrap()
+                .contains("url = \"https://relay.example.invalid/team/ai/v1/elevenlabs/models\"")
+        );
+        for (code, want) in [
+            ("200", Checked::Works),
+            ("401", Checked::Refused),
+            ("403", Checked::Refused),
+            ("402", Checked::Unknown("the service answered 402".into())),
+            ("429", Checked::Unknown("the service answered 429".into())),
+            ("500", Checked::Unknown("the service answered 500".into())),
+            (
+                "000",
+                Checked::Unknown("the service could not be reached".into()),
+            ),
+        ] {
+            let program = stub(&dir, code);
+            assert_eq!(check_with(&program, "relay", KEY, None), want, "{code}");
+        }
+        // `keys set relay`: valid is stored; invalid stores nothing; out of quota is stored and said; no answer stores nothing.
+        let (out, code) = run(&dir, &["set", "relay"], "200", KEY);
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("relay.key stored")
+                && out.contains("the service accepted it")
+                && !out.contains(KEY),
+            "{out}"
+        );
+        let (out, code) = run(&dir, &["set", "relay"], "401", OTHER);
+        assert_eq!(code, 2);
+        assert!(
+            out.contains("relay.key was refused") && !out.contains(OTHER),
+            "{out}"
+        );
+        assert!(
+            !fs::read_to_string(dir.join("keys.toml"))
+                .unwrap()
+                .contains(OTHER)
+        );
+        let (out, code) = run(&dir, &["set", "relay"], "429", OTHER);
+        assert_eq!(code, 2, "{out}");
+        assert!(
+            out.contains("could not be checked")
+                && out.contains("--no-check")
+                && !out.contains(OTHER),
+            "{out}"
+        );
+        assert!(
+            !fs::read_to_string(dir.join("keys.toml"))
+                .unwrap()
+                .contains(OTHER)
+        );
+        let (out, code) = run(&dir, &["set", "relay"], "000", KEY);
+        assert_eq!(code, 2);
+        assert!(
+            out.contains("could not be checked") && out.contains("--no-check"),
+            "{out}"
+        );
+        // The address a key goes to is read from the file, so a staging relay is the one asked.
+        let (_, code) = run(
+            &dir,
+            &["set", "relay_url"],
+            "200",
+            "https://relay.example.invalid/team/ai",
+        );
+        assert_eq!(code, 0);
+        let (out, _) = run(&dir, &["set", "relay"], "200", KEY);
+        assert!(out.contains("accepted"), "{out}");
+        assert!(
+            fs::read_to_string(dir.join("stdin"))
+                .unwrap()
+                .contains("url = \"https://relay.example.invalid/team/ai/v1/elevenlabs/models\"")
+        );
+    }
+
+    /// The start's one line: nothing when the relay takes the key, one sentence each when it refuses, is out of quota or does not
+    /// answer, and never the key.
+    #[test]
+    fn the_start_says_one_line_when_the_relay_refuses_runs_out_or_does_not_answer() {
+        let dir = folder("relay-start");
+        let line = |code: &str| relay_start_line(&stub(&dir, code), KEY, None);
+        assert_eq!(
+            line("200"),
+            "relay key: accepted by the relay (its allowance is not checked)"
+        );
+        for (code, word) in [
+            ("401", "refused"),
+            ("403", "refused"),
+            ("402", "relay key: set, the relay could not check it now"),
+            ("429", "relay key: set, the relay could not check it now"),
+            ("000", "relay key: set, the relay could not check it now"),
+            ("500", "relay key: set, the relay could not check it now"),
+        ] {
+            let said = line(code);
+            assert!(
+                said.contains(word) && !said.contains(KEY) && !said.contains('\n'),
+                "{code}: {said}"
+            );
+        }
     }
 
     #[test]
