@@ -1,3 +1,21 @@
+## 2026-12-13 - A second voice can stop a run after speech (#9697)
+
+[PR #10456](https://github.com/autonomous-ai/lampOS/pull/10456), 8c9d41188f,
+is ready for review. The new test failed first on the 20336 voice tree
+and on 20165 with a different-print hold injected. The fix lets a bare
+stop reach an active voice-started run in the first three seconds after
+speech. A stop over playback can retire a reminder ring. Idle holds stand.
+Mac fmt, strict Clippy, 434 focused tests (one manual benchmark ignored)
+and the workspace build passed. The broader Mac suite had Linux-only and
+timing failures and a blocked face-memory test. [ARM64 20358](https://github.com/autonomous-ai/lampOS/actions/runs/49097343148)
+and [Linux Clippy 15558](https://github.com/autonomous-ai/lampOS/actions/runs/49097343176)
+passed. No device action.
+
+[Measurement-only speaker receipt](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7670735420)
+6845c1ab56 on 20165 is under separate review for Hear. Its 24 focused
+checks passed. Queue end is projected from accepted writes. The worker
+verdict and fallback attribution are still needed to identify the answer.
+
 ## 2026-12-09 — Goal queue updated; daily07:00 deadline recorded
 
 [#9674 dailyrow c7535564104](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7535564104), requestedbyLead07:12: onephysical line goal|keyresult|progress|nextstep. Retains93.8%OFFLINEtune-only182/194 with9Decdate/frozen4a; liveignored-turn%unknown; shipped18572d1/p1/m1 busanswers40/19/1 and80.5/40.2/2.1perhour separately, d1faceconfounded/allcausesunknown. Links actualreplay/liveevidence; no invalidconversion tospoken-response%orpooling. Tonight4ameasurement andwaitingwordsnextsteps retained.
