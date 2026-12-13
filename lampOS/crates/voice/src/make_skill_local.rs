@@ -44,10 +44,6 @@ pub const MOST_REPAIRS: usize = 3;
 /// handed to the lamp's agent (#9052): a repair fed the check's lines takes
 /// seconds, the agent's make a minute or more, and the agent may be down.
 pub const REPAIRS_BEFORE_AGENT: usize = 2;
-/// What a DeepSeek repair of a make judged a quick reaction is refused as
-/// when it is none ([`made_skill::quick_reaction`]): never kept and never
-/// said, as the middle form takes its place.
-const NOT_A_REACTION: &str = "a repaired draft that is no quick reaction";
 /// The longest a make goes on: no repair is begun once one more round
 /// ([`ROUND_WITHIN`]) would end past it. 120 s, the longest a make with
 /// one repair could take before (two answers, each asked once more).
@@ -307,7 +303,7 @@ anything the lamp's own sensors tell. Answer only one line of JSON and nothing e
 
 /// DeepSeek's judgement of whether `request` is a watch on the web
 /// ([`WATCH_JUDGE`]) from the make's own chat, within
-/// [`REACTION_JUDGE_WITHIN`]: no when it says no, is unsure, late or
+/// [`WATCH_JUDGE_WITHIN`]: no when it says no, is unsure, late or
 /// failed, so the make goes on as before. Journaled with its time and
 /// outcome alone.
 fn watch_judged(
@@ -318,8 +314,8 @@ fn watch_judged(
     let judged = judge_text(
         chat,
         WATCH_JUDGE,
-        made_skill::reaction_brief(request),
-        REACTION_JUDGE_WITHIN,
+        format!("Request: {}", request.trim()),
+        WATCH_JUDGE_WITHIN,
     )
     .ok()
     .and_then(|text| {
@@ -5146,8 +5142,7 @@ fn made_and_journaled_by(
     // failed (lamp-tasks down, restarting, slow or refusing) is not known
     // to be no agent: DeepSeek makes it alone, as before. Off, as before.
     let missing = matches!(seen, Some((agent, (None, true))) if agent.one_path);
-    // The agent's answers kept as its own (#6811, [`made_skill::MADE_WITH`],
-    // written with `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on alone).
+    // Keep the agent's answers under its own maker name.
     let agent_asked = made_skill::Asked {
         made_with: engine.map_or(made_skill::MadeWith::DeepSeek, |(_, engine)| {
             made_skill::MadeWith::of_engine(engine)
@@ -5164,9 +5159,7 @@ fn made_and_journaled_by(
     // as m1 to m3 were made from DeepSeek's. Never on a lamp whose agent
     // writes a web make as code granted `net` ([`net_code_by`], #7742),
     // where such a skill is what it is told to write. Only what the agent
-    // writes ([`handed_to_agent`]); never the middle form's own answer kept
-    // as the agent's (`agent_kept`, the reactions path's `middle_form`),
-    // itself a clock watch granted `net` that must be kept.
+    // writes ([`handed_to_agent`]).
     let agent_kept = |answer: Result<String, String>| kept_by(answer, &agent_asked);
     net_code_lamp.set(engine.is_some_and(|(_, engine)| net_code_by(engine)));
     let agent_holds = crate::make_no_cannot::watch_taught() && !net_code_lamp.get();
@@ -5201,14 +5194,6 @@ fn made_and_journaled_by(
     // 10 Nov: "re-run it yourself until it works"), each begun only while
     // one more round, two answers at worst, still fits [`MAKE_WITHIN`],
     // the time `skipped` (a hand-over the agent didn't take) not counted.
-    // With `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on and a make judged a quick
-    // reaction (`held_to_reaction`), every DeepSeek repair is held to
-    // [`made_skill::quick_reaction`] as its first draft is, before it is
-    // kept (the Reviewer-lead's P2 on #7764): one that is no quick reaction
-    // is never kept, and `repaired_not_reaction` sends the make to the
-    // middle form. Never set on any other make.
-    let held_to_reaction = std::cell::Cell::new(false);
-    let repaired_not_reaction = std::cell::Cell::new(None::<String>);
     let deepseek_repaired_at = |made: Result<Made, Refused>, skipped: Duration, most: usize| {
         let (made, before) = repaired(
             made,
@@ -5218,13 +5203,6 @@ fn made_and_journaled_by(
             || round_fits(began.elapsed().saturating_sub(skipped)),
             |repair| {
                 let answer = ask(Arc::clone(&chat), repair);
-                if held_to_reaction.get()
-                    && let Ok(text) = &answer
-                    && let Some(why) = made_skill::not_a_reaction(text)
-                {
-                    repaired_not_reaction.set(Some(why));
-                    return Err(Refused(NOT_A_REACTION.to_owned(), None));
-                }
                 // A watch on the web first written in a repair is held as a
                 // first answer's is (Twelve's P2 on #8706).
                 deepseeks_kept(answer)
@@ -5326,93 +5304,16 @@ fn made_and_journaled_by(
         true => ask_net_code(Arc::clone(&chat), brief.clone()),
         false => ask(Arc::clone(&chat), brief.clone()),
     };
-    // With `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on (#6811, the first
-    // builder's ruling and the wider route he said yes to at 16:34), and an
-    // agent on the lamp or surely none: only a quick reaction is
-    // DeepSeek's. The owner's "do it like V1" on #7764: the make's first
-    // call is DeepSeek's judgement of the request's meaning
-    // ([`reaction_judged`]), never a draft. Judged one, DeepSeek drafts it,
-    // and a draft that is no quick reaction ([`made_skill::quick_reaction`]:
-    // started by the person's own act, with only the light, a gesture, its
-    // exact words or its hum, never the model's marker said) is never
-    // kept. Judged none, unsure or with no answer, no draft is asked for.
-    // Either way the first builder's 19:50 ruling (the middle form): the
-    // lamp writes it itself, as one task for its agent ([`agent_task`]):
-    // the trigger its own model picks in one more call (or the words that
-    // ask for it), one `do.task` whose words are the person's request,
-    // done by the agent when it fires, and sip-of-water's guards
-    // (`make_no_cannot::skill_text`); no say and no other step a model
-    // wrote. Not made, it is said so plainly and nothing is kept. A
-    // `cannot:` (a one-off reminder among them, the lamp's own timer's),
-    // the internet's line or what can't be read keeps its own route. With
-    // no agent on the lamp (`missing`), told so; an agent not known, no
-    // judgement: DeepSeek's as before.
-    let routed = made_skill::reactions_on() && (engine.is_some() || missing);
-    let judged_none = routed && reaction_judged(Arc::clone(&chat), request) != Some(true);
-    let first = (!judged_none).then(first_ask);
-    // A draft's name, for a long make's lines before the agent's is known
-    // (`LAMP_MAKE_MAY_RUN_ON`, #6811); judged none, there is no draft.
+    let first = first_ask();
+    // A draft's name for a long make before the agent's is known.
     if crate::long_make::on()
-        && let Some(Ok(text)) = &first
+        && let Ok(text) = &first
         && let Some(name) = made_skill::files(text)
             .ok()
             .and_then(|files| made_skill::card_name(&files.card))
     {
         crate::long_make::hint(crate::make_skill_agent::made_for(), &name);
     }
-    let route = if judged_none {
-        Some("judged not a quick reaction".to_owned())
-    } else {
-        routed
-            .then(|| {
-                first
-                    .as_ref()?
-                    .as_ref()
-                    .ok()
-                    .and_then(|text| made_skill::not_a_reaction(text))
-                    .map(|why| format!("drafted, not a quick reaction ({why})"))
-            })
-            .flatten()
-    };
-    // The middle form, for a make judged none or drafted (or repaired) as
-    // no quick reaction: one task for the agent, or told it has none.
-    let middle_form = |why: &str| {
-        if let Some((_, engine)) = engine {
-            eprintln!(
-                "lamp-voice: a skill made here: {why}: to the agent ({engine}), its trigger and \
-                 one task of the request; no DeepSeek draft kept"
-            );
-            let made = agent_task(
-                request,
-                &chat,
-                began,
-                &agent_kept,
-                (from, keeping, asked.named),
-                false,
-            );
-            let line = kept_line(&made, false, began.elapsed().as_millis());
-            return (plain_unless_cannot(made, false), line);
-        }
-        eprintln!(
-            "lamp-voice: a skill made here: {why}: no agent on the lamp to make it: told so, \
-             no DeepSeek draft kept"
-        );
-        let made = Err(Refused(made_skill::AGENT_MISSING.to_owned(), None));
-        let line = kept_line(&made, false, began.elapsed().as_millis());
-        (plain_unless_cannot(made, false), line)
-    };
-    if let Some(why) = route {
-        return middle_form(&why);
-    }
-    // Judged a quick reaction: its repairs are held to it too.
-    held_to_reaction.set(routed);
-    let repaired_away = || {
-        repaired_not_reaction
-            .take()
-            .map(|why| format!("repaired, not a quick reaction ({why})"))
-    };
-    // Never left unasked here: a route with no draft returned above.
-    let first = first.unwrap_or_else(first_ask);
     // A timed skill whose only speaking is a fixed say beside the maker's
     // "couldn't do" note (the first builder's ruling on #8651): never kept
     // with its value dropped while an agent can write it as a task step
@@ -5463,9 +5364,6 @@ fn made_and_journaled_by(
         None => MOST_REPAIRS,
     };
     made = deepseek_repaired_at(made, Duration::ZERO, most);
-    if let Some(why) = repaired_away() {
-        return middle_form(&why);
-    }
     let made = match engine {
         // What only the internet tells (`LAMP_TASK_NET` on): never handed
         // to the agent to write, which is told the same rules; made one
@@ -5592,10 +5490,6 @@ fn made_and_journaled_by(
         }
         None => made,
     };
-    // DeepSeek's repairs for a make the agent didn't take (the app's).
-    if let Some(why) = repaired_away() {
-        return middle_form(&why);
-    }
     let made = net_made(
         made,
         (&needs_net, &needs_net_watch),
@@ -6244,40 +6138,8 @@ fn judged(
         .unwrap_or_else(|judged| judged)
 }
 
-/// The longest DeepSeek's judgement of whether a make is a quick reaction
-/// is waited for ([`made_skill::REACTION_JUDGE`], the owner's "do it like
-/// V1" on #7764): about a second is usual; past it, the make goes to the
-/// lamp's agent, as for an unsure judgement.
-pub const REACTION_JUDGE_WITHIN: Duration = Duration::from_millis(4_000);
-
-/// DeepSeek's judgement of whether `request` is a quick reaction
-/// ([`made_skill::REACTION_JUDGE`]), from the make's own chat within
-/// [`REACTION_JUDGE_WITHIN`]: `None` when unsure, late or failed. Its
-/// reason is never read; the journal has its time and its outcome alone.
-fn reaction_judged(
-    chat: Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
-    request: &str,
-) -> Option<bool> {
-    let began = std::time::Instant::now();
-    let judged = judge_text(
-        chat,
-        made_skill::REACTION_JUDGE,
-        made_skill::reaction_brief(request),
-        REACTION_JUDGE_WITHIN,
-    )
-    .ok()
-    .and_then(|text| made_skill::reaction_judged(&text));
-    eprintln!(
-        "lamp-voice: a skill made here: judged in {} ms: {}",
-        began.elapsed().as_millis(),
-        match judged {
-            Some(true) => "a quick reaction",
-            Some(false) => "not a quick reaction",
-            None => "unsure or no answer",
-        }
-    );
-    judged
-}
+/// Maximum time to decide whether a request is a web watch.
+const WATCH_JUDGE_WITHIN: Duration = Duration::from_millis(4_000);
 
 /// The answer to `question` under `system` from the make's own chat, on a
 /// thread of its own, within `within`: its text, or a timeout or an error.
@@ -7654,7 +7516,7 @@ light = { dim = 1 }
                     let body = std::str::from_utf8(&body).expect("authenticated chat body is UTF-8");
                     sent.push(body.to_owned());
                     // A make's brief, its judge's question (#7621), or the
-                    // judgement of a quick reaction (#7764).
+                    // judgement of a web watch (#9798).
                     assert!(
                         body.contains(made_skill::BRIEF_HEAD)
                             || body.contains("Does the made skill do what was asked?")
@@ -16491,7 +16353,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     }
 
     /// A make's answer of `toml` and a card named `name`, as a model
-    /// writes it, for the quick-reaction route's tests (#6811).
+    /// writes it, for the draft and delayed-make tests.
     fn route_answer(toml: &str, name: &str) -> String {
         format!(
             "```skill.toml\n{toml}```\n\n```SKILL.md\n---\nname: {name}\ndescription: A test \
@@ -16517,15 +16379,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             "topic = \"room/presence\"\nfield = \"someone\"\nequals = true\nfor = \"30m\"\n\
              rearm = \"ends\"\n",
         )
-    }
-
-    /// A pat on the head, a nod: a quick reaction.
-    fn pat_nod() -> String {
-        "kind = \"installable\"\nversion = \"1.0.0\"\nneeds = [\"body\"]\n\n[permissions]\n\
-         body = true\ntopics = [\"controls/pet\"]\n\n[trigger]\ntopic = \"controls/pet\"\n\
-         field = \"ended\"\nequals = false\nrearm = \"ends\"\n\n[ask]\npolicy = \"nudge\"\n\n\
-         [[do]]\nbody = { gesture = \"nod\" }\n"
-            .to_owned()
     }
 
     /// The made index's `made_with` of the skill `name`, if it has one.
@@ -16576,429 +16429,10 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         )
     }
 
-    /// The judgement's answer ([`made_skill::REACTION_JUDGE`]).
-    fn judgement(reaction: bool) -> (u16, String) {
-        (
-            200,
-            format!("{{\"quick_reaction\": {reaction}, \"reason\": \"PRIVATE-REASON-7\"}}"),
-        )
-    }
-
-    /// Whether `sent` is the judgement's call, asking of `request` alone.
-    fn is_judgement(sent: &str, request: &str) -> bool {
-        sent.contains("You judge, for a desk lamp, what kind of skill")
-            && sent.contains(&format!("Request: {request}"))
-            && !sent.contains(made_skill::BRIEF_HEAD)
-    }
-
-    /// The first builder's 19:50 ruling on #6811 (the middle form) and the
-    /// owner's "do it like V1" on #7764, with
-    /// `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on: the make's first call is
-    /// DeepSeek's judgement of the request's meaning. Judged no quick
-    /// reaction, no draft is ever asked for: the lamp writes the skill
-    /// itself, the trigger its own model picks in one more call and one
-    /// task step whose words are the person's request, done by the lamp's
-    /// agent when it fires; no say, no other step, sip-of-water's guards in
-    /// `[[while]]` but on the lamp's clock, `made_with` the agent's. The
-    /// agent is never asked to write it.
+    /// A presence draft stays with DeepSeek and records its author.
     #[test]
-    fn with_the_switch_a_make_judged_no_reaction_is_its_trigger_and_one_task_never_drafted() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-middle");
-        const BTC: &str = "tell me the BTC price at 9";
-        const SIP: &str = "after I've sat a long while, suggest a sip of water";
-        let nine = "field = \"known\"\nequals = true\nrearm = \"ends\"\n\
-                    during = { from = \"09:00\", to = \"09:01\" }\n";
-        let sat = "field = \"someone\"\nequals = true\nfor = \"30m\"\nrearm = \"leaves\"\n";
-        for (at, (request, answer, name, topic)) in [
-            (
-                BTC,
-                trigger_answer("btc-price", "net, speak", "clock/local", nine),
-                "btc-price",
-                "clock/local",
-            ),
-            (
-                SIP,
-                trigger_answer("sip-at-desk", "speak", "room/presence", sat),
-                "sip-at-desk",
-                "room/presence",
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let tasks = agent_answering(vec![]);
-            let (url, served) = service_sent(vec![judgement(false), (200, answer)]);
-            let told = make_with_by(
-                0,
-                None,
-                request,
-                &keeping,
-                chat_at(url),
-                NOW + at as u64,
-                || None,
-                Some(&tasks.agent()),
-            );
-            let sent = served.join().unwrap();
-            assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
-            assert!(is_judgement(&sent[0], request), "{}", sent[0]);
-            assert!(
-                sent[1].contains("You choose, for a lamp, when a skill runs and what it needs"),
-                "never DeepSeek's draft: {}",
-                sent[1]
-            );
-            assert_eq!(told["made"], name, "{told}");
-            assert_eq!(told["code_waits_for_yes"], true, "{told}");
-            assert!(!told.to_string().contains("PRIVATE-REASON-7"), "{told}");
-            let table = one_task_of(&copy, request, crate::make_no_cannot::RUN);
-            assert_eq!(table["trigger"]["topic"].as_str(), Some(topic));
-            // Never a guard on the lamp's clock: 9:00's run is never spent
-            // waiting (the first builder, 19 Nov 01:29 and 02:41).
-            if topic == "clock/local" {
-                assert!(table.get("while").is_none(), "{table:?}");
-                assert_eq!(made_with_of(&keeping, name).as_deref(), Some("hermes"));
-                continue;
-            }
-            let guards = table["while"].as_array().unwrap();
-            assert_eq!(guards.len(), 3, "sip-of-water's guards: {table:?}");
-            let topics = table["permissions"]["topics"].as_array().unwrap();
-            for guard in ["voice/state", "room/activity"] {
-                assert!(
-                    topics.iter().any(|t| t.as_str() == Some(guard)),
-                    "{table:?}"
-                );
-            }
-            assert_eq!(made_with_of(&keeping, name).as_deref(), Some("hermes"));
-        }
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// lamp-9adf, 18 Nov: "Lamp, make a skill that reminds me to stretch
-    /// when I've been sitting a long while." was made on someone getting
-    /// up. With `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on, the one more call
-    /// is told sip-of-water's sitting with a whole answer for it, and a
-    /// model answering so keeps sip-of-water's `for`, once-a-sitting `rearm`
-    /// and `cooldown` in the kept `skill.toml`, on the desk's presence. "When
-    /// I come back to my desk" keeps its arrival, never the desk left.
-    #[test]
-    fn with_the_switch_a_long_sitting_is_sip_of_waters_and_a_coming_back_an_arrival() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-sitting");
-        let shipped: toml::Table =
-            toml::from_str(include_str!("../../../skills/sip-of-water/skill.toml")).unwrap();
-        let sip = shipped["trigger"].as_table().unwrap();
-        const STRETCH: &str =
-            "Lamp, make a skill that reminds me to stretch when I've been sitting a long while.";
-        const BACK: &str = "Lamp, make a skill that tells me the news when I come back to my desk.";
-        let sat = format!(
-            "field = \"someone\"\nequals = true\nfor = \"{}\"\nrearm = \"{}\"\n\
-             cooldown = \"{}\"\n",
-            sip["for"].as_str().unwrap(),
-            sip["rearm"].as_str().unwrap(),
-            sip["cooldown"].as_str().unwrap(),
-        );
-        let back = "field = \"someone\"\nequals = true\nwhen = \"appears\"\n\
-                    absent_for = \"5m\"\n";
-        for (at, (request, answer, name)) in [
-            (
-                STRETCH,
-                trigger_answer("stretch-break", "speak", "room/presence", &sat),
-                "stretch-break",
-            ),
-            (
-                BACK,
-                trigger_answer("desk-news", "net, speak", "room/presence", back),
-                "desk-news",
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let tasks = agent_answering(vec![]);
-            let (url, served) = service_sent(vec![judgement(false), (200, answer)]);
-            let told = make_with_by(
-                0,
-                None,
-                request,
-                &keeping,
-                chat_at(url),
-                NOW + at as u64,
-                || None,
-                Some(&tasks.agent()),
-            );
-            let sent = served.join().unwrap();
-            assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
-            assert!(
-                sent[1].contains("sip-of-water") && sent[1].contains("stretch"),
-                "the sitting told, with its example: {}",
-                sent[1]
-            );
-            assert_eq!(told["made"], name, "{told}");
-            let words = crate::make_no_cannot::task_words(request);
-            let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
-            let trigger = table["trigger"].as_table().unwrap();
-            assert_eq!(
-                trigger["topic"].as_str(),
-                Some("room/presence"),
-                "{table:?}"
-            );
-            assert_eq!(trigger["field"].as_str(), Some("someone"), "{table:?}");
-            assert_eq!(trigger["equals"].as_bool(), Some(true), "{table:?}");
-            if request == STRETCH {
-                for key in ["for", "rearm", "cooldown"] {
-                    assert_eq!(trigger.get(key), sip.get(key), "{key}: {table:?}");
-                }
-                assert!(!trigger.contains_key("when"), "{table:?}");
-            } else {
-                assert_eq!(trigger["when"].as_str(), Some("appears"), "{table:?}");
-                assert!(!trigger.contains_key("for"), "{table:?}");
-            }
-            assert_eq!(table["while"].as_array().map(Vec::len), Some(3));
-        }
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// The owner's "do it like V1": a judgement with no answer, or one that
-    /// isn't sure, sends the make straight to the agent's middle form,
-    /// never to a DeepSeek draft.
-    #[test]
-    fn with_the_switch_a_failed_judgement_goes_to_the_agent() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-unsure");
-        const SIP: &str = "after I've sat a long while, suggest a sip of water";
-        let sat = "field = \"someone\"\nequals = true\nfor = \"30m\"\nrearm = \"leaves\"\n";
-        for (at, judgement) in [
-            (200, "maybe, it depends".to_owned()),
-            (200, "{\"quick_reaction\": \"unsure\"}".to_owned()),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let tasks = agent_answering(vec![]);
-            let name = format!("sip-at-desk-{at}");
-            let (url, served) = service_sent(vec![
-                judgement,
-                (200, trigger_answer(&name, "speak", "room/presence", sat)),
-            ]);
-            let told = make_with_by(
-                0,
-                None,
-                SIP,
-                &keeping,
-                chat_at(url),
-                NOW + at as u64,
-                || None,
-                Some(&tasks.agent()),
-            );
-            let sent = served.join().unwrap();
-            assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
-            assert!(is_judgement(&sent[0], SIP), "{}", sent[0]);
-            assert_eq!(told["made"], name.as_str(), "{told}");
-            one_task_of(&copy, SIP, crate::make_no_cannot::RUN);
-        }
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// The 19:50 ruling and "do it like V1": judged a quick reaction,
-    /// DeepSeek drafts it, and its draft stays as it is, reflex steps
-    /// alone, `made_with: deepseek`, the agent never asked: "when I pat
-    /// you, glow", a pat that nods, a phrase that glows.
-    #[test]
-    fn with_the_switch_a_quick_reaction_is_judged_one_and_drafted_with_reflex_steps() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        made_skill::set_asks_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-route");
-        let glow = "kind = \"installable\"\nversion = \"1.0.0\"\nneeds = [\"light\"]\n\n\
-                    [permissions]\nlight = true\ntopics = [\"controls/pet\"]\n\n[trigger]\n\
-                    topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\n\
-                    rearm = \"ends\"\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\n\
-                    light = { colour = \"green\", level = 3 }\n"
-            .to_owned();
-        let phrase = "asks = [\"green light please\"]\nkind = \"installable\"\n\
-                      version = \"1.0.0\"\nneeds = [\"light\"]\n\n[permissions]\nlight = true\n\n\
-                      [[do]]\nlight = { colour = \"green\", level = 3 }\n"
-            .to_owned();
-        for (at, (request, draft, name, kind)) in [
-            ("when I pat you, glow", glow, "pat-glow", "light"),
-            ("when I pat you, nod", pat_nod(), "pat-nod", "body"),
-            ("green light please", phrase, "green-phrase", "light"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let tasks = agent_answering(vec![]);
-            let (url, served) =
-                service_sent(vec![judgement(true), (200, route_answer(&draft, name))]);
-            let told = make_with_by(
-                0,
-                None,
-                request,
-                &keeping,
-                chat_at(url),
-                NOW + at as u64,
-                || None,
-                Some(&tasks.agent()),
-            );
-            let sent = served.join().unwrap();
-            assert_eq!(told["made"], name, "{told}");
-            assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
-            assert!(is_judgement(&sent[0], request), "{}", sent[0]);
-            assert!(
-                sent[1].contains(made_skill::BRIEF_HEAD),
-                "drafted: {}",
-                sent[1]
-            );
-            assert_eq!(made_with_of(&keeping, name).as_deref(), Some("deepseek"));
-            let text = std::fs::read_to_string(&copy).unwrap();
-            let table: toml::Table = toml::from_str(&text).unwrap();
-            let steps = table["do"].as_array().unwrap();
-            assert!(
-                steps
-                    .iter()
-                    .all(|step| step.as_table().unwrap().keys().all(|key| key == kind)),
-                "{text}"
-            );
-            assert!(!table.contains_key("while") && !table.contains_key("grants"));
-        }
-        made_skill::set_asks_here(None);
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// lamp-9adf, 18 Nov: "tell me the price of Zorbo coin" was kept as a
-    /// say of DeepSeek's `internet:` line. Judged a quick reaction all the
-    /// same, its draft is held to [`made_skill::quick_reaction`] and is no
-    /// quick reaction: the request becomes one task for the lamp's agent,
-    /// asked for by its words, granted `net`, never a say. So is a draft
-    /// on someone at the desk: a true judgement never lets a draft that
-    /// isn't one stand.
-    #[test]
-    fn with_the_switch_a_true_judgement_whose_draft_is_no_reaction_goes_to_the_agent() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        made_skill::set_asks_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-zorbo");
-        let helper = manage_helper(&keeping.manage);
-        const ZORBO: &str = "tell me the price of Zorbo coin";
-        let draft = "kind = \"installable\"\nversion = \"1.0.0\"\n\
-                     permissions = { speak = true }\n\
-                     asks = [\"tell me the price of Zorbo coin\"]\n\
-                     [ask]\npolicy = \"nudge\"\n[[do]]\n\
-                     say = { text = \"internet: current price of Zorbo coin\" }\n";
-        let tasks = agent_answering(vec![]);
-        let (url, served) = service_sent(vec![
-            judgement(true),
-            (200, route_answer(draft, "zorbo-coin-price")),
-            (
-                200,
-                "name: zorbo-coin-price\ngrants: net, speak\nasks: tell me the price of Zorbo coin"
-                    .to_owned(),
-            ),
-        ]);
-        let told = make_with_by(
-            0,
-            None,
-            ZORBO,
-            &keeping,
-            chat_at(url),
-            NOW,
-            || None,
-            Some(&tasks.agent()),
-        );
-        let sent = served.join().unwrap();
-        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
-        assert!(helper.join().unwrap()["install_made"].is_string());
-        assert_eq!(told["made"], "zorbo-coin-price", "{told}");
-        let table = one_task_of(&copy, ZORBO, crate::upload_agent::INSTRUCTIONS);
-        assert_eq!(
-            table["grants"],
-            toml::Value::Array(vec!["net".into(), "speak".into()])
-        );
-        // A draft on someone at the desk, judged a reaction: the agent's.
-        const SIP: &str = "after I've sat a long while, suggest a sip of water";
-        let sat = "field = \"someone\"\nequals = true\nfor = \"30m\"\nrearm = \"leaves\"\n";
-        let (url, served) = service_sent(vec![
-            judgement(true),
-            (200, route_answer(&presence_say(), "deepseek-draft")),
-            (
-                200,
-                trigger_answer("sip-at-desk", "speak", "room/presence", sat),
-            ),
-        ]);
-        let told = make_with_by(
-            0,
-            None,
-            SIP,
-            &keeping,
-            chat_at(url),
-            NOW + 1,
-            || None,
-            Some(&tasks.agent()),
-        );
-        assert_eq!(served.join().unwrap().len(), 3, "{told}");
-        assert_eq!(told["made"], "sip-at-desk", "{told}");
-        one_task_of(&copy, SIP, crate::make_no_cannot::RUN);
-        assert!(made_with_of(&keeping, "deepseek-draft").is_none());
-        made_skill::set_asks_here(None);
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// The 19:50 ruling: a make judged no quick reaction, on a lamp whose
-    /// skills can't hand tasks to its agent, keeps nothing and says so
-    /// plainly, never a DeepSeek draft, the agent never asked to write it.
-    /// With no agent known, no judgement: DeepSeek's as before.
-    #[test]
-    fn with_the_switch_a_make_not_a_reaction_keeps_nothing_when_tasks_are_off() {
-        made_skill::set_reactions_here(Some(true));
-        let (root, keeping) = keeping("reactions-failed");
-        let tasks = agent_answering(vec![]);
-        let (url, served) = service(vec![judgement(false)]);
-        let told = made_by(&keeping, url, Some(&tasks.agent()), NOW);
-        assert!(told.get("made").is_none(), "{told}");
-        assert!(
-            told["error"]
-                .as_str()
-                .is_some_and(|error| error.contains("can't hand tasks to it yet")),
-            "{told}"
-        );
-        assert_eq!(served.join().unwrap(), 1);
-        assert_eq!(tasks.hand_overs(), 0);
-        assert!(made_skill::entries(&keeping.directory).is_empty());
-        // No agent known on the lamp (no lamp target, the one path off):
-        // the route has no agent to send it to, so DeepSeek's, as before.
-        let none = crate::make_skill_agent::tests::stub(None, std::sync::Arc::new(|_: &str| None));
-        let (url, served) = service(vec![(200, route_answer(&presence_say(), "sip-at-desk"))]);
-        let told = made_by(&keeping, url, Some(&none.agent()), NOW + 1);
-        assert_eq!(served.join().unwrap(), 1);
-        assert_eq!(none.hand_overs(), 0);
-        assert_eq!(
-            told["made"], "sip-at-desk",
-            "no agent known: DeepSeek's, as before"
-        );
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// #6811, the switch off: a draft on someone at the desk is DeepSeek's
-    /// as before, no judgement, the agent never asked; `made_with` is
-    /// written all the same (#8157: always the engine that wrote it).
-    #[test]
-    fn with_the_switch_off_a_presence_draft_is_deepseeks_as_before() {
-        made_skill::set_reactions_here(Some(false));
-        let (root, keeping) = keeping("reactions-off");
+    fn a_presence_draft_is_deepseeks() {
+        let (root, keeping) = keeping("presence-draft");
         let tasks = agent_answering(vec![]);
         let (url, served) = service(vec![(200, route_answer(&presence_say(), "sip-at-desk"))]);
         let told = made_by(&keeping, url, Some(&tasks.agent()), NOW);
@@ -17009,347 +16443,20 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             made_with_of(&keeping, "sip-at-desk").as_deref(),
             Some("deepseek")
         );
-        made_skill::set_reactions_here(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The first builder at 16:34 on #6811: a one-off reminder is never a
-    /// make. Should the make be called for one, it is judged the lamp's own
-    /// timer's ([`made_skill::REACTION_JUDGE`]), and DeepSeek's answer is
-    /// that timer's `cannot:`, which the route never hands to the agent.
-    #[test]
-    fn with_the_switch_a_one_off_reminder_never_reaches_the_agents_make() {
-        made_skill::set_reactions_here(Some(true));
-        let (root, keeping) = keeping("reactions-reminder");
-        let tasks = agent_answering(vec![]);
-        let (url, served) = service(vec![
-            judgement(true),
-            (
-                200,
-                "cannot: I can't do that yet: a reminder at a time. Ask me for a reminder \
-                 instead, like 'remind me every hour to stand up'."
-                    .to_owned(),
-            ),
-        ]);
-        let told = make_with_by(
-            0,
-            None,
-            "remind me at 3 to call Mum",
-            &keeping,
-            chat_at(url),
-            NOW,
-            || None,
-            Some(&tasks.agent()),
-        );
-        assert!(told.get("made").is_none(), "{told}");
-        assert_eq!(served.join().unwrap(), 2);
-        assert_eq!(tasks.hand_overs(), 0);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// The Reviewer-lead's P2 on #7764: a one-off reminder judged no quick
-    /// reaction (false, unsure or late) comes to the middle form, whose one
-    /// more call refuses a reminder as the make's own brief does; its
-    /// `cannot:` is said with the lamp's own line and no daily task is
-    /// ever kept. The agent is never asked.
-    #[test]
-    fn with_the_switch_a_reminder_judged_none_never_keeps_a_daily_task() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        let (root, keeping) = keeping("reactions-reminder-middle");
-        const MOM: &str = "remind me at 9 to call mom";
-        let tasks = agent_answering(vec![]);
-        let (url, served) = service_sent(vec![
-            judgement(false),
-            (
-                200,
-                format!(
-                    "cannot: I can't do that yet: a reminder at nine. {}",
-                    made_skill::REMINDER_INSTEAD
-                ),
-            ),
-        ]);
-        let told = make_with_by(
-            0,
-            None,
-            MOM,
-            &keeping,
-            chat_at(url),
-            NOW,
-            || None,
-            Some(&tasks.agent()),
-        );
-        let sent = served.join().unwrap();
-        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
-        assert!(is_judgement(&sent[0], MOM), "{}", sent[0]);
-        assert!(
-            sent[1].contains("You choose, for a lamp, when a skill runs")
-                && sent[1].contains(made_skill::REMINDER_IS_TIMER)
-                && sent[1].contains(made_skill::REMINDER_INSTEAD),
-            "the middle form refuses a reminder: {}",
-            sent[1]
-        );
-        assert!(told.get("made").is_none(), "{told}");
-        assert!(
-            told["error"].as_str().is_some_and(
-                |error| error.contains(&crate::make_no_cannot::Uncovered::Reminder.line())
-            ),
-            "{told}"
-        );
-        assert!(made_skill::entries(&keeping.directory).is_empty());
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// #8079, lamp-9adf, 20 Nov: "Lamp, if Bitcoin goes under ninety
-    /// thousand dollars, tell me right away." went to the middle form, was
-    /// put on a topic `price/bitcoin` the lamp doesn't have, then answered
-    /// `cannot:` as a reminder and refused as the lamp's own timer. Now the
-    /// one more call is told a watch on outside data with a whole answer
-    /// for one; the refused topic's repair tells it the watch runs on the
-    /// lamp's clock, the check inside the task; and a reminder `cannot:`
-    /// after the model's own trigger on what no topic carries is asked
-    /// again once as a watch, never refused as a reminder. Kept: one task
-    /// granted `net` on `clock/local` every 90 minutes, no guard, no say,
-    /// its run's brief telling the agent to speak only when it holds.
-    #[test]
-    fn with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder() {
-        made_skill::set_reactions_here(Some(true));
-        made_skill::set_loose_here(Some(true));
-        net_make_here(Some(true));
-        crate::make_no_cannot::set_on_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-price-watch");
-        const BTC: &str =
-            "Lamp, if Bitcoin goes under ninety thousand dollars, tell me right away.";
-        let priced = trigger_answer(
-            "bitcoin-watch",
-            "net, speak",
-            "price/bitcoin",
-            "field = \"usd\"\nequals = true\n",
-        );
-        let reminder = format!(
-            "cannot: I can't do that yet: a reminder when Bitcoin goes under ninety thousand \
-             dollars. {}",
-            made_skill::REMINDER_INSTEAD
-        );
-        let watch = trigger_answer(
-            "bitcoin-watch",
-            "net, speak",
-            "clock/local",
-            "field = \"known\"\nequals = true\ncooldown = \"90m\"\n",
-        );
-        let tasks = agent_answering(vec![]);
-        let (url, served) = service_sent(vec![
-            judgement(false),
-            (200, priced),
-            (200, reminder),
-            (200, format!("tell: once_while_holding\n{watch}")),
-        ]);
-        let told = make_with_by(
-            0,
-            None,
-            BTC,
-            &keeping,
-            chat_at(url),
-            NOW,
-            || None,
-            Some(&tasks.agent()),
-        );
-        let sent = served.join().unwrap();
-        assert_eq!((sent.len(), tasks.hand_overs()), (4, 0), "{told}");
-        assert!(is_judgement(&sent[0], BTC), "{}", sent[0]);
-        assert!(
-            sent[1].contains("add a line tell: once_while_holding")
-                && sent[1].contains("rain-watch")
-                && sent[1].contains(made_skill::REMINDER_IS_TIMER),
-            "the watch told beside the reminder's refusal: {}",
-            sent[1]
-        );
-        // The refused topic's repair, then the reminder's, both the watch.
-        for (round, repair) in sent[2..].iter().enumerate() {
-            assert!(
-                repair.contains("No topic of the lamp's carries that")
-                    && repair.contains("A watch is never a reminder, so never cannot:"),
-                "round {round}: {repair}"
-            );
-        }
-        assert!(
-            sent[2].contains("price/bitcoin is not one the lamp has"),
-            "{}",
-            sent[2]
-        );
-        assert_eq!(told["made"], "bitcoin-watch", "{told}");
-        assert_eq!(told["code_waits_for_yes"], true, "{told}");
-        assert!(
-            !told.to_string().contains("a reminder is my own timer"),
-            "{told}"
-        );
-        let words = crate::make_no_cannot::task_words(BTC);
-        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
-        let trigger = table["trigger"].as_table().unwrap();
-        assert_eq!(trigger["topic"].as_str(), Some("clock/local"), "{table:?}");
-        assert_eq!(trigger["cooldown"].as_str(), Some("90m"), "{table:?}");
-        for key in ["rearm", "during", "days"] {
-            assert!(!trigger.contains_key(key), "{key}: {table:?}");
-        }
-        assert!(table.get("while").is_none(), "never a guard: {table:?}");
-        assert!(
-            told.to_string().contains("Every 90 minutes"),
-            "said back: {told}"
-        );
-        // As the product runs it (`LAMP_MADE_SKILL_LOOSE` on): no daily or
-        // hourly limit the person didn't ask for stops the watch.
-        for key in ["most_a_day", "budget"] {
-            assert!(table.get(key).is_none(), "{key}: {table:?}");
-        }
-        let grants: Vec<&str> = table["grants"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(toml::Value::as_str)
-            .collect();
-        assert!(grants.contains(&"net"), "{table:?}");
-        assert_eq!(
-            made_with_of(&keeping, "bitcoin-watch").as_deref(),
-            Some("hermes")
-        );
-        // The model judged it a watch made to speak when something holds:
-        // its task keeps the lamp's tell, said back (#8089).
-        assert_eq!(
-            table["do"][0]["task"]["tell"].as_str(),
-            Some(crate::make_no_cannot::TELL_ONCE),
-            "{table:?}"
-        );
-        assert!(
-            told.to_string()
-                .contains("telling you once each time it holds"),
-            "{told}"
-        );
-        net_make_here(None);
-        made_skill::set_loose_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// The Reviewer-lead's must-check on #8089: "every 2 hours, tell me
-    /// the headlines" is a plain report every while, not a watch: the
-    /// model writes no `tell:` line, so its task keeps no `tell` and every
-    /// run's words are said. It is kept on the lamp's clock every 2 hours,
-    /// said back "Every 2 hours", granted `net`.
-    #[test]
-    fn with_the_switch_a_report_every_while_keeps_no_tell_once() {
-        made_skill::set_reactions_here(Some(true));
-        made_skill::set_loose_here(Some(true));
-        net_make_here(Some(true));
-        crate::make_no_cannot::set_on_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-headlines");
-        const HEADLINES: &str = "Lamp, every 2 hours, tell me the headlines.";
-        let report = trigger_answer(
-            "headlines",
-            "net, speak",
-            "clock/local",
-            "field = \"known\"\nequals = true\ncooldown = \"2h\"\n",
-        );
-        let tasks = agent_answering(vec![]);
-        let (url, served) = service_sent(vec![judgement(false), (200, report)]);
-        let told = make_with_by(
-            0,
-            None,
-            HEADLINES,
-            &keeping,
-            chat_at(url),
-            NOW,
-            || None,
-            Some(&tasks.agent()),
-        );
-        let sent = served.join().unwrap();
-        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
-        assert!(
-            sent[1].contains("every 2 hours, tell me the headlines")
-                && sent[1].contains("has no tell: line"),
-            "the report's example told: {}",
-            sent[1]
-        );
-        assert_eq!(told["made"], "headlines", "{told}");
-        assert!(told.to_string().contains("Every 2 hours"), "{told}");
-        assert!(!told.to_string().contains("once each time"), "{told}");
-        let words = crate::make_no_cannot::task_words(HEADLINES);
-        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
-        assert_eq!(table["trigger"]["cooldown"].as_str(), Some("2h"));
-        assert!(
-            table["do"][0]["task"].get("tell").is_none(),
-            "a report says every run: {table:?}"
-        );
-        net_make_here(None);
-        made_skill::set_loose_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// #8079: a real one-off reminder ("remind me at 5 pm to call the
-    /// bakery") is still the lamp's own timer: its `cannot:` reminder,
-    /// with no trigger on what no topic carries before it, is refused with
-    /// the lamp's own line, never asked again as a watch, nothing kept.
-    #[test]
-    fn with_the_switch_a_one_off_reminder_is_still_the_lamps_timer() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        crate::make_no_cannot::set_on_here(Some(true));
-        let (root, keeping) = keeping("reactions-bakery-reminder");
-        const BAKERY: &str = "remind me at 5 pm to call the bakery";
-        let tasks = agent_answering(vec![]);
-        let (url, served) = service_sent(vec![
-            judgement(false),
-            (
-                200,
-                format!(
-                    "cannot: I can't do that yet: a reminder at five to call the bakery. {}",
-                    made_skill::REMINDER_INSTEAD
-                ),
-            ),
-        ]);
-        let told = make_with_by(
-            0,
-            None,
-            BAKERY,
-            &keeping,
-            chat_at(url),
-            NOW,
-            || None,
-            Some(&tasks.agent()),
-        );
-        let sent = served.join().unwrap();
-        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
-        assert!(sent[1].contains("Neither is a reminder"), "{}", sent[1]);
-        assert!(told.get("made").is_none(), "{told}");
-        assert!(
-            told["error"].as_str().is_some_and(
-                |error| error.contains(&crate::make_no_cannot::Uncovered::Reminder.line())
-            ),
-            "{told}"
-        );
-        assert!(made_skill::entries(&keeping.directory).is_empty());
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// #8079, the lead's read: the product sets `LAMP_MAKE_NO_CANNOT`, not
-    /// the reactions switch, so the watch rule is the middle form's. With
-    /// reactions off, a make whose model answers `cannot:` goes to the one
+    /// #8079: a make whose model answers `cannot:` goes to the one
     /// more call, which is told the watch; its trigger on `price/bitcoin` is
     /// repaired as a watch, its `cannot:` reminder after it is asked again
     /// once, and the clock's answer is kept: one task granted `net` on
     /// `clock/local` every 90 minutes, said back so, never the lamp's timer.
     #[test]
-    fn with_reactions_off_a_price_watch_is_still_made_as_a_clock_task_never_a_reminder() {
-        made_skill::set_reactions_here(Some(false));
+    fn a_price_watch_is_made_as_a_clock_task_never_a_reminder() {
         made_skill::set_loose_here(Some(true));
         net_make_here(Some(true));
         crate::make_no_cannot::set_on_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("no-reactions-price-watch");
+        let (root, keeping, copy) = keeping_copied("price-watch-clock");
         const BTC: &str =
             "Lamp, if Bitcoin goes under ninety thousand dollars, tell me right away.";
         let priced = trigger_answer(
@@ -17416,12 +16523,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         crate::make_no_cannot::set_on_here(None);
         net_make_here(None);
         made_skill::set_loose_here(None);
-        made_skill::set_reactions_here(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The review's P2 on #8079: with the product's switches
-    /// (`LAMP_MAKE_NO_CANNOT` on, reactions unset) a repeating reminder the
+    /// (`LAMP_MAKE_NO_CANNOT` on) a repeating reminder the
     /// model answers as a clock task without `net` ("every 2 hours remind
     /// me to stretch": `clock/local`, cooldown 2h, grants `speak`) is no
     /// watch on outside data and is read exactly as lamp-voice read it
@@ -17439,7 +16545,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             "field = \"known\"\nequals = true\ncooldown = \"2h\"\n",
         );
         for loose in [false, true] {
-            made_skill::set_reactions_here(None);
             made_skill::set_loose_here(Some(loose));
             net_make_here(Some(true));
             crate::make_no_cannot::set_on_here(Some(true));
@@ -17474,7 +16579,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     }
 
     /// The review's P3 on #8079, the product's likeliest route: the one run
-    /// path agent, reactions unset, `LAMP_MAKE_NO_CANNOT` and `LAMP_TASK_NET`
+    /// path agent, `LAMP_MAKE_NO_CANNOT` and `LAMP_TASK_NET`
     /// on, and the make's first answer `internet:` (`net_made`), which
     /// reaches the middle form; its trigger on `price/bitcoin` is repaired
     /// as a watch and the clock's answer kept: one task granted `net` on
@@ -17482,7 +16587,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// to write it.
     #[test]
     fn on_the_products_path_an_internet_answer_becomes_a_clock_watch_granted_net() {
-        made_skill::set_reactions_here(None);
         made_skill::set_loose_here(Some(true));
         net_make_here(Some(true));
         crate::make_no_cannot::set_on_here(Some(true));
@@ -17567,7 +16671,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// that reads it.
     #[test]
     fn with_the_middle_form_on_a_sensor_the_lamp_lacks_is_no_watch_and_the_check_is_heard() {
-        made_skill::set_reactions_here(None);
         made_skill::set_loose_here(Some(true));
         net_make_here(Some(true));
         crate::make_no_cannot::set_on_here(Some(true));
@@ -17617,15 +16720,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
 
     /// lamp-c0a4's lamp-voice switches on 30 Nov (#8079): `LAMP_TASK_NET`
     /// and what a task for the agent needs ([`net_make_here`]),
-    /// `LAMP_TASK_NET_GATEWAY` and `LAMP_MADE_SKILL_LOOSE` on, reactions
-    /// unset, and the middle form (`LAMP_MAKE_NO_CANNOT`) as `middle_form`
+    /// `LAMP_TASK_NET_GATEWAY` and `LAMP_MADE_SKILL_LOOSE` on, and the middle form (`LAMP_MAKE_NO_CANNOT`) as `middle_form`
     /// says; `None` sets every one back.
     fn lamp_c0a4_here(middle_form: Option<bool>) {
         net_make_here(middle_form.map(|_| true));
         crate::make_no_cannot::set_on_here(middle_form);
         crate::skill_task_yes::set_gateway_net_here(middle_form.map(|_| true));
         made_skill::set_loose_here(middle_form.map(|_| true));
-        made_skill::set_reactions_here(None);
     }
 
     /// DeepSeek's script on lamp-c0a4, 30 Nov (#8079): the price fetched
@@ -19620,92 +18721,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The Reviewer-lead's P2 on #7764: judged a quick reaction, a first
-    /// draft that can't be read gets DeepSeek's repairs, each held to
-    /// [`made_skill::quick_reaction`] as the first draft is: a repair on
-    /// someone at the desk is never kept. With no agent on the lamp, told
-    /// so; for the app's make the agent didn't take, the middle form.
-    #[test]
-    fn with_the_switch_a_repaired_draft_that_is_no_reaction_is_never_kept() {
-        made_skill::set_reactions_here(Some(true));
-        net_make_here(Some(true));
-        let (root, keeping, copy) = keeping_copied("reactions-repaired");
-        const SIP: &str = "after I've sat a long while, suggest a sip of water";
-        // Fenced, but no TOML the check can read: refused with its lines.
-        let unread = (200, route_answer("[[do]\nsay = = sip\n", "sip-unread"));
-        let repair = (200, route_answer(&presence_say(), "deepseek-draft"));
-        // No agent on the lamp (the one path, no `lamp` target).
-        let none = crate::make_skill_agent::tests::stub(None, std::sync::Arc::new(|_: &str| None));
-        let on = crate::make_skill_agent::Agent {
-            one_path: true,
-            ..none.agent()
-        };
-        let (url, served) = service_sent(vec![judgement(true), unread.clone(), repair.clone()]);
-        let told = make_with_by(
-            0,
-            None,
-            SIP,
-            &keeping,
-            chat_at(url),
-            NOW,
-            || None,
-            Some(&on),
-        );
-        assert_eq!(served.join().unwrap().len(), 3, "{told}");
-        assert!(told.get("made").is_none(), "{told}");
-        assert_eq!(
-            told["error"],
-            format!("the skill couldn't be made: {}", made_skill::AGENT_MISSING)
-        );
-        assert!(made_skill::entries(&keeping.directory).is_empty());
-        // The app's make, the agent making none: DeepSeek's repairs, then
-        // the middle form.
-        let tasks = crate::make_skill_agent::tests::stub(
-            Some("hermes"),
-            std::sync::Arc::new(|_: &str| None),
-        );
-        let app = crate::make_skill_agent::Agent {
-            repairs_if_untaken: true,
-            ..tasks.agent()
-        };
-        let sat = "field = \"someone\"\nequals = true\nfor = \"30m\"\nrearm = \"leaves\"\n";
-        let (url, served) = service_sent(vec![
-            judgement(true),
-            unread,
-            repair,
-            (
-                200,
-                trigger_answer("sip-at-desk", "speak", "room/presence", sat),
-            ),
-        ]);
-        let told = make_with_by(
-            0,
-            None,
-            SIP,
-            &keeping,
-            chat_at(url),
-            NOW + 1,
-            || None,
-            Some(&app),
-        );
-        let sent = served.join().unwrap();
-        assert_eq!(sent.len(), 4, "{told}");
-        assert!(
-            sent[3].contains("You choose, for a lamp, when a skill runs"),
-            "{}",
-            sent[3]
-        );
-        assert_eq!(told["made"], "sip-at-desk", "{told}");
-        one_task_of(&copy, SIP, crate::make_no_cannot::RUN);
-        assert!(made_with_of(&keeping, "deepseek-draft").is_none());
-        net_make_here(None);
-        made_skill::set_reactions_here(None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// A voice make of `request` (the voice's request), judged a quick
-    /// reaction, its DeepSeek draft `deepseek-draft` not kept and so handed
-    /// to the agent (someone at the desk), the agent answering each make with `answer` after the voice let it
+    /// A voice make whose draft and repairs are refused. The agent
+    /// answers with `answer` after the voice lets the make
     /// run on (`LAMP_MAKE_MAY_RUN_ON`, as the turn does a minute after the
     /// waiting line). What the make's call was told.
     fn let_run_on(
@@ -19714,7 +18731,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         agent: impl FnOnce(&crate::make_skill_agent::tests::StubTasks) -> crate::make_skill_agent::Agent,
         answer: Option<String>,
     ) -> Value {
-        made_skill::set_reactions_here(Some(true));
         let tasks = crate::make_skill_agent::tests::stub(
             Some("hermes"),
             Arc::new(move |_: &str| {
@@ -19722,10 +18738,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 answer.clone()
             }),
         );
-        let (url, served) = service(vec![
-            judgement(true),
-            (200, route_answer("not = [toml", "deepseek-draft")),
-        ]);
+        let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
         crate::make_skill_agent::set_made_for(request);
         let told = make_with_by(
             request,
@@ -19738,18 +18751,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             Some(&agent(&tasks)),
         );
         crate::make_skill_agent::set_made_for(0);
-        assert_eq!(served.join().unwrap(), 2);
-        made_skill::set_reactions_here(None);
+        assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
         told
     }
 
-    /// The sip-of-water skill the agent makes from the template.
-    fn guarded_sip() -> String {
-        route_answer(
-            &made_skill::behaviour_template_toml()
-                .replace("One short, warm line.", "Time for a sip of water."),
-            "sip-at-desk",
-        )
+    fn sip_at_desk() -> String {
+        route_answer(&presence_say(), "sip-at-desk")
     }
 
     /// The first builder's ruling on #6811 (18 Nov 17:23), with
@@ -19768,7 +18775,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             &keeping,
             request,
             |tasks| tasks.agent().running_on(true),
-            Some(guarded_sip()),
+            Some(sip_at_desk()),
         );
         assert_eq!(told, crate::long_make::let_go_told());
         assert_eq!(take_said_line(), None, "no line for the turn that ended");
@@ -19778,7 +18785,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             .unwrap();
         assert_ne!(entry["on"], true, "{entry}");
         assert_eq!(entry[crate::long_make::READY_UNTOLD], true);
-        assert!(made_with_of(&keeping, "deepseek-draft").is_none());
         let sha256 = entry["sha256"].as_str().unwrap().to_owned();
         assert_eq!(
             crate::long_make::read(&keeping.directory, NOW + 70_000),
@@ -19866,8 +18872,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // the same moment.
         let glowing = format!(
             "{}\n[[do]]\nlight = {{ colour = \"blue\", level = 3 }}\n",
-            made_skill::behaviour_template_toml()
-                .replace("One short, warm line.", "Time for a sip of water.")
+            presence_say()
                 .replace("needs = [\"voice\"]", "needs = [\"voice\", \"light\"]")
                 .replace("speak = true", "speak = true\nlight = true")
         );
@@ -20010,9 +19015,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         crate::long_make::set_on_here(Some(true));
         let (root, keeping) = keeping("run-on-declined");
         let request = 6_811_260;
-        made_skill::set_reactions_here(Some(true));
         let directory = keeping.directory.clone();
-        let answer = guarded_sip();
+        let answer = sip_at_desk();
         let tasks = crate::make_skill_agent::tests::stub(
             Some("hermes"),
             Arc::new(move |_: &str| {
@@ -20031,10 +19035,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 Some(answer.clone())
             }),
         );
-        let (url, served) = service(vec![
-            judgement(true),
-            (200, route_answer("not = [toml", "deepseek-draft")),
-        ]);
+        let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
         crate::make_skill_agent::set_made_for(request);
         let told = make_with_by(
             request,
@@ -20047,8 +19048,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             Some(&tasks.agent().running_on(true)),
         );
         crate::make_skill_agent::set_made_for(0);
-        assert_eq!(served.join().unwrap(), 2);
-        made_skill::set_reactions_here(None);
+        assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
         assert_eq!(told["dropped"], true, "{told}");
         assert!(!any_on(&keeping.directory));
         assert!(made_skill::entries(&keeping.directory).is_empty());
@@ -20109,7 +19109,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             &keeping,
             6_811_250,
             |tasks| tasks.agent().running_on(false),
-            Some(guarded_sip()),
+            Some(sip_at_desk()),
         );
         assert_eq!(told["made"], "sip-at-desk", "{told}");
         assert_eq!(told["on"], true, "{told}");
@@ -20160,16 +19160,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let request = 6_811_320;
         // The turn waiting on it is cut already.
         set_turn(std::sync::Arc::downgrade(&std::sync::Arc::new(())));
-        made_skill::set_reactions_here(Some(true));
-        let answer = guarded_sip();
+        let answer = sip_at_desk();
         let tasks = crate::make_skill_agent::tests::stub(
             Some("hermes"),
             Arc::new(move |_: &str| Some(answer.clone())),
         );
-        let (url, served) = service(vec![
-            judgement(true),
-            (200, route_answer("not = [toml", "deepseek-draft")),
-        ]);
+        let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
         crate::make_skill_agent::set_made_for(request);
         let told = make_with_by(
             request,
@@ -20182,8 +19178,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             Some(&tasks.agent().running_on(true)),
         );
         crate::make_skill_agent::set_made_for(0);
-        assert_eq!(served.join().unwrap(), 2);
-        made_skill::set_reactions_here(None);
+        assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
         assert_eq!(told, crate::long_make::let_go_told());
         assert_eq!(take_said_line(), None, "nothing said with no gate");
         assert!(!any_on(&keeping.directory));
@@ -20598,8 +19593,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let (root, keeping) = keeping("run-on-over-a-clash");
         let glowing = format!(
             "{}\n[[do]]\nlight = {{ colour = \"blue\", level = 3 }}\n",
-            made_skill::behaviour_template_toml()
-                .replace("One short, warm line.", "Time for a sip of water.")
+            presence_say()
                 .replace("needs = [\"voice\"]", "needs = [\"voice\", \"light\"]")
                 .replace("speak = true", "speak = true\nlight = true")
         );

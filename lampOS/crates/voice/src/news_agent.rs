@@ -20,7 +20,7 @@
 //!   [`FALLBACK_WITHIN`] (10 s) from the hand-over: the agent's line in
 //!   time, it is told in the note's place ([`Wordings::take_line`],
 //!   [`spoken_turn`]); past 10 s, the agent down, lamp-tasks not reached
-//!   or refusing (its `LAMP_HARD_ASKS_TO_AGENT` off, busy), a person's ask
+//!   or refusing (no service grant or busy), a person's ask
 //!   first ([`CANCELLED`]), or an answer of
 //!   `-`, nothing, more than one short line or one for the owner alone, the
 //!   note is told at once, exactly as with the switch off. A line that

@@ -2606,8 +2606,8 @@ load and run byte for byte as before. `lamp_skills::core_agent`.
     it waits for its moment as before, and held at most 10 s from then. The
     agent's line in time is said in the note's place, as it is; otherwise
     the note is told at once, as with the switch off: past 10 s, no tasks
-    part, lamp-tasks not reached or refusing (it takes an ask only with
-    `LAMP_HARD_ASKS_TO_AGENT=on` in lamp-tasks), or an answer of `-`,
+    part, lamp-tasks not reached or refusing (the current version refuses
+    this request because it has no service grant), or an answer of `-`,
     nothing, more than one short line, or one for the owner alone. A line
     that comes after is dropped, and lamp-tasks ends the run at the same
     10 s.
@@ -5653,7 +5653,7 @@ gone ([switches.md](switches.md)). What happens:
     with make_skill offered", and once the retry ends, "the waiting line
     with no make call was not said; asked again with make_skill: <ms> ms,
     <how it ended>", its added time. History is left as it is
-    (`LAMP_LATE_ANSWER_LET_GO`, #7583, is apart from this). The hold
+    throughout. The hold
     costs time only on a turn whose messages already carry one of those
     lines (a turn after a make): the
     reply's opening is held until two sentences have ended without a
@@ -7825,66 +7825,7 @@ the same code for both writers.
   name both (`GATEWAY_CAN`, about 300 bytes, now only what to read and do) and that a show is a
   ```` ```shows/NAME.toml ```` block of the answer, within Harness's
   3,000-byte task bound (`MAX_PROMPT_BYTES`, 2,000 before #7245). Hermes's make folder and words are unchanged.
-- **Only a quick reaction stays DeepSeek's (`LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK=on`,
-  off unless set, in no product unit; the first builder's ruling on #6811,
-  18 Nov 16:23, the wider route he said yes to at 16:34, his 19:50 ruling
-  on the middle form, and the owner's "do it like V1" on #7764).** With an
-  agent on the lamp, the make's first call is DeepSeek's judgement of the
-  request's meaning, never a draft and never a word list
-  (`made_skill::REACTION_JUDGE`, answered `{"quick_reaction": true|false,
-  "reason": "..."}`; its reason is never read or journaled), waited for at
-  most 4 s (`REACTION_JUDGE_WITHIN`; about a second is usual), its time
-  and outcome journaled: `a skill made here: judged in 840 ms: not a quick
-  reaction`. A quick reaction is a phrase, a touch, a pat or the button that
-  only uses the light, the body, exact words or the hum, and needs no
-  internet, sensor, time, read, write or thinking; a one-off reminder is
-  judged one, as the lamp's own timer answers it. Judged one, DeepSeek
-  drafts as before, and its draft is kept only when it is a quick reaction
-  (`made_skill::quick_reaction`, by its start and its step kinds alone,
-  never a word): started by the person's own act (words they name,
-  `asks` or a `[said]` start; a `[trigger]` on `controls/*`, a touch, a pat
-  or the button; or no trigger, run only when asked), with only `light`,
-  `body`, a `say` of exact words (never the model's `internet:` or
-  `cannot:` marker) or the hum, and no `task`, no `[[while]]` and no
-  `grants`. Judged none, unsure, late or failed, no draft is asked for; a
-  draft that is no quick reaction is never kept. Either way the make is
-  the middle form: the lamp writes the skill itself as one task for its
-  agent (`make_no_cannot::made`): the trigger its own model picks in one
-  more call (a time is a trigger), or the words that ask for it, and one
-  `do.task` whose words are the person's request, run by
-  `scripts/agent.py`, so the agent does all the work when it fires; no
-  `say`, no other step and no timer or `[[while]]` a model wrote. On a
-  trigger, but never on the lamp's clock (`clock/local`: "tell me the BTC
-  price at 9" with the owner head down at 9 still runs at 9,
-  `make_no_cannot::on_the_clock`), it keeps sip-of-water's guards as they were
-  before 27 Nov (`made_skill::template_guards`,
-  from `made_skill::BEHAVIOUR_TEMPLATE`): `[[while]]` on `voice/state`
-  `not_equals = "speaking"` for 30 s (the skill's own is 10 s since the owner, 27 Nov) and `equals = "resting"` for 5 s, and
-  on `room/activity` `state not_equals = "head_down"` with
-  `unknown = "holds"`, their topics granted by the lamp. The one more call
-  is also told sip-of-water's sitting, with a whole answer for "when I've
-  sat at my desk a long while, remind me to stretch"
-  (`make_no_cannot::SITTING`, `SAT_EXAMPLE`; lamp-9adf, 18 Nov, where such
-  an ask was made on someone getting up): `room/presence` `someone`
-  `equals = true` with sip-of-water's `for = "30m"`, once a sitting
-  (`rearm = "leaves"`) and `cooldown = "30m"` (45m until the owner, 27 Nov),
-  never a getting up; coming
-  back to the desk stays an arrival. The model judges which by meaning;
-  off, its prompt is as before. Its grants are
-  `make_no_cannot`'s (`net` only with `LAMP_TASK_NET`), it needs skills'
-  tasks on (`LAMP_MADE_SCRIPTS`, `LAMP_SKILL_TASKS`; asked for by its
-  words, `LAMP_UPLOAD_TO_AGENT`), it is said back as a task for the
-  agent and waits for the spoken yes, and its `made_with` is the agent's.
-  The journal says `a skill made here: judged not a quick reaction: to
-  the agent (Hermes), its trigger and one task of the request; no DeepSeek
-  draft kept`. Not made (tasks off, a grant no switch covers), it is said
-  plainly and nothing is kept; the agent is never asked to write the skill.
-  The middle form's one more call refuses a reminder as the brief does
-  (`make_no_cannot::reminder_rule`, said as `Uncovered::Reminder`'s line, never
-  kept as a daily task), and after a true judgement each DeepSeek repair is
-  held to `quick_reaction` too, one that is none going to the middle form
-  (the Reviewer-lead's two P2s on #7764).
-  **A watch asked in plain words reaches `make_skill` (#8079).** On lamp-9adf
+- **A watch asked in plain words reaches `make_skill` (#8079).** On lamp-9adf
   (2 Dec, row-8706, 0/4) "tell me when Bitcoin drops under ninety thousand",
   heard whole, was answered "I can't watch a price": `make_skill` was offered
   and never called, since nothing told the model a watch is a skill. With
@@ -7906,10 +7847,8 @@ the same code for both writers.
   doesn't have, then answered `cannot:` as a reminder and refused as the
   lamp's timer. The watch rule is the middle form's own, live whenever
   `LAMP_MAKE_NO_CANNOT` is on (`make_no_cannot::watch_taught`; on in the
-  product), whatever the reactions switch, which the product doesn't set
-  (the lead's read on #8079): the one more call is told a watch
-  (`make_no_cannot::WATCH`, after the reminder's refusal when reactions are
-  on, after the grants otherwise, with a whole answer for "if it starts
+  product). The follow-up call describes a watch after the grants
+  (`make_no_cannot::WATCH`, with a whole answer for "if it starts
   raining in Hanoi, tell me"): what only the internet tells, with no topic
   of the lamp's (a price, the weather, a web page, a count on a service),
   runs on lamp-skills' own clock every while, `clock/local`, `known`,
@@ -8021,8 +7960,8 @@ the same code for both writers.
   that runs only when the person asks for it, and, once kept, journaled
   `… kept only asked for, as before: it runs only when the person asks
   for it (#8079)`. A plain `internet:` line (DeepSeek's or the agent's),
-  #7742's web task, the model's `cannot:` and a make judged no quick
-  reaction reach the middle form told nothing more and are never asked
+  #7742's web task and the model's `cannot:` reach the middle form
+  without further instructions and are never asked
   again for a trigger (`ASKED_ONLY`): read as before. The exception is a
   line held as a watch by the #9798 judge, including #8079's asked task
   since #10238. On an OpenClaw
@@ -8037,7 +7976,7 @@ the same code for both writers.
   its `do.task` told once while it holds), the agent fetching the value
   each run. DeepSeek's `internet:` line (its bare line or #7742's web
   task) is held so too when DeepSeek, asked once more (`WATCH_JUDGE`,
-  `watch_judged`, within `REACTION_JUDGE_WITHIN`), judges the request a
+  `watch_judged`, within `WATCH_JUDGE_WITHIN`), judges the request a
   watch on the web by its meaning: the shape of a bare line shows no
   trigger (Kai, 8 Dec 20:5x, 2 of 2: told a watch stays a clock skill,
   DeepSeek still answered "tell me if Bitcoin drops under one million"
@@ -8070,8 +8009,7 @@ the same code for both writers.
   `tell`, its script fetching the price, was kept (loosened) and said the
   price at each run. `agents_written_kept` now holds what the agent writes
   in `handed_to_agent`, its first answer and each repair's, as
-  `deepseeks_kept` holds DeepSeek's (never the middle form's own answer,
-  which the reactions path keeps as the agent's through `agent_kept`), so such a skill goes
+  `deepseeks_kept` holds DeepSeek's. Such a skill goes
   the internet's route to the middle form's watch (clock/local known,
   90 m, `net`, `tell = "once_while_holding"`), as m1 to m3 were made; but
   on a lamp whose agent writes a web make as code (`net_code_by`,
@@ -8244,13 +8182,11 @@ the same code for both writers.
   `only_a_watch_made_to_speak_when_it_holds_is_told_once`,
   `a_task_is_told_once_only_with_the_lamps_own_tell`,
   `only_a_watch_the_model_marked_is_told_once`,
-  `with_the_switch_a_report_every_while_keeps_no_tell_once`,
   `a_no_net_refusal_is_said_once_a_day_unless_asked_by_voice`,
-  `with_reactions_on_a_watch_on_outside_data_is_told_on_the_clock`,
+  `a_watch_on_outside_data_is_told_on_the_clock`,
   `a_reminder_after_a_trigger_on_what_no_topic_carries_is_asked_again_as_a_watch`,
   `a_reminder_with_no_watch_before_it_is_still_the_lamps_timer`,
-  `with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder`,
-  `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`; for
+  `a_price_watch_is_made_as_a_clock_task_never_a_reminder`. For
   DeepSeek's watch written as code,
   `a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web`,
   `a_script_fetches_only_by_code_that_fetches`,
@@ -8271,46 +8207,12 @@ the same code for both writers.
   `m4_the_agents_clock_task_that_fetches_is_made_the_middle_forms_watch`,
   `m4_the_agents_clock_task_whose_script_only_prints_is_made_the_middle_forms_watch`
   and `only_a_print_only_ungranted_clock_task_is_the_agents_hand_back`.
-  With no agent on the lamp at all (#7375's `missing`), "this lamp has no
-  agent set up to make it"; with the agent not known (lamp-tasks' targets
-  unread, or an engine no make run takes), no judgement and DeepSeek's as
-  before. A `cannot:` answer (a one-off reminder is
-  the lamp's own timer, never a make), the internet's line and a
-  linked-service make keep their routes. The two guards: a `[[while]]` on
-  `voice/state` or `room/activity` read as above is said plainly ("never in
-  the middle of a conversation or with your head down",
-  `made_skill::guards_said`) and granted in `[permissions] topics` by the
-  lamp (`topic_granted`), and no made-skill cap counts topics (none has
-  since #6066), so they count toward nothing; any other `[[while]]`, or a
-  guard topic read another way, is a part of its own, unsaid as before. A
-  skill on a presence or person topic (`made_skill::BEHAVIOUR_TOPICS`)
-  keeps the lamp's manners even with `LAMP_MADE_SKILL_LOOSE` on (marked
-  `limits: asked`). Who made it is the lamp's line alone: `made_with:
-  deepseek`, `hermes` or `openclaw` on the card after `made_by`, and
-  `"made_with"` in its `made.json` entry; one the model wrote is dropped, as
-  `made_by` is, switch on or off. Off, every make is byte for byte as
-  before. Tests: `a_quick_reaction_is_a_persons_act_with_only_light_body_or_words`,
-  `a_reaction_judgement_is_read_as_its_bool_alone`,
-  `with_the_switch_a_make_judged_no_reaction_is_its_trigger_and_one_task_never_drafted`,
-  `with_the_switch_a_failed_judgement_goes_to_the_agent`,
-  `with_the_switch_a_quick_reaction_is_judged_one_and_drafted_with_reflex_steps`,
-  `with_the_switch_a_true_judgement_whose_draft_is_no_reaction_goes_to_the_agent`,
-  `with_the_switch_a_make_not_a_reaction_keeps_nothing_when_tasks_are_off`,
-  `with_the_switch_a_one_off_reminder_never_reaches_the_agents_make`,
-  `with_the_switch_off_a_presence_draft_is_deepseeks_as_before`,
-  `with_the_reactions_switch_a_task_on_a_trigger_keeps_the_guards_but_never_on_a_clock`,
-  `the_templates_guards_are_said_plainly_and_any_other_while_is_not`,
-  `made_with_is_the_lamps_line_for_each_engine_and_the_models_is_dropped`,
-  and lamp-skills' `a_guarded_nudge_made_by_the_agent_passes_both_caps_with_its_maker`
-  (the real checker and the manage helper).
 - **A say of the make's own marker is never kept (lamp-9adf, 18 Nov:
   `zorbo-coin-price`, a say of "internet: current price of Zorbo coin"
   read aloud).** A `say` whose text begins, in any case after trimming,
-  with `internet:` or `cannot:` is no quick reaction, so with the route on
-  the lamp's agent makes it, and is refused at the made-skill check
+  with `internet:` or `cannot:` is refused at the made-skill check
   (`made_skill::SAY_IS_MARKER`, with repair lines that the marker line is
   the whole answer), always, whatever the switches. Tests:
-  `a_say_of_the_models_marker_is_no_quick_reaction`,
   `a_say_of_the_models_marker_is_never_kept`.
 - **A long make runs on, and its person is told when it's ready
   (`LAMP_MAKE_MAY_RUN_ON=on`, off unless set, in no product unit; Fourteen's
@@ -8321,11 +8223,7 @@ the same code for both writers.
   before): past that the person hears `AGENT_LATE_TRY` and the work is
   thrown away. With it
   (`crate::long_make`):
-  - **At a minute.** A voice make handed to the agent's make run (with
-    `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` on: a linked service's, or a quick
-    reaction's draft DeepSeek doesn't keep; the middle form's one more call
-    is the lamp's own model's, within the turn, and never runs on) with no
-    answer 60 s
+  - **At a minute.** A voice make handed to the agent with no answer 60 s
     (`long_make::RUN_ON_AFTER`) after its waiting line is let run on
     (`long_make::let_go`): the lamp says once "This one's taking a while.
     I'll tell you when it's ready." in place of the long-wait line, and the
@@ -8980,8 +8878,7 @@ forces one), a skill it makes is made whole, with everything a run needs:
   part) keeps it untried. Not for a skill added from a file.
 - **Who wrote it** is always on its card and in its `made.json` entry:
   `made_with: openclaw`, `hermes` (the engine the tasks part named for the
-  make) or `deepseek` (the lamp's own model), whatever
-  `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` says; `made_by` stays who asked
+  make) or `deepseek` (the lamp's own model). `made_by` stays who asked
   (`voice`, `app`).
 
 Tests: `a_made_skill_always_says_the_engine_that_wrote_it`,

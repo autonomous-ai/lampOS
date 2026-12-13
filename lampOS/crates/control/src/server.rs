@@ -2587,22 +2587,7 @@ async fn connection<S>(
                                 apps: &apps_dir,
                                 state: state.as_deref(),
                             };
-                            // The lamp's own date for a report, read before the
-                            // apps' lock is taken.
-                            let report_day = (frame.get("op").and_then(Value::as_str)
-                                == Some("log.send"))
-                            .then(|| {
-                                let wall_s = std::time::SystemTime::now()
-                                    .duration_since(std::time::UNIX_EPOCH)
-                                    .map_or(0, |since| since.as_secs());
-                                shared.door.lock().expect("door").local_day(wall_s)
-                            });
                             let mut apps = shared.apps.lock().expect("apps");
-                            if let Some(day) = report_day {
-                                apps.1.set_report_stamp(
-                                    day.map(|day| (day, crate::app_report::build_number())),
-                                );
-                            }
                             let reply = crate::app_socket::answer(
                                 &mut apps.1,
                                 &place,

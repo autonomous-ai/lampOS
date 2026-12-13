@@ -167,8 +167,7 @@ sau:
      chín lời nhắc wellbeing, Sip of water, Comfort break, Stand up,
      Stretch break, Rest your eyes, Sit back, Wind down, A meal check và
      Quiet focus, không còn `most_a_day`, `[budget]`, `[rest]` hay
-     `[quiet]`; mẫu của
-     `made_skill::BEHAVIOUR_TEMPLATE` vẫn giữ chúng). Mô hình được dặn không đặt cái nào trong
+     `[quiet]`). Mô hình được dặn không đặt cái nào trong
      số đó trừ khi yêu cầu tự nói muốn nhiều hơn; cái nó viết bị kẹp vào
      giới hạn, không bao giờ bị từ chối (P2 của Thirteen và App Only trên
      #6103): `most_a_day` vào 1-6, `[budget]` luôn là `wellbeing` với
@@ -2012,8 +2011,7 @@ sau:
     make_skill call: not said, asked again with make_skill offered", và khi
     lần hỏi lại kết thúc, "the waiting line with no make call was not said;
     asked again with make_skill: <ms> ms, <cách nó kết thúc>", thời gian
-    thêm của nó. Lịch sử được để nguyên (`LAMP_LATE_ANSWER_LET_GO`, #7583,
-    là việc riêng). Việc
+    thêm của nó. Lịch sử được để nguyên. Việc
     giữ lại chỉ tốn thời gian ở lượt mà các message đã mang một trong các
     câu đó (lượt sau một lần tạo): phần mở đầu câu trả lời được giữ đến
     khi hai câu đã kết thúc mà không có câu đầu của một câu tạo, hoặc đến
@@ -3955,67 +3953,7 @@ cả hai người viết.
   nêu cả hai (`GATEWAY_CAN`, khoảng 300 byte, giờ chỉ nói đọc gì và làm gì) và rằng show là một khối
   ```` ```shows/NAME.toml ```` của câu trả lời, trong giới hạn byte
   của Harness (`MAX_PROMPT_BYTES` 3.000, trước #7245 là 2.000). Thư mục và lời nhắc của Hermes không đổi.
-- **Chỉ phản ứng nhanh ở lại với DeepSeek (`LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK=on`,
-  tắt nếu không đặt, không có trong unit sản phẩm nào; phán quyết của
-  first builder trên #6811, 18/11 16:23, và tuyến rộng hơn anh đồng ý lúc
-  16:34, phán quyết 19:50 về dạng giữa, và câu "do it like V1" của chủ sở
-  hữu trên #7764).** Khi đèn có agent, lần gọi đầu của lần tạo là đánh giá
-  của DeepSeek theo ý nghĩa của yêu cầu, không phải bản nháp, không danh
-  sách từ (`made_skill::REACTION_JUDGE`, trả lời `{"quick_reaction":
-  true|false, "reason": "..."}`; lý do không bao giờ được đọc hay ghi nhật
-  ký), chờ tối đa 4 giây (`REACTION_JUDGE_WITHIN`; thường khoảng một giây),
-  thời gian và kết quả được ghi: `a skill made here: judged in 840 ms: not a
-  quick reaction`. Phản ứng nhanh là một câu nói, chạm, vuốt đầu hoặc nút
-  bấm chỉ dùng đèn, thân, lời cố định hoặc tiếng ngân, không cần internet,
-  cảm biến, giờ, đọc, ghi hay suy nghĩ; nhắc việc một lần được đánh giá là
-  phản ứng nhanh, vì bộ hẹn giờ của đèn trả lời nó. Được đánh giá là phản
-  ứng nhanh: DeepSeek viết bản nháp như trước, và bản nháp chỉ được giữ khi
-  là phản ứng nhanh (`made_skill::quick_reaction`, chỉ theo cách bắt đầu
-  và loại bước, không bao giờ theo từ ngữ): do chính người dùng khởi động
-  (câu họ đặt, `asks` hoặc `[said]`; `[trigger]` trên `controls/*`: chạm,
-  vuốt đầu, nút bấm; hoặc không có trigger, chỉ chạy khi được gọi), chỉ có
-  `light`, `body`, một `say` đúng lời (không bao giờ là dấu `internet:`
-  hay `cannot:` của mô hình) hoặc tiếng ngân, không `task`, không
-  `[[while]]`, không `grants`. Được đánh giá không phải, không chắc, trễ
-  hoặc lỗi: không xin bản nháp nào; bản nháp không phải phản ứng nhanh
-  không bao giờ được giữ. Cả hai trường hợp đều theo dạng giữa: đèn tự viết
-  skill thành một task cho agent (`make_no_cannot::made`): trigger do mô
-  hình của đèn chọn trong một lần gọi nữa (giờ cũng là trigger), hoặc lời
-  gọi nó, và một `do.task` có lời là chính yêu cầu của người dùng, chạy
-  bằng `scripts/agent.py`, để agent làm toàn bộ việc khi nó chạy; không
-  `say`, không bước nào khác, không hẹn giờ hay `[[while]]` do mô hình
-  viết. Trên trigger, nhưng không bao giờ trên đồng hồ của đèn
-  (`clock/local`: "cho tôi biết giá BTC lúc 9 giờ" vẫn chạy lúc 9 giờ khi
-  chủ đèn đang cúi đầu, `make_no_cannot::on_the_clock`), nó giữ các guard của sip-of-water
-  (`made_skill::template_guards`, lấy từ `made_skill::BEHAVIOUR_TEMPLATE`):
-  `[[while]]` trên `voice/state` `not_equals = "speaking"` 30 giây và
-  `equals = "resting"` 5 giây, trên `room/activity` `state not_equals =
-  "head_down"` với `unknown = "holds"`, topic của chúng do đèn cấp (bản
-  thân sip-of-water từ 27/11 chờ đèn im 10 giây, không còn 30, và
-  `cooldown = "30m"`, không còn 45, theo chủ sở hữu, 27/11; mẫu guard chưa đổi,
-  câu `SITTING` dưới đây đã theo 30m). Lần
-  gọi thêm cũng được cho biết cách ngồi lâu của sip-of-water, kèm một câu
-  trả lời mẫu cho "when I've sat at my desk a long while, remind me to
-  stretch" (`make_no_cannot::SITTING`, `SAT_EXAMPLE`; lamp-9adf, 18/11, khi
-  một yêu cầu như vậy bị tạo trên việc ai đó đứng dậy): `room/presence`
-  `someone` `equals = true` với `for = "30m"` của sip-of-water, mỗi lần
-  ngồi một lần (`rearm = "leaves"`) và `cooldown = "30m"` (45m trước 27/11), không bao giờ là
-  đứng dậy; quay lại bàn vẫn là lúc đến. Mô hình chọn theo ý nghĩa; khi tắt,
-  prompt như trước. Quyền
-  của nó theo `make_no_cannot` (`net` chỉ khi có `LAMP_TASK_NET`), cần task
-  của skill bật (`LAMP_MADE_SCRIPTS`, `LAMP_SKILL_TASKS`; gọi bằng lời thì
-  `LAMP_UPLOAD_TO_AGENT`), được nói lại như một task cho agent và chờ câu
-  đồng ý, và `made_with` là của agent. Nhật ký ghi `a skill made here:
-  judged not a quick reaction: to the agent (Hermes), its trigger and one
-  task of the request; no DeepSeek draft kept`. Không tạo được (task tắt,
-  quyền không công tắc nào cho), được nói rõ và không giữ gì; agent không
-  bao giờ được nhờ viết skill. Lần gọi thêm của dạng giữa từ chối nhắc việc
-  như brief (`make_no_cannot::reminder_rule`, nói bằng câu của
-  `Uncovered::Reminder`, không bao giờ giữ thành task hằng ngày), và sau
-  đánh giá đúng, mỗi lần DeepSeek sửa cũng phải qua `quick_reaction`, lần
-  sửa không phải phản ứng nhanh chuyển sang dạng giữa (hai P2 của
-  Reviewer-lead trên #7764).
-  **Một yêu cầu theo dõi nói bằng lời thường đến được `make_skill` (#8079).**
+- **Một yêu cầu theo dõi nói bằng lời thường đến được `make_skill` (#8079).**
   Trên lamp-9adf (2/12, row-8706, 0/4) "tell me when Bitcoin drops under ninety
   thousand", nghe đủ, được trả lời "I can't watch a price": `make_skill` có
   được đưa ra nhưng không được gọi, vì không có gì nói với model rằng việc
@@ -4031,10 +3969,8 @@ cả hai người viết.
   `price/bitcoin` mà đèn không có, rồi được trả lời `cannot:` là nhắc việc
   và bị từ chối là bộ hẹn giờ của đèn. Quy tắc theo dõi là của chính dạng
   giữa, có hiệu lực mỗi khi `LAMP_MAKE_NO_CANNOT` bật
-  (`make_no_cannot::watch_taught`; bật trong sản phẩm), bất kể công tắc
-  phản ứng, công tắc mà sản phẩm không đặt (lead đọc trên #8079): lần gọi
-  thêm được nói về việc theo dõi (`make_no_cannot::WATCH`, sau câu từ chối
-  nhắc việc khi phản ứng bật, sau phần grants khi không, kèm một câu trả
+  (`make_no_cannot::watch_taught`, bật trong sản phẩm). Sau phần grants,
+  lần gọi thêm mô tả việc theo dõi (`make_no_cannot::WATCH`) kèm một câu trả
   lời đầy đủ cho "if it starts raining in Hanoi, tell me"): điều chỉ
   internet biết, không có topic nào của đèn (giá, thời tiết, một trang
   web, một con số trên dịch vụ), chạy trên đồng hồ riêng của lamp-skills
@@ -4145,8 +4081,7 @@ cả hai người viết.
   lại là một task chỉ chạy khi người dùng yêu cầu, và khi đã giữ thì ghi
   nhật ký `… kept only asked for, as before: it runs only when the person
   asks for it (#8079)`. Một dòng `internet:` thường (của DeepSeek hay của
-  agent), web task của #7742, `cannot:` của mô hình và một lần tạo được
-  đánh giá không phải phản ứng nhanh đến dạng giữa mà không được bảo thêm
+  agent), web task của #7742 và `cannot:` của mô hình đến dạng giữa mà không được bảo thêm
   gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
   như trước. Ngoại lệ là một dòng được bộ đánh giá #9798 giữ làm watch,
   kể cả asked task của #8079 từ #10238. Trên đèn
@@ -4161,7 +4096,7 @@ cả hai người viết.
   lần khi điều kiện còn đúng), agent lấy giá trị mỗi lần chạy. Dòng
   `internet:` của DeepSeek (dòng trơn của nó hay web task của #7742) cũng
   được giữ như vậy khi DeepSeek, được hỏi thêm một lần (`WATCH_JUDGE`,
-  `watch_judged`, trong `REACTION_JUDGE_WITHIN`), đánh giá yêu cầu là một
+  `watch_judged`, trong `WATCH_JUDGE_WITHIN`), đánh giá yêu cầu là một
   việc theo dõi trên web theo nghĩa của nó: hình dạng của một dòng trơn
   không cho thấy trigger nào (Kai, 8/12 20:5x, 2 trên 2). Từ #10238,
   trên đèn Hermes, task cho agent của DeepSeek chỉ do lời hỏi bắt đầu và
@@ -4331,13 +4266,11 @@ cả hai người viết.
   `only_a_watch_made_to_speak_when_it_holds_is_told_once`,
   `a_task_is_told_once_only_with_the_lamps_own_tell`,
   `only_a_watch_the_model_marked_is_told_once`,
-  `with_the_switch_a_report_every_while_keeps_no_tell_once`,
   `a_no_net_refusal_is_said_once_a_day_unless_asked_by_voice`,
-  `with_reactions_on_a_watch_on_outside_data_is_told_on_the_clock`,
+  `a_watch_on_outside_data_is_told_on_the_clock`,
   `a_reminder_after_a_trigger_on_what_no_topic_carries_is_asked_again_as_a_watch`,
   `a_reminder_with_no_watch_before_it_is_still_the_lamps_timer`,
-  `with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder`,
-  `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`; cho việc
+  `a_price_watch_is_made_as_a_clock_task_never_a_reminder`. Cho việc
   theo dõi DeepSeek viết thành code,
   `a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web`,
   `a_script_fetches_only_by_code_that_fetches`,
@@ -4356,30 +4289,10 @@ cả hai người viết.
   `a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
-  Đèn không có agent nào (`missing` của #7375): "this lamp has no agent
-  set up to make it"; chưa biết agent (chưa đọc được targets của
-  lamp-tasks, hoặc engine không có lần chạy make): không đánh giá, của
-  DeepSeek như trước. Câu trả lời `cannot:`
-  (nhắc việc một lần là bộ hẹn giờ của đèn, không bao giờ là make), dòng
-  internet và make dịch vụ liên kết giữ tuyến của chúng. Hai guard: một
-  `[[while]]` trên `voice/state` hoặc `room/activity` đọc như trên được nói
-  rõ ("never in the middle of a conversation or with your head down",
-  `made_skill::guards_said`) và được đèn cấp trong `[permissions] topics`
-  (`topic_granted`); không giới hạn nào của skill tự tạo đếm topic (từ
-  #6066), nên chúng không tính vào đâu; `[[while]]` khác, hoặc topic guard
-  đọc theo cách khác, vẫn là phần riêng, không nói được như trước. Skill
-  trên topic hiện diện hoặc con người (`made_skill::BEHAVIOUR_TOPICS`) giữ
-  phép tắc của đèn kể cả khi `LAMP_MADE_SKILL_LOOSE` bật (đánh dấu
-  `limits: asked`). Ai tạo là dòng của riêng đèn: `made_with: deepseek`,
-  `hermes` hoặc `openclaw` trên thẻ sau `made_by`, và `"made_with"` trong
-  mục `made.json`; dòng do mô hình viết bị bỏ, như `made_by`, dù bật hay
-  tắt. Tắt: mọi lần tạo giữ nguyên từng byte như trước. Kiểm thử: như bản
-  tiếng Anh.
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ
-  khoảng trắng, bằng `internet:` hoặc `cannot:` không phải phản ứng nhanh,
-  nên khi tuyến bật thì agent của đèn tạo nó, và luôn bị từ chối ở bước
+  khoảng trắng, bằng `internet:` hoặc `cannot:` luôn bị từ chối ở bước
   kiểm tra skill tự tạo (`made_skill::SAY_IS_MARKER`, kèm dòng sửa rằng
   dòng dấu là cả câu trả lời), bất kể công tắc. Kiểm thử: như bản tiếng Anh.
 - **Lần tạo lâu chạy tiếp, và người dùng được báo khi xong
@@ -4391,10 +4304,7 @@ cả hai người viết.
   trước đó 120 giây): quá thời gian người dùng nghe `AGENT_LATE_TRY` và
   công việc bị bỏ. Khi bật (`crate::long_make`):
   - **Sau một phút.** Lần tạo bằng giọng nói đã chuyển cho lượt tạo của
-    agent (khi bật `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`: lần tạo cần dịch vụ
-    liên kết, hoặc bản nháp phản ứng nhanh mà DeepSeek không giữ được; lần
-    gọi thêm của dạng giữa là của mô hình riêng của đèn, trong lượt, và
-    không bao giờ chạy tiếp) mà 60 giây
+    agent mà 60 giây
     (`long_make::RUN_ON_AFTER`) sau câu chờ vẫn chưa có trả lời thì được
     chạy tiếp (`long_make::let_go`): đèn nói một lần "This one's taking a
     while. I'll tell you when it's ready." thay cho câu chờ lâu, và lượt
@@ -5054,7 +4964,7 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   từ tệp.
 - **Ai đã viết nó** luôn có trên thẻ và trong mục `made.json`:
   `made_with: openclaw`, `hermes` (engine phần tasks báo cho lần tạo) hoặc
-  `deepseek` (model riêng của đèn), bất kể `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`;
+  `deepseek` (model riêng của đèn).
   `made_by` vẫn là người yêu cầu (`voice`, `app`).
 
 Kiểm thử: `a_made_skill_always_says_the_engine_that_wrote_it`,
@@ -5262,8 +5172,8 @@ các kỹ năng nạp và chạy y hệt từng byte như trước. `lamp_skills
     thời điểm của mình như trước, và được giữ tối đa 10 giây từ đó. Câu của
     agent đến kịp thì được nói thay ghi chú, đúng như nó là; nếu không, ghi
     chú được báo ngay, như khi tắt công tắc: quá 10 giây, không có phần
-    tasks, không liên lạc được lamp-tasks hoặc nó từ chối (nó chỉ nhận câu
-    hỏi khi `LAMP_HARD_ASKS_TO_AGENT=on` trong lamp-tasks), hoặc câu trả lời
+    tasks, không liên lạc được lamp-tasks hoặc nó từ chối (phiên bản hiện
+    tại từ chối vì yêu cầu không có quyền đọc dịch vụ), hoặc câu trả lời
     là `-`, rỗng, dài hơn một câu ngắn, hay chỉ dành cho chủ đèn khi ở một
     mình. Câu đến sau bị bỏ, và lamp-tasks kết thúc lần chạy ở cùng mốc 10
     giây.

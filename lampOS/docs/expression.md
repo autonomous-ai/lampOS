@@ -89,7 +89,7 @@ writes only when set (an empty list, `false`, none) is not named. Tests:
 | Nod in a pause | Only after true human activity followed by a pause in the same turn. Begin after 120 ms quiet, authored stroke at 150 ms into the 320 ms clip, no more than once per 4 s. Resume speech cancels the nod |
 | Follow played sound | Sway and light brightness follow valid playout intervals and their 0..1 level, not transcript timing or cloud packet arrival. A supplied measured body lag advances only the body's sample into the committed schedule; light samples the current interval. No valid interval means no audio modulation |
 | Yield when interrupted | Retire the old turn's queued sound. Change the requested face on the next tick and blend the body from its last requested offsets to listening over 350 ms. Listening is shown only if capture can retain input |
-| Stay still for work | A head held down (`room/activity` `head_down` for 3 s, `LAMP_EXPRESSION_HEAD_DOWN=on`, off by default) holds the body and suppresses expressive movement: no nod, look or tilt while a person reads or writes; the breath and the idle light stay, and it moves again as the head comes up. Only a fresh reading counts (stale after `context_stale_us`, 5 s; the eyes say it each second), so dead eyes never freeze it. A quiet room alone is not evidence that someone is concentrating |
+| Stay still for work (replay only) | A fresh `head_down` fixture suppresses expressive movement while the breath and idle light stay. The state expires after 5 s. |
 
 A requested trajectory is not observed motion. The built-in amplitudes and
 signs have not been tuned on the lamp. Small offsets can fall below the
@@ -516,7 +516,6 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/playout` / `VoicePlayout` | Voice: non-overlapping committed speaker intervals, at most 200 ms each and at most 2 s ahead, with a normalized level. Revisions/cancellation must retire old scheduled intervals |
 | `voice/progress` / `VoiceProgress` | Opt-in replacement for `voice/timing`: the same timing fields, plus positive `audio_generation` and durable `held` state; Latest, 100 ms heartbeat, 500 ms lifespan |
 | `voice/sound` / `VoiceSound` | Opt-in replacement for `voice/playout`: the same interval fields plus matching positive `audio_generation`; Event, 20 ms declaration, 200 ms lifespan |
-| `room/activity` / `RoomActivity` | Eyes: read only with `LAMP_EXPRESSION_HEAD_DOWN=on`; `head_down` held 3 s stops the expressive moves while it lasts, and only while the reading is fresh. The old `attention/concentration` input had no publisher and is gone |
 | `voice/state`, `voice/heard`, `voice/said` | Existing Voice context; none can establish playback timing or safe listening readiness |
 | `humans/faces/tracked` | Eyes: largest fresh confident face can supply normalized gaze; the body still owns camera calibration and its stillness/observation filter |
 | `body/joint_states` | Body: fresh readback is required for body requests; absolute servo-middle angles are not reused as relative offsets |
@@ -640,9 +639,9 @@ legacy pair on the lamp. Selecting the new catalogue against the current
 publisher leaves required progress missing; it does not manufacture a hold
 from `voice/state` or a transcript.
 
-Concentration starts false without a missing-input warning, and is true only
-while a fresh `room/activity` says `head_down` (held 3 s); a stale or missing
-reading, or the switch off, is false. Room Quiet
+Concentration starts false without a missing-input warning. Replay fixtures
+can supply a fresh `head_down` input. The live service does not subscribe
+to `room/activity`. Room Quiet
 does not mean a person is free from work. Other missing-input reports remain,
 including the unmeasured body lag; removing the concentration warning is not
 a claim that the whole planner is ready without its required inputs.

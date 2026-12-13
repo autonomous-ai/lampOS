@@ -875,6 +875,11 @@ await lamp.on("touch", lambda event: print(event["kind"], event.get("where")))
 
 ## The wire
 
+**App reports (source checked 13 Dec 2026).** The installed-app socket
+reserves `log.send` for compatibility. Apps cannot obtain the `report`
+grant. A missing or incompatible grant returns `no_grant` and a legacy
+holder otherwise receives `off`. The lamp stores and sends no report.
+
 You don't need this to use the SDKs; it's for anyone writing their own client or reading a debug log (`LAMPOS_LOG=debug` in either SDK prints every frame, `->` sent and `<-` received).
 
 - **Where:** `wss://<lamp>.local:7731/v1`, WebSocket over TLS 1.3. Nothing listens until the owner turns developer access on in the app. Only the lamp's own network may connect.

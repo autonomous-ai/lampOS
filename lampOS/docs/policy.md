@@ -403,12 +403,9 @@ asked ahead of it (the reviewer on #1524). The rule answers whenever the
 room is quiet, the lamp is in conversation (speaking, or words of its own
 within 20 s) or its name was heard at 0.9 or more, and stays quiet
 otherwise, so a kind with `conversation true` is always `answer` (Sixth on
-#1524). So never name a `busy true …` kind while the voice relies on
-`LAMP_GOING_ON_ASKS` (#1538): that switch asks the decision for a line a
-busy room's conversation lets out, and a `busy true` kind would answer
-every one of them by the rule, undoing #1522's fix. `--agreement` keeps
-such kinds out on its own (Jev disagreed with the rule on 39 of the day's
-48), but the list is a person's to write (Fourth on #1524). A kind with the lamp speaking is refused at start: the rule would
+#1524). On the day of #1524, Jev disagreed with the rule on 39 of 48
+busy-room lines, so `--agreement` excluded those kinds. A kind with the
+lamp speaking is refused at start: the rule would
 answer talk said over the lamp's reply whatever it was, and a night's
 record can't show the office's talk over the lamp that wasn't for it. A
 kind is written as `lamp-policy-replay --agreement` prints it (room,
@@ -705,8 +702,8 @@ is added: see "On the lamp".
 
 ### A second asking when the first is slow (#1522)
 
-The asking is the remote judge's own time, and in a busy room a person
-waits for it while the voice holds the reply (`LAMP_GOING_ON_ASKS`). On
+The asking measures the remote judge's own time. Continuing a conversation
+in a busy room no longer makes a voice reply wait for that judgment. On
 lamp-4ace on 18 October, of 1,472 model decisions, the 1,427 on a kept
 connection took 573 ms in the middle and 989 ms nine times in ten, and the
 44 on one made `ahead` 1,031 ms in the middle (the first builder, #1522). Request 28 that day

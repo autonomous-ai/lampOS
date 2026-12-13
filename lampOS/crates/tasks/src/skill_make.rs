@@ -890,19 +890,9 @@ fn put_with(work: &Path, rules: &str, guide: bool) -> std::io::Result<MadeFolder
 
 /// A live ask's folder in `work` (`crate::voice_ask`): a make's, its
 /// rules the ask's, its fresh home's config with the lamp's agent's
-/// connectors only when `services`.
-pub(crate) fn put_ask(work: &Path, rules: &str, services: bool) -> std::io::Result<MadeFolder> {
-    let made = fresh_home_for(work, services)?;
-    file_in(&made.fd, RULES_FILE, rules)?;
-    Ok(made)
-}
-
-/// A live ask's folder on a gateway agent (`crate::voice_ask`, OpenClaw):
-/// `make-<run id>` in `work`, 0700, with only the ask's rules, 0600, byte
-/// for byte (never [`without_check`]: the person's words are a line of
-/// them), and no home, as the gateway agent runs in its own.
-pub(crate) fn put_ask_on_gateway(work: &Path, rules: &str) -> std::io::Result<MadeFolder> {
-    let made = fresh_folder(work, FOLDER_HEAD)?;
+/// connectors.
+pub(crate) fn put_ask(work: &Path, rules: &str) -> std::io::Result<MadeFolder> {
+    let made = fresh_home_for(work, true)?;
     file_in(&made.fd, RULES_FILE, rules)?;
     Ok(made)
 }
@@ -1999,23 +1989,15 @@ impl MakeHandOvers {
         let gateway = Arc::new(MakeGateway::of_direct(make_runner.clone()));
         let ask_gateway = Arc::new(MakeGateway::of(make_runner));
         let switches = crate::voice_ask::Switches::of_env();
-        // A live ask on the lamp's default agent, picked as a make on the
-        // one run path picks it: the lamp's Hermes on the same runner as a
-        // make, one with a linked service's grants always held off the
-        // network; a gateway agent through the same one turn.
-        let asks = switches.any().then(|| {
+        let asks = switches.services.then(|| {
             eprintln!(
-                "[lamp-tasks] skill make: live asks for the lamp's agent are taken (hard asks {}, linked services {})",
-                switches.hard, switches.services
+                "[lamp-tasks] skill make: linked service reads for the lamp's agent are taken",
             );
             Arc::new(crate::voice_ask::Asks {
                 switches,
-                open: runner.clone(),
                 held: Arc::new(AskRunner::lamp(home, harness.clone())),
                 agent: Some(ask_gateway),
-                default_engine: Box::new(move || {
-                    default_engine.get().and_then(|engine| engine())
-                }),
+                default_engine: Box::new(move || default_engine.get().and_then(|engine| engine())),
                 tokens: Arc::new(crate::skill_task::ControlTokens::default()),
                 asking: AtomicBool::new(false),
                 news: Default::default(),

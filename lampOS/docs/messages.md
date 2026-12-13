@@ -384,5 +384,4 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
   room's memory alone.
 - `agent_tasks::tests::a_typed_yes_counts_only_in_the_chat_that_asked_and_soon`,
   with the spoken test's addition that a typed yes never starts a spoken task.
-- `provider_worker::tests::going_on_asks::messages_is_read_after_misheard_hum_and_the_holding_answer`
-  and `coordinator::second::tests::a_second_route_is_there_standing_by_or_alone_and_not_with_gemini_alone`.
+- `coordinator::second::tests::a_second_route_is_there_standing_by_or_alone_and_not_with_gemini_alone`.

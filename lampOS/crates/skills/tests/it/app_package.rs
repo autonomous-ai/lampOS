@@ -1134,7 +1134,7 @@ fn an_apps_tools_file_reads_only_with_the_switch_on_and_stays_in_its_folder() {
 }
 
 #[test]
-fn lamp_doctors_turns_and_report_are_an_apps_own_and_report_is_refused_beside_the_readers() {
+fn turns_can_be_enabled_but_report_is_always_refused() {
     // Off (the default), neither is one of the lamp's: no owner's yes is
     // taken for a grant that does nothing yet (#8765's read).
     for grant in ["turns", "report"] {
@@ -1143,41 +1143,20 @@ fn lamp_doctors_turns_and_report_are_an_apps_own_and_report_is_refused_beside_th
             "not one of the door's",
         );
     }
-    // On, neither is a computer's; both read, with and without `net`, beside
-    // `device` and the like (#8726).
-    app_package::with_doctor_switches(true, true, || {
+    app_package::with_doctor_turns(true, || {
         for net in [false, true] {
             let read = changed(|m, _| {
-                m["grants"] = json!(["turns", "report", "device"]);
+                m["grants"] = json!(["turns", "device"]);
                 m["phrases"] = json!([]);
                 m["triggers"] = json!([]);
                 m["net"] = json!(net);
             });
             assert!(read.is_ok(), "{:?}", read.err());
         }
-        // `report` is refused beside each grant that reads what a person
-        // says or does, or keeps what an app learned, at install; `turns` is
-        // not.
-        for reader in [
-            "hear",
-            "speech",
-            "microphone",
-            "camera",
-            "notes",
-            "remember",
-        ] {
-            refused(
-                changed(move |m, _| m["grants"] = json!(["turns", "report", reader])),
-                "report can't be held beside",
-            );
-        }
         assert!(
             changed(|m, _| m["grants"] = json!(["turns", "hear"])).is_ok(),
             "turns beside hear is not refused"
         );
-    });
-    // Each is behind its own switch.
-    app_package::with_doctor_switches(true, false, || {
         refused(
             changed(|m, _| m["grants"] = json!(["report", "device"])),
             "not one of the door's",

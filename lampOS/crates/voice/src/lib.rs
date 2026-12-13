@@ -67,7 +67,6 @@ pub mod body_motion;
 pub mod bus_out;
 pub mod did_history;
 pub mod did_ring;
-pub mod did_voice;
 pub mod history_forget;
 pub mod history_privacy;
 mod others_file;

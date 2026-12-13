@@ -326,11 +326,6 @@ pub struct Live {
     /// [`crate::app_context::EVERY`]: kept across its runs. Only a remove
     /// forgets it.
     context_last: BTreeMap<String, Instant>,
-    /// When each app last sent a report (`log.send`), one an hour.
-    report_last: BTreeMap<String, Instant>,
-    /// The lamp's own date and build, set before a `log.send` is answered
-    /// (none while its clock or zone is not known).
-    report_stamp: Option<(String, u32)>,
     /// The apps whose context line the voice may hold now: told one and not
     /// cleared it. Its last connection closing clears it at the voice.
     context_told: std::collections::BTreeSet<String>,
@@ -392,29 +387,6 @@ impl Live {
             }
         }
         self.reads.insert(name.to_owned(), now);
-        Ok(())
-    }
-
-    /// Sets what `log.send` stamps on a report: the lamp's date and build.
-    pub fn set_report_stamp(&mut self, stamp: Option<(String, u32)>) {
-        self.report_stamp = stamp;
-    }
-
-    /// The date and build to stamp on a report, if the lamp knows its date.
-    pub fn report_stamp(&self) -> Option<&(String, u32)> {
-        self.report_stamp.as_ref()
-    }
-
-    /// An app's `log.send` at `now`: allowed, or how long until one may be
-    /// ([`crate::app_report::EVERY`]).
-    pub fn may_report(&mut self, name: &str, now: Instant) -> Result<(), Duration> {
-        if let Some(last) = self.report_last.get(name) {
-            let since = now.saturating_duration_since(*last);
-            if since < crate::app_report::EVERY {
-                return Err(crate::app_report::EVERY - since);
-            }
-        }
-        self.report_last.insert(name.to_owned(), now);
         Ok(())
     }
 

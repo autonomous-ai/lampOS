@@ -606,8 +606,7 @@ service, and keeps trying`, with for how long.
 ## Optional Expression topics (Third, 2026-10-14)
 
 The new `lamp-expression` process subscribes to existing context and new
-`voice/timing`, `voice/activity`, `voice/playout` and, with
-`LAMP_EXPRESSION_HEAD_DOWN=on`, `room/activity` messages. It publishes `expression/state` and
+`voice/timing`, `voice/activity` and `voice/playout` messages. It publishes `expression/state` and
 its `diagnostics`, and only with `--enable` may publish leased
 `expression/body` and `expression/light` requests. It does not publish on
 the existing Actions-owned `light/command`. Their types, periods and
@@ -898,14 +897,7 @@ in 2 s, with fixed words and a clip's name as the reason. The ring tells (`LAMP_
 the four faces it shows on its own as each begins: the asleep face, the night's
 sleep face, the unplug picture and the physical-mute red breath, once each, from
 a thread of its own and at most one in 2 s, with a fixed sentence as the reason
-(the privacy one records only that the lamp was private). The voice tells
-(`LAMP_DID_VOICE=on`, source `voice`, a share of at most 20 of the 200) the
-lines it begins itself with nobody speaking to it and no skill asking: news of
-a task, a step of the first minutes with a new person (with the step's number in
-the walk's order) and the update line, once each as its first audio is queued,
-from a thread of its own and at most one in 2 s, `Spoke`, with a fixed sentence
-as the reason: no task's text, no agent's answer and no name. A skill's say, a
-reminder and an answer are not told by it (lamp-skills tells the says).
+(the privacy one records only that the lamp was private).
 
 ## `voice/turn_record`: a finished turn, without its words (#8726)
 

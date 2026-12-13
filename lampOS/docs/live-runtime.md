@@ -458,10 +458,9 @@ checks that pass in a quiet office failed. The lamp ran with -40 that
 morning and -28 from the afternoon, when the office's own talk (a median of
 -27 to -35) turned out to be answered too. What it does not help with:
 people talking to each other right beside the lamp, who are as loud as the
-person it is talking with. With `LAMP_FAINT_FLOOR_MAX_DB` in the
-environment the level is not fixed: it moves between the option's value and
-that one, following the talk that is not for the lamp
-([group-talk.md](group-talk.md), "The level follows the room").
+person it is talking with. The floor stays fixed. The coordinator records
+the room's own estimate separately in `room_alone_dbfs` (see
+[group-talk.md](group-talk.md), "The speech floor is fixed").
 
 `--end-silence-ms 300..2000` (a multiple of 10) sets how long the detector
 waits in quiet before it decides that a person has finished. Without it

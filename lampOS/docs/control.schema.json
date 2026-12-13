@@ -4132,7 +4132,7 @@
       "additionalProperties": false
     },
     "log.send": {
-      "description": "The one report an installed app holding report may send out (#8726, LAMP_DOCTOR_REPORT=on; behind LAMP_STORE_APPS): a flat body in a fixed schema, read whole or refused whole, with no free-text field. lamp-control sets the day (the lamp's own date) and the build itself, over anything the app sends; the app does not send them. report can't be held beside hear, speech, microphone, camera, notes or remember. At most one an hour an app. Accepted: {ok, kept: true, sent: false} (kept on the lamp; sent nowhere until the endpoint answers). Refused: no_grant (not granted, or held beside a reader), off, bad_request (never repeats what was in the report), rate (retry_ms), refused (the lamp's date is not known, or the kept reports are full).",
+      "description": "Reserved app-only operation (#8726). The report grant is unavailable. A missing grant or a grant combined with hear, speech, microphone, camera, notes or remember returns no_grant. Other legacy report holders receive off. No report is stored or sent.",
       "type": "object",
       "properties": {
         "id": {
