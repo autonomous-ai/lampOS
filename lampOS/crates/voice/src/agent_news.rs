@@ -50,7 +50,7 @@ fn parse(body: Value) -> Option<Items> {
 }
 
 enum Command {
-    Fence,
+    Fence(u64),
     Poll,
     Ack(String),
 }
@@ -61,7 +61,17 @@ enum ResultLine {
     Failed,
     Inactive,
 }
+struct Boundary {
+    reset: u64,
+    ids: Vec<String>,
+}
+impl Boundary {
+    fn remains(&self, items: &Items) -> bool {
+        items.unheard.iter().any(|item| self.ids.contains(&item.id))
+    }
+}
 struct Local {
+    boundary: Option<Boundary>,
     client: reqwest::Client,
     base: String,
 }
@@ -89,7 +99,7 @@ impl Local {
         }
         serde_json::from_slice(&bytes).ok()
     }
-    async fn run(&self, cmd: Command) -> Option<ResultLine> {
+    async fn run(&mut self, cmd: Command) -> Option<ResultLine> {
         if let Command::Ack(key) = cmd {
             let ack = self.fetch("/events/ack", Some(json!({"id":key}))).await?;
             if ack["acked"] == true {
@@ -104,17 +114,22 @@ impl Local {
             return Some(ResultLine::Inactive);
         }
         let data = parse(self.fetch("/events", None).await?)?;
-        if matches!(cmd, Command::Fence) {
-            if !data.unheard.is_empty() {
-                self.fetch("/events/fence", Some(json!({"through":data.cursor?})))
+        if let Command::Fence(reset) = cmd {
+            // Save only IDs, before any destructive request. A lost response or
+            // failed readback must never move this reset's cutoff forward.
+            if self.boundary.as_ref().is_none_or(|b| b.reset != reset) {
+                self.boundary = Some(Boundary {
+                    reset,
+                    ids: data.unheard.iter().map(|x| x.id.clone()).collect(),
+                });
+            }
+            let boundary = self.boundary.as_ref()?;
+            if boundary.remains(&data) {
+                // parse requires the last ID to equal the cursor.
+                let through = boundary.ids.last()?;
+                self.fetch("/events/fence", Some(json!({"through":through})))
                     .await?;
-                // A successful HTTP response alone does not prove removal.
-                let after = parse(self.fetch("/events", None).await?)?;
-                if after
-                    .unheard
-                    .iter()
-                    .any(|x| data.unheard.iter().any(|y| y.id == x.id))
-                {
+                if boundary.remains(&parse(self.fetch("/events", None).await?)?) {
                     return None;
                 }
             }
@@ -138,6 +153,7 @@ pub(crate) struct Outbox {
     pending: Option<Instant>,
     invalidate: bool,
     fence: bool,
+    reset_id: u64,
     playing: Option<(u64, String)>,
     ack: Option<String>,
     generation: Option<u64>,
@@ -176,7 +192,8 @@ impl Outbox {
                 else {
                     return;
                 };
-                let local = Local {
+                let mut local = Local {
+                    boundary: None,
                     client,
                     base: "http://127.0.0.1:8791".into(),
                 };
@@ -200,6 +217,7 @@ impl Outbox {
             pending: None,
             invalidate: false,
             fence: true,
+            reset_id: 0,
             playing: None,
             ack: None,
             generation: None,
@@ -207,6 +225,7 @@ impl Outbox {
         }
     }
     pub(crate) fn reset(&mut self) {
+        self.reset_id = self.reset_id.wrapping_add(1);
         self.fence = true;
         self.invalidate = true;
         self.playing = None;
@@ -263,7 +282,7 @@ impl Outbox {
             let cmd = if let Some(key) = &self.ack {
                 Command::Ack(key.clone())
             } else if self.fence {
-                Command::Fence
+                Command::Fence(self.reset_id)
             } else {
                 Command::Poll
             };
@@ -299,7 +318,7 @@ mod tests {
         let mut b = Outbox::new(tx, rx);
         let now = Instant::now();
         assert!(b.tick(now, 1, true, None).is_none());
-        assert!(matches!(cmd.try_recv().unwrap(), Command::Fence));
+        assert!(matches!(cmd.try_recv().unwrap(), Command::Fence(1)));
         reply.send(ResultLine::Fenced).unwrap();
         b.tick(now, 1, true, None);
         (b, cmd, reply, now + Duration::from_secs(6))
@@ -402,19 +421,42 @@ mod http_tests {
 
     #[tokio::test]
     async fn fence_only_the_snapshot_then_ack_only_the_new_head() {
+        run_race(false, false).await;
+    }
+    #[tokio::test]
+    async fn lost_fence_response_preserves_new_arrival() {
+        run_race(true, false).await;
+    }
+    #[tokio::test]
+    async fn failed_readback_preserves_new_arrival() {
+        run_race(false, true).await;
+    }
+    async fn run_race(lost: bool, invalid: bool) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let http = tokio::spawn(async move {
             let queue = |id: &str| json!({"cursor":id,"unheard":[{"id":id,"at":1800000000,"chars":4,"text":"Done"}]});
             let ready = json!({"engine":"claude","ready":{"claude":true}});
-            for (route, body, response) in [
+            let mut steps = vec![
                 ("GET /health", None, ready.clone()),
                 ("GET /events", None, queue("stale")),
                 (
                     "POST /events/fence",
                     Some(json!({"through":"stale"})),
-                    json!({"fenced":true}),
+                    if lost {
+                        Value::Null
+                    } else {
+                        json!({"fenced":true})
+                    },
                 ),
+            ];
+            if invalid {
+                steps.push(("GET /events", None, json!({})));
+            }
+            if invalid || lost {
+                steps.push(("GET /health", None, ready.clone()));
+            }
+            steps.extend([
                 ("GET /events", None, queue("fresh")),
                 ("GET /health", None, ready),
                 ("GET /events", None, queue("fresh")),
@@ -428,7 +470,8 @@ mod http_tests {
                     None,
                     json!({"engine":null,"ready":{"claude":true}}),
                 ),
-            ] {
+            ]);
+            for (route, body, response) in steps {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut data = Vec::new();
                 let expected = body.map(|v| v.to_string()).unwrap_or_default();
@@ -438,11 +481,15 @@ mod http_tests {
                     assert!(data.len() < 8192 && socket.read_buf(&mut data).await.unwrap() > 0);
                 }
                 assert!(data.starts_with(format!("{route} HTTP/").as_bytes()));
+                if response.is_null() {
+                    continue;
+                }
                 let bytes = response.to_string();
                 socket.write_all(format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{bytes}",bytes.len()).as_bytes()).await.unwrap();
             }
         });
-        let local = Local {
+        let mut local = Local {
+            boundary: None,
             client: reqwest::Client::builder()
                 .tls_backend_preconfigured(crate::second_provider::net::tls().unwrap())
                 .no_proxy()
@@ -451,8 +498,11 @@ mod http_tests {
                 .unwrap(),
             base,
         };
+        if lost || invalid {
+            assert!(local.run(Command::Fence(1)).await.is_none());
+        }
         assert!(matches!(
-            local.run(Command::Fence).await,
+            local.run(Command::Fence(1)).await,
             Some(ResultLine::Fenced)
         ));
         let Some(ResultLine::Head(Some(item))) = local.run(Command::Poll).await else {
