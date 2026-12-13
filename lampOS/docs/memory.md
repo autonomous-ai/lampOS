@@ -4394,8 +4394,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - **Also at each fold** (#9399, `LAMP_MEMORY_OBSERVE_FOLDS=on`, off unless
     set, on in the product with the memory stack, #9390; the second route only, beside `LAMP_CONVERSATION_SUMMARY`): each
     time the running summary folds a scope's exchanges
-    ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary)),
-    those of the Days writer's conversation going on, of the same scope and
+    ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary);
+    a batch the summary's thread took, so one given back with its queue
+    full, #10062, goes once it is taken), those of the Days writer's conversation going on, of the same scope and
     not observed before, are ended as a job of their own (`conversation_end`
     for those ids alone) and handed to the same observation thread, on the
     writer's thread, never a turn's (`remember::observe_fold`). The same
@@ -4404,8 +4405,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     and 6 a conversation (`remember::OBSERVE_FOLDS_MOST`); a fold past them,
     of an incomplete talk (a line lost in it, #10058; the next talk's folds
     are sent as before), of the room's under
-    `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, or given no job, waits for the end. A
-    held or carried line is never in a fold. The writer keeps the ids
+    `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, given no job, or finding the
+    observation thread busy (two jobs waiting: its job is closed with nothing
+    kept, journalled `observation pass busy` and `a fold was left ...
+    (why=busy ...)`, #10063) waits for the end. A held or carried line is
+    never in a fold. The writer keeps the ids
     observed with the conversation, so at its end only the rest are sent
     (none when every one was), nothing is observed twice, and the ids go with
     a piece closed at 64 and with room lines a face adopts. A long talk
@@ -4414,6 +4418,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `crates/memory/tests/voice_observe_folds.rs` (the real store, a scripted
     model: each fold once, the end only the rest, the most of 6, another
     scope's fold and a line never journalled left out, a forget in the talk);
+    `crates/memory/tests/voice_observe_fold_busy.rs` (a fold closed with the
+    pass busy is sent again at the end);
     `remember::tests::a_fold_gives_its_exchanges_once_and_the_end_only_the_rest`,
     `remember::tests::without_a_model_a_fold_sends_nothing_and_the_end_is_as_before`.
   - **The model:** the second route's own DeepSeek model, thinking off, on
