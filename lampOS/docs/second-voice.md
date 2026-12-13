@@ -6746,48 +6746,10 @@ after a take-over, but now for every turn:
   couldn't read keeps the sign, so with their speaking read off nothing
   changes. Risk: a person turned to the lamp and asking, whose mouth reads
   still, needs its name in a busy room.
-- **A face turned to the lamp lets out only a line it is seen speaking**
-  (`LAMP_TURNED_FACE_SPEAKS=on`; with `--attention`). On lamp-52e6 on 24 Oct
-  at 05:31, with the owner's still face turned to the lamp, two other
-  voices' desk talk, never saying its name, was answered: `no conversation
-  going on: ...` then `its answer is played: someone is turned to the lamp`
-  (`attention::decide_called`, the `TURNED` arm), and `room/state` stayed
-  `unknown`. With the switch, the eyes' speaking faces are read over the
-  line (`worker::Heeding::silence_turned`): when a face turned to the lamp
-  read still in at least half the looks and none turned to it read speaking
-  in any look (`speaking_faces::turned_not_seen_speaking`; a look whose
-  turned mouth went unread spoils nothing, unlike `LAMP_TURNED_SPEAKING`),
-  and the line's print, as far as it is known, is not the conversation's
-  voice at `SAME_FROM` (0.70), the sign is taken away in any room: `request
-  N: the face turned to the lamp was not seen speaking the line, nor is it
-  in the conversation's voice: nobody is turned to it
-  (LAMP_TURNED_FACE_SPEAKS)`. The line, held, is talk for the room
-  (`room_told::RoomTold::face_not_speaking`): it joins the run that makes a
-  room busy (3 within 60 s, 2 from a quiet one), so a desk where two people
-  talk past someone at the lamp reads busy, with or without
-  `LAMP_NAME_OR_FOLLOW_UP`. The 22 Oct rule that a lone voice with nobody in
-  view never makes the room busy stands: here a face is in view and its
-  mouth reads still while the voice talks. A face turned to the lamp whose
-  mouth the eyes judged but never read speaking (`unknown` in every look of
-  the line) is not seen speaking either
-  (`speaking_faces::turned_never_seen_speaking`; #7891, lamp-74ff, 19 Nov
-  11:04, request 65: "Is it after all?" in a meeting, "speaking in 0,
-  unread in 8", was played as `someone is turned to the lamp`, the face the
-  second sign for a name heard in the room's sound). With no speaking
-  judged at all (`LAMP_EYES_SPEAKING` off, or a face turned to the lamp
-  with no `speaking` through the line, judged per face) the face is a sign
-  as before: fail open, so a person alone at a lamp whose eyes can't read
-  mouths is still answered, and a still face beside it does not speak for
-  an unjudged one.
-  With `LAMP_TURNED_SPEAKING` on too, this rule decides alone.
-  Risk: the owner turned to the lamp and asking, whose mouth the eyes read
-  still through the whole line, needs its name or a follow-up.
 - **A line is answered when it was said to the lamp** (`LAMP_SAID_TO_ME=on`,
   #7442; needs `LAMP_EYES_SPEAKING`). On lamp-74ff on 17 Nov lip smacks,
   heard as 1 to 3 words while the owner faced the lamp, were answered as
-  `someone is turned to the lamp` though `no face was seen speaking it`;
-  `LAMP_TURNED_FACE_SPEAKS` needs a still face read in at least half of 3
-  looks, which a 0.5 s smack never has. One predicate,
+  `someone is turned to the lamp` though `no face was seen speaking it`. One predicate,
   `said_to_me::judge`, read first in `worker::Heeding::silence_turned`:
   the line is said to the lamp when the lamp waits for a yes or no it
   asked for (a held rename, forget or setup save, a read-back's send, a
@@ -6894,7 +6856,7 @@ after a take-over, but now for every turn:
   named|yes awaited|lamp_asked|seen_speaking|read_silent false
   (LAMP_SAID_TO_ME)` (`said_to_me::short_stood_by`, #7698). A tap, near or
   addressed still lets a line out.
-  `LAMP_TURNED_FACE_SPEAKS` holds a subset of it. Risk: someone at the lamp
+  Risk: someone at the lamp
   whose mouth the eyes cannot read, or who says one word that is no
   question, needs its name; out of the window someone whose mouth is read
   speaking in only one look, or whose mouth the eyes read still through a
@@ -6950,7 +6912,7 @@ after a take-over, but now for every turn:
   computer, so the read-back catch (`agent_tasks::speaks_a_read_back`)
   never asked again. With the switch, round 1 of such a line is
   sent with `tool_choice` naming `start_agent_task`
-  (`worker::after_news_asks`, the same force as `LAMP_TASKS_NAMED_ASK`'s,
+  (`worker::after_news_asks`,
   last in the chain so a plainer force such as a timer's wins). It is
   forced only when both hold:
   - the line is the first after the news: `worker::AFTER_NEWS_NOTE` was

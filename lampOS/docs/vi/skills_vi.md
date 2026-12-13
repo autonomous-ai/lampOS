@@ -991,8 +991,7 @@ sau:
      (`LAMP_MEMORY_KEEP_ASKED`), yêu cầu hẹn giờ, câu hỏi về lời nhắc
      (cả hai luôn bật), yêu cầu kỹ năng
      (`tools::skill_asked`, luôn bật) đều đi qua nó, và `make_asked` đọc
-     cùng `past_the_name`. Yêu cầu gọi agent theo tên
-     (`LAMP_TASKS_NAMED_ASK`) và tên khác của một khuôn mặt đã biết
+     cùng `past_the_name`. Tên khác của một khuôn mặt đã biết
      (`LAMP_NAMES_RENAME_ASKED`) đọc cả dòng, không chỉ phần mở đầu, nên
      không đổi. Một dòng nói với một người ("Hey, Anna, …") được đọc như
      đã nói. Test:

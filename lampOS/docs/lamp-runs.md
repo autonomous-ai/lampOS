@@ -49,7 +49,6 @@ The owner's desk. Most of these ride on a few sessions: the owner at the desk, t
 | `LAMP_TASKS_ASKED` | #859 | `handovers.sh` passes whole on the merged build (told 4/4, offered 0, handed 3/3), then "ask Claude Code to …" said by a person (morning list 4). | Mac (played), then real person (one hand-over line: speech to text mishears a played "Claude Code") | #1712 |
 | `LAMP_TASKS_WHO` | #769 | The staff note's count shows each hand-over named by agent landing on that agent. | Mac (played) | #1712 |
 | The staff note (always on, its switch removed) | #1173 | With `LAMP_TASKS_WHO` and `LAMP_TASKS_ASKED`: a Codex haiku, a Claude Code poem, code; count "in time" against "after its input was closed". | Mac (played) | #1712 |
-| `LAMP_TASKS_NAMED_ASK` | #1722 | The played hand-over test, after El's fix for b0701's two faults (one ask went to the wrong agent, one got `not_for_me`). | Mac (played) | #1712 |
 | `LAMP_REPLY_END_REACH` | #1722 | "Hey Lamp, ask Codex …" handed over 3 of 3, its `heard N words` at 10. | Mac (played) | #1712 |
 | `LAMP_TOOL_LEAD_IN` | #810 | `provider-check --tool-turns` with and without, then a played hand-over and `turn-times` (#799). | Mac (played) | #1712 |
 | `LAMP_CUT_IN_TOLD` | #828 | The ten cut-ins, A/B, three rounds each. | Mac (played) | #1712 |
