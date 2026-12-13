@@ -905,6 +905,10 @@ impl ExpressionState {
 /// Optional topics kept separate from the original first-topic catalogue.
 pub fn expression_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
+        (
+            ExpressionGestureRequest::TOPIC,
+            ExpressionGestureRequest::declaration(),
+        ),
         (VoiceTiming::TOPIC, VoiceTiming::declaration()),
         (PersonActivity::TOPIC, PersonActivity::declaration()),
         (VoicePlayout::TOPIC, VoicePlayout::declaration()),
@@ -928,4 +932,54 @@ pub fn expression_topics() -> Vec<(&'static str, Declaration)> {
     ];
     topics.sort_by_key(|(name, _)| *name);
     topics
+}
+
+/// A requested expression, never an actuator command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExpressionGesture {
+    Nod,
+}
+
+/// One request per voice session and turn. The receiving planner checks
+/// both incarnations, the live turn and the deadline again at the beat.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExpressionGestureRequest {
+    pub stamp: ClockStamp,
+    pub session_id: String,
+    pub expression_session_id: String,
+    pub turn: u64,
+    pub request: u64,
+    pub name: ExpressionGesture,
+    pub valid_until_us: u64,
+}
+
+impl ExpressionGestureRequest {
+    pub const TYPE: &str = "lamp_msgs/ExpressionGestureRequest";
+    pub const VERSION: u32 = 1;
+    pub const SOURCE: &str = "voice";
+    pub const TOPIC: &str = "expression/gesture_request";
+    pub const MAX_US: u64 = 5_000_000;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+            .lasting(Duration::from_micros(Self::MAX_US))
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        self.stamp.check()?;
+        identifier(&self.session_id, "session_id")?;
+        identifier(&self.expression_session_id, "expression_session_id")?;
+        if self.turn == 0
+            || self.request != self.turn
+            || self.stamp.sequence == 0
+            || self.valid_until_us <= self.stamp.at_us
+            || self.valid_until_us - self.stamp.at_us > Self::MAX_US
+        {
+            return Err(Invalid(
+                "gesture needs a live turn and bounded lease".into(),
+            ));
+        }
+        Ok(())
+    }
 }

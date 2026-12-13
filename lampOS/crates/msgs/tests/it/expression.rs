@@ -36,7 +36,7 @@ fn roundtrip<T: Serialize + DeserializeOwned + Debug + PartialEq>(value: &T) {
 #[test]
 fn optional_expression_topics_have_own_types_and_do_not_replace_light_setting() {
     let topics = expression_topics();
-    assert_eq!(topics.len(), 11);
+    assert_eq!(topics.len(), 12);
     assert_eq!(first_topics().len(), 17);
     for (topic, declaration) in &topics {
         assert_eq!(declaration_of(topic).as_ref(), Some(declaration));
@@ -357,4 +357,39 @@ fn invalid_playout_levels_intervals_and_identity_are_refused() {
         .check()
         .is_err()
     );
+}
+
+#[test]
+fn nod_request_is_a_bounded_event_for_one_voice_turn() {
+    let mut event = ExpressionGestureRequest {
+        stamp: stamp(),
+        session_id: "voice1".into(),
+        expression_session_id: "expression1".into(),
+        turn: 7,
+        request: 7,
+        name: ExpressionGesture::Nod,
+        valid_until_us: 5_100_000,
+    };
+    let decl = declaration_of(ExpressionGestureRequest::TOPIC).unwrap();
+    assert_eq!(decl.kind, Kind::Event);
+    assert_eq!(decl.lifespan_ms, Some(5000));
+    event.check().unwrap();
+    let mut wire = serde_json::to_value(&event).unwrap();
+    assert_eq!(wire["name"], "nod");
+    assert_eq!(
+        serde_json::from_value::<ExpressionGestureRequest>(wire.clone()).unwrap(),
+        event
+    );
+    wire["name"] = json!("turn");
+    assert!(serde_json::from_value::<ExpressionGestureRequest>(wire).is_err());
+    for until in [0, 100_000, 5_100_001, u64::MAX] {
+        event.valid_until_us = until;
+        assert!(event.check().is_err());
+    }
+    event.valid_until_us = 100_001;
+    event.request = 6;
+    assert!(event.check().is_err());
+    event.request = 7;
+    event.expression_session_id.clear();
+    assert!(event.check().is_err());
 }
