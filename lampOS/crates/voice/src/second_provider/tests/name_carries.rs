@@ -2409,3 +2409,58 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
         Some("Hey Lamp. What time is it?")
     );
 }
+
+/// `LAMP_NAME_WORDS` (#9697; lamp-dbda, 11 Dec, DAY yw play 398, requests
+/// 158 and 159: the name heard at 0.987 in the name's line, the line said
+/// by it ruled no call on its own empty words). The line said by the name
+/// is ruled with the name's own words before its own, as its window
+/// already begins with the name's line. A name whose own words aren't the
+/// call ("Life.", the coordinator's call), or a line not shown to be said
+/// by the same person, keeps the line's own words.
+#[tokio::test(start_paused = true)]
+async fn the_words_rule_reads_a_line_said_by_the_name_with_the_names_own_words() {
+    use crate::second_provider::name_rule::{Bars, Path, Refused};
+    use crate::second_provider::name_ruler::Ruler;
+    for (name, called, then, said, ruled) in [
+        ("Hey Lamp.", false, "", Some(ONE_FACE), Ok(Path::Line)),
+        (
+            "Hey Lamp.",
+            false,
+            "What time is it?",
+            Some(ONE_FACE),
+            Ok(Path::Line),
+        ),
+        (
+            "Life.",
+            true,
+            "What time is it?",
+            Some(ONE_FACE),
+            Err(Refused::NoPath),
+        ),
+        (
+            "Hey Lamp.",
+            false,
+            "What time is it?",
+            None,
+            Err(Refused::NoPath),
+        ),
+    ] {
+        let played = script(&[name, then]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(&played, true, &judged, said.clone(), &Kept::default());
+        let rule = Arc::new(Ruler::unread(Bars::DEFAULT));
+        let mut engine = engine.ruling_by_name_words(rule.clone());
+        say_the_name(&mut engine, called, false);
+        say_after(&mut engine, &now, Duration::from_millis(1_200)).await;
+        turn(&mut engine).await;
+        // The name's hearing, in the window the line said by it is ruled
+        // with: from the name's line's first sound.
+        rule.step(NAME_HEARD_US, 0.62);
+        assert_eq!(
+            rule.rule(2, NAME_READ_US),
+            Some((0.62, ruled)),
+            "{name} then {then:?}, one speaker {}",
+            said.is_some()
+        );
+    }
+}
