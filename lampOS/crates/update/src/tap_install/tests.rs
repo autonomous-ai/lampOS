@@ -254,7 +254,7 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
     assert_eq!(codex_install::SWITCH, "LAMP_CODEX_ON_LAMP");
     assert_eq!(claude_install::SWITCH, "LAMP_CLAUDE_ON_LAMP");
     // The product's lamp-update unit sets each `tap` exactly once and names
-    // it in no other line; it never turns OpenClaw, whose Node runs npm, off.
+    // it in no other line.
     let unit = include_str!("../../../../deploy/product/lamp-update.service");
     for engine in ENGINES {
         let set = format!("Environment={}={TAP}", engine.switch);
@@ -268,9 +268,6 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
             engine.switch
         );
     }
-    assert!(!unit.lines().any(|line| !line.starts_with('#')
-        && line.contains(openclaw_install::SWITCH)
-        && !line.ends_with("=on")));
 }
 
 /// The switch off: anything an install left (its wrapper, its folder) is

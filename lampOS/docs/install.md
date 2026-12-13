@@ -3288,11 +3288,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `lamp-update.service`'s environment, `tap` there in the product
      (ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145,
      11-12 Dec, and on lamp-52e6 build 19938, 13 Dec:
-     https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895,
-     with OpenClaw on);
+     https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895);
      `tap` exactly lets a tap install the agent, any other value or none is
-     off. Each needs OpenClaw on (its Node runs npm, and lamp-cloud's
-     forwarder token exists with it). Off, a round that reached the channel
+     off. Each needs OpenClaw on (under Harness, always since #10300): its
+     Node runs npm. Off, a round that reached the channel
      asks Harness's one-shot to take out what an install left (the
      wrapper only when it is this installer's text byte for byte, this
      build's or an earlier one's, never Harness's own or the agent

@@ -954,7 +954,8 @@ their own records (`codex-install.json`, `claude-install.json`, without
 ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145, 11-12 Dec, and
 on lamp-52e6 build 19938, 13 Dec:
 https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895) and
-OpenClaw is on (`docs/install.md`, "Codex and Claude Code on the lamp").
+OpenClaw is on (under Harness, always since #10300; `docs/install.md`,
+"Codex and Claude Code on the lamp").
 Otherwise one Harness says installed stays as Harness says it, and one
 Harness says anything else of is `off`; lamp-cloud answers a tap for a
 `codex` or `claude` that is `off` with `no such agent on this lamp`

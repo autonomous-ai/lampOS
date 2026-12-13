@@ -94,7 +94,7 @@ pub const OLD_WRAPPER_TEXT: &str = r#"#!/bin/sh
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with OpenClaw on" >&2
+  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
   exit 1
 }
 export LAMP_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/lampos-codex/home PATH="/var/lib/lampos-openclaw/node/bin:$PATH"

@@ -870,7 +870,7 @@ impl Asks {
                 let title = engine.title;
                 if !self.engines.taps[at].on {
                     say(&format!(
-                        "the app asked to install {title}: ignored, {title} is off on this lamp ({} is not tap, or OpenClaw is off)",
+                        "the app asked to install {title}: ignored, {title} is off on this lamp ({} is not tap, or OpenClaw is off with Harness)",
                         engine.switch
                     ));
                     continue;

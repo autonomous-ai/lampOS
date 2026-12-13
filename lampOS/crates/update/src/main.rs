@@ -81,8 +81,9 @@ harness-install run by lamp-update-harness.service, which a `serve` round starts
         LAMP_OPENCLAW_SKILLS (on by default on a product lamp) its namespace shows
         lamp-skills' socket (#6226). Then Codex and Claude Code, each only when the
         app's tap asked for it with LAMP_CODEX_ON_LAMP / LAMP_CLAUDE_ON_LAMP `tap`
-        (off by default; OpenClaw on, whose Node runs npm): the pinned npm package
-        as lampos into its own folder, its wrapper in /usr/local/bin (#9646, #9647);
+        (off by default; npm runs on OpenClaw's Node, there under Harness): the
+        pinned npm package as lampos into its own folder, its wrapper in
+        /usr/local/bin (#9646, #9647);
         with the switch off, taken out, its folder with it.
 agents-preinstall  on an image being built, in its root after install --setup on
         (#7274): Harness, Hermes and OpenClaw as a round on a product lamp would ask
@@ -1334,8 +1335,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         }
     }
     // Codex and Claude Code (#9646, #9647): on only with their switch `tap`
-    // in lamp-update's unit and OpenClaw on (its Node), by a `serve` that
-    // acts; installed only on the app's tap, never by a round on its own.
+    // and OpenClaw on for this `serve` (its Node; always on under Harness),
+    // by a `serve` that acts; installed only on the app's tap, never by a
+    // round on its own.
     let taps = lamp_update::tap_install::ENGINES.map(|engine| {
         matches!(openclaw, Some((true, _)))
             && lamp_update::tap_install::switch_on(std::env::var(engine.switch).ok().as_deref())
