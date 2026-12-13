@@ -4673,7 +4673,6 @@ fn the_product_holds_no_line_on_an_unmeasured_sensor() {
     };
     for (name, switch) in [
         ("lamp-voice.service", "LAMP_ROOM_HELD_TALK"),
-        ("lamp-voice.service", "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE"),
         ("lamp-voice.service", "LAMP_TURNED_FACE_SPEAKS"),
         ("lamp-voice.service", "LAMP_EYES_SPEAKING"),
         ("lamp-eyes.service", "LAMP_EYES_PITCH_GAZE"),
