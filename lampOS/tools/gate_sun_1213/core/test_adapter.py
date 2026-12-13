@@ -271,7 +271,7 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(Stop,'chain did not drain'): run[-1].block(run[0])
 
     def test_orphan_and_no_cut_f_denominator(self):
-        for case,good,no_cut,orphan in [('orphan',1,0,1),('no_cut',0,1,0)]:
+        for case,good,no_cut,orphan in [('orphan',0,0,1),('no_cut',0,1,0)]:
             run=setup(case=case)
             run[-1].block(run[0])
             with tempfile.TemporaryDirectory(dir=HERE) as tmp:
@@ -279,6 +279,36 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(report['counts']['P:F'][:2],[good,1])
                 self.assertEqual(len(report['no_cut_F']),no_cut)
                 self.assertEqual(report['orphan'],orphan)
+
+    def test_f_credit_requires_verdict_and_speech_but_os_costs_orphans(self):
+        for kind in ('F','O','S'):
+            for outcome in ('answered','silent','orphan'):
+                for printed in (True,False):
+                    with self.subTest(kind=kind,outcome=outcome,printed=printed):
+                        rows=[next(r for r in plan() if r['block']=='P1' and r['kind']==kind)]
+                        run=setup(rows,case='orphan' if outcome=='orphan' else 'repeat')
+                        source=run[2]
+                        if not printed:
+                            source.options=dict(source.options,gate='caller: no print of its own')
+                        original=source.observed_clip
+                        # Give O/S the same reply as F to isolate scoring kind.
+                        def observed(name,start,end,n):
+                            original(name if name.startswith('call_') else 'F_control.wav',start,end,n)
+                        source.observed_clip=observed
+                        run[-1].block(rows)
+                        if outcome=='silent':
+                            # An answered verdict with zero-level playout does
+                            # not prove speech, even with a speaking state.
+                            for event in source.events:
+                                if event.topic=='voice/playout' and event.payload['request']==2:
+                                    event.payload['level']=0
+                        with tempfile.TemporaryDirectory(dir=HERE) as tmp:
+                            report=export(run,Path(tmp)/'out')
+                            good=int(outcome=='answered') if kind=='F' else int(outcome=='silent')
+                            self.assertEqual(report['counts']['P:'+kind],
+                                             [good,1,0 if printed else good,0 if printed else 1])
+                            self.assertEqual(report['orphan'],int(outcome=='orphan'))
+                            self.assertEqual(report['no_cut_F'],[])
 
     def test_missing_print_or_cut_is_unknown(self):
         for field in ('gates','confirmations','inventory'):

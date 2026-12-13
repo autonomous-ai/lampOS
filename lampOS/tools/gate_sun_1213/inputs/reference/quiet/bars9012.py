@@ -23,15 +23,15 @@ All times in one run are one form; a mix is refused.
 
 LINES.tsv (header): `build  t  outcome  printed  cosine`, every line the
 coordinator cut on the card, answered or not.
-- outcome: `answered` (it spoke), `held`, or `orphan` (spoke with no verdict,
+- outcome: `answered` (answered verdict and speech), `held`, or `orphan` (spoke with no verdict,
   c7646063347), from the turn journal and the ORPHAN rows.
 - printed: y or n (no print: under 1.5 s or begun over the lamp's voice);
   cosine: the gate's caller cosine, or - .
 
 Bar 1 counts room lines: a line belongs to the trial whose room span
 [room_start, room_end + 2 s) holds its start. Bar 2 counts follow-ups, one
-per F trial: answered when any line in its span spoke, and not answered when
-none did, a follow-up never cut as a line included (Reviewer 3's P2 on
+per F trial: answered when a line in its span has both an answered verdict
+and speech; orphan speech earns no F credit. With no such line it is not answered, a follow-up never cut as a line included (Reviewer 3's P2 on
 #10370). Its unprinted row is the trials whose lines all had no print. In O and S a trial's later answer before the next call
 counts against it too: one answered line is enough to say not left alone
 for that line, and the chain's lines are room lines as well.
@@ -116,11 +116,11 @@ def tally(trials, lines):
             row = out.setdefault((build, kind), [0, 0, 0, 0])
             own = lines_of(trial, mine, next_call)
             if kind == "F":
-                spoke = any(ln["outcome"] in SPOKE for ln in own)
-                row[0] += spoke
+                answered = any(ln["outcome"] == "answered" for ln in own)
+                row[0] += answered
                 row[1] += 1
                 if own and all(ln["printed"] != "y" for ln in own):
-                    row[2] += spoke
+                    row[2] += answered
                     row[3] += 1
                 continue
             for ln in own:
