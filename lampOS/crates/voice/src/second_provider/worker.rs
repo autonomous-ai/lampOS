@@ -6791,11 +6791,7 @@ pub fn serve(
         if route.only_voice
             && let Ok(mut heeding) = heeding.lock()
         {
-            heeding.as_the_only_voice(
-                files.remarks,
-                files.attention && files.spoken_to,
-                files.spoken_to_by_day,
-            );
+            heeding.as_the_only_voice(files.attention && files.spoken_to, files.spoken_to_by_day);
         }
         // Asked again, or hummed for, as on the Live route
         // (`LAMP_OTHER_LANGUAGE=sorry`, `LAMP_MISHEARD_HUM`; the first
@@ -13586,13 +13582,12 @@ impl Heeding {
     /// As the lamp's only voice (`LAMP_VOICE_ROUTE=second`), whom this
     /// route answers is judged as the Live worker judges it: the room it
     /// keeps itself (nothing else publishes `room/state` then), a
-    /// conversation over once people have talked past the lamp, remarks
-    /// held, and with `--spoken-to` only talk between people counted, by
+    /// conversation over once people have talked past the lamp,
+    /// and with `--spoken-to` only talk between people counted, by
     /// day too (#1712: this morning the route missed two calls and answered
     /// a bystander, every line judged in an unknown room).
-    pub(crate) fn as_the_only_voice(&mut self, remarks: bool, spoken_to: bool, by_day: bool) {
+    pub(crate) fn as_the_only_voice(&mut self, spoken_to: bool, by_day: bool) {
         self.keeps_room = true;
-        self.attention.hold_remarks(remarks);
         self.attention.speak_when_spoken_to(spoken_to);
         self.voice_ends_going_on = spoken_to;
         self.attention.judge_by_day(by_day);
@@ -32645,7 +32640,6 @@ mod tests {
         name_in_passing_ignored: bool,
         spoken_to: bool,
         by_day: bool,
-        remarks: bool,
         heeding: super::HeedingFlags,
     }
 
@@ -32677,7 +32671,6 @@ mod tests {
             ))),
             spoken_to: has(&spoken_to, crate::attention::SPOKEN_TO_FLAG),
             by_day: has(&spoken_to, crate::attention::BY_DAY_FLAG),
-            remarks: set(crate::remarks::arguments(var(crate::remarks::ENVIRONMENT))),
             heeding: super::HeedingFlags {
                 name_or_follow_up: set(crate::name_or_follow_up::arguments(var(
                     crate::name_or_follow_up::ENVIRONMENT,
@@ -32727,11 +32720,7 @@ mod tests {
         );
         super::heeding_by_switches(&mut heeding, &|name| unit.get(name).cloned());
         super::heeding_by_flags(&mut heeding, product.heeding);
-        heeding.as_the_only_voice(
-            product.remarks,
-            product.attention && product.spoken_to,
-            product.by_day,
-        );
+        heeding.as_the_only_voice(product.attention && product.spoken_to, product.by_day);
         heeding.seeing_speaking_faces(eyes, None);
         heeding
     }
@@ -35655,50 +35644,6 @@ mod tests {
             signs(crate::room_told::Room::Quiet, Vec::new()),
         );
         assert!(!quiet.policy_turn(6).lamp_spoke_lately);
-    }
-
-    /// Tests' map on #1712 (20:11), (2): `LAMP_REMARKS` on the second
-    /// route as the lamp's only voice. In a busy room a remark to the room,
-    /// let out only as the conversation going on, is held as on Live (#829,
-    /// the umbrella and the car); what calls the lamp plays; without the
-    /// switch the remark plays. With `--attention` busy or not, and with
-    /// `--spoken-to` or not.
-    #[test]
-    fn as_the_only_voice_a_remark_to_the_room_is_held_with_the_switch() {
-        use crate::room_told::Room;
-        let signs = || super::Signs {
-            room: Room::Busy,
-            going_on: true,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let line = (1_000_000_000, 1_001_500_000);
-        let remarks = [
-            "I should bring an umbrella then.",
-            "Okay, I will book the car for eight.",
-        ];
-        for strict in [false, true] {
-            for spoken_to in [false, true] {
-                let judged = |held_back: bool, heard: &str| {
-                    let mut heeding = super::Heeding::new(strict, false, None, None);
-                    heeding.as_the_only_voice(held_back, spoken_to, false);
-                    heeding.judge(9, line, heard, signs())
-                };
-                for remark in remarks {
-                    assert_eq!(
-                        judged(true, remark),
-                        Some(crate::remarks::REMARK),
-                        "{remark}, strict {strict}, spoken_to {spoken_to}"
-                    );
-                    assert_eq!(judged(false, remark), None, "{remark} without the switch");
-                }
-                assert_eq!(judged(true, "Lamp, and tomorrow?"), None, "called");
-            }
-        }
     }
 
     /// Tests' map on #1712 (20:11), (2): `LAMP_CUT_INS_NOT_TALK` on the second

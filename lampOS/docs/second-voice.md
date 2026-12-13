@@ -4083,9 +4083,8 @@ after a take-over, but now for every turn:
     unanswered, by the rule or by the model;
   - **read by the rule** (`worker::Heeding::as_the_only_voice`): the room
     `at` the moment, and no conversation going on once people have talked
-    past the lamp. The rule is set as the Live worker sets its own: remarks
-    held (`LAMP_REMARKS`), and with `LAMP_SPOKEN_TO` only talk between
-    people counted, by day too;
+    past the lamp. As on Live, `LAMP_SPOKEN_TO` counts only talk between
+    people, by day too;
   - **told what the lamp did** (`Engine::telling_what_it_did`,
     `worker::Heeding::lamp_did`), as the Live worker tells its rule: a
     task, a timer or a reminder asked of its parts (`attention::worked`),

@@ -1,4 +1,4 @@
-//! Schedule words shared by reminders and the voice's attention rule.
+//! Schedule words shared by reminder checks.
 /// Words that ask for something on the schedule, or call the lamp.
 const SCHEDULE_WORDS: [&str; 10] = [
     "timer",
@@ -13,11 +13,7 @@ const SCHEDULE_WORDS: [&str; 10] = [
     "lamp's",
 ];
 
-/// Whether `heard` names a timer, a reminder or the lamp (the first
-/// builder on #1522, 19:04): in a busy room, with the switch, a reply that
-/// follows the lamp sets nothing on the schedule without such a word. On
-/// lamp-4ace at 18:4x Daniel's "Yes, give me five minutes.", to Samantha,
-/// set a five-minute timer that rang mid-day.
+/// Whether the line names a timer, a reminder or the lamp.
 pub fn names_the_schedule(heard: &str) -> bool {
     schedule_words(heard).next().is_some()
 }

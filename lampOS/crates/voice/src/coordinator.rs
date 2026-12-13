@@ -4869,16 +4869,6 @@ fn observe_provider_output(
                 }
             }
         }
-        ProviderOutput::LookNoCall { request, session } => {
-            if let Some(current) = reply.as_ref().filter(|r| r.owner.turn() == *request) {
-                current.cloud.require_output()?;
-                if current.cloud.session != *session {
-                    return Err(io::Error::other(
-                        "a look's answer belongs to another session",
-                    ));
-                }
-            }
-        }
         ProviderOutput::Ended { .. } => cloud.end_output()?,
         ProviderOutput::Started {
             request, session, ..
@@ -5427,10 +5417,8 @@ fn provider_arguments(
     arguments.extend(crate::not_speech::unclear_arguments_from_environment());
     arguments.extend(crate::not_speech::transcription_arguments_from_environment());
     arguments.extend(crate::policy_holds::arguments_from_environment());
-    arguments.extend(crate::resend::arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
     arguments.extend(crate::config::patience_arguments_from_environment());
-    arguments.extend(crate::remarks::arguments_from_environment());
     arguments.extend(crate::cut_in_told::arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
     arguments.extend(crate::misheard_hum::arguments_from_environment());
@@ -6539,23 +6527,15 @@ thread_local! {
     static TEST_MISHEARD_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_HOLDING_ANSWER=on`, without changing process-wide flags.
     static TEST_HOLDING_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_SECOND_LOOK_NOTE=on`, as `TEST_HOLDING_ANSWER`.
-    static TEST_LOOK_NOTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_LOOK_NOTE`.
+    /// A loop test's `LAMP_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_HOLDING_ANSWER`.
     static TEST_LOOK_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_LOOK_CARRIES_STILL=on`, as `TEST_LOOK_NOTE`.
+    /// A loop test's `LAMP_LOOK_CARRIES_STILL=on`, as `TEST_HOLDING_ANSWER`.
     static TEST_LOOK_CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_LOOK_ANSWER_OUTLASTS=on`, as `TEST_LOOK_NOTE`.
+    /// A loop test's `LAMP_LOOK_ANSWER_OUTLASTS=on`, as `TEST_HOLDING_ANSWER`.
     static TEST_LOOK_ANSWER_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes keep a frame (`TEST_FULL_LOOK`) but the look is no
     /// full look: no still is asked, and a look's turn takes the newest frame.
     static TEST_LOOK_NOT_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_SECOND_LOOK_WALK=on`, as `TEST_LOOK_NOTE`.
-    static TEST_LOOK_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's skills, in place of lamp-skills' socket, for the
-    /// walk's calls: taken by the loop as it starts.
-    static TEST_WALK_SKILL: std::cell::RefCell<Option<look_note::SkillCaller>> =
-        const { std::cell::RefCell::new(None) };
     /// A loop test's task news, in place of the tasks part, as
     /// `TEST_FULL_LOOK`: taken by the loop as it starts.
     static TEST_TASK_NEWS: std::cell::RefCell<Option<crate::task_news::TaskNews>> =
@@ -7776,8 +7756,6 @@ fn conversation_with_gate_inner(
     // and the person's newest line: its turn and when it was admitted, so
     // that a computer's turn is refused while they talk with the lamp.
     let mut control_turns = crate::control_turn::ControlTurns::default();
-    // `LAMP_SECOND_TURN_LANGUAGE`, read once: off, a turn's language is ignored.
-    let turn_language_on = crate::turn_language::armed();
     let mut person_line: Option<(u64, u64)> = None;
     // `LAMP_SIMPLE_CALL` (#8875): the person's line in hand is said on
     // `voice/state` only once a call may make it the lamp's.
@@ -8060,14 +8038,6 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     let holding_on = crate::holding_answer::on();
     let mut holding_answer = holding::Continuation::new(holding_on);
-    // A skill's search on the second route that the model left after a look
-    // is noted once to go on (`LAMP_SECOND_LOOK_NOTE=on`).
-    let look_note_on = std::env::var(crate::second_provider::LOOK_NOTE_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    #[cfg(test)]
-    let look_note_on = look_note_on || TEST_LOOK_NOTE.with(std::cell::Cell::get);
     let look_outlasts = crate::sight::look_outlasts_wordless_on();
     #[cfg(test)]
     let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
@@ -8095,30 +8065,7 @@ fn conversation_with_gate_inner(
     let look_answer_outlasts =
         look_answer_outlasts || TEST_LOOK_ANSWER_OUTLASTS.with(std::cell::Cell::get);
     let look_answer_outlasts = answer_outlasts(look_answer_outlasts, look_outlasts, look.full());
-    // And, left again after it, walked on by the lamp to the next place
-    // (`LAMP_SECOND_LOOK_WALK=on`), calling the search's skill itself.
-    let look_walk_on = std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    #[cfg(test)]
-    let look_walk_on = look_walk_on || TEST_LOOK_WALK.with(std::cell::Cell::get);
-    // A search's note and walk are its skill's file's, as the skills'
-    // tools file gives them; a loop test's are look-for-things' own file's.
-    let search_walks = look_note::skills_walks();
-    #[cfg(test)]
-    let search_walks = {
-        drop(search_walks);
-        look_note::look_for_things_walks()
-    };
-    let mut look_note = look_note::LookNote::new(look_note_on)
-        .with_walk(look_walk_on)
-        .with_walks(search_walks);
-    let walk_skill = look_note::skills_caller();
-    #[cfg(test)]
-    let walk_skill = TEST_WALK_SKILL
-        .with(|skill| skill.borrow().clone())
-        .unwrap_or(walk_skill);
+    let mut look_note = look_note::LookNote::default();
     leases.keep(rig, owner, &mut stalls)?;
     let policy_detector = match rig.turn_taking {
         // Duplex gates the scores this detector sees; its rule is unchanged.
@@ -10178,7 +10125,7 @@ fn conversation_with_gate_inner(
                     session,
                     dropped,
                     search,
-                    call,
+                    ..
                 } => match dropped {
                     Some(why) if look.full() => {
                         // Dropped in a search's last look's turn: the
@@ -10228,7 +10175,7 @@ fn conversation_with_gate_inner(
                                 let heard = reply.as_ref().is_some_and(|current| {
                                     current.owner.turn() == request && current.input_sequence > 0
                                 });
-                                look_note.asked(request, heard, call);
+                                look_note.asked(request, heard);
                             }
                         }
                     }
@@ -10449,23 +10396,6 @@ fn conversation_with_gate_inner(
                         trace,
                         json!({"kind":if held {"look_put_back"} else {"look_put_back_unheld"},"turn":put_back,"by_turn":request,"told":told,"at_us":monotonic_us()}),
                     )?;
-                }
-                ProviderOutput::LookNoCall { request, session } => {
-                    // Only the look's own turn, still in hand on its session.
-                    let current = reply.as_ref().is_some_and(|current| {
-                        current.owner.turn() == request && current.cloud.session == session
-                    });
-                    let owed = if current {
-                        look_note.answered(request, session, rig.provider.boot)
-                    } else {
-                        Err("its turn is not the one in hand")
-                    };
-                    if let Err(why) = owed {
-                        record(
-                            trace,
-                            json!({"kind":"look_note_dropped","turn":request,"why":why,"at_us":monotonic_us()}),
-                        )?;
-                    }
                 }
                 // Onboarding's sentence (#1803): every piece of its words is
                 // gathered in memory and only their count goes to onboarding,
@@ -11135,7 +11065,6 @@ fn conversation_with_gate_inner(
             }
             last_capture = Some(frame.read_completed_at_us);
             holding_answer.observe_capture(&frame);
-            look_note.observe_capture(&frame);
             session_clock.capture_retained();
             owner.set_capture(
                 now(),
@@ -12406,9 +12335,6 @@ fn conversation_with_gate_inner(
                     let trigger_us = accepted.candidate.trigger_read_at_us;
                     let woken_by_name = name_wake
                         .filter(|woke| crate::attention::in_name_wakes_wait(*woke, trigger_us));
-                    // The language of a computer's turn this line begins in
-                    // (`LAMP_SECOND_TURN_LANGUAGE`), as `admitted` below takes it.
-                    let turn_language = control_turns.language_at(monotonic_us());
                     let setup_input = (crate::onboarding::walk_v2::on()
                         && !continues
                         && !goes_on_from_name
@@ -12456,7 +12382,6 @@ fn conversation_with_gate_inner(
                         // comes while a candidate is pending (the
                         // Reviewer-lead's P3 on #4286).
                         detector.began_ordinarily(),
-                        turn_language,
                         rig.playout_start_now(),
                         trace,
                         |state| rig.publish(state),
@@ -12767,7 +12692,6 @@ fn conversation_with_gate_inner(
                                     }),
                                     // The same utterance goes on in the
                                     // language of the turn it began in.
-                                    control_turns.language_at(monotonic_us()),
                                     rig.playout_start_now(),
                                     trace,
                                     |state| rig.publish(state),
@@ -13787,12 +13711,6 @@ fn conversation_with_gate_inner(
             }
             holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
-            if let Some((kind, why)) = look_note.settled(turn, played_whole, monotonic_us()) {
-                record(
-                    trace,
-                    json!({"kind":kind,"turn":turn,"why":why,"at_us":monotonic_us()}),
-                )?;
-            }
             if !sound_finished
                 && let Some(score) = second_look.finished(turn, said_nothing, monotonic_us())
             {
@@ -14312,17 +14230,6 @@ fn conversation_with_gate_inner(
                     {
                         look_wanted = None;
                         let (note, with_picture) = look.turn();
-                        // A search's walk names the place it looked, with
-                        // the skill's note for the picture; with no
-                        // picture, the eye-shut note alone.
-                        // A look sent again for its cut answer names its
-                        // place too: the walk's line is kept with the look
-                        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P3
-                        // on #9896).
-                        let note = match look_note.walk_line_for(turn, look_answer_outlasts) {
-                            Some(line) if with_picture => format!("{note}{line}"),
-                            _ => note.to_owned(),
-                        };
                         if look.full() && !with_picture {
                             eprintln!(
                                 "lamp-voice: a full look went without its still: {}",
@@ -14341,7 +14248,7 @@ fn conversation_with_gate_inner(
                             owner,
                             reply,
                             &mut provider_queue,
-                            &note,
+                            note,
                             with_picture,
                             "lamp_looks",
                             provider_session,
@@ -14684,65 +14591,6 @@ fn conversation_with_gate_inner(
         )? {
             snapshot = started;
             last_publish = monotonic_us();
-        }
-        // A skill's search left after a look is noted once to go on, under
-        // the same gates; the person speaking or a new turn drops it.
-        // After the note, the walk on to the next place, under the same
-        // gates: its look is taken as a skill's look.
-        let look_note_now_us = monotonic_us();
-        match look_note::start(
-            &mut look_note,
-            holding::Gates {
-                at_us: look_note_now_us,
-                cycle_started_us: reminder_cycle_started_us,
-                last_speech_us,
-                last_capture_us: last_capture,
-                session: unasked_session(&cloud, unasked_paused),
-                worker: rig.provider.boot,
-                snapshot: &snapshot,
-                admission: &admission,
-                playback: &playback_mask,
-                speaker_pending: speaker_pending.is_some(),
-                submission_draining,
-            },
-            &walk_skill,
-            owner,
-            reply,
-            &mut provider_queue,
-            rig.playout_start,
-            trace,
-            |state| rig.publish(state),
-        )? {
-            look_note::Started::Nothing => {}
-            look_note::Started::Turn(started) => {
-                snapshot = started;
-                last_publish = monotonic_us();
-            }
-            // The skill looked toward the next place: its still is taken as
-            // for a skill's look, from now (nothing is playing), and goes
-            // as the search's next look turn.
-            look_note::Started::Look { turn, session } => {
-                if look.full() && look_wanted.is_none() {
-                    look_wanted = Some((turn, look_note_now_us));
-                    let by_second = rig
-                        .second
-                        .as_ref()
-                        .is_some_and(second::Route::second_active);
-                    look_held = Some((turn, session, by_second));
-                    look_search = Some(turn);
-                    look_note.asked(turn, false, None);
-                    record(
-                        trace,
-                        json!({"kind":"look_asked","turn":turn,"by":"walk","at_us":look_note_now_us}),
-                    )?;
-                } else {
-                    look_note.clear();
-                    record(
-                        trace,
-                        json!({"kind":"look_walk_dropped","turn":turn,"why":"its look could not be taken","at_us":look_note_now_us}),
-                    )?;
-                }
-            }
         }
         // A second look at something said to the lamp by name that got
         // nothing, as soon as the lamp is at rest. Someone who has spoken
@@ -15500,13 +15348,10 @@ fn conversation_with_gate_inner(
                 && let Some((prompt, _, asked_language, ticket)) =
                     says.take_turn_start(control_now_us)
             {
-                // Off unless `LAMP_SECOND_TURN_LANGUAGE=on`: the ask is then
-                // dropped, said once, and the turn is heard as ever.
-                let turn_language = crate::turn_language::allowed(asked_language, turn_language_on);
+                crate::turn_language::ignore(asked_language);
                 match prompt {
                     Some(prompt) => {
                         let said = control_turns.prompt(ticket);
-                        control_turns.heard_in(turn_language);
                         snapshot = commit_written_turn(
                             owner,
                             reply,
@@ -15547,7 +15392,6 @@ fn conversation_with_gate_inner(
                         )?;
                         snapshot = now_state;
                         control_turns.open(ticket, monotonic_us());
-                        control_turns.heard_in(turn_language);
                     }
                 }
                 last_publish = monotonic_us();
@@ -18794,7 +18638,7 @@ pub(crate) const AT_ONCE_STILL_AGAIN_AFTER: Duration = Duration::from_secs(10);
 /// (its call, or the route's own ask for a round with none) is that same
 /// look, one look taken once, and its wait to begin
 /// ([`crate::sight::LOOK_BEGINS_WITHIN`]) counts from `now_us`, not from the
-/// phrase: a slow round 1 (a resend after a lost link) never lets the look go
+/// phrase: a slow round 1 never lets the look go
 /// after the phrase with nothing said (the independent review's P3). A still
 /// asked [`AT_ONCE_STILL_AGAIN_AFTER`] or more before is let go, so the loop
 /// asks a fresh one (the second review's P3: one taken more than 15 s before
@@ -19504,9 +19348,6 @@ fn commit_admitted_input(
     // the lamp's sound ended (`TurnDetector::began_ordinarily`): only then
     // does its soft start's lead count (#4226).
     began_ordinarily: bool,
-    // The language of the computer's turn it begins in, if that turn asked
-    // for one (`LAMP_SECOND_TURN_LANGUAGE`, [`crate::turn_language`]).
-    language: Option<crate::turn_language::TurnLanguage>,
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
@@ -19579,7 +19420,6 @@ fn commit_admitted_input(
         heard_of_cut,
         // Its sound's soft lead before the usual start (#4226).
         soft_lead_us,
-        language,
     });
     let marks = after_start(
         turn.turn(),
@@ -19952,8 +19792,6 @@ fn continue_after_early_end(
     not_now: bool,
     // Its line began in the wait after a wake by name (migrate-P2).
     woken_by_name: Option<u64>,
-    // The language of the computer's turn the sentence began in.
-    language: Option<crate::turn_language::TurnLanguage>,
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
@@ -19996,7 +19834,6 @@ fn continue_after_early_end(
         // detector's: no soft lead is known, and a part going on keeps the
         // first part's usual start (#4226).
         soft_lead_us: 0,
-        language,
     });
     let marks = after_start(
         turn.turn(),
@@ -22846,7 +22683,6 @@ mod tests {
                 over_the_lamps_voice: false,
                 heard_of_cut: None,
                 soft_lead_us: 0,
-                language: None,
             })
             .unwrap();
         request.confirm_start(1).unwrap();
@@ -25197,7 +25033,6 @@ mod tests {
             over_the_lamps_voice: false,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         }
     }
 
