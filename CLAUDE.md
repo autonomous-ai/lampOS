@@ -137,6 +137,18 @@ Rules:
 - **Always ask the user before running any `sshpass` or `ssh` command to the Pi.** Do not SSH automatically.
 - Pi SSH: `ssh pi@<IP>` (credentials stored in team password manager; IP varies per session).
 
+**Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
+permission for normal work"; 2026-12-13 09:05: "The team should never go to
+me. They should go to you and you approve it.").** A lampOS builder (a session
+working as a builder named in `lampOS/builders/`, as `lampOS/docs/joining.md`
+describes) **does not ask the owner**. It may `ssh` to its team's test lamp
+for its own reviewed work under the lamp's lock, with no one's yes, as
+joining.md's "How we work, every team" says. Anything beyond that (another
+lamp, a change the lamp's `LAMP.md` reserves, an approval of any kind) it asks
+of **the lampOS PM**, in one line on its goal's issue or the Queue, never of
+the owner and never by ringing the owner's dial. Outside lampOS builder work,
+the rule above stands unchanged.
+
 ## Harness integration context
 
 Before changing `skills/harness-use`, `system/harness` or the OS Harness UI/API, read
