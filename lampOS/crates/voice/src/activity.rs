@@ -864,19 +864,6 @@ impl TurnDetector {
         }
     }
 
-    /// A frame that would break [`Self::validate`]'s continuity going forward, with no gap
-    /// declared (#9069, `LAMP_VOICE_STALL_KEEPS_VOICE`): how many blocks its sequence skipped
-    /// (zero for a time jump alone). `None` for a frame that keeps it, and for one read before
-    /// the last or not after it in sequence: those stay the check's own error.
-    pub(crate) fn unmarked_gap(&self, sequence: u64, captured_at_us: u64) -> Option<u64> {
-        let (last, at) = self.last?;
-        if sequence <= last || captured_at_us < at {
-            return None;
-        }
-        let skipped = sequence - last - 1;
-        (skipped > 0 || captured_at_us - at > CONTINUITY_US).then_some(skipped)
-    }
-
     fn validate(&mut self, frame: &ObservedAudio, probability: f32) -> Result<(), &'static str> {
         if !probability.is_finite() || !(0.0..=1.0).contains(&probability) {
             self.reset();

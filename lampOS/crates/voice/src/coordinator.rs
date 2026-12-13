@@ -6397,9 +6397,6 @@ thread_local! {
     /// A loop test's `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (#7224), as
     /// `TEST_FULL_LOOK`.
     static TEST_UNSTARTED_FRAME_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_VOICE_STALL_KEEPS_VOICE=on` (#9069), as
-    /// `TEST_FULL_LOOK`.
-    static TEST_STALL_KEEPS_VOICE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's stall inside a pass (#5633): at the first time, on the
     /// scenario clock, the pass after its top is held this many
     /// microseconds with nothing read, as a page fault in running code is.
@@ -7082,14 +7079,6 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     let unstarted_on = crate::unstarted_frames::from_environment();
     let mut unstarted_frames = crate::unstarted_frames::UnstartedFrames::new(unstarted_on);
-    // A continuity break with no gap declared, and the blocks capture's
-    // reopen hold dropped, taken as a gap's with
-    // LAMP_VOICE_STALL_KEEPS_VOICE=on (#9069).
-    #[cfg(test)]
-    let stall_keeps_voice = crate::stall_keeps_voice::from_environment()
-        || TEST_STALL_KEEPS_VOICE.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let stall_keeps_voice = crate::stall_keeps_voice::from_environment();
     // The epoch a stall closed: its frames still in flight are dropped.
     let mut closed_epoch = None;
     // A gap cut into someone's utterance: it is abandoned as a hand Stop
@@ -10832,45 +10821,6 @@ fn conversation_with_gate_inner(
                 // retain or admit, so it is dropped as part of the gap.
                 capture_gap.dropped += 1;
                 continue;
-            }
-            // With LAMP_VOICE_STALL_KEEPS_VOICE=on (#9069): blocks the
-            // capture worker's reopen hold dropped are the gap's, and a
-            // frame that would break the turn detector's continuity with no
-            // gap declared ends one (lamp-c0a4, 30 Nov 11:50:53: a block
-            // past the next inside one epoch ended the voice on "capture
-            // discontinuity"); its skipped blocks are the gap's dropped
-            // frames. A frame read before the last stays the detector's
-            // error. Off, as before.
-            if stall_keeps_voice {
-                // The blocks told and the blocks skipped are the same
-                // blocks, and those delivered late and dropped since the
-                // last frame kept are already counted: each counted once
-                // (Reviewer-four's P3 on #9098).
-                match detector.unmarked_gap(frame.frame_sequence, frame.read_completed_at_us) {
-                    Some(skipped) => {
-                        capture_gap.dropped += crate::stall_keeps_voice::inferred_drops(
-                            skipped,
-                            frame.held_back,
-                            capture_gap.dropped,
-                        );
-                        // A question being asked across the hole is cut as
-                        // a gap cuts it, before any frame after the hole
-                        // reaches the detector or admission: this frame is
-                        // the gap's, and the next pass abandons the
-                        // question (admission reset, the rest of it kept
-                        // through the gap) as it does for a gap found by
-                        // its lapsed lease. A fresh detector's first frame
-                        // fed to a still-streaming admission ended the voice
-                        // on "activity contradicts admission state"
-                        // (Reviewer-four's P2 on #9098).
-                        if !admission.idle_for_reminder() && !gap_cancelled {
-                            gap_cut_utterance = true;
-                            capture_gap.dropped += 1;
-                            continue;
-                        }
-                    }
-                    None => capture_gap.dropped += frame.held_back,
-                }
             }
             if let Some(gap) = capture_gap.ended(last_capture, frame.read_completed_at_us) {
                 // An utterance the gap cut into is abandoned on the next
@@ -21909,7 +21859,6 @@ mod tests {
     #[test]
     fn the_stop_words_hear_the_raw_block_else_the_linear_output_else_the_samples() {
         let frame = |raw: Option<Vec<i16>>, linear: Option<Vec<i16>>| MicrophoneFrame {
-            held_back: 0,
             raw,
             linear,
             epoch: 1,
@@ -21985,7 +21934,6 @@ mod tests {
         capture
             .data
             .send(MicrophoneFrame {
-                held_back: 0,
                 raw: None,
                 linear: None,
                 epoch: 1,
@@ -22284,7 +22232,6 @@ mod tests {
         capture
             .data
             .send(MicrophoneFrame {
-                held_back: 0,
                 raw: None,
                 linear: None,
                 epoch: 1,
