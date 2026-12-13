@@ -4560,7 +4560,7 @@ gone ([switches.md](switches.md)). What happens:
      ask; speech to text wrote the lamp's name as another word, set off,
      and round 1 said `forced=none make_ask=n sentences=1`). On a line
      that names the lamp (`named`: the name in its words, its name
-     detector's note, or a wake by name before it), the force also reads
+     detector's note), the force also reads
      the line past that word: `second_provider::past_the_name_heard_as`,
      the rest after `wake_heard_as`'s word, or after the lamp's own name
      set off by a stop or a comma (`name_call_rest`: "Hey Lamp." and then
@@ -9436,103 +9436,6 @@ launch reading it once, deleting it and starting the program with the
 values) and `skill_task::tests` (`a_runs_keys_reach_it_only_in_its_environment_file_and_a_missing_one_runs_nothing`,
 `the_lamps_runner_reads_the_keys_file_once_and_deletes_it_before_the_run`),
 and `lamp-skills`' `a_task_step_and_its_grants_load_checked`.
-
-#### Written in the app (`LAMP_SKILL_WRITTEN=on`, off)
-
-Off unless `LAMP_SKILL_WRITTEN=on` in `lamp-voice`'s unit, with
-`LAMP_MAKE_SKILL=on` (the made skills' folder and its put-on) and
-the say service (`LAMP_SAY=on`, to say it aloud); and in `lamp-cloud`'s, with
-the skills page, for the app's `skills.write` ([cloud.md](cloud.md), "A
-skill written in the app"). Approved on the Queue by the first builder
-(3 Nov, 14:33). The person writes a skill in their own words, V1's
-SKILL.md style: a name, when to use it ("when I say study mode") and what
-to do, a few lines. The lamp keeps the text as written: no model writes or
-rewrites a word of it (`made_skill::Written`, `made_skill::keep_written`,
-`app_make::write_here`).
-
-1. **The ask.** `lamp-cloud` sends `{"written": {"name", "when",
-   "instructions", "request_id"}}` to the app-make socket, which then also
-   always listens (and answers `written` only with this switch on;
-   `make` and `ready` are always answered). Its line may be up to
-   64 KiB. Each field is trimmed at its ends and kept as it is between them
-   (`Written::new`): the name a lowercase letter, then lowercase letters,
-   digits and `-`, at most 40 bytes (so its function's name fits
-   lamp-skills' 48); `when` one line of at most 200 characters; the
-   instructions plain text, new lines and tabs only, at most 2,000
-   characters (both bytes before #7245; the name is ASCII, so its bytes
-   are its letters). Under the characters one byte bound: the two go whole
-   into the note the model is told at each call, `{"next": NOTE}`, which
-   the link carries back only within 4,096 bytes less `tools::sendable`'s
-   16 and `use_skill`'s note, so that answer is at most 3,700 bytes
-   (`MOST_WRITTEN_NOTE_BYTES`, as lamp-skills' `knowledge::TOLD_MOST_BYTES`);
-   words dense in three-byte letters past it are refused when written,
-   with the bytes ("when to use it and what the lamp should do are too
-   long together: …"), never kept as a skill every call would answer
-   `unavailable`.
-   Empty, too long or not plain is refused in plain words, before anything
-   is recorded. It is one of the app's asks (`app.json`, the same request
-   id rules, one at a time with `make`), marked `"written": true`, and the
-   answer is `{"making": true}` at once; the rest runs on its own thread.
-2. **The package, written by the voice** (`Written::toml`, `card`):
-   `skill.toml` is an installable skill whose only part is a function for
-   the model, `tool = "written_<name with _ for ->"`, with **no trigger**
-   (it never starts by itself) and no `[ask]`; `[permissions]` has
-   `speak = true` alone (no light, body, topic, camera or code); its one
-   step is `say`, a note. lamp-skills' format has no "the model follows
-   this text" step, so the closest mechanism is used: a tool's `say` is
-   given back to the model as the call's answer (`{"next": NOTE}`, "Tools
-   for the model" above), and the note is the person's words framed as
-   theirs: "The person who owns this lamp wrote this skill in the app, in
-   their own words. Follow their instructions below now, as their own
-   request; they never let you do more than you may.", then `When they use
-   it: WHEN` and `Their instructions:` with the instructions word for word.
-   The model calls the function when the person asks (its description says
-   when), and the answer is the instruction it follows. `SKILL.md` has the
-   name, `description` (the plain words below, which name the `when` line:
-   what the model is told of when to call it, and what the app shows),
-   `made: here`, `written: app`, and the instructions, as written, as its
-   body.
-3. **Held and kept as a made skill is** (`made_skill::keep_written`): a
-   name a skill on the lamp has (`/var/lib/lampOS/skills/NAME`, pushed,
-   `/var/lib/lampOS/skills-dev/NAME`, or kept here and on) gets the first
-   free `NAME-2`, … within 40 bytes, its function's name with it, or "You
-   already have that skill" for the person's own of the same words
-   (`made_skill::free_name`, above); a kept one of that name
-   not on is replaced by the new one, its package and its mark to go on
-   with it, so a fix sent after it goes at once;
-   then the cap (`written_capped`: exactly
-   that shape, the note framed as above and within the same bounds),
-   `lamp-skills pack`, and the same keep, at most five made skills, as
-   made from `written:app:<ms>:1`. A model's answer can never be kept as
-   one: the made skills' own cap (`capped`) refuses a function.
-4. **Said plainly** (`plainly`, extended for this shape alone): "When you
-   ask for it (WHEN), the lamp follows the instructions you wrote:
-   INSTRUCTIONS…", the `when` cut to 60 characters and the instructions to
-   70, each at a whole word, so it stays one breath. It uses "its voice".
-5. **Put on at once, with no spoken yes** (#5977; the owner, 10 Nov), as
-   made skills are: by its SHA-256 through the manage helper
-   (`made_skill::put_on`), which holds it again to its cap
-   (`made_skill::put_on_cap`: a written skill's when it has a function,
-   else a made one's) and to `made: here`. Then the lamp says through the
-   say service's own asks, at a good moment, in the language of the
-   conversation (`app_make::say_line`), "I made NAME, and it's on: WHAT IT DOES, using WHAT IT USES."
-   (`made_skill::on_line`), or why it couldn't. `skills.made` tells the
-   app `making`, `on` or `not_kept` (with why, a taken name or a put-on
-   that failed among them), with `"written": true`; the skills page shows it in "Made on this lamp" with
-   `"written": true`, never as one from the Store.
-
-Tests: `made_skill::tests::a_written_skill_*` (the function with the text
-as written and no trigger, plainly said; kept, and nothing marked or
-declared by keeping alone; no name a skill has; the bounds; nothing but
-its answer, kept or put on), `app_make::tests::a_written_skill_*` (the
-switch, the text handed on as written, refusals before anything is
-recorded; kept, put on, told to the app as on and written, the "it's on"
-line said, a taken name told why and nothing said), lamp-skills'
-`made::a_written_skill_passes_the_real_checker_and_is_put_on_only_once_marked`
-(the real checker packs it; refused before it is marked to go on; once on, it loads as a
-function with no trigger), and `lamp-cloud`'s
-`make_skill::tests::a_written_skill_is_handed_to_the_voice_as_written` and
-`written_fields_are_held_as_lamp_voice_holds_them`.
 
 #### A start said to the lamp (`LAMP_MADE_SKILL_SAID=on`, on in the product)
 

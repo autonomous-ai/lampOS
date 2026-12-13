@@ -9209,9 +9209,6 @@ fn card_marked(text: &str, description: &str, marks: &str) -> Result<(String, St
     Ok((name, marked))
 }
 
-/// The switch, in the coordinator's environment (`crate::app_make`), for
-/// a skill written in the app in the person's own words: `on` only.
-pub const WRITTEN_ENVIRONMENT: &str = "LAMP_SKILL_WRITTEN";
 /// A written skill's function begins with this, then its name with `_`
 /// for `-`: never one of the lamp's own functions or a core skill's.
 pub const WRITTEN_TOOL_PREFIX: &str = "written_";
@@ -9259,9 +9256,7 @@ const WRITTEN_UNSAID: &str = "it isn't a skill written in the app";
 const MOST_SAID_WHEN_CHARS: usize = 60;
 const MOST_SAID_INSTRUCTIONS_CHARS: usize = 70;
 
-/// A skill written in the app (`LAMP_SKILL_WRITTEN=on`), V1's SKILL.md
-/// style: a name, when to use it ("when I say study mode") and what to do,
-/// a few lines. Kept as written: no model rewrites a word of it.
+/// Fields used to validate a previously written skill or a spoken start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Written {
     pub name: String,
@@ -9336,8 +9331,7 @@ impl Written {
         Ok(written)
     }
 
-    /// Its function's name: [`WRITTEN_TOOL_PREFIX`] and the name, `_` for
-    /// `-`.
+    #[cfg(test)]
     pub fn tool(&self) -> String {
         format!("{WRITTEN_TOOL_PREFIX}{}", self.name.replace('-', "_"))
     }
@@ -9351,30 +9345,13 @@ impl Written {
         )
     }
 
-    /// Its `skill.toml`: an installable skill whose only part is a
-    /// function for the model, with no trigger (it never starts by
-    /// itself), that may only answer the call with a note: the
-    /// instructions, as lamp-skills gives a tool's `say` back to the model
-    /// (`{"next": NOTE}`). No light, no body, no topic, no camera, no code.
+    #[cfg(test)]
     pub fn toml(&self) -> String {
         format!(
             "kind = \"installable\"\nversion = \"1.0.0\"\ntool = {}\n\n[permissions]\nspeak = \
              true\n\n[[do]]\nsay = {}\n",
             toml_string(&self.tool()),
             toml_string(&self.note())
-        )
-    }
-
-    /// Its `SKILL.md`: the name, `description` ([`plainly`]'s, which names
-    /// the `when` line and is what the model is told of when to call it),
-    /// `made: here` and [`WRITTEN_MARK`]; the instructions, as written,
-    /// are its body.
-    fn card(&self, description: &str) -> String {
-        format!(
-            "---\nname: {}\ndescription: \"{}\"\nmade: here\n{WRITTEN_MARK}\n---\n{}\n",
-            self.name,
-            description.replace(['"', '\\'], "'"),
-            self.instructions
         )
     }
 }
@@ -9451,7 +9428,7 @@ impl Said {
     /// Its `skill.toml`: an installable skill whose only start is its
     /// function, with no trigger, that answers the call with a note
     /// ([`SAID_FRAME`] and the `when` line) and keeps its colour as the
-    /// person's light. `name` is its name, as [`Written::tool`] makes it a
+    /// person's light. `name` is its name, made into a
     /// function's.
     // TODO(#6526): the quiet hold (no spoken nudges and no reminders said
     // aloud while it lasts, a timer still ringing) and its end, the
@@ -9745,7 +9722,7 @@ fn keep_said(
 }
 
 /// A written skill's `skill.toml`, read back: its `when` line and its
-/// instructions, if it is exactly the shape [`Written::toml`] writes
+/// instructions, if it has the shape of a written skill
 /// (the kind, a version, a function of [`WRITTEN_TOOL_PREFIX`],
 /// `[permissions]` with `speak` alone, and one step, the note); else none.
 fn written_of(table: &toml::Table) -> Option<(String, String)> {
@@ -9922,71 +9899,6 @@ fn written_plainly(table: &toml::Table) -> Option<String> {
     Some(format!(
         "When you ask for it ({when}), the lamp follows the instructions you wrote: {short}{end}"
     ))
-}
-
-/// Keep the skill `written` in the app, from the ask `from`: its two files
-/// written here from the person's words ([`Written::toml`],
-/// [`Written::card`]), held to [`written_capped`], checked and packed by
-/// `lamp-skills pack`, and kept as a made skill is, at most [`KEPT_MOST`].
-/// A name any skill on the lamp has (in `installed`, pushed beside it, or
-/// kept here and on) gives the first free one ([`free_name`]); a kept one
-/// of that name not on is replaced. Kept once:
-/// asked again, the kept one is given back. Nothing is put on here: the
-/// caller puts it on next ([`put_on`]).
-pub fn keep_written(
-    written: &Written,
-    from: &str,
-    keeping: &Keeping,
-    installed: &Path,
-) -> Result<Made, Refused> {
-    let unkept = |why: io::Error| {
-        eprintln!("lamp-voice: a written skill was not kept: {why}");
-        Refused::new(NOT_KEPT_HERE)
-    };
-    ensure_private(&keeping.directory).map_err(unkept)?;
-    drop_unfinished(&keeping.directory);
-    if let Some(made) = kept(&keeping.directory, from) {
-        return Ok(made);
-    }
-    // A name a skill on the lamp has: the first free one, or "you already
-    // have that skill" for the person's own of the same words ([`free_name`]).
-    let free = free_name(
-        keeping,
-        installed,
-        &written.name,
-        &written.toml(),
-        MOST_WRITTEN_NAME_BYTES,
-    )?;
-    let written = &Written {
-        name: free,
-        ..written.clone()
-    };
-    let name = &written.name;
-    let toml = written.toml();
-    let (version, uses) = written_capped(&toml)?;
-    let said = plainly(&toml)?;
-    let card = written.card(&said);
-    let made = packed_and_kept(
-        keeping,
-        from,
-        Card {
-            toml: &toml,
-            name: name.clone(),
-            marked: card,
-            version,
-            uses,
-            scripts: &[],
-            shows: &[],
-        },
-        Ok(said),
-        false,
-    )?;
-    // A kept one of that name not on the lamp gives way to the person's
-    // newer words (Seventh's P2 on #5072): the new one goes on in its place.
-    if let Err(why) = forget_others(&keeping.directory, name, from) {
-        eprintln!("lamp-voice: an older kept skill of that name stays: {why}");
-    }
-    Ok(made)
 }
 
 /// Where pushed skills are, beside `installed` (lamp-skills' `PUSHED_DIR`).
@@ -11400,8 +11312,7 @@ pub fn kept_names(directory: &Path) -> Vec<String> {
 
 /// `card` written to a folder of this call's own, checked and packed by
 /// `lamp-skills pack`, and kept from `from` once `said` is; `added` is kept
-/// in the index as `"added": "file"`. What [`keep`], [`keep_added`] and
-/// [`keep_written`] share.
+/// in the index as `"added": "file"`. Shared by [`keep`] and [`keep_added`].
 fn packed_and_kept(
     keeping: &Keeping,
     from: &str,
@@ -17730,11 +17641,7 @@ light = { colour = "green", level = 3, for = "20s" }
         Written::new("study-mode", "when I say study mode", INSTRUCTIONS).unwrap()
     }
 
-    /// A skill written in the app (`LAMP_SKILL_WRITTEN`): its skill.toml
-    /// is a function with no trigger, never started by itself, whose
-    /// answer is the person's words as written; its card is marked made
-    /// here and written in the app, the instructions its body; and it is
-    /// said plainly as what it does.
+    /// Existing written packages still pass the install check.
     #[test]
     fn a_written_skill_is_a_function_with_the_text_as_written_and_no_trigger() {
         let written = study_mode();
@@ -17775,41 +17682,6 @@ light = { colour = "green", level = 3, for = "20s" }
              wrote: Dim the light to level 2. Say \"focus time\" once, then stay quiet for…"
         );
         assert!(said.chars().count() <= MOST_PLAIN_CHARS, "{said}");
-        let card = written.card(&said);
-        assert!(card.starts_with("---\nname: study-mode\ndescription: \"When you ask for it"));
-        assert!(card.contains("Say 'focus time' once"), "{card}");
-        assert!(card.contains("\nmade: here\nwritten: app\n---\n"), "{card}");
-        assert!(card.ends_with(&format!("---\n{INSTRUCTIONS}\n")), "{card}");
-    }
-
-    /// Kept as a made skill is, with what it does said plainly; keeping
-    /// alone marks nothing to go on and puts nothing into the skills
-    /// folder: [`put_on`] does, next.
-    #[test]
-    fn a_written_skill_is_kept_and_nothing_goes_on_by_keeping_alone() {
-        let (root, keeping) = crate::make_skill_local::tests::keeping("written-kept");
-        let installed = root.join("skills");
-        fs::create_dir_all(&installed).unwrap();
-        let made = keep_written(&study_mode(), "written:app:1:1", &keeping, &installed).unwrap();
-        assert_eq!(made.name, "study-mode");
-        assert!(
-            made.description
-                .starts_with("When you ask for it (when I say study mode)")
-        );
-        assert_eq!(made.uses.spoken(), "its voice");
-        assert_eq!(index(&keeping.directory)[0]["uses"]["speak"], true);
-        assert_eq!(going_on(&keeping.directory, &made.sha256, now_ms()), None);
-        assert_eq!(fs::read_dir(&installed).unwrap().count(), 0);
-        // The same ask again: the kept one.
-        let again = keep_written(&study_mode(), "written:app:1:1", &keeping, &installed).unwrap();
-        assert_eq!(again, made);
-        // Marked to go on: only then may the helper put it on.
-        goes_on(&keeping.directory, &made.sha256, now_ms()).unwrap();
-        assert_eq!(
-            going_on(&keeping.directory, &made.sha256, now_ms()),
-            Some("study-mode".to_owned())
-        );
-        let _ = fs::remove_dir_all(&root);
     }
 
     /// A said start as the making model writes it (#6526): "when I'm
@@ -18041,71 +17913,6 @@ light = { colour = "green", level = 3, for = "20s" }
         }
         assert!(index(&keeping.directory).is_empty());
         set_said_here(None);
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    /// A name any skill on the lamp has, installed or pushed, gets the first
-    /// free one. A kept one of that name not on, marked to go on or
-    /// not, is replaced by the new one, its package and its mark with it,
-    /// so a fix sent after it goes at once (Seventh's P2 on #5072).
-    #[test]
-    fn a_written_skill_takes_no_name_a_skill_has() {
-        let (root, keeping) = crate::make_skill_local::tests::keeping("written-taken");
-        let installed = root.join("skills");
-        for on_lamp in [
-            installed.join("study-mode"),
-            root.join("skills-dev/study-mode"),
-        ] {
-            fs::create_dir_all(&on_lamp).unwrap();
-            let made =
-                keep_written(&study_mode(), "written:app:1:1", &keeping, &installed).unwrap();
-            assert_eq!(made.name, "study-mode-2");
-            fs::remove_dir_all(&on_lamp).unwrap();
-        }
-        assert_eq!(index(&keeping.directory).len(), 1);
-        write_index(&keeping.directory, &[]).unwrap();
-        // Kept and not yet asked about: the next takes its place.
-        keep_written(&study_mode(), "written:app:2:1", &keeping, &installed).unwrap();
-        let first = keep_written(&study_mode(), "written:app:3:1", &keeping, &installed).unwrap();
-        let entries = index(&keeping.directory);
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0]["from"], "written:app:3:1");
-        // Marked to go on and not on (the helper refused it): a fix goes at
-        // once, and the old mark is gone with it.
-        goes_on(&keeping.directory, &first.sha256, now_ms()).unwrap();
-        assert!(going_on(&keeping.directory, &first.sha256, now_ms()).is_some());
-        let fixed = keep_written(&study_mode(), "written:app:3:2", &keeping, &installed).unwrap();
-        assert_eq!(index(&keeping.directory).len(), 1);
-        assert_eq!(index(&keeping.directory)[0]["from"], "written:app:3:2");
-        // Its mark ran out, not on: the new one takes its place too.
-        let long_ago = now_ms() - GOES_ON_WITHIN.as_millis() as u64 - 1_000;
-        goes_on(&keeping.directory, &fixed.sha256, long_ago).unwrap();
-        let first = fixed;
-        // An older one of that name, said no to, with a package of its own.
-        let older = keeping.directory.join("study-mode-0.9.0-000000000000.tar");
-        fs::write(&older, b"older").unwrap();
-        let mut entries = index(&keeping.directory);
-        entries.insert(
-            0,
-            json!({"from": "written:app:0:1", "name": "study-mode", "package": "study-mode-0.9.0-000000000000.tar", "sha256": "0", "goes_on_at_unix_ms": long_ago}),
-        );
-        write_index(&keeping.directory, &entries).unwrap();
-        let rewritten =
-            Written::new("study-mode", "when I say study mode", "Dim the light.").unwrap();
-        let second = keep_written(&rewritten, "written:app:4:1", &keeping, &installed).unwrap();
-        let entries = index(&keeping.directory);
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0]["from"], "written:app:4:1");
-        assert!(!older.exists());
-        // The test's packer packs the same bytes whatever the words: one
-        // package stands for both, and it stays while one names it.
-        assert_eq!(second.package, first.package);
-        assert!(second.package.exists());
-        goes_on(&keeping.directory, &second.sha256, long_ago).unwrap();
-        let third = keep_written(&rewritten, "written:app:5:1", &keeping, &installed).unwrap();
-        assert_eq!(third.package, second.package);
-        assert!(third.package.exists());
-        assert_eq!(index(&keeping.directory).len(), 1);
         let _ = fs::remove_dir_all(&root);
     }
 

@@ -27,11 +27,6 @@
 //!     in the app, with `LAMP_SKILL_UPLOAD=on` ([`crate::upload_skill`]):
 //!     `{"kept": {...}}` once checked and kept, then put on at once and
 //!     said aloud as a made-here skill is, or `{"refused": WHY}`.
-//!   - `{"written": {"name", "when", "instructions", "request_id"}}`, only
-//!     with [`made_skill::WRITTEN_ENVIRONMENT`] `on` (its own switch; a
-//!     lamp may have it alone): a skill written in the app, held to its
-//!     bounds ([`begin_written`]), kept word for word with no model
-//!     ([`write_here`]) and put on at once as a made one is.
 //! - **Made here.** A `make` is written by the lamp's own chat with the
 //!   voice's own example, check and one repair
 //!   ([`crate::make_skill_local::make_kept`], [`make_here`]); with
@@ -79,8 +74,6 @@ pub const MAKING_LONGEST_MS: u64 = 30 * 60_000;
 /// [`MOST_LINE_BYTES`]: room for a skill added from a file's two files,
 /// each at most 8 KiB, escaped (`crate::upload_skill`).
 const LINE_WAIT: Duration = Duration::from_secs(2);
-/// It also holds a written skill's 2,000 bytes of instructions and 200 of
-/// its `when` ([`begin_written`]).
 const MOST_LINE_BYTES: u64 = 64 * 1_024;
 /// [`MOST_LINE_BYTES`] with `LAMP_UPLOAD_TO_AGENT` on: an agent skill's
 /// file of at most 64 KiB, escaped (`crate::upload_agent::MOST_BYTES`).
@@ -198,19 +191,12 @@ pub fn begin(
         return Err(BAD_REQUEST_ID.into());
     }
     let brief = made_skill::brief(words).map_err(str::to_owned)?;
-    admit(directory, request_id, now_unix_ms, false)?;
+    admit(directory, request_id, now_unix_ms)?;
     Ok(brief)
 }
 
-/// The app's ask `request_id` recorded at `now_unix_ms`, `written` if it is
-/// a skill written in the app ([`begin_written`]); or why not. One at a
-/// time, and each request id once.
-fn admit(
-    directory: &Path,
-    request_id: &str,
-    now_unix_ms: u64,
-    written: bool,
-) -> Result<(), String> {
+/// Record the app's ask at `now_unix_ms`, one at a time and each request id once.
+fn admit(directory: &Path, request_id: &str, now_unix_ms: u64) -> Result<(), String> {
     let admitted = transact(directory, true, |entries| {
         let mut seen = seen_ids(directory);
         if seen.iter().any(|id| id == request_id)
@@ -227,11 +213,7 @@ fn admit(
         {
             return (false, Err("a skill is still being made".to_owned()));
         }
-        let mut entry = json!({"request_id": request_id, "at_unix_ms": now_unix_ms});
-        if written {
-            entry["written"] = json!(true);
-        }
-        entries.push(entry);
+        entries.push(json!({"request_id": request_id, "at_unix_ms": now_unix_ms}));
         while entries.len() > MOST_ASKS {
             entries.remove(0);
         }
@@ -251,29 +233,6 @@ fn admit(
         Ok(Some(Err(why))) => Err(why),
         Ok(None) | Err(_) => Err("it couldn't be kept on the lamp".to_owned()),
     }
-}
-
-/// Record the app's ask `request_id` to keep a skill written in the app
-/// (`{"written": {"name", "when", "instructions", "request_id"}}`, with
-/// [`made_skill::WRITTEN_ENVIRONMENT`] on) at `now_unix_ms`: the skill held
-/// to its bounds ([`made_skill::Written::new`]), or why not, in plain words.
-/// One at a time with the app's other asks, each request id once.
-pub fn begin_written(
-    directory: &Path,
-    written: &Value,
-    now_unix_ms: u64,
-) -> Result<(made_skill::Written, String), String> {
-    let field = |key: &str| written[key].as_str().unwrap_or_default();
-    let request_id = field("request_id");
-    if request_id.is_empty() {
-        return Err("the ask needs a request id".into());
-    }
-    if !request_id_ok(request_id) {
-        return Err(BAD_REQUEST_ID.into());
-    }
-    let skill = made_skill::Written::new(field("name"), field("when"), field("instructions"))?;
-    admit(directory, request_id, now_unix_ms, true)?;
-    Ok((skill, request_id.to_owned()))
 }
 
 /// The ask `request_id` is being made as `task` (`local:app:<ms>`): what
@@ -636,46 +595,6 @@ fn put_on_line(keeping: &made_skill::Keeping, made: &made_skill::Made) -> String
     }
 }
 
-/// What a skill written in the app is kept as made from:
-/// `written:app:<ms>:1`, the ask's own task `written:app:<ms>`, so
-/// [`made_of`] finds it.
-pub const WRITTEN_STORE: &str = "written:app";
-
-/// The app's ask `request_id` to keep `written`, recorded by
-/// [`begin_written`] at `at_unix_ms`: its files written here from the
-/// person's words, checked and kept ([`made_skill::keep_written`], no
-/// model), put on at once as a made one is ([`made_skill::put_on`], the
-/// owner, 10 Nov), and `say` given the one short line the lamp says aloud
-/// of it. Not kept: why, for the app, and nothing is said. Blocking.
-pub fn write_here(
-    keeping: &made_skill::Keeping,
-    written: &made_skill::Written,
-    request_id: &str,
-    at_unix_ms: u64,
-    installed: &Path,
-    say: impl FnOnce(&str),
-) {
-    handed(
-        &keeping.directory,
-        request_id,
-        &format!("{WRITTEN_STORE}:{at_unix_ms}"),
-    );
-    let from = format!("{WRITTEN_STORE}:{at_unix_ms}:1");
-    match made_skill::keep_written(written, &from, keeping, installed) {
-        Ok(made) => {
-            eprintln!("lamp-voice: a written skill: kept; put on now");
-            say(&put_on_line(keeping, &made));
-        }
-        Err(made_skill::Refused(why, _)) => {
-            // The detail journaled; the app and the lamp say it plainly.
-            eprintln!("lamp-voice: a written skill: not kept: {why}");
-            let why = made_skill::plain_reason(&why);
-            not_kept(&keeping.directory, &from, &why);
-            say(&made_skill::not_made_line(&why));
-        }
-    }
-}
-
 /// `line`, said through the say service's own asks at a good moment
 /// within [`LINE_WAITS_MS`]: its content told as a note in the language of
 /// the conversation, the skill's and services' names as written
@@ -841,32 +760,12 @@ type Chat = crate::second_provider::net::Chat;
 /// What gives the chat a skill is made with.
 pub type ChatFrom = fn() -> Result<Chat, String>;
 
-/// Which of the socket's asks are answered: `make` and `ready` (always, but
-/// for a test's own), `written` with [`made_skill::WRITTEN_ENVIRONMENT`]
-/// on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct On {
-    pub make: bool,
-    pub written: bool,
-}
-
-/// What an ask recorded becomes, on a thread of its own: a brief to make
-/// a skill from, or a skill written in the app to keep.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Asked {
-    Make(String),
-    Written(made_skill::Written),
-}
-
-/// One line asked, answered, of the asks kept in `made`, as far as `on`
-/// lets. A `make` or a `written` recorded is handed to `hand` with its
-/// request id, on a thread of its own, after the answer.
+/// Hand the brief and its request id to the maker on a separate thread.
 pub fn answer(
     made: &Path,
-    on: On,
     line: &str,
     now_unix_ms: u64,
-    hand: impl FnOnce(Asked, String) + Send + 'static,
+    hand: impl FnOnce(String, String) + Send + 'static,
 ) -> Value {
     let asked: Option<Value> = serde_json::from_str(line.trim_end()).ok();
     let only = |key: &str| {
@@ -876,7 +775,7 @@ pub fn answer(
             .filter(|asked| asked.len() == 1)
             .and_then(|asked| asked.get(key))
     };
-    let start = |asked: Asked, request_id: String| {
+    let start = |asked: String, request_id: String| {
         if std::thread::Builder::new()
             .name("lamp-voice-app-make".into())
             .spawn(move || hand(asked, request_id))
@@ -886,30 +785,14 @@ pub fn answer(
         }
         json!({"making": true})
     };
-    if let Some(written) = only("written") {
-        if !on.written {
-            return json!({"refused": "a skill written in the app isn't on for this lamp"});
-        }
-        return match begin_written(made, written, now_unix_ms) {
-            Ok((skill, request_id)) => start(Asked::Written(skill), request_id),
-            Err(why) => json!({"refused": why}),
-        };
-    }
-    // A lamp with written skills alone makes none from words.
-    if !on.make {
-        let not_on = "making a skill isn't on for this lamp";
-        if only("ready").is_some() {
-            return json!({"ready": false, "why": not_on});
-        }
-        if only("make").is_some() {
-            return json!({"refused": not_on});
-        }
+    if only("written").is_some() {
+        return json!({"refused": "a skill written in the app isn't on for this lamp"});
     }
     if let Some(ask) = only("make") {
         let words = ask["words"].as_str().unwrap_or_default();
         let request_id = ask["request_id"].as_str().unwrap_or_default();
         return match begin(made, words, request_id, now_unix_ms) {
-            Ok(brief) => start(Asked::Make(brief), request_id.to_owned()),
+            Ok(brief) => start(brief, request_id.to_owned()),
             Err(why) => json!({"refused": why}),
         };
     }
@@ -927,21 +810,13 @@ pub fn answer(
     json!({"refused": "a request is one line, {\"make\": {\"words\", \"request_id\"}}, {\"written\": {\"name\", \"when\", \"instructions\", \"request_id\"}}, {\"made\": {\"request_id\"}}, {\"ready\": {}} or {\"counts\": {}}"})
 }
 
-/// The service, from the coordinator's environment: always started, making
-/// skills from words, and with [`made_skill::WRITTEN_ENVIRONMENT`] `on`
-/// keeping skills written in the app too ([`On`]), and always with
-/// `LAMP_MAKE_SKILL` `on` and the say service's own `asks`, to say aloud what it made.
+/// The coordinator starts the maker with `LAMP_MAKE_SKILL` and the say service.
 /// Logged either way, never the words. Started once, at the voice's start
 /// and before the privacy wait, as the say service is (#3697), so it
 /// answers whatever the switch reads, closed, unreadable or open (a
 /// tester's lamp, 11 Nov: it waited 70 minutes on an unreadable switch,
 /// and the app couldn't make a skill): making one needs no microphone.
 pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
-    let switch = |name: &str| std::env::var(name).ok().as_deref() == Some("on");
-    let on = On {
-        make: true,
-        written: switch(made_skill::WRITTEN_ENVIRONMENT),
-    };
     let Some(keeping) = made_skill::Keeping::from_environment() else {
         eprintln!(
             "lamp-voice: an app's skill needs {}=on; not started",
@@ -969,21 +844,17 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
     match serve(
         &path,
         group,
-        on,
         keeping,
         Some(asks),
         crate::make_skill_local::own_chat,
-        PathBuf::from(crate::skill_words::INSTALLED),
         app_caller_is_lamp_cloud,
     ) {
         Ok(()) => {
             let agent = crate::make_skill_agent::Agent::for_app();
             eprintln!(
-                "lamp-voice: an app's skill: listening at {} (made: {}, written: {}, \
+                "lamp-voice: an app's skill: listening at {} (made: true, written: false, \
                  the lamp's agent after DeepSeek: {}, its guide: {})",
                 path.display(),
-                on.make,
-                on.written,
                 agent.is_some(),
                 agent.as_ref().is_some_and(|agent| agent.guide)
             )
@@ -1019,19 +890,14 @@ pub fn app_caller_is_lamp_cloud(caller: Option<&lamp_ipc::caller::Caller>) -> bo
 
 /// Listen at `path`, opened to `group` if given, on a thread of its own,
 /// the asks a restart cut off marked first ([`cut_by_restart`]):
-/// each client in turn, its line read within [`LINE_WAIT`], answered as far
-/// as `on` lets; each make written by the model `chat` gives, each written
-/// skill kept taking no name of a skill in `installed`, each put on at
-/// once, and its line said through `asks`.
-#[allow(clippy::too_many_arguments)]
+/// each client in turn, its line read within [`LINE_WAIT`]. The model
+/// makes the skill and the lamp says the result through `asks`.
 pub fn serve(
     path: &Path,
     group: Option<u32>,
-    on: On,
     keeping: made_skill::Keeping,
     asks: Option<crate::say::OwnAsks>,
     chat: ChatFrom,
-    installed: PathBuf,
     caller_may: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
 ) -> io::Result<()> {
     // Before any ask is taken: none made now is this process's.
@@ -1041,27 +907,16 @@ pub fn serve(
         .name("lamp-voice-app-make-socket".into())
         .spawn(move || {
             let _bound = bound;
-            accept(
-                &listener,
-                on,
-                &keeping,
-                asks.as_ref(),
-                chat,
-                &installed,
-                caller_may,
-            );
+            accept(&listener, &keeping, asks.as_ref(), chat, caller_may);
         })?;
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn accept(
     listener: &UnixListener,
-    on: On,
     keeping: &made_skill::Keeping,
     asks: Option<&crate::say::OwnAsks>,
     chat: ChatFrom,
-    installed: &Path,
     caller_may: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
 ) {
     // A skill added from a file (`LAMP_SKILL_UPLOAD=on`), on this socket.
@@ -1125,31 +980,17 @@ fn accept(
         }
         let making = keeping.clone();
         let asks = asks.cloned();
-        let installed = installed.to_path_buf();
         let told = answer(
             &keeping.directory,
-            on,
             &line,
             now_unix_ms(),
-            move |asked, request_id| {
+            move |brief, request_id| {
                 let say = |line: &str| {
                     if let Some(asks) = &asks {
                         say_line(asks, line);
                     }
                 };
-                match asked {
-                    Asked::Make(brief) => {
-                        make_here(&making, &brief, &request_id, now_unix_ms(), chat, say);
-                    }
-                    Asked::Written(written) => write_here(
-                        &making,
-                        &written,
-                        &request_id,
-                        now_unix_ms(),
-                        &installed,
-                        say,
-                    ),
-                }
+                make_here(&making, &brief, &request_id, now_unix_ms(), chat, say);
             },
         );
         let _ = writeln!(stream, "{told}");
@@ -1198,12 +1039,6 @@ mod tests {
     }
 
     const NOW: u64 = 1_800_000_000_000;
-    /// Making from words on, written skills off.
-    const MAKE: On = On {
-        make: true,
-        written: false,
-    };
-
     /// Vietnamese words of exactly `chars` letters, 1 to 3 bytes each,
     /// spaced singly, with no space at either end: the app's longest ask.
     pub(crate) fn vietnamese(chars: usize) -> String {
@@ -1624,31 +1459,25 @@ mod tests {
         let (sent, got) = std::sync::mpsc::channel();
         let told = answer(
             &place,
-            MAKE,
             r#"{"make": {"words": "make me a skill that dims the light", "request_id": "r1"}}"#,
             NOW,
             move |asked, id| sent.send((asked, id)).unwrap(),
         );
         assert_eq!(told, json!({"making": true}));
-        let (asked, id) = got.recv_timeout(Duration::from_secs(5)).unwrap();
-        let Asked::Make(brief) = asked else {
-            panic!("a make: {asked:?}")
-        };
+        let (brief, id) = got.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(made_skill::is_brief(&brief) && id == "r1");
-        let told = answer(&place, MAKE, r#"{"made": {}}"#, NOW, |_, _| {});
+        let told = answer(&place, r#"{"made": {}}"#, NOW, |_, _| {});
         assert_eq!(told["state"], "making");
-        let told = answer(&place, MAKE, r#"{"make": {"words": "x"}}"#, NOW, |_, _| {
+        let told = answer(&place, r#"{"make": {"words": "x"}}"#, NOW, |_, _| {
             panic!("not handed")
         });
         assert!(told["refused"].is_string(), "{told}");
-        let told = answer(&place, MAKE, r#"{"install_made": "x"}"#, NOW, |_, _| {
+        let told = answer(&place, r#"{"install_made": "x"}"#, NOW, |_, _| {
             panic!("not handed")
         });
         assert!(told["refused"].as_str().unwrap().contains("one line"));
         assert_eq!(
-            answer(&place, MAKE, r#"{"ready": {}}"#, NOW, |_, _| panic!(
-                "not made"
-            )),
+            answer(&place, r#"{"ready": {}}"#, NOW, |_, _| panic!("not made")),
             json!({"ready": true})
         );
     }
@@ -1671,17 +1500,7 @@ mod tests {
         fn no_model() -> Result<Chat, String> {
             Err("no model here".into())
         }
-        serve(
-            &path,
-            None,
-            MAKE,
-            keeping,
-            None,
-            no_model,
-            dir.join("skills"),
-            |_| true,
-        )
-        .unwrap();
+        serve(&path, None, keeping, None, no_model, |_| true).unwrap();
         let ask = |line: &str| {
             let mut stream = std::os::unix::net::UnixStream::connect(&path).unwrap();
             writeln!(stream, "{line}").unwrap();
@@ -1725,17 +1544,7 @@ mod tests {
         let (url, sent) = service_sent(vec![(200, good())]);
         URL.set(url).unwrap();
         let installed = manage_helper(&keeping.manage);
-        serve(
-            &path,
-            None,
-            MAKE,
-            keeping,
-            None,
-            scripted,
-            root.join("skills"),
-            |_| true,
-        )
-        .unwrap();
+        serve(&path, None, keeping, None, scripted, |_| true).unwrap();
         let ask = |line: &Value| {
             let mut stream = std::os::unix::net::UnixStream::connect(&path).unwrap();
             writeln!(stream, "{line}").unwrap();
@@ -1838,7 +1647,6 @@ mod tests {
         assert_eq!(
             answer(
                 Path::new("/nonexistent"),
-                MAKE,
                 r#"{"ready": {}}"#,
                 NOW,
                 |_, _| panic!("not handed")
@@ -2544,150 +2352,22 @@ mod tests {
             .to_string()
     }
 
-    /// `LAMP_SKILL_WRITTEN` off: a written skill is refused and nothing is
-    /// asked; on, it is answered at once and handed on with the text as
-    /// written, and its fields are held to their bounds before anything
-    /// is recorded. Making a skill from words stays its own switch's.
+    /// A written skill is refused before its request can be recorded.
     #[test]
-    fn a_written_skill_is_answered_only_with_its_switch() {
+    fn a_written_skill_is_refused() {
         let dir = folder("written-switch");
         let made = dir.join("made");
-        let mut on = On {
-            make: false,
-            written: false,
-        };
         let line = written_line(
             "study-mode",
             "when I say study mode",
             "Dim the light.\nStay quiet.",
             "w1",
         );
-        let told = answer(&made, on, &line, NOW, |_, _| panic!("not handed"));
+        let told = answer(&made, &line, NOW, |_, _| panic!("not handed"));
         assert!(
             told["refused"].as_str().unwrap().contains("isn't on"),
             "{told}"
         );
         assert!(!made.join(APP_INDEX).exists(), "nothing recorded");
-        on.written = true;
-        let told = answer(
-            &made,
-            on,
-            r#"{"make": {"words": "make me a skill", "request_id": "m1"}}"#,
-            NOW,
-            |_, _| panic!("not handed"),
-        );
-        assert!(
-            told["refused"].as_str().unwrap().contains("isn't on"),
-            "{told}"
-        );
-        let told = answer(&made, on, r#"{"ready": {}}"#, NOW, |_, _| panic!());
-        assert_eq!(told["ready"], false, "{told}");
-        for bad in [
-            written_line("", "x", "y", "w2"),
-            written_line("study", "", "y", "w2"),
-            written_line("study", "x", "", "w2"),
-            written_line("study", "x", &"a".repeat(2_001), "w2"),
-            written_line("study", &"a".repeat(201), "y", "w2"),
-            written_line("Study Mode", "x", "y", "w2"),
-            written_line("study", "x", "y", ""),
-        ] {
-            let told = answer(&made, on, &bad, NOW, |_, _| panic!("not handed"));
-            assert!(told["refused"].is_string(), "{bad}: {told}");
-        }
-        assert!(!made.join(APP_INDEX).exists(), "nothing recorded");
-        let (sent, got) = std::sync::mpsc::channel();
-        let told = answer(&made, on, &line, NOW, move |asked, id| {
-            sent.send((asked, id)).unwrap()
-        });
-        assert_eq!(told, json!({"making": true}));
-        let (asked, id) = got.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(
-            asked,
-            Asked::Written(
-                made_skill::Written::new(
-                    "study-mode",
-                    "when I say study mode",
-                    "Dim the light.\nStay quiet."
-                )
-                .unwrap()
-            )
-        );
-        assert_eq!(id, "w1");
-        let told = status(&made, Some("w1"), NOW);
-        assert_eq!(
-            (told["state"].as_str(), told["written"].as_bool()),
-            (Some("making"), Some(true))
-        );
-        assert!(
-            !told.to_string().contains("Stay quiet"),
-            "never the words: {told}"
-        );
-        // The same request id again: refused.
-        let told = answer(&made, on, &line, NOW + MAKING_LONGEST_MS, |_, _| {
-            panic!("not handed")
-        });
-        assert_eq!(told["refused"], "that ask was made already");
-    }
-
-    /// Kept from the app's ask with no model and put on at once, as a made
-    /// one is (the owner, 10 Nov): the app told it is on and written, and
-    /// the one line said is that it's on. A name taken gets a free one,
-    /// the app told it.
-    #[test]
-    fn a_written_skill_is_kept_put_on_and_told() {
-        let (root, keeping) = crate::make_skill_local::tests::keeping("app-written");
-        let installed = root.join("skills");
-        fs::create_dir_all(installed.join("taken")).unwrap();
-        let at = now_unix_ms();
-        let skill = |name: &str| {
-            made_skill::Written::new(name, "when I say study mode", "Dim the light.").unwrap()
-        };
-        let (written, id) = begin_written(
-            &keeping.directory,
-            &json!({"name": "study-mode", "when": "when I say study mode",
-                "instructions": "Dim the light.", "request_id": "w1"}),
-            at,
-        )
-        .unwrap();
-        assert_eq!((written.clone(), id.as_str()), (skill("study-mode"), "w1"));
-        let asked = crate::make_skill_local::tests::manage_helper(&keeping.manage);
-        let mut said = None;
-        write_here(&keeping, &written, "w1", at, &installed, |line| {
-            said = Some(line.to_owned());
-        });
-        assert_eq!(
-            said.as_deref(),
-            Some(
-                "I made study mode, and it's on: when you ask for it (when I say study mode), the lamp follows the instructions you wrote: Dim the light, using its voice."
-            )
-        );
-        let told = status(&keeping.directory, Some("w1"), at);
-        assert_eq!(told["state"], "on", "{told}");
-        assert_eq!(
-            (told["name"].as_str(), told["written"].as_bool()),
-            (Some("study-mode"), Some(true))
-        );
-        assert_eq!(told["uses"]["speak"], true);
-        assert_eq!(asked.join().unwrap()["install_made"], told["sha256"]);
-        // A name a skill on the lamp has: kept as the first free one (no
-        // helper now, so not on).
-        let (taken, _) = begin_written(
-            &keeping.directory,
-            &json!({"name": "taken", "when": "x", "instructions": "y", "request_id": "w2"}),
-            at + 3_000,
-        )
-        .unwrap();
-        let mut said = Vec::new();
-        write_here(&keeping, &taken, "w2", at + 3_000, &installed, |line| {
-            said.push(line.to_owned())
-        });
-        assert_eq!(
-            said,
-            ["I made it but couldn't put it on: the lamp's skills couldn't be reached."]
-        );
-        let told = status(&keeping.directory, Some("w2"), at + 3_000);
-        assert_eq!(told["state"], "not_kept", "{told}");
-        assert!(made_skill::kept_names(&keeping.directory).contains(&"taken-2".to_owned()));
-        let _ = fs::remove_dir_all(&root);
     }
 }

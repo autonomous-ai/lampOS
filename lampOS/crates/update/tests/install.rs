@@ -3176,8 +3176,7 @@ fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
 /// "make a skill" listened for (`LAMP_SKILL_KEYTERM`) with a thing to do on
 /// a repeat told as a skill, never a reminder
 /// (`LAMP_SKILL_RECURRING_TOLD`). Each beside the companions its row
-/// names, on in the same unit. A skill written in the app
-/// (`LAMP_SKILL_WRITTEN`) follows #7977, the written-note size bound.
+/// names, on in the same unit.
 #[test]
 fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
     let voice: &[&str] = &["lamp-voice.service"];

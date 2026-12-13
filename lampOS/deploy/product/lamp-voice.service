@@ -408,7 +408,7 @@ Environment=LAMP_MADE_SKILL_ASKS=on
 Environment=LAMP_MADE_SKILL_SAID=on
 # #7445, docs/skills.md "Turned off and on by voice": a turn-off by voice is never a remove
 Environment=LAMP_MADE_SKILL_OFF_SAID=on
-# The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in lamp-control; LAMP_SKILL_WRITTEN is not on here (its own pull request).
+# The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in lamp-control.
 Environment=LAMP_MAKE_NO_CANNOT=on
 Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
 Environment=LAMP_MAKE_CORE_OFFER=on

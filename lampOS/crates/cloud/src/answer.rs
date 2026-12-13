@@ -247,13 +247,6 @@ pub trait Lamp {
         false
     }
 
-    /// lamp-voice's app-make socket, for a skill written in the owner's
-    /// app in their own words (`LAMP_SKILL_WRITTEN=on` with the skills
-    /// page, `crate::make_skill::write`).
-    fn write_skill(&self) -> Option<std::path::PathBuf> {
-        None
-    }
-
     /// The Skills Store's owner upload and this lamp's key, for a made
     /// skill sent to the Store (`LAMP_SKILLS_SHARE=on` with the skills page,
     /// fourteen-P13, `crate::share`).
@@ -528,8 +521,7 @@ pub const KINDS: [(&str, Switch); 100] = [
     ("guard.on", |lamp| lamp.guard().is_some()),
     ("guard.off", |lamp| lamp.guard().is_some()),
     ("skills.make", MAKE_SKILL),
-    ("skills.made", MADE_SKILL),
-    ("skills.write", WRITE_SKILL),
+    ("skills.made", MAKE_SKILL),
     (crate::share::KINDS[0], SHARE),
     (crate::share::KINDS[1], SHARE),
     (crate::share::KINDS[2], SHARE),
@@ -598,11 +590,6 @@ const HARNESS_SIGN_IN: Switch = |lamp| lamp.harness_sign_in().is_some();
 const WIFI: Switch = |lamp| lamp.changes().is_some_and(|c| c.wifi_on());
 /// The switch, and a computer to make the skill on (fourteen-P15).
 const MAKE_SKILL: Switch = |lamp| lamp.make_skill().is_some() && lamp.make_skill_ready();
-/// A skill written in the app: its switch alone, since no computer and no
-/// model writes it.
-const WRITE_SKILL: Switch = |lamp| lamp.write_skill().is_some();
-/// What became of the app's ask, made or written.
-const MADE_SKILL: Switch = |lamp| MAKE_SKILL(lamp) || WRITE_SKILL(lamp);
 /// The skills page and the Store's upload (fourteen-P13).
 const SHARE: Switch = |lamp| lamp.skills().is_some() && lamp.share().is_some();
 const KEYS: Switch = |lamp| lamp.changes().is_some_and(|c| c.keys_on());
@@ -1041,11 +1028,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             crate::make_skill::make(&socket, data)
         }
-        "skills.made" if lamp.make_skill().is_some() || lamp.write_skill().is_some() => {
-            let socket = lamp
-                .make_skill()
-                .or_else(|| lamp.write_skill())
-                .ok_or_else(|| not_here(kind))?;
+        "skills.made" if lamp.make_skill().is_some() => {
+            let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             let told = crate::make_skill::made(&socket, data)?;
             // A made skill that needs a connector not linked: told to the
             // app once a make (`LAMP_SKILL_LINK_APP`).
@@ -1055,13 +1039,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 crate::skills::note_made(told);
             }
             Ok(told)
-        }
-        // A skill written in the app (`LAMP_SKILL_WRITTEN=on`): its text
-        // goes to lamp-voice as written, kept there with no model; only a
-        // spoken yes at the lamp puts it on.
-        "skills.write" if on(lamp, kind) => {
-            let socket = lamp.write_skill().ok_or_else(|| not_here(kind))?;
-            crate::make_skill::write(&socket, data)
         }
         // A made skill sent to the Skills Store (fourteen-P13): packed here,
         // only a skill made on this lamp and on, and uploaded with the
@@ -1299,7 +1276,6 @@ pub mod tests {
         pub tasks_app: Option<std::path::PathBuf>,
         pub make_skill: Option<std::path::PathBuf>,
         pub make_skill_ready: bool,
-        pub write_skill: Option<std::path::PathBuf>,
         pub share: Option<crate::share::Store>,
         pub upload: Option<std::sync::Arc<crate::upload::Uploads>>,
         pub attachments: Option<std::sync::Arc<crate::attach::Attachments>>,
@@ -1452,9 +1428,6 @@ pub mod tests {
         }
         fn make_skill_ready(&self) -> bool {
             self.make_skill_ready
-        }
-        fn write_skill(&self) -> Option<std::path::PathBuf> {
-            self.write_skill.clone()
         }
         fn share(&self) -> Option<crate::share::Store> {
             self.share.clone()
@@ -2537,7 +2510,9 @@ pub mod tests {
             // Without LAMP_APP_MAKE_SKILL=on (#2813).
             "skills.make",
             "skills.made",
-            // Without LAMP_SKILL_WRITTEN=on.
+            "speaker.boost",
+            "speaker.boost.get",
+            "speaker.test",
             "skills.write",
             // Without LAMP_TASKS_SIGN_IN_APP=on (#5198).
             "harness.sign_in.start",
@@ -2863,13 +2838,6 @@ pub mod tests {
                     )))
                 },
                 &["attach"],
-            ),
-            (
-                // A skill written in the app: its switch alone, no
-                // computer needed; `skills.made` tells what became of it.
-                "write skill",
-                |f| f.write_skill = Some(std::path::PathBuf::from("/nowhere/make.sock")),
-                &["skills.made", "skills.write"],
             ),
             (
                 "update page",

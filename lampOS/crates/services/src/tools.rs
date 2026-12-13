@@ -254,13 +254,6 @@ fn catalog_at(offset_minutes: Option<i32>) -> Value {
 /// Write `tools.json` in `dir` whole (beside, then renamed), readable by
 /// the voice.
 pub fn write(dir: &Path) -> io::Result<()> {
-    write_linked(dir, None)
-}
-
-/// [`write`], naming only the `linked` services' codes when given (#6218):
-/// written at start and again on each link, unlink and wipe; the voice
-/// reads the file for each request.
-pub fn write_linked(dir: &Path, linked: Option<&[String]>) -> io::Result<()> {
     let fresh = dir.join(".tools.json");
     fs::write(&fresh, catalog().to_string())?;
     fs::set_permissions(&fresh, fs::Permissions::from_mode(0o644))?;
