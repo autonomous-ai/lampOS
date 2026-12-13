@@ -1,0 +1,3 @@
+#!/bin/bash
+# Dry speaker adapter: only numeric files under the test world are changed.
+exec python3 "$(dirname "$0")/../speaker_stub.py" "$@"
