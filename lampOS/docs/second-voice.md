@@ -66,9 +66,9 @@ refused (unknown fields are refused).
 | `openrouter_model` | no | the slug `LAMP_SECOND_CHAT=openrouter` asks, from OpenRouter's public model list; absent: `deepseek/deepseek-v4.1-flash-1017` |
 | `openrouter_reasoning_effort` | no | `none`, `minimal`, `low`, `medium` or `high`; absent: `minimal` for a `google/` model, `none` for any other |
 | `deepseek_model` | no | the model `LAMP_SECOND_CHAT=deepseek` asks of DeepSeek's own API; absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
-| `deepseek_base_url` | no | the relay `LAMP_SECOND_CHAT=deepseek` and `LAMP_SECOND_SEARCH=deepseek` go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `LAMP_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes (`LAMP_RELAY_ROUTES`) may take the chat to a nearer address (#2882) |
+| `deepseek_base_url` | no | the relay `LAMP_SECOND_CHAT=deepseek` and `LAMP_SECOND_SEARCH=deepseek` go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `LAMP_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes may take the chat to a nearer address (#2882) |
 
-With `LAMP_RELAY_ROUTES=on` (#2882) the second worker asks the relay which
+Always (#2882; its switch removed on 11 Dec) the second worker asks the relay which
 of its services this lamp should reach at a nearer address:
 `GET` of `relay/routes` under `llm_base_url`'s API base (`…/api/v1/ai/v1/relay/routes`
 on the company relay) with the route's key, answered
@@ -118,7 +118,7 @@ task: lamps carry no provider keys). The journal then says DeepSeek is asked
 relay's base is `https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek`,
 with DeepSeek's own paths under it and the relay key as the bearer. It
 passes the bodies and streams through unchanged, and answers `GET
-<base>/models` for `LAMP_SECOND_CHAT_WARM`. A missing key is 401 and past
+<base>/models` for the chat's warm as a line begins. A missing key is 401 and past
 the lamp's limit 429. Search and fetch are 5 calls a second for the whole
 relay (the backend on #1934, 21:0x).
 
@@ -231,7 +231,7 @@ each line plays exactly as before.
 | A failed turn | `language::TURN_LOST` ("Sorry, I couldn't answer that. Could you ask me again?", #4883) | the notices release's file (none in the product: the sigh) | the cache's line when kept (`FailureNotices::owners_line`), the release's file or the sigh otherwise |
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
 | The second route's own words before a look, and before a search with `LAMP_SECOND_CHECKING_LINE` | `second_provider::LOOKING` ("Let me look."), `CHECKING` ("Let me check.") | said as the turn's text, in English | the owner's words (`language::fixed_in`), and the next round is told those words were said (Thirteen's P2 on #4707) |
-| The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (`LAMP_SECOND_DOWN_LINE`, on in the product); the look's said as the turn's text (`LAMP_SECOND_LOOK`, on), and the holding line once at 5 s with `LAMP_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
+| The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (always on); the look's said as the turn's text (`LAMP_SECOND_LOOK`, on), and the holding line once at 5 s with `LAMP_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
 | The second route's answer to a stop said over it, or within 3 s after it, or said to it while it is quiet with a skill run under way (#8475) | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`LAMP_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (always, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`LAMP_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
 | The second route's lines when a wordless cut-in is picked up again | `cut_in_wordless::BRIDGE` ("Anyway,"), `AGAIN` ("Oops, cut off again. Anyway,"), `PAUSE` ("It's a bit noisy here, so I'll pause. Just say 'Lamp' when you want me to go on.") | rendered ahead as the stop line; the first two then the cut answer's rest (`LAMP_CUT_IN_WORDLESS_RESUMES`, the memory owner's call, 5 Nov; on in the product, #7413) | the owner's words, rendered ahead (`language::fixed_in`); the rest in the answer's own words |
@@ -498,7 +498,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   once. A full look
   whose still never came arrives as the no-look note
   without `look`, and is a look all the same: 5 s, then the line.
-  With `LAMP_SECOND_WAIT_CUE=on` (sixth-P3), a spoken turn whose first
+  Always (sixth-P3), a spoken turn whose first
   round has not begun 1.5 s after the words makes one soft sound ("Hmm.",
   "Mm." or "Hm.", the next never the last one played), and is then given up
   only 3 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), at 4.5 s
@@ -589,7 +589,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   such lines read 0.78, 0.59 and 0.17 against the conversation's voice, and
   the one at 0.17 was held as another voice. Once an answer piece has
   sounded, a line over it is a cut-in as before.
-  With `LAMP_SECOND_DOWN_LINE=on`, a spoken turn whose first round has not
+  Always, a spoken turn whose first round has not
   begun within its bound, or whose chat refuses it before any word with a
   status that passes (429 or a 5xx; #1844's B, then the turn fails as
   before), says "Sorry, my thoughts are slow just now. Ask me again in a
@@ -821,7 +821,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   `reports_state` and the weather on every turn, #7433), cut
   in the order `worker::chat_cut` declares: the fetch, the time elsewhere,
   `reports_state` with `LAMP_REPORTS=on`, the skills' functions not a core
-  skill's (the last first), the weather with `LAMP_SECOND_WEATHER=on`, then
+  skill's (the last first), the weather, then
   the search, and never a core skill's
   function, `use_skill`, `reports_stop` or the actions part's (#2614,
   #2644, `worker::chat_tools`). What is cut is said once, on a plain
@@ -1386,14 +1386,13 @@ order is kept. A written turn is the same from the chat on.
   name's N addresses raced: the one at place R opened first in T ms; opened
   by place R:T …`, as the wire probe's `address=R/N` counts them. The probe
   takes addresses in the same order.
-- **With `LAMP_SECOND_CHAT_WARM=on` the chat's connection is opened as a
-  line begins** (off unless set), as Gemini's voice is, when no request went
-  in the last 60 s (`chat::WARM_AFTER`). It's a GET of the service's
+- **The chat's connection is opened as a line begins** when none is
+  kept or the last request was at least 20 s ago (`chat::WARM_AFTER_KEPT`).
+  It's a GET of the service's
   `models`, read whole, so the line's chat goes on a connection already
   made rather than making one after the words. The journal says `the
-  chat's connection opened ahead in T ms (HTTP S)`. The client's pool keeps
-  an idle connection 90 s, so the lamp's first line after a quiet minute
-  paid for the handshake (the first builder at 18:26: the chat's first
+  chat's connection opened ahead in T ms (HTTP S)`. Before it, the lamp's
+  first line after a quiet minute paid for the handshake (the first builder at 18:26: the chat's first
   event 0.9 to 1.9 s on lamp-4ace, 0.7 s from the probe). A warming that
   fails changes nothing; the chat connects as before.
 - **A chat's connection goes back to the pool after its answer, and the
@@ -1445,32 +1444,31 @@ order is kept. A written turn is the same from the chat on.
     opened fast on 3 or 7 connects of 20), so one connection opened ahead was
     often a slow one, and a kept connection stays as it was opened. Speech's
     and Gemini's warms still send one.
-- **With `LAMP_SECOND_CHAT_KEPT=on` the chat's client keeps an idle
-  connection in its pool at most 25 s** (off unless set; `net::CHAT_POOL_IDLE`),
+- **The chat's client keeps an idle connection in its pool at most 25 s**
+  (always, since 11 Dec; `net::CHAT_POOL_IDLE`),
   not reqwest's 90 s, counted from when the connection went back to the
   pool. TCP keepalive is reqwest's own either way (15 s, then 3 probes 15 s
   apart, and a 30 s TCP user timeout on Linux), so this changes only how
   long a connection is reused. Keepalive finds a path dropped in silence
   only after about 60 s (15 s, then 3 probes 15 s apart), past the 25 s cap,
-  so the cap and #3107's ask again are the real cover (El on #3115). With
-  the switch, at most one idle connection per host is kept, so a warm still
+  so the cap and #3107's ask again are the real cover (El on #3115). At
+  most one idle connection per host is kept, so a warm still
   running when a chat goes can't leave two. On lamp-4ace on 22 Oct three chat requests
   never reached the relay (Backend's 02:09 on #2602), and the turn ended
   unanswered at 4.5 s. That fits a request written onto a pooled connection
-  the path had already dropped, though the cause isn't shown; this switch
-  is the test of it. A line whose connection the pool has let go opens a new
+  the path had already dropped, though the cause isn't shown; the cap was
+  the test of it. A line whose connection the pool has let go opens a new
   one, a TLS handshake before its first word (its cost not measured here).
-  With the chat's warm also on, the warm comes from 20 s idle
-  (`WARM_AFTER_KEPT`) rather than 60 s, counted from the last request; it
+  Chat warms after 20 s idle (`WARM_AFTER_KEPT`), measured from the last
+  request. It
   may still reuse a pooled connection, and may still be opening when a short
   line ends, so it makes a ready connection likelier, not certain. The
   other clients are unchanged. The journal says so at start. Measured by
   `chat round 1 had not begun` counts against nights without it, with the
   gap since the last request from `chat request going out` (#3107).
-- **With `LAMP_SECOND_SPEECH_WARM=on` the configured voice's connection is
-  opened as a line begins** (off unless set, as the chat's switch is; its
-  own switch, since `LAMP_SECOND_CHAT_WARM` names the chat), when no piece
-  or warming went in the last 60 s (`tts::WARM_AFTER`, the chat's). Only
+- **The configured voice's connection is opened as a line begins**
+  if no piece or warm request went out in the last 60 s (`tts::WARM_AFTER`),
+  or 20 s with `LAMP_SECOND_SPEECH_WARM_SOON` on. Only
   when the configured voice is the lamp's one voice; Gemini's is warmed
   whenever it is. It's a GET of `<base>/models` with the key
   (ElevenLabs: `<base>/elevenlabs/models` on the proxy, `/v1/models`
@@ -1495,8 +1493,6 @@ order is kept. A written turn is the same from the chat on.
   is read to its end (none with `connection: close`), in use while it
   streams, and forgotten when it is dropped before its end. At most one
   warming is in flight. With an idle connection known, nothing more goes.
-  With the switch off nothing warms, and the pieces' connections are as
-  before.
 - **The answer's first piece goes after a few words** if no clause or
   sentence ended sooner: 4 with the configured voice
   (`CONFIGURED_FIRST_WORDS`; the first builder at 18:26: a 9-word first
@@ -1545,8 +1541,8 @@ order is kept. A written turn is the same from the chat on.
     request A at its start` (or `end`) `, are taken out of what the model
     is sent`. Its own words anywhere else, at both ends, or one alone
     ("so", "no"), leave the line as heard. The heard line is still told as
-    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, on in
-    the product since the memory stack's switch-on, #9390; #8570, beside #7569 and #8478; inert
+    heard. Always (on in the product since the memory stack's switch-on,
+    #9390, its switch removed on 11 Dec; #8570, beside #7569 and #8478; inert
     without `LAMP_SAID_AS_HEARD=on`, whose coordinator alone sends
     `heard_of_cut`), a line whose `Start` says it cut that very
     answer (`heard_of_cut`, `own_echo::Line::cut_it`) has no run taken from
@@ -2159,8 +2155,8 @@ order is kept. A written turn is the same from the chat on.
   Otherwise it's dropped and round 1 is asked as before. Neither the rule
   nor a tool runs early, since both change what the lamp knows or does.
   The cost is a dropped round now and then, and one more of the system
-  message's memory recalls for each line it's begun on. With
-  `LAMP_SECOND_SCOPED_CONTEXT=on` (#1839) the early round is begun from the
+  message's memory recalls for each line it's begun on. Each turn told by
+  its own scope (#1839), the early round is begun from the
   system message of the scope the line holds when its early words come
   (`told`, since #1895), so it stands when that scope is the one the line
   is answered in. A line narrowed at its end, to the room, drops it as
@@ -2622,9 +2618,8 @@ order is kept. A written turn is the same from the chat on.
   last named 30 s ago or more), and that person's kept things are asked
   for. With
   Days memory, the note is asked once per run of turns for one person.
-  A run ends when the person changes or the worker restarts, and, with
-  `LAMP_MEMORY_REOPEN_QUIET=on` (off unless set, on in the product unit;
-  #1693 (1), C20), when no turn
+  A run ends when the person changes or the worker restarts, and (always,
+  since 11 Dec; #1693 (1), C20) when no turn
   was told for ten minutes (`thread::REMEMBERED_FOR`, after which the
   thread's exchanges aren't told either). The next turn then asks the note
   again as a new session, so the same person back the next morning can be
@@ -3112,7 +3107,7 @@ When the coordinator switches (below):
   (`attention::DONE_THOUGH_HELD`, today `reports_stop`), with a note that
   nothing said now is heard (`HELD_NOTE`), as the Live route's model hears
   every line and its `reports_stop` is done though held (the first builder
-  on #1722, 16:44). With `LAMP_SECOND_SCOPED_CONTEXT=on` that round is
+  on #1722, 16:44). That round is
   told for the line's admitted person or room alone, as every other turn
   is, never for the session's sticky person
   ([memory.md](memory.md#second-route-context-scope)). Only those calls are run, with no round after; any
@@ -3160,7 +3155,7 @@ When the coordinator switches (below):
   route tells it (`known_faces::note`), after the memory note
   (`worker::known_name_told`). Whose name is chosen in one place,
   `worker::known_person_for`, from the turn's own lease: only a turn told by
-  it (`LAMP_SECOND_SCOPED_CONTEXT`), never one with no lease or told by
+  it (every turn, on a lamp), never one with no lease or told by
   presence, such as an add-on's say.
   - **Nobody known** (#5750, with the same switch): with a face in the
     eyes' newest look (`humans/faces/tracked`) and no known file nor an
@@ -3182,8 +3177,8 @@ When the coordinator switches (below):
     whose person's face was only alone in view is not named this way; the
     owner alone is named there through the typed name (#4090, #4132).
   - **A line another face spoke** is narrowed to the room, and told none,
-    with `LAMP_SECOND_SPEAKING_FACE` on. Without `LAMP_SECOND_SCOPED_CONTEXT`
-    a turn is told by presence and nobody is named (Thirteen's P3 on #5325):
+    with `LAMP_SECOND_SPEAKING_FACE` on. A turn told by presence (an
+    add-on's say) names nobody (Thirteen's P3 on #5325):
     the session's person, read from the known file, would name a face in
     view to a voice off camera (the reviewer-lead's P3 on #2559).
   - **Right after `forget_my_face`,** a round within the known file's 4 s
@@ -3833,7 +3828,7 @@ record is written.
   Live worker's is since 40de19327 (`WorkerChannels::taking_late_input`): its
   input is checked against fresh authority when used, and its end would end
   the voice. Standing by it keeps the bound, as before.
-- `LAMP_SECOND_WAIT_CUE`, `LAMP_SECOND_DOWN_LINE`, `LAMP_SECOND_CHAT` and
+- The wait's sound and the down line (always on), `LAMP_SECOND_CHAT` and
   `LAMP_SECOND_SPEECH` work as with a standby.
 
 **What differs from Gemini Live**, for the A/B to watch. All of it is as
@@ -8308,8 +8303,8 @@ the model's first round does, which took 0.74 to 0.92 s to its first
 event on lamp-4ace on 19 Oct; the search test's first audio was 2.6 to
 4.4 s.
 
-**The weather, asked when asked** (`LAMP_SECOND_WEATHER=on`, off unless
-set; from the owner on 22 Oct). Spoken turns are given a function of
+**The weather, asked when asked** (always, since 11 Dec; from the owner
+on 22 Oct). Spoken turns are given a function of
 their own, `weather`, with two optional words: `place`, the place asked
 about as it was said, and `day`, `today`, `tomorrow` or a weekday's name
 (`net::weather::declaration`). Its description asks the model to call it
@@ -8453,7 +8448,7 @@ from the app are not given it. Only the place's name and its coordinates
 leave the lamp, to Open-Meteo, and, with `LAMP_WEATHER_BACKUP=on` when
 its forecast can't be reached, the coordinates alone to MET Norway
 (`api.met.no`). The journal: `the model may ask for the weather of any
-place and day, … here is Hanoi, Vietnam (LAMP_SECOND_WEATHER)` at start,
+place and day, … here is Hanoi, Vietnam` at start,
 and for each call `request N asked for weather for a place named,
 tomorrow; answered in N ms, fetched` (or `fetched, its place known`, `from
 what was kept`, `its place known, its weather from what was kept`, `no such
@@ -8591,11 +8586,9 @@ then each candidate's median and 90th percentile. A candidate without its
 key is left out, saying why.
 
 **The relay a run used (#2882, the first builder on #3126).** The probe
-reaches the addresses the voice would. With `LAMP_RELAY_ROUTES=on` in its
-environment (give it with `-E`, as `systemd-run` does not carry the voice
-unit's), it asks the relay for its near addresses once as it starts, where
-and with the key the voice asks, and says which services are near (never
-where); without it, it asks nothing. Each candidate that goes through the
+reaches the addresses the voice would. It always asks the relay for its
+near addresses once as it starts, where and with the key the voice asks,
+and says which services are near (never where). Each candidate that goes through the
 relay then takes the address the voice's own rule gives it
 (`worker::relay_routable`):
 
@@ -8636,7 +8629,7 @@ systemd-run --pty --wait \
 the lamp's side, for DeepSeek through the relay and on its own API (#1934;
 the first builder on #1722, 00:56). Its relay target, for the
 chat, `--speech` and `--socket`, takes the relay's near address as the
-candidates above do with `LAMP_RELAY_ROUTES=on`, and says which in one line
+candidates above do, and says which in one line
 as it starts (`wire target=relay: relay=near host=…`). On lamp-4ace the relay's answers began
 about 0.6 s later than DeepSeek's own. Each request is the route's own as
 `Chat` builds it (`hosted.deepseek_model`, thinking off), made by hand on a
@@ -8872,10 +8865,10 @@ set; #2135's row, the first builder on #1722, 20 Oct 10:37), the change
     counted by ElevenLabs already, so that piece's characters may be
     billed twice. It's rare.
 - **A socket piece doesn't mark the kept HTTP connection as used,** so
-  `LAMP_SECOND_SPEECH_WARM` still opens that connection for the pieces
+  the voice's warm still opens that connection for the pieces
   after it.
 - **The worker** reads `LAMP_SECOND_SPEECH_SOCKET` (`=on` only), which the
-  voice passes to the second worker as it passes `LAMP_SECOND_SPEECH_WARM`.
+  voice passes to the second worker as it passes its other switches.
 - **Measured on lamp-4ace (21 Oct 01:50, voice `af7a83a5bb0b`, through
   the relay, 10 runs): the socket never spoke.**
   - Each socket closed `1011` before any audio, 10 of 10.

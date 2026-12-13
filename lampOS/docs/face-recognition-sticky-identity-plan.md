@@ -376,7 +376,7 @@ another enrolled face. They are the accepted risk of §2, as the owner wrote it.
 | T5 | `LAMP_FACE_KNOWN_ON_ID` (on) | built in #7424; subsumed under T3 |
 | T6 | `LAMP_FACE_STICKY` with `LAMP_MEMORY_FOLLOWS_FACE` | `follows_face::theirs_alone`: only a match anchors it |
 | T7 | `LAMP_FACE_STICKY` | `who::Recent`: 0.30 within 10 min of a match, when nobody else scores higher. A rematch is held, not a full match (the held mark, `who::keep_found`): read and kept, no forget, correction or rule, never the owner, no `adopt` anchor; only `SAME_PERSON` is a real match (Friday's P1, 20 Nov 03:16). While someone is held, only that person: a rematch of another is not taken (`who::held_rematch`) |
-| T9 | `LAMP_CARRIED_JOURNAL` (on) | `worker::keep_out_scoped` |
+| T9 | always on (its switch removed on 11 Dec) | `worker::keep_out_scoped` |
 
 Also under `LAMP_FACE_STICKY`: a newly seen face (a new id, a face after
 none, a box jump) is printed at once while a name is held (`who::NewFace`),

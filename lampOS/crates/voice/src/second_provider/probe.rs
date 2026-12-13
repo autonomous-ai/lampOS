@@ -32,10 +32,9 @@
 //! would say, and to the end; for speech, to the first audio and to the end,
 //! with the audio's length. Then the median and the 90th percentile of each.
 //!
-//! With `LAMP_RELAY_ROUTES=on` in its environment, as in the voice unit's,
-//! the probe asks the relay for its near addresses once as it starts, with
-//! the route's key, and each arm that goes through the relay reaches the
-//! address the voice would: near where the routes name one and the voice
+//! As the voice does, the probe asks the relay for its near addresses once
+//! as it starts, with the route's key, and each arm that goes through the
+//! relay reaches the address the voice would: near where the routes name one and the voice
 //! may route that service (`worker::relay_routable`), else its normal
 //! address; an address the unit's environment gives
 //! (`LAMP_SECOND_*_BASE_URL`) is pinned and never routed. Each such arm's
@@ -306,7 +305,7 @@ type Ask = (String, Arc<Chat>, Vec<Message>, Option<Relay>);
 /// The address an arm through the relay reaches, as the voice would.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Relay {
-    /// The relay's near address for the service (`LAMP_RELAY_ROUTES=on`).
+    /// The relay's near address for the service.
     Near(String),
     /// The service's normal address: `second.json`'s.
     Normal(String),
@@ -343,22 +342,13 @@ impl Relay {
     }
 }
 
-/// Whether the unit's environment asks for the relay's near addresses, as
-/// the second worker reads it: `on`, and nothing else.
-pub fn routes_on() -> bool {
-    std::env::var(super::services::RELAY_ROUTES_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-}
-
-/// The relay's near addresses, when `on`: asked once where the voice asks
-/// them ([`routes::url`]), with the route's key, and read as it reads them
-/// ([`routes::read`]); off, or not read, none. Says which services are
-/// near, never where.
+/// The relay's near addresses, when `on` (always, as on a lamp; off only in
+/// a test): asked once where the voice asks them ([`routes::url`]), with
+/// the route's key, and read as it reads them ([`routes::read`]); off, or
+/// not read, none. Says which services are near, never where.
 pub async fn relay_routes(config: &SecondConfig, on: bool) -> Routes {
     if !on {
-        println!("relay routes: off (LAMP_RELAY_ROUTES)");
+        println!("relay routes: off");
         return Routes::default();
     }
     let url = routes::url(&config.llm_base_url);
@@ -372,7 +362,7 @@ pub async fn relay_routes(config: &SecondConfig, on: bool) -> Routes {
                     "relay routes: the {service} route is not an address to use; {service} stays at its normal one"
                 );
             }
-            println!("relay {} (LAMP_RELAY_ROUTES)", routes.told());
+            println!("relay {}", routes.told());
             routes
         }
         routes::Read::Keep(why) => {
@@ -387,7 +377,7 @@ pub async fn relay_routes(config: &SecondConfig, on: bool) -> Routes {
 pub async fn relay_routes_at(second_config: &Path) -> io::Result<Routes> {
     let config = crate::second_config::load_from_path(second_config)?
         .with_environment(|name| std::env::var_os(name))?;
-    Ok(relay_routes(&config, routes_on()).await)
+    Ok(relay_routes(&config, true).await)
 }
 
 /// A service's relay: the near address `near` when the voice may route it
@@ -482,7 +472,7 @@ pub async fn run(
     let config = crate::second_config::load_from_path(second_config)?
         .with_environment(|name| std::env::var_os(name))?;
     // The relay's near addresses, as the voice unit's environment asks.
-    let routes = relay_routes(&config, routes_on()).await;
+    let routes = relay_routes(&config, true).await;
     let picture = look
         .map(|path| {
             let picture = std::fs::read(path)?;
@@ -873,8 +863,7 @@ mod tests {
             .unwrap()
     }
 
-    /// The first builder on the Queue (#3126): with `LAMP_RELAY_ROUTES=on`
-    /// the probe reads the relay's routes as the voice does, and its DeepSeek
+    /// The first builder on the Queue (#3126): the probe reads the relay's routes as the voice does, and its DeepSeek
     /// arm reaches the near address they name, saying so on each run's line;
     /// so does the configured voice.
     #[tokio::test]

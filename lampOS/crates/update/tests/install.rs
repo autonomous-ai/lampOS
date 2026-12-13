@@ -2247,10 +2247,10 @@ fn the_product_memory_unit_turns_about_me_threads_on() {
 }
 
 /// After ten quiet minutes the next turn asks the memory's note again
-/// (`LAMP_MEMORY_REOPEN_QUIET`, #1693 (1), C20): the owner's yes on 16 Nov,
-/// so the same person back the next morning can be asked after an open
-/// thread. It does anything only with Days, the second route and threads,
-/// which the unit sets too.
+/// (#1693 (1), C20, always since 11 Dec): the owner's yes on 16 Nov, so the
+/// same person back the next morning can be asked after an open thread. It
+/// does anything only with Days, the second route and threads, which the
+/// unit sets.
 #[test]
 fn the_product_asks_the_note_again_after_a_quiet() {
     let voice = install::PRODUCT
@@ -2260,7 +2260,6 @@ fn the_product_asks_the_note_again_after_a_quiet() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_MEMORY_REOPEN_QUIET=on",
         "Environment=LAMP_MEMORY_DAYS=on",
         "Environment=LAMP_VOICE_ROUTE=second",
         "Environment=LAMP_MEMORY_THREADS=on",
@@ -3899,12 +3898,8 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_SECOND_SPEAKING_FACE=on",
-        "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_SECOND_SPEAKING_FACE=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// The lamp's name at a line's start is dated from the line's usual start,
@@ -3976,7 +3971,7 @@ fn the_product_answers_a_stop_and_leaves_its_stop_words_off() {
 /// who accepted reviewer-two's off-camera risk (#3371): scoped first to the
 /// face seen speaking the line, the known face in view only with no face
 /// seen speaking it. Beside the Days memory and the second route it needs,
-/// and the scoped context and sight that order its scope.
+/// and the sight that orders its scope (the scoped context always on).
 #[test]
 fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking() {
     let voice = install::PRODUCT
@@ -3990,7 +3985,6 @@ fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking(
         "Environment=LAMP_MEMORY_DAYS=on",
         "Environment=LAMP_VOICE_ROUTE=second",
         "Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock",
-        "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
         "Environment=LAMP_SECOND_SPEAKING_FACE=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
@@ -4684,8 +4678,8 @@ fn the_product_reads_speaking_on_steady_looks() {
 /// (`LAMP_FACE_FOLLOW_NEAR_NEW_ID`) and count no poorly scored takeover look
 /// (`LAMP_FACE_TAKEOVER_SCORE`), the pair on by the owner's call (20 Nov);
 /// the voice holds the conversation's person
-/// with no face (`LAMP_FACE_NO_FACE_HOLD`, T1) and journals carried lines
-/// (`LAMP_CARRIED_JOURNAL`, T9). Each switch is in its own unit only.
+/// with no face (`LAMP_FACE_NO_FACE_HOLD`, T1), and journals carried lines
+/// (T9) always since 11 Dec. Each switch is in its own unit only.
 #[test]
 fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
     for (name, on, off) in [
@@ -4697,14 +4691,13 @@ fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
                 "Environment=LAMP_FACE_FOLLOW_NEAR_NEW_ID=on",
                 "Environment=LAMP_FACE_TAKEOVER_SCORE=on",
             ][..],
-            &["LAMP_FACE_NO_FACE_HOLD=on", "LAMP_CARRIED_JOURNAL=on"][..],
+            &["LAMP_FACE_NO_FACE_HOLD=on"][..],
         ),
         (
             "lamp-voice.service",
             &[
                 "Environment=LAMP_FACE_STICKY=on",
                 "Environment=LAMP_FACE_NO_FACE_HOLD=on",
-                "Environment=LAMP_CARRIED_JOURNAL=on",
             ][..],
             &[
                 "LAMP_FACE_KNOWN_ON_ID=on",
@@ -10725,10 +10718,10 @@ fn the_product_offers_an_apps_tools_in_its_two_units() {
 
 /// The new memory stack is on in the product (#9390's switch-on, after
 /// ROW #9675 c7543396374: cor16h/1208g + cor17/1208h stack): each switch set `=on` exactly once in the
-/// voice's unit, and named by no other product unit. Among them #9304's
-/// three (`LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER`,
+/// voice's unit, and named by no other product unit. Among them two of
+/// #9304's three (`LAMP_MEMORY_HITS_ROOM_NOT_ASKER`,
 /// `LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that corpus (the lead,
-/// 5 Dec). Art 1208m's ON-arm voice switches join it, each with its PR.
+/// 5 Dec); the third, a cut line's end kept, is always on since 11 Dec. Art 1208m's ON-arm voice switches join it, each with its PR.
 #[test]
 fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
@@ -10737,7 +10730,6 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_NIGHTLY_RETRY_ONCE",
         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
         "LAMP_MEMORY_OBSERVE_FOLDS",
-        "LAMP_SECOND_OWN_ECHO_CUT_END",
         "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
         "LAMP_MEMORY_DONE_YES_AGAIN",
         "LAMP_MEMORY_NOTICED_IN_RANK",

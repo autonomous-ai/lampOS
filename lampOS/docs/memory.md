@@ -4576,13 +4576,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `days::a_replaced_kept_thing_loses_its_day`,
   `days::forgetting_a_kept_thing_removes_its_day`,
   `days::a_kept_day_is_given_only_to_the_person_who_kept_it`.
-- **The same person, the next day** (#1693 (1), `LAMP_MEMORY_REOPEN_QUIET=on`,
-  the second route only; off unless set, on in the product unit since the
-  owner's yes on 16 Nov, C20). A Live session asks for the note
+- **The same person, the next day** (#1693 (1), the second route only,
+  with Days; on in the product since the owner's yes on 16 Nov, C20, and
+  always on since 11 Dec, its switch removed). A Live session asks for the note
   each time it connects. The second route asked only when the person
   changed or the worker restarted, so someone who talked to it last night
   and is the first known person this morning kept last night's note, and
-  was never asked "how was the wedding?". With the switch, ten minutes with
+  was never asked "how was the wedding?". Now ten minutes with
   no turn ends the run of turns, and the next turn asks the note again, a
   new session, told a due thread as above. The memory still gives a thread
   at most once a day, so a later quiet asks again but tells nothing new.
@@ -4730,7 +4730,7 @@ On lamp-4ace on 20 Oct the second route's model called neither `recall` nor `sea
   - **Thread lines too (`LAMP_MEMORY_ABOUT_ME_THREADS=on` in lamp-memory's environment, #9774, off unless set; on in the product, `lamp-memory.service`):** `about_me` also answers up to 12 of the person's own `thread` observations, newest first, after its kept, preference and profile lines, so the note's byte cut takes them first. The night files much of what a person tells about themselves (their job, their pet, what they run on the side) as a thread, never as a profile line, so `about_me` could never tell it: on the 13 about-me asks of the 1208m ON arms (ids dumps), 17 of the 41 asked lines reached only a `thread` line and none sat past the 24; with up to 12 thread lines after the 24, 33 of 41 are in the answer (31 beside a 1,500-byte summary; those runs had none), and all of an ask's lines for 7 of 13 asks (2 without; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`). Off, byte for byte as before.
 - **The journal:** one line a turn, `request N: memory told|had nothing told in M ms (theirs|the room's) hits_told=H bytes_told=B hits_path=speaking|face|room hits_turns_speaking=S hits_turns_face=F hits_turns_room=R hits_whose=person-N|room hits_today_told=T bytes_today_told=D`, with no names, ids or words: `H` kept things told and `B` bytes of their text as told (each cut to 160 characters), both 0 when nothing was told, so a day's disclosure adds up from the journal (#2510 take 1 c, `remember::hits_journal_line`); `hits_path` the rule that chose the turn's scope (`remember::HitsPath`), and `S`, `F`, `R` the turns told something by each rule since the voice started; `hits_whose` whose memory was read: `room`, or the person's slot for the day, `person-1`, `person-2`, … in the order each is first seen that day, never a name or the person id (an unsalted hash of the name, `known::person_id`, so a list of names would find it; the first builder's P2 on #5315), the id-to-slot map kept in the voice's memory only and never written; and `T` and `D` the kept things and bytes that memory has told in hits today, a running total kept in the voice's memory only, slots and totals begun again at local midnight in the lamp's zone and at a restart (`remember::HitsDay`, C4), so the disclosure budget (C9) can be read off the journal. A line read by the face fallback also says `memory's hits may read their scope, all else the room's (LAMP_SECOND_MEMORY_HITS)` when it is judged.
 - **Tests:** in `remember::tests`, `a_vietnamese_kept_thing_is_found_with_or_without_its_accents`, `english_hit_words_are_as_before_but_the_memorys_common_words`, `vietnamese_function_words_alone_are_never_a_hit`, `unaccented_function_words_find_no_accented_kept_thing`, `search_common_is_the_memorys_own_list` (the voice's mirror of `search::COMMON` held to the memory's own source), `the_journal_line_counts_what_was_told_and_never_says_it`, `the_hits_line_says_a_days_slot_never_a_person_id` and `the_hits_switch_is_off_unless_exactly_on`.
-- **With `LAMP_SECOND_SCOPED_CONTEXT` (the product):** the scope comes from the request's own lease, never the sticky session's person, in this order (`worker::hits_whose_by`, `worker::hits_of_lease`; the memory owner's order of 4 Nov):
+- **Each turn told by its own scope (always, since 11 Dec):** the scope comes from the request's own lease, never the sticky session's person, in this order (`worker::hits_whose_by`, `worker::hits_of_lease`; the memory owner's order of 4 Nov):
   1. **Seen speaking (`hits_path=speaking`):** the lease kept as a person's, with `LAMP_PERSON_SCOPE_SEEN` only when their own face was seen speaking the line (the same reading keeps, recall and the person's context use, #3437; it gets better with #4950's steadier speaking read).
   2. **The face in view (`hits_path=face`), the accepted fallback:** the line narrowed to the room for want of a face seen speaking it, *no* face at all seen speaking it, and the admitted person's own known face the only face in view through the line, by the one-face keep's count (`SpeakingFaces::one_face_in_view`: tracked in at least three of the eyes' looks, no look with any other face; no looks is not alone) (`ScopeLease::fall_back_to_face_for_hits`, `ScopeLease::hits_by_face`): the face in view and the person the turn was admitted for agree. A second face in view, even silent, keeps the hits the room's: a guest sitting there would hear the first person's kept notes (the first builder on #5272). Only the hits read it; the line's scope, context, keeps, recall, forgets and a yes stay the room's. Any later narrow (another voice heard as it is judged, `LAMP_PERSON_SCOPE_ONE_FACE`; another person's words joined, `LAMP_ENDPOINT_PAUSE_JOIN`) takes it back.
   3. **The room's (`hits_path=room`):** nobody named, or someone else seen speaking it. A face seen speaking the line that isn't the known person's, a stranger's or another known person's, is speaking evidence that someone else said it: the silent face's scope is never read, and the hits are the room's, as every other read of that line is (the owner accepted the fallback only where nothing was seen speaking).
@@ -5080,9 +5080,9 @@ then use that person's scope:
     the saving line can't anchor a move or the store refused it.
 - **Seeing someone speak** (`LAMP_SECOND_SPEAKING_FACE=on`, the second
   route only, off unless set; `crates/voice/src/speaking_faces.rs`). It needs
-  `LAMP_SECOND_SCOPED_CONTEXT=on` too, which tells and files each turn for
-  its lease; without it the worker says "seeing who speaks is not on" and
-  nothing changes. A heard
+  each turn told and filed for its lease, as every lamp's is; a route
+  without that (a test's) says "seeing who speaks is not on" and nothing
+  changes. A heard
   line's scope is admitted as above, when its sound begins. When its words
   are final, before anything is told with them, one more input is read: the
   eyes' `humans/faces/tracked` (`LAMP_EYES_SPEAKING=on`), looked at every
@@ -5940,8 +5940,8 @@ by canceling its caller. Typed conversations continue to use the room scope.
 
 This boundary fixes tool attribution and cancellation only. A visible face is
 not proof of the speaker. On a route whose switch is off
-(`LAMP_SECOND_SCOPED_CONTEXT` for the Second route, `LAMP_LIVE_SCOPED_SESSION`
-for Live), provider context, snapshots and history still require their own
+(`LAMP_LIVE_SCOPED_SESSION` for Live; the Second route's scoped context is
+always on since 11 Dec), provider context, snapshots and history still require their own
 session isolation: this does not establish that a session already containing
 one person's private context is safe for another person. With Live's switch on,
 a line nobody known is named for still goes into the open session. Voice
@@ -5950,7 +5950,7 @@ are complete (#1675).
 
 ### Second route context scope
 
-With `LAMP_SECOND_SCOPED_CONTEXT=on` (off unless set), on the Second route the
+Always on the Second route (its switch removed on 11 Dec), the
 same admitted scope also decides what a turn's chat is told. Its system message, recalled thread and history messages are read for the
 request's scope alone (`Thread::recall_for`/`recent_for`): a person's
 exchanges for that person, the room's for a room request, never the sticky
@@ -5997,7 +5997,7 @@ mute denies both. Before 11 Dec, with the switch off, the camera was never
 permitted there, and every turn on both routes was the room's. **So a
 product lamp has per-person memory and #764's per-person Live sessions**: Live opens a new session between turns when the person at
 the lamp changes, telling it only that person's thread and kept things, and
-on the second route with `LAMP_SECOND_SCOPED_CONTEXT=on` each heard turn is
+on the second route (its scoped context always on) each heard turn is
 the person's the eyes name. On lamp-52e6 (#1895, 20 Oct) the two-person run
 went from 0 of 12, every turn the room's and codes crossing, to 11 of 12
 with no code crossed (the one miss an answer too late). Run again on 21 Oct
@@ -6231,7 +6231,7 @@ a gap, only while all of these hold:
   there the answer's 12 s end first.
 
 A different known face is theirs at once, and a privacy change revokes a held
-face as it does a fresh one. With `LAMP_SECOND_SCOPED_CONTEXT=on` the held
+face as it does a fresh one. On the second route the held
 scope also decides the exchange's thread, like any admitted scope: a line held
 for them is kept in the thread as theirs but never journalled, and the first
 line past the gap, admitted as the room's, is journalled as the room's. With
@@ -6300,10 +6300,8 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
   where it was. Only a match anchors it: while the eyes' held mark is fresh,
   `follows_face::known_now` reads nobody, so nothing moves on a held name.
 
-**T9, a carried line is journalled,** only with `LAMP_CARRIED_JOURNAL=on`
-(off unless set, on in the product unit by the owner's call on #7933, 20 Nov
-01:55; the second route,
-`process::carried_journal_worker_environment`). A line carried as its
+**T9, a carried line is journalled** (on in the product by the owner's call
+on #7933, 20 Nov 01:55, always on since 11 Dec; the second route). A line carried as its
 person's and read as theirs (`LAMP_CONVERSATION_CARRIED_MEMORY`, their face
 the one face in view through it) is journalled in their record, not kept out
 (`worker::keep_out_scoped`), and the journal says so once per request, not
@@ -6380,8 +6378,8 @@ Only with `LAMP_SESSION_PERSON=on` (off unless set, on in the product unit by
 the memory owner's decisions of 23 Nov on the session-user proposal; the
 second route, `process::session_person_worker_environment`,
 `Engine::keeping_session_person`, `session_person::SessionPerson`). It needs
-the eyes seeing who speaks (`LAMP_SECOND_SPEAKING_FACE`, `LAMP_EYES_SPEAKING`,
-`LAMP_SECOND_SCOPED_CONTEXT`); without them the journal says so once and
+the eyes seeing who speaks (`LAMP_SECOND_SPEAKING_FACE`, `LAMP_EYES_SPEAKING`);
+without them the journal says so once and
 nothing changes.
 
 One session person per conversation. It changes one thing:

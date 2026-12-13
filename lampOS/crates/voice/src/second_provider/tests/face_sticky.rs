@@ -105,10 +105,7 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     }
     assert!(withheld(Some(&lease)).is_empty());
     assert!(!held_by_gap(Some(&lease)));
-    assert!(
-        !worker::keep_out_scoped(&lease, false),
-        "journalled as theirs"
-    );
+    assert!(!worker::keep_out_scoped(&lease), "journalled as theirs");
     for (name, args) in [
         (crate::remember::FORGET, json!({"about": "the coffee"})),
         (crate::remember::FORGET_EVERYTHING, json!({})),
@@ -139,30 +136,27 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     assert_eq!(withheld(Some(&lease)), MEMORY_CALLS);
 }
 
-/// T9 (`LAMP_CARRIED_JOURNAL`, its own switch, Friday's P2 on #7933): a
-/// carried line read as its person's (their own face the one face in view
-/// through it, `LAMP_CONVERSATION_CARRIED_MEMORY`) is journalled in their
-/// record, and the journal says so with counts only; off, kept out as
-/// before. A held line is kept out either way.
+/// T9 (Friday's P2 on #7933): a carried line read as its person's (their
+/// own face the one face in view through it,
+/// `LAMP_CONVERSATION_CARRIED_MEMORY`) is journalled in their record, and
+/// the journal says so with counts only. A held line is kept out.
 #[test]
-fn with_the_carried_journal_a_carried_line_read_as_theirs_is_journalled() {
+fn a_carried_line_read_as_theirs_is_journalled() {
     let a = crate::remember::person_id("A");
     let line = worker::carried_journalled_line(7, 3);
     assert_eq!(
         line,
-        "lamp-voice second: request 7: a carried line read as its person's is journalled in their record (3 so far, LAMP_CARRIED_JOURNAL)"
+        "lamp-voice second: request 7: a carried line read as its person's is journalled in their record (3 so far)"
     );
-    for (request, sticky) in [(7_814_001, true), (7_814_002, false)] {
-        let carried = RequestScope::new(key(request), ScopeSnapshot::room());
-        let lease = carried.lease();
-        assert!(lease.carry_conversation(&a));
-        assert!(lease.read_carried());
-        assert!(lease.reads_carried());
-        assert_eq!(worker::keep_out_scoped(&lease, sticky), !sticky);
-        assert_eq!(crate::remember::kept_out(request), !sticky, "{sticky}");
-    }
+    let carried = RequestScope::new(key(7_814_001), ScopeSnapshot::room());
+    let lease = carried.lease();
+    assert!(lease.carry_conversation(&a));
+    assert!(lease.read_carried());
+    assert!(lease.reads_carried());
+    assert!(!worker::keep_out_scoped(&lease));
+    assert!(!crate::remember::kept_out(7_814_001));
     let held = RequestScope::new(key(7_814_003), ScopeSnapshot::held_of("A"));
-    assert!(worker::keep_out_scoped(&held.lease(), true));
+    assert!(worker::keep_out_scoped(&held.lease()));
     assert!(crate::remember::kept_out(7_814_003));
 }
 

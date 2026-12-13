@@ -78,38 +78,6 @@ pub const OFFERS: &[&str] = &[
     "if you like",
 ];
 
-/// Only the exact value `on` (#8570, S6; beside #7569 and #8478): a line
-/// that cut the lamp's answer as it began (`Start`'s `heard_of_cut` of that
-/// answer, [`Line::cut_it`]) has no run of the lamp's words taken from its
-/// end. The lamp's voice stopped where the line began, so the line's last
-/// words are the person's: on lamp-06c1 (25 Nov, req 416) "Cancel the
-/// reminder to water the plants." cut the reminders read out, lost "water
-/// the plants", and was asked "which reminder?". A run at its start, and
-/// every line that cut nothing, are judged as before. Read once.
-pub const CUT_END_ENVIRONMENT: &str = "LAMP_SECOND_OWN_ECHO_CUT_END";
-static CUT_END: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-
-#[cfg(test)]
-thread_local! {
-    /// [`CUT_END_ENVIRONMENT`] for one test's own thread.
-    static CUT_END_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Whether [`CUT_END_ENVIRONMENT`] is on in this process.
-fn cut_end_on() -> bool {
-    #[cfg(test)]
-    if CUT_END_FOR_TEST.with(std::cell::Cell::get) {
-        return true;
-    }
-    *CUT_END.get_or_init(|| std::env::var(CUT_END_ENVIRONMENT).ok().as_deref() == Some("on"))
-}
-
-/// [`cut_end_on`] on or off for the calling test's thread alone.
-#[cfg(test)]
-pub(super) fn set_cut_end_for_test(on: bool) {
-    CUT_END_FOR_TEST.with(|cell| cell.set(on));
-}
-
 /// The heard line, as the turn knows it.
 pub(super) struct Line<'a> {
     pub request: u64,
@@ -121,7 +89,7 @@ pub(super) struct Line<'a> {
     /// Only the lamp's name was called (`ProviderInput::Called`).
     pub called: bool,
     /// Its `Start` said it cut the lamp's answer it is judged against
-    /// (`heard_of_cut` of that request, [`CUT_END_ENVIRONMENT`]).
+    /// (`heard_of_cut` of that request): its end run is the person's.
     pub cut_it: bool,
 }
 
@@ -375,12 +343,17 @@ pub(super) fn judge(line: &Line<'_>, said: Option<&Said<'_>>) -> Echo {
         )));
     }
     // A run at the end of a line that cut this answer as it began: its end
-    // is the person's, sent as heard. Judged after the guards, so a line a
+    // is the person's, sent as heard (#8570, S6): the lamp's voice stopped
+    // where the line began, so its last words are the person's. On
+    // lamp-06c1 (25 Nov, req 416) "Cancel the reminder to water the
+    // plants." cut the reminders read out, lost "water the plants", and was
+    // asked "which reminder?". A run at its start, and every line that cut
+    // nothing, are judged as before. Judged after the guards, so a line a
     // guard answers is journalled by its guard's reason (Jarvis's P3 on
     // #8680), and its outcome is the same either way.
-    if matches!(cut, Some((_, "end"))) && line.cut_it && cut_end_on() {
+    if matches!(cut, Some((_, "end"))) && line.cut_it {
         return Echo::Answered(Some(format!(
-            "lamp-voice second: request {request}: of its {n} words, {m} at its end in the lamp's answer to request {of}, but it cut that answer as it began: its end is the person's, sent as heard ({CUT_END_ENVIRONMENT})"
+            "lamp-voice second: request {request}: of its {n} words, {m} at its end in the lamp's answer to request {of}, but it cut that answer as it began: its end is the person's, sent as heard"
         )));
     }
     let when = if line.over_the_lamps_voice {
@@ -490,18 +463,6 @@ mod yes_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Unset, `LAMP_SECOND_OWN_ECHO_CUT_END` is off: the code's default;
-    /// the product's `lamp-voice.service` sets it on with the rest of the
-    /// memory stack (#9390).
-    #[test]
-    fn cut_end_unset_is_off() {
-        assert!(
-            std::env::var_os(CUT_END_ENVIRONMENT).is_none(),
-            "the test run sets LAMP_SECOND_OWN_ECHO_CUT_END"
-        );
-        assert!(!cut_end_on());
-    }
 
     /// The lamp's answer to request 3, played until 10 s.
     const ANSWER: &str = "It's five o'clock in Hanoi, and the meeting starts at six.";
@@ -834,8 +795,7 @@ mod tests {
     /// the plants", the line's own last words, were taken out as the lamp's
     /// echo, and the model, sent "Cancel the reminder to", asked "which
     /// reminder?". The lamp's voice stopped as the line began, so its end
-    /// is the person's: sent as heard, with `LAMP_SECOND_OWN_ECHO_CUT_END`.
-    /// Off, or a line that cut nothing, as before; a run at a cut line's
+    /// is the person's: sent as heard. A line that cut nothing, as before; a run at a cut line's
     /// start is still taken out.
     #[test]
     fn a_cut_in_naming_what_the_lamp_read_keeps_its_last_words() {
@@ -853,12 +813,10 @@ mod tests {
             "Cancel the reminder to".to_owned(),
             "lamp-voice second: request 5: 3 of its 7 words, the lamp's own answer to request 3 at its end, are taken out of what the model is sent (LAMP_SECOND_OWN_ECHO)".to_owned(),
         );
-        assert_eq!(judge(&cut, Some(&read)), stripped, "off: as on the lamp");
-        set_cut_end_for_test(true);
         assert_eq!(
             judge(&cut, Some(&read)),
             Echo::Answered(Some(
-                "lamp-voice second: request 5: of its 7 words, 3 at its end in the lamp's answer to request 3, but it cut that answer as it began: its end is the person's, sent as heard (LAMP_SECOND_OWN_ECHO_CUT_END)".to_owned()
+                "lamp-voice second: request 5: of its 7 words, 3 at its end in the lamp's answer to request 3, but it cut that answer as it began: its end is the person's, sent as heard".to_owned()
             ))
         );
         // A line that cut nothing: its end run taken out, as before.
@@ -880,19 +838,17 @@ mod tests {
             "{:?}",
             judge(&first, Some(&read))
         );
-        set_cut_end_for_test(false);
     }
 
     /// Jarvis's P3 on #8680: a cut line's end run is judged after the
     /// guards, so a cut line a guard answers keeps its guard's reason in the
-    /// journal, not `LAMP_SECOND_OWN_ECHO_CUT_END`'s. Answered either way.
+    /// journal, not the cut line's end. Answered either way.
     #[test]
     fn a_cut_line_a_guard_answers_is_journalled_by_its_guard() {
         let read = Said {
             words: "Three things are set: a timer, ringing at 14:36. Call the plumber at 20:00 tonight. Water the plants at nine tonight.",
             ..said()
         };
-        set_cut_end_for_test(true);
         // Its question of its own.
         let asked = Line {
             cut_it: true,
@@ -903,7 +859,7 @@ mod tests {
             )
         };
         assert!(
-            matches!(judge(&asked, Some(&read)), Echo::Answered(Some(ref journal)) if journal.contains("it is a question of its own") && !journal.contains(CUT_END_ENVIRONMENT)),
+            matches!(judge(&asked, Some(&read)), Echo::Answered(Some(ref journal)) if journal.contains("it is a question of its own") && !journal.contains("sent as heard")),
             "{:?}",
             judge(&asked, Some(&read))
         );
@@ -922,7 +878,6 @@ mod tests {
             "{:?}",
             judge(&named, Some(&read))
         );
-        set_cut_end_for_test(false);
     }
 
     #[test]
