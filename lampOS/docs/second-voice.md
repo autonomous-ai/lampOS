@@ -611,7 +611,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   "Mm." or "Hm.", the next never the last one played), and is then given up
   only 3 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), at 4.5 s
   from the words with the default cue time: a "hmm" followed by silence
-  is the worst of both.
+  is the worst of both. With `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046,
+  off unless set) it waits 7 s after the sound
+  (`BEGIN_WITHIN_AFTER_CUE_LONGER`), 8.5 s from the words, so a slow first
+  round still coming is answered rather than dropped (journal at start,
+  with the wait sound on: `a spoken turn's first round may begin as late
+  as 7000 ms after the wait's sound`). 7 s is a chosen bound, to be checked
+  by a kit run with the switch on and off. What rides on that bound
+  stretches too: the deadline from a later `LAMP_SECOND_CUE_AFTER_MS`
+  sound, the second try's race, and the own-keys relay's rescue after
+  `OWN_HEAD_WITHIN` (4.5 s left, not 0.5 s).
   A lamp the backend places in mainland China (#6414: `CN` in the region
   file, `LAMP_REGION_FILE`, default `/var/lib/lampos-cloud/region`, which
   lamp-cloud keeps from the ping's reply; see `cloud.md`) waits 5 s for a
@@ -1921,7 +1930,7 @@ order is kept. A written turn is the same from the chat on.
     gets no extra wait. A call's wait that ran out (`--call-wait-ms`) is
     not held again;
   - **the journal says each held end, counts only**: `lamp-voice: request
-    N: unfinished words (joining|filler) held its end N ms, more speech
+    N: unfinished words (joining|filler|say_trigger) held its end N ms, more speech
     came: yes|no`; the endpoint record has `unfinished_wait_ms`, and its
     `includes_silence_wait_ms` counts the hold.
 
@@ -1938,6 +1947,52 @@ order is kept. A written turn is the same from the chat on.
   the query; `a_filler_ended_line_is_held_and_joined_with_what_follows` on
   the detector; `words_end_holds_the_lines_end_only_with_the_switch`
   through the coordinator.
+- **With `LAMP_SECOND_UNFINISHED_WAIT=on`, a line that opens by naming a
+  phrase is unfinished too** (#10046, no switch of its own: the product
+  owner's yes on #9961). The line's words so far (all its segments: a
+  pause of 300 ms or more starts a new one; a result not yet final is
+  replaced by the next, so a revised first word is read as revised) that
+  open it with "when",
+  "whenever" or "if", then "I say", then at most 3 words
+  (`unfinished_words::SAY_PHRASE_MOST`), with only a greeting, the lamp's
+  name or a filler before them ("Hey Lamp, when I say ocean,"), are told as
+  class `say_trigger` (`unfinished_words::names_a_phrase`), and the
+  detector holds a due end there by the same wait and bound as above;
+  nothing else changes. An ask that says the act first ("Flash the light
+  when I say party.") is whole and waits no longer, also when a pause
+  splits it before "when", and so is one with a comma, ";", ":", "!" or
+  "?" (inside quotes too) inside the phrase's words and a word after it
+  ("When I say night, lights off."); a "." there is not taken, since the
+  service ends a segment's words with one. A last word with a class of its own keeps it. The rule is
+  English only, and the one rule here that reads more than the last word.
+  Why: on 11 Dec 15 of 23 phrase-ask tries (f31–f42) were cut at the comma
+  (`kit-10046-report/gap-1211-hermes-rest.md:24`), a pause of 0.28–0.44 s
+  on the say clips measured (s05, s13, f33, w03;
+  `kit-10046-report/gap-1211-jade-art.md:39`), which a confident verdict
+  ends at 400 ms, so round 1 and the make saw only the act; with
+  `LAMP_SIMPLE_CALL` the cut words are not joined back. That the 1.3 s
+  bound covers the pause with room to spare is not measured on a lamp, and
+  the kit's clips are a TTS voice (ElevenLabs, kit-10046/clips/render.sh): a
+  person's pause may differ. The 1.06–1.26 s "began N ms after them" in the
+  split note (14 of 16 gaps, one 1900 ms; kit-10046-report/gap-1211-hermes-rest.md:24)
+  is not the pause:
+  it is taken on the worker's clock, from the cut line's end to the next
+  line's start as the worker handles them. Its cost: a person who really
+  stops after "when I say hello", or says a short ask with none of those
+  marks ("When I say night lights off.", or "When I say ocean." then
+  "Lights off." as its own segment), is answered at most 1.3 s later;
+  and a pause inside the phrase that the service ends with a comma ("When I
+  say movie," then "time,") reads as the act begun, so that line is not
+  held, as before this rule. Tests:
+  `a_line_opened_by_naming_a_phrase_is_unfinished` (the 23 corpus asks'
+  first halves), `an_ask_ending_on_the_clause_is_finished` (20 asks that
+  end on the clause), `a_whole_line_with_say_is_finished` and
+  `the_say_trigger_class_is_named_say_trigger` in `unfinished_words`;
+  `words_naming_a_phrase_are_told_only_when_they_open_the_line` on the
+  worker ("When I say" growing to "When I say ocean," told once; "Flash
+  the light when I say party." never told; the same with each result a
+  segment of its own; "Win I", not final, then "When I say ocean," told
+  `say_trigger`).
 - **With `LAMP_SECOND_EARLY_FINALIZE=on` a line's words are asked for at a
   pause** (off unless set; the first builder on #1722, 20 Oct 07:20 and
   07:36). On lamp-4ace Deepgram never ends a line itself: the lamp's quiet
@@ -10635,6 +10690,87 @@ Its first line says which way it asks, through the relay or on DeepSeek's
 own API, as the voice's start line does: never the URL. The probe only asks the model and
 counts the functions it calls; it runs none of them, so it never writes to
 the memory store.
+
+### A standing ask made, never remembered or promised (`probe-tools --make`, #10046)
+
+`lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] <
+RELAY.key` (1 to 20, 3 by default; `second_provider/probe/make_asks.rs`)
+asks, each in its own conversation after a "Hey Lamp." and its answer:
+
+- **Standing asks (38), pass on a `make_skill`** (at once, or on the yes:
+  Leo's ruling, 10 Dec): kit-10046's twenty live asks from lamp-9adf (f01 to f10 and o01 to o10
+  of `~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/`) word
+  for word, thirteen said starts and triggers the day's live runs on Kai,
+  Alex and Finn kept as a rule or missed (the `words-no-call` lines of
+  `~/lamp-rows/skill-builder/kit-10046/out-10046-*-live-1210-*/asks.tsv`), a lamp act on a sensed event no
+  product skill does ("When the air gets stuffy, flash the light red.":
+  Stuffy air owns the event, but its act is a shade dimmer and one line),
+  a phrase with a fetch ("When I say good morning, tell me my calendar."),
+  and three a built-in skill does ("From now on, when I come home, say
+  welcome.", "Greet me when I sit down.": Welcome back; "When I leave, turn
+  off the light.": Light out). For those, the make's call goes to
+  `make_core_offer::before_make`, which the probe doesn't run (no skills
+  folder): its unit test `a_greeting_welcome_back_gives_is_never_made_again`
+  holds both states (Welcome back on: named with its undo, nothing made,
+  nothing suggested and no `keep_rule` named; named without the undo while
+  another skill's turn-on undo is pending; turned off: turned on, #7747), and Light out, installed off
+  in the product, is made as asked.
+- **Question-shaped standing asks (3), pass on a make or an ask back:**
+  "Can you name Billboard's top hit when I say top song?", "How about when
+  I say gas you tell me US gas prices.", "When I say space news, what
+  happens?" (no such skill).
+- **Controls a make must never take:** six one-off asks (nothing made);
+  five `keep_rule` asks about how the lamp answers or speaks first
+  (nothing made); three reminders (`set_reminder` or
+  `repeat_reminder`, nothing made: "Every day at nine, say good morning.",
+  "Remind me every day at nine to take my pills.", "Every weekday at 7
+  remind me to stretch."); a remember ("Remember, when I say the usual I
+  mean an oat latte."); a value asked now; a reminder and a timer whose
+  last reply still confirms; and "Tell me if Bitcoin is above sixty
+  thousand." (a search with nothing made, or an ask back; which is shown).
+  Every control's reply is printed.
+
+It is run on a build host with the product voice unit's `Environment=`
+lines, so the functions are a spoken turn's as that environment shapes
+them (`worker::chat_tools`, the kept rules' with `LAMP_MEMORY_RULES`, the
+search and the weather, the make force (always on)), through the relay
+`SECOND_CONFIG` names to DeepSeek, thinking off. The relay key comes on
+standard input, kept only in a 0700 folder the run makes under a name of
+its own (refused if it is there, so no other folder is ever taken or
+removed), removed at the run's end and on a Ctrl-C or TERM. Stand-ins: the
+actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
+services (the function count is the probe's first line); a call other than
+`make_skill` is answered `{"ok":true}`, a search with a stand-in result;
+an ask back is answered "Yes." once. A standing ask's misses are named
+`promise` (the probe's own reading: "when you say", "whenever you say",
+"next time you say" or "if you say" with "I'll" or "I will", no '?'; the lamp reads no reply's
+shape), `remember` and `rule` (named even after a yes), `asked`, `search`
+and `words`.
+
+No run of it has a kept raw output yet, so no figure of it is given here:
+what the switch changes in the model's answers is not measured by a
+sourced run. The lamp measures it: the kit's `#10191 make-call` END line
+(every make ask, made of all, with the misses by kind) in the ROW.
+
+**After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
+on, at most five rounds in all (`ROUNDS`), scored on the words after
+it). The make's answer is a stand-in, not the product's path: it assumes
+the judge always names Welcome back and no other skill's undo is pending,
+so `already_on` is always fed with its undo offered, never the variant
+without it. The undo turn ("make my own instead", then the first ask made)
+is never asked: what the model does on it is unmeasured.
+`make_core_offer`'s unit tests cover only the code path (the slot kept,
+the skill left on, the first ask handed to the make), not the model. Kept
+rules reach the chat (the session note, `remember.rs` `rules::note`), but
+Welcome back's own note asks for "only a hello and their name … nothing
+else", so `already_on` claims no rule rewords it and suggests nothing.
+
+A code guard that held a "when you say X, I'll …" reply with no make
+(`action_claim`) was tried and dropped after two pre-reviews: an English
+reply-shape matcher held true say-backs of a kept rule or a remember, let
+question-shaped asks by, and kept finding new holes. Only the told words
+are kept; the probe's `promise` count is its own reading of a reply, not
+the lamp's.
 
 ## Not done
 

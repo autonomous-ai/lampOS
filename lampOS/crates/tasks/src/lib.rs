@@ -34,4 +34,5 @@ pub mod steps;
 pub mod store;
 pub mod think;
 pub mod voice_ask;
+pub mod watch_judge;
 pub mod works;

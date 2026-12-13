@@ -645,8 +645,9 @@ on the same `keys.*` path and the same switch, with the contract agreed on
     Before, it held the link until its 30 s read timeout. That is not a
     rescue on a product turn: its wait is 4.5 s from the words (the 1.5 s
     cue and 3 s after it, `BEGIN_WITHIN_AFTER_CUE`), 3 s with no cue clip,
-    so the relay has 0.5 s at most, and its first answer comes at about
-    2 s (p50 1.99 s, p90 3.47 s). A hung endpoint mostly still ends the turn
+    so the relay has 0.5 s at most (with `LAMP_SECOND_CHAT_WAIT_LONGER` on,
+    the relay gets 4.5 s; see the switch's row in `switches.md`), and its
+    first answer comes at about 2 s (p50 1.99 s, p90 3.47 s). A hung endpoint mostly still ends the turn
     unanswered; what it gains is a link freed at 4 s, the warning told, and
     the next turn's own model tried afresh. A shorter head bound would hand
     healthy but slow own models to the relay, so it stays at 4 s; #8476's

@@ -563,7 +563,28 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   của runner (`TELL_LINE` với runner của Harness), để agent kết thúc chỉ
   bằng một câu trả lời nói ngắn, một đến ba câu đơn giản, và bằng một dấu
   gạch ngang (`-`) khi skill đã tự nói điều đó qua đèn, mà lamp-skills
-  không nói gì. Một lần chạy trong home mới qua runner của việc
+  không nói gì. Lần chạy của việc theo dõi (#10046: dòng giao việc được
+  lamp-skills đánh dấu `"watch": true` khi bật `LAMP_WATCH_HOLDS`,
+  `HandOver::watch`) có nói thì lời giao việc kết thúc thêm bằng
+  `WATCH_LINE`: chỉ mở đầu lời nói bằng `holds:` khi điều nó kiểm tra đang
+  đúng, chỉ một dấu gạch khi chắc chắn không đúng, và một câu ngắn không
+  có cả hai khi không biết được (giữ dấu đã nói của việc theo dõi); lời
+  của launcher gateway
+  (`gateway::prompt`) cũng mang nó, trước phần dữ liệu task
+  (`SkillRun::watch`). Câu trả lời có lời mà không có đầu đó, hoặc có đầu
+  mà lời sau nó mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, hoặc `it`, `it's` hay `it is` rồi tới một trong các từ đó,
+  `watch_judge::DENIALS`, như `task::HOLDS_DENIALS` của lamp-skills:
+  "holds: not yet."), được phán theo
+  nghĩa (`watch_judge::holds`, `Agent::judge`: một lượt chat qua forwarder
+  của lamp-cloud, `think::ask`, token cục bộ, tắt suy nghĩ, tối đa 8
+  giây; "unsure" cho câu trả lời không có số đo), và kết quả đi vào câu
+  trả lời là `"holds": true` hoặc `false`, không có khi không chắc hay
+  không có được; lamp-skills chỉ nói lần chạy đó khi điều kiện đúng
+  (skills_vi.md, "Nói một lần cho tới khi điều kiện thôi đúng"). Việc phán giữ lần giao việc, và làn của nó,
+  thêm tối đa 8 giây sau khi lần chạy kết thúc (`watch_judge::MOST`).
+  lamp-skills và lamp-tasks đi cùng một chuyến tàu: lamp-tasks cũ từ chối
+  dòng có đánh dấu, và lamp-skills ghi nhật ký `lamp-tasks is from before
+  the watch's mark …` (`task::refused_fields`) khi gửi lại không có dấu. Một lần chạy trong home mới qua runner của việc
   làm skill (`MakeHermes`: lần chạy `scripts/SKILL.md` của một agent skill
   tải lên, một lần chạy được cấp khóa, hoặc một lần chạy `net` không có
   đường chạy duy nhất), vốn không giữ câu trả lời chat, thay vào đó được bảo

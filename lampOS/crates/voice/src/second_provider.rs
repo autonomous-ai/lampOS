@@ -194,6 +194,22 @@ pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
 /// clip is ready. The deadline from the words is the configured cue delay
 /// plus this interval: 4.5 s with [`CUE_AFTER`], 7 s with [`CUE_AFTER_MOST`].
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(3);
+/// With `LAMP_SECOND_CHAT_WAIT_LONGER=on` ([`CHAT_WAIT_LONGER_ENVIRONMENT`],
+/// #10046): the time allowed for the first chat event after the wait's
+/// sound in place of [`BEGIN_WITHIN_AFTER_CUE`], 8.5 s from the words with
+/// [`CUE_AFTER`], so a slow first round that is still coming is answered,
+/// not dropped. On lamp-361f on 11 Dec spoken turns ended unanswered at the
+/// 4.5 s bound, in a kit run and in its base run
+/// (`~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-361f-live-1211-150925/`,
+/// `…/out-10046-361f-live-1211-141826/`). 7 s is a chosen bound, not one
+/// those runs measured: a kit run with the switch on and off checks it.
+/// Everything else that rides on the bound after the sound stretches with
+/// it: the `LAMP_SECOND_CHAT_SECOND_TRY` race's end, and the deadline from
+/// `LAMP_SECOND_CUE_AFTER_MS`'s sound time.
+pub const BEGIN_WITHIN_AFTER_CUE_LONGER: Duration = Duration::from_secs(7);
+/// Where the worker reads [`BEGIN_WITHIN_AFTER_CUE_LONGER`]'s switch
+/// ([`Engine::waiting_longer_after_cue`]): `on`, and nothing else.
+pub const CHAT_WAIT_LONGER_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_WAIT_LONGER";
 /// In mainland China (#6414) a chat's first event crosses a slower border:
 /// [`BEGIN_WITHIN`] is 5 s there and [`BEGIN_WITHIN_AFTER_CUE`] 4 s.
 pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
@@ -8965,10 +8981,28 @@ impl Engine {
 
     /// In mainland China (#6414): a first round may begin as late as
     /// [`CN_BEGIN_WITHIN`], or [`CN_BEGIN_WITHIN_AFTER_CUE`] after the wait's
-    /// sound. Before any turn only.
+    /// sound. Before any turn only, and before
+    /// [`Engine::waiting_longer_after_cue`], which it would reset to 4 s
+    /// (the worker calls them in that order, `worker.rs`'s `serve`).
     pub fn in_china(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            debug_assert!(
+                shared.begin.1 < BEGIN_WITHIN_AFTER_CUE_LONGER,
+                "in_china after waiting_longer_after_cue"
+            );
             shared.begin = begin_limits(on);
+        }
+        self
+    }
+
+    /// `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046): a spoken turn's first
+    /// round may begin as late as [`BEGIN_WITHIN_AFTER_CUE_LONGER`] after the
+    /// wait's sound, or the China bound if that is longer. A turn with no
+    /// wait sound is bounded as before. After [`Engine::in_china`], before
+    /// any turn only.
+    pub fn waiting_longer_after_cue(mut self, on: bool) -> Self {
+        if on && let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.begin.1 = shared.begin.1.max(BEGIN_WITHIN_AFTER_CUE_LONGER);
         }
         self
     }
@@ -12807,6 +12841,19 @@ async fn spoken(
     // #6992). Like `interim`, only while `words_said` is taken: for a line in
     // the clear, with `LAMP_SECOND_UNFINISHED_WAIT` alone.
     let mut line_words: Vec<String> = Vec::new();
+    // The line's words as the say-trigger rule reads them (#10046): like
+    // `line_words`, but a result after one that was not final stands in its
+    // place, since each of a segment's results gives the whole segment so
+    // far and may change its first words ("Win I", then "When I say
+    // ocean,"). Whether each was final comes beside it (`said_finals`); a
+    // listener that does not tell is taken as final.
+    let mut said_finals = if shared.unfinished_words && words_said.is_some() {
+        listener.said_finals()
+    } else {
+        None
+    };
+    let mut say_words: Vec<String> = Vec::new();
+    let mut say_open = false;
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
     let mut setup_capture_valid = crate::onboarding::walk_v2::on()
@@ -12821,7 +12868,23 @@ async fn spoken(
                     add_line_words(&mut line_words, &words);
                 }
                 if shared.unfinished_words {
-                    let unfinished = crate::unfinished_words::trailing(&words);
+                    // The line's words so far, not this segment's alone: a
+                    // pause of 300 ms or more starts a new segment, and the
+                    // say-trigger rule reads the line's start (#10046,
+                    // Reviewer-lead's P2-1 on #10316). The last word is
+                    // this result's either way.
+                    let finished = said_finals
+                        .as_mut()
+                        .and_then(|finals| finals.try_recv().ok())
+                        .is_none_or(|(finished, _)| finished);
+                    if !words.trim().is_empty() {
+                        if say_open {
+                            say_words.pop();
+                        }
+                        add_line_words(&mut say_words, &words);
+                        say_open = !finished;
+                    }
+                    let unfinished = crate::unfinished_words::trailing(&say_words.join(" "));
                     if unfinished != told_unfinished {
                         told_unfinished = unfinished;
                         shared.emit(ProviderOutput::WordsEnd { request, unfinished }).await;
@@ -18559,7 +18622,10 @@ impl TurnTools {
 /// (`crate::tools::make_skill_asked::ask_sentence`, `none` for none) and how
 /// the line opens: with the lamp's own name set off (`name`,
 /// [`name_call_rest`]), its name heard as another word on a line that names
-/// it (`misheard`, [`wake_heard_as`]) or neither (`none`). `?` where the
+/// it (`misheard`, [`wake_heard_as`]) or neither (`none`); and whether it
+/// reads as a phrase trigger ask
+/// (`crate::tools::make_skill_asked::standing_asked`, #10046), with its
+/// switch on or off. `?` where the
 /// services cannot say, or where the last message is no person's line.
 /// Names, `y`/`n` and counts: never a word.
 fn round_one_line(
@@ -18575,6 +18641,7 @@ fn round_one_line(
         .filter(|message| message.role == "user")
         .and_then(Message::words);
     let make_ask = said.map(crate::tools::make_skill_asked::make_asked);
+    let standing = said.map(crate::tools::make_skill_asked::standing_asked);
     let sentences = said.map(crate::tools::make_skill_asked::sentence_count);
     let named = said.is_some_and(crate::tools::make_skill_asked::named);
     let ask_in = said.map(|said| {
@@ -18591,7 +18658,7 @@ fn round_one_line(
         }
     });
     format!(
-        "lamp-voice second: request {request}: round 1: task_offered={} make_offered={} forced={} make_ask={} sentences={} ask_in={} opening={}",
+        "lamp-voice second: request {request}: round 1: task_offered={} make_offered={} forced={} make_ask={} sentences={} ask_in={} opening={} standing={}",
         offered(crate::agent_tasks::START),
         offered(crate::made_skill::MAKE),
         forced.map_or("?", |forced| forced.unwrap_or("none")),
@@ -18599,6 +18666,7 @@ fn round_one_line(
         sentences.map_or("?".to_owned(), |count| count.to_string()),
         ask_in.as_deref().unwrap_or("?"),
         opening.unwrap_or("?"),
+        standing.map_or("?", yes),
     )
 }
 

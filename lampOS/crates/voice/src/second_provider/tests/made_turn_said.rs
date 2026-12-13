@@ -311,7 +311,7 @@ fn run_now(
         || true,
         |_| Ok(None),
         |_| Some((true, true)),
-        |_| {
+        |_, _| {
             let mut on = on.lock().unwrap();
             match on.as_mut() {
                 Some(0) if refuses => Err(REFUSED.to_owned()),

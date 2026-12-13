@@ -394,6 +394,12 @@ pub struct HandOver {
     /// and every line before it: none, and each write keeps its yes.
     #[serde(default)]
     pub asked_aloud: bool,
+    /// A watch told once while it holds (#10046, lamp-skills'
+    /// `task::WATCH_MARK`, with its `LAMP_WATCH_HOLDS` on): its run that
+    /// tells asks its agent for [`WATCH_LINE`]. Absent, as every other
+    /// run's line and every line before it: false.
+    #[serde(default)]
+    pub watch: bool,
 }
 
 /// The line's `op`: `skill_task`, a task for the lamp's agent; or
@@ -998,6 +1004,11 @@ pub struct SkillRun {
     /// make's runner reads it back from the run's own folder
     /// ([`Runner::tell_words`]). Never a make's or a fixed write's.
     pub tells: bool,
+    /// A watch's run that tells ([`HandOver::watch`], #10046, set only
+    /// with [`Self::tells`]): its words end with [`WATCH_LINE`], and the
+    /// gateway launcher's words carry it too (`crate::gateway::prompt`). A
+    /// run whose runner keeps no answer is never asked for it.
+    pub watch: bool,
     /// Set to end the run at once, as at its deadline: by the lamp's own
     /// ask for task news's line (`crate::voice_ask`, `news`), by a person's
     /// ask that comes while it runs (#7765's follow-up's make cancel,
@@ -1024,6 +1035,22 @@ impl SkillRun {
 pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the lamp, word for word: \
      end with only a short spoken answer, one to three plain sentences, with no list, link or \
      markdown. If the skill already said it aloud through the lamp, end with only a single dash (-).";
+
+/// What a watch's run that tells is asked last (#10046, [`HandOver::watch`]):
+/// lamp-skills reads its answer as holding only when it starts with
+/// `holds:` (`lamp_skills::task::HOLDS_HEAD`, said without it); any other
+/// words are judged ([`HOLDS_FIELD`]) and never told unasked otherwise. A
+/// lone dash (the brief a make writes, `lamp_voice::make_no_cannot::SCRIPT`)
+/// says it surely doesn't hold now, and clears the watch's told mark; so a
+/// run that couldn't tell (no reading, a rate limit) says so in words with
+/// no head, which leave the mark as it is (the third read's P2: a dash for
+/// "can't tell" between two holding runs made the second tell again).
+/// Before, any words were holding, and an agent's "Solana is at 60
+/// dollars, under your 70" was told as Solana over 70 (Alex, 10 Dec).
+pub const WATCH_LINE: &str = "This task is a watch: only when what it checks holds now, start \
+     what is said with holds: and then say what holds. Only when you are sure it doesn't hold \
+     now, what is said is a single dash (-). When you can't tell (no reading, an error), say so \
+     in a short sentence, without holds: and without the dash.";
 
 /// [`TELL_LINE`] for a run through a make's runner, which keeps no chat
 /// answer: what it writes to `answer` (its own folder's `answer.md`) is
@@ -1132,6 +1159,7 @@ impl SkillRun {
             answer: std::sync::OnceLock::new(),
             net: false,
             tells: false,
+            watch: false,
             cancel: Default::default(),
         }
     }
@@ -1387,7 +1415,21 @@ pub struct Agent<'a> {
     /// ([`crate::skill_run::DirectRunner`], #8158); none: a `skill_run`
     /// line is refused.
     pub direct: Option<&'a dyn Runner>,
+    /// What judges a watch's answer with no `holds:` head (#10046,
+    /// [`crate::watch_judge::holds`] on a lamp, given the task's words and
+    /// the answer): its verdict is the answer's [`HOLDS_FIELD`]. None: no
+    /// answer is judged, and lamp-skills says such a watch's words never.
+    pub judge: Option<&'a Judge<'a>>,
 }
+
+/// [`Agent::judge`]'s kind: a watch's task's words and its answer, to
+/// whether the answer says the condition holds, or none when unsure.
+pub type Judge<'a> = dyn Fn(&str, &str) -> Option<bool> + 'a;
+
+/// The field of a watch's run's answer that says whether its words say the
+/// condition holds (#10046, `lamp_skills::task::HOLDS_FIELD`): `true` or
+/// `false` from [`Agent::judge`]; absent when it was unsure or not had.
+pub const HOLDS_FIELD: &str = "holds";
 
 /// A run's keys asked for `hand` through `keys`: the set values, or the
 /// refusal (a name missing, or the keys not to be had for a skill whose
@@ -1570,7 +1612,7 @@ pub fn answer_for(
     // own `answer.md`).
     let tells = tells_answer(runner);
     let mode = (false, tells, hand.asked_aloud);
-    let told = run_on_token(&hand.skill, &asked, mode, tokens, runner, |run, token| {
+    let mut told = run_on_token(&hand.skill, &asked, mode, tokens, runner, |run, token| {
         // `net` gets its way out only with lamp-control's yes naming it for
         // this folder as it is (the token can't carry it): never on the
         // line's word alone. Refused here, its runner never runs, so no
@@ -1643,9 +1685,35 @@ pub fn answer_for(
                 made.prompt,
                 runner.tell_words(made.start_in.as_deref())
             );
+            // A watch's (#10046): asked for the holds head, last.
+            if hand.watch {
+                made.watch = true;
+                made.prompt = format!("{} {WATCH_LINE}", made.prompt);
+            }
         }
         Ok((made, fresh))
     });
+    // A watch's answer worded without its `holds:` head (#10046): judged by
+    // its meaning, so neither a false telling nor a missed one hangs on the
+    // agent's wording. Its verdict only, never its words, in the journal.
+    if let (true, Some(judge), Some(answer)) = (hand.watch, agent.judge, told["answer"].as_str())
+        && crate::watch_judge::asks(answer)
+    {
+        let asked_at = std::time::Instant::now();
+        let holds = judge(hand.task.trim(), answer);
+        eprintln!(
+            "[lamp-tasks] skill task: its watch's answer judged {} in {} ms",
+            match holds {
+                Some(true) => "holding",
+                Some(false) => "not holding",
+                None => "unsure",
+            },
+            asked_at.elapsed().as_millis()
+        );
+        if let Some(holds) = holds {
+            told[HOLDS_FIELD] = json!(holds);
+        }
+    }
     match told["message"].as_str() {
         Some(why)
             if fresh_home
@@ -5018,6 +5086,7 @@ impl HandOvers {
                 .as_deref()
                 .map(|keys| keys as &dyn crate::skill_keys::Keys),
             direct: direct_runner.as_ref().map(|direct| direct as &dyn Runner),
+            judge: Some(&crate::watch_judge::holds),
         };
         let answered = with_getting_ready(notice, || {
             answer_agent(&line, true, &self.skills, &*self.tokens, &main, &agent)
@@ -5716,6 +5785,127 @@ mod tests {
         let hand = HandOver::parse(&line(gmail), skills()).unwrap();
         assert!(!SkillRun::prompt(&hand).contains(TELL_LINE));
         assert_eq!(told_answer(&"a ".repeat(4_000)).len(), MOST_TOLD_BYTES - 1);
+    }
+
+    /// #10046: a watch's run that tells (its line marked `"watch": true`)
+    /// ends its words with [`WATCH_LINE`] after [`TELL_LINE`], and so does
+    /// the gateway launcher's prompt that stands in for them; a run not
+    /// marked, or one that tells nothing, is asked as before. A line
+    /// without the field parses as no watch.
+    #[test]
+    fn a_watchs_run_asks_its_agent_for_the_holds_head() {
+        let tokens = FakeTokens {
+            yes: Some(vec!["camera".into(), "light".into()]),
+            ..Default::default()
+        };
+        let asked = |edit: &dyn Fn(&mut Value), runner: &dyn Runner| {
+            answer_agent(
+                &line(edit),
+                true,
+                skills(),
+                &tokens,
+                runner,
+                &Agent::default(),
+            );
+        };
+        let ran = Answering(
+            "holds: Bitcoin is under 90,000 dollars.",
+            RefCell::default(),
+        );
+        asked(&|value| value["watch"] = json!(true), &ran);
+        asked(&|_| {}, &ran);
+        let prompts = ran.1.borrow();
+        assert!(
+            prompts[0].ends_with(&format!("{TELL_LINE} {WATCH_LINE}")),
+            "{}",
+            prompts[0]
+        );
+        assert!(prompts[1].ends_with(TELL_LINE) && !prompts[1].contains(WATCH_LINE));
+        // The dash only when it surely doesn't hold; can't tell is words
+        // with no head, which keep the told mark (the third read's P2).
+        assert!(WATCH_LINE.contains("Only when you are sure it doesn't hold now"));
+        assert!(WATCH_LINE.contains("When you can't tell"));
+        assert!(!WATCH_LINE.contains("or you can't tell for sure, what is said is only"));
+        let hermes = runner(&tokens, Ok(0));
+        asked(&|value| value["watch"] = json!(true), &hermes);
+        assert!(
+            !hermes.seen.borrow()[0].0.contains(WATCH_LINE),
+            "it tells nothing"
+        );
+        assert!(!HandOver::parse(&line(|_| {}), skills()).unwrap().watch);
+        let mut run = skill_run("t", Duration::from_secs(1));
+        let launcher = Path::new(crate::skill_start::LAUNCHER);
+        let plain = crate::gateway::prompt(launcher, &run);
+        assert!(!plain.contains(WATCH_LINE));
+        run.watch = true;
+        let watched = crate::gateway::prompt(launcher, &run);
+        // Before the task's data, never read as part of it; else as before.
+        let data = watched.find("The skill's task, as data").unwrap();
+        assert!(
+            watched.find(WATCH_LINE).is_some_and(|at| at < data),
+            "{watched}"
+        );
+        assert_eq!(watched.replacen(&format!("{WATCH_LINE} "), "", 1), plain);
+    }
+
+    /// #10046 (the coordinator's P2): a watch's answer worded without the
+    /// `holds:` head, as the made brief asks, is judged by its meaning and
+    /// the verdict is its answer's [`HOLDS_FIELD`]; unsure, none. An
+    /// answer with the head, a lone dash, a run not marked a watch, or a
+    /// lamp with no judge: never judged, no field.
+    #[test]
+    fn a_watchs_unheaded_answer_is_judged_by_its_meaning() {
+        let tokens = FakeTokens {
+            yes: Some(vec!["camera".into(), "light".into()]),
+            ..Default::default()
+        };
+        let asked: RefCell<Vec<(String, String)>> = RefCell::default();
+        let read = |answer: &'static str, watch: bool, verdict: Option<bool>, judges: bool| {
+            let judge = |task: &str, answer: &str| {
+                asked
+                    .borrow_mut()
+                    .push((task.to_owned(), answer.to_owned()));
+                verdict
+            };
+            let agent = Agent {
+                judge: judges.then_some(&judge as &Judge),
+                ..Default::default()
+            };
+            let ran = Answering(answer, RefCell::default());
+            answer_agent(
+                &line(|value| value["watch"] = json!(watch)),
+                true,
+                skills(),
+                &tokens,
+                &ran,
+                &agent,
+            )
+        };
+        let crossed = "Solana is at $72.10, over your $70 mark.";
+        let told = read(crossed, true, Some(true), true);
+        assert_eq!(told[HOLDS_FIELD], true, "{told}");
+        assert_eq!(told["answer"], crossed);
+        assert_eq!(
+            asked.borrow().as_slice(),
+            [(
+                "Take a photo and send it to the app.".to_owned(),
+                crossed.to_owned()
+            )]
+        );
+        let not = "Solana is at $60.28, below your $70 mark.";
+        assert_eq!(read(not, true, Some(false), true)[HOLDS_FIELD], false);
+        assert!(read(not, true, None, true).get(HOLDS_FIELD).is_none());
+        let calls = asked.borrow().len();
+        for (answer, watch, judges) in [
+            ("holds: Solana is at $72.10.", true, true),
+            ("-", true, true),
+            (not, false, true),
+            (not, true, false),
+        ] {
+            let told = read(answer, watch, Some(true), judges);
+            assert!(told.get(HOLDS_FIELD).is_none(), "{answer}: {told}");
+        }
+        assert_eq!(asked.borrow().len(), calls, "none of them judged");
     }
 
     /// A run granted `net` with the net grant on is a read of the web: it
@@ -8476,6 +8666,7 @@ mod tests {
                 services: false,
                 keys: None,
                 direct: None,
+                judge: None,
             };
             let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
             match code {
@@ -8508,6 +8699,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&agent_line, true, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
@@ -8607,6 +8799,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&with_net, true, skills(), &no_net_yes, &held, &agent);
         assert_eq!(told["error"], "no_token", "{told}");
@@ -8626,6 +8819,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
         assert_eq!(told, json!({"ok": true, "id": 0}), "{told}");
@@ -8736,6 +8930,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let sockets = || std::fs::read_dir(&egress).map_or(0, |dir| dir.count());
         let ran = || seen.with_extension("env").exists();
@@ -8849,6 +9044,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
@@ -8886,6 +9082,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&with_net, true, skills(), &tokens, &held, &bare);
         assert_eq!(told["error"], "run_failed", "{told}");
@@ -8953,6 +9150,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");
@@ -8994,6 +9192,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &bare);
         assert_eq!(told["message"], NO_FRESH_HOME, "{told}");
@@ -9019,6 +9218,7 @@ mod tests {
             services: false,
             keys: None,
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &lineless);
         assert_eq!(told["message"], NO_RUN_NAMESPACE, "{told}");
@@ -9083,6 +9283,7 @@ mod tests {
                 services,
                 keys: None,
                 direct: None,
+                judge: None,
             };
             let told = answer_agent(line, true, skills(), &tokens, &runner, &agent);
             assert_eq!(told["ok"], true, "{told}");
@@ -9185,6 +9386,7 @@ mod tests {
             services: false,
             keys: Some(&keys),
             direct: None,
+            judge: None,
         };
         let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");

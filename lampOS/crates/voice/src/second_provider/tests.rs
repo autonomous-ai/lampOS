@@ -173,6 +173,9 @@ struct Script {
     turns_begun: AtomicUsize,
     /// Each listener's results' words as they come ([`Listener::said`]).
     said: Mutex<VecDeque<Vec<String>>>,
+    /// Whether each of those results was final ([`Listener::said_finals`]);
+    /// none told when empty.
+    said_finals: Mutex<VecDeque<Vec<bool>>>,
     /// Each chat measured for a cut-in's prompt block
     /// ([`Services::measured`], `LAMP_CUT_IN_PROMPT_LOG`): its messages' words.
     measured: Mutex<Vec<Vec<String>>>,
@@ -196,6 +199,7 @@ struct ScriptListener {
     sent: AtomicUsize,
     flushed: Arc<AtomicUsize>,
     said: Vec<String>,
+    said_finals: Vec<bool>,
     full: Option<Arc<AtomicBool>>,
     own: Arc<AtomicUsize>,
 }
@@ -206,6 +210,16 @@ impl Listener for ScriptListener {
             let _ = words.send(each);
         }
         Some(said)
+    }
+    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
+        if self.said_finals.is_empty() {
+            return None;
+        }
+        let (finals, said_finals) = mpsc::unbounded_channel();
+        for finished in std::mem::take(&mut self.said_finals) {
+            let _ = finals.send((finished, 0.0));
+        }
+        Some(said_finals)
     }
     fn flush(&self) -> net::Result<()> {
         self.flushed.fetch_add(1, Ordering::Relaxed);
@@ -292,6 +306,12 @@ impl Services for Script {
                 sent: AtomicUsize::new(0),
                 flushed: self.flushed.clone(),
                 said: self.said.lock().unwrap().pop_front().unwrap_or_default(),
+                said_finals: self
+                    .said_finals
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or_default(),
                 full: (earlier > 0).then(|| self.later_queues_full.clone()),
                 own,
             }) as Box<dyn Listener>),
@@ -5117,6 +5137,37 @@ async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
     let mut written = waiting(Some(Duration::from_millis(2_000)), answer());
     written.submit(written_turn(2, "What time is it?"));
     assert_eq!(before_words(&sent(&mut written).await), 0);
+}
+
+/// #10046: a first round that begins 6 s after the words, past the 4.5 s
+/// bound, ends the turn unanswered without `LAMP_SECOND_CHAT_WAIT_LONGER`
+/// and is answered with it; with it, one never begun still ends, at
+/// [`CUE_AFTER`] + [`BEGIN_WITHIN_AFTER_CUE_LONGER`].
+#[tokio::test(start_paused = true)]
+async fn a_slow_first_round_is_answered_only_with_the_longer_wait() {
+    let answer = || vec![vec![text("It is noon."), Ok(ChatEvent::Done)]];
+    let late = Some(Duration::from_millis(6_000));
+    for (on, answered) in [(false, false), (true, true)] {
+        let mut engine = waiting(late, answer()).waiting_longer_after_cue(on);
+        spoken_turn(&mut engine);
+        let heard = sent(&mut engine).await;
+        assert_eq!(
+            heard.contains(&"said".to_owned()),
+            answered,
+            "{on}: {heard:?}"
+        );
+    }
+
+    let mut never = waiting(None, vec![vec![]]).waiting_longer_after_cue(true);
+    let begun = tokio::time::Instant::now();
+    spoken_turn(&mut never);
+    let heard = sent(&mut never).await;
+    assert!(!heard.contains(&"said".to_owned()), "{heard:?}");
+    assert!(
+        begun.elapsed() >= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE_LONGER,
+        "{:?}",
+        begun.elapsed()
+    );
 }
 
 /// A Start begun over the lamp's sound, as the coordinator tells one.
@@ -20689,6 +20740,28 @@ fn a_lamp_in_china_waits_longer_for_the_first_round() {
     assert_eq!(begin_within(true, true, CN_BEGIN_WITHIN), CN_BEGIN_WITHIN);
 }
 
+/// #10046: `LAMP_SECOND_CHAT_WAIT_LONGER` after [`Engine::in_china`] keeps
+/// the longer of China's 4 s and its own 7 s after the wait's sound, and
+/// leaves the no-sound bound as it was; off, China's bounds stand.
+#[tokio::test]
+async fn the_longer_wait_after_china_keeps_the_longer_bound() {
+    let secs = Duration::from_secs;
+    for (china, on, limits) in [
+        (true, true, (CN_BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
+        (true, false, (CN_BEGIN_WITHIN, CN_BEGIN_WITHIN_AFTER_CUE)),
+        (false, true, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
+        (false, false, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE)),
+    ] {
+        let (engine, _, _) = scripted(Arc::new(Script::default()));
+        let engine = engine.in_china(china).waiting_longer_after_cue(on);
+        assert_eq!(engine.shared.begin, limits, "china {china}, on {on}");
+    }
+    assert_eq!(
+        BEGIN_WITHIN_AFTER_CUE_LONGER.max(CN_BEGIN_WITHIN_AFTER_CUE),
+        secs(7)
+    );
+}
+
 /// b0701 on lamp-4ace (#1722, 07:19), `LAMP_TASKS_NAMED_ASK`: a line whose
 /// words ask Claude Code by name had its forced call name Codex. With the
 /// named ask, the call goes to the agent the words name: one naming another,
@@ -24470,6 +24543,104 @@ async fn the_words_so_far_are_told_only_with_the_switch() {
             Vec::new()
         };
         assert_eq!(told, expected, "on: {on}");
+    }
+}
+
+/// #10046 (`LAMP_SECOND_UNFINISHED_WAIT`): words so far growing from "When
+/// I say" to "When I say ocean," are told unfinished (`say_trigger`) once,
+/// while the line is heard, and finished when the act follows. An ask that
+/// says the act first and ends on "when I say party" is never told. The
+/// same when each result is a segment of its own, and when a result that
+/// was not final is changed by the next ("Win I", then "When I say
+/// ocean,"). Each case but the first ends on "um", told as a filler, so
+/// every result before it was read.
+#[tokio::test(start_paused = true)]
+async fn words_naming_a_phrase_are_told_only_when_they_open_the_line() {
+    use crate::unfinished_words::Trailing::{Filler, SayTrigger};
+    for (said, finals, heard, expected) in [
+        (
+            vec![
+                "When I say",
+                "When I say ocean,",
+                "When I say ocean, turn the light blue.",
+            ],
+            vec![],
+            "When I say ocean, turn the light blue.",
+            vec![Some(SayTrigger), None],
+        ),
+        (
+            vec![
+                "Flash the light",
+                "Flash the light when I say party,",
+                "Flash the light when I say party, um",
+            ],
+            vec![],
+            "Flash the light when I say party.",
+            vec![Some(Filler)],
+        ),
+        // Separate segments, as after a pause of 300 ms or more: the rule
+        // reads the line's start, not the segment's (Reviewer-lead's P2-1
+        // on #10316): the ask that says the act first is never told
+        // `say_trigger`, and "When I say" stays `say_trigger` through
+        // "movie time,".
+        (
+            vec!["Flash the light", "when I say party,", "um"],
+            vec![true, true, true],
+            "Flash the light when I say party.",
+            vec![Some(Filler)],
+        ),
+        (
+            vec!["When I say", "movie time,", "um"],
+            vec![true, true, true],
+            "When I say movie time, turn the light red.",
+            vec![Some(SayTrigger), Some(Filler)],
+        ),
+        // A result that was not final, changed by the next: it is not kept
+        // beside it.
+        (
+            vec!["Win I", "When I say ocean,", "um"],
+            vec![false, true, true],
+            "When I say ocean, turn the light blue.",
+            vec![Some(SayTrigger), Some(Filler)],
+        ),
+    ] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(heard.to_owned())].into()),
+            said: Mutex::new([said.into_iter().map(str::to_owned).collect()].into()),
+            said_finals: Mutex::new([finals].into()),
+            chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script);
+        let mut engine = engine.telling_unfinished_words(true);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        let mut told = Vec::new();
+        while told.len() < expected.len() {
+            match tokio::time::timeout(Duration::from_secs(2), engine.next())
+                .await
+                .expect("told")
+            {
+                ProviderOutput::WordsEnd {
+                    request,
+                    unfinished,
+                } => {
+                    assert_eq!(request, 1);
+                    told.push(unfinished);
+                }
+                ProviderOutput::Started { .. } => {}
+                other => panic!("{other:?}"),
+            }
+        }
+        engine.submit(end(1));
+        let labels = turn(&mut engine).await;
+        // Nothing more told: for the ask ending on the clause, nothing at all.
+        assert!(
+            !labels.iter().any(|label| label.starts_with("words_end:")),
+            "{heard}: {labels:?}"
+        );
+        assert!(labels.contains(&"said:Done.".to_owned()), "{labels:?}");
+        assert_eq!(told, expected, "{heard}");
     }
 }
 

@@ -792,10 +792,23 @@ fn run() -> Result<()> {
         }
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
+        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day YYYY-MM-DD
         [command, provider_config, second_config, rest @ ..] if command == "probe-tools" => {
-            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20], or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY], or --observe --socket PATH --person ID --day YYYY-MM-DD");
+            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20], or --make [--times 1 to 20] < RELAY.key, or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY], or --observe --socket PATH --person ID --day YYYY-MM-DD");
+            // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key (#10046)
+            if rest.first().is_some_and(|first| first == "--make") {
+                let runs = match &rest[1..] {
+                    [] => 3,
+                    [times, runs] if times == "--times" => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
+                    _ => return Err(usage().into()),
+                };
+                tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                    lamp_voice::second_provider::probe::make_asks::run(Path::new(provider_config), Path::new(second_config), runs),
+                )?;
+                return Ok(());
+            }
             // probe-tools PROVIDER_CONFIG SECOND_CONFIG --held-yes [--wording new|old] [--times N]
             if rest.first().is_some_and(|first| first == "--held-yes") {
                 use lamp_voice::second_provider::probe::held_yes::Wording;
