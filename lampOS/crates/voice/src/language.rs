@@ -607,6 +607,17 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Undskyld, jeg nåede ikke at gøre det færdigt. Vil du spørge mig igen?",
         ],
     ),
+    (
+        "Sorry, could you say that again?",
+        [
+            "Xin lỗi, bạn nói lại được không?",
+            "ごめんね、もう一度言ってくれる？",
+            "抱歉，你能再说一遍吗？",
+            "미안해요, 다시 한 번 말해 줄래요?",
+            "Désolée, vous pouvez répéter ?",
+            "Undskyld, vil du sige det igen?",
+        ],
+    ),
     // What it says when a reply claims again an action no call made
     // (`LAMP_ACTION_CLAIM_CHECKED`, #5215).
     (
