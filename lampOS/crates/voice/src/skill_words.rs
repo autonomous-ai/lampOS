@@ -239,7 +239,7 @@ pub struct NewsWords {
     #[serde(default = "failed_no_prompt")]
     pub failed_no_prompt: String,
     /// ...or did not, as the session the router chose for it on
-    /// `{computer}` is busy (lamp-tasks' `agent_busy`, `serve --route`):
+    /// `{computer}` is busy (lamp-tasks' `agent_busy`):
     /// nothing was typed into it, and no new one was started. A skill
     /// without it says the built-in words.
     #[serde(default = "failed_busy")]
