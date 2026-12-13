@@ -208,19 +208,8 @@ fn stop_key_terms(own: Vec<String>, on: bool, lower: bool) -> Vec<String> {
         .collect()
 }
 
-/// A makeup gain in dB for the canceller's output ([`Source::Processed`],
-/// `aec_only`) before the stop stream hears it, to the level `aec_linear`
-/// has: on the replay (#2661) `aec_only` gave 2 results in 81 pauses. A
-/// number over 0 and at most [`MOST_GAIN_DB`]; anything else, none. Only
-/// that source is gained ([`StopWords::with_gain`]).
-pub const GAIN_ENVIRONMENT: &str = "LAMP_STOP_WORDS_GAIN_DB";
 /// The most gain taken: past it the suppressor's floor is noise.
 pub const MOST_GAIN_DB: f32 = 24.0;
-
-/// The gain the environment asks for, bounded ([`GAIN_ENVIRONMENT`]).
-pub fn gain_from_environment() -> Option<f32> {
-    gain_for(std::env::var(GAIN_ENVIRONMENT).ok().as_deref())
-}
 
 /// `value` as a gain: a number over 0 and at most [`MOST_GAIN_DB`].
 pub fn gain_for(value: Option<&str>) -> Option<f32> {
@@ -229,13 +218,6 @@ pub fn gain_for(value: Option<&str>) -> Option<f32> {
         .parse::<f32>()
         .ok()
         .filter(|gain| gain.is_finite() && *gain > 0.0 && *gain <= MOST_GAIN_DB)
-}
-
-/// The gain for stop words heard in a yield, whose [`StopWords`] keeps the
-/// default source while capture hands on `source`'s blocks: none unless they
-/// are the canceller's output (El's P2 on #2690).
-pub fn yield_gain(gain_db: Option<f32>, source: Source) -> Option<f32> {
-    gain_db.filter(|_| source == Source::Processed)
 }
 
 /// `samples` raised by `gain_db`, clipped at full scale.
@@ -953,8 +935,7 @@ impl StopWords {
         self.with_cadence(source != Source::Processed)
     }
 
-    /// The canceller's output raised by `gain_db` before it is heard
-    /// ([`GAIN_ENVIRONMENT`]); the raw and linear blocks never are.
+    /// Replay gain applies only to processed samples.
     pub fn with_gain(mut self, gain_db: Option<f32>) -> Self {
         self.gain = gain_db;
         self
@@ -2720,12 +2701,6 @@ mod tests {
             raised(&[100, -100, 20_000, -20_000], 20.0),
             [1_000, -1_000, i16::MAX, i16::MIN]
         );
-        // Heard in a yield, the blocks are the capture's chosen source: raw or
-        // linear blocks are never raised (El's P2 on #2690).
-        assert_eq!(yield_gain(Some(12.0), Source::Processed), Some(12.0));
-        assert_eq!(yield_gain(Some(12.0), Source::Raw), None);
-        assert_eq!(yield_gain(Some(12.0), Source::Linear), None);
-        assert_eq!(yield_gain(None, Source::Processed), None);
         for (source, raised_to) in [
             (Source::Processed, 1_000),
             (Source::Linear, 100),
