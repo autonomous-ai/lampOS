@@ -478,13 +478,13 @@ read 180 and 80 µs, rest of pass 205 and 100 µs, wait 75 and 45 µs (each
 over the block's five passes), encode 92–93 and 43 µs, reference 98 and
 40 µs. It is a diagnostic, in no unit.
 
-## A quieter pace while nothing happens: `LAMP_QUIET_PACE=on`
+## A quieter pace while nothing happens
 
-The coordinator's loop passes every 2 ms whatever is happening. On lamp-4ace
+The coordinator's loop passed every 2 ms whatever was happening. On lamp-4ace
 on 2026-10-17 the quiet voice took half a core, and the chip ran past the
-90 °C where it slows itself (#705, 08:37). With `LAMP_QUIET_PACE=on` (off
-unless set, `crates/voice/src/quiet_pace.rs`) the coordinator passes every
-5 ms instead while nothing is going on: no reply, nothing queued for the
+90 °C where it slows itself (#705, 08:37). Now (always on,
+`crates/voice/src/quiet_pace.rs`) the coordinator passes every 5 ms instead
+while nothing is going on: no reply, nothing queued for the
 provider, no admitted speech, nothing draining, the room not busy, and no
 block the detector called speech in the last 2 s. The first pass after any
 of those ends is at 2 ms again. What it costs is up to 3 ms more before a

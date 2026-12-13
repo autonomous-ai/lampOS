@@ -195,7 +195,7 @@ pub enum NotDrained {
     Cancelled(Stage),
     /// The stage's thread is gone.
     Gone(Stage),
-    /// An answer's hand-on is held (`LAMP_SAID_AS_HEARD`): not yet queued.
+    /// An answer's hand-on is held (`crate::said_as_heard`): not yet queued.
     Held,
     /// An exchange was lost on its way to the writer: the journal, and
     /// every tidy-up of this worker after it, is incomplete.

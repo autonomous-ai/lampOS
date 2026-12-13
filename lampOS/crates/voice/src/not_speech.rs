@@ -186,21 +186,13 @@ pub const AFTER_STOP_US: u64 = 4_000_000;
 /// in the same conversation.
 pub const TELL_STOP_WITHIN_US: u64 = 120_000_000;
 
-/// Where the coordinator reads whether the model is told of a Stop
-/// ([`StopToTell`]). `on` only; off unless set, on in the product (#1332;
-/// the first builder on #1148).
-pub const STOP_TOLD_ENVIRONMENT: &str = "LAMP_STOP_TOLD";
-
-/// Whether the environment tells the model of a Stop.
+/// Whether the model is told of a Stop ([`StopToTell`], #1332; the first
+/// builder on #1148): always, its switch removed (on in the product).
 pub fn stop_told_from_environment() -> bool {
-    stop_told(std::env::var(STOP_TOLD_ENVIRONMENT).ok().as_deref())
+    true
 }
 
-fn stop_told(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// A Stop the model has not been told of yet (`LAMP_STOP_TOLD=on`): when a
+/// A Stop the model has not been told of yet: when a
 /// hand or the head stopped the lamp's speech, and the session of the
 /// answer it stopped. The first request after it on that session, within
 /// [`TELL_STOP_WITHIN_US`], tells the model. A request that took it and was
@@ -1384,10 +1376,7 @@ mod tests {
         assert_eq!(stop.take_for(3, 31 * S), None);
         stop.stopped(40 * S, 3);
         assert_eq!(stop.take_for(3, 40 * S + TELL_STOP_WITHIN_US + 1), None);
-        assert!(stop_told(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON")] {
-            assert!(!stop_told(value), "{value:?}");
-        }
+        assert!(stop_told_from_environment());
     }
 
     /// #829, the first builder at 16:33: a tap's own sound just after it
