@@ -1300,12 +1300,6 @@ pub const NOT_FOR_ME_WORDS_ENVIRONMENT: &str = "LAMP_NOT_FOR_ME_WORDS";
 /// `Heeding::declining_silently`, #3945): `on`, and nothing else.
 pub const DECLINE_SILENT_ENVIRONMENT: &str = "LAMP_DECLINE_SILENT";
 
-/// Where the worker reads whether, in a busy room with nobody turned to the
-/// lamp, the text shows a call only as the name set off as one or with the
-/// name heard (#1712): `on`, and nothing else
-/// (`crate::attention::Attention::narrow_the_call`).
-pub const BUSY_CALLED_STRICT_ENVIRONMENT: &str = "LAMP_BUSY_CALLED_STRICT";
-
 /// Where the worker reads whether a face turned to the lamp is a sign only
 /// when it is not seen silent: `on`, and nothing else. The eyes' speaking
 /// faces are read for it (`LAMP_EYES_SPEAKING` on lamp-eyes): when the only
@@ -1365,16 +1359,6 @@ pub const SAME_SPEAKER_CARRIES_ENVIRONMENT: &str = "LAMP_SAME_SPEAKER_CARRIES";
 /// ([`Engine::carrying_skill_yes_from_question`], #7148). `on`, and nothing
 /// else; off, as before.
 pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
-
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a line no face was seen
-/// speaking is carried in the known person's conversation going on when the
-/// only face in view is the same unbroken eyes track as the face last named
-/// as them, alone in view, though the eyes no longer name it (a hand over
-/// their face mid-conversation; C63(b), lamp-06c1, 18 Nov;
-/// [`Engine::carrying_own_track`]). Since #9112 only while the sight lookup
-/// still pairs them with a face: a track never restores a removed name.
-/// `on`, and nothing else; off, as before.
-pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES_OWN_TRACK";
 
 /// A one-face line read as its person's (#5522) (the voice's own copy
 /// of the eyes' speaking, `LAMP_EYES_SPEAKING`, not needed: off in the
@@ -3119,13 +3103,6 @@ struct Shared {
     /// end of its say-back as played and read by the short-line rule
     /// (`LAMP_SKILL_YES_CARRY`, [`Engine::carrying_skill_yes_from_question`]).
     skill_yes_carry: bool,
-    /// With [`Self::carries`], the face last named as the person, the same
-    /// unbroken track alone in view, is theirs for the carry
-    /// (`LAMP_CONVERSATION_CARRIES_OWN_TRACK`, [`Engine::carrying_own_track`]).
-    carries_own_track: bool,
-    /// `LAMP_FACE_STICKY` ([`Engine::holding_sticky`]): the eyes hold the
-    /// name themselves, so the own-track carry is inert.
-    face_sticky: bool,
     /// The session person (`LAMP_SESSION_PERSON`, [`Engine::keeping_session_person`]):
     /// while their face is in view, another face in view does not narrow
     /// their line to the room. None, off.
@@ -3318,37 +3295,6 @@ fn no_other_shown(
         Some(another) => eyes.looked_between(begun, finishing) && !another(),
         None => eyes.no_other_face_in_view(face, begun, finishing),
     }
-}
-
-/// [`Engine::carrying_own_track`] (`LAMP_CONVERSATION_CARRIES_OWN_TRACK`,
-/// C63(b)): with the switch on, the face last named as `person`, when it is
-/// the same unbroken track alone in view through the line
-/// ([`crate::speaking_faces::SpeakingFaces::own_track_alone`]) and not
-/// already `own_face`, the face the sight lookup names as theirs. A track
-/// cannot supply a missing person/face pairing (#9112). None off.
-fn own_track_face(
-    shared: &Shared,
-    eyes: &crate::speaking_faces::SpeakingFaces,
-    person: &str,
-    own_face: Option<&str>,
-    begun: Instant,
-    finishing: Instant,
-) -> Option<String> {
-    // An unchanged detector id is not identity evidence. After a weak
-    // print removes the name, neither a session nor a memory carry may
-    // reconstruct it from the track, with sticky off as well as on.
-    let own_face = own_face?;
-    // Sticky keeps its existing prohibition on track candidates: rely on
-    // the eyes' own identity decision (Friday's P2 on #7933).
-    if !shared.carries_own_track || shared.face_sticky {
-        return None;
-    }
-    eyes.own_track_alone(
-        |name| crate::known_faces::memory_person(name) == person,
-        begun,
-        finishing,
-    )
-    .filter(|track| own_face != track.as_str())
 }
 
 /// A known person's line read for the carry (#4339): no face found saying
@@ -6636,8 +6582,6 @@ impl Engine {
                 scope_seen: false,
                 carries: None,
                 skill_yes_carry: false,
-                carries_own_track: false,
-                face_sticky: false,
                 session_person: None,
                 carried_saves: false,
                 carried_memory: false,
@@ -7401,27 +7345,6 @@ impl Engine {
     pub fn carrying_skill_yes_from_question(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.skill_yes_carry = on;
-        self
-    }
-
-    /// With [`Self::carrying_conversations`], allow the same unbroken eyes
-    /// track alone in view as a carry candidate
-    /// (`LAMP_CONVERSATION_CARRIES_OWN_TRACK=on`, C63(b)). The sight lookup
-    /// must already name a face for that person: a track never restores a
-    /// removed name (#9112), even with sticky off. The other carry checks
-    /// still apply; no face is named and no known file is moved.
-    pub fn carrying_own_track(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.carries_own_track = on;
-        self
-    }
-
-    /// `LAMP_FACE_STICKY=on` keeps [`Self::carrying_own_track`] inert. A
-    /// missing person/face pairing also prevents a track carry with this
-    /// switch off (#9112); the detector's box alone names nobody.
-    pub fn holding_sticky(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.face_sticky = on;
         self
     }
 
@@ -13302,17 +13225,11 @@ async fn spoken(
                     .as_ref()
                     .filter(|(name, _)| crate::known_faces::memory_person(name) == person)
                     .map(|(_, face)| face.as_str());
-                // `LAMP_CONVERSATION_CARRIES_OWN_TRACK` (C63(b)).
-                let own_track = shared
-                    .scope_seen
-                    .then(|| own_track_face(&shared, eyes, &person, own_face, begun, finishing))
-                    .flatten();
-                let carry_face = own_track.as_deref().or(own_face);
                 // `LAMP_SESSION_PERSON`: the session person's line, their own
                 // face (or the face the eyes follow as them) in view and no
                 // face not theirs seen speaking it, is read and kept as
                 // theirs whatever other face is in view; no carry is needed.
-                let own_in_view = eyes.face_followed_between(carry_face, begun, finishing);
+                let own_in_view = eyes.face_followed_between(own_face, begun, finishing);
                 let someone_elses =
                     crate::speaking_faces::someone_elses(&speakers, &person, pair.clone());
                 let matched = scope
@@ -13331,7 +13248,7 @@ async fn spoken(
                         ),
                         someone_elses,
                         others_in_view: looked
-                            && !eyes.no_other_face_in_view(carry_face, begun, finishing),
+                            && !eyes.no_other_face_in_view(own_face, begun, finishing),
                         any_face: looked && !eyes.no_other_face_in_view(None, begun, finishing),
                     };
                     session_judged(session, request, &line, (shared.clock)())
@@ -13343,7 +13260,7 @@ async fn spoken(
                     own_in_view,
                     someone_elses,
                     matched,
-                    carry_face.is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
+                    own_face.is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
                     crate::remember::guest::only_enrolled(&person),
                 ) {
                     crate::remember::guest::mark_line(request, true);
@@ -13360,7 +13277,7 @@ async fn spoken(
                         &shared,
                         eyes,
                         &speakers,
-                        carry_face,
+                        own_face,
                         (begun, finishing),
                         &person,
                         || {
@@ -13373,17 +13290,12 @@ async fn spoken(
                     .is_some_and(|keep_only| carry_into(&shared, scope, &person, keep_only));
                 if carried {
                     carried_past_silent = shared.past_silent.is_some();
-                    carried_face = carry_face.map(str::to_owned);
+                    carried_face = own_face.map(str::to_owned);
                     eprintln!(
                         "lamp-voice second: request {request}: no face was seen speaking it, in their conversation going on, {}: {} (LAMP_CONVERSATION_CARRIES)",
                         carried_as(&shared),
                         carried_told(scope)
                     );
-                    if own_track.is_some() {
-                        eprintln!(
-                            "lamp-voice second: request {request}: carried on their face as last named, the same unbroken track alone in view, the eyes no longer naming it (LAMP_CONVERSATION_CARRIES_OWN_TRACK)"
-                        );
-                    }
                 }
                 // Their known face the one face through it, none seen
                 // speaking it, no other voice in the conversation, and not
@@ -13483,8 +13395,8 @@ async fn spoken(
                     && one_face_forgets_on_yes()
                     && speakers.is_empty()
                     && eyes.looked_between(begun, finishing)
-                    && eyes.face_followed_between(carry_face, begun, finishing)
-                    && !eyes.no_other_face_in_view(carry_face, begun, finishing);
+                    && eyes.face_followed_between(own_face, begun, finishing)
+                    && !eyes.no_other_face_in_view(own_face, begun, finishing);
                 if two_faces_unspoken {
                     eprintln!(
                         "lamp-voice second: request {request}: their face and another in view, nobody seen speaking it: kept as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)"
@@ -13645,10 +13557,6 @@ async fn spoken(
             .as_ref()
             .filter(|(name, _)| crate::known_faces::memory_person(name) == person)
             .map(|(_, face)| face.as_str());
-        // `LAMP_CONVERSATION_CARRIES_OWN_TRACK` (C63(b)): their face as last
-        // named, the same unbroken track alone in view, as above.
-        let own_track = own_track_face(&shared, eyes, &person, face, begun, finishing);
-        let face = own_track.as_deref().or(face);
         if speakers.is_empty()
             && no_other_shown(&shared, eyes, face, begun, finishing)
             && eyes.face_seen_between(
@@ -13665,11 +13573,6 @@ async fn spoken(
                 carried_as(&shared),
                 carried_told(lease)
             );
-            if own_track.is_some() {
-                eprintln!(
-                    "lamp-voice second: request {request}: carried on their face as last named, the same unbroken track alone in view, the eyes no longer naming it (LAMP_CONVERSATION_CARRIES_OWN_TRACK)"
-                );
-            }
             if prepared.take().is_some() {
                 eprintln!(
                     "lamp-voice second: request {request}: the chat begun on its early words is dropped: it was told as the room's"

@@ -1833,17 +1833,9 @@ fn worker_command(
             role,
             var(crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT).as_deref(),
         ))
-        .envs(did_keep_worker_environment(
-            role,
-            var(crate::did_history::ENVIRONMENT).as_deref(),
-        ))
         .envs(history_send_worker_environment(
             role,
             var(crate::history_send::ENVIRONMENT).as_deref(),
-        ))
-        .envs(did_ring_worker_environment(
-            role,
-            var(crate::did_ring::ENVIRONMENT).as_deref(),
         ))
         .envs(app_triggers_worker_environment(
             role,
@@ -1965,10 +1957,6 @@ fn worker_command(
         .envs(quiet_evidence_worker_environment(
             role,
             var(crate::quiet_pace::EVIDENCE_ENVIRONMENT).as_deref(),
-        ))
-        .envs(capture_wait_worker_environment(
-            role,
-            var(crate::quiet_pace::CAPTURE_WAIT_ENVIRONMENT).as_deref(),
         ))
         .envs(unstarted_frame_drop_worker_environment(
             role,
@@ -3224,17 +3212,6 @@ fn named_agent_takes_line_worker_environment(
         .then_some((crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT, "on"))
 }
 
-// The last hour of what the lamp did, and why, kept in memory
-// (`did_history::ENVIRONMENT`, #7757): the exact `on`, to the second route,
-// whose look-up reads it.
-fn did_keep_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::did_history::ENVIRONMENT, "on"))
-}
-
 // Each turn the memory keeps sent to the account's history
 // (`history_send::ENVIRONMENT`, #7771): the exact `on`, to the second route,
 // whose memory writer hands the turns on.
@@ -3244,18 +3221,6 @@ fn history_send_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::history_send::ENVIRONMENT, "on"))
-}
-
-// The ring's own faces told on `lamp/did` (#7757, `did_ring::ENVIRONMENT`):
-// the exact `on`, to the two workers that show them, the ring and the
-// privacy indicator; the voice itself reads it for the asleep face. No other
-// worker gets it.
-fn did_ring_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "ring" | "privacy") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::did_ring::ENVIRONMENT, "on"))
 }
 
 // A final line that is a running app's trigger is told to that app
@@ -3417,15 +3382,6 @@ fn quiet_evidence_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::quiet_pace::EVIDENCE_ENVIRONMENT, "on"))
-}
-
-// The capture loop's wait (#705), to the capture worker only.
-fn capture_wait_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::quiet_pace::CAPTURE_WAIT_ENVIRONMENT, "on"))
 }
 
 // A reopen's wait for the speaker's clock (#7224), to the capture worker
@@ -3848,7 +3804,6 @@ fn second_route_worker_environment(
         crate::make_core_offer::ENVIRONMENT,
         // A live read handed to the lamp's agent (17 Nov).
         crate::agent_asks::SERVICES_ENVIRONMENT,
-        crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT,
         // A remark about the lamp held in a busy room (#4175).
         crate::remark_about_it::ENVIRONMENT,
         // An answer that may open the talk further (#5194).
@@ -3866,8 +3821,6 @@ fn second_route_worker_environment(
         crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
-        // The face last named, the same track alone in view, carries (C63(b)).
-        crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
         // A one-face line read as its person's, forgets refused (#5522).
@@ -4297,7 +4250,6 @@ mod tests {
             crate::make_no_cannot::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
             crate::agent_asks::SERVICES_ENVIRONMENT,
-            crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT,
             crate::remark_about_it::ENVIRONMENT,
             crate::opens_further::ENVIRONMENT,
             crate::second_provider::TURNED_SPEAKING_ENVIRONMENT,
@@ -4349,7 +4301,6 @@ mod tests {
             crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
             crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -5255,26 +5206,12 @@ mod tests {
                         "LAMP_NAMED_AGENT_TAKES_LINE",
                         ["second"].as_slice(),
                     ),
-                    // The last hour of what the lamp did, kept: the second
-                    // route alone (#7757).
-                    (
-                        did_keep_worker_environment,
-                        "LAMP_DID_KEEP",
-                        ["second"].as_slice(),
-                    ),
                     // Each kept turn sent to the account's history: the
                     // second route alone (#7771).
                     (
                         history_send_worker_environment,
                         "LAMP_HISTORY_SEND",
                         ["second"].as_slice(),
-                    ),
-                    // The ring's own faces told on lamp/did: the ring and
-                    // privacy workers (#7757).
-                    (
-                        did_ring_worker_environment,
-                        "LAMP_DID_RING",
-                        ["ring", "privacy"].as_slice(),
                     ),
                     // A final line that is a running app's trigger told to
                     // it: the second route alone (#7415 piece 6).
@@ -5347,12 +5284,6 @@ mod tests {
                     (
                         quiet_evidence_worker_environment,
                         "LAMP_QUIET_EVIDENCE",
-                        ["capture"].as_slice(),
-                    ),
-                    // The capture loop's wait, the capture worker's.
-                    (
-                        capture_wait_worker_environment,
-                        "LAMP_CAPTURE_WAIT",
                         ["capture"].as_slice(),
                     ),
                     // A reopen's wait for the clock, the capture worker's.
@@ -5639,9 +5570,7 @@ mod tests {
                     crate::skill_named::ENVIRONMENT,
                     crate::told_when_asked::ENVIRONMENT,
                     crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT,
-                    crate::did_history::ENVIRONMENT,
                     crate::history_send::ENVIRONMENT,
-                    crate::did_ring::ENVIRONMENT,
                     crate::app_triggers::ENVIRONMENT,
                     crate::app_tools::ENVIRONMENT,
                     crate::app_help::ENVIRONMENT,
@@ -5849,7 +5778,6 @@ mod tests {
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
                     || name == crate::agent_asks::SERVICES_ENVIRONMENT
-                    || name == crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT
                     || name == crate::remark_about_it::ENVIRONMENT
                     || name == crate::opens_further::ENVIRONMENT
                     || name == crate::second_provider::TURNED_SPEAKING_ENVIRONMENT
@@ -5899,7 +5827,6 @@ mod tests {
                     || name == crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT
                     || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -6058,14 +5985,12 @@ mod tests {
                     "LAMP_ASKED_LOOKS=on",
                     "LAMP_ATTACHMENTS=on",
                     "LAMP_ATTENTION_NEAR_CALIBRATED=on",
-                    "LAMP_BUSY_CALLED_STRICT=on",
                     "LAMP_CARE_LINE=on",
                     "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",
                     "LAMP_CARE_REGION=VN",
                     "LAMP_CARRIED_JOURNAL=on",
                     "LAMP_CARRY_UNANSWERED_SOUND=on",
                     "LAMP_CHOSEN_VOICE=on",
-                    "LAMP_CONVERSATION_CARRIES_OWN_TRACK=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
                     "LAMP_CUT_ASK_ANSWERED=on",
                     "LAMP_CUT_IN_PROMPT_LOG=on",
@@ -6073,7 +5998,6 @@ mod tests {
                     "LAMP_CUT_IN_WORDLESS_RESUMES=on",
                     "LAMP_DECLINE_SILENT=on",
                     "LAMP_DESK_OWNER_HOLD=on",
-                    "LAMP_DID_KEEP=on",
                     "LAMP_ENDPOINT_PAUSE_JOIN=on",
                     "LAMP_EYES_SPEAKING=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
@@ -6358,7 +6282,6 @@ mod tests {
             (
                 "ring",
                 vec![
-                    "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RESET_OPENS_SETUP=on",

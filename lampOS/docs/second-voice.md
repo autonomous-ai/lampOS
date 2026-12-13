@@ -2143,9 +2143,9 @@ order is kept. A written turn is the same from the chat on.
     the name already (the kept sound put the name's words first, within
     `CARRY_AFTER_END`), and its window from the name's first sound,
     so the name heard there counts for it and earns the name note
-    (`LAMP_NAME_NOTE`), as a heard name does: that window, the name's
-    words and `LAMP_BUSY_CALLED_STRICT`'s evidence go to no line that
-    didn't show one speaker. It is asked with those words. A line said by
+    (`LAMP_NAME_NOTE`), as a heard name does. The window and the name's
+    words carry over only if the line showed one speaker. The lamp uses
+    those words for the request. A line said by
     the name with no words of its own is the name's line. The kept sound
     (`KeptSound`) never carries a waiting name's piece: it asks nothing
     of who spoke.
@@ -6962,8 +6962,7 @@ after a take-over, but now for every turn:
   `not_for_me{}` written as words still ends such a turn, the Live route is
   unchanged, and the speaking face (`LAMP_SECOND_SPEAKING_FACE`) is not
   read here. The rule's own text call (`attention::called`) still lets out
-  a line opening with a stand-in, with or without the switch; for that,
-  `LAMP_BUSY_CALLED_STRICT`, next.
+  a line opening with a stand-in, with or without the switch.
 - **A busy room ends a minute after its talk** when only talk counts
   (`--spoken-to`) and the lamp has not answered since. The first answer
   after the last talk starts a minute of its own, capped at three minutes
@@ -7183,29 +7182,6 @@ after a take-over, but now for every turn:
   is closed (`RoomTold::held`, the latest eight), not only the last: two
   held lines judged before either closes are both no talk
   (`two_held_lines_closed_after_both_verdicts_are_no_talk_past_the_lamp`).
-- **A busy room's call by the text, narrowed** (`LAMP_BUSY_CALLED_STRICT=on`;
-  with `--attention`). On #1712's branch the busy room let out "Man, that
-  meeting ran long.", "Plan the sprint for tomorrow.", "Mom, can you pick me
-  up?", "Lamp is broken, can you fix it?" and "Lamb for dinner tonight?" as
-  `CALLED_IN_TEXT` (the first builder on #1722, 16:11). With the switch,
-  `Heeding::judge` tells the rule, before each line, whether the room is busy
-  with nobody turned to the lamp (`Attention::narrow_the_call`); then the
-  text's call (`Attention::called_in_text`, read for the verdict, the
-  journal's sign and `called_for_itself`) counts only as "Lamp" or "Lamb"
-  set off as a call (`attention::begins_with_the_name`) or with the name
-  heard by `lamp-name` for the line (`Attention`'s `named`). Otherwise the
-  line is judged as one with no call: in the strict busy rule,
-  `BUSY_UNCALLED`. With a face turned to the lamp, in a quiet room, or
-  without the switch, nothing changes. A call set off later in the line
-  ("…, Lamp?") is narrowed too: it counts only with the name heard or a
-  face. Not narrowed: a bare call's own text (`Attention::call_shown`, for
-  the line after it) is read as before. The Live route is unchanged.
-  Two limits (#2257's review): "set off" leans on the text's comma, and
-  speech to text doesn't always write the pause, so "Lamp what time is it"
-  counts only with the name heard; and the name heard is the low bar
-  (`called::LEAST_SCORE`, 0.9), which the office's false hearings reach
-  (0.93 to 0.997, #829), so a stand-in with a false hearing still counts.
-  Narrower than without the switch, not closed.
 - **A repeat of the line before's end is no call by the text**
   (`LAMP_NAME_REPEAT_NOT_A_CALL=on`; with `--attention`; off in both
   units). On lamp-4ace on 30 Oct (build 8999, the product unit, a busy
@@ -7216,9 +7192,8 @@ after a take-over, but now for every turn:
   back again, and its "Lamp", opening a sentence, is a call by the name
   in passing's reading (`attention::called_by_name_on`), so it was let out
   as `CALLED_IN_TEXT`, and the conversation it opened answered the next two
-  desk lines. `LAMP_BUSY_CALLED_STRICT`, which would have narrowed it
-  ("Lamp is" is not set off), is off in the product unit. The words most
-  likely came twice because the last 1.5 s of an unanswered line's sound
+  desk lines. The words most likely came twice because the last 1.5 s
+  of an unanswered line's sound
   (`KEPT_SAMPLES`) goes into the next line's speech to text first when
   that line begins within `CARRY_AFTER_END` of its end, or within
   `KEEP_AFTER_END` when it goes on from it, and the line's own words had

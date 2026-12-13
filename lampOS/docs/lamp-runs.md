@@ -69,7 +69,6 @@ The owner's desk. Most of these ride on a few sessions: the owner at the desk, t
 | `LAMP_VAD_INPUT` | #1416, #1504 | The owner's "Stop." replayed over the lamp: scored as speech, and the lamp-alone seconds' `vad` share read too. | nothing (a recording) | #1712 |
 | `LAMP_OTHER_LANGUAGE` | #930 | A replay of the cut-ins where "Sorry?" is said. | nothing (replay) | #1712 |
 | `LAMP_BUSY_ENDS_SOONER` | #1722 | With b0333's switches (on here since 07:00): two people talk, then "Hey Lamp, good morning!" a minute later, answered with it and held without. | Mac (played) | #1712 |
-| `LAMP_BUSY_CALLED_STRICT` | #1712 | A busy office before and after: office talk let out without it and held with it, called lines still answered. | Mac (played); the office busy | #1712 |
 | `LAMP_OTHERS_ANSWER` | #2136 | The same-lines played test's two-person rounds: "Yes, give me five minutes." left alone, the follow-ups still answered (on here already). | Mac (played) | #1712 |
 | `LAMP_FOLLOWS_ON` | #829 | Scene `s-0857` on and off. | Mac (played) | #1712 |
 | `LAMP_POLICY_HOLDS_ACTIONS` | #908 | The 11:20 and the 15:39 scenes both pass, with `lamp-policy --act attention`. | Mac (played) | #1712 |
