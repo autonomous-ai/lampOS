@@ -34,7 +34,7 @@ echo 'PASS 6 admission controls'
 mkdir "$test_root/bin" "$test_root/scratch"
 cat > "$test_root/bin/cargo" <<'FAILING_CARGO'
 #!/bin/sh
-[ -f Cargo.toml ] && [ -f Cargo.lock ] && [ -f crates/schedule/examples/recovery_timer.rs ] || exit 74
+[ -f Cargo.toml ] && [ -f Cargo.lock ] && [ -f crates/schedule/examples/recovery_timer.rs ] && [ -f crates/schedule/examples/recovery_timer/preparation.rs ] || exit 74
 echo 'injected compile failure'
 exit 73
 FAILING_CARGO

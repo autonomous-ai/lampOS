@@ -13,7 +13,8 @@ the existing kit and runner do not invoke it.
 only that commit's `lampOS` tree into a temporary directory outside the
 repository. The archive command is anchored at the repository root, so invoking
 the builder from a nested tools directory archives the same full source tree.
-The source must include both the example and restoration module.
+The source must include the example, restoration module and preparation
+module before an output directory is created.
 The archived toolchain selects Rust; its `aarch64-unknown-linux-musl` standard
 library must already be installed. The builder uses its bundled `rust-lld`
 for the Rust link and Zig's `aarch64-linux-musl` compiler/archive tools for
@@ -98,7 +99,7 @@ Rust 1.96.0 and Zig 0.17.1 produced:
 An initial invocation from the tools directory extracted no Cargo manifest;
 its failed output remains separate with no READY. The builder now anchors
 `git archive` at the repository root. The host control checks that a nested
-invocation provides Cargo.toml, Cargo.lock and the example before its injected
+invocation provides Cargo.toml, Cargo.lock, the example and preparation module before its injected
 compile failure. Six admission controls and failure cleanup pass. The fresh
 real build's manifest/source/hash/size/READY/modes and builder hash match;
 the binary has 17 mapped Cargo paths and zero local home-prefix matches.

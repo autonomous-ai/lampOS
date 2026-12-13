@@ -17,6 +17,7 @@ case "$out" in "$repo"|"$repo"/*) echo 'output must be outside the source worktr
 [[ ! -e $out && ! -L $out ]] || { echo 'output already exists' >&2; exit 64; }
 git cat-file -e "$source_commit:lampOS/crates/schedule/examples/recovery_timer.rs"
 git cat-file -e "$source_commit:lampOS/crates/schedule/examples/recovery_timer/restoration.rs"
+git cat-file -e "$source_commit:lampOS/crates/schedule/examples/recovery_timer/preparation.rs"
 source_tree=$(git rev-parse "$source_commit:lampOS")
 builder_sha=$(shasum -a 256 < "$0" | cut -d ' ' -f 1)
 zig_path=$(command -v zig)
