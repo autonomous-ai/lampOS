@@ -49,6 +49,13 @@ macro_rules! fields {
         }
 
         impl MindState {
+            /// Never carry an earlier observation inside a newer envelope.
+            pub fn discard_before(&mut self, since_us: u64) {
+                $(if self.$field.as_ref().is_some_and(|f| f.observed_us < since_us) {
+                    self.$field = None;
+                })+
+            }
+
             pub fn expire(&mut self, now_us: u64) {
                 $(if self.$field.as_ref().is_some_and(|f| f.observed_us > now_us || now_us >= f.valid_until_us) {
                     self.$field = None;

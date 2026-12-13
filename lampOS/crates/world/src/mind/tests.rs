@@ -6,6 +6,13 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
+fn admission(since_us: u64) -> Option<Admission> {
+    Some(Admission {
+        since_us,
+        valid_until_us: since_us + 40_000,
+    })
+}
+
 fn setup() -> (tempfile::TempDir, Bus, u64, Arc<AtomicU64>) {
     let dir = tempfile::Builder::new()
         .prefix("mind")
@@ -110,7 +117,13 @@ fn one_retraction_on_expiry_and_on_revocation_without_replaying_cache() {
     p.publish_json(at, &view).unwrap();
     let kept = bus.latest(MindState::TOPIC).unwrap().unwrap();
     let mut d = Dispatch::default();
-    let get = |d: &mut Dispatch, offset, ok| d.take(Some(&kept), clock(&bus, at + offset), ok);
+    let get = |d: &mut Dispatch, offset, ok: bool| {
+        d.take(
+            Some(&kept),
+            clock(&bus, at + offset),
+            if ok { admission(at) } else { None },
+        )
+    };
     assert_eq!(get(&mut d, 0, true).0, view);
     let (aged, lost) = get(&mut d, 5000, true);
     assert_eq!(lost, ["people_in_view"]);
@@ -121,13 +134,22 @@ fn one_retraction_on_expiry_and_on_revocation_without_replaying_cache() {
     assert_eq!(get(&mut d, 8000, true), (MindState::default(), vec![]));
     let mut fresh = Dispatch::default();
     assert_eq!(
-        get(&mut fresh, MindState::LASTS_US, true).0,
+        fresh
+            .take(
+                Some(&kept),
+                clock(&bus, at + MindState::LASTS_US),
+                Some(Admission {
+                    since_us: at,
+                    valid_until_us: at + MindState::LASTS_US + 1
+                })
+            )
+            .0,
         MindState::default()
     );
     let mut foreign = clock(&bus, at);
     foreign.boot = Some("another-boot");
     assert_eq!(
-        fresh.take(Some(&kept), foreign, true).0,
+        fresh.take(Some(&kept), foreign, admission(at)).0,
         MindState::default()
     );
 }
@@ -260,14 +282,14 @@ fn dispatch_needs_no_live_producer_and_refuses_malformed_input() {
     let now = clock(&bus, at);
     let mut d = Dispatch::default();
     let start = Instant::now();
-    let (first, lost) = d.take(Some(&m), now, true);
+    let (first, lost) = d.take(Some(&m), now, admission(at));
     let initial = start.elapsed();
     assert_eq!(first, v);
     assert!(lost.is_empty());
     let mut samples = Vec::new();
     for _ in 0..1000 {
         let start = Instant::now();
-        let (again, lost) = d.take(Some(&m), now, true);
+        let (again, lost) = d.take(Some(&m), now, admission(at));
         samples.push(start.elapsed());
         assert_eq!(again, v);
         assert!(lost.is_empty());
@@ -280,8 +302,162 @@ fn dispatch_needs_no_live_producer_and_refuses_malformed_input() {
     let mut injected = serde_json::to_value(&v).unwrap();
     injected["words"] = json!("private");
     m.payload = serde_json::to_vec(&injected).unwrap();
-    let (empty, lost) = d.take(Some(&m), now, true);
+    let (empty, lost) = d.take(Some(&m), now, admission(at));
     assert_eq!(empty, MindState::default());
     assert_eq!(lost.len(), 11);
-    assert!(d.take(None, now, true).1.is_empty());
+    assert!(d.take(None, now, admission(at)).1.is_empty());
+}
+
+#[test]
+fn dispatch_fences_a_new_generation_even_without_a_denied_turn() {
+    let (_dir, bus, at, _time) = setup();
+    let mut p = publisher(&bus, MindState::TOPIC, crate::PUBLISHER);
+    let view = MindState {
+        people_in_view: Time {
+            at,
+            until: at + 40_000,
+        }
+        .fact(1),
+        ..Default::default()
+    };
+    p.publish_json(at, &view).unwrap();
+    let m = bus.latest(MindState::TOPIC).unwrap().unwrap();
+    let mut d = Dispatch::default();
+    assert_eq!(d.take(Some(&m), clock(&bus, at), admission(at)).0, view);
+    // A controller restart and a changed microphone generation both
+    // advance the independently supplied floor. No denied dispatch.
+    let mut expired = Dispatch::default();
+    assert_eq!(
+        expired
+            .take(
+                Some(&m),
+                clock(&bus, at + 2000),
+                Some(Admission {
+                    since_us: at,
+                    valid_until_us: at + 2000
+                })
+            )
+            .0,
+        MindState::default()
+    );
+    let current = admission(at + 1000);
+    let now = clock(&bus, at + 2000);
+    assert_eq!(
+        d.take(Some(&m), now, current),
+        (MindState::default(), vec!["people_in_view"])
+    );
+    assert_eq!(
+        d.take(Some(&m), now, current),
+        (MindState::default(), vec![])
+    );
+    assert_eq!(d.take(Some(&m), now, admission(at)).0, MindState::default());
+    p.publish_json(at + 2000, &view).unwrap();
+    let newer = bus.latest(MindState::TOPIC).unwrap().unwrap();
+    assert_eq!(d.take(Some(&newer), now, current).0, MindState::default());
+}
+
+#[test]
+fn same_generation_gap_excludes_the_gap_and_overlaps_keep_coverage() {
+    let (_dir, bus, at, time) = setup();
+    let mut privacy = publisher(&bus, MicrophonePrivacy::TOPIC, "voice");
+    let mut mute = publisher(&bus, VoiceMute::TOPIC, "voice");
+    let mut faces = publisher(&bus, Faces::TOPIC, "eyes");
+    let mut projection = Projection::new(at, PersonalState::Omit);
+    let mut w = World::new();
+    let mut seq = 0;
+    let mut pass = |offset, w: &World| {
+        let now = at + offset;
+        time.store(now, Ordering::Relaxed);
+        seq += 1;
+        lease(&bus, &mut privacy, now, seq, 1);
+        projection.sample(&bus, w, clock(&bus, now), false)
+    };
+    mute.publish_json(at, &json!({"muted":false})).unwrap();
+    faces.publish_json(at, &json!({"faces":[]})).unwrap();
+    let first = pass(0, &w).unwrap();
+    assert_eq!(first.people_in_view.unwrap().value, 0);
+    time.store(at + 60_000, Ordering::Relaxed);
+    faces.publish_json(at+60_000,&json!({"faces":[{"id":"gap","xmin":0.1,"ymin":0.1,"xmax":0.5,"ymax":0.5,"confidence":1.0}]})).unwrap();
+    let gap = pass(110_000, &w).unwrap();
+    assert_eq!(gap.people_in_view, None);
+    assert!(gap.lost_since(&first).contains(&"people_in_view"));
+    for offset in [140_000, 170_000, 200_000] {
+        assert!(pass(offset, &w).is_none());
+    }
+    let still = pass(210_000, &w).unwrap();
+    assert_eq!(still.people_in_view, None);
+    assert!(still.lost_since(&gap).is_empty());
+    time.store(at + 220_000, Ordering::Relaxed);
+    faces
+        .publish_json(at + 220_000, &json!({"faces":[]}))
+        .unwrap();
+    for offset in [240_000, 270_000, 300_000] {
+        assert!(pass(offset, &w).is_none());
+    }
+    let restored = pass(310_000, &w).unwrap();
+    assert_eq!(restored.people_in_view.unwrap().observed_us, at + 220_000);
+
+    // Even a gap shorter than the ordinary cadence forces a publication.
+    w.verdict = Some((at + 360_000, TurnVerdict::Answered));
+    let mut voice = publisher(&bus, VoiceState::TOPIC, "voice");
+    voice
+        .publish_json(
+            at + 375_000,
+            &VoiceState {
+                state: Voice::Listening,
+            },
+        )
+        .unwrap();
+    let lost = pass(375_000, &w).unwrap();
+    assert!(lost.voice_state.is_some());
+    assert!(lost.talking_to.is_none());
+    assert!(lost.people_in_view.is_none());
+}
+
+#[test]
+fn unstamped_body_uses_publication_time_not_process_uptime() {
+    let dir = tempfile::Builder::new()
+        .prefix("legacy")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let start = 600_000_000;
+    let time = Arc::new(AtomicU64::new(start));
+    let wall = time.clone();
+    let mono = time.clone();
+    let bus = Bus::new(dir.path()).unwrap().clocks(
+        move || wall.load(Ordering::Relaxed) / 1000,
+        move || mono.load(Ordering::Relaxed),
+    );
+    let body = || {
+        bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+            .unwrap()
+    };
+    let mut joints = body();
+    let state =
+        json!({"name":JOINTS,"position":[0.,0.,0.,0.,0.],"velocity":[],"effort":[],"commanded":[]});
+    joints.publish_json(10_000_000, &state).unwrap();
+    let mut p = Projection::new(start, PersonalState::Omit);
+    let mut sample = |offset| {
+        time.store(start + offset, Ordering::Relaxed);
+        p.sample(&bus, &World::new(), clock(&bus, start + offset), false)
+            .unwrap()
+            .joint_deg
+    };
+    assert!(sample(0).is_none());
+    time.store(start + 100_000, Ordering::Relaxed);
+    joints.publish_json(10_100_000, &state).unwrap();
+    let fact = sample(100_000).unwrap();
+    assert_eq!(fact.value, [0; 5]);
+    assert_eq!(fact.observed_us, start + 99_000);
+    assert_eq!(sample(200_000), Some(fact));
+    assert!(sample(400_000).is_none());
+    time.store(start + 500_000, Ordering::Relaxed);
+    joints.publish_json(10_500_000, &state).unwrap();
+    assert!(sample(500_000).is_some());
+    drop(joints);
+    let mut replacement = body();
+    assert!(sample(600_000).is_none());
+    time.store(start + 700_000, Ordering::Relaxed);
+    replacement.publish_json(100_000, &state).unwrap();
+    assert_eq!(sample(700_000).unwrap().observed_us, start + 699_000);
 }

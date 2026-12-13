@@ -50,7 +50,12 @@ impl Sample<'_> {
                 microphone: lease.microphone_generation,
                 mute_publisher: m.header.boot,
             },
-            t.both(mt),
+            // The lease starts at issue, not the older slide acquisition.
+            // Both mute and lease coverage must overlap the previous pass.
+            Time {
+                at: lease.stamp.at_us.max(mt.at),
+                until: t.until.min(mt.until),
+            },
         ))
     }
 

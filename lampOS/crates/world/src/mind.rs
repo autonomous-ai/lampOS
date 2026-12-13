@@ -34,10 +34,38 @@ impl Time {
     }
 }
 
+// Unstamped headers may count from the publisher's launch. Their bus
+// publication time is Unix ms. Use a fixed pair of local clock readings
+// so a later read of the same message cannot renew its deadline.
+#[derive(Clone, Copy)]
+struct Anchor {
+    mono: u64,
+    wall: u64,
+}
+
+impl Anchor {
+    fn agrees(self, c: Clock<'_>) -> bool {
+        let Some(elapsed) = c.now_us.checked_sub(self.mono) else {
+            return false;
+        };
+        let Some(wall) = c.now_unix_ms.checked_sub(self.wall) else {
+            return false;
+        };
+        elapsed.abs_diff(wall.saturating_mul(1000)) <= 2000
+    }
+
+    fn publication(self, unix_ms: u64) -> Option<u64> {
+        // The wall stamp is truncated. Use the early edge, refusing
+        // anything in or before the anchor's own millisecond.
+        let elapsed = unix_ms.checked_sub(self.wall)?.checked_sub(1)?;
+        self.mono.checked_add(elapsed.checked_mul(1000)?)
+    }
+}
+
 struct Sample<'a> {
     bus: &'a Bus,
     clock: Clock<'a>,
-    started: u64,
+    anchor: Anchor,
 }
 
 impl Sample<'_> {
@@ -48,7 +76,16 @@ impl Sample<'_> {
         // Legacy publishers have no kernel clock stamp. Only admit new
         // samples on this live bus, with both age checks, after startup.
         let lifetime = h.expires_ms.unwrap_or(ms).min(ms);
-        let at = h.at_us;
+        let at = match h.clock.as_deref() {
+            Some(id) if id == boot => h.at_us,
+            Some(_) => return None,
+            None => {
+                if self.clock.now_unix_ms.checked_sub(h.at_unix_ms)? >= lifetime {
+                    return None;
+                }
+                self.anchor.publication(h.at_unix_ms)?
+            }
+        };
         let until = at.checked_add(lifetime * 1000)?;
         if m.expired
             || h.kind != Kind::Latest
@@ -60,10 +97,6 @@ impl Sample<'_> {
             || h.boot.is_empty()
             || at > self.clock.now_us
             || self.clock.now_us >= until
-            || h.clock.as_deref().is_some_and(|c| c != boot)
-            || (h.clock.is_none()
-                && (at < self.started
-                    || self.clock.now_unix_ms.checked_sub(h.at_unix_ms)? >= lifetime))
         {
             return None;
         }
@@ -300,7 +333,8 @@ mod room;
 /// Only the projector owns input access. Fixed sampling avoids signalling
 /// changes in omitted fields through the output schedule.
 pub struct Projection {
-    started: u64,
+    anchor: Option<Anchor>,
+    covered_until: u64,
     next: u64,
     generation: Option<room::Generation>,
     admitted_since: u64,
@@ -310,7 +344,8 @@ pub struct Projection {
 impl Projection {
     pub fn new(now: u64, personal: PersonalState) -> Self {
         Self {
-            started: now,
+            anchor: None,
+            covered_until: 0,
             next: now,
             generation: None,
             admitted_since: now,
@@ -327,14 +362,19 @@ impl Projection {
         quiet: bool,
     ) -> Option<MindState> {
         let now = clock.now_us;
-        let s = Sample {
-            bus,
-            clock,
-            started: self.started,
-        };
+        let anchor = self.anchor.filter(|a| a.agrees(clock)).unwrap_or(Anchor {
+            mono: now,
+            wall: clock.now_unix_ms,
+        });
+        self.anchor = Some(anchor);
+        let s = Sample { bus, clock, anchor };
         let mut v = MindState::default();
         let (generation, permit) = s.permission(&mut v).unzip();
-        let changed = self.generation != generation;
+        // A later lease cannot cover a gap, even within one generation.
+        // Save coverage before the cadence check, including skipped passes.
+        let changed =
+            self.generation != generation || permit.is_some_and(|t| t.at > self.covered_until);
+        self.covered_until = permit.map_or(0, |t| t.until);
         if changed {
             self.admitted_since = now;
             self.generation = generation;
@@ -361,13 +401,22 @@ impl Projection {
     }
 }
 
+/// Supplied independently by the local permission owner on the current boot.
+/// Advance the floor on every controller restart, mute, generation change or
+/// gap in coverage, even if no turn was dispatched during the interruption.
+#[derive(Clone, Copy)]
+pub struct Admission {
+    pub since_us: u64,
+    pub valid_until_us: u64,
+}
+
 /// Host-side check immediately before handing over a turn. The caller must
 /// supply a current local decision, independent of any field in this view.
 /// A missing, expired or revoked view retracts the last delivered facts once.
 #[derive(Default)]
 pub struct Dispatch {
     previous: MindState,
-    revoked_at: Option<u64>,
+    floor: u64,
 }
 
 impl Dispatch {
@@ -375,19 +424,21 @@ impl Dispatch {
         &mut self,
         message: Option<&Message>,
         clock: Clock<'_>,
-        permitted: bool,
+        admission: Option<Admission>,
     ) -> (MindState, Vec<&'static str>) {
-        if !permitted {
-            self.revoked_at = Some(clock.now_us);
-        }
+        let current =
+            admission.filter(|a| a.since_us <= clock.now_us && clock.now_us < a.valid_until_us);
+        self.floor = self
+            .floor
+            .max(current.map_or_else(|| clock.now_us.saturating_add(1), |a| a.since_us));
         let next = message
-            .filter(|_| permitted)
+            .filter(|_| current.is_some())
             .and_then(|m| {
                 let h = &m.header;
                 let age = clock.now_us.checked_sub(h.at_us)?;
                 if m.expired
                     || h.seq == 0
-                    || self.revoked_at.is_some_and(|at| h.at_us <= at)
+                    || h.at_us < self.floor
                     || h.topic != MindState::TOPIC
                     || h.kind != Kind::Latest
                     || h.source != crate::PUBLISHER
@@ -400,6 +451,7 @@ impl Dispatch {
                     return None;
                 }
                 let mut v = m.parse::<MindState>().ok()?;
+                v.discard_before(self.floor);
                 v.expire(h.at_us);
                 v.expire(clock.now_us);
                 let ms = age / 1000;

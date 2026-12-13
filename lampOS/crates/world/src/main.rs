@@ -118,7 +118,12 @@ fn run(root: PathBuf, zone: &str, mind: bool) -> std::io::Result<()> {
             said_at = Some(now);
         }
         if !any {
-            thread::sleep(REST);
+            // The draft must observe renewals inside the 50 ms lease.
+            thread::sleep(if mind {
+                Duration::from_millis(10)
+            } else {
+                REST
+            });
         }
     }
     // Stopped on purpose: lamp-health forgets the part rather than count

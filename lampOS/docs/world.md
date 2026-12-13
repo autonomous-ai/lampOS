@@ -112,8 +112,11 @@ are separate work. Keep this draft out of releases.
 
 The program samples kept values on the world thread at 100 ms intervals
 and emits a full replacement even when only timestamps change. This covers
-the declared 1 s heartbeat. A change of privacy generation prompts a new
-view on the next pass, even between samples. There is no voice-side wait.
+the declared 1 s heartbeat. The draft checks privacy
+each pass with a 10 ms idle sleep. It tracks overlap of both the mute and
+lease intervals, including checks between publications. A new generation
+or a gap in coverage forces a replacement on detection. Ignore room and
+conversation observations made before readmission. There is no voice-side wait.
 The outer message expires after 3 s. Each field is null for unknown or
 contains `value`, `observed_us` and exclusive `valid_until_us`, both in
 microseconds on this boot's monotonic clock. A later publication never
@@ -129,8 +132,12 @@ extends a source deadline. An earlier declared expiry always wins.
 | Work and health | Task count requires a complete status within 3 s. A long unchanged job can therefore become unknown. Pending notices require a ready enabled scheduler within 3 s. No timer inventory. Board load, memory and disk fractions, heat, CPU °C and health summary last 15 s. |
 
 The projector checks the live publisher instance. For legacy unstamped
-headers it requires observations since startup and both wall and monotonic
-age checks. Sensitive observations require fresh unmuted voice evidence
+headers (including body, air and health, whose counters start with
+the process), it converts the bus wall publication time to monotonic µs
+using a fixed pair of clock readings. It subtracts 1 ms for truncation
+and checks both ages. A clock disagreement above 2 ms resets the pair.
+Only publications later than the anchor millisecond qualify. This is
+publication age. The bus cannot recover an unstamped sensor capture time. Sensitive observations require fresh unmuted voice evidence
 and a valid microphone lease. They expire by the lease deadline even if
 the next sample has yet to arrive. A new generation admits only new
 observations. These checks grant no permission to capture or act.
@@ -139,8 +146,13 @@ The executable always selects `PersonalState::Omit`. The library's
 There is no command-line path to it. No names, utterances, camera frames,
 track IDs or diagnostic text are passed through.
 
-The future host must provide its current permission decision to
-`Dispatch::take` just before each dispatch, even on publisher loss.
+The future host must give `Dispatch::take` an independent current-boot
+`Admission` immediately before each dispatch. Its inclusive `since_us`
+is the start of uninterrupted permission for this controller and microphone
+generation. Advance it on restart, generation change, mute or lapse even
+when no dispatch occurred. Its `valid_until_us` is exclusive. Supply
+`None` when uncertain. The filter remembers the highest floor and drops
+older envelopes and individual observations. No identity goes on the bus.
 It checks the envelope and per-field deadlines, ages speech offsets
 and returns the names of facts lost since the last dispatch once.
 A denied dispatch clears the view and fences earlier snapshots.
