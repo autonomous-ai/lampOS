@@ -7,7 +7,7 @@ export const sha = b=>createHash('sha256').update(b).digest('hex');
 export const v2 = 'a85941f74c8dc889c515dbffb53fe721ef1a181d0231682cf252044088808d8f';
 
 export function table(raw,required) {
-  const [first,...rows] = raw.trimEnd().split(/\r?\n/);
+  const [first,...rows] = raw.replace(/(\r?\n)+$/,'').split(/\r?\n/);
   const keys = first.split('\t');
   assert(new Set(keys).size === keys.length && required.every(k=>keys.includes(k)));
   return rows.map(line=>{
@@ -43,11 +43,11 @@ export function pcm(bytes) {
 
 export function checkClips(dir,reader,ids,inventory,leg) {
   const raw=readFileSync(inventory);
-  assert.equal(sha(raw),leg==='talk' ? v2 : lookHash);
+  assert.equal(sha(raw),{talk:v2,look:lookHash,task:taskHash}[leg]);
   const rows=table(raw.toString(),['wav','pcm_sha256']);
   const seen=new Set();
   const plan=ids.map(id=>{
-    assert(/^[AL]\d+$/.test(id));
+    assert(/^[ALT]\d+$/.test(id));
     const file=join(dir,'clips',id+'.wav');
     assert(statSync(file).size<=2000000 && !/[\t\r\n]/.test(file));
     const digest=pcm(readFileSync(file));
@@ -84,3 +84,4 @@ export function endpoints(raw,clips,block) {
   });
 }
 export const lookHash='de8e9e11290c84a8a64f138b1cea4c6255a1f4dd722018a48f9b3faf4e0fa4f5';
+export const taskHash='a48ff2f08a7c7893c5bb098871c8ed173cc7e5dc362932428c88842a6e79b275';

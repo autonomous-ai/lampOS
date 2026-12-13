@@ -18,7 +18,10 @@ export function guard(t0, end) {
   }
   function abort() {
     cancelled = true;
-    for (const id of active) signal(id, 'SIGTERM');
+    for (const id of active) {
+      signal(id, 'SIGTERM');
+      setTimeout(()=>{if(active.has(id))signal(id,'SIGKILL');},750).unref();
+    }
   }
   async function run(cmd,args,{input='',env=process.env,timeout=10000,cleanup=false,
                                capture=false,limit=4*1024*1024}={}) {
@@ -68,7 +71,7 @@ export const busHash = '0f8aafa8802e83f1a4a9bea7a24d6e5d4649b7ca2e38d52a4683f37a
 export function recorder(g, {LAMP_SSH:host,MIND_BUS:bus,MIND_ROOT:root}) {
   assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/.test(host ?? ''));
   for (const path of [bus,root]) {
-    assert(/^\/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/?)+$/.test(path ?? '') && !path.includes('//'));
+    assert(path?.startsWith('/') && path.slice(1).split('/').every(s=>/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(s)));
   }
   assert(bus.endsWith('/lamp-bus-lv'));
   const ns = '/tmp/mind10454-'+randomBytes(16).toString('hex');
