@@ -737,54 +737,6 @@ fn may_hold_once_decided(wait: AnswerWait) -> bool {
     wait.waited && wait.sounding && wait.heard
 }
 
-/// #1712's B (the first builder at 06:44, `LAMP_MOTION_KEEPS_ANSWER=on`):
-/// what the body's motion makes of `candidate`, a new sound while an answer
-/// is awaited and has not sounded (the request in flight, its first words
-/// not yet played). One that began as the body moved a joint is the lamp's
-/// own sound, its motors, as its playout is, and takes no turn
-/// ([`crate::body_motion::Judged::Moved`]). The lamp's name heard with it
-/// is still a call (as for [`while_answer_waits`]). Anything else is heard
-/// as before: no answer awaited, an answer that has sounded, or the lamp
-/// sounding now, where the duplex hears what is its own.
-fn body_heard(
-    judged: impl FnOnce() -> crate::body_motion::Judged,
-    reply: Option<&Reply>,
-    sounding: bool,
-    name_began_us: Option<u64>,
-    candidate: &crate::admission::Candidate,
-) -> crate::body_motion::Judged {
-    let awaited = reply.is_some_and(|current| current.local_input_ended && !current.had_audio);
-    let named = name_began_us.is_some_and(|began| {
-        began.saturating_add(crate::activity::CALL_BEFORE_US) >= candidate.trigger_read_at_us
-    });
-    if awaited && !sounding && !named {
-        judged()
-    } else {
-        crate::body_motion::Judged::Still
-    }
-}
-
-/// `LAMP_MOTION_VOICE` (#1712's B, the first builder at 03:27 on 21 Oct):
-/// what becomes of `candidate`, a sound [`body_heard`] found begun as the
-/// body moved. Its own speech blocks, from its first read to `at_us`,
-/// against the asker's level as the asker-first rule keeps it, and the
-/// levels it was judged on ([`crate::motion_voice`]).
-fn motion_voice_heard(
-    mode: crate::motion_voice::Mode,
-    asker_first: Option<&crate::asker_first::AskerFirst>,
-    reply: Option<&Reply>,
-    candidate: &crate::admission::Candidate,
-    at_us: u64,
-) -> (
-    crate::motion_voice::Decision,
-    Option<crate::asker_first::Levels>,
-) {
-    let levels = asker_first.zip(reply).and_then(|(rule, current)| {
-        rule.levels_since(current.owner.turn(), candidate.first_read_at_us, at_us)
-    });
-    (crate::motion_voice::decide(mode, levels.as_ref()), levels)
-}
-
 /// `LAMP_ENDPOINT_PAUSE_JOIN` (#4449, Sixth's P3 on #4916): `waits`, as
 /// [`while_answer_waits`] judged a sound set off in the grace after a line
 /// whose speech ended at `speech_end_us`, decided by the grace's end
@@ -8083,36 +8035,6 @@ fn conversation_with_gate_inner(
         .is_some()
         .then(|| crate::bus_out::NameIn::from_environment_on(lamp_msgs::NameHeard::RISING_TOPIC))
         .flatten();
-    // #1712's B: the body's joints, so that a sound its motors make while
-    // an answer is awaited takes no turn (`LAMP_MOTION_KEEPS_ANSWER=on`).
-    let mut motion_in = crate::body_motion::MotionIn::from_environment();
-    if motion_in.is_some() {
-        eprintln!(
-            "lamp-voice: motion keeps the answer: while an answer is awaited, a sound that begins as the body moves a joint (4 servo counts or more a message) is the lamp's own, unless its name is heard"
-        );
-    }
-    // Such a sound about as loud as the asker is theirs (`LAMP_MOTION_VOICE`).
-    let motion_voice = crate::motion_voice::Mode::from_environment();
-    // The sound the motion rule last found the asker's: decided once, so a
-    // later rule that holds it doesn't have it judged again on more blocks,
-    // and perhaps let go then (the reviewer's P3 1 on #2371).
-    let mut motion_kept_for: Option<crate::admission::CandidateId> = None;
-    if motion_in.is_some() && motion_voice != crate::motion_voice::Mode::Off {
-        eprintln!(
-            "lamp-voice: motion voice{}: a sound begun as the body moves is the asker's when its own speech is no more than {:.0} dB under theirs{}",
-            if motion_voice == crate::motion_voice::Mode::Record {
-                ", recorded only"
-            } else {
-                ""
-            },
-            f32::from(crate::motion_voice::MARGIN) / 7.5,
-            if asker_mode.applies() {
-                ""
-            } else {
-                "; LAMP_ASKER_FIRST is off, so no asker's level is known and nothing changes"
-            }
-        );
-    }
     if asker_first.is_some() {
         eprintln!(
             "lamp-voice: asker first{}: for {} s while an answer is awaited, speech more than {:.0} dB under the asker's takes no turn; {}",
@@ -11868,7 +11790,7 @@ fn conversation_with_gate_inner(
                         });
                     // A sound begun just after a line that ended before its
                     // name goes on from it (`LAMP_SECOND_OPEN_NAME`): the
-                    // answer wait and the body's motors don't let it go. The
+                    // answer wait doesn't let it go. The
                     // keeper's pause, the busy-room hold and asker-first,
                     // which keep the room's next voice off an awaited answer,
                     // still do (the reviewer's P3 on #2355).
@@ -11892,7 +11814,7 @@ fn conversation_with_gate_inner(
                     // Speech set off in the grace after a line a confident
                     // verdict ended, none of its answer heard
                     // (`LAMP_ENDPOINT_PAUSE_JOIN`): heard as any sound while
-                    // an answer waits, the body's motors and a cough let go
+                    // an answer waits, a cough let go
                     // as before (Sixth's P3 on #4916), but decided by the
                     // grace's end, while the answer is still kept back, so
                     // the second route joins the two ([`in_the_grace`]).
@@ -11988,9 +11910,6 @@ fn conversation_with_gate_inner(
                         ),
                     };
                     let own = while_own_line_waits(own_wait, reply.as_ref(), &candidate, at_us);
-                    // Decided as the line's person's: no rule after it takes
-                    // it for the body's motors, as the lamp's name isn't.
-                    let mut own_theirs_now = false;
                     // With `words`, its words too, as the answer's wait
                     // hears them (#2287's follow-up).
                     let own = match wait_words.as_mut() {
@@ -12023,7 +11942,6 @@ fn conversation_with_gate_inner(
                     match own {
                         WhileOwnLineWaits::AsBefore | WhileOwnLineWaits::Decide => {}
                         WhileOwnLineWaits::Theirs => {
-                            own_theirs_now = true;
                             if own_theirs_for != Some(candidate.id) {
                                 own_theirs_for = Some(candidate.id);
                                 eprintln!(
@@ -12120,103 +12038,6 @@ fn conversation_with_gate_inner(
                                 }}),
                             )?;
                             continue;
-                        }
-                    }
-                    // #1712's B: a new sound that began as the body moved a
-                    // joint, while an answer is awaited, is the lamp's own
-                    // motors: let go, and the answer goes on. Until the
-                    // body has said where it was then, it waits.
-                    if let Some(motion) = motion_in.as_mut().filter(|_| {
-                        !own_theirs_now
-                            && !goes_on_from_name
-                            && !after_the_call
-                            && motion_kept_for != Some(candidate.id)
-                    }) {
-                        let waits_until_us = candidate
-                            .trigger_read_at_us
-                            .saturating_add(crate::body_motion::WAITS_US)
-                            .min(candidate.decision_deadline_us.saturating_sub(20_000));
-                        match body_heard(
-                            || {
-                                motion.judge(
-                                    candidate.first_read_at_us,
-                                    candidate.trigger_read_at_us,
-                                    at_us,
-                                    crate::privacy_bus::wall_ms(),
-                                    waits_until_us,
-                                )
-                            },
-                            reply.as_ref(),
-                            reply_sounding(&playback_mask, reply, at_us),
-                            name_began_us,
-                            &candidate,
-                        ) {
-                            crate::body_motion::Judged::Moved { began, ended } => {
-                                let (decision, levels) = motion_voice_heard(
-                                    motion_voice,
-                                    asker_first.as_ref(),
-                                    reply.as_ref(),
-                                    &candidate,
-                                    at_us,
-                                );
-                                let mut moving = json!({"at_us":at_us,
-                                    "turn":reply.as_ref().map(|current| current.owner.turn()),
-                                    "onset_from_us":candidate.first_read_at_us,
-                                    "onset_to_us":candidate.trigger_read_at_us,
-                                    "moved_from_us":began,"moved_until_us":ended});
-                                if motion_voice != crate::motion_voice::Mode::Off {
-                                    moving["candidate"] = json!(candidate.id);
-                                    moving["motion_voice"] = json!(motion_voice.as_str());
-                                    moving["margin"] = json!(crate::motion_voice::MARGIN);
-                                    moving["asker_level"] =
-                                        json!(levels.map(|levels| levels.asker));
-                                    moving["heard_level"] =
-                                        json!(levels.map(|levels| levels.heard));
-                                    moving["heard_upper_tenth"] =
-                                        json!(levels.map(|levels| levels.upper));
-                                    moving["blocks"] =
-                                        json!(levels.map_or(0, |levels| levels.blocks));
-                                }
-                                if let crate::motion_voice::Decision::LetGo { would_keep } =
-                                    decision
-                                {
-                                    if let Some(rejection) =
-                                        admission.release_prospective(monotonic_us())?
-                                    {
-                                        record_input_rejection(trace, rejection)?;
-                                    }
-                                    detector.clear_prospective();
-                                    eprintln!(
-                                        "lamp-voice: a sound that began as the body moved a joint was let go; the answer goes on"
-                                    );
-                                    moving["kind"] = json!("input_let_go_body_moving");
-                                    moving["boundary"] = json!(
-                                        "a new sound began as the body moved a joint while an answer was awaited: the lamp's own motors"
-                                    );
-                                    if motion_voice != crate::motion_voice::Mode::Off {
-                                        moving["would_keep"] = json!(would_keep);
-                                        moving["boundary"] = json!(
-                                            "a new sound began as the body moved a joint while an answer was awaited: the lamp's own motors; levels on the face's scale, 7.5 to a decibel; would_keep: LAMP_MOTION_VOICE=on would have taken it for the asker's"
-                                        );
-                                    }
-                                    record(trace, moving)?;
-                                    continue;
-                                }
-                                // About as loud as the asker: theirs. It goes
-                                // on to the rules after this one, as if the
-                                // body were still.
-                                eprintln!(
-                                    "lamp-voice: a sound that began as the body moved a joint is about as loud as the asker: theirs, not the motors"
-                                );
-                                motion_kept_for = Some(candidate.id);
-                                moving["kind"] = json!("input_kept_body_moving");
-                                moving["boundary"] = json!(
-                                    "a new sound began as the body moved a joint while an answer was awaited, its own speech no more than the margin under the asker's: the asker's, judged on as if the body were still; levels on the face's scale, 7.5 to a decibel"
-                                );
-                                record(trace, moving)?;
-                            }
-                            crate::body_motion::Judged::Waits => continue,
-                            crate::body_motion::Judged::Still => {}
                         }
                     }
                     // #1123: while an answer is awaited and has not
