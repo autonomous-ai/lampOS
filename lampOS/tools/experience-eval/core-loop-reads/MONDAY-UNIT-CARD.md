@@ -6,6 +6,25 @@ The Sunday combined run was deferred by the PM. Reviewer 1 agreed that the
 existing binary-comparison put-back covers its temporary overrides, while a
 product update and consent migration need their own restoration records.
 
+## Monday 09:00 decision, GMT+7
+
+Core Loop posts the decision on #10173. The PM asks for a person only
+after READY. Until then the helper's 07:30 drill is the only booked work
+on this card. Stop the drill by 07:50 with ten minutes for handback.
+Attach its measured result and the 08:30 build receipt separately.
+Keep each missing item visible even if another check already failed.
+
+| Row | Evidence needed before READY | Current decision |
+|---|---|---|
+| All three | Combined verification below, approved baseline, reviewed stage and undo hashes, successful timed interruption recovery for the exact changes, both reviewers and helper sign-off | Waiting for Monday build and device evidence |
+| #10349 | Effective voice and bridge unit diff including mounts, pre-starts and directory undo. Test-only skill, memory and reminder IDs with scoped cleanup | Unavailable. Binary and environment overrides cannot install these directives |
+| #10359 | Isolated skills-manage@ request queue and controlled instance plus voice. No pending real request can be consumed | Unavailable. No isolated instance or reviewed undo yet |
+| #10354 | Private old and new trees, explicit pre-start target and isolation of all readers and writers, including skills-manage@ | Unavailable. Only the ordinary-user host fixture has run |
+
+Report each unavailable row with the missing evidence and next owner.
+The applied updater remains outside READY. A successful archive check or
+empty-override recovery alone leaves the three device rows unavailable.
+
 ## Artifact verification, 13 December
 
 The [complete inventory](MONDAY-ARTIFACT-PINS.json) records each downloaded
@@ -70,7 +89,7 @@ These three builds do not form a combined arm.
   combined commit and tree, run, ZIP digest, executables and source units
   after download. Stage only the reviewed subset through temporary kit
   overrides. No updater apply, feed change or permanent unit installation.
-- The helper records the actual starting release (expected 20165 or 19938),
+- The helper records the actual starting release,
   sequence, installed and running hashes, settings and service state after
   the night card and release selection. Stop on any mismatch with the
   approved receipt. Recheck immediately before staging.
@@ -144,6 +163,36 @@ are pinned and reviewed. Do not start partial staging to discover gaps.
 
 After interruption, any missing proof keeps the lock held. The helper's
 empty-override measurement does not cover these extra operations.
+
+## Person's script and observations
+
+The helper reads each cue only after its stage passes. Use the same cues
+on the found build and the candidate. Start with two ordinary calls
+("Hey Lamp, what time is it?"). Score each for accepted input, correct
+local minute and first word. Repeat after recovery and at final handback.
+
+1. **Voice and bridge.** With the person's permission, show a plain
+   single-colour card and ask "What colour is this card?" Check against
+   the physical card. Request a temporary skill that says "blue", then
+   invoke it twice. Ask to remember a synthetic test colour and recall
+   it. Set a test reminder for one minute and check it fires once.
+   Require one attributable record per write and no unrelated change.
+   Stop before any write lacking a scoped undo. Verify cleanup before
+   repeating on the other build.
+2. **PATH.** While the person repeats the two ordinary calls, verify
+   both root processes have exactly `/usr/sbin:/usr/bin:/sbin:/bin`.
+   Check the instance handled only the fixture request. A missing
+   process sample leaves that check unverified.
+3. **Consent.** Confirm the fixture skill cannot use the camera before
+   grant. Grant in the app, show the card, verify one permitted use,
+   revoke, then require denial on retry. Stop on any unexpected access.
+   The cloud unit can stop `os-server.service` before starting. Require
+   its found inactive state and exclusion of competing starts, or skip
+   this row. Verify it is still inactive at handback.
+
+Use fresh fixture identifiers per arm. Report only row number, outcome
+code, counts and milliseconds alongside build and recovery evidence.
+If a person withdraws, end the tests and restore immediately.
 
 ## Booking and person
 
