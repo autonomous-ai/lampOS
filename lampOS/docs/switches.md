@@ -1079,7 +1079,6 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_UNCLEAR_HUM` | When the lamp can't make out what you said, it gives a quick "hm?" and a listening look instead of silence. |
 | `LAMP_VAD_INPUT` | The lamp listens differently for your voice while it talks, to catch a "Stop" said over it. |
 | `LAMP_OWN_LINE_KEEPS` | Room noise no longer cancels the lamp's own hellos, reminders or news before they start; its name still does. |
-| `LAMP_MOTION_VOICE` | The lamp tries to tell your voice from its motor noise when you speak while it moves. |
 | `LAMP_SAME_VOICE_CALLER_ONLY` | The lamp learns a conversation's voice only from the person who called it, so others' lines don't take over. |
 | `LAMP_SAME_VOICE_CONFIRMS` | When the lamp can see only you, it can tell your line is yours by your voice; it never ends a chat by voice. |
 | `LAMP_SAME_VOICE_FOR` | The lamp checks your voice only before a linked service sends or reads in full. |

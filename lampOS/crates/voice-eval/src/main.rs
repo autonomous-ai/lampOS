@@ -79,7 +79,7 @@ const USAGE: &str = "usage:
   lamp-voice-eval mood-minute DIR
       the numbers of Mood's lamp minute from the taps tools/mood-minute.sh wrote in DIR
   lamp-voice-eval motion-voice SESSIONS... [--plays FILE]... [--offset-us N] [--json]
-      LAMP_MOTION_VOICE=record's levels for each sound the body-moving rule let go, with or
+      historical levels for each sound the body-moving rule let go, with or
       without a played line (#PLAY_US scene files or plays.tsv), and the bar that keeps the lines";
 
 /// `cost JOURNAL --prices FILE --arm NAME FROM TO ... [--voice-estimate
