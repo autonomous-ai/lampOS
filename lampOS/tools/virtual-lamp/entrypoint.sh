@@ -85,7 +85,7 @@ elif [ -w /run/lampos-tasks ]; then
   runsteps=yes
   mkdir -p -m 700 "$PRIV/run-control"; ln -sfn "$PRIV/run-control" /tmp/lampos-run-control
   # lamp-control (started by lamp-sim below) mints a run's token on the product's switches.
-  export LAMP_SKILL_TASKS=on LAMP_TASK_NO_YES=on LAMP_CONTROL_RUN_SOCKET_USER=same-user
+  export LAMP_TASK_NO_YES=on LAMP_CONTROL_RUN_SOCKET_USER=same-user
 fi
 # The door listens on this container's loopback; the relay takes what Docker publishes on $IP:$DOOR (from the gateway only) to it, so lamp-control sees
 # loopback for a program on the host, and the camera, microphone and speaker are not refused as "beyond the lamp's own network" (tools/virtual-lamp/door-relay.mjs).
@@ -300,7 +300,7 @@ EOF
     # lamp's one target, OpenClaw, which the Harness stub cannot provide.
     mkdir -p -m 700 "$dir/tasks" /var/lib/lampos-tasks/store; chmod 700 /var/lib/lampos-tasks/store
     ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/lampos-tasks/targets.json )
-    LAMP_TASKS_STEPS=on LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on \
+    LAMP_TASKS_STEPS=on LAMP_HARNESS_HOLD_UPDATES=on LAMP_OPENCLAW_ON_LAMP=on \
       LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
       /usr/local/bin/lamp-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
       --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
