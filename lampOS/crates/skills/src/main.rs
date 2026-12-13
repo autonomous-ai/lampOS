@@ -1299,30 +1299,6 @@ fn serve(
         );
         engine = engine.telling_the_sitting();
     }
-    // Who was here's mark of someone the lamp knows, never a name, only
-    // with LAMP_WHO_WAS_HERE_KNOWN=on and the eyes' known file (#1685).
-    if lamp_skills::known::marking() {
-        match &options.known_file {
-            Some(path) => {
-                eprintln!(
-                    "lamp-skills: Who was here may say someone the lamp knows was here, never who ({})",
-                    lamp_skills::known::ENVIRONMENT
-                );
-                engine = engine.marking_known(path.clone());
-                if lamp_skills::known::naming() {
-                    eprintln!(
-                        "lamp-skills: Who was here may name someone who said yes to being named ({})",
-                        lamp_skills::known::NAMES_ENVIRONMENT
-                    );
-                    engine = engine.naming_who_said_yes();
-                }
-            }
-            None => eprintln!(
-                "lamp-skills: {} is on without --known-file or LAMP_SKILLS_KNOWN_FILE, so Who was here marks nobody",
-                lamp_skills::known::ENVIRONMENT
-            ),
-        }
-    }
     // A made skill's read told once that its service isn't linked (#5288's
     // fallback): kept in the state folder, so a restart never tells it
     // again. Nowhere to keep it, nothing is told.

@@ -26,6 +26,8 @@ pub struct History {
 /// What the record of the room says, in its skill's own words
 /// (`[history.words]`, #940): its head, each line, who, and each length and
 /// time. Each is words, as a say's are, and only the slots named here.
+/// Named and plural variants remain part of the file format. The record
+/// uses only the anonymous, singular variants.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Words {
@@ -169,14 +171,6 @@ pub struct Visits {
     unseen: VecDeque<(u64, u64)>,
     /// The newest value: when, and whether someone was there.
     last: Option<(u64, bool)>,
-    /// With `LAMP_WHO_WAS_HERE_KNOWN=on` (`crate::known`): the spells, by
-    /// their start, in which the eyes knew the face at the lamp. A mark
-    /// only: no name, nothing of whom.
-    known: Vec<u64>,
-    /// With `LAMP_WHO_WAS_HERE_NAMES=on` too (#1997): the names the eyes knew
-    /// in a spell, by the spell's start, only of people who said yes to
-    /// being named to others, four a spell at most, in memory only.
-    names: Vec<(u64, String)>,
 }
 
 /// How a spell's person is said: as someone, someone the lamp knows, or
@@ -339,7 +333,7 @@ impl Visits {
                 fill(
                     text,
                     &[
-                        ("who", &who),
+                        ("who", who),
                         ("long", &length(long_us, words)),
                         ("when", &when(*from)),
                     ],
@@ -487,9 +481,7 @@ mod tests {
             now_us: u64,
             within_us: u64,
             when: impl Fn(u64) -> String,
-            telling: Telling,
         ) -> String {
-            let marked = telling != Telling::Someone;
             let Some((last_us, someone)) = visits.last else {
                 return "The lamp has no record of who was at it: its eyes have said nothing about \
                         the room since it started (presence is off, or they could not see). Say you \
@@ -525,11 +517,7 @@ mod tests {
                     (false, false) => (
                         "was heard near the lamp, not seen,",
                         "has been heard near the lamp, not seen,",
-                    ),
-                    (false, true) => (
-                        "were heard near the lamp, not seen,",
-                        "have been heard near the lamp, not seen,",
-                    ),
+                    )
                 };
                 match until {
                     Some(until) if *until >= since => lines.push((
@@ -598,9 +586,8 @@ mod tests {
                 format!(
                     "The lamp's record of the room over the last {}, times only, from its eyes and \
                      ears: it never knows who anyone was, and keeps no picture.",
-                    length(within_us)
-                )
-            };
+                length(within_us)
+            );
             for (_, line) in lines {
                 told.push('\n');
                 told.push_str(&line);
@@ -671,20 +658,14 @@ mod tests {
         let face = Some(SeenBy::Face);
         let voice = Some(SeenBy::Voice);
         let mut away = Visits::default();
-        hold(
-            &mut away,
-            (0, 600),
-            true,
-            face,
-            &["known", "Alpha", "Beta", "Gamma"],
-        );
-        hold(&mut away, (600, 1_200), false, None, &[]);
-        hold(&mut away, (1_200, 1_260), true, voice, &["Alpha", "Beta"]);
-        hold(&mut away, (1_260, 1_300), false, None, &[]);
-        hold(&mut away, (1_300, 1_320), true, voice, &["Delta"]);
-        hold(&mut away, (1_320, 1_400), false, None, &[]);
-        hold(&mut away, (1_400, 1_500), true, face, &["known"]);
-        hold(&mut away, (1_500, 1_600), false, None, &[]);
+        hold(&mut away, (0, 600), true, face);
+        hold(&mut away, (600, 1_200), false, None);
+        hold(&mut away, (1_200, 1_260), true, voice);
+        hold(&mut away, (1_260, 1_300), false, None);
+        hold(&mut away, (1_300, 1_320), true, voice);
+        hold(&mut away, (1_320, 1_400), false, None);
+        hold(&mut away, (1_400, 1_500), true, face);
+        hold(&mut away, (1_500, 1_600), false, None);
         // Nothing from 1 600 s to 2 000 s: a stretch unseen.
         hold(&mut away, (2_000, 2_010), false, None, &[]);
         hold(&mut away, (2_010, 9_212), true, voice, &["Alpha", "Beta"]);
@@ -693,15 +674,13 @@ mod tests {
         let mut one_heard = Visits::default();
         hold(&mut one_heard, (0, 100), true, voice, &["Delta"]);
         let mut heard = Visits::default();
-        hold(&mut heard, (0, 100), true, voice, &[]);
+        hold(&mut heard, (0, 100), true, voice);
         let mut here = Visits::default();
-        hold(&mut here, (0, 30), true, face, &[]);
+        hold(&mut here, (0, 30), true, face);
         let mut stopped = Visits::default();
-        hold(&mut stopped, (0, 100), true, face, &[]);
+        hold(&mut stopped, (0, 100), true, face);
         let cases = [
             (&away, 9_210 * S),
-            (&many, 100 * S),
-            (&one_heard, 100 * S),
             (&heard, 100 * S),
             (&here, 30 * S),
             (&stopped, 500 * S),
@@ -740,15 +719,9 @@ mod tests {
             "a name only for someone who said yes",
             "has no record",
             "- someone was at the lamp for",
-            "- someone the lamp knows was at the lamp for",
-            "- Alpha, Beta and Gamma were at the lamp for",
-            "- Delta was heard near the lamp, not seen, for",
-            "- Alpha and Beta were heard near the lamp, not seen, for",
+            "- someone was heard near the lamp, not seen, for",
             "- someone has been at the lamp for",
-            "- Alpha and Beta have been at the lamp for",
             "- someone has been heard near the lamp, not seen, for",
-            "- Delta has been heard near the lamp, not seen, for",
-            "- Alpha and Beta have been heard near the lamp, not seen, for 2 h, since",
             "- it could not see or hear the room for 6 min, ",
             "- it has not been able to see the room since",
             "- nobody else was at the lamp in that time",
@@ -947,92 +920,6 @@ mod tests {
                 && told.contains("\n- someone has been at the lamp for under a minute, since under a minute ago, and still is"),
             "{told}"
         );
-    }
-
-    /// #1685's mark (`LAMP_WHO_WAS_HERE_KNOWN`, the first builder's (a)): a
-    /// spell the eyes knew the face in is said as "someone the lamp knows",
-    /// never who, and only when marked; without it the words are as before.
-    #[test]
-    fn a_spell_the_eyes_knew_is_someone_the_lamp_knows_and_never_who() {
-        let mut visits = Visits::default();
-        visits.known_here();
-        assert!(visits.known.is_empty(), "no spell going on: nothing kept");
-        visits.seen(true, 0, Some(SeenBy::Face), 10 * M);
-        visits.known_here();
-        visits.known_here();
-        assert_eq!(visits.known, [10 * M], "once a spell");
-        visits.seen(false, 20, None, 20 * M);
-        visits.seen(true, 0, Some(SeenBy::Face), 30 * M);
-        visits.seen(false, 20, None, 40 * M);
-        let when = ago(41 * M);
-        let told = visits.told_as(41 * M, 60 * M, &when, Telling::Known, &own_words());
-        assert!(
-            told.contains("- someone the lamp knows was at the lamp for "),
-            "{told}"
-        );
-        assert_eq!(
-            told.matches("- someone was at the lamp for ").count(),
-            1,
-            "the second spell: {told}"
-        );
-        assert!(told.contains("only whether its eyes knew a face"), "{told}");
-        // Unmarked (no switch, or a skill without known_faces): as before.
-        let plain = visits.told_as(41 * M, 60 * M, &when, Telling::Someone, &own_words());
-        assert_eq!(plain, visits.told(41 * M, 60 * M, &when, &own_words()));
-        assert!(
-            !plain.contains("the lamp knows") && plain.contains("never knows who"),
-            "{plain}"
-        );
-        // A day on, the marked spell is pruned with the spells, and its mark
-        // with it (the reviewer's P3 on #1997).
-        let day = KEPT_US + 41 * M;
-        visits.seen(true, 0, Some(SeenBy::Face), day);
-        visits.known_here();
-        assert_eq!(visits.known, [day], "only the new spell's mark is kept");
-    }
-
-    /// #1997: with names on, a spell is said with the names kept for it
-    /// (only of people who said yes), "were" for two; a spell the eyes knew
-    /// with no name is someone the lamp knows; names no longer in the eyes'
-    /// `tellable` are let go before telling.
-    #[test]
-    fn a_spell_is_named_only_for_who_said_yes_and_let_go_on_a_no() {
-        let mut visits = Visits::default();
-        visits.named("Alpha");
-        assert!(visits.names.is_empty(), "no spell going on: nothing kept");
-        visits.seen(true, 0, Some(SeenBy::Face), 10 * M);
-        visits.known_here();
-        for name in ["Alpha", "Alpha", "Beta", "Gamma", "Delta", "Epsilon"] {
-            visits.named(name);
-        }
-        assert_eq!(visits.names.len(), 4, "at most four, each once");
-        visits.seen(false, 20, None, 20 * M);
-        visits.seen(true, 0, Some(SeenBy::Face), 30 * M);
-        visits.known_here();
-        visits.seen(false, 20, None, 40 * M);
-        let when = ago(41 * M);
-        visits.keep_names(&["Alpha".to_owned(), "Beta".to_owned()]);
-        let told = visits.told_as(41 * M, 60 * M, &when, Telling::Named, &own_words());
-        assert!(
-            told.contains("- Alpha and Beta were at the lamp for "),
-            "{told}"
-        );
-        assert!(
-            told.contains("- someone the lamp knows was at the lamp for "),
-            "the second spell, known with no name: {told}"
-        );
-        assert!(
-            told.contains("a name only for someone who said yes"),
-            "{told}"
-        );
-        // Not named: the names aren't said.
-        let known = visits.told_as(41 * M, 60 * M, &when, Telling::Known, &own_words());
-        assert!(!known.contains("Alpha"), "{known}");
-        // A no: Beta's name goes.
-        visits.keep_names(&["Alpha".to_owned()]);
-        let after = visits.told_as(41 * M, 60 * M, &when, Telling::Named, &own_words());
-        assert!(after.contains("- Alpha was at the lamp for "), "{after}");
-        assert!(!after.contains("Beta"), "{after}");
     }
 
     #[test]

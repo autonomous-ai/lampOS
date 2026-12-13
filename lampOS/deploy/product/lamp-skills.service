@@ -111,8 +111,8 @@ Environment=LAMP_SKILLS_OWNER_FILE=%d/owner
 # would exit 2 on the flag (#2157).
 Environment=LAMP_SKILLS_DAILY_FILE=/var/lib/lampos-skills-state/daily.json
 # The eyes' known file (lamp-eyes --known-file, 0600 to lampos), so a watch's own asker ends it by
-# their face (#1685, docs/guard-mode.md); read only while a watch is on, or by Who was here with
-# LAMP_WHO_WAS_HERE_KNOWN=on. An Environment= line too, as --known-file is as new as guard mode
+# their face (#1685, docs/guard-mode.md); read only while a watch is on.
+# An Environment= line too, as --known-file is as new as guard mode
 # (19 Oct) and would end an older lamp-skills at its start (#2157).
 Environment=LAMP_SKILLS_KNOWN_FILE=/run/lampos-eyes/known
 # The developer folder: skills a paired computer pushed over lamp-control

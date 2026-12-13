@@ -2,19 +2,10 @@
 //! the known person at the lamp while they are there, renewed every 2 s,
 //! removed when nobody is near. Only someone who asked the lamp to remember
 //! their face is ever in it.
-//!
-//! Who was here (#1685; Third's privacy read and the first builder's (a), 20
-//! Oct 00:15 on #1997) reads it with `LAMP_WHO_WAS_HERE_KNOWN=on` for one
-//! mark per spell: someone the lamp knows was there. The name is read and
-//! let go at once, never kept or said: being remembered for a greeting
-//! isn't agreeing to have your visits told to whoever asks.
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-/// Where Who was here's switch is read. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_WHO_WAS_HERE_KNOWN";
-/// Who was here's bound: the eyes' own renewal period, so a stranger who
-/// sits down just after the known person left is not marked for them.
+/// The eyes' renewal period, used when checking for the owner.
 pub const MARK_FRESH: Duration = Duration::from_secs(2);
 /// The longest name the eyes keep (`who::MOST_NAME_CHARS`), in bytes with
 /// room for any letters.

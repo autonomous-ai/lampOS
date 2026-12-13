@@ -21,18 +21,7 @@ What it keeps, and what it never does:
   was heard is said as that: someone heard near the lamp, not seen.
 - **It cannot tell who.** The time going on now is yours; a visit before it
   may have been you too, coming and going. It says what it noticed and
-  never guesses a name. With its switch on (`LAMP_WHO_WAS_HERE_KNOWN=on`,
-  off unless set), a visit by someone who asked the lamp to remember their
-  face is said as "someone the lamp knows", never who: being remembered
-  for a greeting isn't agreeing to have your visits told to whoever asks.
-  Anyone else is still someone.
-- **A name only with its own yes.** With names on too
-  (`LAMP_WHO_WAS_HERE_NAMES=on`, off unless set), someone the lamp remembers
-  who said yes to being named to others ("you can tell people when I've
-  been here", asked at the lamp, only of their own face) is said by name.
-  "Don't tell anyone I was here" takes it back, and from then on their
-  visits, past ones too, are someone the lamp knows. Forgetting their face,
-  or the reset, takes it away. A name lives only in memory.
+  never guesses a name.
 - **It says when it could not see.** While the camera was closed (the
   privacy switch, a mute) the lamp does not know who came, and says so.
 - **Only when asked.** It never tells you on its own who came by.
