@@ -1042,7 +1042,7 @@ pub(crate) const QUIET_GOING_ON_HELD: &str = "a quiet room: a conversation with 
 
 /// Why the second route holds a line let out only by a trusted session
 /// when its voice print says someone else's than the conversation's, with
-/// `LAMP_QUIET_GOING_ON_SAME_ONE` or `LAMP_GOING_ON_NOT_OWN` on (the first
+/// `LAMP_QUIET_GOING_ON_SAME_ONE` on (the first
 /// builder at 09:40 on #2428), as its journal says it after "held back: ".
 pub(crate) const TRUSTED_NOT_CARRIED: &str =
     "the session's trust is the caller's, and the line's voice print says someone else";
@@ -1364,13 +1364,6 @@ pub const NOT_FOR_ME_WORDS_ENVIRONMENT: &str = "LAMP_NOT_FOR_ME_WORDS";
 /// nor kept as a conversation with the lamp ([`Engine::declining_silently`],
 /// `Heeding::declining_silently`, #3945): `on`, and nothing else.
 pub const DECLINE_SILENT_ENVIRONMENT: &str = "LAMP_DECLINE_SILENT";
-
-/// Where the worker reads whether the lamp's own answers to lines let out
-/// only as the conversation going on keep that conversation going: `on`, and
-/// nothing else, and they don't when another face than the caller's is
-/// seen speaking the line (the first builder's 17:2x task and 01:02 on Queue
-/// #1722, `Heeding::not_counting_own_answers`).
-pub const GOING_ON_NOT_OWN_ENVIRONMENT: &str = "LAMP_GOING_ON_NOT_OWN";
 
 /// Where the worker reads whether, in a busy room with nobody turned to the
 /// lamp, the text shows a call only as the name set off as one or with the
@@ -2310,7 +2303,7 @@ pub enum Did {
     /// audio plays as it is sent, each packet after the one before: a
     /// conversation goes on from the end of what it said, not from when its
     /// answer began (#1712, the first builder at 19:21). The first field is
-    /// the request its words answer (`LAMP_GOING_ON_NOT_OWN`). With
+    /// the request its words answer. With
     /// `LAMP_SIMPLE_CALL` a fixed line's words are told too (a stop's "Okay,
     /// I'll stop there.", `Shared::fixed_words_sent`): every time the lamp
     /// speaks, the window opens.
@@ -3516,7 +3509,7 @@ fn past_silent_inactive(keeps: bool, hears: bool) -> Option<&'static str> {
             "the rule keeps no sign of another voice here (LAMP_JOIN_CUT_WORDS or LAMP_SECOND_NAME_CARRIES keep it)",
         ),
         (true, false) => Some(
-            "no voice can show another person here (no printer started, a standby beside Live, the prints for the linked services only, the voice only confirming with LAMP_SAME_VOICE_CONFIRMS, or none of LAMP_SPOKEN_TO, LAMP_QUIET_GOING_ON_SAME_ONE, LAMP_GOING_ON_NOT_OWN, LAMP_MEMORY_FOLLOWS_FACE on)",
+            "no voice can show another person here (no printer started, a standby beside Live, the prints for the linked services only, the voice only confirming with LAMP_SAME_VOICE_CONFIRMS, or none of LAMP_SPOKEN_TO, LAMP_QUIET_GOING_ON_SAME_ONE, LAMP_MEMORY_FOLLOWS_FACE on)",
         ),
     }
 }

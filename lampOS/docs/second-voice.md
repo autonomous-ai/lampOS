@@ -4370,16 +4370,12 @@ after a take-over, but now for every turn:
 - **The same-voice check** (`LAMP_SAME_VOICE_MODEL`, beside
   `LAMP_SPOKEN_TO=on`, [same-voice.md](same-voice.md)): as on Live, and
   only as the lamp's only voice (a standby beside Live loads none). Here
-  `LAMP_QUIET_GOING_ON_SAME_ONE=on` or `LAMP_GOING_ON_NOT_OWN=on` start it
-  too, without `LAMP_SPOKEN_TO`: their sign of someone else reads its
-  prints, and lamp-52e6 ran them with no print all run (#2341). Without
+  `LAMP_QUIET_GOING_ON_SAME_ONE=on` can also start it. Without
   `LAMP_SPOKEN_TO` the prints feed only that sign and a trusted session's
   hold (below): this check
   (`Heeding::voice_going_on`) ends no conversation, so a person's own short
-  follow-up that reads low still goes on. With none of the
-  three the journal says "the same voice is judged only with
-  LAMP_SPOKEN_TO, LAMP_QUIET_GOING_ON_SAME_ONE or LAMP_GOING_ON_NOT_OWN on:
-  not judged". Tests: `worker::tests::same_voice_starts_for_the_rules_that_read_it`,
+  follow-up that reads low still goes on. Tests include
+  `worker::tests::same_voice_starts_for_the_rules_that_read_it`,
   `worker::tests::a_low_print_without_spoken_to_keeps_the_conversation_going`. The
   worker starts the same `lamp-same-voice` child; the engine hands it every
   chunk of a spoken line (`Engine::hearing`), of which `Voices` keeps the
@@ -5620,7 +5616,7 @@ after a take-over, but now for every turn:
   to the rule (`Did::Declined`, `Heeding::declining_silently`): what the
   line's let-out began is undone, so the next line finds no conversation
   going on from it. Its call carries nothing (`called_at` and the caller's
-  faces as before it), the `LAMP_GOING_ON_NOT_OWN` chain its let-out ended
+  faces as before it), the chain its let-out ended
   stands again, the `LAMP_SAME_SPEAKER_CARRIES` carry is as before it, and
   any words of its answer told (`Did::Said`; none, with the hold, on a
   line that may be declined) keep nothing going, while another answer's
@@ -5676,8 +5672,7 @@ after a take-over, but now for every turn:
   by the first builder at 01:21 on Queue #1722. A line let out only as the
   conversation going on (no name, no call, no face turned, not said close
   to it) is held only when it is surely someone else's and answers no
-  question of the lamp's (`Heeding::someone_else`, the one check
-  `LAMP_GOING_ON_NOT_OWN` reads too): with `LAMP_SAME_VOICE_MODEL`, another
+  question of the lamp's (`Heeding::someone_else`). With `LAMP_SAME_VOICE_MODEL`, another
   voice: a print scored under 0.30 against the caller's
   (`same_voice::DIFFERENT_BELOW`, the first builder at 02:33: on
   lamp-4ace's mic2 on 21 Oct at 02:29 the same voice in a quiet room scored
@@ -7831,8 +7826,7 @@ after a take-over, but now for every turn:
   only 20 s from the end of the lamp's words (LAMP_FOLLOW_UPS)` where they
   would have. On lamp-74ff after #8656, "And of Argentina?" 35 s after a
   short answer was answered by the thread's 45 s. The answer to a line let
-  out renews the window, since the product sets neither
-  `LAMP_GOING_ON_NOT_OWN` nor `LAMP_UNTIED_GOING_ON`. In a busy room the
+  out renews the window because the product leaves `LAMP_UNTIED_GOING_ON` off. In a busy room the
   conversation goes on 20 s from the end of the lamp's words
   (`FOLLOW_UPS_GOING_ON_FOR`, `follows_on::WITHIN_US`), not 15
   (`BUSY_GOING_ON_FOR`), and the journal's `no conversation going on` says
@@ -8396,7 +8390,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   words are filed in their record, which their day recall may take as theirs
   ([memory.md](memory.md), [switches.md](switches.md)).
 - **A session's trust is the caller's** (with `LAMP_QUIET_GOING_ON_SAME_ONE=on`
-  or `LAMP_GOING_ON_NOT_OWN=on` and `LAMP_SAME_VOICE_MODEL`, the first
+  and `LAMP_SAME_VOICE_MODEL`, the first
   builder at 09:40 on #2428). Past its first two lines a session is trusted
   (`attention::FRESH_REQUESTS`), and a line is let out as "the session has
   heard enough to be trusted" in any room the strict busy rule doesn't
@@ -8414,53 +8408,6 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   read for every line (`Heeding::voice_going_on`); with it, trust alone lets
   nothing out. Test:
   `worker::tests::a_trusted_session_does_not_carry_to_another_voice`.
-- **Its own answers keep nothing going** (`LAMP_GOING_ON_NOT_OWN=on`, the
-  first builder's 17:2x task on #1722). A conversation goes on, on this
-  route, by the thread's window (45 s from the start of any answer of the
-  lamp's), the 20 s after its words, a busy room's 15 s after them, or a
-  call (`Heeding::signs`, `going_on_from`, `went_on_told`). Every answer
-  renewed the first three, so one answer to two people's talk let their
-  next line out as the conversation going on, and so on: on lamp-4ace at
-  16:34 (`6225eb110c2c`), after scene 1's question, requests 31 to 35 were
-  each `its answer is played: …, only as the conversation going on`. With
-  the switch, once a line is let out only as the conversation going on
-  (`attention::Attention::played_on_the_conversation_alone`) and is surely
-  another person's, the request is kept (`Heeding::chain`), and the lamp's answers to the requests kept
-  open no window (`Thread::said_last_ago_but`; their words' end,
-  `Did::Said`, is left out too), in a quiet room or a busy one, and the
-  same-voice check's "under the mark" reads the same. Its other lines (a
-  reminder, news, Welcome back, a skill's say, an answer to a line said to
-  it) open their window as before, so a reply to them goes on (the
-  reviewer's 21:39 case: "Your tea is ready." 250 s after the chain was
-  cut, "Thanks, I'll go and get it now." 5 s later is answered). A line
-  said to the lamp (a call, a face, a reply to its question) and answered
-  empties the requests kept, and a line that may answer the lamp's own
-  question reads all its words. Surely another person's (the first
-  builder's 01:02 on #1722: on lamp-4ace at 00:32 the switch held one
-  person's day lines, 12/12 to 9/12, "What do you see right now?",
-  "Remember that my favourite colour is green." and "What time is it?"
-  each `no_audio_answer`) means its print scored under 0.30 against the
-  caller's (`same_voice::DIFFERENT_BELOW`, the first builder at 02:33:
-  on lamp-4ace's mic2 on 21 Oct at 02:29 the same voice in a quiet room
-  scored down to 0.35, other voices up to 0.29), or the eyes saw a face
-  speaking it not turned to the lamp, none of them the answered caller's,
-  as the quiet rule above reads it (`Heeding::someone_else`, #2305's
-  `caller_faces` and speaking-faces reader, read with this switch too). No
-  print (a line begun over the lamp's voice, or under 1.5 s) is never
-  another voice and goes on as the conversation (the first builder at
-  02:19). The conversation's own check reads the same bar of 0.30 (one
-  bar since the first builder's 03:50 on #1722): #829 holds a line under
-  it at its verdict, or, known after its answer, ends the conversation at
-  the next line, with the switch as without it; the same voice at 0.35
-  now goes on there too. A line with nothing to tell
-  the speakers apart (no voice model, no speaking face seen) is taken for
-  the same person's follow-up, and its answer renews the window as
-  without the switch: without a speaking face (lamp-4ace's played test,
-  most lamps today) the switch does nothing. The journal says `the lamp's answers to requests [N, …], let out only as the
-  conversation going on, keep no conversation going
-  (LAMP_GOING_ON_NOT_OWN)`. Not changed: the session fact, the Policy's
-  `lamp_spoke_lately`, a checked sound's `lamp_just_asked`, and the Live
-  route.
 - **Untied talk keeps nothing going** (`LAMP_UNTIED_GOING_ON=on`,
   `crate::untied_going_on`, #3882; off by default and not in the product
   unit). On lamp-06c1 on 28 Oct, with the product unit's environment, made
@@ -8472,8 +8419,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   or the 20 s and busy room's 15 s after its words. A line begun over the
   lamp's answer (timing only, the coordinator's `over_the_lamps_voice`) was
   also exempt from the people's-talk note (`Heeding::conversation_note_for`).
-  `LAMP_GOING_ON_NOT_OWN` breaks such a chain only with a face or a voice
-  print. With this switch, a line let out only as the conversation going on
+  With this switch, a line let out only as the conversation going on
   (`Attention::played_on_the_conversation_alone`, so with `LAMP_SPOKEN_TO`:
   no name, no call, no face turned, not near, no reply to the lamp's
   question) is **tied** to the lamp when its words ask for the lamp's own
@@ -8509,8 +8455,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   "tell"/"ask"/"remind" then a name). Otherwise it is untied, and:
   - **No renewal (C2):** the request joins `Heeding::chain`, so its answer's
     exchange and its words' end (`Did::Said`) are left out of the thread's
-    45 s, the 20 s after the lamp's words and a busy room's 15 s, as
-    `LAMP_GOING_ON_NOT_OWN`'s chain is. The lamp still answers it if the
+    45 s, the 20 s after the lamp's words and a busy room's 15 s. The lamp still answers it if the
     model does; the thread, memory and every other reader keep the
     exchange as before.
   - **Told it may be people's talk (C1):** it gets `CONVERSATION_ALONE`
@@ -8525,8 +8470,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   model is told it may be people's talk, not that it cut in
   (LAMP_UNTIED_GOING_ON)`. A later line's journal of the lamp's answers
   left out names what put them there: `LAMP_UNTIED_GOING_ON` when all were
-  untied lines, `LAMP_GOING_ON_NOT_OWN` when none were (as without the
-  switch), both when mixed (`Heeding::chain_by`). **Cost:** a person's own new, unrelated question
+  untied lines, `non-renewing answers` when none were, both when mixed
+  (`Heeding::chain_by`). **Cost:** a person's own new, unrelated question
   two turns in, with no name, no face and no word of the last answer, is
   not answered; they say the name or face the lamp. Test:
   `worker::tests::untied_talk_after_an_answer_keeps_no_conversation_going`

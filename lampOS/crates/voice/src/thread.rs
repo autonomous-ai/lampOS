@@ -1788,8 +1788,7 @@ impl Thread {
         self.said_last_ago_but(now, &[])
     }
 
-    /// [`Self::said_last_ago`], the lamp's answers to `but` left out
-    /// (`LAMP_GOING_ON_NOT_OWN`).
+    /// [`Self::said_last_ago`], the lamp's answers to `but` left out.
     pub fn said_last_ago_but(&self, now: Instant, but: &[u64]) -> Option<Duration> {
         self.exchanges
             .iter()

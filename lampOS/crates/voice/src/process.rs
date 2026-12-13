@@ -3833,7 +3833,6 @@ fn second_route_worker_environment(
         // A remember that kept nothing gives its line back to the journal.
         crate::tools::REFUSED_KEEP_ENVIRONMENT,
         crate::second_provider::SKILL_LOOK_ENVIRONMENT,
-        crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT,
         // Untied talk keeps no conversation going (#3882).
         crate::untied_going_on::ENVIRONMENT,
         // With `held`, a grace after the lamp's answer (#5124).
@@ -4317,7 +4316,6 @@ mod tests {
             crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
             crate::second_provider::SKILL_LOOK_ENVIRONMENT,
-            crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT,
             crate::untied_going_on::ENVIRONMENT,
             crate::untied_going_on::GRACE_ENVIRONMENT,
             crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
@@ -5887,7 +5885,6 @@ mod tests {
                     || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
                     || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
-                    || name == crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT
                     || name == crate::untied_going_on::ENVIRONMENT
                     || name == crate::untied_going_on::GRACE_ENVIRONMENT
                     || name == crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT
@@ -6155,8 +6152,6 @@ mod tests {
                     "LAMP_GOING_ON_CARRY_MAY_DECLINE=on",
                     "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
                     "LAMP_GOING_ON_MAY_DECLINE=on",
-                    "LAMP_GOING_ON_NOT_OWN=on",
-                    "LAMP_HARD_ASKS_TO_AGENT=on",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HELD_WORDS_SEEN=on",
                     "LAMP_HISTORY_FORGET=on",

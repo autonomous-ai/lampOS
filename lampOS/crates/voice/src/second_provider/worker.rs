@@ -6131,8 +6131,6 @@ pub fn serve(
         let quiet_same_one =
             std::env::var(crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT)
                 .is_ok_and(|value| value == "on");
-        let not_own = std::env::var(crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT)
-            .is_ok_and(|value| value == "on");
         // The same-voice check (#829): its child loads its model now. Only
         // as the lamp's only voice: a standby beside Live loads none.
         let printing = checking_the_voice_for(
@@ -6140,7 +6138,6 @@ pub fn serve(
             files.same_voice.clone().filter(|_| route.only_voice),
             files.spoken_to
                 || quiet_same_one
-                || not_own
                 || crate::follows_face::on()
                 || files.same_voice_confirms.is_some(),
             (files.same_voice_for_services, services_on),
@@ -6741,18 +6738,6 @@ pub fn serve(
                     .lock()
                     .is_ok_and(|mut heeding| heeding.prints_filled(request))
             });
-        }
-        // The lamp's own answers to lines let out only as the conversation
-        // going on keep no conversation going (`LAMP_GOING_ON_NOT_OWN=on`).
-        if not_own {
-            eprintln!(
-                "lamp-voice second: the lamp's answers to lines let out only as the conversation going on keep no conversation going (LAMP_GOING_ON_NOT_OWN)"
-            );
-            if let Ok(mut heeding) = heeding.lock() {
-                // Another face than the caller's seen speaking a line tells
-                // it is another person's; the same reader as above.
-                heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
         }
         // The lamp's answers to lines let out only as the conversation
         // going on, with no tie to it, keep no conversation going
@@ -9581,8 +9566,6 @@ pub(crate) struct Heeding {
     /// not read from the process while judging, so the tests judge with the
     /// product unit's (#9963).
     looks_read: crate::speaking_faces::Reading,
-    /// `LAMP_GOING_ON_NOT_OWN=on` ([`Self::not_counting_own_answers`]).
-    not_own: bool,
     /// With it: the lines let out only as the conversation going on since
     /// the lamp last answered a line said to it. Its answers to them carry
     /// no conversation; its other lines do, as before.
@@ -9904,8 +9887,7 @@ fn one_face_not_acted(records: bool) -> Option<&'static str> {
 
 /// The same-voice check (#829) on `heeding`, its child made by `start` with
 /// `model`, when a rule reads its prints (`read`): `LAMP_SPOKEN_TO`'s
-/// conversation check, or `LAMP_QUIET_GOING_ON_SAME_ONE`'s and
-/// `LAMP_GOING_ON_NOT_OWN`'s voice sign of someone else
+/// conversation check, or `LAMP_QUIET_GOING_ON_SAME_ONE`'s voice sign of someone else
 /// ([`Heeding::someone_else`]), which lamp-52e6 runs without
 /// `LAMP_SPOKEN_TO` (#2341). #829's own conversation check still reads them
 /// only beside `LAMP_SPOKEN_TO` ([`Heeding::voice_going_on`]).
@@ -9994,7 +9976,7 @@ fn checking_the_voice_for(
         },
         (false, Some(_)) => {
             eprintln!(
-                "lamp-voice second: the same voice is judged only with LAMP_SPOKEN_TO, LAMP_QUIET_GOING_ON_SAME_ONE, LAMP_GOING_ON_NOT_OWN or LAMP_MEMORY_FOLLOWS_FACE on: not judged"
+                "lamp-voice second: the same voice is judged only with LAMP_SPOKEN_TO, LAMP_QUIET_GOING_ON_SAME_ONE, or LAMP_MEMORY_FOLLOWS_FACE on: not judged"
             );
             Printing::None
         }
@@ -10291,9 +10273,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     }
     if on(crate::said_to_me::NAME_IN_LINE_ENVIRONMENT) {
         heeding.naming_only_in_the_line();
-    }
-    if on(second::GOING_ON_NOT_OWN_ENVIRONMENT) {
-        heeding.not_counting_own_answers();
     }
     let untied = switch(crate::untied_going_on::ENVIRONMENT);
     if crate::untied_going_on::held_for(untied.as_deref()) {
@@ -11442,7 +11421,6 @@ impl Heeding {
             asked_one: None,
             answer_again: false,
             looks_read: crate::speaking_faces::Reading::default(),
-            not_own: false,
             chain: Vec::new(),
             said_until_free_us: None,
             said_by: std::collections::VecDeque::new(),
@@ -11519,7 +11497,7 @@ impl Heeding {
 
     /// `LAMP_DECLINE_SILENT=on` (#3945): a line the model declines is no
     /// conversation with the lamp. What its let-out began (its call's
-    /// [`CALL_CARRIES_FOR`], the chain of `LAMP_GOING_ON_NOT_OWN` ended, the
+    /// [`CALL_CARRIES_FOR`], the chain ended, the
     /// carry of `LAMP_SAME_SPEAKER_CARRIES`) is undone, and any words of its
     /// answer told keep nothing going ([`Self::lamp_did`]).
     pub(crate) fn declining_silently(&mut self) {
@@ -11788,26 +11766,6 @@ impl Heeding {
         self.named_always = true;
     }
 
-    /// The lamp's own answers to lines let out only as the conversation
-    /// going on keep no conversation going (`LAMP_GOING_ON_NOT_OWN=on`, the
-    /// first builder's 17:2x task on Queue #1722): on lamp-4ace at 16:34, after
-    /// one question to the lamp, two people's own talk was answered line
-    /// after line, each answer opening the window for the next. The window
-    /// then runs from the lamp's words before the first such line, as they
-    /// stood, its answers to such lines left out, until a line said to it (a
-    /// call, a face, a reply to its question) is answered. Its other lines
-    /// (a reminder, news, a skill's say, an answer to a line said to it)
-    /// open their window as before, and a reply to the lamp's own question
-    /// is judged as before. Only a line surely another person's joins the
-    /// chain: another face than the caller's seen speaking it (the first
-    /// builder at 01:02 on Queue #1722: on lamp-4ace at 00:32 one person's
-    /// follow-ups without the name were held, day lines 12/12 to 9/12).
-    /// With nothing to tell the speakers apart the line is the same
-    /// person's, and its answer renews the window as without the switch.
-    pub(crate) fn not_counting_own_answers(&mut self) {
-        self.not_own = true;
-    }
-
     /// `LAMP_UNTIED_GOING_ON=on` (#3882): the lamp's answer to a line let
     /// out only as the conversation going on, with no tie to the lamp
     /// ([`Self::tied_to_the_lamp`]), renews no window, and the line is told
@@ -11852,9 +11810,7 @@ impl Heeding {
         chain_untied.push(request);
     }
 
-    /// What put the requests in `chain` there, for the journal: the
-    /// switch the untied ones are for ([`Self::chaining_the_untied`]), and
-    /// `LAMP_GOING_ON_NOT_OWN` for any other, as before the untied ones.
+    /// What put the requests in `chain` there, for the journal.
     fn chain_by(&self) -> &'static str {
         let untied = self
             .chain
@@ -11862,11 +11818,11 @@ impl Heeding {
             .filter(|request| self.chain_untied.contains(request))
             .count();
         if untied == 0 {
-            "LAMP_GOING_ON_NOT_OWN"
+            "non-renewing answers"
         } else if untied == self.chain.len() {
             "LAMP_UNTIED_GOING_ON"
         } else {
-            "LAMP_GOING_ON_NOT_OWN, LAMP_UNTIED_GOING_ON"
+            "non-renewing answers, LAMP_UNTIED_GOING_ON"
         }
     }
 
@@ -13015,7 +12971,7 @@ impl Heeding {
     /// A line in another voice than the conversation's is no part of it
     /// (#829), judged by `printer` as the Live worker judges it: with
     /// `LAMP_SAME_VOICE_MODEL`, beside `LAMP_SPOKEN_TO=on`, or here beside
-    /// `LAMP_QUIET_GOING_ON_SAME_ONE=on` or `LAMP_GOING_ON_NOT_OWN=on`
+    /// `LAMP_QUIET_GOING_ON_SAME_ONE=on`
     /// ([`checking_the_voice_for`]).
     pub(crate) fn checking_the_voice(&mut self, printer: Box<dyn crate::same_voice::Printer>) {
         self.voices = Some(
@@ -13290,7 +13246,7 @@ impl Heeding {
             && crate::room_told::room()
                 .lock()
                 .is_ok_and(|room| room.ended_only_by_another_voice())
-            // `LAMP_GOING_ON_NOT_OWN`: the answers to `chain` left out.
+            // The answers to `chain` left out.
             && crate::thread::current(self.thread.as_deref(), |thread| {
                 thread
                     .said_last_ago_but(Instant::now(), &self.chain)
@@ -13451,9 +13407,7 @@ impl Heeding {
         self.eyes = Some((eyes, reader));
     }
 
-    /// The eyes' speaking faces read from the bus at `root`, once for both
-    /// switches that read them (`LAMP_QUIET_GOING_ON_SAME_ONE`,
-    /// `LAMP_GOING_ON_NOT_OWN`); none without a reader.
+    /// The eyes' speaking faces read from the bus at `root`, once.
     /// ponytail: its own reader beside `LAMP_SECOND_SPEAKING_FACE`'s; one
     /// shared reader if both are ever on together.
     fn opening_the_eyes(&mut self, root: Option<&Path>) {
@@ -13478,9 +13432,7 @@ impl Heeding {
     /// no voice told. A face turned to the lamp is talking to it, so a
     /// caller back with a new passing id is not someone else; people
     /// talking to each other face each other (the first builder at 01:51 on
-    /// #2341). Nothing seen, nothing told: the same person. One check for
-    /// `LAMP_GOING_ON_NOT_OWN` and `LAMP_QUIET_GOING_ON_SAME_ONE` (the first
-    /// builder at 01:02 and 01:21 on Queue #1722).
+    /// #2341). Nothing seen, nothing told: the same person.
     fn someone_else(&self, seen: &Seen) -> bool {
         let callers = |face: &String| self.caller_faces.contains(face);
         seen.likeness
@@ -14629,9 +14581,7 @@ impl Heeding {
     /// its own sound's start, or that of the line it goes on from.
     fn signs_begun(&mut self, request: u64, (began, ended): (u64, u64), onset_us: u64) -> Signs {
         let now = Instant::now();
-        // `LAMP_GOING_ON_NOT_OWN`: the lamp's answers to lines let out only
-        // as the conversation going on are left out, unless this line may
-        // answer its question.
+        // Leave out answers in the chain unless this line may answer a question.
         // A computer's `turn.end` closed the conversation at `closed_at`
         // (`Thread::close_conversation`): the thread gives no words from
         // before it, and a call let out before it carries none.
@@ -15837,7 +15787,7 @@ impl Heeding {
         // lamp-52e6's request 11, another voice's 16 words at 0.23, played
         // as "the session has heard enough to be trusted"). A line begun
         // over the lamp's sound has no print, so it is never held so.
-        if (self.quiet_same_one || self.not_own)
+        if self.quiet_same_one
             && matches!(
                 verdict,
                 Some(crate::attention::Verdict::Play(crate::attention::TRUSTED))
@@ -16126,18 +16076,7 @@ impl Heeding {
         self.after_news =
             (let_out && (after_news || attention.let_out_after_news())).then_some(request);
         self.someone_elses_line = (self.alone.is_some() && someone_else).then_some(request);
-        // `LAMP_GOING_ON_NOT_OWN`: the answer to a line let out only as the
-        // conversation going on renews nothing when it is surely someone
-        // else's ([`Self::someone_else`]). Under #829's own bar another voice
-        // (`LAMP_SAME_VOICE_MODEL`) is held at its verdict, or, known after
-        // its answer, ends the conversation at the next line
-        // ([`Self::voice_going_on`]).
-        // With nothing to tell the speakers apart it is the same person's
-        // follow-up, and its answer renews the window as without the switch
-        // (the first builder at 01:02 on Queue #1722). An answer to a line
-        // said to the lamp ends the chain.
-        // `LAMP_UNTIED_GOING_ON`: nor when it has no tie to the lamp, with
-        // or without a sign of someone else (#3882).
+        // An untied line's answer renews nothing (`LAMP_UNTIED_GOING_ON`).
         // `LAMP_NAME_SIGN_TIED` (#8092): the one answer with no look to the
         // lamp's waiting question renews nothing, and is used up until a
         // line with a look or the name is played.
@@ -16148,12 +16087,6 @@ impl Heeding {
         if played && (opens_nothing || no_look_answer) {
             // Its words renew no conversation going on (#4175).
             self.chain.push(request);
-        } else if self.not_own && self.alone.is_some() {
-            if someone_else {
-                self.chain.push(request);
-            } else if untied {
-                Self::chaining_the_untied(&mut self.chain, &mut self.chain_untied, request);
-            }
         } else if untied {
             Self::chaining_the_untied(&mut self.chain, &mut self.chain_untied, request);
         } else if played {
@@ -23081,8 +23014,7 @@ mod tests {
     }
 
     /// `LAMP_DECLINE_SILENT` (#3945), the Reviewer-lead's P3 on #4435:
-    /// another voice's line let out as the conversation going on is put on
-    /// the chain (`LAMP_GOING_ON_NOT_OWN`). The caller's reply to the
+    /// a line whose answer renews no window is on the chain. The caller's reply to the
     /// lamp's question, said to the lamp, is let out and clears it; the
     /// chained line's answer, told after, renews the live window alone, the
     /// copy kept for the decline still holding that line in its chain.
@@ -23093,18 +23025,16 @@ mod tests {
         use crate::second_provider::Did;
         let _one = crate::provider_worker::tests::one_thread();
         let mut desk = CarryDesk::new(true);
-        desk.heeding.not_counting_own_answers();
         desk.heeding.declining_silently();
         desk.answered(60);
         let answer = desk.heeding.said_until_us.unwrap();
-        // Another voice, no face seen: let out only as the conversation
-        // going on, and chained.
+        // Set up a line whose answer renews no window.
         assert_eq!(
             desk.line_at(-1, "", "And what about tomorrow?", answer + 3_000_000),
             None
         );
         let chained = desk.request;
-        assert_eq!(desk.heeding.chain, vec![chained]);
+        desk.heeding.chain.push(chained);
         // Its answer, kept in the thread, asks; its words are told below.
         let ago = |ms: u64| Instant::now() - Duration::from_millis(ms);
         let mut thread = crate::thread::Thread::new();
@@ -24097,11 +24027,9 @@ mod tests {
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     }
 
-    /// lamp-52e6's re-run at 09:5x on #2428: with `LAMP_GOING_ON_NOT_OWN`
-    /// and `LAMP_QUIET_GOING_ON_SAME_ONE`, no `LAMP_SPOKEN_TO`, another
+    /// With `LAMP_QUIET_GOING_ON_SAME_ONE`, no `LAMP_SPOKEN_TO`, another
     /// voice's 16 words (cosine 0.23) in a session past its first lines were
-    /// played as "the session has heard enough to be trusted". With either
-    /// switch that line is held, the caller's own lines in the same trusted
+    /// played as trusted. With the switch that line is held, the caller's own lines in the same trusted
     /// session are still answered, and the other voice's line begun over the
     /// lamp's sound, which has no print, is played as before, as is its line
     /// that calls the lamp by name or answers the lamp's question.
@@ -24158,18 +24086,13 @@ mod tests {
         };
         let other = "Honestly I think we should book the train tickets tonight before the prices go up again.";
         assert_eq!(other.split_whitespace().count(), 16);
-        // `switch`: 0 none, 1 `LAMP_QUIET_GOING_ON_SAME_ONE`, 2
-        // `LAMP_GOING_ON_NOT_OWN`. The other voice's line (its words, and
-        // whether it answers the lamp's question), then the caller's.
-        let scene = |switch: u8, over: bool, words: &str, lamp_asked: bool| {
+        let scene = |switch: bool, over: bool, words: &str, lamp_asked: bool| {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
             *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
             let mut heeding = Heeding::new(false, true, None, None);
             heeding.as_the_only_voice(false, false, false);
-            match switch {
-                1 => heeding.going_on_quiet_only_for_the_same_one(),
-                2 => heeding.not_counting_own_answers(),
-                _ => {}
+            if switch {
+                heeding.going_on_quiet_only_for_the_same_one();
             }
             heeding.checking_the_voice(Box::new(Voice::default()));
             let call = "Hey Lamp, what's the weather today?";
@@ -24189,34 +24112,31 @@ mod tests {
         let not_carried = Some(crate::second_provider::TRUSTED_NOT_CARRIED);
         // The caller's own line after another voice's is answered.
         assert_eq!(
-            scene(0, false, other, false),
+            scene(false, false, other, false),
             (None, None),
             "without a switch, as before"
         );
-        assert_eq!(scene(1, false, other, false), (not_carried, None));
-        assert_eq!(scene(2, false, other, false), (not_carried, None));
+        assert_eq!(scene(true, false, other, false), (not_carried, None));
         assert_eq!(
-            scene(1, true, other, false),
+            scene(true, true, other, false),
             (None, None),
             "begun over the lamp: no print"
         );
         // Anyone may call the lamp, or answer its question.
         let named = "Hey Lamp, can you book the train tickets for tonight before the prices go up?";
         let answer = "Yes, the one at seven, before the prices go up again tonight please.";
-        for switch in [1, 2] {
-            // The named line begins the other voice's own conversation, so
-            // the first caller's line after it, with no sign, is held.
-            assert_eq!(
-                scene(switch, false, named, false),
-                (None, not_carried),
-                "switch {switch}: named"
-            );
-            assert_eq!(
-                scene(switch, false, answer, true),
-                (None, None),
-                "switch {switch}: answers the lamp"
-            );
-        }
+        // The named line begins the other voice's own conversation, so
+        // the first caller's line after it, with no sign, is held.
+        assert_eq!(
+            scene(true, false, named, false),
+            (None, not_carried),
+            "named"
+        );
+        assert_eq!(
+            scene(true, false, answer, true),
+            (None, None),
+            "answers the lamp"
+        );
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     }
 
@@ -24331,7 +24251,7 @@ mod tests {
     /// `LAMP_SAME_VOICE_MODEL`, no `LAMP_SPOKEN_TO`, and no print all run:
     /// the child started only with `LAMP_SPOKEN_TO`, so `someone_else` never
     /// had a voice to read. Either rule that reads it starts it now; with
-    /// none of the three, nothing is started.
+    /// neither, nothing is started.
     #[test]
     fn same_voice_starts_for_the_rules_that_read_it() {
         struct Voice;
@@ -24343,13 +24263,13 @@ mod tests {
                 None
             }
         }
-        let starts = |spoken_to: bool, quiet_same_one: bool, not_own: bool| {
+        let starts = |spoken_to: bool, quiet_same_one: bool| {
             let heeding = Mutex::new(Heeding::new(true, true, None, None));
             let mut started = false;
             let hears = super::checking_the_voice_for(
                 &heeding,
                 Some(PathBuf::from("/models/campplus.onnx")),
-                spoken_to || quiet_same_one || not_own,
+                spoken_to || quiet_same_one,
                 (false, false),
                 |_| {
                     started = true;
@@ -24361,10 +24281,9 @@ mod tests {
             assert_eq!(hears == super::Printing::ForEverything, started);
             started
         };
-        assert!(starts(false, true, false));
-        assert!(starts(false, false, true));
-        assert!(starts(true, false, false));
-        assert!(!starts(false, false, false));
+        assert!(starts(false, true));
+        assert!(starts(true, false));
+        assert!(!starts(false, false));
     }
 
     /// `LAMP_SAME_VOICE_FOR=services` (step 4 of the same voice in the
@@ -24876,487 +24795,6 @@ mod tests {
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     }
 
-    /// The first builder's 17:2x task on Queue #1722 (lamp-4ace, the 16:34
-    /// played test): after one question to the lamp, two people's own talk
-    /// was answered line after line, "only as the conversation going on",
-    /// each answer opening the window for the next. With
-    /// `LAMP_GOING_ON_NOT_OWN=on` the lamp's answers to such lines, seen
-    /// spoken by another face than the caller's, renew nothing: the line inside the window of the answer to the question is
-    /// judged as before, the ones after it are held, in a quiet room and in
-    /// a busy one, and after a name heard only in a busy room's sound (the
-    /// first builder's 18:20 case); a reply to the lamp's own question still
-    /// goes on. With nothing to tell the speakers apart, one person's
-    /// follow-ups all go on (the first builder's 01:02).
-    #[test]
-    fn the_lamps_own_answers_to_talk_keep_no_conversation_going() {
-        // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
-        let _one = crate::provider_worker::tests::one_thread();
-        let _clock = clock_with_history();
-        let s = Duration::from_secs;
-        // Lines at a virtual second, each answered a second later if let
-        // out: `answer` says what the lamp answers it. A line with nothing
-        // heard is the lamp's own (a reminder), said at its second.
-        // `named`: the first line's name heard only in the room's sound, at
-        // that score, close to the lamp, its words not calling it.
-        // `faces`: the face seen speaking each line, by the eyes; none, no
-        // eyes. `voices`: each line's voice for the same-voice check (1 one
-        // person, -1 another), its print known only after its verdict.
-        /// Prints by a line's first sample, each given only once released.
-        struct Late(
-            Arc<Mutex<Vec<u64>>>,
-            std::collections::VecDeque<(u64, Result<Vec<f32>, String>)>,
-        );
-        impl crate::same_voice::Printer for Late {
-            fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
-                let print = if samples[0] > 0 {
-                    vec![1.0, 0.0]
-                } else {
-                    vec![0.0, 1.0]
-                };
-                self.1.push_back((request, Ok(print)));
-                true
-            }
-            fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
-                let released = self.0.lock().unwrap();
-                let at = self
-                    .1
-                    .iter()
-                    .position(|(request, _)| released.contains(request))?;
-                self.1.remove(at)
-            }
-        }
-        let run = |not_own: bool,
-                   busy: bool,
-                   named: Option<f32>,
-                   faces: Option<&[&str]>,
-                   voices: Option<&[i16]>,
-                   lines: &[(u64, &str, &str)]|
-         -> Vec<bool> {
-            use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
-            // ">f2": f2 turned to the lamp.
-            let speaking = |id: &str| Faces {
-                faces: vec![Face {
-                    pitch: None,
-                    looking: None,
-                    id: id.trim_start_matches('>').to_owned(),
-                    xmin: 0.2,
-                    ymin: 0.2,
-                    xmax: 0.4,
-                    ymax: 0.5,
-                    confidence: 1.0,
-                    yaw: None,
-                    facing: id.starts_with('>').then_some(true),
-                    speaking: Some(Speaking {
-                        state: SpeakingState::Yes,
-                        score: 0.9,
-                        from: None,
-                    }),
-                    follows: None,
-                }],
-            };
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let (eyes_at, eyes_at_us) = (Instant::now(), monotonic_us());
-            // The lamp's words for `request`, played to their end at virtual
-            // second `end`, told at virtual second `now` (`Did::Said`), so
-            // both the thread's window and the words' end are exercised.
-            let words_end = |heeding: &mut Heeding, request: u64, end: u64, now: u64| {
-                let end_us = (monotonic_us() + end * 1_000_000).saturating_sub(now * 1_000_000);
-                heeding.lamp_did(crate::second_provider::Did::Said(request, end_us));
-            };
-            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            crate::room_told::room()
-                .lock()
-                .unwrap()
-                .count_only_talk(true);
-            let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
-            if not_own {
-                heeding.not_counting_own_answers();
-            }
-            if faces.is_some() {
-                heeding.seeing_speaking_faces(eyes.clone(), None);
-            }
-            let released = Arc::new(Mutex::new(Vec::new()));
-            if voices.is_some() {
-                heeding.checking_the_voice(Box::new(Late(
-                    released.clone(),
-                    std::collections::VecDeque::new(),
-                )));
-            }
-            let mut answered: Vec<(u64, &str, &str, u64)> = Vec::new();
-            let mut was = 0;
-            let mut played = Vec::new();
-            for (request, (at, heard, answer)) in (1..).zip(lines) {
-                if heard.is_empty() {
-                    answered.push((request, heard, answer, *at));
-                    words_end(&mut heeding, request, at + 1, was);
-                    continue;
-                }
-                // Time passes: the thread's answers, the call and the words
-                // kept are that much older.
-                let passed = s(at - was);
-                was = *at;
-                let older = |until: Option<u64>| {
-                    until.map(|until| until.saturating_sub(passed.as_micros() as u64))
-                };
-                heeding.said_until_us = older(heeding.said_until_us);
-                heeding.said_until_free_us = older(heeding.said_until_free_us);
-                // Each line's own sound, a second long, at its second; with
-                // faces, on the eyes' clock, 3 s apart, its face speaking in
-                // four looks through it.
-                let said = match faces {
-                    Some(faces) => {
-                        // "": no face seen speaking it.
-                        let face = faces[request as usize - 1];
-                        for look in (0..4u64).filter(|_| !face.is_empty()) {
-                            eyes.look(
-                                eyes_at + Duration::from_millis(request * 3_000 + 200 + look * 200),
-                                Some((("b", request * 10 + look), &speaking(face))),
-                            );
-                        }
-                        let began = eyes_at_us + request * 3_000_000;
-                        (began, began + 1_000_000)
-                    }
-                    None => (10_000_000 + at * 1_000_000, 11_000_000 + at * 1_000_000),
-                };
-                let now = Instant::now();
-                let mut thread = crate::thread::Thread::new();
-                for (asked, person, lamp, at_s) in &answered {
-                    let then = now - s(at - at_s);
-                    if !person.is_empty() {
-                        thread.person(person, true, then);
-                    }
-                    thread.lamp(*asked, lamp, then);
-                }
-                *crate::thread::THREAD.lock().unwrap() = thread;
-                heeding.called_at = heeding.called_at.map(|at| at - passed);
-                // Three lines left alone before the question: a busy room.
-                if busy && request == 1 {
-                    let mut room = crate::room_told::room().lock().unwrap();
-                    for other in 901..=903 {
-                        room.unanswered(other, monotonic_us());
-                    }
-                    assert_eq!(room.at(monotonic_us()), crate::room_told::Room::Busy);
-                }
-                if let Some(voices) = voices {
-                    use crate::second_provider::Heard;
-                    let voice = voices[request as usize - 1];
-                    heeding.hear(
-                        request,
-                        Heard::Began {
-                            over_the_lamps_voice: false,
-                        },
-                    );
-                    heeding.hear(request, Heard::Samples(&[voice; 48_000]));
-                    heeding.hear(request, Heard::Ended);
-                }
-                let held = match named.filter(|_| request == 1) {
-                    Some(score) => {
-                        let mut signs = heeding.signs(request, said);
-                        signs.names = vec![(said.0 + 100_000, score)];
-                        signs.near = true;
-                        heeding.judge(request, said, heard, signs)
-                    }
-                    None => heeding.heed(request, said, heard, None),
-                };
-                if held.is_none() {
-                    answered.push((request, heard, answer, at + 1));
-                    words_end(&mut heeding, request, at + 2, was);
-                    let mut room = crate::room_told::room().lock().unwrap();
-                    room.spoke(request, monotonic_us());
-                }
-                played.push(held.is_none());
-                released.lock().unwrap().push(request);
-            }
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            played
-        };
-        // A question to the lamp, then two people talking to each other: no
-        // name, no face, no reply to anything the lamp asked.
-        let quiet = [
-            (
-                0,
-                "Lamp, what's the weather today?",
-                "Sunny and warm today.",
-            ),
-            (
-                10,
-                "Did you finish the slides for Monday?",
-                "I can't see your slides.",
-            ),
-            (
-                50,
-                "Not yet, I will do them after lunch.",
-                "Lunch sounds good.",
-            ),
-            (
-                90,
-                "Do you want to grab coffee first then?",
-                "Coffee is a fine idea.",
-            ),
-            (
-                130,
-                "Sure, let me just get my jacket.",
-                "Enjoy your coffee.",
-            ),
-        ];
-        assert_eq!(
-            run(false, false, None, None, None, &quiet),
-            [true; 5],
-            "today: all answered"
-        );
-        assert_eq!(
-            run(
-                true,
-                false,
-                None,
-                Some(&["f1", "f2", "f1", "f2", "f1"]),
-                None,
-                &quiet
-            ),
-            [true, true, false, false, false],
-            "another face than the caller's speaking: the lamp's answers to it renew nothing"
-        );
-        assert_eq!(
-            run(true, false, None, None, None, &quiet),
-            [true; 5],
-            "nothing tells the two apart: taken for one person, as without the switch"
-        );
-        // The first builder's 01:02 on Queue #1722 (lamp-4ace's 00:32 played
-        // test, day lines 12/12 to 9/12): one person, a named question, then
-        // follow-ups without the name, 20 s apart, no voice model, no face.
-        // Each answer renews the window, with the switch as without it.
-        let day = [
-            (
-                0,
-                "Lamp, what's the weather today?",
-                "Sunny and warm today.",
-            ),
-            (20, "What do you see right now?", "I see a desk and a mug."),
-            (
-                40,
-                "Remember that my favourite colour is green.",
-                "I'll remember that green is your favourite.",
-            ),
-            (60, "What time is it?", "It's ten past one."),
-        ];
-        assert_eq!(run(false, false, None, None, None, &day), [true; 4], "off");
-        assert_eq!(
-            run(true, false, None, None, None, &day),
-            [true; 4],
-            "on: one person's follow-ups all answered"
-        );
-        // Another voice known only after its answer (the same-voice check
-        // slow) ends the conversation at the next line (#829), with the
-        // switch as without it; in one voice the same lines all go on.
-        let late = [
-            (
-                0,
-                "Lamp, what's the weather today?",
-                "Sunny and warm today.",
-            ),
-            (
-                30,
-                "Did you finish the slides for Monday?",
-                "I can't see your slides.",
-            ),
-            (60, "I think I'll go out later.", "Have a nice walk."),
-            (70, "Will it rain this evening?", "No rain this evening."),
-        ];
-        let voices = Some(&[1, -1, 1, 1][..]);
-        assert_eq!(
-            run(false, false, None, None, voices, &late),
-            [true, true, false, false],
-            "off"
-        );
-        assert_eq!(
-            run(true, false, None, None, voices, &late),
-            [true, true, false, false],
-            "on: another voice, known late, ends it"
-        );
-        assert_eq!(
-            run(true, false, None, None, Some(&[1, 1, 1, 1][..]), &late),
-            [true; 4],
-            "on: one voice"
-        );
-        assert_eq!(
-            run(true, false, None, None, Some(&[1, 1, 1, 1][..]), &day),
-            [true; 4],
-            "on: one voice's follow-ups all answered"
-        );
-        assert_eq!(
-            run(
-                true,
-                false,
-                None,
-                Some(&["f1", "f1", "f1", "f1"]),
-                None,
-                &day
-            ),
-            [true; 4],
-            "on: the caller's own face speaking each"
-        );
-        // The reviewer's P3 on #2339 and the first builder at 01:51 on
-        // #2341: the call seen spoken by no face, then the caller seen
-        // speaking each follow-up turned to the lamp, the last after looking
-        // away, with a new id: theirs. Not turned to the lamp, someone
-        // else's: the window from its answer is left out.
-        assert_eq!(
-            run(
-                true,
-                false,
-                None,
-                Some(&["", ">f2", ">f2", ">f3"]),
-                None,
-                &day
-            ),
-            [true; 4],
-            "on: the caller never seen speaking the call, turned to the lamp"
-        );
-        assert_eq!(
-            run(true, false, None, Some(&["", "f2", "f2", "f2"]), None, &day),
-            [true, true, true, false],
-            "on: no caller face, a face not turned to the lamp"
-        );
-        // A busy room goes on 15 s from the end of the lamp's words.
-        let busy = [
-            (
-                0,
-                "Lamp, what's the weather today?",
-                "Sunny and warm today.",
-            ),
-            (
-                10,
-                "Did you finish the slides for Monday?",
-                "I can't see your slides.",
-            ),
-            (
-                24,
-                "Not yet, I will do them after lunch.",
-                "Lunch sounds good.",
-            ),
-            (
-                38,
-                "Do you want to grab coffee first then?",
-                "Coffee is a fine idea.",
-            ),
-            (52, "Sure, let me just get my jacket.", "Enjoy your coffee."),
-        ];
-        assert_eq!(
-            run(false, true, None, None, None, &busy),
-            [true; 5],
-            "today: all answered"
-        );
-        assert_eq!(
-            run(
-                true,
-                true,
-                None,
-                Some(&["f1", "f2", "f1", "f2", "f1"]),
-                None,
-                &busy
-            ),
-            [true, true, false, false, false]
-        );
-        // A reply to the lamp's own question goes on, and its answer renews.
-        let asked = [
-            (
-                0,
-                "Lamp, what's the weather today?",
-                "Sunny and warm today.",
-            ),
-            (
-                10,
-                "Did you finish the slides for Monday?",
-                "Shall I remind you?",
-            ),
-            (
-                50,
-                "Yes, remind me after lunch.",
-                "I will remind you at one.",
-            ),
-            (70, "Thanks, that is very helpful.", "You're welcome."),
-        ];
-        assert_eq!(
-            run(
-                true,
-                false,
-                None,
-                Some(&["f1", "f2", "f2", "f2"]),
-                None,
-                &asked
-            ),
-            [true; 4]
-        );
-        // The reviewer's 21:39 case: once the chain is cut, a line the lamp
-        // says on its own (a reminder) opens its window as before, and the
-        // person's reply to it goes on.
-        let reminded = [
-            (
-                0,
-                "Lamp, what's the weather today?",
-                "Sunny and warm today.",
-            ),
-            (
-                10,
-                "Did you finish the slides for Monday?",
-                "I can't see your slides.",
-            ),
-            (
-                50,
-                "Not yet, I will do them after lunch.",
-                "Lunch sounds good.",
-            ),
-            (300, "", "Your tea is ready."),
-            (305, "Thanks, I'll go and get it now.", "Enjoy your tea."),
-        ];
-        assert_eq!(run(false, false, None, None, None, &reminded), [true; 4]);
-        assert_eq!(
-            run(
-                true,
-                false,
-                None,
-                Some(&["f1", "f2", "f1", "", "f2"]),
-                None,
-                &reminded
-            ),
-            [true, true, false, true],
-            "a reply to the lamp's own line goes on"
-        );
-        // The first builder's 18:20 case on lamp-4ace: a busy room, the
-        // lamp's name heard only in the room's sound (0.95) and answered,
-        // then four lines of talk not for the lamp. Today each answer lets
-        // the next out; with the switch, those after the first are held.
-        let named = [
-            (0, "What time is it now?", "It's twenty past six."),
-            (
-                10,
-                "We should leave before the traffic.",
-                "Traffic is heavy now.",
-            ),
-            (24, "Did you call the restaurant?", "I can't call them."),
-            (38, "Yes, they said seven is fine.", "Seven sounds good."),
-            (52, "Great, let me get my keys.", "Have a nice dinner."),
-        ];
-        assert_eq!(
-            run(false, true, Some(0.95), None, None, &named),
-            [true; 5],
-            "today: all answered"
-        );
-        assert_eq!(
-            run(
-                true,
-                true,
-                Some(0.95),
-                Some(&["f1", "f2", "f1", "f2", "f1"]),
-                None,
-                &named
-            ),
-            [true, true, false, false, false]
-        );
-    }
-
     /// #3882, lamp-06c1's desk-kit-2 rounds of 28 October (made voices, no
     /// faces, the product unit's environment): after one question to the
     /// lamp, desk1's four lines were let out only as the conversation going
@@ -25610,18 +25048,17 @@ mod tests {
     }
 
     /// Sixth's P3 on #4562: the journal names what put the requests in the
-    /// chain, not the switches that are on. A chain with no untied line is
-    /// `LAMP_GOING_ON_NOT_OWN`'s, as before the switch.
+    /// chain, including answers that renew no window for other reasons.
     #[test]
     fn the_chain_is_journaled_by_what_filled_it() {
         let mut heeding = Heeding::new(true, true, None, None);
         heeding.not_renewing_untied();
         heeding.chain.push(1);
-        assert_eq!(heeding.chain_by(), "LAMP_GOING_ON_NOT_OWN");
+        assert_eq!(heeding.chain_by(), "non-renewing answers");
         Heeding::chaining_the_untied(&mut heeding.chain, &mut heeding.chain_untied, 2);
         assert_eq!(
             heeding.chain_by(),
-            "LAMP_GOING_ON_NOT_OWN, LAMP_UNTIED_GOING_ON"
+            "non-renewing answers, LAMP_UNTIED_GOING_ON"
         );
         heeding.chain.clear();
         Heeding::chaining_the_untied(&mut heeding.chain, &mut heeding.chain_untied, 3);
@@ -31781,7 +31218,7 @@ mod tests {
     type SceneLine = (u64, u64, i16, &'static str, bool);
 
     /// #4175's scene on this route: `--spoken-to` (only talk counted), `LAMP_NAME_SECOND_SIGN`,
-    /// `LAMP_NAME_OR_FOLLOW_UP` (held talk counted), `LAMP_GOING_ON_NOT_OWN`,
+    /// `LAMP_NAME_OR_FOLLOW_UP` (held talk counted),
     /// and `scene`'s switches. Each line is judged at its end, as virtual
     /// time passes; one let out is answered 1 s after its end with words
     /// 3 s long (the thread, `Did::Said`, `RoomTold::spoke`); one held is
@@ -31793,8 +31230,7 @@ mod tests {
     /// (`LAMP_ATTENTION=busy-near`, no bus so nothing near),
     /// `LAMP_NAME_IN_PASSING=ignored`, `--spoken-to`,
     /// `LAMP_NAME_SECOND_SIGN`, `LAMP_NAME_STAYS_IN_ITS_LINE` and
-    /// `LAMP_BUSY_ENDS_SOONER`; no voice model, no `LAMP_NAME_OR_FOLLOW_UP`,
-    /// no `LAMP_GOING_ON_NOT_OWN`. The engine's switches
+    /// `LAMP_BUSY_ENDS_SOONER`; no voice model, no `LAMP_NAME_OR_FOLLOW_UP`. The engine's switches
     /// (`LAMP_SECOND_NAME_CARRIES`, the call taking the next line,
     /// `LAMP_NOT_FOR_ME_WORDS`) are not on this path.
     fn remark_scene(scene: Scene, lines: &[SceneLine]) -> Vec<Option<&'static str>> {
@@ -31872,7 +31308,6 @@ mod tests {
             heeding.keeping_the_name_in_its_line();
         } else {
             heeding.needing_name_or_follow_up();
-            heeding.not_counting_own_answers();
         }
         if scene.remark {
             heeding.holding_remarks_about_it();
@@ -38635,7 +38070,7 @@ mod tests {
     /// #3945: a line let out as a call, which the model then declines,
     /// leaves no conversation going on for the next line with
     /// `LAMP_DECLINE_SILENT`: its call carries nothing ([`super::CALL_CARRIES_FOR`]),
-    /// the chain it ended (`LAMP_GOING_ON_NOT_OWN`) stands again, and any
+    /// the chain it ended stands again, and any
     /// words of its answer told before the decline keep nothing going,
     /// while an earlier answer's words still told count. Off, as before.
     #[test]
@@ -38655,7 +38090,6 @@ mod tests {
         for on in [false, true] {
             let mut heeding = super::Heeding::new(false, false, None, None);
             heeding.as_the_only_voice(false, true, false);
-            heeding.not_counting_own_answers();
             if on {
                 heeding.declining_silently();
             }
@@ -38711,7 +38145,6 @@ mod tests {
         };
         let mut heeding = super::Heeding::new(false, false, None, None);
         heeding.as_the_only_voice(false, true, false);
-        heeding.not_counting_own_answers();
         heeding.declining_silently();
         (heeding, signs, (1_000_000_000, 1_001_500_000))
     }

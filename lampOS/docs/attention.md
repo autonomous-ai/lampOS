@@ -1669,7 +1669,7 @@ the battery's counters read both routes alike.
   second voice or face (#3945), round 1's words wait for the round's
   end, so words written before `not_for_me` are never said, and the rule
   undoes what letting the line out began (its call's 15 s, the
-  `LAMP_GOING_ON_NOT_OWN` chain, the same-speaker carry): a declined line
+  chain of answers excluded from the window, the same-speaker carry): a declined line
   starts no conversation going on for the next. A line said by name waits
   for nothing. See [second-voice.md](second-voice.md).
 - **What the wait costs.** It is measured from the model's call to its run

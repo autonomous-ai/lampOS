@@ -793,7 +793,7 @@ anything is told or kept. Only where the rule keeps that sign
 (`LAMP_JOIN_CUT_WORDS` or `LAMP_SECOND_NAME_CARRIES`, both on in the
 product) and the same-voice check runs (its printer started, the lamp's
 only voice, and one of `LAMP_SPOKEN_TO`, `LAMP_QUIET_GOING_ON_SAME_ONE`,
-`LAMP_GOING_ON_NOT_OWN`, `LAMP_MEMORY_FOLLOWS_FACE` on): without either,
+`LAMP_MEMORY_FOLLOWS_FACE` on): without either,
 nothing could show another voice, so the switch does nothing, any other
 face in view keeps a line the room's as before, and the journal says once
 at start which is missing (`Engine::carrying_past_silent_where_heard`). The

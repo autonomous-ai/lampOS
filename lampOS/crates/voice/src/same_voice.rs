@@ -114,8 +114,8 @@ const _: () = assert!(ASKED_AT <= MOST_SAMPLES);
 pub const PRE_ROLL_SAMPLES: usize = crate::activity::PRE_ROLL_BLOCKS * lamp_audio::CAPTURE_SAMPLES;
 /// Two prints with a cosine under this are taken for two voices, the one
 /// bar for every rule that reads a voice: the conversation's own check
-/// (#829) and the rules that hold or chain a line as another person's
-/// (`LAMP_GOING_ON_NOT_OWN`, `LAMP_QUIET_GOING_ON_SAME_ONE`). Two bars for
+/// (#829) and the rule that holds a line as another person's
+/// (`LAMP_QUIET_GOING_ON_SAME_ONE`). Two bars for
 /// one question would let the older check hold what the newer rules let
 /// through (the first builder at 03:50 on Queue #1722). On lamp-4ace's mic2
 /// (21 Oct, 02:29, the first builder at 02:33) the same voice in a quiet

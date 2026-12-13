@@ -25,8 +25,7 @@
 //! - it asks the lamp a question or for its light, sound or words, with no
 //!   sign of desk talk ([`asks_the_lamp`], [`desk_talk`]).
 //!
-//! An untied line's answer renews no window (the worker's chain, as
-//! `LAMP_GOING_ON_NOT_OWN` keeps it), and the line is told it may be
+//! An untied line's answer renews no window, and the line is told it may be
 //! people's talk even when it began over the lamp's answer.
 //!
 //! With `LAMP_UNTIED_GOING_ON=held` (#5008), an untied line is held, not
