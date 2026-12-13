@@ -134,6 +134,8 @@ Environment=LAMP_SECOND_CHAT_GZIP=on
 Environment=LAMP_SECOND_SPEECH_WARM=on
 # LAMP_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_NAME_CARRIES=on
+# LAMP_NAME_ALONE_GREETED: its why and rules are its row in docs/switches.md (#9995, #9784).
+Environment=LAMP_NAME_ALONE_GREETED=on
 # LAMP_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
 Environment=LAMP_FIRST_SECONDS_QUIET=on
 Environment=LAMP_SECOND_OPEN_NAME=on

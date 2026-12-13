@@ -61,7 +61,8 @@ Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh]
 
 ## Tên sau lời chào cũng là gọi tên (#9995, `LAMP_NAME_ALONE_GREETED`)
 
-Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm từ 13/12 (#9784: trên Jade, bản 20165,
+2 trong 3 lần đèn trả lời tên đè lên câu hỏi ở cảnh B là sau câu "Hello Lamp." nói trong cửa sổ 20 s); chỉ có tác dụng cùng
 `LAMP_SECOND_NAME_CARRIES=on` trên route thứ hai, được truyền cho worker của nó.
 Khi bật, một câu chỉ có tên đèn sau các lời chào mà phần chú ý bỏ qua, trong đó
 có hey, hi hoặc hello (`attention::HEY_GREETINGS`: "Hi Lamp.", "Hello, Lamp.",
