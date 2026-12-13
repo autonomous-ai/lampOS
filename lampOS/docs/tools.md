@@ -736,17 +736,20 @@ a skill cut for it is named on the setup line (#1706).
 
 The switch declares two functions, `reports_stop` and `reports_state`
 (below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 52 of the lamp's own
+unit sets it: a product lamp's chat request offers 54 of the lamp's own
 functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
-voice's own 34 with these two among them (and `desk_time` since
+voice's own 36 with these two among them (and `desk_time` since
 `LAMP_DESK_TIME` is on in the product, #7694, and `change_skill` beside
 `make_skill` since #8008, and lamp-services' three since
 `LAMP_SERVICES` is on in the product, `set_role` and `end_role`
 since `LAMP_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
 since `LAMP_SLEEP_ASKED` is on in the product, #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since `LAMP_SEEN_ACTIVITY` is
-on in the product, #6543; its `offer_desk_noticing` only with
-`LAMP_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
+on in the product, #6543, and `stop_agent_task` since stopping work by
+voice is always on with the tasks part, #8995, and the lamp's agent's `ask_agent` since
+`LAMP_HARD_ASKS_TO_AGENT` is on in the product, #9961; its
+`offer_desk_noticing` only with `LAMP_SEEN_VOICE_OFFER=on`, off in the
+product), the actions part's
 17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
 (#4135, #2826), Light show's `light_show` (#5745), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the

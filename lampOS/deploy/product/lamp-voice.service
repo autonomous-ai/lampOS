@@ -362,6 +362,11 @@ Environment=LAMP_MAKE_NO_ASKS=on
 Environment=LAMP_MAKE_SKILL_AGENT=on
 # #7245, docs/skills.md: a make on the agent gets the skill guide too (with V1's tools on in lamp-tasks, its lamp-skills pack check)
 Environment=LAMP_MAKE_AGENT_GUIDE=on
+# An ask the lamp can't answer at once offered to the lamp's agent (`ask_agent`, docs/switches.md), alike in lamp-tasks.
+# On in the product once H2 passed on Hermes (Jade, 13 Dec, all bars but the make bar, which is LAMP_MAKE_AGENT_FIRST's)
+# and H2O on OpenClaw (Alex, 13 Dec, PASS); AR's routing PASS on Kai 13 Dec (#9961; ROW #9646/#9647 kit-9646).
+# LAMP_MAKE_AGENT_FIRST stays off: a Hermes make took 252 s, the second not within 150 s (the Lead, #9947, 13 Dec).
+Environment=LAMP_HARD_ASKS_TO_AGENT=on
 # A skill added from a file in the app, on a spoken yes (#5080): lamp-cloud hands it over the app-make socket,
 # the same line in lamp-cloud.service; it never starts on its own.
 Environment=LAMP_SKILL_UPLOAD=on

@@ -75,6 +75,10 @@ Environment=LAMP_OPENCLAW_V1_TOOLS=on
 # + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938 (13 Dec)).
 Environment=LAMP_TASKS_CODEX_DIRECT=on
 Environment=LAMP_TASKS_CLAUDE_DIRECT=on
+# An ask the voice hands the lamp's agent with no grant (`ask_agent`, docs/switches.md), alike in lamp-voice. On in the
+# product once H2 passed on Hermes (Jade, 13 Dec, all bars but the make bar, which is LAMP_MAKE_AGENT_FIRST's) and H2O
+# on OpenClaw (Alex, 13 Dec, PASS); AR's routing PASS on Kai 13 Dec (#9961; ROW #9646/#9647 kit-9646).
+Environment=LAMP_HARD_ASKS_TO_AGENT=on
 # #7245: an agent make's own lamp-skills pack check takes a skill started by its words (docs/switches.md).
 Environment=LAMP_MADE_SKILL_ASKS=on
 RuntimeDirectory=lampos-tasks

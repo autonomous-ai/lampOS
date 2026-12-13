@@ -308,14 +308,16 @@ would take a Live session past its 32, and its marks, called only after its look
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `lampOS/skills/` that is in neither list. With them a
-product lamp has 52 functions of its own: the voice's own 34 (with
+product lamp has 54 functions of its own: the voice's own 36 (with
 `LAMP_DESK_TIME=on`'s `desk_time` since #7694, and
 `make_skill`'s `change_skill` beside it since #8008, and
 `LAMP_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `LAMP_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,
 and `LAMP_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
 `LAMP_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and `LAMP_SEEN_ACTIVITY=on`'s
-`look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
+`look_at_my_desk` and `stop_looking_at_my_desk` since #6543, and
+`stop_agent_task` since #8995, and `LAMP_HARD_ASKS_TO_AGENT=on`'s `ask_agent`
+since #9961, its
 `offer_desk_noticing` only with `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the
 actions part's 17 and `use_skill`, reaching Dance's `dance` and Pose's
 `set_pose`, which comes with the product since #4135 (`PRODUCT_FUNCTIONS` in

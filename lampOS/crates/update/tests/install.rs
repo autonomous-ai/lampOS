@@ -5954,6 +5954,39 @@ fn the_product_runs_codex_and_claude_code_directly() {
     }
 }
 
+/// #9961, after H2 (Hermes, 13 Dec) and H2O (OpenClaw, 13 Dec) of the
+/// #9646/#9647 ROW: the product hands a hard ask to the lamp's agent
+/// (`LAMP_HARD_ASKS_TO_AGENT`, alike in lamp-voice and lamp-tasks), `on`
+/// once in those units and named by no other. A voice make does not go to
+/// the agent first (`LAMP_MAKE_AGENT_FIRST`, lamp-voice's worker): H2's make
+/// bar failed on Hermes (the Lead, #9947, 13 Dec), so no product unit sets it.
+#[test]
+fn the_product_hands_hard_asks_to_the_lamps_agent_not_makes_first() {
+    // lamp_voice::agent_asks::HARD_ENVIRONMENT (lamp_tasks::voice_ask::HARD_SWITCH)
+    // and lamp_voice::make_skill_local::AGENT_FIRST_ENVIRONMENT.
+    for (name, owners) in [
+        (
+            "LAMP_HARD_ASKS_TO_AGENT",
+            &["lamp-voice.service", "lamp-tasks.service"][..],
+        ),
+        ("LAMP_MAKE_AGENT_FIRST", &[][..]),
+    ] {
+        let line = format!("Environment={name}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(name))
+                .count();
+            assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
+            assert_eq!(mentioned, on, "{unit}: {name}");
+        }
+    }
+}
+
 /// #811, from lamp-06c1: without Harness (its own installer's to put on the
 /// lamp), the tasks part is skipped by its unit's condition rather than
 /// failing ten times; the install says Harness is missing.

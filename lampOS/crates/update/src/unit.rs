@@ -350,8 +350,11 @@ mod tests {
         // "For the services only").
         // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 10] = [
+        // `LAMP_HARD_ASKS_TO_AGENT` only offers `ask_agent` and picks that note's words; it
+        // decides nothing about whom the voice answers either (#9961).
+        const NOT_THE_GROUP: [&str; 11] = [
             "LAMP_FIRST_OUTPUT",
+            "LAMP_HARD_ASKS_TO_AGENT",
             "LAMP_HEAD_TOUCH",
             "LAMP_PROVIDER_PATIENCE",
             "LAMP_REPORTS",
