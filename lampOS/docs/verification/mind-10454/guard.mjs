@@ -9,7 +9,9 @@ export function guard(t0, end, long = false) {
   assert(
     Number.isSafeInteger(t0) &&
       t0 * 1000 <= now &&
-      (long ? end === 1797203700 && end - t0 <= 8 * 3600 : end === t0 + 18000) &&
+      (long
+        ? end === (long === 'sealed' ? 1797192000 : 1797203700) && end - t0 <= 8 * 3600
+        : end === t0 + 18000) &&
       end * 1000 > now,
   );
   const until = performance.now() + end * 1000 - now;

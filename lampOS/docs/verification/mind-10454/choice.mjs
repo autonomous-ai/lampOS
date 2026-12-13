@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { arms } from './blocks.mjs';
 
 // Tonight only: the starting file must be absent. Keep a hard link to
 // each installed choice so recovery cannot mistake somebody else's file
 // for ours, even when it contains exactly the same JSON.
-export function choice(ssh, invocation) {
+export function choice(ssh, invocation, engine = 'claude') {
+  assert(engine === 'claude' || engine === 'codex');
   assert(/^[a-f0-9]{32}$/.test(invocation));
   const mark = '.mind10454-' + randomBytes(12).toString('hex');
   const header = [
@@ -30,7 +30,7 @@ export function choice(ssh, invocation) {
       timeout: 10000,
     });
   function guard(arm) {
-    assert(arms.includes(arm));
+    assert(arm === 'autonomous' || arm === engine);
     return arm === 'autonomous' ? 'absent' : 'ours ' + arm;
   }
   return {
@@ -40,7 +40,7 @@ export function choice(ssh, invocation) {
         'alive',
         'absent',
         'mkdir "$mark"',
-        'for arm in claude; do',
+        'for arm in ' + engine + '; do',
         '  printf \'{"version":1,"engine":"%s"}\\n\' "$arm" >"$mark/$arm"',
         'done',
       ]);
@@ -63,12 +63,12 @@ export function choice(ssh, invocation) {
       await run(
         [
           'if ! absent; then',
-          '  ours claude || exit 2',
+          '  ours ' + engine + ' || exit 2',
           '  unlink "$file"',
           'fi',
           'absent',
           'if test -d "$mark" && test ! -L "$mark"; then',
-          '  for f in claude; do',
+          '  for f in ' + engine + '; do',
           '    if test -f "$mark/$f"; then unlink "$mark/$f"; fi',
           '  done',
           '  rmdir "$mark"',

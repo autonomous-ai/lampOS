@@ -204,7 +204,11 @@ test('top-level refusal prints only the static check and source location', (t) =
 
 // Exercise the real long scheduler, tap parser, state changes, manifests and
 // recovery in a disposable kit, replacing only transport, devices and time.
-for (const [fault, code] of [
+for (const [fault, code, mode = 'claude'] of [
+  ['', 0, 'codex'],
+  ['', 0, 'before'],
+  ['', 0, 'short'],
+  ['', 1, 'partial'],
   ['', 0],
   ['restart', 1],
   ['recorder', 2],
@@ -212,7 +216,9 @@ for (const [fault, code] of [
   ['play', 1],
   ['snapshot', 1],
 ]) {
-  test('long simulation ' + (fault || 'complete'), (t) => {
+  const direct = mode === 'before',
+    sealed = direct || mode === 'codex' || mode === 'partial';
+  test('long simulation ' + mode + ' ' + (fault || 'complete'), (t) => {
     const { root, run, code: kit, env } = fixture(t);
     function change(name, transform) {
       const f = join(kit, name + '.mjs'),
@@ -222,7 +228,13 @@ for (const [fault, code] of [
       writeFileSync(f, result);
     }
     const fake = mock
-      .replace('left:()=>1e7', 'left:()=>1800018600000-t')
+      .replace(
+        'left:()=>1e7',
+        'left:()=>' +
+          (1800000000000 +
+            (mode === 'partial' ? 8 : sealed ? 120 : mode === 'short' ? 195 : 310) * 60000) +
+          '-t',
+      )
       .replace(
         "if(last.startsWith('sudo -n cat '))return buf('{}');",
         `if(last.startsWith('sudo -n cat ')){
@@ -274,7 +286,11 @@ for (const [fault, code] of [
         FAIL: fault,
         MIND_T0: '1800000000',
         MIND_END: '1800018600',
-        MIND_PHASE: 'long',
+        MIND_PHASE: direct ? 'before' : 'long',
+        ...(!direct && {
+          MIND_ARM: sealed ? 'codex' : 'claude',
+          MIND_LIST: sealed ? 'sealed' : 'long',
+        }),
         MIND_RUN: run,
         FOLLOW_DIR: join(root, 'ram'),
         MIND_BUS: '/tmp/kit/lamp-bus-lv',
@@ -287,8 +303,30 @@ for (const [fault, code] of [
     const read = (name) => readFileSync(join(run, name), 'utf8');
     const c = JSON.parse(read('collection.json'));
     assert.equal(c.code, code);
-    assert.equal(read('stopped') + read('restored'), '11');
-    assert.equal(c.complete, !fault);
+    if (fault === 'play' || !fault) assert.equal(JSON.parse(read('play-1.json')).position, 1);
+    assert.equal(read('stopped'), '1');
+    if (direct) {
+      for (const k of ['began', 'restored']) assert(!existsSync(join(run, k)));
+    } else assert.equal(read('restored'), '1');
+    assert.equal(c.complete, code === 0);
+    if (sealed) {
+      assert.equal(c.arm, direct ? 'direct' : 'codex');
+      assert.equal(c.phase, direct ? 'before' : 'long');
+      assert.deepEqual(c.events, []);
+      if (mode === 'partial') {
+        assert.equal(c.reason, 'deadline');
+        assert(c.plays.length > 0 && c.plays.length < 100);
+      } else {
+        assert.equal(c.plays.length, direct ? 10 : 100);
+        assert(c.blocks.every((b) => b.ids.length === 10));
+      }
+      assert.equal(new Set(c.plays.map((x) => x.id)).size, c.plays.length);
+      assert.equal(c.closed_blocks, c.blocks.length);
+      assert.equal(c.segments, Math.ceil(c.blocks.length / 2));
+      assert(!existsSync(join(run, 'segment-1/numeric-stages.json')));
+      assert.deepEqual(JSON.parse(read('segment-1/collection.json')).plays, c.plays.slice(0, 20));
+      return;
+    }
     assert(!read('collection.json').includes('discard-me'));
     if (!fault) {
       assert.equal(c.events.filter((x) => x.kind === 'restart').length, 1);
@@ -298,7 +336,7 @@ for (const [fault, code] of [
       );
       assert(c.blocks.every((x) => x.arm === 'claude'));
       assert.equal(c.closed_blocks, c.blocks.length);
-      assert(c.plays.length > 200);
+      assert(c.plays.length > (mode === 'short' ? 55 : 200));
       const all = [];
       for (let n = 1; n <= c.segments; n++) {
         const seg = JSON.parse(read('segment-' + n + '/collection.json'));

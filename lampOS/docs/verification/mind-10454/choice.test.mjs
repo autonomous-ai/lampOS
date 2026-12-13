@@ -14,24 +14,28 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { choice } from './choice.mjs';
 
-function desk(t) {
+function desk(t, engine) {
   const dir = mkdtempSync(join(tmpdir(), 'mind-file-'));
   t.after(() => rmSync(dir, { recursive: true }));
   const file = join(dir, 'engine-default.json');
   let id = 'a'.repeat(32);
-  const c = choice(async (cmd, { input }) => {
-    assert.equal(cmd, 'sudo -n -u lampos sh -s');
-    assert.match(input, /cd \/var\/lib\/lampos-tasks\/store/);
-    const script =
-      'systemctl() { if [ "$1" = show ]; then echo ' +
-      id +
-      '; fi; }\n' +
-      input
-        .replaceAll('/var/lib/lampos-tasks/store', '"$PWD"')
-        .replaceAll('ln -T ', 'ln ')
-        .replaceAll('mv -T ', 'mv ');
-    execFileSync('sh', ['-s'], { input: script, cwd: dir, stdio: ['pipe', 'ignore', 'ignore'] });
-  }, id);
+  const c = choice(
+    async (cmd, { input }) => {
+      assert.equal(cmd, 'sudo -n -u lampos sh -s');
+      assert.match(input, /cd \/var\/lib\/lampos-tasks\/store/);
+      const script =
+        'systemctl() { if [ "$1" = show ]; then echo ' +
+        id +
+        '; fi; }\n' +
+        input
+          .replaceAll('/var/lib/lampos-tasks/store', '"$PWD"')
+          .replaceAll('ln -T ', 'ln ')
+          .replaceAll('mv -T ', 'mv ');
+      execFileSync('sh', ['-s'], { input: script, cwd: dir, stdio: ['pipe', 'ignore', 'ignore'] });
+    },
+    id,
+    engine,
+  );
   return {
     file,
     c,
@@ -80,4 +84,21 @@ test('a tasks restart blocks the next play and leaves a failed recovery receipt'
   await assert.rejects(c.check('claude'));
   await assert.rejects(c.restore());
   assert(!existsSync(file));
+});
+test('Codex selection only accepts the pinned choice and preserves foreign replacements', async (t) => {
+  assert.throws(() => choice(null, 'a'.repeat(32), 'codex;true'));
+  const { file, c } = desk(t, 'codex');
+  await c.begin();
+  await assert.rejects(c.select('autonomous', 'claude'));
+  await c.select('autonomous', 'codex');
+  await c.check('codex');
+  assert.equal(JSON.parse(readFileSync(file)).engine, 'codex');
+  await c.restore();
+  assert(!existsSync(file));
+  await c.begin();
+  await c.select('autonomous', 'codex');
+  renameSync(file, file + '.old');
+  writeFileSync(file, readFileSync(file + '.old'));
+  await assert.rejects(c.restore());
+  assert(existsSync(file));
 });

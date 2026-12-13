@@ -23,53 +23,54 @@ test('only the agreed absolute end is valid in long mode', () => {
   assert.throws(() => guard(end - 20000, end + 1, true));
   assert.throws(() => guard(end - 30000, end, true));
 });
-for (const pace of [35000, 55000, 85000])
-  test('one session, full legs and bounded loop at ' + pace, async () => {
-    let left = 310 * 60000;
-    const log = [],
-      silences = [];
-    let resets = 0;
-    await itinerary(
-      {
-        left: () => left,
-        play: async (c) => {
-          assert.equal(c.epoch, resets + 1);
-          log.push(c);
-          left -= pace;
+for (const minutes of [310, 195, 180])
+  for (const pace of [35000, 55000, 85000])
+    test('one session, full legs and bounded loop at ' + pace + '/' + minutes, async () => {
+      let left = minutes * 60000;
+      const log = [],
+        silences = [];
+      let resets = 0;
+      await itinerary(
+        {
+          left: () => left,
+          play: async (c) => {
+            assert.equal(c.epoch, resets + 1);
+            log.push(c);
+            left -= pace;
+          },
+          flush: async () => {
+            left -= 5000;
+          },
+          restart: async () => {
+            resets++;
+            left -= 180000;
+          },
+          silence: async (ms) => {
+            silences.push([ms, log.length]);
+            left -= ms;
+          },
         },
-        flush: async () => {
-          left -= 5000;
-        },
-        restart: async () => {
-          resets++;
-          left -= 180000;
-        },
-        silence: async (ms) => {
-          silences.push([ms, log.length]);
-          left -= ms;
-        },
-      },
-      ids,
-    );
-    assert.equal(resets, 1);
-    assert(left > reserve);
-    assert.deepEqual(
-      silences.map(([ms]) => ms),
-      [6, 20, 60].map((m) => m * 60000),
-    );
-    for (const [ms, n] of silences) assert.equal(log[n].leg, 'silence-' + ms / 60000);
-    const group = (k) => log.filter((c) => c.leg === k).map((c) => c.id);
-    assert.deepEqual(
-      group('teach'),
-      ids.slice(0, 10).map((_, i) => 'tell' + i),
-    );
-    assert.deepEqual(group('change'), ['correct', 'forget']);
-    assert.equal(group('interrupt').length, 10);
-    assert.deepEqual(group('recall-before'), group('recall-after'));
-    assert.equal(group('recall-before').length, 10);
-    group('loop').forEach((id, i) => assert.equal(id, ids[i % 100]));
-    assert(group('loop').length >= 90);
-  });
+        ids,
+      );
+      assert.equal(resets, 1);
+      assert(left > reserve);
+      assert.deepEqual(
+        silences.map(([ms]) => ms),
+        [6, 20, 60].map((m) => m * 60000),
+      );
+      for (const [ms, n] of silences) assert.equal(log[n].leg, 'silence-' + ms / 60000);
+      const group = (k) => log.filter((c) => c.leg === k).map((c) => c.id);
+      assert.deepEqual(
+        group('teach'),
+        ids.slice(0, 10).map((_, i) => 'tell' + i),
+      );
+      assert.deepEqual(group('change'), ['correct', 'forget']);
+      assert.equal(group('interrupt').length, 10);
+      assert.deepEqual(group('recall-before'), group('recall-after'));
+      assert.equal(group('recall-before').length, 10);
+      group('loop').forEach((id, i) => assert.equal(id, ids[i % 100]));
+      assert(group('loop').length >= (minutes === 310 ? 90 : 1));
+    });
 for (const mode of ['ok', 'timeout', 'wrong', 'preexisting', 'abort'])
   test('holder restart ' + mode, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'checkpoint-test-'));

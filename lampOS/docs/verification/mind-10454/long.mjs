@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Holder child for one locked Claude run. Only the holder touches the adapter.
+// Holder child for one locked overnight run. Only the holder touches the adapter.
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync, realpathSync, statSync, readdirSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
@@ -13,7 +13,7 @@ import { inventory } from './clips.mjs';
 import { extras } from './extras.mjs';
 import { prepare } from './scorer.mjs';
 import { markers } from './report.mjs';
-import { itinerary, publish, reserve, restart } from './itinerary.mjs';
+import { itinerary, publish, reserve as longReserve, restart } from './itinerary.mjs';
 
 process.umask(0o077);
 process.exitCode = 2;
@@ -27,8 +27,16 @@ function refused(error) {
   console.error('refused ' + step + ' ' + code + (at ? ' ' + at[1] + '.mjs:' + at[2] : ''));
 }
 async function main() {
-  assert(env.MIND_PHASE === 'long');
-  const g = guard(Number(env.MIND_T0), Number(env.MIND_END), true);
+  const phase = env.MIND_PHASE,
+    direct = phase === 'before';
+  assert(direct || phase === 'long');
+  if (direct) assert(env.MIND_ARM === undefined && env.MIND_LIST === undefined);
+  const arm = direct ? 'direct' : env.MIND_ARM,
+    list = direct ? 'sealed' : env.MIND_LIST;
+  const extended = list === 'long';
+  assert(direct || (extended && arm === 'claude') || (list === 'sealed' && arm === 'codex'));
+  const reserve = extended ? longReserve : 180000;
+  const g = guard(Number(env.MIND_T0), Number(env.MIND_END), extended ? true : 'sealed');
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, g.abort);
   assert(
     isAbsolute(env.MIND_RUN) &&
@@ -40,8 +48,8 @@ async function main() {
   process.chdir(dir);
   const bank = inventory(env),
     ids = bank.map((c) => c.id);
-  const extra = extras(env.MIND_EXTRA, bank[0].wake);
-  assert(new Set([...ids, ...extra.map((c) => c.id)]).size === 142);
+  const extra = extended ? extras(env.MIND_EXTRA, bank[0].wake) : [];
+  assert(new Set([...ids, ...extra.map((c) => c.id)]).size === (extended ? 142 : 100));
   const rec = recorder(g, env);
   const output = async (cmd, opts = {}) =>
     String(await rec.ssh(cmd, { capture: true, ...opts })).trim();
@@ -57,9 +65,9 @@ async function main() {
   };
   const tid = await invocation('tasks'),
     vid = await invocation('voice');
-  const select = choice(rec.ssh, tid);
+  const select = choice(rec.ssh, tid, direct ? undefined : arm);
   const stable = async () => {
-    await select.check('claude');
+    await select.check(direct ? 'autonomous' : arm);
     assert.equal(await invocation('voice'), vid);
   };
   // Give the player a separate cutoff. Recorder shutdown retains the reserve.
@@ -77,7 +85,9 @@ async function main() {
   await select.check('autonomous');
   await tasks(rec.ssh).hermes();
   const child = {
-    phase: 'long',
+    phase,
+    arm,
+    list,
     tid,
     vid,
     from: await clock(),
@@ -162,7 +172,9 @@ async function main() {
     await stable();
     check();
     publish(join(root, 'collection.json'), {
-      phase: 'long',
+      phase,
+      arm,
+      list,
       segment,
       blocks: part,
       plays: plays.filter((x) => x.block > first),
@@ -173,86 +185,121 @@ async function main() {
   };
   try {
     step = 'start';
-    assert(g.left() > reserve + 150 * 60000);
-    await select.begin();
-    await select.select('autonomous', 'claude');
+    assert(g.left() > reserve + (extended ? 150 : 2) * 60000);
+    if (!direct) {
+      await select.begin();
+      await select.select('autonomous', arm);
+    }
     await stable();
     await rec.start();
     await p.start();
-    await itinerary(
-      {
-        left: g.left,
-        async play({ id, leg, epoch }) {
-          step = 'play';
-          check();
-          if (first === blocks.length) opened = performance.now();
-          const block = blocks.length + 1,
-            arm = 'claude';
-          await stable();
-          if (block % 10 === 1) await tasks(rec.ssh).hermes();
-          const start_ms = await clock();
-          const batch = await p.play(
-            { block, arm, ids: [id], interrupt: leg === 'interrupt' },
-            check,
-          );
-          const end_ms = await clock();
-          assert(end_ms > start_ms);
-          step = 'markers';
-          const captured = await capture(start_ms, end_ms);
-          blocks.push({
-            block,
-            arm,
-            ids: batch.map((x) => x.id),
-            start_ms,
-            end_ms,
-            leg,
-            epoch,
-            captured,
-          });
-          for (const x of batch) plays.push({ ...x, position: plays.length + 1, leg, epoch });
-          publish('progress-' + block + '.json', {
-            block,
-            leg,
-            epoch,
-            plays: plays.length,
-            captured,
-          });
-          if (performance.now() - opened >= 45 * 60000) await snapshot();
-        },
-        flush: snapshot,
-        async silence(ms) {
-          step = 'silence';
-          check();
-          const before = p.activity(),
-            from = await clock(),
-            start = performance.now();
-          while (performance.now() - start < ms) {
-            check();
-            await sleep(Math.min(500, ms - (performance.now() - start)));
+    const io = {
+      left: g.left,
+      async play({ id, group = [id], leg, epoch }) {
+        step = 'play';
+        check();
+        if (first === blocks.length) opened = performance.now();
+        const block = blocks.length + 1,
+          batch = [];
+        let start_ms,
+          end_ms,
+          captured = true;
+        if (!extended || block % 10 === 1) await tasks(rec.ssh).hermes();
+        for (const target of group) {
+          if (!extended && g.left() <= reserve + 120000) {
+            reason = 'deadline';
+            break;
           }
-          check();
-          events.push({
-            kind: 'silence',
-            ms,
-            from,
-            to: await clock(),
-            quiet: before.every((x, i) => x === p.activity()[i]),
-          });
-          publish('silence-' + ms + '.json', events.at(-1));
-        },
-        async restart() {
-          step = 'restart';
-          check();
+          step = 'play';
           await stable();
           const from = await clock();
-          await restart(dir, check);
-          await stable();
-          await tasks(rec.ssh).hermes();
-          events.push({ kind: 'restart', from, to: await clock() });
-        },
+          start_ms ??= from;
+          const rows = await p.play(
+            { block, arm, ids: [target], interrupt: leg === 'interrupt' },
+            check,
+          );
+          end_ms = await clock();
+          assert(end_ms > from);
+          const position = plays.length + batch.length + 1;
+          batch.push(...rows);
+          step = 'play-receipt';
+          publish('play-' + position + '.json', {
+            block,
+            arm,
+            leg,
+            epoch,
+            position,
+            from,
+            to: end_ms,
+            rows,
+          });
+          step = 'markers';
+          if (direct || !(await capture(from, end_ms))) captured = false;
+        }
+        if (!batch.length) return;
+        blocks.push({
+          block,
+          arm,
+          ids: batch.map((x) => x.id),
+          start_ms,
+          end_ms,
+          leg,
+          epoch,
+          captured,
+        });
+        for (const x of batch) plays.push({ ...x, position: plays.length + 1, leg, epoch });
+        publish('progress-' + block + '.json', {
+          block,
+          leg,
+          epoch,
+          plays: plays.length,
+          captured,
+        });
+        if ((!extended && block % 2 === 0) || performance.now() - opened >= 45 * 60000)
+          await snapshot();
       },
-      ids,
-    );
+      flush: snapshot,
+      async silence(ms) {
+        step = 'silence';
+        check();
+        const before = p.activity(),
+          from = await clock(),
+          start = performance.now();
+        while (performance.now() - start < ms) {
+          check();
+          await sleep(Math.min(500, ms - (performance.now() - start)));
+        }
+        check();
+        events.push({
+          kind: 'silence',
+          ms,
+          from,
+          to: await clock(),
+          quiet: before.every((x, i) => x === p.activity()[i]),
+        });
+        publish('silence-' + ms + '.json', events.at(-1));
+      },
+      async restart() {
+        step = 'restart';
+        check();
+        await stable();
+        const from = await clock();
+        await restart(dir, check);
+        await stable();
+        await tasks(rec.ssh).hermes();
+        events.push({ kind: 'restart', from, to: await clock() });
+      },
+    };
+    if (extended) await itinerary(io, ids);
+    else {
+      for (let i = 0; i < (direct ? 10 : 100) && !reason; i += 10)
+        await io.play({
+          group: ids.slice(i, i + 10),
+          leg: direct ? 'control' : 'sealed',
+          epoch: 1,
+        });
+      await snapshot();
+    }
   } catch (error) {
     reason = step;
     refused(error);
@@ -267,7 +314,8 @@ async function main() {
     }
     try {
       step = 'restore';
-      await select.restore();
+      if (direct) await stable();
+      else await select.restore();
       restored = true;
     } catch (error) {
       reason ??= step;
@@ -277,7 +325,9 @@ async function main() {
   step = 'receipt';
   const code = !stopped || !restored || g.uncertain() || reason === 'start' ? 2 : reason ? 1 : 0;
   publish('collection.json', {
-    phase: 'long',
+    phase,
+    arm,
+    list,
     blocks,
     plays,
     events,
