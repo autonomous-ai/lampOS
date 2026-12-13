@@ -4421,7 +4421,6 @@ impl ToolDesk {
             | Route::DeskStop
             | Route::Watch
             | Route::SeenActivity(..)
-            | Route::AgentAsk
             | Route::Nobody => {
                 let (sent, sent_us) = tell(&crate::tools::unavailable());
                 self.line(

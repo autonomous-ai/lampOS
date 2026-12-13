@@ -4944,51 +4944,23 @@ lamp-control's
 
 ### A live spoken ask on the make socket (`voice_ask`, off unless set)
 
-The owner's rulings of 17 Nov: a linked service's live read, and an ask the
-second route's model can't do, go to the lamp's agent, the lamp's default
-(Hermes or OpenClaw, ~17:55), never pinned to Hermes. The make socket takes
-a second kind of line from lamp-voice, `{"op":"voice_ask","ask","grants",
-"within_ms","news"}` (`lamp_tasks::voice_ask`; `news`, false unless given,
-marks the lamp's own ask for task news's line, which a person's ask that
-comes while it runs cancels at once: its run ended as at its deadline, told
-`cancelled`, and the person's ask run, never told busy; `MOST_CONNECTIONS`
-is 3 for it), answered as a make is
-(`started`, then `answer` or a refusal), with its own one place beside a
-make's. The agent is picked at each ask as a make with `"one_path":true`
-picks it (`skill_make::MakeGateway`, `HarnessRunner::make_agent`), with no
-line field: the lamp's Hermes takes it as below; a gateway agent
-(OpenClaw) takes a hard ask as one make turn (`MakeTurn`, `harness new
-openclaw` in a fresh `make-<run id>` folder with only `rules.md`; no token
-and nothing in its environment from lamp-tasks). That is not isolation:
-the turn runs in the owner's own Gateway, with the owner's workspace,
-memory and sessions (it keeps the turn's transcript), and the Gateway's
-tools, messaging channels and network. It is held to an answer by its
-rules alone (`voice_ask::ANSWER_ONLY`, Heron's P2 on #7509): send, buy,
-change, delete or post nothing, run nothing that does, use no messaging
-channel, and say what would be needed instead. Hermes's rules keep "do
-what they asked": its fresh home has no channel and none of the owner's
-memory. Its answer carries `"owner_alone":true` (`voice_ask::OWNER_ALONE`,
-AppOnly's P2 on #7509): lamp-voice says it only while the owner is seen
-alone, as a full read's. Its answer is `answer.md`, else the agent's final chat
-answer when Harness didn't cut it (`voice_ask::run_answer`), held to 120 s
-from the ask's start (a make's turn gets its whole deadline from the
-hand-over; an ask's doesn't). A read on OpenClaw is refused `no_services`
+Lamp-voice sends a linked service read to the make socket as
+`{"op":"voice_ask","ask","grants","within_ms","news"}`. The socket
+refuses requests without a grant with `off`. It handles one read at a
+time alongside a make. The lamp's default agent is picked at each read
+(`skill_make::MakeGateway`, `HarnessRunner::make_agent`). Hermes runs
+the read as described below. OpenClaw refuses it with `no_services`
 before any mint (its gateway keeps the network and has no per-run
 lamp-services MCP server or token yet; [services.md](services.md)). A
 Hermes pick while lamp-tasks' read of the lamp's default
 (`runtime::default_engine_of`: `lamp_default`, set with the lamp's engines
 whatever `LAMP_SKILL_DEFAULT_AGENT` says) names another agent is refused
 `not_ready`. A
-failed pick (a default agent that takes no run) is `run_failed`. With no
-grant it is taken only with `LAMP_HARD_ASKS_TO_AGENT=on`, on Hermes on
-the make's runner (the network as `LAMP_MAKE_AGENT_NET` says, the
-lamp's local ports included until the net runner lands; lamp-voice sends it
-only for the owner's own line); with one service's `<code>-read` grant (a
-read only: a `-write` or a second grant is refused `bad_request`, and
-lamp-control never mints one for an ask) only with `LAMP_SERVICES_TO_AGENT=on` and
-`LAMP_AGENT_SERVICES=on`, held off the network, on a token lamp-control
-mints for exactly that grant (`{"mint":{"ask":[...]}}`), its fresh home's
-config with `mcp_servers.lamp-services`. On Hermes, either way a fresh folder and home
+failed pick returns `run_failed`. A read requires one `<code>-read` grant,
+`LAMP_SERVICES_TO_AGENT=on` and `LAMP_AGENT_SERVICES=on`. A write or a
+second grant returns `bad_request`. The run is held off the network with
+a token lamp-control mints for that grant and a fresh home
+config with `mcp_servers.lamp-services`. Hermes gets a fresh folder and home
 of its own, the person's words in its rules file (never its arguments), its
 answer read from `answer.md`, whitespace folded and at most 3,000 bytes,
 the folder removed and the token ended however it ends, at most 120 s.
@@ -5010,12 +4982,7 @@ or the ask is refused `no_namespace` and nothing starts. The path adds two
 small file reads, a folder, the token file and the task file before the
 start: no Harness launch, so a read starts as quickly as before. With the
 switch off, an ask with a grant runs on the held make's runner as before.
-A hard ask keeps the make's runner: un-held (the default) it starts as
-before; with `LAMP_MAKE_AGENT_NET=held` it has no token, which the one run
-path's wrapper needs for a run in its own folder (lamp-control mints an ask
-only for a linked service's read), so there it still fails closed, told
-`not_held_off` (as `NOT_HELD_OFF_ONE_PATH` now is), never `run_failed`.
-Off, the line is refused `off` and makes are as before
+When service reads are disabled, the socket refuses them with `off`
 ([services.md](services.md), "Reads through the lamp's agent";
 [switches.md](switches.md)).
 

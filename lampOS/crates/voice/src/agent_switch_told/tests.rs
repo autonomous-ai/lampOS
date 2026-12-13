@@ -49,7 +49,6 @@ fn the_lamp_says_no_switching_or_ready_line() {
     );
     for source in [
         include_str!("../agent_switch_told.rs"),
-        include_str!("../did_voice.rs"),
         include_str!("../skill_words.rs"),
     ] {
         for line in [

@@ -13,15 +13,6 @@ window.LampFeatures = {
       "trigger": "on_demand"
     },
     {
-      "id": "action.ask_agent",
-      "kind": "action",
-      "title": "Ask agent",
-      "source": "crates/voice/src/agent_asks.rs",
-      "line": 236,
-      "availability": "LAMP_HARD_ASKS_TO_AGENT (product: not set); registry conditions and runtime readiness also apply.",
-      "trigger": "on_demand"
-    },
-    {
       "id": "action.cancel_reminder",
       "kind": "action",
       "title": "Cancel reminder",

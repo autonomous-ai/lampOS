@@ -2606,8 +2606,8 @@ load and run byte for byte as before. `lamp_skills::core_agent`.
     it waits for its moment as before, and held at most 10 s from then. The
     agent's line in time is said in the note's place, as it is; otherwise
     the note is told at once, as with the switch off: past 10 s, no tasks
-    part, lamp-tasks not reached or refusing (it takes an ask only with
-    `LAMP_HARD_ASKS_TO_AGENT=on` in lamp-tasks), or an answer of `-`,
+    part, lamp-tasks not reached or refusing (the current version refuses
+    this request because it has no service grant), or an answer of `-`,
     nothing, more than one short line, or one for the owner alone. A line
     that comes after is dropped, and lamp-tasks ends the run at the same
     10 s.

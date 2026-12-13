@@ -5262,8 +5262,8 @@ các kỹ năng nạp và chạy y hệt từng byte như trước. `lamp_skills
     thời điểm của mình như trước, và được giữ tối đa 10 giây từ đó. Câu của
     agent đến kịp thì được nói thay ghi chú, đúng như nó là; nếu không, ghi
     chú được báo ngay, như khi tắt công tắc: quá 10 giây, không có phần
-    tasks, không liên lạc được lamp-tasks hoặc nó từ chối (nó chỉ nhận câu
-    hỏi khi `LAMP_HARD_ASKS_TO_AGENT=on` trong lamp-tasks), hoặc câu trả lời
+    tasks, không liên lạc được lamp-tasks hoặc nó từ chối (phiên bản hiện
+    tại từ chối vì yêu cầu không có quyền đọc dịch vụ), hoặc câu trả lời
     là `-`, rỗng, dài hơn một câu ngắn, hay chỉ dành cho chủ đèn khi ở một
     mình. Câu đến sau bị bỏ, và lamp-tasks kết thúc lần chạy ở cùng mốc 10
     giây.

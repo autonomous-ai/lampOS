@@ -3269,8 +3269,7 @@ pub fn serve(
             crate::long_make::after_start(&keeping.directory, crate::app_make::now_unix_ms());
         }
     }
-    // A live ask handed to the lamp's agent (`LAMP_SERVICES_TO_AGENT`,
-    // `LAMP_HARD_ASKS_TO_AGENT`) goes through this worker's tasks part.
+    // Linked reads go through this worker's tasks part.
     if let Some(place) = &files.tools.tasks {
         crate::agent_asks::set_tasks_dir(place.directory.clone());
     }

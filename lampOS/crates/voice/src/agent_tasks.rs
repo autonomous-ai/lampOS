@@ -92,8 +92,7 @@
 //! 10 s, research, and anything it has no function for or would say it
 //! can't do. With the lamp's own target, [`START`]'s description, its
 //! `where` and the session note say so; their openings and arguments are
-//! unchanged, as the lamp tests above ask. Scored on lamp-c0a4 with
-//! `LAMP_HARD_ASKS_TO_AGENT` off (19 Nov): 81 to 88 of 100 on one ask set,
+//! unchanged, as the lamp tests above ask. Scored on lamp-c0a4 (19 Nov): 81 to 88 of 100 on one ask set,
 //! 92 to 94 on another, the asks to answer here 50 of 50 in all.
 //!
 //! Hearing back: the tasks part watches what it started (on unless `serve --no-watch`),

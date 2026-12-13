@@ -5287,7 +5287,7 @@ mod tests {
         crate::person::set_private_room_for_test(Some(true));
         ALONE_FOR_TEST.with(|alone| alone.set(Some(true)));
         // Off: the voice reads it itself.
-        crate::agent_asks::set_on_here(Some((false, false)));
+        crate::agent_asks::set_on_here(Some(false));
         let (folder, calls) = services_saying("to-agent-off", quoted.clone());
         let (told, answered) = run(&folder, &read, 7_301, true, None);
         assert!(answered, "{told}");
@@ -5319,7 +5319,7 @@ mod tests {
             .unwrap();
         });
         crate::agent_asks::set_tasks_dir(tasks.clone());
-        crate::agent_asks::set_on_here(Some((true, false)));
+        crate::agent_asks::set_on_here(Some(true));
         // lamp-services says only what is linked: Gmail, by its other name.
         let (folder, calls) = services_saying(
             "to-agent-on",
