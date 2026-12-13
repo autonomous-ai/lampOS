@@ -695,18 +695,25 @@ trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở
 `query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó. Lý do: câu nói khác chữ gần với cả câu
-hỏi hơn là với vài từ trọng tâm ("was the big performance alright?" xếp
-"Teodor's play was tonight" hạng 4; "big performance alright" xếp hạng 20).
+hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
+"Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
+(`second_provider::name_call_rest`); câu khác được gửi nguyên, chỉ làm nhúng kém
+hơn chứ không ảnh hưởng riêng tư (đó là câu của chính người đó, gửi tới trí nhớ
+của chính họ).
 Trên Mac Studio (số của bench, không phải phần cứng đèn; memory-builder
 `bench-offline/sentence/`, không gọi mô hình, cùng một binary tắt và bật, mọi
-chủ ở cả hai nhánh, mỗi nhánh chạy hai lần): dòng được hỏi được kể ở 204 → 214
-trên n = 276 câu (1211) và 236 → 250 trên n = 317 câu (1208m) ở cả hai lần,
-không mất câu nào (các dòng kể được xếp lại, không chỉ nối thêm, ở 504 trên 652
-lượt; hai lần chạy khi tắt khác nhau ở 1 trên 652 lượt, không câu nào đổi kết
-quả); số dòng và byte kể mỗi lượt không đổi. Lần tìm của chính người đó, tắt →
+chủ ở cả hai nhánh, mỗi nhánh chạy hai lần; `scores-1213.txt`), mỗi bộ báo
+riêng, không bao giờ cộng gộp (10 chủ và 7 câu tăng có ở cả hai bộ): dòng được
+hỏi được kể ở 204 → 214 trên n = 276 câu (13 chủ, 1211) và 236 → 250 trên
+n = 317 câu (16 chủ, 1208m) ở cả hai lần, không mất câu nào. Mọi câu tăng đều
+do xếp lại thứ hạng, không phải chỉ nối thêm: ở 0 trên 24 câu tăng (10 và 14)
+các dòng kể khi tắt là phần đầu của các dòng kể khi bật, và các dòng kể được
+xếp lại ở 233 trên 302 và 271 trên 350 lượt. Tắt so với tắt, hai lần chạy khác
+nhau ở 0 trên 302 và 1 trên 350 lượt, không câu nào đổi kết quả. Số dòng kể mỗi
+lượt 4,92 → 4,92 (1211) và 4,92 → 4,91 (1208m); trung bình 303-305 byte kể mỗi
+lượt, khi tắt và khi bật. Lần tìm của chính người đó, tắt →
 bật, mất p50 17-26 → 18-29 ms và p90 18-39 → 19-49 ms qua hai lần (n = 302 và
-350 lượt mỗi lần), tối đa 104 ms, không lần tìm theo nghĩa nào bị cắt. Chưa đo trên đèn, nơi câu dài hơn tốn thêm thời gian
-nhúng. Tắt thì yêu cầu như trước, từng byte.
+350 lượt mỗi lần), tối đa 104 ms, không lần tìm theo nghĩa nào bị cắt. Chưa đo trên đèn. Tắt thì yêu cầu như trước, từng byte.
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
