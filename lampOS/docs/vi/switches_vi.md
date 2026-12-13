@@ -1,5 +1,10 @@
 # Các công tắc
 
+## Ghi chú bộ nhớ trong lượt nói (13/12/2026)
+
+Đã bỏ tuỳ chọn đưa ghi chú bộ nhớ lên đầu yêu cầu. Như trước đây trên đèn,
+ghi chú vẫn nằm sau các lượt hội thoại, cùng với giờ và thông tin về phòng.
+
 ## Các công tắc đã bỏ ngày 11/12/2026
 
 Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm

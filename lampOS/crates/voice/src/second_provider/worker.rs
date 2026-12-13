@@ -3939,18 +3939,6 @@ pub fn serve(
     if let Some(place) = &place {
         eprintln!("lamp-voice second: the lamp's place is {place} (LAMP_PLACE)");
     }
-    // A spoken turn's request begins with the character and the skills, and
-    // the memory, the time, the room and the thread go after the exchanges
-    // (#1712). The session's memory note told with what stays (#9658).
-    let memory_first = std::env::var(crate::second_provider::MEMORY_FIRST_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if memory_first {
-        eprintln!(
-            "lamp-voice second: a spoken turn's memory note is told with the character and the skills, before the exchanges, so it is cached with them (LAMP_SECOND_MEMORY_FIRST)"
-        );
-    }
     // The known person's name is told as the Live route tells it (#2539),
     // and with the eyes' faces in view, a turn with a face at the lamp and
     // nobody known is told so (#5750, "who is this?").
@@ -4262,17 +4250,10 @@ pub fn serve(
                     line.as_ref().map(Option::as_deref),
                 )
             };
-            // The typed name follows the character, the role and the skills
-            // as before; the note, with `LAMP_SECOND_MEMORY_FIRST`, after it.
-            let (steady, changing) = steady_parts(
-                told(format!("{character}{role}{skills}")),
-                &memory,
-                &format!("{}{facts}", time.as_deref().unwrap_or_default()),
-                memory_first,
-            );
+            // Keep the session note with the time and room facts after the exchanges.
             steady_first_message_withheld(
-                steady,
-                &changing,
+                told(format!("{character}{role}{skills}")),
+                &format!("{memory}{}{facts}", time.as_deref().unwrap_or_default()),
                 file.as_deref(),
                 person.as_deref(),
                 withheld.as_deref(),
@@ -17923,24 +17904,6 @@ pub(crate) fn steady_first_message(
     whose: Option<&str>,
 ) -> Told {
     steady_first_message_withheld(steady, changing, file, whose, None)
-}
-
-/// A steady-first turn's two parts: what stays (the character, the role
-/// and the skills) and what changes (the memory note, the time and the
-/// room's facts). With `memory_first` (`LAMP_SECOND_MEMORY_FIRST`, #9658)
-/// the memory note, the session's own and frozen at its open, stays with
-/// the first part, so a prompt cache holds it from one turn to the next.
-pub(crate) fn steady_parts(
-    stays: String,
-    memory: &str,
-    changes: &str,
-    memory_first: bool,
-) -> (String, String) {
-    if memory_first {
-        (format!("{stays}{memory}"), changes.to_owned())
-    } else {
-        (stays, format!("{memory}{changes}"))
-    }
 }
 
 /// [`steady_first_message`] with the owner's name `withheld` from the
@@ -41635,55 +41598,6 @@ mod simple_call;
 #[cfg(test)]
 #[path = "worker/going_on_may_decline_tests.rs"]
 mod going_on_may_decline;
-
-#[cfg(test)]
-mod memory_first_tests {
-    use super::{steady_first_message_withheld, steady_parts};
-
-    const STAYS: &str = "You are a lamp.";
-    const NOTE: &str = "\n\nYour memory\n- coffee black\n";
-
-    #[test]
-    fn off_the_note_goes_after_the_exchanges_as_before() {
-        let (steady, changing) = steady_parts(STAYS.into(), NOTE, " It is noon.", false);
-        assert_eq!(steady, STAYS);
-        assert_eq!(changing, format!("{NOTE} It is noon."));
-    }
-
-    #[test]
-    fn on_the_frozen_note_stays_with_the_character_and_only_the_time_changes() {
-        let noon = steady_parts(STAYS.into(), NOTE, " It is noon.", true);
-        let one = steady_parts(STAYS.into(), NOTE, " It is one.", true);
-        assert_eq!(noon.0, format!("{STAYS}{NOTE}"));
-        assert_eq!(noon.1, " It is noon.");
-        // Two turns of one session: the first system message is the same,
-        // so a prefix cache holds the note with the character.
-        let a = steady_first_message_withheld(noon.0, &noon.1, None, None, None);
-        let b = steady_first_message_withheld(one.0, &one.1, None, None, None);
-        assert_eq!(a.text, b.text);
-        assert!(a.text.contains("coffee black"));
-        assert_ne!(a.after, b.after);
-        assert!(!a.after.unwrap_or_default().contains("coffee"));
-    }
-
-    #[test]
-    fn the_words_told_are_the_same_either_way() {
-        for (memory, changes) in [(NOTE, " It is noon."), ("", " It is noon."), (NOTE, "")] {
-            let off = steady_parts(STAYS.into(), memory, changes, false);
-            let on = steady_parts(STAYS.into(), memory, changes, true);
-            assert_eq!(off.0.len() + off.1.len(), on.0.len() + on.1.len());
-            assert_eq!(format!("{}{}", on.0, on.1), format!("{}{}", off.0, off.1));
-        }
-    }
-
-    #[test]
-    fn a_forget_takes_the_note_from_either_part() {
-        let (steady, changing) = steady_parts(STAYS.into(), NOTE, " It is noon.", true);
-        let told = steady_first_message_withheld(steady, &changing, None, None, None).without(NOTE);
-        assert_eq!(told.text, STAYS);
-        assert!(!told.after.unwrap_or_default().contains("coffee"));
-    }
-}
 
 #[cfg(test)]
 mod recent_turn_tests;
