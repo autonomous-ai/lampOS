@@ -4179,7 +4179,14 @@ with the known face's id the eyes keep beside the known file
     first `speaking` mark until 0.5 s past its last (`SPAN_HOLD_US`); a new
     request is a new line. While it is open the one face near enough to be at
     the lamp reads `yes` (`from: heard`, reason `span`); with two or more,
-    `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. A `yes` is
+    `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. That `yes` is
+    a guess from the voice, never counted as a face seen talking by the eyes
+    (`bus_out.rs`): it never anchors `LAMP_REMEMBER_SPEAKER` or
+    `LAMP_TURN_TO_ANSWERED`, unlike Light-ASD's own `yes` (below). The
+    voice's readers of `speaking` take any `yes` whatever its `from`
+    (`speaking_faces` checks `from` only for a still face): there it is a
+    face seen speaking, so a TV's line heard while the owner sits alone at
+    the desk reads as the owner's, unless the veto below says no. A `yes` is
     `no` (reason `asd_veto`) when the face's Light-ASD reads since the line
     began average under -1.75 over all their frames
     (`asd::Verdicts::running_mean`; for the one near face, every passing id's

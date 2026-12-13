@@ -2785,6 +2785,13 @@ mod lips_tests {
             said[4..].iter().all(|state| *state == SpeakingState::Yes),
             "{said:?}"
         );
+        // The lips themselves still cross under the drift: the path above
+        // also reads the look-to-look score, which would say `yes` alone.
+        let drifted: Vec<Look> = looks
+            .iter()
+            .map(|&(_, _, open, _)| (0, 0.0, 20.0, 0.0, Some(open), 20.0, false, Some(5.0)))
+            .collect();
+        assert_eq!(lips(&drifted, true).unwrap().0, SpeakingState::Yes);
     }
 
     #[test]
@@ -3064,6 +3071,12 @@ mod heard_tests {
             said[4..].iter().all(|state| *state == SpeakingState::Yes),
             "{said:?}"
         );
+        // And the lips alone read that mouth `no`: it never shuts.
+        let looks: Vec<Look> = wide
+            .iter()
+            .map(|&(open, _)| (0, 0.0, 20.0, 0.0, Some(open), 20.0, false, Some(5.0)))
+            .collect();
+        assert_eq!(lips(&looks, true).unwrap().0, SpeakingState::No);
     }
 
     #[test]
