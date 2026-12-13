@@ -1,7 +1,7 @@
 //! The eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, #9157): whether
 //! someone near the lamp is making speech sound now, from the microphone's
-//! sound itself, so the speaking read's line gate (`LAMP_EYES_SPEAKING_HEARD`,
-//! and `LAMP_EYES_SPEAKING_ONE_FACE` with it) opens on the talk: the eyes'
+//! sound itself, so the speaking read's line gate (`LAMP_EYES_SPEAKING_HEARD`)
+//! opens on the talk: the eyes'
 //! own spans, or the voice's own speech parts (`voice/activity`), in place of
 //! `voice/heard`'s finished lines. The voice's line detector is made for
 //! conversation turns: on 9 Dec's first two monitor runs its lines covered

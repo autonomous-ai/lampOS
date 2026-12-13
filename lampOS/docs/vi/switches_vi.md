@@ -79,6 +79,9 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 - `LAMP_EYES_SPEAKING_LIPS`: chỉ riêng môi quyết định một cửa sổ đã qua
   mesh khi không nghe thấy dòng nói nào (lý do `few_fit_looks`). Cách đọc
   môi vẫn giữ, do `LAMP_EYES_SPEAKING_HEARD` dùng khi đang nghe một dòng.
+- `LAMP_EYES_SPEAKING_ONE_FACE`: khuôn mặt duy nhất ở gần được coi là đang
+  nói chỉ dựa vào dòng nói mà giọng nghe thấy (lý do `one_face`,
+  `from: heard`), quy tắc cho phòng yên tĩnh.
 
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 

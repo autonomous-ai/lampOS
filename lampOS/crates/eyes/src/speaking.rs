@@ -126,32 +126,6 @@ pub const LIPS_EYES_SHARE: f32 = 0.8;
 /// on AMI's held-out meetings silent stretches read speaking 334 of 3687
 /// (9.1%) today, 595 (16.1%) with this. Off: as before.
 pub const HEARD_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_HEARD";
-/// With [`HEARD_ENVIRONMENT`] too (alone it is said once and changes
-/// nothing), `on`: while the voice hears a line and exactly one face is near
-/// enough to be someone at the lamp (`who::NEAR_ENOUGH`, 0.10 of the
-/// picture tall; [`Mouths::set_alone`]), that face is read speaking
-/// ([`Reason::OneFace`], `from` [`SpeakingFrom::Heard`]) when its window
-/// passed every refusal the mesh read makes (turned, small, jitter, too few
-/// looks, and with `LAMP_EYES_SPEAKING_STEADY` the head moving: the window
-/// was judged on the mesh), its turn was measured and is at most
-/// [`ONE_FACE_MOST_TURN_DEG`], and its mouth moved at least
-/// [`ONE_FACE_LEAST_MOVEMENT`]. With two or more near faces, or none,
-/// [`HEARD_ENVIRONMENT`]'s reading stands. It is made for a person's own
-/// quiet room, where a line heard is most often the one person at the lamp.
-/// Its `yes` is a guess from the voice, not a read of the lips, so it never
-/// anchors `LAMP_REMEMBER_SPEAKER` (`bus_out`).
-/// Development numbers (#9157, lamp-vision-evals
-/// `data/attention-climb-20261208/oneface-v2.txt`, the replays as recorded,
-/// counted in `docs/verification/attention-20261208-10/heard-oneface/`): on
-/// the 2 to 4 Dec desk recordings, talk caught 30 of 31 two-second stretches
-/// (28 of 31 with HEARD alone) and silent ones read speaking 0 of 377. **Its
-/// risk is speech the lamp hears that is not the visible face's:** a TV, a
-/// call on speaker, someone off camera. On AMI's held-out meetings, the
-/// stand-in for it, a seated face silent while others speak is read
-/// speaking in 1759 of its 3687 silent stretches (47.7%), against 595
-/// (16.1%) with HEARD alone. An audio-visual speaker model (Light-ASD, #9827)
-/// is the route for that case. Off: as before.
-pub const ONE_FACE_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ONE_FACE";
 /// `on` exactly, with [`HEARD_ENVIRONMENT`] (development, the live attention
 /// check, #9157): the climb's best rule so far, HEARD_SPAN exact with the
 /// Light-ASD running-mean veto, live. While its line is open
@@ -210,23 +184,6 @@ pub const CARRY_US: u64 = 8_000_000;
 /// must have read: two seconds, the union of its reads' seconds; a short
 /// line of the person's own is often vetoed on its one second.
 pub const CARRY_SOUND_US: u64 = 2_000_000;
-/// With [`ONE_FACE_ENVIRONMENT`], a mouth that moved less than this over its
-/// window (the root mean square of its `mouth_open` steps between looks
-/// whose eye distance did not jump past [`MOST_EYES_STEP`]) is not read
-/// speaking. **It is not a test of a still mouth:** the mesh's own jitter at
-/// the desk moves a silent face's mouth by 0.0023 at the median and 0.0138
-/// at the 95th percentile, while a talking face's moves by only 0.0038 at
-/// the median (the 2 to 4 Dec desk recordings, fit windows), and the NPU
-/// mesh adds up to 0.0036 of drift. 0.002, just under the silent face's
-/// median, leaves out 259 of 615 silent windows (42%) and 155 of 435
-/// talking ones, and talk is still caught in 30 of 31 two-second stretches
-/// (0.014, the silent face's 95th percentile, 28 of 31, no better than
-/// HEARD alone; counted in `docs/verification/attention-20261208-10/heard-oneface/`).
-pub const ONE_FACE_LEAST_MOVEMENT: f32 = 0.002;
-/// With [`ONE_FACE_ENVIRONMENT`], a face turned further than this, or whose
-/// turn was not measured, is not taken for the one speaking: the mesh read's
-/// own limit with `LAMP_EYES_SPEAKING_STEADY` (`STEADY_MOST_TURN_DEG`).
-pub const ONE_FACE_MOST_TURN_DEG: f32 = 40.0;
 /// How far back a face's mouth is read: five to eight looks at the eyes'
 /// pace while they follow a face (250 ms, up to 350 ms on a 10 fps camera,
 /// `main.rs`). With `--steady-rate` a still face is looked at 500 to 600 ms
@@ -282,8 +239,6 @@ pub fn from_environment() -> Option<Mouths> {
         steady: std::env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
         skip_jump: std::env::var(SKIP_JUMP_ENVIRONMENT).ok().as_deref() == Some("on"),
         heard: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
-        one_face: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
-            && std::env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on"),
         span: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
             && std::env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
         carry: std::env::var(CARRY_ENVIRONMENT).ok().as_deref() == Some("on"),
@@ -474,8 +429,6 @@ pub struct Mouths {
     heard: bool,
     /// [`Mouths::set_line_heard`]: whether the voice hears a line at this look.
     line_heard: bool,
-    /// [`ONE_FACE_ENVIRONMENT`], only with `heard`.
-    one_face: bool,
     /// [`Mouths::set_alone`]: the one face near enough to be someone at the
     /// lamp at this look, if exactly one is.
     alone: Option<u32>,
@@ -542,10 +495,6 @@ pub enum Reason {
     /// With `LAMP_EYES_SPEAKING_HEARD`: the window read `yes`, but the voice
     /// heard no line ([`HEARD_ENVIRONMENT`]), so it is `no`.
     NotHeard,
-    /// With `LAMP_EYES_SPEAKING_ONE_FACE`: the one face near enough to be at
-    /// the lamp while a line is heard, its mouth not still and it not turned
-    /// away, is read `yes` ([`ONE_FACE_ENVIRONMENT`]).
-    OneFace,
     /// With `LAMP_EYES_SPEAKING_ASD`: while a line is heard, Light-ASD's
     /// verdict for this face's last second decides ([`crate::asd`]).
     Asd,
@@ -629,22 +578,21 @@ impl Mouths {
     /// than its reading may hide a blurred look.
     /// `frame_age_ms` is how old the frame was at the look, for the
     /// diagnostic only.
-    /// For other modules' tests: HEARD on (and ONE_FACE if asked), STEADY on.
+    /// For other modules' tests: HEARD on (and SPAN if asked), STEADY on.
     #[cfg(test)]
-    pub(crate) fn heard_for_tests(one_face: bool) -> Self {
+    pub(crate) fn heard_for_tests(span: bool) -> Self {
         Self {
             steady: true,
             heard: true,
-            one_face,
+            span,
             ..Self::default()
         }
     }
 
-    /// [`HEARD_ENVIRONMENT`] and [`ONE_FACE_ENVIRONMENT`] off: the eyes
-    /// could not read `voice/heard`, so the read is as without them.
+    /// [`HEARD_ENVIRONMENT`] off: the eyes could not read `voice/heard`, so
+    /// the read is as without it.
     pub fn drop_heard(&mut self) {
         self.heard = false;
-        self.one_face = false;
         self.span = false;
     }
 
@@ -660,16 +608,16 @@ impl Mouths {
         self.line_heard = heard;
     }
 
-    /// [`ONE_FACE_ENVIRONMENT`]: the id of the one face near enough to be
-    /// someone at the lamp at this look (`who::NEAR_ENOUGH` tall), or `None`
-    /// when there is none or more than one. Set once a look, before its
-    /// faces are judged; read only with the switch on.
     /// [`SPAN_ENVIRONMENT`]: when the voice's line open at this look began, if
     /// one is (`mesh::Heard::span`).
     pub fn set_span(&mut self, began: Option<u64>) {
         self.span_began = began;
     }
 
+    /// The id of the one face near enough to be someone at the lamp at this
+    /// look (`who::NEAR_ENOUGH` tall), or `None` when there is none or more
+    /// than one, for [`SPAN_ENVIRONMENT`] and Light-ASD's veto. Set once a
+    /// look, before its faces are judged.
     pub fn set_alone(&mut self, id: Option<u32>) {
         // CARRY's evidence is the lone face's only: it goes when that face
         // changes, a second near face comes or none is near.
@@ -682,31 +630,9 @@ impl Mouths {
     /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts, which decide a face
     /// while a line is heard and its last second's verdict stands
     /// ([`crate::asd::FRESH_US`]); with none, [`HEARD_ENVIRONMENT`]'s
-    /// reading (and [`ONE_FACE_ENVIRONMENT`]'s) as without it. Read only
-    /// with [`HEARD_ENVIRONMENT`] on.
+    /// reading as without it. Read only with [`HEARD_ENVIRONMENT`] on.
     pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
         self.asd = Some(verdicts);
-    }
-
-    /// How much the face `id`'s mouth moved over its window: the root mean
-    /// square of `mouth_open`'s steps between looks next to each other whose
-    /// eye distance did not jump past [`MOST_EYES_STEP`], 0 with no such
-    /// pair. `None` unless the mesh read every look of the window.
-    fn movement(&self, id: u32) -> Option<f32> {
-        let looks = &self.faces.get(&id)?.looks;
-        if looks.is_empty() || looks.iter().any(|look| look.4.is_none()) {
-            return None;
-        }
-        let steps: Vec<f32> = looks
-            .iter()
-            .zip(looks.iter().skip(1))
-            .filter(|(a, b)| (b.2 - a.2).abs() <= MOST_EYES_STEP * a.2.min(b.2))
-            .filter_map(|(a, b)| Some(b.4? - a.4?))
-            .collect();
-        if steps.is_empty() {
-            return Some(0.0);
-        }
-        Some((steps.iter().map(|step| step.powi(2)).sum::<f32>() / steps.len() as f32).sqrt())
     }
 
     pub fn set_head_moved(&mut self, moved: Option<bool>, frame_age_ms: u64) {
@@ -757,8 +683,8 @@ impl Mouths {
         now_us: u64,
         diagnostic: Option<&mut MouthDiagnostic>,
     ) -> Speaking {
-        // The window's own verdict, and why: ONE_FACE needs the reason even
-        // when no diagnostic is asked for.
+        // The window's own verdict, and why: SPAN sets the reason even when
+        // no diagnostic is asked for.
         let mut scratch = None;
         let detail: &mut MouthDiagnostic = match diagnostic {
             Some(detail) => detail,
@@ -791,29 +717,6 @@ impl Mouths {
                 },
                 score: verdict.share,
                 from: None,
-            };
-        }
-        // With ONE_FACE (and HEARD), while a line is heard the one face near
-        // enough to be at the lamp is the one speaking, when its window was
-        // judged on the mesh (every refusal passed), its turn was measured
-        // and is within the limit, and its mouth moved; with two or more,
-        // HEARD's reading stands. Its `yes` comes from the voice
-        // (`SpeakingFrom::Heard`), never from the lips.
-        if self.one_face
-            && self.heard
-            && self.line_heard
-            && speaking.state != SpeakingState::Yes
-            && detail.reason == Reason::Mesh
-            && self.alone == Some(id)
-            && turn_deg.is_some_and(|degrees| degrees <= ONE_FACE_MOST_TURN_DEG)
-            && let Some(moved) = self.movement(id)
-            && moved >= ONE_FACE_LEAST_MOVEMENT
-        {
-            detail.reason = Reason::OneFace;
-            return Speaking {
-                state: SpeakingState::Yes,
-                score: moved,
-                from: Some(SpeakingFrom::Heard),
             };
         }
         // With HEARD, a face is read speaking only while the voice hears a
@@ -3778,209 +3681,11 @@ mod span_tests {
 }
 
 #[cfg(test)]
-mod one_face_tests {
-    //! `LAMP_EYES_SPEAKING_ONE_FACE` (#9157): with HEARD, while a line is
-    //! heard the one face near enough to be at the lamp is read speaking,
-    //! unless its mouth is still or it is turned away; with two or more near
-    //! faces, HEARD's reading stands.
-    use super::*;
-
-    fn marks(eyes: f32) -> [(f32, f32); 5] {
-        [
-            (0.0, 0.0),
-            (eyes, 0.0),
-            (eyes / 2.0, 10.0),
-            (0.0, 20.0),
-            (eyes, 20.0),
-        ]
-    }
-
-    /// Face 1's verdicts over meshed looks 250 ms apart, the head still and
-    /// a line heard at every look, its eyes 20 px apart: `alone` is the look's
-    /// one near face, if any, and `turn` how far face 1 is turned.
-    fn each(
-        one_face: bool,
-        alone: Option<u32>,
-        turn: f32,
-        opens: &[f32],
-    ) -> Vec<(SpeakingState, Reason)> {
-        let mut mouths = Mouths {
-            steady: true,
-            heard: true,
-            one_face,
-            ..Mouths::default()
-        };
-        opens
-            .iter()
-            .enumerate()
-            .map(|(at, &open)| {
-                mouths.set_head_moved(Some(false), 0);
-                mouths.set_line_heard(true);
-                mouths.set_alone(alone);
-                let (said, detail) = mouths.judge_with_diagnostics(
-                    1,
-                    &marks(20.0),
-                    Some(turn),
-                    Some(open),
-                    at as u64 * 250_000,
-                );
-                (said.state, detail.reason)
-            })
-            .collect()
-    }
-
-    /// Talking softly: the mouth moves a little every look, under the
-    /// look-to-look score's bar and never open enough for the lips (2 Dec's
-    /// solo miss).
-    fn barely() -> Vec<f32> {
-        (0..12)
-            .map(|look| if look % 2 == 0 { 0.003 } else { 0.006 })
-            .collect()
-    }
-
-    /// A shut mouth that does not move: someone silent while a TV talks.
-    fn still() -> Vec<f32> {
-        vec![0.004; 12]
-    }
-
-    fn yes(said: &[(SpeakingState, Reason)]) -> usize {
-        said.iter()
-            .filter(|(state, _)| *state == SpeakingState::Yes)
-            .count()
-    }
-
-    #[test]
-    fn the_one_face_with_a_line_heard_is_speaking_from_the_voice() {
-        let said = each(true, Some(1), 5.0, &barely());
-        assert!(
-            said[4..]
-                .iter()
-                .all(|said| *said == (SpeakingState::Yes, Reason::OneFace)),
-            "{said:?}"
-        );
-        // HEARD alone misses it.
-        assert_eq!(yes(&each(false, Some(1), 5.0, &barely())), 0);
-        // Its `yes` says it came from the voice, never from the lips.
-        let mut mouths = Mouths::heard_for_tests(true);
-        let mut last = None;
-        for (at, open) in barely().into_iter().enumerate() {
-            mouths.set_head_moved(Some(false), 0);
-            mouths.set_line_heard(true);
-            mouths.set_alone(Some(1));
-            last = Some(mouths.judge(1, &marks(20.0), Some(5.0), Some(open), at as u64 * 250_000));
-        }
-        assert_eq!(last.unwrap().from, Some(SpeakingFrom::Heard));
-    }
-
-    #[test]
-    fn with_two_faces_near_heards_reading_stands() {
-        for alone in [None, Some(2)] {
-            let on = each(true, alone, 5.0, &barely());
-            assert_eq!(on, each(false, alone, 5.0, &barely()), "{alone:?}");
-            assert_eq!(yes(&on), 0, "{alone:?}: {on:?}");
-        }
-    }
-
-    #[test]
-    fn a_mouth_moving_less_than_the_floor_stays_no() {
-        // Shut and still, and resting with the mesh's jitter under the floor
-        // (steps of 0.0015). A silent face jittering more than the floor is
-        // read speaking: the floor is the desk's median, not a still test
-        // (`ONE_FACE_LEAST_MOVEMENT`).
-        let jittering: Vec<f32> = (0..12)
-            .map(|look| if look % 2 == 0 { 0.004 } else { 0.0055 })
-            .collect();
-        for opens in [still(), jittering] {
-            let said = each(true, Some(1), 5.0, &opens);
-            assert_eq!(yes(&said), 0, "{said:?}");
-            assert!(
-                said[4..]
-                    .iter()
-                    .all(|(state, _)| *state == SpeakingState::No),
-                "{said:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_face_turned_past_the_limit_or_with_no_turn_measured_is_not_taken() {
-        let said = each(true, Some(1), ONE_FACE_MOST_TURN_DEG + 1.0, &barely());
-        assert_eq!(yes(&said), 0, "{said:?}");
-        assert_eq!(
-            said,
-            each(false, Some(1), ONE_FACE_MOST_TURN_DEG + 1.0, &barely())
-        );
-        // No turn reading: never taken.
-        let mut mouths = Mouths::heard_for_tests(true);
-        for (at, open) in barely().into_iter().enumerate() {
-            mouths.set_head_moved(Some(false), 0);
-            mouths.set_line_heard(true);
-            mouths.set_alone(Some(1));
-            let said = mouths.judge(1, &marks(20.0), None, Some(open), at as u64 * 250_000);
-            assert_ne!(said.state, SpeakingState::Yes, "{at}");
-        }
-    }
-
-    #[test]
-    fn the_mesh_reads_refusals_stand() {
-        // A face too small to read (8 px between the eyes) or a head moving
-        // at every look: the window is refused, and ONE_FACE takes none of it.
-        let mut small = Mouths::heard_for_tests(true);
-        let mut moving = Mouths::heard_for_tests(true);
-        for (at, open) in barely().into_iter().enumerate() {
-            let at = at as u64 * 250_000;
-            small.set_head_moved(Some(false), 0);
-            small.set_line_heard(true);
-            small.set_alone(Some(1));
-            let (said, detail) =
-                small.judge_with_diagnostics(1, &marks(8.0), Some(5.0), Some(open), at);
-            assert_ne!(said.state, SpeakingState::Yes, "small {at}");
-            assert_ne!(detail.reason, Reason::OneFace, "small {at}");
-            moving.set_head_moved(Some(true), 0);
-            moving.set_line_heard(true);
-            moving.set_alone(Some(1));
-            let (said, detail) =
-                moving.judge_with_diagnostics(1, &marks(20.0), Some(5.0), Some(open), at);
-            assert_ne!(said.state, SpeakingState::Yes, "moving {at}");
-            assert_ne!(detail.reason, Reason::OneFace, "moving {at}");
-        }
-    }
-
-    #[test]
-    fn the_switch_off_changes_nothing() {
-        for opens in [barely(), still()] {
-            for alone in [None, Some(1), Some(2)] {
-                let off = each(false, alone, 5.0, &opens);
-                assert_eq!(yes(&off), 0, "{alone:?}: {off:?}");
-                assert!(off.iter().all(|(_, reason)| *reason != Reason::OneFace));
-            }
-        }
-    }
-
-    #[test]
-    fn with_no_line_heard_it_reads_nothing() {
-        let mut mouths = Mouths {
-            steady: true,
-            heard: true,
-            one_face: true,
-            ..Mouths::default()
-        };
-        for (at, open) in barely().into_iter().enumerate() {
-            mouths.set_head_moved(Some(false), 0);
-            mouths.set_line_heard(false);
-            mouths.set_alone(Some(1));
-            let said = mouths.judge(1, &marks(20.0), Some(5.0), Some(open), at as u64 * 250_000);
-            assert_ne!(said.state, SpeakingState::Yes, "{at}");
-        }
-    }
-}
-
-#[cfg(test)]
 mod asd_tests {
     //! `LAMP_EYES_SPEAKING_ASD` (#9157; #9827's HOLD P2-2): with HEARD on and
     //! a line heard, Light-ASD's verdict for the face's last read decides
     //! while it stands (`asd::FRESH_US`); stale, missing or with no line
-    //! heard, HEARD's (and ONE_FACE's) reading, and with HEARD off nothing
+    //! heard, HEARD's reading, and with HEARD off nothing
     //! changes.
     use super::*;
     use crate::asd::{FRESH_US, Verdict, Verdicts};
@@ -4000,12 +3705,11 @@ mod asd_tests {
 
     /// Face 1's verdicts over meshed looks 250 ms apart, the head still, a
     /// face turned 5 degrees with its eyes 20 px apart and the one near face:
-    /// its mouth `opens`, HEARD and ONE_FACE as given, a line heard at every
+    /// its mouth `opens`, HEARD as given, a line heard at every
     /// look or at none, and Light-ASD's verdict for face 1 (`yes` or not)
     /// ending `age_us` before the last look, or none.
     fn each(
         heard: bool,
-        one_face: bool,
         line: bool,
         verdict: Option<(bool, u64)>,
         opens: &[f32],
@@ -4025,7 +3729,6 @@ mod asd_tests {
         let mut mouths = Mouths {
             steady: true,
             heard,
-            one_face,
             ..Mouths::default()
         };
         mouths.set_asd(verdicts);
@@ -4067,32 +3770,22 @@ mod asd_tests {
         vec![0.004; 12]
     }
 
-    /// Talking softly: under the score's bar and the lips', ONE_FACE's `yes`.
-    fn barely() -> Vec<f32> {
-        (0..12)
-            .map(|look| if look % 2 == 0 { 0.003 } else { 0.006 })
-            .collect()
-    }
-
     #[test]
     fn with_a_line_heard_a_fresh_verdict_decides_either_way() {
         // Without a verdict, HEARD's reading: still `no`, talking `yes`.
+        assert_eq!(last(&each(true, true, None, &still())).0, SpeakingState::No);
         assert_eq!(
-            last(&each(true, false, true, None, &still())).0,
-            SpeakingState::No
-        );
-        assert_eq!(
-            last(&each(true, false, true, None, &talking())).0,
+            last(&each(true, true, None, &talking())).0,
             SpeakingState::Yes
         );
         // A fresh `yes` makes the still face speaking, a fresh `no` the
         // talking one not, both from Light-ASD, its share the score.
         for age_us in [0, FRESH_US] {
-            let yes = each(true, false, true, Some((true, age_us)), &still());
+            let yes = each(true, true, Some((true, age_us)), &still());
             assert_eq!(last(&yes), (SpeakingState::Yes, Reason::Asd), "{age_us}");
             let (_, _, from, score) = *yes.last().unwrap();
             assert_eq!((from, score), (None, 0.8));
-            let no = each(true, false, true, Some((false, age_us)), &talking());
+            let no = each(true, true, Some((false, age_us)), &talking());
             assert_eq!(last(&no), (SpeakingState::No, Reason::Asd), "{age_us}");
         }
     }
@@ -4104,32 +3797,22 @@ mod asd_tests {
         let stale = FRESH_US + 1;
         for (yes, opens) in [(true, still()), (false, talking())] {
             assert_eq!(
-                each(true, false, true, Some((yes, stale)), &opens).last(),
-                each(true, false, true, None, &opens).last(),
+                each(true, true, Some((yes, stale)), &opens).last(),
+                each(true, true, None, &opens).last(),
                 "{yes}"
             );
         }
-        // And to ONE_FACE's: the one near face talking softly is its `yes`
-        // once Light-ASD's `no` is stale, never while it stands.
-        let fresh = each(true, true, true, Some((false, 0)), &barely());
-        assert_eq!(last(&fresh), (SpeakingState::No, Reason::Asd));
-        let fallen = each(true, true, true, Some((false, stale)), &barely());
-        assert_eq!(last(&fallen), (SpeakingState::Yes, Reason::OneFace));
-        assert_eq!(
-            fallen.last(),
-            each(true, true, true, None, &barely()).last()
-        );
     }
 
     #[test]
     fn with_no_line_heard_a_fresh_verdict_decides_nothing() {
         for opens in [still(), talking()] {
-            let said = each(true, false, false, Some((true, 0)), &opens);
-            assert_eq!(said, each(true, false, false, None, &opens));
+            let said = each(true, false, Some((true, 0)), &opens);
+            assert_eq!(said, each(true, false, None, &opens));
             assert!(said.iter().all(|(_, reason, _, _)| *reason != Reason::Asd));
         }
         // The talking face Light-ASD reads `yes` is still `no` with no line.
-        let said = each(true, false, false, Some((true, 0)), &talking());
+        let said = each(true, false, Some((true, 0)), &talking());
         assert_eq!(last(&said), (SpeakingState::No, Reason::NotHeard));
     }
 
@@ -4137,8 +3820,8 @@ mod asd_tests {
     fn with_heard_off_the_verdicts_change_nothing() {
         for (yes, opens) in [(true, still()), (false, talking())] {
             for line in [false, true] {
-                let said = each(false, false, line, Some((yes, 0)), &opens);
-                assert_eq!(said, each(false, false, line, None, &opens), "{yes} {line}");
+                let said = each(false, line, Some((yes, 0)), &opens);
+                assert_eq!(said, each(false, line, None, &opens), "{yes} {line}");
                 assert!(said.iter().all(|(_, reason, _, _)| *reason != Reason::Asd));
             }
         }

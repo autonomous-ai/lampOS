@@ -590,9 +590,8 @@ pub struct Speaking {
     /// the face's height (`yes` from 0.015), or, when the lips decided
     /// (`LAMP_EYES_SPEAKING_HEARD` while a line is heard), the window's
     /// widest gap less its narrowest, so two Mesh scores are not always on
-    /// one scale; from `heard`, that root mean
-    /// square step (`LAMP_EYES_SPEAKING_ONE_FACE`) or, with
-    /// `LAMP_EYES_SPEAKING_SPAN`, the face's own window's score. Light-ASD's
+    /// one scale; from `heard` (`LAMP_EYES_SPEAKING_SPAN`), the face's own
+    /// window's score. Light-ASD's
     /// verdict (`LAMP_EYES_SPEAKING_ASD`) comes with
     /// `from` absent and the share of its second's frames over its bar.
     /// 0 when `unknown`. Two scores are compared only when `from` is the
@@ -613,7 +612,7 @@ pub enum SpeakingFrom {
     /// Face Mesh V2's inner lips (`lamp-eyes --mouth-model`, #720).
     Mesh,
     /// Not read from the mouth: the one face near the lamp while the voice
-    /// hears a line (`LAMP_EYES_SPEAKING_ONE_FACE`, #9157). A guess for a
+    /// hears a line (`LAMP_EYES_SPEAKING_SPAN`, #9157). A guess for a
     /// quiet room; a TV or a call on speaker reads the same.
     Heard,
 }
