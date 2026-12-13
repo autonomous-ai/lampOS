@@ -4398,17 +4398,33 @@ fn only_the_eyes_see_camera_images_folder() {
         "lampos.conf does not make /run/lampos-eyes-image"
     );
     let hidden = "\nInaccessiblePaths=-/run/lampos-eyes-image\n";
-    // Whether any `InaccessiblePaths=` line names the folder, with or
-    // without `-` or `+`, beside other paths or with a `/` after it.
+    // Whether any `InaccessiblePaths=` line hides the folder: names it or a
+    // folder above it (`/run`, `/`), with or without `-` or `+`, beside other
+    // paths or with a `/` after it; whole names only.
     let hides = |text: &str| {
         text.lines()
             .filter_map(|line| line.trim().strip_prefix("InaccessiblePaths="))
             .flat_map(str::split_whitespace)
             .any(|path| {
-                path.trim_start_matches(['-', '+']).trim_end_matches('/')
-                    == "/run/lampos-eyes-image"
+                std::path::Path::new("/run/lampos-eyes-image")
+                    .starts_with(path.trim_start_matches(['-', '+']))
             })
     };
+    for (text, hides_it) in [
+        ("InaccessiblePaths=-/run/lampos-eyes-image\n", true),
+        ("InaccessiblePaths=/x +/run/lampos-eyes-image/\n", true),
+        ("InaccessiblePaths=/run\n", true),
+        ("InaccessiblePaths=-/run/\n", true),
+        ("InaccessiblePaths=/\n", true),
+        ("InaccessiblePaths=/run/lampos-eyes\n", false),
+        (
+            "InaccessiblePaths=/run/lampos-eyes-image/camera.jpg\n",
+            false,
+        ),
+        ("# InaccessiblePaths=/run\n", false),
+    ] {
+        assert_eq!(hides(text), hides_it, "{text}");
+    }
     let mut seen = Vec::new();
     let mut readers = Vec::new();
     for (unit, text) in install::PRODUCT.iter() {
@@ -4416,8 +4432,7 @@ fn only_the_eyes_see_camera_images_folder() {
             .lines()
             .find_map(|line| line.strip_prefix("User="))
             .unwrap_or("root");
-        let runs_as_a_part =
-            user == "lampos" || user == "lampos-memory" || *unit == "lamp-voice.service";
+        let runs_as_a_part = user == "lampos" || user == "lampos-memory";
         if matches!(*unit, "lamp-seen.service" | "lamp-voice.service") {
             // The readers of camera/image: lamp-seen (#10152) and the voice's
             // take a look (#10242).

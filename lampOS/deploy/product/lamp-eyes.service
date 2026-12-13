@@ -132,10 +132,10 @@ EnvironmentFile=-/run/lampos-seen/eyes-visits.env
 # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its
 # points on its own thread, off the look (eyes.md).
 # The full look: the camera at 1280x960. "What do you see" is answered from that size's camera/image
-# frame, which the voice takes itself (#10152); no product part asks for the still kept in look.jpg any
-# more, whose removal waits on its other readers. The sight file's working frame is encoded from the
-# look's own decoded picture (--sight-from-look, #2748). On lamp-75c9 it cost about 12 ms a look (125 to
-# 137.5 ms, an empty desk; #2791's product half).
+# frame, which the voice takes itself (#10152); nothing reads or asks for the still --full-look-file
+# names any more, so none is made, and taking that option out is a follow-up of the topic rule. The sight
+# file's working frame is encoded from the look's own decoded picture (--sight-from-look, #2748). On
+# lamp-75c9 it cost about 12 ms a look (125 to 137.5 ms, an empty desk; #2791's product half).
 # The camera is taken by its ids on whichever USB port it is (#4074: 3-1.1.4 on lamp-4ace and
 # lamp-52e6, 3-1.3.4 on lamp-a63e and lamp-dbda), found at each open; none or two is refused.
 # A camera that stops opening (#2892, lamp-52e6 after a voice restart) is re-authorized by

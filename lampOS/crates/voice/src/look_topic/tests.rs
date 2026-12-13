@@ -710,8 +710,8 @@ fn the_paths_move_under_the_simulated_run_only_in_a_sim_paths_build() {
 }
 
 /// Every path a unit's `InaccessiblePaths=` lines name, as systemd reads
-/// them: without the `-` or `+` before a path and any `/` after it, and an
-/// empty assignment clearing those before it.
+/// them: without the `-` or `+` before a path and any `/` after it (`/`
+/// itself stays `/`), and an empty assignment clearing those before it.
 fn inaccessible_paths(unit: &str) -> Vec<String> {
     let mut paths = Vec::new();
     for line in unit.lines() {
@@ -721,14 +721,24 @@ fn inaccessible_paths(unit: &str) -> Vec<String> {
         if named.trim().is_empty() {
             paths.clear();
         }
-        paths.extend(
-            named
-                .split_whitespace()
-                .map(|path| path.trim_start_matches(['-', '+']).trim_end_matches('/'))
-                .map(str::to_owned),
-        );
+        paths.extend(named.split_whitespace().map(|path| {
+            let path = path.trim_start_matches(['-', '+']);
+            match path.trim_end_matches('/') {
+                "" if path.starts_with('/') => "/".to_owned(),
+                trimmed => trimmed.to_owned(),
+            }
+        }));
     }
     paths
+}
+
+/// Whether one of `hidden` hides `folder`: the folder itself or any folder
+/// above it (`/run`, `/`), whole names only (`/run/lampos-eyes` is not
+/// above `/run/lampos-eyes-image`).
+fn hides(hidden: &[String], folder: &str) -> bool {
+    hidden
+        .iter()
+        .any(|path| Path::new(folder).starts_with(Path::new(path)))
 }
 
 /// The value a unit's `Environment=` lines last give `name`, quoted or not.
@@ -768,6 +778,26 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
     assert_eq!(inaccessible_paths(unit), ["/run/c"]);
     assert_eq!(environment_value(unit, EYES).as_deref(), Some(""));
     assert_eq!(environment_value("", EYES), None);
+    // A hide of a folder above it hides the eyes' image folder too.
+    let folder = "/run/lampos-eyes-image";
+    for unit in [
+        "InaccessiblePaths=/run/lampos-eyes-image\n",
+        "InaccessiblePaths=-/run/lampos-eyes-image/\n",
+        "InaccessiblePaths=/run\n",
+        "InaccessiblePaths=-/run/\n",
+        "InaccessiblePaths=/dev/ttyACM0 +/\n",
+    ] {
+        assert!(hides(&inaccessible_paths(unit), folder), "{unit}");
+    }
+    for unit in [
+        "InaccessiblePaths=/run/lampos-eyes\n",
+        "InaccessiblePaths=/run/lampos-eyes-image/camera.jpg\n",
+        "InaccessiblePaths=/var/run\n",
+        "InaccessiblePaths=/run\nInaccessiblePaths=\n",
+        "",
+    ] {
+        assert!(!hides(&inaccessible_paths(unit), folder), "{unit}");
+    }
 }
 
 /// The product's voice takes a look's picture from `camera/image` (#10152,
@@ -777,10 +807,10 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
 /// `only_the_eyes_see_camera_images_folder` names the voice beside
 /// lamp-seen). Under that hide the file is never there, and every look would
 /// go without its picture. The hide is read however it is written (with or
-/// without `-`, beside other paths, after an empty reset), so a spelling
-/// can't slip past. Only the shipped unit is read: a drop-in on a lamp that
-/// hides the folder again passes every test, and its looks then go with `no
-/// file` in the journal.
+/// without `-`, beside other paths, after an empty reset, or of a folder
+/// above it such as `/run`), so a spelling can't slip past. Only the
+/// shipped unit is read: a drop-in on a lamp that hides the folder again
+/// passes every test, and its looks then go with `no file` in the journal.
 #[test]
 fn the_voices_unit_sees_the_eyes_image_and_is_given_the_eyes() {
     let unit = include_str!("../../../../deploy/product/lamp-voice.service");
@@ -791,7 +821,7 @@ fn the_voices_unit_sees_the_eyes_image_and_is_given_the_eyes() {
         .to_string();
     assert_eq!(folder, "/run/lampos-eyes-image");
     let hidden = inaccessible_paths(unit);
-    assert!(!hidden.contains(&folder), "{hidden:?}");
+    assert!(!hides(&hidden, &folder), "{hidden:?}");
     // Its other hide stays: only the body opens the servo port.
     assert!(
         hidden.iter().any(|path| path == "/dev/ttyACM0"),
