@@ -5631,7 +5631,6 @@ pub fn serve(
                 &mut heeding,
                 HeedingFlags {
                     name_or_follow_up: files.name_or_follow_up,
-                    others_answer: files.others_answer,
                     spoken_stop_ends: files.spoken_stop_ends,
                     going_on_same_one: files.going_on_same_one,
                     turned_away: files.turned_away,
@@ -5950,7 +5949,7 @@ pub fn serve(
         if let Some(hook) = hearing_hook(
             &heeding,
             hears,
-            files.others_answer || files.spoken_stop_ends || declines,
+            files.spoken_stop_ends || declines,
             matches!(
                 printing,
                 Printing::ForServices | Printing::ForTheJoin | Printing::ForTheGate
@@ -8155,9 +8154,6 @@ pub(crate) struct Heeding {
     caller_faces_from_call: bool,
     /// The request last ended as a cut-in over the lamp's answer.
     cut_in: Option<u64>,
-    /// Leave alone a reply that answers nothing the lamp asked, said over its
-    /// answer ([`crate::others_answer`]).
-    others_answer: bool,
     /// A stop said over the lamp's answer is not held as a word or two of
     /// the room's ([`crate::spoken_stop`]).
     spoken_stops: bool,
@@ -8844,8 +8840,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
 pub(super) struct HeedingFlags {
     /// `LAMP_NAME_OR_FOLLOW_UP`.
     pub(super) name_or_follow_up: bool,
-    /// `LAMP_OTHERS_ANSWER`.
-    pub(super) others_answer: bool,
     /// `LAMP_SPOKEN_STOP_ENDS`.
     pub(super) spoken_stop_ends: bool,
     /// `LAMP_GOING_ON_SAME_ONE`.
@@ -8863,9 +8857,6 @@ pub(super) struct HeedingFlags {
 pub(super) fn heeding_by_flags(heeding: &mut Heeding, flags: HeedingFlags) {
     if flags.name_or_follow_up {
         heeding.needing_name_or_follow_up();
-    }
-    if flags.others_answer {
-        heeding.leaving_others_answers();
     }
     if flags.spoken_stop_ends {
         heeding.hearing_spoken_stops();
@@ -9534,8 +9525,7 @@ pub(super) fn see_who_speaks(
 
 /// The rule's hook for each spoken line's sound ([`Engine::hearing`]), when
 /// it needs one: for the same-voice check (`voice_judged`), or to know which
-/// line began over the lamp's answer (`over_the_lamp`: `LAMP_OTHERS_ANSWER`,
-/// #2136, and the conversation's note, [`Heeding::conversation_note_for`]).
+/// line began over the lamp's answer (spoken stops or declined lines).
 /// With neither, but the prints made for the linked services
 /// (`for_services`), a hook that feeds only those
 /// ([`Heeding::hear_for_services`]), so no rule reads what it would not
@@ -9786,7 +9776,6 @@ impl Heeding {
             caller_faces: Vec::new(),
             caller_faces_from_call: false,
             cut_in: None,
-            others_answer: false,
             spoken_stops: false,
             going_on_same_one: false,
             turned_away: false,
@@ -11684,12 +11673,6 @@ impl Heeding {
         self.another_voice = Some(flag);
     }
 
-    /// Leave alone a reply that answers nothing the lamp asked, said over
-    /// its answer ([`crate::others_answer`], `LAMP_OTHERS_ANSWER=on`).
-    pub(crate) fn leaving_others_answers(&mut self) {
-        self.others_answer = true;
-    }
-
     /// A stop said over the lamp's answer is said to the lamp
     /// ([`crate::spoken_stop`], `LAMP_SPOKEN_STOP_ENDS=on`): on lamp-52e6 on
     /// 28 Oct, "Stop them." over a story was held as a word or two of the
@@ -13319,18 +13302,6 @@ impl Heeding {
                     "lamp-voice second: request {request}: let out only as the conversation going on, and not held as untied: {why} (LAMP_UNTIED_GOING_ON=held, #5110)"
                 );
             }
-        }
-        // A reply to nothing the lamp asked, said over its answer, is
-        // someone else's (#2136): "Yes, give me five minutes." to B, over
-        // the story A asked for. `alone` already means no name, no call, no
-        // face, and no question of the lamp's that it answers.
-        if self.others_answer
-            && alone
-            && !lamp_asked
-            && self.began_over == Some(request)
-            && crate::others_answer::begins_as_an_answer(heard)
-        {
-            verdict = Some(crate::attention::Verdict::Hold(crate::others_answer::HELD));
         }
         // In a busy room, a conversation going on is the one the lamp
         // answered (#2191): a reply to its question, or, with the same-voice
@@ -28064,9 +28035,6 @@ mod tests {
                 name_or_follow_up: set(crate::name_or_follow_up::arguments(var(
                     crate::name_or_follow_up::ENVIRONMENT,
                 ))),
-                others_answer: set(crate::others_answer::arguments(var(
-                    crate::others_answer::ENVIRONMENT,
-                ))),
                 spoken_stop_ends: set(crate::spoken_stop::arguments(var(
                     crate::spoken_stop::ENVIRONMENT,
                 ))),
@@ -31809,97 +31777,6 @@ mod tests {
                 "{why}"
             );
         }
-    }
-
-    /// #2136 (the first builder at 11:29 and 11:37): A asked for a story by
-    /// name, and over it answered B, "Yes, give me five minutes." With the
-    /// switch, a reply begun over the lamp's answer, let out only as the
-    /// conversation going on and answering nothing the lamp asked, is held
-    /// as someone else's. Not without the switch, not when it began with the
-    /// lamp quiet, not when the lamp asked, not a line that isn't a reply,
-    /// and not one that calls the lamp.
-    #[test]
-    fn a_reply_to_nothing_the_lamp_asked_said_over_its_answer_is_someone_elses() {
-        use crate::second_provider::Heard;
-        let signs = |lamp_asked: bool| super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on: true,
-            lamp_asked,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let line = (1_000_000_000, 1_001_500_000);
-        let judged = |on: bool, over: bool, lamp_asked: bool, heard: &str| {
-            let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(true, false);
-            if on {
-                heeding.leaving_others_answers();
-            }
-            heeding.hear(
-                9,
-                Heard::Began {
-                    over_the_lamps_voice: over,
-                },
-            );
-            heeding.judge(9, line, heard, signs(lamp_asked))
-        };
-        let reply = "Yes, give me five minutes.";
-        assert_eq!(
-            judged(true, true, false, reply),
-            Some(crate::others_answer::HELD)
-        );
-        assert_eq!(judged(false, true, false, reply), None, "the switch off");
-        assert_eq!(
-            judged(true, false, false, reply),
-            None,
-            "begun with the lamp quiet"
-        );
-        assert_eq!(judged(true, true, true, reply), None, "the lamp asked");
-        assert_eq!(
-            judged(true, true, false, "Tell me more about the fox."),
-            None,
-            "not a reply"
-        );
-        assert_eq!(
-            judged(
-                true,
-                true,
-                false,
-                "Yes, Lamp, set a timer for five minutes."
-            ),
-            None,
-            "it calls the lamp"
-        );
-        // A correction or a question to the lamp, said over its answer by
-        // someone not facing it, goes on (the reviewer's P2 on #2175).
-        for heard in ["No, the fox one.", "Yes, but who was he?"] {
-            assert_eq!(judged(true, true, false, heard), None, "{heard}");
-        }
-    }
-
-    /// The reviewer's P3 on #2175: with the switch alone, no voice check,
-    /// the rule's hearing hook is installed, so the rule learns which line
-    /// began over the lamp's answer; with neither, there's none.
-    #[test]
-    fn the_hearing_hook_is_installed_with_the_switch_alone() {
-        use crate::second_provider::Heard;
-        use std::sync::{Arc, Mutex};
-        let heeding = Arc::new(Mutex::new(super::Heeding::new(false, false, None, None)));
-        assert!(super::hearing_hook(&heeding, false, false, false).is_none());
-        assert!(super::hearing_hook(&heeding, true, false, false).is_some());
-        let hook =
-            super::hearing_hook(&heeding, false, true, false).expect("with the switch alone");
-        heeding.lock().unwrap().leaving_others_answers();
-        hook(
-            9,
-            Heard::Began {
-                over_the_lamps_voice: true,
-            },
-        );
-        assert_eq!(heeding.lock().unwrap().began_over, Some(9));
     }
 
     /// #1712: spoken turns are told how to take what they heard; the
