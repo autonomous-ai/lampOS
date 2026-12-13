@@ -43,7 +43,7 @@ pub enum Status {
     Read,
     /// A write prepared and held for the person's spoken yes.
     Held,
-    /// A skill's fixed write sent (`LAMP_SKILL_WRITE_AGENT`).
+    /// A skill's fixed write sent (`#6824`).
     Sent,
     /// Refused here, nothing reached.
     Refused,

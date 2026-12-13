@@ -49,10 +49,6 @@ Environment=LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock
 # in lamp-control, lamp-services and lamp-voice.
 # #8475's switch-on, after its part 2 (#8535, the stop that ends a run) landed; DEFAULT-ON asked of a second reader.
 Environment=LAMP_TASK_NO_YES=on
-# Skills' runs wait once the relay's day used leaves the voice only half the day (#7342, docs/tasks.md "Skills' runs
-# and the voice's share of the day"; the first builder's DEFAULT-ON, #7814): read from lamp-cloud's day-used.json.
-# The same line in lamp-cloud, whose model forwarder keeps that reading.
-Environment=LAMP_SKILL_RUNS_VOICE_SHARE=on
 # A skill made here is the person's own (#6059, docs/skills.md "A made skill loosened"): a made say's cooldown
 # as asked, at least a minute. The same line in lamp-voice and lamp-skills-manage@.
 Environment=LAMP_MADE_SKILL_LOOSE=on
@@ -82,10 +78,6 @@ Environment=LAMP_MADE_SCRIPTS=on
 # <code>-read / <code>-write (task::grants_of), said back plainly and kept in the owner's yes. The same line in
 # lamp-tasks, lamp-skills-manage@, lamp-voice and lamp-control. On in the product (owner, 13 Nov).
 Environment=LAMP_AGENT_SERVICES=on
-# A made skill's fixed write through the lamp's agent (#6824, docs/services.md "Through the lamp's agent"): handed
-# to lamp-tasks as a skill's run with its one write grant, sent straight only when the agent couldn't take it.
-# The same line in lamp-tasks, lamp-control and lamp-services. On in the product (owner, 13 Nov).
-Environment=LAMP_SKILL_WRITE_AGENT=on
 # An uploaded SKILL.md run by the lamp's agent (the owner's ruling, 13 Nov; docs/skills.md "Run by the lamp's agent"):
 # the file kept whole and followed by Hermes in a fresh home, its grants read from it and said back. The same line
 # in lamp-cloud, lamp-voice, lamp-skills and lamp-skills-manage@.

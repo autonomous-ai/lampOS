@@ -87,7 +87,7 @@ pub fn write_short() -> String {
 /// What the agent is told with a prepared write.
 pub const WAITS: &str = "Waiting for the owner's yes: nothing is sent. The lamp reads it back to the owner and sends it only if they say yes.";
 /// What the agent is told with a skill's fixed write sent
-/// (`LAMP_SKILL_WRITE_AGENT`, `serve::Services::run_fixed_write`): only
+/// (`#6824`, `serve::Services::run_fixed_write`): only
 /// the owner's kept yes to that exact content sent it.
 pub const SENT: &str = "Sent, as the owner said yes to it. Say so, and never send it again.";
 /// What every call is told with no run token.
@@ -660,7 +660,7 @@ mod tests {
         assert_eq!(control.ops.lock().unwrap().len(), 1);
     }
 
-    /// LAMP_SKILL_WRITE_AGENT: a skill's fixed write lamp-services sent is
+    /// #6824: a skill's fixed write lamp-services sent is
     /// told as sent; a prepared one still waits for the owner's yes.
     #[test]
     fn a_fixed_write_sent_is_told_as_sent() {
