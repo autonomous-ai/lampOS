@@ -2039,10 +2039,6 @@ fn worker_command(
             role,
             var(crate::made_skill::WRITES_ENVIRONMENT).as_deref(),
         ))
-        .envs(skill_tasks_worker_environment(
-            role,
-            var(crate::skill_task_yes::ENVIRONMENT).as_deref(),
-        ))
         .envs(skill_state_told_worker_environment(
             role,
             var(crate::skill_about::ENVIRONMENT).as_deref(),
@@ -2274,17 +2270,6 @@ fn task_no_yes_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((lamp_services::task_no_yes::ENVIRONMENT, "on"))
-}
-
-// A skill's tasks (#6305), passed the same narrow way: the exact `on`, to
-// the two routes whose `make_skill` reads a skill's task back and takes the
-// yes to it (`skill_task_yes::on`).
-fn skill_tasks_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::skill_task_yes::ENVIRONMENT, "on"))
 }
 
 // A question about a skill on the lamp told from its records
@@ -4277,10 +4262,6 @@ mod tests {
             ),
             (
                 crate::made_skill::WRITES_ENVIRONMENT,
-                ["provider", "second"].as_slice(),
-            ),
-            (
-                crate::skill_task_yes::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (

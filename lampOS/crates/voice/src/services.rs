@@ -435,7 +435,7 @@ pub struct Pending {
     /// "Shall I save it?" ([`SAVE_READ_BACK_NEXT`]).
     pub draft: bool,
     /// A skill's run prepared it, not the voice's model (#6432,
-    /// `LAMP_SKILL_TASKS`, [`crate::run_write_yes`]): the skill, and the
+    /// [`crate::run_write_yes`]): the skill, and the
     /// SHA-256 of the read-back the lamp was told to say, which its send
     /// names so `lamp-services` sends only those very words. Its send needs
     /// a plain yes ([`Turn::plain_yes`]).

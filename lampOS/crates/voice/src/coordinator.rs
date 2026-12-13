@@ -7147,10 +7147,9 @@ fn conversation_with_gate_inner(
     } else {
         None
     };
-    // A skill run's held write, read back for a spoken yes (#6432,
-    // `LAMP_SKILL_TASKS=on`): none with the switch off.
+    // A skill run's held write, read back for a spoken yes (#6432).
     let mut run_writes = if lifetime.continuous() {
-        crate::run_write_yes::Waits::from_environment()
+        Some(crate::run_write_yes::Waits::from_environment())
     } else {
         None
     };

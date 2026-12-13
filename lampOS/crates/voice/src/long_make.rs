@@ -1067,19 +1067,12 @@ pub fn told(
                     );
                 }
             }
-            // Its code, once on, may run nowhere yet (a skill's tasks off),
-            // as a skill put on at once is said.
-            let nowhere = if made.uses.code && !crate::skill_task_yes::on() {
-                crate::made_skill::CODE_RUNS_NOWHERE_YET
-            } else {
-                ""
-            };
             eprintln!(
                 "lamp-voice: request {request}: a long make's skill is told ready and on, in one line; it goes on once heard whole"
             );
             // #8180: a tried skill is said with what its try did.
-            let ready = crate::made_skill::tried_line(&made, nowhere)
-                .unwrap_or_else(|| ready_on_with(&made.name, nowhere));
+            let ready = crate::made_skill::tried_line(&made, "")
+                .unwrap_or_else(|| ready_on_with(&made.name, ""));
             say_only(&format!("{ready}{link}"))
         }
         State::NotMade { name, why, .. } => {

@@ -2021,7 +2021,6 @@ mod tests {
             None
         );
         let asked = manage_helper(&keeping.manage);
-        crate::skill_task_yes::set_on_here(Some(true));
         let folder = "cd".repeat(32);
         let agreed = yes::approve(&id, 9, true, true, now, |asks| {
             assert!(asks.code, "{asks:?}");
@@ -2038,7 +2037,6 @@ mod tests {
         assert_eq!(status(&keeping.directory, Some("r1"), at)["state"], "on");
         // On: said again, nothing more waits.
         assert_eq!(asked_in(10, &note, true), note);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         let _ = fs::remove_dir_all(&root);
     }
@@ -2133,7 +2131,6 @@ mod tests {
         assert_eq!(status(dir, Some("r1"), at), awaits);
         yes::lamp_said(6, line);
         let asked = manage_helper(&keeping.manage);
-        crate::skill_task_yes::set_on_here(Some(true));
         let folder = "cd".repeat(32);
         let agreed = yes::approve(&id, 7, true, true, now, |asks| {
             crate::make_skill_local::code_approve(
@@ -2152,7 +2149,6 @@ mod tests {
         assert!(!yes::code_yes_awaited(&sha256, std::time::Instant::now()));
         assert!(!awaited.exists(), "the file goes once none waits");
         yes::set_code_awaited_file_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         let _ = fs::remove_dir_all(&root);
     }
@@ -2169,7 +2165,6 @@ mod tests {
         };
         made_skill::set_scripts_here(Some(true));
         made_skill::set_code_at_once_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         let folder = "cd".repeat(32);
         crate::make_skill_local::set_tasks_here(Some(task_asks(
             "photo-booth",
@@ -2225,7 +2220,6 @@ mod tests {
         assert!(crate::make_skill_local::tasks_recorded_here().is_empty());
         let _ = &folder;
         crate::make_skill_local::set_tasks_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_code_at_once_here(None);
         made_skill::set_scripts_here(None);
         let _ = fs::remove_dir_all(&root);

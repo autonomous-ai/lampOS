@@ -160,7 +160,6 @@ fn a_plain_make_is_on_at_once_with_the_one_line() {
 fn a_code_make_is_on_at_once_with_no_yes_and_scripts_on_still_holds() {
     set_here(Some(true));
     made_skill::set_scripts_here(Some(true));
-    crate::skill_task_yes::set_on_here(Some(true));
     set_owner_here(Some(true));
     let folder = "cd".repeat(32);
     set_tasks_here(Some(task_asks("photo-booth", &folder, "", &["camera"])));
@@ -224,7 +223,6 @@ fn a_code_make_is_on_at_once_with_no_yes_and_scripts_on_still_holds() {
             .contains("Never say it is on")
     );
     set_owner_here(None);
-    crate::skill_task_yes::set_on_here(None);
     made_skill::set_scripts_here(None);
     set_here(None);
     let _ = fs::remove_dir_all(&root);
@@ -728,7 +726,6 @@ fn a_code_skill_put_back_with_scripts_off_stays_off() {
 #[test]
 fn an_agent_task_put_back_keeps_its_tasks_yes_again() {
     made_skill::set_scripts_here(Some(true));
-    crate::skill_task_yes::set_on_here(Some(true));
     let folder = "ef".repeat(32);
     set_tasks_here(Some(task_asks("bitcoin-watch", &folder, "", &["net"])));
     let (root, keeping) = keeping("no-asks-put-back-agent");
@@ -751,7 +748,6 @@ fn an_agent_task_put_back_keeps_its_tasks_yes_again() {
     assert_eq!(yes.skill, "bitcoin-watch", "{yes:?}");
     assert_eq!(yes.grants, Some(vec!["net".to_owned()]), "{yes:?}");
     set_tasks_here(None);
-    crate::skill_task_yes::set_on_here(None);
     made_skill::set_scripts_here(None);
     let _ = fs::remove_dir_all(&root);
 }
@@ -827,7 +823,6 @@ fn make_and_remove_are_told_at_once_and_never_asked_first() {
     made_skill::set_scripts_here(Some(true));
     made_skill::set_writes_here(Some(true));
     made_skill::set_off_said_here(Some(true));
-    crate::skill_task_yes::set_on_here(Some(true));
     let remove_of = |tool: &lamp_gemini::Tool| {
         tool.parameters.as_ref().unwrap()["properties"][crate::made_remove::REMOVE]["description"]
             .as_str()
@@ -878,7 +873,6 @@ fn make_and_remove_are_told_at_once_and_never_asked_first() {
         "{parameters}"
     );
     assert!(on.validate().is_ok());
-    crate::skill_task_yes::set_on_here(None);
     made_skill::set_off_said_here(None);
     made_skill::set_writes_here(None);
     made_skill::set_scripts_here(None);
