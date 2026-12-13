@@ -5865,20 +5865,6 @@ pub fn serve(
         );
     }
     engine = engine.logging_cut_in_prompts(prompt_log);
-    // An answer to the lamp's own question is never left in silence by an
-    // empty reply: the lamp asks to hear it again, once
-    // (`LAMP_ANSWER_ASK_AGAIN=on`, Queue #4710 item 3). It reads the
-    // lamp's question from the thread, as a checked sound does.
-    let answer_again = std::env::var(crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if answer_again {
-        eprintln!(
-            "lamp-voice second: a line answering the lamp's own question, answered with no words and no call, is said a short ask to hear it again, never twice in a row (LAMP_ANSWER_ASK_AGAIN)"
-        );
-    }
-    engine = engine.asking_again_for_answers(answer_again);
     // An ask cut short by a line let out whose answer only declines is
     // answered in its place, never let go silently
     // (`LAMP_CUT_ASK_ANSWERED=on`, #5961).
@@ -6515,16 +6501,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.judged_busy(request))
             }));
         }
-        // A decline of an answer to the lamp's own question from the
-        // person it asked is asked again (`LAMP_ANSWER_ASK_AGAIN`).
-        if answer_again {
-            let heeding = heeding.clone();
-            engine = engine.answering_the_asked_person(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.said_by_the_asked(request))
-            }));
-        }
         engine = heeding_switches(
             engine,
             &heeding,
@@ -7100,10 +7076,8 @@ pub fn serve(
             ),
         }
     }
-    // Whether the lamp just asked: for a checked sound, and for an empty
-    // answer to its question (`LAMP_ANSWER_ASK_AGAIN`). A sound is only
-    // checked with sounds checked, so the hook alone changes no sound.
-    if checked || answer_again {
+    // Whether the lamp just asked, for a checked sound.
+    if checked {
         let file = thread.clone();
         engine = engine.answering_the_lamp(Arc::new(move |request| {
             crate::thread::current(file.as_deref(), |thread| {
@@ -7114,8 +7088,7 @@ pub fn serve(
     }
     // Short replies carry (#8772): in a conversation going on, a
     // checked sound with a word in it is judged as a line, the lamp's last
-    // words a question or not. Its own hook: an empty answer is asked again
-    // only after the lamp's own question, as before.
+    // words a question or not.
     if checked {
         let file = thread.clone();
         engine = engine.carrying_short_sounds_in_conversation(Arc::new(move |_request| {
@@ -9435,12 +9408,6 @@ pub(crate) struct Heeding {
     /// The request judged last, if it began with the lamp's name said to a
     /// face turned to the lamp ([`named_to_a_face`]).
     named_faced: Option<u64>,
-    /// The request judged last, if the person the lamp asked said it
-    /// ([`asked_person_said`], `LAMP_ANSWER_ASK_AGAIN`).
-    asked_one: Option<u64>,
-    /// `LAMP_ANSWER_ASK_AGAIN=on`: only then is [`Self::asked_one`] judged,
-    /// so with it off nothing more runs per line.
-    answer_again: bool,
     /// How the eyes' looks are read for who spoke a line
     /// (`LAMP_SPEAKING_READ_LOOKS`; `LAMP_VOICE_SHORT_LINE_SPEAKER` off, as
     /// this worker is never passed it), as [`heeding_by_switches`] set them:
@@ -10111,9 +10078,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::SAME_SPEAKER_CARRIES_ENVIRONMENT) {
         heeding.carrying_the_same_speaker();
     }
-    if on(second::ANSWER_ASK_AGAIN_ENVIRONMENT) {
-        heeding.answer_again = true;
-    }
     // `LAMP_VOICE_SHORT_LINE_SPEAKER` is never passed to this worker
     // (process.rs), so the second route reads short lines with it off.
     heeding.looks_read = crate::speaking_faces::Reading {
@@ -10314,22 +10278,6 @@ pub(crate) fn named_to_a_face(
             && *at <= began_us.saturating_add(NAME_STARTS_WITHIN_US)
     });
     turned == Some(true) && (heard_named || crate::attention::begins_with_the_name(heard))
-}
-
-/// Whether a line was said by the person the lamp asked, from its voice's
-/// `likeness` to the conversation's (`Voices::likeness_so_far`) and whether
-/// a face was `turned` to the lamp over it (`LAMP_ANSWER_ASK_AGAIN`, the
-/// first builder on Queue #4710): the same voice
-/// ([`crate::same_voice::SAME_FROM`] or more), or a face turned to the lamp,
-/// and never a voice printed as another's
-/// ([`crate::same_voice::DIFFERENT_BELOW`]) nor a face known turned away:
-/// a person who turns from the lamp to say a line is talking to someone
-/// else, even in the asked voice (Thirteen's P2 on #5078). Neither known:
-/// no.
-pub(crate) fn asked_person_said(likeness: Option<f32>, turned: Option<bool>) -> bool {
-    let another = likeness.is_some_and(|likeness| likeness < crate::same_voice::DIFFERENT_BELOW);
-    let same = likeness.is_some_and(|likeness| likeness >= crate::same_voice::SAME_FROM);
-    turned != Some(false) && !another && (same || turned == Some(true))
 }
 
 /// What let a line out, as the journal says it: the sign itself where the
@@ -11295,8 +11243,6 @@ impl Heeding {
             voice_ends_going_on: false,
             named_always: false,
             named_faced: None,
-            asked_one: None,
-            answer_again: false,
             looks_read: crate::speaking_faces::Reading::default(),
             chain: Vec::new(),
             said_until_free_us: None,
@@ -12826,12 +12772,6 @@ impl Heeding {
     /// a face turned to the lamp, with the switch.
     pub(crate) fn named_to_a_face(&self, request: u64) -> bool {
         self.named_faced == Some(request)
-    }
-
-    /// Whether `request` was judged said by the person the lamp asked
-    /// ([`asked_person_said`]).
-    pub(crate) fn said_by_the_asked(&self, request: u64) -> bool {
-        self.asked_one == Some(request)
     }
 
     /// A line in another voice than the conversation's is no part of it
@@ -14830,17 +14770,6 @@ impl Heeding {
         let named_faced =
             self.named_always && named_to_a_face(&signs.names, began_us, heard, signs.turned);
         self.named_faced = named_faced.then_some(request);
-        // Said by the person the lamp asked (`LAMP_ANSWER_ASK_AGAIN`): the
-        // conversation's voice, or a face turned to the lamp with no other
-        // voice heard. Read without using up the line's one judgement.
-        self.asked_one = None;
-        if self.answer_again {
-            let likeness = self
-                .voices
-                .as_mut()
-                .and_then(|voices| voices.likeness_so_far(request));
-            self.asked_one = asked_person_said(likeness, signs.turned).then_some(request);
-        }
         attention.ended(request, ended_us);
         for &at in tapped.iter().filter(|&&at| at > began_us) {
             attention.head_tapped(at);
@@ -24973,32 +24902,6 @@ mod tests {
                 .is_some()
         );
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-    }
-
-    /// `LAMP_ANSWER_ASK_AGAIN` (the first builder on Queue #4710): a line is
-    /// the asked person's by the same voice or a face turned to the lamp,
-    /// never in a voice printed as another's.
-    #[test]
-    fn the_asked_person_is_the_same_voice_or_a_face_turned_to_the_lamp() {
-        use crate::same_voice::{DIFFERENT_BELOW, SAME_FROM};
-        assert!(super::asked_person_said(Some(SAME_FROM), None));
-        // The services' looser bar is not the conversation's: 0.60 alone
-        // is not the asked voice.
-        assert!(!super::asked_person_said(Some(0.60), None));
-        assert!(super::asked_person_said(None, Some(true)));
-        assert!(super::asked_person_said(Some(0.5), Some(true)));
-        // Another voice, even with a face turned to the lamp; or nothing
-        // known.
-        assert!(!super::asked_person_said(
-            Some(DIFFERENT_BELOW - 0.01),
-            Some(true)
-        ));
-        assert!(!super::asked_person_said(Some(0.5), Some(false)));
-        assert!(!super::asked_person_said(None, None));
-        // The asked voice with a face turned away: talking to someone else
-        // (Thirteen's P2 on #5078).
-        assert!(!super::asked_person_said(Some(SAME_FROM), Some(false)));
-        assert!(!super::asked_person_said(Some(1.0), Some(false)));
     }
 
     /// What the engine is told for a checked sound (17 October): the lamp's

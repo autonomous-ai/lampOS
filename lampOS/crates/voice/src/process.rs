@@ -3805,8 +3805,6 @@ fn second_route_worker_environment(
         crate::cut_in_wordless::RESUMES_ENVIRONMENT,
         // A cut-in's prompt journaled, a debug switch (#6218).
         crate::cut_in_prompt_log::ENVIRONMENT,
-        // An empty answer to the lamp's own question asked again (Queue #4710).
-        crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT,
         // An ask cut by a line let out that only declines is answered (#5961).
         crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
@@ -4287,7 +4285,6 @@ mod tests {
             crate::cut_in_wordless::ENVIRONMENT,
             crate::cut_in_wordless::RESUMES_ENVIRONMENT,
             crate::cut_in_prompt_log::ENVIRONMENT,
-            crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT,
             crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
             crate::dont_know::ENVIRONMENT,
             crate::dont_know::RECALL_TOOL_ENVIRONMENT,
@@ -5846,7 +5843,6 @@ mod tests {
                     || name == crate::cut_in_wordless::ENVIRONMENT
                     || name == crate::cut_in_wordless::RESUMES_ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
-                    || name == crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT
                     || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::dont_know::ENVIRONMENT
@@ -6079,7 +6075,6 @@ mod tests {
                     "LAMP_ACTION_CLAIM_CHECKED=on",
                     "LAMP_ACTION_CLAIM_DOING=on",
                     "LAMP_ACTION_CLAIM_WORDED=on",
-                    "LAMP_ANSWER_ASK_AGAIN=on",
                     "LAMP_APP_HELP=on",
                     "LAMP_APP_KNOWN=on",
                     "LAMP_APP_TOOLS=on",
