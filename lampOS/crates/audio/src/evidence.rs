@@ -772,17 +772,6 @@ mod tests {
         ((x ^ (x >> 31)) >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
     }
 
-    /// The lamp's voice at `seconds`: it speaks from 0.5 s to 1.5 s and from
-    /// 4 s to 4.5 s, and gives the speaker zeros otherwise.
-    fn lamp(seconds: f64) -> f64 {
-        let speaking = (0.5..1.5).contains(&seconds) || (4.0..4.5).contains(&seconds);
-        if !speaking {
-            return 0.0;
-        }
-        let index = (seconds * 4_000.0) as u64;
-        8_000.0 * noise(1, index) * (0.4 + 0.6 * (seconds * 19.0).sin().abs())
-    }
-
     /// A render held at one level for a second, then stopped at once, with
     /// its echo 50 ms late (five blocks). While it holds, the render at the
     /// alignment is about its own recent peak; once the alignment reaches the
