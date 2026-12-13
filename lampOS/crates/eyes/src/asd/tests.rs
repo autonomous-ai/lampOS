@@ -1713,9 +1713,9 @@ fn a_frame_cut_to_its_faces_rows_gives_the_same_crops() {
     let shares = shares_of(&faces, 640.0, 480.0);
     let before = decode_for_faces(&jpeg, &shares).expect("decoded");
     let mut cut = Vec::new();
-    let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+    let (after, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
     let after = after.expect("decoded");
-    assert_eq!(whole, None, "cut to its rows");
+    assert_eq!(how, ByRows::Cut, "cut to its rows");
     assert!(cut.len() < jpeg.len() / 2, "only the faces' rows were read");
     assert!(before.origin.1 > 0, "rows above the region to leave out");
     assert_eq!(
@@ -1761,8 +1761,8 @@ fn a_frames_cut_is_zeroed_after_its_decode() {
     )];
     let shares = shares_of(&faces, 640.0, 480.0);
     let mut cut = Vec::new();
-    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
-    assert!(decoded.is_some() && why.is_none());
+    let (decoded, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+    assert!(decoded.is_some() && how == ByRows::Cut);
     assert!(cut.iter().any(|&byte| byte != 0), "the cut holds the rows");
     let (length, room) = (cut.len(), cut.capacity());
     forget_cut(&mut cut);
@@ -1784,8 +1784,8 @@ fn a_frames_cut_is_zeroed_after_its_decode() {
         640.0,
         480.0,
     );
-    let (_, why) = decode_rows_for_faces(short, &low, &mut cut);
-    assert_eq!(why, Some("a scan without its end"));
+    let (_, how) = decode_rows_for_faces(short, &low, &mut cut);
+    assert_eq!(how, ByRows::Whole("a scan without its end"));
     // More than the header (about 600 bytes): rows were written.
     assert!(cut.len() > 2_000, "{}", cut.len());
     forget_cut(&mut cut);
@@ -1813,8 +1813,8 @@ fn a_cut_libjpeg_refuses_is_decoded_whole_width() {
     )];
     let shares = shares_of(&faces, 640.0, 480.0);
     let mut cut = Vec::new();
-    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
-    assert_eq!(why, Some("libjpeg did not decode the cut"));
+    let (decoded, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+    assert_eq!(how, ByRows::Whole("libjpeg did not decode the cut"));
     let before = decode_for_faces(&jpeg, &shares);
     assert_eq!(
         decoded.map(|d| (d.origin, d.bytes)),
@@ -1843,9 +1843,9 @@ fn a_frame_without_row_markers_is_decoded_whole_width_with_why() {
     ] {
         let jpeg = camera_like_jpeg(640, 480, interval);
         let before = decode_for_faces(&jpeg, &shares).expect("decoded");
-        let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+        let (after, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
         let after = after.expect("decoded");
-        assert_eq!(whole, Some(why));
+        assert_eq!(how, ByRows::Whole(why));
         assert_eq!((after.origin, after.bytes), (before.origin, before.bytes));
     }
     let top = [(
@@ -1858,12 +1858,12 @@ fn a_frame_without_row_markers_is_decoded_whole_width_with_why() {
         },
     )];
     let jpeg = camera_like_jpeg(640, 480, 40);
-    let (decoded, whole) = decode_rows_for_faces(&jpeg, &shares_of(&top, 640.0, 480.0), &mut cut);
-    assert_eq!(whole, None);
+    let (decoded, how) = decode_rows_for_faces(&jpeg, &shares_of(&top, 640.0, 480.0), &mut cut);
+    assert_eq!(how, ByRows::Top, "nothing above to leave out");
     assert_eq!(decoded.expect("decoded").origin.1, 0);
     // Not a JPEG: neither decodes it.
-    let (decoded, whole) = decode_rows_for_faces(b"not a jpeg", &shares, &mut cut);
-    assert!(decoded.is_none() && whole == Some("not a JPEG"));
+    let (decoded, how) = decode_rows_for_faces(b"not a jpeg", &shares, &mut cut);
+    assert!(decoded.is_none() && how == ByRows::Whole("not a JPEG"));
 }
 
 /// A decode's origin, frame, width and bytes, as one comparable value.
@@ -1944,15 +1944,15 @@ fn every_frame_the_cut_refuses_comes_out_as_the_whole_width_decode() {
     for (what, jpeg, why) in cases {
         let before = decode_for_faces(&jpeg, &shares);
         let made = before.is_some();
-        let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+        let (after, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
         forget_cut(&mut cut);
-        assert_eq!(whole, Some(why), "{what}");
+        assert_eq!(how, ByRows::Whole(why), "{what}");
         assert_eq!(after.is_some(), made, "{what}");
         assert_eq!(whole_width(after), whole_width(before), "{what}");
     }
     // No face: neither has a region, and both decode the whole frame.
-    let (after, whole) = decode_rows_for_faces(&good, &[], &mut cut);
-    assert_eq!(whole, Some("no face's region"));
+    let (after, how) = decode_rows_for_faces(&good, &[], &mut cut);
+    assert_eq!(how, ByRows::Whole("no face's region"));
     assert_eq!(
         whole_width(after),
         whole_width(decode_for_faces(&good, &[]))
@@ -1989,10 +1989,16 @@ fn the_cut_is_the_whole_width_decode_wherever_the_faces_are() {
                 .collect();
             let shares = shares_of(&faces, w, h);
             let before = decode_for_faces(&jpeg, &shares).expect("decoded whole-width");
-            let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+            let (after, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
             forget_cut(&mut cut);
             let after = after.expect("decoded by its rows");
-            assert_eq!(whole, None, "{width}x{height} {faces:?}");
+            // Cut, or (the face at the top) nothing above it to leave out.
+            let want = if after.origin.1 < 8 {
+                ByRows::Top
+            } else {
+                ByRows::Cut
+            };
+            assert_eq!(how, want, "{width}x{height} {faces:?}");
             assert_eq!(
                 (after.origin, after.frame, after.width, after.height),
                 (before.origin, before.frame, before.width, before.height),
@@ -2283,25 +2289,38 @@ fn a_reconnect_gap_of_the_voices_socket_loses_no_reads() {
     assert!(verdicts.reads_lost());
 }
 
-/// The minute line says the frames decoded by their faces' rows only when
-/// there were some: a minute of frames none could cut reads as before.
+/// The minute line says the frames cut to their faces' rows and the frames
+/// decoded whole-width only when there were some: a minute of frames none
+/// needed a cut reads as before.
 #[test]
 fn the_minute_line_counts_the_frames_by_their_rows_when_there_are_some() {
     let counts = Counts {
         frames: 20,
         decode_us: 30_000,
-        by_rows: 19,
+        by_rows: 17,
+        whole_width: 2,
         ..Counts::default()
     };
     assert!(
         counts.line().contains(
-            "(0 dropped, 0 undecoded, 1.5 ms a decode and crop, 19 by their faces' rows),"
+            "(0 dropped, 0 undecoded, 1.5 ms a decode and crop, 17 by their faces' rows, 2 whole-width),"
         ),
         "{}",
         counts.line()
     );
+    let cut = Counts {
+        whole_width: 0,
+        ..counts
+    };
+    assert!(
+        cut.line()
+            .contains("1.5 ms a decode and crop, 17 by their faces' rows),"),
+        "{}",
+        cut.line()
+    );
     let before = Counts {
         by_rows: 0,
+        whole_width: 0,
         ..counts
     };
     assert!(

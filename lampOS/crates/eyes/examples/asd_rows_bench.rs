@@ -112,12 +112,12 @@ fn looks(dirs: &[String], reps: usize) {
                 }
             }
             let now = asd::decode_for_faces(&jpeg, &faces).expect("decoded whole-width");
-            let (rows, why) = asd::decode_rows_for_faces(&jpeg, &faces, &mut cut);
+            let (rows, how) = asd::decode_rows_for_faces(&jpeg, &faces, &mut cut);
             let rows = rows.expect("decoded by its rows");
             all.frames += 1;
             all.whole_s += ways[0];
             all.cut_s += ways[1];
-            all.by_rows += u64::from(why.is_none());
+            all.by_rows += u64::from(how == asd::ByRows::Cut);
             all.same += u64::from(
                 (rows.origin, rows.width, rows.height, &rows.bytes)
                     == (now.origin, now.width, now.height, &now.bytes),

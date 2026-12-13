@@ -17,7 +17,7 @@
 //! `{"face": id, "end_us": T, "scores": [25 numbers], "yes": bool}`.
 
 use super::{
-    Counts, Decoded, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES,
+    ByRows, Counts, Decoded, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES,
     MfccRecord, Reader, SIDE, Smoothing, Sound, Verdicts, decode_grey, decode_rows_for_faces,
 };
 use crate::npu::Failure;
@@ -170,8 +170,10 @@ pub struct Summary {
     pub decode_crop_us: u64,
     /// Frames with a face decoded (`decode_crop_us` is theirs).
     pub decoded: u64,
-    /// Of them, decoded from their faces' rows alone (the rest whole-width).
+    /// Of them, cut to their faces' rows ([`ByRows::Cut`]).
     pub by_rows: u64,
+    /// Of them, not cut and decoded whole-width ([`ByRows::Whole`]).
+    pub whole_width: u64,
     pub encoders_us: u64,
 }
 
@@ -301,10 +303,11 @@ pub fn replay<E: Encoders>(
             })
             .collect();
         let decoded = if region {
-            let (decoded, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+            let (decoded, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
             // As the lamp: none of the frame's rows stays in the cut's room.
             super::forget_cut(&mut cut);
-            summary.by_rows += u64::from(whole.is_none());
+            summary.by_rows += u64::from(how == ByRows::Cut);
+            summary.whole_width += u64::from(matches!(how, ByRows::Whole(_)));
             decoded.ok_or_else(|| "a frame not decoded".to_owned())?
         } else {
             let (width, height, bytes) = decode_grey(&jpeg)?;
@@ -422,7 +425,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
         }
     };
     println!(
-        "{} frames ({} never arrived), {} seconds read ({} yes); decode and crop {:.2} ms a frame ({:.2} ms each of the {} with a face, {} by their faces' rows), the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
+        "{} frames ({} never arrived), {} seconds read ({} yes); decode and crop {:.2} ms a frame ({:.2} ms each of the {} with a face, {} by their faces' rows, {} whole-width), the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
         summary.frames,
         summary.dropped,
         summary.seconds,
@@ -431,6 +434,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
         per(summary.decode_crop_us, summary.decoded),
         summary.decoded,
         summary.by_rows,
+        summary.whole_width,
         per(summary.encoders_us, summary.seconds),
         summary.counts.no_sound,
         summary.counts.few_frames,
