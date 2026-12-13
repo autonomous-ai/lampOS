@@ -12,7 +12,7 @@
 //!   once at start their goal speed and acceleration, so that the servo
 //!   itself is slow whatever this process sends.
 //! - It never touches torque unless told to take hold (`Limits::torque_on`),
-//!   to let go under overload or, with `Limits::limp`, under a hand, or as
+//!   to let go under a hand or a strained arm during that rest (`Limits::limp`), or as
 //!   it ends on a surprise or refuses a joint found hot or loaded: then, as
 //!   V1, torque off on all five (under a hand, on the head and base only).
 //!   A joint whose torque is off, or whose status byte is not clear, is a
@@ -133,7 +133,7 @@ const WAKE_COUNTS: f32 = 20.0;
 /// standing lamp stays standing (#3702: onboarding asks a person to push
 /// the head, and a lamp whose arm collapsed under that read as broken).
 /// `HAND_REST` later the head and base are held where they lie and
-/// brought home slowly, as under `--overload release`. V1 rested 120 s here too (`retry_s`), but that is for a servo
+/// brought home slowly. V1 rested 120 s here too (`retry_s`), but that is for a servo
 /// cooling from overload; a hand is not heat, and a lamp limp for two
 /// minutes after a push reads as broken. A creature pushed hard flops,
 /// then gathers itself within seconds (the first builder, #780). Unlike that, a hand never ends the run: it
@@ -344,13 +344,9 @@ const GIVE_WAY_EASED_READS: u8 = 5;
 /// homing one axis after another (El's P3 on #5703, Rule 8).
 const FOLD_PAUSE: f32 = 0.3;
 
-/// Under `--overload release` (`Limits::overload_release`), the old
-/// runtime's cut-off (`hal/drivers/motors/overload.py`,
-/// `robots/lamp/servo_overload.json`): any of the five joints that reads a
-/// load of at least `OVERLOAD_LOAD` of 1,000 on `OVERLOAD_STEPS` steps in a
-/// row (1.5 s) has torque switched off on all five, which are left so for
-/// `OVERLOAD_REST` and then taken up again slowly. A second time within
-/// `OVERLOAD_AGAIN` of the first ends the run with torque left off.
+/// While a hand has left the head and base limp, the arm still holds the lamp up.
+/// A held arm joint at the trip load for 1.5 s releases all five for `OVERLOAD_REST`.
+/// A second trip within `OVERLOAD_AGAIN` ends the run with torque left off.
 ///
 /// A joint held to a force limit (`--force-limit`) cannot read much more
 /// than that limit, so 800 would never trip on it: V1 says so of itself
@@ -1460,11 +1456,6 @@ pub struct Limits {
     /// holding (see `CONTACT_FLOOR`). Off: it
     /// gives way again where it is, its torque on.
     pub limp: bool,
-    /// Let go under overload as the old runtime did: any joint at 80% of
-    /// its full load (or of its force limit) for 1.5 s switches torque off
-    /// on all five for two minutes, after which the lamp is taken up again
-    /// slowly. Off: torque is never written off.
-    pub overload_release: bool,
     /// The factory's (#1682): a lamp asked to stop that got down, its head
     /// home and its arm folded, is let go as a surprise lets go (torque off
     /// on all five) once its last goals are written, so that it can be read
@@ -1750,7 +1741,6 @@ impl Limits {
         wake: false,
         give_way: None,
         limp: false,
-        overload_release: false,
         let_go_at_stop: false,
         let_go_folded_arm: None,
         refused_let_go: false,
@@ -1861,8 +1851,7 @@ pub struct Glimpse {
     /// though `gesture` reads the same, so `body/gesture` says the first
     /// `over` and this one `began`.
     pub gesture_began: bool,
-    /// Under `--overload release`: times so far it let go, and whether its
-    /// torque is off now.
+    /// Times so far it let go.
     pub released: u16,
     pub limp: bool,
     /// A head or base joint met resistance and is held where it gave way:
@@ -2084,7 +2073,7 @@ pub enum Stop {
         temperature: u8,
         from: u8,
     },
-    /// Under `--overload release`: it let go a second time within ten
+    /// It let go a second time within ten
     /// minutes, or could not take the lamp up again. Torque is left as it
     /// was let go, off.
     Overload {
@@ -2223,14 +2212,14 @@ pub struct BodyReport {
     pub energy_levels: Vec<(Duration, u8)>,
     /// Under `Limits::look_at_name`, calls taken.
     pub calls: u32,
-    /// Under `--overload release`, each time it let go.
+    /// Each time it let go.
     pub released: Vec<Released>,
     /// What V1's anti-tip rule did.
     pub tipping: Tipping,
     pub stop: Stop,
 }
 
-/// One time it let go under overload: the joint and the load that tripped
+/// One time it let go under a hand or an overload: the joint and load that tripped
 /// it, seconds into the run, and how it brought the head home afterwards.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Released {
@@ -4721,7 +4710,7 @@ fn found_up(up: Standing, found: &[Sample; 5]) -> bool {
             .all(|off| *off <= f32::from(Standing::FOUND_SLACK))
 }
 
-/// Under `--overload release`: let go. Nothing more is asked of the joints:
+/// Let go. Nothing more is asked of the joints:
 /// torque off (register 40, 0) is written to each of `joints` (all five
 /// after an overload, the head and base only after a hand), each
 /// acknowledged, and one that failed is tried again on the next step. For
@@ -7588,19 +7577,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut asleep = [false; 3];
     let mut arriving = [0u8; 3];
     let mut wanted_of = commanded;
-    // Under `--overload release`: the load at which each of the five
-    // (in servo order) trips the cut-off, steps in a row each has read
-    // it, when it last let go, and whether the joints are to be left as
-    // they are when the run ends (torque off, or already held). Taken up
-    // again, an arm that slumped stays where it is until it is next asked
-    // to stand.
+    // While resting after a hand, the arm keeps its overload protection.
     let trip_at = Joint::ALL.map(|joint| match report.force {
         Some(force) if joint == Joint::BaseYaw || (standing.is_some() && ARM.contains(&joint)) => {
             force * OVERLOAD_SHARE / 100
         }
         _ => OVERLOAD_LOAD,
     });
-    let mut overloaded = [0u16; 5];
     // When an overload last let the lamp go: a slump from a hand is not one.
     let mut overload_at: Option<Duration> = None;
     // Under `--limp on`: a hand that stopped the lamp coming up again lets
@@ -9934,8 +9917,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     report.missed_reads += 1;
                     unsent += 1;
-                    // A step not read breaks a run of overloaded ones.
-                    overloaded = [0; 5];
                     if unsent >= WIRE_STEPS {
                         break Stop::Bus { detail };
                     }
@@ -9982,7 +9963,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     continue;
                 }
                 misses += 1;
-                overloaded = [0; 5];
                 if misses >= WIRE_STEPS || bus.refused.is_some() {
                     break bus.refused.take().unwrap_or(Stop::Bus { detail });
                 }
@@ -10911,31 +10891,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 });
             }
         }
-        // Under `--overload release`: a joint at its trip load for 1.5 s.
-        // One told to stop pushing on this step is given its chance first:
-        // its count starts again, and it trips only if it stays loaded.
-        // A hand (`--limp on`) makes it let go too, and never ends the run.
-        let by_hand = hand_tripped.is_some() || slump_again.is_some();
-        let mut tripped: Option<(Joint, u16)> = hand_tripped.or(slump_again.take());
-        if limits.overload_release && !by_hand {
-            for joint in Joint::ALL {
-                let (index, is) = (joint.index(), samples[joint.index()]);
-                overloaded[index] = if is.load >= trip_at[index] && !stopped_pushing[index] {
-                    overloaded[index].saturating_add(1)
-                } else {
-                    0
-                };
-                if overloaded[index] >= OVERLOAD_STEPS
-                    && tripped.is_none_or(|(_, load)| is.load > load)
-                {
-                    tripped = Some((joint, is.load));
-                }
-            }
-        }
-        // It lets go before anything else this step would end the run with:
-        // that is the old runtime's answer to a servo pushed this hard.
-        if let Some((mut joint, mut load)) = tripped {
-            let mut by_hand = by_hand;
+        // A hand takes precedence over any other stop on this step.
+        if let Some((mut joint, mut load)) = hand_tripped.or(slump_again.take()) {
+            let mut by_hand = true;
             let mut during_rest = || {
                 let next = asked();
                 unplug_latched |= next.0.unplug;
@@ -11245,7 +11203,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (arm_over, arm_off, arm_hot) = ([0; 2], [0; 2], [0; 2]);
             stalls = [Stall::default(); 5];
             contact = [0; 3];
-            overloaded = [0; 5];
             (resting_steps, relaxed, still_steps, down_steps) = (0, false, 0, 0);
             arm_rests = stand <= 0.0;
             (playing, pending, idle_due) = (None, None, None);
