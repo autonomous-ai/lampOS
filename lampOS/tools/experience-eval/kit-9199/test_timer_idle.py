@@ -53,7 +53,7 @@ class TimerIdle(unittest.TestCase):
 
     def test_unknown_properties_names_and_manager_failure_refuse(self):
         self.values['units']=UNIT+' loaded inactive dead fixture'
-        for value in ('ActiveState=inactive\nMainPID=0\nJob=\n',self.values['properties']+'Job=\n'):
+        for value in ('ActiveState=inactive\nMainPID=0\nJob=\n',self.values['properties']+'Job=\n',self.values['properties']+'Unknown=0\n'):
             self.values['properties']=value
             self.assertNotEqual(self.invoke().returncode,0)
         self.values['units']='unexpected.service loaded inactive dead fixture'

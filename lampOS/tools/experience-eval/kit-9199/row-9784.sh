@@ -342,7 +342,10 @@ for kept in $SD/recovery-attempt.*; do
 done
 [ "\$attempt_count" -lt 64 ] || { echo 'PUTBACK-INCOMPLETE: retained attempt limit'; exit 1; }
 attempt=\$(mktemp -d $SD/recovery-attempt.XXXXXXXX) || exit 1
-if [ -d $SD/recovery-assets ]; then
+recovery_prepared=0
+if [ -d $SD/recovery-assets ] && { [ -e $SD/receipts ] || [ -L $SD/receipts ]; }; then
+  [ -d $SD/receipts ] && [ ! -L $SD/receipts ] || exit 1
+  recovery_prepared=1
   generation=\$(cat $SD/receipts/generation) || exit 1
   [ "\${#generation}" = 32 ] || exit 1
   case \$generation in *[!0-9a-f]*) exit 1;; esac
@@ -358,8 +361,14 @@ if [ -d $SD/recovery-assets ]; then
   timeout -k 1s 8s /bin/sh -s \$generation $AB_UNITS lamp-update >\$attempt/timer-jobs-idle.json <<'TIMER_IDLE'
 $(cat "$HERE/lamp/timer-idle.sh")
 TIMER_IDLE
-else
-  : # Legacy closure is also established above, before any fallible checks.
+elif [ -d $SD/recovery-assets ]; then
+  # Preparation creates the ledger before a timer can be created. Only an
+  # untouched pre-preparation stage may bypass reconciliation and readiness.
+  [ ! -e $SD/units-restore-needed ] || exit 1
+  for u in $AB_UNITS lamp-update; do
+    f=/run/systemd/system/\$u.service.d/$CONF
+    [ ! -e \$f ] && [ ! -L \$f ] || exit 1
+  done
 fi
 U=\$(cat $SD/updater-was)
 case \$U in active|inactive) ;; *) echo 'PUTBACK-INCOMPLETE: updater state unknown'; exit 1;; esac
@@ -394,7 +403,7 @@ receipt restore
 # Restore exactly the supported stable ActiveState; never turn an originally stopped updater on.
 if [ "\$U" = active ]; then systemctl restart lamp-update; else systemctl stop lamp-update; fi
 [ "\$(systemctl show -p ActiveState --value lamp-update)" = "\$U" ]
-if [ -d $SD/recovery-assets ]; then
+if [ "\$recovery_prepared" = 1 ]; then
   # Compare validated saved state before releasing any recovery obligation.
   [ -s $SD/state-before.txt ] && [ -s $SD/state.sh ] && [ -s $SD/state-compare.sh ] || exit 1
   timeout -k 1s 8s /bin/bash $SD/state.sh >\$attempt/state-now.txt
@@ -482,7 +491,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
   cat "$HERE/lamp/call.sh"
   echo "receipt begin"
   echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
-  if [[ -n ${RECOVERY_UPLOAD:-} ]]; then cat "$RECOVERY_UPLOAD"
+  if [[ -n ${RECOVERY_UPLOAD:-} ]]; then cat "$RECOVERY_UPLOAD"; echo 'umask 022'
   else echo 'receipt stage "$RECEIPT_PY"'; fi
   # lamp-update as found, before anything touches it: the put-back restarts it only if it was running (#10173).
   echo "u=\$(systemctl show -p ActiveState --value lamp-update); case \$u in active|inactive) ;; *) echo 'STAGE-STOP updater is not active/inactive'; exit 3;; esac; echo \$u >$SD/updater-was"

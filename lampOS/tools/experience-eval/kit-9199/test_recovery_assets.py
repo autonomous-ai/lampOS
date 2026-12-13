@@ -110,6 +110,7 @@ class RecoveryAssets(unittest.TestCase):
         result=subprocess.run(['bash','-c',setup+row.FUNCTIONS+'\nstage_sh'],capture_output=True,text=True,timeout=5)
         self.assertEqual(result.returncode,0,result.stderr)
         code=result.stdout
+        self.assertIn(self.output.read_text()+'umask 022\n',code)
         self.assertNotIn('receipt stage "$RECEIPT_PY"',code)
         self.assertLess(code.index('test "$(systemctl is-active'),code.index('timeout --signal=KILL 60s'))
         self.assertLess(code.index('timeout --signal=KILL 60s'),code.index('>$SD/voice-baseline.json'.replace('$SD',assets.STAGE)))

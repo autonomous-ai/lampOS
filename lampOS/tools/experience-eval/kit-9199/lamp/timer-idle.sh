@@ -25,7 +25,7 @@ for unit in $names; do
     $1=="Job" { if ($2!="" && $2!="0") exit 1; next }
     $1=="ControlGroup" { group=$2; next }
     { exit 1 }
-    END { if (length(seen)!=4 || !seen["ActiveState"] || !seen["MainPID"] || !seen["Job"] || !seen["ControlGroup"]) exit 1; print group }
+    END { if (!seen["ActiveState"] || !seen["MainPID"] || !seen["Job"] || !seen["ControlGroup"]) exit 1; print group }
   ') || incomplete
   if [ -n "$group" ]; then
     [ "$group" = "/system.slice/$unit" ] || incomplete

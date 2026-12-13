@@ -381,9 +381,16 @@ put-back retains its stage. The watcher keeps running when a stage exists but
 its recovery script is missing; a missing stage with remaining kit drop-ins
 also refuses completion. The enclosing restoration bound still includes this
 40-second step. The integrated budget and manager/readiness checks are described
-below. Fourteen synthetic watchdog controls exercise the generated scripts,
+below. Sixteen synthetic watchdog controls exercise the generated scripts,
 alongside the legacy dead-man controls. These are host-only tests,
 not Linux lifetime or measured recovery evidence.
+
+An interrupted stage with no `receipts` path can finish put-back without invoking
+partial recovery assets only when no kit drop-ins or unit-restoration obligation
+exist. Preparation creates that ledger before timer creation; an existing ledger
+with a missing generation still retains the obligation. Existing non-directory or
+symbolic-link ledger paths also refuse this exception. The stage and any partial
+assets are moved aside for inspection, never deleted.
 
 **Early closure and retained attempts (review follow-up, 13 December).**
 Put-back marks the stage closing and, when its receipt directory exists, closes

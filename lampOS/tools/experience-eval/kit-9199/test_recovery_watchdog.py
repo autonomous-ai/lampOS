@@ -132,6 +132,36 @@ class RecoveryWatchdog(support.Deadman):
             result, _ = self.run_script(script, arg)
             self.assertNotEqual(result.returncode, 0)
 
+    def test_unprepared_stage_without_dropins_finishes_without_partial_assets(self):
+        (self.sd/'receipts').rename(self.sd/'receipts-retained')
+        for dropin in (self.w/'run/systemd/system').glob('*.service.d/zzzz-ee9784-ab.conf'):
+            dropin.rename(dropin.with_suffix('.retained'))
+        self.wrapper.rename(self.wrapper.with_suffix('.retained'))
+        (self.sd/'recovery-assets/voice-ready.sh').rename(self.sd/'recovery-assets/voice-ready.retained')
+        (self.w/'now').write_text('1600')
+        result, _ = self.run_script('watch')
+        self.assert_success(result)
+        self.assertTrue((self.w/'timer-stopped').exists())
+        self.assertFalse((self.w/'reconcile-calls').exists())
+        self.assertFalse((self.w/'ready-calls').exists())
+        staged = list((self.w/'var/lib/ee9784-aside').glob('*/staged'))
+        self.assertEqual(len(staged), 1)
+        self.assertTrue((staged[0]/'closing').exists())
+
+    def test_non_directory_receipts_never_count_as_unprepared(self):
+        (self.sd/'receipts').rename(self.sd/'receipts-retained')
+        (self.sd/'receipts').write_text('preserve')
+        result, _ = self.run_script('back')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.sd.exists())
+        self.assertFalse((self.w/'reconcile-calls').exists())
+        (self.sd/'receipts').rename(self.sd/'receipts-file-retained')
+        (self.sd/'receipts').symlink_to(self.sd/'receipts-retained')
+        result, _ = self.run_script('back')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.sd.exists())
+        self.assertFalse((self.w/'reconcile-calls').exists())
+
     def test_missing_back_script_does_not_stop_watchdog(self):
         (self.sd/'back.sh').rename(self.sd/'back-retained.sh')
         result, _ = self.run_script('watch')
