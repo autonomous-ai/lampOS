@@ -7058,32 +7058,6 @@ after a take-over, but now for every turn:
     - **Unchanged**: endpointing, the echo strip, a spoken stop while the lamp
       speaks, privacy and mute, quiet hours, the tools, memory, the body and
       `lamp-name` itself.
-    - **Beside the policy's decision** (`LAMP_VOICE_ASK_POLICY=on`, off
-      unless set; `policy_ask`, the core loop's step 4, #9152): the rule's
-      verdict on each line is put beside `lamp-policy`'s own decision on the
-      same line, which it already makes from `voice/heard` and says on
-      `policy/decisions` (`about` `attention`: `answer`, `look_up` or
-      `stay_quiet`, with the line's request). That is the lamp's one way of
-      asking the policy and hearing its decision, so answers get no topic of
-      their own (#9160). The voice never waits for the decision: whenever it
-      comes, before the verdict or after, the journal says `request N: the
-      policy chose stay_quiet (by rule, 0.50, in 2 ms) 140 ms after the
-      voice's own verdict, answer (…): they differ; the voice's verdict
-      stands (LAMP_VOICE_ASK_POLICY)`, or after 30 s that no decision came.
-      A shadow: the verdict is the rule's, whatever the policy chose, so
-      nothing the person hears changes and no line is slower. The verdict
-      is handed to the observer's own thread through a queue of 16
-      (`HANDOFF`) with no lock taken; with the observer behind and the
-      queue full it is dropped and counted, and the journal says how many.
-      What waited past 30 s is let go before anything is matched, and a
-      verdict and a decision more than 30 s apart are never put side by
-      side. What it gives is how often the two agree, which the policy has to
-      show before it decides answers itself. Requests and choices only; at
-      most 32 of each wait for the other. Tests: `policy_ask`'s
-      (`a_verdict_never_waits_on_the_observer` among them), and
-      `simple_call_the_policy_beside_it_changes_no_verdict` (a call, lines
-      in the window, a wordless line and a line past it, each with the
-      policy's opposite decision come first).
     Journal at start: `a conversation opens only with "Hey Lamp" at a line's
     start, a tap or the lamp's own turn; …(LAMP_SIMPLE_CALL)`. A line let out
     says `its answer is played: "Hey Lamp", or a tap, called it` or `begun
