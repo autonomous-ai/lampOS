@@ -18,7 +18,7 @@ These three builds do not form a combined arm.
 
 ### #10349 at `bab73c7f655a99d921a603b433c249893b5bd0ca`
 
-- [Hosted run 49079794277](https://github.com/autonomous-ai/lampOS/actions/runs/49079794277) has status pending at verification.
+- [Hosted run 49079794277](https://github.com/autonomous-ai/lampOS/actions/runs/49079794277) passed.
 - Artifact `16662455816` contains 64 executables.
 - Archive SHA-256 `5d36951faa144640303ad977aa77aa68e6600202e58e5b7d335a65828b98551b` (231827820 bytes).
 - `SHA256SUMS` SHA-256 `3566646ca1e7c5fe04f2bc542c2d17df13c44793fef925d7cc26e8d22831a7c9`.
@@ -47,9 +47,9 @@ These three builds do not form a combined arm.
 | `lamp-voice` | `196f61c9815553f36b833e4de9c06066f17198a411bd362611547ae001a3a59d` | 47032464 |
 | `lamp-update` | `b7f2d5bedb75bd06dd9243624b6333d2ad6d9a83c35e08bb8d834199be79fa3f` | 9175040 |
 
-### #10359 at `dd9addbec0aaf630c2eb2216b57ce4627cc78f21`
+### Historical #10359 build at `dd9addbec0aaf630c2eb2216b57ce4627cc78f21`
 
-- [Hosted run 49079703399](https://github.com/autonomous-ai/lampOS/actions/runs/49079703399) has status pending at verification.
+- [Hosted run 49079703399](https://github.com/autonomous-ai/lampOS/actions/runs/49079703399) passed.
 - Artifact `16662112265` contains 64 executables.
 - Archive SHA-256 `689c3c733ff394a4d3b4ab3f6ca1b176677b8e55ab1efbd4a6e8adf3c063c709` (231064347 bytes).
 - `SHA256SUMS` SHA-256 `27466a38eebc88710fd7444f40e61f9a5cc7f00faefed318129fb6f471874bae`.
@@ -65,23 +65,23 @@ These three builds do not form a combined arm.
 
 ### Gates still open
 
-- #10349 still needs its hosted test result checked before use.
-- #10359 still needs its hosted test result checked before use.
-- #10359 needs its merge conflict resolved before integration. Any change
-  to the selected source requires a fresh build and new pins.
-- **Signed update manifest:** absent for all three archives. Their only metadata
-  files are `SHA256SUMS` and `TREE`; neither is an updater manifest. The workflow
-  publishes signed updates only for a qualifying push to `lamp-voice`. No signing key is
-  read and no unsigned manifest is invented for the applied-update row.
-- **Rollback pins:** not available from these draft artifacts. The original
-  installed release, signed rollback manifest and scoped consent/override
-  restoration must be pinned and checked by the helper against the actual
-  starting state. The stand-in has no lamp access in this task. The older
-  `back_core10141.zsh` only restores that A/B arm and does not establish the
-  updater/consent rollback required here.
-- **Combined arm and recovery:** the exact combined source/unit plan and the
-  measured recovery receipt remain required below. Individual artifact pins
-  do not satisfy those gates.
+- #10359 was rebased to `dca16cc48fcfe8da147c3976a7b8cc429e703b92`.
+  The archived direct build above passed only on the earlier tree. Never
+  stage it for the rebased head. Require a fresh review and green checks.
+- [Pipeline's combined build](https://github.com/autonomous-ai/lampOS/issues/10173#issuecomment-7668337997)
+  is expected by Monday 08:30 GMT+7. Pin the Monday base, all three heads,
+  combined commit and tree, run, ZIP digest, executables and source units
+  after download. Stage only the reviewed subset through temporary kit
+  overrides. No updater apply, feed change or permanent unit installation.
+- The helper records the actual starting release (expected 20165 or 19938),
+  sequence, installed and running hashes, settings and service state after
+  the night card and release selection. Stop on any mismatch with the
+  approved receipt. Recheck immediately before staging.
+- The helper's separate 20-minute runner-death drill has a Monday
+  07:30–08:00 window. Require its measured result. The empty override
+  cannot prove restoration of replaced binaries or consent changes.
+  Require a reviewed restoration procedure and recovery evidence covering
+  the actual changes below before using them.
 
 No Monday device start is requested by this update. The 100-minute plan and
 20-minute recovery reserve remain tentative until these gates are filled.
@@ -111,16 +111,14 @@ Before booking this as runnable, the card must name:
   unit/drop-in hashes and complete changed-path/restart list. Each draft
   has its head read after the latest edits. The #10349 shared-folder
   pre-start change is included.
-- A pinned update manifest and existing verification key, with the entire
-  planned update showing that the excluded files and services are unchanged.
-  A no-op/current-build round or `--apply off` is reported only as that;
-  neither substitutes for the applied-update row. If the manifest cannot
-  meet the scope, stage 2 stays not run until a separate scoped card exists.
-- The exact put-back script and its hash, covering persistent update state
-  through the updater's own rollback, all card-owned runtime overrides,
-  staged binaries and test-specific consent changes. Preserve the starting
-  updater state and unrelated user changes. A copy of a whole memory or
-  schedule database is not a per-test rollback.
+- The applied-update row stays **NOT RUN**. It needs a separate scoped
+  signed update and matching rollback. Neither the hosted checksums nor
+  the starting release provides a signed candidate.
+- Pin the put-back script and its hash. Restore only the recorded runtime
+  overrides, staged binaries, affected services and test-specific consent
+  changes. Verify the updater stayed unchanged. Preserve unrelated user
+  changes. A whole database copy is not a per-test rollback. Skip any
+  migration without isolated fixtures and verified restoration.
 - The prepared harmless test skill, its stable identifier/package hash,
   the memory test's removable identifier, and the reminder identifier.
   Cleanup uses only those identifiers. Existing consent records are not
@@ -139,8 +137,8 @@ Before booking this as runnable, the card must name:
 | 0–10 | Found state | Lock, installed/executing hashes, unit states, privacy/mute codes, updater state, pending schedule conflicts, available space; stage hashes | Confirm controls and an ordinary response (about 2 min) |
 | 10–30 | Put-back drill | Install the exact watchdog and restoration; end the detached runner; measure through original-state readback and actual input readiness; compare first and repeated recovery | Stay nearby; one ordinary response after recovery (about 2 min) |
 | 30–50 | #10349 voice unit | Stage the named runtime unit directives; check both privileged `ExecStartPre` steps succeeded in `systemctl status lamp-voice`, writable folders, service startup/readiness and first/repeated action timings; perform calls, a camera look, harmless made skill, identified memory write and reminder | Prepared requests and neutral object (about 6 min) |
-| 50–70 | #10359 PATH | Apply the already-reviewed scoped update; record executable paths, unit environment, one real update result and original-state rollback result | Observe readiness and repeat an ordinary request (about 2 min) |
-| 70–85 | #10354 consent | Stage the pinned compatible helper/readers/units; check migration and owner/mode readback, then grant/use/revoke the test skill's camera permission | App grant and revoke, and the test object (about 3 min) |
+| 50–70 | #10359 PATH | Check the staged voice and skills executable paths and effective PATH against their pinned units without logging other environment values. Applied update and updater rollback stay NOT RUN | Observe readiness and repeat an ordinary request (about 2 min) |
+| 70–85 | #10354 consent | Stage the pinned compatible helper/readers/units; check owner/mode readback and only a separately scoped fixture migration, then grant/use/revoke the test skill's camera permission | App grant and revoke, and the test object (about 3 min) |
 | 85–100 | Final restore | Remove only test-created skill/memory/reminder records, restore the card-owned changes, check found hashes/settings, zero test overrides, inactive watchdog, found updater state; release lock after verification | Confirm controls and ordinary response (about 2 min) |
 | 100–120 | Reserve | Restore/investigate only; no new row | Stay until verified handback or explicit handoff |
 
