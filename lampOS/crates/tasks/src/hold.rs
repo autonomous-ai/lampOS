@@ -80,14 +80,14 @@ const RUNTIME: &str = ".harness/runtime";
 /// Harness's own default (`config/env.ts`), so nothing moves and the
 /// daemon's socket name and pane tags, which hash it, stay the same.
 pub use lamp_msgs::harness_hold::{DATA_DIR, HARNESS_DATA};
-/// `LAMP_HERMES_ON_LAMP` (#5978): the variable Harness finds Hermes'
+/// #5978: the variable Harness finds Hermes'
 /// sessions by (openharness `config/env.ts`, `engines/hermes/home.ts`).
-/// With the switch it is in the file too, and given to every Harness
+/// With the lamp's own Hermes it is in the file too, and given to every Harness
 /// command ([`env_file`]), whether or not updates are held.
 pub const HERMES_HOME: &str = "HERMES_HOME";
-/// `LAMP_OPENCLAW_ON_LAMP` (#6226): the variable Harness finds OpenClaw's
-/// state, and its sessions under it, by. In the file with the switch, as
-/// [`HERMES_HOME`] is.
+/// #6226: the variable Harness finds OpenClaw's
+/// state, and its sessions under it, by. In the file with the lamp's own
+/// OpenClaw, as [`HERMES_HOME`] is.
 pub const OPENCLAW_STATE_DIR: &str = "OPENCLAW_STATE_DIR";
 /// With the lamp's own Hermes (#5978): the shell Harness reads an engine's
 /// launch environment through (`process.env.SHELL` first). `lampos`'s own

@@ -70,13 +70,11 @@ harness-install run by lamp-update-harness.service, which a `serve` round starts
         LAMP_HARNESS_AT_ONBOARDING=on while Harness is missing (#5197): harness-on's
         install alone, through the manifest the round pinned if it named one (its sha256
         checked first), recorded for update/status; no Harness at boot, no daemon. Then
-        Hermes after it (on by default on a product lamp, LAMP_HERMES_ON_LAMP=off
-        turns it off), pinned, as lampos, only in its quiet window and watched by
+        Hermes after it, pinned, as lampos, only in its quiet window and watched by
         serve while it runs (#5978); with LAMP_HERMES_SKILLS (on by default on a
         product lamp), its namespace shows lamp-skills' socket (#6128); with
         LAMP_SKILL_TASKS=on, lamp-control's control socket alone (#6306). Then OpenClaw
-        after Hermes (on by default on a product lamp, LAMP_OPENCLAW_ON_LAMP=off turns
-        it off; off with Harness off): a pinned Node 24 and the pinned openclaw package,
+        after Hermes (off with Harness off): a pinned Node 24 and the pinned openclaw package,
         as lampos, in the same namespace and the same window, taking turns with Hermes,
         with its gateway lamp-openclaw-gateway.service on loopback, enabled and always
         on while the switch is (disabled and stopped with it off); with
@@ -1215,10 +1213,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let hermes = {
         use lamp_update::hermes_install as hermes;
         let acts = config.apply && command == "serve";
-        // On by this build's default on a product lamp (PRODUCT_DEFAULT true, the product owner's
-        // decision, 10 Nov, with the first builder's schedule: crate::hermes_schedule);
-        // LAMP_HERMES_ON_LAMP=off turns it off, and another lamp needs `on`. Its skills switch
-        // (#6128) the same way; a skill's tasks (#6306) and the one run path (#6685) as
+        // Always on (the product owner's decision, 10 Nov, with the first builder's
+        // schedule: crate::hermes_schedule). Its skills switch
+        // (#6128) the product's default; a skill's tasks (#6306) and the one run path (#6685) as
         // lamp-update's switches read them (#6607). All in crate::preinstall::wanted.
         let (wanted, shown) = agents.hermes;
         if acts && wanted && harness.is_none() {
@@ -1242,9 +1239,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let openclaw = {
         use lamp_update::openclaw_install as openclaw;
         let acts = config.apply && command == "serve";
-        // On by this build's default on a product lamp (PRODUCT_DEFAULT true: beside Hermes,
-        // the default engine, under Harness, #6498); LAMP_OPENCLAW_ON_LAMP=off turns it off, and
-        // another lamp needs `on`. Its skills switch is read the same way, and the one run path
+        // Always on, beside Hermes, the default engine, under Harness (#6498). Its skills
+        // switch is read as the product's default, and the one run path
         // (#6685) as Hermes's. All in crate::preinstall::wanted.
         let (wanted, shown) = agents.openclaw;
         if acts && wanted && harness.is_none() {

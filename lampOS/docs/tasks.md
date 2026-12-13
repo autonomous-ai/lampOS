@@ -1957,20 +1957,18 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   - **Not yet shown on a lamp:** a played before/after count on lamp-c0a4,
     hand-overs to a missing, a signed-out and an offline agent each refused
     at once with a plain line, and a good one unchanged.
-- **The lamp itself, with Hermes** (`LAMP_HERMES_ON_LAMP=on`, only with
-  `--engines-from-machines`; off unless set, #5978 part 3; the product's
-  `lamp-tasks.service` sets both). Off, the
+- **The lamp itself, with Hermes** (only with
+  `--engines-from-machines`, #5978 part 3). Without that flag, the
   machine Harness marks `current` (the lamp) is left out, as above.
   - **Kept as a target** only while its own engines look says `hermes` is
-    `installed: true` (fresh, as above): with the switch the lamp's machine
+    `installed: true` (fresh, as above): the lamp's machine
     is looked at too. The target is `lamp`, engine Hermes only, folder
     `~/harnesses/lamp-tasks/lamp` under `lampos`'s home (the part makes it,
     0700, since Harness makes only a `~/harnesses/<name>` folder), with no
     name. With it, at most 7
     computers are kept, so the file keeps its 8; a computer whose name
     makes `lamp` is `lamp-2`. With no computer, the file holds the lamp
-    alone instead of being removed. Hermes missing, not looked at, or the
-    switch off: left out, as before. Without `--engines-from-machines` the
+    alone instead of being removed. Hermes missing or not looked at: left out, as before. Without `--engines-from-machines` the
     part says once that the lamp is no target while signed in.
   - **The lamp itself, signed out** (#6407). A product lamp never signed
     in, Hermes 0.22.2 installed, answered "I can't reach Hermes": the
@@ -1985,8 +1983,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     read signed out), else `computerId` (R5 on #7133). That id is shared by
     every Cli made from the same config, a skill's run's own Cli too; with
     none read yet, the Cli reads `auth status` itself before that `new`,
-    and a failed read leaves `computerId` (lamp-c0a4, 15 Nov). So, with a lamp engine's
-    switch on (`LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP`) and
+    and a failed read leaves `computerId` (lamp-c0a4, 15 Nov). So, with
     `--targets-from-machines`:
     - **The target from the lamp itself.** At each sign-in read that says
       signed out and names this computer's id, the lamp's engine is
@@ -2001,7 +1998,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       targets written before go: none can be reached signed out. Not
       installed here, a target written so before is removed; any other
       file is left as it is. The engine is the first in `lamp_order` (the
-      lamp's engines switched on, the app's choice first, else Hermes
+      lamp's engines, the app's choice first, else Hermes
       first (#6498), OpenClaw left out while the Harness here is too old
       for it) that is installed here; neither engine is named anywhere else.
       One journal line a change.
@@ -2012,8 +2009,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       `close`, `route`) leaves `--machine` out; the journal's call line
       still names the machine. `new`'s `machineId` must still be that id.
     - **The daemon at boot.** A part whose first sign-in read says signed
-      out starts Harness's daemon too, while a lamp engine's switch is on
-      (below).
+      out starts Harness's daemon too (below).
     - **Signed in again**, the machines write the targets, as above, and the
       lamp's target names the account's machine. The daemon started signed
       out at boot never connects to Harness's cloud, so after the sign-in
@@ -2719,8 +2715,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `the_lamp_is_a_target_with_hermes_only_when_on_and_installed_there`
     (off, Hermes missing, installed; a computer offline refused; the answer
     shown on the lamp's machine),
-    `with_hermes_on_lamp_off_work_naming_no_machine_goes_to_the_computer`
-    (the PM's: the switch unset, `off`, empty or `ON`, the lamp listed as a
+    `with_no_home_for_the_lamp_work_naming_no_machine_goes_to_the_computer`
+    (the PM's: no home for the lamp's side, the lamp listed as a
     machine with Hermes installed, yet the targets are the office computer
     alone, `lamp` is refused as no target, and work naming no machine is
     started on the computer with Claude Code, as on stable), the voice's
@@ -2734,8 +2730,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     kept, `AGENTS.md` written in the work folder, and a skill's tool
     (such as `dance`) called by `lamp-tasks skill call` from Hermes'
     own namespace.
-- **The lamp itself, with OpenClaw** (`LAMP_OPENCLAW_ON_LAMP=on`, only
-  with `--engines-from-machines`; off unless set, #6226). OpenClaw is the
+- **The lamp itself, with OpenClaw** (only
+  with `--engines-from-machines`, #6226). OpenClaw is the
   lamp's other engine (no memory floor: the owner, #6226, every lamp has 6 GB): it is the lamp's own target
   in exactly Hermes's role (above) when chosen or when Hermes is not
   installed; Hermes is the default again (#6498, the lead's decision,
@@ -2759,10 +2755,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `current`), in Harness's order, of those Harness starts with a task:
     an engine lamp-tasks has no name for is one Harness launches with no
     first prompt (`PROMPT_UNSUPPORTED`), so it is never offered, and Devin
-    Cloud works in Devin's cloud, never on the lamp. `LAMP_HERMES_ON_LAMP`
-    and `LAMP_OPENCLAW_ON_LAMP` are off-switches only: an engine whose
-    switch is off is not offered (OpenClaw also not under a Harness older
-    than 0.6.11); every other engine has no switch. On a lamp an engine is
+    Cloud works in Devin's cloud, never on the lamp. Hermes and
+    OpenClaw are the lamp's own engines (OpenClaw not offered under a
+    Harness older than 0.6.11); every other engine is Harness's to report. On a lamp an engine is
     offered only while its `/usr/local/bin/<engine>` is a wrapper
     lamp-update wrote, carrying `Written by lamp-update.` in its first 512
     bytes (`LAMP_WRAPPER_MARK`, #6506): the wrapper runs it in its own
@@ -2770,18 +2765,17 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     program put there any other way (a `claude` installed by hand) is not
     offered and the app can't make it the default (`engine_not_installed`),
     whatever Harness reports. Before a look has
-    reported (or signed out, #6407), the lamp's engines are the ones
-    switched on, as before. The default comes first, then every other in
+    reported (or signed out, #6407), the lamp's engines are Hermes and OpenClaw, as before. The default comes first, then every other in
     Harness's order (`lamp_order`): the owner's choice in the app when it is
     among them, else the
-    build's (`lamp_engines`' first switched on), else the first of them.
+    build's (`lamp_engines`' first), else the first of them.
     The default is the same before any look (`lamp_default`, #7019): after
     a start, while the first look is not back (about 30 s) or when it times
     out, work naming no engine runs on it (Hermes first, by the build's
     order), never on the `lamp` target's engine left in the targets file;
     that engine is used only while the lamp has no engine of its own, or
     while the owner's choice in the app is an
-    engine outside the switched-on order, such as a third engine Harness
+    engine outside the lamp's order, such as a third engine Harness
     reports on the lamp: that can't be checked before a look, so the
     targets file's engine, which the last look wrote from it, is kept
     (the Reviewer-lead's P2 on #7036; shown in
@@ -3321,7 +3315,7 @@ credential of its own.
   `Harness read yes at this start: its daemon is started (#5379, #6407)`
   (`offline`, or `no` below). A part that starts signed out starts nothing
   until a sign-in, unless the lamp's own engine may be its target
-  (`LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP` on, #6407): then it starts the daemon signed out
+  (#6407): then it starts the daemon signed out
   too, since the lamp's own work runs on it.
 - **A failed start is tried again.** On lamp-75c9 (21 October) the start
   right after a spoken sign-in said `start_failed`, and one by hand about a
@@ -3470,7 +3464,7 @@ forwarded on the lamp").
 
 ## OpenClaw's settings on the lamp (#6226)
 
-With `LAMP_OPENCLAW_ON_LAMP` on, lamp-tasks at its start merges what
+lamp-tasks at its start merges what
 OpenClaw on the lamp needs into `<state>/openclaw.json`
 (`/var/lib/lampos-openclaw/state`, JSON5), exactly as `hermes_config` does
 for Hermes, and keeps every other key (lamp-update's `gateway` block among
@@ -7257,7 +7251,7 @@ same as OpenClaw's skills. What is Hermes's own:
   restart where Hermes drains it, keeps the session.
 - **Stays on Harness.** Computers' sessions (any engine on a Mac),
   `harness reply-named`, reopening a closed session, sign-in, and
-  `LAMP_HERMES_ON_LAMP`'s target discovery. Harness's `hooks:` block in
+  the lamp's own target discovery. Harness's `hooks:` block in
   Hermes's `config.yaml` is left as it is.
 
 Tests: `direct::tests` runs each scenario above once per engine against a fake
