@@ -1666,9 +1666,14 @@ mỗi khi `LAMP_SECOND_UNFINISHED_WAIT=on` (bật trong sản phẩm). Các từ
 đó mà MỞ ĐẦU câu bằng "when", "whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ
 (`unfinished_words::SAY_PHRASE_MOST`), phía trước chỉ có lời chào, tên đèn hoặc từ đệm
 (ví dụ "Hey Lamp, when I say ocean,"), được coi là chưa nói xong, loại `say_trigger`.
-Câu nói việc cần làm trước ("Flash the light when I say party.") là câu đủ, không chờ
-thêm. Nếu trong các từ sau "say" có dấu phẩy và sau dấu phẩy còn từ khác thì việc cần
-làm đã được nói ("When I say night, lights off."), nên câu không bị giữ. Luật chỉ áp
+Luật đọc cả câu đến lúc đó (mọi đoạn, vì mỗi lần ngừng từ 300 ms trở lên là một đoạn
+mới), không chỉ đoạn cuối; một kết quả chưa phải bản cuối được thay bằng kết quả tiếp
+theo. Câu nói việc cần làm trước ("Flash the light when I say
+party.") là câu đủ, không chờ thêm, kể cả khi có khoảng ngừng trước "when". Nếu trong
+các từ sau "say" có dấu phẩy, ";", ":", "!" hoặc "?" (kể cả nằm trong ngoặc kép) và sau
+đó còn từ khác thì việc cần làm đã được nói ("When I say night, lights off."), nên câu
+không bị giữ. Dấu "." không tính, vì dịch vụ chuyển giọng nói thành chữ hay đặt dấu chấm
+ở cuối mỗi đoạn. Luật chỉ áp
 dụng cho tiếng Anh. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng chờ hiện có
 (`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm giờ mới.
 Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
@@ -1678,7 +1683,8 @@ Lý do: ngày 11/12, 15 trong 23 lần thử câu đặt cụm từ (f31–f42) 
 các clip "say" đã đo (s05, s13, f33, w03; `kit-10046-report/gap-1211-jade-art.md:39`),
 nên model và bước tạo skill chỉ thấy nửa sau. Clip của kit là giọng TTS (ElevenLabs, kit-10046/clips/render.sh); khoảng ngừng
 của người thật có thể khác, và việc 1,3 s đủ phủ khoảng ngừng chưa được đo trên đèn.
-Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu ngắn không có dấu
-phẩy ("When I say night lights off."), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
+Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu ngắn không có các dấu
+đó ("When I say night lights off.", hoặc "When I say ocean." rồi "Lights off." thành
+một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [switches.md](../switches.md), dòng `LAMP_SECOND_UNFINISHED_WAIT`.

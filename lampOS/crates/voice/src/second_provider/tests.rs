@@ -166,6 +166,9 @@ struct Script {
     turns_begun: AtomicUsize,
     /// Each listener's results' words as they come ([`Listener::said`]).
     said: Mutex<VecDeque<Vec<String>>>,
+    /// Whether each of those results was final ([`Listener::said_finals`]);
+    /// none told when empty.
+    said_finals: Mutex<VecDeque<Vec<bool>>>,
     /// Each chat measured for a cut-in's prompt block
     /// ([`Services::measured`], `LAMP_CUT_IN_PROMPT_LOG`): its messages' words.
     measured: Mutex<Vec<Vec<String>>>,
@@ -189,6 +192,7 @@ struct ScriptListener {
     sent: AtomicUsize,
     flushed: Arc<AtomicUsize>,
     said: Vec<String>,
+    said_finals: Vec<bool>,
     full: Option<Arc<AtomicBool>>,
     own: Arc<AtomicUsize>,
 }
@@ -199,6 +203,16 @@ impl Listener for ScriptListener {
             let _ = words.send(each);
         }
         Some(said)
+    }
+    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
+        if self.said_finals.is_empty() {
+            return None;
+        }
+        let (finals, said_finals) = mpsc::unbounded_channel();
+        for finished in std::mem::take(&mut self.said_finals) {
+            let _ = finals.send((finished, 0.0));
+        }
+        Some(said_finals)
     }
     fn flush(&self) -> net::Result<()> {
         self.flushed.fetch_add(1, Ordering::Relaxed);
@@ -277,6 +291,12 @@ impl Services for Script {
                 sent: AtomicUsize::new(0),
                 flushed: self.flushed.clone(),
                 said: self.said.lock().unwrap().pop_front().unwrap_or_default(),
+                said_finals: self
+                    .said_finals
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or_default(),
                 full: (earlier > 0).then(|| self.later_queues_full.clone()),
                 own,
             }) as Box<dyn Listener>),
@@ -23555,28 +23575,65 @@ async fn the_words_so_far_are_told_only_with_the_switch() {
 /// #10046 (`LAMP_SECOND_UNFINISHED_WAIT`): words so far growing from "When
 /// I say" to "When I say ocean," are told unfinished (`say_trigger`) once,
 /// while the line is heard, and finished when the act follows. An ask that
-/// says the act first and ends on "when I say party" is never told.
+/// says the act first and ends on "when I say party" is never told. The
+/// same when each result is a segment of its own, and when a result that
+/// was not final is changed by the next ("Win I", then "When I say
+/// ocean,"). Each case but the first ends on "um", told as a filler, so
+/// every result before it was read.
 #[tokio::test(start_paused = true)]
 async fn words_naming_a_phrase_are_told_only_when_they_open_the_line() {
-    for (said, heard, expected) in [
+    use crate::unfinished_words::Trailing::{Filler, SayTrigger};
+    for (said, finals, heard, expected) in [
         (
             vec![
                 "When I say",
                 "When I say ocean,",
                 "When I say ocean, turn the light blue.",
             ],
+            vec![],
             "When I say ocean, turn the light blue.",
-            vec![Some(crate::unfinished_words::Trailing::SayTrigger), None],
+            vec![Some(SayTrigger), None],
         ),
         (
-            vec!["Flash the light", "Flash the light when I say party."],
+            vec![
+                "Flash the light",
+                "Flash the light when I say party,",
+                "Flash the light when I say party, um",
+            ],
+            vec![],
             "Flash the light when I say party.",
-            Vec::new(),
+            vec![Some(Filler)],
+        ),
+        // Separate segments, as after a pause of 300 ms or more: the rule
+        // reads the line's start, not the segment's (Reviewer-lead's P2-1
+        // on #10316): the ask that says the act first is never told
+        // `say_trigger`, and "When I say" stays `say_trigger` through
+        // "movie time,".
+        (
+            vec!["Flash the light", "when I say party,", "um"],
+            vec![true, true, true],
+            "Flash the light when I say party.",
+            vec![Some(Filler)],
+        ),
+        (
+            vec!["When I say", "movie time,", "um"],
+            vec![true, true, true],
+            "When I say movie time, turn the light red.",
+            vec![Some(SayTrigger), Some(Filler)],
+        ),
+        // A result that was not final, changed by the next: it is not kept
+        // beside it.
+        (
+            vec!["Win I", "When I say ocean,", "um"],
+            vec![false, true, true],
+            "When I say ocean, turn the light blue.",
+            vec![Some(SayTrigger), Some(Filler)],
         ),
     ] {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(heard.to_owned())].into()),
             said: Mutex::new([said.into_iter().map(str::to_owned).collect()].into()),
+            said_finals: Mutex::new([finals].into()),
             chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });

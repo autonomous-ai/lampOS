@@ -136,6 +136,12 @@ pub trait Listener: Send {
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         None
     }
+    /// Beside each of [`Self::said`]'s results, sent just before it, whether
+    /// it was final and where in the audio it ends, for one taker (#10046);
+    /// none from a listener that does not tell.
+    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
+        None
+    }
     /// Whether it can still take a line: one kept ready whose socket has
     /// closed since cannot ([`crate::second_provider::Engine::keeping_a_listener_ready`]).
     fn open(&self) -> bool {
@@ -160,6 +166,9 @@ impl Listener for SttStream {
     }
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         self.take_words()
+    }
+    fn said_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
+        self.take_finals()
     }
     fn flush(&self) -> net::Result<()> {
         SttStream::paused(self)

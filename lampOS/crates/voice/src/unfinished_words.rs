@@ -21,20 +21,21 @@
 //! it waited, and whether more speech came.
 //!
 //! One rule looks at more than the last word (#10046, no switch of its
-//! own, the product owner's yes on #9961): words so far that open the line
-//! with "when", "whenever" or "if", then "I say", then at most
-//! [`SAY_PHRASE_MOST`] words, with only a greeting, the lamp's name or a
-//! filler before them ("Hey Lamp, when I say ocean,"), are unfinished
-//! ([`Trailing::SayTrigger`]): a phrase is being named and what it should do
-//! comes next. A line that says the act first ("Flash the light when I say
-//! party.") is whole, and so is one with a comma inside the phrase's words
-//! and a word after it ("When I say night, lights off."). English words
-//! only. On 11 Dec 15 of 23 phrase-ask tries (f31-f42) were cut at the comma
+//! own, the product owner's yes on #9961): the line's words so far, all its
+//! segments, that open it with "when", "whenever" or "if", then "I say",
+//! then at most [`SAY_PHRASE_MOST`] words, with only a greeting, the lamp's
+//! name or a filler before them ("Hey Lamp, when I say ocean,"), are
+//! unfinished ([`Trailing::SayTrigger`]): a phrase is being named and what it
+//! should do comes next. A line that says the act first ("Flash the light
+//! when I say party.") is whole, and so is one with a comma (or ";", ":",
+//! "!", "?") inside the phrase's words and a word after it ("When I say
+//! night, lights off."). English words only. On 11 Dec 15 of 23 phrase-ask
+//! tries (f31-f42) were cut at the comma
 //! (kit-10046-report/gap-1211-hermes-rest.md:24), a pause of 0.28 to 0.44 s
 //! on the say clips measured (s05, s13, f33, w03; gap-1211-jade-art.md:39),
 //! and the act was asked alone. A person who did stop there waits the same
-//! [`WAIT_BLOCKS`] at most, and so does a short ask with no comma ("When I
-//! say night lights off.").
+//! [`WAIT_BLOCKS`] at most, and so does a short ask with none of those
+//! marks ("When I say night lights off.").
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -121,8 +122,8 @@ pub const UNFINISHED_WORDS: &[(&str, Trailing)] = &[
 
 /// The class of the last word of `words`, if it is one of
 /// [`UNFINISHED_WORDS`]. A word with a question or exclamation mark after
-/// it was said as an end ("What?"); commas and dots are only the service's
-/// formatting and are ignored. Both sides are compared composed (NFC), so a
+/// it was said as an end ("What?"); commas and dots after the last word
+/// are only the service's formatting and are ignored. Both sides are compared composed (NFC), so a
 /// service's decomposed "và" (a, then the grave accent) is "và". Words that
 /// only name a phrase so far ([`names_a_phrase`]) are
 /// [`Trailing::SayTrigger`] when the last word has no class of its own.
@@ -138,9 +139,12 @@ pub fn trailing(words: &str) -> Option<Trailing> {
 /// ([`opens_a_call`]), "when", "whenever" or "if", "I say", and at most
 /// [`SAY_PHRASE_MOST`] words more: the clause opens the line and nothing
 /// follows it yet. A comma inside those words with a word after it means the
-/// act has begun ("When I say night, lights off."): that line is whole.
-/// Fillers among those words are not counted ("When I say, um, ocean,").
-/// English only.
+/// act has begun ("When I say night, lights off."): that line is whole. So
+/// does a ";", ":", "!" or "?", and any of them inside closing quotes
+/// (`When I say "ocean," turn blue.`). A "." does not: the service ends a
+/// segment's words with one, and a pause inside the phrase ("When I say
+/// movie. time,") is not an act. Fillers among those words are not counted
+/// ("When I say, um, ocean,"). English only.
 fn names_a_phrase(words: &str) -> bool {
     let said: Vec<&str> = words.split_whitespace().collect();
     let bare: Vec<String> = said.iter().copied().map(bare).collect();
@@ -159,7 +163,14 @@ fn names_a_phrase(words: &str) -> bool {
         && phrase.len() <= SAY_PHRASE_MOST
         && !phrase
             .split_last()
-            .is_some_and(|(_, before)| before.iter().any(|word| word.ends_with(',')))
+            .is_some_and(|(_, before)| before.iter().any(|word| begins_the_act(word)))
+}
+
+/// Whether `word`, inside the phrase's words, ends on a mark that starts
+/// the act: `, ; : ! ?`, closing quotes or brackets aside.
+fn begins_the_act(word: &str) -> bool {
+    word.trim_end_matches(['"', '\'', '\u{201d}', '\u{2019}', ')', ']'])
+        .ends_with([',', ';', ':', '!', '?'])
 }
 
 /// Whether `word` (bare) may come before the clause: a greeting a call opens
@@ -355,6 +366,8 @@ mod tests {
             "When I say ocean turn blue.",
             "If I say stop stop.",
             "When I say night lights off.",
+            // A stop the service put at a segment's end, inside the phrase.
+            "When I say movie. time,",
         ] {
             assert_eq!(trailing(words), Some(Trailing::SayTrigger), "{words}");
         }
@@ -393,9 +406,10 @@ mod tests {
     }
 
     /// Whole lines and other sentences with "say" are not held by it: the
-    /// act said after the phrase (a comma with a word after it, or more than
-    /// 3 words), anything but a greeting, the name or a filler before "when",
-    /// no "when I say", or a last "?".
+    /// act said after the phrase (a comma, ";", ":", "!" or "?", inside
+    /// quotes too, with a word after it, or more than 3 words), anything but
+    /// a greeting, the name or a filler before "when", no "when I say", or a
+    /// last "?".
     #[test]
     fn a_whole_line_with_say_is_finished() {
         for phrase in CORPUS_PHRASES {
@@ -406,6 +420,10 @@ mod tests {
             "When I say ocean, turn blue.",
             "If I say stop, stop.",
             "When I say night, lights off.",
+            "When I say \"ocean,\" turn blue.",
+            "When I say ocean; turn blue.",
+            "When I say ocean: turn blue.",
+            "When I say ocean! Turn blue.",
             "Make a skill: when I say desk check",
             "I laugh when I say hello",
             "So when I say ocean,",
