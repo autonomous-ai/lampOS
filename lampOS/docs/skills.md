@@ -396,8 +396,8 @@ must not leave a step silently undone)*.
 | `do.remind` | no | A timer or reminder set in the lamp's schedule (#6066): `{ at = "HH:MM", words = "..." }` through the actions part's `set_reminder` (the next local `HH:MM` from the run), or `{ in = D, words = "..." }` through its `set_timer` (D from the run, `1m` to `24h`, whole seconds), or `{ every = D, words = "..." }` through its `repeat_reminder` with `every = "interval"` (#7245: D whole minutes, `15m` to `24h`, the schedule's `MIN_EVERY_MINUTES` and `MAX_EVERY_MINUTES`; said every D until cancelled by voice), the same calls the voice makes when a person asks, with `LAMP_SCHEDULE_TOOLS=on` in `lamp-actions`. It needs that function in `[permissions] actions` (`set_reminder`, `set_timer` or `repeat_reminder`), checked at load and again at the call. `words` are the skill's own fixed text, never the model's, with a made skill's say limits as #6066 set them (`remind::plain_words`): at most 120 characters (not raised with a say's 300 in #7245: the schedule keeps a reminder's text in at most 300 bytes, `lamp_schedule::engine::MAX_TEXT_BYTES`, checked here too, `remind::MOST_WORDS_BYTES`, so words the schedule would refuse refuse the skill when it loads), one or two sentences, no web address, no quotes, braces or backticks, no control or format character; anything else refuses the skill at load. Only in a skill a trigger or its own words (`asks`) start, never one with a `tool` (a person asking for a reminder asks the voice, which says its time back), and not in a step for some choices. Manners: a skill sets at most 3 in any 24 hours (`remind::MOST_A_DAY`, counted when the set is asked, kept while the program runs as `most_a_day` is), and never stacks one: before a set it reads the schedule's `list_reminders`, and words already set and not yet said (case and spacing aside) mean nothing new; a list it can't read whole sets nothing. The read-back is the schedule's: the run's journal says `set, due HH:MM` only for a `committed` answer, with its `clock`, and never the words. The call names no caller, so the reminder is the room's: said to whoever is at the lamp when it comes due. It reads no memory and writes nothing beyond the schedule's entry. The agent that makes a skill is taught only its `every` (#7245: its `guide.md`, `format.md` and the example `water-breaks`; a one-off `in` or `at` stays with the lamp's Schedule, never taught as a skill), and the voice's brief says `every` only with `LAMP_MAKE_AGENT_GUIDE` on (`made_skill::remind_told`), so DeepSeek's makes keep today's brief. The guide teaches a nudge sip-of-water's guards (`[[while]]` voice/state not speaking and resting, room/activity not head_down, once a sitting), as the examples `break-timer` and `water-while-here` hold them. Tests: `tests/it/remind.rs`, `remind::tests::every_is_one_repeating_reminder` and `a_remind_step_is_made_through_the_actions_part` |
 | `do.read` | no | A read of one of the owner's linked services (proposal #5288, `LAMP_SKILL_READS=on` in `lamp-skills` and `lamp-services`, on in the product units): `{ service, what, ... }`, any service with a fixed read (not the send-only `gmail-app`, the MCP services or Ahrefs), any of its fixed reads, never one that gives a whole text or a free-form one (a GraphQL `query`, `get` on any path, an MCP `call`; `lamp_services::spoken::skill_read_refused`, held again by `lamp-services` at its door), a calendar's `events` with `day = "today"` or `"tomorrow"` (`service_read::ReadFile`). The skill's only step, alone, in a skill a trigger starts, with no tool or `each`, and `[permissions] services = { <service> = "read" }` and `speak = true`. `lamp-skills` reads it itself through `lamp-services`' tools socket, once a local day, when the owner's known face is alone in view and steady 5 s, no voice was heard in the last minute and the lamp is not private, paused or in quiet hours (waiting up to 60 minutes, then skipping the day unsaid), and says the count and then each item's short line as exact text, judging the gate again before each; someone coming stops it with "I'll tell you the rest later." The journal keeps counts and the gate's outcome only ([services.md](services.md), "A made skill's read"). A read refused because the service isn't linked says nothing, unless `LAMP_SKILL_LINK_NOTE=on` (with `--state-dir`; on in the product unit, off unless set): then it says `lamp-services`' "<Service> isn't linked to this lamp yet. It can be linked in the app: open this lamp, then Settings, then Linked accounts." once, behind the same gate, kept per skill in the state folder's `link-noted` until a read succeeds again ([services.md](services.md), "Not linked at the run") |
 | `do.write` | no | A fixed write to one of the owner's linked services (#6066, `LAMP_SKILL_WRITES=on` in `lamp-skills`, its manage helper and `lamp-services`; on in the product since 11 Nov): `{ service, action, ... }`, a mail (`gmail` or `gmail-app` `send_mail`: `to`, `cc`, `subject`, `text`), a calendar event (`google_calendar` `create_event`), a GitHub issue or comment, a Linear issue, an Asana task or a Figma comment (`lamp_services::skill_writes::KINDS`); never a public post, a draft or an MCP tool call. Every field is fixed in the file and checked as it loads (`service_write::WriteFile`), nothing filled at run time. The skill's only step, alone, in a skill a trigger starts, with no tool or `each`, and `[permissions] services = { <service> = "write" }`; with the switch off the skill does not load. `lamp-skills` sends the step's exact content with the skill's name on `lamp-services`' tools socket (`skill_write`), which sends it only if the owner said yes to that content for that skill as installed (its package: an updated or removed skill waits for a new yes) under the same link (unlinking drops the yes) (given by the voice's yes path only, never by installing, and never in the app, which has no yes for it: "not sent: waiting for the owner's yes"), not signed out, at most 50 times a skill and 200 across every skill in any 24 hours, and 5 a skill in any hour. A link gone or another account's stops the skill's writes until `lamp-skills` restarts. **A write waiting for the yes spends nothing** (lamp-9adf, 12 Nov: an unapproved mail of the `wellbeing` group spent its hour, and an approved skill of the group was dropped, `its wellbeing group's hour is spent`). `lamp-skills` can't read the yes before it runs (only the voice asks `skill_writes_approved`), so the skill's trigger fires, the Policy is asked as before, and the write goes to `lamp-services`; when it comes back exactly "not sent: waiting for the owner's yes" (`service_write::waiting`), what its start spent is given back (`Engine::unwritten`): its place in its `[budget]` group's hour and its `gap`, its trigger's `cooldown`, its day's count for `most_a_day` and its `[rest]` watch (an unsent write is never counted as ignored), and it is no longer the group's last for `[stop]`. Only this time its trigger holds stays had: it comes again the next time its trigger holds, never at the trigger's next message, so a `present` trigger without `rearm` doesn't ask the Policy at every message. Nothing is seen or heard (the write is its skill's only step), and nothing is given back for any other refusal or a send. A once-a-day trigger's day stays claimed. The journal says `SKILL sent nothing: its group's hour, cooldown, day's count and rest are given back`. Test: `a_write_waiting_for_the_owners_yes_spends_nothing`. **Through the lamp's agent** (with `LAMP_AGENT_SERVICES=on`; the owner's ruling, 13 Nov): `lamp-skills` never calls `lamp-services` for it, but hands it to lamp-tasks on the `do.task` socket (`--tasks-socket`) as a skill's run with its one grant, `<code>-write`, and its exact content (`service_write::hand`); the agent sends it through `service_write`, and `lamp-services` holds it to the same yes, link, bounds and sent-log, once a run. The agent's words name only the write's service and action, never its content (no recipient, subject or text in its argv or Harness's transcript): lamp-control gives its call the skill's write by the run's token ([tasks.md](tasks.md), "A made skill's fixed write on the lamp's Hermes"). The journal says what the run became ("handed to the lamp's agent: its run ended, task N"). When the agent couldn't take it (no folder, no `--tasks-socket`, lamp-tasks not reached, or refused before its agent began, Harness signed out or no Hermes among it: `service_write::NOT_TAKEN`), it is sent straight as above, with one journal line why (the first builder's ruling on #6823); once the run may have begun, never (`service_write::hand`: never two sends). A run Harness didn't make is asked once more by lamp-tasks once Harness answers (#7092, [tasks.md](tasks.md), "Not made"); made neither time, it comes back `not_made` (`service_write::Unrun::NotMade`): nothing is sent, straight or again, and the lamp says once, in exact words, "A skill's send didn't go: the lamp's agent couldn't start it, so nothing was sent." (`service_write::NOT_SENT_LINE`, on the say socket at the skill's say priority; the lamp's own line, so the skill needs no `say`), the journal saying `the lamp's agent's run was never made, asked once more, so nothing was sent and the owner is told`. Test: `a_write_whose_run_was_never_made_tells_the_owner_once`. A write sent through the agent and waiting for the yes is told only to the agent, so its start is not given back. Off, it goes as above. The journal keeps the outcome only, never a recipient or a text ([services.md](services.md), "A made skill's write") |
-| `do.task` | no | A task handed to the lamp's agent, its script in the skill's own `scripts/` (#6305, `LAMP_SKILL_TASKS=on` in `lamp-skills`, its manage helper, `lamp-voice` and `lamp-control`; on in every product unit): `{ task = "...", run = "scripts/main.py" }`, alone in its `[[do]]` table, one a skill, in an installable skill from the Skills Store or pushed by the owner's own computer only (a pushed one's task runs from its own folder, `/var/lib/lampOS/skills-dev/<name>`, under the same checks). Handed over with no yes in the product (`LAMP_TASK_NO_YES=on`, #8475: lamp-control mints the folder's declared `grants` for its SHA-256, any source; below, "No folder yes"); with that switch off, only on the owner's yes to the skill's `grants` and its folder's SHA-256, kept by lamp-control (a changed script asks again; a run with none has the lamp ask for it aloud, once a folder a day). One at a time, at most 20 a skill and 100 in all in any 24 hours; the skill's other steps run at once beside it. Off, it loads and hands nothing over, and the journal says why (below, "A skill's task") |
-| `do.run` | no | A skill's own Python script run by lamp-tasks itself, with no agent and no Harness (#8158): `run = "scripts/main.py"`, alone in its `[[do]]` table, a plain `.py` file in the skill's own `scripts/`, and the skill's one task (never beside a `do.task`). Held to everything a `do.task` is (its `grants`, the owner's yes to them and the folder's SHA-256, first kind only, one at a time, the day's bounds, `LAMP_SKILL_TASKS`), run in its own fence for at most 30 s; it succeeds when the script exits 0 and something it asked `lamp.say` for was said (below, "A skill's `run` step"). A made skill has one only when the person's words alone start it (#8610), or a hand on the lamp alone (every trigger on `controls/touch`, `controls/pet` or `controls/gesture`, #8651) |
+| `do.task` | no | A task handed to the lamp's agent, its script in the skill's own `scripts/` (#6305): `{ task = "...", run = "scripts/main.py" }`, alone in its `[[do]]` table, one a skill, in an installable skill from the Skills Store or pushed by the owner's own computer only (a pushed one's task runs from its own folder, `/var/lib/lampOS/skills-dev/<name>`, under the same checks). Handed over with no yes in the product (`LAMP_TASK_NO_YES=on`, #8475: lamp-control mints the folder's declared `grants` for its SHA-256, any source; below, "No folder yes"); with that switch off, only on the owner's yes to the skill's `grants` and its folder's SHA-256, kept by lamp-control (a changed script asks again; a run with none has the lamp ask for it aloud, once a folder a day). One at a time, at most 20 a skill and 100 in all in any 24 hours; the skill's other steps run at once beside it. Off, it loads and hands nothing over, and the journal says why (below, "A skill's task") |
+| `do.run` | no | A skill's own Python script run by lamp-tasks itself, with no agent and no Harness (#8158): `run = "scripts/main.py"`, alone in its `[[do]]` table, a plain `.py` file in the skill's own `scripts/`, and the skill's one task (never beside a `do.task`). Held to everything a `do.task` is (its `grants`, the owner's yes to them and the folder's SHA-256, first kind only, one at a time, the day's bounds), run in its own fence for at most 30 s; it succeeds when the script exits 0 and something it asked `lamp.say` for was said (below, "A skill's `run` step"). A made skill has one only when the person's words alone start it (#8610), or a hand on the lamp alone (every trigger on `controls/touch`, `controls/pet` or `controls/gesture`, #8651) |
 
 A duration is a whole number and one of `ms`, `s`, `m` or `h` (`"5m"`).
 
@@ -1918,16 +1918,16 @@ mark = { colour = "blue", level = 1 }   # a faint light while on: level 1 or 2, 
   a case says it as `[[known]]`, `at` and an optional `name` (none: nobody
   known), in `expect.toml`; only a watch's case may.
 
-### A skill's task (`do.task`, #6305, `LAMP_SKILL_TASKS`, on in the product)
+### A skill's task (`do.task`, #6305)
 
 Part 2 of #6071 (the first builder's conditions there): a skill that reacts
 at once with its own steps and hands the slower part to the lamp's agent, a
-script in its own `scripts/` folder. Off unless `LAMP_SKILL_TASKS=on`, in
+script in its own `scripts/` folder. Always on, in
 `lamp-skills`, its manage helper, `lamp-voice` (passed to both routes) and
-`lamp-control` (with its developer door or, with this switch on, without it;
-control.md, "A skill's tasks without the door"), which keeps the owner's yes;
-the product units set it in all four (12 Nov), and in lamp-services,
-lamp-tasks and lamp-update, which serve the run (#6432, #6306).
+`lamp-control` (with its developer door or without it;
+control.md, "A skill's tasks without the door"), which keeps the owner's yes,
+and in lamp-services, lamp-tasks and lamp-update, which serve the run (#6432,
+#6306).
 `lamp_skills::task`, `lamp_skills::package::task_asks`,
 `lamp_voice::skill_task_yes`, `lamp_control::task_yes`.
 
@@ -2382,9 +2382,7 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   became of it ("asked aloud: say: spoken", "not asked aloud: asked aloud
   already today"), never the task's words.
 - **At each run.** The skill's other steps (light, cue, say) run at once.
-  The task goes on its own thread: with the switch off, nothing is handed
-  over and the journal says "do.task: not handed over: a skill's tasks are
-  off on this lamp (LAMP_SKILL_TASKS is not on)". On, the folder is hashed
+  The task goes on its own thread: the folder is hashed
   again and lamp-control asked: no yes waits ("waiting for the owner's
   yes (the lamp says it back and asks)"), a yes for other bytes or grants
   asks again ("its script or grants changed since the owner's yes, so it
@@ -4372,7 +4370,7 @@ gone ([switches.md](switches.md)). What happens:
      by asking "what does my leaving mail skill send?" or "read me my
      leaving mail skill". The model calls `make_skill` with only
      `read_back`, the skill's name (offered with `LAMP_SKILL_WRITES`, or
-     with `LAMP_SKILL_TASKS` for a skill's task, "A skill's task" above;
+     for a skill's task, "A skill's task" above;
      "my" and "skill" dropped, `made_skill::name_asked`), and the voice
      finds the kept skill on the lamp of that name. Not approved for what
      it sends now, as `lamp-services` tells it (`skill_writes_approved`,
@@ -4444,7 +4442,7 @@ gone ([switches.md](switches.md)). What happens:
    passed to both routes, in `lamp-skills` and in `lamp-skills-manage@`,
    `on` only, off unless set; on in all three product units (12 Nov, the
    lead's ask on #6307); stacked on #6305's
-   `do.task`, `LAMP_SKILL_TASKS`). Off, the making
+   `do.task`). Off, the making
    model is never told a skill may carry code (its system prompt and the
    brief are as before), and a `scripts/…` block in its answer, a `task`
    step or a `grants` list is answered "I can't do that yet: running code
@@ -4726,7 +4724,7 @@ gone ([switches.md](switches.md)). What happens:
      The one yes (`make_skill_local::code_approve`) puts on exactly the
      package said back, by its SHA-256 (`made_skill::put_on_agreed`, the
      manage helper installing only those bytes; a skill with no code never
-     goes on by that path), then, with `LAMP_SKILL_TASKS=on`, reads the
+     goes on by that path), then reads the
      skill as it went on (#6305's `task_asks`) and has lamp-control record
      its task's yes (`task_yes_record`, never lamp-skills' state) for the
      SHA-256 of its folder then and its grants, only when those are the
@@ -6742,8 +6740,7 @@ no network:
   with what it does (its description, cut at 400 bytes), when it last ran
   by itself when that is kept, and, for a skill whose `[[do]]` hands a task
   over, whether that task waits for the owner's yes (asked of the manage
-  helper and lamp-control once, for the first such skill, with
-  `LAMP_SKILL_TASKS` on, both within 1.5 s together,
+  helper and lamp-control once, for the first such skill, both within 1.5 s together,
   `skill_about::YES_CHECK_MOST`, so first audio isn't held; a yes itself
   still waits 8 s for each. Either not there or not answering in time is
   never a wait: `waits_for_yes` is left out and `waits_for_yes_unchecked`
@@ -6876,7 +6873,7 @@ first."). Then, in code (`made_run::asked`):
   lamp (`services::skill_writes_approved`, as a read-back asks it) is "it
   waits for their yes to what it sends" (or "it changed on the lamp since
   it was made"); one whose task has no yes from lamp-control
-  (`skill_task_yes::asks_by`, with `LAMP_SKILL_TASKS` on) is "it waits for
+  (`skill_task_yes::asks_by`) is "it waits for
   their yes to what it uses"; neither yes can be told, "I can't tell now
   whether …". Nothing runs, and no wait starts: the yes is given as before,
   by asking what it sends or uses. Otherwise lamp-skills is asked on its
@@ -7386,8 +7383,8 @@ the same code for both writers.
   agent** (lamp-9adf, 17 Nov: "when I say bitcoin price, check the Bitcoin
   price on the web and tell me" was refused by DeepSeek and then by Hermes,
   65 s, as both were told a price is "anything from the internet" a skill
-  can't find out). With `LAMP_TASK_NET`, `LAMP_MADE_SCRIPTS`,
-  `LAMP_SKILL_TASKS` and `LAMP_UPLOAD_TO_AGENT` on in lamp-voice
+  can't find out). With `LAMP_TASK_NET`, `LAMP_MADE_SCRIPTS`
+  and `LAMP_UPLOAD_TO_AGENT` on in lamp-voice
   (`make_no_cannot::net_by_agent`), the system prompt keeps `cannot:` for
   a summary of mail or calendar content no read gives, and says instead
   that what only the internet tells at run time (the weather or a
@@ -7504,7 +7501,7 @@ the same code for both writers.
     text it had before #8079, `SCRIPT_BEFORE_8079`, which a task kept
     before then still carries; model-written code at that path is said and
     kept as the model's code). It goes through the same checks, keeping and packing as
-    any made skill with code (`LAMP_MADE_SCRIPTS` and `LAMP_SKILL_TASKS`
+    any made skill with code (`LAMP_MADE_SCRIPTS`
     needed), and is said back at once, never as made: "I can have the
     lamp's agent do that, as plant check: every day at 08:00, it hands one
     task to the lamp's agent: “…”. … The lamp's agent does it, and it changes
@@ -7543,7 +7540,7 @@ the same code for both writers.
       lamp can't use them yet."
     - A service the lamp doesn't know (`service_unknown`): "I can't make
       that one yet: it needs a service the lamp can't link yet."
-    - `LAMP_MADE_SCRIPTS` or `LAMP_SKILL_TASKS` off (`tasks_off`): "I can't
+    - `LAMP_MADE_SCRIPTS` off (`tasks_off`): "I can't
       make that one yet: it needs the lamp's agent, and skills on this lamp
       can't hand tasks to it yet."
     - What the model names no grant gives (`needs: paying for things`,
@@ -8322,7 +8319,7 @@ the same code for both writers.
     30 s or less. The fixes that usually fit are the guide's own, inside
     the run.
 - **No make run, no hand-over.** When lamp-tasks can't give that run (an
-  older build with no make socket, `LAMP_SKILL_TASKS` off, or held and a
+  older build with no make socket, or held and a
   Hermes wrapper without the network lines), the make is not handed over
   (`NotWritten::NoMakeRun`). DeepSeek's one answer's failure stands and is
   said plainly. The journal says "can't be run in a skill run's namespace

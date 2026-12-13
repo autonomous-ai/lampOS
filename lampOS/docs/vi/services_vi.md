@@ -154,7 +154,6 @@ dịch vụ.
 | `LAMP_SERVICES_TOLD=on` (#5523) | hai tuyến của `lamp-voice`, với `LAMP_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
 | `LAMP_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `lamp-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
 | `LAMP_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `lamp-services` từ chối `lamp-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: LAMP_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
-| `LAMP_SKILL_TASKS=on` (#6432; bật trong các unit của sản phẩm) | `lamp-services`, `lamp-control` (và `lamp-tasks`, nơi chạy việc) và `lamp-voice` | Một lượt chạy của kỹ năng không chạm đến dịch vụ nào: lamp-control trả lời `service.read` và `service.write` bằng `off`, `lamp-services` từ chối cgroup `lamp-control.service` trên socket tools của nó và lệnh `run_write_waiting` của giọng nói, và giọng nói không đọc lại lần ghi nào của lượt chạy ("Lượt chạy của một kỹ năng trên Hermes của đèn", bên dưới) |
 | `lamp-services --run-calls` (kế hoạch bộ nhớ dịch vụ liên kết, phần 4; trong `lamp-services.service` từ 19/11) | `lamp-services` | Không lệnh gọi nào của lượt chạy kỹ năng được giữ và lệnh `run_calls_since` của giọng nói bị từ chối ("Giữ 64 lệnh gọi gần nhất của mọi lượt chạy", bên dưới) |
 | `LAMP_SERVICE_READ_IDS_KEPT=on` (dòng C132 của bảng theo dõi; bật trong unit lamp-voice của sản phẩm, cùng #6410) | tuyến thứ hai của `lamp-voice`, với `LAMP_SERVICES=on` | Một lần đọc lịch không giữ gì: dời hay huỷ một sự kiện từ cuộc nói chuyện trước sẽ đọc trong mỗi yêu cầu và bị quy tắc sau khi đọc từ chối ở đó ("Sau một lần đọc", bên dưới) |
 
@@ -2526,7 +2525,7 @@ lamp-services. Test:
 `a_fixed_writes_contentless_call_is_given_the_skills_write`,
 `a_fixed_writes_run_sends_the_approved_content_once_within_the_bounds`.
 
-## Lượt chạy của một kỹ năng trên Hermes của đèn (#6432, `LAMP_SKILL_TASKS`, bật trong sản phẩm)
+## Lượt chạy của một kỹ năng trên Hermes của đèn (#6432)
 
 Một kỹ năng dùng một dịch vụ đã liên kết được Hermes của đèn chạy với dịch
 vụ đó làm một công cụ, như ở V1: một lượt chạy `do.task` (#6417,
@@ -2562,7 +2561,7 @@ lẫn lượt chạy đều không giữ token nào.
   đến socket tools của chương trình này, ngoài khoá của cửa (tối đa 20 giây).
   Trả lời là `{"re":N,"ok":true,"result":...}`, hoặc lời từ chối của chương
   trình này bằng chính lời của nó, dưới mã `refused`.
-- **Ai được gọi.** Với `LAMP_SKILL_TASKS=on` ở đây, cgroup
+- **Ai được gọi.** Cgroup
   `lamp-control.service` (`CONTROL_ASKER_CGROUP`) là bên gọi thứ ba của
   socket tools, chỉ được `Services::run_tool` trả lời: `service_read` và
   `service_write`, không gì khác (`services_connected`, các lời gọi của kỹ
@@ -2572,11 +2571,10 @@ lẫn lượt chạy đều không giữ token nào.
   bằng đúng mã của nó (một tên như "Gmail" bị từ chối). Một mã thuộc một cặp
   (`gmail` và `gmail-app`, `figma` và `figma-api`, mỗi cặp một quyền) đi đến
   mã nào trong cặp đang được liên kết, ưu tiên mã trùng tên đã gộp (`gmail`,
-  `figma`) khi cả hai đều được liên kết (`Services::run_code`). lamp-control chỉ
-  gửi các lời gọi này khi có `LAMP_SKILL_TASKS=on` trong môi trường của
-  chính nó (`--services-socket` dời socket khỏi
-  `/run/lampos-services/tools/call.sock`); tắt ở đó, chúng là `off`, "a
-  skill's linked services are off on this lamp (LAMP_SKILL_TASKS)".
+  `figma`) khi cả hai đều được liên kết (`Services::run_code`). lamp-control gửi các
+  lời gọi này tới socket tools (`--services-socket` dời socket khỏi
+  `/run/lampos-services/tools/call.sock`); cửa dựng không có socket thì trả
+  lời `off`, "a skill's linked services are off on this lamp".
 - **Một lần đọc** chỉ cần quyền, được trích như lần đọc của kỹ năng tự tạo
   (`Asker::Skill`: thư bảo mật bị bỏ ra, không bao giờ chỉ che), với cùng
   danh sách cho phép. Khác với lần đọc cố định của kỹ năng tự tạo, một lượt
@@ -2621,8 +2619,7 @@ lẫn lượt chạy đều không giữ token nào.
   cổng của giọng nói, và khi đó tính vào giới hạn của kỹ năng như lần ghi
   của kỹ năng tự tạo (50 lần một ngày mỗi kỹ năng, 200 lần cho mọi kỹ năng,
   `skill_writes::Ledger`): vượt quá thì "not sent".
-- **Giọng nói đọc lại nó** (`crates/voice/src/run_write_yes.rs`, với
-  `LAMP_SKILL_TASKS=on` cả trong `lamp-voice`). Bộ điều phối hỏi chương
+- **Giọng nói đọc lại nó** (`crates/voice/src/run_write_yes.rs`). Bộ điều phối hỏi chương
   trình này lần ghi đang giữ của lượt chạy, bằng lệnh riêng của giọng nói
   trên socket tools, không bao giờ đưa cho mô hình: `run_write_waiting` trả
   lời `{"waiting": {"send_id","service","skill","read_back","left_ms"}}`
@@ -2682,7 +2679,7 @@ lẫn lượt chạy đều không giữ token nào.
   "chưa gửi".
 - **Chưa làm (nói ra để không ai đọc code thành nhiều hơn):** lamp-control
   chưa giữ lời đồng ý cho kỹ năng nào (`SkillYes` của #6408; #6509 thêm nó),
-  nên chưa token nào được tạo; các unit sản phẩm đặt `LAMP_SKILL_TASKS` (12/11). Một lời từ
+  nên chưa token nào được tạo; một lời từ
   chối bằng những từ khác ngoài lời từ chối đơn giản chỉ bỏ lần ghi đang
   chờ của giọng nói, còn việc giữ của chương trình này hết hạn sau 2 phút. Bộ điều phối không biết tuyến nào trả lời:
   trên tuyến Live lời đọc lại vẫn được nói nhưng lời đồng ý của nó là "không
@@ -2743,11 +2740,9 @@ bên dưới). Unit của sản phẩm truyền cờ này từ 19/11, theo quy t
 - **Phần đọc nó.** Các dòng agent của giọng nói (phần 5, bên dưới): giọng
   nói kéo vòng đệm này và tự gọi tên người của mỗi lượt chạy; không cần dòng
   việc `t-`.
-- **Quay lui.** Bỏ cờ, hoặc một bản cũ hơn: không giữ gì và lệnh gọi là "no
-  such function". Trường `run` thêm của lamp-control bị bỏ qua. Trường `run`
-  đó có trên mọi dòng dịch vụ lamp-control gửi ở nơi `LAMP_SKILL_TASKS=on`
-  (đường của sản phẩm); khi tắt cờ, lamp-services không đọc gì từ nó, nên nó
-  không có tác dụng.
+- **Quay lui.** Một bản cũ hơn: không giữ gì và lệnh gọi là "no such
+  function". Trường `run` thêm của lamp-control bị bỏ qua. Trường `run`
+  đó có trên mọi dòng dịch vụ lamp-control gửi.
 - **Kiểm thử.** `run_calls::tests` (giữ 64 cái gần nhất và `missed` của một
   lần kéo muộn, không có trường nội dung và từ tự do thành `other`, giữ một
   id lượt chạy có dấu chấm, chỉ giữ từ của danh mục cho công cụ và dịch vụ,
