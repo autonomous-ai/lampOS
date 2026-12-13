@@ -619,8 +619,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   as 7000 ms after the wait's sound`). 7 s is a chosen bound; the 12 Dec
   kit rows with it on and off had no unanswered turn in either arm (its row in
   `switches.md`). What rides on that bound
-  stretches too: the deadline from a later `LAMP_SECOND_CUE_AFTER_MS`
-  sound, the second try's race, and the own-keys relay's rescue after
+  stretches too, including the second try and the own-keys relay rescue after
   `OWN_HEAD_WITHIN` (4.5 s left, not 0.5 s).
   A lamp the backend places in mainland China (#6414: `CN` in the region
   file, `LAMP_REGION_FILE`, default `/var/lib/lampos-cloud/region`, which
@@ -669,12 +668,9 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   none, and a second sound there would come right after the first with no
   words between. kit-8646 (26 Nov) w1: the sound at 1.5 s, weather 2.1 s,
   round 2's first audio at 5.8 s, a 3.7 s gap.
-  With `LAMP_SECOND_CUE_AFTER_MS` (500 to 4,000 ms, off unless set), the
-  sound comes that long after the words in place of 1.5 s; a value it
-  can't take is said and left at 1.5 s. A ready sound also moves the
-  first-chat deadline: 3,000 ms means a 6 s deadline from the words,
-  4,000 ms means 7 s. With no sound ready at the cue time, the deadline
-  is the same as with one (1.5 s + 3 s, 4.5 s at the default): before
+  The wait sound is scheduled 1.5 s after the words. The first-chat
+  deadline is the same with or without a ready clip (4.5 s normally,
+  8.5 s with the product's longer wait). Before
   #3755 it was the later of that time and the plain 3 s, so the first turn
   after a restart, its clips not rendered yet and its chat connection
   coldest, had the least time and was given up at 3.0 s (the tester's
@@ -5500,7 +5496,7 @@ after a take-over, but now for every turn:
     `carried_past_a_question`). Journal: `the question held just before it
     was the same speaker's: no reply to someone else`;
   - with the wait sound, any tool a heard line calls makes it past
-    `cue_after` (1.5 s), not only a connected service's, and the chat round
+    `CUE_AFTER` (1.5 s), not only a connected service's, and the chat round
     after a call is timed for it too; one sound a round (a tool's sound
     stands for the round after it, a round's own sound for its tools;
     only a sound that played counts), none
