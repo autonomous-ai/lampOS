@@ -1,12 +1,14 @@
 //! The Hermes/OpenClaw model forwarder alone (`lamp_cloud::hermes_llm`), for a desk or a container with no lamp:
 //! 127.0.0.1:7741, the company relay's DeepSeek with the relay key, the agent's own local token.
 //!
-//! `LAMP_RELAY_KEY=... cargo run --release -p lamp-cloud --example forwarder -- --state DIR [--second-json FILE]`
+//! `LAMP_RELAY_KEY=... cargo run --release -p lamp-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL]`
 //!
 //! - `--state DIR`: a folder this may write (made 0700 if missing); it keeps `hermes-token` and `search-token` there
 //!   (0600, made once). The agent (OpenClaw) sends the first as `Authorization: Bearer <token>`.
 //! - `--second-json FILE`: the voice's `second.json`; only its `deepseek_base_url` / `llm_base_url` count, and only
 //!   on the company relay's host. Without it, the company relay's DeepSeek.
+//! - `--relay-base URL`: the relay's DeepSeek base (`https://`, no `?`, `#` or `@`), for a developer's own relay address (the virtual
+//!   lamp's `relay.url`): the key goes there. Without it, the company relay's, as the lamp's own forwarder does.
 //! - The relay key is read from the environment `LAMP_RELAY_KEY`, never from the command line.
 //!
 //! It listens on the loopback only: in a container the agent must share its network namespace. It runs until
@@ -15,17 +17,20 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: LAMP_RELAY_KEY=... forwarder --state DIR [--second-json FILE]";
+const USAGE: &str =
+    "usage: LAMP_RELAY_KEY=... forwarder --state DIR [--second-json FILE] [--relay-base URL]";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let mut state: Option<PathBuf> = None;
     let mut second: Option<PathBuf> = None;
+    let mut relay_base: Option<String> = None;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match (argument.as_str(), arguments.next()) {
             ("--state", Some(dir)) => state = Some(PathBuf::from(dir)),
             ("--second-json", Some(file)) => second = Some(PathBuf::from(file)),
+            ("--relay-base", Some(url)) => relay_base = Some(url),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -61,6 +66,17 @@ async fn main() -> ExitCode {
         }
         None => None,
     };
+    if let Some(base) = &relay_base
+        && !(base.starts_with("https://")
+            && base.len() <= 2048
+            && !base.contains(['?', '#', '@'])
+            && base.len() > "https://".len())
+    {
+        eprintln!(
+            "forwarder: --relay-base must be an https:// address with a host and no ? # or @ (the key is sent there)"
+        );
+        return ExitCode::from(2);
+    }
     let stop = async {
         let terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate());
         match terminate {
@@ -74,7 +90,8 @@ async fn main() -> ExitCode {
         }
     };
     let mut said = |line: &str| eprintln!("forwarder: {line}");
-    lamp_cloud::hermes_llm::serve_when(
+    lamp_cloud::hermes_llm::serve_at(
+        relay_base.as_deref(),
         lamp_cloud::hermes_llm::PORT,
         Some(&state),
         second_json.as_deref(),
