@@ -3768,7 +3768,6 @@ fn second_route_worker_environment(
         crate::second_provider::RELAY_ROUTES_ENVIRONMENT,
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
-        crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
         crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
@@ -4282,7 +4281,6 @@ mod tests {
             crate::second_provider::net::key_terms::ENVIRONMENT,
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
-            crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
             crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
             crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
@@ -5852,7 +5850,6 @@ mod tests {
                     || name == crate::second_provider::SPEECH_SOCKET_ENVIRONMENT
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
-                    || name == crate::second_provider::MEMORY_FIRST_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
@@ -6347,7 +6344,6 @@ mod tests {
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_LOOK_NOTE=on",
                     "LAMP_SECOND_LOOK_WALK=on",
-                    "LAMP_SECOND_MEMORY_FIRST=on",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
                     "LAMP_SECOND_OPEN_NAME=on",
