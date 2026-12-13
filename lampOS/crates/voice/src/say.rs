@@ -147,7 +147,7 @@
 //!   (the lamp's quiet hours, the owner not seen alone outside the private
 //!   room, agreed already); the Live route refuses it as it is taken.
 //!
-//! - **The lamp's agent's answer** (`crate::agent_asks`, Heron's P2s on
+//! - **The lamp's agent's answer** (Heron's P2s on
 //!   #7509): `quoted` from the skill [`AGENT_SKILL`] is the agent's answer
 //!   ([`Words::Agent`], at most [`MOST_AGENT_BYTES`]), taken without
 //!   `LAMP_ADDON_SAY`, never urgent, framed by [`agent_turn`] as untrusted
@@ -206,8 +206,8 @@ pub const EVERY_SOUND_ENVIRONMENT: &str = "LAMP_VOICE_EVERY_SOUND";
 static EVERY_SOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// An add-on's quoted line, at most, as its folder holds it.
 pub const MOST_QUOTED_BYTES: usize = 300;
-/// The skill name of the lamp's agent's answers (`crate::agent_asks`,
-/// `lamp_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
+/// The skill name of the lamp's agent's answers
+/// (`lamp_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
 /// agent's answer ([`Words::Agent`]). No skill is ever put on so named
 /// (`lamp_skills::package::RESERVED_NAMES`).
 pub const AGENT_SKILL: &str = "voice-ask";
@@ -539,8 +539,7 @@ enum Taking {
 /// (`crate::made_run::answers_now`, whatever its words: a made skill's
 /// `Made` line answers the run, the first builder's P1 on #7738), or one of
 /// the lamp's agent's lines ([`AGENT_SKILL`], a reserved name): its answer
-/// and its fixed lines answer the owner's own ask (`crate::agent_asks`,
-/// the Reviewer-lead's P2 on #7738).
+/// and its fixed lines answer the owner's own ask (the Reviewer-lead's P2 on #7738).
 fn unasked_worded(request: &Request) -> bool {
     if request.skill == AGENT_SKILL || crate::made_run::answers_now(&request.skill, Instant::now())
     {
@@ -584,7 +583,7 @@ pub enum Words {
     /// An add-on's line (#2530 part 2): a partner's words, untrusted, never
     /// an instruction; the model is told so and may leave it unsaid.
     Quoted(String),
-    /// The lamp's agent's answer to a live ask (`crate::agent_asks`, a
+    /// The lamp's agent's answer to a live ask (a
     /// `quoted` line of [`AGENT_SKILL`]): untrusted words, framed as never
     /// an instruction ([`agent_turn`]), asked with no functions and kept
     /// out of memory as an add-on's quoted line is, and never urgent. With
@@ -2221,12 +2220,6 @@ impl Says {
         );
         crate::speaker_stream::set(
             std::env::var(crate::speaker_stream::ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on"),
-        );
-        crate::speaker_stream::set_long_form(
-            std::env::var(crate::speaker_stream::LONG_FORM_ENVIRONMENT)
                 .ok()
                 .as_deref()
                 == Some("on"),
@@ -5639,8 +5632,8 @@ mod tests {
         assert_eq!(ticket.skill, skill);
     }
 
-    /// The lamp's agent's fixed line (`crate::agent_asks`'s `FAILED_LINE`,
-    /// a note) answers the owner's own ask: near the day's end it still
+    /// The lamp's agent's fixed line (a note) answers the owner's own ask:
+    /// near the day's end it still
     /// goes, while a skill's note waits (the Reviewer-lead's P2 on #7738).
     #[test]
     fn near_the_day_end_the_agents_line_to_the_owners_ask_still_goes() {
