@@ -703,7 +703,9 @@ nhau ở 0 trên 302 và 1 trên 350 lượt, không câu nào đổi kết qu�
 lượt 4,92 → 4,92 (1211) và 4,92 → 4,91 (1208m); trung bình 303-305 byte kể mỗi
 lượt, khi tắt và khi bật. Lần tìm của chính người đó, tắt →
 bật, mất p50 17-26 → 18-29 ms và p90 18-39 → 19-49 ms qua hai lần (n = 302 và
-350 lượt mỗi lần), tối đa 104 ms, không lần tìm theo nghĩa nào bị cắt. Chưa đo trên đèn. Tắt thì yêu cầu như trước, từng byte.
+350 lượt mỗi lần), tối đa 104 ms, không lần tìm theo nghĩa nào bị cắt. Chưa đo trên đèn (trên các đèn 1208j, cả lần
+tìm gợi ý khi bật tìm theo nghĩa mất p50 ~280 ms, xem hàng của `LAMP_MEMORY_HITS_MEANING`), nên một ROW
+phải đếm các dòng `hits meaning cut`. Tắt thì yêu cầu như trước, từng byte.
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
@@ -762,9 +764,10 @@ chủ ở cả hai nhánh, mỗi nhánh chạy hai lần), dòng được hỏi 
 trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m), mỗi câu được
 thêm đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
 n = 652 lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
-304 → 350, p90 +4 / +10, tối đa không đổi. Khi bật cùng
+304 → 350, p90 422 → 426 / 419 → 429, tối đa không đổi (683 / 517). Khi bật cùng
 `LAMP_MEMORY_TOLD_FOLLOW`, phần follow chạy sau phần lấp chỗ: dòng được lấp
-không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, và byte của nó không
+không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, cũng không bị đánh dấu
+là lời đổi ý, và byte của nó không
 tính vào chỗ của follow (`most` dòng `HIT_CHARS`), nên mọi dòng mà từng công tắc
 kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
 (`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
@@ -1003,8 +1006,16 @@ hạn và cùng luật. Lần tìm của căn phòng và lần `recall` của c�
 bao giờ gửi nó. Replay không gọi model trên bản 19938 (memory-builder
 `bench-offline/runs/U19938` tắt so với `U19938a` bật: 13 chủ đèn ON của đêm 1211,
 n=294 lượt; `V19938` so với `V19938a`: 16 chủ đèn của 1208m, n=340 lượt; 12/12):
-dòng ref được kể từ 204/276 lên 209/276 (U) và từ 236/317 lên 242/317 (V), không
-mất dòng nào đang được kể; số dòng kể mỗi lượt 5,06 lên 5,10 (U, n=294) và 5,06 lên
+dòng ref được kể từ 204/276 lên 209/276 (U) và từ 236/317 lên 242/317 (V). Trên bench
+không mất dòng ref nào, nhưng không phải chỉ nối thêm: dòng của bản gốc bị bỏ ra ở
+21/302 lượt (U) và 26/350 lượt (V), và 4/5 (U) và 6/6 (V) câu tăng ref không
+phải chỉ nối thêm vào sau (memory-builder `bench-offline/batch/`, `batchcmp.py`
+trên `TB0a` so với `TBal`: các công tắc của nhánh gốc 518dda3de5 cộng công tắc
+này, n = 302 / 350 lượt, 13/12). Rủi ro: tên được đọc như một từ được hỏi làm
+nhiều dòng hơn có chung một từ, nên chúng chiếm các chỗ của `most` và có thể đẩy
+một dòng ref ra ở giới hạn. Khi bật mọi công tắc của lô (`TB0a` so với `TB8`),
+dòng của bản gốc bị bỏ ra ở 141/302 và 161/350 lượt, phần lớn do câu nghe được
+của lần tìm theo nghĩa xếp lại thứ hạng. Trên bản 19938: số dòng kể mỗi lượt 5,06 lên 5,10 (U, n=294) và 5,06 lên
 5,12 (V, n=340); byte kể mỗi lượt 311 lên 315 (U) và 313 lên 319 (V); thời gian tìm
 p50 20 lên 20 ms và p90 22 xuống 21 ms (U, n=294), p50 20 xuống 19 ms (V, n=340).
 Kho của bench có 75 đến 494 dòng gieo mỗi chủ đèn (`seed.tsv` của mỗi lần chạy),
