@@ -220,12 +220,11 @@ it showed "not set", and none has since.
 ## Step 3: what says the lamp is online
 
 - **`voice/link`, published** (`crates/voice/src/bus_out.rs`): with
-  `LAMP_BUS=on` and `LAMP_VOICE_LINK=on` the voice publishes it once a
+  `LAMP_BUS=on` the voice publishes it once a
   second beside its `diagnostics`: ready, or unavailable once the link has
   been down for 5 s (`LINK_GRACE_US`, so a session renewing itself is not
   an outage), with the reason `transport`. A refusal is said at once, with
-  no grace, as `authentication` or `limited` (#2231, `link_state`). Off
-  unless set; the product's voice unit sets it.
+  no grace, as `authentication` or `limited` (#2231, `link_state`).
 - **`lamp/online`** (`crates/msgs/src/online.rs`, `Online`), published by
   `lamp-health serve --online on`, which already runs and already hears every
   part's `diagnostics`: online while the voice's fresh report says its link

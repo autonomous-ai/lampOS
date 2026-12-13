@@ -566,7 +566,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_SESSION_PERSON", "on"),
     ("LAMP_MEMORY_STABLE_ID", "on"),
     ("LAMP_MEMORY_KEEP_HEARD", "on"),
-    ("LAMP_MEMORY_DONT_KNOW_RECALLS", "on"),
     ("LAMP_MEMORY_TOLD_RANKED", "on"),
     ("LAMP_MEMORY_TOLD_OWN_PRIVATE", "on"),
     ("LAMP_MEMORY_ABOUT_ME_TOLD", "on"),
