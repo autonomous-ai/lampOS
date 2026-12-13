@@ -678,10 +678,11 @@ pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs
 /// the same trip ask 20 times ~80 s apart got `ask_agent` 6 of 20: each
 /// earlier hand-over was told as the ask answered "Let me check." with no
 /// call, then the agent's answer, so the model answered the next one
-/// itself. "For that ask only … never answered from that answer" is what
-/// holds it: with "the answer told after it came from the agent" in its
-/// place the kept call changed nothing (`probe_ask_agent` on the Studio,
-/// 13 Dec: 0 of 20, then this wording 20 of 20; docs/tasks.md).
+/// itself. With this wording kept, the same ask was handed over 19 of 20,
+/// against 3 of 20 told as words alone (`probe_ask_agent` on the Studio,
+/// 13 Dec, at 46676dc8ad: ~/lamp-rows/agent-builder/kit-9646/probe-ask-agent-1213.log;
+/// docs/tasks.md). A weaker wording, which said only where the answer came
+/// from, was tried during the fix and did not hold it.
 pub(crate) const ASKED_AGENT: &str = "(done earlier: handed to the lamp's agent then; the answer told after it is the agent's, for that ask only. A new ask, even in the same words, is handed over again with its own ask_agent call, never answered from that answer.)";
 
 /// An `ask_agent` call handed over (`handed_to_agent` in its answer

@@ -4992,8 +4992,10 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   mọi lỗi khác. Trước đây, ngoài vài hàm, không lệnh nào có đối số được giữ,
   nên mỗi lần giao trước được kể là câu hỏi được trả lời "Let me check." không
   có lệnh gọi, rồi câu trả lời của agent là một exchange riêng; trên
-  lamp-52e6 (kit-9646, 13/12) cùng câu hỏi chuyến đi 20 lần cách nhau ~80 s
-  chỉ gọi `ask_agent` 6/20, còn lại model tự trả lời. Lượt viết cho câu trả
+  lamp-52e6 (Kai, 13/12 04:36-05:17,
+  `~/lamp-rows/agent-builder/kit-9646/row-AR-1213b-kai.log`) cùng câu hỏi
+  chuyến đi 20 lần cách nhau ~80 s chỉ gọi `ask_agent` 6/20 (LEG Q1: codex
+  5/10, claude 1/10), còn lại model tự trả lời. Lượt viết cho câu trả
   lời của agent (`say::agent_turn`, "call no tool … only speak") giữ nguyên:
   một câu hỏi tìm hiểu khác sau nó vẫn được giao đi. Tắt (`ask_agent` không
   được đưa ra): không gì thay đổi. Test:
@@ -5008,22 +5010,23 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   trip to Hue." như vòng đầu của một lượt nói, với character, ghi chú của nó
   và các hàm tuyến khai báo, sau một lịch sử được điền qua thread như tuyến
   điền. Câu trả lời của agent là một kế hoạch thay thế (không giữ được bản
-  thật). Trên Mac Studio ngày 13/12, DeepSeek qua relay với các switch của
-  unit sản phẩm, 21 hàm:
+  thật). Trên Mac Studio ngày 13/12 11:04-11:10 ở 46676dc8ad, DeepSeek qua
+  relay với các switch của unit sản phẩm, 21 hàm, 90 request chat (stdout
+  của probe, kèm các dòng lệnh:
+  `~/lamp-rows/agent-builder/kit-9646/probe-ask-agent-1213.log`):
 
   | Arm | Lịch sử | `ask_agent` |
   |---|---|---|
   | none | không có | 20/20 |
-  | same, trước | câu hỏi chuyến đi được trả lời "Let me check." không có lệnh gọi, rồi kế hoạch của agent | 0/20, và 1/20 ở lần chạy thứ hai |
+  | same, trước | câu hỏi chuyến đi được trả lời "Let me check." không có lệnh gọi, rồi kế hoạch của agent | 3/20 (17 tự trả lời) |
   | other | cùng dạng cho một câu hỏi tìm hiểu khác (bãi biển Đà Nẵng) | 20/20 |
-  | kept, câu chữ đầu ("the answer told after it came from the agent") | như trên, có giữ lệnh gọi | 0/20 |
-  | kept, câu chữ này | như trên, có giữ lệnh gọi | 10/10, rồi 20/20 |
-  | kept, hỏi "what was day two again?" | như trên, có giữ lệnh gọi | 0/10: trả lời từ kế hoạch, đúng như mong muốn |
+  | kept | như trên, có giữ lệnh gọi | 19/20 (1 tự trả lời) |
+  | kept, hỏi "what was day two again?" | như trên, có giữ lệnh gọi | 0/10: 9 tự trả lời từ kế hoạch, đúng như mong muốn; 1 gọi `not_for_me` |
 
   Vậy "call no tool" của lượt viết không phải thứ giữ câu hỏi lại: cùng câu
-  hỏi với câu trả lời đã có trong lịch sử thì được trả lời lại từ đó, và một
-  lệnh gọi được giữ với kết quả chỉ nói câu trả lời đến từ đâu không đổi
-  được điều đó.
+  hỏi với câu trả lời đã có trong lịch sử thì được trả lời lại từ đó. Một câu
+  chữ yếu hơn cho kết quả được giữ, chỉ nói câu trả lời đến từ đâu, đã được
+  thử trong lúc sửa và không giữ được câu hỏi.
 - **Tạo kỹ năng là việc của `make_skill` (#8022 case 2).** Khi
   `make_skill` được khai báo, mô tả của `start_agent_task` kết thúc bằng
   "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, thêm trong

@@ -2299,8 +2299,10 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     any error is. Before, no call with arguments but a few was kept, so each
     earlier hand-over was told as the ask answered "Let me check." with no
     call, then the agent's answer as its own exchange; on lamp-52e6
-    (kit-9646, 13 Dec) the same trip ask 20 times ~80 s apart got
-    `ask_agent` 6 of 20, the rest answered by the model itself. The agent's
+    (Kai, 13 Dec 04:36-05:17,
+    `~/lamp-rows/agent-builder/kit-9646/row-AR-1213b-kai.log`) the same
+    trip ask 20 times ~80 s apart got `ask_agent` 6 of 20 (LEG Q1: codex
+    5/10, claude 1/10), the rest answered by the model itself. The agent's
     answer's written turn (`say::agent_turn`, "call no tool … only speak")
     is unchanged: another research ask after it was still handed over.
     Off (`ask_agent` not offered), nothing changes. Tests:
@@ -2316,22 +2318,23 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     character, its note and the functions the route declares, after a
     history filled through the thread as the route fills it. The agent's
     answer is a stand-in plan (no real one was kept). On the Mac Studio on
-    13 Dec, DeepSeek through the relay with the product unit's switches, 21
-    functions:
+    13 Dec 11:04-11:10 at 46676dc8ad, DeepSeek through the relay with the
+    product unit's switches, 21 functions, 90 chat requests (the probe's
+    stdout, with the command lines:
+    `~/lamp-rows/agent-builder/kit-9646/probe-ask-agent-1213.log`):
 
     | Arm | History | `ask_agent` |
     |---|---|---|
     | none | none | 20/20 |
-    | same, before | the trip ask answered "Let me check." with no call, then the agent's plan | 0/20, and 1/20 in a second run |
+    | same, before | the trip ask answered "Let me check." with no call, then the agent's plan | 3/20 (17 answered itself) |
     | other | the same shape for another research ask (Da Nang's beaches) | 20/20 |
-    | kept, first wording ("the answer told after it came from the agent") | the same with the call kept | 0/20 |
-    | kept, this wording | the same with the call kept | 10/10, then 20/20 |
-    | kept, "what was day two again?" asked | the same with the call kept | 0/10: answered from the plan, as it should |
+    | kept | the same with the call kept | 19/20 (1 answered itself) |
+    | kept, "what was day two again?" asked | the same with the call kept | 0/10: 9 answered itself, from the plan, as it should; 1 called `not_for_me` |
 
     So the written turn's "call no tool" was not what held the ask: the same
-    ask with its answer in the history was answered again from it, and a
-    call kept with a result that says so only by where the answer came from
-    did not change that.
+    ask with its answer in the history was answered again from it. A weaker
+    wording of the kept result, which said only where the answer came from,
+    was tried during the fix and did not hold it.
   - **A make is `make_skill`'s (#8022 case 2).** While `make_skill` is
     declared, `start_agent_task`'s description ends "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, added in `tools::core_tools`), only
     when the two still fit each route's own bound for a description: Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is

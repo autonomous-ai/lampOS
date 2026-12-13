@@ -2697,9 +2697,12 @@ order is kept. A written turn is the same from the chat on.
   to the lamp's agent then; the answer told after it is the agent's, for
   that ask only. A new ask, even in the same words, is handed over again
   with its own ask_agent call, never answered from that answer.)"
-  (`ASKED_AGENT`, `kept_ask`; #9961: on lamp-52e6 on 13 Dec the same trip
-  ask 20 times got `ask_agent` 6 of 20, each earlier hand-over told as
-  words alone; the probe's numbers are in [tasks.md](tasks.md)).
+  (`ASKED_AGENT`, `kept_ask`; #9961: on lamp-52e6 (Kai) on 13 Dec
+  04:36-05:17 the same trip ask 20 times got `ask_agent` 6 of 20 (LEG Q1:
+  codex 5/10, claude 1/10;
+  `~/lamp-rows/agent-builder/kit-9646/row-AR-1213b-kai.log`), each earlier
+  hand-over told as words alone; the probe's numbers are in
+  [tasks.md](tasks.md)).
   Any other call that took arguments (a keep, a skill's by its own
   function) is never kept: its arguments are the person's words, and told
   bare it would teach calling it bare (Fourteen's P3 on #5018). A light's,

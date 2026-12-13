@@ -568,10 +568,11 @@ fn a_confirm_that_handed_over_is_kept_as_handed_over() {
     );
 }
 
-/// #9961, lamp-52e6 (kit-9646, 12 Dec): the same trip ask 20 times got
+/// #9961, lamp-52e6 (kit-9646, 13 Dec): the same trip ask 20 times got
 /// `ask_agent` 6 of 20, each earlier hand-over told as words alone. An
 /// `ask_agent` handed over is handed on with its own arguments, told
-/// [`ASKED_AGENT`]; off, nothing is.
+/// [`ASKED_AGENT`]; with no call keeper (`keeping_calls_by(None)`, not
+/// the switch), nothing is.
 #[test]
 fn an_ask_handed_to_the_agent_is_handed_on_as_asked() {
     let ask = json!({"ask": "plan a three-day trip to Hue"});
