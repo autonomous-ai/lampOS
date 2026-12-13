@@ -3,9 +3,10 @@
 `.github/workflows/ci.yml` chạy Go build/vet/test, web build/lint và kiểm tra
 Python trên push và pull request. Python dùng 3.12, cùng phiên bản với HAL.
 
-Job image-builder và web dùng sparse checkout cho `scripts/imager/` và
-`system/web/` tương ứng. Chế độ cone của Git cũng giữ các file trong thư mục
-cha, bao gồm `system/VERSION_WEB` mà Vite đọc khi build web. Nhờ đó, hai job
+Job image-builder dùng sparse checkout cho `scripts/imager/` để chạy các bài
+kiểm tra hợp đồng image và `scripts/ci/` để kiểm tra công cụ trên runner.
+Job web chỉ checkout `system/web/`. Chế độ cone của Git cũng giữ các file trong
+thư mục cha, bao gồm `system/VERSION_WEB` mà Vite đọc khi build web. Nhờ đó, hai job
 không tải source và tài nguyên không liên quan; toàn bộ test và lệnh build/lint
 hiện có vẫn chạy. Nếu một job có thêm dependency ngoài phạm vi checkout, cần
 mở rộng checkout hoặc khôi phục toàn bộ cây trước khi dùng kết quả đó. Go và
