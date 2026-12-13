@@ -7,6 +7,241 @@
 //! nobody, so the whole request was lost.
 use super::*;
 
+/// A coordinator call is not a words-rule acceptance. Neither the joined
+/// name nor the held-name look may admit a following line when both lines
+/// are rejected by the real words rule and no conversation has opened.
+#[tokio::test(start_paused = true)]
+async fn a_words_rule_refused_called_name_does_not_admit_the_next_line() {
+    use crate::second_provider::{name_rule, name_ruler, worker::Heeding};
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut outcomes = Vec::new();
+    for (looks, joined) in [(false, true), (true, true), (false, false), (true, false)] {
+        let played = script(&["OK Lamp.", "What time is it?"]);
+        let rule = Arc::new(name_ruler::Ruler::unread(name_rule::Bars::FROZEN));
+        rule.step(NAME_HEARD_US, 0.95);
+        let mut heeding = Heeding::new(true, false, None, None);
+        heeding.as_the_only_voice(false, true, false);
+        heeding.hearing_only_said_to_me();
+        heeding.taking_simple_calls();
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        let heeding = Arc::new(Mutex::new(heeding));
+        let heed = Arc::clone(&heeding);
+        let kept = Arc::clone(&heeding);
+        let verdicts = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&verdicts);
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &Judged::default(),
+            Some(if joined {
+                ONE_FACE
+            } else {
+                Joined::Not("two voices".to_owned())
+            }),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .joining_a_called_names_line(true)
+            .looking_at_its_name(looks)
+            .ruling_by_name_words(Arc::clone(&rule))
+            .heeding(Arc::new(move |request, window, words, continues, lead| {
+                let verdict = heed
+                    .lock()
+                    .unwrap()
+                    .heed_led(request, window, words, continues, lead);
+                seen.lock().unwrap().push((request, verdict));
+                verdict
+            }))
+            .judging_kept_lines(Arc::new(move |request, window, words| {
+                kept.lock().unwrap().simple_lets_out(request, window, words)
+            }));
+        say_the_name(&mut engine, true, true);
+        let gap = Duration::from_millis(2_000);
+        tokio::time::sleep(gap).await;
+        *now.lock().unwrap() += gap;
+        assert_eq!(
+            rule.rule(1, NAME_READ_US),
+            Some((0.95, Err(name_rule::Refused::OkLamp)))
+        );
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + 2_000_000));
+        engine.submit(ended(2, false));
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        assert!(verdicts.lock().unwrap().contains(&(2, Some(SIMPLE_HELD))));
+        outcomes.push((looks, joined, asked(&played).len()));
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+    assert!(
+        outcomes.iter().all(|(_, _, asks)| *asks == 0),
+        "{outcomes:?}"
+    );
+}
+
+/// Accepted raw name words still open a joined line. A distinct successor
+/// with an independent accepted call opens after a refused name too.
+#[tokio::test(start_paused = true)]
+async fn words_rule_keeps_accepted_joined_and_independent_calls() {
+    use crate::second_provider::{name_rule, name_ruler, worker::Heeding};
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut outcomes = Vec::new();
+    for (looks, joined) in [(false, true), (true, true), (false, false), (true, false)] {
+        let first = if joined { "Hey Lamp." } else { "OK Lamp." };
+        let second = if joined {
+            "What time is it?"
+        } else {
+            "Hey Lamp, what time is it?"
+        };
+        let played = script(&[first, second]);
+        let rule = Arc::new(name_ruler::Ruler::unread(name_rule::Bars::FROZEN));
+        rule.step(NAME_HEARD_US, 0.95);
+        let mut heeding = Heeding::new(true, false, None, None);
+        heeding.as_the_only_voice(false, true, false);
+        heeding.hearing_only_said_to_me();
+        heeding.taking_simple_calls();
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        let heeding = Arc::new(Mutex::new(heeding));
+        let heed = Arc::clone(&heeding);
+        let kept = Arc::clone(&heeding);
+        let verdicts = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&verdicts);
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &Judged::default(),
+            Some(if joined {
+                ONE_FACE
+            } else {
+                Joined::Not("two voices".to_owned())
+            }),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .joining_a_called_names_line(true)
+            .looking_at_its_name(looks)
+            .ruling_by_name_words(Arc::clone(&rule))
+            .heeding(Arc::new(move |request, window, words, continues, lead| {
+                let verdict = heed
+                    .lock()
+                    .unwrap()
+                    .heed_led(request, window, words, continues, lead);
+                seen.lock().unwrap().push((request, verdict));
+                verdict
+            }))
+            .judging_kept_lines(Arc::new(move |request, window, words| {
+                kept.lock().unwrap().simple_lets_out(request, window, words)
+            }));
+        say_the_name(&mut engine, true, true);
+        let gap = Duration::from_millis(2_000);
+        tokio::time::sleep(gap).await;
+        *now.lock().unwrap() += gap;
+        assert_eq!(rule.rule(1, NAME_READ_US).unwrap().1.is_ok(), joined);
+        if !joined {
+            rule.step(NAME_READ_US + 2_100_000, 0.95);
+        }
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + 2_000_000));
+        engine.submit(ended(2, false));
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        assert!(verdicts.lock().unwrap().contains(&(2, None)));
+        outcomes.push((looks, joined, asked(&played).len()));
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+    assert!(
+        outcomes.iter().all(|(_, _, asks)| *asks == 1),
+        "{outcomes:?}"
+    );
+}
+
+/// Product and below-detector-bar controls for the refused-name fixture.
+/// The producer gate is covered in lamp-name; no Called is injected below it.
+#[tokio::test(start_paused = true)]
+async fn refused_name_product_and_under_bar_controls() {
+    use crate::second_provider::{name_rule, name_ruler, worker::Heeding};
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut outcomes = Vec::new();
+    for (words_rule, score, called, expected) in [
+        (false, 0.95, true, 1),
+        (false, 0.3, false, 0),
+        (true, 0.3, false, 0),
+    ] {
+        let (looks, joined) = (true, true);
+        let played = script(&["OK Lamp.", "What time is it?"]);
+        let rule = Arc::new(name_ruler::Ruler::unread(name_rule::Bars::FROZEN));
+        rule.step(NAME_HEARD_US, score);
+        let mut heeding = Heeding::new(true, false, None, None);
+        heeding.as_the_only_voice(false, true, false);
+        heeding.hearing_only_said_to_me();
+        heeding.taking_simple_calls();
+        if words_rule {
+            heeding.ruling_by_name_words(Arc::clone(&rule));
+        }
+        let heeding = Arc::new(Mutex::new(heeding));
+        let heed = Arc::clone(&heeding);
+        let kept = Arc::clone(&heeding);
+        let verdicts = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&verdicts);
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &Judged::default(),
+            Some(if joined {
+                ONE_FACE
+            } else {
+                Joined::Not("two voices".to_owned())
+            }),
+            &Kept::default(),
+        );
+        let engine = engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .joining_a_called_names_line(true)
+            .looking_at_its_name(looks)
+            .heeding(Arc::new(move |request, window, words, continues, lead| {
+                let verdict = heed
+                    .lock()
+                    .unwrap()
+                    .heed_led(request, window, words, continues, lead);
+                seen.lock().unwrap().push((request, verdict));
+                verdict
+            }))
+            .judging_kept_lines(Arc::new(move |request, window, words| {
+                kept.lock().unwrap().simple_lets_out(request, window, words)
+            }));
+        let mut engine = if words_rule {
+            engine.ruling_by_name_words(Arc::clone(&rule))
+        } else {
+            engine
+        };
+        say_the_name(&mut engine, called, true);
+        let gap = Duration::from_millis(2_000);
+        tokio::time::sleep(gap).await;
+        *now.lock().unwrap() += gap;
+        if words_rule {
+            assert_eq!(
+                rule.rule(1, NAME_READ_US),
+                Some((score, Err(name_rule::Refused::OkLamp)))
+            );
+        }
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + 2_000_000));
+        engine.submit(ended(2, false));
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        assert!(verdicts.lock().unwrap().contains(&(2, Some(SIMPLE_HELD))));
+        outcomes.push((words_rule, score, called, asked(&played).len(), expected));
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+    assert!(
+        outcomes
+            .iter()
+            .all(|(_, _, _, asks, expected)| asks == expected),
+        "{outcomes:?}"
+    );
+}
+
 /// When the first sound of the name's line was read, by this process's
 /// clock, and when the name was heard in it, as `lamp-name` dates it.
 const NAME_READ_US: u64 = 1_000_000;
@@ -2407,5 +2642,109 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
     assert_eq!(
         last_words(&asked[0]).and_then(Message::words),
         Some("Hey Lamp. What time is it?")
+    );
+}
+
+/// A rule-approved held call retains its carry even when its question is not joined.
+#[tokio::test(start_paused = true)]
+async fn words_rule_keeps_accepted_unjoined_held_call() {
+    use crate::second_provider::{name_rule, name_ruler, worker::Heeding};
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut outcomes = Vec::new();
+    for (case, first, score, settled, expected) in [
+        ("evaluated", "Hey Lamp.", Some(0.95), false, true),
+        ("settled", "Hey Lamp.", Some(0.95), true, true),
+        ("refused", "OK Lamp.", Some(0.95), false, false),
+        ("no_steps", "Hey Lamp.", None, false, false),
+        ("empty", "", Some(0.95), false, false),
+        ("retired", "Hey Lamp.", Some(0.95), true, false),
+        ("private", "Hey Lamp.", Some(0.95), true, false),
+        ("privacy_reopened", "Hey Lamp.", Some(0.95), true, false),
+        ("stopped", "Hey Lamp.", Some(0.95), true, false),
+    ] {
+        let (looks, joined) = (true, false);
+        let second = "What time is it?";
+        let played = script(&[first, second]);
+        let rule = Arc::new(name_ruler::Ruler::unread(name_rule::Bars::FROZEN));
+        if let Some(score) = score {
+            rule.step(NAME_HEARD_US, score);
+        }
+        let mut heeding = Heeding::new(true, false, None, None);
+        heeding.as_the_only_voice(false, true, false);
+        heeding.hearing_only_said_to_me();
+        heeding.taking_simple_calls();
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        let heeding = Arc::new(Mutex::new(heeding));
+        let heed = Arc::clone(&heeding);
+        let kept = Arc::clone(&heeding);
+        let verdicts = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&verdicts);
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &Judged::default(),
+            Some(if joined {
+                ONE_FACE
+            } else {
+                Joined::Not("no voice check, and no one face was seen speaking both".to_owned())
+            }),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .joining_a_called_names_line(true)
+            .looking_at_its_name(looks)
+            .ruling_by_name_words(Arc::clone(&rule))
+            .heeding(Arc::new(move |request, window, words, continues, lead| {
+                let verdict = heed
+                    .lock()
+                    .unwrap()
+                    .heed_led(request, window, words, continues, lead);
+                seen.lock().unwrap().push((request, verdict));
+                verdict
+            }))
+            .judging_kept_lines(Arc::new(move |request, window, words| {
+                kept.lock().unwrap().simple_lets_out(request, window, words)
+            }));
+        say_the_name(&mut engine, true, true);
+        let gap = Duration::from_millis(2_000);
+        tokio::time::sleep(gap).await;
+        *now.lock().unwrap() += gap;
+        if settled {
+            assert!(rule.rule(1, NAME_READ_US).unwrap().1.is_ok());
+        }
+        match case {
+            "retired" => rule.retire(1),
+            "private" => rule.privacy(true, true),
+            "privacy_reopened" => {
+                rule.privacy(true, true);
+                rule.privacy(false, true);
+            }
+            _ => {}
+        }
+        let mut next = start(2);
+        if let ProviderInput::Start { after_stop, .. } = &mut next {
+            *after_stop = case == "stopped";
+        }
+        engine.submit(next);
+        engine.submit(audio_at(2, NAME_READ_US + 2_000_000));
+        engine.submit(ended(2, false));
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        assert!(verdicts.lock().unwrap().contains(&(2, Some(SIMPLE_HELD))));
+        let asks = asked(&played);
+        let question_asked = asks.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.ends_with("What time is it?"))
+        });
+        outcomes.push((case, question_asked, expected));
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+    assert!(
+        outcomes
+            .iter()
+            .all(|(_, asked, expected)| asked == expected),
+        "{outcomes:?}"
     );
 }

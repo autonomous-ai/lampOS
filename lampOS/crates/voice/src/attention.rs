@@ -3143,6 +3143,18 @@ impl Attention {
     /// [`HEY_AT_THE_START_US`] of its start, a tap just before it began, or a
     /// turn a computer opened for it. Reads only; changes nothing.
     pub fn simple_called_over(&self, request: u64, began_us: u64, ended_us: u64) -> bool {
+        self.simple_called_over_with_name(request, began_us, ended_us, None)
+    }
+
+    /// As `simple_called_over`, with request-specific name-rule admission.
+    /// None keeps the detector fallback; taps and control turns are independent.
+    pub fn simple_called_over_with_name(
+        &self,
+        request: u64,
+        began_us: u64,
+        ended_us: u64,
+        name: Option<bool>,
+    ) -> bool {
         let named = self.named_us.is_some_and(|at| {
             hearing_counts_for_line(at, began_us, ended_us)
                 && at <= began_us.saturating_add(HEY_AT_THE_START_US)
@@ -3150,7 +3162,7 @@ impl Attention {
         let tapped = self.tapped_us.is_some_and(|tapped| {
             tapped <= began_us && tapped.saturating_add(TAPPED_BEFORE_US) >= began_us
         });
-        named || tapped || self.opened_request == Some(request)
+        name.unwrap_or(named) || tapped || self.opened_request == Some(request)
     }
 
     /// Whether the line last judged was a turn the lamp began itself.
