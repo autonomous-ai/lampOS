@@ -45,14 +45,19 @@ get() {
 # The version of Node and of OpenClaw's tree the bundle at $1/agent asks for.
 node=24.22.2
 agent_stamp() { echo "$node-$(sum_of "$1/openclaw/package-lock.json")"; }
-# Whether the agent is installed as this bundle asks.
-agent_in() { [ -x "$cache/agent/node_modules/.bin/openclaw" ] && [ "$(cat "$cache/agent/stamp" 2>/dev/null)" = "$(agent_stamp "$1/agent")" ]; }
+# The sum of the bundle's pinned python packages (requirements.lock), or `unpinned` for a bundle from before it.
+lock_stamp() { if [ -f "$1/requirements.lock" ]; then sum_of "$1/requirements.lock"; else echo unpinned; fi; }
+# Whether the agent is installed as this bundle asks: OpenClaw (its own stamp, so a lock bump never refetches 900 MB) and the python packages.
+agent_in() {
+  [ -x "$cache/agent/node_modules/.bin/openclaw" ] && [ "$(cat "$cache/agent/stamp" 2>/dev/null)" = "$(agent_stamp "$1/agent")" ] \
+    && [ -x "$cache/agent/venv/bin/lamp-mcp" ] && [ "$(cat "$cache/agent/venv/lock.sha" 2>/dev/null)" = "$(lock_stamp "$1/agent")" ]
+}
 
 # The agent's parts, once, into $cache/agent (lamp-sim looks there): Node pinned by its SHA-256 (the
 # version the lamp runs) and OpenClaw by the bundle's lockfile, then lamp-mcp, tried again at each
 # start until it installs.
 agent_parts() {
-  local from=$1/agent to=$cache/agent os sha stamp
+  local from=$1/agent to=$cache/agent os sha stamp want
   case $platform in
     linux-x64) os=linux-x64 sha=361718c444e49af2ca5a110c83ba6a8901143f23ab285ebbef0341f391f482a9 ;;
     macos-arm64) os=darwin-arm64 sha=aa9549349e47dffaa42dcf95d6e06ade8c4bdafc980979883b88767670df385a ;;
@@ -69,13 +74,25 @@ agent_parts() {
       && printf '%s' "$stamp" > "$to/stamp" || return 1
   fi
   # lamp-mcp is Python: without it the agent still answers, but cannot say, light or look. Its packages are the pinned, hashed ones of
-  # requirements.lock (nothing else is fetched: the two SDK folders are built with the setuptools in that lock).
-  [ ! -x "$to/venv/bin/lamp-mcp" ] || return 0
+  # the bundle's requirements.lock (nothing else is fetched: the two SDK folders are built with the setuptools in that lock); a bundle
+  # from before the lock has the old, unpinned install, said. The venv is stamped with the lock's sum, so a venv of another lock, or
+  # of none, is made again, and a failed one is tried again at each start.
+  want=$(lock_stamp "$from")
+  [ ! -x "$to/venv/bin/lamp-mcp" ] || [ "$(cat "$to/venv/lock.sha" 2>/dev/null)" != "$want" ] || return 0
+  rm -rf "${to:?}/venv"
+  if [ "$want" = unpinned ]; then
+    echo "native-sim: this bundle predates the pinned agent packages (no agent/requirements.lock): they are installed as the bundle's SDK folders ask, unpinned" >&2
+  fi
   if ! { python3 -m venv "$to/venv" \
-    && "$to/venv/bin/pip" install -q --require-hashes -r "$from/requirements.lock" \
-    && "$to/venv/bin/pip" install -q --no-deps --no-build-isolation "$from/sdk/python" "$from/sdk/mcp"; } >"$to/pip.log" 2>&1; then
-    rm -rf "$to/venv"
-    echo "native-sim: the agent cannot say, light or look: it needs Python 3.10+ with venv (Ubuntu: sudo apt install python3-venv), then start again; $to/pip.log" >&2
+    && if [ "$want" = unpinned ]; then
+      "$to/venv/bin/pip" install -q "$from/sdk/python" "$from/sdk/mcp"
+    else
+      "$to/venv/bin/pip" install -q --require-hashes -r "$from/requirements.lock" \
+        && "$to/venv/bin/pip" install -q --no-deps --no-build-isolation "$from/sdk/python" "$from/sdk/mcp"
+    fi \
+    && printf '%s' "$want" > "$to/venv/lock.sha"; } >"$to/pip.log" 2>&1; then
+    rm -rf "${to:?}/venv"
+    echo "native-sim: the agent cannot say, light or look: its python packages did not install (is Python 3.10+ with venv there? Ubuntu: sudo apt install python3-venv); the reason is in $to/pip.log, and the next start tries again" >&2
   fi
 }
 

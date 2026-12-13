@@ -105,6 +105,52 @@ case $said in *"ran with "*"--real-voice=second"*) ;; *) fail "--page=PORT keeps
 # --full also takes memory and the policy.
 said=$(fetch good --full 2>&1) || fail "--full" "$said"
 case $said in *"ran with --kit --page --agent --full"*) ;; *) fail "--full" "$said" ;; esac
+# The agent's python packages: with OpenClaw already in (so only the python step is left), a stand-in python3 records what pip is asked.
+# A bundle with agent/requirements.lock installs from it with --require-hashes and stamps the venv with its sum; a bundle without one is
+# said to predate it and installs unpinned; a venv of another lock is made again.
+cat > "$work/bin/python3" <<'PY'
+#!/bin/sh
+# python3 -m venv DIR: a venv whose pip records its arguments and "installs" lamp-mcp.
+dir=$3; mkdir -p "$dir/bin"
+printf '#!/bin/sh\necho "$*" >> "$(dirname "$0")/../pip.args"\ntouch "$(dirname "$0")/lamp-mcp"; chmod +x "$(dirname "$0")/lamp-mcp"\n' > "$dir/bin/pip"
+chmod +x "$dir/bin/pip"
+PY
+chmod +x "$work/bin/python3"
+c="$work/home/cache/lampos-sim/agent"
+wait_for() { for _ in $(seq 1 100); do eval "$1" && return 0; /bin/sleep 0.1; done; return 1; } # the agent's parts are made beside the lamp
+python_step() { # python_step [LOCK-TEXT]: a fresh cache with OpenClaw in, the bundle with that lock (none when empty), the lamp started with a key
+  rm -rf "$work/home"; mkdir -p "$work/home" "$work/made/$name/agent/openclaw"
+  printf '%s' good > "$work/fake/sum"
+  mkdir -p "$c/node_modules/.bin"; : > "$c/node_modules/.bin/openclaw"; chmod +x "$c/node_modules/.bin/openclaw"
+  printf '%s' "24.22.2-$({ sha256sum "$work/made/$name/agent/openclaw/package-lock.json" 2>/dev/null || shasum -a 256 "$work/made/$name/agent/openclaw/package-lock.json"; } | cut -d' ' -f1)" > "$c/stamp"
+  rm -f "$work/made/$name/agent/requirements.lock"
+  [ -z "${1:-}" ] || printf '%s' "$1" > "$work/made/$name/agent/requirements.lock"
+  HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" FAKE_RELAY="set (file)" PATH="$work/bin:$PATH" \
+    bash -s < "$tools/native-sim.sh" 2>&1
+  wait_for '[ -f "$c/venv/lock.sha" ]' || true
+}
+printf '#!/bin/sh\n' > "$work/made/$name/lamp-forwarder"; chmod +x "$work/made/$name/lamp-forwarder"
+cat > "$work/made/$name/lamp-sim" <<'SIM'
+#!/bin/sh
+[ "$1" != voice-keys ] || { echo "relay.key: ${FAKE_RELAY:-not set}"; exit 0; }
+shift 4
+echo "ran with $*"
+SIM
+said=$(python_step "pinned set 1") || fail "a bundle with the lock" "$said"
+case $said in *"predates"*) fail "a bundle with the lock is said to predate it" "$said" ;; esac
+case $(cat "$c/venv/pip.args") in *"--require-hashes -r "*"/agent/requirements.lock"*"--no-deps --no-build-isolation"*) ;; *) fail "the pinned install" "$(cat "$c/venv/pip.args")" ;; esac
+[ "$(cat "$c/venv/lock.sha")" = "$({ sha256sum "$work/made/$name/agent/requirements.lock" 2>/dev/null || shasum -a 256 "$work/made/$name/agent/requirements.lock"; } | cut -d' ' -f1)" ] || fail "the venv's stamp" "$(cat "$c/venv/lock.sha")"
+said=$(python_step "") || fail "a bundle with no lock" "$said"
+case $(logged) in *"predates the pinned agent packages"*) ;; *) fail "a bundle with no lock is not said" "$(logged)" ;; esac
+case $(cat "$c/venv/pip.args") in *"--require-hashes"*) fail "no lock, yet hashes asked" "$(cat "$c/venv/pip.args")" ;; esac
+[ "$(cat "$c/venv/lock.sha")" = unpinned ] || fail "the unpinned stamp" "$(cat "$c/venv/lock.sha")"
+# A venv made for another lock is made again (a lock bump reaches an existing install).
+printf 'old' > "$c/venv/lock.sha"; : > "$c/venv/pip.args"
+printf '%s' "pinned set 2" > "$work/made/$name/agent/requirements.lock"
+HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" FAKE_RELAY="set (file)" PATH="$work/bin:$PATH" bash -s < "$tools/native-sim.sh" >/dev/null 2>&1 || true
+wait_for '[ "$(cat "$c/venv/lock.sha" 2>/dev/null)" != old ]' || true
+case $(cat "$c/venv/pip.args") in *"--require-hashes"*) ;; *) fail "a venv of another lock was kept" "$(cat "$c/venv/pip.args" 2>&1)" ;; esac
+rm -f "$work/bin/python3"
 mv "$work/lamp-sim.plain" "$work/made/$name/lamp-sim"
 rm -r "$work/made/$name/lamp-forwarder" "$work/made/$name/agent"
 # GitHub failing is said, never read as "no bundle here" and an older one run.
