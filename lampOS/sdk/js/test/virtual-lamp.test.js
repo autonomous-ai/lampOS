@@ -291,3 +291,24 @@ test('the try-it app pairs the viewer in a keyring of its own, so a program run 
   }
 });
 
+test('--models reaches lamp-sim, and the flags after it stay flags', async (t) => {
+  // The container's own order: the voice's flags, --models DIR, then more flags.
+  const read = parseArguments(['--page-audio', '--real-voice=second', '--models', '/models', '--services-outside']);
+  assert.equal(read.models, '/models');
+  assert.deepEqual(read.flags, ['--page-audio', '--real-voice=second', '--services-outside']);
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-models-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  writeFileSync(stub, STUB.replace('const door = Number(', "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify(rest)); const door = Number("));
+  chmodSync(stub, 0o755);
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const dir = join(folder, 'lamp');
+  const running = await onFreePort((lampPort, pagePort) => start({ 'lamp-sim': stub, dir, port: String(lampPort), 'twin-port': String(pagePort), glb, models: '/models', flags: ['--no-open'] }, () => {}), { ports: 2 });
+  try {
+    const rest = JSON.parse(readFileSync(join(dir, 'sim-args.json'), 'utf8'));
+    assert.deepEqual(rest.slice(rest.indexOf('--models'), rest.indexOf('--models') + 2), ['--models', '/models']);
+  } finally {
+    running.stop();
+  }
+});

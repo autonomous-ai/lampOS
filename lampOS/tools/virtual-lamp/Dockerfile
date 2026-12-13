@@ -88,12 +88,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-bridge -p lamp-actions -p lamp-schedule -p lamp-expression \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-phonon \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-phonon -p lamp-same-voice \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-actions lamp-schedule lamp-bridge lamp-expression; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
  && install -m 0755 target/release/lamp-phonon /out/lamp-phonon \
+ && install -m 0755 target/release/lamp-same-voice /out/lamp-same-voice \
  && strip /out/*
 
 # TWO IMAGES (8 Dec): `lite`, the default, and `full` (--target full). Both start from `common`.
