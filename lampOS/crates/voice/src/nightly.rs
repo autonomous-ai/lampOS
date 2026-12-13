@@ -1,5 +1,5 @@
-//! The memory's nightly pass, done by the voice (`LAMP_MEMORY_NIGHTLY`,
-//! the memory owner's extraction plan C, step B, 3 Nov). The night runner
+//! The memory's nightly pass, done by the voice (always on, the memory
+//! owner's extraction plan C, step B, 3 Nov). The night runner
 //! is adapted from the Tiers night (`tiers_night`, #5000, on Tiers' own
 //! bounds from the first builder on #4710), ported to Days.
 //!
@@ -11,9 +11,8 @@
 //! alone and keeps the good ones. The contract is
 //! `docs/memory.md` "The nightly pass".
 //!
-//! Only with `LAMP_MEMORY_NIGHTLY=on` in the voice's environment, the
-//! memory's socket, the second route's file and its relay
-//! (`deepseek_base_url`): then one thread of its own, which every
+//! With the memory's socket, the second route's file and its relay
+//! (`deepseek_base_url`), one thread of its own, which every
 //! [`LOOK_EVERY`] does nothing unless all of these hold:
 //!
 //! - it is the lamp's night ([`NIGHT_FROM_HOUR`] to [`NIGHT_UNTIL_HOUR`],
@@ -57,7 +56,7 @@
 //! and an older memory's `unknown_op` leaves the list as this run hears
 //! it. Off, the hours hold and Days is not asked.
 //!
-//! Off, none of it runs and [`stir`] and [`privacy`] are one atomic load. The day's words are held only for the call and never
+//! Until its thread starts, [`stir`] and [`privacy`] are one atomic load. The day's words are held only for the call and never
 //! journalled: the journal has counts per kind and reason, never text or a
 //! person's id.
 use futures_util::{FutureExt, future::LocalBoxFuture};
@@ -73,32 +72,27 @@ use std::{
     time::Duration,
 };
 
-/// The whole pass: `on` only.
+/// The old switch's name for the whole pass, no longer read here:
+/// `process.rs` still passes it to the routes' workers.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY";
-/// Patterns asked for and sent `patterns:true`: `on` only.
-pub const PATTERNS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_PATTERNS";
-/// Feelings asked for and sent `feelings:true`: `on` only.
-pub const FEELINGS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_FEELINGS";
-/// Weekly chapters (B2): `on` only, and only with [`ENVIRONMENT`] on. Each
-/// known person heard in a week gets one call for that week's chapter, the
-/// first night after it ends, after that night's days; and a recall of
-/// theirs naming a day or span is told their chapters of it
-/// ([`chapters_on`]).
+/// The old switch's name for weekly chapters (B2), no longer read here:
+/// `process.rs` still passes it. Each known person heard in a week gets one
+/// call for that week's chapter, the first night after it ends, after that
+/// night's days; and a recall of theirs naming a day or span is told their
+/// chapters of it ([`chapters_on`]).
 pub const CHAPTERS_ENVIRONMENT: &str = "LAMP_MEMORY_WEEKLY_CHAPTERS";
 /// A day's call that timed out or gave a reply that did not read is asked
 /// once more before its job is closed empty: `on` only (#9378).
 pub const RETRY_ENVIRONMENT: &str = "LAMP_NIGHTLY_RETRY_ONCE";
 /// The night at any quiet window after a day ends, and who talked rebuilt
-/// from Days at the thread's start (#9396): `on` only, with [`ENVIRONMENT`]
-/// on; off unless set.
+/// from Days at the thread's start (#9396): `on` only; off unless set.
 pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
-/// Nightly summaries (#9395, on in the product, #9674): `on` only, and only with
-/// [`ENVIRONMENT`] on. A known person with a day applied tonight gets one
+/// Nightly summaries (#9395, on in the product, #9674): `on` only. A known person with a day applied tonight gets one
 /// call for their summary, after their days; the owner's days and summary
 /// come first, and while they wait the night's last call is theirs.
 pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
 /// Settle (#9682; in no product unit until Reviewer-three's two post-merge
-/// P2s on #9772 are fixed): `on` only, and only with [`ENVIRONMENT`] on. A day's prepare also gives the person's older facts, profile lines
+/// P2s on #9772 are fixed): `on` only. A day's prepare also gives the person's older facts, profile lines
 /// and kept things like its records (`similar`), in the same call, and
 /// each new fact or profile line says how it settles against them: add,
 /// update (the old one superseded), retire (superseded, nothing new) or
@@ -188,24 +182,15 @@ pub const REASONS: [&str; 18] = [
 ];
 
 static ON: AtomicBool = AtomicBool::new(false);
-static CHAPTERS: AtomicBool = AtomicBool::new(false);
 
-/// Whether a recall is told chapters: [`CHAPTERS_ENVIRONMENT`] and
-/// [`ENVIRONMENT`] both `on` when the voice started. Off, one load.
+/// Whether a recall is told chapters: always.
 pub fn chapters_on() -> bool {
-    CHAPTERS.load(Ordering::Relaxed)
+    true
 }
 
-/// A route's worker's own [`chapters_on`]: its recall runs there, in a
-/// cleared environment where no night starts, so it reads
-/// [`CHAPTERS_ENVIRONMENT`] and [`ENVIRONMENT`] itself, both `on` as
-/// `worker_command` passes them. Only ever switches it on, never off.
-pub fn chapters_from_environment() {
-    let on = |name: &str| switched_on(std::env::var(name).ok().as_deref());
-    if on(ENVIRONMENT) && on(CHAPTERS_ENVIRONMENT) {
-        CHAPTERS.store(true, Ordering::Relaxed);
-    }
-}
+/// Nothing now: a recall is always told chapters. Kept while the second
+/// route's worker still calls it.
+pub fn chapters_from_environment() {}
 /// Speech, a line, or the slide closing: each moves it on.
 static STIRS: AtomicU64 = AtomicU64::new(0);
 static LAST_STIR_US: AtomicU64 = AtomicU64::new(0);
@@ -477,7 +462,8 @@ fn nonzero(keys: &[&str], counts: &[u64]) -> String {
     }
 }
 
-/// The two sensitive kinds' switches, passed through to apply, and
+/// The two sensitive kinds, patterns and feelings, passed through to apply
+/// (always asked for in the product, [`Switches::from_environment`]), and
 /// settle's ([`SETTLE_ENVIRONMENT`]), passed to prepare and apply.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Switches {
@@ -490,8 +476,8 @@ impl Switches {
     pub fn from_environment() -> Self {
         let on = |name| switched_on(std::env::var(name).ok().as_deref());
         Self {
-            patterns: on(PATTERNS_ENVIRONMENT),
-            feelings: on(FEELINGS_ENVIRONMENT),
+            patterns: true,
+            feelings: true,
             settle: on(SETTLE_ENVIRONMENT),
         }
     }
@@ -630,7 +616,8 @@ pub struct Night<M, L, K> {
     /// Each part-done (day, person)'s next batch: its after id. One per
     /// day, so a day the owner's goes ahead of resumes where it was.
     after: BTreeMap<(i64, String), u64>,
-    /// Weekly chapters ([`CHAPTERS_ENVIRONMENT`]): off by default.
+    /// Weekly chapters: off by default here, always on as the voice starts
+    /// it ([`start_from_environment`]).
     pub chapters: bool,
     /// (the week's Monday, person) waiting for a chapter.
     weeks: BTreeSet<(i64, String)>,
@@ -1137,13 +1124,10 @@ pub fn proposal_of(text: &str) -> Option<Value> {
         .filter(Value::is_object)
 }
 
-/// From the voice's environment: with the switch, the memory's socket and
-/// the second route's relay, the night's thread is started; otherwise
-/// nothing, and why is said once when the switch is set.
+/// From the voice's environment: with the memory's socket and the second
+/// route's relay, the night's thread is started; otherwise nothing, and why
+/// is said once.
 pub fn start_from_environment() {
-    if !switched_on(std::env::var(ENVIRONMENT).ok().as_deref()) {
-        return;
-    }
     let said = |why: &str| eprintln!("lamp-voice: nightly off: {why}");
     let Some(socket) = std::env::var_os(crate::remember::ENVIRONMENT)
         .map(PathBuf::from)
@@ -1159,7 +1143,7 @@ pub fn start_from_environment() {
         Ok(local) => local,
         Err(error) => return said(&error.to_string()),
     };
-    let chapters = switched_on(std::env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
+    let chapters = true;
     let retry_once = switched_on(std::env::var(RETRY_ENVIRONMENT).ok().as_deref());
     let any_quiet = switched_on(std::env::var(ANY_QUIET_ENVIRONMENT).ok().as_deref());
     let value = std::env::var(QUIET_ENVIRONMENT).ok();
@@ -1172,8 +1156,6 @@ pub fn start_from_environment() {
         );
         QUIET_FOR
     });
-    // A recall finds the chapters already made even when no night runs.
-    CHAPTERS.store(chapters, Ordering::Relaxed);
     let summaries = switched_on(std::env::var(SUMMARY_ENVIRONMENT).ok().as_deref());
     start(
         &socket,
@@ -1256,14 +1238,14 @@ fn start(
         .spawn(move || night.run());
     match spawned {
         Ok(_) if any_quiet => eprintln!(
-            "lamp-voice: nightly on: at the first quiet window after a day ends, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_NIGHTLY_ANY_QUIET, LAMP_MEMORY_NIGHTLY_QUIET_S)",
+            "lamp-voice: nightly on: at the first quiet window after a day ends, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (LAMP_NIGHTLY_ANY_QUIET, LAMP_MEMORY_NIGHTLY_QUIET_S)",
             quiet.as_secs(),
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },
             if chapters { "on" } else { "off" },
         ),
         Ok(_) => eprintln!(
-            "lamp-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_MEMORY_NIGHTLY_QUIET_S)",
+            "lamp-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY_QUIET_S)",
             quiet.as_secs(),
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },

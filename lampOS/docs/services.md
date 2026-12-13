@@ -129,7 +129,6 @@ connected apps.
 | Switch | Read by | Off (the default) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (with `LAMP_CLOUD=on`), `lamp-voice` and `lamp-services` | `lamp-cloud` answers the app's `connector.*` and `services.list` with V1's "not on this lamp: <kind>" and puts nothing in `can`; the voice declares none of the three functions and routes none; `lamp-services` opens no socket and exits |
-| `LAMP_SERVICES_TOLD=on` (#5523) | `lamp-voice`'s two routes, with `LAMP_SERVICES=on` | The owner's line is told nothing of what is linked: the model knows only the three functions and asks `services_connected` when it thinks to ("The voice is told what is linked", below) |
 | `LAMP_SKILL_WRITES=on` (#6066; on in the product's four units since 11 Nov) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill writes to no service: a skill with a `write` step or a `"write"` permission does not load, `lamp-services` refuses `skill_write` and `skill_write_approve`, and the voice makes none ("I can't do that yet: sending or writing on its own") nor takes a yes ("A made skill's write", below) |
 | `LAMP_SKILL_READS=on` (on in the product's four units) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill reaches no service: `lamp-services` refuses `lamp-skills` on its tools socket, a skill's `read` step does nothing at its run ("not made: LAMP_SKILL_READS is not on"), and the making model is told to answer a request for a skill naming a service with `cannot:` ("A made skill's read", below) |
 | `LAMP_SKILL_TASKS=on` (#6432; on in the product units) | `lamp-services`, `lamp-control` (and `lamp-tasks`, which runs the task) and `lamp-voice` | A skill's run reaches no service: lamp-control answers `service.read` and `service.write` `off`, `lamp-services` refuses the `lamp-control.service` cgroup on its tools socket and the voice's `run_write_waiting`, and the voice reads no run's write back ("A skill's run on the lamp's Hermes", below) |
@@ -3242,13 +3241,13 @@ after a cancelled event needs nothing repeated, and "move it to 8 PM" or
 - **Off** (either switch), `from_record` is not offered, and a write is
   taken exactly as asked.
 
-## The voice is told what is linked (`LAMP_SERVICES_TOLD`, #5523, off unless set)
+## The voice is told what is linked (#5523)
 
 A marketing tester linked a service in the app's Connectors on 6 Nov and
 asked the lamp about it: the lamp said that was the app's job and it didn't
 know. The three functions were there, but nothing told the model what was
 linked, and the character says not to pretend to finish tasks it cannot
-reach. With `LAMP_SERVICES_TOLD=on` (passed to both routes' workers alone), on
+reach. Now, with `LAMP_SERVICES=on`, on
 the second route a spoken line admitted as the owner's (`services::owner_of`) is told, beside its words, the services linked now by
 name, each once, and that the lamp uses them itself: "(For you to know, not
 to answer: the lamp's owner linked these services to you in the app's

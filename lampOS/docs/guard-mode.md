@@ -56,7 +56,7 @@ it on from the app stay off in the product until their own lamp checks.
 - **It says so, and shows it.** The model says in one short line that it's
   on. While it's on, the ring keeps a faint mark, blue at level 1, asked of
   the ring at skill priority on `light/request` and renewed every 10 s, so
-  nobody is watched without a sign. Without the ring's light requests
+  nobody is watched without a sign. Without light requests in `lamp-skills`
   (`LAMP_LIGHT_REQUESTS=on`) it refuses to turn on. **While the mark isn't
   shown, nothing is counted** (the peer read's P2 on #1807): until the ring
   says it is shown (`light/reached`), no visit begins, ends or is texted,
@@ -289,7 +289,7 @@ mark = { colour = "blue", level = 1 }
 ```
 
 On a lamp it needs the eyes' `room/presence` (`LAMP_PRESENCE=on`), the ring's
-light requests (`LAMP_LIGHT_REQUESTS=on` in the voice and `lamp-skills`), and
+light requests (`LAMP_LIGHT_REQUESTS=on` in `lamp-skills`), and
 for the known-face words and your face ending it, `lamp-skills --known-file
 /run/lampos-eyes/known` beside `lamp-eyes --known-file` (both run as
 `lampos`, and the file is 0600). The product's `lamp-skills.service` gives

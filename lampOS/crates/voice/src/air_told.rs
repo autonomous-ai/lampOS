@@ -19,14 +19,12 @@
 //! on #9608, 15:37). Temperature and humidity are left out: the sensor sits
 //! in the lamp's warm base (`docs/air.md`).
 //!
-//! Off unless the service's environment says `on`; the product's unit
-//! says it (`deploy/product/lamp-voice.service`, `LAMP_AIR_FACTS=on`).
+//! Always on: it has no switch.
 use lamp_msgs::Health;
 use std::time::Duration;
 
-/// Where the coordinator reads whether the air is told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_AIR_FACTS";
-/// The provider worker's flag for it.
+/// The provider worker's old flag for it, no longer given: [`take`] still
+/// takes it off, as a test in `second_provider/worker.rs` passes it.
 pub const FLAG: &str = "--air-facts";
 /// The core skill whose own unasked line is about the air
 /// (`skills/stuffy-air`, "maybe open a window"): said whole, it counts as
@@ -34,9 +32,10 @@ pub const FLAG: &str = "--air-facts";
 /// the window again for [`AGAIN_AFTER`].
 pub const SKILL: &str = "stuffy-air";
 
-/// Whether [`ENVIRONMENT`] is `on` in this process's environment.
+/// Whether the air is told: always, outside tests. The coordinator's own
+/// tests set it with their own `TEST_AIR_FACTS`, so here it is off there.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    !cfg!(test)
 }
 
 /// Stuffy for this long before it is worth a word.
@@ -181,20 +180,13 @@ pub fn note(minutes: u64, ppm: Option<u16>) -> String {
     )
 }
 
-/// The provider worker's argument for the switch in the environment.
+/// The provider worker's arguments for the air: none, as the worker always
+/// tells it. Kept while `coordinator.rs` still asks for them.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    Vec::new()
 }
 
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-/// Take a leading `--air-facts` off a worker's flags.
+/// Take a leading `--air-facts` off a worker's flags: it changes nothing.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
     match flags {
         [flag, rest @ ..] if flag == FLAG => (true, rest),
@@ -343,9 +335,8 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_when_set_and_its_flag_is_taken_off() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        assert!(arguments(None).is_empty() && arguments(Some("yes")).is_empty());
+    fn no_flag_is_given_and_an_old_one_is_taken_off() {
+        assert!(arguments_from_environment().is_empty());
         let flags = vec![FLAG.to_owned(), "--other".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

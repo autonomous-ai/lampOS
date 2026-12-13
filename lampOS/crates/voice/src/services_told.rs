@@ -1,12 +1,12 @@
 //! What the owner linked in the app's Connectors, told to the voice's second
-//! route beside the owner's own spoken line (`LAMP_SERVICES_TOLD`, #5523).
+//! route beside the owner's own spoken line (#5523).
 //!
 //! A marketing tester linked a service in the app on 6 Nov and asked the
 //! lamp about it: the lamp said that was the app's job and it didn't know.
 //! The three functions were declared (`crate::services`), but nothing said
 //! what was linked, and the character says not to pretend to finish tasks
 //! it cannot reach, so the model answered from that and called nothing.
-//! With the switch, a line admitted as the owner's is told, in one short
+//! Now a line admitted as the owner's is told, in one short
 //! note, the services linked now by name and what the lamp can do with
 //! them; every other line, a guest's, the room's, a held one or a text, is
 //! told nothing, as `services_connected` tells them nothing (`OWNER_ONLY`).
@@ -25,20 +25,17 @@
 //! the owner's); and a session whose services are all since unlinked is
 //! told so once.
 //!
-//! Off unless the voice's environment says exactly `on`, and only with the
-//! services' folder (`LAMP_SERVICES=on`, `--services-dir`).
+//! Always on, with the services' folder (`LAMP_SERVICES=on`,
+//! `--services-dir`).
 
-/// Where the second worker reads whether what is linked is told. `on` only.
+/// The old switch's name, no longer read here: `process.rs` still passes it
+/// to the routes' workers.
 pub const ENVIRONMENT: &str = "LAMP_SERVICES_TOLD";
 
-/// Whether the switch `value` is on.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// [`on`] as the environment says.
+/// Whether what is linked is told: always. Kept while the second route's
+/// worker still asks.
 pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    true
 }
 
 /// What the model is told of `names`, the services linked now, and where
@@ -280,13 +277,5 @@ mod tests {
         assert!(!said.contains("Google sign-in"), "{said}");
         assert!(!said.contains("Outlook"), "{said}");
         assert!(note(&names(&["Gmail"])).contains("can't link yet"));
-    }
-
-    #[test]
-    fn the_switch_is_on_only_for_on() {
-        assert!(on(Some("on")));
-        for off in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!on(off), "{off:?}");
-        }
     }
 }

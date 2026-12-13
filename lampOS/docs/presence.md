@@ -196,7 +196,7 @@ it. A test holds the install's skills to exactly the core ones.
 |---|---|---|
 | When | `nobody_s` above 599: nobody for 10 minutes | Faces and voices miss someone reading face down or turned to a second screen, which V1's motion caught; a light that goes out on someone still working is the failure that reads as a machine. Ten is between V1's 5-minute dim and its 15-minute off, and under Expression's 15 minutes for sleep. Messages' 5 is its own line on the same signal |
 | How | The light shown, off, asked of the ring over 30 s (`light = { out = true, over = "30s", until = "ends" }`) | The owner's "dims slowly, like falling asleep, never snapping off". Out is the ember |
-| Back | The moment someone is there: the first `someone` (a face at the eyes' next look, at most 600 ms with nobody in view, or a voice heard) ends the skill's ask, and the ring shows the person's own light again, waking over about half a second | The person's light was never touched: the colour and level they chose, kept across a restart with `LAMP_LIGHT_KEEP=on` |
+| Back | The moment someone is there: the first `someone` (a face at the eyes' next look, at most 600 ms with nobody in view, or a voice heard) ends the skill's ask, and the ring shows the person's own light again, waking over about half a second | The person's light was never touched: the colour and level they chose, kept across a restart |
 | Once | Once each time the desk is left (`rearm = "ends"`) | It never goes out again until someone came back |
 | Not in a turn | Only while `voice/state` is `resting`; ten minutes that come while the lamp speaks (a reminder into an empty room) wait up to an hour for it to rest (`wait = "1h"`) | |
 | Not at night | Never starts from 23:00 to 06:00, the lamp's local time (`[quiet]`), Expression's night (`sleep.night` in the product catalogue) | The night is the lamp's sleep (below). A desk left since the night goes out at 06:00 |
@@ -258,8 +258,8 @@ heard, so `someone` comes back and the skill's ask ends with it.
    builder's yes on #4710), with `LAMP_PRESENCE_VOICE=addressed`: a skill
    made on the lamp on `room/presence` ("when I come back to my desk") ran
    only with it (lamp-9adf, 18:21). Light out stays off until its own check.
-2. `LAMP_LIGHT_REQUESTS=on` in the voice's and `lamp-skills`' units (the
-   product's have both), and `LAMP_LIGHT_KEEP=on` for the person's light
+2. `LAMP_LIGHT_REQUESTS=on` in `lamp-skills`' unit (the product's has it);
+   the voice's ring always takes the request and keeps the person's light
    across a restart.
 3. `skills/light-out/` in `/var/lib/lampOS/skills`, enabled. Install puts
    it there disabled until its lamp check (`install::PRODUCT_SKILLS_OFF`,

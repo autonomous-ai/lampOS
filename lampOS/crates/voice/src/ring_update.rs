@@ -3,7 +3,7 @@
 //! round ends the ring shows one short look, a swell when the lamp kept the
 //! new build and a dip when it did not.
 //!
-//! Only with `LAMP_RING_UPDATE=on`, handed to the ring worker alone. As the
+//! Always on, in the ring worker alone. As the
 //! night's asleep face ([`crate::ring_night`]), it shapes the resting frame
 //! only, so whatever already decides the ring decides it too: a turn's
 //! faces paint over it, the privacy switch and a mute blank it, and the
@@ -39,15 +39,11 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// The switch: the ring shows an update only with `on`.
+/// The old switch's name, no longer read here: `process.rs` still passes it
+/// to the ring worker.
 pub const ENVIRONMENT: &str = "LAMP_RING_UPDATE";
 /// Where the last round's end whose look was drawn (or dropped) is kept.
 pub const KEEP_PATH: &str = "/var/lib/lampOS/voice/update-cue";
-
-/// Whether the switch is on in this process's environment.
-pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// lamp-update says its status at each phase and every minute; four looks
 /// a second are enough for a breath that takes ten.

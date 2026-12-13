@@ -20,14 +20,12 @@
 //! worker reads the bus's kept value every few seconds, outside any turn,
 //! and a turn never waits for it.
 //!
-//! Off unless the service's environment says `on`.
+//! Always on: it has no switch.
 use lamp_msgs::{Health, HealthItem, Level};
 use std::{collections::BTreeMap, time::Duration};
 
-/// Where the coordinator reads whether the lamp's health is told. `on`
-/// only.
-pub const ENVIRONMENT: &str = "LAMP_HEALTH_FACTS";
-/// The provider worker's flag for it.
+/// The provider worker's old flag for it, no longer given: [`take`] still
+/// takes it off, as a test in `second_provider/worker.rs` passes it.
 pub const FLAG: &str = "--health-facts";
 
 /// A part `error` for this long counts (the skill's `for = "30s"`).
@@ -256,20 +254,13 @@ pub fn watch(
     told
 }
 
-/// The provider worker's argument for the switch in the environment.
+/// The provider worker's arguments for the lamp's health: none, as the
+/// worker always tells it. Kept while `coordinator.rs` still asks for them.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    Vec::new()
 }
 
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-/// Take a leading `--health-facts` off a worker's flags.
+/// Take a leading `--health-facts` off a worker's flags: it changes nothing.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
     match flags {
         [flag, rest @ ..] if flag == FLAG => (true, rest),
@@ -618,9 +609,8 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_when_set_and_its_flag_is_taken_off() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        assert!(arguments(None).is_empty() && arguments(Some("yes")).is_empty());
+    fn no_flag_is_given_and_an_old_one_is_taken_off() {
+        assert!(arguments_from_environment().is_empty());
         let flags = vec![FLAG.to_owned(), "--other".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

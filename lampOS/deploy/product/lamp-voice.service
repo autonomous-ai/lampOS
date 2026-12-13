@@ -103,10 +103,6 @@ Environment=LAMP_PRIVACY_LIGHT=on
 Environment=LAMP_BUS_ROOT=/run/lampos-bus
 Environment=LAMP_BUS_AUDIO=on
 Environment=LAMP_ATTENTION=busy-near
-Environment=LAMP_AIR_FACTS=on
-# Asked how it is, the lamp names its unwell parts and keeps quiet about them otherwise (#1681, docs/health.md).
-# On lamp-06c1 on 13 Nov (12587, #6860): three parts stopped, "How are you?" named all three, the time question none.
-Environment=LAMP_HEALTH_FACTS=on
 Environment=LAMP_RING_EYE=strong
 Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
 Environment=LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output
@@ -157,17 +153,11 @@ Environment=LAMP_CUT_IN_WORDLESS_ASKS=on
 # LAMP_CUT_IN_WORDLESS_RESUMES: #7413; a busy room's wordless cut goes on from the sentence it cut, a second says
 # "Oops, cut off again", a third pauses. Needs LAMP_CUT_IN_WORDLESS_ASKS above. Its rules are its row in docs/switches.md.
 Environment=LAMP_CUT_IN_WORDLESS_RESUMES=on
-# Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
-# was answered "White" three times while the light was warm at level 1, as the voice could not read it.
-Environment=LAMP_LIGHT_TOLD=on
 # #7730, docs/switches.md; first builder, 18 Nov ("Space facts is off." with no call on lamp-9adf)
 Environment=LAMP_SKILL_CLAIM_CHECKED=on
 # LAMP_LIVE_FACT_CHECKED: its why and rules are its row in docs/switches.md (#7605, #7719). A live figure (a price,
 # a rate, a score, the weather) said with no lookup in its turn is asked again with the lookup required.
 Environment=LAMP_LIVE_FACT_CHECKED=on
-# The owner's line is told which services are linked in the app, so "what can you do with my calendar?"
-# is answered from it, not as the app's job (#5523).
-Environment=LAMP_SERVICES_TOLD=on
 Environment=LAMP_NOT_FOR_ME_WORDS=on
 # LAMP_SECOND_MEMORY_HITS: its why and rules are its row in docs/switches.md (#2176, #3371).
 Environment=LAMP_SECOND_MEMORY_HITS=on
@@ -182,7 +172,6 @@ Environment=LAMP_CHOSEN_VOICE=on
 Environment=LAMP_SECOND_SPEAKING_FACE=on
 Environment=LAMP_NAME_NOTE=on
 Environment=LAMP_NAME_NOTE_BUSY=face
-Environment=LAMP_EXPRESSION_OUT=on
 Environment=LAMP_FAINT_HOLD_MS=400
 Environment=LAMP_TOOLS=on
 Environment=LAMP_CLOCK=on
@@ -207,7 +196,6 @@ Environment=LAMP_NAME_LEARN_FIX=on
 Environment=LAMP_FACE_QUESTION_NOT_ASK=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
-Environment=LAMP_LIGHT_REQUESTS=on
 # Bedtime and Morning's night caps (#5753, #1732): the ring keeps under Actions' output caps, light 24 from 21:00
 # to 06:00; all night under the caps on lamp-06c1 through restarts and silence (#2804, 22-23 Oct).
 Environment=LAMP_OUTPUT_CAPS=on
@@ -218,21 +206,12 @@ Environment=LAMP_START_OFFLINE=on
 # LAMP_OFFLINE_RINGS: with no link, a due timer or reminder rings on time from its clip; read by the voice and
 # its Schedule consumer, a child with this unit's environment. Its why and rules are its row in docs/switches.md (#8632, #8708).
 Environment=LAMP_OFFLINE_RINGS=on
-Environment=LAMP_RING_ASLEEP=on
-# LAMP_LIGHT_KEEP: the person's light kept in /var/lib/lampOS/light across a restart, so sleep keeps following the
-# app's "Keep a light on while resting" switch after one (#8634, #1464); its row in docs/switches.md.
-Environment=LAMP_LIGHT_KEEP=on
-# LAMP_RING_UPDATE: its why and rules are its row in docs/switches.md (#7516); on with Auto update (#8769), nothing on the ring in the quiet hours.
-Environment=LAMP_RING_UPDATE=on
 # LAMP_HEAD_TOUCH: its why and rules are its row in docs/switches.md (#711, #1798).
 Environment=LAMP_HEAD_TOUCH=on
 # A hand's 3 s hold says "Going to sleep. Tap my head to wake me." in the owner's language before the mute (#3748,
 # #6028): the speech cache's kept line at the hold's 2 s mark, the breath in the quiet hours (22:00 to 07:00) or
 # while the line is not kept yet. The mute comes once the cue has played, at most 6 s after the hold.
 Environment=LAMP_SLEEP_LINE=on
-# "Lamp, go to sleep" asks the same sleep the 3 s hold asks, with the same kept line (#3748, controls.md): played on
-# lamp-52e6 on 2 Nov 09:18-09:24, PASS, and the one-breath fix 4/4 there (#4886). On in the product for #6853.
-Environment=LAMP_SLEEP_ASKED=on
 # LAMP_SEEN_ACTIVITY: its why and rules are its row in docs/switches.md (#6543, #6912).
 Environment=LAMP_SEEN_ACTIVITY=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-skills. On after
@@ -485,21 +464,14 @@ Environment=LAMP_MEMORY_PROFILE=on
 # route (#9389); Leo's call, 3 Dec. Needs a lamp-memory from the same build, which a product install ships. Its row
 # in docs/switches.md.
 Environment=LAMP_MEMORY_NOTE_RICH=on
-# The nightly pass, 03:00-06:00 (docs/memory.md, "The nightly pass"); needs lamp-memory's --memory-days.
-Environment=LAMP_MEMORY_NIGHTLY=on
-Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on
-Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
 # The tiered store's night (docs/second-voice.md, C143): at most 16 calls, 1 MiB, 200,000 tokens a night; `shadow` as lamp-memory.service.
 Environment=LAMP_MEMORY_TIERS=shadow
 # Meaning search (#9388; its row in docs/switches.md): with LAMP_MEMORY_RECALL_FUSED on (below), a known person's recall
 # with words is one fused search that lamp-memory ranks by meaning too; with it off, the recall also asks `semantic`,
 # and a memory without LAMP_MEMORY_SEMANTIC=on and its model answers `unknown_op`, said once, and recall goes on by words.
 Environment=LAMP_MEMORY_SEMANTIC=on
-# Weekly chapters (B2, C109, docs/memory-days.md); needs LAMP_MEMORY_NIGHTLY and a same-build lamp-memory.
-Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
 # The new memory stack (#9390): each switch, its prerequisites and its lamp check in docs/switches.md.
 Environment=LAMP_DESK_OWNER_HOLD=on
-Environment=LAMP_LAMP_LINES_OWNER=on
 Environment=LAMP_NIGHTLY_RETRY_ONCE=on
 Environment=LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on
 Environment=LAMP_MEMORY_OBSERVE_FOLDS=on

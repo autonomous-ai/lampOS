@@ -4,7 +4,7 @@
 //!
 //! On launch lamps "You can sleep until I come back to the desk" was
 //! answered "Rest well, … I'll keep the light warm till you're back", with
-//! no `go_to_sleep` declared (`LAMP_SLEEP_ASKED` off): the lamp stayed awake
+//! no `go_to_sleep` declared (its switch was off then): the lamp stayed awake
 //! and then answered the lunch chatter. "Lamp, I'm unplugging you" was
 //! answered OK four times, with no `prepare_to_unplug` offered
 //! (`LAMP_UNPLUG` off, unplug.md). So while a session has no `go_to_sleep`
@@ -21,7 +21,7 @@
 //! Skills run with its switch on (`lamp-skills` leaves the skill out
 //! otherwise). No switch of its own: `LAMP_SHUTDOWN` is the voice's own
 //! (it hands it to its ring worker too), passed to the provider worker as
-//! [`SHUTDOWN_FLAG`], as `LAMP_SLEEP_ASKED` is.
+//! [`SHUTDOWN_FLAG`], as `go_to_sleep`'s is ([`crate::sleep_asked::FLAG`]).
 //!
 //! Every session is also told, as a fact, what touching its head does on
 //! this lamp (#8635, [`Head`]), so "what does touching your head do?" gets
