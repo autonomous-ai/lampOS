@@ -6,7 +6,7 @@ import { performance } from 'node:perf_hooks';
 
 export function guard(t0, end) {
   const now = Date.now();
-  assert(Number.isSafeInteger(t0) && t0 * 1000 <= now && end === t0 + 15000 && end * 1000 > now);
+  assert(Number.isSafeInteger(t0) && t0 * 1000 <= now && end === t0 + 18000 && end * 1000 > now);
   const until = performance.now() + end * 1000 - now;
   let cancelled = false;
   const left = () => Math.floor(Math.min(end * 1000 - Date.now(), until - performance.now()));

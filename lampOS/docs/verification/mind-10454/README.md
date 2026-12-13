@@ -33,7 +33,7 @@ never sets a profile, starts an adapter, restarts a service or changes mute.
 
 Each call takes a new private MIND_RUN directory (0700), fresh RAM FOLLOW_DIR
 and MIND_PHASE from the table. Use the same MIND_T0 at staging start and
-MIND_END exactly 15,000 seconds later, both Unix seconds. The holder enforces
+MIND_END exactly 18,000 seconds later, both Unix seconds. The holder enforces
 that common deadline independently. Also supply MIND_KIT, MIND_SET, LAMP_SSH
 (verified lamp-dbda alias), MIND_BUS (pinned lamp-bus-lv), MIND_ROOT (bus root)
 and MIND_SWIN (absolute stage_reads_window-v2.py with digest in live.mjs).
@@ -90,8 +90,8 @@ on the holder's proof of the unmodified profile.
 
 The child writes progress-N.json per block. The private judge file grows
 by one row per case. Use only completed blocks. At paired blocks 2 and 6
-use through-2 and through-6 once collection.json appears there. A failed
-provisional read does not invalidate the final collection. The holder supplies
+use through-2 and through-6 once collection.json appears there. A failed block 6
+provisional read does not invalidate the final collection. Block 2 must pass the gate below. The holder supplies
 a time-ordered requests.json in paired inputs, including 503s, one entry per
 POST with at (lamp start Unix ms), arm, status, first_ms (or null), still
 and tool (booleans). Direct phases need no adapter input.
@@ -126,3 +126,21 @@ the phase may name a continuation. Exclude speech from before the target,
 speech interleaved with the primary and speech beyond another hearing.
 An unfinished selected reply or continuation yields no judge text. Saturday's
 historical 42/100 used the earlier driver and omitted two follow-on answers.
+
+## First-pair gate
+
+The [19:31 ruling](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7672234266)
+allows 18,000 seconds total. Run Claude alone with the lamp's own declared
+functions and no adapter web option. The holder binds adapter hashes,
+verifies readiness and archives its run folder on restoration.
+
+After block 2 the child pauses for at most 15 minutes within that same deadline.
+The holder supplies through-2/adapter.jsonl, runs the separate offline
+checkpoint reader and posts counts on #10454. The reader writes counts.json
+with integer claude and collection_sha256 of the exact collection.json bytes.
+Fewer than eight verified Claude answers immediately stops the comparison.
+Only after the PM's explicit release may the holder under lock atomically
+write decision.json there with those same values and decision set to
+`continue`. A stop, mismatch, missing decision, failed snapshot or timeout
+returns 1 after verified cleanup, or 2 on uncertainty. Never start block 3
+without release. Block 6 has no pause.

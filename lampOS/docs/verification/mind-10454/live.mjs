@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, statSync, writeFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { checkpoint } from './gate.mjs';
 import { guard, recorder } from './guard.mjs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { series, closeWindow } from './blocks.mjs';
@@ -113,7 +114,7 @@ async function main() {
       snapshot: async (data) => {
         const block = data.blocks.length;
         if (![2, 6].includes(block)) return;
-        // Reports are provisional. A failed read must not interrupt the remaining cases.
+        // The first pair requires a PM release. Later reads are provisional.
         const root = 'through-' + block;
         try {
           mkdirSync(root);
@@ -121,6 +122,11 @@ async function main() {
           json(join(root, 'collection.json'), data);
         } catch {
           json(root + '-incomplete.json', { block });
+          if (block === 2) throw Error('checkpoint capture');
+        }
+        if (block === 2) {
+          await checkpoint(root, g, p.check);
+          await stable();
         }
       },
       record: (data) => json('progress-' + ++seq + '.json', data),

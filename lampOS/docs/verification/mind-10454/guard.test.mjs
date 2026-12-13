@@ -6,9 +6,9 @@ import { spawnSync } from 'node:child_process';
 const env = { LAMP_SSH: 'lamp-dbda', MIND_ROOT: '/run/lamp', MIND_BUS: '/tmp/kit/lamp-bus-lv' };
 const now = Math.floor(Date.now() / 1000);
 test('time comes from the holder start, with a protected cleanup interval', async () => {
-  assert.throws(() => guard(now, now + 4201));
-  assert.throws(() => guard(now - 15000, now));
-  const g = guard(now - 14980, now + 20);
+  assert.throws(() => guard(now, now + 15000));
+  assert.throws(() => guard(now - 18000, now));
+  const g = guard(now - 17980, now + 20);
   await assert.rejects(g.run('true', []));
   await g.run('true', [], { cleanup: true });
 });
@@ -39,7 +39,7 @@ test('recorder pins the topics, hash, namespace and stop proof', async () => {
   assert.throws(() => r.pull('heard'));
 });
 test('timeouts stop a player group and do not leave its child', async () => {
-  const g = guard(now, now + 15000);
+  const g = guard(now, now + 18000);
   await assert.rejects(g.run('sh', ['-c', 'sleep 60 & wait'], { timeout: 150 }));
   assert.equal(g.uncertain(), false);
   assert.equal(String(await g.run('cat', [], { input: '123', capture: true })), '123');

@@ -80,6 +80,8 @@ for (const [phase, fault, code, count] of [
   ['paired', '', 0, 200],
   ['paired', 'play', 1, 10],
   ['paired', 'stop', 2, 200],
+  ['paired', 'fewer', 1, 20],
+  ['paired', 'denied', 1, 20],
 ]) {
   test('mock holder ' + phase + ' ' + fault + ' exit ' + code, (t) => {
     const { env, code: kit, run, root } = fixture(t);
@@ -118,6 +120,16 @@ for (const [phase, fault, code, count] of [
           .replace('pause = sleep', 'pause = globalThis.step10454')
           .replace('pause=sleep', 'pause=globalThis.step10454'),
       );
+    edit('live', (s) =>
+      s.replace(
+        'await checkpoint(',
+        `
+      const entry={claude:env.FAIL==='fewer'?7:8,collection_sha256:sha(readFileSync(join(root,'collection.json')))};
+      json(join(root,'counts.json'),entry);
+      json(join(root,'decision.json'),{...entry,decision:env.FAIL==='denied'?'stop':'continue'});
+      await checkpoint(`,
+      ),
+    );
     const sw = join(root, 'sw');
     writeFileSync(sw, 'mock');
     const t0 = Math.floor(Date.now() / 1000);
@@ -126,7 +138,7 @@ for (const [phase, fault, code, count] of [
         ...env,
         FAIL: fault,
         MIND_T0: String(t0),
-        MIND_END: String(t0 + 15000),
+        MIND_END: String(t0 + 18000),
         MIND_PHASE: phase,
         MIND_SWIN: sw,
         MIND_RUN: run,

@@ -17,7 +17,7 @@ test('clock ping starts only after setup, minimum RTT wins', async () => {
   );
   assert.deepEqual(sync, { offset_ms: 1800000000001, rtt_ms: 4 });
   const now = Math.floor(Date.now() / 1000);
-  const g = guard(now, now + 15000);
+  const g = guard(now, now + 18000);
   const real = await offset((cmd, opts) =>
     g.run('sh', ['-c', cmd.replace('date +%s%3N', 'echo 1800000000000')], opts),
   );
