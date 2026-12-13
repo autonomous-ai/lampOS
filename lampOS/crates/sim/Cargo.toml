@@ -53,6 +53,7 @@ workspace = true
 
 [dev-dependencies]
 lamp-tasks = { path = "../tasks" }
-# The voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs): tested against, never linked
-# (lamp-tasks above already builds it).
+# The voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs), and its real keeper taking a
+# stand-in frame: tested against, never linked into lamp-sim. This adds lamp-voice to lamp-sim's test build
+# (`cargo test -p lamp-sim` compiles it); nothing else here depends on it.
 lamp-voice = { path = "../voice" }

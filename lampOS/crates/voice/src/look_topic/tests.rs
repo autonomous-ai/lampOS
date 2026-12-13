@@ -709,9 +709,48 @@ fn the_paths_move_under_the_simulated_run_only_in_a_sim_paths_build() {
     assert_eq!(sim_resolved(None, EYES_IMAGE), PathBuf::from(EYES_IMAGE));
 }
 
-/// Every path a unit's `InaccessiblePaths=` lines name, as systemd reads
-/// them: without the `-` or `+` before a path and any `/` after it (`/`
-/// itself stays `/`), and an empty assignment clearing those before it.
+/// A `LAMP_SIM_RUN_DIR` the voice does not take is said at start, never
+/// silently: in a `sim-paths` build a refused folder with the paths then
+/// used (also when it is taken for the still but not for the longer image
+/// path), in any other the variable as ignored.
+#[test]
+fn a_simulated_run_not_taken_is_said() {
+    let root = std::ffi::OsStr::new;
+    assert_eq!(sim_refused_line(root("/home/dev/.lampsim/b/run")), None);
+    let long = format!("/{}", "a".repeat(200));
+    for refused in ["", "run", "/x/../y", long.as_str()] {
+        let line = sim_refused_line(root(refused)).expect(refused);
+        assert!(
+            line.starts_with("lamp-voice: LAMP_SIM_RUN_DIR \""),
+            "{line}"
+        );
+        assert!(
+            line.ends_with(&format!(
+                "refused (an absolute folder, no .., its paths at most 200 bytes): \
+                 the still is {STILL_FILE}, the image {EYES_IMAGE}"
+            )),
+            "{line}"
+        );
+    }
+    // Long enough for the image's path only to pass 200 bytes.
+    let split = format!("/{}", "a".repeat(200 - "/lampos-voice/look.jpg".len() - 1));
+    let line = sim_refused_line(root(&split)).unwrap();
+    assert!(
+        line.ends_with(&format!(
+            "the still is {split}/lampos-voice/look.jpg, the image {EYES_IMAGE}"
+        )),
+        "{line}"
+    );
+    assert_eq!(
+        sim_ignored_line(),
+        "lamp-voice: LAMP_SIM_RUN_DIR is ignored: this build has no sim paths, \
+         the still is /run/lampos-voice/look.jpg, the image /run/lampos-eyes-image/camera.jpg"
+    );
+}
+
+/// Every path a unit's `InaccessiblePaths=` lines name, as systemd takes
+/// them ([`as_systemd_takes`]), an empty assignment clearing those before
+/// it.
 fn inaccessible_paths(unit: &str) -> Vec<String> {
     let mut paths = Vec::new();
     for line in unit.lines() {
@@ -721,15 +760,48 @@ fn inaccessible_paths(unit: &str) -> Vec<String> {
         if named.trim().is_empty() {
             paths.clear();
         }
-        paths.extend(named.split_whitespace().map(|path| {
-            let path = path.trim_start_matches(['-', '+']);
-            match path.trim_end_matches('/') {
-                "" if path.starts_with('/') => "/".to_owned(),
-                trimmed => trimmed.to_owned(),
-            }
-        }));
+        paths.extend(named.split_whitespace().map(as_systemd_takes));
     }
     paths
+}
+
+/// One path of an `InaccessiblePaths=` line as systemd takes it for a
+/// system unit: without the `-` or `+` before it; its specifiers expanded
+/// (`%t`, the runtime folder, is `/run`; `%S` `/var/lib`, `%C`
+/// `/var/cache`, `%L` `/var/log`, `%E` `/etc`, `%T` `/tmp`, `%V`
+/// `/var/tmp`, `%%` a `%`), any other taken as `/`, which hides everything,
+/// so a spelling this can't resolve fails a test rather than passing it;
+/// `/var/run` read as the `/run` it links to on the lamp's Debian (systemd
+/// follows the link, so a hide of `/var/run` hides `/run`); and without any
+/// `/` after it (`/` itself stays `/`).
+fn as_systemd_takes(path: &str) -> String {
+    let mut expanded = String::new();
+    let mut chars = path.trim_start_matches(['-', '+']).chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            expanded.push(c);
+            continue;
+        }
+        expanded.push_str(match chars.next() {
+            Some('%') => "%",
+            Some('t') => "/run",
+            Some('S') => "/var/lib",
+            Some('C') => "/var/cache",
+            Some('L') => "/var/log",
+            Some('E') => "/etc",
+            Some('T') => "/tmp",
+            Some('V') => "/var/tmp",
+            _ => return "/".to_owned(),
+        });
+    }
+    let path = match Path::new(&expanded).strip_prefix("/var/run") {
+        Ok(rest) => Path::new("/run").join(rest).display().to_string(),
+        Err(_) => expanded,
+    };
+    match path.trim_end_matches('/') {
+        "" if path.starts_with('/') => "/".to_owned(),
+        trimmed => trimmed.to_owned(),
+    }
 }
 
 /// Whether one of `hidden` hides `folder`: the folder itself or any folder
@@ -778,6 +850,19 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
     assert_eq!(inaccessible_paths(unit), ["/run/c"]);
     assert_eq!(environment_value(unit, EYES).as_deref(), Some(""));
     assert_eq!(environment_value("", EYES), None);
+    // Specifiers and `/var/run` as systemd resolves them for a system unit.
+    assert_eq!(
+        inaccessible_paths(
+            "InaccessiblePaths=-%t/lampos-eyes-image/ /var/run -%S/lampos-eyes /var/run/x %%t\n"
+        ),
+        [
+            "/run/lampos-eyes-image",
+            "/run",
+            "/var/lib/lampos-eyes",
+            "/run/x",
+            "%t"
+        ]
+    );
     // A hide of a folder above it hides the eyes' image folder too.
     let folder = "/run/lampos-eyes-image";
     for unit in [
@@ -786,13 +871,24 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
         "InaccessiblePaths=/run\n",
         "InaccessiblePaths=-/run/\n",
         "InaccessiblePaths=/dev/ttyACM0 +/\n",
+        // `/var/run` links to `/run`, and systemd follows the link.
+        "InaccessiblePaths=/var/run\n",
+        "InaccessiblePaths=-/var/run/lampos-eyes-image/\n",
+        // `%t` is the runtime folder, `/run` for a system unit.
+        "InaccessiblePaths=%t/lampos-eyes-image\n",
+        "InaccessiblePaths=-%t\n",
+        // A specifier not resolved here is taken as hiding everything.
+        "InaccessiblePaths=%d/x\n",
     ] {
         assert!(hides(&inaccessible_paths(unit), folder), "{unit}");
     }
     for unit in [
         "InaccessiblePaths=/run/lampos-eyes\n",
+        "InaccessiblePaths=/run/lampos-eyes-imagex\n",
         "InaccessiblePaths=/run/lampos-eyes-image/camera.jpg\n",
-        "InaccessiblePaths=/var/run\n",
+        "InaccessiblePaths=/var/runx\n",
+        "InaccessiblePaths=%S/lampos-eyes\n",
+        "InaccessiblePaths=-%t/lampos-eyes\n",
         "InaccessiblePaths=/run\nInaccessiblePaths=\n",
         "",
     ] {
@@ -807,8 +903,9 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
 /// `only_the_eyes_see_camera_images_folder` names the voice beside
 /// lamp-seen). Under that hide the file is never there, and every look would
 /// go without its picture. The hide is read however it is written (with or
-/// without `-`, beside other paths, after an empty reset, or of a folder
-/// above it such as `/run`), so a spelling can't slip past. Only the
+/// without `-`, beside other paths, after an empty reset, of a folder above
+/// it such as `/run`, through `/var/run`, or with a specifier such as
+/// `%t`), so a spelling can't slip past. Only the
 /// shipped unit is read: a drop-in on a lamp that hides the folder again
 /// passes every test, and its looks then go with `no file` in the journal.
 #[test]

@@ -106,8 +106,10 @@ pub const EYES_IMAGE: &str = "/run/lampos-eyes-image/camera.jpg";
 /// a user who can't make `/run/lampos-voice`. [`STILL_FILE`] and
 /// [`EYES_IMAGE`] are then that folder's `lampos-voice/look.jpg` and
 /// `lampos-eyes-image/camera.jpg`, where lamp-sim's stand-in eyes write
-/// the `camera/image` frame. A product build never reads it (as lamp-tasks'
-/// `sim-paths` and `LAMP_SIM_OPENCLAW_TOKEN`).
+/// the `camera/image` frame. A product build never takes it (as lamp-tasks'
+/// `sim-paths` and `LAMP_SIM_OPENCLAW_TOKEN`): set there, the journal says
+/// once at start that it is ignored, as a `sim-paths` build says a folder
+/// it refuses ([`say_sim_run`]).
 pub const SIM_RUN_ENVIRONMENT: &str = "LAMP_SIM_RUN_DIR";
 
 /// Where this voice keeps its still: [`STILL_FILE`], or in a `sim-paths`
@@ -141,11 +143,71 @@ fn resolved(path: &str) -> PathBuf {
 /// takes (`sight::usable`); otherwise as it is.
 #[cfg(any(test, feature = "sim-paths"))]
 fn sim_resolved(root: Option<&std::ffi::OsStr>, path: &str) -> PathBuf {
-    root.map(Path::new)
+    root.and_then(|root| sim_taken(root, path))
+        .unwrap_or_else(|| PathBuf::from(path))
+}
+
+/// `path` under `root` in place of `/run`, if `root` is taken for it.
+#[cfg(any(test, feature = "sim-paths"))]
+fn sim_taken(root: &std::ffi::OsStr, path: &str) -> Option<PathBuf> {
+    Some(Path::new(root))
         .filter(|root| root.is_absolute())
         .map(|root| root.join(path.strip_prefix("/run/").unwrap_or(path)))
         .filter(|at| crate::sight::usable(at))
-        .unwrap_or_else(|| PathBuf::from(path))
+}
+
+/// The journal's line at the keeper's start in a `sim-paths` build when
+/// [`SIM_RUN_ENVIRONMENT`] names a folder refused for the still or the
+/// image (relative, with `..`, or making a path longer than the worker
+/// takes): the folder, quoted, and the paths then used. None when both are
+/// under it.
+#[cfg(any(test, feature = "sim-paths"))]
+fn sim_refused_line(root: &std::ffi::OsStr) -> Option<String> {
+    let (still, image) = (sim_taken(root, STILL_FILE), sim_taken(root, EYES_IMAGE));
+    if still.is_some() && image.is_some() {
+        return None;
+    }
+    Some(format!(
+        "lamp-voice: {SIM_RUN_ENVIRONMENT} {:?} refused (an absolute folder, no .., \
+         its paths at most 200 bytes): the still is {}, the image {}",
+        Path::new(root),
+        still.unwrap_or_else(|| PathBuf::from(STILL_FILE)).display(),
+        image.unwrap_or_else(|| PathBuf::from(EYES_IMAGE)).display()
+    ))
+}
+
+/// The journal's line at the keeper's start in a build without `sim-paths`
+/// (every product build) when [`SIM_RUN_ENVIRONMENT`] is set: it is
+/// ignored, and the product's paths are used. Only such a build holds it,
+/// as only a `sim-paths` build holds [`sim_refused_line`]'s (what tells
+/// the two apart in a binary: the product's names the variable too).
+#[cfg(any(test, not(feature = "sim-paths")))]
+fn sim_ignored_line() -> String {
+    format!(
+        "lamp-voice: {SIM_RUN_ENVIRONMENT} is ignored: this build has no sim paths, \
+         the still is {STILL_FILE}, the image {EYES_IMAGE}"
+    )
+}
+
+/// Said once, at the keeper's start: a [`SIM_RUN_ENVIRONMENT`] this voice
+/// does not take ([`sim_refused_line`]).
+#[cfg(feature = "sim-paths")]
+fn say_sim_run() {
+    if let Some(line) = std::env::var_os(SIM_RUN_ENVIRONMENT)
+        .as_deref()
+        .and_then(sim_refused_line)
+    {
+        eprintln!("{line}");
+    }
+}
+
+/// Said once, at the keeper's start: [`SIM_RUN_ENVIRONMENT`] set for a
+/// build that never reads it ([`sim_ignored_line`]).
+#[cfg(not(feature = "sim-paths"))]
+fn say_sim_run() {
+    if std::env::var_os(SIM_RUN_ENVIRONMENT).is_some() {
+        eprintln!("{}", sim_ignored_line());
+    }
 }
 
 /// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
@@ -763,8 +825,10 @@ impl TopicLook {
     /// [`STILL_FILE`] from the eyes' [`EYES_IMAGE`] ([`still_file`] and
     /// [`eyes_image`]). None, said once, when the bus can't be used: a look
     /// then has no still and says the eye was shut. A still left by a voice
-    /// before is removed either way.
+    /// before is removed either way. A [`SIM_RUN_ENVIRONMENT`] not taken is
+    /// said once first ([`say_sim_run`]).
     pub fn from_environment() -> Option<Self> {
+        say_sim_run();
         let still = still_file();
         remove(&still);
         let started =

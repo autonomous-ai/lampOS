@@ -4398,16 +4398,49 @@ fn only_the_eyes_see_camera_images_folder() {
         "lampos.conf does not make /run/lampos-eyes-image"
     );
     let hidden = "\nInaccessiblePaths=-/run/lampos-eyes-image\n";
+    // One path of the line as systemd takes it for a system unit: without
+    // the `-` or `+` before it; its specifiers expanded (`%t`, the runtime
+    // folder, is `/run`; `%S` `/var/lib`, `%C` `/var/cache`, `%L`
+    // `/var/log`, `%E` `/etc`, `%T` `/tmp`, `%V` `/var/tmp`, `%%` a `%`), any
+    // other taken as `/`, which hides everything, so a spelling this can't
+    // resolve fails rather than passes; and `/var/run` as the `/run` it links
+    // to on the lamp's Debian (systemd follows the link).
+    fn as_systemd_takes(path: &str) -> std::path::PathBuf {
+        let mut expanded = String::new();
+        let mut chars = path.trim_start_matches(['-', '+']).chars();
+        while let Some(c) = chars.next() {
+            if c != '%' {
+                expanded.push(c);
+                continue;
+            }
+            expanded.push_str(match chars.next() {
+                Some('%') => "%",
+                Some('t') => "/run",
+                Some('S') => "/var/lib",
+                Some('C') => "/var/cache",
+                Some('L') => "/var/log",
+                Some('E') => "/etc",
+                Some('T') => "/tmp",
+                Some('V') => "/var/tmp",
+                _ => return "/".into(),
+            });
+        }
+        let path = std::path::Path::new(&expanded);
+        match path.strip_prefix("/var/run") {
+            Ok(rest) => std::path::Path::new("/run").join(rest),
+            Err(_) => path.to_path_buf(),
+        }
+    }
     // Whether any `InaccessiblePaths=` line hides the folder: names it or a
     // folder above it (`/run`, `/`), with or without `-` or `+`, beside other
-    // paths or with a `/` after it; whole names only.
+    // paths, with a `/` after it, through `/var/run` or with a specifier
+    // such as `%t`; whole names only.
     let hides = |text: &str| {
         text.lines()
             .filter_map(|line| line.trim().strip_prefix("InaccessiblePaths="))
             .flat_map(str::split_whitespace)
             .any(|path| {
-                std::path::Path::new("/run/lampos-eyes-image")
-                    .starts_with(path.trim_start_matches(['-', '+']))
+                std::path::Path::new("/run/lampos-eyes-image").starts_with(as_systemd_takes(path))
             })
     };
     for (text, hides_it) in [
@@ -4416,11 +4449,20 @@ fn only_the_eyes_see_camera_images_folder() {
         ("InaccessiblePaths=/run\n", true),
         ("InaccessiblePaths=-/run/\n", true),
         ("InaccessiblePaths=/\n", true),
+        ("InaccessiblePaths=/var/run\n", true),
+        ("InaccessiblePaths=-/var/run/lampos-eyes-image/\n", true),
+        ("InaccessiblePaths=%t/lampos-eyes-image\n", true),
+        ("InaccessiblePaths=-%t\n", true),
+        ("InaccessiblePaths=%d/x\n", true),
         ("InaccessiblePaths=/run/lampos-eyes\n", false),
+        ("InaccessiblePaths=/run/lampos-eyes-imagex\n", false),
         (
             "InaccessiblePaths=/run/lampos-eyes-image/camera.jpg\n",
             false,
         ),
+        ("InaccessiblePaths=/var/runx\n", false),
+        ("InaccessiblePaths=%S/lampos-eyes\n", false),
+        ("InaccessiblePaths=-%t/lampos-eyes\n", false),
         ("# InaccessiblePaths=/run\n", false),
     ] {
         assert_eq!(hides(text), hides_it, "{text}");
