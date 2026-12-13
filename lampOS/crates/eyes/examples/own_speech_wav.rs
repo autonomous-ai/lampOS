@@ -23,112 +23,40 @@
 //! speaks: not read, the model and the gate started afresh after them, as
 //! the study's `gen_probs.py` runs it. With `--probs FILE`, each window's
 //! probability as little-endian f32 (0 for a held window or one the gate
-//! left unread). Nothing else is written; the sound is read from the file
-//! only.
+//! left unread). With `--gain-db DB` the sound is turned down (DB at or
+//! under 0, its samples scaled and rounded to 16 bits, in memory), and
+//! with `--gate-dbfs BAR` the gate's bar is BAR in place of
+//! `own_speech::GATE_DBFS` (`every`: every window read, as before #10240),
+//! for the quieter-talk check (`own_speech_sweep`). Nothing else is
+//! written; the sound is read from the file only.
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
-use lamp_eyes::own_speech::{Feed, Probability, Spans, Vad, WINDOW};
+use lamp_eyes::own_speech::{Feed, GATE_DBFS, Spans, Vad, WINDOW};
 
-type Error = Box<dyn std::error::Error + Send + Sync>;
+#[path = "shared/wav.rs"]
+mod wav;
 
-fn samples(path: &str) -> Result<Vec<i16>, Error> {
-    let bytes = std::fs::read(path)?;
-    if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-        return Err("not a WAV file".into());
-    }
-    let mut at = 12;
-    while at + 8 <= bytes.len() {
-        let id = &bytes[at..at + 4];
-        let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into()?) as usize;
-        let body = at + 8;
-        if id == b"fmt " {
-            let format = u16::from_le_bytes(bytes[body..body + 2].try_into()?);
-            let channels = u16::from_le_bytes(bytes[body + 2..body + 4].try_into()?);
-            let rate = u32::from_le_bytes(bytes[body + 4..body + 8].try_into()?);
-            let bits = u16::from_le_bytes(bytes[body + 14..body + 16].try_into()?);
-            if (format, channels, rate, bits) != (1, 1, 16_000, 16) {
-                return Err("the file must be 16-bit mono 16 kHz PCM".into());
-            }
-        } else if id == b"data" {
-            let end = (body + size).min(bytes.len());
-            return Ok(bytes[body..end]
-                .chunks_exact(2)
-                .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
-                .collect());
-        }
-        at = body + size + (size & 1);
-    }
-    Err("no data chunk".into())
-}
-
-/// The held windows, `n` of them: each line of `path` is `FROM TO`.
-fn held_windows(path: &str, n: usize) -> Result<Vec<bool>, Error> {
-    let mut held = vec![false; n];
-    for line in std::fs::read_to_string(path)?.lines() {
-        let mut parts = line.split_whitespace();
-        let (Some(from), Some(to), None) = (parts.next(), parts.next(), parts.next()) else {
-            continue;
-        };
-        let (from, to) = (from.parse::<usize>()?, to.parse::<usize>()?.min(n));
-        for window in held.iter_mut().take(to).skip(from) {
-            *window = true;
-        }
-    }
-    Ok(held)
-}
-
-/// The model, each window's probability kept in order: 0 for one the gate
-/// left unread.
-struct Kept {
-    vad: Vad,
-    out: Rc<RefCell<Vec<f32>>>,
-}
-
-impl Probability for Kept {
-    fn probability(&mut self, window: &[f32]) -> Result<f32, Error> {
-        let probability = self.vad.probability(window)?;
-        self.out.borrow_mut().push(probability);
-        Ok(probability)
-    }
-
-    fn skip(&mut self, window: &[f32]) {
-        self.vad.skip(window);
-        self.out.borrow_mut().push(0.0);
-    }
-
-    fn reset(&mut self) {
-        self.vad.reset();
-    }
-}
-
-/// Each span once, as it closes: by the last span's end moving on, since in
-/// a burst one span can end and the next open between two looks; `open_from`
-/// is the open one's start as last seen.
-fn track(spans: &Spans, open_from: &mut Option<u64>, found: &mut Vec<(u64, u64)>) {
-    let end = spans.last_end_us();
-    if end > found.last().map_or(0, |(_, last)| *last)
-        && let Some(from) = *open_from
-    {
-        found.push((from, end));
-    }
-    *open_from = spans.open_from_us();
-}
+use wav::{Error, Kept, held_windows, samples, track, turned_down};
 
 fn main() -> Result<(), Error> {
     let args: Vec<String> = std::env::args().collect();
     let (Some(model), Some(wav)) = (args.get(1), args.get(2)) else {
-        return Err("usage: own_speech_wav MODEL WAV [--held FILE] [--probs FILE]".into());
+        return Err("usage: own_speech_wav MODEL WAV [--held FILE] [--probs FILE] [--gain-db DB] [--gate-dbfs BAR|every]".into());
     };
     let (mut held_path, mut probs_path) = (None, None);
+    let (mut down_db, mut bar_dbfs) = (0.0, GATE_DBFS);
     let mut rest = args[3..].iter();
     while let Some(flag) = rest.next() {
         match (flag.as_str(), rest.next()) {
             ("--held", Some(path)) => held_path = Some(path.clone()),
             ("--probs", Some(path)) => probs_path = Some(path.clone()),
+            ("--gain-db", Some(db)) => down_db = -db.parse::<f64>()?,
+            ("--gate-dbfs", Some(bar)) if bar == "every" => bar_dbfs = f64::NEG_INFINITY,
+            ("--gate-dbfs", Some(bar)) => bar_dbfs = bar.parse()?,
             _ => return Err(format!("unknown or incomplete argument {flag:?}").into()),
         }
     }
-    let pcm = samples(wav)?;
+    let pcm = turned_down(&samples(wav)?, down_db);
     let n = pcm.len() / WINDOW;
     let held = match held_path.as_deref() {
         Some(path) => held_windows(path, n)?,
@@ -141,11 +69,11 @@ fn main() -> Result<(), Error> {
     let mut feed = Feed::new(Kept {
         vad: Vad::load(std::path::Path::new(model))?,
         out: out.clone(),
-    });
+    })
+    .with_gate_dbfs(bar_dbfs);
     let mut spans = Spans::default();
     let mut found: Vec<(u64, u64)> = Vec::new();
     let mut opened_at: Vec<u64> = Vec::new();
-    let mut open_from: Option<u64> = None;
     let began = Instant::now();
     for (k, block) in pcm.chunks(block_len).enumerate() {
         let at_us = (k as u64 + 1) * block_us;
@@ -155,7 +83,7 @@ fn main() -> Result<(), Error> {
         if spans.opened > opened {
             opened_at.push(at_us);
         }
-        track(&spans, &mut open_from, &mut found);
+        track(&spans, &mut found);
     }
     // The windows still waiting for their burst at the end of the file.
     let opened = spans.opened;
@@ -163,9 +91,9 @@ fn main() -> Result<(), Error> {
     if spans.opened > opened {
         opened_at.push((pcm.len() as u64).div_ceil(block_len as u64) * block_us);
     }
-    track(&spans, &mut open_from, &mut found);
+    track(&spans, &mut found);
     let wall = began.elapsed();
-    if let Some(from) = open_from {
+    if let Some(from) = spans.open_from_us() {
         found.push((from, u64::MAX));
     }
     if let Some(path) = probs_path {
