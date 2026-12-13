@@ -94,8 +94,13 @@ pub fn on() -> bool {
 /// look's still (`--eyes-look PATH --eyes-look-full`).
 pub const STILL_FILE: &str = "/run/lampos-voice/look.jpg";
 /// The one file a `camera/image` message may name for the voice to read:
-/// the eyes' (`lamp_eyes::camera_image::PATH`).
-pub const EYES_IMAGE: &str = "/run/lampos-eyes/camera.jpg";
+/// the eyes' (`lamp_eyes::camera_image::PATH`, which a test holds this
+/// to), in a folder of its own since #10303. The product's
+/// `lamp-voice.service` hides that folder (`InaccessiblePaths=`) while the
+/// switch is off, as every unit that does not read the camera does (only
+/// the eyes' and lamp-seen's see it): the switch's turning on lifts that
+/// one hide in the same change.
+pub const EYES_IMAGE: &str = "/run/lampos-eyes-image/camera.jpg";
 /// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
 /// A frame captured longer ago than this when it is handled is stale.

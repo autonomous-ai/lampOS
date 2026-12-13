@@ -657,6 +657,36 @@ fn the_voices_unit_removes_the_still_after_any_stop() {
     assert!(unit.contains(&line), "{line}");
 }
 
+/// The one file the voice takes a frame from is the one the eyes write
+/// (`lamp_eyes::camera_image::PATH`; the voice does not build on lamp-eyes,
+/// so its source is read): moved to a folder of its own by #10303, a path
+/// that differs would pass over every frame.
+#[test]
+fn the_eyes_image_is_the_file_the_eyes_write() {
+    let eyes = include_str!("../../../eyes/src/camera_image.rs");
+    let line = format!("\npub const PATH: &str = \"{EYES_IMAGE}\";\n");
+    assert!(eyes.contains(&line), "{line}");
+}
+
+/// The product's voice unit hides the eyes' image folder (#10303) while it
+/// leaves the switch off, and the switch's turning on lifts that hide in the
+/// same change (lamp-update's `only_the_eyes_see_camera_images_folder` then
+/// names the voice beside lamp-seen): under the hide the file is never
+/// there, and every look would go without its picture.
+#[test]
+fn the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off() {
+    let unit = include_str!("../../../../deploy/product/lamp-voice.service");
+    let folder = Path::new(EYES_IMAGE)
+        .parent()
+        .unwrap()
+        .display()
+        .to_string();
+    assert_eq!(folder, "/run/lampos-eyes-image");
+    let hidden = unit.contains(&format!("\nInaccessiblePaths=-{folder}\n"));
+    let on = unit.contains(&format!("\nEnvironment={ENVIRONMENT}=on\n"));
+    assert!(hidden != on, "hidden {hidden}, switch on {on}");
+}
+
 /// A reading of the head is judged by the monotonic clock when its header
 /// says it is this boot's, so a step of the wall clock moves nothing; one
 /// with no clock (the body's today) by the wall clock, the one the parts
