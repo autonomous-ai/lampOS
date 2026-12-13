@@ -526,8 +526,8 @@ mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
 (`Engine::joining_a_called_names_line`). Trước đây, khi tắt, câu đó được xét như câu riêng
 và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
 `called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
-("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm
-(`LAMP_REST_THROUGH_SOUNDS`), khi có dấu hiệu hai người, hay khi câu của tên
+("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm,
+khi có dấu hiệu hai người, hay khi câu của tên
 không phải lời gọi. Kiểm thử:
 `name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`.
 
