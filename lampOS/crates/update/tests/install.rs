@@ -4195,10 +4195,7 @@ fn the_product_sleeps_and_wakes_with_the_privacy_slide() {
 /// plan marked (`LAMP_MEMORY_STRENGTH`), two of Tiers' ideas in Days, are on
 /// in the product (the memory owner's call on 5 Nov, off for the candidate on
 /// 6 Nov, #5464, and back on after their played checks on lamp-06c1 on 6 Nov,
-/// #5331 and #5503). A newer correction first (`LAMP_MEMORY_NEWER_FIRST`)
-/// stays off: with REPLACES and KEEP_QUIETLY on, a played correction is
-/// replaced or kept alone, so it is not reachable as played. Each sends its
-/// field only with Days on.
+/// #5331 and #5503). Each sends its field only with Days on.
 #[test]
 fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
     let voice = install::PRODUCT
@@ -4214,12 +4211,6 @@ fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.contains("LAMP_MEMORY_NEWER_FIRST")),
-        "the voice sets LAMP_MEMORY_NEWER_FIRST"
-    );
 }
 
 /// A known person's rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389) is on

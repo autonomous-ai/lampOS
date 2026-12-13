@@ -65,7 +65,7 @@ enum Extra {
         day_to: Option<String>,
         #[serde(default)]
         recall_v2: bool,
-        /// The voice's `LAMP_MEMORY_NEWER_FIRST`: a later correction goes
+        /// With `newer_first`, a later correction goes
         /// before what it corrects, which says `"earlier":true`
         /// (`Wider::newer_first`). Without it, as before.
         #[serde(default)]
@@ -143,7 +143,7 @@ enum Extra {
         day_to: Option<String>,
         #[serde(default)]
         recall_v2: bool,
-        /// The voice's `LAMP_MEMORY_NEWER_FIRST`: a later correction goes
+        /// With `newer_first`, a later correction goes
         /// before what it corrects, which says `"earlier":true`
         /// (`Wider::newer_first`). Without it, as before.
         #[serde(default)]
@@ -458,8 +458,7 @@ enum Extra {
         #[serde(default)]
         deed_unix_ms: Option<u64>,
     },
-    /// The linked-service memory plan, slice 1b: an agent's record from
-    /// `linked.sock`, with no person; memory finds the owner from the task
+    /// An agent's record with no person. Memory finds the owner from the task
     /// row the voice wrote (`Days::linked_record_put`). Every field is
     /// required, `source_kind` and `summary` among them; a blank summary
     /// is refused `empty`.

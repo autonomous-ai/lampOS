@@ -350,9 +350,8 @@ policy and the development registration.
 
 `lampos_today_partial_next` is today's partial arm with the memory owner's
 Tiers-ideas switches on (3 Nov, P1-P3): its `search` also sends
-`newer_first` and `strength`, its `session_open` `strength` and `profile`, as
-the voice sends them with `LAMP_MEMORY_NEWER_FIRST`, `LAMP_MEMORY_STRENGTH`
-and `LAMP_MEMORY_PROFILE` on. A recalled entry reaches the answerer as the
+`newer_first` and `strength`, its `session_open` `strength` and `profile`. Only the
+benchmark requests `newer_first` in this comparison. A recalled entry reaches the answerer as the
 voice's recall tells it (`remember.rs`): its `strength` only in the voice's
 words (`strength_told`; a label it doesn't tell is dropped), never `earlier`
 (it only orders entries), and a kept thing with an `on` day carries

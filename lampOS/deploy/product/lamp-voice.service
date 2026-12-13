@@ -514,7 +514,7 @@ Environment=LAMP_MEMORY_DOUBT_UNDOES=on
 Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on
 # LAMP_MEMORY_GUEST_MARKED (#8639): a guest's words kept marked as a guest's, expiring after 30 days.
 Environment=LAMP_MEMORY_GUEST_MARKED=on
-# Tiers' ideas in Days (docs/memory-days.md): PROFILE first (#5464, #5331), STRENGTH marks a maybe (#5503); LAMP_MEMORY_NEWER_FIRST stays off.
+# Tiers' ideas in Days (docs/memory-days.md): PROFILE first (#5464, #5331), STRENGTH marks a maybe (#5503).
 Environment=LAMP_MEMORY_STRENGTH=on
 Environment=LAMP_MEMORY_PROFILE=on
 # LAMP_MEMORY_NOTE_RICH: a known person's session note up to 16 KB, with their latest weekly summary, on the second

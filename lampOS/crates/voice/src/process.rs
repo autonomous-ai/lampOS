@@ -1669,10 +1669,6 @@ fn worker_command(
             role,
             var(crate::remember::RECALL_V2_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_newer_first_worker_environment(
-            role,
-            var(crate::remember::NEWER_FIRST_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_strength_worker_environment(
             role,
             var(crate::remember::STRENGTH_ENVIRONMENT).as_deref(),
@@ -2540,17 +2536,6 @@ fn memory_recall_v2_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::RECALL_V2_ENVIRONMENT, "on"))
-}
-
-// The Tiers-ideas fields (3 Nov plan), each passed the same narrow way: the
-// exact `on`, to the two routes that recall and open a session note through
-// the Days client (each reads it in `remember::start`).
-fn memory_newer_first_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::NEWER_FIRST_ENVIRONMENT, "on"))
 }
 
 // `LAMP_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
@@ -4916,12 +4901,6 @@ mod tests {
                         "LAMP_MEMORY_RECALL_V2",
                         ["provider", "second"].as_slice(),
                     ),
-                    // And the Tiers-ideas fields (3 Nov plan).
-                    (
-                        memory_newer_first_worker_environment,
-                        "LAMP_MEMORY_NEWER_FIRST",
-                        ["provider", "second"].as_slice(),
-                    ),
                     (
                         memory_strength_worker_environment,
                         "LAMP_MEMORY_STRENGTH",
@@ -5581,7 +5560,6 @@ mod tests {
                     crate::nightly::ENVIRONMENT,
                     crate::nightly::CHAPTERS_ENVIRONMENT,
                     crate::remember::RECALL_V2_ENVIRONMENT,
-                    crate::remember::NEWER_FIRST_ENVIRONMENT,
                     crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::SEMANTIC_ENVIRONMENT,
@@ -5940,7 +5918,6 @@ mod tests {
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
                     "LAMP_MEMORY_LINK_USED=on",
-                    "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
@@ -6086,7 +6063,6 @@ mod tests {
                     "LAMP_MEMORY_LOOKUP_DEBUG=on",
                     "LAMP_MEMORY_LOOKUP_FOCUS=on",
                     "LAMP_MEMORY_LOOKUP_SALT=on",
-                    "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_ABOUT_MOST=640",
                     "LAMP_MEMORY_NOTE_BYTES=4096",

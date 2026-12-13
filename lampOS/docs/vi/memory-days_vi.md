@@ -353,8 +353,7 @@ hai; bật trong bản sản phẩm), câu lamp không chắc đã nghe đúng t
 giữ, và lamp không hỏi gì. Đây là quy tắc "không hỏi" của chủ sản phẩm ngày
 18/11: "An unsure line is simply not acted on, with no 'did you say…?'". Sự
 nghi ngờ đến từ chính mô hình, không từ danh sách từ nào phán xét lời người
-nói: lời của vòng trả lời nghi ngờ điều đã nghe, hoặc câu của mô hình có cách
-viết gần với một từ đã nghe. Một `remember` mà chính vòng của nó nghi ngờ thì
+nói. Một `remember` mà chính vòng của nó nghi ngờ thì
 không chạy, và mô hình được báo là không giữ gì, phải nói ngắn gọn cho người
 đó biết, không kèm câu hỏi ("I didn't catch that well enough to keep it."), và
 dừng câu trả lời ở đó, không hỏi gì (không "did you say …?", không bảo nói lại,
@@ -510,14 +509,9 @@ phòng có `more`; với memory cũ không có `more`, khi hai phần cộng l�
 quả; và khi phần của căn phòng không được hỏi vì phần của người đó đã dùng hết
 hạn mức. Khi đó mô hình không được nói những ngày còn lại không có gì.
 
-## Lời sửa mới hơn xếp trước (`LAMP_MEMORY_NEWER_FIRST`)
+## Lời sửa mới hơn xếp trước (`newer_first`)
 
-Khi bật `LAMP_MEMORY_NEWER_FIRST=on` (kế hoạch đưa ý tưởng của Tiers vào Days
-của người phụ trách trí nhớ, 3/11, phần P1; tắt nếu không đặt; ý tưởng phỏng
-theo cách memory-tiers thay thế bằng "bằng chứng mới hơn của chính chủ",
-[memory-tiers.md](../memory-tiers.md)), `search` hay `recall` của một lần
-truy xuất sẽ có thêm `"newer_first":true` (P4, voice gửi trường này; một
-`recall` không có truy vấn thì không, dù kho cũng trả lời nó ở đó).
+Days nhận `"newer_first":true` trong `search` hoặc `recall`.
 Trong các bản ghi truy vấn đã tìm được cho một người đã nhận ra, một câu mới
 hơn sửa một câu cũ hơn được xếp trước trong `search`, và câu cũ có
 `"earlier":true`; `recall` vẫn giữ thứ tự thời gian và chỉ thêm `earlier`.
@@ -810,7 +804,7 @@ Socket chính nhận lệnh `linked_record` không có trường `person`.
   Mọi trường đều bắt buộc, và không nhận trường nào khác. `summary` phải
   nói việc đã làm: thiếu thì `bad_request`, trống sau khi làm gọn thì
   `empty` (`Days::linked_record_put`), nên hàng của agent luôn có những từ
-  mà lệnh quên một điều khớp được. Socket chính cũng nhận lệnh này. Một bản
+  mà lệnh quên một điều khớp được. Một bản
   ghi `agent` đưa thẳng vào kho (`service_record`) không có summary, hỏi
   trước một lệnh quên một điều của chủ nó, bị từ chối `forgotten`
   (`refuse_forgotten`): không có từ nào để khớp, kho không biết được nó
@@ -834,23 +828,6 @@ Socket chính nhận lệnh `linked_record` không có trường `person`.
   điểm việc sớm hơn đồng hồ của memory quá 5 s bị từ chối `bad_time`, để một
   thời điểm tương lai không vượt qua được lần quên sau đó. Trả lời là
   `{"ok":true,"status":…,"key":"a-<run>-<n>"}`.
-- **Bên ghi không bao giờ chờ lâu** (điều kiện 3). Một yêu cầu một kết nối,
-  `LINKED_PATIENCE` (250 ms) để gửi và 250 ms để nhận câu trả lời; rồi kết
-  nối kết thúc. Server phục vụ từng client một, nên bên ghi bị kẹt giữ các
-  lệnh gọi memory của voice tối đa 250 ms, không phải 2 s của socket chính.
-  Giới hạn và bỏ của chính bên ghi (cùng hộp chờ của nó) thuộc lát 4.
-- **Đếm bản bị bỏ.** Mỗi bản ghi không được giữ được đếm theo lý do
-  (`LinkedDrops`: `no_owner`, `forgotten`, `refused` cho mọi từ chối khác,
-  `late` khi yêu cầu không gửi hay câu trả lời không được nhận kịp) và nói
-  trong một dòng journal kèm số đếm, ví dụ `linked socket: linked_record
-  person=everyone refused error=no_owner; dropped: no_owner=1 forgotten=0
-  refused=0 late=0`. Không ghi nội dung nào.
-- **Quay về bản cũ.** Bản build cũ không có `linked.sock` và không có
-  `linked_record` (`unknown_op`); bản ghi đã giữ là hàng `agent` bình thường
-  mà bản cũ bỏ qua như lát 1 đã nói. Không quay về trước lát 1 khi công tắc
-  của một bên ghi liên kết đang bật, trừ khi các hàng liên kết đã được xoá
-  hết trước (quên tất cả, hoặc lệnh xoá của chính công tắc đó): lệnh quên
-  một điều của bản cũ không đọc `summary`, nên không xoá được chúng.
 
 ### Hộp chờ liên kết của voice (lát 2, dưới `LAMP_SERVICE_RECORDS`)
 
@@ -1533,7 +1510,7 @@ phòng:
 
 ## Ý tưởng của Tiers trong Days: PROFILE và STRENGTH bật trong bản sản phẩm
 
-`LAMP_MEMORY_NEWER_FIRST`, `LAMP_MEMORY_STRENGTH` và `LAMP_MEMORY_PROFILE`
+`LAMP_MEMORY_STRENGTH` và `LAMP_MEMORY_PROFILE`
 (kế hoạch ý tưởng Tiers của người phụ trách trí nhớ, 3/11; mỗi công tắc chỉ
 nhận `on`, chỉ với Days) được bật trong unit voice của bản sản phẩm từ 5/11
 theo quyết định của người phụ trách trí nhớ, và tắt cho bản ứng viên ngày 6/11
@@ -1541,13 +1518,8 @@ theo quyết định của người phụ trách trí nhớ, và tắt cho bản
 trên lamp-06c1 ngày 6/11 (PASS bd98421414, #5331), và `LAMP_MEMORY_STRENGTH`
 bật lại sau khi bài phát thử trên lamp-06c1 ngày 6/11 cho thấy mục đã giữ 579
 mang `strength:"maybe"` và câu trả lời đọc nó cho "Am I doing pottery?" (#5503,
-[lần chạy](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)). `LAMP_MEMORY_NEWER_FIRST` vẫn tắt:
-khi `LAMP_MEMORY_REPLACES` và `LAMP_KEEP_QUIETLY` bật, một lời sửa nói khi
-phát thử hoặc thay thế câu cũ, hoặc được giữ một mình, nên `earlier:true` không
-đạt tới được khi phát thử. Khi bật, một lời
-sửa nói trong lúc trò chuyện
-("thật ra bây giờ là trà xanh") được trả về trước câu cũ mà nó sửa, và câu cũ
-mang `earlier`; một điều nói như "có lẽ" hay một dự định được đánh dấu
+[lần chạy](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)).
+Một điều nói như "có lẽ" hay một dự định được đánh dấu
 `maybe` hay `plan`, nên đèn không nói như thể nó đã xong hay đã đặt; và ghi chú
 phiên dành 600 byte đầu cho sở thích và các điều đã giữ của người đó. Cần
 lamp-memory cùng bản build, điều mà bản cài sản phẩm luôn mang theo

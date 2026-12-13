@@ -381,7 +381,7 @@ fn a_question_about_an_finds_an_likes_tea() {
     }
 }
 
-/// The voice's `LAMP_MEMORY_NEWER_FIRST` (`newer_first`, the memory
+/// `newer_first` (the memory
 /// owner's Tiers-ideas plan, 3 Nov, adapted from memory-tiers): of what a
 /// search or recall found, a later line of the person's own that corrects
 /// an earlier one goes before it, and the earlier one says

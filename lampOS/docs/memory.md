@@ -2719,8 +2719,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     only; on in the product). The product owner's no-asks rule of 18 Nov:
     "An unsure line is simply not acted on, with no 'did you say…?'". The
     doubt is the model's own, never a word list judging the person: its
-    round's words doubt what was heard, or its sentence has a near spelling
-    of a heard word. A `remember` its own round doubts is not run, and the
+    round's words doubt what was heard. A `remember` its own round doubts is not run, and the
     model is told nothing is kept, to tell them so in a few words with no
     question ("I didn't catch that well enough to keep it.",
     `doubted::NOT_CAUGHT_LINE`) and end the reply there, never to ask
@@ -3638,28 +3637,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   one connection; K is the whole search, so a turn's latency beyond it is not
   the memory's.
 
-- **A newer correction first** (`LAMP_MEMORY_NEWER_FIRST=on`, the memory
-  owner's Tiers-ideas plan, 3 Nov, P1; with the Days client only; off unless
-  set; adapted from memory-tiers' supersession, [memory-tiers.md](memory-tiers.md)).
-  - **What changes:** of what recall found, a later line of the person's own
-    that corrects an earlier one ("Actually, my tea is now peppermint, no
-    longer jasmine" after "it is jasmine tea") goes before it, and the
-    earlier one is marked `earlier`. A correction is later, says a cue
-    (`actually`, `no longer`, `not … anymore`, `changed to`, `moved to`,
-    `now it's`, `instead`, `thật ra`, `không còn`, `đổi sang`, `chuyển
-    sang`, `bây giờ là`, `thay vì`; never a bare `now` or `giờ`) and is
-    about the same fact: two or more of the earlier line's distinctive
-    words, all but at most one. Ignored for the room's scope, whose lines
-    are many speakers'.
-  - **What does not:** the same records, of the same person, nothing
-    retired or kept; no model call, no migration (memory-days.md).
-  - **Off:** no field is sent and every answer is as before.
-  - Tests: `crates/memory/tests/it/days_recall.rs` `newer_first::`
-    (`newer_correction_ranks_first`, `no_cue_keeps_fts_rank`,
-    `other_person_never_reordered_in`, `room_scope_is_never_reordered`,
-    `off_is_byte_identical`) and
-    `search::newer_first_tests`. The voice sends the field on a recall's search (P4, below).
-
 - **Said, plan or maybe** (the memory owner's Tiers-ideas plan, 3 Nov, P2,
   `LAMP_MEMORY_STRENGTH=on`, with the Days client only; off unless set).
   Adapted from Tiers ([memory-tiers.md](memory-tiers.md)): a line found by
@@ -3684,25 +3661,18 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (P4, below).
 
 - **Tiers' ideas in Days** (3 November plan; credit memory-tiers.md,
-  Tiers). Three voice switches, each off unless exactly `on`, with the Days
-  client only, each sending one request field only when on (with all three
-  off, every request is as before; memory-days.md has the fields):
-  - `LAMP_MEMORY_NEWER_FIRST`: a recall's search asks for a newer correction
-    ahead of the older line it corrects (`newer_first`).
+  Tiers). Two voice switches each send one request field with the Days
+  client when set to `on` (see memory-days.md).
   - `LAMP_MEMORY_STRENGTH`: a recall's search and the session note ask for a
     maybe or a plan to be marked as such (`strength`).
   - `LAMP_MEMORY_PROFILE`: the session note keeps a band for tastes and kept
     facts before promises and threads (`profile`).
-  An older lamp-memory refuses the fields, so upgrade both together. All
-  three were turned on in the product by the memory owner's call on 5 Nov
-  and off for the candidate on 6 Nov (#5464). `LAMP_MEMORY_PROFILE` is back
+  An older lamp-memory refuses the fields, so upgrade both together.
+  `LAMP_MEMORY_PROFILE` is back
   on after its played check passed on lamp-06c1 on 6 Nov (PASS bd98421414,
   #5331), and `LAMP_MEMORY_STRENGTH` after its played check on lamp-06c1 on
   6 Nov showed kept entry 579 with `strength:"maybe"` and the pottery answer
   that read it (#5503, [the run](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)).
-  `LAMP_MEMORY_NEWER_FIRST` stays off: with `LAMP_MEMORY_REPLACES` and
-  `LAMP_KEEP_QUIETLY` on, a played correction is either replaced or kept
-  alone, so it is not reachable as played.
 
 - **A day's lines when no word is shared** (`LAMP_MEMORY_DAY_LINES_NO_WORD=on`,
   part of #9674's memory goal; with the Days client only; off unless set,

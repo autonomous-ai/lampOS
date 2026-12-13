@@ -86,7 +86,7 @@ pub struct Partial {
 /// The setup that sends the Tiers-ideas switches (P4b).
 pub const NEXT: &str = "lampos_today_partial_next";
 /// The partial arm's `search`. With `next` it also sends `newer_first`
-/// (`LAMP_MEMORY_NEWER_FIRST`) and `strength` (`LAMP_MEMORY_STRENGTH`);
+/// and `strength` (`LAMP_MEMORY_STRENGTH`);
 /// without it, the bytes are today's. A Days without those fields refuses
 /// them (`deny_unknown_fields`), so the setup never runs as today's.
 pub fn search_request(owner: &str, query: &str, max_bytes: usize, next: bool) -> Value {

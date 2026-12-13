@@ -152,7 +152,7 @@ fn topic_words(value: &str) -> Vec<String> {
         .collect()
 }
 
-/// The voice's `LAMP_MEMORY_NEWER_FIRST` (`newer_first`): for each of
+/// With `newer_first`: for each of
 /// `lines` (`(at_unix_ms, id, the person's own words)`, all one person's),
 /// the index of the newest later line that corrects it. A later line
 /// corrects an earlier one when it carries a [`CORRECTION_CUES`] phrase and
