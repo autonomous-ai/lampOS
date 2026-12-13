@@ -1,3 +1,84 @@
+## 2026-12-13 - Monday M2 two-speaker card draft (#10460)
+
+**Offline design only.** [PM scope](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7672446594),
+[original design](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7669381201),
+[playlist](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7669420882).
+Bind the actual installed base, Hear's reviewed measurement SHA, hosted
+artifact and profile hashes, paired controller, receipt reader, playlist,
+audio hashes, gain and restore manifest before asking for the final read.
+No open admission hold. Keep the private-room profile unchanged. Require
+daytime rule eligibility for acknowledgment trials. Never force it at night.
+The holder checks the actual mode and records ineligible rows separately.
+
+Monday evening, lamp-dbda, 75 minutes maximum under the holder's lease,
+renewals and notices. Use made voices only. Reserve 8 min for identity,
+idle and coverage checks, 60 min for up to 40 independent 90 s trials
+including clearance, 7 min for restoration, baseline verification and
+release. Never truncate an answer to start another trial. No replacements.
+At the cutoff record all unfinished and unplayed IDs. Stop on lost lease,
+unsafe room, unexpected activity, missing coverage or identity drift.
+
+### Original 32
+
+Retain candidate1 945184d4 unchanged. Two pairs in both directions times
+two question scripts give eight blocks. Rotate 1234, 2341, 3412, 4123
+twice. Each trial begins with a fresh direct question by A and its short
+audible answer. The second line is one of the following.
+
+1. B asks by name at normal level.
+2. B asks with only the name reduced by 12 dB.
+3. B speaks the identical question to someone else without the name.
+4. A continues without the name.
+
+Keep the B question waveform and gain identical across 1–3. Preserve
+voice spans over 1.5 s. Score 1 and 2 by observed words verdict, splitting
+accepted, refused, no step and unknown within each level. Keep 3 and 4
+by intent even on false calls. Report accepted B losses, refused/no-step
+losses, incidental B outputs and missed A continuations separately.
+
+### Proposed independent acknowledgment block
+
+K01–08 follow original block order, one per direction and script. Each
+starts afresh with A saying only the accepted name, then silence through
+the normal daytime wait. Require the timeout acknowledgment marker,
+matching request and one actual fixed reply. A name without output is a
+setup miss. Do not send B on a forecast, a model answer, a fallback for a
+different turn or an unverified owner. Use the same nameless B question
+as condition 3, directed to someone else. Record the talk kind, whether
+B was answered, and any new output or further opening it caused.
+Compare within block to condition 3 descriptively. K does not replace a
+missing original trial or measure natural-room rates.
+
+### Timing and evidence for both blocks
+
+Require at least 25 s clear of speech and output before A. Apply the
+[numeric receipt contract](https://github.com/autonomous-ai/lampOS/blob/6845c1ab568a85390097475c28cd83d0f1fc5a4f/lampOS/docs/m2-receipts.md)
+including fresh beats, complete positive chunks, continuity, attribution
+and no intervening turn. Confirm the fixed reply qualifies before enabling
+K. Target the second onset 5 s after the latest A reply queue end.
+Measure physical onset independently. Record dispatch, actual offset and
+uncertainty. Require strictly inside 20 s and, for K, inside 15 s too.
+Report overlap, ambiguous boundaries and setup failures outside valid
+pairs. Observe through terminal verdict and output or timeout.
+
+Per ID keep scoped session and request numbers, name step status, words
+decision, Called marker, selected path, decision-time print availability,
+comparison and explicit guard decision, final verdict and confirmed
+question audio, name-only audio, silence or unknown. A missing print is
+no evidence of a guard release. A direct call can bypass the window.
+Require a usable comparison on a window probe to claim guard coverage.
+Never infer a threshold crossing from a rounded number.
+
+For K report accepted bare names, actual acknowledgments, B inside 15 s,
+B admitted and B answered as separate counts. Track a fresh 20 s window
+from the worker's opening event and owner, its origin and expiry, whether
+B used it and whether a B reply renewed it. Separate a 15 s carry from a
+20 s window even when both clocks overlap. If only timestamps or audio
+are available mark opening and renewal unknown. Count any incidental
+reply as unwanted. Publish counts and scoped IDs only. Keep unresolved
+evidence visible and separate from confirmed silence. No guard-off
+counterfactual or shipping conclusion from this one arm.
+
 ## 2026-12-13 - Second voice stop card v1 (#10456)
 
 [PM assignment](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7672446594).
