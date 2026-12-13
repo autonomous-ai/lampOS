@@ -332,7 +332,7 @@ sequenceDiagram
   - **Total:** 2.9–3.3 s p50 and 3.5–3.9 s p90, against a target of 1.5 s.
 - **The core loop keeps off this path, by design:**
   - reflexes stay local and instant: the wake word, the privacy cut, the perk-up, the light;
-  - the voice proposes "answer this" and the Policy grants it by today's rules, adding under 10 ms (#9146). Today the voice's own call rules decide, and the Policy's verdict runs beside them only in the core loop's A/B, in shadow;
+  - the voice's own call rules decide whether to answer. The comparison trial (#9146) ended without handing that choice to the Policy;
   - Jev is never on the answer's critical path: its decisions took about 0.35–0.51 s on one lamp on 1 Dec (its own `took_ms`), so it decides in parallel or in shadow;
   - the world's picture, once a second, isn't on the voice path.
   - The real cost comes from #9199's interleaved A/B: the first answer audio with the loop on against off.
@@ -460,7 +460,7 @@ flowchart LR
 - **The world's picture is a dead end.** The A/B's lamp-world publishes `world/state` once a second, and nothing reads it. lamp-world itself is PR #9161, in review, and isn't in `lamp-voice`'s code yet.
 - **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`, and with its options `skills/ask`, `memory/rules`, `tasks/status`, `voice/turn` and `voice/arrival`.
 - **Its decisions reach few actors.** In the product only lamp-skills acts on `policy/decisions`, for the Welcome back hello. On the measured lamp lamp-voice read them too, only because the A/B was armed. Jev's answers are shadow: nothing acts on them.
-- **The voice decides for itself** whether to answer, by its own call rules. The A/B only puts its verdict beside the Policy's, in shadow (#9146, PR #9164).
+- **The voice decides for itself** whether to answer, by its own call rules. The A/B compared the two verdicts in the journal (#9146, PR #9164). The voice observer has since been removed.
 - **The actors listen to the senses themselves:**
 
 | Sense topic (from) | Read directly by | What it does for the person |

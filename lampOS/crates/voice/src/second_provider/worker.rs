@@ -6227,25 +6227,6 @@ pub fn serve(
             eprintln!(
                 "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
             );
-            if let Ok(mut heeding) = heeding.lock() {
-                // Each line's verdict beside the policy's decision on it
-                // (`LAMP_VOICE_ASK_POLICY=on`, #9152 step 4): a shadow.
-                if crate::policy_ask::on_from_environment() {
-                    let beside = files
-                        .bus_root
-                        .as_deref()
-                        .is_some_and(|root| heeding.beside_the_policy(root));
-                    eprintln!(
-                        "lamp-voice second: {} ({})",
-                        if beside {
-                            "each line's verdict is put beside the policy's attention decision on it from policy/decisions, in the journal; never waited for, and the voice's verdict stands"
-                        } else {
-                            "there is no bus to read the policy's decisions from, so each line is judged as before and nothing is put beside it"
-                        },
-                        crate::policy_ask::ENVIRONMENT
-                    );
-                }
-            }
             engine = engine.taking_simple_calls();
             let unasked = heeding.clone();
             engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
@@ -9676,10 +9657,6 @@ pub(crate) struct Heeding {
     /// With it, the line being judged and where the call it is the question
     /// of began, for the one rule's verdict.
     heard_call_for: Option<(u64, u64)>,
-    /// `LAMP_VOICE_ASK_POLICY=on` ([`Self::beside_the_policy`]): each
-    /// line's verdict put beside the policy's decision on it, with the
-    /// simple call only.
-    policy_ask: Option<crate::policy_ask::PolicyAsk>,
     /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
     /// last looks, so two faces make the room busy only when they stay.
     faces_held: Option<Arc<Mutex<FacesHeld>>>,
@@ -11473,7 +11450,6 @@ impl Heeding {
             name_words_near: None,
             heard_calls: HeardCalls::default(),
             heard_call_for: None,
-            policy_ask: None,
             faces_held: None,
             name_stays: false,
             from_start: false,
@@ -12128,16 +12104,6 @@ impl Heeding {
             self.quiet.as_mut(),
             &mut self.quiet_heard,
         )
-    }
-
-    /// With [`Self::taking_simple_calls`], put each line's verdict beside
-    /// the policy's own decision on it, read from `policy/decisions` on the
-    /// bus at `root` (`LAMP_VOICE_ASK_POLICY=on`, #9152 step 4,
-    /// [`crate::policy_ask`]): a shadow, never waited for, and the verdict
-    /// stands. Whether it is set up: with no bus it isn't.
-    pub(crate) fn beside_the_policy(&mut self, root: &Path) -> bool {
-        self.policy_ask = crate::policy_ask::PolicyAsk::on(root).ok();
-        self.policy_ask.is_some()
     }
 
     /// With [`Self::taking_simple_calls`], the verdict on a line begun at
@@ -15969,8 +15935,6 @@ impl Heeding {
             // `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: a line the one rule holds,
             // the first with words begun within 15 s of a call lamp-name
             // heard that no line took, is that call's question.
-            // The override comes first, so the policy below is put beside the
-            // final verdict, the one the person hears (the Reviewer on #9164).
             let mut own = own;
             if let Some((_, call_us)) = self.heard_call_for.take().filter(|(of, _)| *of == request)
                 && own == crate::attention::Verdict::Hold(crate::second_provider::SIMPLE_HELD)
@@ -16035,12 +15999,6 @@ impl Heeding {
                     crate::second_provider::name_words::line(request, hearing, began, answered)
                 );
                 self.name_words_last = Some((request, hearing, began, answered));
-            }
-            // `LAMP_VOICE_ASK_POLICY` (#9152 step 4): the verdict is put
-            // beside the policy's own decision on the same line, in the
-            // journal, whenever that comes. Never waited for, never changed.
-            if let Some(beside) = &self.policy_ask {
-                beside.voice(request, own);
             }
             // An unnamed follow-up offered an app's tools only in answer to
             // the lamp's own question (the First builder on #7570, 7 Dec
