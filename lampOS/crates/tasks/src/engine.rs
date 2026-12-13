@@ -5963,7 +5963,7 @@ mod tests {
         assert_eq!(ids, [json!(later.to_string())]);
     }
 
-    /// `serve --route`: a task the router typed into a session the person
+    /// A task a router (an older build's `serve --route`) typed into a session the person
     /// already had is accepted with that session as its agent, told as any
     /// task, and never closed, even with `--close-told`; stored with no
     /// `closable`, which an older build also reads as never closed.

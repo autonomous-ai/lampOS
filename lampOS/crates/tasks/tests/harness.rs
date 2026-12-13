@@ -115,7 +115,6 @@ impl Rig {
             as_person: false,
             folder_missing: false,
             engines_ready: false,
-            route: false,
             reply_named: false,
             resume_closed: false,
             restart_daemon: false,
@@ -940,133 +939,6 @@ fn a_fresh_devin_read_as_needs_input_is_replied_to_at_once() {
     }
 }
 
-/// `serve --route`: Harness's router is asked first, with `--send`. A
-/// session it chose and typed into is the task's agent (`joined`), with no
-/// `new`; new work, or a router that can't or won't decide, is `new` as
-/// before; a busy pick is `agent_busy`, never new; an answer it can't read
-/// after it may have typed is uncertain. Off, nothing is routed.
-#[test]
-fn with_route_the_router_is_asked_first_and_its_pick_is_the_tasks_agent() {
-    let verbs = |rig: &Rig| -> Vec<String> {
-        rig.calls()
-            .iter()
-            .map(|call| call["args"][0].as_str().unwrap().to_owned())
-            .collect()
-    };
-    let routed = |answer: Value| {
-        let mut rig = Rig::new();
-        rig.config.route = true;
-        rig.plan(json!({"machines":{"default":true},"new":{"default":true},"route":answer}));
-        let outcome = rig.cli().launch(&launch());
-        (outcome, verbs(&rig), rig)
-    };
-    let sent = json!({"decided":"session","id":AGENT,"name":"Fix login","machine":"desk-pc","confidence":0.82,"reason":"same work","sent":{"state":"queued"}});
-    let (outcome, called, rig) = routed(step(sent));
-    assert_eq!(
-        outcome,
-        LaunchOutcome::Joined {
-            agent_id: AGENT.into(),
-            session: None,
-        }
-    );
-    assert_eq!(called, ["machines", "route"]);
-    assert_eq!(
-        rig.calls()[1]["args"],
-        json!([
-            "route",
-            "--machine",
-            MACHINE,
-            "--json",
-            "--send",
-            "--",
-            "Inspect the authored fixture"
-        ])
-    );
-    // New work: `new` as before.
-    let (outcome, called, _) = routed(json!({"default":true}));
-    assert!(
-        matches!(outcome, LaunchOutcome::Created { .. }),
-        "{outcome:?}"
-    );
-    assert_eq!(called, ["machines", "route", "new"]);
-    // Busy: not sent, and no new session for it.
-    let busy =
-        json!({"decided":"session","id":AGENT,"name":"Fix login","sent":{"error":"NOT_IDLE"}});
-    let (outcome, called, _) = routed(step(busy));
-    assert_eq!(outcome, not_sent("agent_busy"));
-    assert_eq!(called, ["machines", "route"]);
-    let busy = json!({"stdout":format!("{}\n", json!({"error":"NOT_IDLE","detail":"…"})),"exit":1});
-    assert_eq!(routed(busy).0, not_sent("agent_busy"));
-    // Can't or won't decide, or its pick is gone: new work, nothing typed.
-    for (stdout, exit) in [
-        (
-            json!({"error":"ROUTER_UNAVAILABLE","detail":"Nothing was decided"}),
-            1,
-        ),
-        (
-            json!({"decided":"session","id":AGENT,"sent":{"error":"FAILED","detail":"its machine refused it"}}),
-            0,
-        ),
-        (
-            json!({"error":"REPLY_OFF","detail":"…","code":"REPLY_OFF"}),
-            5,
-        ),
-        (json!({"error":"NOT_YOURS","detail":"…"}), 5),
-        (
-            json!({"decided":"session","id":AGENT,"sent":{"error":"NOT_RUNNING"}}),
-            0,
-        ),
-        (
-            json!({"decided":"session","id":AGENT,"sent":{"state":"failed"}}),
-            1,
-        ),
-    ] {
-        let (outcome, called, _) = routed(json!({"stdout":format!("{stdout}\n"),"exit":exit}));
-        assert!(
-            matches!(outcome, LaunchOutcome::Created { .. }),
-            "{stdout}: {outcome:?}"
-        );
-        assert_eq!(called, ["machines", "route", "new"], "{stdout}");
-    }
-    // A send that ended unconfirmed (openharness#2252), or the same codes
-    // bare from a route before it: the words may be there, so uncertain.
-    for stdout in [
-        json!({"decided":"session","id":AGENT,"sent":{"error":"UNCONFIRMED","detail":"…","uncertain":true}}),
-        json!({"decided":"session","id":AGENT,"sent":{"error":"DISCONNECTED","detail":"…","uncertain":true}}),
-        json!({"error":"INVALID_RESPONSE","detail":"…"}),
-        json!({"error":"CANCELLED","detail":"…"}),
-    ] {
-        let (outcome, called, _) = routed(json!({"stdout":format!("{stdout}\n"),"exit":1}));
-        assert_eq!(outcome, uncertain("route_uncertain"), "{stdout}");
-        assert_eq!(called, ["machines", "route"], "{stdout}");
-    }
-    // Its machine's own code under `sent`, with nothing typed: new.
-    let (outcome, called, _) = routed(step(
-        json!({"decided":"session","id":AGENT,"sent":{"error":"SESSION_GONE","detail":"…"}}),
-    ));
-    assert!(
-        matches!(outcome, LaunchOutcome::Created { .. }),
-        "{outcome:?}"
-    );
-    assert_eq!(called, ["machines", "route", "new"]);
-    // A session chosen, and an answer that can't say whether it was typed.
-    for stdout in [
-        "{\"decided\":\"session\",\"id\":\"11111111-1111-4111-8111-111111111111\"}\n",
-        "not json\n",
-    ] {
-        let (outcome, called, _) = routed(json!({"stdout":stdout}));
-        assert_eq!(outcome, uncertain("route_uncertain"), "{stdout}");
-        assert_eq!(called, ["machines", "route"], "{stdout}");
-    }
-    // Off: no route.
-    let rig = Rig::new();
-    assert!(matches!(
-        rig.cli().launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(verbs(&rig), ["machines", "new"]);
-}
-
 /// One `harness ps --json` row, as Harness gives it.
 fn ps_row(id: &str, name: &str, state: &str, folder: Option<&str>) -> Value {
     json!({"name":name,"id":id,"agent":"Claude Code","machine":"desk-pc","state":state,
@@ -1100,7 +972,6 @@ fn bare(outcome: LaunchOutcome) -> LaunchOutcome {
 fn with_reply_named_a_slow_session_list_waits_for_the_launch_bound() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.route = true;
     rig.config.engines_ready = true;
     rig.config.read_timeout = Duration::from_secs(3);
     rig.config.launch_timeout = Duration::from_secs(12);
@@ -1108,7 +979,7 @@ fn with_reply_named_a_slow_session_list_waits_for_the_launch_bound() {
     let mut ps = step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]}));
     ps["delay_ms"] = json!(5000);
     rig.plan(json!({
-        "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+        "machines":{"default":true},"new":{"default":true},
         "ps":ps,
         "reply":step(json!({"ok":true,"name":"x","id":AGENT,"message":"m1","state":"queued"}))
     }));
@@ -1130,7 +1001,6 @@ fn with_reply_named_a_slow_session_list_waits_for_the_launch_bound() {
 fn with_reply_named_a_list_that_leaves_no_time_types_nothing() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.route = true;
     rig.config.engines_ready = true;
     rig.config.read_timeout = Duration::from_secs(3);
     rig.config.launch_timeout = Duration::from_millis(5600);
@@ -1138,7 +1008,7 @@ fn with_reply_named_a_list_that_leaves_no_time_types_nothing() {
     let mut ps = step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]}));
     ps["delay_ms"] = json!(5000);
     rig.plan(json!({
-        "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+        "machines":{"default":true},"new":{"default":true},
         "ps":ps,
         "reply":step(json!({"ok":true,"name":"x","id":AGENT,"message":"m1","state":"queued"}))
     }));
@@ -1163,11 +1033,10 @@ fn with_reply_named_a_session_is_found_by_what_it_worked_on() {
     let pick = |session: &str, rows: Value| {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.route = true;
         rig.config.engines_ready = true;
         let id = rows[0]["id"].as_str().unwrap().to_owned();
         rig.plan(json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]})),
             "reply":step(json!({"ok":true,"name":"x","id":id,"message":"m1","state":"queued"}))
         }));
@@ -1348,18 +1217,16 @@ fn with_reply_named_a_session_is_found_by_what_it_worked_on() {
 /// named hand-over joined is kept with it, so the voice can say which one
 /// took the work and a wrong join is heard at once. Its own name, never a
 /// lamp-made `lamp-<hex>` one, else its folder's last part when it has no
-/// name, and the first thing it was asked, cut at a word. A routed join
-/// keeps none.
+/// name, and the first thing it was asked, cut at a word.
 #[test]
 fn with_reply_named_the_joined_session_is_kept_by_its_name_and_first_ask() {
     let joined = |session: &str, rows: Value| -> Value {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.route = true;
         rig.config.engines_ready = true;
         let id = rows[0]["id"].as_str().unwrap().to_owned();
         rig.plan(json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]})),
             "reply":step(json!({"ok":true,"name":"x","id":id,"message":"m1","state":"queued"}))
         }));
@@ -1411,22 +1278,12 @@ fn with_reply_named_the_joined_session_is_kept_by_its_name_and_first_ask() {
         long[ask.trim_end_matches('…').len()..].starts_with(' '),
         "{ask}"
     );
-    // The router's join: no session kept.
-    let mut rig = Rig::new();
-    rig.config.route = true;
-    rig.plan(
-        json!({"machines":{"default":true},"new":{"default":true},"route":step(
-            json!({"decided":"session","id":AGENT,"name":"Fix login","sent":{"state":"queued"}})
-        )}),
-    );
-    let routed = serde_json::to_value(rig.cli().launch(&launch())).unwrap();
-    assert_eq!(routed, json!({"kind":"joined","agent_id":AGENT}));
 }
 
 /// #5535, `serve --reply-named`: a launch that names a session is typed
 /// into that session with `harness reply` (`joined`), found among the
 /// computer's sessions (`ps --all`) by name or folder, however it is said.
-/// Nothing is routed and nothing is started new, whatever else it meets.
+/// Nothing is started new, whatever else it meets.
 #[test]
 fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
     let verbs = |rig: &Rig| -> Vec<String> {
@@ -1438,10 +1295,9 @@ fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
     let named = |session: &str, rows: Value, reply: Value| {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.route = true;
         rig.config.engines_ready = true;
         rig.plan(json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]})),
             "reply":reply
         }));
@@ -1631,15 +1487,14 @@ fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
 /// #5535, the first builder's ruling on #5784's follow-up: a named session
 /// Harness says was closed or stopped (`harness reply`'s `NOT_RUNNING`) is
 /// not sent with its own reason, `session_closed`, so the lamp can say how
-/// to open it again, and nothing is routed or started new in its place.
+/// to open it again, and nothing is started new in its place.
 #[test]
 fn with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.route = true;
     rig.config.engines_ready = true;
     rig.plan(json!({
-        "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+        "machines":{"default":true},"new":{"default":true},
         "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":[
             ps_row(AGENT, "Docs-Update", "idle", Some("/w/site"))
         ],"next":[]})),
@@ -1685,9 +1540,8 @@ fn with_resume_closed_a_closed_named_session_is_reopened_once_and_typed_into() {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
         rig.config.resume_closed = on;
-        rig.config.route = true;
         let mut full = json!({
-            "machines":{"default":true},"new":{"default":true},"route":{"default":true},
+            "machines":{"default":true},"new":{"default":true},
             // Harness 0.5.98's own help lists `resume`.
             "--help":{"stdout":"Commands:\n  reply    Type into a harness\n  resume   Reopen a closed harness\n"},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":[
@@ -5987,10 +5841,9 @@ fn every_harness_call_says_one_line_with_ids_cut_and_no_words() {
         "{}",
         lines[3]
     );
-    // The same ask through `new --task` and a route first.
+    // The same ask through `new --task`.
     let mut rig = Rig::new();
-    rig.config.route = true;
-    rig.plan(json!({"machines":{"default":true},"route":{"default":true},"new":{"default":true}}));
+    rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
     let mut request = launch();
     request.prompt = SECRET.into();
     let (cli, calls) = calls_of(&mut rig);
@@ -5999,10 +5852,10 @@ fn every_harness_call_says_one_line_with_ids_cut_and_no_words() {
         LaunchOutcome::Created { .. }
     ));
     let lines = calls.lock().unwrap().clone();
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(
-        lines[1].starts_with("tasks: harness route: machine=01234567 exit=0 ms=")
-            && lines[1].ends_with(" state=new"),
+        lines[1].starts_with("tasks: harness new: machine=01234567 exit=0 ms=")
+            && lines[1].ends_with(" state=ok id=11111111"),
         "{}",
         lines[1]
     );
