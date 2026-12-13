@@ -41,12 +41,6 @@ shown on the room's front wall while a program is looking (`lm mirror`'s camera 
 OSMesa on Linux (`libegl1` or `libosmesa6`); without, the physics still runs. On macOS the drawing is not yet tried on
 a real Mac (a CI runner, with no GPU, cannot).
 
-`bash -s -- --mujoco` runs the lamp's body in MuJoCo (`tools/mujoco`). The first use downloads the world and its model (about 11 MB), `uv`
-if there is none, and a Python with pinned, hashed packages (about 40 MB), all under `~/.cache/lampos-sim`; if any of it cannot be had the
-lamp starts with its plain body and says so. `camera/jpeg` is then the simulated head camera, never your own. Drawing it needs EGL or
-OSMesa on Linux (`libegl1` or `libosmesa6`); without, the physics runs and there are no pictures. On macOS the drawing is not yet tried on
-a real Mac (a CI runner, with no GPU, cannot).
-
 CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
 `lamp-bridge`, `lamp-skills`, `lamp-actions`, `lamp-phonon`, `lamp-ears`, `lamp-name`, `lamp-tasks`, `lamp-schedule`, `lamp-expression` and `lamp-controls`, with the skills a lamp gets, and runs the unpacked bundle. When a kit release (`lampos-kit-*`)
 is published, it builds the two bundles from the release's commit, which must be on lamp-voice, and
