@@ -95,6 +95,28 @@ export function report(blocks, plays, scored, requests, voice) {
     const receipts = voice.filter(within);
     const evidence = route(b.arm, posts, receipts, b.leg === 'look');
     const played = Number.isFinite(r.answer_ms);
+    // The reader measures from the last voiced sample, not the WAV end.
+    // A later request in the same native group cannot explain earlier audio.
+    if (played) {
+      const answerAt = start + p.last + r.answer_ms;
+      const latest = answerAt + 10;
+      if (
+        !Number.isSafeInteger(p.last) ||
+        p.last <= 0 ||
+        answerAt < start ||
+        answerAt >= stop ||
+        receipts.some((v) => v.at > latest) ||
+        posts.some((q) => q.at > latest || q.at + (q.first_ms ?? 0) > latest)
+      ) {
+        Object.assign(evidence, {
+          actual: 'unknown',
+          agent_first_ms: null,
+          ambiguous: true,
+          impossible_timing: true,
+          fallback: false,
+        });
+      }
+    }
     return {
       ...r,
       assigned: b.arm,

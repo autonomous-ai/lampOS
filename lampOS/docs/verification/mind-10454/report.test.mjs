@@ -67,7 +67,7 @@ test('four matched blocks keep both bookends, misses, fallback and first-switch 
     voice.push({ at: t * 1000 - 1500, status: reply });
     for (const [i, id] of talk.entries()) {
       const start = t + i * 60;
-      plays.push({ block, id, start, end: start + 4 });
+      plays.push({ block, id, start, last: 3500, end: start + 4 });
       const answer = block === 2 && i === 0 ? null : 2000;
       scored.push({ block, id, answer_ms: answer, sound_ms: answer, words_to_chat_ms: 700 });
       if (answer === null) continue;
@@ -103,4 +103,39 @@ test('four matched blocks keep both bookends, misses, fallback and first-switch 
   assert.equal(out.blocks[1].fallback_played, 1);
   assert.equal(out.blocks[2].missed, 1);
   assert(out.blocks.every((b) => b.complete));
+});
+
+test('a later POST, event or marker cannot identify earlier playout even within one clip window', () => {
+  const t = 1800000000000;
+  const b = {
+    block: 2,
+    arm: 'claude',
+    leg: 'talk',
+    switch_ms: 5,
+    check_ms: t - 500,
+    start_ms: t,
+    end_ms: t + 14000,
+  };
+  const p = { block: 2, id: 'A0', start: t / 1000, end: t / 1000 + 2, last: 1800 };
+  const score = { block: 2, id: 'A0', answer_ms: 700, sound_ms: 450 };
+  for (const [offset, first, marker, valid] of [
+    [8000, 200, 8300, false],
+    [2100, 411, 2400, false],
+    [2100, 200, 2511, false],
+    [2100, 200, 2510, true],
+    [2100, 200, 2400, true],
+  ]) {
+    const got = report(
+      [b],
+      [p],
+      [score],
+      [{ at: t + offset, arm: 'claude', status: 200, first_ms: first, tool: false, still: false }],
+      [{ at: t + marker, status: 200 }],
+    );
+    assert.equal(got.blocks[0].assigned.answer.median_ms, 700);
+    assert.equal(got.rows[0].actual, valid ? 'claude' : 'unknown');
+    assert.equal(got.rows[0].verified, valid);
+    assert.equal(got.blocks[0].verified.answer.n, Number(valid));
+    if (!valid) assert.equal(got.rows[0].agent_first_ms, null);
+  }
 });

@@ -138,3 +138,10 @@ After the last clip in each block, keep the setting unchanged until the
 pinned reader's 25-second window has closed on the lamp clock. Only the
 remaining part of that window is waited out. This keeps a subsequent check
 or task from being scored against the preceding question.
+
+The last voiced frame time on the lamp plus the measured answer latency gives
+the matched playout time. Every related POST, available first event and voice
+marker must precede that playout with at most 10 ms allowance for timestamp
+rounding and journal delivery. Later evidence leaves the assigned latency
+intact and the speaker's identity unknown. The earlier wait cue is never used
+as this boundary.
