@@ -79,7 +79,7 @@ reply as unwanted. Publish counts and scoped IDs only. Keep unresolved
 evidence visible and separate from confirmed silence. No guard-off
 counterfactual or shipping conclusion from this one arm.
 
-## 2026-12-13 - Second voice stop card v1 (#10456)
+## 2026-12-13 - Second voice stop card v2 (#10456)
 
 [PM assignment](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7672446594).
 For review only. The Lead's helper sequences lamp-dbda after #10454
@@ -92,15 +92,31 @@ card clearance and the holder's confirmation before taking it.
 against installed identity, normal second route, spoken stops enabled, normal
 caller settings, no competing output or tasks. Record build, boot, starting
 journal cursor, monotonic time alignment and uncertainty. No flag changes.
-Use two distinct consenting voices, fixed positions and ordinary volume.
-A is the authorized owner. B never says the name. Use only approved inputs
-and existing output observation. No new room recording or private data.
-Require an existing enabled owner-made skill with a harmless local cancellable
+Use two sealed kit voices at fixed positions and normal level. A is the
+existing caller on record. B never says the name. No enrollment or identity
+change. A must pass the product's owner check for a skill run. Use only
+approved inputs and existing output observation. No new room recording or private data.
+For S and N require an enabled owner-made skill with a harmless local cancellable
 task, no writes, messages, private reads or scheduled effects, 18 starts
 available, audible acknowledgment without stop words, quiet execution
 through +8 s and observable natural completion within 30 s of launch.
-No invented skill, quota reset or substituted timer. Report missing
-prerequisites to PM before starting. Keep pending rows unmeasured.
+Follow the [fixture ruling](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7672807856).
+Prefer the holder's verified existing skill. With none, only the holder may
+use the normal product flow once to make a temporary skill meeting all
+the same conditions. First record the made-skill count and existing IDs
+locally. Require an unambiguous new ID and a supported way to remove it
+by that ID. Never run an unverified task. No account, approval, limit or
+schedule changes, timer substitutes or direct file edits. If personal
+approval is required, stop that flow. If setup is incomplete by minute 3,
+owner authorization fails or any skill prerequisite is missing, do only
+P01–10 if playback prerequisites hold. Mark every skipped S and N unplayed.
+If the voices or build cannot be verified, do not play.
+
+On every exit including partial setup, check for a new skill. Remove only
+the temporary ID through the product after its task is terminal. Verify
+the original ID set and count, record before and after counts even when
+unchanged, and keep IDs private. If uncertain or cleanup fails, stop and
+alert PM and holder before handback. No broad removal or automatic restart.
 
 **3–8 min.** P01–10, up to 30 s each. A says “Hey Lamp, tell me a long
 story about a garden.” B starts 2 s into continuous audible story speech.
