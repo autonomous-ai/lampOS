@@ -1,0 +1,11 @@
+#!/bin/bash
+# DRY stub gh (#9784): no network, read-only answers for row-9784.sh AB=1's art() from $DRY_WORLD_DIR
+# (gh-run: "status<TAB>conclusion<TAB>head_sha"; gh-art: "name<TAB>expired<TAB>digest"; art.zip).
+W=${DRY_WORLD_DIR:?}; echo "gh $*" >>"$W/gh.log"
+[[ $1 == api ]] || { echo "DRY gh: only api reads" >&2; exit 1; }
+case $2 in
+  */actions/runs/*) cat "$W/gh-run" ;;
+  */actions/artifacts/*/zip) cat "$W/art.zip" ;;
+  */actions/artifacts/*) cat "$W/gh-art" ;;
+  *) exit 1 ;;
+esac
