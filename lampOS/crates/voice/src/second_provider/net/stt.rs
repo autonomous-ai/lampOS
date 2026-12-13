@@ -838,7 +838,7 @@ pub enum Early {
     /// words, the same words in the same case with only punctuation and spacing free
     /// (`Prepared::matches_words`), and the same notes.
     PauseWords(String),
-    /// An ordinary End interim in the End-only trial, checked by the same words rule.
+    /// An End interim with the provisional call note, including a pause fallback.
     EndWords(String),
     /// The person went on: the words given are not the line's.
     Resumed,
@@ -1643,7 +1643,12 @@ where
                 // `Finalize`'s answer comes: a chat may begin on them.
                 let (words, interim) = transcript.words();
                 if interim && words.chars().any(char::is_alphanumeric) {
-                    let words = if timing == NovaChat::AtEnd {
+                    // A withdrawn or absent pause leaves the ordinary End offer
+                    // to prepare the simple-call note while final words arrive.
+                    let fallback = timing == NovaChat::AtPause
+                        && pause_chat.words.is_none()
+                        && !early_from_pause;
+                    let words = if timing == NovaChat::AtEnd || fallback {
                         Early::EndWords(words)
                     } else {
                         Early::Words(words)
@@ -2886,6 +2891,16 @@ mod tests {
                 .unwrap();
             observed.recv().await.unwrap();
             assert!(early.try_recv().is_err());
+            if preview {
+                // Both pause offers were withdrawn. The ordinary End interim
+                // still needs the simple-call note while awaiting final words.
+                let finishing = tokio::spawn(stream.finish_told(true));
+                assert_eq!(
+                    early.recv().await,
+                    Some(Early::EndWords("tell me something different".into()))
+                );
+                finishing.abort();
+            }
         }
     }
 
@@ -3927,7 +3942,8 @@ mod tests {
         const ENDED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.0,"duration":1.0,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
         for (setting, before, early_words) in [
             (None, INTERIM, Some(Early::Words("hello".into()))),
-            (Some("on"), INTERIM, Some(Early::Words("hello".into()))),
+            (Some("on"), INTERIM, Some(Early::EndWords("hello".into()))),
+            (Some("on"), ENDED, None),
             (Some("end"), INTERIM, Some(Early::EndWords("hello".into()))),
             (Some("end"), ENDED, None),
             (None, ENDED, None),

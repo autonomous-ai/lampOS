@@ -31,7 +31,7 @@ có thể chọn thời điểm đèn bắt đầu chuẩn bị câu trả lời
 | Giá trị | Thời điểm bắt đầu |
 |---|---|
 | `end` | Chỉ khi đèn xác định lượt nói đã kết thúc, Nova vẫn đang chờ các từ cuối cùng và đã có kết quả tạm thời. Nếu Nova đã chốt lời nói thì đèn xử lý kết quả theo cách thông thường. |
-| `on` | Khi bật thêm `LAMP_SECOND_EARLY_FINALIZE=on`, đèn có thể thử tối đa hai lần từ kết quả tạm thời trong các khoảng ngừng của một lượt nói. |
+| `on` | Khi bật thêm `LAMP_SECOND_EARLY_FINALIZE=on`, đèn có thể thử tối đa hai lần từ kết quả tạm thời trong các khoảng ngừng của một lượt nói. Nếu khi lượt nói kết thúc không còn bản chuẩn bị nào từ khoảng ngừng, đèn dùng kết quả tạm thời đang chờ xác nhận với cùng ghi chú cho lời gọi đơn giản như chế độ `end`. |
 | Bỏ biến hoặc đặt giá trị khác | Đèn dùng cách chuẩn bị câu trả lời hiện hành. |
 
 Đèn chỉ dùng câu trả lời đã chuẩn bị khi kết quả nhận dạng cuối cùng có cùng các từ,
