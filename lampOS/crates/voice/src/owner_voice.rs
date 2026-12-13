@@ -1412,7 +1412,8 @@ mod tests {
 
     /// Never sent anywhere or backed up: no file of the product's, and no
     /// source of any part, names the print or the faces' folder whole, but
-    /// this module and the reset plans. So no list a part sends, uploads,
+    /// this module, the reset plans and the voice unit's directory setup.
+    /// So no list a part sends, uploads,
     /// shares, keeps in the update's records or backs up can hold it: the
     /// update's records keep only the files a build writes, the Store's
     /// share only a made skill's folder, the reports typed fields, and the
@@ -1463,6 +1464,17 @@ mod tests {
                 };
                 read += 1;
                 let relative = path.strip_prefix(&root).unwrap().to_string_lossy();
+                // Only the install assertion may refer to the public faces path.
+                // Keep checking every other reference, even in the same file.
+                let text = if relative == "crates/update/tests/install.rs" {
+                    text.replacen(
+                        "\n        Path::new(lamp_voice::owner_voice::FACES).parent().unwrap(),\n",
+                        "\n",
+                        1,
+                    )
+                } else {
+                    text
+                };
                 if text.contains("owner_voice") {
                     naming.push(relative.to_string());
                 }
@@ -1470,6 +1482,17 @@ mod tests {
                     continue;
                 }
                 assert!(!text.contains("owner-voice"), "{relative} names the print");
+                // The strict voice sandbox needs this exact writable directory.
+                // Do not exempt the unit, a second use, or any export command.
+                let text = if relative == "deploy/product/lamp-voice.service" {
+                    text.replacen(
+                        "\nReadWritePaths=-/var/lib/lampos-eyes -/var/lib/lamp-journal -/run/log/journal -/etc/lampOS/person -/etc/lampOS/voice\n",
+                        "\n",
+                        1,
+                    )
+                } else {
+                    text
+                };
                 for whole in whole {
                     assert!(!text.contains(whole), "{relative} names {whole}");
                 }

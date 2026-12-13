@@ -94,7 +94,7 @@ ExecStartPre=+/usr/bin/install -d -m 0750 -g lampos /run/lampos-say /run/lampos-
 ExecStartPre=+/bin/sh -c 'test -d /var/lib/lamp-journal || /usr/bin/install -d -m 0700 -o root -g root /var/lib/lamp-journal'
 ExecStartPre=+/usr/bin/install -d -m 0700 -o lampos -g lampos /var/lib/lampos-eyes
 ReadWritePaths=/run/lampos-say /run/lampos-app-make
-# What some features write elsewhere: the owner's voice for the eyes (owner_voice.rs); "forget everything" (the
+# What some features write elsewhere: the owner's voice for the eyes; "forget everything" (the
 # person's name and place, the journal's marks and boot folders); second.json placed when it is missing.
 ReadWritePaths=-/var/lib/lampos-eyes -/var/lib/lamp-journal -/run/log/journal -/etc/lampOS/person -/etc/lampOS/voice
 # LAMP_OWN_KEYS (#2094, #8367): the person's own keys from the app as credentials own_<file>; an empty folder is none (docs/own-keys.md).
