@@ -378,9 +378,6 @@ pub struct Engine {
     rejected: u64,
     /// The idle layer, sleep and waking, when the catalogue has them.
     life: Option<Life>,
-    /// The internet cannot be reached (`lamp/online` false, #830): the
-    /// listening face is not drawn as ready.
-    offline: bool,
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
@@ -480,7 +477,6 @@ impl Engine {
             legacy_voice: None,
             rejected: 0,
             life,
-            offline: false,
             routine: None,
             routine_paused: false,
             privacy_muted: false,
@@ -893,13 +889,6 @@ impl Engine {
         } else {
             self.reset_rest(now_us);
         }
-    }
-
-    /// Whether the lamp can reach the internet: while it cannot, listening
-    /// is drawn as not ready (#830). The voice's ring shows the offline
-    /// breath; the work light does not say "go ahead".
-    pub fn set_offline(&mut self, offline: bool) {
-        self.offline = offline;
     }
 
     /// The lamp's one breath's phase now, from 0 to 1, where Mood keeps it
@@ -1933,9 +1922,7 @@ impl Engine {
         let levels = self.catalogue.face_levels;
         match voice {
             Voice::Resting => (ExpressionFace::Resting, levels.resting),
-            Voice::Listening if ready && !self.offline => {
-                (ExpressionFace::Listening, levels.listening)
-            }
+            Voice::Listening if ready => (ExpressionFace::Listening, levels.listening),
             Voice::Listening => (ExpressionFace::Unavailable, levels.unavailable),
             Voice::Thinking => (ExpressionFace::Thinking, levels.thinking),
             Voice::Speaking => (ExpressionFace::Speaking, levels.speaking),
