@@ -6882,7 +6882,13 @@ after a take-over, but now for every turn:
         `body/joint_states` and `voice/sound` are read every 100 ms
         (`same_caller::Gate::read_own_acts`). A `SIMPLE_GOING_ON` line whose cosine is under
         `same_voice::DIFFERENT_BELOW` (0.30) is held (`same_caller::HELD`); a
-        line with no cosine and every other path stand as before. **The
+        line with no cosine and every other path stand as before. The hold
+        still allows a bare stop to cancel a voice-started skill, including
+        the first three seconds after speech. With nothing running the
+        hold stands. A line begun over playback gets no voice print, and
+        its stop can retire the cut ring. See
+        `same_caller_checks_a_quiet_stop_but_never_prints_over_playback` and
+        `same_caller_hold_cannot_hide_a_stop_of_active_work`. **The
         gate's own prints** (the PM's ruling of 12 Dec, #9697 c7648286688;
         the owner's of 29 Nov: two people at the desk are told apart by
         voice): under the product's `LAMP_SAME_VOICE_FOR=services`, the

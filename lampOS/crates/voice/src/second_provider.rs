@@ -15115,13 +15115,21 @@ async fn spoken(
     // or one named or said facing it, never a "stop" inside a longer
     // sentence), and then answered as a spoken stop is, the run taken as
     // stopped here and its stop asked by the coordinator (`StopAnswered`).
-    // Begun over the lamp's voice or just after it, the rule above stands
-    // as it is. With no run under way, nothing changes.
+    // #9697: a held bare stop must still cancel the run in the first
+    // three seconds after speech. Keep the echo check in that interval
+    // and leave longer requests (including agent tasks) to the usual rule.
+    let could_be_echo = || {
+        shared
+            .lamp_said
+            .lock()
+            .is_ok_and(|said| crate::spoken_stop::could_be_echo(&text, &said.1))
+    };
+    let caller_hold = matches!(heeded, Some(SIMPLE_HELD | same_caller::HELD));
     let quiet_run_stop = !marks.over_the_lamps_voice
-        && !just_after
         && !echoed
         && !went_on
         && !empty
+        && (!just_after || (caller_hold && crate::wait_words::only_a_stop(&text) && !could_be_echo()))
         && crate::made_run::quiet_stop_taken(
             &text,
             name_of.is_some() || heard_at.is_some() || name_at_start(&text),
@@ -15136,13 +15144,18 @@ async fn spoken(
         .is_some();
     // The request whose answer the line cut or followed (#7912).
     let over = shared.lamp_said.lock().map_or(0, |said| said.0);
+    // A cut reply includes skill sounds and rings. Only a bare stop
+    // bypasses a caller hold here, never an idle follow-up or a new ask.
+    let playback_stop =
+        marks.over_the_lamps_voice && caller_hold && crate::wait_words::only_a_stop(&text);
     if (shared.spoken_stop_ends
         && !echoed
         && !held
-        && heeded.is_none()
-        && (marks.over_the_lamps_voice || just_after)
         && !went_on
-        && crate::spoken_stop::is_stop_request(&text)
+        && (playback_stop
+            || (heeded.is_none()
+                && (marks.over_the_lamps_voice || just_after)
+                && crate::spoken_stop::is_stop_request(&text)))
         // A take-back with more in it over the make's own answer ("Never
         // mind, make it blue.") is a change: the model is asked, its round
         // forced to make_skill (#7912, the Reviewer-lead's HOLD on #9405).
@@ -15150,10 +15163,7 @@ async fn spoken(
         && !(shared.task_stops
             && crate::agent_tasks::work_handed()
             && crate::spoken_stop::names_agent_work(&text))
-        && !shared
-            .lamp_said
-            .lock()
-            .is_ok_and(|said| crate::spoken_stop::could_be_echo(&text, &said.1)))
+        && !could_be_echo())
         || quiet_run_stop
     {
         drop(prepared.take());
