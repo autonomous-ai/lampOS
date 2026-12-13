@@ -1,8 +1,8 @@
 # Timer recovery artifact
 
 13 December 2026, #10173. The separate `lamp-schedule` example in #10428
-and #10429 provides numeric observation, manager-owned fixture creation,
-retained ledger restoration and restoration under the caller's lock.
+through #10432 provides numeric observation, manager-owned fixture creation,
+retained ledger restoration and preparation/restoration under the caller's lock.
 Its contract is in the selected source's
 `lampOS/docs/schedule.md`. This artifact is a local integration candidate;
 the existing kit and runner do not invoke it.
@@ -11,7 +11,9 @@ the existing kit and runner do not invoke it.
 
 `build-timer-recovery.sh SOURCE_COMMIT ABSOLUTE_NEW_OUTPUT_DIR` archives
 only that commit's `lampOS` tree into a temporary directory outside the
-repository. The source must include both the example and restoration module.
+repository. The archive command is anchored at the repository root, so invoking
+the builder from a nested tools directory archives the same full source tree.
+The source must include both the example and restoration module.
 The archived toolchain selects Rust; its `aarch64-unknown-linux-musl` standard
 library must already be installed. The builder uses its bundled `rust-lld`
 for the Rust link and Zig's `aarch64-linux-musl` compiler/archive tools for
@@ -36,7 +38,8 @@ compiler tools; it is not a hermetic toolchain distribution.
 
 Host controls: `test_timer_recovery_build.sh SOURCE_COMMIT` exercises six
 argument/output admission cases and an injected Cargo failure. It verifies
-retained diagnostics, absent completion/artifact and temporary cleanup.
+the archived Cargo files/example from a nested working directory, retained
+diagnostics, absent completion/artifact and temporary cleanup.
 The successful build is performed separately with the real compilers.
 
 ## Earlier local candidate
@@ -78,13 +81,39 @@ file modes and builder hash match the manifest. Six admission controls and
 injected compilation failure/cleanup pass again. The earlier artifact stays
 separate; this candidate has no operational pin or Linux execution result.
 
+## Prepared-generation candidate
+
+The source-only build includes #10432's `prepare-shared` mode and its
+existing-snapshot creation precondition (Reviewer 1 READ-OK c7662998568).
+Rust 1.96.0 and Zig 0.17.1 produced:
+
+- Source: `b253b431b53145ef865be2141a5f6c2ba698c3dc`.
+- Source tree: `cd5c04c1e50126dde874fe2f78c9465e3677f85d`.
+- Target: `aarch64-unknown-linux-musl`, static ARM64 ELF, 3168408 bytes.
+- Binary SHA-256:
+  `fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0`.
+- Builder SHA-256:
+  `b051c0ea7f7500a63210062ce5b6963b0e20041b17d6383ddf18dd4ed4f8956c`.
+
+An initial invocation from the tools directory extracted no Cargo manifest;
+its failed output remains separate with no READY. The builder now anchors
+`git archive` at the repository root. The host control checks that a nested
+invocation provides Cargo.toml, Cargo.lock and the example before its injected
+compile failure. Six admission controls and failure cleanup pass. The fresh
+real build's manifest/source/hash/size/READY/modes and builder hash match;
+the binary has 17 mapped Cargo paths and zero local home-prefix matches.
+The four Actions/direct-fixture comparison tests pass on this exact source.
+Neither this build nor those host tests execute the ARM64 artifact.
+
 ## Integration contract
 
 The future stage must keep the exact executable and its sealed hash in a
 root-owned directory with verified path components and no untrusted writer.
 The consumer must compare to that retained hash, not hash an arbitrary
-current executable and call the result its pin. Select a generation before
-launching one manager-owned create operation, retain its operation key, and
+current executable and call the result its pin. Select a generation and run
+`prepare-shared` with the held lock, accepting only its state-3 receipt before
+launching one manager-owned create operation. Preparation needs its own outer
+40-second bound; an existing or partial stage is retained. Retain the operation key and
 keep the private ledger through restoration and the final state check.
 
 Creation requires the existing 60-second manager runtime and five-second

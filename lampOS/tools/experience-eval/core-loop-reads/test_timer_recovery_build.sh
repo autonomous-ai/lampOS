@@ -34,13 +34,14 @@ echo 'PASS 6 admission controls'
 mkdir "$test_root/bin" "$test_root/scratch"
 cat > "$test_root/bin/cargo" <<'FAILING_CARGO'
 #!/bin/sh
+[ -f Cargo.toml ] && [ -f Cargo.lock ] && [ -f crates/schedule/examples/recovery_timer.rs ] || exit 74
 echo 'injected compile failure'
 exit 73
 FAILING_CARGO
 chmod 0700 "$test_root/bin/cargo"
-if PATH="$test_root/bin:$PATH" TMPDIR="$test_root/scratch" \
+if (cd "$here" && PATH="$test_root/bin:$PATH" TMPDIR="$test_root/scratch" \
   "$builder" "$source_commit" "$test_root/failed" \
-  > "$test_root/stdout" 2> "$test_root/stderr"; then
+  > "$test_root/stdout" 2> "$test_root/stderr"); then
   echo 'injected failure reported success' >&2; exit 1
 else
   [[ $? == 73 ]] || { cat "$test_root/stderr" >&2; exit 1; }
@@ -51,4 +52,4 @@ fi
 shopt -s nullglob dotglob
 leftovers=("$test_root/scratch/"*)
 [[ ${#leftovers[@]} == 0 ]]
-echo 'PASS failed build retains diagnostics and removes temporary source/target'
+echo 'PASS nested invocation archives source, retains failed-build diagnostics and removes temporary source/target'

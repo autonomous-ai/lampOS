@@ -27,7 +27,7 @@ cleanup() { rm -rf "$scratch"; }
 trap cleanup EXIT
 src=$scratch/source
 mkdir "$src"
-git archive "$source_commit:lampOS" | tar -xf - -C "$src"
+git -C "$repo" archive "$source_commit:lampOS" | tar -xf - -C "$src"
 
 # cc-rs supplies Rust's target spelling; Zig uses its own triple spelling.
 cat > "$scratch/cc" <<'CC_WRAPPER'
