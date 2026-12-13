@@ -556,8 +556,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   `/run/lampos-eyes-kept` (`lampos`'s, 0700), where the eyes keep a sitting
   across a short restart (eyes.md, "A sitting kept across a restart"),
   `/run/lampos-eyes-frames` (`lampos`'s, 0700), the frame link's folder,
-  where the eyes bind lamp-seen's socket only with its switch on (seen.md,
-  "The product unit"), `/run/lampos-eyes-image` (`lampos`'s, 0700), the
+  where no product unit serves a link since lamp-seen reads `camera/image`
+  (#10152; eyes.md, "The camera's frame link for lamp-seen"),
+  `/run/lampos-eyes-image` (`lampos`'s, 0700), the
   folder of `camera/image`'s newest frame, seen only by the units that read
   the camera (eyes.md, "The camera stream"), and the eyes' runtime folder
   `/run/lampos-eyes` (`lampos`'s, 0755), so lamp-seen and lamp-npu, which

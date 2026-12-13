@@ -477,7 +477,8 @@ lamp-setup reset-now`). That unit, in this order:
    `/run/lampos-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/lampos-eyes-kept` (the eyes' sitting kept
    across a restart, eyes.md), `/run/lampos-eyes-frames` (the frame
-   link's socket for lamp-seen) and `/run/lampos-eyes-image`
+   link's folder, where no product unit serves a link since lamp-seen
+   reads `camera/image`, #10152) and `/run/lampos-eyes-image`
    (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
    lamp-seen's, lamp-controls' and the eyes' own folders
    (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
