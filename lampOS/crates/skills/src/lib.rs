@@ -7837,13 +7837,6 @@ pub struct Engine {
     posture_carry: bool,
     /// Who was at the lamp, from `room/presence`, for a `[history]` (#1685).
     visits: visits::Visits,
-    /// With `LAMP_WHO_WAS_HERE_KNOWN=on`: the eyes' known file, for the
-    /// mark of someone the lamp knows ([`known`]), never a name.
-    known_file: Option<PathBuf>,
-    /// With `LAMP_WHO_WAS_HERE_NAMES=on` too (#1997): the names of those who
-    /// said yes to being named, from the eyes' `tellable` beside the known
-    /// file.
-    naming: bool,
     /// Scheduled windows require a trusted sample; legacy quiet hours keep
     /// their raw local-clock semantics independently.
     daily_clock_trusted: bool,
@@ -8106,22 +8099,6 @@ fn event(skill: &str, stage: SkillStage, why: String, allowed: Option<bool>) -> 
 }
 
 impl Engine {
-    /// Who was here's mark of someone the lamp knows, from the eyes' known
-    /// file at `path` (`LAMP_WHO_WAS_HERE_KNOWN=on`, [`known`]): off unless
-    /// given, and told only to a skill with `known_faces = true`.
-    pub fn marking_known(mut self, path: PathBuf) -> Self {
-        self.known_file = Some(path);
-        self
-    }
-
-    /// With the mark: a visit by someone who said yes to being named to
-    /// others (the eyes' `tellable`, `LAMP_WHO_WAS_HERE_NAMES=on`, #1997) is
-    /// told with their name, only to a skill with `known_faces = true`.
-    pub fn naming_who_said_yes(mut self) -> Self {
-        self.naming = true;
-        self
-    }
-
     /// `skip_ask`: act without asking the Policy (`LAMP_SKILLS_ASK=skip`),
     /// but for a skill whose `[ask]` is the Policy's `hello`, which is
     /// asked still ([`asks_anyway`]). Without it, or `asking_the_policy`,
@@ -8179,8 +8156,6 @@ impl Engine {
             off_file: None,
             posture_carry: false,
             visits: visits::Visits::default(),
-            known_file: None,
-            naming: false,
             daily_clock_trusted: false,
             daily: None,
             daily_faulted: false,
@@ -9786,19 +9761,10 @@ impl Engine {
         let Some(history) = &skill.history else {
             return calls;
         };
-        // The mark of someone the lamp knows only for a skill that may know
-        // a known face (`known_faces`); any other is told "someone".
-        let marked = self.known_file.is_some() && skill.permissions.known_faces;
-        let telling = match (marked, self.naming) {
-            (false, _) => visits::Telling::Someone,
-            (true, false) => visits::Telling::Known,
-            (true, true) => visits::Telling::Named,
-        };
-        let record = self.visits.told_as(
+        let record = self.visits.told(
             now_us,
             history.within_us,
             visits::when(now_us, |at_us| self.local_minute(at_us), &history.words),
-            telling,
             &history.words,
         );
         calls
@@ -10419,20 +10385,6 @@ impl Engine {
         {
             self.visits
                 .seen(presence.someone, presence.nobody_s, presence.by, now_us);
-            // Someone the lamp knows at it, with the mark on: only someone
-            // who asked to be remembered, as the eyes write them. The name
-            // is let go here, unread past whether there is one.
-            // With names on, and only for someone the eyes say said yes to
-            // being named (`tellable`), the name is kept with the spell.
-            if presence.someone
-                && let Some(path) = self.known_file.as_deref()
-                && let Some(name) = known::name_in(path, known::MARK_FRESH)
-            {
-                self.visits.known_here();
-                if self.naming && known::tellable_in(&known::tellable_of(path)).contains(&name) {
-                    self.visits.named(&name);
-                }
-            }
         }
         // A talk with the lamp (#9053): listening or thinking opens it, a
         // reply said in it keeps it open, and resting ends it. The lamp's
@@ -12038,14 +11990,6 @@ impl Engine {
             .any(|skill| skill.tool.as_deref() == Some(name) && skill.search_found(args).is_some())
         {
             return Err(FOUND_BEFORE_A_LOOK.into());
-        }
-        // Before a record is told, only the names the eyes still say said
-        // yes are kept: a no, a forget or a reset lets the rest go (#1997).
-        if self.naming
-            && let Some(path) = self.known_file.as_deref()
-        {
-            self.visits
-                .keep_names(&known::tellable_in(&known::tellable_of(path)));
         }
         let sharing: Vec<String> = self
             .skills

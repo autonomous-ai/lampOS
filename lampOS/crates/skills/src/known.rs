@@ -2,40 +2,16 @@
 //! the known person at the lamp while they are there, renewed every 2 s,
 //! removed when nobody is near. Only someone who asked the lamp to remember
 //! their face is ever in it.
-//!
-//! Who was here (#1685; Third's privacy read and the first builder's (a), 20
-//! Oct 00:15 on #1997) reads it with `LAMP_WHO_WAS_HERE_KNOWN=on` for one
-//! mark per spell: someone the lamp knows was there. The name is read and
-//! let go at once, never kept or said: being remembered for a greeting
-//! isn't agreeing to have your visits told to whoever asks.
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-/// Where Who was here's switch is read. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_WHO_WAS_HERE_KNOWN";
-/// Who was here's bound: the eyes' own renewal period, so a stranger who
-/// sits down just after the known person left is not marked for them.
+/// The eyes' renewal period, used when checking for the owner.
 pub const MARK_FRESH: Duration = Duration::from_secs(2);
 /// The longest name the eyes keep (`who::MOST_NAME_CHARS`), in bytes with
 /// room for any letters.
 const MOST_NAME_BYTES: usize = 160;
 
-/// Whether Who was here's switch is on.
-pub fn marking() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// Where Who was here's names are switched on (#1997, the lead's yes 20
-/// Oct): beside [`ENVIRONMENT`], a visit by someone who said yes to being
-/// named to others is told with their name. `on` only.
-pub const NAMES_ENVIRONMENT: &str = "LAMP_WHO_WAS_HERE_NAMES";
-
-/// Whether Who was here's names are switched on.
-pub fn naming() -> bool {
-    std::env::var(NAMES_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The eyes' file of names Who was here and guard mode may say, and how it
+/// The eyes' file of names guard mode may say, and how it
 /// is read: one copy, in `lamp_msgs::known`, which `lamp-cloud` reads too
 /// as it sends guard mode's named text (#2562).
 pub use lamp_msgs::known::{tellable_in, tellable_of};
@@ -116,7 +92,7 @@ mod tests {
             .unwrap()
             .set_modified(old)
             .unwrap();
-        assert_eq!(name_in(&known, MARK_FRESH), None, "past Who was here's 2 s");
+        assert_eq!(name_in(&known, MARK_FRESH), None, "past the 2 s bound");
         assert_eq!(
             name_in(&known, fresh).as_deref(),
             Some("Alpha"),
@@ -171,7 +147,7 @@ mod tests {
         assert_eq!(person_in(&known, fresh), None, "stale: nobody known");
     }
 
-    /// #1997: the names Who was here may say are the eyes' `tellable`
+    /// #1997: the names guard mode may say are the eyes' `tellable`
     /// beside the known file, one a line; none without the file, or with one
     /// larger than twenty names.
     #[test]

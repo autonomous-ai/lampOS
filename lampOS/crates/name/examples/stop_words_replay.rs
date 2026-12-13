@@ -32,7 +32,7 @@
 //! (its output, `processed`, what `mic2/audio` carries and the lamp's
 //! `lamp-name` hears), the same whole replay is given to the product's own
 //! listener 20 ms at a time: `Hearer` with the stop model, under `Quiet`
-//! without a rest bar as the product unit runs it, and `Stops` at each bar,
+//! as the product unit runs it, and `Stops` at each bar,
 //! with its 1 s hold-off. A stop is at the time the lamp read the newest
 //! sample of its step.
 //!
@@ -147,7 +147,7 @@ fn run(args: Vec<String>) -> Result<()> {
     let hearer = Hearer::load(&options.models)?
         .with_stop(&options.models)?
         .with_lead(LEAD)?;
-    let mut quiet = Quiet::new(hearer, None);
+    let mut quiet = Quiet::new(hearer);
     let mut scratch = Scratch::default();
     let mut all = Vec::new();
     for item in &options.items {
@@ -650,7 +650,6 @@ mod tests {
                     scores.push(Score {
                         name: 0.0,
                         stop: Some(if loud { 0.99 } else { 0.01 }),
-                        rescue: None,
                         late: 0,
                     });
                 }
@@ -763,7 +762,7 @@ mod tests {
             &plays,
         );
         assert_eq!(bundle.plays.len(), 3, "the header is passed over");
-        let heard = hear_bundle(&mut Quiet::new(Loudness::default(), None), &bundle).unwrap();
+        let heard = hear_bundle(&mut Quiet::new(Loudness::default()), &bundle).unwrap();
         let tally = |source: &str| {
             let (_, scores) = heard
                 .sources
@@ -800,7 +799,7 @@ mod tests {
         let plays = format!("{}\t1500000\n", us(5_000));
         let long_word = sound(&[5_000, 5_100, 5_200, 6_400]);
         let (_scratch, bundle) = bundle("hold-off", &[("aec_only", long_word)], &plays);
-        let heard = hear_bundle(&mut Quiet::new(Loudness::default(), None), &bundle).unwrap();
+        let heard = hear_bundle(&mut Quiet::new(Loudness::default()), &bundle).unwrap();
         let scores = heard.sources[2].1.as_ref().unwrap();
         let tally = judge(scores, 0.5, &heard.plays, 1_000_000);
         assert_eq!((tally.caught, tally.other, tally.false_stops), (1, 1, 0));
@@ -820,7 +819,7 @@ mod tests {
             &[("pre_aec", sound(&[5_100])), ("aec_only", sound(&[5_100]))],
             &plays,
         );
-        let heard = hear_bundle(&mut Quiet::new(Loudness::default(), None), &bundle).unwrap();
+        let heard = hear_bundle(&mut Quiet::new(Loudness::default()), &bundle).unwrap();
         let printed = report("no-linear", &heard, &[0.5], 1_000_000);
         assert!(
             printed.contains("aec_linear\t0.50\tnot in the replay"),

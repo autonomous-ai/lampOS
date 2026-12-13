@@ -189,7 +189,7 @@ class topics:
     mic2_audio = Topic("mic2/audio")
     """A block's header: sample rate, channels, sample format, the block's count."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
-    """Legacy input for `lamp-name --sleep-source`."""
+    """Legacy audio topic."""
     mood_nudge = Topic("mood/nudge")
     """A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp."""
     mood_state = Topic("mood/state")

@@ -8644,7 +8644,7 @@ impl Engine {
     /// cut-in with no English word) is told to the coordinator as
     /// `ProviderOutput::Unclear`, before its `TurnComplete`, as the Live
     /// worker tells it (#926, `LAMP_OTHER_LANGUAGE=sorry`): the coordinator
-    /// asks again, or hums (`LAMP_UNCLEAR_HUM`, `LAMP_MISHEARD_HUM`). A
+    /// asks again, or hums for a cut-in (`LAMP_MISHEARD_HUM`). A
     /// misheard cut-in hummed for has the next request told so
     /// ([`crate::misheard_hum::NOTE`]). Before any turn only.
     /// A stop said over the lamp's answer ([`crate::spoken_stop`]) is
@@ -13783,8 +13783,7 @@ async fn spoken(
     // not a question, with nothing written for the name, is still not
     // answered on the hearing alone (#7918). On lamp-52e6 on 19 Nov
     // "Lamp?", heard at 0.917, was held so (#7891). Only one begun clear of
-    // the lamp's voice and its echo tail: in the product lamp-name runs
-    // without `--not-while-speaking`, and on lamp-4ace it heard the lamp's
+    // the lamp's voice and its echo tail: on lamp-4ace lamp-name heard the lamp's
     // own reply at 0.990 (the Reviewer-lead's P2 on #7994).
     let began_clear_of_the_lamp = !marks.over_the_lamps_voice
         && !own_echo::in_the_tail(
@@ -19593,11 +19592,9 @@ type SightRead = (
 /// line held only by a known face's gap (the reviewer's P2s on #2449 and
 /// #2616): it may not be theirs. That is every function the memory runs
 /// ([`crate::remember::is_tool_with`]), and every one of the eyes' that
-/// keeps, forgets or says yes for someone: their face, a yes to being named
-/// in Who was here (run as the line's cached person, so a held line would
-/// save the absent person's consent), and a yes to a face added from a photo.
-/// Only the eyes' two refusals stay, `dont_tell_others_i_was_here` and
-/// `photo_face_no`: a no grants nothing, whoever says it.
+/// keeps, forgets or says yes for someone. The legacy visitor permission
+/// names still follow these guards when called without being offered.
+/// A refusal grants nothing, whoever says it.
 const MEMORY_CALLS: &[&str] = &[
     crate::remember::RECALL,
     crate::remember::REMEMBER,

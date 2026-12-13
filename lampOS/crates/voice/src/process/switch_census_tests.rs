@@ -108,10 +108,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "LAMP_REMEMBER_SPEAKER",
         "the coordinator's, given as --remember-speaker",
     ),
-    (
-        "LAMP_WHO_WAS_HERE_NAMES",
-        "the coordinator's, given as an argument",
-    ),
     ("LAMP_ONBOARDING", "the coordinator's, given as an argument"),
     (
         "LAMP_ONBOARDING_FILE",

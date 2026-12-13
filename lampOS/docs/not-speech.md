@@ -408,8 +408,7 @@ so 2 times in 5; test
 in `second_provider/tests.rs`). Nor is one in which lamp-name heard the
 name at its own bar, 0.9, or more, whatever its words came back as, if
 it began clear of the lamp's voice and its 1.5 s echo tail
-(`own_echo::TAIL_US`; lamp-name runs without `--not-while-speaking` in the
-product, and on lamp-4ace heard the lamp's own reply at 0.990, #7994): the
+(`own_echo::TAIL_US`; on lamp-4ace lamp-name heard the lamp's own reply at 0.990, #7994): the
 rule judges it as any line, and a line of one or two words, not a
 question, with nothing written for the name, is still not answered on the
 hearing alone (#7891: on lamp-52e6 on 19 Nov "Lamp?", heard at 0.917, its
@@ -815,9 +814,8 @@ turn is made for a misheard cut-in.
   its end was a cut-in over the lamp's answer (`ProviderInput::End { cut_in:
   true }`).
 - **The hum:** once the turn is over (cut as for the asking), the
-  coordinator owes the lamp's "hm?", the head tap's sound that
-  `LAMP_UNCLEAR_HUM` uses, with the listening face. It plays under that hum's
-  rule: never over someone, never more than 2 s late, and not if the lamp
+  coordinator owes the lamp's "hm?", the head tap's sound with the listening
+  face. It plays only within 2 s, never over someone or if the lamp
   spoke since. It is what a person or a pet does when they didn't catch you.
 - **The model is told, not asked.** The first request begun within 10 s
   of the hold (`misheard_hum::answers_the_hum`), once, is told beside what

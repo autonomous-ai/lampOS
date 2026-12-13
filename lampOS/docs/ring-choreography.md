@@ -121,12 +121,11 @@ speaker not yet free); `listening_not_ready`; `reply_owed`; and
 ring read taps from the bus itself, and showed the face on every tap at
 rest.
 
-The same hum after the lamp's own empty "Sorry?" (`LAMP_UNCLEAR_HUM=on`,
-#1417) is drawn the same way. Its turn (`SpeechOrigin::UnclearHum`) is
+A misheard cut-in with `LAMP_MISHEARD_HUM=on` uses the same hum.
+Its turn (`SpeechOrigin::UnclearHum`) is
 stamped listening from the pass that admits it, so it opens the same 2 s
 window (`TAP_LISTENS_US`) and settles the same. It isn't held to
-`hummed_recently` ([attention.md](attention.md)), so a second empty "Sorry?"
-gets its face too.
+`hummed_recently`, so each misheard cut-in can get the listening face.
 
 The head's hand time (above) is read from the bus by a thread of the head's
 own (`ring_head.rs`), never by the ring's loop, which only reads what it
@@ -469,39 +468,13 @@ once in the journal and the ring stays dark, as before.
 resting" switch is the person's own light being on. With it off, no asleep
 face is started, for a mute, a closed privacy switch or a hand's sleep, so
 every light stays off while the lamp sleeps (the Controls route's privacy
-slide still paints its own indication); the reminder pulse and the
-restart guard's sign, which are drawn on that face, don't show either. Off
+slide still paints its own indication). The restart guard's sign also
+stays off because it needs the asleep face. Off
 is read when the wait begins: the ring's last `light/state`, else the light
 last asked for on the bus, else the one kept on disk (`LAMP_LIGHT_KEEP=on`,
 on in the product), so a restart keeps the choice. Never set: the face as
 before. A tap on the head of a muted lamp still answers with the face for a
 second.
-
-**A reminder owed while it waits (#1545, `LAMP_REMINDER_PULSE=on`).** While
-a reminder is owed and the wait is the privacy switch's or the person's mute
-(`Waiting::pulses`: not the restart guard or a switch that can't be read;
-Thirteen on #1545), and the lamp is not asleep (the sleep a hand held on the
-head chose, whose face this is, even with the switch closed too; the
-reviewer on #1581; `pulse_shown`), one soft arc of the asleep face's own
-warmth goes once around the ring over it, in 4 s (#1494's pulse's look): the
-first at the due time, on the wait's first look that finds it owed, so
-someone who glances up then sees it, and then one on each minute from then
-(`ring_asleep::Pulses::around`). It is a sixth of the ring wide and never
-above the face's peak (`lamp_ring::asleep::owed_pixels`), so the writer
-still shows nothing but this face, its pulse and black. It stops when
-nothing is owed (said when the microphones open, or cancelled), and none
-starts half an hour after it was owed, so a mute that lasts the night does
-not pulse all night; the journal and the health still say it is owed. The
-minute and the half-hour count from the due time whatever holds the pulse
-back meanwhile (asleep, a switch that can't be read, a lapse of the offer):
-one missed is not made up, and none of these starts the half-hour again
-(Thirteen and the reviewer on #1581). A new muted cycle starts its own. The
-wait tells the painter on each look (`Asleep::owed`: since when, while it
-may show); it needs `LAMP_RING_ASLEEP=on`, without which the ring is dark
-while muted and there is nothing to pulse over. Switched on without the face
-(`LAMP_RING_ASLEEP` off, no ring, or the Controls privacy route), the journal
-says so once as the service starts, with the reason, rather than pulse
-nothing (`pulse_without_face`; the first builder on #1545).
 
 **The restart guard's mute (#7224, `LAMP_GUARD_SIGN=on`).** The guard's mute
 (#960) wakes as sleep does, with a tap or a hand kept a second on the head,

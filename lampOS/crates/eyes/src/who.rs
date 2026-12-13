@@ -228,8 +228,7 @@ pub fn renew_known(path: &Path) {
     }
 }
 
-/// The file of names Who was here may say (`lamp-skills --tellable-file`,
-/// #1997): `tellable` beside the known file.
+/// The file of names guard mode may say (#1997, #2562): `tellable` beside the known file.
 pub fn tellable_of(known: &Path) -> PathBuf {
     known.with_file_name("tellable")
 }
@@ -514,7 +513,7 @@ pub struct Person {
     /// that only adds, so the file keeps its version (the rule above).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub familiar: Option<f32>,
-    /// Their yes to being named to others in Who was here (#1997, the
+    /// Their yes to being named to others (#1997, the
     /// lead's yes 20 Oct): `Some(true)` only, absent for no. An optional
     /// field under the rule above: an older build reads past it and its next
     /// save drops it, which only ever narrows what is told.
@@ -1060,8 +1059,7 @@ impl People {
                 });
     }
 
-    /// The names of those who said yes to being named to others in Who was
-    /// here (#1997).
+    /// The names of those who said yes to being named to others (#1997).
     pub fn tellable(&self) -> Vec<String> {
         self.people
             .iter()
@@ -1232,7 +1230,6 @@ impl People {
             // A remembering starts with no yes to being named, even under a
             // name that had one: the prints are whoever is at the lamp now,
             // and the yes was another face's (the reviewer's P2 on #2098).
-            // The voice asks again.
             tell_visits: None,
             id,
             aliases: kept_aliases,
@@ -1863,7 +1860,7 @@ pub enum Ask {
     },
     /// Their no: deleted.
     PhotoNo(String),
-    /// Their yes to being named to others in Who was here (#1997), taken
+    /// Their yes to being named to others (#1997), taken
     /// only from the known face at the lamp now.
     VisitsYes(String),
     /// Their no: not named to others any more.

@@ -172,7 +172,7 @@ it on from the app stay off in the product until their own lamp checks.
 - **By name, only with a yes** (#2562 item 1, `LAMP_GUARD_NAMES=on` in
   `lamp-skills`, off unless set). A face the eyes know is named only when
   its person said yes to being named: the eyes' `tellable` file beside
-  their known file, the same yes Who was here reads
+  their known file
   (`lamp_skills::known::tellable_in`). "Minh came in at 18:10 and was here
   for about 2 minutes." Two known people at one visit, one who said yes
   and one who didn't: "Minh and someone the lamp knows came in at 18:10

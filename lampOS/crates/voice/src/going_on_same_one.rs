@@ -19,7 +19,7 @@
 
 /// Where the coordinator reads the switch.
 pub const ENVIRONMENT: &str = "LAMP_GOING_ON_SAME_ONE";
-/// The provider worker's flag for it, right after `--others-answer`.
+/// The provider worker's flag for it, right after `--messages`.
 pub const FLAG: &str = "--going-on-same-one";
 
 /// Why the rule holds such a line, as its journal says it after "held

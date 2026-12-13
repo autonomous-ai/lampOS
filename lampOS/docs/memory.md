@@ -36,22 +36,13 @@ value to the provider role; the complete gate remains pending. Its Mac client
 timings are in [the task 29 evidence](verification/memory-voice-host-20261014/README.md).
 See [the client contract and played scenes](memory-days.md#opt-in-voice-client-task-29).
 
-`--taste-rules` (with `--memory-days`, off unless given; plan C, step A,
-3 Nov) keeps a known person's plainly stated likes, dislikes and
-favourites about everyday things ("I love coffee", "tôi ghét sầu riêng") as
-observations in their own words, linked to the line, by code rules inside
-the write, with no model. Never health, diet, medicine, money or another
-person, never the lamp's words, the room's, a question or a maybe; a
-forget of the line or the observation takes both. See
-[memory-days.md](memory-days.md#tastes-kept-by-rule---taste-rules-plan-c-step-a).
-
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
 when this one has stopped, hung or crashed. Others ask over a Unix stream
 socket and never read its files.
 
-    lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days [--taste-rules]] [--bus-root ABSOLUTE_DIR]
+    lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR]
 
 `--dir` is made with mode 0700 if missing, `--socket` with mode 0600, and a
 socket file nobody answers on is replaced. A relative path, an unknown option
@@ -6218,11 +6209,10 @@ a gap, only while all of these hold:
   `forget_my_face`, `tell_others_i_was_here` and `photo_face_yes`;
   `Services::chat_without`), and any of them written anyway is refused and
   told why (`run_tool`), even if the face is back by the time it runs: the
-  line's scope is fixed as it is admitted. So a held line grants nothing,
-  and a yes to being named in Who was here said out of view is never saved
-  as the absent person's consent. Only the two refusals,
-  `dont_tell_others_i_was_here` and `photo_face_no`, stay: a no grants
-  nothing, whoever says it. It is told no memory note and no memory hits
+  line's scope is fixed as it is admitted. A photo refusal (`photo_face_no`)
+  remains available. The former visitor tools are never offered. An
+  unsolicited `tell_others_i_was_here` still meets the held-line check and
+  `dont_tell_others_i_was_here` still reaches the unavailable response. It is told no memory note and no memory hits
   (`LAMP_SECOND_MEMORY_HITS`), and its scope runs no one's held forget
   (`forget_asker`, #2340); the reviewer's P2s on #2449 and #2616. It is told
   the conversation as it stood, its exchanges, as before.
