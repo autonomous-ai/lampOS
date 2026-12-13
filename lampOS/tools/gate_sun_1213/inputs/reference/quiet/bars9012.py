@@ -19,7 +19,9 @@ TRIALS.tsv (header, tab-separated; times as seconds or ISO 8601 stamps):
   got none: the trial is void and not read.
 - room_start, room_end: the played room talk (O, S) or the follow-up (F).
 
-All times in one run are one form; a mix is refused.
+All times in one run are one form; a mix is refused. Trial kinds and line
+outcomes must use the exact codes listed below; unknown codes are refused
+before any counts or verdicts are printed.
 
 LINES.tsv (header): `build  t  outcome  printed  cosine`, every line the
 coordinator cut on the card, answered or not.
@@ -138,6 +140,12 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     trials, lines = read_tsv(argv[0]), read_tsv(argv[1])
+    if any(t.get("kind") not in {"O", "S", "F"} for t in trials):
+        sys.stderr.write("unknown trial kind; expected O, S or F; refused\n")
+        return 2
+    if any(ln.get("outcome") not in {"answered", "held", "orphan"} for ln in lines):
+        sys.stderr.write("unknown line outcome; expected answered, held or orphan; refused\n")
+        return 2
     times = [t[k] for t in trials for k in ("call_start", "said_end", "room_start", "room_end")]
     if not one_form(times + [ln["t"] for ln in lines]):
         sys.stderr.write("times mix seconds and ISO stamps: two clocks; refused\n")

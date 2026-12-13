@@ -2,6 +2,7 @@ import base64
 import contextlib
 import copy
 import io
+import importlib.util
 import json
 from pathlib import Path
 import tempfile
@@ -309,6 +310,39 @@ class AdapterTests(unittest.TestCase):
                                              [good,1,0 if printed else good,0 if printed else 1])
                             self.assertEqual(report['orphan'],int(outcome=='orphan'))
                             self.assertEqual(report['no_cut_F'],[])
+
+    def test_frozen_scorer_refuses_unknown_codes_before_any_verdict(self):
+        scorer_path=HERE.parent/'inputs/reference/quiet/bars9012.py'
+        spec=importlib.util.spec_from_file_location('frozen_scorer_test',scorer_path)
+        scorer=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(scorer)
+        cases=[('O',x) for x in ('Answered','ORPHAN','answered ','spoke','')]
+        cases += [(x,'held') for x in ('o','OTHER','F ','')]
+        with tempfile.TemporaryDirectory(dir=HERE) as tmp:
+            trials,lines=Path(tmp)/'trials.tsv',Path(tmp)/'lines.tsv'
+            for kind,outcome in cases:
+                with self.subTest(kind=kind,outcome=outcome):
+                    trials.write_text('build\ttrial\tkind\tcall_start\tsaid_end\troom_start\troom_end\n'
+                                      f'P\t1\t{kind}\t0\t1\t3\t15\n'
+                                      'P\t2\tF\t30\t31\t33\t36\n')
+                    lines.write_text('build\tt\toutcome\tprinted\tcosine\n'
+                                     f'P\t4\t{outcome}\ty\t0.2\n'
+                                     'P\t34\tanswered\ty\t0.9\n')
+                    out,err=io.StringIO(),io.StringIO()
+                    with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):
+                        rc=scorer.main([str(trials),str(lines)])
+                    self.assertEqual(rc,2)
+                    self.assertEqual(out.getvalue(),'')
+                    self.assertIn('refused',err.getvalue())
+
+    def test_export_refuses_unknown_kind_even_when_receipt_matches(self):
+        run=setup();run[-1].block(run[0])
+        run[0][0]['kind']='OTHER'
+        run[-1].ledger[0]['kind']='OTHER'
+        with tempfile.TemporaryDirectory(dir=HERE) as tmp:
+            with self.assertRaisesRegex(Stop,'unknown trial kind'):
+                export(run,Path(tmp)/'out')
+            self.assertFalse((Path(tmp)/'out').exists())
 
     def test_missing_print_or_cut_is_unknown(self):
         for field in ('gates','confirmations','inventory'):

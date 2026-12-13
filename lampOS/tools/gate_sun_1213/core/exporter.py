@@ -89,6 +89,7 @@ def normalized_lines(events, scoped_confirmations, scoped_gates, publisher_bindi
 
 def export_block(out, planned_rows, attempts, events, confirmations, gates, bindings, inventory):
     require(planned_rows and len({r['block'] for r in planned_rows}) == 1, 'one block per export')
+    require(all(r.get('kind') in ('O', 'S', 'F') for r in planned_rows), 'unknown trial kind')
     block, build = planned_rows[0]['block'], planned_rows[0]['build']
     planned = {r['trial_key']: r for r in planned_rows}
     require(len(planned) == len(planned_rows), 'duplicate planned trial')
