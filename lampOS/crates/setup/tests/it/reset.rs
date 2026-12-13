@@ -3863,10 +3863,6 @@ fn the_resets_openclaw_staged_names_are_the_installs() {
     assert!(staged.contains("with_extension(\"interrupted-id\")"));
 }
 
-/// Hermes's `config.yaml` keeps only lamp-update's settings and Harness's
-/// `hooks:` block, and OpenClaw's `openclaw.json` only its `gateway`; a
-/// person's servers, skill folders, personality, other providers' keys and
-/// channel tokens go. A file that can't be read is removed (#6343).
 /// Codex's and Claude Code's folders, a tap's installs (#9646, #9647): a
 /// reset keeps each program and its one install-written file, written
 /// again as the install's text, and removes the person's sessions, logins
@@ -3922,6 +3918,10 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
     }
 }
 
+/// Hermes's `config.yaml` keeps only lamp-update's settings and Harness's
+/// `hooks:` block, and OpenClaw's `openclaw.json` only its `gateway`; a
+/// person's servers, skill folders, personality, other providers' keys and
+/// channel tokens go. A file that can't be read is removed (#6343).
 #[test]
 fn a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys() {
     let root = Root::new();

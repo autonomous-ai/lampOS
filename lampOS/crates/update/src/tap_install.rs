@@ -1083,9 +1083,9 @@ fn open_own(root: &Path, engine: &Engine, dirs: &[&str]) -> io::Result<OwnedFd> 
     Ok(dir)
 }
 
-/// [`Engine::place`], [`Engine::prefix`] and [`Engine::home`], each made
-/// when not there and given to `lampos`, by descriptor: a link where one
-/// should be is refused, never followed.
+/// [`Engine::place`], [`Engine::prefix`], [`Engine::home`] and
+/// [`Engine::work`], each made when not there and given to `lampos`, by
+/// descriptor: a link where one should be is refused, never followed.
 fn make_folders(root: &Path, engine: &Engine, ids: Ids) -> io::Result<()> {
     match fs::DirBuilder::new()
         .mode(0o700)
