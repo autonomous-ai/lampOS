@@ -27,7 +27,7 @@ test('recorder pins the topics, hash, namespace and stop proof', async () => {
   await r.stop();
   for (const { cmd, args, opts } of calls) {
     assert.equal(cmd, 'ssh');
-    assert.equal(args.at(-1), 'sh -s');
+    assert.equal(args.at(-1), 'sudo -n sh -s');
     assert(opts.input.includes(r.ns + '/bus'));
     assert.equal(spawnSync('sh', ['-n'], { input: opts.input }).status, 0);
   }
@@ -37,6 +37,19 @@ test('recorder pins the topics, hash, namespace and stop proof', async () => {
   );
   assert.match(calls[1].opts.input, /\[ "\$rc" = 1 \] && \[ "\$n" = 0 \]/);
   assert.throws(() => r.pull('heard'));
+  await r.tap('voice/state', () => {});
+  await r.pull('turn');
+  assert.equal(calls[3].args.at(-1), 'sudo -n cat ' + r.ns + '/bus/voice_turn.jsonl');
+  const tap = calls[2].args.at(-1);
+  assert(tap.startsWith('exec sudo -n '));
+  const pattern = new RegExp(calls[1].opts.input.match(/pattern='([^']+)'/)[1]);
+  const record = env.MIND_BUS + ' --root ' + env.MIND_ROOT + ' record ' + r.ns + '/bus voice/turn';
+  for (const child of [record, tap.slice('exec sudo -n '.length)]) {
+    assert(pattern.test(child));
+    assert(!pattern.test('sudo -n ' + child));
+    assert(!pattern.test('sh -c ' + child));
+    assert(!pattern.test(child.replace(r.ns, 'other').replace(r.tapName, 'other')));
+  }
 });
 test('timeouts stop a player group and do not leave its child', async () => {
   const g = guard(now, now + 18000);

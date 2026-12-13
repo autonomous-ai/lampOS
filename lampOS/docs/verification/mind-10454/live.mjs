@@ -22,9 +22,38 @@ const put = (name, data) => writeFileSync(name, data, { flag: 'wx', mode: 0o600 
 const json = (name, obj) => put(name, JSON.stringify(obj) + '\n');
 const swinHash = '71faa1ee31b8e505d296dfc26044e260f66bf1b7b03a452d6ff682e081bc51ac';
 const interrupt = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+// Node assertion diffs and child errors may contain private values.
+const messages = new Set([
+  'checkpoint capture',
+  'tap stop',
+  'tap stream unavailable',
+  'tap readiness timeout',
+  'invalid phase',
+  'voice invocation changed',
+  'invalid clock sample',
+  'insufficient time',
+  'child',
+]);
+function refused(step, error) {
+  const location = error?.stack?.match(
+    /\/(live|blocks|player|follow|guard|choice|tasks|gate|clips|report|scorer)\.mjs:(\d+):\d+\)?$/m,
+  );
+  const where = location ? ' ' + location[1] + '.mjs:' + location[2] : '';
+  const status = Number.isInteger(error?.exitStatus) ? ' exit ' + error.exitStatus : '';
+  const message = messages.has(error?.message)
+    ? error.message
+    : error?.code === 'ERR_ASSERTION'
+      ? 'assertion failed'
+      : error instanceof SyntaxError
+        ? 'invalid input'
+        : ['EACCES', 'EEXIST', 'ENOENT', 'EPERM'].includes(error?.code)
+          ? error.code
+          : 'operation failed';
+  console.error('refused ' + step + ' ' + message + status + where);
+}
 async function main() {
   const phase = env.MIND_PHASE;
-  assert(['before', 'paired', 'after'].includes(phase));
+  assert(['before', 'paired', 'after'].includes(phase), 'invalid phase');
   const paired = phase === 'paired';
   const g = guard(Number(env.MIND_T0), Number(env.MIND_END));
   for (const signal of interrupt) process.on(signal, g.abort);
@@ -48,7 +77,7 @@ async function main() {
   };
   const clock = async () => {
     const value = await output('date +%s%3N');
-    assert(/^\d{13}$/.test(value));
+    assert(/^\d{13}$/.test(value), 'invalid clock sample');
     return Number(value);
   };
   const tid = await invocation('tasks'),
@@ -69,12 +98,13 @@ async function main() {
   });
   const stable = async () => {
     await select.check(arm);
-    assert.equal(await invocation('voice'), vid);
+    assert.equal(await invocation('voice'), vid, 'voice invocation changed');
   };
   let startup;
   const result = await series(
     g,
     {
+      refused: (step, error) => refused(step === 'start' ? 'start/' + startup : step, error),
       preflight: async () => {
         await p.verify();
         await stable();
@@ -140,7 +170,8 @@ async function main() {
           mkdirSync(root);
           await collect(root, true);
           json(join(root, 'collection.json'), data);
-        } catch {
+        } catch (error) {
+          refused('capture', error);
           json(root + '-incomplete.json', { block });
           if (block === 2) throw Error('checkpoint capture');
         }
@@ -162,11 +193,12 @@ async function main() {
   try {
     await collect('.', false);
     return g.uncertain() ? 2 : result.code;
-  } catch {
+  } catch (error) {
+    refused('collect', error);
     return g.uncertain() ? 2 : 1;
   }
   async function collect(root, partial) {
-    assert.equal(await invocation('voice'), vid);
+    assert.equal(await invocation('voice'), vid, 'voice invocation changed');
     const to = await clock();
     mkdirSync(join(root, 'bus'));
     for (const topic of ['turn', 'timing', 'playout']) {
@@ -206,6 +238,7 @@ async function main() {
 try {
   const code = await main();
   process.exitCode = code;
-} catch {
+} catch (error) {
+  refused('live', error);
   process.exitCode = 2;
 }

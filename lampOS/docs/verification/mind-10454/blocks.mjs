@@ -63,21 +63,24 @@ export async function series(g, io, phase, ids) {
       }
     }
     complete = true;
-  } catch {
+  } catch (error) {
     reason = step;
+    io.refused?.(step, error);
   } finally {
     if (attempted) {
       try {
         await io.stop();
         stopped = true;
-      } catch {
+      } catch (error) {
         reason ??= 'stop';
+        io.refused?.('stop', error);
       }
       try {
         await io.restore();
         restored = true;
-      } catch {
+      } catch (error) {
         reason ??= 'restore';
+        io.refused?.('restore', error);
       }
     }
   }

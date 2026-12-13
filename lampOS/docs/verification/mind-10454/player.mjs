@@ -145,9 +145,10 @@ export function player(g, dir, reader, env, rec) {
       fd = openSync('judge.jsonl', 'wx', 0o600);
       finish = watch(g, rec, track);
       for (let i = 0; i < 150 && !track.ready(); i++) {
-        assert(!g.uncertain());
+        assert(!g.uncertain(), 'tap stream unavailable');
         await sleep(100);
       }
+      assert(track.ready(), 'tap readiness timeout');
       track.safe();
       await d.initial();
     },

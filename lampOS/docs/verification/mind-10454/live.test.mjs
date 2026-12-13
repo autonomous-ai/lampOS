@@ -52,7 +52,7 @@ export function guard(){
    }
    if(last.startsWith('systemctl'))return buf('a'.repeat(32));
    if(last.startsWith('date '))return buf(++t);
-   if(last==='sh -s'){
+   if(last==='sudo -n sh -s'){
      if(opts.input.includes('pkill')){
        for(const s of Object.values(subs))s.resolve();
        log('stopped');
@@ -69,7 +69,7 @@ export function guard(){
       if(opts.input.includes('mkdir'))log('began');
       return;
    }
-   if(last.startsWith('cat '))return buf('{}');
+   if(last.startsWith('sudo -n cat '))return buf('{}');
    if(last.startsWith('sudo -n python3'))return buf('{"a":{"turn":1,"decided_at_us":2,"text":"discard-me"}}');
    if(last.startsWith('sudo -n journalctl'))return buf(JSON.stringify({_SYSTEMD_INVOCATION_ID:'a'.repeat(32),__REALTIME_TIMESTAMP:'1800000000000000',MESSAGE:'lamp-voice second: loopback chat answered'}));
    throw Error('unknown');
@@ -156,7 +156,17 @@ for (const [phase, fault, code, count] of [
     const read = (name) => readFileSync(join(run, name), 'utf8');
     const data = JSON.parse(read('collection.json'));
     assert.equal(result.status, code, data.reason ?? 'status');
-    assert.equal(result.stdout.length + result.stderr.length, 0);
+    assert.equal(result.stdout.length, 0);
+    if (!fault) assert.equal(result.stderr.length, 0);
+    else {
+      assert.match(String(result.stderr), /^refused /);
+      assert.doesNotMatch(String(result.stderr), /discard-me|simulated|synthetic|\/Users/);
+      if (fault === 'recorder')
+        assert.match(
+          String(result.stderr),
+          /^refused start\/record_missing operation failed exit 66/,
+        );
+    }
     assert.equal(data.plays.length, count);
     assert.equal(read('started') + read('stopped'), '11');
     assert.equal(existsSync(join(run, 'began')), phase === 'paired');
@@ -182,3 +192,12 @@ for (const [phase, fault, code, count] of [
     }
   });
 }
+
+test('top-level refusal prints only the static check and source location', (t) => {
+  const { code } = fixture(t);
+  const r = spawnSync(process.execPath, [join(code, 'live.mjs')], {
+    env: { ...process.env, MIND_PHASE: 'discard-me' },
+  });
+  assert.equal(r.status, 2);
+  assert.match(String(r.stderr), /^refused live invalid phase live\.mjs:\d+\n$/);
+});

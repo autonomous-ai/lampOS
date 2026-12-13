@@ -139,9 +139,11 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
   }
   assert(bus.endsWith('/lamp-bus-lv'));
   const ns = '/tmp/mind10454-' + randomBytes(16).toString('hex');
-  const pattern = '[l]amp-bus-lv.*record ' + ns + '/bus ';
+  // Only the executable itself, never the sudo monitor or parent shell.
+  const prefix = '^' + (bus + ' --root ' + root + ' ').replaceAll('.', '[.]');
+  const pattern = prefix + 'record ' + ns + '/bus ';
   const tapName = 'mind10454_' + ns.slice(-12);
-  const tapPattern = '[l]amp-bus-lv.*tap .* --name ' + tapName + ' ';
+  const tapPattern = prefix + 'tap [^ ]+ --name ' + tapName + ' ';
   const ssh = (command, opts) =>
     g.run(
       'ssh',
@@ -162,7 +164,8 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
       ],
       opts,
     );
-  const shell = (input, cleanup = false) => ssh('sh -s', { input, cleanup, timeout: 14000 });
+  const shell = (input, cleanup = false) =>
+    ssh('sudo -n sh -s', { input, cleanup, timeout: 14000 });
   return {
     ssh,
     tapName,
@@ -173,7 +176,7 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
       const seconds = Math.floor(g.left() / 1000) - 18;
       assert(seconds > 45);
       return ssh(
-        'exec ' +
+        'exec sudo -n ' +
           bus +
           ' --root ' +
           root +
@@ -234,7 +237,7 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
       ),
     pull: (topic) => {
       assert(['turn', 'timing', 'playout'].includes(topic));
-      return ssh('cat ' + ns + '/bus/voice_' + topic + '.jsonl', {
+      return ssh('sudo -n cat ' + ns + '/bus/voice_' + topic + '.jsonl', {
         capture: true,
         limit: 200 * 1024 * 1024,
         timeout: 45000,
