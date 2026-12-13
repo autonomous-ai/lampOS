@@ -33,8 +33,8 @@ if name == 'sudo':
     os.execvp(a[1], a[1:])
 elif name == 'timeout':
     if a[0] == '--signal=KILL':
-        assert a[1] == '40s', a
-        duration, command = 40, a[2:]
+        assert a[1] in ('40s', '8s'), a
+        duration, command = float(a[1].rstrip('s')), a[2:]
     else:
         assert a[0] == '-k', a
         duration, command = float(a[2].rstrip('s')), a[3:]

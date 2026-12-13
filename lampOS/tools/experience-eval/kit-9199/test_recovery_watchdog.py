@@ -11,6 +11,7 @@ from test_recovery_state import snapshot
 class RecoveryWatchdog(support.Deadman):
     def setUp(self):
         self.wrapper_pin = None
+        self.ready_pin = None
         super().setUp()
         assets = self.sd/'recovery-assets'
         assets.mkdir(mode=0o700)
@@ -38,6 +39,14 @@ class RecoveryWatchdog(support.Deadman):
             'print(\'{"code":0,"delivery":0,"due_unix_ms":0,"id":0,"revision":7,"state":2,"version":1}\')\n')
         self.wrapper.write_text(f'#!/bin/sh\nexec {sys.executable} {helper} "$@"\n')
         self.wrapper_pin = hashlib.sha256(self.wrapper.read_bytes()).hexdigest()
+        self.ready_control = self.w/'ready-mode'
+        self.ready_control.write_text('ok')
+        ready = assets/'voice-ready.sh'
+        ready.write_text('#!/bin/sh\n'
+                        f'echo observed >>{self.w}/ready-calls\n'
+                        f'[ "$(cat {self.ready_control})" = ok ] || exit 3\n'
+                        'echo \'{"version":1,"ready":1,"code":0,"age_us":10,"span_us":100}\'\n')
+        self.ready_pin = hashlib.sha256(ready.read_bytes()).hexdigest()
         (self.sd/'state-before.txt').write_text(snapshot())
         (self.sd/'state-observed.txt').write_text(snapshot())
         (self.sd/'state.sh').write_text(f'#!/bin/bash\ncat {self.sd}/state-observed.txt\n')
@@ -48,6 +57,8 @@ class RecoveryWatchdog(support.Deadman):
         script = super().generate(name, arg)
         if self.wrapper_pin:
             script = script.replace('67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb', self.wrapper_pin)
+        if self.ready_pin:
+            script = script.replace('fe379b395c742b809ce64555fb4185d8292a52b9688898b55236a242b52a52aa', self.ready_pin)
         return script
 
     def test_reconciliation_finishes_before_stage_moves_aside(self):
@@ -57,6 +68,9 @@ class RecoveryWatchdog(support.Deadman):
         receipts = list((self.w/'var/lib/ee9784-aside').glob('*/staged/timer-restored.json'))
         self.assertEqual(len(receipts), 1)
         self.assertIn('"state":2', receipts[0].read_text())
+        ready = list((self.w/'var/lib/ee9784-aside').glob('*/staged/voice-ready.json'))
+        self.assertEqual(len(ready), 1)
+        self.assertIn('"ready":1', ready[0].read_text())
 
     def test_failed_reconciliation_keeps_watchdog_and_refuses_delayed_work(self):
         self.control.write_text('fail')
@@ -118,6 +132,25 @@ class RecoveryWatchdog(support.Deadman):
             (self.sd/name).write_text('build 19817\nSTATE-READ\n')
         result, _ = self.run_script('back')
         self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.sd.exists())
+
+    def test_input_not_ready_keeps_state_and_watchdog_then_retry_checks_again(self):
+        self.ready_control.write_text('incomplete')
+        (self.w/'now').write_text('1600')
+        result, _ = self.run_script('watch')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.sd.exists())
+        self.assertFalse((self.w/'timer-stopped').exists())
+        self.ready_control.write_text('ok')
+        result, _ = self.run_script('watch')
+        self.assert_success(result)
+        self.assertEqual((self.w/'ready-calls').read_text(), 'observed\nobserved\n')
+
+    def test_wrong_readiness_wrapper_pin_never_observes_or_releases(self):
+        (self.sd/'recovery-assets/voice-ready.sh').write_text('#!/bin/sh\nexit 0\n')
+        result, _ = self.run_script('back')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.w/'ready-calls').exists())
         self.assertTrue(self.sd.exists())
 
 

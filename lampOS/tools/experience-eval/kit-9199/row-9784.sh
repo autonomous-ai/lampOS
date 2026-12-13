@@ -378,6 +378,14 @@ if [ -d $SD/recovery-assets ]; then
   [ -s $SD/state-before.txt ] && [ -s $SD/state.sh ] && [ -s $SD/state-compare.sh ]
   timeout -k 1s 8s /bin/bash $SD/state.sh >$SD/state-now.txt
   timeout -k 1s 3s /bin/sh $SD/state-compare.sh $SD/state-before.txt $SD/state-now.txt >$SD/state-equal.json
+  ready=$SD/recovery-assets/voice-ready.sh
+  pin=\$(sha256sum <\$ready) || exit 1
+  [ "\${pin%% *}" = fe379b395c742b809ce64555fb4185d8292a52b9688898b55236a242b52a52aa ] || exit 1
+  # Active/executable equality is separate from progressing current-invocation
+  # input. Missing, stale or failed observation keeps the recovery obligation.
+  timeout --signal=KILL 8s /bin/sh \$ready $SD/recovery-assets/recovery-voice \\
+    f34a933b0412929bbeea2f8a0c2d7f0824e70a7fdc567ab1845edeca04fd8991 >$SD/voice-ready.json
+  units_match
 fi
 mv -n $SD \$AS/staged; test ! -e $SD
 echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/$LAMP_USER/loans.txt

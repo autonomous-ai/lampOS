@@ -247,7 +247,7 @@ assumptions. `systemctl` returning is insufficient: each AB unit must be active 
 its found exe hash/environment before success. This is service/process evidence,
 not proof that the lamp can accept a spoken turn.
 
-**Voice observation component (not yet invoked by the row).** `lamp/voice-ready.sh`
+**Voice observation component (put-back integration added 13 December).** `lamp/voice-ready.sh`
 reads an absolute, staged executable with a caller-supplied sealed SHA-256. It
 checks a regular executable file and its hash, invokes the reviewed #10417
 `recovery_voice` collector with a six-second KILL bound, and requires exit 0 plus
@@ -256,7 +256,7 @@ The complete wrapper, including hashing/parsing, must itself run under an
 eight-second KILL bound. Its parent paths and files must be owned by the stage
 owner with no untrusted writer. It changes no units/settings and releases no
 lock. Nonzero exit, malformed output, or failed verification reports
-`VOICE-INPUT-INCOMPLETE`. Future staging must require a baseline observation and
+`VOICE-INPUT-INCOMPLETE`. Staging must still wire the baseline observation. New-asset put-back now requires a
 fresh recovery observation before moving the stage aside; this component alone
 does not establish full recovery, acoustic readiness, or the 15-minute result.
 
@@ -402,6 +402,18 @@ bounded valid runtime-file inventory; output is numeric success only. Eight
 saved-state/collector controls and eight watchdog controls use private fixtures.
 The protected baseline/staging caller and current-invocation readiness are still
 separate integration work. None of these controls establishes device recovery.
+
+**Recovery input readiness (13 December).** After saved-state equality,
+new-asset put-back verifies the sealed `voice-ready.sh` wrapper, invokes its
+pinned collector under an eight-second whole-command KILL bound, retains the
+numeric observation and rechecks AB unit identities before moving the stage.
+The collector establishes two progressing input reports tied to the current
+service invocation. Failed/stale input, bad hashes and timeout keep the stage
+and watcher; a retry observes readiness again rather than trusting an old file.
+Ten generated-watchdog controls and eight standalone readiness-wrapper controls
+cover this path with synthetic executables. This is not native acoustic or
+Linux lifetime evidence. Baseline observation in staging and manager quiescence
+remain prerequisites for the complete executable drill.
 
 **Recovery artifact staging (13 December, caller wiring still pending).**
 `lamp/recovery-stage.sh SOURCE GENERATION` accepts a protected incoming directory
