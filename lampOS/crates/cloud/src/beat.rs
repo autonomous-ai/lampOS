@@ -106,7 +106,8 @@ pub async fn once(
 /// `accounts` closes. `key` is the bearer. `keep` is given each account a
 /// reply moved to, before it is sent on. `heard` is given each reply, for
 /// its region (`ping::Region`, #6414) and its WSS address (#6256 F9):
-/// neither is part of the account, so neither moves the broker. `login`, with `LAMP_SIGNED_OUT=on`, is told what each
+/// neither is part of the account, so neither moves the broker. With
+/// `LAMP_SERVICES=on`, `login` is told what each
 /// ping's answer says of the login. `engines`, the lamp's bus with
 /// `LAMP_BEAT_ENGINES=on` only (#8881), is where each ping reads
 /// lamp-update's kept `update/status` for OpenClaw's and Hermes's install

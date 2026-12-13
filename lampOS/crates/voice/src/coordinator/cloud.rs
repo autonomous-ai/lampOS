@@ -203,7 +203,6 @@ impl CloudRequest {
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::WokenByName { .. }
             | ProviderInput::End { .. }
                 if self.start_submitted && !self.input_end_submitted =>
             {
@@ -243,8 +242,7 @@ impl CloudRequest {
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::LongMakeHeard { .. }
-            | ProviderInput::WokenByName { .. } => {}
+            | ProviderInput::LongMakeHeard { .. } => {}
             ProviderInput::Written { .. } | ProviderInput::Reminder { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;

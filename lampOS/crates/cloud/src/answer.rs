@@ -22,10 +22,8 @@ pub struct Volume {
 /// there is none), `available` whether the voice is running. `muted_by`
 /// (#4332), only while muted, says who or what muted it, so a setup screen
 /// can tell the restart guard's mute after a fault from one the person
-/// chose; absent from a voice that does not say it. `hears_name`
-/// (migrate-P2, `LAMP_SLEEP_HEARS_NAME`), only while true: asleep from a
-/// hand's hold and still listening for its name alone, so the app can say
-/// "asleep, wakes to its name", never "muted".
+/// chose; absent from a voice that does not say it. Legacy `hears_name`
+/// is forwarded only when an older voice reports it as true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Mic {
     pub muted: bool,
@@ -69,11 +67,6 @@ pub trait Lamp {
     /// again, without keeping it (`light/request`), until the person asks
     /// for a light at the lamp.
     fn preview_light(&mut self, light: &Light) -> Result<(), String>;
-    /// `signed_out` while the lamp's login is no longer accepted
-    /// (`LAMP_SIGNED_OUT`, "Signed out" in `docs/cloud.md`). None otherwise.
-    fn account(&mut self) -> Option<&'static str> {
-        None
-    }
     /// Whether setup's hotspot opens by itself when the saved network is
     /// gone (#3020, `LAMP_WIFI_RECOVERY=on`), so the app may name it. False:
     /// no field, read as before.
@@ -250,13 +243,6 @@ pub trait Lamp {
     /// `skills.make` only then.
     fn make_skill_ready(&self) -> bool {
         false
-    }
-
-    /// lamp-voice's app-make socket, for a skill written in the owner's
-    /// app in their own words (`LAMP_SKILL_WRITTEN=on` with the skills
-    /// page, `crate::make_skill::write`).
-    fn write_skill(&self) -> Option<std::path::PathBuf> {
-        None
     }
 
     /// The Skills Store's owner upload and this lamp's key, for a made
@@ -455,7 +441,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 100] = [
+pub const KINDS: [(&str, Switch); 96] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -520,11 +506,6 @@ pub const KINDS: [(&str, Switch); 100] = [
     (crate::settings::VOICE_KINDS[1], VOICE),
     (crate::settings::VOICE_GET_KIND, VOICE),
     (crate::settings::PREVIEW_KIND, VOICE),
-    // The owner's Loudness boost and the app's test sound, from Advanced:
-    // with LAMP_SPEAKER_BOOST=on beside the settings switch.
-    (crate::settings::SPEAKER_KINDS[0], SPEAKER),
-    (crate::settings::SPEAKER_KINDS[1], SPEAKER),
-    (crate::settings::SPEAKER_KINDS[2], SPEAKER),
     ("faces.add_photo", |lamp| lamp.photos().is_some()),
     ("face.list", |lamp| lamp.faces().is_some()),
     ("face.remove", |lamp| lamp.faces().is_some()),
@@ -533,8 +514,7 @@ pub const KINDS: [(&str, Switch); 100] = [
     ("guard.on", |lamp| lamp.guard().is_some()),
     ("guard.off", |lamp| lamp.guard().is_some()),
     ("skills.make", MAKE_SKILL),
-    ("skills.made", MADE_SKILL),
-    ("skills.write", WRITE_SKILL),
+    ("skills.made", MAKE_SKILL),
     (crate::share::KINDS[0], SHARE),
     (crate::share::KINDS[1], SHARE),
     (crate::share::KINDS[2], SHARE),
@@ -603,18 +583,12 @@ const HARNESS_SIGN_IN: Switch = |lamp| lamp.harness_sign_in().is_some();
 const WIFI: Switch = |lamp| lamp.changes().is_some_and(|c| c.wifi_on());
 /// The switch, and a computer to make the skill on (fourteen-P15).
 const MAKE_SKILL: Switch = |lamp| lamp.make_skill().is_some() && lamp.make_skill_ready();
-/// A skill written in the app: its switch alone, since no computer and no
-/// model writes it.
-const WRITE_SKILL: Switch = |lamp| lamp.write_skill().is_some();
-/// What became of the app's ask, made or written.
-const MADE_SKILL: Switch = |lamp| MAKE_SKILL(lamp) || WRITE_SKILL(lamp);
 /// The skills page and the Store's upload (fourteen-P13).
 const SHARE: Switch = |lamp| lamp.skills().is_some() && lamp.share().is_some();
 const KEYS: Switch = |lamp| lamp.changes().is_some_and(|c| c.keys_on());
 const SETTINGS: Switch = |lamp| lamp.changes().is_some();
 const PLACE: Switch = |lamp| lamp.changes().is_some_and(|c| c.place_on());
 const VOICE: Switch = |lamp| lamp.changes().is_some_and(|c| c.voice_on());
-const SPEAKER: Switch = |lamp| lamp.changes().is_some_and(|c| c.speaker_on());
 /// The switch, and lamp-services there to ask.
 const SERVICES: Switch = |lamp| lamp.services().is_some_and(|s| s.here());
 /// The switch (`LAMP_STORE_APPS=on`).
@@ -695,11 +669,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             // app reads it as before, the 5 s hold.
             if let Some(reset) = lamp.reset() {
                 info["reset"] = json!(reset);
-            }
-            // `account` (`LAMP_SIGNED_OUT`): only while signed out, so a
-            // lamp signed in says what it always said.
-            if let Some(account) = lamp.account() {
-                info["account"] = json!(account);
             }
             // `onboarding_done_at` (#5812): the walk's end in Unix ms, only
             // when known, so an app that missed `onboarding.done` reads it.
@@ -785,12 +754,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             lamp.clear_mute()?;
             some(json!({"asked": true}))
         }
-        "lamp.health" => lamp.health().map(|mut health| {
-            if let Some(account) = lamp.account() {
-                health["account"] = json!(account);
-            }
-            Some(health)
-        }),
+        "lamp.health" => lamp.health().map(Some),
         // The app's air readout (#9608): V1's snapshot, from `air/state`.
         "environment.status" => lamp.air().map(Some),
         // The app's Light row (Fourth on #1396, the first builder's 10:2x on
@@ -943,27 +907,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             changes.start_preview(data)?;
             Ok(None)
         }
-        // The owner's Loudness boost: checked here, then to root's helper,
-        // which writes or removes the speaker unit's drop-in and runs it.
-        crate::settings::SPEAKER_BOOST_KIND if on(lamp, kind) => {
-            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
-            let line = crate::settings::speaker_boost_line(data)?;
-            changes.start(kind, line, None);
-            Ok(None)
-        }
-        // Read where the helper writes it: nothing is asked of it.
-        crate::settings::SPEAKER_BOOST_GET_KIND if on(lamp, kind) => {
-            Ok(Some(crate::settings::speaker_boost_now(
-                std::path::Path::new(lamp_msgs::speaker_boost::DROPIN),
-            )))
-        }
-        // The app's "Play test sound": said by the voice's say service as
-        // a preview is, one at a time.
-        crate::settings::SPEAKER_TEST_KIND if on(lamp, kind) => {
-            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
-            changes.start_speaker_test(data)?;
-            Ok(None)
-        }
         // What the lamp keeps now (#5394's follow-up), read where the
         // helper writes it, as the language is: nothing is asked of it.
         // The owner's quiet hours, read where the helper writes them, as
@@ -1056,11 +999,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             crate::make_skill::make(&socket, data)
         }
-        "skills.made" if lamp.make_skill().is_some() || lamp.write_skill().is_some() => {
-            let socket = lamp
-                .make_skill()
-                .or_else(|| lamp.write_skill())
-                .ok_or_else(|| not_here(kind))?;
+        "skills.made" if lamp.make_skill().is_some() => {
+            let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             let told = crate::make_skill::made(&socket, data)?;
             // A made skill that needs a connector not linked: told to the
             // app once a make (`LAMP_SKILL_LINK_APP`).
@@ -1070,13 +1010,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 crate::skills::note_made(told);
             }
             Ok(told)
-        }
-        // A skill written in the app (`LAMP_SKILL_WRITTEN=on`): its text
-        // goes to lamp-voice as written, kept there with no model; only a
-        // spoken yes at the lamp puts it on.
-        "skills.write" if on(lamp, kind) => {
-            let socket = lamp.write_skill().ok_or_else(|| not_here(kind))?;
-            crate::make_skill::write(&socket, data)
         }
         // A made skill sent to the Skills Store (fourteen-P13): packed here,
         // only a skill made on this lamp and on, and uploaded with the
@@ -1314,7 +1247,6 @@ pub mod tests {
         pub tasks_app: Option<std::path::PathBuf>,
         pub make_skill: Option<std::path::PathBuf>,
         pub make_skill_ready: bool,
-        pub write_skill: Option<std::path::PathBuf>,
         pub share: Option<crate::share::Store>,
         pub upload: Option<std::sync::Arc<crate::upload::Uploads>>,
         pub attachments: Option<std::sync::Arc<crate::attach::Attachments>>,
@@ -1327,8 +1259,6 @@ pub mod tests {
         pub walk: bool,
         pub restart: bool,
         pub shutdown: bool,
-        /// What `account` says (`LAMP_SIGNED_OUT`).
-        pub account: Option<&'static str>,
         /// What `recovery` says (#3020).
         pub recovery: bool,
         /// What `reset` says (#2937).
@@ -1362,9 +1292,6 @@ pub mod tests {
     }
 
     impl Lamp for Fake {
-        fn account(&mut self) -> Option<&'static str> {
-            self.account
-        }
         fn recovery(&self) -> bool {
             self.recovery
         }
@@ -1472,9 +1399,6 @@ pub mod tests {
         }
         fn make_skill_ready(&self) -> bool {
             self.make_skill_ready
-        }
-        fn write_skill(&self) -> Option<std::path::PathBuf> {
-            self.write_skill.clone()
         }
         fn share(&self) -> Option<crate::share::Store> {
             self.share.clone()
@@ -2114,18 +2038,9 @@ pub mod tests {
         assert_eq!(info["host"]["hostname"], "lamp-7f72");
         assert_eq!(info["versions"]["lamp-voice"], "0.1.0+abc");
         assert_eq!(info["network"]["interface"], "wlan0");
-        // `account` only while signed out; a lamp signed in says what it did.
         assert!(info.get("account").is_none(), "{info}");
         // `developer` only where lamp-control's admin socket is: none here.
         assert!(info.get("developer").is_none(), "{info}");
-        let mut out = Fake {
-            account: Some("signed_out"),
-            ..Fake::default()
-        };
-        let told = answer(&mut out, "system.info", &Value::Null)
-            .unwrap()
-            .unwrap();
-        assert_eq!(told["account"], "signed_out");
         // #3020: `recovery` only while it's on.
         assert!(info.get("recovery").is_none(), "{info}");
         let mut recovering = Fake {
@@ -2566,7 +2481,9 @@ pub mod tests {
             // Without LAMP_APP_MAKE_SKILL=on (#2813).
             "skills.make",
             "skills.made",
-            // Without LAMP_SKILL_WRITTEN=on.
+            "speaker.boost",
+            "speaker.boost.get",
+            "speaker.test",
             "skills.write",
             // Without LAMP_TASKS_SIGN_IN_APP=on (#5198).
             "harness.sign_in.start",
@@ -2892,13 +2809,6 @@ pub mod tests {
                     )))
                 },
                 &["attach"],
-            ),
-            (
-                // A skill written in the app: its switch alone, no
-                // computer needed; `skills.made` tells what became of it.
-                "write skill",
-                |f| f.write_skill = Some(std::path::PathBuf::from("/nowhere/make.sock")),
-                &["skills.made", "skills.write"],
             ),
             (
                 "update page",

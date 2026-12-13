@@ -590,10 +590,11 @@ fn the_field_names_draft_edits_only_when_listed() {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         lamp_services::tools::write(&dir).unwrap();
-        // A list with no draft edits: Gmail not linked.
+        // Simulate an older catalog with no draft edits.
         if !drafts {
-            lamp_services::tools::write_linked(&dir, Some(&["google_calendar".to_owned()]))
-                .unwrap();
+            let path = dir.join(lamp_services::tools::CATALOG_FILE);
+            let catalog = std::fs::read_to_string(&path).unwrap();
+            std::fs::write(path, catalog.replace("update_draft", "older_action")).unwrap();
         }
         let offered = crate::services::tools(&dir);
         std::fs::remove_dir_all(&dir).unwrap();

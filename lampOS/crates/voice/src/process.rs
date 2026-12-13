@@ -3676,8 +3676,6 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-        // Functions offered only while they apply (#6218).
-        crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
         // A claimed action no call made is never said as it is (#5215).
@@ -3765,8 +3763,6 @@ fn second_route_worker_environment(
         crate::make_no_cannot::ENVIRONMENT,
         // What a skill on the lamp already does offered, not made (#7747).
         crate::make_core_offer::ENVIRONMENT,
-        // A live read handed to the lamp's agent (17 Nov).
-        crate::agent_asks::SERVICES_ENVIRONMENT,
         // A remark about the lamp held in a busy room (#4175).
         crate::remark_about_it::ENVIRONMENT,
         // An answer that may open the talk further (#5194).
@@ -3779,7 +3775,6 @@ fn second_route_worker_environment(
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
         crate::same_voice::CALLER_ONLY_ENVIRONMENT,
-        crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
         crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
@@ -3834,7 +3829,6 @@ fn second_route_worker_environment(
         crate::said_to_me::FOLLOW_UPS,
         // Only after the lamp's answer: a line over it has no print.
         crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
-        crate::agent_tasks::NAMED_ASK_ENVIRONMENT,
         // New work asked right after the lamp's news is handed over (#8701).
         crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
         // Work behind earlier work said so at its hand-over, and a repeat
@@ -4156,7 +4150,6 @@ mod tests {
             crate::second_provider::net::key_terms::ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-            crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::action_claim::ENVIRONMENT,
             crate::action_claim::WORDED_ENVIRONMENT,
@@ -4199,7 +4192,6 @@ mod tests {
             crate::long_make::ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
-            crate::agent_asks::SERVICES_ENVIRONMENT,
             crate::remark_about_it::ENVIRONMENT,
             crate::opens_further::ENVIRONMENT,
             crate::second_provider::TURNED_SPEAKING_ENVIRONMENT,
@@ -4246,7 +4238,6 @@ mod tests {
             crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
-            crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
             crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
@@ -4276,7 +4267,6 @@ mod tests {
             crate::said_to_me::ASKED_LOOKS,
             crate::said_to_me::FOLLOW_UPS,
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
-            crate::agent_tasks::NAMED_ASK_ENVIRONMENT,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
             crate::known_faces::RECORD_TOLD_ENVIRONMENT,
@@ -4307,48 +4297,6 @@ mod tests {
                     "{role}"
                 );
             }
-        }
-    }
-
-    /// The reviewer on #2365: with only `LAMP_TASKS_NAMED_ASK=on` set, the
-    /// started second worker gets it, since `serve` reads it there; no other
-    /// worker does.
-    #[test]
-    fn the_named_ask_switch_alone_reaches_the_started_second_worker() {
-        use std::os::unix::fs::PermissionsExt;
-        let home = SessionDirectory::create().unwrap();
-        let script = home.path.join("worker.sh");
-        std::fs::write(&script, "#!/bin/sh\n/usr/bin/env > \"$3/env-$2.txt\"\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let only = |name: &str| {
-            (name == crate::agent_tasks::NAMED_ASK_ENVIRONMENT)
-                .then(|| std::ffi::OsString::from("on"))
-        };
-        let boot = new_boot().unwrap();
-        for (role, expected) in [
-            ("second", true),
-            ("provider", false),
-            ("capture", false),
-            ("speaker", false),
-        ] {
-            let status = status_of_fresh(&mut worker_command(
-                &script,
-                &home.path,
-                role,
-                (boot, boot),
-                &[],
-                only,
-            ));
-            assert!(status.success(), "{role}");
-            let written =
-                std::fs::read_to_string(home.path.join(format!("env-{role}.txt"))).unwrap();
-            assert_eq!(
-                written
-                    .lines()
-                    .any(|line| line == "LAMP_TASKS_NAMED_ASK=on"),
-                expected,
-                "{role}"
-            );
         }
     }
 
@@ -5655,7 +5603,6 @@ mod tests {
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
-                    || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::action_claim::ENVIRONMENT
                     || name == crate::action_claim::WORDED_ENVIRONMENT
@@ -5700,7 +5647,6 @@ mod tests {
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
-                    || name == crate::agent_asks::SERVICES_ENVIRONMENT
                     || name == crate::remark_about_it::ENVIRONMENT
                     || name == crate::opens_further::ENVIRONMENT
                     || name == crate::second_provider::TURNED_SPEAKING_ENVIRONMENT
@@ -5745,7 +5691,6 @@ mod tests {
                     || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
-                    || name == crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT
                     || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
@@ -5775,7 +5720,6 @@ mod tests {
                     || name == crate::said_to_me::ASKED_LOOKS
                     || name == crate::said_to_me::FOLLOW_UPS
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
-                    || name == crate::agent_tasks::NAMED_ASK_ENVIRONMENT
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
                     || name == crate::known_faces::RECORD_TOLD_ENVIRONMENT
@@ -6122,10 +6066,8 @@ mod tests {
                     "LAMP_SECOND_STT_SEARCH=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
                     "LAMP_SECOND_WEATHER=on",
-                    "LAMP_SECOND_WHILE_THEY_APPLY=on",
                     "LAMP_SECOND_WRITTEN_WAIT=on",
                     "LAMP_SERVICES_TOLD=on",
-                    "LAMP_SERVICES_TO_AGENT=on",
                     "LAMP_SERVICE_CONTACTS=on",
                     "LAMP_SERVICE_READ_IDS_KEPT=on",
                     "LAMP_SERVICE_RECORDS=on",
@@ -6152,12 +6094,10 @@ mod tests {
                     "LAMP_STOP_WORDS_KEYTERM=on",
                     "LAMP_TASKS_AFTER_NEWS=on",
                     "LAMP_TASKS_BEHIND=on",
-                    "LAMP_TASKS_NAMED_ASK=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TIMER_ASKS_HOW_LONG=on",
                     "LAMP_TOLD_DATES=on",
                     "LAMP_TOLD_WHEN_ASKED=on",
-                    "LAMP_TURNED_FACE_SPEAKS=on",
                     "LAMP_TURNED_SPEAKING=on",
                     "LAMP_TWO_FACES_HELD=on",
                     "LAMP_UNTIED_ANSWER_GRACE=on",

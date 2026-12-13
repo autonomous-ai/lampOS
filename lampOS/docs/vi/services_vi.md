@@ -151,7 +151,6 @@ dịch vụ.
 | Công tắc | Được đọc bởi | Tắt (mặc định) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (với `LAMP_CLOUD=on`), `lamp-voice` và `lamp-services` | `lamp-cloud` trả lời `connector.*` và `services.list` của ứng dụng bằng câu của V1 "not on this lamp: <kind>" và không ghi gì vào `can`; giọng nói không khai báo hàm nào trong ba hàm và không định tuyến hàm nào; `lamp-services` không mở socket nào và thoát |
-| `LAMP_SERVICES_LINKED_TOOLS=on` (#6218, tắt trong sản phẩm cho đến khi chạy các hàng kiểm tra) | `lamp-services` | `tools.json` nêu mọi dịch vụ đèn có thể liên kết, dù đã liên kết hay chưa, cùng mọi trường của mọi lệnh đọc và ghi (khoảng 7,8 KB của yêu cầu gửi mô hình). Bật thì chỉ nêu các dịch vụ đã liên kết: mã của chúng trong enum `service`, dòng của chúng trong danh sách đọc và ghi, và chỉ các trường những dòng đó nêu (luôn có `service`, `what`, `action`, `send_id`, `said`). Hàm đọc hay ghi mà không dịch vụ đã liên kết nào có thì bị bỏ, nên khi chưa liên kết gì giọng nói chỉ được đưa `services_connected`, hàm này vẫn nói đèn có thể liên kết những gì. File được ghi lúc khởi động và ghi lại sau mỗi lần liên kết, huỷ liên kết và xoá hết trên socket quản trị, mỗi lần một lượt ghi dưới một khoá (danh sách mới nhất luôn thắng, file không bao giờ bị ghi dở); giọng nói đọc nó cho mỗi yêu cầu, nên liên kết có hiệu lực từ lượt sau. Đo offline trên lượt nói của sản phẩm: 49.064 B với mọi dịch vụ, 46.522 B với Gmail và Lịch, 45.539 B chỉ với Gmail, 43.249 B khi chưa liên kết gì. **Tắt trong mọi máy sản phẩm cho đến khi đạt một điều kiện riêng tư (bài đọc #6476):** file được khai báo cho mọi yêu cầu, dù ai nói, nên khi bật, dòng của khách, của phòng, dòng bị giữ, tin nhắn từ ứng dụng và lượt theo lịch đều thấy mã các dịch vụ đã liên kết, trong khi "Giọng nói được cho biết những gì đã liên kết" chỉ cho dòng của chủ biết. Chỉ bật sau khi các dòng không phải của chủ được đưa toàn bộ danh mục (hoặc chỉ `services_connected`), hoặc sau khi người phụ trách bộ nhớ và riêng tư chấp nhận bằng văn bản rằng tên dịch vụ đã liên kết đến mọi dòng, và dòng này nói rõ điều đó |
 | `LAMP_SERVICES_TOLD=on` (#5523) | hai tuyến của `lamp-voice`, với `LAMP_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
 | `LAMP_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `lamp-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
 | `LAMP_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `lamp-services` từ chối `lamp-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: LAMP_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
@@ -285,10 +284,9 @@ Bị xoá khi:
 - **Khôi phục cài đặt gốc:** `/var/lib/lampos-services` là một trong các đường
   dẫn của kế hoạch reset (`crates/setup/fixtures/reset-plan-product.json`,
   hash được thêm vào `RESET_PLAN_SHIPPED`; [setup.md](../setup.md)).
-- **Đăng xuất:** mỗi khi `LAMP_SERVICES=on`, bất kể `LAMP_SIGNED_OUT` nói gì,
+- **Đăng xuất:** mỗi khi `LAMP_SERVICES=on`,
   `lamp-cloud` đếm các câu trả lời của ping để phát hiện đăng xuất
-  (`watches_login`) và báo việc đó trên `account/state` (nó chỉ báo cho ứng
-  dụng, và voice chỉ giữ lượt, khi có `LAMP_SIGNED_OUT=on`). Một khi nó thấy
+  và báo việc đó trên `account/state`. Một khi nó thấy
   đèn đã đăng xuất
   ([cloud.md](../cloud.md), "Signed out"), nó yêu cầu `{"op":"wipe"}`: mọi
   file trong thư mục bị xoá, thư mục được giữ, mọi lần ghi đang chờ bị quên.
@@ -1349,8 +1347,7 @@ Drive), được hỏi bằng `q` của chính Calendar (`reads::plan`):
 - **Điều mô hình được cho biết.** Trường `query` của `tools.json` nói rằng,
   với `events` của `google_calendar`, đó là lời của người đó cho đúng một
   sự kiện cần dời hay huỷ (`reads::CALENDAR_SEARCH_QUERY`); mô tả của chính
-  lần đọc, ở mức 1.024 byte, không đổi. Khi bật `LAMP_SERVICES_LINKED_TOOLS`
-  và chỉ liên kết lịch, lần đọc vẫn giữ trường `query`.
+  lần đọc, ở mức 1.024 byte, không đổi.
 - **Mọi thứ khác giữ nguyên.** Lần đọc là một lần đọc: chỉ của chủ đèn như
   mọi lần đọc dịch vụ, được trích như dữ liệu, và quy tắc sau khi đọc ("Sau
   một lần đọc", bên dưới) vẫn từ chối một lần ghi trong chính yêu cầu đó.
@@ -2924,57 +2921,6 @@ qua một socket mở.
   `the_settings_written_follow_the_switch` của lamp-tasks, và
   `a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys` của lamp-setup.
 
-### Đọc qua tác tử của đèn (`LAMP_SERVICES_TO_AGENT`, tắt trừ khi bật)
-
-Quyết định của chủ đèn ngày 17/11: việc với các kết nối do tác tử của đèn
-làm, không bao giờ do mô hình riêng của tuyến thứ hai; và (~17:55) tác tử đó
-là tác tử mặc định của đèn, Hermes hoặc OpenClaw, không bao giờ cố định là
-Hermes. Với công tắc `on` trong lamp-voice, lamp-tasks và lamp-control (cùng
-`LAMP_SERVICES`, `LAMP_AGENT_SERVICES` và `LAMP_SKILL_TASKS` bật):
-
-- **Các cổng của giọng nói giữ trước.** Một `service_read` trên tuyến thứ hai
-  được gác đúng như trước (`services::gate`): nghe trực tiếp, dòng của chính
-  chủ đèn; khách, cả phòng, lượt chạy theo lịch hay tin nhắn bị từ chối như
-  trước, và không gì được chuyển đi.
-- **Giọng nói tự không đọc gì.** Lời người nói và yêu cầu của mô hình đi tới
-  socket tạo kỹ năng của lamp-tasks thành một dòng, `{"op":"voice_ask","ask",
-  "grants":["<code>-read"],"within_ms":120000}` (`agent_asks::hand`), trên một
-  luồng riêng. Mô hình được trả lời ngay và nói một câu chờ ngắn ("Để tôi
-  xem."). Mỗi lúc một yêu cầu.
-- **Tác tử** (`lamp_tasks::voice_ask`): tác tử mặc định của đèn, được chọn ở
-  mỗi yêu cầu như một lần tạo trên đường chạy chung chọn nó
-  (`skill_make::MakeGateway`, `HarnessRunner::make_agent`). Trên một đèn mặc
-  định là OpenClaw, một lần đọc bị từ chối `no_services` trước khi token nào
-  được cấp: Gateway của OpenClaw giữ mạng của đèn và không có máy chủ MCP
-  lamp-services hay token riêng cho từng lượt. Giọng nói nói một câu cố định,
-  "Your lamp's agent can't read your linked services yet, so I can't get that
-  for you." (`agent_asks::NO_SERVICES_LINE`), và tự không đọc gì; không gì rơi
-  về DeepSeek. Harness chưa xem mà mặc định của đèn (`runtime::lamp_default`,
-  bất kể `LAMP_SKILL_DEFAULT_AGENT`) không phải Hermes: từ chối `not_ready`,
-  không bao giờ chạy trên Hermes.
-- **Lượt chạy trên Hermes:** Hermes của đèn chạy như một lần tạo bằng giọng
-  nói, trong một thư mục và home mới của riêng nó (bộ nhớ và phiên của Hermes
-  bị ẩn), tách khỏi mạng, lời người nói trong tệp quy tắc, không bao giờ trong
-  đối số, kết thúc ở 120 s. lamp-control cấp token cho đúng một quyền đó
-  (`{"mint":{"ask":["gmail-read"],"run"}}`, như kỹ năng `voice-ask`; chỉ một
-  `-read`, không bao giờ `-write`), kết thúc cùng lượt chạy. Cấu hình home của
-  nó có `mcp_servers.lamp-services`.
-- **Riêng tư như một lần đọc, giữ trong mã.** Chỉ một lần đọc mà giọng nói sẽ
-  nói đầy đủ (`services::said_whole`) mới được chuyển đi; câu trả lời chỉ được
-  nói khi chủ đèn vẫn được thấy một mình (`say::NOT_ALONE`), nếu không là một
-  câu cố định (`agent_asks::NOT_ALONE_LINE`).
-- **Báo như lời của tác tử, không tin cậy.** Câu trả lời đi qua kênh `quoted`
-  của dịch vụ nói, kỹ năng `voice-ask` (`say::Words::Agent`, tối đa 640 byte).
-  Lượt chạy thất bại, bị từ chối hoặc quá hạn nói một câu cố định
-  (`agent_asks::FAILED_LINE`).
-- **Quên hay dừng thì bỏ.** Một lần quên (`services::forget_waiting`) hay một
-  lời dừng bỏ câu trả lời đang chờ (`agent_asks::forget`).
-
-Kiểm thử: `agent_asks::tests` của lamp-voice, `voice_ask::tests` của
-lamp-tasks và các kiểm thử `harness`
-`a_read_on_an_openclaw_default_is_refused_plainly_and_nothing_runs` và
-`an_unlooked_openclaw_is_not_ready`.
-
 ## Làm mới
 
 Một liên kết OAuth được gia hạn qua backend, như `connector_refresh.go` của V1
@@ -3096,10 +3042,7 @@ không bao giờ lấy từ thư mục của executive hay của một kỹ năn
   words: gmail: recent, search, drafts, message, attachment;
   google_calendar: events, get; …" (#7498: trên lamp-a63e ngày 17 Nov các
   lần đọc Gmail với một `what` không thuộc loại nào của Gmail bị từ chối bốn
-  lần, và chỉ mỗi lần thử lại với `search` mới có trả lời). Khi không có
-  loại nào được đưa ra (chỉ `gmail-app` chỉ-gửi được liên kết, với
-  `LAMP_SERVICES_LINKED_TOOLS=on`), `what` không có `enum` rỗng, và lần đọc
-  của nó nghe cách liên kết Gmail để đọc. Một `what` không thuộc loại nào
+  lần, và chỉ mỗi lần thử lại với `search` mới có trả lời). Một `what` không thuộc loại nào
   của dịch vụ bị từ chối trước khi hỏi dịch vụ, với cùng các loại đó, để
   lần gọi sau đúng: "what is one of gmail's kinds of read, the word alone:
   recent, search, drafts, message, attachment. gmail reads: recent {count},

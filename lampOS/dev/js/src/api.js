@@ -10,7 +10,7 @@
 import { Service, Topic } from "./names.js";
 
 export const topics = Object.freeze({
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on` and read by the voice (he… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept… */
   account_state: new Topic("account/state"),
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   actions_coverage: new Topic("actions/coverage"),
@@ -186,7 +186,7 @@ export const topics = Object.freeze({
   mic1_audio: new Topic("mic1/audio"),
   /** A block's header: sample rate, channels, sample format, the block's count. */
   mic2_audio: new Topic("mic2/audio"),
-  /** The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. */
+  /** Legacy input for `lamp-name --sleep-source`. */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
   /** A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   mood_nudge: new Topic("mood/nudge"),

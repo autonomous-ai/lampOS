@@ -645,7 +645,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                         state: state.clone(),
                         skills: PathBuf::from(lamp_control::task_yes::SKILLS),
                         write_agent: lamp_control::task_yes::write_agent_on(),
-                        services_to_agent: lamp_control::task_yes::services_to_agent_on(),
                     }));
                     tokio::spawn(server::serve_run(listener, uid, user, shared.clone()));
                 }

@@ -127,8 +127,7 @@ pub const NO_ANSWER: &str = "the lamp's Hermes wrote no answer";
 pub const BUSY: &str = "a skill is already being made on this lamp; one is made at a time";
 /// How long a connection has to send its line, and to take each answer.
 pub const LINE_WAIT: Duration = Duration::from_secs(5);
-/// The most connections read or answered at once: a make, the lamp's own
-/// news ask and a person's ask that cancels it (`crate::voice_ask`).
+/// The most connections read or answered at once.
 pub const MOST_CONNECTIONS: usize = 3;
 /// How often the socket is looked at while no one connects.
 const ACCEPT_TICK: Duration = Duration::from_millis(20);
@@ -888,15 +887,6 @@ fn put_with(work: &Path, rules: &str, guide: bool) -> std::io::Result<MadeFolder
     Ok(made)
 }
 
-/// A live ask's folder in `work` (`crate::voice_ask`): a make's, its
-/// rules the ask's, its fresh home's config with the lamp's agent's
-/// connectors.
-pub(crate) fn put_ask(work: &Path, rules: &str) -> std::io::Result<MadeFolder> {
-    let made = fresh_home_for(work, true)?;
-    file_in(&made.fd, RULES_FILE, rules)?;
-    Ok(made)
-}
-
 /// #7245: a gateway agent's make's folder in `work`, `make-<run id>`,
 /// 0700, with the rules and, when `guide`, the guide, each 0600: no home,
 /// as the gateway agent runs in its own. With V1's tools (`checked`) the
@@ -1572,8 +1562,7 @@ impl MakeGateway {
 
     /// [`Self::of`], with the lamp's Hermes picked as a gateway agent while
     /// its direct session is on (`crate::direct::takes_runs`): a make goes
-    /// into its kept session. A live ask keeps [`Self::of`]: it is not on
-    /// the direct path.
+    /// into its kept session.
     pub fn of_direct(runner: Arc<crate::skill_task::HarnessRunner>) -> Self {
         Self::picking(runner, true)
     }
@@ -1854,78 +1843,6 @@ impl Runner for NetRunner {
     }
 }
 
-/// The runner a live ask held off the network goes through
-/// (`crate::voice_ask`, an ask with a linked service's read). With
-/// lamp-update's one run path (`one_path`'s
-/// [`crate::skill_task::HarnessRunner::default_agent`]), the lamp's Hermes
-/// by its wrapper's task entry, as a skill's run with no Harness
-/// ([`crate::skill_task::HarnessRunner::run_task_entry`]): in the run's own
-/// `skill-<run id>` folder, which the wrapper holds off the network (`--net`,
-/// its one-run token read from its file), with the ask's folder
-/// `make-<run id>/home` as its fresh home, named to the wrapper as a make's
-/// is (`LAMP_NS_HOME`), and no egress socket: the one run path holds only a
-/// run started in its own folder, so `make` would be refused
-/// [`NOT_HELD_OFF_ONE_PATH`] there. Never through Harness, which passes the
-/// wrapper none of lamp-tasks' variables. Without the one run path, `make`
-/// ([`lamp_runner`] held), as before.
-pub struct AskRunner {
-    pub make: MakeHermes,
-    pub one_path: Option<Arc<crate::skill_task::HarnessRunner>>,
-    /// lamp-tasks' `HOME`, the wrapper's `HOME` as it is started.
-    pub home: PathBuf,
-}
-
-impl AskRunner {
-    /// The lamp's: [`lamp_runner`] held, and the one run path's runner
-    /// ([`crate::skill_task::HarnessRunner::lamp`]) on `harness`.
-    pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
-        Self {
-            make: lamp_runner(home, true),
-            one_path: Some(Arc::new(crate::skill_task::HarnessRunner::lamp(
-                home, harness,
-            ))),
-            home: home.to_path_buf(),
-        }
-    }
-
-    fn by_one_path(&self) -> Option<&crate::skill_task::HarnessRunner> {
-        self.one_path
-            .as_deref()
-            .filter(|harness| harness.default_agent)
-    }
-}
-
-impl Runner for AskRunner {
-    /// By the one run path, the lamp's Hermes wrapper takes a run by its
-    /// task entry in a fresh home of its own
-    /// ([`crate::skill_task::HarnessRunner::takes_fresh_tasks`]); else the
-    /// held make's checks.
-    fn ready(&self) -> Result<(), String> {
-        match self.by_one_path() {
-            Some(harness) => harness.takes_fresh_tasks(crate::harness::EngineKind::Hermes),
-            None => self.make.ready(),
-        }
-    }
-
-    fn stop_on(&self, stop: Arc<AtomicBool>) {
-        if let Some(harness) = &self.one_path {
-            Runner::stop_on(harness.as_ref(), stop);
-        }
-    }
-
-    fn run(&self, run: &SkillRun, end_token: &dyn Fn()) -> Result<u64, String> {
-        match self.by_one_path() {
-            Some(harness) => harness.run_task_entry(
-                crate::harness::EngineKind::Hermes,
-                &self.home,
-                run,
-                end_token,
-            ),
-            None => self.make.run(run, end_token),
-        }
-    }
-}
-
 fn lamp_runner_with(home: &Path, held: bool, egress: Option<crate::egress::Grant>) -> MakeHermes {
     let mut hermes = crate::skill_task::HermesRunner::lamp(home);
     if !held {
@@ -1955,10 +1872,6 @@ pub struct MakeHandOvers {
     /// `None`, every make to [`Self::runner`].
     pub one_path: Option<Arc<MakeGateway>>,
     pub caller: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
-    /// A live spoken ask's line (`"op":"voice_ask"`, `crate::voice_ask`),
-    /// taken only with one of its switches on; `None`, refused `off` as
-    /// any line that is not a make's.
-    pub asks: Option<Arc<crate::voice_ask::Asks>>,
     /// A made skill's tried run before the voice keeps it (#8157,
     /// `"op":"make_try"`, `crate::make_try`); `None`, refused `off`.
     pub tries: Option<Arc<crate::make_try::Tries>>,
@@ -1968,11 +1881,7 @@ impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
     /// folder, lamp-voice alone as caller.
-    pub fn lamp(
-        home: &Path,
-        harness: crate::skill_task::SkillHarnessSlot,
-        default_engine: crate::voice_ask::DefaultEngineSlot,
-    ) -> Self {
+    pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
         let held = held(std::env::var(NET_SWITCH).ok().as_deref());
         eprintln!(
             "[lamp-tasks] skill make: a make's run on the lamp's Hermes (its namespace path only; a gateway agent's make on the one run path is its gateway's own turn) {}",
@@ -1983,26 +1892,8 @@ impl MakeHandOvers {
             }
         );
         let runner: Arc<MakeHermes> = Arc::new(lamp_runner(home, held));
-        // One runner for a gateway agent's makes and asks; only a make goes
-        // to the lamp's Hermes's direct session.
-        let make_runner = MakeGateway::lamp_runner(home, harness.clone());
-        let gateway = Arc::new(MakeGateway::of_direct(make_runner.clone()));
-        let ask_gateway = Arc::new(MakeGateway::of(make_runner));
-        let switches = crate::voice_ask::Switches::of_env();
-        let asks = switches.services.then(|| {
-            eprintln!(
-                "[lamp-tasks] skill make: linked service reads for the lamp's agent are taken",
-            );
-            Arc::new(crate::voice_ask::Asks {
-                switches,
-                held: Arc::new(AskRunner::lamp(home, harness.clone())),
-                agent: Some(ask_gateway),
-                default_engine: Box::new(move || default_engine.get().and_then(|engine| engine())),
-                tokens: Arc::new(crate::skill_task::ControlTokens::default()),
-                asking: AtomicBool::new(false),
-                news: Default::default(),
-            })
-        });
+        let make_runner = MakeGateway::lamp_runner(home, harness);
+        let gateway = Arc::new(MakeGateway::of_direct(make_runner));
         let work = runner.hermes.folder.clone();
         Self {
             socket: PathBuf::from(MAKE_SOCKET),
@@ -2010,7 +1901,6 @@ impl MakeHandOvers {
             runner,
             one_path: Some(gateway),
             caller: caller_may,
-            asks,
             tries: Some(Arc::new(crate::make_try::Tries {
                 work,
                 launch: Box::new(crate::make_try::FenceLaunch::lamp()),
@@ -2035,10 +1925,6 @@ impl MakeHandOvers {
         // lamp-tasks stops (#7245).
         if let Some(gateway) = &self.one_path {
             gateway.stop_on(stop.clone());
-        }
-        // A held ask's run on the one run path ends as lamp-tasks stops.
-        if let Some(asks) = &self.asks {
-            asks.held.stop_on(stop.clone());
         }
         let (listener, binding) = crate::runtime::bind(&self.socket)?;
         let served = std::thread::Builder::new()
@@ -2120,23 +2006,13 @@ impl MakeHandOvers {
             write_answer(stream, &answered);
             return;
         }
-        // A live ask has its own one place, beside a make's.
-        if crate::voice_ask::is_ask(&line) {
-            let answered = match &self.asks {
-                Some(asks) => crate::voice_ask::answer_beside_make(
-                    &line,
-                    asks,
-                    running.load(Ordering::Acquire),
-                    &self.work,
-                    &mut || {
-                        write_answer(stream, &json!({"ok": true, "started": true}));
-                    },
-                ),
-                None => refusal(
-                    "off",
-                    "an ask for the lamp's agent is off on this lamp (LAMP_HARD_ASKS_TO_AGENT, LAMP_SERVICES_TO_AGENT)",
-                ),
-            };
+        // Preserve the legacy protocol response before checking whether a
+        // make is running. Only the operation matters, even for incomplete asks.
+        if serde_json::from_slice::<Value>(&line).is_ok_and(|line| line["op"] == "voice_ask") {
+            let answered = refusal(
+                "off",
+                "an ask for the lamp's agent is off on this lamp (LAMP_HARD_ASKS_TO_AGENT, LAMP_SERVICES_TO_AGENT)",
+            );
             eprintln!(
                 "{}",
                 journal_line(&answered).replace("skill make:", "live ask:")
@@ -3209,11 +3085,7 @@ mod tests {
     #[test]
     fn a_make_is_started_through_the_marked_namespace_held_or_not() {
         let dir = tempfile::tempdir().unwrap();
-        let lamp = MakeHandOvers::lamp(
-            Path::new("/var/lib/lampos-tasks"),
-            Default::default(),
-            Default::default(),
-        );
+        let lamp = MakeHandOvers::lamp(Path::new("/var/lib/lampos-tasks"), Default::default());
         assert_eq!(
             lamp.work,
             Path::new("/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp")
@@ -3544,7 +3416,6 @@ mod tests {
             runner: Arc::new(writing(None)),
             one_path: None,
             caller: |_| true,
-            asks: None,
             tries: None,
         }
         .start(true, stop.clone())
@@ -3572,6 +3443,37 @@ mod tests {
     }
 
     #[test]
+    fn a_voice_ask_is_refused_before_validation_or_make_admission() {
+        let work = tempfile::tempdir().unwrap();
+        let server = MakeHandOvers {
+            socket: work.path().join("unused"),
+            work: work.path().into(),
+            runner: Arc::new(writing(None)),
+            one_path: None,
+            caller: |_| true,
+            tries: None,
+        };
+        for busy in [false, true] {
+            let running = AtomicBool::new(busy);
+            for line in [
+                json!({"op":"voice_ask"}),
+                json!({"op":"voice_ask","ask":"x","grants":[],"within_ms":5000}),
+                json!({"op":"voice_ask","ask":"x","grants":["gmail-read"],"within_ms":5000}),
+            ] {
+                let (mut client, peer) = UnixStream::pair().unwrap();
+                writeln!(client, "{line}").unwrap();
+                server.one(&peer, &running);
+                drop(peer);
+                let reply: Value = serde_json::from_reader(client).unwrap();
+                assert_eq!(reply["ok"], false);
+                assert_eq!(reply["error"], "off");
+                assert!(reply.get("started").is_none());
+                assert_eq!(running.load(Ordering::Acquire), busy);
+            }
+        }
+    }
+
+    #[test]
     fn the_socket_says_started_then_the_answer_and_one_make_at_a_time() {
         let dir = tempfile::Builder::new()
             .prefix("tmk-")
@@ -3588,7 +3490,6 @@ mod tests {
             runner: Arc::new(writing(Some("A"))),
             one_path: None,
             caller: |_| true,
-            asks: None,
             tries: None,
         }
         .start(true, stop.clone())
@@ -3614,7 +3515,6 @@ mod tests {
             runner: Arc::new(writing(None)),
             one_path: None,
             caller: |_| true,
-            asks: None,
             tries: None,
         }
         .start(false, Arc::default())

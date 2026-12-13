@@ -474,7 +474,7 @@ fn set(fetch: &dyn Fetch, socket: &Path, kind: &str, code: &str) -> Result<Optio
 }
 
 /// Wipes every token once the lamp is signed out (`crate::signed_out`,
-/// watched whenever `LAMP_SERVICES=on`, whatever `LAMP_SIGNED_OUT` says):
+/// watched whenever `LAMP_SERVICES=on`):
 /// the lamp was removed from its account. Tried again
 /// every [`WIPE_AGAIN`] while it fails and the lamp stays signed out; once
 /// more after each new spell. Never returns while `since` is open.

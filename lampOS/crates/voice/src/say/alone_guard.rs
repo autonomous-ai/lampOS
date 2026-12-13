@@ -1,5 +1,5 @@
 //! A say held to the owner seen alone (the lamp's agent's answer to a read
-//! told in full, `crate::agent_asks`; Heron's P2 2 on #7509). Checked on the
+//! told in full; Heron's P2 2 on #7509). Checked on the
 //! say client's own thread as the line is read, as a skill's task's yes is
 //! (`crate::skill_task_yes::asked_aloud_here`), and again on that thread
 //! while the line waits and while it is said: the voice reads only the

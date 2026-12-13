@@ -885,7 +885,7 @@ impl<P: Printer> Voices<P> {
     }
 
     /// [`Self::likeness`] without using up the line's one judgement, for a
-    /// sign read before its verdict (`LAMP_TURNED_FACE_SPEAKS`): nothing
+    /// sign read before its verdict: nothing
     /// while its print or the conversation's voice is not known.
     pub fn likeness_so_far(&mut self, request: u64) -> Option<f32> {
         self.poll();

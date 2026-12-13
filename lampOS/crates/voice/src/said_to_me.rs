@@ -5,8 +5,7 @@
 //! judged: what it holds leaves the line no face sign and no conversation
 //! sign, so every use of those signs in `attention` (the `TURNED` admission,
 //! `Attention::face_shows`, `name_or_follow_up`'s busy room, the name's
-//! second sign) reads the same answer. `LAMP_TURNED_FACE_SPEAKS` holds a
-//! subset of what it holds.
+//! second sign) reads the same answer.
 //!
 //! A line is let out when:
 //! 1. **named:** the lamp's name is heard or written in it;

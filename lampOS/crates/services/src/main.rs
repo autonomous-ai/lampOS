@@ -13,7 +13,7 @@
 //! content, for the voice's `run_calls_since` (`run_calls`, the linked-service memory plan,
 //! slice 4); off without it.
 use lamp_services::{
-    ENVIRONMENT, LINKED_TOOLS_ENVIRONMENT, SKILL_READS_ENVIRONMENT, SKILL_TASKS_ENVIRONMENT,
+    ENVIRONMENT, SKILL_READS_ENVIRONMENT, SKILL_TASKS_ENVIRONMENT,
     mail::{self, Gmail},
     mcp_server,
     net::Https,
@@ -179,18 +179,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // The voice's tools name only the linked services (#6218). Off in the
-    // product: the file goes with every request, a guest's too (#6476).
-    let linked_tools = on(std::env::var(LINKED_TOOLS_ENVIRONMENT).ok().as_deref());
-    if linked_tools {
-        say("linked tools on: the voice is offered only the linked services");
-    }
-    // Over the whole catalog written above, once the folder is there.
-    let services = Arc::new(if linked_tools {
-        services.with_linked_tools(tools_dir.clone())
-    } else {
-        services
-    });
+    let services = Arc::new(services);
     say(&format!("serving {}", run.display()));
     let admin_services = services.clone();
     std::thread::spawn(move || serve::serve(admin, admin_services, serve::Door::Admin));

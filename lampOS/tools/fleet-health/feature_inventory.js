@@ -1332,7 +1332,7 @@ window.LampFeatures = {
       "title": "Skills made",
       "source": "crates/cloud/src/answer.rs",
       "line": 503,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| MAKE_SKILL(lamp) || WRITE_SKILL(lamp).",
+      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.make_skill().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1450,15 +1450,6 @@ window.LampFeatures = {
       "source": "crates/cloud/src/answer.rs",
       "line": 508,
       "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
-      "trigger": "on_demand"
-    },
-    {
-      "id": "app_operation.skills.write",
-      "kind": "app_operation",
-      "title": "Skills write",
-      "source": "crates/cloud/src/answer.rs",
-      "line": 504,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.write_skill().is_some().",
       "trigger": "on_demand"
     },
     {

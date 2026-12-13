@@ -71,7 +71,6 @@ pub fn run(mut channels: WorkerChannels) -> Result<(), Box<dyn std::error::Error
                     | Control::ConnectReference { .. }
                     | Control::ProviderOutputCapacity { .. }
                     | Control::RingHold { .. }
-                    | Control::NameGrant { .. }
                     | Control::CheckLink
                     | Control::AirSaid { .. },
                 ) => {

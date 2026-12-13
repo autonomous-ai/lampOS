@@ -885,28 +885,6 @@ pub fn linked_dropped(report: lamp_msgs::Diagnostic, dropped: u64) -> lamp_msgs:
     }
 }
 
-/// The voice's report with the lamp signed out
-/// (`LAMP_SIGNED_OUT`): a warning that the lamp needs setting up again.
-pub fn signed_out(report: lamp_msgs::Diagnostic, signed_out: bool) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level};
-    if !signed_out {
-        return report;
-    }
-    let said = "this lamp is signed out: it needs setting up again in the app";
-    let message = if report.message.is_empty() {
-        said.to_owned()
-    } else {
-        format!("{said}; {}", report.message)
-    };
-    let level = match report.level {
-        Level::Ok => Level::Warn,
-        level => level,
-    };
-    let mut out = Diagnostic::new(level, SOURCE, &message);
-    out.values = report.values;
-    out
-}
-
 /// The voice's report with the model service refusing the lamp's turns
 /// (#4265, turns held while refused): a warning naming the refusal's
 /// kinds and how long it has lasted, beside what else is said, so the team
@@ -1335,7 +1313,6 @@ pub struct BusOut {
     chat_key_refused: bool,
     /// The model service refusing turns: its kinds and for how long (#4265).
     model_refusing: Option<(String, u64)>,
-    signed_out: bool,
     /// Since when a session has waited for a device gone mid-run (#8269).
     device_gone_since_us: Option<u64>,
 }
@@ -1415,7 +1392,6 @@ impl BusOut {
             ring_off: false,
             chat_key_refused: false,
             model_refusing: None,
-            signed_out: false,
             device_gone_since_us: None,
         })
     }
@@ -1545,7 +1521,6 @@ impl BusOut {
             ),
             self.ring_off,
         );
-        let report = signed_out(report, self.signed_out);
         let report = linked_dropped(report, crate::service_records::linked::dropped());
         // A device gone mid-run is the report while it is waited for (#8269).
         let report = if self.device_gone_since_us.is_some() {
@@ -1585,12 +1560,6 @@ impl BusOut {
     /// while it does (#4265).
     pub fn set_model_refusing(&mut self, refusing: Option<(String, u64)>) {
         self.model_refusing = refusing;
-    }
-
-    /// Whether the lamp is signed out (`LAMP_SIGNED_OUT`), for the voice's
-    /// health.
-    pub fn set_signed_out(&mut self, signed_out: bool) {
-        self.signed_out = signed_out;
     }
 
     /// How many runs in a row failed before they heard anything, as the
