@@ -736,14 +736,15 @@ a skill cut for it is named on the setup line (#1706).
 
 The switch declares two functions, `reports_stop` and `reports_state`
 (below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 52 of the lamp's own
+unit sets it: a product lamp's chat request offers 55 of the lamp's own
 functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
 voice's own 34 with these two among them (and `desk_time` since
 `LAMP_DESK_TIME` is on in the product, #7694, and `change_skill` beside
 `make_skill` since #8008, and lamp-services' three since
 `LAMP_SERVICES` is on in the product, `set_role` and `end_role`
 since `LAMP_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
-since `LAMP_SLEEP_ASKED` is on in the product, #6853, and seen activity's
+since `LAMP_SLEEP_ASKED` is on in the product, #6853, and `watch` and
+`stop_watching` since `LAMP_WATCH` is on in the product, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since `LAMP_SEEN_ACTIVITY` is
 on in the product, #6543; its `offer_desk_noticing` only with
 `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
