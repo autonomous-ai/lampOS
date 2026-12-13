@@ -1,7 +1,9 @@
-//! The detector's CPU savers ([`Cost`]): `LAMP_EYES_SPEECH_GATE` as the
+//! What makes the detector cheaper on the CPU (#10240): the gate as the
 //! study ran it (lamp-vision-evals `data/npu-silero-20261211/scripts/
-//! gen_probs.py`, variant `g50k20`), `LAMP_EYES_SPEECH_BURST` the same
-//! probabilities and spans a little later, and both off as before.
+//! gen_probs.py`, variant `g50k20`), and bursts of [`BURST_WINDOWS`] the
+//! same probabilities and spans a little later. The reference for "one
+//! window at a time" is the same [`Feed`] flushed after every block
+//! ([`Feed::flush`]), so no whole window ever waits for its burst.
 use super::*;
 use std::{cell::Cell, rc::Rc};
 
@@ -79,11 +81,6 @@ impl Probability for Carried {
     }
 }
 
-const GATE: Cost = Cost {
-    gate: true,
-    burst: 1,
-};
-
 /// A sound of `n` windows: stretches of silence, room noise near -60 dBFS,
 /// sound just under and just over -50 dBFS, talk (a loud tone), a one-window
 /// knock, and talk fading out.
@@ -152,11 +149,12 @@ fn study<P: Probability>(model: &mut P, x: &[f32], held: &[bool]) -> Vec<f32> {
     out
 }
 
-/// The sound through [`Feed`] with `cost` in window-sized blocks, the
-/// windows `held` taken held: each window's probability (0 held or unread),
-/// and the feed.
-fn through_feed(cost: Cost, pcm: &[i16], held: &[bool]) -> (Vec<f32>, Feed<Carried>) {
-    let mut feed = Feed::with_cost(Carried::new(Rc::default()), cost);
+/// The sound through the product's [`Feed`] in window-sized blocks, the
+/// windows `held` taken held, flushed after every block if `one_at_a_time`
+/// (the reference): each window's probability (0 held or unread), and the
+/// feed.
+fn through_feed(one_at_a_time: bool, pcm: &[i16], held: &[bool]) -> (Vec<f32>, Feed<Carried>) {
+    let mut feed = Feed::new(Carried::new(Rc::default()));
     let mut spans = Spans::default();
     for (k, held) in held.iter().enumerate() {
         let block = &pcm[k * WINDOW..(k + 1) * WINDOW];
@@ -169,6 +167,9 @@ fn through_feed(cost: Cost, pcm: &[i16], held: &[bool]) -> (Vec<f32>, Feed<Carri
             *held,
             &mut spans,
         );
+        if one_at_a_time {
+            assert!(feed.flush(&mut spans));
+        }
     }
     assert!(feed.flush(&mut spans));
     let mut read = feed
@@ -202,35 +203,13 @@ fn held_of(pcm: &[i16]) -> Vec<bool> {
 }
 
 #[test]
-fn the_switches_are_read_as_named() {
-    assert_eq!(Cost::from_values(None, None), Cost::default());
-    assert!(Cost::default().is_off());
-    assert_eq!(Cost::default().describe(), "");
-    assert!(Cost::from_values(Some("on"), None).gate);
-    for value in ["ON", "1", "true", "on ", ""] {
-        assert!(!Cost::from_values(Some(value), None).gate, "{value:?}");
-    }
-    assert_eq!(burst_windows(Some("on")), BURST_WINDOWS);
+fn the_start_line_says_the_gate_and_bursts_of_4() {
     assert_eq!(BURST_WINDOWS, 4);
-    for count in 1..=BURST_MOST {
-        assert_eq!(burst_windows(Some(&count.to_string())), count);
-    }
-    assert_eq!(BURST_MOST, 6);
-    for value in ["0", "7", "8", "9", "+4", " 4", "4 ", "-4", "ON", "four", ""] {
-        assert_eq!(burst_windows(Some(value)), 1, "{value:?}");
-    }
-    assert_eq!(burst_windows(None), 1);
-    assert!(Cost::from_values(None, Some("1")).is_off());
-    let both = Cost::from_values(Some("on"), Some("on"));
-    assert_eq!(
-        both,
-        Cost {
-            gate: true,
-            burst: 4
-        }
+    let said = reading();
+    assert!(
+        said.contains("under -50 dBFS") && said.contains("reached 0.05 in the last 640 ms"),
+        "{said}"
     );
-    let said = both.describe();
-    assert!(said.contains("-50 dBFS") && said.contains("0.05") && said.contains("640 ms"));
     assert!(
         said.contains("4 back to back, the first up to 96 ms later"),
         "{said}"
@@ -252,16 +231,16 @@ fn the_gates_bar_is_minus_50_dbfs_of_the_mean_square() {
     assert!(!loud(&half));
 }
 
-/// The gate on is the study's loop exactly, window for window, its held
-/// stretch included; in bursts too.
+/// The gate is the study's loop exactly, window for window, its held
+/// stretch included, in bursts of 4 as one at a time.
 #[test]
 fn the_gate_reads_as_the_study_ran_it() {
     let pcm = sound();
     let held = held_of(&pcm);
     let want = study(&mut Carried::new(Rc::default()), &as_f32(&pcm), &held);
-    for burst in [1, 2, 4, 6] {
-        let (got, feed) = through_feed(Cost { gate: true, burst }, &pcm, &held);
-        assert_eq!(got, want, "bursts of {burst}");
+    for one_at_a_time in [false, true] {
+        let (got, feed) = through_feed(one_at_a_time, &pcm, &held);
+        assert_eq!(got, want, "one at a time {one_at_a_time}");
         let unheld = held.iter().filter(|held| !**held).count() as u64;
         assert_eq!(feed.windows, unheld);
         // Silence, room noise and -50.05 dBFS left unread, some quiet
@@ -275,7 +254,7 @@ fn the_gate_reads_as_the_study_ran_it() {
     // Which windows: the first 80 (silence, noise, 103) unread, the next
     // 10 (104) read, and the 20 quiet windows after the talk read in the
     // hold while it lasts.
-    let (_, feed) = through_feed(GATE, &pcm, &held);
+    let (_, feed) = through_feed(false, &pcm, &held);
     let calls: Vec<Call> = feed.model.calls();
     assert!(calls[..80].iter().all(|call| *call == Call::Skip));
     assert!(
@@ -292,76 +271,53 @@ fn the_gate_reads_as_the_study_ran_it() {
     assert!(after_talk.contains(&Call::Skip));
 }
 
-/// Off, every window is read as it comes, nothing is left unread, no
-/// burst is counted and the minute line ends as before.
+/// The minute line's end says the windows the gate left unread, those the
+/// model read, the bursts of 4 and windows lost to a poisoned lock.
 #[test]
-fn off_every_window_is_read_as_before() {
+fn the_minute_line_says_the_gate_and_bursts() {
     let pcm = sound();
     let held = held_of(&pcm);
-    let (got, feed) = through_feed(Cost::default(), &pcm, &held);
-    // The plain loop: every window not held read, the model started afresh
-    // after each held one.
-    let x = as_f32(&pcm);
-    let mut model = Carried::new(Rc::default());
-    let want: Vec<f32> = held
-        .iter()
-        .enumerate()
-        .map(|(k, held)| {
-            if *held {
-                model.reset();
-                0.0
-            } else {
-                model.probability(&x[k * WINDOW..(k + 1) * WINDOW]).unwrap()
-            }
-        })
-        .collect();
-    assert_eq!(got, want);
-    assert!(!feed.model.calls().contains(&Call::Skip));
-    assert_eq!((feed.skipped, feed.bursts), (0, 0));
-    assert_eq!(cost_words(&feed), "");
-    assert_eq!(
-        Feed::new(Carried::new(Rc::default())).cost(),
-        Cost::default()
-    );
-    // On, the line says the savers' counts.
-    let (_, feed) = through_feed(
-        Cost {
-            gate: true,
-            burst: 4,
-        },
-        &pcm,
-        &held,
-    );
-    let words = cost_words(&feed);
+    let (_, feed) = through_feed(false, &pcm, &held);
+    assert!(feed.skipped > 0 && feed.bursts > 0);
+    let words = reading_words(&feed);
+    let read = feed.windows - feed.skipped;
     assert!(
-        words.starts_with("; savers (gate on, bursts of 4): "),
+        words.starts_with(&format!(
+            "; {} windows left unread by the gate, {read} read by the model at ",
+            feed.skipped
+        )),
         "{words}"
     );
-    assert!(words.contains(&format!("{} windows left unread by the gate", feed.skipped)));
-    assert!(words.contains(&format!("{} bursts", feed.bursts)));
-    assert!(feed.bursts > 0);
+    assert!(
+        words.contains(&format!("{} bursts of 4, ", feed.bursts)),
+        "{words}"
+    );
+    assert!(words.ends_with(", 0 lost to a poisoned lock"), "{words}");
 }
 
 #[test]
 fn silence_is_left_unread_and_talk_is_read() {
     let silence = vec![0i16; 50 * WINDOW];
     let held = vec![false; 50];
-    let (got, feed) = through_feed(GATE, &silence, &held);
+    let (got, feed) = through_feed(false, &silence, &held);
     assert!(got.iter().all(|p| *p == 0.0));
     assert_eq!((feed.windows, feed.skipped), (50, 50));
     assert!(feed.model.calls().iter().all(|call| *call == Call::Skip));
-    // The same silence with the gate off: all 50 read.
-    let (_, feed) = through_feed(Cost::default(), &silence, &held);
-    assert_eq!((feed.windows, feed.skipped), (50, 0));
-    // Talk: every window read, gate on or off, the same probabilities.
+    // Talk: every window read, each to the probability the model gives
+    // reading every window in order (the reference, here).
     let talk: Vec<i16> = (0..30 * WINDOW)
         .map(|n| (8_000.0 * (n as f64 * 0.05).sin()) as i16)
         .collect();
     let held = vec![false; 30];
-    let (on, feed) = through_feed(GATE, &talk, &held);
-    assert_eq!(feed.skipped, 0);
-    assert_eq!(on, through_feed(Cost::default(), &talk, &held).0);
-    assert!(on.iter().all(|p| *p > 0.5), "{on:?}");
+    let (got, feed) = through_feed(false, &talk, &held);
+    assert_eq!((feed.windows, feed.skipped), (30, 0));
+    let mut model = Carried::new(Rc::default());
+    let want: Vec<f32> = as_f32(&talk)
+        .chunks_exact(WINDOW)
+        .map(|window| model.probability(window).unwrap())
+        .collect();
+    assert_eq!(got, want);
+    assert!(got.iter().all(|p| *p > 0.5), "{got:?}");
 }
 
 /// The hold: after a read window at 0.05 or over, the next 20 windows
@@ -375,7 +331,7 @@ fn the_gate_holds_640_ms_after_a_window_at_0_05() {
         pcm
     };
     let run = |script: &[f32], pcm: &[i16]| {
-        let mut feed = Feed::with_cost(Carried::scripted(script), GATE);
+        let mut feed = Feed::new(Carried::scripted(script));
         let mut spans = Spans::default();
         for (k, block) in pcm.chunks(WINDOW).enumerate() {
             feed.block(
@@ -386,6 +342,8 @@ fn the_gate_holds_640_ms_after_a_window_at_0_05() {
                 &mut spans,
             );
         }
+        assert!(feed.flush(&mut spans));
+        assert_eq!(feed.windows as usize, pcm.len() / WINDOW);
         feed.model.calls()
     };
     let reads_then_skips = |calls: &[Call]| {
@@ -416,34 +374,43 @@ fn the_gate_holds_640_ms_after_a_window_at_0_05() {
 
 /// A break (the lamp speaking, a lost block) ends the hold with the model's
 /// state; a window left unread keeps the state and moves the context on.
+/// Each window is flushed as it comes, to see its call at once.
 #[test]
 fn a_break_ends_the_hold_and_an_unread_window_keeps_the_state() {
-    let mut feed = Feed::with_cost(Carried::scripted(&[0.9]), GATE);
+    let mut feed = Feed::new(Carried::scripted(&[0.9]));
     let mut spans = Spans::default();
     let loud = vec![10_000i16; WINDOW];
     let mut quiet = vec![0i16; WINDOW];
     quiet[WINDOW - 1] = 21;
-    feed.take(&loud, 0, WINDOW_US, false, false, false, &mut spans);
+    let mut take = |feed: &mut Feed<Carried>, pcm: &[i16], k: u64, held: bool| {
+        feed.take(pcm, k, (k + 1) * WINDOW_US, false, false, held, &mut spans);
+        assert!(feed.flush(&mut spans));
+    };
+    take(&mut feed, &loud, 0, false);
     let state = feed.model.state;
     assert!(state > 0.0);
     // In the hold: read.
-    feed.take(&quiet, 1, 2 * WINDOW_US, false, false, false, &mut spans);
+    take(&mut feed, &quiet, 1, false);
     assert!(matches!(feed.model.calls().last(), Some(Call::Read(_))));
     // Held: the model and the hold start afresh.
-    feed.take(&quiet, 2, 3 * WINDOW_US, false, false, true, &mut spans);
+    take(&mut feed, &quiet, 2, true);
     assert_eq!(feed.model.calls().last(), Some(&Call::Reset));
-    feed.take(&quiet, 3, 4 * WINDOW_US, false, false, false, &mut spans);
+    take(&mut feed, &quiet, 3, false);
     assert_eq!(feed.model.calls().last(), Some(&Call::Skip));
     // Unread: the state as it was, the context the window's end.
     feed.model.state = 0.25;
-    feed.take(&quiet, 4, 5 * WINDOW_US, false, false, false, &mut spans);
+    take(&mut feed, &quiet, 4, false);
     assert_eq!(feed.model.calls().last(), Some(&Call::Skip));
     assert_eq!(feed.model.state, 0.25);
     assert_eq!(feed.model.context, 21.0 / 32_768.0);
-    // A lost block ends the hold too.
-    let mut feed = Feed::with_cost(Carried::scripted(&[0.9]), GATE);
+    // A lost block ends the hold too, the loud window waiting for its
+    // burst read before the model starts afresh.
+    let mut feed = Feed::new(Carried::scripted(&[0.9]));
+    let mut spans = Spans::default();
     feed.block(&loud, 0, WINDOW_US, false, &mut spans);
+    assert_eq!(feed.model.calls(), vec![]);
     feed.block(&quiet, 2, 3 * WINDOW_US, false, &mut spans);
+    assert!(feed.flush(&mut spans));
     assert_eq!(
         feed.model.calls(),
         vec![Call::Read(0.9), Call::Reset, Call::Skip]
@@ -451,12 +418,12 @@ fn a_break_ends_the_hold_and_an_unread_window_keeps_the_state() {
 }
 
 /// The microphone's 20 ms blocks of `pcm`, the voice's count from 0 and each
-/// published at its end, with a lost block, the lamp speaking, and a mute:
-/// the calls with the time of the block each came in, the spans, and the
-/// feed.
-fn through_blocks(cost: Cost, pcm: &[i16]) -> (Vec<(Call, u64)>, Spans, Feed<Carried>) {
+/// published at its end, with a lost block, the lamp speaking, and a mute,
+/// flushed after every block if `one_at_a_time`: the calls with the time of
+/// the block each came in, the spans, and the feed.
+fn through_blocks(one_at_a_time: bool, pcm: &[i16]) -> (Vec<(Call, u64)>, Spans, Feed<Carried>) {
     let clock = Rc::new(Cell::new(0));
-    let mut feed = Feed::with_cost(Carried::new(clock.clone()), cost);
+    let mut feed = Feed::new(Carried::new(clock.clone()));
     let mut spans = Spans::default();
     let t0 = 1_000_000_000;
     let mut late = 0;
@@ -476,39 +443,44 @@ fn through_blocks(cost: Cost, pcm: &[i16]) -> (Vec<(Call, u64)>, Spans, Feed<Car
         clock.set(at_us);
         let held = (200..215).contains(&k);
         feed.take(block, k, at_us, false, false, held, &mut spans);
+        if one_at_a_time {
+            assert!(feed.flush(&mut spans));
+        }
     }
     clock.set(u64::MAX);
     assert!(feed.flush(&mut spans));
     (feed.model.calls.clone(), spans, feed)
 }
 
-/// Bursts read the same windows to the same probabilities and make the
-/// same spans as one window at a time, the gate on or off; a break reads
-/// what waited before the model starts afresh.
+/// Bursts of 4 read the same windows to the same probabilities and make
+/// the same spans as one window at a time; a break reads what waited
+/// before the model starts afresh; no window is read earlier.
 #[test]
 fn bursts_give_the_same_probabilities_and_spans() {
     let pcm = sound();
-    for gate in [false, true] {
-        let (one, one_spans, one_feed) = through_blocks(Cost { gate, burst: 1 }, &pcm);
-        assert_eq!(one_feed.bursts, 0);
-        for burst in [2, 3, 4, 5, 6] {
-            let (calls, spans, feed) = through_blocks(Cost { gate, burst }, &pcm);
-            let plain = |calls: &[(Call, u64)]| calls.iter().map(|(c, _)| *c).collect::<Vec<_>>();
-            assert_eq!(plain(&calls), plain(&one), "gate {gate}, bursts of {burst}");
-            assert_eq!(spans.closed, one_spans.closed);
-            assert_eq!(spans.opened, one_spans.opened);
-            assert!(spans.opened >= 2, "{}", spans.opened);
-            assert_eq!(
-                (feed.windows, feed.skipped, feed.breaks),
-                (one_feed.windows, one_feed.skipped, one_feed.breaks)
-            );
-            assert!(feed.bursts > 0);
-            // Never earlier than one window at a time.
-            for ((_, at), (_, one_at)) in calls.iter().zip(&one) {
-                assert!(at >= one_at);
-            }
-        }
+    let (one, one_spans, one_feed) = through_blocks(true, &pcm);
+    assert_eq!(one_feed.bursts, 0);
+    let (calls, spans, feed) = through_blocks(false, &pcm);
+    let plain = |calls: &[(Call, u64)]| calls.iter().map(|(c, _)| *c).collect::<Vec<_>>();
+    assert_eq!(plain(&calls), plain(&one));
+    assert_eq!(spans.closed, one_spans.closed);
+    assert_eq!(spans.opened, one_spans.opened);
+    assert!(spans.opened >= 2, "{}", spans.opened);
+    assert_eq!(
+        (feed.windows, feed.skipped, feed.breaks),
+        (one_feed.windows, one_feed.skipped, one_feed.breaks)
+    );
+    assert!(feed.skipped > 0 && feed.bursts > 0);
+    // Never earlier than one window at a time, and some later.
+    for ((_, at), (_, one_at)) in calls.iter().zip(&one) {
+        assert!(at >= one_at);
     }
+    assert!(
+        calls
+            .iter()
+            .zip(&one)
+            .any(|((_, at), (_, one_at))| at > one_at)
+    );
 }
 
 /// How much later a window is read in bursts of 4 on the microphone's
@@ -518,13 +490,16 @@ fn bursts_give_the_same_probabilities_and_spans() {
 #[test]
 fn in_bursts_of_4_a_window_is_read_at_most_100_ms_later() {
     let clock = Rc::new(Cell::new(0));
-    let read_at = |burst: usize| {
-        let mut feed = Feed::with_cost(Carried::new(clock.clone()), Cost { gate: false, burst });
+    let read_at = |one_at_a_time: bool| {
+        let mut feed = Feed::new(Carried::new(clock.clone()));
         let mut spans = Spans::default();
         for k in 0..1_000u64 {
             let at_us = (k + 1) * 20_000;
             clock.set(at_us);
             feed.block(&[1_000; 320], k, at_us, false, &mut spans);
+            if one_at_a_time {
+                assert!(feed.flush(&mut spans));
+            }
         }
         feed.model
             .calls
@@ -532,7 +507,7 @@ fn in_bursts_of_4_a_window_is_read_at_most_100_ms_later() {
             .map(|(_, at)| *at)
             .collect::<Vec<_>>()
     };
-    let (one, four) = (read_at(1), read_at(4));
+    let (one, four) = (read_at(true), read_at(false));
     assert_eq!(one.len(), 625);
     assert_eq!(four.len(), 624, "the last burst still waits for its fourth");
     let later: Vec<u64> = four.iter().zip(&one).map(|(b, a)| b - a).collect();
@@ -576,9 +551,9 @@ impl<P: Probability> Probability for Recorded<P> {
 
 /// With the pinned model in `lampOS/.cache/speech/` (models/speech/SOURCE.md):
 /// on the made-up signal at a quarter of its level (its room noise near
-/// -61 dBFS, its voiced stretches well over the gate's bar), the gate on
+/// -61 dBFS, its voiced stretches well over the gate's bar), the detector
 /// gives the study's loop's probabilities with the same model, bit for bit,
-/// in bursts of 4 too.
+/// in bursts of 4 as one at a time.
 #[test]
 #[ignore = "needs silero_vad_16k_op15.onnx in lampOS/.cache/speech"]
 fn with_the_model_the_gate_and_bursts_read_as_the_study() {
@@ -603,12 +578,12 @@ fn with_the_model_the_gate_and_bursts_read_as_the_study() {
         "{unread} of {}",
         want.len()
     );
-    for burst in [1, 4] {
+    for one_at_a_time in [false, true] {
         let model = Recorded {
             inner: Vad::load(&path).unwrap(),
             out: Vec::new(),
         };
-        let mut feed = Feed::with_cost(model, Cost { gate: true, burst });
+        let mut feed = Feed::new(model);
         let mut spans = Spans::default();
         for (k, held) in held.iter().enumerate() {
             let block = &pcm[k * WINDOW..(k + 1) * WINDOW];
@@ -621,81 +596,81 @@ fn with_the_model_the_gate_and_bursts_read_as_the_study() {
                 *held,
                 &mut spans,
             );
+            if one_at_a_time {
+                assert!(feed.flush(&mut spans));
+            }
         }
         assert!(feed.flush(&mut spans));
-        assert_eq!(feed.model.out, want, "bursts of {burst}");
+        assert_eq!(feed.model.out, want, "one at a time {one_at_a_time}");
         assert_eq!(feed.skipped as usize, unread);
     }
 }
 
-/// Blocks of steady talk from block 0, published at `at(k)`: the spans with
-/// bursts of `burst`, and whether a look at each block's own time (no frame
-/// lag) read the line, from `looks_from` on.
+/// Blocks of steady talk from block 0, published at `at(k)`, flushed after
+/// every block if `one_at_a_time`: the spans, whether a look at each
+/// block's own time (no frame lag) read the line from `looks_from` on, and
+/// how far the newest window read fell behind the newest block at most.
 fn steady_talk(
-    burst: usize,
+    one_at_a_time: bool,
     blocks: u64,
     at: impl Fn(u64) -> u64,
     talk: std::ops::Range<u64>,
     looks_from: u64,
-) -> (Spans, Vec<bool>) {
-    let mut feed = Feed::with_cost(Carried::new(Rc::default()), Cost { gate: false, burst });
+) -> (Spans, Vec<bool>, u64) {
+    let mut feed = Feed::new(Carried::new(Rc::default()));
     let mut spans = Spans::default();
     let mut looks = Vec::new();
+    let mut behind = 0;
     for k in 0..blocks {
         let level = if talk.contains(&k) { 10_000 } else { 0 };
         feed.block(&[level; 320], k, at(k), false, &mut spans);
+        if one_at_a_time {
+            assert!(feed.flush(&mut spans));
+        }
         if (looks_from..talk.end).contains(&k) {
             looks.push(spans.speech_at(at(k)));
+            if let Some(newest) = feed.last_window_end_us {
+                behind = behind.max(at(k).saturating_sub(newest));
+            }
         }
     }
     assert!(feed.flush(&mut spans));
-    (spans, looks)
+    (spans, looks, behind)
 }
 
 /// The timing's base moves (the smallest publish delay of the last 5 s
 /// drops 8 ms at block 129): each window is timed as one at a time times
-/// it, whatever the burst, so every span is the same to the microsecond
-/// (before, in fours the windows kept the old base until the buffer next
-/// emptied, 32 blocks on, and a span began 8 ms later).
+/// it, so every span in bursts of 4 is the same to the microsecond.
 #[test]
 fn a_moving_base_times_the_windows_as_one_at_a_time() {
     let t0 = 1_000_000_000;
     let at = |k: u64| t0 + (k + 1) * 20_000 + if k < 129 { 20_000 } else { 12_000 };
-    let (one, _) = steady_talk(1, 400, at, 140..300, 0);
+    let (one, _, _) = steady_talk(true, 400, at, 140..300, 0);
     assert_eq!(one.opened, 1);
     let from = one.closed[0].0;
     // On the new base: the talk's first window starts at block 140's first
     // sample or later, 12 ms after its nominal time, less the pre-roll.
     assert_eq!((from + PRE_US - t0 - 12_000) % 1_000, 0);
     assert!(from + PRE_US >= t0 + 140 * 20_000 + 12_000, "{from}");
-    for burst in 2..=BURST_MOST {
-        let (spans, _) = steady_talk(burst, 400, at, 140..300, 0);
-        assert_eq!(spans.closed, one.closed, "bursts of {burst}");
-    }
+    let (four, _, _) = steady_talk(false, 400, at, 140..300, 0);
+    assert_eq!(four.closed, one.closed);
 }
 
 /// In steady talk a look at the newest block's own time (no frame lag)
-/// reads the line with bursts of up to [`BURST_MOST`]: the newest window
-/// read is at most 188 ms behind, inside `GAP_US`. With 7 it could fall
-/// 220 ms behind and looks mid-talk would read none, so 7 is refused.
+/// reads the line in bursts of 4: the newest window read is at most 124 ms
+/// behind the newest block (one at a time 28 ms), inside `GAP_US`.
 #[test]
-fn in_steady_talk_bursts_up_to_the_most_drop_no_look() {
+fn in_steady_talk_bursts_of_4_drop_no_look() {
     let at = |k: u64| 1_000_000_000 + (k + 1) * 20_000;
-    // From 1 s into the talk, well after any burst's span has opened.
-    for burst in 1..=BURST_MOST {
-        let (spans, looks) = steady_talk(burst, 1_000, at, 0..950, 50);
+    // From 1 s into the talk, well after the span has opened.
+    for one_at_a_time in [false, true] {
+        let (spans, looks, behind) = steady_talk(one_at_a_time, 1_000, at, 0..950, 50);
         assert!(spans.is_open());
         let dropped = looks.iter().filter(|read| !**read).count();
-        assert_eq!(
-            dropped,
-            0,
-            "bursts of {burst}: {dropped} of {}",
-            looks.len()
-        );
-    }
-    for burst in [7, 8] {
-        let (_, looks) = steady_talk(burst, 1_000, at, 0..950, 50);
-        assert!(looks.iter().any(|read| !*read), "bursts of {burst}");
+        assert_eq!(dropped, 0, "{dropped} of {}", looks.len());
+        let most = if one_at_a_time { 28_000 } else { 124_000 };
+        assert_eq!(behind, most, "one at a time {one_at_a_time}");
+        assert!(behind < GAP_US);
     }
 }
 
@@ -716,59 +691,72 @@ impl Probability for Probe {
     fn reset(&mut self) {}
 }
 
-/// On the detector's thread, with either saver on, the spans' lock is taken
-/// for each change alone: the model runs with it free, a burst's windows
-/// too, so a look never waits for one. With both off the lock is held
-/// across the model's call, as before the savers: that route is unchanged.
+/// On the detector's thread the spans' lock is taken for each change
+/// alone: the model runs with it free, a burst's windows too, so a look
+/// never waits for one.
 #[test]
-fn the_model_runs_with_the_spans_lock_free_only_with_a_saver_on() {
-    for (cost, free) in [
-        (Cost::default(), false),
-        (
-            Cost {
-                gate: true,
-                burst: 1,
-            },
-            true,
-        ),
-        (
-            Cost {
-                gate: false,
-                burst: 4,
-            },
-            true,
-        ),
-    ] {
-        let shared = Shared::default();
-        let probe = Probe {
-            shared: shared.clone(),
-            free: Vec::new(),
+fn the_model_runs_with_the_spans_lock_free() {
+    let shared = Shared::default();
+    let probe = Probe {
+        shared: shared.clone(),
+        free: Vec::new(),
+    };
+    let mut feed = Feed::new(probe);
+    let mut mfcc = None;
+    let now_us = 50_000_000;
+    let pcm = [10_000i16; 320];
+    for k in 0..100u64 {
+        let block = Block {
+            restarted: false,
+            gap: false,
+            stamp_us: now_us - 2_000_000 + (k + 1) * 20_000,
+            sound: Some((k, &pcm)),
         };
-        let mut feed = Feed::with_cost(probe, cost);
-        let mut mfcc = None;
-        let now_us = 50_000_000;
-        let pcm = [10_000i16; 320];
-        for k in 0..100u64 {
-            let block = Block {
-                restarted: false,
-                gap: false,
-                stamp_us: now_us - 2_000_000 + (k + 1) * 20_000,
-                sound: Some((k, &pcm)),
-            };
-            assert_eq!(
-                take(&mut feed, &mut mfcc, &shared, &block, now_us, || false),
-                Took::Read,
-                "{cost:?}"
-            );
-        }
-        // 62 whole windows came; in bursts of 4 the last two still wait.
-        let read = if cost.burst == 4 { 60 } else { 62 };
-        assert_eq!(feed.model.free.len(), read, "{cost:?}");
-        assert!(
-            feed.model.free.iter().all(|got| *got == free),
-            "{cost:?}: the lock free at the model's call {free}"
+        assert_eq!(
+            take(&mut feed, &mut mfcc, &shared, &block, now_us, || false),
+            Took::Read
         );
-        // And the spans were made all the same.
-        assert!(shared.with(|spans| spans.opened).unwrap() >= 1, "{cost:?}");
     }
+    // 62 whole windows came; in bursts of 4 the last two still wait.
+    assert_eq!(feed.model.free.len(), 60);
+    assert!(feed.model.free.iter().all(|free| *free));
+    // And the spans were made all the same.
+    assert!(shared.with(|spans| spans.opened).unwrap() >= 1);
+    assert_eq!(feed.lost, 0);
+}
+
+/// A look that panicked poisons the spans' lock: a block is then held
+/// unread, and a window read whose spans cannot be had is counted lost.
+#[test]
+fn a_poisoned_lock_holds_the_blocks_and_counts_the_windows_lost() {
+    let shared = Shared::default();
+    let other = shared.clone();
+    let _ = std::thread::spawn(move || {
+        let _spans = other.0.lock().unwrap();
+        panic!("a look panicked holding the spans");
+    })
+    .join();
+    assert!(shared.0.is_poisoned());
+    let mut feed = Feed::new(Carried::new(Rc::default()));
+    let mut mfcc = None;
+    let now_us = 50_000_000;
+    let pcm = [10_000i16; 320];
+    let block = Block {
+        restarted: false,
+        gap: false,
+        stamp_us: now_us - 20_000,
+        sound: Some((0, &pcm)),
+    };
+    assert_eq!(
+        take(&mut feed, &mut mfcc, &shared, &block, now_us, || false),
+        Took::Held
+    );
+    assert_eq!(feed.windows, 0);
+    // Past `take`'s check (the lock poisoned between two pushes): each
+    // window is still read, its push lost and counted.
+    for k in 0..16u64 {
+        feed.block(&pcm, k, now_us + k * 20_000, false, &mut &shared);
+    }
+    assert_eq!((feed.windows, feed.lost), (8, 8));
+    assert!(reading_words(&feed).ends_with(", 8 lost to a poisoned lock"));
 }

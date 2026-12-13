@@ -2,15 +2,15 @@
 //! file, offline: `cargo run -q -p lamp-eyes --release --example
 //! own_speech_wav MODEL WAV [--held FILE] [--probs FILE]`, the model the
 //! pinned Silero VAD (`models/speech/SOURCE.md`) and the file 16-bit mono
-//! 16 kHz PCM. The detector's CPU savers are read from the environment as
-//! lamp-eyes reads them (`LAMP_EYES_SPEECH_GATE`, `LAMP_EYES_SPEECH_BURST`,
-//! `own_speech::Cost`); unset, every window is read as it comes.
+//! 16 kHz PCM. The windows are read as lamp-eyes reads them: the gate
+//! leaves a quiet one unread, and they are read in bursts of
+//! `own_speech::BURST_WINDOWS`.
 //!
 //! The file goes through `own_speech::Feed` in the microphone topic's 20 ms
 //! blocks, timed as published at each block's end from 0, so its spans are
 //! the ones the eyes would make, on the file's own clock. It prints one JSON
 //! line: the spans in seconds, when each opened (the end of the block it
-//! opened on: with bursts, later than one window at a time), the windows
+//! opened on: up to 100 ms later than one window at a time), the windows
 //! read, those the gate left unread, the bursts, the seconds of sound and
 //! the seconds the model took (wall time on this thread; tract runs one
 //! thread), for the tuning's check (lamp-vision-evals
@@ -27,7 +27,7 @@
 //! only.
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
-use lamp_eyes::own_speech::{Cost, Feed, Probability, Spans, Vad, WINDOW};
+use lamp_eyes::own_speech::{Feed, Probability, Spans, Vad, WINDOW};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -137,15 +137,11 @@ fn main() -> Result<(), Error> {
     // In window-sized blocks with --held, so a held window is exactly one.
     let block_len = if held_path.is_some() { WINDOW } else { 320 };
     let block_us = block_len as u64 * 1_000_000 / 16_000;
-    let cost = Cost::from_environment();
     let out = Rc::new(RefCell::new(Vec::with_capacity(n)));
-    let mut feed = Feed::with_cost(
-        Kept {
-            vad: Vad::load(std::path::Path::new(model))?,
-            out: out.clone(),
-        },
-        cost,
-    );
+    let mut feed = Feed::new(Kept {
+        vad: Vad::load(std::path::Path::new(model))?,
+        out: out.clone(),
+    });
     let mut spans = Spans::default();
     let mut found: Vec<(u64, u64)> = Vec::new();
     let mut opened_at: Vec<u64> = Vec::new();
@@ -206,14 +202,12 @@ fn main() -> Result<(), Error> {
         .collect();
     let opened_s: Vec<String> = opened_at.iter().map(|at| seconds(*at)).collect();
     println!(
-        "{{\"spans\":[{}],\"opened\":[{}],\"windows\":{},\"skipped\":{},\"bursts\":{},\"gate\":{},\"burst\":{},\"audio_s\":{:.3},\"model_s\":{:.4},\"wall_s\":{:.4}}}",
+        "{{\"spans\":[{}],\"opened\":[{}],\"windows\":{},\"skipped\":{},\"bursts\":{},\"audio_s\":{:.3},\"model_s\":{:.4},\"wall_s\":{:.4}}}",
         spans_s.join(","),
         opened_s.join(","),
         feed.windows,
         feed.skipped,
         feed.bursts,
-        cost.gate,
-        cost.burst,
         pcm.len() as f64 / 16_000.0,
         feed.spent.as_secs_f64(),
         wall.as_secs_f64()

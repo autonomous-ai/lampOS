@@ -64,26 +64,25 @@
 //!   the last [`KEPT_US`] (and with `LAMP_EYES_ASD_MFCC=own` the read's
 //!   MFCCs of the last 2 s, in its ring). The journal says counts once a
 //!   minute.
-//! - **Cheaper on the CPU ([`Cost`], two switches, each off unless set;
-//!   lamp-vision-evals `data/npu-silero-20261211/`, counted in
+//! - **Cheaper on the CPU (#10240; lamp-vision-evals
+//!   `data/npu-silero-20261211/`, counted in
 //!   `docs/verification/eyes-speech-cost-20261211/`).** On lamp-6baf a
-//!   window costs about 3.4 ms, mostly a cold call on a waking core, for a
-//!   model of about 0.68 M multiply-adds. `LAMP_EYES_SPEECH_GATE=on`
-//!   ([`GATE_ENVIRONMENT`]): a window under [`GATE_DBFS`] is not given to
-//!   the model unless one it read reached [`GATE_HOLD_BAR`] within the last
-//!   [`GATE_HOLD_WINDOWS`] (640 ms); it counts as probability 0, the model's
-//!   state stays as it was and the next window's context is its end, as
-//!   the study's `gen_probs.py` ran it (variant `g50k20`).
-//!   `LAMP_EYES_SPEECH_BURST` ([`BURST_ENVIRONMENT`], `on` for
-//!   [`BURST_WINDOWS`] or a count): the windows wait for a burst's worth
-//!   and are read back to back, each timed as one at a time, the same
-//!   probabilities a little later (the first of 4 up to 96 ms of sound,
-//!   100 ms in 20 ms blocks; at most 6, [`BURST_MOST`]): a span opens that
-//!   much later and the line lasts up to that much longer into a pause.
-//!   With either saver on, the spans' lock is taken for each push alone
-//!   ([`SpansAt`]), never across a model call. Both off, the detector reads
-//!   every window as it comes under the lock held for the whole block, as
-//!   before.
+//!   window read as it came cost about 3.4 ms, mostly a cold call on a
+//!   waking core, for a model of about 0.68 M multiply-adds. So the
+//!   detector does two things, always:
+//!   - **The gate** ([`loud`]): a window under [`GATE_DBFS`] is not given
+//!     to the model unless one it read reached [`GATE_HOLD_BAR`] within the
+//!     last [`GATE_HOLD_WINDOWS`] (640 ms); it counts as probability 0, the
+//!     model's state stays as it was and the next window's context is its
+//!     end, as the study's `gen_probs.py` ran it (variant `g50k20`).
+//!   - **Bursts:** the windows wait for [`BURST_WINDOWS`] and are read back
+//!     to back, each timed as one at a time would time it: the same
+//!     probabilities a little later (the first of 4 up to 96 ms of sound,
+//!     100 ms in 20 ms blocks). A span opens that much later and the line
+//!     lasts up to that much longer into a pause.
+//!
+//!   The spans' lock is taken for each push alone ([`SpansAt`]), never
+//!   across a model call, so a look never waits for a burst.
 //!
 //! Off unless `LAMP_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
 //! start, and only with `LAMP_EYES_SPEAKING_HEARD` in force: off, nothing
@@ -166,118 +165,36 @@ pub const LOOKS_GONE_US: u64 = 5_000_000;
 pub const KEPT_US: u64 = 10_000_000;
 /// The block publish delays kept for the timing: 5 s of 20 ms blocks.
 const DELAYS_KEPT: usize = 250;
-/// The energy gate's switch: `on` exactly; off unless set.
-pub const GATE_ENVIRONMENT: &str = "LAMP_EYES_SPEECH_GATE";
-/// The bursts' switch: `on` ([`BURST_WINDOWS`]) or a count of windows from
-/// 1 to [`BURST_MOST`]; anything else, or unset, one window at a time.
-pub const BURST_ENVIRONMENT: &str = "LAMP_EYES_SPEECH_BURST";
-/// With the gate on, a window quieter than this (its mean square, in dB
-/// under full scale) is not given to the model ...
+/// A window quieter than this (its mean square, in dB under full scale) is
+/// not given to the model ...
 pub const GATE_DBFS: f64 = -50.0;
 /// ... unless a window the model read reached this probability ...
 pub const GATE_HOLD_BAR: f32 = 0.05;
 /// ... within this many windows before it: 640 ms.
 pub const GATE_HOLD_WINDOWS: u32 = 20;
-/// The windows of a burst with `LAMP_EYES_SPEECH_BURST=on`: 128 ms, its
-/// first window's probability up to 96 ms of sound later.
+/// The windows of a burst, read back to back: 128 ms, its first window's
+/// probability up to 96 ms of sound later (100 ms in 20 ms blocks). In
+/// steady talk the newest window read is then at most 124 ms behind the
+/// newest block, well inside [`GAP_US`], so a look at that block's own time
+/// still reads the line (bursts of 6 would leave 188 ms, of 7 up to 220 ms,
+/// and looks mid-talk would read none: the assertion below keeps a burst
+/// under [`GAP_US`]).
 pub const BURST_WINDOWS: usize = 4;
-/// The most windows a burst may be set to: 192 ms, the first up to 160 ms
-/// later. In steady talk the newest window read is then at most 188 ms
-/// behind the newest block, inside [`GAP_US`], so a look at that block's
-/// own time still reads the line; with 7 it could fall 220 ms behind and
-/// looks mid-talk would read none. 6 is only the cap: 4 ([`BURST_WINDOWS`],
-/// `on`) is the setting the lamp check measures. The 12 ms margin assumes
-/// no audio jitter and a look at its block's own time (the host test); on
-/// the lamp a look, made a frame's latency after its frame, asks about the
-/// frame's capture time, and the newest block may then be up to 20 ms old,
-/// so there the margin is the frame's latency less 8 ms less the audio's
-/// jitter.
-pub const BURST_MOST: usize = 6;
+const _: () = assert!(BURST_WINDOWS as u64 * WINDOW_US < GAP_US);
 
 /// Whether the switch is on: `on` exactly.
 pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// A burst's windows from [`BURST_ENVIRONMENT`]'s value: `on` is
-/// [`BURST_WINDOWS`], a count from 1 to [`BURST_MOST`] in plain digits is
-/// itself, anything else (or unset) 1, one window at a time.
-pub fn burst_windows(value: Option<&str>) -> usize {
-    match value {
-        Some("on") => BURST_WINDOWS,
-        Some(count) if !count.is_empty() && count.bytes().all(|byte| byte.is_ascii_digit()) => {
-            count
-                .parse::<usize>()
-                .ok()
-                .filter(|count| (1..=BURST_MOST).contains(count))
-                .unwrap_or(1)
-        }
-        _ => 1,
-    }
-}
-
-/// The detector's two CPU savers, both off unless set: the energy gate
-/// (`LAMP_EYES_SPEECH_GATE`) and bursts (`LAMP_EYES_SPEECH_BURST`).
-/// Off ([`Cost::default`]), every window is read as it comes, as before.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Cost {
-    /// Windows under [`GATE_DBFS`] left unread, save in the hold.
-    pub gate: bool,
-    /// Windows read back to back, once this many have come; 1 is each as
-    /// it comes.
-    pub burst: usize,
-}
-
-impl Default for Cost {
-    fn default() -> Self {
-        Self {
-            gate: false,
-            burst: 1,
-        }
-    }
-}
-
-impl Cost {
-    /// From the two switches' values.
-    pub fn from_values(gate: Option<&str>, burst: Option<&str>) -> Self {
-        Self {
-            gate: on(gate),
-            burst: burst_windows(burst),
-        }
-    }
-
-    /// From [`GATE_ENVIRONMENT`] and [`BURST_ENVIRONMENT`], read once at
-    /// start.
-    pub fn from_environment() -> Self {
-        Self::from_values(
-            std::env::var(GATE_ENVIRONMENT).ok().as_deref(),
-            std::env::var(BURST_ENVIRONMENT).ok().as_deref(),
-        )
-    }
-
-    /// Neither saver is in force.
-    pub fn is_off(&self) -> bool {
-        !self.gate && self.burst == 1
-    }
-
-    /// What is in force, for the start line; empty when off.
-    pub fn describe(&self) -> String {
-        let mut said = Vec::new();
-        if self.gate {
-            said.push(format!(
-                "{GATE_ENVIRONMENT}=on: a window under {GATE_DBFS} dBFS is not given to the model unless one it read reached {GATE_HOLD_BAR} in the last {} ms",
-                u64::from(GATE_HOLD_WINDOWS) * WINDOW_US / 1_000
-            ));
-        }
-        if self.burst > 1 {
-            said.push(format!(
-                "{BURST_ENVIRONMENT}: windows read {} back to back, the first up to {} ms later",
-                self.burst,
-                (self.burst as u64 - 1) * WINDOW_US / 1_000
-            ));
-        }
-        said.join("; ")
-    }
+/// How the detector reads the windows, for its start line: the gate and
+/// the bursts.
+pub fn reading() -> String {
+    format!(
+        "the speech detector leaves a window under {GATE_DBFS} dBFS unread unless one it read reached {GATE_HOLD_BAR} in the last {} ms, and reads the windows {BURST_WINDOWS} back to back, the first up to {} ms later",
+        u64::from(GATE_HOLD_WINDOWS) * WINDOW_US / 1_000,
+        (BURST_WINDOWS as u64 - 1) * WINDOW_US / 1_000
+    )
 }
 
 /// Whether a window is at or over [`GATE_DBFS`]: `10 log10(mean square +
@@ -364,7 +281,7 @@ pub fn feed_heard(own: Option<&Shared>, heard: &mut crate::mesh::Heard, look_us:
 pub trait Probability {
     /// The probability that `window` ([`WINDOW`] samples, -1 to 1) is speech.
     fn probability(&mut self, window: &[f32]) -> Result<f32>;
-    /// `window` was left unread (`LAMP_EYES_SPEECH_GATE`): what the model
+    /// `window` was left unread by the gate ([`loud`]): what the model
     /// carries stays as it was, save that the next window follows this one.
     fn skip(&mut self, window: &[f32]);
     /// Forget what came before: the next window follows nothing.
@@ -846,10 +763,8 @@ impl Shared {
     }
 }
 
-/// Where a [`Feed`] changes the spans: [`Spans`] itself (a test, the WAV
-/// example, or the detector with both savers off, its lock already held for
-/// the whole block, the model's call too, as before the savers), or, with
-/// either saver on, the detector's behind the lock the looks read them under
+/// Where a [`Feed`] changes the spans: [`Spans`] itself (a test or the WAV
+/// example), or the detector's behind the lock the looks read them under
 /// ([`Shared`]), taken for each change alone, never across a model call, so
 /// a look waits for no window, a burst's included.
 pub trait SpansAt {
@@ -888,8 +803,7 @@ pub struct Feed<P: Probability> {
     recent: VecDeque<i64>,
     /// The end of the last window read.
     last_window_end_us: Option<u64>,
-    /// The CPU savers in force ([`Cost`]), and the gate's memory.
-    cost: Cost,
+    /// The gate's memory.
     gate: Gate,
     /// For the journal: windows read (the gate's unread ones too), and the
     /// time they took.
@@ -898,33 +812,30 @@ pub struct Feed<P: Probability> {
     pub breaks: u64,
     pub failed: u64,
     pub holes: u64,
-    /// For the journal, with the savers on: windows the gate left unread
-    /// and the time they took (in `windows` and `spent` too), and bursts.
+    /// For the journal: windows the gate left unread and the time they
+    /// took (in `windows` and `spent` too), bursts read, and windows read
+    /// whose spans could not be had (a poisoned lock: a look panicked).
     pub skipped: u64,
     pub skipped_spent: Duration,
     pub bursts: u64,
+    pub lost: u64,
 }
 
 impl<P: Probability> Feed<P> {
-    /// Every window read as it comes: [`Cost`] off.
+    /// The gate in force, the windows read in bursts of
+    /// [`BURST_WINDOWS`].
     pub fn new(model: P) -> Self {
-        Self::with_cost(model, Cost::default())
-    }
-
-    /// With `cost`'s savers in force.
-    pub fn with_cost(model: P, cost: Cost) -> Self {
         Self {
             model,
             smoother: Smoother::default(),
-            samples: Vec::with_capacity((cost.burst + 1) * WINDOW),
-            ready: VecDeque::with_capacity(cost.burst),
+            samples: Vec::with_capacity((BURST_WINDOWS + 1) * WINDOW),
+            ready: VecDeque::with_capacity(BURST_WINDOWS),
             partial_from_us: 0,
             last_sequence: None,
             first_block: None,
             delays: VecDeque::with_capacity(DELAYS_KEPT),
             recent: VecDeque::with_capacity(RECENT_BLOCKS),
             last_window_end_us: None,
-            cost,
             gate: Gate::default(),
             windows: 0,
             spent: Duration::ZERO,
@@ -934,18 +845,13 @@ impl<P: Probability> Feed<P> {
             skipped: 0,
             skipped_spent: Duration::ZERO,
             bursts: 0,
+            lost: 0,
         }
-    }
-
-    /// The savers in force.
-    pub fn cost(&self) -> Cost {
-        self.cost
     }
 
     /// The sound broke: the whole windows still waiting for their burst
     /// are read first, as they would have been one at a time; then
-    /// whatever was open ends, and the model starts afresh. One window at a
-    /// time no whole window ever waits, so nothing is read here.
+    /// whatever was open ends, and the model starts afresh.
     ///
     /// The blocks' timing starts over too: after a mute or sleep the next
     /// block's count may follow the last one's though much time has passed.
@@ -1049,26 +955,21 @@ impl<P: Probability> Feed<P> {
             self.partial_from_us += WINDOW_US;
             partial -= WINDOW;
         }
-        // One window at a time (`cost.burst` 1) each is read as it comes;
-        // with LAMP_EYES_SPEECH_BURST they wait for a burst's worth and are
-        // read back to back, each into the smoother at its own time.
-        let burst = self.cost.burst.max(1);
-        while self.ready.len() >= burst {
-            if !self.read_windows(burst, spans) {
+        // The windows wait for a burst's worth and are read back to back,
+        // each into the smoother at its own time.
+        while self.ready.len() >= BURST_WINDOWS {
+            if !self.read_windows(BURST_WINDOWS, spans) {
                 return;
             }
-            if burst > 1 {
-                self.bursts += 1;
-            }
+            self.bursts += 1;
         }
     }
 
     /// Reads the first `count` whole windows waiting, in order, each into
-    /// the smoother, the spans taken for each push alone ([`SpansAt`]: with
-    /// either saver on the model runs with them free; with both off the
-    /// detector's lock is held across the block, the model's call too).
-    /// False if the model failed: then the model starts afresh and what was
-    /// waiting is let go.
+    /// the smoother, the spans taken for each push alone ([`SpansAt`]), so
+    /// the model runs with them free. A push the spans cannot take (a
+    /// poisoned lock) is counted in `lost`. False if the model failed: then
+    /// the model starts afresh and what was waiting is let go.
     fn read_windows(&mut self, count: usize, spans: &mut impl SpansAt) -> bool {
         for _ in 0..count {
             let Some(window_us) = self.ready.pop_front() else {
@@ -1085,7 +986,12 @@ impl<P: Probability> Feed<P> {
                         self.skipped_spent += took;
                     }
                     let smoother = &mut self.smoother;
-                    spans.at(|spans| smoother.push(probability, window_us, spans));
+                    if spans
+                        .at(|spans| smoother.push(probability, window_us, spans))
+                        .is_none()
+                    {
+                        self.lost += 1;
+                    }
                     self.last_window_end_us = Some(window_us + WINDOW_US);
                 }
                 Err(_) => {
@@ -1100,13 +1006,10 @@ impl<P: Probability> Feed<P> {
     }
 
     /// The first waiting window's probability, and whether the model read
-    /// it. With the gate on, a window under [`GATE_DBFS`] outside the hold is
-    /// 0 unread, the model's state kept and its context moved on.
+    /// it: a window under [`GATE_DBFS`] outside the gate's hold is 0 unread,
+    /// the model's state kept and its context moved on.
     fn window(&mut self) -> Result<(f32, bool)> {
         let window = &self.samples[..WINDOW];
-        if !self.cost.gate {
-            return Ok((self.model.probability(window)?, true));
-        }
         if !self.gate.reads(window) {
             self.model.skip(window);
             self.gate.passed();
@@ -1232,9 +1135,7 @@ enum Took {
 /// stamp, unclamped (as the stand-in timed it); otherwise its framing and
 /// timing are let go ([`Filler::close`]). Then the detector's own read as
 /// before: `held` asked only of a block of its sound, its time the stamp no
-/// later than `now_us`. With both savers off ([`Cost::is_off`]) the spans'
-/// lock is held across the whole block, the model's call too, exactly as
-/// before them; with either on it is taken for each change alone
+/// later than `now_us`. The spans' lock is taken for each change alone
 /// ([`SpansAt`]), so the looks never wait for the model. Spans that cannot
 /// be had (a poisoned lock) leave the block unread, as held.
 ///
@@ -1263,24 +1164,6 @@ fn take<P: Probability>(
     };
     let resting = held();
     let at_us = block.stamp_us.min(now_us);
-    if feed.cost().is_off() {
-        let read = spans.with(|spans| {
-            feed.take(
-                pcm,
-                sequence,
-                at_us,
-                block.gap,
-                block.restarted,
-                resting,
-                spans,
-            )
-        });
-        return if read == Some(true) {
-            Took::Read
-        } else {
-            Took::Held
-        };
-    }
     if spans.0.is_poisoned() {
         return Took::Held;
     }
@@ -1296,15 +1179,11 @@ fn take<P: Probability>(
     if read { Took::Read } else { Took::Held }
 }
 
-/// The minute line's end for the CPU savers ([`Cost`]): with either on,
-/// the windows the gate left unread, those the model read and its mean
-/// time a window, the bursts, and the time of all windows; off, nothing,
-/// so the line is as before.
-pub fn cost_words<P: Probability>(feed: &Feed<P>) -> String {
-    let cost = feed.cost();
-    if cost.is_off() {
-        return String::new();
-    }
+/// The minute line's end: the windows the gate left unread, those the
+/// model read and its mean time a window (the line's own mean counts the
+/// unread windows too), the bursts, the time of all windows, and windows
+/// whose spans could not be had.
+pub fn reading_words<P: Probability>(feed: &Feed<P>) -> String {
     let read = feed.windows.saturating_sub(feed.skipped);
     let read_ms = if read == 0 {
         0.0
@@ -1312,12 +1191,11 @@ pub fn cost_words<P: Probability>(feed: &Feed<P>) -> String {
         feed.spent.saturating_sub(feed.skipped_spent).as_secs_f64() * 1_000.0 / read as f64
     };
     format!(
-        "; savers (gate {}, bursts of {}): {} windows left unread by the gate, {read} read by the model at {read_ms:.3} ms each, {} bursts, {:.1} ms for all windows",
-        if cost.gate { "on" } else { "off" },
-        cost.burst,
+        "; {} windows left unread by the gate, {read} read by the model at {read_ms:.3} ms each, {} bursts of {BURST_WINDOWS}, {:.1} ms for all windows, {} lost to a poisoned lock",
         feed.skipped,
         feed.bursts,
-        feed.spent.as_secs_f64() * 1_000.0
+        feed.spent.as_secs_f64() * 1_000.0,
+        feed.lost
     )
 }
 
@@ -1328,9 +1206,8 @@ pub fn cost_words<P: Probability>(feed: &Feed<P>) -> String {
 /// block is dropped unread and an open span ends. With `voice_line`
 /// (`LAMP_EYES_HEARD_ACTIVITY`), the voice's lines by its speech marks join
 /// SPAN's line ([`Spans::voice_activity`]); without it, only the line gate
-/// reads the voice's parts. `cost`'s savers are in force on its thread
-/// ([`Cost`]; off, every window read as it comes).
-pub fn start(model: &Path, voice_line: bool, cost: Cost) -> Result<Shared> {
+/// reads the voice's parts.
+pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
     let vad = Vad::load(model)?;
     let bus = lamp_bus::Bus::from_environment()?;
     let mut audio = bus.subscribe_typed(TOPIC, "eyes_speech", lamp_msgs::Audio::TYPE)?;
@@ -1360,7 +1237,7 @@ pub fn start(model: &Path, voice_line: bool, cost: Cost) -> Result<Shared> {
     std::thread::Builder::new()
         .name("eyes-speech".into())
         .spawn(move || {
-            let mut feed = Feed::with_cost(vad, cost);
+            let mut feed = Feed::new(vad);
             let mut last_block_us = 0u64;
             let mut last_mark_us = 0u64;
             let mut said = Instant::now();
@@ -1417,12 +1294,8 @@ pub fn start(model: &Path, voice_line: bool, cost: Cost) -> Result<Shared> {
                     }
                 }
                 let now_us = lamp_ipc::monotonic_us();
-                // Both savers off, under the lock as before them ([`take`]).
-                if feed.cost().is_off() {
-                    spans.with(|spans| feed.quiet_since(last_block_us, now_us, spans));
-                } else {
-                    feed.quiet_since(last_block_us, now_us, &mut &spans);
-                }
+                // The lock taken for each change alone, as in [`take`].
+                feed.quiet_since(last_block_us, now_us, &mut &spans);
                 if let Some(marks) = marks.as_mut() {
                     while let Ok(Some(message)) = marks.recv(Duration::ZERO) {
                         let at_us = message.header.at_us.min(now_us);
@@ -1458,7 +1331,7 @@ pub fn start(model: &Path, voice_line: bool, cost: Cost) -> Result<Shared> {
                         feed.breaks,
                         feed.holes,
                         feed.failed,
-                        cost_words(&feed)
+                        reading_words(&feed)
                     );
                     (blocks, refused, held) = (0, 0, 0);
                     feed.windows = 0;
@@ -1469,6 +1342,7 @@ pub fn start(model: &Path, voice_line: bool, cost: Cost) -> Result<Shared> {
                     feed.skipped = 0;
                     feed.skipped_spent = Duration::ZERO;
                     feed.bursts = 0;
+                    feed.lost = 0;
                     if let Some(filler) = mfcc.as_mut() {
                         let mean_us = if filler.blocks == 0 {
                             0.0
