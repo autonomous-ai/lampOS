@@ -3769,6 +3769,11 @@ struct NameWait {
     /// words, not the person's (`LAMP_NAME_FACE_OR_WORDS`, #8114): the line
     /// said by it is judged by its own words only.
     put_in: bool,
+    /// Its own words as the speech to text wrote them, before any were put
+    /// in or mended, for the words rule (`LAMP_NAME_WORDS`) of the line said
+    /// by it; None while they are still coming ([`NameWords::Coming`], whose
+    /// words are those).
+    heard: Option<String>,
     /// With `LAMP_NAME_ALONE_LOOKS`, when a line said by it must have begun
     /// at the latest, by `said_to`'s clock: its end and the wait's length
     /// (`u64::MAX` when not known).
@@ -3805,6 +3810,9 @@ struct SaidBy {
     /// The call's own words, back past its 2.5 s for a line with no words
     /// of its own (#9697): that line is the call's, its words whole.
     late: bool,
+    /// The name's line's own words as the speech to text wrote them
+    /// ([`NameWait::heard`]): empty when none came back.
+    heard: String,
 }
 
 /// lamp-name's best near hearing (`name/near`, `LAMP_NAME_NEAR`) around a
@@ -11999,6 +12007,7 @@ impl Engine {
                 .filter(|ended| *ended > 0)
                 .unwrap_or(u64::MAX),
             put_in: false,
+            heard: None,
             until_us: u64::MAX,
             late_until: None,
             words_late_after: Some(carries_until),
@@ -14207,6 +14216,9 @@ async fn spoken(
     if let Some(rule) = &shared.name_rule {
         rule.words(request, &text);
     }
+    // Kept as written, for a line said by this one's name, or by the name
+    // before it (below).
+    let heard_own = text.clone();
     // What was heard in this request is told as heard; the model is asked
     // with the words of the one it goes on from before them.
     let went_on = before
@@ -14327,6 +14339,21 @@ async fn spoken(
         }
         None => None,
     };
+    // `LAMP_NAME_WORDS`: a line said by the name just before opens with
+    // that name's own words, as the person said them, then its own: its
+    // window already begins with the name's line (`said_from`), so the
+    // hearing ruled is the name's, and its words must be too. Without
+    // them, "Hey Lamp." then a line of no words was ruled on the empty
+    // line (lamp-dbda, 11 Dec, DAY yw play 398: requests 158 and 159, 0.987,
+    // no call, #9697). Only the person's own words: none put in for them.
+    if let (Some(rule), Some(name)) = (&shared.name_rule, &name_of)
+        && !name.heard.trim().is_empty()
+    {
+        rule.words(
+            request,
+            &format!("{} {}", name.heard.trim(), heard_own.trim()),
+        );
+    }
     let wordless = text.trim().is_empty();
     if name_of.is_some() {
         marks.name_carried.store(true, Ordering::Release);
@@ -14436,6 +14463,7 @@ async fn spoken(
             said_from: window.0,
             said_to: if window.1 > 0 { window.1 } else { u64::MAX },
             put_in: wordless_call,
+            heard: Some(heard_own.clone()),
             until_us: if window.1 > 0 {
                 window
                     .1
@@ -17521,6 +17549,7 @@ async fn said_by_the_name(
             name.request
         );
     }
+    let heard_before = name.heard;
     let (words, called) = match name.words {
         NameWords::Known(said) => said,
         // A line with words of its own waits only the call's 2.5 s for them,
@@ -17562,6 +17591,7 @@ async fn said_by_the_name(
         );
         return Some(SaidBy {
             said_from: name.said_from,
+            heard: heard_before.clone().unwrap_or_else(|| words.clone()),
             words,
             called,
             put_in: false,
@@ -17597,12 +17627,15 @@ async fn said_by_the_name(
             );
             let put_in = shared.wordless_by_own_words
                 && (name.put_in || (called && words.trim().is_empty()));
+            // Still coming, its words are the speech to text's own.
+            let heard = heard_before.unwrap_or_else(|| words.clone());
             Some(SaidBy {
                 said_from: name.said_from,
                 words,
                 called,
                 put_in,
                 late: false,
+                heard,
             })
         }
         Err(why) => {
@@ -17655,6 +17688,7 @@ async fn said_by_the_name(
                     && (name.put_in || (called && words.trim().is_empty()));
                 return Some(SaidBy {
                     said_from: name.said_from,
+                    heard: heard_before.clone().unwrap_or_else(|| words.clone()),
                     words,
                     called,
                     put_in,
