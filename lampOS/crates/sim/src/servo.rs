@@ -380,9 +380,8 @@ pub struct Bus {
     pose: Pose,
     /// A MuJoCo world the servos follow (`--mujoco`).
     world: Option<crate::mujoco::Link>,
-    /// The file `lamp-sim push` writes, and the seconds since it was last looked for.
-    push_file: Option<std::path::PathBuf>,
-    since_look: f64,
+    /// Set by the watcher of the file `lamp-sim push` writes ([`Bus::pushed_by`]) when it found the file and took it.
+    pushed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// What every servo stores unless told otherwise: the full 0..=4095, which `lamp-body` takes
@@ -518,14 +517,26 @@ impl Bus {
             buffer: Vec::new(),
             pose: Pose::default(),
             world: None,
-            push_file: None,
-            since_look: 0.0,
+            pushed: Default::default(),
         }
     }
 
     /// A push is asked by writing `file` ([`Servo::push`], on the base). Nothing in a MuJoCo world, which owns the joints.
-    pub fn pushed_by(mut self, file: std::path::PathBuf) -> Self {
-        self.push_file = Some(file);
+    ///
+    /// The file is looked for by a thread of its own, every [`PUSH_LOOK`] seconds: a file-system call in the thread that
+    /// serves the servo port held it past the body's wait for a reply (an unlink on a busy disk), the body's reads went
+    /// unanswered meanwhile, and 5 missed in a row end a gesture ("the body dropped nod: the body gave no reason").
+    pub fn pushed_by(self, file: std::path::PathBuf) -> Self {
+        let flag = std::sync::Arc::downgrade(&self.pushed);
+        std::thread::spawn(move || {
+            while let Some(pushed) = flag.upgrade() {
+                if std::fs::remove_file(&file).is_ok() {
+                    pushed.store(true, std::sync::atomic::Ordering::Release);
+                }
+                drop(pushed);
+                std::thread::sleep(std::time::Duration::from_secs_f64(PUSH_LOOK));
+            }
+        });
         self
     }
 
@@ -549,15 +560,13 @@ impl Bus {
         // A process that was stopped (a laptop asleep) hands the whole gap over:
         // the servos move and warm for at most this long, as one tick of a lamp would.
         let dt = dt.min(MOST_STEP);
-        self.since_look += dt;
-        if self.since_look >= PUSH_LOOK {
-            self.since_look = 0.0;
-            if let (Some(file), Some(base)) = (&self.push_file, self.servos.first_mut())
-                && std::fs::remove_file(file).is_ok()
-                && self.world.is_none()
-            {
-                base.push();
-            }
+        if self
+            .pushed
+            .swap(false, std::sync::atomic::Ordering::Acquire)
+            && self.world.is_none()
+            && let Some(base) = self.servos.first_mut()
+        {
+            base.push();
         }
         let answer = self.world.as_ref().and_then(|world| world.answer_at());
         let mut targets = [0u16; 5];
@@ -1254,6 +1263,13 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         let mut bus = Bus::new([2000; 5], [(1000, 3000); 5]).pushed_by(file.clone());
         bus.servos[0].put(reg::TORQUE, &[1]);
+        // The file is taken, and the flag set, by the watcher thread within a look or two.
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !bus.pushed.load(std::sync::atomic::Ordering::Acquire)
+            && std::time::Instant::now() < by
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         for _ in 0..150 {
             bus.step(0.01); // 1.5 s: taken and held, the goal still 2000
         }
