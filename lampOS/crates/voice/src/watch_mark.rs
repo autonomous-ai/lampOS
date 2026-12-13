@@ -109,7 +109,7 @@ const MOVES: &str = "\
     recover recovers recovered recovering advance advances advanced advancing pop pops \
     popped popping dump dumps dumped dumping pump pumps pumped pumping edge edges edged \
     edging add adds added adding shed sheds shedding widen widens widened widening narrow \
-    narrows narrowed narrowing pull pulls pulled pulling";
+    narrows narrowed narrowing pull pulls pulled pulling loss losses profit profits";
 
 /// Words that name no asset: "if it's over $2.20" may be any title's "It".
 const PRONOUNS: [&str; 7] = ["it", "this", "that", "they", "them", "these", "those"];
@@ -129,11 +129,12 @@ const BEFORE_ASSET: [&str; 10] = [
 ];
 
 /// Words just after a mark that make it a change, not a level ("$2.50 in a
-/// day", "more than $2.20 higher", "more than $2.20 over yesterday's close").
-const CHANGE_AFTER: [&str; 27] = [
+/// day", "more than $2.20 higher", "more than $2.20 over yesterday's close",
+/// "more than $2.20 away").
+const CHANGE_AFTER: [&str; 29] = [
     "in", "per", "within", "a", "higher", "lower", "cheaper", "up", "down", "above", "below",
     "more", "less", "from", "since", "off", "over", "under", "past", "beyond", "on", "versus",
-    "vs", "against", "compared", "between", "relative",
+    "vs", "against", "compared", "between", "relative", "away", "apart",
 ];
 
 /// `request` with its one `$` mark told at its plausible scale, when `on`,
@@ -272,6 +273,14 @@ pub fn request_at_scale(
     if asset.iter().any(|word| PRONOUNS.contains(&word.as_str())) {
         return Err("the asset is named by a pronoun");
     }
+    // "Coca Cola's dividend": a word after the asset's "s" names a figure of it.
+    if asset.iter().any(|word| word == "s") {
+        return Err("the watch is of something other than the asset's price");
+    }
+    // "XRP and Bitcoin Cash go over $2.20": one price for two assets.
+    if named.get(end) == Some(&"and") {
+        return Err("the mark is of more than one asset");
+    }
     if named.get(end) == Some(&"of")
         && !named[end + 1..]
             .iter()
@@ -280,12 +289,20 @@ pub fn request_at_scale(
     {
         return Err("the watch is of something other than the asset's price");
     }
-    let price = price_in(told.ok_or("no search answer of the request yet")?, &asset)
+    let figures = figures_in(told.ok_or("no search answer of the request yet")?, &asset)
         .ok_or("no price of the asset in the search answer")?;
+    let price = figures[figures.len() / 2];
     let (mark, other) = other_reading(written).ok_or("the mark has no other reading")?;
-    let near = |value: f64| value >= price / FAR && value <= price * FAR;
+    let near_to = |price: f64, value: f64| value >= price / FAR && value <= price * FAR;
+    let near = |value: f64| near_to(price, value);
     if near(mark) {
         return Err("the mark is near the price");
+    }
+    // Any figure of the results near the mark as written may be the one
+    // watched: the asset's own price on a page of other coins' ("XRP $2.10"
+    // beside "Solana $184.10"), or its dividend ("$2.04").
+    if figures.iter().any(|&figure| near_to(figure, mark)) {
+        return Err("a figure in the asset's results is near the mark");
     }
     if !near(other.1) {
         return Err("its other reading is far off the price too");
@@ -355,12 +372,19 @@ fn dollar_amounts(text: &str) -> Vec<(usize, &str)> {
 }
 
 /// The price of `asset` (its words, lowercase) a search's answer speaks
-/// of: the middle of the `$` amounts in the results whose title names every
-/// word of it; `None` with none.
+/// of: the middle of [`figures_in`]; `None` with none.
 // ponytail: the median of every $ figure in the results, which a page full
-// of other coins' prices can move; read the price beside the asset's name
-// if that ever happens.
+// of other coins' prices can move; a figure near the mark as written leaves
+// it (`request_at_scale`), so a moved median only misses a reading. Read
+// the price beside the asset's name if that ever happens.
 pub fn price_in(told: &Value, asset: &[String]) -> Option<f64> {
+    let figures = figures_in(told, asset)?;
+    Some(figures[figures.len() / 2])
+}
+
+/// Every `$` amount above 0, in order, in the results whose title names
+/// every word of `asset`; `None` with none.
+fn figures_in(told: &Value, asset: &[String]) -> Option<Vec<f64>> {
     let names = |title: &str| {
         let title: Vec<String> = title
             .to_lowercase()
@@ -391,7 +415,7 @@ pub fn price_in(told: &Value, asset: &[String]) -> Option<f64> {
         return None;
     }
     prices.sort_by(f64::total_cmp);
-    Some(prices[prices.len() / 2])
+    Some(prices)
 }
 
 #[cfg(test)]
@@ -754,6 +778,8 @@ mod tests {
             "Tell me if Bitcoin Cash is more than $2.20 over yesterday's close",
             "Tell me if Bitcoin Cash is more than $2.20 under its high",
             "Tell me if Bitcoin Cash is more than $2.20 versus Litecoin",
+            "Tell me if Bitcoin Cash gets more than $2.20 away",
+            "Tell me if Bitcoin Cash's losses exceed $2.20",
         ] {
             assert_eq!(
                 super::request_at_scale(true, asked, Some(HEARD), Some(&told)),
@@ -835,6 +861,51 @@ mod tests {
             .as_deref(),
             Some("Tell me if the price of Bitcoin Cash goes over $220")
         );
+        for (asked, why) in [
+            (
+                "Tell me if Coca Cola's dividend goes over $2.20",
+                "the watch is of something other than the asset's price",
+            ),
+            (
+                "Tell me if Apple's EPS is over $2.20",
+                "the watch is of something other than the asset's price",
+            ),
+            (
+                "Tell me if XRP and Bitcoin Cash go over $2.20",
+                "the mark is of more than one asset",
+            ),
+        ] {
+            assert_eq!(
+                super::request_at_scale(true, asked, Some(HEARD), Some(&told)),
+                Err(why),
+                "{asked}"
+            );
+        }
+    }
+
+    /// Pre-review 2 of the HOLD fix: the median of a page's figures may be
+    /// another coin's price, or the share price beside a dividend.
+    #[test]
+    fn a_figure_of_the_results_near_the_mark_leaves_it() {
+        for (asked, title, text) in [
+            (
+                "Tell me if Coca Cola dividend goes over $2.20",
+                "Coca-Cola Dividend History & Yield",
+                "KO stock price $70.12. Annual dividend $2.04, yield 2.9%.",
+            ),
+            (
+                "Tell me if XRP goes over $2.20",
+                "Bitcoin, Ethereum, XRP price today",
+                "Bitcoin $91,200, Solana $184.10, XRP $2.10.",
+            ),
+        ] {
+            let told = json!({"results": [{"title": title, "text": text}]});
+            assert_eq!(
+                super::request_at_scale(true, asked, Some(HEARD), Some(&told)),
+                Err("a figure in the asset's results is near the mark"),
+                "{asked}"
+            );
+        }
     }
 
     #[test]
@@ -956,8 +1027,8 @@ mod tests {
             "Tell me if Bitcoin Cash reaches $2.20",
         ] {
             assert_eq!(
-                request_at_scale(true, asked, Some(HEARD), Some(&told)),
-                None,
+                super::request_at_scale(true, asked, Some(HEARD), Some(&told)),
+                Err("no threshold word before the mark"),
                 "{asked}"
             );
         }

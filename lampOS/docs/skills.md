@@ -8069,18 +8069,19 @@ the same code for both writers.
     "per", "within", "a", "higher", "lower", "cheaper", "up", "down",
     "above", "below", "more", "less", "from", "since", "off", "over",
     "under", "past", "beyond", "on", "versus", "vs", "against", "compared",
-    "between" or "relative" among the 2 words after the mark: "$2.50 in a
-    day", "more than $2.20 over yesterday's close"); the word just before
+    "between", "relative", "away" or "apart" among the 2 words after the
+    mark: "$2.50 in a day", "more than $2.20 over yesterday's close"); the word just before
     the threshold, past a way of "than", is a verb of a level ("goes",
     "gets", "is", "trades", "price" and the like, `watch_mark::NOT_ASSET`),
     or the threshold is "exceed(s)": any other ("closes over", "stays
-    over") leaves the mark; a
-    mark crossed either way
-    ("hits", "reaches": every reading has a direction for the check below)
-    or a sum ("pay $2.20 rent");
+    over") leaves the mark; never a mark crossed either way ("hits",
+    "reaches": every reading has a direction for the check below) or a sum
+    ("pay $2.20 rent");
   - the words before the threshold name an asset, at most its 3 nearest
     words read back up to "if", "when", "me", "and", "of" and the like
     ("Bitcoin Cash"), never a pronoun ("if it's over": any title's "It"),
+    never two assets ("XRP and Bitcoin Cash"), never a figure after a
+    possessive ("Coca Cola's dividend"),
     and before an "of" only "the", "price", "value", "cost", "a" or "share"
     ("the price of Bitcoin Cash"; "the dividend of Coca Cola" is left), and the
     price is the middle `$` figure of only the search results whose title
@@ -8099,7 +8100,9 @@ the same code for both writers.
     "two point two" with its "point" dropped), and not the mark's digits
     run together ("over 220": speech to text already chose the scale);
   - the mark is more than 10 times off that price either way
-    (`watch_mark::FAR`), its other reading ("$2.20" as 220, a 3 or 4 digit
+    (`watch_mark::FAR`), and off every other `$` figure of those results
+    (a page with "XRP $2.10" beside "Solana $184.10", or a dividend of
+    "$2.04", leaves "$2.20"), its other reading ("$2.20" as 220, a 3 or 4 digit
     "$220" as 2.20; never one ending in 00, such as "$2200", nor any other
     shape) is within it, and that reading would not tell at once
     (a "below $220" watch with the price at $25 is left);

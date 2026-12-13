@@ -4306,19 +4306,20 @@ cả hai người viết.
     $2.20" cũng được giữ nguyên; hoặc có "in", "per", "within", "a",
     "higher", "lower", "cheaper", "up", "down", "above", "below", "more",
     "less", "from", "since", "off", "over", "under", "past", "beyond", "on",
-    "versus", "vs", "against", "compared", "between" hay "relative" trong 2
+    "versus", "vs", "against", "compared", "between", "relative", "away" hay "apart" trong 2
     từ sau mốc: "$2.50 in a day", "more than $2.20 over yesterday's
     close"); từ ngay trước ngưỡng, bỏ qua từ chỉ chiều của "than", là một
     động từ chỉ mức ("goes", "gets", "is", "trades", "price" và các từ tương
     tự, `watch_mark::NOT_ASSET`), hoặc ngưỡng là "exceed(s)": từ khác
-    ("closes over", "stays over") thì giữ nguyên mốc; mốc vượt theo
-    chiều nào cũng được ("hits",
-    "reaches": mọi cách đọc đều phải có chiều cho bước kiểm tra bên dưới)
-    hay một khoản tiền ("pay $2.20 rent");
+    ("closes over", "stays over") thì giữ nguyên mốc; không bao giờ là mốc
+    chạm từ cả hai phía ("hits", "reaches": mọi cách đọc đều phải có chiều
+    cho bước kiểm tra bên dưới) hay một khoản tiền ("pay $2.20 rent");
   - các từ trước ngưỡng nêu tên một tài sản, tối đa 3 từ gần nhất, đọc
     ngược lại đến "if", "when", "me", "and", "of" và các từ tương tự
     ("Bitcoin Cash"), không bao giờ là đại từ ("if it's over": chữ "It" của
-    bất kỳ tiêu đề nào), và trước "of" chỉ có "the", "price", "value",
+    bất kỳ tiêu đề nào), không bao giờ là hai tài sản ("XRP and Bitcoin
+    Cash"), không bao giờ là một con số sau sở hữu cách ("Coca Cola's
+    dividend"), và trước "of" chỉ có "the", "price", "value",
     "cost", "a" hay "share" ("the price of Bitcoin Cash"; "the dividend of
     Coca Cola" thì giữ nguyên), và giá là số
     `$` ở giữa của riêng các kết quả tìm kiếm có tiêu đề chứa mọi từ của tên
@@ -4337,6 +4338,8 @@ cả hai người viết.
     phẩy ("2.2": "two point two" bị mất chữ "point"), và không có các chữ số của mốc
     viết liền ("over 220": chuyển giọng nói thành chữ đã chọn thang);
   - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),
+    và so với mọi số `$` khác của các kết quả đó (trang có "XRP $2.10" bên
+    cạnh "Solana $184.10", hay cổ tức "$2.04", thì giữ nguyên "$2.20"),
     cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20;
     không bao giờ với mốc tận cùng bằng 00 như "$2200", hay dạng khác) nằm
     trong khoảng, và cách đọc đó không làm watch báo ngay (watch "below
