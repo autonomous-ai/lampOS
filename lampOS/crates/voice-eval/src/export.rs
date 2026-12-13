@@ -817,6 +817,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/turn_record",
     "voice/turn_accounting",
     "voice/turn_time",
+    "world/mind",
     "world/state",
 ];
 
@@ -1560,6 +1561,7 @@ mod tests {
             line("expression/rest_request", 3, json!({"skill": "excluded_rest_request_payload", "op": "rest"})),
             line("expression/rest_state", 3, json!({"skill": "excluded_rest_state_payload", "state": "resting"})),
             line("goals/set", 3, json!({"kind": "excluded_goal_set_payload"})),
+            line("world/mind", 3, json!({"private_extra": "excluded_mind_payload"})),
             line("goals/state", 3, json!({"set_by": "excluded_goal_state_payload"})),
             line("actions/done", 3, json!({"server": "say", "caller": "skill", "operation": "text", "outcome": "refused", "reason": "uncertain", "elapsed_us": 80, "request_id": 234, "private_extra": "excluded_action_receipt_payload"})),
             line("actions/done", 4, json!({"record": "observation", "server": "actions", "v2": {"observation_seq": 481, "observed_us": 987654321, "origin": "automatic", "effect_kind": "volume", "effect_result": "no_change", "volume_direction": "unchanged", "private_extra": "excluded_action_observation_payload"}})),
@@ -2060,6 +2062,7 @@ mod tests {
             ),
             ("expression/rest_state", "excluded_rest_state_payload", 1),
             ("goals/set", "excluded_goal_set_payload", 1),
+            ("world/mind", "excluded_mind_payload", 1),
             ("goals/state", "excluded_goal_state_payload", 1),
             ("actions/done", "excluded_action_receipt_payload", 2),
             ("actions/done", "excluded_action_observation_payload", 2),
@@ -2083,6 +2086,7 @@ mod tests {
                 "expression/rest_state",
                 "goals/set",
                 "goals/state",
+                "world/mind",
                 "actions/done",
                 "actions/coverage",
             ] {
