@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { arms } from './report.mjs';
+import { arms } from './blocks.mjs';
 
 // Tonight only: the starting file must be absent. Keep a hard link to
 // each installed choice so recovery cannot mistake somebody else's file
@@ -40,7 +40,7 @@ export function choice(ssh, invocation) {
         'alive',
         'absent',
         'mkdir "$mark"',
-        'for arm in claude codex; do',
+        'for arm in claude; do',
         '  printf \'{"version":1,"engine":"%s"}\\n\' "$arm" >"$mark/$arm"',
         'done',
       ]);
@@ -52,13 +52,7 @@ export function choice(ssh, invocation) {
       const steps = ['alive', guard(from)];
       if (from !== arm) {
         if (arm === 'autonomous') steps.push('unlink "$file"');
-        else if (from === 'autonomous') steps.push('ln -T "$mark/' + arm + '" "$file"');
-        else
-          steps.push(
-            'ln -T "$mark/' + arm + '" "$mark/next"',
-            guard(from),
-            'mv -T "$mark/next" "$file"',
-          );
+        else steps.push('ln -T "$mark/' + arm + '" "$file"');
       }
       steps.push(guard(arm), 'alive');
       const t = performance.now();
@@ -69,12 +63,12 @@ export function choice(ssh, invocation) {
       await run(
         [
           'if ! absent; then',
-          '  ours claude || ours codex || exit 2',
+          '  ours claude || exit 2',
           '  unlink "$file"',
           'fi',
           'absent',
           'if test -d "$mark" && test ! -L "$mark"; then',
-          '  for f in next claude codex; do',
+          '  for f in claude; do',
           '    if test -f "$mark/$f"; then unlink "$mark/$f"; fi',
           '  done',
           '  rmdir "$mark"',

@@ -1,112 +1,89 @@
-import { readFileSync, writeFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { isAbsolute, join } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, statSync, realpathSync } from 'node:fs';
 
 export const sha = (b) => createHash('sha256').update(b).digest('hex');
-export const v2 = 'a85941f74c8dc889c515dbffb53fe721ef1a181d0231682cf252044088808d8f';
-
-export function table(raw, required) {
-  const [first, ...rows] = raw.replace(/(\r?\n)+$/, '').split(/\r?\n/);
-  const keys = first.split('\t');
-  assert(new Set(keys).size === keys.length && required.every((k) => keys.includes(k)));
-  return rows.map((line) => {
-    const values = line.split('\t');
-    assert(values.length === keys.length);
-    return Object.fromEntries(keys.map((k, i) => [k, values[i]]));
-  });
+export const categories = ['facts', 'context', 'uncertainty', 'tools', 'social'];
+export const setHash = '70a5af62b2ff01dc74e8e5e6ce81165db2367c20659e1630546c49553f1ccb30';
+export const sealHash = '59e96dfb71426829486f44c2b73ef286d521d8003765a77b760963885ee4e995';
+const slotHashes = [
+  '2aa633509f397917ab3d7396ab30636f1aa420f70be1b2fcd93388e3e6472ea7',
+  '6c2c0fa3bfaa700201a4b9a1bba22f1a77e06942aa23488cd31864ee9cb299d2',
+];
+function checked(file, digest) {
+  const raw = readFileSync(file);
+  assert.equal(sha(raw), digest);
+  return JSON.parse(raw);
 }
-
-// The holder inventory hashes raw mono PCM, not WAV metadata.
-export function pcm(bytes) {
-  assert(bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WAVE');
-  assert(bytes.readUInt32LE(4) + 8 === bytes.length);
-  let format = false,
-    data;
-  for (let pos = 12; pos < bytes.length;) {
-    const key = bytes.toString('latin1', pos, pos + 4),
-      size = bytes.readUInt32LE(pos + 4);
-    pos += 8;
-    assert(pos + size <= bytes.length);
-    if (key === 'fmt ') {
-      assert(
-        !format &&
-          size >= 16 &&
-          bytes.readUInt16LE(pos) === 1 &&
-          bytes.readUInt16LE(pos + 2) === 1 &&
-          bytes.readUInt32LE(pos + 4) === 16000 &&
-          bytes.readUInt16LE(pos + 12) === 2 &&
-          bytes.readUInt16LE(pos + 14) === 16,
-      );
-      format = true;
-    } else if (key === 'data') {
-      assert(format && !data && size > 0 && size % 2 === 0);
-      data = bytes.subarray(pos, pos + size);
+export function verifyFile(clip) {
+  assert(statSync(clip.file).isFile() && statSync(clip.file).size < 16000000);
+  assert.equal(sha(readFileSync(clip.file)), clip.digest);
+}
+export function inventory({ MIND_KIT: kit, MIND_SET: set }) {
+  assert(isAbsolute(kit) && isAbsolute(set));
+  const root = realpathSync(kit);
+  const { members } = checked(join(root, 'CAMPAIGN-SEAL.json'), sealHash);
+  const { cases } = checked(set, setHash);
+  assert.equal(cases.length, 100);
+  assert.equal(new Set(cases.map((c) => c.id)).size, 100);
+  assert.equal(cases.filter((c) => c.slot === 1).length, 12);
+  const slots = slotHashes.map(
+    (digest, i) =>
+      checked(join(root, 'reply-inputs', 'slot-' + (i + 1) + '.json'), digest).requests,
+  );
+  const bank = cases.map(({ id, slot }, i) => {
+    assert(/^[a-zA-Z0-9_-]+$/.test(id) && [1, 2].includes(slot));
+    const matches = slots[slot - 1].filter((c) => c.id === id);
+    assert.equal(matches.length, 1);
+    const { category, context, prompt } = matches[0];
+    assert(
+      Array.isArray(context) && context.length <= 1 && typeof prompt === 'string' && prompt.trim(),
+    );
+    assert.equal(category, categories[Math.floor(i / 20)]);
+    function clip(n) {
+      const key = 'reply-assets/slot-' + slot + '/' + id + '-' + n + '.aiff';
+      const file = join(root, key);
+      assert.equal(realpathSync(file), file);
+      const item = { file, digest: members[key] };
+      verifyFile(item);
+      return item;
     }
-    pos += size + (size % 2);
-  }
-  assert(data);
-  return sha(data);
-}
-
-export function checkClips(dir, reader, ids, inventory, leg) {
-  const raw = readFileSync(inventory);
-  assert.equal(sha(raw), { talk: v2, look: lookHash, task: taskHash }[leg]);
-  const rows = table(raw.toString(), ['wav', 'pcm_sha256']);
-  const seen = new Set();
-  const plan = ids.map((id) => {
-    assert(/^[ALT]\d+$/.test(id));
-    const file = join(dir, 'clips', id + '.wav');
-    assert(statSync(file).size <= 2000000 && !/[\t\r\n]/.test(file));
-    const digest = pcm(readFileSync(file));
-    assert(!seen.has(digest));
-    seen.add(digest);
-    assert.equal(rows.filter((r) => r.wav === id + '.wav' && r.pcm_sha256 === digest).length, 1);
-    return id + '\t' + file;
-  });
-  const path = join(dir, leg + '-inputs.tsv');
-  writeFileSync(path, plan.join('\n') + '\n', { flag: 'wx' });
-  const clips = table(reader('last_voiced', path), ['id', 'sha256', 'ms', 'last_word_ms']);
-  assert(clips.length === ids.length);
-  for (const [i, c] of clips.entries()) {
-    assert(
-      c.id === ids[i] &&
-        Number.isInteger(+c.last_word_ms) &&
-        +c.last_word_ms > 0 &&
-        +c.last_word_ms <= +c.ms,
-    );
-  }
-  return clips;
-}
-
-function seconds(ns) {
-  return String(ns / 1000000000n) + '.' + String(ns % 1000000000n).padStart(9, '0');
-}
-export function endpoints(raw, clips, block) {
-  const rows = table(raw, ['n', 'id', 'start_ns', 'end_ns', 'lamp_minus_mac_ns']);
-  assert(rows.length <= clips.length);
-  return rows.map((r, i) => {
-    const c = clips[i];
-    assert(c.id === r.id && /^\d+$/.test(r.n));
-    assert(
-      /^\d{19}$/.test(r.start_ns) &&
-        /^\d{19}$/.test(r.end_ns) &&
-        /^-?\d+$/.test(r.lamp_minus_mac_ns),
-    );
-    const start = BigInt(r.start_ns),
-      end = BigInt(r.end_ns),
-      offset = BigInt(r.lamp_minus_mac_ns);
-    assert(end > start);
+    const hasContext = Array.isArray(context) ? context.length > 0 : !!context;
     return {
-      block,
-      id: c.id,
-      last: +c.last_word_ms,
-      start: seconds(start + offset),
-      end: seconds(end + offset),
-      mac_ms: Number(start / 1000000n),
-      length_differs: Math.abs(Number(end - start) / 1e6 - Number(c.ms)) > 100,
+      id,
+      category,
+      prompt,
+      wake: clip(0),
+      context: hasContext ? clip(1) : null,
+      target: clip(hasContext ? 2 : 1),
     };
   });
+  assert.equal(bank.filter((c) => c.context).length, 44);
+  return bank;
 }
-export const lookHash = 'de8e9e11290c84a8a64f138b1cea4c6255a1f4dd722018a48f9b3faf4e0fa4f5';
-export const taskHash = 'a48ff2f08a7c7893c5bb098871c8ed173cc7e5dc362932428c88842a6e79b275';
+
+// Convert only for the last-voiced measurement. Play the original sealed AIFF.
+export async function measure(dir, bank, reader, g) {
+  const wav = join(dir, 'target-pcm');
+  mkdirSync(wav, { mode: 0o700 });
+  const lines = [];
+  for (const c of bank) {
+    const file = join(wav, c.id + '.wav');
+    assert(!/[\t\n\r]/.test(file));
+    verifyFile(c.target);
+    await g.run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16', c.target.file, file]);
+    lines.push(c.id + '\t' + file);
+  }
+  const path = join(dir, 'targets.tsv');
+  writeFileSync(path, lines.join('\n') + '\n', { flag: 'wx' });
+  const [header, ...rows] = reader('last_voiced', path).trim().split('\n');
+  assert.equal(header, 'id\tsha256\tms\tlast_word_ms');
+  assert.equal(rows.length, bank.length);
+  rows.forEach((row, i) => {
+    const [id, digest, ms, last] = row.split('\t');
+    assert(id === bank[i].id && digest === sha(readFileSync(join(wav, id + '.wav'))));
+    assert(Number.isSafeInteger(+ms) && Number.isSafeInteger(+last) && +last > 0 && +last <= +ms);
+    Object.assign(bank[i], { last: +last, ms: +ms });
+  });
+}

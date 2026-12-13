@@ -1,19 +1,130 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { range } from './player.mjs';
-import { talk } from './report.mjs';
+import { driver, offset } from './player.mjs';
+import { tracker } from './follow.mjs';
+import { guard } from './guard.mjs';
 
-test('match all 15 frozen positions and refuse a substituted file or level', () => {
-  const rows = talk.map((id, i) => ({
-    id,
-    n: String(i + 1),
-    file: 'clips/' + id + '.wav',
-    level: '0.8',
-  }));
-  assert.deepEqual(range(rows, talk), { start: 1, end: 15 });
-  for (const patch of [{ id: 'A0' }, { n: '5' }, { file: 'clips/A4.wav' }, { level: '0' }]) {
-    const altered = rows.map((r, i) => (i === 2 ? { ...r, ...patch } : r));
-    assert.throws(() => range(altered, talk));
-  }
-  assert.throws(() => range(rows.slice(0, -1), talk));
+test('clock ping starts only after setup, minimum RTT wins', async () => {
+  const times = [1, 2, 22, 23, 27, 28, 35];
+  const sync = await offset(
+    async (cmd, { onLine }) => {
+      assert(cmd.includes('date +%s%3N'));
+      const w = { write() {}, end() {} };
+      for (const line of ['ready', '1800000000012', '1800000000026', '1800000000030'])
+        onLine(line, w);
+    },
+    () => times.shift(),
+  );
+  assert.deepEqual(sync, { offset_ms: 1800000000001, rtt_ms: 4 });
+  const now = Math.floor(Date.now() / 1000);
+  const g = guard(now, now + 15000);
+  const real = await offset((cmd, opts) =>
+    g.run('sh', ['-c', cmd.replace('date +%s%3N', 'echo 1800000000000')], opts),
+  );
+  assert(real.rtt_ms <= 200);
 });
+function rig() {
+  let time = 0;
+  const t = tracker(() => time);
+  const seq = new Map();
+  function send(topic, v, boot = 'a') {
+    const n = (seq.get(topic) ?? 0) + 1;
+    seq.set(topic, n);
+    t.receive(topic, JSON.stringify({ topic, seq: n, boot }) + ' ' + JSON.stringify(v));
+  }
+  const state = (s) => send('voice/state', { state: s });
+  function tick(ms) {
+    time += ms;
+    state('resting');
+    send('voice/mute', { muted: false });
+    send('room/presence', { someone: false });
+  }
+  tick(0);
+  return {
+    t,
+    tick,
+    send,
+    state,
+    now: () => time,
+    stale: () => {
+      time += 15001;
+    },
+  };
+}
+test('a stale feed, mute and changed voice stop playback', () => {
+  const { t, stale, send } = rig();
+  assert(t.ready());
+  t.safe();
+  send('room/presence', { someone: true, by: 'voice' });
+  assert(!t.empty());
+  send('room/presence', { someone: true, by: 'face' });
+  assert(t.empty());
+  stale();
+  assert.throws(() => t.safe());
+  assert.throws(() => send('voice/mute', { muted: true }));
+  assert.throws(() => send('voice/state', { state: 'resting' }, 'b'));
+});
+test('only the best target request and its finished lamp text escape the tracker', () => {
+  const { t, send } = rig();
+  for (const finished of [true, false]) {
+    t.begin('One two three four');
+    for (const [request, text] of [
+      [2, 'one'],
+      [3, 'two three'],
+      [4, 'one two'],
+      [5, 'unrelated'],
+    ]) {
+      send('voice/heard', { request, text, finished: true });
+      send('voice/said', { request, text: request === 4 ? 'A ' : 'wrong', finished: false });
+    }
+    send('voice/said', { request: 4, text: 'B', finished });
+    assert.deepEqual(t.finish(), {
+      request: 4,
+      completed: finished,
+      reply: finished ? 'A B' : null,
+    });
+  }
+  t.begin('one two three four');
+  send('voice/heard', { request: 1, text: 'four', finished: true });
+  send('voice/said', { request: 1, text: 'bad', finished: true });
+  assert.deepEqual(t.finish(), { request: null, completed: false, reply: null });
+});
+for (const silent of [true, false])
+  test('wake, context, target and gap with no retries, silent=' + silent, async () => {
+    const { t, tick, send, state, now } = rig();
+    const plays = [];
+    const g = { left: () => 10000000, uncertain: () => false };
+    const d = driver(
+      g,
+      t,
+      async (clip) => {
+        plays.push(clip);
+        tick(1300);
+        if (!silent) {
+          state('speaking');
+          tick(900);
+          send('voice/heard', { request: 9, text: 'target', finished: true });
+          send('voice/said', { request: 9, text: 'synthetic', finished: true });
+        }
+      },
+      async () => ({ offset_ms: 2, rtt_ms: 2 }),
+      now,
+      () => 1800000000000 + now(),
+      tick,
+    );
+    await d.initial();
+    assert.equal(now(), 45000);
+    const result = await d.run({
+      wake: 'w',
+      context: 'c',
+      target: 't',
+      prompt: 'target',
+      ms: 1300,
+      last: 1250,
+    });
+    assert.deepEqual(plays, ['w', 'c', 't']);
+    assert.equal(result.heard.completed, !silent);
+    assert.equal(result.waits.target, silent ? 'silent' : 'rested');
+    assert(1800000000000 + now() >= Number(result.end) * 1000 + 24990);
+    if (silent) assert(now() >= 45000 + 15000 + 60000 + 60000 + 22000);
+  });

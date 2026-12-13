@@ -80,6 +80,7 @@ export function score(dir, reader, plays, stages) {
       answer_ms: r.last_voiced_to_answer_start_ms ?? null,
       sound_ms: r.last_voiced_to_first_sound_ms ?? null,
       cue: r.cued ?? null,
+      chat_first_ms: a.chat_first_ms ?? null,
       words_to_chat_ms: diff,
     };
   });

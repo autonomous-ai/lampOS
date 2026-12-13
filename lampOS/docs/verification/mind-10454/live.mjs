@@ -10,7 +10,7 @@ import { series, closeWindow } from './blocks.mjs';
 import { prepare, stagesOf } from './scorer.mjs';
 import { markers } from './report.mjs';
 import { choice } from './choice.mjs';
-import { probe, tasks } from './tasks.mjs';
+import { tasks } from './tasks.mjs';
 import { player } from './player.mjs';
 import { sha } from './clips.mjs';
 
@@ -22,6 +22,9 @@ const json = (name, obj) => put(name, JSON.stringify(obj) + '\n');
 const swinHash = '71faa1ee31b8e505d296dfc26044e260f66bf1b7b03a452d6ff682e081bc51ac';
 const interrupt = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 async function main() {
+  const phase = env.MIND_PHASE;
+  assert(['before', 'paired', 'after'].includes(phase));
+  const paired = phase === 'paired';
   const g = guard(Number(env.MIND_T0), Number(env.MIND_END));
   for (const signal of interrupt) process.on(signal, g.abort);
   for (const path of [env.MIND_RUN, env.FOLLOW_DIR, env.MIND_SWIN]) assert(isAbsolute(path));
@@ -31,9 +34,10 @@ async function main() {
   const sw = readFileSync(env.MIND_SWIN);
   assert.equal(sha(sw), swinHash);
   const reader = prepare(dir);
-  const p = player(g, dir, reader, env);
+
   const rec = recorder(g, env);
   const { ssh } = rec;
+  const p = player(g, dir, reader, env, rec);
   const output = async (cmd, opts = {}) =>
     String(await ssh(cmd, { capture: true, ...opts })).trim();
   const invocation = async (unit) => {
@@ -53,60 +57,97 @@ async function main() {
   const from = await clock();
   let arm = 'autonomous',
     seq = 0;
-  json('child.json', { tid, vid, from, ns: rec.ns, mark: select.mark });
+  json('child.json', {
+    phase,
+    tid,
+    vid,
+    from,
+    ns: rec.ns,
+    tap_name: rec.tapName,
+    mark: select.mark,
+  });
   const stable = async () => {
     await select.check(arm);
     assert.equal(await invocation('voice'), vid);
   };
-  const result = await series(g, {
-    preflight: async () => {
-      p.verify();
-      await stable();
-      await api.hermes();
+  const result = await series(
+    g,
+    {
+      preflight: async () => {
+        await p.verify();
+        await stable();
+        await api.hermes();
+      },
+      start: async () => {
+        if (paired) await select.begin();
+        await rec.start();
+        await p.start();
+      },
+      stop: p.stop,
+      restore: paired ? select.restore : () => select.check('autonomous'),
+      clock,
+      select: async (prev, next) => {
+        assert.equal(prev, arm);
+        if (!paired) {
+          assert.equal(next, 'direct');
+          await stable();
+          return { arm: 'direct', switch_ms: 0 };
+        }
+        const receipt = await select.select(prev, next);
+        arm = next;
+        await stable();
+        await api.hermes();
+        return receipt;
+      },
+      check: async (block) => {
+        await p.check(block);
+        await stable();
+      },
+      play: async (spec) => {
+        const batch = await p.play(spec, stable);
+        const last = batch.findLast((c) => !c.skip);
+        if (last) await closeWindow(g, clock, last.end, pause);
+        await stable();
+        return batch;
+      },
+      snapshot: async (data) => {
+        const block = data.blocks.length;
+        if (![2, 6].includes(block)) return;
+        // Reports are provisional. A failed read must not interrupt the remaining cases.
+        const root = 'through-' + block;
+        try {
+          mkdirSync(root);
+          await collect(root, true);
+          json(join(root, 'collection.json'), data);
+        } catch {
+          json(root + '-incomplete.json', { block });
+        }
+      },
+      record: (data) => json('progress-' + ++seq + '.json', data),
     },
-    start: async () => {
-      await select.begin();
-      await rec.start();
-    },
-    stop: rec.stop,
-    restore: select.restore,
-    clock,
-    select: async (prev, next) => {
-      assert.equal(prev, arm);
-      const receipt = await select.select(prev, next);
-      arm = next;
-      await stable();
-      await api.hermes();
-      return receipt;
-    },
-    check: async (block) => {
-      await p.check(block);
-      await stable();
-    },
-    play: async (spec) => {
-      const batch = await p.play(spec);
-      if (batch.length) await closeWindow(g, clock, batch.at(-1).end, pause);
-      await stable();
-      return batch;
-    },
-    taskReady: () => p.ready('task'),
-    task: () => probe(api, p.task, stable),
-    lookReady: () => p.ready('look'),
-    record: (data) => json('progress-' + ++seq + '.json', data),
-  });
+    phase,
+    p.ids,
+  );
   json('collection.json', result);
   if (g.uncertain() || result.code === 2) return 2;
+  arm = 'autonomous';
   if (!result.blocks.length) return 1;
-  // The player and recorder are stopped before any bulk reads. Do the
-  // numerical join offline so scoring cannot block restoration.
   try {
+    await collect('.', false);
+    return g.uncertain() ? 2 : result.code;
+  } catch {
+    return g.uncertain() ? 2 : 1;
+  }
+  async function collect(root, partial) {
     assert.equal(await invocation('voice'), vid);
     const to = await clock();
-    mkdirSync('bus');
+    mkdirSync(join(root, 'bus'));
     for (const topic of ['turn', 'timing', 'playout']) {
       const payload = await rec.pull(topic);
       assert(payload.length);
-      put(join('bus', 'voice_' + topic + '.jsonl'), payload);
+      const last = payload.lastIndexOf(10);
+      assert(last > 0 && (partial || last === payload.length - 1));
+      put(join(root, 'bus', 'voice_' + topic + '.jsonl'), payload.subarray(0, last + 1));
     }
     const begin = new Date(from).toISOString(),
       end = new Date(to).toISOString();
@@ -117,23 +158,22 @@ async function main() {
         limit: 16 * 1024 * 1024,
       }),
     );
-    json('numeric-stages.json', stages);
-    const lines = await output(
-      'sudo -n journalctl --no-pager -q -u lamp-voice.service _SYSTEMD_INVOCATION_ID=' +
-        vid +
-        ' --since=@' +
-        Math.floor(from / 1000) +
-        ' --until=@' +
-        Math.ceil(to / 1000) +
-        " -o json --output-fields=MESSAGE,_SYSTEMD_INVOCATION_ID --grep='^lamp-voice second: loopback chat (answered|fallback [0-9]+)$'",
-      { timeout: 20000 },
-    );
+    json(join(root, 'numeric-stages.json'), stages);
+    const lines = paired
+      ? await output(
+          'sudo -n journalctl --no-pager -q -u lamp-voice.service _SYSTEMD_INVOCATION_ID=' +
+            vid +
+            ' --since=@' +
+            Math.floor(from / 1000) +
+            ' --until=@' +
+            Math.ceil(to / 1000) +
+            " -o json --output-fields=MESSAGE,_SYSTEMD_INVOCATION_ID --grep='^lamp-voice second: loopback chat (answered|fallback [0-9]+)$'",
+          { timeout: 20000 },
+        )
+      : '';
     const receipts = markers(lines, vid);
-    json('voice.json', receipts);
-    if (!receipts.length || !stages.length) return 1;
-    return g.uncertain() ? 2 : result.code;
-  } catch {
-    return g.uncertain() ? 2 : 1;
+    json(join(root, 'voice.json'), receipts);
+    await stable();
   }
 }
 try {

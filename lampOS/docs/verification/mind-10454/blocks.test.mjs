@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { series } from './blocks.mjs';
-
-function rig(faults = [], left = 4200000) {
+import { series, plan } from './blocks.mjs';
+import { ids } from './fixture.test-helper.mjs';
+function rig(faults = [], left = 15000000) {
+  const g = { left: () => left, uncertain: () => faults.includes('signal') };
   const events = [];
   const hit = (k) => {
     events.push(k);
     if (faults.includes(k)) throw Error(k);
   };
-  const g = { left: () => left, uncertain: () => faults.includes('signal') };
   let now = 1800000000000;
   const io = {
     preflight: () => hit('preflight'),
@@ -26,46 +26,47 @@ function rig(faults = [], left = 4200000) {
     },
     record: () => hit('record'),
     clock: () => ++now,
-    lookReady: () => true,
-    taskReady: () => true,
-    task: () => {
-      hit('probe');
-      return 'passed';
-    },
+    snapshot: (s) => hit('snap' + s.blocks.length),
   };
   return { g, io, events };
 }
-test('sixty talk plays first, then task isolation and identical looks', async () => {
-  const { g, io, events } = rig();
-  const result = await series(g, io);
-  assert.equal(result.code, 0);
-  assert.equal(result.plays.length, 75);
-  assert.equal(result.task, 'passed');
-  assert.deepEqual(result.task_switch_ms, [1, 1]);
-  assert(events.indexOf('play4') < events.indexOf('probe'));
-  assert(events.indexOf('probe') < events.indexOf('play5'));
-  assert.deepEqual(events.slice(-2), ['stop', 'restore']);
+test('matching direct controls plus 20 alternating tens, each arm sees all 100 once', async () => {
+  for (const phase of ['before', 'paired', 'after']) {
+    const { g, io, events } = rig();
+    const result = await series(g, io, phase, ids);
+    assert.equal(result.code, 0);
+    assert.deepEqual(events.slice(-2), ['stop', 'restore']);
+    if (phase !== 'paired') {
+      assert.deepEqual(
+        result.plays.map((c) => c.id),
+        ids.slice(0, 10),
+      );
+      assert.equal(result.blocks[0].arm, 'direct');
+    } else {
+      assert.equal(result.plays.length, 200);
+      for (const [i, b] of result.blocks.entries()) {
+        assert.equal(b.arm, i % 2 ? 'claude' : 'autonomous');
+        assert.deepEqual(b.ids, ids.slice(10 * Math.floor(i / 2), 10 * Math.floor(i / 2) + 10));
+      }
+      assert(events.indexOf('snap2') < events.indexOf('play3'));
+      assert(events.indexOf('snap6') < events.indexOf('play7'));
+    }
+  }
+  assert.throws(() => plan('other', ids));
+  assert.throws(() => plan('paired', [ids[1], ...ids.slice(1)]));
 });
-test('optional legs yield before talk and recovery budgets are touched', async () => {
-  const { g, io } = rig([], 200000);
-  const r = await series(g, io);
-  assert.equal(r.plays.length, 60);
-  assert.equal(r.look, 'deferred');
-  assert.equal(r.task, 'unmeasured');
-});
-test('stop and restore run independently even after failed start or partial blocks', async () => {
-  for (const f of ['start', 'check1', 'claude-codex', 'play3', 'stop', 'restore', 'probe']) {
+test('independent cleanup and partial attempts, no restart after a failed block', async () => {
+  for (const f of ['start', 'check1', 'claude-autonomous', 'play3', 'stop', 'restore']) {
     const { g, io, events } = rig([f]);
-    const r = await series(g, io);
+    const r = await series(g, io, 'paired', ids);
     assert.equal(r.code, ['start', 'stop', 'restore'].includes(f) ? 2 : 1);
     assert.deepEqual(events.slice(-2), ['stop', 'restore']);
-    if (f === 'play3') assert.equal(r.plays.length, 30);
+    if (f === 'play3') assert.equal(r.plays.length, 20);
   }
   const { g, io, events } = rig([], 90000);
-  assert.equal((await series(g, io)).code, 1);
+  assert.equal((await series(g, io, 'paired', ids)).code, 1);
   assert.deepEqual(events, []);
 });
-
 import { closeWindow } from './blocks.mjs';
 test('close the last native scoring window before the next check or task', async () => {
   const { g } = rig();

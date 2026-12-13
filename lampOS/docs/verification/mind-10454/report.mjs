@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { stats } from './scorer.mjs';
 
-export const arms = ['autonomous', 'claude', 'codex', 'autonomous'];
-export const talk = Array.from({ length: 15 }, (_, i) => 'A' + i);
-export const looks = Array.from({ length: 5 }, (_, i) => 'L' + i);
+import { arms } from './blocks.mjs';
+import { categories } from './clips.mjs';
 
 // Only the fixed adapter markers, never any other journal message.
 export function markers(raw, invocation) {
@@ -25,9 +24,14 @@ export function markers(raw, invocation) {
     });
 }
 
-function times(rows) {
+export function times(rows) {
   return {
     n: rows.length,
+    played: rows.filter((r) => r.played).length,
+    completed: rows.filter((r) => r.completed).length,
+    missed: rows.filter((r) => !r.played).length,
+    fallback: rows.filter((r) => r.fallback).length,
+    chat_first: stats(rows.map((r) => r.chat_first_ms)),
     answer: stats(rows.map((r) => r.answer_ms)),
     sound: stats(rows.map((r) => r.sound_ms)),
     words_to_chat: stats(rows.map((r) => r.words_to_chat_ms)),
@@ -38,10 +42,14 @@ function times(rows) {
 // request timestamps and journal timestamps both refer to the lamp's wall clock.
 // Require agreement on the final answering round. A tool request alone cannot
 // establish who spoke. Ambiguity is never credited to the intended agent.
-export function route(arm, requests, voice, look = false) {
+export function route(arm, requests, voice) {
   const unknown = { actual: 'unknown', agent_first_ms: null, still: false };
   // A refusal or timeout can precede any adapter receipt. Count it,
   // but never call the switch clean if the adapter side is missing.
+  if (arm === 'direct')
+    return requests.length || voice.length
+      ? { ...unknown, mismatch: true }
+      : { actual: 'direct', agent_first_ms: null };
   if (!voice.length) return unknown;
   if (!requests.length)
     return { ...unknown, fallback: voice.some((v) => v.status !== 200), ambiguous: true };
@@ -69,8 +77,7 @@ export function route(arm, requests, voice, look = false) {
     return { ...evidence, ambiguous: true };
   if (last.status === 503)
     return { ...evidence, actual: 'autonomous', fallback: arm !== 'autonomous' };
-  if (arm === 'autonomous' || last.status !== 200 || last.tool || fallback || (look && !still))
-    return evidence;
+  if (arm === 'autonomous' || last.status !== 200 || last.tool || fallback) return evidence;
   return { ...evidence, actual: arm };
 }
 
@@ -82,18 +89,27 @@ export function report(blocks, plays, scored, requests, voice) {
   const rows = plays.map((p, i) => {
     const b = blocks.find((b) => b.block === p.block);
     const r = scored[i];
-    assert(b && r.id === p.id && r.block === p.block && arms.includes(b.arm));
+    assert(b && r.id === p.id && r.block === p.block && [...arms, 'direct'].includes(b.arm));
+    const common = {
+      assigned: b.arm,
+      category: p.category,
+      completed: p.completed,
+      target_request: p.target_request,
+      sync_rtt_ms: p.rtt_ms ?? null,
+      length_differs: p.length_differs,
+    };
+    if (p.skip) return { ...r, ...common, actual: 'unknown', played: false, verified: false };
     const start = Number(p.start) * 1000;
     const stop = Math.min(
       Number(p.end) * 1000 + 25000,
       b.end_ms,
-      i + 1 < plays.length ? Number(plays[i + 1].start) * 1000 : Infinity,
+      plays[i + 1]?.start ? Number(plays[i + 1].start) * 1000 : Infinity,
     );
     assert(start >= b.start_ms && stop > Number(p.end) * 1000);
     const within = (x) => x.at >= start && x.at < stop;
     const posts = requests.filter(within);
     const receipts = voice.filter(within);
-    const evidence = route(b.arm, posts, receipts, b.leg === 'look');
+    const evidence = route(b.arm, posts, receipts);
     const played = Number.isFinite(r.answer_ms);
     // The reader measures from the last voiced sample, not the WAV end.
     // A later request in the same native group cannot explain earlier audio.
@@ -119,34 +135,34 @@ export function report(blocks, plays, scored, requests, voice) {
     }
     return {
       ...r,
-      assigned: b.arm,
-      leg: b.leg,
-      length_differs: p.length_differs,
+      ...common,
       requests: posts.length,
       markers: receipts.length,
       ...evidence,
       played,
-      verified: played && evidence.actual === b.arm && (b.leg !== 'look' || evidence.still),
+      verified:
+        played &&
+        evidence.actual === b.arm &&
+        r.request === p.target_request &&
+        Number.isSafeInteger(r.request),
+      request_match: Number.isSafeInteger(r.request) && r.request === p.target_request,
     };
   });
   const results = blocks.map((b) => {
-    // The warm check is the first audible transaction after a switch.
-    // It cannot disappear into the later fifteen measured replies.
-    const during = (x) => x.at >= b.check_ms && x.at < b.start_ms;
-    const check = route(b.arm, requests.filter(during), voice.filter(during));
     const subset = rows.filter((r) => r.block === b.block);
     const first = subset[0];
     const replies = subset.filter((r) => r.played);
-    const expected = b.leg === 'talk' ? talk : looks;
+    const expected = b.ids;
+    const opening = requests.find((q) => q.at >= b.start_ms && q.at < b.end_ms);
     const complete =
       subset.length === expected.length && subset.every((r, i) => r.id === expected[i]);
     return {
       block: b.block,
       arm: b.arm,
-      leg: b.leg,
+
       switch_ms: b.switch_ms,
-      check_actual: check.actual,
-      check_verified: check.actual === b.arm,
+      first_selection: opening?.arm ?? null,
+      first_selection_matches: opening ? opening.arm === b.arm : null,
       first_play_verified: first?.verified ?? false,
       first_reply: replies[0]?.actual ?? null,
       first_reply_verified: replies[0]?.verified ?? false,
@@ -160,5 +176,16 @@ export function report(blocks, plays, scored, requests, voice) {
       wrong_selection: subset.filter((r) => r.mismatch).length,
     };
   });
-  return { blocks: results, rows };
+  const totals = {};
+  for (const arm of new Set(blocks.map((b) => b.arm))) {
+    const selected = rows.filter((r) => r.assigned === arm);
+    totals[arm] = {
+      assigned: times(selected),
+      verified: times(selected.filter((r) => r.verified)),
+      categories: Object.fromEntries(
+        categories.map((c) => [c, times(selected.filter((r) => r.category === c))]),
+      ),
+    };
+  }
+  return { blocks: results, totals, rows };
 }

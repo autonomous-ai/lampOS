@@ -103,96 +103,115 @@ test('real #9658 reader separates cue and answer, missing stage and missing repl
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { arms, talk } from './report.mjs';
+import { fixture, ids } from './fixture.test-helper.mjs';
+import { plan } from './blocks.mjs';
+import { categories } from './clips.mjs';
 
-test('offline entry point joins all sixty endpoints to real native groups and route receipts', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'mind-offline-'));
-  t.after(() => rmSync(dir, { recursive: true }));
-  const save = (file, obj) => writeFileSync(join(dir, file + '.json'), JSON.stringify(obj));
-  mkdirSync(join(dir, 'bus'));
-  const blocks = [],
-    plays = [],
-    stages = [],
-    requests = [],
-    voice = [],
-    turns = [],
-    out = [];
-  for (const [k, arm] of arms.entries()) {
-    const block = k + 1,
-      start = 1800000000 + 1000 * k;
-    blocks.push({
-      block,
-      arm,
-      leg: 'talk',
-      switch_ms: 40,
-      check_ms: start * 1000 - 5000,
-      start_ms: start * 1000,
-      end_ms: (start + 900) * 1000,
-    });
-    function add(at, status) {
-      requests.push({
-        at,
-        arm,
-        status,
-        still: false,
-        tool: false,
-        first_ms: status === 200 ? 430 : null,
-      });
-      voice.push({ at: at + 500, status });
-    }
-    const status = arm === 'autonomous' ? 503 : 200;
-    add(start * 1000 - 4500, status);
-    for (const [i, id] of talk.entries()) {
-      const n = plays.length + 1,
-        at = start + i * 60,
-        mono = 30000000 + (at - 1800000000) * 1000000;
-      plays.push({
-        id,
+for (const phase of ['paired', 'before', 'after'])
+  test('score sealed ' + phase + ' targets with native readers and route receipts', (t) => {
+    const { run: dir, code, env } = fixture(t);
+    const save = (file, obj) => writeFileSync(join(dir, file + '.json'), JSON.stringify(obj));
+    mkdirSync(join(dir, 'bus'));
+    const blocks = [],
+      plays = [],
+      stages = [],
+      requests = [],
+      voice = [],
+      turns = [],
+      out = [];
+    for (const { block, arm, ids: talk } of plan(phase, ids)) {
+      const start = 1800000000 + 1000 * (block - 1);
+      blocks.push({
         block,
-        last: 3000,
-        start: String(at),
-        end: String(at + 4),
-        length_differs: false,
+        arm,
+        ids: talk,
+        switch_ms: 40,
+        check_ms: start * 1000 - 5000,
+        start_ms: start * 1000,
+        end_ms: (start + 900) * 1000,
       });
-      turns.push([mono + 4400000, { request: n, verdict: 'answered' }]);
-      out.push([
-        mono + 5160000,
-        { request: n, start_us: mono + 5200000, end_us: mono + 5220000, level: 0.1 },
-      ]);
-      add(at * 1000 + 4300, n === 19 ? 503 : status);
-      stages.push({
-        turn: n,
-        decided_at_us: mono + 4400000,
-        words_ms: 50,
-        chat_first_ms: 380,
-        first_answer_audio_ms: 800,
-      });
+      function add(at, status) {
+        requests.push({
+          at,
+          arm,
+          status,
+          still: false,
+          tool: false,
+          first_ms: status === 200 ? 430 : null,
+        });
+        voice.push({ at: at + 500, status });
+      }
+      const status = arm === 'autonomous' ? 503 : 200;
+      if (phase === 'paired') add(start * 1000 + 10, status);
+      for (const [i, id] of talk.entries()) {
+        const n = plays.length + 1,
+          at = start + 5 + i * 60,
+          mono = 30000000 + (at - 1800000000) * 1000000;
+        plays.push({
+          id,
+          block,
+          last: 3000,
+          target_request: n,
+          completed: true,
+          category: categories[Math.floor(ids.indexOf(id) / 20)],
+          start: String(at),
+          end: String(at + 4),
+          length_differs: false,
+        });
+        turns.push([mono + 4400000, { request: n, verdict: 'answered' }]);
+        out.push([
+          mono + 5160000,
+          { request: n, start_us: mono + 5200000, end_us: mono + 5220000, level: 0.1 },
+        ]);
+        if (phase === 'paired') add(at * 1000 + 4300, n === 19 ? 503 : status);
+        stages.push({
+          turn: n,
+          decided_at_us: mono + 4400000,
+          words_ms: 50,
+          chat_first_ms: 380,
+          first_answer_audio_ms: 800,
+        });
+      }
     }
-  }
-  topic(dir, 'turn', 'Turn', {}, turns);
-  topic(dir, 'timing', 'Timing', { period_ms: 100, lifespan_ms: 500 }, []);
-  topic(dir, 'playout', 'Playout', { period_ms: 20, lifespan_ms: 200 }, out);
-  save('collection', {
-    plays,
-    blocks,
-    complete: true,
-    look: 'deferred',
-    task: 'unmeasured',
-    reason: null,
+    topic(dir, 'turn', 'Turn', {}, turns);
+    topic(dir, 'timing', 'Timing', { period_ms: 100, lifespan_ms: 500 }, []);
+    topic(dir, 'playout', 'Playout', { period_ms: 20, lifespan_ms: 200 }, out);
+    save('collection', {
+      plays,
+      blocks,
+      complete: true,
+      phase,
+      reason: null,
+    });
+    save('voice', voice);
+    save('requests', requests);
+    save('numeric-stages', stages);
+    const scorePath = join(code, 'score.mjs');
+    const run = (name) =>
+      execFileSync(process.execPath, [scorePath, dir, join(dir, name)], { env, stdio: 'pipe' });
+    run('out');
+    const got = JSON.parse(readFileSync(join(dir, 'out/report.json')));
+    assert.equal(got.rows.length, phase === 'paired' ? 200 : 10);
+    assert.equal(got.blocks[0].assigned.answer.median_ms, 2200);
+    assert.equal(got.blocks[0].assigned.words_to_chat.p90_ms, 330);
+    assert.equal(got.blocks[0].assigned.chat_first.p90_ms, 380);
+    assert(got.blocks.every((b) => b.first_reply_verified));
+    if (phase === 'paired') {
+      assert.equal(got.totals.claude.verified.n, 99);
+      assert.equal(got.totals.claude.assigned.fallback, 1);
+      assert.equal(got.totals.autonomous.verified.n, 100);
+      assert.equal(got.totals.autonomous.categories.social.n, 20);
+      save('collection', {
+        phase,
+        blocks: blocks.slice(0, 2),
+        plays: plays.slice(0, 20),
+        complete: false,
+        reason: null,
+      });
+      run('early');
+      assert.equal(JSON.parse(readFileSync(join(dir, 'early/report.json'))).rows.length, 20);
+    }
+    plays[0].id = plays[1].id;
+    save('collection', { phase, blocks, plays, complete: true, reason: null });
+    assert.throws(() => run('bad'));
   });
-  save('voice', voice);
-  save('requests', requests);
-  save('numeric-stages', stages);
-  const scorePath = fileURLToPath(new URL('./score.mjs', import.meta.url));
-  execFileSync(process.execPath, [scorePath, dir, join(dir, 'out')]);
-  const got = JSON.parse(readFileSync(join(dir, 'out/report.json')));
-  assert.equal(got.rows.length, 60);
-  assert.deepEqual(
-    got.blocks.map((b) => b.verified.answer.n),
-    [15, 14, 15, 15],
-  );
-  assert.equal(got.blocks[1].assigned.answer.median_ms, 2200);
-  assert.equal(got.blocks[1].assigned.words_to_chat.p90_ms, 330);
-  assert(got.blocks.every((b) => b.check_verified && b.first_reply_verified));
-});

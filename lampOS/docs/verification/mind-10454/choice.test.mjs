@@ -46,8 +46,8 @@ test('temporary choices and forced recovery return the absent baseline', async (
   for (const [prev, arm] of [
     ['autonomous', 'autonomous'],
     ['autonomous', 'claude'],
-    ['claude', 'codex'],
-    ['codex', 'autonomous'],
+    ['claude', 'autonomous'],
+    ['autonomous', 'autonomous'],
     ['autonomous', 'claude'],
   ]) {
     assert.equal((await c.select(prev, arm)).arm, arm);
@@ -65,7 +65,7 @@ test('never replace a preexisting choice, foreign replacement or dangling link',
   await c.select('autonomous', 'claude');
   writeFileSync(file + '.other', readFileSync(file));
   renameSync(file + '.other', file);
-  await assert.rejects(c.select('claude', 'codex'));
+  await assert.rejects(c.select('claude', 'autonomous'));
   await assert.rejects(c.restore());
   assert.equal(JSON.parse(readFileSync(file)).engine, 'claude');
   const d = desk(t);

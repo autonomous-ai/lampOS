@@ -6,11 +6,12 @@ import { performance } from 'node:perf_hooks';
 
 export function guard(t0, end) {
   const now = Date.now();
-  assert(Number.isSafeInteger(t0) && t0 * 1000 <= now && end === t0 + 4200 && end * 1000 > now);
+  assert(Number.isSafeInteger(t0) && t0 * 1000 <= now && end === t0 + 15000 && end * 1000 > now);
   const until = performance.now() + end * 1000 - now;
   let cancelled = false;
   const left = () => Math.floor(Math.min(end * 1000 - Date.now(), until - performance.now()));
-  const active = new Set();
+  const active = new Set(),
+    streams = new Set();
   let uncertain = false;
   function signal(id, sig) {
     try {
@@ -40,6 +41,8 @@ export function guard(t0, end) {
       timeout = 10000,
       cleanup = false,
       capture = false,
+      onLine,
+      interactive = false,
       limit = 4 * 1024 * 1024,
     } = {},
   ) {
@@ -48,19 +51,35 @@ export function guard(t0, end) {
     const p = spawn(cmd, args, {
       detached: true,
       env,
-      stdio: ['pipe', capture ? 'pipe' : 'ignore', 'ignore'],
+      stdio: ['pipe', capture || onLine ? 'pipe' : 'ignore', 'ignore'],
     });
     const id = p.pid;
     if (id) active.add(id);
     let bytes = 0;
     const chunks = [];
-    p.stdout?.on('data', (b) => {
-      bytes += b.length;
-      if (bytes <= limit) chunks.push(b);
-      else if (id) signal(id, 'SIGKILL');
-    });
+    if (onLine) {
+      streams.add(id);
+      p.stdout.setEncoding('utf8');
+      let pending = '';
+      p.stdout.on('data', (b) => {
+        try {
+          pending += b;
+          assert(pending.length < 1024 * 1024);
+          const pieces = pending.split('\n');
+          pending = pieces.pop();
+          for (const line of pieces) onLine(line, p.stdin);
+        } catch {
+          abort();
+        }
+      });
+    } else
+      p.stdout?.on('data', (b) => {
+        bytes += b.length;
+        if (bytes <= limit) chunks.push(b);
+        else if (id) signal(id, 'SIGKILL');
+      });
     p.stdin.on('error', () => {});
-    p.stdin.end(input);
+    if (!interactive) p.stdin.end(input);
     let expired = false;
     const timer = setTimeout(() => {
       expired = true;
@@ -82,6 +101,7 @@ export function guard(t0, end) {
         expired = true;
       }
       active.delete(id);
+      streams.delete(id);
     }
     if (capture && !p.stdout.readableEnded) {
       for (let i = 0; i < 20 && !p.stdout.readableEnded; i++) await pause(10);
@@ -93,7 +113,15 @@ export function guard(t0, end) {
     if (expired || bytes > limit || code !== 0 || (!cleanup && cancelled)) throw Error('child');
     return Buffer.concat(chunks);
   }
-  return { left, run, abort, uncertain: () => uncertain || active.size > 0 || cancelled };
+  return {
+    left,
+    run,
+    abort,
+    stopStreams: () => {
+      for (const id of streams) signal(id, 'SIGTERM');
+    },
+    uncertain: () => uncertain || active.size > streams.size || cancelled,
+  };
 }
 
 export const busHash = '0f8aafa8802e83f1a4a9bea7a24d6e5d4649b7ca2e38d52a4683f37afb4dff93';
@@ -111,6 +139,8 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
   assert(bus.endsWith('/lamp-bus-lv'));
   const ns = '/tmp/mind10454-' + randomBytes(16).toString('hex');
   const pattern = '[l]amp-bus-lv.*record ' + ns + '/bus ';
+  const tapName = 'mind10454_' + ns.slice(-12);
+  const tapPattern = '[l]amp-bus-lv.*tap .* --name ' + tapName + ' ';
   const ssh = (command, opts) =>
     g.run(
       'ssh',
@@ -134,6 +164,27 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
   const shell = (input, cleanup = false) => ssh('sh -s', { input, cleanup, timeout: 14000 });
   return {
     ssh,
+    tapName,
+    tap: (topic, onLine) => {
+      assert(
+        ['voice/state', 'voice/mute', 'room/presence', 'voice/heard', 'voice/said'].includes(topic),
+      );
+      const seconds = Math.floor(g.left() / 1000) - 18;
+      assert(seconds > 45);
+      return ssh(
+        'exec ' +
+          bus +
+          ' --root ' +
+          root +
+          ' tap ' +
+          topic +
+          ' --name ' +
+          tapName +
+          ' --seconds ' +
+          seconds,
+        { onLine, timeout: seconds * 1000 },
+      );
+    },
     start: async () => {
       const seconds = Math.floor(g.left() / 1000) - 18;
       assert(seconds > 45);
@@ -166,7 +217,7 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
       shell(
         [
           'set -eu',
-          "pattern='" + pattern + "'",
+          "pattern='" + pattern + '|' + tapPattern + "'",
           'pkill -TERM -f "$pattern" || [ "$?" = 1 ] || exit 2',
           'sleep 2',
           'rc=0',

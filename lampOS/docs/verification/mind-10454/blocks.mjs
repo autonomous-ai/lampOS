@@ -1,89 +1,70 @@
 import assert from 'node:assert/strict';
-import { arms, talk, looks } from './report.mjs';
-
-// The outer holder owns staging, the lock, default-file recovery and the
-// independent timer. Leave enough time to stop and verify before its cutoff.
+export const arms = ['autonomous', 'claude'];
+export const phases = ['before', 'paired', 'after'];
 export const stopReserve = 45000;
 export const playBound = 54000;
 export const checkBound = 60000;
-export function plan(look = false) {
-  return [
-    ...arms.map((arm, i) => ({ arm, leg: 'talk', ids: talk, block: i + 1 })),
-    ...(look
-      ? arms.slice(0, 3).map((arm, i) => ({ arm, leg: 'look', ids: looks, block: i + 5 }))
-      : []),
-  ];
-}
 
-export async function series(g, io) {
+export function plan(phase, ids) {
+  assert(phases.includes(phase));
+  assert(ids.length === 100 && new Set(ids).size === 100);
+  const paired = phase === 'paired';
+  return Array.from({ length: paired ? 20 : 1 }, (_, i) => {
+    const first = 10 * Math.floor(i / 2);
+    return {
+      block: i + 1,
+      arm: paired ? arms[i % 2] : 'direct',
+      ids: ids.slice(first, first + 10),
+    };
+  });
+}
+export async function series(g, io, phase, ids) {
+  const specs = plan(phase, ids);
   const blocks = [],
-    plays = [],
-    task_switch_ms = [];
+    plays = [];
   let attempted = false,
     stopped = false,
-    complete = false,
-    restored = false;
-  let phase = 'preflight',
-    reason = null,
-    task = 'unmeasured',
-    look = 'deferred';
+    restored = false,
+    complete = false;
+  let step = 'preflight',
+    reason = null;
   const requireTime = (ms) => assert(g.left() > ms + stopReserve && !g.uncertain());
   try {
     requireTime(checkBound + playBound);
     await io.preflight();
-    phase = 'start';
+    step = 'start';
     attempted = true;
     await io.start();
     let previous = 'autonomous';
-    for (const spec of plan(true)) {
-      const { arm, block, leg, ids } = spec;
-      if (block === 5) {
-        phase = 'look';
-        if (
-          g.left() < 3 * (playBound * 5 + checkBound + 15000) + stopReserve ||
-          !(await io.lookReady())
-        )
-          break;
-        look = 'started';
-      }
+    for (const spec of specs) {
+      const { block, arm, ids } = spec;
       requireTime(checkBound + playBound);
-      phase = 'switch';
+      step = 'switch';
       const receipt = await io.select(previous, arm);
       previous = arm;
       assert(receipt.arm === arm && Number.isFinite(receipt.switch_ms) && receipt.switch_ms >= 0);
-      phase = 'check';
+      step = 'check';
       const check_ms = await io.clock();
       await io.check(block);
-      phase = 'play';
+      step = 'play';
       requireTime(playBound);
       const start_ms = await io.clock();
-      const b = { arm, block, leg, switch_ms: receipt.switch_ms, check_ms, start_ms };
       const batch = await io.play(spec);
-      b.end_ms = await io.clock();
-      assert(b.end_ms > start_ms && batch.length <= ids.length);
+      const end_ms = await io.clock();
+      assert(check_ms < start_ms && end_ms > start_ms && batch.length <= 10);
       for (const [i, p] of batch.entries()) assert(p.id === ids[i] && p.block === block);
-      blocks.push(b);
+      blocks.push({ ...spec, switch_ms: receipt.switch_ms, check_ms, start_ms, end_ms });
       plays.push(...batch);
-      io.record({ blocks, plays });
-      assert(batch.length === ids.length);
-      if (block === 4) {
-        complete = true;
-        phase = 'task';
-        if (g.left() > stopReserve + 180000 && (await io.taskReady())) {
-          const to = await io.select(previous, 'claude');
-          assert(to.arm === 'claude');
-          task_switch_ms.push(to.switch_ms);
-          task = await io.task();
-          const back = await io.select('claude', 'autonomous');
-          assert(back.arm === 'autonomous');
-          task_switch_ms.push(back.switch_ms);
-          io.record({ blocks, plays, task, task_switch_ms });
-        }
+      io.record({ phase, blocks, plays });
+      assert(batch.length === 10);
+      if (phase === 'paired' && block % 2 === 0 && block < 20) {
+        step = 'snapshot';
+        await io.snapshot({ phase, blocks, plays, complete: false, reason: null });
       }
-      if (block === 7) look = 'complete';
     }
+    complete = true;
   } catch {
-    reason = phase;
+    reason = step;
   } finally {
     if (attempted) {
       try {
@@ -103,18 +84,16 @@ export async function series(g, io) {
   const uncertain = reason === 'start' || g.uncertain() || (attempted && (!stopped || !restored));
   return {
     code: uncertain ? 2 : complete && !reason ? 0 : 1,
+    phase,
     reason,
     blocks,
     plays,
-    task,
-    task_switch_ms,
-    look,
     complete,
   };
 }
 
 // The pinned reader accepts events up to 25 s past the last clip. A new
-// warm check inside that interval would look like another answer to A14.
+// warm check inside that interval would look like another answer to the final question.
 export async function closeWindow(g, clock, end, pause) {
   const boundary = Math.ceil(Number(end) * 1000) + 25001;
   assert(Number.isSafeInteger(boundary));

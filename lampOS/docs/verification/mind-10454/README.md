@@ -1,147 +1,113 @@
-# On-lamp mind comparison · #10454
+# Saturday SET-2B comparison on lamp-dbda · #10454
 
-This is a measurement branch for the lamp-dbda holder. Never install it as a product service.
-The holder owns the exclusive lamp lock, the inactive updater, the temporary profile,
-the adapter process, the independent recovery timer and the final proof of restoration.
-The child never stages a unit, changes a sign-in, opens a tunnel, starts another recorder
-for speech, or takes or releases the holder's lock.
+This measurement branch is for the holder of the exclusive night lock.
+The [19:11 plan](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7671945210)
+supersedes the earlier four blocks and both optional legs. No additional task,
+image, calibration prompt or agent belongs in this run.
 
 ## Before the slot
 
-Use the reviewed commit of this folder with Node 22, Git and Python 3.12. Keep the
-reviewed #9658 reader commit `d9bed9571c9967b63fbff33086333657d5819569` in the
-checkout's object database. Run `node --test *.test.mjs` here. Tests use local
-synthetic data only. No task or speech is sent to a lamp.
+Use Node 22, Git, Python 3.12 and macOS afplay and afconvert. The checkout
+must have reader commit `d9bed9571c9967b63fbff33086333657d5819569`. The
+lamp requires the pinned bus tool, systemd, jq, GNU coreutils and existing
+noninteractive sudo access. Run `node --test *.test.mjs` here. The live tests
+replace the transport and the player in disposable copies and use synthetic
+inputs. They cannot reach a lamp.
 
-1. Verify the exact 19938-based voice binary in [#10455](https://github.com/autonomous-ai/lampOS/pull/10455).
-   The 20165-based [#10469](https://github.com/autonomous-ai/lampOS/pull/10469) is separate.
-   Pin the adapter and the two temporary voice environment values from the draft.
-   Keep product hearing, eyes, permissions, privacy, volume and mute unchanged.
-   Require an empty desk, permission to play, a known boot and stable service invocations.
-2. Verify the default file is absent before staging. Do not call the app setter.
-   A restart of lamp-tasks could load the temporary choice. Stop if its invocation
-   changes. Record the original state and arm independent recovery before the child.
-3. Use the frozen 9 Dec Scene A v2 files A0 through A14, each once at the same level
-   in each block. The v2 inventory starts with a85941f7. The old inventory in Git is
-   different. Keep `scene-a-inventory.tsv` and `clips/` alongside the private player.
-   Each input must be mono 16 kHz 16-bit PCM matching the inventory. Last voiced frames
-   come from the pinned last_voiced.py on the actual clips.
-4. Render the optional fixed inputs offline once on the holder with
-   `node render-task.mjs NEW_TASK_DIR` and `node render-look.mjs NEW_LOOK_DIR`.
-   Move only their WAVs to clips and their task.tsv and look.tsv inventories to
-   the run directory. Do not stage objects or save any camera frame. Omit a leg
-   which is not ready. No extra leg can precede the four talk blocks.
-5. A clean player directory, pilot receipt and the holder's safety timer are required.
-   Run the child only with the reviewed holder wrapper. No live defaults exist.
+Set MIND_KIT to Saturday's sealed kit directory and MIND_SET to SET-2B.json,
+both absolute. Run `node verify.mjs` on the holder Mac. This offline check
+verifies the set, both slot indexes, campaign seal and 244 AIFFs against
+[Saturday's hashes](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7671980008).
+It converts the 100 targets locally only for last-voiced measurements. The
+actual plays use the original AIFFs at volume 1.0. No check clip is added.
 
-## What runs
+The holder verifies an empty desk, consent for made voices, correct host
+and build, working mute and privacy gates, inactive updater, exclusive lock,
+independent recovery timer, absent engine-default.json and an unchanged live
+Hermes tasks default. Stop on any unexpected access or setting. The child
+never sets a profile, starts an adapter, restarts a service or changes mute.
 
-The adapter sees loopback chat with a dummy bearer. It reads engine-default.json.
-The four talk blocks are autonomous, claude, codex, autonomous. Autonomous uses
-the adapter's immediate 503 and the voice's original hosted client. Record that
-extra local hop in any comparison. A 503 on an agent turn is a fallback.
-Repeated autonomous blocks remain separate. Never infer the answering agent
-from the file alone.
+## Three separate calls to node live.mjs
 
-Each block begins with a timed file check or switch, a live Hermes target read
-and an answered warm check. The score separates this first transaction from
-the first measured question and first played reply. Time includes the control
-round trip and readback. The selection check must use the same running tasks
-and voice. An unknown choice, changed service, foreign file or missing evidence
-cannot establish a clean switch.
+Each call takes a new private MIND_RUN directory (0700), fresh RAM FOLLOW_DIR
+and MIND_PHASE from the table. Use the same MIND_T0 at staging start and
+MIND_END exactly 15,000 seconds later, both Unix seconds. The holder enforces
+that common deadline independently. Also supply MIND_KIT, MIND_SET, LAMP_SSH
+(verified lamp-dbda alias), MIND_BUS (pinned lamp-bus-lv), MIND_ROOT (bus root)
+and MIND_SWIN (absolute stage_reads_window-v2.py with digest in live.mjs).
 
-The optional function probe runs after talk with claude selected. The lamp's
-own target must still list Hermes first. A synthetic acoustic request asks for
-one arithmetic task on the lamp without naming an engine. A second clip can
-confirm only a fresh matching preparation with exactly one pending task.
-The child never confirms through a privileged protocol. Require an accepted
-Hermes dispatch and observation. Failure to get the proof is inconclusive.
-The optional look leg then plays the same five L clips under each setting.
-An agent look requires an image-bearing request. No picture or words belong
-in the evidence.
+| MIND_PHASE | Voice and adapter | Set positions |
+| --- | --- | --- |
+| before | Installed 19938, direct, no adapter or temporary settings | 1–10 |
+| paired | [19938 draft](https://github.com/autonomous-ai/lampOS/pull/10455), adapter on lamp | 1–10 twice, 11–20 twice, through 91–100 twice |
+| after | Restored installed 19938, direct, no adapter or temporary settings | 1–10 |
 
-## Measurement and recovery
+The holder verifies the [binary](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7671417503)
+and adapter independently. Paired uses only `LAMP_VOICE_LOOPBACK_SERVICES=on`
+and `LAMP_SECOND_DEEPSEEK_BASE_URL=http://127.0.0.1:8791/v1`. Verify the
+adapter's single-setting reader and readiness first. Keep its log private.
 
-Use the holder's 70-minute child cutoff from staging start, inside the 90-minute
-reservation. Stop the group on timeout and verify the run-specific recorder
-is gone. A 0 means collection completed, a 1 means incomplete after confirmed
-stop and a 2 or any unrecognized exit means uncertain. Treat either an unexpected
-signal or an uncertain recovery as a hold. Never resume the night queue on
-uncertainty. The holder independently verifies the default file is absent,
-the original voice, tasks default and mute are intact, the adapter and recorder
-are gone, and the timer and updater are restored per the parent card.
+Within each pair, autonomous goes first with the file absent and an immediate
+HTTP 503 to the original relay. Claude follows with the marked file present.
+The child checks or changes the file as lampos and checks live tasks on each
+switch. The switch time includes SSH and file readback. Direct only checks
+absence. No app setter or service restart occurs between paired blocks.
+Keep the task directories private (0700) and the temporary choice 0600.
 
-Keep the three native topics voice/turn, voice/timing and voice/playout,
-the numeric stage projection and fixed route receipts only. The scored clock
-is the question's last voiced frame to the first positive answer playout,
-excluding a wait cue. Report cue-inclusive first sound beside it. This measures a
-speaker event. Acoustic arrival remains unmeasured. Pair each play using its own
-lamp-minus-Mac offset and the voice request plus decision time within 2 ms.
-The reported voice interval from words to first chat event and the agent's
-own first event use different starts. Show missing evidence, fallback, misses,
-counts, median and nearest-rank p90 per assigned block and per confirmed route.
-Fifteen questions per agent cannot establish #9658's 30-reply goal.
+## What is measured
 
-## Handoff to the holder
+Wait for 45 seconds of continuous rest at phase start. Follow the
+[Saturday procedure](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7672002871)
+for wake, optional context, target, response waits and quiet gap. Wait out
+the reader's 25-second window before another case. Never replay a miss.
+Reject stale state, mute or presence, a dead tap or changed publisher.
+Faces do not stop the run. A reported voice holds the next wake. Only
+voice/turn, voice/timing and voice/playout are recorded on the lamp.
 
-Do a dry check of the private player contract before opening a slot. The current
-contract needs confirmation from the holder and the adapter owner. Keep this
-revision off the lamp until both have confirmed it and a reviewer has read it.
+The five live taps use SSH pipes. Heard words stay in memory and immediately
+reduce to the best distinct-word overlap against the synthetic target
+(minimum 0.3, higher request number breaks ties). Only a finished lamp answer
+for that request enters the private judge.jsonl. Keep the file off GitHub.
+A miss stays in the denominator. The judges' packager must hide identifiers,
+arms and order, independently shuffle two forms and count a pass only when
+both judges pass correctness, brevity and character. Direct controls are
+separate. Never expose the private mapping to the judges.
 
-The wrapper invokes `node live.mjs` in this folder with the following environment.
+The player measures a lamp clock offset per target using the shortest of
+three round trips after the SSH handshake. Each end time is the last voiced
+frame relative to the target play start. Score cue-inclusive first sound and
+first positive answer playout separately. These are speaker events. Report
+chat_first_ms from the voice line end, words_to_chat_ms from the final words,
+and the adapter's first text from its request start. Keep misses, fallback,
+unknown answers and incomplete replies visible. A verified route requires a
+matching target request and voice and adapter evidence no later than answer
+playout plus 10 ms for timestamp rounding and journal delivery. Direct relies
+on the holder's proof of the unmodified profile.
 
-| Names | Required values |
-| --- | --- |
-| MIND_T0, MIND_END | Integer Unix seconds at staging start and exactly 4200 seconds later |
-| MIND_RUN, FOLLOW_DIR | Absolute paths to a new private run directory and a fresh RAM follow directory |
-| MIND_SWIN | Absolute path of stage_reads_window-v2.py with the SHA-256 in live.mjs |
-| LAMP_SSH | Holder's existing verified lamp-dbda SSH alias |
-| MIND_BUS, MIND_ROOT | Lamp paths to lamp-bus-lv and its bus root |
-| MIND_RULE | Observed words rule for the player |
-| MIND_PLAYER_SHA, MIND_FOLLOW_SHA | Independently reviewed SHA-256 of live-play.sh and live_follow.py |
+## Handoff and scoring
 
-Use the player's local timezone. The playlist is a tab-separated live-playlist.tsv
-with n, id, file and level. Use consecutive one-based rows, clips/ID.wav and a
-positive level. The player handles ONLY=check separately. Measured segments
-take inclusive START and END. Keep the check receipt and each segment's plays
-table with n, id, start_ns, end_ns and lamp_minus_mac_ns. The lamp needs GNU
-coreutils, systemd, jq and the existing noninteractive sudo rules. A switched
-file is a link to the run's private marker. The holder can find its name and
-recorder namespace in child.json. Never remove a foreign file in recovery.
-Keep the device under exclusive control during all checks and changes.
+The child writes progress-N.json per block. The private judge file grows
+by one row per case. Use only completed blocks. At paired blocks 2 and 6
+use through-2 and through-6 once collection.json appears there. A failed
+provisional read does not invalidate the final collection. The holder supplies
+a time-ordered requests.json in paired inputs, including 503s, one entry per
+POST with at (lamp start Unix ms), arm, status, first_ms (or null), still
+and tool (booleans). Direct phases need no adapter input.
 
-After recovery, the holder supplies requests.json from the adapter's private
-numeric receipts in the run folder. It is a time-ordered JSON array, one
-entry per POST including 503s. Each entry has at (lamp Unix ms at request
-start), arm (autonomous, claude or codex), status (200 or 503), first_ms
-(first agent event delay or null), still and tool (booleans). Preserve all
-rounds. Never rebuild these fields from the intended block order.
+With MIND_SET still set, run `node score.mjs INPUT_DIR NEW_OUTPUT_DIR`
+offline for each snapshot or final phase. Use report.json for assigned and
+verified counts, medians, nearest-rank p90, category counts and switch checks.
+Compare both direct controls to the same ten autonomous positions only.
+A provisional prefix is never a full result.
 
-Run `node score.mjs RUN_DIR NEW_OUTPUT_DIR` offline. Read report.json together
-with collection.json. A successful collection alone proves neither an agent
-reply nor a task dispatch. A missing or ambiguous receipt cannot verify a
-route. A tool round must precede a final answer. Report a task pass only if
-the newly prepared task was accepted and observed on Hermes. Keep raw
-material private. Share aggregate figures and exact code and binary hashes.
+## Stop and restoration
 
-## Temporary profile and timing boundary
-
-The holder sets `LAMP_VOICE_LOOPBACK_SERVICES=on` and
-`LAMP_SECOND_DEEPSEEK_BASE_URL=http://127.0.0.1:8791/v1` for this arm.
-Require both sessions ready at GET /health on port 8791. The tasks state
-and store directories remain private to lampos (0700). Its temporary file
-is 0600. Verify that the adapter can distinguish both choices and absence
-without broadening access to the store. A permission failure may look like
-autonomous. Stop if the setting cannot be read.
-
-After the last clip in each block, keep the setting unchanged until the
-pinned reader's 25-second window has closed on the lamp clock. Only the
-remaining part of that window is waited out. This keeps a subsequent check
-or task from being scored against the preceding question.
-
-The last voiced frame time on the lamp plus the measured answer latency gives
-the matched playout time. Every related POST, available first event and voice
-marker must precede that playout with at most 10 ms allowance for timestamp
-rounding and journal delivery. Later evidence leaves the assigned latency
-intact and the speaker's identity unknown. The earlier wait cue is never used
-as this boundary.
+An exit of 0 means collection finished. A 1 means incomplete with confirmed
+cleanup or no start. A 2, signal or other exit means uncertainty. Hold on
+uncertainty. Never continue automatically after a failed phase. The holder
+owns the independent timer and final recovery. Use child.json for the
+[unique names and finite reader commands](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7672031900).
+Stop only this run's processes. Remove only the matching marked choice after
+verifying identity and contents. Verify absent default, original voice,
+tasks default, mute, no adapter, taps, players or recorder, and restore the
+updater and timer according to the parent card. Keep raw data private.
