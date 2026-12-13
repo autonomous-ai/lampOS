@@ -883,20 +883,10 @@ defines the payloads, ownership and proof. No readiness reader treats ordinary
 An event for each outward action (spoke, moved, lit, started a task): who decided
 (the part, and the skill or rule), a short fact in plain words as the reason (at
 most 120 characters, what the lamp measured or decided, never a word a person
-said), when and how it went (done, refused, cut). lamp-skills tells each run it
-makes; the voice keeps the last hour (200 at most) in
-memory with `LAMP_DID_KEEP=on` for the conversation's look-up; nothing survives a
-restart and nothing else reads it. A run is told when it ends, so how it went
-is known (done, cut, or refused at once); a skill made on the lamp is told as
-"a made skill", never by a name that may carry a person's words; and the voice
-keeps only dids published by the names in `did_history::TELLERS`: `skills`,
-`body`, `ring` and `voice`; the body's dids have a share of at most 100 of the 200 kept, its own oldest dropped first, so with the presence on they never push the skills' out. The body tells (`LAMP_DID_BODY=on`) what it chooses: a shift at rest
-and the turn to a call, once each ends, from its publishing thread and at most one
-in 2 s, with fixed words and a clip's name as the reason. The ring tells (`LAMP_DID_RING=on`, source `ring`, a share of at most 20 of the 200)
-the four faces it shows on its own as each begins: the asleep face, the night's
-sleep face, the unplug picture and the physical-mute red breath, once each, from
-a thread of its own and at most one in 2 s, with a fixed sentence as the reason
-(the privacy one records only that the lamp was private).
+said), when and how it went (done, refused, cut). lamp-skills reports each
+run when it ends, including an immediate refusal. A skill made on the lamp
+is called "a made skill" to avoid sharing a name that may carry a person's
+words. The voice keeps no action history.
 
 ## `voice/turn_record`: a finished turn, without its words (#8726)
 
