@@ -4844,16 +4844,6 @@ pub fn serve(
         // known face's line is, forgets refused (the memory owner's decision
         // of 9 Nov): its keep written at once, not held for a yes.
         engine = engine.reading_carried(true);
-        // A 0-word line that cut a line their own face was seen saying
-        // answers its words in their scope (S1, 10 Nov rerun).
-        if std::env::var(crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a 0-word line answering words their own face was seen saying answers them in their scope (LAMP_HELD_WORDS_SEEN)"
-            );
-            engine = engine.answering_held_words_seen(true);
-        }
         // A skill's yes awaited after its say-back is carried 45 s from
         // that say-back's end as played, and a short one read by the
         // short-line rule (#7148).

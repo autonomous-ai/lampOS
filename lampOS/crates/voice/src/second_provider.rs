@@ -1441,19 +1441,6 @@ pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
 /// `on`, and nothing else; off, as before.
 pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES_OWN_TRACK";
 
-/// A line with no words of its own (a cough, a knock, a sound read as a
-/// line) that cut short a line a known person's own face was seen saying,
-/// and is carried for that person's conversation, answers those words in
-/// their scope, not held: their memory note and reads, a keep written at
-/// once, a correction or forget run, as on the line they said it in
-/// (`memory_scope::ScopeLease::answer_words_seen`). lamp-06c1, build 11091,
-/// 10 Nov rerun, S1: "Lamp. Actually, my bike is blue now." was seen
-/// spoken, cut by a 0-word line, and answered as that carried line, so the
-/// lamp said it had nothing about the bike's colour and blue was never
-/// kept. Words of the held line's own, or any part of them not seen said
-/// by the same face, take nothing. `on`, and nothing else; off, as before.
-pub const HELD_WORDS_SEEN_ENVIRONMENT: &str = "LAMP_HELD_WORDS_SEEN";
-
 /// A one-face line read as its person's (#5522) (the voice's own copy
 /// of the eyes' speaking, `LAMP_EYES_SPEAKING`, not needed: off in the
 /// product since #8791): on a line its person's by their own
@@ -3232,10 +3219,6 @@ struct Shared {
     /// A carried line is read and kept as its person's, forgets refused
     /// (`LAMP_CONVERSATION_CARRIED_MEMORY`, [`Engine::reading_carried`]).
     carried_memory: bool,
-    /// A carried 0-word line answering words their own face was seen saying
-    /// answers them in their scope (`LAMP_HELD_WORDS_SEEN`,
-    /// [`Engine::answering_held_words_seen`]).
-    held_words_seen: bool,
     /// Who was seen saying a known person's line is kept for its services
     /// write (`LAMP_SERVICES`, [`Engine::keeping_sight_for_services`]).
     services_sight: bool,
@@ -4631,18 +4614,6 @@ struct Carried {
     earlier: Vec<Part>,
 }
 
-/// The known person whose own face was seen saying every part of `parts`
-/// ([`crate::memory_scope::seen_line`]), the same one for all; `None` for
-/// none, or any part unseen or another's.
-fn seen_saying(parts: &[Part]) -> Option<String> {
-    let mut seen = parts
-        .iter()
-        .map(|part| crate::memory_scope::seen_line(part.request));
-    let first = seen.next()??;
-    seen.all(|person| person.as_deref() == Some(first.as_str()))
-        .then_some(first)
-}
-
 /// The known person every part of `parts` was settled as said by, seen or
 /// read as carried ([`crate::memory_scope::said_line`]), the same one for
 /// all; `None` for none, or any part unsettled or another's.
@@ -4656,30 +4627,8 @@ fn said_saying(parts: &[Part]) -> Option<String> {
 }
 
 #[cfg(test)]
-mod seen_saying_tests {
+mod said_saying_tests {
     use super::*;
-
-    /// S1, 10 Nov rerun: the words of a line her own face was seen saying
-    /// are hers; a chain is only when every part was seen said by her.
-    #[test]
-    fn words_are_seen_said_only_when_every_part_was_by_the_same_face() {
-        let part = |request| Part {
-            request,
-            text: "my bike is blue now".into(),
-            at: Instant::now(),
-            lines: 1,
-        };
-        let (a, b, unseen, other) = (9_201, 9_202, 9_203, 9_204);
-        crate::memory_scope::mark_seen_line(a, Some("p-a"));
-        crate::memory_scope::mark_seen_line(b, Some("p-a"));
-        crate::memory_scope::mark_seen_line(other, Some("p-b"));
-        assert_eq!(seen_saying(&[part(a)]).as_deref(), Some("p-a"));
-        assert_eq!(seen_saying(&[part(a), part(b)]).as_deref(), Some("p-a"));
-        assert_eq!(seen_saying(&[part(a), part(unseen)]), None);
-        assert_eq!(seen_saying(&[part(a), part(other)]), None);
-        assert_eq!(seen_saying(&[part(unseen)]), None);
-        assert_eq!(seen_saying(&[]), None);
-    }
 
     /// lamp-0c4e, 10 Nov: words read as a carried person's are theirs for
     /// a held line answering them, as words seen said are; a chain only
@@ -4702,7 +4651,6 @@ mod seen_saying_tests {
             said_saying(&[part(read), part(seen)]).as_deref(),
             Some("p-a")
         );
-        assert_eq!(seen_saying(&[part(read)]), None, "read, not seen");
         assert_eq!(said_saying(&[part(read), part(unsettled)]), None);
         assert_eq!(said_saying(&[part(read), part(other)]), None);
         assert_eq!(said_saying(&[]), None);
@@ -6779,7 +6727,6 @@ impl Engine {
                 session_person: None,
                 carried_saves: false,
                 carried_memory: false,
-                held_words_seen: false,
                 services_sight: false,
                 past_silent: None,
                 one_face: None,
@@ -7622,17 +7569,6 @@ impl Engine {
     pub fn reading_carried(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.carried_memory = on;
-        self
-    }
-
-    /// A line with no words of its own, carried for a known person's
-    /// conversation, that answers in its place words their own face was
-    /// seen saying in the line it cut short answers them in their scope, as
-    /// that line would have (`LAMP_HELD_WORDS_SEEN=on`,
-    /// `ScopeLease::answer_words_seen`). Off, as before.
-    pub fn answering_held_words_seen(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.held_words_seen = on;
         self
     }
 
@@ -13790,8 +13726,7 @@ async fn spoken(
                         "lamp-voice second: request {request}: {note}: told and kept as theirs"
                     );
                 }
-                // Their own face seen saying it: a 0-word line that cuts it
-                // short may answer its words as theirs (`LAMP_HELD_WORDS_SEEN`).
+                // Remember the speaker for a later line answering these words.
                 crate::memory_scope::mark_seen_line(
                     request,
                     (theirs && !carried && !speakers.is_empty()).then_some(person.as_str()),
@@ -15503,27 +15438,11 @@ async fn spoken(
                 SentWith::Told(note) => note,
             };
             let lease = scope.clone();
-            // A 0-word line carried for the person whose own face was seen
-            // saying every part of these words answers them in their scope
-            // (`LAMP_HELD_WORDS_SEEN`, S1, 10 Nov rerun).
-            if empty
-                && shared.held_words_seen
-                && let Some(lease) = lease.as_ref()
-                && let Some(person) = seen_saying(&carried.parts)
-                && lease.answer_words_seen(&person)
-            {
-                eprintln!(
-                    "lamp-voice second: request {request}: no words of its own, it answers words their own face was seen saying: told and kept as theirs (LAMP_HELD_WORDS_SEEN)"
-                );
-            }
             // Their round 1, kept past the cut (#9697): it stands for this
             // answer's where it fits, so a sound that cut it costs no round.
             // Only a line with no words of its own: one with words has
             // something of its own to tell beside them, and asks again.
-            // Taken only here, once the lease is settled (a 0-word line
-            // answering words A's own face was seen saying is moved into A's
-            // scope just above): its scope is compared as the answer will be
-            // asked in it (Reviewer-lead's P2 on #10315).
+            // Compare the kept round against the settled scope (#10315).
             let offered = if empty {
                 kept_round::take_for(
                     &shared,

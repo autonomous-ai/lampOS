@@ -3307,24 +3307,6 @@ Khi bus khả dụng, worker second luôn đăng ký sự kiện quên, kể c�
 
 Ranh giới đầu gồm khóa lệnh ghi chờ và lời gọi ghi log hiện có; mục tiêu p95 trên host không tải là dưới 1 ms, chưa đo cho head này, không phải giới hạn cứng khi khóa hoặc nơi nhận log bị chặn. Khóa tóm tắt và dọn xác nhận chạy ngoài reactor. Bộ đọc chỉ trả lại sau khi hoàn tất nên lô sau có thể phải chờ; chu kỳ 500 ms không phải hạn hoàn tất. `Thread::forget` vẫn giữ lần dọn lệnh ghi chờ sau đó. Tác vụ blocking lỗi làm listener dừng. `shutdown_background` không chờ tác vụ đang chạy; tiến trình thoát có thể ngắt nó. Không hứa phát lại sự kiện hay ngắt nguyên tử bền vững giữa các tiến trình.
 
-## Lời đã thấy nói, trả lời thay cho một câu không có lời, vẫn là của người nói (`LAMP_HELD_WORDS_SEEN`)
-
-Trên lamp-06c1 (chạy lại 10/11, bản 11091, S1), câu «Lamp. Actually, my
-bike is blue now.» (yêu cầu 83) được thấy chính khuôn mặt cô ấy nói, nhưng
-một câu không có lời (84) cắt ngang trước khi trả lời, và 84 rồi 85 trả lời
-lời đó thay cho 83. 84 và 85 là câu được mang theo (không khuôn mặt nào được
-thấy nói một câu không có lời), nên câu trả lời không có ghi chú bộ nhớ,
-không đọc bộ nhớ, và việc giữ phải chờ một lời «có»: lamp nói không biết gì
-về màu xe đạp, và màu xanh không được giữ. Khi bật `LAMP_HELD_WORDS_SEEN`
-(mặc định tắt cho đến khi kiểm tra trên lamp), mỗi câu được thấy chính khuôn
-mặt người đó nói được đánh dấu (`memory_scope::mark_seen_line`; thu hẹp về
-phòng thì xóa dấu). Một câu không có lời của riêng nó, trả lời thay cho lời
-mà mọi phần đều được thấy cùng một khuôn mặt nói, và chính nó được mang theo
-trọn vẹn cho cuộc nói chuyện của người đó, sẽ trả lời trong phạm vi của
-người đó, không bị giữ (`ScopeLease::answer_words_seen`): đọc bộ nhớ, giữ
-ngay, sửa hoặc quên đều chạy, như ở câu gốc. Chi tiết ở
-[memory.md](../memory.md).
-
 ## Lời của khách trong ký ức của phòng (#8639, `LAMP_MEMORY_GUEST_MARKED` của voice)
 
 Các quyết định của người phụ trách ký ức (hỏi trong phiên này, đăng trên #8639):

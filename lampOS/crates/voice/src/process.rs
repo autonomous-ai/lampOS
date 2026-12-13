@@ -3893,8 +3893,6 @@ fn second_route_worker_environment(
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
         // The face last named, the same track alone in view, carries (C63(b)).
         crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-        // A 0-word line answering words seen said, in their scope (S1, 10 Nov).
-        crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
         // A one-face line read as its person's, forgets refused (#5522).
@@ -4387,7 +4385,6 @@ mod tests {
             crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-            crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -5955,7 +5952,6 @@ mod tests {
                     || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
-                    || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -6150,7 +6146,6 @@ mod tests {
                     "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
                     "LAMP_GOING_ON_MAY_DECLINE=on",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
-                    "LAMP_HELD_WORDS_SEEN=on",
                     "LAMP_HISTORY_FORGET=on",
                     "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
