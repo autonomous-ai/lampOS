@@ -4323,7 +4323,7 @@ async fn a_failed_turn_says_its_fault_as_an_error_code() {
     assert!(decided[0].check().is_ok(), "{decided:?}");
 }
 
-/// #1712: Flux's `TurnResumed` (`net::Early::Resumed`) takes the early words
+/// #1712: `net::Early::Resumed` takes the early words
 /// back: the chat begun on them is dropped, and round 1 is asked on the
 /// line's final words.
 #[tokio::test(start_paused = true)]

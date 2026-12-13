@@ -1455,19 +1455,6 @@ impl Net {
     }
 }
 
-/// `config` as a line of a computer's turn hears with it: the turn's
-/// language in place of the lamp's, on Nova-3 (Flux hears English only),
-/// every other part of the query as it is. With none, `config` itself.
-fn heard_in(config: &Arc<SecondConfig>, language: Option<TurnLanguage>) -> Arc<SecondConfig> {
-    let Some(language) = language else {
-        return config.clone();
-    };
-    let mut config = (**config).clone();
-    config.stt_language = Some(language.code().to_owned());
-    config.stt_flux = false;
-    Arc::new(config)
-}
-
 impl Services for Net {
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.listen_in(None)
