@@ -427,7 +427,7 @@ cover this path with synthetic executables. This is not native acoustic or
 Linux lifetime evidence. Baseline observation in staging and manager quiescence
 remain prerequisites for the complete executable drill.
 
-**Recovery artifact staging (13 December, caller wiring still pending).**
+**Recovery artifact staging (13 December).**
 `lamp/recovery-stage.sh SOURCE GENERATION` accepts a protected incoming directory
 and a 32-character generation. The caller already holds the recovery lock on
 stdin, creates the protected stage directory and bounds this entire script to
@@ -443,16 +443,44 @@ with the generation. Existing receipts/assets, partial copying, utility failure
 and missing lock all refuse; partial evidence is retained, never adopted or
 removed. It starts no units, manager job, readiness collector or fixture.
 Eleven host controls execute the shell on private fixtures with the real wrapper,
-synthetic artifacts and Linux-utility stand-ins. Linux execution and the row's
-protected incoming upload/watchdog ordering remain for the integration read.
+synthetic artifacts and Linux-utility stand-ins. Linux execution remains unmeasured. The protected caller is described below.
 
-**Host timer client (13 December, not enabled by the row).** When
+**Protected recovery caller (13 December).** Supplying both
+`RECOVERY_TIMER_ARTIFACT` and `RECOVERY_VOICE_ARTIFACT` as host artifact files
+selects the integrated path. It requires `AB=1` and `SPEAKER_OWNER=1`, whose
+existing admission permits only the local speaker. Partial inputs refuse; no
+inputs retain the earlier kit path. The executable drill must select both
+reviewed artifacts and the local owner; existing operational runner pins remain
+unchanged, and no run is authorized by this implementation.
+
+`recovery_assets.py` reads single-link regular files with exact recorded lengths
+and hashes, freezes their bytes plus the kit scripts and a strictly validated
+baseline into a mode-0600 host upload, and invokes no artifact or transport.
+Existing output/evidence is retained and refused. Artifact or baseline failure
+fails the row's guard before staging. No host file path is embedded in the upload.
+The root-side transaction validates fixed parent metadata, creates a private
+incoming directory exclusively, decodes fixed file names and verifies each
+payload hash. The saved state and collector are copied from that frozen input.
+
+Staging retains the existing shared lock and overall 120-second transaction
+bound. It arms and verifies the watcher, invokes preparation with a 60-second
+caller bound, requires complete baseline state equality and fresh baseline input
+readiness, then applies the updater hold. Only `STAGED-OK`, active watcher evidence
+and one valid prepared generation permit exporting `EVAL_TIMER_GENERATION`.
+The client uses the protected `recovery-assets` paths; stale inherited direct
+or legacy generation settings cannot bypass this admission. Eight host controls
+exercise input refusal, private payload transfer, generated shell ordering and
+successful/failed generation export, alongside 18 client controls. These use
+synthetic artifacts and commands. Linux staging, job lifetime and the measured
+drill remain unverified; the drill card stays a proposal.
+
+**Host timer client (13 December).** When
 `EVAL_TIMER_GENERATION` is present, `run.py` routes only the fixed scene-D
 450-second fixture through `timer_client.py`. An empty/invalid generation or
 different fixture fails; it never falls back to Actions. Without this setting,
 the existing Actions receipt route is unchanged. Other Actions calls are
-unchanged in either mode. The row does not set this variable or stage the
-required artifacts yet; setting it manually does not establish a prepared stage.
+unchanged in either mode. The row exports this variable only after its protected recovery staging succeeds.
+Setting it manually does not establish a prepared stage.
 
 The client exclusively creates a mode-0600 `LOG.timer-KEY.intent.json`, flushes
 and syncs the file and its parent directory, and only then makes one transport

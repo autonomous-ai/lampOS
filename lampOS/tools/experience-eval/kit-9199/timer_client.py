@@ -9,7 +9,7 @@ SOURCE = 'b253b431b53145ef865be2141a5f6c2ba698c3dc'
 BINARY_SHA = 'fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0'
 WRAPPER_SHA = '67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb'
 DISPATCH_SHA = '2298b814b012591dc2af6a85415c7c661d2fcae328328b9bd1950af655cbe6c0'
-STAGE = '/var/lib/ee9784-ab'
+STAGE = '/var/lib/ee9784-ab/recovery-assets'
 FIELDS = {'code', 'delivery', 'due_unix_ms', 'id', 'revision', 'state', 'version'}
 
 

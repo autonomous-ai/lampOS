@@ -207,6 +207,12 @@ unset EVAL_SPEAKER_ROOT EVAL_SPEAKER_GENERATION
 [[ $SPEAKER_OWNER == 0 || $SPEAKER_OWNER == 1 ]] || { echo "REFUSED: SPEAKER_OWNER is 0 or 1"; exit 64; }
 [[ $SPEAKER_OWNER == 0 || ( $LSPEAKER == - && ${AB:-} == 1 ) ]] || { echo "REFUSED: SPEAKER_OWNER=1 needs local speaker and AB=1"; exit 64; }
 AB=${AB:-} PAIRS=${PAIRS:-2} RUNPY=$HERE/run.py AB_POLL_S=2
+RECOVERY_UPLOAD=
+unset EVAL_TIMER_GENERATION
+if [[ -n ${RECOVERY_TIMER_ARTIFACT:-}${RECOVERY_VOICE_ARTIFACT:-} ]]; then
+  [[ -n ${RECOVERY_TIMER_ARTIFACT:-} && -n ${RECOVERY_VOICE_ARTIFACT:-} && $AB == 1 && $SPEAKER_OWNER == 1 ]] ||
+    { echo 'REFUSED: recovery artifacts require both pinned files, AB=1 and the local speaker owner'; exit 64; }
+fi
 [[ -n ${AB_DRILL:-} && -z $AB ]] && { echo "REFUSED: AB_DRILL=1 drills an A/B arm's dead-man: it needs AB=1 and AB_ARM"; exit 64; }
 [[ -z $AB || $AB == 1 ]] || { echo "REFUSED: AB=$AB: only 1 or unset"; exit 64; }
 if [[ -n $AB ]]; then
@@ -461,11 +467,12 @@ abread() { local x; x=$(read_sh | q 'sudo -n bash -s' 2>&1); [[ ${x##*$'\n'} == 
 # arm-B drop-in made in $SD/dropins (not yet in /run): a staged binary as cp -as of its current + the artifact's file
 stage_sh() { local l u w k; echo '# ee9784-ab stage'
   echo "timeout -k 5s 120s /bin/bash -s <<'STAGE_BODY'"
-  echo "set -e; umask 022; exec 9>/run/ee9784-ab-putback.lock; flock -w 5 9; test ! -e $SD"
+  echo "set -e; umask 022; exec 9>/run/ee9784-ab-putback.lock; flock -w 5 9; test ! -e $SD; test ! -L $SD"
   cat "$HERE/lamp/call.sh"
   echo "receipt begin"
   echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
-  echo 'receipt stage "$RECEIPT_PY"'
+  if [[ -n ${RECOVERY_UPLOAD:-} ]]; then cat "$RECOVERY_UPLOAD"
+  else echo 'receipt stage "$RECEIPT_PY"'; fi
   # lamp-update as found, before anything touches it: the put-back restarts it only if it was running (#10173).
   echo "u=\$(systemctl show -p ActiveState --value lamp-update); case \$u in active|inactive) ;; *) echo 'STAGE-STOP updater is not active/inactive'; exit 3;; esac; echo \$u >$SD/updater-was"
   echo "printf '%s\\n' $(printf %q "$AB0") >$SD/expected; printf '%s\\n' $(printf %q "$(read_sh)") >$SD/read.sh"
@@ -473,6 +480,12 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
   echo "touch $SD/alive; echo \$((\$(date +%s) + $DM_MIN * 60)) >$SD/hard"
   echo "systemd-run -q --unit=$DMU --on-active=30s --on-unit-inactive=30s --timer-property=AccuracySec=1s --timer-property=RandomizedDelaySec=0 /bin/sh $SD/watch.sh"
   echo "test \"\$(systemctl is-active $DMU.timer)\" = active || { echo 'STAGE-STOP the dead-man is not armed'; exit 3; }; echo 'dead-man: active, follows the runner: stale ${DM_STALE_S} s, hard $DM_MIN min'"
+  if [[ -n ${RECOVERY_UPLOAD:-} ]]; then
+    echo "timeout --signal=KILL 60s /bin/sh $SD/incoming/recovery-stage.sh $SD/incoming \$RECOVERY_GENERATION <&9"
+    echo "timeout -k 1s 8s /bin/bash $SD/state.sh >$SD/state-staged.txt"
+    echo "timeout -k 1s 3s /bin/sh $SD/state-compare.sh $SD/state-before.txt $SD/state-staged.txt >$SD/state-baseline.json"
+    echo "timeout --signal=KILL 8s /bin/sh $SD/recovery-assets/voice-ready.sh $SD/recovery-assets/recovery-voice f34a933b0412929bbeea2f8a0c2d7f0824e70a7fdc567ab1845edeca04fd8991 >$SD/voice-baseline.json"
+  fi
   echo "x=\$(systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1); case \$x in *' --apply on'*) ;; *) echo 'STAGE-STOP lamp-update has no --apply on'; exit 3;; esac"
   echo "install -d -m 0755 /run/systemd/system/lamp-update.service.d; printf '[Service]\nExecStart=\n%s\n' \"\$(printf '%s' \"\$x\" | sed 's/ --apply on/ --apply off/')\" >/run/systemd/system/lamp-update.service.d/$CONF"
   echo "systemctl daemon-reload"
@@ -512,12 +525,19 @@ ab_arm() { local x; x=$(arm_sh "$1" | q 'sudo -n bash -s' 2>&1)
   ab_wait "$1" || { RES="STOPPED: arm $1 is not running as its arm: $AB_MISS"; return 1; }; }
 ab_stage() { local l u x
   export EVAL_RECEIPT_REQUIRED=1 EVAL_RECEIPT_GENERATION=
+  unset EVAL_TIMER_GENERATION
   STAGED=1   # from here the put-back runs whatever happens
   for l in "${AB_B[@]}"; do set -- $l; [[ $2 == - ]] && continue; u=$1
     q "cat >/tmp/ee9784-$u" <"$ART/$u" || { RES="VOID: staging: $u not uploaded"; return 1; }; done
   x=$(stage_sh | q 'sudo -n bash -s' 2>&1); log "staging: $(tr '\n' ';' <<<"$x")"
   [[ $x == *STAGED-OK* ]] || { RES="VOID: staging not confirmed ($(grep -o 'STAGE-STOP.*' <<<"$x" | head -n 1 || echo "${x:0:120}"))"; return 1; }
   [[ $x == *"dead-man: active"* ]] || { RES="VOID: staging: the dead-man not reported armed"; return 1; }
+  if [[ -n ${RECOVERY_UPLOAD:-} ]]; then
+    EVAL_TIMER_GENERATION=$(sed -n 's/^RECOVERY-STAGED \([0-9a-f]\{32\}\)$/\1/p' <<<"$x")
+    [[ $EVAL_TIMER_GENERATION =~ ^[0-9a-f]{32}$ ]] || { RES='VOID: staging: recovery generation unread'; unset EVAL_TIMER_GENERATION; return 1; }
+    export EVAL_TIMER_GENERATION; unset EVAL_RECEIPT_REQUIRED EVAL_RECEIPT_GENERATION
+    return 0
+  fi
   EVAL_RECEIPT_GENERATION=$(sed -n 's/^RECEIPT-GENERATION \([0-9a-f]\{32\}\)$/\1/p' <<<"$x")
   [[ $EVAL_RECEIPT_GENERATION =~ ^[0-9a-f]{32}$ ]] || { RES="VOID: staging: timer generation unread"; return 1; }; }
 # put-back of AB (finish, before restore.sh): back.sh inline (works even when the stage stopped half-way), the
@@ -548,6 +568,12 @@ state >"$OUT/state-before.txt"
 nexe=$(grep -c '^exe lamp-[a-z]* active [0-9a-f]\{64\}$' "$OUT/state-before.txt")
 guard state "$(grep -c . "$OUT/state-before.txt") lines, $(grep '^build ' "$OUT/state-before.txt"), $nexe of 6 units active with an exe sha" \
   "$([[ $(tail -n 1 "$OUT/state-before.txt") == STATE-READ && $nexe == 6 ]] && echo pass || echo REFUSE)"
+if [[ -n ${RECOVERY_TIMER_ARTIFACT:-}${RECOVERY_VOICE_ARTIFACT:-} ]]; then
+  x=$(python3 -B "$HERE/recovery_assets.py" "$RECOVERY_TIMER_ARTIFACT" "$RECOVERY_VOICE_ARTIFACT" "$OUT/state-before.txt" "$OUT/recovery-upload.sh" 2>&1)
+  if [[ $? == 0 && $x == RECOVERY-INPUTS-OK ]]; then
+    RECOVERY_UPLOAD=$OUT/recovery-upload.sh; guard recovery-inputs 'pinned artifacts and complete baseline frozen' pass
+  else guard recovery-inputs 'artifact or saved-state validation incomplete' REFUSE; fi
+fi
 if [[ -n ${AB:-} ]]; then ib=$(sed -n 's/^build //p' "$OUT/state-before.txt" | head -n 1)
   guard ab-base "installed build ${ib:-unread}, arm B (#$AB_PR) is built on build $AB_BUILD's source: the two must match" "$([[ $ib == "$AB_BUILD" ]] && echo pass || echo REFUSE)"; fi
 M0=$(macvol get); V0=
