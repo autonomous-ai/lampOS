@@ -99,6 +99,55 @@ pub const STILL_FILE: &str = "/run/lampos-voice/look.jpg";
 /// hiding it: under the hide the file is never there, and every look would
 /// go without its picture).
 pub const EYES_IMAGE: &str = "/run/lampos-eyes-image/camera.jpg";
+
+/// The folder that stands for `/run` on a simulated lamp, read in a
+/// `sim-paths` build only (lamp-sim names it, `lamp_sim::eyes::RUN`): a
+/// laptop has no `/run`, and the virtual lamp's container runs the voice as
+/// a user who can't make `/run/lampos-voice`. [`STILL_FILE`] and
+/// [`EYES_IMAGE`] are then that folder's `lampos-voice/look.jpg` and
+/// `lampos-eyes-image/camera.jpg`, where lamp-sim's stand-in eyes write
+/// the `camera/image` frame. A product build never reads it (as lamp-tasks'
+/// `sim-paths` and `LAMP_SIM_OPENCLAW_TOKEN`).
+pub const SIM_RUN_ENVIRONMENT: &str = "LAMP_SIM_RUN_DIR";
+
+/// Where this voice keeps its still: [`STILL_FILE`], or in a `sim-paths`
+/// build under the simulated lamp's `/run` ([`SIM_RUN_ENVIRONMENT`]).
+pub fn still_file() -> PathBuf {
+    resolved(STILL_FILE)
+}
+
+/// The one file a `camera/image` message may name for this voice:
+/// [`EYES_IMAGE`], or in a `sim-paths` build under the simulated lamp's
+/// `/run` ([`SIM_RUN_ENVIRONMENT`]).
+pub fn eyes_image() -> PathBuf {
+    resolved(EYES_IMAGE)
+}
+
+/// A product path as it is: the lamp's own `/run`.
+#[cfg(not(feature = "sim-paths"))]
+fn resolved(path: &str) -> PathBuf {
+    PathBuf::from(path)
+}
+
+/// A product path under the folder [`SIM_RUN_ENVIRONMENT`] names
+/// ([`sim_resolved`]).
+#[cfg(feature = "sim-paths")]
+fn resolved(path: &str) -> PathBuf {
+    sim_resolved(std::env::var_os(SIM_RUN_ENVIRONMENT).as_deref(), path)
+}
+
+/// `path`, a product path under `/run`, with `root` in place of `/run`,
+/// when `root` is an absolute path and the path there is one the worker
+/// takes (`sight::usable`); otherwise as it is.
+#[cfg(any(test, feature = "sim-paths"))]
+fn sim_resolved(root: Option<&std::ffi::OsStr>, path: &str) -> PathBuf {
+    root.map(Path::new)
+        .filter(|root| root.is_absolute())
+        .map(|root| root.join(path.strip_prefix("/run/").unwrap_or(path)))
+        .filter(|at| crate::sight::usable(at))
+        .unwrap_or_else(|| PathBuf::from(path))
+}
+
 /// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
 /// A frame captured longer ago than this when it is handled is stale.
@@ -711,18 +760,21 @@ pub struct TopicLook {
 
 impl TopicLook {
     /// On the lamp's bus (`LAMP_BUS_ROOT`), keeping the still in
-    /// [`STILL_FILE`] from the eyes' [`EYES_IMAGE`]. None, said once, when
-    /// the bus can't be used: a look then has no still and says the eye was
-    /// shut. A still left by a voice before is removed either way.
+    /// [`STILL_FILE`] from the eyes' [`EYES_IMAGE`] ([`still_file`] and
+    /// [`eyes_image`]). None, said once, when the bus can't be used: a look
+    /// then has no still and says the eye was shut. A still left by a voice
+    /// before is removed either way.
     pub fn from_environment() -> Option<Self> {
-        remove(Path::new(STILL_FILE));
-        let started = Bus::from_environment()
-            .and_then(|bus| Self::start(bus, STILL_FILE.into(), EYES_IMAGE.into()));
+        let still = still_file();
+        remove(&still);
+        let started =
+            Bus::from_environment().and_then(|bus| Self::start(bus, still.clone(), eyes_image()));
         match started {
             Ok(look) => {
                 eprintln!(
-                    "lamp-voice: a look's picture is the first {} frame after the head settles, kept in {STILL_FILE}",
-                    ImageRef::TOPIC
+                    "lamp-voice: a look's picture is the first {} frame after the head settles, kept in {}",
+                    ImageRef::TOPIC,
+                    still.display()
                 );
                 Some(look)
             }

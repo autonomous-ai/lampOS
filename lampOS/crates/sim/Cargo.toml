@@ -53,3 +53,6 @@ workspace = true
 
 [dev-dependencies]
 lamp-tasks = { path = "../tasks" }
+# The voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs): tested against, never linked
+# (lamp-tasks above already builds it).
+lamp-voice = { path = "../voice" }

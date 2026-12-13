@@ -95,7 +95,7 @@ pub struct Sight {
     frames: u64,
 }
 
-fn usable(path: &Path) -> bool {
+pub(crate) fn usable(path: &Path) -> bool {
     path.is_absolute()
         && path.as_os_str().len() <= 200
         && !path
@@ -127,11 +127,11 @@ pub fn arguments_from_environment() -> Vec<String> {
 }
 
 /// The worker's flags for a look: the voice's own still
-/// (`look_topic::STILL_FILE`) as a full look's.
+/// (`look_topic::STILL_FILE`, `look_topic::still_file`) as a full look's.
 pub fn look_arguments() -> Vec<String> {
     vec![
         LOOK_FLAG.to_owned(),
-        crate::look_topic::STILL_FILE.to_owned(),
+        crate::look_topic::still_file().display().to_string(),
         LOOK_FULL_FLAG.to_owned(),
     ]
 }
@@ -280,8 +280,7 @@ pub struct Look {
 impl Look {
     /// A full look whose still is the voice's own, for a lamp that looks.
     pub fn from_environment() -> Self {
-        Self::new(Some(PathBuf::from(crate::look_topic::STILL_FILE)))
-            .with_side(side_from_environment())
+        Self::new(Some(crate::look_topic::still_file())).with_side(side_from_environment())
     }
 
     /// Every look's still at this side; `None`, as before.

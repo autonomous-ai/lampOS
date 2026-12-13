@@ -83,6 +83,13 @@ nix = { version = "=0.29.0", default-features = false, features = ["mman", "reso
 gpiocdev = "=0.8.0"
 thread-priority = "=3.1.1"
 
+[features]
+# The virtual lamp's builds only (lamp-sim, its container and its native
+# bundle): take a look's still and the eyes' camera/image file may be under
+# the folder LAMP_SIM_RUN_DIR names in place of /run (`look_topic::still_file`,
+# `look_topic::eyes_image`). Never in a product build.
+sim-paths = []
+
 [lints]
 workspace = true
 

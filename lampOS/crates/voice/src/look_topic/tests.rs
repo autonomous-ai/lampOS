@@ -667,6 +667,48 @@ fn the_eyes_image_is_the_file_the_eyes_write() {
     assert_eq!(EYES_SOURCE, lamp_eyes::bus_out::SOURCE);
 }
 
+/// A build without `sim-paths` (every product build) keeps the still and
+/// reads the eyes' frame at the product's paths, whatever
+/// `LAMP_SIM_RUN_DIR` says; a `sim-paths` build reads them under it, as
+/// lamp-sim places them (`lamp_sim::eyes::RUN`: its `lampos-voice` and
+/// `lampos-eyes-image`), and only an absolute folder whose paths the worker
+/// takes.
+#[test]
+fn the_paths_move_under_the_simulated_run_only_in_a_sim_paths_build() {
+    assert_eq!(SIM_RUN_ENVIRONMENT, "LAMP_SIM_RUN_DIR");
+    if cfg!(not(feature = "sim-paths")) {
+        assert_eq!(still_file(), PathBuf::from(STILL_FILE));
+        assert_eq!(eyes_image(), PathBuf::from(EYES_IMAGE));
+    }
+    let root = std::ffi::OsStr::new("/home/dev/.lampsim/b/run");
+    assert_eq!(
+        sim_resolved(Some(root), STILL_FILE),
+        PathBuf::from("/home/dev/.lampsim/b/run/lampos-voice/look.jpg")
+    );
+    assert_eq!(
+        sim_resolved(Some(root), EYES_IMAGE),
+        PathBuf::from("/home/dev/.lampsim/b/run/lampos-eyes-image/camera.jpg")
+    );
+    for refused in ["", "run", "../run"] {
+        let refused = std::ffi::OsStr::new(refused);
+        assert_eq!(
+            sim_resolved(Some(refused), STILL_FILE),
+            PathBuf::from(STILL_FILE)
+        );
+    }
+    let long = format!("/{}", "a".repeat(200));
+    assert_eq!(
+        sim_resolved(Some(std::ffi::OsStr::new(&long)), STILL_FILE),
+        PathBuf::from(STILL_FILE),
+        "a path the worker would refuse"
+    );
+    assert_eq!(
+        sim_resolved(Some(std::ffi::OsStr::new("/x/../y")), STILL_FILE),
+        PathBuf::from(STILL_FILE)
+    );
+    assert_eq!(sim_resolved(None, EYES_IMAGE), PathBuf::from(EYES_IMAGE));
+}
+
 /// Every path a unit's `InaccessiblePaths=` lines name, as systemd reads
 /// them: without the `-` or `+` before a path and any `/` after it, and an
 /// empty assignment clearing those before it.

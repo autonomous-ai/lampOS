@@ -369,8 +369,9 @@ struct VoicePlan {
     bus_root: PathBuf,
     /// `--region CN`: written to `DIR/voice/region` after every preparation (a start makes the folder new).
     region: Option<&'static str>,
-    /// The lamp's eyes' picture (`sight.jpg`) for the voice's looks and full looks, only when the lamp has the camera grant (`--camera`).
-    look_file: Option<PathBuf>,
+    /// The lamp has the camera grant (`--camera`): the voice is given the stand-in eyes (eyes.rs), whose `camera/image` frames it takes a
+    /// look's picture from.
+    eyes: bool,
     /// lamp-tasks' sockets' folder, when the real lamp-tasks serves it (`--tasks-outside`): the voice hands spoken work to it.
     tasks_folder: Option<PathBuf>,
     /// The real lamp-skills, lamp-actions and lamp-schedule run beside lamp-sim (`--services-outside`, the container): only then are the voice's skills and
@@ -496,23 +497,13 @@ impl VoicePlan {
                     .extend(lamp_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // As the product's service sets it: the voice sends the eyes' latest picture (fresh within a second) with a request that is a look.
-        // Only with the camera grant; without it no picture exists and none is sent.
-        if let Some(file) = &self.look_file {
-            // As the product's lamp-voice.service sets them: the working frame, and the full look ("what do you see" is one still the eyes
-            // keep in look.jpg for the ask's id) with the eyes' socket the ask goes to. `lamp_sim::eyes` answers it from the same picture.
-            let dir = file.parent().unwrap_or(Path::new("."));
-            launch.set.extend([
-                ("LAMP_EYES_LOOK_FILE".to_owned(), file.display().to_string()),
-                (
-                    "LAMP_EYES_FULL_LOOK_FILE".to_owned(),
-                    dir.join(lamp_sim::eyes::STILL).display().to_string(),
-                ),
-                (
-                    "LAMP_EYES_PERMIT_SOCKET".to_owned(),
-                    dir.join(lamp_sim::eyes::SOCKET).display().to_string(),
-                ),
-            ]);
+        // Only with the camera grant: as the product's lamp-voice.service names the eyes' socket, so the voice takes a look, whose picture
+        // is the first `camera/image` frame after the head settles (#10152). `lamp_sim::eyes` says those frames from the lamp's picture
+        // into the lamp's own `/run` (`DIR/run`), which a `sim-paths` voice is told (`LAMP_SIM_RUN_DIR`) and keeps its still in.
+        if self.eyes {
+            launch
+                .set
+                .extend(lamp_sim::eyes::voice_environment(&self.dir));
         }
         // The eyes' stand-in (people.rs) says eyes/near from DIR/people (`lamp-sim people N`, the MuJoCo person) on the
         // sim's bus, which the voice reads (#10152: once a file named here), so news held for a person is told once one is
@@ -633,7 +624,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
-    // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
+    // The eyes' thread and frame live as long as `run` does: any way out of it removes them, and the voice's still (eyes.rs `Eyes`).
     let mut _eyes = None;
     let (mut real_voice, mut voice_plan) = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
@@ -678,7 +669,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 .iter()
                 .any(|a| a == "--camera" || a == "--camera=always")
             {
-                _eyes = Some(lamp_sim::eyes::start(dir)?);
+                _eyes = Some(lamp_sim::eyes::start(dir, &bus_root)?);
             }
             // The same-voice check, on with the second route as the product has it: the model is there (fetched once) and its program is beside
             // the voice, before it starts. Without either the voice runs with no check, and says why. Only for a voice that will run: with no
@@ -716,10 +707,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 who_socket: lamp_sim::faces::who_asked(args)
                     .then(|| lamp_sim::who_here::socket_of(dir)),
                 same_voice,
-                look_file: args
+                eyes: args
                     .iter()
-                    .any(|a| a == "--camera" || a == "--camera=always")
-                    .then(|| dir.join("sight.jpg")),
+                    .any(|a| a == "--camera" || a == "--camera=always"),
             };
             (Some(plan.prepare()?), Some(plan))
         } else {
