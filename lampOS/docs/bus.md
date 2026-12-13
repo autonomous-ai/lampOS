@@ -215,8 +215,7 @@ A program that waits on several topics at once can `poll` their sockets: a
 `Subscriber` is `AsFd`, readable when a datagram waits. One already read
 ahead (to find out whether anything was waiting) is no longer in the socket,
 so it asks `holds()` first, and it still calls `recv` at least every 200 ms,
-since the topic's file and its publishers are looked at only there (the
-voice's controls pump with `LAMP_CONTROLS_WAIT=on`, [controls.md](controls.md)).
+since the topic's file and its publishers are looked at only there.
 
 A subscriber also learns what no message can say:
 
