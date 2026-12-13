@@ -32,11 +32,15 @@ if name == 'sudo':
     assert a[0] == '-n'
     os.execvp(a[1], a[1:])
 elif name == 'timeout':
-    assert a[0] == '-k', a
-    duration = float(a[2].rstrip('s'))
+    if a[0] == '--signal=KILL':
+        assert a[1] == '40s', a
+        duration, command = 40, a[2:]
+    else:
+        assert a[0] == '-k', a
+        duration, command = float(a[2].rstrip('s')), a[3:]
     if duration == 120 and os.environ.get('FAST_TIMEOUT'):
         duration = float(os.environ['FAST_TIMEOUT'])
-    p = subprocess.Popen(a[3:], start_new_session=True)
+    p = subprocess.Popen(command, start_new_session=True)
     try:
         sys.exit(p.wait(timeout=duration))
     except subprocess.TimeoutExpired:
@@ -239,7 +243,7 @@ class Deadman(unittest.TestCase):
         self.assertTrue((self.w / 'run/systemd/system/lamp-voice.service.d/zzzz-ee9784-ab.conf').exists())
 
     def test_partial_stage_missing_updater_does_not_claim_success(self):
-        (self.sd / 'updater-was').unlink()
+        (self.sd / 'updater-was').rename(self.sd / 'updater-was-retained')
         (self.w / 'now').write_text('1600')
         p, _ = self.run_script('watch')
         self.assertNotEqual(p.returncode, 0)
@@ -249,7 +253,7 @@ class Deadman(unittest.TestCase):
         self.assertTrue((self.w / 'run/systemd/system/lamp-voice.service.d/zzzz-ee9784-ab.conf').exists())
 
     def test_partial_stage_missing_expected_fails_before_mutating_units(self):
-        (self.sd / 'expected').unlink()
+        (self.sd / 'expected').rename(self.sd / 'expected-retained')
         (self.w / 'now').write_text('1600')
         p, _ = self.run_script('watch')
         self.assertNotEqual(p.returncode, 0)

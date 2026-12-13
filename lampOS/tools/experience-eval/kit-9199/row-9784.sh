@@ -324,7 +324,22 @@ if [ ! -e $SD ]; then
   echo UNSTAGED; exit 0
 fi
 # Close this generation while holding the shared lock, before any recovery work.
-[ ! -d $SD/receipts ] || : >$SD/receipts/closed
+if [ -d $SD/recovery-assets ]; then
+  generation=\$(cat $SD/receipts/generation) || exit 1
+  [ "\${#generation}" = 32 ] || exit 1
+  case \$generation in *[!0-9a-f]*) exit 1;; esac
+  wrapper=$SD/recovery-assets/timer-generation.sh
+  pin=\$(sha256sum <\$wrapper) || exit 1
+  [ "\${pin%% *}" = 67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb ] || exit 1
+  # Rust syncs closure and reconciles retained intent while sharing descriptor 9.
+  # A timeout/missing reply retains both the ledger and this watchdog obligation.
+  timeout --signal=KILL 40s /bin/sh \$wrapper restore-shared \\
+    $SD/recovery-assets/recovery-timer \\
+    fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0 \\
+    \$generation <&9 >$SD/timer-restored.json
+else
+  [ ! -d $SD/receipts ] || : >$SD/receipts/closed
+fi
 U=\$(cat $SD/updater-was)
 case \$U in active|inactive) ;; *) echo 'PUTBACK-INCOMPLETE: updater state unknown'; exit 1;; esac
 [ -s $SD/expected ] && [ -s $SD/read.sh ] || { echo 'PUTBACK-INCOMPLETE: stage readback metadata missing'; exit 1; }
@@ -371,7 +386,13 @@ EOF
 watch_sh() { cat <<EOF
 #!/bin/sh
 # ee9784-ab watch (row-9784 AB=1 on $LAMP): follows the runner.
-[ -e $SD/back.sh ] || { timeout -k 1s 5s systemctl stop $DMU.timer; exit 0; }
+if [ ! -e $SD ]; then
+  for u in $AB_UNITS lamp-update; do
+    [ ! -e /run/systemd/system/\$u.service.d/$CONF ] || { echo 'PUTBACK-INCOMPLETE: missing stage'; exit 1; }
+  done
+  timeout -k 1s 5s systemctl stop $DMU.timer; exit 0
+fi
+[ -f $SD/back.sh ] || { echo 'PUTBACK-INCOMPLETE: recovery script missing'; exit 1; }
 now=\$(date +%s); alive=\$(stat -c %Y $SD/alive 2>/dev/null || echo 0); hard=\$(cat $SD/hard 2>/dev/null || echo 0)
 if [ \$((now - alive)) -ge $DM_STALE_S ] || [ "\$now" -ge "\$hard" ]; then
   WHO=dead-man /bin/sh $SD/back.sh || exit \$?
@@ -389,6 +410,7 @@ set -eu
 exec 9>/run/ee9784-ab-putback.lock
 flock -w 1 9
 [ -f $SD/alive ] || exit 0
+[ ! -e $SD/receipts/closed ] || exit 1
 last=\$(stat -c %Y $SD/alive); now=\$(date +%s)
 [ $sampled -le "\$now" ] || exit 1
 [ $sampled -gt "\$last" ] || exit 0
@@ -453,7 +475,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
 # arm A|B: our drop-in out of / into each unit's /run dir, then the units restarted (both arms: the same restart)
 arm_sh() { local a=$1 u d; echo "# ee9784-ab arm $a"
   echo "timeout -k 5s 60s /bin/sh -s <<'ARM_BODY'"
-  echo "set -e; exec 9>/run/ee9784-ab-putback.lock; flock -w 5 9; test -f $SD/alive"
+  echo "set -e; exec 9>/run/ee9784-ab-putback.lock; flock -w 5 9; test -f $SD/alive; test ! -e $SD/receipts/closed"
   for u in $AB_UNITS; do d=/run/systemd/system/$u.service.d
     if [[ $a == B ]]; then echo "install -d -m 0755 $d; install -m 0644 $SD/dropins/$u.conf $d/$CONF"
     else echo "if [ -e $d/$CONF ]; then AS=/var/lib/ee9784-aside/\$(date +%s%N)-$u; install -d -m 0700 \$AS; mv -n $d/$CONF \$AS/$CONF; fi"; fi; done

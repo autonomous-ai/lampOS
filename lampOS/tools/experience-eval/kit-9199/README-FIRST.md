@@ -260,7 +260,7 @@ lock. Nonzero exit, malformed output, or failed verification reports
 fresh recovery observation before moving the stage aside; this component alone
 does not establish full recovery, acoustic readiness, or the 15-minute result.
 
-**Timer generation component (not yet invoked by the row).**
+**Timer generation component (put-back integration added 13 December).**
 `lamp/timer-generation.sh OPERATION BINARY SEALED_SHA256 GENERATION [KEY]` checks the absolute
 regular executable and its supplied full hash, then invokes its
 `prepare-shared`, `restore-shared` or `create` mode with a 35-second KILL
@@ -322,8 +322,8 @@ numeric receipt bounds, malformed output and each path component’s ownership
 and write permissions, operation-specific receipts, creation key/identity
 bounds, preparation/creation timeouts and the creation helper’s own lock.
 They do not execute GNU stat/timeout
-on Linux or the ARM64 artifact. Manager dispatch/staging, the actual watchdog
-call and the exact frozen-kit device drill remain open. Existing run pins
+on Linux or the ARM64 artifact. Manager dispatch/staging and the exact
+frozen-kit device drill remain open. Existing run pins
 continue to select the prior kit.
 
 **Timer dispatch component (not yet invoked by the row).**
@@ -364,6 +364,25 @@ establish host command handling only, not real systemd ownership, Linux
 process-group termination, or runner-death recovery. The existing row and
 watchdog still use their earlier path; staging and full recovery integration
 remain open, and operational runner pins are unchanged.
+
+**Watchdog timer restoration (13 December).** If the saved stage contains
+`recovery-assets`, put-back validates the frozen timer wrapper and calls
+`restore-shared` under 40 seconds with descriptor 9 inherited from the parent's
+held lock. This happens before restoring units or moving the stage. Rust closes
+the generation durably and reconciles retained creation, including refused or
+lost host replies. The numeric completion is retained in `timer-restored.json`;
+nonzero exit or timeout keeps the stage and watchdog obligation. A partial file
+is never accepted after a failed command. A stage without these assets keeps
+the legacy receipt path until the staging caller is integrated.
+
+Arms and heartbeats refuse a generation marked closed even when a failed
+put-back retains its stage. The watcher keeps running when a stage exists but
+its recovery script is missing; a missing stage with remaining kit drop-ins
+also refuses completion. The enclosing restoration bound still includes this
+40-second step; the final integrated budget and manager quiescence/readiness
+checks remain open. Six synthetic reconciliation controls exercise the generated
+scripts, alongside the legacy dead-man controls. These are host-only tests,
+not Linux lifetime or measured recovery evidence.
 
 **Recovery artifact staging (13 December, caller wiring still pending).**
 `lamp/recovery-stage.sh SOURCE GENERATION` accepts a protected incoming directory
