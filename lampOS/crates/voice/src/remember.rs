@@ -8216,11 +8216,17 @@ fn room_facts(socket: &Path, within: Duration) -> Option<lamp_msgs::Rules> {
 /// answer marked at each piece pushes no other request out. True only when
 /// this call marked it: it was not kept out before. Kept out for anything
 /// but a memory call, a remember in it moves no talk's idle clock
-/// ([`memory_called`]).
+/// ([`memory_called`]). [`MEMORY_CALLED`] stays locked across the mark,
+/// and is always taken before [`KEPT_OUT`], so a [`keep_out`] and a
+/// [`memory_called`] of one request never interleave: neither lands
+/// between the other's mark and its [`MEMORY_CALLED`] change.
 pub fn keep_out(request: u64) -> bool {
-    if let Ok(mut called) = MEMORY_CALLED.lock() {
+    let mut called = MEMORY_CALLED.lock();
+    if let Ok(called) = &mut called {
         called.retain(|(kept, _)| *kept != request);
     }
+    #[cfg(test)]
+    between_marks(request);
     mark_kept_out(request)
 }
 
@@ -8286,8 +8292,12 @@ pub fn memory_called(request: u64, name: &str) -> bool {
     if matches!(name, FORGET | FORGET_EVERYTHING) {
         return keep_out(request);
     }
+    // Held across the mark, taken first, as in [`keep_out`].
+    let mut called = MEMORY_CALLED.lock();
     let first = mark_kept_out(request);
-    if let Ok(mut called) = MEMORY_CALLED.lock() {
+    #[cfg(test)]
+    between_marks(request);
+    if let Ok(called) = &mut called {
         if let Some((_, remembered)) = called.iter_mut().find(|(kept, _)| *kept == request) {
             *remembered |= name == REMEMBER;
         } else if first {
@@ -8298,6 +8308,24 @@ pub fn memory_called(request: u64, name: &str) -> bool {
         }
     }
     first
+}
+
+/// A test's step, run once, between the two lock steps of a
+/// [`keep_out`] or [`memory_called`] of the request it names.
+#[cfg(test)]
+type BetweenMarks = (u64, Box<dyn FnOnce() + Send>);
+#[cfg(test)]
+static BETWEEN_MARKS: Mutex<Option<BetweenMarks>> = Mutex::new(None);
+
+#[cfg(test)]
+fn between_marks(request: u64) {
+    let step = BETWEEN_MARKS
+        .lock()
+        .ok()
+        .and_then(|mut between| between.take_if(|(at, _)| *at == request));
+    if let Some((_, step)) = step {
+        step();
+    }
 }
 
 /// Whether `request` made a remember call, kept out by memory calls alone
@@ -8545,11 +8573,11 @@ fn hand_on_days(done: Vec<FinishedExchange>, wall: u64, client: &DaysClient) {
             carried_for(exchange.request).filter(|person| exchange.whose.as_ref() == Some(person))
         {
             client.touch(Some(&person), finished);
-        } else if is_memory_called(exchange.request) && !gap_held(exchange.request) {
+        } else if is_memory_called(exchange.request) {
             // A remember line (#10486): kept out of the journal's
             // text, it keeps its scope's talk going as a journalled line
             // would, the room's included. One held by a face's gap may be
-            // someone else's: nothing.
+            // someone else's: [`held_by_gap`]'s [`keep_out`] clears the mark.
             client.touch(exchange.whose.as_deref(), finished);
         }
     }
@@ -48822,6 +48850,10 @@ mod tests {
         );
         // A remember in a request already kept out as a reminder's, an
         // app's or a care line's, or kept out by one after it.
+        let remember_then_gap: fn(u64) = |request| {
+            memory_called(request, REMEMBER);
+            held_by_gap(request);
+        };
         let reminder_remember: fn(u64) = |request| {
             keep_out(request);
             memory_called(request, REMEMBER);
@@ -48851,6 +48883,7 @@ mod tests {
             ("idle-remember-forget", remember_forget_second),
             ("idle-remember-forget-live", remember_forget_live),
             ("idle-forget-remember", forget_then_remember),
+            ("idle-remember-gap", remember_then_gap),
         ]
         .into_iter()
         .enumerate()
@@ -48867,6 +48900,41 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// A [`keep_out`] (an app's call) and a remember's [`memory_called`] of
+    /// one request on two threads, the second started between the first's
+    /// two lock steps: it waits for the first, and the mark is never left
+    /// set after the keep_out, in either order.
+    #[test]
+    fn a_keep_out_racing_a_remember_still_takes_the_mark() {
+        fn race(request: u64, first: fn(u64), second: fn(u64)) {
+            let (done, waited) = std::sync::mpsc::channel();
+            let (handle, other) = std::sync::mpsc::channel();
+            *BETWEEN_MARKS.lock().unwrap() = Some((
+                request,
+                Box::new(move || {
+                    let _ = handle.send(std::thread::spawn(move || {
+                        second(request);
+                        let _ = done.send(());
+                    }));
+                    // Unlocked, the second would finish here, in between.
+                    let _ = waited.recv_timeout(Duration::from_millis(200));
+                }),
+            ));
+            first(request);
+            other.recv().unwrap().join().unwrap();
+            assert!(!is_memory_called(request), "{request}");
+            assert!(kept_out(request), "{request}");
+        }
+        let remember: fn(u64) = |request| {
+            memory_called(request, REMEMBER);
+        };
+        let app: fn(u64) = |request| {
+            keep_out(request);
+        };
+        race(u64::MAX - 10_493_000, remember, app);
+        race(u64::MAX - 10_493_001, app, remember);
     }
 
     /// A rule call before a remember in one request leaves the remember's
