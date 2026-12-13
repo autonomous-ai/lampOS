@@ -4272,33 +4272,6 @@ with the known face's id the eyes keep beside the known file
     (47.4%, 11.7%, 8.7%)
     ([verification/attention-live-20261210](verification/attention-live-20261210/README.md),
     [verification/attention-confirm-20261211](verification/attention-confirm-20261211/README.md)).
-  - **A long line's last read (`LAMP_EYES_ASD_LONG_SPAN=on`, with
-    `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Office babble
-    holds SPAN's line open for minutes, and the mean of the reads since it
-    began then stops vetoing. With it on, once the line is over 10 s old
-    (`LONG_SPAN_AFTER_US`), a `yes` is also `no` (reason
-    `asd_long_span_veto`) when the face's last Light-ASD read since the
-    line began, at most 2.5 s old (`asd::LAST_READ_FRESH_US`: a read lands
-    0.5-1.5 s after its second; with none that fresh the reads stopped, and
-    there is no such veto), averages under -1.0 (`LONG_SPAN_ASD_VETO`;
-    `asd::Verdicts::last_read`, pooled over every passing id for the one
-    near face), beside the running mean's veto. Re-scored offline on 9 Dec's
-    two monitor runs (00:24 quiet room, 12:30 noisy office, the played wav
-    standing in for the microphone) with the reads as live (landing 0.5 to
-    1.5 s after their second) and the earlier spans (on 0.3, not those in
-    force): with babble 10 dB under the talk, the person's silent seconds
-    read speaking 89-90% of the time without it (295-299 of 332) and
-    17.5-23.2% with it (58-77), talk caught 82.5-87.7% (188-200 of 228);
-    on the played wav with nothing mixed in, talk caught 192-199 of 228
-    seconds, against 195-200 without it (lamp-vision-evals
-    `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`). With the
-    spans in force: 59-78 of 332 with it against 328-329 without, talk
-    194-202 of 228; with nothing mixed in, 191-197 of 228 against 194-198
-    ([verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)). That
-    re-score judges each second once, at its end, and its Light-ASD reads
-    are of the played sound, which has no babble: its false numbers are
-    likely optimistic. Without SPAN in force it is
-    said once at start and nothing changes.
   - **A new line keeps the face's last veto (`LAMP_EYES_ASD_CARRY=on`, with
     `LAMP_EYES_SPEAKING_SPAN`; on in the product since #9157's switch-on).** Others' speech
     (a TV, a call on speaker, someone else in the room) pauses and comes

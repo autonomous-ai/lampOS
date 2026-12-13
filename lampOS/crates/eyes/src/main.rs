@@ -1562,28 +1562,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             );
         }
     }
-    // With LAMP_EYES_ASD_LONG_SPAN=on (development, #9157): SPAN's veto also
-    // reads the face's last Light-ASD second once a line is over 10 s old.
-    if std::env::var(lamp_eyes::speaking::LONG_SPAN_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        if span_on {
-            eprintln!(
-                "lamp-eyes: {}=on: once SPAN's line is over {} s old, a yes is also no when the face's last Light-ASD read averages under {}",
-                lamp_eyes::speaking::LONG_SPAN_ENVIRONMENT,
-                lamp_eyes::speaking::LONG_SPAN_AFTER_US / 1_000_000,
-                lamp_eyes::speaking::LONG_SPAN_ASD_VETO
-            );
-        } else {
-            eprintln!(
-                "lamp-eyes: {}=on without {} in force: read as without it",
-                lamp_eyes::speaking::LONG_SPAN_ENVIRONMENT,
-                lamp_eyes::speaking::SPAN_ENVIRONMENT
-            );
-        }
-    }
     // With LAMP_EYES_ASD_CARRY=on (development, #9157): a SPAN line with no
     // Light-ASD read of its own yet takes the one near face's last veto.
     if std::env::var(lamp_eyes::speaking::CARRY_ENVIRONMENT)

@@ -197,32 +197,6 @@ pub const SPAN_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_SPAN";
 /// `attention-climb-20261208/RESULTS.md`, the veto's running mean).
 pub const SPAN_ASD_VETO: f32 = -1.75;
 /// `on` exactly, with [`SPAN_ENVIRONMENT`] (development, the live attention
-/// check, #9157): once the line open at a look is more than
-/// [`LONG_SPAN_AFTER_US`] old, a `yes` is also `no` when the face's last
-/// Light-ASD read since the line began (its latest second, by this look,
-/// at most `asd::LAST_READ_FRESH_US` old; none fresh, no such veto) averages under
-/// [`LONG_SPAN_ASD_VETO`], beside the running mean's veto.
-/// Office babble holds a line open for minutes, and the mean since it began
-/// then stops vetoing. Re-scored offline on 9 Dec's two monitor runs (the
-/// played wav standing in for the microphone, the spans before those in
-/// force) with the reads as live (landing 0.5 to 1.5 s after their second,
-/// at most `asd::LAST_READ_FRESH_US` old): with babble 10 dB under the talk,
-/// the person's silent seconds read speaking 89-90% of the time without this
-/// (295-299 of 332) and 17.5-23.2% with it (58-77), talk caught 82.5-87.7%
-/// (188-200 of 228); with nothing mixed in, talk caught 192-199 of 228
-/// seconds, against 195-200 without it (lamp-vision-evals
-/// `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`; with the
-/// spans in force, 59-78 of 332 against 328-329, counted in
-/// `docs/verification/attention-20261208-10/span/`).
-/// That re-score judges each second once, at its end, and its Light-ASD reads
-/// are of the played sound, which has no babble: its false numbers are likely
-/// optimistic. Off: as before.
-pub const LONG_SPAN_ENVIRONMENT: &str = "LAMP_EYES_ASD_LONG_SPAN";
-/// [`LONG_SPAN_ENVIRONMENT`]: a line older than this is a long one.
-pub const LONG_SPAN_AFTER_US: u64 = 10_000_000;
-/// [`LONG_SPAN_ENVIRONMENT`]'s bar on the last read's mean frame score.
-pub const LONG_SPAN_ASD_VETO: f32 = -1.0;
-/// `on` exactly, with [`SPAN_ENVIRONMENT`] (development, the live attention
 /// check, #9157): while a line has no Light-ASD read of its own yet (a read
 /// lands 0.5 to 1.5 s after its second), the one near face is judged on the
 /// evidence of its own reads as it stood at its last look judged on reads
@@ -331,7 +305,6 @@ pub fn from_environment() -> Option<Mouths> {
             && std::env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on"),
         span: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
             && std::env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
-        long_span: std::env::var(LONG_SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
         carry: std::env::var(CARRY_ENVIRONMENT).ok().as_deref() == Some("on"),
         span_needs_asd: crate::asd::on(),
         ..Mouths::default()
@@ -523,8 +496,6 @@ pub struct Mouths {
     /// `LAMP_EYES_SPEAKING_ASD=on`: SPAN needs Light-ASD's reads, and is
     /// read as without it with none ([`Mouths::span_reads_lost`]).
     span_needs_asd: bool,
-    /// [`LONG_SPAN_ENVIRONMENT`], read only with `span`.
-    long_span: bool,
     /// [`CARRY_ENVIRONMENT`], read only with `span`.
     carry: bool,
     /// With [`CARRY_ENVIRONMENT`]: the lone face's own Light-ASD evidence at
@@ -596,10 +567,6 @@ pub enum Reason {
     /// With `LAMP_EYES_SPEAKING_SPAN`: a `yes` the face's Light-ASD reads since
     /// the line began vetoed ([`SPAN_ASD_VETO`]).
     AsdVeto,
-    /// With `LAMP_EYES_ASD_LONG_SPAN` too: a `yes` in a line over
-    /// [`LONG_SPAN_AFTER_US`] old that the face's last read vetoed
-    /// ([`LONG_SPAN_ASD_VETO`]).
-    AsdLongSpanVeto,
     /// With `LAMP_EYES_ASD_CARRY` too: a `yes` in a line with no read of its
     /// own yet that the one near face's mean at its last look judged on
     /// reads vetoed ([`CARRY_ENVIRONMENT`]).
@@ -960,24 +927,6 @@ impl Mouths {
                 detail.reason = Reason::AsdCarriedVeto;
                 said.state = SpeakingState::No;
             }
-        }
-        // With LONG_SPAN: a line held open past 10 s (babble keeps it open,
-        // and the mean since it began then stops vetoing) is also judged on
-        // the face's last read, pooled for the one near face as the mean is.
-        if self.long_span
-            && said.state == SpeakingState::Yes
-            && now_us.saturating_sub(began) > LONG_SPAN_AFTER_US
-            && let Some(last) = self.asd.as_ref().and_then(|asd| {
-                if self.alone == Some(id) {
-                    asd.last_read_any(began, now_us)
-                } else {
-                    asd.last_read(id, began, now_us)
-                }
-            })
-            && last < LONG_SPAN_ASD_VETO
-        {
-            detail.reason = Reason::AsdLongSpanVeto;
-            said.state = SpeakingState::No;
         }
         said
     }
@@ -3566,216 +3515,6 @@ mod span_tests {
         assert_eq!(verdicts.running_mean_any(1_000, 2_000), Some(4.0));
         verdicts.clear();
         assert_eq!(verdicts.running_mean(1, 0, 2_000), None);
-    }
-
-    /// Face 1, the one near face, judged once at `now_us` in a line open since
-    /// 0, with LONG_SPAN `long` and these reads: its state and reason.
-    fn in_a_long_line(
-        long: bool,
-        verdicts: std::sync::Arc<crate::asd::Verdicts>,
-        now_us: u64,
-    ) -> (SpeakingState, Reason) {
-        let mut mouths = Mouths {
-            steady: true,
-            heard: true,
-            span: true,
-            long_span: long,
-            ..Mouths::default()
-        };
-        mouths.set_asd(verdicts);
-        mouths.set_head_moved(Some(false), 0);
-        mouths.set_line_heard(true);
-        mouths.set_span(Some(0));
-        mouths.set_alone(Some(1));
-        let (said, detail) =
-            mouths.judge_with_diagnostics(1, &marks(20.0), Some(5.0), Some(0.004), now_us);
-        (said.state, detail.reason)
-    }
-
-    /// Reads a second apart from 1 s to 9 s well over both bars, so the mean
-    /// since the line began stays over -1.75 whatever comes after.
-    fn talking_reads() -> std::sync::Arc<crate::asd::Verdicts> {
-        let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
-        for second in 1..=9u64 {
-            verdicts.record(1, second * 1_000_000, &[2.0; 25]);
-        }
-        verdicts
-    }
-
-    #[test]
-    fn once_the_line_is_over_ten_seconds_old_a_last_read_under_minus_one_vetoes_it() {
-        let verdicts = talking_reads();
-        // A read under -1.0 ending at 10.6 s; the running mean stays at 1.65.
-        verdicts.record(1, 10_600_000, &[-1.5; 25]);
-        assert!(verdicts.running_mean_any(0, 10_750_000).unwrap() > SPAN_ASD_VETO);
-        // Before it ends, the last read is 9 s's: speaking.
-        assert_eq!(
-            in_a_long_line(true, verdicts.clone(), 10_500_000),
-            (SpeakingState::Yes, Reason::Span)
-        );
-        // After it: vetoed by the last read alone.
-        assert_eq!(
-            in_a_long_line(true, verdicts.clone(), 10_750_000),
-            (SpeakingState::No, Reason::AsdLongSpanVeto)
-        );
-        // A last read over -1.0 vetoes nothing.
-        let verdicts = talking_reads();
-        verdicts.record(1, 10_600_000, &[-0.5; 25]);
-        assert_eq!(
-            in_a_long_line(true, verdicts, 10_750_000),
-            (SpeakingState::Yes, Reason::Span)
-        );
-    }
-
-    #[test]
-    fn a_line_ten_seconds_old_or_younger_is_judged_on_its_running_mean_alone() {
-        let verdicts = talking_reads();
-        verdicts.record(1, 9_600_000, &[-1.5; 25]);
-        assert_eq!(
-            in_a_long_line(true, verdicts.clone(), 9_750_000),
-            (SpeakingState::Yes, Reason::Span)
-        );
-        // At exactly 10 s, not yet a long line.
-        verdicts.record(1, 10_000_000, &[-1.5; 25]);
-        assert_eq!(
-            in_a_long_line(true, verdicts, 10_000_000),
-            (SpeakingState::Yes, Reason::Span)
-        );
-    }
-
-    #[test]
-    fn with_long_span_off_a_long_lines_last_read_vetoes_nothing() {
-        let verdicts = talking_reads();
-        verdicts.record(1, 10_600_000, &[-1.5; 25]);
-        for now_us in [10_750_000, 30_000_000] {
-            assert_eq!(
-                in_a_long_line(false, verdicts.clone(), now_us),
-                (SpeakingState::Yes, Reason::Span)
-            );
-        }
-        // The running mean's veto is as before with it on or off.
-        let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
-        verdicts.record(1, 11_000_000, &[-3.0; 25]);
-        for long in [false, true] {
-            assert_eq!(
-                in_a_long_line(long, verdicts.clone(), 11_250_000).0,
-                SpeakingState::No
-            );
-        }
-        assert_eq!(
-            in_a_long_line(true, verdicts, 11_250_000).1,
-            Reason::AsdVeto
-        );
-    }
-
-    #[test]
-    fn a_last_read_older_than_a_verdict_stands_vetoes_nothing() {
-        // The review's probe: reads at 2.0 from 1 to 9 s, one at -1.5 ending
-        // at 10.6 s, then none (lamp-npu down, no sound, too few frames).
-        let verdicts = talking_reads();
-        verdicts.record(1, 10_600_000, &[-1.5; 25]);
-        // 2.5 s after it, still fresh (a read lands up to 1.5 s late): vetoed.
-        assert_eq!(
-            in_a_long_line(true, verdicts.clone(), 13_100_000),
-            (SpeakingState::No, Reason::AsdLongSpanVeto)
-        );
-        // Older: the reads stopped, no evidence of this second, so no veto.
-        for now_us in [13_200_000, 40_000_000] {
-            assert_eq!(
-                in_a_long_line(true, verdicts.clone(), now_us),
-                (SpeakingState::Yes, Reason::Span),
-                "{now_us}"
-            );
-        }
-    }
-
-    /// Face 1 talking (its mouth opening and shutting) at 12 looks 250 ms
-    /// apart from `from_us`, with two near faces (none alone), the line open
-    /// since 0: each look's time, state and reason.
-    fn two_faces_talking(
-        long: bool,
-        verdicts: std::sync::Arc<crate::asd::Verdicts>,
-        from_us: u64,
-    ) -> Vec<(u64, SpeakingState, Reason)> {
-        let mut mouths = Mouths {
-            steady: true,
-            heard: true,
-            span: true,
-            long_span: long,
-            ..Mouths::default()
-        };
-        mouths.set_asd(verdicts);
-        (0..12u64)
-            .map(|look| {
-                let at = from_us + look * 250_000;
-                mouths.set_head_moved(Some(false), 0);
-                mouths.set_line_heard(true);
-                mouths.set_span(Some(0));
-                mouths.set_alone(None);
-                let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look as usize % 6];
-                let (said, detail) =
-                    mouths.judge_with_diagnostics(1, &marks(20.0), Some(5.0), Some(open), at);
-                (at, said.state, detail.reason)
-            })
-            .collect()
-    }
-
-    #[test]
-    fn with_two_near_faces_only_the_faces_own_fresh_last_read_vetoes_it() {
-        let verdicts = talking_reads();
-        // Its own read under -1.0 at 9.5 s is stale by its looks from 13 s
-        // (over 2.5 s old): no evidence of those seconds.
-        verdicts.record(1, 9_500_000, &[-1.5; 25]);
-        // Another face's read far under the bar is not this face's.
-        verdicts.record(2, 13_000_000, &[-3.0; 25]);
-        let said = two_faces_talking(true, verdicts.clone(), 12_000_000);
-        assert!(
-            said[4..]
-                .iter()
-                .all(|(_, state, _)| *state == SpeakingState::Yes),
-            "{said:?}"
-        );
-        // Its own fresh read under -1.0, ending at 13.6 s, vetoes it from then on.
-        verdicts.record(1, 13_600_000, &[-1.5; 25]);
-        let said = two_faces_talking(true, verdicts.clone(), 12_000_000);
-        for (at, state, reason) in &said[4..] {
-            if *at >= 13_600_000 {
-                assert_eq!(
-                    (*state, *reason),
-                    (SpeakingState::No, Reason::AsdLongSpanVeto),
-                    "{at}"
-                );
-            } else {
-                assert_eq!(*state, SpeakingState::Yes, "{at}");
-            }
-        }
-        // Off, the same reads veto nothing.
-        let said = two_faces_talking(false, verdicts, 12_000_000);
-        assert!(
-            said[4..]
-                .iter()
-                .all(|(_, state, _)| *state == SpeakingState::Yes),
-            "{said:?}"
-        );
-    }
-
-    #[test]
-    fn the_last_read_is_the_latest_since_the_line_began_and_pools_ids_for_any() {
-        let verdicts = crate::asd::Verdicts::default();
-        assert_eq!(verdicts.last_read(1, 0, 10), None);
-        verdicts.record(1, 1_000, &[1.0, 3.0]);
-        verdicts.record(1, 2_000, &[-1.0]);
-        verdicts.record(2, 1_500, &[9.0]);
-        assert_eq!(verdicts.last_read(1, 0, 2_000), Some(-1.0));
-        assert_eq!(verdicts.last_read(1, 0, 1_999), Some(2.0));
-        assert_eq!(verdicts.last_read(1, 2_000, 3_000), None);
-        assert_eq!(verdicts.last_read_any(0, 1_600), Some(9.0));
-        assert_eq!(verdicts.last_read_any(0, 2_000), Some(-1.0));
-        assert_eq!(verdicts.last_read_any(1_500, 1_999), None);
-        // Only a fresh read counts: 2.5 s after its end, then no more.
-        assert_eq!(verdicts.last_read(1, 0, 2_502_000), Some(-1.0));
-        assert_eq!(verdicts.last_read(1, 0, 3_502_000), None);
-        assert_eq!(verdicts.last_read_any(0, 3_502_000), None);
     }
 
     /// Mouths with SPAN, and CARRY as `carry`, reading these verdicts.
