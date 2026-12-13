@@ -68,9 +68,12 @@ agent_parts() {
       && (cd "$to" && PATH="$to/node/bin:$PATH" npm ci --ignore-scripts --no-audit --no-fund >npm.log 2>&1) \
       && printf '%s' "$stamp" > "$to/stamp" || return 1
   fi
-  # lamp-mcp is Python: without it the agent still answers, but cannot say, light or look.
+  # lamp-mcp is Python: without it the agent still answers, but cannot say, light or look. Its packages are the pinned, hashed ones of
+  # requirements.lock (nothing else is fetched: the two SDK folders are built with the setuptools in that lock).
   [ ! -x "$to/venv/bin/lamp-mcp" ] || return 0
-  if ! { python3 -m venv "$to/venv" && "$to/venv/bin/pip" install -q "$from/sdk/python" "$from/sdk/mcp"; } >"$to/pip.log" 2>&1; then
+  if ! { python3 -m venv "$to/venv" \
+    && "$to/venv/bin/pip" install -q --require-hashes -r "$from/requirements.lock" \
+    && "$to/venv/bin/pip" install -q --no-deps --no-build-isolation "$from/sdk/python" "$from/sdk/mcp"; } >"$to/pip.log" 2>&1; then
     rm -rf "$to/venv"
     echo "native-sim: the agent cannot say, light or look: it needs Python 3.10+ with venv (Ubuntu: sudo apt install python3-venv), then start again; $to/pip.log" >&2
   fi

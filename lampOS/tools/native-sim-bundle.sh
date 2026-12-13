@@ -22,6 +22,7 @@ cp "$bin/examples/forwarder" "$work/$name/lamp-forwarder"
 strip "$work/$name/lamp-forwarder"
 mkdir -p "$work/$name/agent/openclaw" "$work/$name/agent/sdk"
 cp "$repo/crates/update/openclaw/package.json" "$repo/crates/update/openclaw/package-lock.json" "$work/$name/agent/openclaw/"
+cp "$repo/tools/native-agent/requirements.lock" "$work/$name/agent/"
 for sdk in python mcp; do
   mkdir "$work/$name/agent/sdk/$sdk"
   cp -R "$repo/sdk/$sdk/pyproject.toml" "$repo/sdk/$sdk/README.md" "$repo/sdk/$sdk/LICENSE" "$repo/sdk/$sdk/src" "$work/$name/agent/sdk/$sdk/"
