@@ -65,10 +65,10 @@ class RecoveryWatchdog(support.Deadman):
         result, _ = self.run_script('back')
         self.assert_success(result)
         self.assertEqual((self.w/'reconcile-calls').read_text(), 'locked\n')
-        receipts = list((self.w/'var/lib/ee9784-aside').glob('*/staged/timer-restored.json'))
+        receipts = list((self.w/'var/lib/ee9784-aside').glob('*/staged/recovery-attempt.*/timer-restored.json'))
         self.assertEqual(len(receipts), 1)
         self.assertIn('"state":2', receipts[0].read_text())
-        ready = list((self.w/'var/lib/ee9784-aside').glob('*/staged/voice-ready.json'))
+        ready = list((self.w/'var/lib/ee9784-aside').glob('*/staged/recovery-attempt.*/voice-ready.json'))
         self.assertEqual(len(ready), 1)
         self.assertIn('"ready":1', ready[0].read_text())
 
@@ -103,6 +103,7 @@ class RecoveryWatchdog(support.Deadman):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.w/'reconcile-calls').exists())
         self.assertTrue(self.sd.exists())
+        self.assert_closed_to_delayed_work()
 
     def test_missing_prepared_generation_retains_obligation(self):
         (self.sd/'receipts/generation').rename(self.sd/'receipts/generation-retained')
@@ -110,6 +111,25 @@ class RecoveryWatchdog(support.Deadman):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.w/'reconcile-calls').exists())
         self.assertTrue(self.sd.exists())
+        self.assert_closed_to_delayed_work()
+
+    def assert_closed_to_delayed_work(self):
+        self.assertTrue((self.sd/'closing').exists())
+        self.assertTrue((self.sd/'receipts/closed').exists())
+        (self.w/'now').write_text('1600')
+        for script, arg in [('arm', 'B'), ('heartbeat', '1500')]:
+            result, _ = self.run_script(script, arg)
+            self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.sd/'alive').stat().st_mtime, 1000)
+
+    def test_missing_receipt_directory_still_closes_delayed_work(self):
+        (self.sd/'receipts').rename(self.sd/'receipts-retained')
+        result, _ = self.run_script('back')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.sd/'closing').exists())
+        for script, arg in [('arm', 'B'), ('heartbeat', '1500')]:
+            result, _ = self.run_script(script, arg)
+            self.assertNotEqual(result.returncode, 0)
 
     def test_missing_back_script_does_not_stop_watchdog(self):
         (self.sd/'back.sh').rename(self.sd/'back-retained.sh')
@@ -145,6 +165,9 @@ class RecoveryWatchdog(support.Deadman):
         result, _ = self.run_script('watch')
         self.assert_success(result)
         self.assertEqual((self.w/'ready-calls').read_text(), 'observed\nobserved\n')
+        attempts = list((self.w/'var/lib/ee9784-aside').glob('*/staged/recovery-attempt.*'))
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(sum((path/'voice-ready.json').stat().st_size > 0 for path in attempts), 1)
 
     def test_wrong_readiness_wrapper_pin_never_observes_or_releases(self):
         (self.sd/'recovery-assets/voice-ready.sh').write_text('#!/bin/sh\nexit 0\n')

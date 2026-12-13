@@ -384,6 +384,18 @@ checks remain open. Six synthetic reconciliation controls exercise the generated
 scripts, alongside the legacy dead-man controls. These are host-only tests,
 not Linux lifetime or measured recovery evidence.
 
+**Early closure and retained attempts (review follow-up, 13 December).**
+Put-back marks the stage closing and, when its receipt directory exists, closes
+that generation under the shared lock before checking generation data or pins.
+The stage-level marker also covers missing receipt metadata. Arms and heartbeats
+refuse either closure marker, and an already-closing stage keeps triggering the
+watcher regardless of a later lease timestamp. Rust subsequently validates and
+syncs the existing empty generation closure; a failed wrapper cannot reopen it.
+Each attempt gets a private, exclusive `recovery-attempt.*` directory for its
+timer, state and readiness output, including partial/failed attempts. Retries
+retain earlier evidence. Host staging's outer test observation allowance is
+30 seconds; production wrapper/caller timeouts are unchanged.
+
 **Saved-state admission (13 December).** A stage using the new recovery
 assets now requires a saved `state-before.txt`, its frozen collector and
 `state-compare.sh`. After unit/updater restoration, while still holding the
@@ -421,15 +433,16 @@ and a 32-character generation. The caller already holds the recovery lock on
 stdin, creates the protected stage directory and bounds this entire script to
 60 seconds. The script checks root ownership, write permissions and links along
 both paths and all five source files; their complete hashes are compiled into
-the script. Every source is checked before an exclusive `recovery-assets`
-directory is created. Files are copied at mode 0500 and checked again.
+the script. The inherited regular descriptor must match the protected fixed lock by device
+and inode, and reassert its exclusive flock, before anything is created. Every
+source is then checked before an exclusive `recovery-assets` directory is created. Files are copied at mode 0500 and checked again.
 
 It then calls the pinned preparation wrapper under 40 seconds, inheriting the
 same lock description. Only the exact state-3 receipt produces `RECOVERY-STAGED`
 with the generation. Existing receipts/assets, partial copying, utility failure
 and missing lock all refuse; partial evidence is retained, never adopted or
 removed. It starts no units, manager job, readiness collector or fixture.
-Ten host controls execute the shell on private fixtures with the real wrapper,
+Eleven host controls execute the shell on private fixtures with the real wrapper,
 synthetic artifacts and Linux-utility stand-ins. Linux execution and the row's
 protected incoming upload/watchdog ordering remain for the integration read.
 

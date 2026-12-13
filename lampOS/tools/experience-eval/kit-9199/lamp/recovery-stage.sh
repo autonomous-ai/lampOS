@@ -49,6 +49,15 @@ check_file() {
 }
 trusted "$stage"; [ -d "$stage" ] || incomplete
 trusted "$source"; [ -d "$source" ] || incomplete
+# Prove the inherited description before creating any staging state. Reasserting
+# its flock does not unlock the parent's shared open description.
+lock=/run/ee9784-ab-putback.lock
+trusted "$lock"; [ -f "$lock" ] && [ "$links" = 1 ] || incomplete
+[ -f /proc/self/fd/0 ] || incomplete
+held=$(/usr/bin/stat -Lc '%d:%i' /proc/self/fd/0) || incomplete
+expected=$(/usr/bin/stat -c '%d:%i' "$lock") || incomplete
+[ "$held" = "$expected" ] || incomplete
+/usr/bin/flock -n 0 || incomplete
 # Check every source before creating a destination. Existing or partial generations
 # and artifact directories are retained; this command never adopts or replaces one.
 [ ! -e "$stage/receipts" ] && [ ! -L "$stage/receipts" ] || incomplete

@@ -3,7 +3,9 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
 import test_timer_restore as support
 import timer_client
@@ -40,6 +42,20 @@ class RecoveryStage(unittest.TestCase):
             (self.source/name).chmod(0o600)
             script = script.replace(pin, hashlib.sha256(content).hexdigest())
         script = script.replace('stage=/var/lib/ee9784-ab', 'stage='+str(self.stage))
+        script = script.replace('lock=/run/ee9784-ab-putback.lock', 'lock='+str(f.lock_path))
+        # macOS exposes inherited descriptors under /dev/fd; GNU stat's identity
+        # forms are modeled with actual fstat/stat on the private held file.
+        script = script.replace('[ -f /proc/self/fd/0 ]', '[ -f /dev/fd/0 ]')
+        original_stat=(self.root/'stat').read_text()
+        extra=('if sys.argv[1:3]==["-Lc","%d:%i"]:\n'
+               ' m=os.fstat(0); print(f"{m.st_dev}:{m.st_ino}"); sys.exit(0)\n'
+               'if sys.argv[1:3]==["-c","%d:%i"]:\n'
+               ' m=os.stat(sys.argv[3]); print(f"{m.st_dev}:{m.st_ino}"); sys.exit(0)\n')
+        (self.root/'stat').write_text(original_stat.replace('assert sys.argv[1:4]',extra+'assert sys.argv[1:4]'))
+        flock=self.root/'flock'
+        flock.write_text(f'#!{sys.executable}\nimport fcntl,sys\nassert sys.argv[1:]==["-n","0"]\nfcntl.flock(0,fcntl.LOCK_EX|fcntl.LOCK_NB)\n')
+        flock.chmod(0o700)
+        script=script.replace('/usr/bin/flock',str(flock))
         for utility in ('stat', 'sha256sum', 'timeout'):
             script = script.replace('/usr/bin/'+utility, str(self.root/utility))
         self.script = self.root/'stage.sh'
@@ -48,7 +64,7 @@ class RecoveryStage(unittest.TestCase):
     def invoke(self, source=None, generation=support.GEN, inherited=True):
         return subprocess.run(['sh', str(self.script), str(source or self.source), generation],
                               stdin=self.fixture.held if inherited else subprocess.DEVNULL,
-                              capture_output=True, text=True, timeout=6)
+                              capture_output=True, text=True, timeout=30)
 
     def test_prepares_under_parent_lock_after_copy_and_pin_checks(self):
         result = self.invoke()
@@ -84,10 +100,18 @@ class RecoveryStage(unittest.TestCase):
         self.assertFalse(self.assets.exists())
         self.assertEqual((self.stage/'receipts/generation').read_text(), 'preserve')
 
-    def test_missing_shared_lock_retains_partial_stage(self):
+    def test_missing_shared_lock_creates_no_partial_stage(self):
         self.assertNotEqual(self.invoke(inherited=False).returncode, 0)
-        self.assertTrue(self.assets.exists())
+        self.assertFalse(self.assets.exists())
         self.assertFalse(self.fixture.marker.exists())
+        self.fixture.still_held()
+
+    def test_wrong_or_independently_opened_lock_creates_no_assets(self):
+        wrong=self.root/'wrong-lock';wrong.write_text('')
+        for path in (wrong,self.fixture.lock_path):
+            with path.open('r+') as held, patch.object(self.fixture,'held',held):
+                self.assertNotEqual(self.invoke().returncode,0)
+                self.assertFalse(self.assets.exists())
         self.fixture.still_held()
 
     def test_source_aliases_and_untrusted_ancestors_refuse_before_copy(self):
