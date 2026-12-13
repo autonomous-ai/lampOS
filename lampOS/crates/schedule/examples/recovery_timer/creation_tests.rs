@@ -47,10 +47,8 @@ impl Fixture {
             .or_else(|_| tempfile::tempdir_in("/tmp"))
             .unwrap();
         let stage = root.path().join("stage");
-        fs::create_dir(&stage).unwrap();
-        fs::set_permissions(&stage, fs::Permissions::from_mode(0o700)).unwrap();
-        fs::write(stage.join("generation"), format!("{GEN}\n")).unwrap();
-        fs::set_permissions(stage.join("generation"), fs::Permissions::from_mode(0o600)).unwrap();
+        let lock = root.path().join("putback.lock");
+        preparation::run_locked(&stage, GEN, super::lock(&lock).unwrap()).unwrap();
         let engine = Engine::open(
             Store::open(&root.path().join("engine")).unwrap(),
             "Etc/UTC",
@@ -58,7 +56,6 @@ impl Fixture {
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         )
         .unwrap();
-        let lock = root.path().join("putback.lock");
         Self {
             root,
             stage,
@@ -166,7 +163,7 @@ fn lock_busy_and_closed_or_changed_generation_make_no_calls() {
     fs::write(f.stage.join("generation"), format!("{SECOND}\n")).unwrap();
     assert_eq!(f.run(KEY, false), Err(Incomplete::Generation));
     assert!(f.calls.is_empty());
-    assert!(!f.stage.join("intents").exists());
+    assert!(disk_ledger(&f.stage).records.is_empty());
 }
 
 #[test]
@@ -193,6 +190,7 @@ fn links_and_public_stage_or_generation_are_refused() {
             _ => {
                 let target = f.root.path().join("target");
                 fs::write(&target, "unchanged").unwrap();
+                fs::remove_file(&f.lock).unwrap();
                 symlink(target, &f.lock).unwrap();
             }
         }

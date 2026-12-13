@@ -231,6 +231,13 @@ fn main() {
         .skip(1)
         .map(|arg| arg.into_string().map_err(|_| Incomplete::Input))
         .collect();
+    if let Ok(args) = &args
+        && args.first().map(String::as_str) == Some("prepare-shared")
+    {
+        let (value, code) = creation::preparation::output(creation::preparation::run(&args[1..]));
+        println!("{value}");
+        std::process::exit(code);
+    }
     let result = args.and_then(|args| {
         if args.first().map(String::as_str) == Some("create") {
             return creation::run(&args[1..]);

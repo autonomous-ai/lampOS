@@ -329,6 +329,9 @@ fn matching_generation(stage: &File, expected: &str) -> Result<(), Incomplete> {
     Ok(())
 }
 
+#[path = "preparation.rs"]
+pub(super) mod preparation;
+
 #[path = "restoration.rs"]
 pub(super) mod restoration;
 
@@ -347,7 +350,11 @@ fn run_at(
     generation(&stage, gen_id)?;
     // Store supplies a private directory, exclusive ownership, SQLite FULL
     // commits and directory sync. A failed commit ends this invocation.
+    let _intents = directory(&stage_path.join("intents"), true)?;
     let mut store = Store::open(&stage_path.join("intents")).map_err(|_| Incomplete::Storage)?;
+    if store.load().map_err(|_| Incomplete::Storage)?.is_none() {
+        return Err(Incomplete::Storage);
+    }
     create(&mut store, gen_id, key, rpc)
 }
 

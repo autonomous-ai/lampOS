@@ -2,7 +2,7 @@
 use super::*;
 use std::os::fd::AsFd;
 
-fn shared_lock(path: &Path, input: &impl AsFd) -> Result<File, Incomplete> {
+pub(super) fn shared_lock(path: &Path, input: &impl AsFd) -> Result<File, Incomplete> {
     let held: File = rustix::io::fcntl_dupfd_cloexec(input, 0)
         .map_err(|_| Incomplete::Storage)?
         .into();

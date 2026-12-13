@@ -60,11 +60,34 @@ the revision boundary. Altered replies exercise missing fields, cursor
 errors and changed snapshots. Every request made by the observer is checked
 to be one of its two read operations; synthetic labels never enter output.
 
+## Evaluation fixture preparation
+
+`recovery_timer prepare-shared GENERATION` prepares a fresh generation before
+any creation job is dispatched. This Linux/root-only mode inherits the held
+recovery lock on standard input, using the same identity and close-on-exec
+checks as `restore-shared`. The caller keeps its descriptor through staging.
+It creates `/var/lib/ee9784-ab/receipts` exclusively beneath the existing
+root-owned stage parent, syncs the parent, commits an empty schema-2 ledger,
+and writes/syncs the exact mode-0600 generation file last. No Schedule socket
+is opened. The caller must bound the complete process, including sync, to
+40 seconds and treat every nonzero exit or timeout as incomplete staging.
+
+An existing directory, even a partly prepared one, is retained and refused;
+preparation never clears or replaces history. A failed preparation admits no
+creation job. Creation now requires an existing intents directory and stored
+snapshot before any Schedule call. Restoration can close a prepared empty
+generation with no Schedule calls; missing history still stays incomplete.
+Preparation's exit-zero numeric receipt has state **3**, with version 1 and
+all other fields zero. State 3 means prepared, not restored or ready for audio.
+Errors retain the state-0/code/exit-3 schema. Artifact rebuilding, shell staging,
+manager dispatch and the exact device drill remain integration work.
+
 ## Evaluation fixture creation
 
 The separate `recovery_timer create GENERATION KEY` mode records and creates
 one scene-D room timer. It is Linux/root-only and requires the existing
-private `/var/lib/ee9784-ab/receipts` stage and its exact generation file.
+private `/var/lib/ee9784-ab/receipts` stage, its exact generation file and
+durable ledger from preparation.
 It takes the same `/run/ee9784-ab-putback.lock` as recovery, then checks the
 generation and absence of `closed` while holding that lock through completion.
 An occupied lock returns incomplete immediately. Generation mismatch, a
