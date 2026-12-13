@@ -4022,7 +4022,7 @@ cả hai người viết.
   (`~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/`). Mô tả của
   `make_skill` kể các trigger (giờ, người đến/đi, vỗ đầu …) nhưng không có
   câu nói hay giá trị trên web, và không nói skill đọc được web; việc theo
-  dõi chỉ nằm ở tham số `request`, vì mô tả đã ở 1.018/1.024 byte của
+  dõi chỉ nằm ở tham số `request`, vì mô tả phải nằm trong 1.024 byte của
   Gemini Live. Khi bật (trong lamp-voice của sản phẩm, chỉ worker thứ
   hai), lúc `make_skill` được khai báo: mô tả thêm
   `skill_recurring::STANDING_TOLD` (vượt 1.024 của Live, trong 16.384 của

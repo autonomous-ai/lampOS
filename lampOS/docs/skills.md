@@ -7751,7 +7751,7 @@ the same code for both writers.
   someone coming or going, a pat …) but neither a said phrase nor a web
   value, and what it can do (light, head, words, hum, a linked service)
   but not a read of the web; the watch was told only on its `request`,
-  since the description sat at 1,018 of Gemini Live's 1,024 bytes.
+  since the description had to stay within Gemini Live's 1,024 bytes.
   `remember`'s "keep it in mind for later" fit a phrase's standing rule.
   With the switch (on in the product's lamp-voice, the second worker
   alone), while `make_skill` is declared: its description adds

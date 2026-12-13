@@ -95,8 +95,8 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// someone coming or going, a pat …) but not a said phrase nor a web value,
 /// and what it can do (light, head, words, hum, a linked service) but not a
 /// read of the web; the watch was told only on its `request` parameter
-/// ([`REQUEST_TOLD`]), since the description sat at 1,018 of Gemini Live's
-/// 1,024 bytes. `remember`'s "keep it in mind for later" fit a phrase's
+/// ([`REQUEST_TOLD`]), since the description had to stay within Gemini
+/// Live's 1,024 bytes. `remember`'s "keep it in mind for later" fit a phrase's
 /// standing rule, and `web_search`'s "a price" fit a watch. Nothing told the
 /// model that a promise to act later needs the make: the action claims'
 /// "I'll tell you when …" is no claim (`action_claim`'s `PROMISED`).

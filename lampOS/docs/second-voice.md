@@ -9493,7 +9493,8 @@ asks, each in its own conversation after a "Hey Lamp." and its answer:
   Leo's ruling, 10 Dec): kit-10046's twenty live asks from lamp-9adf (f01 to f10 and o01 to o10
   of `~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/`) word
   for word, thirteen said starts and triggers the day's live runs on Kai,
-  Alex and Finn kept as a rule or missed, a lamp act on a sensed event no
+  Alex and Finn kept as a rule or missed (the `words-no-call` lines of
+  `~/lamp-rows/skill-builder/kit-10046/out-10046-*-live-1210-*/asks.tsv`), a lamp act on a sensed event no
   product skill does ("When the air gets stuffy, flash the light red.":
   Stuffy air owns the event, but its act is a shade dimmer and one line),
   a phrase with a fetch ("When I say good morning, tell me my calendar."),
