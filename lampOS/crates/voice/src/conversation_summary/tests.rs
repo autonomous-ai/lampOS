@@ -572,6 +572,104 @@ fn a_conversations_end_keeps_its_note_with_the_rest_folded_in() {
     assert!(room.contains("room's") && !room.contains("Lima"), "{room}");
 }
 
+/// #10062: a batch the summary's thread never got, its queue full, is
+/// given back, so the conversation's end folds it into the talk note.
+/// Before, it stayed marked as given and was lost from the note and the
+/// talk note for good.
+#[test]
+fn a_batch_dropped_with_the_queue_full_still_reaches_the_talk_note() {
+    let summaries = own_summaries();
+    let start = Instant::now();
+    summaries.lock().unwrap().keep(
+        None,
+        "Current activity: none\nKey facts:\n- first".into(),
+        start,
+    );
+    // No room at all: every job is dropped, as with two already waiting.
+    let (jobs, _work) = sync_channel(0);
+    let queue = Queue { jobs, summaries };
+    let thread = Mutex::new(Thread::new());
+    // The fewest exchanges that make a batch due.
+    let due_at = Thread::KEPT_A_SCOPE as u64 - 1;
+    for request in 1..=due_at {
+        let at = start + Duration::from_secs(request);
+        exchange(
+            &mut thread.lock().unwrap(),
+            request,
+            &format!("I said line {request}"),
+            "Mm.",
+            None,
+            at,
+        );
+    }
+    let now = start + Duration::from_secs(due_at + 1);
+    let dropped = DROPPED.load(Ordering::Acquire);
+    queue.after_turn(&thread, now);
+    assert!(
+        DROPPED.load(Ordering::Acquire) > dropped,
+        "the batch was dropped"
+    );
+    let kept = ended_with(summaries, &thread, None, now, true, &folding).unwrap();
+    for request in 1..=due_at {
+        let line = format!("- I said line {request}");
+        assert!(kept.lines().any(|kept| kept == line), "{line}: {kept}");
+    }
+}
+
+/// #10111: a batch is handed to the observation pass only once the
+/// summary's thread took it. With the queue full turn after turn (or its
+/// thread gone), the given-back batch is due each turn and never handed
+/// on, so no one-exchange fold uses up the conversation's folds; with
+/// room, the batch is handed on once.
+#[test]
+fn a_batch_given_back_is_handed_to_the_observation_pass_only_once_taken() {
+    let start = Instant::now();
+    let due_at = Thread::KEPT_A_SCOPE as u64 - 1;
+    let turns = |queue: &Queue| {
+        let thread = Mutex::new(Thread::new());
+        let handed = Mutex::new(Vec::new());
+        for request in 1..=due_at + 4 {
+            let at = start + Duration::from_secs(request);
+            exchange(
+                &mut thread.lock().unwrap(),
+                request,
+                &format!("I said line {request}"),
+                "Mm.",
+                None,
+                at,
+            );
+            queue.after_turn_with(&thread, at, |_, requests| {
+                handed.lock().unwrap().push(requests);
+            });
+        }
+        handed.into_inner().unwrap()
+    };
+    // No room at all, the summary's thread still there.
+    let (jobs, _work) = sync_channel(0);
+    let full = Queue {
+        jobs,
+        summaries: own_summaries(),
+    };
+    assert_eq!(turns(&full), Vec::<Vec<u64>>::new());
+    // The summary's thread gone.
+    let (jobs, work) = sync_channel(0);
+    drop(work);
+    let gone = Queue {
+        jobs,
+        summaries: own_summaries(),
+    };
+    assert_eq!(turns(&gone), Vec::<Vec<u64>>::new());
+    // Room: the batch is handed on once, as it is taken.
+    let (jobs, _work) = sync_channel(QUEUE);
+    let room = Queue {
+        jobs,
+        summaries: own_summaries(),
+    };
+    let handed = turns(&room);
+    assert_eq!(handed.len(), 1, "{handed:?}");
+    assert!(!handed[0].is_empty(), "{handed:?}");
+}
+
 /// A forget since the conversation began, or one while its end is made,
 /// keeps no talk note; a model that fails at the end keeps the note so far.
 #[test]
