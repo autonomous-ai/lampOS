@@ -3,14 +3,16 @@
 Train #10509 merged #10210 and #10267 at 48723602cf. Their ARM64 runs
 49141098669 and 49137849747 passed. The merged tree matches the rehearsal.
 
-Third's three replacements start independently at that commit. Review
-requested on each. Hosted ARM64 runs were in progress at 02:52 GMT+7.
+Third's three replacements start independently at that commit. Reviewer 3
+cleared each head and all three passed hosted ARM64 and required checks
+by 03:50 GMT+7. Train 1514 (#10515) includes #10512. I requested the
+next train for #10514. The separate memory read for #10513 is pending.
 
 | Replacement | Original | Head | ARM64 run | Focused voice tests passed |
 |---|---|---|---|---|
 | #10512 | #10196 | 7d66813e8e | 49155701083 | 118 |
 | #10513 | #10217 | c322c4136f | 49155813542 | 141 |
-| #10514 | #10269 | 317b75cfc7 | 49155885071 | 70 |
+| #10514 | #10269 | 9cd312346e | 49157144977 | 70 |
 
 All three passed workspace builds, formatting, strict Clippy for the
 targeted crates, switch registry tests and docs links. Each simulator
@@ -19,7 +21,9 @@ carried-scope fixture on #10512 passed with SSD temporary storage. Both
 cut-in tests and all 266 install tests passed there. All three passed eight
 function tests. Stopped broader voice and remaining install runs to protect
 the shared Mac's lamp trial. All observed voice failures passed in bounded
-two-thread reruns (23, 24 and 25). Full coverage remains with hosted CI.
+two-thread reruns (23, 24 and 25). Hosted CI passed.
+For #10514 the final patch removed the stale stop audio path listing and
+corrected a comment. All 11 guard tests and hosted run 49157143431 passed.
 No lamp touched. Keep #10513 separate from #9915 pending its nightly
 assertion change. Composition notes on #9075 c7679213629 and c7679223647.
 
