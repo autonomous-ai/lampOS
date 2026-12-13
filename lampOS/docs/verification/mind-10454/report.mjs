@@ -50,7 +50,7 @@ export function route(arm, requests, voice) {
     return requests.length || voice.length
       ? { ...unknown, mismatch: true }
       : { actual: 'direct', agent_first_ms: null };
-  if (!voice.length) return unknown;
+  if (!voice.length) return { ...unknown, ambiguous: requests.length > 0 };
   if (!requests.length)
     return { ...unknown, fallback: voice.some((v) => v.status !== 200), ambiguous: true };
   if (requests.some((r) => r.arm !== arm)) return { ...unknown, mismatch: true };
@@ -136,6 +136,9 @@ export function report(blocks, plays, scored, requests, voice) {
     return {
       ...r,
       ...common,
+      adapter_reason: posts.find((q) => q.reason)?.reason ?? null,
+      adapter_status: posts.map((q) => q.status).join(','),
+      voice_status: receipts.map((v) => v.status).join(','),
       requests: posts.length,
       markers: receipts.length,
       ...evidence,

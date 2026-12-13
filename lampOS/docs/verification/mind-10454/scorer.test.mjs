@@ -105,7 +105,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fixture, ids } from './fixture.test-helper.mjs';
 import { plan } from './blocks.mjs';
-import { categories } from './clips.mjs';
+import { existsSync } from 'node:fs';
+import { categories, sha } from './clips.mjs';
 
 for (const phase of ['paired', 'before', 'after'])
   test('score sealed ' + phase + ' targets with native readers and route receipts', (t) => {
@@ -209,6 +210,46 @@ for (const phase of ['paired', 'before', 'after'])
         reason: null,
       });
       run('early');
+      rmSync(join(dir, 'requests.json'));
+      const log =
+        requests
+          .slice(0, 22)
+          .map((q) => {
+            const pass = q.arm === 'autonomous';
+            const ok = q.status === 200;
+            const duration = ok ? 1000 : 30;
+            return JSON.stringify({
+              time: q.at / 1000,
+              chat: true,
+              engine: pass ? null : 'claude',
+              first_ms: q.first_ms,
+              done_ms: duration,
+              chars: ok ? 31 : 0,
+              status: q.status,
+              ...(ok ? {} : pass ? { kind: 'pass' } : { kind: 'fail', reason: 'warming' }),
+            });
+          })
+          .join('\n') + '\n';
+      writeFileSync(join(dir, 'adapter.jsonl'), log);
+      const checkpoint = (name) =>
+        JSON.parse(
+          execFileSync(process.execPath, [join(code, 'checkpoint.mjs'), dir, join(dir, name)], {
+            env,
+            stdio: 'pipe',
+          }),
+        );
+      const counts = checkpoint('count');
+      assert.equal(counts.claude, 9);
+      assert.equal(counts.takeovers, 1);
+      assert.equal(counts.takeover_cases[0].id, plays[18].id);
+      assert.equal(counts.takeover_cases[0].reason, 'warming');
+      assert.equal(counts.collection_sha256, sha(readFileSync(join(dir, 'collection.json'))));
+      assert.equal(
+        readFileSync(join(dir, 'count/routes.tsv'), 'utf8').trim().split('\n').length,
+        21,
+      );
+      assert.deepEqual(checkpoint('repeat'), counts);
+      assert(!existsSync(join(dir, 'decision.json')));
       assert.equal(JSON.parse(readFileSync(join(dir, 'early/report.json'))).rows.length, 20);
     }
     plays[0].id = plays[1].id;
