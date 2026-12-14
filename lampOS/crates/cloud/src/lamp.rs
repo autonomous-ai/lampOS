@@ -85,8 +85,8 @@ pub struct Real {
     /// Where a face from the app's photo goes, with `LAMP_PHOTO_FACES=on`
     /// (#1968, `crate::photos`).
     pub photos: Option<crate::photos::Place>,
-    /// The eyes asked for the faces they know and to forget one, with
-    /// `LAMP_FACES_PAGE=on` (#2192, `crate::faces`).
+    /// The eyes asked for the faces they know and to forget one, where
+    /// their request socket is (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
     /// The lamp's timers and reminders for the app, with
     /// `LAMP_APP_SCHEDULE=on` (#2195, `crate::schedule`).
