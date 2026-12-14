@@ -8270,6 +8270,7 @@ fn the_usage_limit_line_has_each_language() {
         Language::Korean,
         Language::French,
         Language::Danish,
+        Language::Spanish,
     ] {
         assert_ne!(
             fixed_in(Some(language), DOWN_LINE_LIMIT),

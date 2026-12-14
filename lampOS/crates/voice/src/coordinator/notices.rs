@@ -1056,6 +1056,7 @@ mod loading_tests {
             (Language::Korean, '가'..='힣'),
             (Language::French, 'À'..='ÿ'),
             (Language::Danish, 'À'..='ÿ'),
+            (Language::Spanish, 'À'..='ÿ'),
         ] {
             let words = language.fixed(english).unwrap();
             assert!(has(words, script), "{language:?}: {words}");

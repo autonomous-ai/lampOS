@@ -30808,6 +30808,7 @@ mod tests {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ] {
             assert!(!super::says_at_once(Some(language)), "{language:?}");
         }

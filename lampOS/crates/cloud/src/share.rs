@@ -222,6 +222,16 @@ pub fn visibility_note(mode: &str, language: &str) -> &'static str {
         ("da", _) => {
             "Offentlig: den sendes til Store og tjekkes, og derefter kan alle se og installere den."
         }
+        // Spanish (#10520).
+        ("es", "private") => {
+            "Privada: se envía a la Store y se revisa como cualquier otra habilidad; solo tú puedes verla e instalarla en tus lámparas."
+        }
+        ("es", "unlisted") => {
+            "No listada: se envía a la Store y se revisa como cualquier otra habilidad; no aparece en la lista, y cualquiera que tenga su enlace puede instalarla."
+        }
+        ("es", _) => {
+            "Pública: se envía a la Store y se revisa, y después cualquiera puede verla e instalarla."
+        }
         (_, "private") => {
             "Private: it goes to the Store and is checked like any other skill; only you can see it and install it on your lamps."
         }

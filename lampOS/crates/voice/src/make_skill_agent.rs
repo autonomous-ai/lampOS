@@ -246,6 +246,7 @@ fn openings() -> impl Iterator<Item = &'static str> {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ]
         .into_iter()
         .filter_map(|language| language.fixed(MAKE_OPENING)),
