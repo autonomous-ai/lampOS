@@ -123,8 +123,7 @@ pub const INPUTS: [InputSpec; 12] = [
         source: "eyes",
         max_age_ms: 5_000,
     },
-    // How the near face seems (#1671): at most every 2 s, good for 5. Taken
-    // only with `LAMP_MOOD_SEEMS=on` ([`InputAdapter::with_seems`]).
+    // How the near face seems (#1671): at most every 2 s, good for 5.
     InputSpec {
         topic: HumanSeems::TOPIC,
         type_name: HumanSeems::TYPE,
@@ -150,9 +149,6 @@ pub const INPUTS: [InputSpec; 12] = [
 /// comes at most every 2 s, and with both readers taking turns, one every
 /// 4 s, so this covers a look or two missed.
 pub const BLENDSHAPES_HOLD_US: u64 = 10_000_000;
-
-/// The switch for how the near face seems as an input (#1671): `on` only.
-pub const SEEMS_ENVIRONMENT: &str = "LAMP_MOOD_SEEMS";
 
 /// Reasons contain no payload values or words and are safe to count. A failed
 /// source is optional: the runtime leaves the other inputs running.
@@ -291,8 +287,6 @@ pub struct InputAdapter {
     reminders: BTreeSet<(String, u64, u64)>,
     reminders_exhausted: bool,
     counts: InputCounts,
-    /// How the near face seems is taken (`LAMP_MOOD_SEEMS=on`).
-    seems: bool,
     /// Until when FER+'s reads are not taken: [`BLENDSHAPES_HOLD_US`] after
     /// Blendshape V2's last.
     blendshapes_until_us: u64,
@@ -315,17 +309,8 @@ impl InputAdapter {
             reminders: BTreeSet::new(),
             reminders_exhausted: false,
             counts: InputCounts::default(),
-            seems: false,
             blendshapes_until_us: 0,
         })
-    }
-
-    /// Take how the near face seems (#1671, `LAMP_MOOD_SEEMS=on`); without
-    /// it the runtime doesn't subscribe, and any message is ignored before
-    /// it is read.
-    pub fn with_seems(mut self, on: bool) -> Self {
-        self.seems = on;
-        self
     }
 
     pub fn counts(&self) -> InputCounts {
@@ -396,9 +381,6 @@ impl InputAdapter {
             .position(|spec| spec.topic == message.header.topic)
             .ok_or(InputError::UnknownTopic)?;
         let spec = INPUTS[index];
-        if spec.topic == HumanSeems::TOPIC && !self.seems {
-            return Ok(Vec::new());
-        }
         let (mut observed_us, mut valid_until_us) = envelope(message, spec, now_us, now_unix_ms)?;
         let payload = parse(message, index)?;
         if let Some(stamp) = payload.stamp() {

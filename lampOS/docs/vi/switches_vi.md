@@ -2097,3 +2097,9 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+## Nhịp thở chung (#10529)
+
+Khi chạy, `lamp-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
+Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
+tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.

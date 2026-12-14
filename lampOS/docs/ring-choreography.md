@@ -237,7 +237,7 @@ iMac's camera on 16 Oct.
 
 The ring's resting breath and the head's (Expression's idle layer,
 [alive.md](alive.md)) are one breath: on the boot clock over 5.2 s, as
-always, and where Mood runs (`LAMP_MOOD=on`, [mood.md](mood.md)), at the
+always, and where Mood runs ([mood.md](mood.md)), at the
 phase Mood keeps in `mood/state`'s `breath`. There is no switch of the
 ring's own: without Mood, or with no fresh state, every frame is what it
 was. The ring worker reads `mood/state` four times a second

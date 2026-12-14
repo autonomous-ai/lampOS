@@ -9,8 +9,7 @@
 //! Listening, thinking, speaking and muted are fixed and never take it.
 //!
 //! It only shapes the face; it never decides whether the ring may show
-//! anything. There is no switch of its own: Mood is off unless
-//! `LAMP_MOOD=on`, and without it nothing here changes a frame. As with the
+//! anything. As with the
 //! head's hand ([`crate::ring_head`]), the bus is read by a thread of its
 //! own, never by the ring's loop.
 use lamp_bus::{Bus, Message};

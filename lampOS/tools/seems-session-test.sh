@@ -58,12 +58,10 @@ env_on() {
 }
 env_on "$SCRIPT" on 2>/dev/null
 eyes=$(cat "$T/dropins/lamp-eyes.service.d/zz-seems-session.conf" 2>/dev/null)
-mood=$(cat "$T/dropins/lamp-mood.service.d/zz-seems-session.conf" 2>/dev/null)
 check "the eyes' own command line, with both readers and the log added" \
   '[ "$(printf "%s\n" "$eyes" | sed -n 3p)" = "ExecStart=/opt/lampOS/lamp-eyes/current/lamp-eyes --own-flag --seems $T/models/ferplus.onnx --mouth-model $T/models/mesh.onnx --seems-blendshapes $T/models/blend.onnx --seems-log $T/seems.log" ] && [ "$(printf "%s\n" "$eyes" | sed -n 2p)" = "ExecStart=" ]'
 check "the brows' switch on for the eyes" 'printf "%s\n" "$eyes" | grep -qx "Environment=LAMP_SEEMS_BROW_LOW=on"'
-check "Mood on with the face's input, its own command line kept" \
-  'printf "%s\n" "$mood" | grep -qx "Environment=LAMP_MOOD=on LAMP_MOOD_SEEMS=on" && printf "%s\n" "$mood" | grep -qx "ExecStart=/opt/lampOS/lamp-mood/current/lamp-mood --own-flag"'
+check "Mood needs no session override" '[ ! -e "$T/dropins/lamp-mood.service.d/zz-seems-session.conf" ]'
 check "Mood's state tapped to the session's folder, and off in an hour" \
   'grep -q "systemd-run .*StandardOutput=file:$T/run/mood.txt /bin/lamp-bus --root /run/lampos-bus tap mood/state" "$T/calls" && grep -q "systemd-run .*--on-active=1h .* off" "$T/calls"'
 check "the folder is the session's own" '[ "$(stat -c %a "$T/run")" = 700 ]'
