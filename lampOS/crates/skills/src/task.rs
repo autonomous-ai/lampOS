@@ -46,7 +46,7 @@
 //!   its next trigger, never this one's.
 //! - **Limits**: one `do.task` at a time a skill, and at most [`PER_SKILL`]
 //!   a skill and [`ALL_SKILLS`] across every skill in any 24 hours
-//!   ([`Runs`]); with `LAMP_SKILL_RUNS_VOICE_SHARE` set, none once what is
+//!   ([`Runs`]); none once what is
 //!   left of the lamp's day on the relay is the voice's share
 //!   ([`crate::relay_share`], #7342).
 //! - **The hand-over** ([`HandOver::line`]): one line to lamp-tasks
@@ -977,8 +977,7 @@ pub fn would_refuse(skill: &str, state: Option<&Path>, now_ms: u64) -> Option<St
 }
 
 /// Refused once what is left of the lamp's day on the relay is the voice's
-/// share, with `LAMP_SKILL_RUNS_VOICE_SHARE` set (#7342,
-/// [`crate::relay_share`]); off, never.
+/// share (#7342, [`crate::relay_share`]).
 fn voice_share(now_ms: u64) -> Result<(), String> {
     match crate::relay_share::would_refuse(now_ms) {
         Some(why) => Err(format!("{NOT_HANDED}{why}")),
@@ -3367,7 +3366,7 @@ mod tests {
         set_on_here(None);
     }
 
-    /// #7342: with `LAMP_SKILL_RUNS_VOICE_SHARE` set, a run is refused
+    /// #7342: a run is refused
     /// before it is handed over once the relay's day left is the voice's
     /// share, in words the lamp can say, and nothing is counted; below it,
     /// or with the switch off, runs go as before.
@@ -3391,7 +3390,7 @@ mod tests {
             relay_share::keep(&cloud, &reading).unwrap();
         };
         set_on_here(Some(true));
-        relay_share::set_here(Some(0.5), Some(&cloud));
+        relay_share::set_here(Some(&cloud));
         // Below the mark: let through.
         kept(0.49);
         assert_eq!(would_refuse("share-skill", Some(&state), now), None);
@@ -3421,11 +3420,7 @@ mod tests {
             would_refuse("share-skill", Some(&state), now + DAY_MS),
             None
         );
-        // Off: the same reading changes nothing.
-        relay_share::set_here(None, Some(&cloud));
-        assert_eq!(would_refuse("share-skill", Some(&state), now + 3), None);
-        drop(begin("share-skill", Some(&state), now + 3).unwrap());
-        relay_share::set_here(None, None);
+        relay_share::set_here(None);
         set_on_here(None);
     }
 
