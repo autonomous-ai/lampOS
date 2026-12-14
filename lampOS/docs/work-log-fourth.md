@@ -1,3 +1,25 @@
+## 2026-12-14 - Numeric service events (#10152)
+
+[PR #10554](https://github.com/autonomous-ai/lampOS/pull/10554) on
+`fourth/service-events-10152` at `26483d02a2ed933d0a5b74910af95cbb1836b591`,
+base `c95fe7f289`. PM ruling c7691466550 keeps deletion requests private.
+Memory-builder read requested c7691754906. Pipeline owns the register.
+ARM64 run 49240496350 pending at submission. No lamp run or deployment.
+
+The restricted socket integration test failed first with a missing event.
+Now 5 socket and 46 focused library tests pass, as do format, strict
+Clippy on all targets of the three crates and the path check. I stopped
+the older broad library run during origin_walk after revising the queue
+drop counter. Full workspace testing belongs to hosted CI.
+
+Mac debug, two clock reads plus typed reply flag decoding and enqueue,
+101 reports 50 ms apart. First / next 100 p99 / maximum, in microseconds,
+were 22.1 / 50.8 / 72.1 with a writable bus and 20.1 / 51.9 / 53.5
+with an unusable root. Both below the 1 ms target, zero queue rejections.
+This excludes the service itself and bus delivery. Earlier 1 ms spacing
+filled the queue (126 of 1,001 rejected), hence the worker reports drops.
+The event is best effort and cannot establish that a deletion happened.
+
 ## 2026-12-14 - Second voice stop check (#10456) · 20508 INCOMPLETE
 
 [PM booking](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7686894059)
