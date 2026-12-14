@@ -6443,7 +6443,10 @@ impl Onboarding {
         let cut = self.app_running();
         let led = self.drop_led();
         self.app.permitted = None;
-        if self.sit_photos == SitPhotos::Running {
+        // The photos are stopped whenever they run in this process, even
+        // when this walk's state no longer says so (lamp-e82d, 14 Dec: a
+        // skip with "no step cut" left them taking angles for a minute).
+        if self.sit_photos == SitPhotos::Running || face_angles::running() {
             // Paused, the angles kept so far stay pending for this walk.
             face_angles::stop(!skipped);
             self.sit_photos = SitPhotos::Idle;
@@ -6948,6 +6951,10 @@ impl Onboarding {
         // The step redone is told asked again once its ask plays.
         self.asked_told = None;
         if step == Step::WhereYouSit {
+            // Photos still running from before end first, their angles let go.
+            if self.sit_photos == SitPhotos::Running {
+                face_angles::stop(false);
+            }
             self.sit_photos = SitPhotos::Idle;
         }
         if self.walk_v2 {
