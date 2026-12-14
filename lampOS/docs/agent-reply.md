@@ -28,3 +28,9 @@ shared with local chat. Tool events, a missing Done or an unsplit piece over
 
 Run `cargo test --locked -p lamp-voice --lib agent_reply` from `lampOS` for
 the host tests. They exercise the service boundary with a scripted adapter.
+
+Due reminders on this route go directly to speech after the standard
+validation, admission and memory exclusion. A repeat is announced as such.
+A late or grouped delivery uses a short cue for earlier items instead of
+estimating the delay. Each item gets its own bounded render in order. The
+lamp completes the group once. Neither chat service receives reminder text.

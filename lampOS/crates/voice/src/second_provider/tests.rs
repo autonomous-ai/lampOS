@@ -27954,3 +27954,63 @@ async fn agent_reply_admitted_speech_and_written_words_each_reach_the_adapter_on
     );
     assert!(calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn agent_reminders_are_spoken_as_data_without_chat_or_tools() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).saying_reminders(true);
+    let mut repeated = reminder(1, "Stretch.");
+    if let ProviderInput::Reminder {
+        again, late_by_ms, ..
+    } = &mut repeated
+    {
+        *again = true;
+        *late_by_ms = Some(0);
+    }
+    engine.submit(repeated);
+    let events = turn(&mut engine).await;
+    let expected = format!("Again. {}", crate::ring_clips::words(None, "Stretch."));
+    assert_eq!(events[1], format!("said:{expected}"));
+    assert_eq!(events[2], format!("audio:{}", expected.len()));
+    assert_eq!(&events[3..], ["generated", "complete"]);
+    let mut due = reminder(2, "Open the door.");
+    if let ProviderInput::Reminder {
+        also,
+        again,
+        late,
+        late_by_ms,
+        ..
+    } = &mut due
+    {
+        also.push("Turn off the light.".into());
+        *again = true;
+        *late = true;
+        *late_by_ms = Some(600_000);
+    }
+    engine.submit(due);
+    let events = turn(&mut engine).await;
+    let words: String = events
+        .iter()
+        .filter_map(|e| e.strip_prefix("said:"))
+        .collect();
+    assert_eq!(
+        words,
+        "Again. From earlier. Open the door. Turn off the light."
+    );
+    assert_eq!(events.last().map(String::as_str), Some("complete"));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event.starts_with("audio:"))
+            .count(),
+        2
+    );
+    engine.submit(reminder(3, "  "));
+    assert_eq!(turn(&mut engine).await, ["deferred:Invalid"]);
+    assert!(script.asked.lock().unwrap().is_empty());
+    assert!(calls.lock().unwrap().is_empty());
+}
