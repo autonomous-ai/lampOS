@@ -1534,10 +1534,7 @@ pub struct Onboarding {
     /// with nothing asked ([`skill::WHO_YOU_ARE_NO_ASK`]); the walk never
     /// asks the face question itself, nor once more after the walk.
     face_no_ask: bool,
-    /// [`Self::face_no_ask`] with `LAMP_FACE_LEARN_LATER` and
-    /// `LAMP_REMEMBER_SPEAKER` on ([`learn_later::switched`], #7876): with
-    /// the eyes knowing nobody, "What should I call you?" once after a
-    /// conversation's greeting.
+    /// Tests can exercise the delayed name prompt after a greeting.
     learn_later: bool,
     /// How many people the eyes know, read by its own thread, only with
     /// [`Self::learn_later`].
@@ -10719,20 +10716,12 @@ mod tests {
         }
     }
 
-    /// Any of the three switches off (`learn_later::switched`): never asked.
     #[test]
     fn learn_later_off_is_never_asked() {
         let mut room = learning_later("learn-later-off");
         room.walk.learn_later = false;
         assert_eq!(greeted(&mut room, "Hi lamp.", true), NONE);
         assert_eq!(room.walk.kept().learn_later, learn_later::Kept::default());
-        for (learn, no_ask, speaker) in [
-            (None, true, Some("on")),
-            (Some("on"), false, Some("on")),
-            (Some("on"), true, None),
-        ] {
-            assert!(!learn_later::switched(learn, no_ask, speaker));
-        }
     }
 
     /// Every fixed line the walk begins ("Say only this: ...") is its own

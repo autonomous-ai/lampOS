@@ -30,10 +30,6 @@ impl Generation {
     }
 }
 
-pub fn switched_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 pub(crate) fn generation() -> Generation {
     Generation {
         epoch: epoch(),
@@ -1044,11 +1040,7 @@ mod tests {
     }
 
     #[test]
-    fn remember_speaker_is_an_exact_opt_in_and_is_passed_to_tool_routing() {
-        assert!(switched_on(Some("on")));
-        for value in [None, Some("off"), Some("true"), Some("ON"), Some(" on")] {
-            assert!(!switched_on(value));
-        }
+    fn remember_speaker_flag_is_passed_to_tool_routing() {
         let flags: Vec<_> = [
             "--who-socket",
             "/tmp/eyes.sock",

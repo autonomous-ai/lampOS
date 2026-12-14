@@ -69,18 +69,6 @@ pub const LINE_SEEN_US: u64 = 6_000_000;
 /// A line this soon after the ask is its answer.
 pub const ANSWER_WITHIN_US: u64 = 30_000_000;
 
-/// Whether the feature acts: its own switch `on`, with `LAMP_FACE_NO_ASK`
-/// (`face_no_ask`, the walk's own reading) and `LAMP_REMEMBER_SPEAKER` on.
-pub fn switched(
-    learn_later: Option<&str>,
-    face_no_ask: bool,
-    remember_speaker: Option<&str>,
-) -> bool {
-    learn_later == Some("on")
-        && face_no_ask
-        && crate::remember_speaker::switched_on(remember_speaker)
-}
-
 /// The function the model calls when the person, just asked, makes clear
 /// they would rather not say or not be asked.
 pub const DECLINED: &str = "not_telling_their_name";
@@ -368,16 +356,6 @@ mod tests {
     use super::*;
 
     const S: u64 = 1_000_000;
-
-    #[test]
-    fn the_three_switches_go_on_together() {
-        assert!(switched(Some("on"), true, Some("on")));
-        assert!(!switched(None, true, Some("on")));
-        assert!(!switched(Some("yes"), true, Some("on")));
-        assert!(!switched(Some("on"), false, Some("on")));
-        assert!(!switched(Some("on"), true, None));
-        assert!(!switched(Some("on"), true, Some("off")));
-    }
 
     #[test]
     fn the_ask_is_the_walks_own_line() {

@@ -60,12 +60,7 @@ pub(crate) fn again_later(step: Step) -> bool {
     WALK.contains(&step) && !matches!(step, Step::WhereYouSit | Step::WhoYouAre)
 }
 
-/// Whether the switch reads on.
-pub fn switched(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The switch in this process's environment.
+/// Disabled in the product. Tests can opt in directly.
 pub fn on() -> bool {
     #[cfg(test)]
     if ON_FOR_TEST.with(std::cell::Cell::get) || ISOLATED_WALK.get().is_some() {
