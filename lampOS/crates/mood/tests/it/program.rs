@@ -21,7 +21,7 @@ fn command() -> Command {
 }
 
 #[test]
-fn disabled_binary_preserves_an_existing_bus_byte_for_byte() {
+fn invalid_startup_preserves_an_existing_bus_byte_for_byte() {
     let root = tempfile::Builder::new()
         .prefix("mof")
         .tempdir_in("/tmp")
@@ -33,12 +33,7 @@ fn disabled_binary_preserves_an_existing_bus_byte_for_byte() {
         .arg(root.path())
         .output()
         .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("\"enabled\":false"));
+    assert!(!output.status.success());
     assert_eq!(
         fs::read(root.path().join("sentinel")).unwrap(),
         b"existing bus data\0"
@@ -47,9 +42,9 @@ fn disabled_binary_preserves_an_existing_bus_byte_for_byte() {
 }
 
 #[test]
-fn enabled_binary_requires_an_explicit_local_zone() {
+fn binary_requires_an_explicit_local_zone() {
     let output = command()
-        .args(["--enable", "--clock-id", "test-host"])
+        .args(["--clock-id", "test-host"])
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -67,7 +62,6 @@ fn a_live_owner_is_exclusive_and_publishes_no_actuator_topics() {
         .subscribe_typed(MoodState::TOPIC, "test", MoodState::TYPE)
         .unwrap();
     let args = [
-        "--enable",
         "--zone",
         "UTC",
         "--clock-id",
@@ -124,13 +118,12 @@ fn a_live_owner_is_exclusive_and_publishes_no_actuator_topics() {
 }
 
 #[test]
-fn finite_enabled_run_reports_counts_and_can_be_restarted_without_private_state() {
+fn finite_run_reports_counts_and_can_be_restarted_without_private_state() {
     let root = tempfile::Builder::new()
         .prefix("mor")
         .tempdir_in("/tmp")
         .unwrap();
     let args = [
-        "--enable",
         "--zone",
         "UTC",
         "--clock-id",
@@ -159,39 +152,8 @@ fn finite_enabled_run_reports_counts_and_can_be_restarted_without_private_state(
     assert!(!root.path().join("memory").exists());
 }
 
-/// #1670: the product unit's switch. Only `LAMP_MOOD=on` starts Mood as
-/// `--enable` does; any other value leaves the bus untouched.
 #[test]
-fn only_lamp_mood_on_starts_it_as_enable_does() {
-    for value in ["", "off", "ON", "1", "true"] {
-        let root = tempfile::Builder::new()
-            .prefix("mos")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let output = command()
-            .env("LAMP_MOOD", value)
-            // Bounded, so a run wrongly started ends and fails here.
-            .args([
-                "--zone",
-                "UTC",
-                "--clock-id",
-                "test-host",
-                "--run-for-ms",
-                "600",
-            ])
-            .arg("--bus-root")
-            .arg(root.path())
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{value:?}");
-        assert!(
-            String::from_utf8_lossy(&output.stdout).contains("\"enabled\":false"),
-            "{value:?}"
-        );
-        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0, "{value:?}");
-    }
-    // On: it runs, says its state on the bus, and ends when its time is up.
-    // The lamp's own zone (`system`) is how the product unit runs it.
+fn stale_environment_cannot_disable_mood() {
     let zones: &[&str] = if cfg!(target_os = "linux") {
         &["UTC", "system"]
     } else {
@@ -203,7 +165,8 @@ fn only_lamp_mood_on_starts_it_as_enable_does() {
             .tempdir_in("/tmp")
             .unwrap();
         let output = command()
-            .env("LAMP_MOOD", "on")
+            .env("LAMP_MOOD", "off")
+            .env("LAMP_MOOD_SEEMS", "off")
             .args([
                 "--zone",
                 zone,

@@ -6296,11 +6296,12 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             "{arg}"
         );
     }
-    assert!(
-        include_str!("../../../deploy/product/lamp-mood.service")
-            .lines()
-            .any(|line| line == "Environment=LAMP_MOOD_SEEMS=on")
-    );
+    let mood = include_str!("../../../deploy/product/lamp-mood.service");
+    assert!(mood.lines().any(
+        |line| line.starts_with("ExecStart=") && line.contains("lamp-mood serve --zone system")
+    ));
+    assert!(!mood.contains("LAMP_MOOD"));
+    assert!(!mood.contains("--enable"));
 }
 
 /// A light show a person asks for comes with the product (#5745): Light

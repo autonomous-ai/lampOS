@@ -13,7 +13,7 @@
 #             the plain breath within Mood's 2.5 s.
 #
 # Mood runs as a transient unit, lamp-mood-check, as RUN_AS (the bus's user),
-# with LAMP_MOOD=on; nothing is installed and on any exit it is stopped. It
+# using the system zone. Nothing is installed and on any exit it is stopped. It
 # prints counts and numbers only: the head's period, its fit to the breath
 # (R, from 0 to 1), mood/state's checks and each part's CPU.
 #
@@ -101,7 +101,7 @@ echo "mood-minute: $SECONDS_EACH s with Mood off, then $SECONDS_EACH s with Mood
 minute off
 "$SYSTEMD_RUN" --quiet --unit="$UNIT" --uid="$RUN_AS" --gid="$RUN_AS" \
   -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths="$BUS_ROOT" \
-  -E LAMP_MOOD=on "$MOOD_BIN" serve --zone system --bus-root "$BUS_ROOT"
+  "$MOOD_BIN" serve --zone system --bus-root "$BUS_ROOT"
 sleep "${SETTLE:-5}"
 "$SYSTEMCTL" is-active -q "$UNIT.service" || { echo "lamp-mood did not stay up" >&2; exit 4; }
 minute on
