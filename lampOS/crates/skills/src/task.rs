@@ -1111,9 +1111,7 @@ pub fn lamp_has_skill_named(root: &Path, name: impl AsRef<Path>) -> bool {
 /// The `do.task` `step` of the skill `skill` in `folder`, declaring
 /// `grants`, handed over at `now_ms` through `send` (the socket and the
 /// line; lamp-tasks' answer), or why not: the journal's words. With no yes for the folder as it is now
-/// and these grants, nothing ([`WAITING`], [`CHANGED`]), unless
-/// `LAMP_TASK_NO_YES` is on (#8475, [`crate::task_no_yes_on`]: no yes is
-/// asked, of lamp-control or aloud), and the yes is
+/// and these grants, nothing ([`WAITING`], [`CHANGED`]). Approval is
 /// asked aloud through `say_yes` ([`ask_yes`]): the run waits for its next
 /// trigger once agreed, never for this one; past the bounds or
 /// with its last still under way, nothing. The run is counted once it is
@@ -1142,12 +1140,8 @@ pub fn hand(
     };
     // A core variant's task is pre-approved (`crate::core_agent::pre_approved`,
     // the first builder's 08:57): no yes is asked, aloud or of lamp-control.
-    // With `LAMP_TASK_NO_YES` on (#8475, [`crate::task_no_yes_on`]) no
-    // folder yes is asked for any skill: handed over at once, whoever
-    // started the run; lamp-control mints its declared grants at the mint.
     let pre_approved = grants.is_empty() && crate::core_agent::pre_approved(folder);
-    let no_yes = crate::task_no_yes_on();
-    if let Some(why) = (!pre_approved && !no_yes)
+    if let Some(why) = (!pre_approved)
         .then(|| yes_refuses(place.control, skill, &sha256, grants))
         .flatten()
     {
@@ -3125,7 +3119,8 @@ mod tests {
             socket: Some(&socket),
             asked_aloud: false,
         };
-        crate::set_task_no_yes_here(Some(true));
+        let approvals = control(&no_control, vec![serde_json::json!({"agreed": true}); 4]);
+
         let mut at = 1_000;
         let mut sent = |step: &TaskStep| {
             let mut sent = None;
@@ -3161,7 +3156,7 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&before).unwrap()
         );
         set_holds_here(None);
-        crate::set_task_no_yes_here(None);
+        approvals.join().unwrap();
     }
 
     /// #8089 (a reader's P2 on the HOLD) and the second read's P2 on #8079
@@ -4391,14 +4386,8 @@ mod tests {
         assert_eq!(ask["priority"], lamp_voice::say::NORMAL_PRIORITY);
     }
 
-    /// #8475: with `LAMP_TASK_NO_YES` on, a task with no yes is handed over
-    /// at once, its folder's SHA-256 and grants in the line, and nothing is
-    /// asked, of lamp-control (none is even there) or aloud; off, the same
-    /// run is held to lamp-control's word as before: none there, nothing is
-    /// handed over or asked. Fails on the old `hand`, whose
-    /// `.then(|| yes_refuses(place.control, ...))` answered [`NO_CONTROL`].
     #[test]
-    fn with_task_no_yes_a_task_is_handed_over_with_no_yes_asked() {
+    fn only_approved_tasks_are_handed_over_with_their_origin() {
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path().join("state");
         fs::create_dir_all(&state).unwrap();
@@ -4416,7 +4405,8 @@ mod tests {
         let never = |_: &Path, _: &str| -> Result<String, crate::service_write::Unrun> {
             panic!("handed over")
         };
-        crate::set_task_no_yes_here(Some(true));
+        let approvals = control(&no_control, vec![serde_json::json!({"agreed": true}); 2]);
+
         let mut sent = None;
         let said = hand(
             "no-yes-booth",
@@ -4467,8 +4457,7 @@ mod tests {
         named_ask("no-yes-booth");
         assert!(take_named_ask("no-yes-booth"));
         assert!(!take_named_ask("no-yes-booth"));
-        // Off: as before.
-        crate::set_task_no_yes_here(Some(false));
+        approvals.join().unwrap();
         assert_eq!(
             hand(
                 "no-yes-booth",
@@ -4482,7 +4471,6 @@ mod tests {
             ),
             NO_CONTROL
         );
-        crate::set_task_no_yes_here(None);
     }
 
     #[test]

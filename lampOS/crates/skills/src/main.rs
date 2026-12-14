@@ -3594,20 +3594,16 @@ fn run_now_call(
         }
     };
     // A made skill's task run now only on the owner's named ask (#8475,
-    // `LAMP_TASK_NO_YES`, the first builder's P2 on #8550): the voice says
+    // the first builder's P2 on #8550): the voice says
     // so on the `run` op itself, as on a tool's call; a just-made word only
     // for this skill (#10046).
     let named = named.for_skill(&skill);
-    let no_yes = lamp_skills::task_no_yes_on();
     let has_task = run.calls.iter().any(|call| matches!(call, Call::Task(_)));
-    if let Some(why) = lamp_skills::task_call_refused(no_yes, true, has_task, named.runs()) {
-        eprintln!(
-            "lamp-skills: skill:{skill}: not run now: the owner didn't name it ({})",
-            lamp_services::task_no_yes::ENVIRONMENT
-        );
+    if let Some(why) = lamp_skills::task_call_refused(true, has_task, named.runs()) {
+        eprintln!("lamp-skills: skill:{skill}: not run now: the owner didn't name it");
         return refuse(why);
     }
-    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, true, has_task, named.aloud());
+    let asked_aloud = lamp_skills::task_call_asked_aloud(true, has_task, named.aloud());
     let now_ms = unix_ms();
     let read_day = runner.local_time.as_ref().map(|local| local.day(now_ms));
     if let Some(why) = run_now_refused(
@@ -3903,23 +3899,15 @@ fn tool_call(
     if under_way && made.len() == run.calls.len() {
         return refuse("I'm still doing that.");
     }
-    // The voice's call of a skill whose run hands a task over, the owner
-    // not having named it (#8475, `LAMP_TASK_NO_YES`): no folder yes is
-    // asked any more, so a half match runs nothing, the whole call refused,
-    // and the model told in words it can answer. A trigger's or a
-    // schedule's run never comes here; a run now is held to the same gate
-    // in `run_now_call`. A call that isn't the voice's runs on its declared
-    // grants, unmarked, so each of its sends keeps its yes.
-    let no_yes = lamp_skills::task_no_yes_on();
+    // A named task call must still pass the folder and grant checks.
     let has_task = made.iter().any(|call| matches!(call, Call::Task(_)));
     // A just-made word only for the skill this function runs (#10046): a
     // make whose tool another skill took first was never loaded.
     let named = named.for_skill(&run.skill);
-    if let Some(why) = lamp_skills::task_call_refused(no_yes, voice, has_task, named.runs()) {
+    if let Some(why) = lamp_skills::task_call_refused(voice, has_task, named.runs()) {
         eprintln!(
-            "lamp-skills: {name} not run: the owner didn't name {} ({})",
-            run.skill,
-            lamp_services::task_no_yes::ENVIRONMENT
+            "lamp-skills: {name} not run: the owner didn't name {}",
+            run.skill
         );
         // Never run, so never counted as run: an `[again]` skill's next
         // named ask is not told its again line (the first builder's P3 on
@@ -3931,7 +3919,7 @@ fn tool_call(
     }
     // The run started for the voice's named call (#8475): its task's
     // hand-over is marked, so lamp-control names it to lamp-services.
-    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, voice, has_task, named.aloud());
+    let asked_aloud = lamp_skills::task_call_asked_aloud(voice, has_task, named.aloud());
     // A run that is only tasks the lamp would not hand over now: the model
     // is told nothing runs, and why, never "Done." (lamp-9adf, 15 Nov).
     if let Some(why) = tasks_refused(&run.skill, &made, &runner.tasks.borrow()) {
@@ -4279,7 +4267,7 @@ fn listen(
                 }
                 let (reply, told) = mpsc::channel();
                 let admission = Admission::default();
-                // The owner named the skill (#8475, `LAMP_TASK_NO_YES`):
+                // The owner named the skill.
                 // the voice's word alone, which reads its own record of the
                 // owner's spoken asks; never another peer's, never `args`.
                 // Or it is the owner's newest make (#10046): it runs, never

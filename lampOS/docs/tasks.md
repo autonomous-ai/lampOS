@@ -3772,8 +3772,7 @@ for each run, and is answered once the run ends
   minutes (`RUN_LIFETIME`, under lamp-control's most of 30, a minute under lamp-skills' 15-minute wait), and `{"end":{"run"}}` when
   it ends. A mint whose answer is lost (no answer in 5 s, or not JSON) is
   ended at once too, since its token may be live. lamp-control reads the owner's yes itself and names its grants
-  (with `LAMP_TASK_NO_YES` on in lamp-control, #8475, no yes is needed for any skill: it names its folder's declared
-  grants, `task_yes::no_yes_folder`, below; and lamp-skills hands the run over asking no yes, docs/skills.md); a
+  for the current folder and declared permissions. A
   run whose minted grants are not exactly the ones its line asks is refused
   `no_token` and its token ended, so a run never gets grants its skill did
   not ask. A line that asks no grant and a yes kept with none match: its
@@ -4313,9 +4312,7 @@ runs its script itself: no agent, no Harness, no prompt
   own beside the agent's task (`HandOvers::one`), so it never waits behind a
   task that may run for minutes; a second is refused `busy`.
 - **Its token**: minted from lamp-control's kept yes for the skill's folder
-  and grants, exactly as a task's (`skill_run::answer`; with
-  `LAMP_TASK_NO_YES` on, #8475, from its folder's declared grants with no
-  yes, whatever its source); a token naming other
+  and grants, exactly as a task does (`skill_run::answer`). A token naming other
   grants than the line's (`net` aside, lamp-tasks' own) is ended at once and
   nothing runs. A line for a skill that names keys is refused before any
   token (`skill_run::NO_KEYS_HERE`): use a `do.task`.
@@ -4323,9 +4320,7 @@ runs its script itself: no agent, no Harness, no prompt
   asks `Tokens::net_agreed` before any token): lamp-control agrees for the
   owner's kept yes naming `net` for the folder as it is, or, with
   `LAMP_MADE_CODE_ON_AT_ONCE` on (the product's lamp-control unit), for a
-  skill made on the lamp with no yes (#8180, below), or, with
-  `LAMP_TASK_NO_YES` on (#8475, the product's four units), for any
-  skill's folder as it is with no yes; not agreed, refused
+  skill made on the lamp (#8180, below). Without agreement the result is
   `no_token` (`skill_run::NO_NET_YES`), no token and no egress socket.
   With `LAMP_TASK_NET` on, `DirectRunner::egress` makes the run's own egress
   socket `skill-<run id>` (`egress::Grant::lamp`: the public web on ports
@@ -5077,14 +5072,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   SHA-256 and declared grants, `task_yes::agreed_with_no_yes`), so its
   `net` asks nothing. A Store, pushed or other skill still needs its kept
   yes, and with the switch off so does a made one, exactly as before.
-  With `LAMP_TASK_NO_YES` on in lamp-control (#8475,
-  `lamp_skills::task_no_yes_on`; on in the product's lamp-control unit), the source no longer
-  counts: a pushed, Store, hand-added or made skill alike is minted its
-  folder's declared grants and its check agreed for its folder as it is,
-  whoever started the run (the voice, a trigger, a schedule;
-  `task_yes::no_yes_folder`). The check still hashes the folder now, so a
-  line naming another SHA-256 (a folder changed since) is refused as
-  before. Off, `net` is refused as an unknown grant
+  Store, pushed and hand-added skills require approval. With networking off, the runner returns
   (`bad_request`) before any token.
 - **What a `net` run may hold, and its bounds** (Heron's P3s on #7590,
   the first builder's 23:22 calls; #7901):
@@ -6035,8 +6023,7 @@ typed into it (`crates/tasks/src/one_session.rs`).
 - **Per run, as before.** A skill run's folder `skill-<run id>`, its
   launcher claim, its pass and its token for linked services stay its
   own, and are ended and removed at its end; only the session is shared.
-  A write to a linked service still needs the owner's spoken yes (but for
-  a run asked aloud just now with `LAMP_TASK_NO_YES` on, below).
+  A prepared service write still needs the owner's spoken approval.
 - **A skill run's cancel or deadline** ends the turn: the run's token is
   ended first, then the pane is closed `--now`, since Harness has no
   interrupt verb, its OpenClaw session is deleted (`sessions.delete`) and
@@ -6132,32 +6119,9 @@ at its deadline or at lamp-tasks' stop), the launcher's claim with it,
 and the run's folder `skill-<run id>` is removed, so a later turn in the
 same session holds no pass. A write to a linked service still waits for
 the owner's spoken yes: lamp-services sends only what the owner said yes
-to, once a run. The one exception (#8475, `LAMP_TASK_NO_YES` on in
-lamp-services, on in the product's unit since #8475's switch-on): the
-run the owner asked for aloud just now, and only that run. Two things must
-agree. The origin: lamp-skills marks the hand-over of the voice's named
-call alone (`"asked_aloud": true`); lamp-tasks mints the run so
-(`Tokens::mint_for`, `{"mint":{...,"asked_aloud":true}}`); lamp-control
-keeps it on the run (`Run.asked_aloud`) and stamps the line it forwards to
-lamp-services itself (`asked_aloud_run: <run id>`), never from the run's
-arguments. The record: lamp-services reads the voice's own record of the
-owner's spoken asks itself (`/run/lampos-voice/spoken-asks.json`, kept by
-the voice only for a skill the heard words named in full, the owner heard
-saying it, under the tool named and the skill's folder name), on the boot
-clock (`task_no_yes::boot_ms`, `CLOCK_BOOTTIME`). When the mark names the
-line's own run and the record names its skill within 5 minutes, the run's
-prepared write is sent at once through the same send a spoken yes makes
-(its read-back's SHA-256, the link it was prepared under, the skills'
-bounds; `serve::Services::run_tool`), and the run is told
-`RUN_SENT_ASKED`; otherwise it is held for its yes. lamp-skills' word alone
-can only hold a send. A run nobody asked for aloud (a trigger's, a
-schedule's, the lamp's agent's `skill call` of a skill) runs on its
-declared grants with every send held for its yes, as before, even when the
-owner named that skill within those 5 minutes. Only the heard words' own
-call is marked: a model's call is not, even of a skill the owner named a
-moment ago (`tools::spoken_ask`, Heron's P1 on #8550). With the switch on,
-the voice lets the record go on a forget, a privacy change and a stop or
-close; off, the record is left as before (Heron's P2 on #8550).
+to, once a run. Asking for a skill aloud does not authorize its prepared
+write. The service waits for the read-back and approval even if a previous
+voice worker supplies a matching run marker.
 
 Follow-up: #7260 (proposal: in the one session, a skill's run keeps the reach of its grants).
 

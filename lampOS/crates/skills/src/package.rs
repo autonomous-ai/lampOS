@@ -2638,9 +2638,6 @@ pub fn kit_said(skill: &Skill) -> String {
         ),
         (None, _) => "Its triggers start it: the voice's model has no function for it.".to_owned(),
     };
-    // Whether the owner's yes is asked first is the lamp's switch
-    // (`LAMP_TASK_NO_YES`, on in the product: then only the person naming
-    // the skill runs it), never said here.
     let task = skill.task_step().map_or(String::new(), |step| {
         format!(
             " It hands one task to the lamp's agent, \"{}\", running {}, and the lamp tells the agent's answer when it is ready.",

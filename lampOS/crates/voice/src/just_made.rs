@@ -652,8 +652,7 @@ pub fn named_make(events: &[Event], request: u64) -> Option<&str> {
 /// a run now, or a tool's function, `by_tool`, [`is_newest`]) is the
 /// owner's newest make here ([`named_make`]),
 /// taken as named though the heard words named it in no full call
-/// (`spoken_ask` false, `tools::spoken_ask_here`; none with
-/// `LAMP_TASK_NO_YES` off, and never then). The one rule for every route
+/// (`spoken_ask` false). The one rule for every route
 /// that runs a made skill for the voice (a run now, `made_run::ran_named`;
 /// `use_skill` or the skill's own function, `tools::ask_with_context`),
 /// which then says [`crate::tools::JUST_MADE`] on its line to lamp-skills,
@@ -1362,7 +1361,7 @@ mod tests {
     /// rule ([`run_named_here`]) takes the owner's newest make as named on
     /// their heard line, run now by its name, and not: in the
     /// make's own request, on a line not heard, for a named ask (`spoken_ask`
-    /// true, which needs no help), with `LAMP_TASK_NO_YES` off (no word),
+    /// true, which needs no help), with no word from the voice,
     /// once it is turned off (a stray call never turns it back on), or once
     /// it is gone from the made skills' index. Fails with the request, the
     /// off list or the index left unread.

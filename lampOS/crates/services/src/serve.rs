@@ -118,9 +118,6 @@ pub fn run_too_long(room: usize, bytes: usize) -> String {
 /// The fixed-write runs kept, one send each ([`Services::run_fixed_write`]):
 /// one run at a time on the lamp, so more than enough.
 pub const FIXED_RUNS_KEPT: usize = 32;
-/// What a skill run's write sent at once tells it (#8475,
-/// `LAMP_TASK_NO_YES`): the run was asked aloud just now, so no yes.
-pub const RUN_SENT_ASKED: &str = "It was sent, with no yes asked: the person asked for this skill aloud just now. Say it was sent.";
 /// What a skill run's prepared write tells it: nothing went.
 pub const RUN_HELD: &str = "Nothing is sent. The lamp reads it back to the person and sends it only if they say yes; say nothing of it as sent.";
 /// The most a skill run's whole answer line may be, its line break with
@@ -361,18 +358,6 @@ pub struct Services<H, M> {
     /// calls across all skill runs, no content, for the voice's
     /// `run_calls_since` ([`run_calls`]); none off.
     pub run_calls: Option<run_calls::RunCalls>,
-    /// `LAMP_TASK_NO_YES=on` (#8475, [`crate::task_no_yes`]): a skill run's
-    /// write is sent at once with no per-send yes ([`Services::run_tool`])
-    /// only when its line says lamp-control minted the run for the owner's
-    /// named ask ([`crate::task_no_yes::ASKED_ALOUD_RUN`]) and the voice's
-    /// record of the owner's spoken asks ([`Services::spoken_asks`]) names
-    /// its skill within [`crate::task_no_yes::WITHIN_MS`]. Off, or either
-    /// missing, every run's write is held for its yes, as before.
-    pub task_no_yes: bool,
-    /// The voice's record of the owner's spoken asks
-    /// ([`crate::task_no_yes::SPOKEN_ASKS_FILE`] on a lamp), read here
-    /// itself: never the word of `lamp-skills` or the run.
-    pub spoken_asks: std::path::PathBuf,
 }
 
 /// What a call to a service not linked is told, after its name: and where
@@ -512,8 +497,6 @@ impl<H: Http, M: Mail> Services<H, M> {
             desk: Desk::default(),
             skill_secrets: None,
             run_calls: None,
-            task_no_yes: false,
-            spoken_asks: std::path::PathBuf::from(crate::task_no_yes::SPOKEN_ASKS_FILE),
         }
     }
 
@@ -603,60 +586,6 @@ impl<H: Http, M: Mail> Services<H, M> {
     pub fn with_run_calls(mut self, on: bool) -> Self {
         self.run_calls = on.then(run_calls::RunCalls::default);
         self
-    }
-
-    /// With `LAMP_TASK_NO_YES` as `on` gives it (#8475).
-    pub fn with_task_no_yes(mut self, on: bool) -> Self {
-        self.task_no_yes = on;
-        self
-    }
-
-    /// Whether `skill`'s run is the one the owner asked for aloud just now
-    /// (#8475, the first builder's P1 on #8550): the switch on, the run
-    /// minted for the owner's named ask (`asked_run`: its line's
-    /// [`crate::task_no_yes::ASKED_ALOUD_RUN`], lamp-control's own word,
-    /// never the run's), and the voice's own record of the owner's spoken
-    /// asks, read here ([`Services::spoken_asks`]), naming `skill` within
-    /// [`crate::task_no_yes::WITHIN_MS`] on the boot clock. Without the
-    /// mark (a trigger's or a schedule's run, a later call of the skill,
-    /// another asker's) the record frees nothing; without the record the
-    /// mark frees nothing.
-    fn asked_aloud_now(&self, skill: &str, asked_run: bool) -> bool {
-        self.task_no_yes
-            && asked_run
-            && crate::task_no_yes::asked_within(
-                &self.spoken_asks,
-                skill,
-                crate::task_no_yes::boot_ms(),
-            )
-    }
-
-    /// A run's write just held as `send_id` for `service`, its read-back in
-    /// `held`, sent at once as the voice's yes would send it (#8475, the
-    /// run asked aloud just now, [`Self::asked_aloud_now`]): through the
-    /// same send, so the read-back's SHA-256, the link it was prepared
-    /// under and the skills' bounds all hold as for a spoken yes.
-    async fn run_send_asked(
-        &self,
-        service: &str,
-        send_id: &str,
-        held: &Value,
-    ) -> Result<Value, String> {
-        let read_back = held["read_back"].as_str().unwrap_or_default().to_owned();
-        let send = json!({
-            "service": service,
-            "send_id": send_id,
-            "said": "send",
-            "sha256": read_back_sha256(&read_back),
-        });
-        eprintln!(
-            "lamp-services: a skill's run asked aloud just now sends its write to {service} with no yes ({})",
-            crate::task_no_yes::ENVIRONMENT
-        );
-        let mut sent = self.write_for(&send, None).await?;
-        sent["read_back"] = json!(read_back);
-        sent["next"] = json!(RUN_SENT_ASKED);
-        Ok(sent)
     }
 
     /// Whether a peer in `cgroup` is `lamp-control` on the tools' door:
@@ -760,15 +689,6 @@ impl<H: Http, M: Mail> Services<H, M> {
         let Some(skill) = skill else {
             return refused("the call names no skill");
         };
-        // The run minted for the owner's named ask (#8475): lamp-control
-        // names it by the line's own `run`, which it builds itself.
-        let asked_run = serde_json::from_str::<Value>(line)
-            .ok()
-            .is_some_and(|call| {
-                call.get(crate::task_no_yes::ASKED_ALOUD_RUN)
-                    .and_then(Value::as_str)
-                    .is_some_and(|run| Some(run) == call.get("run").and_then(Value::as_str))
-            });
         // A skill's fixed write run through the lamp's agent: lamp-control
         // minted its token for that write and says so with the run's id.
         if let Some(run) = serde_json::from_str::<Value>(line)
@@ -810,21 +730,9 @@ impl<H: Http, M: Mail> Services<H, M> {
                             .unwrap_or_else(|poisoned| poisoned.into_inner()) =
                             Some((send_id.clone(), skill.clone()));
                     }
-                    // The run the owner asked for aloud just now (#8475,
-                    // `LAMP_TASK_NO_YES`): sent at once, with no per-send
-                    // yes; any other run (a trigger's, a schedule's, a later
-                    // call's, another asker's) is held for it.
-                    match send_id.filter(|_| self.asked_aloud_now(&skill, asked_run)) {
-                        Some(send_id) => self.run_send_asked(asked, &send_id, &held).await,
-                        None => {
-                            eprintln!(
-                                "lamp-services: a skill's run prepared a write to {asked}, held for a spoken yes"
-                            );
-                            held["held"] = json!(true);
-                            held["next"] = json!(RUN_HELD);
-                            Ok(held)
-                        }
-                    }
+                    held["held"] = json!(true);
+                    held["next"] = json!(RUN_HELD);
+                    Ok(held)
                 }
                 Err(why) => Err(why),
             },
@@ -3585,22 +3493,9 @@ mod tests {
         );
     }
 
-    /// #8475 (the first builder's P1 on #8550): with `LAMP_TASK_NO_YES` on,
-    /// a run's write is sent at once, with no yes, its read-back said, only
-    /// when its line carries lamp-control's mark of the run minted for the
-    /// owner's named ask (`asked_aloud_run`, its own `run`) and the voice's
-    /// record names its skill within five minutes. The same write is held
-    /// for its yes as before in a run with the mark and no record (or a
-    /// record of another skill), in a run with a fresh record and no mark
-    /// (a trigger's or a schedule's run, a later call of the skill, another
-    /// asker's), in one whose mark names another run, and with the switch
-    /// off. Fails on the old `run_tool_answer`, whose
-    /// `send_id.filter(|_| self.asked_aloud_now(&skill))` sent a write with
-    /// no mark at all while a record named its skill.
     #[test]
-    fn only_the_asked_runs_write_is_sent_with_no_yes() {
+    fn a_named_run_still_needs_confirmation_before_sending() {
         let dir = tempfile::tempdir().unwrap();
-        let asks = dir.path().join("task-no-yes-spoken-asks.json");
         let link = || {
             set_line(
                 "gmail",
@@ -3620,63 +3515,20 @@ mod tests {
             }
             line.to_string()
         };
-        let keep = |skill: Option<&str>| match skill {
-            // Kept under its key, as the voice's `told_when_asked::keep`
-            // writes it, on the boot clock.
-            Some(skill) => {
-                let mut kept = serde_json::Map::new();
-                kept.insert(
-                    crate::task_no_yes::key(skill),
-                    json!(crate::task_no_yes::boot_ms()),
-                );
-                std::fs::write(&asks, Value::Object(kept).to_string()).unwrap();
-            }
-            None => {
-                let _ = std::fs::remove_file(&asks);
-            }
-        };
-        let mut on = services(dir.path(), "[]").with_task_no_yes(true);
-        on.spoken_asks = asks.clone();
+        let on = services(dir.path(), "[]");
         run(on.admin(&link()));
-        // The asked run, its ask kept: sent, nothing waits.
-        keep(Some("mail_count"));
-        let sent = run(on.run_tool(&line(Some("task-1"))));
-        assert_eq!(sent["ok"], true, "{sent}");
-        assert_eq!(sent["result"]["sent"], true, "{sent}");
-        assert_eq!(sent["result"]["next"], RUN_SENT_ASKED);
-        assert!(sent["result"]["read_back"].as_str().is_some(), "{sent}");
-        assert!(sent["result"].get("held").is_none(), "{sent}");
-        assert_eq!(on.mail.sent.lock().unwrap().len(), 1);
-        assert_eq!(run(on.tool(&waiting))["result"], json!({"waiting": null}));
-        // Held for the yes: the mark with no record or another skill's; a
-        // fresh record with no mark, or a mark of another run.
-        for (mark, kept) in [
-            (Some("task-1"), None),
-            (Some("task-1"), Some("desk-check")),
-            (None, Some("mail-count")),
-            (Some("task-2"), Some("mail-count")),
-        ] {
-            keep(kept);
+        for mark in [Some("task-1"), None, Some("task-2")] {
             let held = run(on.run_tool(&line(mark)));
-            assert_eq!(held["result"]["held"], true, "{mark:?} {kept:?}: {held}");
+            assert_eq!(held["result"]["held"], true, "{mark:?}: {held}");
             assert_eq!(held["result"]["next"], RUN_HELD);
-            assert_eq!(on.mail.sent.lock().unwrap().len(), 1, "{mark:?} {kept:?}");
+            assert!(on.mail.sent.lock().unwrap().is_empty(), "{mark:?}");
             let waits = run(on.tool(&waiting))["result"]["waiting"].clone();
-            assert_eq!(waits["skill"], "mail-count", "{mark:?} {kept:?}");
+            assert_eq!(waits["skill"], "mail-count", "{mark:?}");
             // Cancelled, so the next is not refused for one waiting.
             let no = json!({"op":"call","name":"service_write","args":{"service":"gmail",
                 "send_id":waits["send_id"],"said":"no"}});
             run(on.tool(&no.to_string()));
         }
-        // The switch off: the mark and the record change nothing.
-        let off_dir = tempfile::tempdir().unwrap();
-        let mut off = services(off_dir.path(), "[]");
-        off.spoken_asks = asks.clone();
-        run(off.admin(&link()));
-        keep(Some("mail-count"));
-        let held = run(off.run_tool(&line(Some("task-1"))));
-        assert_eq!(held["result"]["held"], true, "{held}");
-        assert!(off.mail.sent.lock().unwrap().is_empty());
     }
 
     /// #5288: a skill reads as the voice does, quoted and with security

@@ -173,14 +173,7 @@ pub struct Run {
     /// draft's own grants before it is kept. Its ops are done live within
     /// those grants, as its real run's (#8180).
     pub tried: bool,
-    /// Minted for the owner's named ask (#8475, `LAMP_TASK_NO_YES`,
-    /// [`Runs::mark_asked_aloud`]): lamp-tasks' word at the mint, from
-    /// lamp-skills' hand-over of the voice's named call, never the run's.
-    /// Each `service.*` line this run's calls send `lamp-services` names
-    /// the run as [`lamp_skills::TASK_ASKED_ALOUD_RUN`], so its
-    /// write may go with no yes when the voice's record names its skill;
-    /// any other run's write is held for its yes (the first builder's P1
-    /// on #8550).
+    /// Origin of the request, never permission to send a prepared write.
     pub asked_aloud: bool,
 }
 
