@@ -27491,7 +27491,8 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
         std::fs::remove_file(&known).unwrap();
 
-        for (label, name) in [("raf-name-lan", "Lan")] {
+        {
+            let (label, name) = ("raf-name-lan", "Lan");
             let (client, socket, served, known) = client_for(label, 3, name);
             forget(&client);
             let told = recall(&client, &mai);
