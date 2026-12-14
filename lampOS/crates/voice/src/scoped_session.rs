@@ -19,23 +19,8 @@
 //! context, and a known person who keeps talking turned away from the eyes
 //! keeps their session (`thread::QUIET_BEFORE_ROOM`).
 
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_LIVE_SCOPED_SESSION";
 /// The provider worker's flag for it, right after `--messages`.
 pub const FLAG: &str = "--live-scoped-session";
-
-/// The worker's flags for the switch, from the coordinator's environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
 
 /// Take a leading [`FLAG`] off a worker's flags.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
@@ -56,11 +41,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_switch_is_on_only_for_on_and_its_flag_is_taken_first() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(arguments(off).is_empty(), "{off:?}");
-        }
+    fn the_worker_takes_the_leading_flag() {
         let flags = [FLAG.to_owned(), "x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         let other = ["x".to_owned()];

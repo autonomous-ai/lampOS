@@ -21,8 +21,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// `on` exactly; anything else, or unset: off.
-pub const ENVIRONMENT: &str = "LAMP_VOICE_DAY_SHED";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--day-shed";
 /// The relay's header: the share of the lamp's day used.
@@ -37,29 +35,6 @@ pub const SPENT: f64 = 1.0;
 /// The coordinator reads the file at most this often.
 const LOOKED_EVERY: Duration = Duration::from_secs(1);
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
-
-/// Whether the switch is on in this environment.
-pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-/// Whether `value` turns it on: `on` exactly.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The provider worker's arguments for the switch in the environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if on(value) {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
 
 /// Take a leading [`FLAG`] off a worker's flags.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
@@ -276,7 +251,7 @@ impl Look {
 
     /// The coordinator's, from the environment and [`FILE`].
     pub fn from_environment() -> Self {
-        Self::new(on_from_environment(), Path::new(FILE))
+        Self::new(false, Path::new(FILE))
     }
 
     /// How far the day is now.

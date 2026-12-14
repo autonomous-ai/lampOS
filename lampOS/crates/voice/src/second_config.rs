@@ -225,14 +225,6 @@ pub const GEMINI_CHAT_MODEL: &str = "gemini-3.6-flash";
 /// The voice `LAMP_SECOND_SPEECH=gemini` asks: half ElevenLabs Flash's
 /// price a minute of speech, rated above it (the research of 19 Oct).
 pub const GEMINI_SPEECH_MODEL: &str = lamp_msgs::own_voice::GEMINI_SPEECH_MODEL;
-/// The Gemini endpoint and voice from the voice unit's environment, over
-/// `second.json`'s (the first builder on #1712: the configuration file is
-/// the owner's, a unit's drop-in the battery's). Passed to the second
-/// route's worker alone (`process.rs`), checked as the file's are.
-pub const GEMINI_BASE_URL_ENV: &str = "LAMP_SECOND_GEMINI_BASE_URL";
-/// The same for DeepSeek's chat and search through the relay (#1934): over
-/// `second.json`'s `deepseek_base_url`.
-pub const DEEPSEEK_BASE_URL_ENV: &str = "LAMP_SECOND_DEEPSEEK_BASE_URL";
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "LAMP_SECOND_AGENT_URL";
 
@@ -276,11 +268,6 @@ pub const SPEECH_BASE_URL_ENV: &str = "LAMP_SECOND_SPEECH_BASE_URL";
 /// key, is not the relay's and stays.
 pub const LISTENING_BASE_URL_ENV: &str = "LAMP_SECOND_LISTENING_BASE_URL";
 pub const SPEECH_MODEL_ENV: &str = "LAMP_SECOND_SPEECH_MODEL";
-/// Words speech to text is told to expect, beside the lamp's name, from the
-/// voice unit's environment, comma-separated: the places people here ask
-/// about (#1712: on lamp-4ace on 19 Oct "Hanoi" was heard as "Hannover"
-/// twice, and the weather came back for Hannover).
-pub const KEY_TERMS_ENV: &str = "LAMP_SECOND_KEY_TERMS";
 /// At most this many, each at most [`KEY_TERM_BYTES`].
 pub const MOST_KEY_TERMS: usize = 20;
 pub const KEY_TERM_BYTES: usize = 40;
@@ -1006,31 +993,6 @@ fn key(file: &str) -> io::Result<Key> {
     Ok(Key(text))
 }
 
-/// An explicit https URL. Authentication belongs only in the key; userinfo,
-/// queries and fragments are refused, as for the live endpoint.
-/// [`KEY_TERMS_ENV`]'s words: comma-separated, each letters (any script),
-/// digits, spaces, `-`, `.` and `'`, none empty.
-fn key_terms(terms: &str) -> io::Result<Vec<String>> {
-    let terms: Vec<String> = terms
-        .split(',')
-        .map(|term| term.trim().to_owned())
-        .collect();
-    let fits = |term: &String| {
-        !term.is_empty()
-            && term.len() <= KEY_TERM_BYTES
-            && term
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '.' | '\''))
-    };
-    if terms.len() > MOST_KEY_TERMS || !terms.iter().all(fits) {
-        return Err(invalid(
-            io::ErrorKind::InvalidInput,
-            "at most 20 comma-separated words, each of letters, digits, spaces, '-', '.' and '\'', at most 40 bytes",
-        ));
-    }
-    Ok(terms)
-}
-
 /// A Gemini model's name, a path segment of the request's URL.
 fn gemini_model(name: String) -> io::Result<String> {
     if name.len() > 128
@@ -1074,15 +1036,6 @@ impl SecondConfig {
             .map(AgentUrl::parse)
             .transpose()
             .map_err(named(AGENT_URL_ENV))?;
-        if let Some(url) = given(GEMINI_BASE_URL_ENV)? {
-            self.gemini.base_url = checked_url(url).map_err(named(GEMINI_BASE_URL_ENV))?;
-            self.pinned.gemini = true;
-        }
-        if let Some(url) = given(DEEPSEEK_BASE_URL_ENV)? {
-            self.hosted.deepseek_base_url =
-                Some(checked_url(url).map_err(named(DEEPSEEK_BASE_URL_ENV))?);
-            self.pinned.chat = true;
-        }
         if let Some(url) = given(SPEECH_BASE_URL_ENV)? {
             self.tts_base_url = checked_service_url(url).map_err(named(SPEECH_BASE_URL_ENV))?;
             self.pinned.speech = true;
@@ -1130,17 +1083,6 @@ impl SecondConfig {
     /// [`KEY_TERMS_ENV`] as `var` gives it, over the file's; unset or empty,
     /// the file's stay. Refused naming the variable.
     fn with_key_terms_from(mut self, var: impl Fn(&str) -> Option<OsString>) -> io::Result<Self> {
-        if let Some(terms) = var(KEY_TERMS_ENV).filter(|value| !value.is_empty()) {
-            let terms = terms.into_string().map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("{KEY_TERMS_ENV} is not Unicode"),
-                )
-            })?;
-            self.stt_key_terms = key_terms(&terms).map_err(|error| {
-                io::Error::new(error.kind(), format!("{KEY_TERMS_ENV}: {error}"))
-            })?;
-        }
         // `LAMP_NAME_WORDS=on` (#9697): the words rule reads whether a line
         // opens with the call, so its three openings are told to the speech
         // to text, beside any others, while there is room for them.
@@ -1469,12 +1411,10 @@ mod tests {
             .with_environment(|name| (name == rule).then(|| "on".into()))
             .unwrap();
         assert_eq!(on.stt_key_terms, ["Hey Lamp", "Hi Lamp", "Hello Lamp"]);
-        let both = route()
-            .with_environment(|name| match name {
-                KEY_TERMS_ENV => Some("Hanoi, hey lamp".into()),
-                name if name == rule => Some("on".into()),
-                _ => None,
-            })
+        let mut both = route();
+        both.stt_key_terms = vec!["Hanoi".into(), "hey lamp".into()];
+        let both = both
+            .with_environment(|name| (name == rule).then(|| "on".into()))
             .unwrap();
         assert_eq!(
             both.stt_key_terms,
@@ -1488,13 +1428,10 @@ mod tests {
         }
         // 20 already: none fits, and none is dropped for them.
         let full: Vec<String> = (0..MOST_KEY_TERMS).map(|n| format!("word{n}")).collect();
-        let joined = full.join(",");
-        let kept = route()
-            .with_environment(|name| match name {
-                KEY_TERMS_ENV => Some(joined.clone().into()),
-                name if name == rule => Some("on".into()),
-                _ => None,
-            })
+        let mut kept = route();
+        kept.stt_key_terms = full.clone();
+        let kept = kept
+            .with_environment(|name| (name == rule).then(|| "on".into()))
             .unwrap();
         assert_eq!(kept.stt_key_terms, full);
     }
@@ -1503,15 +1440,13 @@ mod tests {
     fn the_units_gemini_endpoint_voice_and_key_terms_go_over_the_files() {
         let (_, config) = written("gemini-env", "");
         let route = || load_from_path(&config).unwrap();
-        let relay = "https://campaign-api.autonomous.ai/api/v1/ai/v1/google-search/v1beta";
         let set = route()
             .with_environment(|name| match name {
-                GEMINI_BASE_URL_ENV => Some(relay.into()),
                 SPEECH_MODEL_ENV => Some("gemini-3.8-flash-tts".into()),
                 _ => None,
             })
             .unwrap();
-        assert_eq!(set.gemini.base_url, relay);
+        assert_eq!(set.gemini.base_url, route().gemini.base_url);
         assert_eq!(set.gemini.speech_model, "gemini-3.8-flash-tts");
         assert_eq!(set.tts_model.as_deref(), Some("gemini-3.8-flash-tts"));
         assert_eq!(route().tts_model, None, "the provider's own default");
@@ -1529,30 +1464,10 @@ mod tests {
         let unset = route().with_environment(|_| Some("".into())).unwrap();
         assert_eq!(unset.gemini, route().gemini);
         assert!(set.stt_key_terms.is_empty());
-        let places = route()
-            .with_environment(|name| {
-                (name == KEY_TERMS_ENV).then(|| " Hanoi, Ho Chi Minh City,Đà Nẵng ".into())
-            })
-            .unwrap();
-        assert_eq!(
-            places.stt_key_terms,
-            ["Hanoi", "Ho Chi Minh City", "Đà Nẵng"]
-        );
-        let many = vec!["Hanoi"; MOST_KEY_TERMS + 1].join(",");
         for (name, value) in [
-            (GEMINI_BASE_URL_ENV, "http://plain.example.invalid"),
-            (GEMINI_BASE_URL_ENV, "https://relay.example.invalid/?key=1"),
-            (DEEPSEEK_BASE_URL_ENV, "http://plain.example.invalid"),
-            (
-                DEEPSEEK_BASE_URL_ENV,
-                "https://relay.example.invalid/?key=1",
-            ),
             (SPEECH_BASE_URL_ENV, "http://plain.example.invalid"),
             (LISTENING_BASE_URL_ENV, "https://relay.example.invalid/#x"),
             (SPEECH_MODEL_ENV, "tts/../chat"),
-            (KEY_TERMS_ENV, "Hanoi,,Hue"),
-            (KEY_TERMS_ENV, "Hanoi&keyterm=x"),
-            (KEY_TERMS_ENV, many.as_str()),
         ] {
             let refused = route()
                 .with_environment(|asked| (asked == name).then(|| value.into()))
@@ -1637,20 +1552,6 @@ mod tests {
         let empty = route().with_environment(|_| Some("".into())).unwrap();
         assert_eq!(empty.pinned, Pinned::default());
         for (name, pinned) in [
-            (
-                GEMINI_BASE_URL_ENV,
-                Pinned {
-                    gemini: true,
-                    ..Pinned::default()
-                },
-            ),
-            (
-                DEEPSEEK_BASE_URL_ENV,
-                Pinned {
-                    chat: true,
-                    ..Pinned::default()
-                },
-            ),
             (
                 SPEECH_BASE_URL_ENV,
                 Pinned {
@@ -1772,12 +1673,6 @@ mod tests {
                 .expose(),
             "relay-secret"
         );
-        // The product unit, which no longer gives the variable.
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
-        assert!(
-            !unit.contains(&format!("{DEEPSEEK_BASE_URL_ENV}=")),
-            "{unit}"
-        );
         // An own key over it: the relay to fall back to.
         let units = directory("product-relay-own");
         private(&units.join(OWN_DEEPSEEK_KEY), "sk-own-2978-000000000000\n");
@@ -1801,17 +1696,6 @@ mod tests {
                 .as_deref(),
             Some("https://other.example.invalid/deepseek")
         );
-        let pinned = route
-            .with_environment(|name| {
-                (name == DEEPSEEK_BASE_URL_ENV)
-                    .then(|| "https://pinned.example.invalid/deepseek".into())
-            })
-            .unwrap();
-        assert_eq!(
-            pinned.hosted.deepseek_base_url.as_deref(),
-            Some("https://pinned.example.invalid/deepseek")
-        );
-        assert!(pinned.pinned.chat);
     }
 
     #[test]

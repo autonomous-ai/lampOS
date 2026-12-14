@@ -24,9 +24,6 @@
 use lamp_turn_owner::TurnOwner;
 use serde_json::{Value, json};
 
-/// `on` turns listening gaps on, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_LISTEN_GAPS";
-
 /// Whether the environment turns them on. In a test, this thread's
 /// [`set_for_test`] decides instead, so parallel tests never share the
 /// process environment.
@@ -35,7 +32,7 @@ pub fn on_from_environment() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 #[cfg(test)]

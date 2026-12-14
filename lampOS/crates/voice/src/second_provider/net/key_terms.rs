@@ -79,7 +79,7 @@ pub fn known() -> Vec<String> {
 /// names the lamp knows ([`known`]), each once.
 pub fn listening(fixed: &[String]) -> Vec<String> {
     // Not with `LAMP_SECOND_LINE_KEY_TERMS=plain` (#9658/#9695).
-    listening_with(fixed, skill_terms_on() && !crate::stop_words::lines_plain())
+    listening_with(fixed, skill_terms_on())
 }
 
 /// The interruption listener keeps the enabled skill terms even when ordinary

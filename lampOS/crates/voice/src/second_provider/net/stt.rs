@@ -117,58 +117,8 @@ fn built_url(
     fillers: bool,
 ) -> Result<reqwest::Url> {
     let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), proxied);
-    let mut url = reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
-        .map_err(|_| Error::Url)?;
-    // English only: whether Deepgram or the relay takes `search` with
-    // another language is unchecked, and a refusal would fail the line
-    // (the Reviewer-lead's P2 on #10390).
-    if english(language) {
-        with_search(&mut url, search_phrases());
-    }
-    Ok(url)
-}
-
-/// Whether `language` is English: unset (the default, `en`) or `en…`.
-fn english(language: Option<&str>) -> bool {
-    language.is_none_or(|language| language == "en" || language.starts_with("en-"))
-}
-
-/// `on`-style switch with a value, off unless set (#9658/#9697, the PM's
-/// c7651425835 point 3): the phrases Deepgram's Search looks for in each
-/// line's sound, comma-separated, e.g. `hey lamp`. A shadow: the hits'
-/// confidences go to the journal ([`Shadow`]) and nothing acts on them.
-pub const SEARCH_ENVIRONMENT: &str = "LAMP_SECOND_STT_SEARCH";
-
-/// At most this many phrases, each at most [`SEARCH_CHARS`] characters.
-const MOST_SEARCH: usize = 3;
-const SEARCH_CHARS: usize = 40;
-
-/// [`SEARCH_ENVIRONMENT`]'s phrases, read once: trimmed, lower case, empty
-/// ones and those too long left out, at most [`MOST_SEARCH`].
-fn search_phrases() -> &'static [String] {
-    static PHRASES: OnceLock<Vec<String>> = OnceLock::new();
-    PHRASES.get_or_init(|| searched(std::env::var(SEARCH_ENVIRONMENT).ok().as_deref()))
-}
-
-fn searched(value: Option<&str>) -> Vec<String> {
-    value
-        .unwrap_or_default()
-        .split(',')
-        .map(|phrase| phrase.trim().to_lowercase())
-        .filter(|phrase| !phrase.is_empty() && phrase.chars().count() <= SEARCH_CHARS)
-        .take(MOST_SEARCH)
-        .collect()
-}
-
-/// Each phrase as a `search` parameter on Nova's query.
-fn with_search(url: &mut reqwest::Url, phrases: &[String]) {
-    if phrases.is_empty() {
-        return;
-    }
-    let mut pairs = url.query_pairs_mut();
-    for phrase in phrases {
-        pairs.append_pair("search", phrase);
-    }
+    reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
+        .map_err(|_| Error::Url)
 }
 
 /// Below this, a word's confidence marks it as one to doubt (Deepgram's
@@ -1796,29 +1746,6 @@ fn closed_by_service(
 mod tests {
     use super::*;
 
-    /// #9658/#9697 (the PM's c7651425835 point 3): the search phrases are
-    /// trimmed, lower case, at most three, none empty or too long.
-    #[test]
-    fn search_phrases_are_read_from_the_switch() {
-        assert!(searched(None).is_empty());
-        assert_eq!(
-            searched(Some(" Hey Lamp ,, hi lamp")),
-            ["hey lamp", "hi lamp"]
-        );
-        let long = "x".repeat(SEARCH_CHARS + 1);
-        assert_eq!(searched(Some(&format!("{long},a,b,c,d"))), ["a", "b", "c"]);
-    }
-
-    /// The Reviewer-lead's P2: `search` only on English lines.
-    #[test]
-    fn search_goes_only_on_english_lines() {
-        assert!(english(None));
-        assert!(english(Some("en")));
-        assert!(english(Some("en-US")));
-        assert!(!english(Some("vi")));
-        assert!(!english(Some("multi")));
-    }
-
     #[tokio::test]
     async fn the_search_summary_counts_only_phrases_on_this_socket() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1846,17 +1773,8 @@ mod tests {
     }
 
     #[test]
-    fn each_search_phrase_goes_on_the_query() {
-        let mut url = built_url(None, None, &[], false).unwrap();
-        with_search(&mut url, &["hey lamp".to_owned()]);
-        let searches: Vec<_> = url
-            .query_pairs()
-            .filter(|(name, _)| name == "search")
-            .map(|(_, value)| value.into_owned())
-            .collect();
-        assert_eq!(searches, ["hey lamp"]);
-        let mut none = built_url(None, None, &[], false).unwrap();
-        with_search(&mut none, &[]);
+    fn ordinary_lines_do_not_request_phrase_search() {
+        let none = built_url(None, None, &[], false).unwrap();
         assert!(!none.query_pairs().any(|(name, _)| name == "search"));
     }
 
@@ -2078,29 +1996,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn plain_lines_omit_skill_terms_while_the_stop_stream_keeps_them() {
+    async fn lines_and_stops_keep_skill_terms() {
         use super::super::key_terms::{SKILL_ENVIRONMENT, SKILL_TERMS};
-        use crate::stop_words::LINE_TERMS_ENVIRONMENT;
         const CASE: &str = "LAMP_TEST_PLAIN_CUT_IN";
         if std::env::var_os(CASE).is_none() {
             // Give each arm its own process so the actual environment switches
             // can be tested alongside the rest of the parallel test suite.
-            let test = "second_provider::net::stt::tests::plain_lines_omit_skill_terms_while_the_stop_stream_keeps_them";
-            for (line, skills) in [(Some("plain"), "on"), (Some("plain"), "off"), (None, "on")] {
+            let test = "second_provider::net::stt::tests::lines_and_stops_keep_skill_terms";
+            for skills in ["on", "off"] {
                 let mut command = std::process::Command::new(std::env::current_exe().unwrap());
                 command
                     .args(["--exact", test])
                     .env(CASE, "1")
-                    .env(SKILL_ENVIRONMENT, skills)
-                    .env_remove(LINE_TERMS_ENVIRONMENT);
-                if let Some(value) = line {
-                    command.env(LINE_TERMS_ENVIRONMENT, value);
-                }
+                    .env(SKILL_ENVIRONMENT, skills);
                 let run = command.output().unwrap();
                 assert!(
                     run.status.success()
                         && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
-                    "line={line:?} skills={skills}: {}",
+                    "skills={skills}: {}",
                     String::from_utf8_lossy(&run.stdout)
                 );
             }
@@ -2128,13 +2041,12 @@ mod tests {
                 reqwest::Url::parse(&format!("ws://example.invalid{}", server.await.unwrap()))
                     .unwrap();
             let enabled = std::env::var(SKILL_ENVIRONMENT).as_deref() == Ok("on");
-            let plain = std::env::var(LINE_TERMS_ENVIRONMENT).as_deref() == Ok("plain");
             for term in SKILL_TERMS {
                 let count = url
                     .query_pairs()
                     .filter(|(key, value)| key == "keyterm" && value == term)
                     .count();
-                assert_eq!(count, usize::from(enabled && (cut_in || !plain)));
+                assert_eq!(count, usize::from(enabled));
             }
         }
         std::fs::remove_dir_all(directory).unwrap();
@@ -2225,11 +2137,8 @@ mod tests {
             "Vung Tau",
             "Ha Long",
         ];
-        let loaded = crate::second_config::from_setting(Some(config.into()), |name| {
-            (name == crate::second_config::KEY_TERMS_ENV).then(|| own.join(",").into())
-        })
-        .unwrap()
-        .unwrap();
+        let mut loaded = crate::second_config::load_from_path(&config).unwrap();
+        loaded.stt_key_terms = own.iter().map(|s| s.to_string()).collect();
         for (keyterm, before) in [(false, &[][..]), (true, crate::stop_words::KEY_TERMS)] {
             let stop = crate::stop_words::with_key_terms(loaded.clone(), keyterm);
             let expected: Vec<&str> = ["Lamp"]
@@ -2250,38 +2159,9 @@ mod tests {
         let directory =
             std::env::temp_dir().join(format!("lamp-voice-wait-key-terms-{}", std::process::id()));
         let config = proxy_second_json(&directory);
-        let loaded = crate::second_config::from_setting(Some(config.into()), |name| {
-            (name == crate::second_config::KEY_TERMS_ENV).then(|| "Hanoi, desk lamp".into())
-        })
-        .unwrap()
-        .unwrap();
+        let mut loaded = crate::second_config::load_from_path(&config).unwrap();
+        loaded.stt_key_terms = vec!["Hanoi".into(), "desk lamp".into()];
         assert_eq!(asked_terms(&loaded), ["Lamp", "Hanoi", "desk lamp"]);
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    /// #3068's P3: a `LAMP_SECOND_KEY_TERMS` the checker refuses (too many
-    /// terms, an empty one) does not fail the coordinator's read: the stop
-    /// and wait words stay heard, asking with the file's key terms alone.
-    #[test]
-    fn a_refused_units_key_terms_keeps_the_files() {
-        let directory =
-            std::env::temp_dir().join(format!("lamp-voice-bad-key-terms-{}", std::process::id()));
-        let config = proxy_second_json(&directory);
-        let too_many = vec!["word"; 21].join(",");
-        for bad in [too_many.as_str(), "Hanoi,,desk lamp"] {
-            let loaded = crate::second_config::from_setting(Some(config.clone().into()), |name| {
-                (name == crate::second_config::KEY_TERMS_ENV).then(|| bad.into())
-            })
-            .unwrap_or_else(|error| panic!("{bad}: {error}"))
-            .unwrap();
-            assert!(loaded.stt_key_terms.is_empty(), "{bad}");
-            for (keyterm, before) in [(false, &[][..]), (true, crate::stop_words::KEY_TERMS)] {
-                let stop = crate::stop_words::with_key_terms(loaded.clone(), keyterm);
-                let expected: Vec<&str> =
-                    ["Lamp"].into_iter().chain(before.iter().copied()).collect();
-                assert_eq!(asked_terms(&stop), expected, "{bad}, keyterm {keyterm}");
-            }
-        }
         let _ = std::fs::remove_dir_all(&directory);
     }
 

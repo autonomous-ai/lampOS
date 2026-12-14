@@ -3314,9 +3314,7 @@ fn second_route_worker_environment(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Vec<(&'static str, std::ffi::OsString)> {
     [
-        crate::second_config::GEMINI_BASE_URL_ENV,
         crate::second_config::AGENT_URL_ENV,
-        crate::second_config::DEEPSEEK_BASE_URL_ENV,
         crate::second_config::SPEECH_BASE_URL_ENV,
         crate::second_config::LISTENING_BASE_URL_ENV,
         // A test lamp's address for the person's own ElevenLabs voice (#8394).
@@ -3325,7 +3323,6 @@ fn second_route_worker_environment(
         // addresses for the two addresses above, checked by the worker.
         crate::second_config::LOOPBACK_SERVICES_ENV,
         crate::second_config::SPEECH_MODEL_ENV,
-        crate::second_config::KEY_TERMS_ENV,
         // The owner's language (#4473): the worker's speech and character.
         crate::language::FILE_ENVIRONMENT,
         // The region file (#6414): a lamp in China waits longer for a first round.
@@ -3611,10 +3608,6 @@ fn second_route_worker_environment(
         // The model's decline of the walk's name ask (#7876).
         // The owner's face linked to the typed name by their own words (#7501).
         // A held rename's short yes, with it (#7419).
-        // Deepgram's Search phrases, a shadow (#9658/#9697).
-        crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
-        // A line's key terms without the stop or skill words (#9658/#9695).
-        crate::stop_words::LINE_TERMS_ENVIRONMENT,
         crate::second_config::OWN_KEYS_ENV,
         // The owner's place for a question that needs one, and cleared
         // with the owner's forget everything (#4333).
@@ -5001,8 +4994,6 @@ mod tests {
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
                     crate::second_provider::net::key_terms::ENVIRONMENT,
-                    crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
-                    crate::stop_words::LINE_TERMS_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
                     crate::world_told::ENVIRONMENT,
                     crate::policy_goals::ENVIRONMENT,
@@ -5049,12 +5040,8 @@ mod tests {
                     "/var/lib/lampOS/voice/tasks-told"
                 } else if name == crate::second_config::CREDENTIALS_ENV {
                     "/run/credentials/lamp-voice.service"
-                } else if name == crate::second_config::GEMINI_BASE_URL_ENV {
-                    "https://relay.example.invalid/v1beta"
                 } else if name == crate::second_config::AGENT_URL_ENV {
                     "http://127.0.0.1:8765/v1"
-                } else if name == crate::second_config::DEEPSEEK_BASE_URL_ENV {
-                    "https://relay.example.invalid/deepseek"
                 } else if name == crate::second_config::SPEECH_BASE_URL_ENV
                     || name == crate::second_config::LISTENING_BASE_URL_ENV
                 {
@@ -5065,8 +5052,6 @@ mod tests {
                     "on"
                 } else if name == crate::second_config::SPEECH_MODEL_ENV {
                     "gemini-3.8-flash-lite-tts"
-                } else if name == crate::second_config::KEY_TERMS_ENV {
-                    "Hanoi"
                 } else if name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
@@ -5483,11 +5468,7 @@ mod tests {
                     "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_WAIT_LONGER=on",
                     "LAMP_SECOND_CHECKING_LINE=on",
-                    "LAMP_SECOND_DEEPSEEK_BASE_URL=https://relay.example.invalid/deepseek",
-                    "LAMP_SECOND_GEMINI_BASE_URL=https://relay.example.invalid/v1beta",
-                    "LAMP_SECOND_KEY_TERMS=Hanoi",
                     "LAMP_SECOND_KNOWN_NAMES=on",
-                    "LAMP_SECOND_LINE_KEY_TERMS=on",
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
@@ -5502,7 +5483,6 @@ mod tests {
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
                     "LAMP_SECOND_SPEECH_WARM_SOON=on",
                     "LAMP_SECOND_STAGE_CLOCKS=on",
-                    "LAMP_SECOND_STT_SEARCH=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
                     "LAMP_SERVICES_TOLD=on",
                     "LAMP_SERVICE_CONTACTS=on",

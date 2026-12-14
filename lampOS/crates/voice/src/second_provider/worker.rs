@@ -570,10 +570,6 @@ pub const ONLY_VOICE_FLAG: &str = "--only-voice";
 /// (OpenRouter) or `deepseek` (DeepSeek's own API). Off unset or empty; any
 /// other value is refused at start.
 pub const CHAT_ENVIRONMENT: &str = "LAMP_SECOND_CHAT";
-/// Where the coordinator reads whether this route's speech is Gemini's own
-/// speech model (`gemini`), the configured voice when it fails. As
-/// [`CHAT_ENVIRONMENT`].
-pub const SPEECH_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH";
 pub const GEMINI_SPEECH_FLAG: &str = "--gemini-speech";
 /// Where the coordinator reads which web search the model may use:
 /// `deepseek` (DeepSeek's Search & Fetch, as functions), `openrouter`
@@ -714,7 +710,7 @@ impl RouteFlags {
             down_line: true,
             only_voice: false,
             chat: choice(CHAT_ENVIRONMENT, var(CHAT_ENVIRONMENT), &CHATS)?,
-            speech: choice(SPEECH_ENVIRONMENT, var(SPEECH_ENVIRONMENT), &SPEECHES)?,
+            speech: None,
             search: choice(SEARCH_ENVIRONMENT, var(SEARCH_ENVIRONMENT), &SEARCHES)?,
         };
         if route.search == Some(SearchRoute::OpenRouter)
@@ -854,7 +850,7 @@ pub fn gemini_key(
         Some(file) => crate::second_config::credential(file),
         None => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "LAMP_SECOND_CHAT=gemini and LAMP_SECOND_SPEECH=gemini call Google directly and need a Google API key: the voice unit's credential gemini.key (LoadCredential=gemini.key:<file>); the Live route's key goes to a relay and is not given to Google",
+            "Gemini chat and speech call Google directly and need a Google API key: the voice unit's credential gemini.key (LoadCredential=gemini.key:<file>); the Live route's key goes to a relay and is not given to Google",
         )),
     }
 }
@@ -1328,8 +1324,7 @@ pub(crate) fn deepseek_where(hosted: &crate::second_config::Hosted) -> String {
             )
         )
     } else if hosted.deepseek_base_url.is_some() {
-        "through the relay with its credential (deepseek_base_url, LAMP_SECOND_DEEPSEEK_BASE_URL)"
-            .to_owned()
+        "through the relay with its credential (deepseek_base_url)".to_owned()
     } else {
         "on DeepSeek's own API".to_owned()
     }
@@ -1533,7 +1528,7 @@ pub(crate) fn services_on_the_lamp(
             .speaking_with_gemini(&call, provider.voice())
             .map_err(io::Error::other)?;
         eprintln!(
-            "lamp-voice second: the voice is Gemini ({}, voice {}), the lamp's one voice (LAMP_SECOND_SPEECH=gemini)",
+            "lamp-voice second: the voice is Gemini ({}, voice {}), the lamp's one voice",
             gemini.speech_model,
             provider.voice()
         );
@@ -1609,20 +1604,14 @@ pub(crate) fn services_on_the_lamp(
     }
     // The stop words as key terms on the cut-in's own stream too (#5076).
     let stop_terms = crate::stop_words::key_terms_from_environment();
-    if crate::stop_words::lines_plain() {
-        eprintln!(
-            "lamp-voice second: listening asks each line with the lamp's name and the unit's own terms only; the stop words stay with the stop stream, in lower case ({}=plain)",
-            crate::stop_words::LINE_TERMS_ENVIRONMENT
-        );
-    } else if stop_terms {
+    if stop_terms {
         eprintln!(
             "lamp-voice second: listening asks for the stop words as key terms ({})",
             crate::stop_words::KEYTERM_ENVIRONMENT
         );
     }
     // The words of a skill's make listened for (lamp-9adf, 17 Nov).
-    if crate::second_provider::net::key_terms::skill_terms_on() && !crate::stop_words::lines_plain()
-    {
+    if crate::second_provider::net::key_terms::skill_terms_on() {
         eprintln!(
             "lamp-voice second: listening asks for a skill's make as key terms ({})",
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
@@ -2962,9 +2951,8 @@ pub fn serve(
     }
     if !config.stt_key_terms.is_empty() {
         eprintln!(
-            "lamp-voice second: speech to text expects {} words beside the name ({})",
-            config.stt_key_terms.len(),
-            crate::second_config::KEY_TERMS_ENV
+            "lamp-voice second: speech to text expects {} words beside the name",
+            config.stt_key_terms.len()
         );
     }
     // The names the lamp knows, listened for beside the unit's words, with
@@ -26177,8 +26165,6 @@ mod tests {
             unless_simple(crate::called::ENVIRONMENT).as_deref(),
             unless_simple(crate::called::BUSY_ENVIRONMENT).as_deref(),
         );
-        let heard_as =
-            crate::called::heard_as_arguments(&note, var(crate::called::HEARD_AS_ENVIRONMENT));
         let unclear = crate::not_speech::unclear_arguments(
             unless_simple(crate::not_speech::UNCLEAR_ENVIRONMENT).as_deref(),
         );
@@ -26191,19 +26177,15 @@ mod tests {
             spoken_to: has(&spoken_to, crate::attention::SPOKEN_TO_FLAG),
             by_day: has(&spoken_to, crate::attention::BY_DAY_FLAG),
             heeding: super::HeedingFlags {
-                name_or_follow_up: set(crate::name_or_follow_up::arguments(var(
-                    crate::name_or_follow_up::ENVIRONMENT,
-                ))),
+                name_or_follow_up: false,
                 spoken_stop_ends: set(crate::spoken_stop::arguments(var(
                     crate::spoken_stop::ENVIRONMENT,
                 ))),
                 going_on_same_one: false,
                 turned_away: false,
                 name_note: has(&note, crate::called::FLAG)
-                    .then_some((has(&note, crate::called::BUSY_FLAG), set(heard_as))),
-                ask_unclear: set(unclear).then_some(set(crate::misheard_hum::arguments(var(
-                    crate::misheard_hum::ENVIRONMENT,
-                )))),
+                    .then_some((has(&note, crate::called::BUSY_FLAG), false)),
+                ask_unclear: set(unclear).then_some(false),
             },
         }
     }
