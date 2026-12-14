@@ -27,9 +27,6 @@
 //! anything is no remark ([`crate::remarks::asks_in`]). Without the switch,
 //! as before.
 
-/// Where the second route reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_REMARK_ABOUT_IT";
-
 /// Why the rule holds a remark, as its journal says it after "held back: ".
 pub const HELD: &str =
     "a busy room: the lamp was talked about, not to (a remark about it), so it says nothing";
@@ -42,11 +39,6 @@ pub const HELD: &str =
 /// lamp is cute." was answered as a conversation with the lamp going on.
 pub const AFTER_A_REMARK: &str =
     "said right after a remark about the lamp, to someone else, with no sign of its own";
-
-/// Whether the switch is on.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// Words that make the "lamp" after them a thing talked about.
 const ABOUT: &[&str] = &[
