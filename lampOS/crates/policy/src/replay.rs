@@ -569,8 +569,8 @@ pub fn summary(lines: &[Value], models: &[String]) -> Value {
     })
 }
 
-/// The lines of `pictures-YYYY-MM-DD.jsonl` for `days` (`lamp-policy
-/// --images`, #871), in order.
+/// The lines of `pictures-YYYY-MM-DD.jsonl` for `days`, as an older
+/// `lamp-policy --images` wrote them (#871; gone since #10152), in order.
 pub fn read_pictures(dir: &Path, days: &[String]) -> io::Result<Vec<Value>> {
     let mut read = Vec::new();
     for day in days {
