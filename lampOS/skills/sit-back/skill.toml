@@ -1,6 +1,6 @@
 # Sit back: someone who has leaned in toward the desk for a long while is
-# told once, kindly, that it's a good moment to sit back, and given a short
-# warm word when they do. V1's posture reminder, which the owner asked to
+# told once, kindly, that it's a good moment to sit back. Sitting back is quiet.
+# V1's posture reminder, which the owner asked to
 # bring back (#3694, the first builder on #3504, 27 Oct), shaped like the
 # wellbeing nudges (#1685) and A comfort break. It reads only what the eyes
 # already say of the person at the desk (`room/activity`'s `leaning_in`: the
@@ -42,17 +42,6 @@ rearm = "leaves"          # once each time they lean in; again only after they s
 cooldown = "30m"          # the owner, 27 Nov: "and have 30m cooldown"
 wait = "10m"              # a talk: once it ends, while still leaned in
 
-# Sat back a minute within a quarter of an hour of a nudge: one short warm word.
-[[trigger]]
-name = "sat_well"
-topic = "room/activity"
-field = "state"
-equals = "at_desk"
-for = "1m"
-gap = "10s"
-rearm = "leaves"
-follows = { trigger = "leaned_in", within = "15m" }
-
 [[while]]                 # the lamp itself has not spoken for 10 s, as Posture waits (the owner, 27 Nov): not on top of its own last words
 topic = "voice/state"
 field = "state"
@@ -90,7 +79,3 @@ policy = "nudge"
 on = "leaned_in"
 body = { look_at = "face" }
 say = "They have been leaning in toward the desk for a while. In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health."
-
-[[do]]
-on = "sat_well"
-say = "They sat back after your word. Say a short, warm thanks or 'that's better' in two or three words. Nothing about their body or looks."
