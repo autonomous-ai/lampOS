@@ -117,6 +117,8 @@ Environment=LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (LAMP_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
 Environment=LAMP_VOICE_ROUTE=second
 Environment=LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json
+# Give the second route a brief room summary from lamp-world when world/state is fresh.
+Environment=LAMP_VOICE_WORLD_CONTEXT=on
 Environment=LAMP_SECOND_CHAT=deepseek
 Environment=LAMP_SECOND_SEARCH=deepseek
 Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
