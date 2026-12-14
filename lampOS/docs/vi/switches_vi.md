@@ -10,6 +10,19 @@ trong tầm nhìn. Dòng này không chứa tên, mã khuôn mặt, hình ảnh 
 nói của bất kỳ ai. Nếu thiếu dữ liệu hoặc dữ liệu đã hết hạn, đèn bỏ qua
 dòng này và không chờ.
 
+## Quyền truy cập và tác vụ (14/12/2026, #10573)
+
+Đã bỏ 11 lựa chọn thử nghiệm. Chế độ canh gác vẫn nhận lệnh bằng giọng
+nói và thông báo không nêu tên khách. Ứng dụng không thể bật chế độ
+canh gác hay ghi thêm vào bộ nhớ. Đèn vẫn xoá dữ liệu khi gỡ ứng dụng.
+Cổng điều khiển qua mạng dùng tuỳ chọn Connect SDK đã xác thực. Khi mất
+kết nối, đèn không tự xin tắt mic lần nữa.
+
+Máy tính không thể xác nhận tác vụ thay người dùng. Việc theo dõi từng
+bước chỉ diễn ra trong chế độ giám sát. Đã bỏ dịch vụ trả lời nhanh của
+SDK và bước kiểm tra trước khi chuyển tác vụ. Việc chọn cổng vẫn theo
+`LAMP_HERMES_GATEWAY`. Bộ cài riêng của từng tác nhân vẫn hoạt động.
+
 ## Ghi chú bộ nhớ trong lượt nói (13/12/2026)
 
 Đã bỏ tuỳ chọn đưa ghi chú bộ nhớ lên đầu yêu cầu. Như trước đây trên đèn,

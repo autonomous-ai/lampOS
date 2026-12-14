@@ -37,14 +37,7 @@
 //! - **One text a while.** At a visit's end it sends one line, "Someone was
 //!   at your desk at 14:31, for about 2 minutes.", at most once each
 //!   `[watch] every`. Who it was is said only as "someone you've introduced
-//!   me to" or "someone I don't know", never a name, unless names are on.
-//! - **Names** (#2562 item 1, with [`NAMES_ENVIRONMENT`] on and
-//!   `known_faces = true`). A known face whose person said yes to being
-//!   named, the eyes' `tellable` file
-//!   (`crate::known::tellable_in`), is named: "Minh and someone the lamp
-//!   knows came in at 18:10". The file is read as the text goes, never as
-//!   the face is seen, so a yes taken back before then names nobody. Only
-//!   the eyes' known file gives a name, so a voice alone never does.
+//!   me to" or "someone I don’t know", never a name.
 //! - **Arrivals by sound** (#2562, with
 //!   [`SOUNDS`] in the skill's permissions). A door or footsteps on the
 //!   ears' room sound classes is someone come in only when a face or speech
@@ -57,10 +50,6 @@
 //! - **Ends.** On its tool's `off`; when the eyes know the face of the
 //!   person who asked again, after they had left, with "I'm off guard" said
 //!   aloud (its words' `off_guard`); or at its `most`, with that texted.
-//! - **From the owner's app** (#2562, [`Watches::from_app`]): turned on and
-//!   off by `guard.on` and `guard.off`, which only the owner's app sends,
-//!   through lamp-cloud to the program's call socket. No voice is needed,
-//!   but the mark is: it counts only while the ring confirms it.
 //! - **The privacy switch ends it** (#2562). Closed, the watch is off at
 //!   once, its mark given back, with one text (its words' `blind`); and it is never
 //!   turned on while the switch is closed.
@@ -70,8 +59,7 @@
 //! scores for a door, footsteps and speech, and whether the face at the
 //! lamp is known, from the eyes' known file, which the program reads. A
 //! name read there is kept in the program only to tell the person who asked
-//! from anyone else, and, with names on, for the visit's text: it is never
-//! in an event or the journal, and in a text only on the eyes' yes.
+//! from anyone else. A visit never includes their name.
 use crate::{Call, LightFile, Skill, Words as SayWords, duration_us, light_call, words};
 use lamp_msgs::{Faces, OwnVoiceEvidence, SoundClasses, Voice, VoiceState};
 use serde::Deserialize;
@@ -103,66 +91,13 @@ pub const VOICE: &str = "voice/state";
 /// A reading of the voice lasts this long: it says its state once a second
 /// and on each change, as a routine's quiet gate reads it.
 pub const VOICE_FRESH_US: u64 = 3_000_000;
-/// `on` takes `guard.on` and `guard.off` from the owner's app on the call
-/// socket; off unless set (#2562). lamp-cloud checks the same switch in its
-/// own unit, so this is not the only gate.
-pub const FROM_APP_ENVIRONMENT: &str = "LAMP_GUARD_FROM_APP";
-/// `on` names, in a visit's text, a known face whose person said yes to
-/// being named: the eyes' `tellable` file
-/// (`crate::known::tellable_in`), read again as the text is made; off
-/// unless set (#2562 item 1, the first builder's ruling of 22 Oct).
-pub const NAMES_ENVIRONMENT: &str = "LAMP_GUARD_NAMES";
-/// The most names a visit keeps, and so the most a text may say: a text is
-/// one short line (`lamp_msgs::MESSAGE_TEXT_BYTES`).
-pub const MOST_NAMES: usize = 3;
-/// How long lamp-cloud waits for lamp-skills' answer to the app's
-/// `guard.on` or `guard.off` (#2562, the reviewer's P2 on #2688): it puts
-/// the moment that wait ends on the op, as [`DEADLINE`], so an op that
-/// waited behind another call past it is let go here, never turned while
-/// the app is told nothing was.
-pub const FROM_APP_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
-/// The op's field: when lamp-cloud stops waiting, in µs on the host's
-/// shared monotonic clock (`lamp_ipc::monotonic_us`, `CLOCK_MONOTONIC`, the
-/// same in both programs on the one host): the moment it sent the op and
-/// [`FROM_APP_WAIT`].
-pub const DEADLINE: &str = "deadline_us";
-/// Why the app's `name` (`guard.on` or `guard.off`), whose op said
-/// `deadline_us`, is let go at `now_us`, before anything is turned: its
-/// deadline reached, or none on it. An op with none comes from a lamp-cloud
-/// older than this one, which did not say how long it waits; it is let go
-/// too, which costs nothing, since taking the app's ops at all is behind
-/// [`FROM_APP_ENVIRONMENT`], off by default.
-pub fn let_go(name: &str, deadline_us: Option<u64>, now_us: u64) -> Option<String> {
-    let wait_ms = FROM_APP_WAIT.as_millis();
-    let Some(deadline_us) = deadline_us else {
-        return Some(format!(
-            "{name} let go: it says no {DEADLINE}, so it can't be told from one the app gave up on"
-        ));
-    };
-    (now_us >= deadline_us).then(|| {
-        let sent_us = deadline_us
-            .saturating_sub(u64::try_from(FROM_APP_WAIT.as_micros()).unwrap_or(u64::MAX));
-        let waited_ms = now_us.saturating_sub(sent_us) / 1_000;
-        format!(
-            "{name} let go: it waited {waited_ms} ms behind another call, past the app's {} s",
-            wait_ms / 1_000
-        )
-    })
-}
 /// Whether a switch's value is `on`, exactly.
 pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
-/// Whether `/proc/<pid>/cgroup`'s text puts a peer of the call socket in
-/// lamp-cloud's unit, the owner's app's link (#2562): the only one whose
-/// `guard.on` and `guard.off` are taken, as the manage helper tells its
-/// askers.
-pub fn from_the_app(cgroup: &str) -> bool {
-    crate::package::from_one_of(cgroup, &[crate::package::APP_LINK])
-}
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in lamp-voice's
-/// unit ([`crate::package::VOICE_LINK`]), as [`from_the_app`] reads
-/// lamp-cloud's: the only peer whose requested-audio contexts and private
+/// unit ([`crate::package::VOICE_LINK`]),
+/// the only peer whose requested-audio contexts and private
 /// audio ops the call socket takes (#6128). Any other peer (lamp-tasks'
 /// `skill call`, the lamp's Hermes) has its context dropped, its audio ops
 /// refused, and its calls refused while the lamp is private.
@@ -177,12 +112,8 @@ pub const NOT_THE_VOICE: &str = "only the voice may authorize or finish requeste
 /// (#6128).
 pub const PRIVATE_FOR_OTHERS: &str =
     "the lamp's skills are not called for another program while the lamp is private";
-/// The skill the app's `guard.on` and `guard.off` turn.
+/// The guard skill.
 pub const GUARD: &str = "guard-mode";
-/// The app's two kinds, as the call socket's `guard` op names them to the
-/// main loop: never a tool's name, which has no `.`.
-pub const APP_ON: &str = "guard.on";
-pub const APP_OFF: &str = "guard.off";
 /// `on` gives guard mode's tool [`WORDS_V2_DESCRIPTION`] and
 /// [`WORDS_V2_TURN`] in `tools.json`, in place of its `SKILL.md`
 /// description and its `[choice]` `about`; off unless set (#2827). On
@@ -212,11 +143,6 @@ pub const TURN_EVERY_US: u64 = 120_000_000;
 pub const CONFIRMED_WITHIN_US: u64 = 30_000_000;
 /// What the journal says when the ring has gone that long without a word.
 pub const UNCONFIRMED: &str = "its mark has not been confirmed for 30 s: no visit counted";
-
-/// The app's refusals that are not the skill's to say (#2562): guard mode
-/// not there to say them, and a peer that is not the owner's app.
-pub const NOT_INSTALLED: &str = "guard mode isn't installed on this lamp";
-pub const NOT_THE_APP: &str = "guard mode is turned on and off from afar only by the owner's app";
 
 /// `[watch]` as `skill.toml` says it.
 #[derive(Deserialize)]
@@ -294,9 +220,7 @@ pub struct Words {
     pub unknown: String,
     /// ...or no face seen.
     pub someone: String,
-    /// With [`NAMES_ENVIRONMENT`] on (#2562): `{who}` when known faces that
-    /// may be named came with one that may not, `{names}` once: "Minh and
-    /// someone the lamp knows". A file from before it says the built-in.
+    /// Legacy template for named visitors, retained for existing manifests.
     #[serde(default = "built_in_named_and_known")]
     pub named_and_known: String,
     /// Two or more names, the last `{name}` after the rest as `{names}`,
@@ -519,18 +443,6 @@ pub enum Out {
     Gaze(Call),
     /// Words said aloud as written, "I'm off guard" alone (#2562).
     Say(SayWords),
-    /// A [`Out::Text`] that names someone who said yes to being named
-    /// ([`NAMES_ENVIRONMENT`], #2562): sent the same, with `unnamed`, the
-    /// line as it reads with names off, and `named`, who it names as their
-    /// `lamp_msgs::known::person_id`s, beside it on `messages/out`
-    /// ([`text_message`]), so `lamp-cloud` sends it named only while each
-    /// yes still stands. The journal and `skills/events` never say its
-    /// words.
-    Named {
-        text: String,
-        unnamed: String,
-        named: Vec<String>,
-    },
     /// What happened, for `skills/events` and the journal: never a name.
     Said(String),
 }
@@ -547,11 +459,6 @@ struct Visit {
     face: bool,
     /// A face the eyes know, not the person who asked, was seen.
     known: bool,
-    /// With [`NAMES_ENVIRONMENT`] on: the known faces' names, in the order
-    /// first seen, at most [`MOST_NAMES`], kept in the program only. Whether
-    /// each may be said is asked of the eyes' `tellable` as the text is
-    /// made, never as the face is seen.
-    names: Vec<String>,
     /// It began with a door or footsteps, a face or speech after (#2562).
     came_in: bool,
     /// The head turned to it, or was let be: once a visit.
@@ -560,38 +467,14 @@ struct Visit {
 
 impl Visit {
     /// "Someone was at your desk at 14:31, for about 2 minutes.": who only
-    /// as known or not, and by name only for the names in `tellable`, the
-    /// eyes' word now on who said yes to being named (#2562).
-    fn text(&self, words: &Words, tellable: &[String]) -> String {
-        let named: Vec<&str> = self
-            .names
-            .iter()
-            .filter(|name| tellable.contains(name))
-            .map(String::as_str)
-            .collect();
-        // Two or more named, or one named beside someone known: more than
-        // one person, so the line says "were".
-        let many = !named.is_empty() && self.names.len() > 1;
-        let who = match named.split_last() {
-            Some((last, rest)) => {
-                let names = if rest.is_empty() {
-                    (*last).to_owned()
-                } else {
-                    words
-                        .and
-                        .replace("{names}", &rest.join(", "))
-                        .replace("{name}", last)
-                };
-                // Anyone else known, not to be named, is said as known.
-                if self.names.len() > named.len() {
-                    words.named_and_known.replace("{names}", &names)
-                } else {
-                    names
-                }
-            }
-            None if self.known => words.known.clone(),
-            None if self.face => words.unknown.clone(),
-            None => words.someone.clone(),
+    /// as known or not.
+    fn text(&self, words: &Words) -> String {
+        let who = if self.known {
+            &words.known
+        } else if self.face {
+            &words.unknown
+        } else {
+            &words.someone
         };
         let at = self.began_minute.map_or(String::new(), |minute| {
             words
@@ -605,13 +488,12 @@ impl Visit {
             minutes => words.minutes.replace("{minutes}", &minutes.to_string()),
         };
         // The parts have no slots of their own, so none is filled twice.
-        let text = match (self.came_in, many) {
-            (true, false) => &words.came_in,
-            (true, true) => &words.came_in_many,
-            (false, false) => &words.visit,
-            (false, true) => &words.visit_many,
+        let text = if self.came_in {
+            &words.came_in
+        } else {
+            &words.visit
         };
-        text.replace("{who}", &who)
+        text.replace("{who}", who)
             .replace("{at}", &at)
             .replace("{long}", &long)
     }
@@ -676,7 +558,6 @@ impl On {
             seen_us: now_us,
             face: false,
             known: false,
-            names: Vec::new(),
             came_in: false,
             turned: false,
         });
@@ -726,16 +607,8 @@ impl On {
         ]
     }
 
-    /// A visit over: its text, unless one went within `every`. With names
-    /// on, `tellable` is the eyes' file, read now, as the text goes: a yes
-    /// taken back since the face was seen names nobody (#2562).
-    fn ended(
-        &mut self,
-        visit: Visit,
-        now_us: u64,
-        spec: &Spec,
-        tellable: Option<&std::path::Path>,
-    ) -> Vec<Out> {
+    /// A visit over: its anonymous text, unless one went within `every`.
+    fn ended(&mut self, visit: Visit, now_us: u64, spec: &Spec) -> Vec<Out> {
         if let Some(texted_us) = self.texted_us
             && now_us.saturating_sub(texted_us) < spec.every_us
         {
@@ -746,35 +619,11 @@ impl On {
             ))];
         }
         self.texted_us = Some(now_us);
-        let tellable = match tellable {
-            Some(path) if !visit.names.is_empty() => crate::known::tellable_in(path),
-            _ => Vec::new(),
-        };
-        let named: Vec<String> = visit
-            .names
-            .iter()
-            .filter(|name| tellable.contains(name))
-            .map(|name| lamp_msgs::known::person_id(name))
-            .collect();
-        let text = visit.text(&spec.words, &tellable);
-        vec![if named.is_empty() {
-            Out::Text(text)
-        } else {
-            Out::Named {
-                text,
-                unnamed: visit.text(&spec.words, &[]),
-                named,
-            }
-        }]
+        vec![Out::Text(visit.text(&spec.words))]
     }
 }
 
-/// The `messages/out` message for a watch's text ([`Out::Text`] or
-/// [`Out::Named`]), from `skill`, checked as it is published; none for any
-/// other `out`. A named text carries its unnamed words and who it names
-/// (#2562). One whose named words would not pass `MessageOut::check`, such
-/// as long names past one line, goes as its unnamed words alone: the visit's
-/// text is never lost for a name.
+/// Publish only anonymous visit text.
 pub fn text_message(
     skill: &str,
     out: Out,
@@ -787,27 +636,6 @@ pub fn text_message(
             unnamed: None,
             named: Vec::new(),
         },
-        Out::Named {
-            text,
-            unnamed,
-            named,
-        } => {
-            let message = lamp_msgs::MessageOut {
-                from: from.clone(),
-                text,
-                unnamed: Some(unnamed.clone()),
-                named,
-            };
-            if message.check().is_ok() {
-                return Some(Ok(message));
-            }
-            lamp_msgs::MessageOut {
-                from,
-                text: unnamed,
-                unnamed: None,
-                named: Vec::new(),
-            }
-        }
         _ => return None,
     };
     Some(message.check().map(|()| message))
@@ -897,55 +725,13 @@ impl Watch {
         ))
     }
 
-    /// `guard.on` or `guard.off` from the owner's app (#2562): no voice is
-    /// asked for, since the owner's account sent it; the mark is, and it
-    /// counts only once the ring confirms it. Its asker is nobody's face, so
-    /// no face ends it. A watch paused by the person's own light goes on
-    /// only when asked at the lamp. The app's answer, or why not.
-    pub fn from_app(
-        &mut self,
-        on: bool,
-        spec: &Spec,
-        now_us: u64,
-        can_mark: bool,
-    ) -> Result<(Value, Vec<Out>), String> {
-        if !on {
-            return Ok(match self.on.take() {
-                Some(_) => (
-                    json!({ "guard": OFF }),
-                    vec![Out::Unmark, Out::Said("off, from the owner's app".into())],
-                ),
-                None => (json!({ "guard": OFF }), Vec::new()),
-            });
-        }
-        match &self.on {
-            Some(on) if on.paused => return Err(spec.words.paused_from_app.clone()),
-            Some(_) => return Ok((json!({ "guard": ON }), Vec::new())),
-            None => {}
-        }
-        if !can_mark {
-            return Err(spec.words.no_mark.clone());
-        }
-        self.on = Some(On::new(now_us, None));
-        Ok((
-            json!({ "guard": ON }),
-            vec![
-                Out::Mark(spec.mark.clone()),
-                Out::Said("on, from the owner's app".into()),
-            ],
-        ))
-    }
-
-    /// `room/presence`: someone at the lamp or not. A visit's text names
-    /// only those in the eyes' `tellable` file, read as it goes, with names
-    /// on ([`NAMES_ENVIRONMENT`]).
+    /// A presence update.
     pub fn presence(
         &mut self,
         someone: bool,
         now_us: u64,
         minute: Option<u16>,
         spec: &Spec,
-        tellable: Option<&std::path::Path>,
     ) -> Vec<Out> {
         let Some(on) = &mut self.on else {
             return Vec::new();
@@ -965,7 +751,7 @@ impl Watch {
             return Vec::new();
         }
         match on.visit.take() {
-            Some(visit) => on.ended(visit, now_us, spec, tellable),
+            Some(visit) => on.ended(visit, now_us, spec),
             None => Vec::new(),
         }
     }
@@ -1027,15 +813,12 @@ impl Watch {
 
     /// The eyes know the face at the lamp as `name`, or no face there is
     /// known. The person who asked, back after they left, ends the watch.
-    /// With `naming`, the name is kept with the visit, to be said only if
-    /// the eyes say, as the text goes, that its person said yes.
     pub fn known(
         &mut self,
         name: Option<&str>,
         now_us: u64,
         minute: Option<u16>,
         spec: &Spec,
-        naming: bool,
     ) -> Vec<Out> {
         let (Some(on), Some(name)) = (&mut self.on, name) else {
             return Vec::new();
@@ -1063,10 +846,6 @@ impl Watch {
         let visit = on.visit(now_us, minute);
         visit.face = true;
         visit.known = true;
-        if naming && visit.names.len() < MOST_NAMES && !visit.names.iter().any(|kept| kept == name)
-        {
-            visit.names.push(name.to_owned());
-        }
         outs
     }
 
@@ -1191,9 +970,6 @@ struct Entry {
     /// the ears scored with the lamp's own voice unknown, when the voice's
     /// own state says the lamp wasn't speaking over it (#2562).
     voice: bool,
-    /// Its `[permissions]` have `known_faces = true`: with names on, it may
-    /// name someone who said yes (#2562).
-    known_faces: bool,
 }
 
 /// Every watch skill's watch, by skill, when the lamp last heard someone
@@ -1212,10 +988,6 @@ pub struct Watches {
     /// and the newest's time, on the monotonic clock in µs, as the ears'
     /// windows are. None: speaking, or nothing fresh read (#2562).
     quiet: Option<(u64, u64)>,
-    /// With [`NAMES_ENVIRONMENT`] on: the eyes' `tellable` file beside
-    /// their known file (`crate::known::tellable_of`), for a watch whose
-    /// skill has `known_faces = true` (#2562). None: nobody is named.
-    pub tellable: Option<std::path::PathBuf>,
 }
 
 /// What a watch skill does, by skill.
@@ -1230,14 +1002,6 @@ impl Watches {
             sounds,
             ..Self::default()
         }
-    }
-
-    /// Naming, in a visit's text, those the eyes' `tellable` file at
-    /// `tellable` says said yes, read as each text goes
-    /// ([`NAMES_ENVIRONMENT`], #2562); none names nobody.
-    pub fn naming(mut self, tellable: Option<std::path::PathBuf>) -> Self {
-        self.tellable = tellable;
-        self
     }
 
     /// The skills loaded again. A watch kept as it was stays as it was; one
@@ -1274,7 +1038,6 @@ impl Watches {
                     watch,
                     sounds: skill.permissions.refuses_reading(SOUNDS).is_none(),
                     voice: skill.permissions.refuses_reading(VOICE).is_none(),
-                    known_faces: skill.permissions.known_faces,
                 },
             );
         }
@@ -1351,22 +1114,6 @@ impl Watches {
         )
     }
 
-    /// `guard.on` (`on`) or `guard.off` from the owner's app, for guard
-    /// mode's watch ([`GUARD`], #2562): its answer and what to do, or why
-    /// not. Never on while the privacy switch is closed.
-    pub fn from_app(
-        &mut self,
-        on: bool,
-        now_us: u64,
-        can_mark: bool,
-    ) -> Result<(Value, Vec<Out>), String> {
-        let entry = self.each.get_mut(GUARD).ok_or(NOT_INSTALLED)?;
-        if on && self.closed && !entry.watch.is_on() {
-            return Err(entry.spec.words.closed.clone());
-        }
-        entry.watch.from_app(on, &entry.spec, now_us, can_mark)
-    }
-
     /// A message on a topic a watch reads, at `now_us`, at local `minute`.
     /// `voice/privacy` is taken too, as a replay has it. The ears' room
     /// sound classes only with [`Self::sounds`], by a watch that may hear
@@ -1441,12 +1188,7 @@ impl Watches {
             "room/presence" => {
                 if let Some(someone) = value["someone"].as_bool() {
                     for (name, entry) in &mut self.each {
-                        let tellable = self.tellable.as_deref().filter(|_| entry.known_faces);
-                        for out in
-                            entry
-                                .watch
-                                .presence(someone, now_us, minute, &entry.spec, tellable)
-                        {
+                        for out in entry.watch.presence(someone, now_us, minute, &entry.spec) {
                             made.push((name.clone(), out));
                         }
                     }
@@ -1510,8 +1252,7 @@ impl Watches {
     pub fn known(&mut self, name: Option<&str>, now_us: u64, minute: Option<u16>) -> Outs {
         let mut made = Vec::new();
         for (skill, entry) in &mut self.each {
-            let naming = self.tellable.is_some() && entry.known_faces;
-            for out in entry.watch.known(name, now_us, minute, &entry.spec, naming) {
+            for out in entry.watch.known(name, now_us, minute, &entry.spec) {
                 made.push((skill.clone(), out));
             }
         }
@@ -1608,27 +1349,6 @@ mod tests {
     const NEAR_FACE: Option<(f32, f32, f32)> = Some((0.1, -0.2, 0.2));
     const FAR_FACE: Option<(f32, f32, f32)> = Some((-0.5, 0.0, 0.05));
 
-    /// The reviewer's P2 on #2688: the app's op is let go once its
-    /// deadline is reached, saying how long it waited, and when it says no
-    /// deadline; inside it, it is taken.
-    #[test]
-    fn the_apps_op_past_its_deadline_or_with_none_is_let_go() {
-        let sent = 100 * SECOND;
-        let deadline = sent + 2 * SECOND;
-        assert_eq!(let_go(APP_ON, Some(deadline), sent + SECOND), None);
-        assert_eq!(let_go(APP_ON, Some(deadline), deadline - 1), None);
-        assert_eq!(
-            let_go(APP_ON, Some(deadline), sent + 2_400_000).as_deref(),
-            Some("guard.on let go: it waited 2400 ms behind another call, past the app's 2 s")
-        );
-        assert!(let_go(APP_OFF, Some(deadline), deadline).is_some());
-        assert!(
-            let_go(APP_ON, None, sent)
-                .unwrap()
-                .contains("says no deadline_us")
-        );
-    }
-
     /// Heard at `at`, asking for it.
     fn heard(at: u64) -> Option<(u64, &'static str)> {
         Some((at, ASKED))
@@ -1724,23 +1444,19 @@ mod tests {
         watch
             .turn(true, &spec, SECOND, heard(0), Some("known-a"), true)
             .unwrap();
-        assert!(watch.presence(false, MINUTE, None, &spec, None).is_empty());
+        assert!(watch.presence(false, MINUTE, None, &spec).is_empty());
         assert!(
             watch
-                .presence(true, 2 * MINUTE, Some(600), &spec, None)
+                .presence(true, 2 * MINUTE, Some(600), &spec)
                 .is_empty()
         );
         watch.face(NEAR_FACE, 2 * MINUTE, None);
         assert!(
             watch
-                .known(Some("known-a"), 3 * MINUTE, None, &the_spec(), false)
+                .known(Some("known-a"), 3 * MINUTE, None, &the_spec())
                 .is_empty()
         );
-        assert!(
-            watch
-                .presence(false, 4 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, 4 * MINUTE, None, &spec).is_empty());
         assert!(watch.is_on(), "the asker's face ends nothing unseen");
         let shown = watch.mark_shown(true, None, 4 * MINUTE);
         assert!(matches!(&shown[..], [Out::Said(why)] if why.contains("shows")));
@@ -1748,11 +1464,11 @@ mod tests {
             watch.mark_shown(true, None, 4 * MINUTE).is_empty(),
             "said once"
         );
-        watch.presence(false, 5 * MINUTE, None, &spec, None);
-        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec, None);
-        watch.presence(true, 12 * MINUTE, None, &spec, None);
+        watch.presence(false, 5 * MINUTE, None, &spec);
+        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec);
+        watch.presence(true, 12 * MINUTE, None, &spec);
         assert_eq!(
-            texts(&watch.presence(false, 12 * MINUTE + SECOND, None, &spec, None)),
+            texts(&watch.presence(false, 12 * MINUTE + SECOND, None, &spec)),
             ["Someone was at your desk at 14:31, for about 2 minutes."]
         );
     }
@@ -1770,15 +1486,15 @@ mod tests {
     /// `stays`: what the watch does when they go.
     fn visit(watch: &mut Watch, at: u64, stays: u64) -> Vec<Out> {
         let spec = spec();
-        let mut outs = watch.presence(false, at - MINUTE, None, &spec, None);
-        outs.extend(watch.presence(true, at, Some(14 * 60 + 31), &spec, None));
+        let mut outs = watch.presence(false, at - MINUTE, None, &spec);
+        outs.extend(watch.presence(true, at, Some(14 * 60 + 31), &spec));
         // `room/presence` once a second while they are there.
         let mut now = at;
         while now < at + stays {
             now += SECOND;
-            outs.extend(watch.presence(true, now, Some(14 * 60 + 31), &spec, None));
+            outs.extend(watch.presence(true, now, Some(14 * 60 + 31), &spec));
         }
-        outs.extend(watch.presence(false, now + 20 * SECOND, None, &spec, None));
+        outs.extend(watch.presence(false, now + 20 * SECOND, None, &spec));
         outs
     }
 
@@ -1788,16 +1504,12 @@ mod tests {
         let mut watch = Watch::default();
         assert!(!watch.is_on());
         // Nothing it sees turns it on.
-        assert!(watch.presence(false, MINUTE, None, &spec, None).is_empty());
-        assert!(
-            watch
-                .presence(true, 2 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, MINUTE, None, &spec).is_empty());
+        assert!(watch.presence(true, 2 * MINUTE, None, &spec).is_empty());
         watch.face(NEAR_FACE, 2 * MINUTE, None);
         assert!(
             watch
-                .known(Some("known-a"), 2 * MINUTE, None, &the_spec(), false)
+                .known(Some("known-a"), 2 * MINUTE, None, &the_spec())
                 .is_empty()
         );
         assert!(watch.privacy(true, &the_spec()).is_empty());
@@ -1878,11 +1590,11 @@ mod tests {
         // No local time: no time said.
         let mut watch = on(None);
         let spec = spec();
-        watch.presence(false, MINUTE, None, &spec, None);
-        watch.presence(true, 2 * MINUTE, None, &spec, None);
-        watch.presence(true, 5 * MINUTE, None, &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
+        watch.presence(true, 2 * MINUTE, None, &spec);
+        watch.presence(true, 5 * MINUTE, None, &spec);
         assert_eq!(
-            texts(&watch.presence(false, 5 * MINUTE + SECOND, None, &spec, None)),
+            texts(&watch.presence(false, 5 * MINUTE + SECOND, None, &spec)),
             ["Someone was at your desk, for about 3 minutes."]
         );
     }
@@ -1909,19 +1621,13 @@ mod tests {
         // Still at the desk, being recognised as they leave.
         assert!(
             watch
-                .known(Some("known-a"), 2 * SECOND, None, &the_spec(), false)
+                .known(Some("known-a"), 2 * SECOND, None, &the_spec())
                 .is_empty()
         );
         assert!(watch.is_on());
-        watch.presence(false, MINUTE, None, &spec, None);
-        watch.presence(true, 30 * MINUTE, Some(15 * 60), &spec, None);
-        let back = watch.known(
-            Some("known-a"),
-            30 * MINUTE + 2 * SECOND,
-            None,
-            &the_spec(),
-            false,
-        );
+        watch.presence(false, MINUTE, None, &spec);
+        watch.presence(true, 30 * MINUTE, Some(15 * 60), &spec);
+        let back = watch.known(Some("known-a"), 30 * MINUTE + 2 * SECOND, None, &the_spec());
         assert_eq!(back[0], Out::Unmark);
         assert!(!watch.is_on());
         assert!(texts(&back).is_empty());
@@ -1930,27 +1636,23 @@ mod tests {
             matches!(&back[1], Out::Say(words) if words.words == guard_words().off_guard && words.exact)
         );
         // Nothing after: they are back.
-        assert!(
-            watch
-                .presence(false, 32 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, 32 * MINUTE, None, &spec).is_empty());
         // Someone else known does not end it.
         let mut watch = on(Some("known-a"));
-        watch.presence(false, MINUTE, None, &spec, None);
-        watch.presence(true, 30 * MINUTE, Some(15 * 60), &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
+        watch.presence(true, 30 * MINUTE, Some(15 * 60), &spec);
         assert!(
             watch
-                .known(Some("known-b"), 30 * MINUTE, None, &the_spec(), false)
+                .known(Some("known-b"), 30 * MINUTE, None, &the_spec())
                 .is_empty()
         );
         assert!(watch.is_on());
         // An asker the eyes did not know is never ended by a face.
         let mut watch = on(None);
-        watch.presence(false, MINUTE, None, &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
         assert!(
             watch
-                .known(Some("known-a"), 2 * MINUTE, None, &the_spec(), false)
+                .known(Some("known-a"), 2 * MINUTE, None, &the_spec())
                 .is_empty()
         );
         assert!(watch.is_on());
@@ -1961,39 +1663,32 @@ mod tests {
     fn a_text_says_known_or_not_and_never_a_name() {
         let spec = spec();
         let mut watch = on(Some("known-a"));
-        watch.presence(false, MINUTE, None, &spec, None);
-        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec, None);
-        watch.known(
-            Some("known-b"),
-            10 * MINUTE + SECOND,
-            None,
-            &the_spec(),
-            false,
-        );
-        watch.presence(true, 12 * MINUTE, None, &spec, None);
-        let outs = watch.presence(false, 12 * MINUTE + SECOND, None, &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
+        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec);
+        watch.known(Some("known-b"), 10 * MINUTE + SECOND, None, &the_spec());
+        watch.presence(true, 12 * MINUTE, None, &spec);
+        let outs = watch.presence(false, 12 * MINUTE + SECOND, None, &spec);
         assert_eq!(
             texts(&outs),
             ["Someone you've introduced me to was at your desk at 14:31, for about 2 minutes."]
         );
         assert!(!format!("{outs:?}").contains("known-b"));
         let mut watch = on(None);
-        watch.presence(false, MINUTE, None, &spec, None);
-        watch.presence(true, 10 * MINUTE, Some(9 * 60 + 5), &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
+        watch.presence(true, 10 * MINUTE, Some(9 * 60 + 5), &spec);
         watch.face(NEAR_FACE, 10 * MINUTE, None);
-        watch.presence(true, 13 * MINUTE, None, &spec, None);
+        watch.presence(true, 13 * MINUTE, None, &spec);
         assert_eq!(
-            texts(&watch.presence(false, 13 * MINUTE + SECOND, None, &spec, None)),
+            texts(&watch.presence(false, 13 * MINUTE + SECOND, None, &spec)),
             ["Someone I don't know was at your desk at 9:05, for about 3 minutes."]
         );
         // A face far off is not someone at the desk's.
         let mut watch = on(None);
-        watch.presence(false, MINUTE, None, &spec, None);
-        watch.presence(true, 10 * MINUTE, Some(9 * 60 + 5), &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
+        watch.presence(true, 10 * MINUTE, Some(9 * 60 + 5), &spec);
         watch.face(FAR_FACE, 10 * MINUTE, None);
         assert!(
-            texts(&watch.presence(false, 13 * MINUTE, None, &spec, None))[0]
-                .starts_with("Someone was")
+            texts(&watch.presence(false, 13 * MINUTE, None, &spec))[0].starts_with("Someone was")
         );
     }
 
@@ -2023,33 +1718,29 @@ mod tests {
     fn while_its_mark_is_not_shown_nothing_about_the_desk_is_taken() {
         let spec = spec();
         let mut watch = on(Some("known-a"));
-        watch.presence(false, MINUTE, None, &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
         let hidden = watch.mark_shown(false, Some("person"), MINUTE);
         assert!(matches!(&hidden[..], [Out::Said(why)] if why.contains("outranked by person")));
         assert!(watch.mark_shown(false, Some("person"), MINUTE).is_empty());
         assert!(
             watch
-                .presence(true, 2 * MINUTE, Some(600), &spec, None)
+                .presence(true, 2 * MINUTE, Some(600), &spec)
                 .is_empty()
         );
         watch.face(NEAR_FACE, 2 * MINUTE, None);
         assert!(
             watch
-                .known(Some("known-a"), 3 * MINUTE, None, &the_spec(), false)
+                .known(Some("known-a"), 3 * MINUTE, None, &the_spec())
                 .is_empty()
         );
-        assert!(
-            watch
-                .presence(false, 4 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, 4 * MINUTE, None, &spec).is_empty());
         assert!(watch.is_on());
         let shown = watch.mark_shown(true, None, 5 * MINUTE);
         assert!(matches!(&shown[..], [Out::Said(why)] if why.contains("shows")));
-        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec, None);
-        watch.presence(true, 12 * MINUTE, None, &spec, None);
+        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec);
+        watch.presence(true, 12 * MINUTE, None, &spec);
         assert_eq!(
-            texts(&watch.presence(false, 12 * MINUTE + SECOND, None, &spec, None)),
+            texts(&watch.presence(false, 12 * MINUTE + SECOND, None, &spec)),
             ["Someone was at your desk at 14:31, for about 2 minutes."]
         );
         // Off, nothing.
@@ -2065,7 +1756,7 @@ mod tests {
     fn a_mark_the_ring_has_not_confirmed_for_thirty_seconds_counts_nothing() {
         let spec = spec();
         let mut watch = on(None);
-        watch.presence(false, 2 * SECOND, None, &spec, None);
+        watch.presence(false, 2 * SECOND, None, &spec);
         // Confirmed at 10 s: still counting 30 s after.
         watch.mark_shown(true, None, 10 * SECOND);
         assert!(watch.tick(40 * SECOND, &spec).is_empty());
@@ -2078,29 +1769,19 @@ mod tests {
         // A visit now: nothing taken, nothing texted.
         assert!(
             watch
-                .presence(true, MINUTE, Some(14 * 60 + 21), &spec, None)
+                .presence(true, MINUTE, Some(14 * 60 + 21), &spec)
                 .is_empty()
         );
         watch.face(NEAR_FACE, MINUTE, None);
-        assert!(
-            watch
-                .presence(false, 3 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, 3 * MINUTE, None, &spec).is_empty());
         assert!(watch.is_on());
         // The ring's word again: the next visit counts.
         let shown = watch.mark_shown(true, None, 4 * MINUTE);
         assert!(matches!(&shown[..], [Out::Said(why)] if why.contains("shows")));
         assert!(watch.tick(4 * MINUTE + SECOND, &spec).is_empty());
-        watch.presence(
-            true,
-            4 * MINUTE + 5 * SECOND,
-            Some(14 * 60 + 31),
-            &spec,
-            None,
-        );
+        watch.presence(true, 4 * MINUTE + 5 * SECOND, Some(14 * 60 + 31), &spec);
         assert_eq!(
-            texts(&watch.presence(false, 4 * MINUTE + 20 * SECOND, None, &spec, None)),
+            texts(&watch.presence(false, 4 * MINUTE + 20 * SECOND, None, &spec)),
             ["Someone was at your desk at 14:31, for under a minute."]
         );
     }
@@ -2112,7 +1793,7 @@ mod tests {
     fn the_persons_light_pauses_it_until_they_ask_again() {
         let spec = spec();
         let mut watch = on(None);
-        watch.presence(false, MINUTE, None, &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
         let paused = watch.paused_by_person(&the_spec());
         assert_eq!(texts(&paused), [guard_words().paused.as_str()]);
         assert!(watch.paused_by_person(&the_spec()).is_empty());
@@ -2120,14 +1801,10 @@ mod tests {
         assert!(watch.mark_shown(true, None, MINUTE).is_empty());
         assert!(
             watch
-                .presence(true, 2 * MINUTE, Some(600), &spec, None)
+                .presence(true, 2 * MINUTE, Some(600), &spec)
                 .is_empty()
         );
-        assert!(
-            watch
-                .presence(false, 4 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, 4 * MINUTE, None, &spec).is_empty());
         // Asked with no words for it: still paused.
         let quiet = watch.turn(
             true,
@@ -2151,16 +1828,12 @@ mod tests {
             .unwrap();
         assert_eq!(answer["next"], guard_words().on_again);
         assert_eq!(outs[0], Out::Mark(spec.mark.clone()));
-        assert!(
-            watch
-                .presence(true, 7 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(true, 7 * MINUTE, None, &spec).is_empty());
         watch.mark_shown(true, None, 7 * MINUTE);
-        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec, None);
-        watch.presence(true, 12 * MINUTE, None, &spec, None);
+        watch.presence(true, 10 * MINUTE, Some(14 * 60 + 31), &spec);
+        watch.presence(true, 12 * MINUTE, None, &spec);
         assert_eq!(
-            texts(&watch.presence(false, 12 * MINUTE + SECOND, None, &spec, None)),
+            texts(&watch.presence(false, 12 * MINUTE + SECOND, None, &spec)),
             ["Someone was at your desk at 14:31, for about 2 minutes."]
         );
         // Not paused, asked again: already on.
@@ -2222,27 +1895,23 @@ mod tests {
     fn once_the_switch_has_ended_it_nothing_about_the_desk_is_taken() {
         let spec = spec();
         let mut watch = on(Some("known-a"));
-        watch.presence(false, MINUTE, None, &spec, None);
+        watch.presence(false, MINUTE, None, &spec);
         assert_eq!(
             texts(&watch.privacy(true, &the_spec())),
             [guard_words().blind.as_str()]
         );
         assert!(
             watch
-                .presence(true, 2 * MINUTE, Some(600), &spec, None)
+                .presence(true, 2 * MINUTE, Some(600), &spec)
                 .is_empty()
         );
         assert!(watch.face(NEAR_FACE, 2 * MINUTE, None).is_empty());
         assert!(
             watch
-                .known(Some("known-a"), 3 * MINUTE, None, &the_spec(), false)
+                .known(Some("known-a"), 3 * MINUTE, None, &the_spec())
                 .is_empty()
         );
-        assert!(
-            watch
-                .presence(false, 4 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, 4 * MINUTE, None, &spec).is_empty());
         assert!(!watch.is_on());
         // Closed, it is not turned on.
         let mut watches = guard();
@@ -2250,10 +1919,6 @@ mod tests {
         watches.observe("voice/heard", HEARD, SECOND, None);
         let refused = watches.tool("keep_watch", &json!({"turn": "on"}), 2 * SECOND, None, true);
         assert_eq!(refused.unwrap().unwrap_err(), guard_words().closed);
-        assert_eq!(
-            watches.from_app(true, 2 * SECOND, true).unwrap_err(),
-            guard_words().closed
-        );
         assert!(!watches.any_on());
         // Open, asked again: on.
         watches.privacy(false);
@@ -2389,7 +2054,7 @@ mod tests {
 
     /// The watch on, the desk empty and its mark confirmed at `now`.
     fn away(watch: &mut Watch, now: u64) {
-        watch.presence(false, now, None, &spec(), None);
+        watch.presence(false, now, None, &spec());
         watch.mark_shown(true, None, now);
     }
 
@@ -2416,11 +2081,7 @@ mod tests {
         // A face far off after: no visit, no arrival, no turn.
         let late = watch.face(FAR_FACE, 10 * MINUTE + 40 * SECOND, None);
         assert!(late.is_empty(), "{late:?}");
-        assert!(
-            watch
-                .presence(false, 11 * MINUTE, None, &spec, None)
-                .is_empty()
-        );
+        assert!(watch.presence(false, 11 * MINUTE, None, &spec).is_empty());
         assert!(watch.is_on());
     }
 
@@ -2445,10 +2106,10 @@ mod tests {
         let mut now = 10 * MINUTE + 12 * SECOND;
         while now < 12 * MINUTE {
             now += SECOND;
-            outs.extend(watch.presence(true, now, None, &spec, None));
+            outs.extend(watch.presence(true, now, None, &spec));
             outs.extend(watch.face(NEAR_FACE, now, None));
         }
-        outs.extend(watch.presence(false, now + 20 * SECOND, None, &spec, None));
+        outs.extend(watch.presence(false, now + 20 * SECOND, None, &spec));
         assert!(
             !outs.iter().any(|out| matches!(out, Out::Gaze(_))),
             "{outs:?}"
@@ -2463,9 +2124,9 @@ mod tests {
         watch.sound(true, false, 10 * MINUTE, Some(9 * 60 + 5));
         let spoke = watch.sound(false, true, 10 * MINUTE + 5 * SECOND, None);
         assert!(matches!(&spoke[..], [Out::Said(why)] if why.contains("then speech")));
-        watch.presence(true, 10 * MINUTE + 6 * SECOND, None, &spec, None);
+        watch.presence(true, 10 * MINUTE + 6 * SECOND, None, &spec);
         assert_eq!(
-            texts(&watch.presence(false, 10 * MINUTE + 50 * SECOND, None, &spec, None)),
+            texts(&watch.presence(false, 10 * MINUTE + 50 * SECOND, None, &spec)),
             ["Someone came in at 9:05 and was here for under a minute."]
         );
     }
@@ -2483,10 +2144,10 @@ mod tests {
                 .count()
         };
         let arrive = |watch: &mut Watch, at: u64| {
-            let mut outs = watch.presence(true, at, None, &spec, None);
+            let mut outs = watch.presence(true, at, None, &spec);
             outs.extend(watch.face(NEAR_FACE, at, None));
             outs.extend(watch.face(NEAR_FACE, at + SECOND, None));
-            outs.extend(watch.presence(false, at + 30 * SECOND, None, &spec, None));
+            outs.extend(watch.presence(false, at + 30 * SECOND, None, &spec));
             outs
         };
         assert_eq!(turns(&arrive(&mut watch, 10 * MINUTE)), 1);
@@ -2501,95 +2162,6 @@ mod tests {
         // The asker still at the desk turns nothing: it is not counting yet.
         let mut watch = on(None);
         assert!(watch.face(NEAR_FACE, 2 * SECOND, None).is_empty());
-    }
-
-    /// #2562: the owner's app turns it on with no voice, and off; its mark
-    /// is asked for and nothing is counted until the ring confirms it. A
-    /// watch paused by the person's light, no mark to show, or no guard
-    /// mode installed: refused.
-    #[test]
-    fn guard_from_the_app_is_on_without_a_voice_and_counts_only_once_its_mark_shows() {
-        let mut watches = guard();
-        let (answer, outs) = watches.from_app(true, SECOND, true).unwrap();
-        assert_eq!(answer, json!({"guard": "on"}));
-        assert!(matches!(outs[0], Out::Mark(_)));
-        assert!(watches.is_on(GUARD));
-        // Before the ring's word: nothing taken.
-        let empty = br#"{"someone":false}"#;
-        let someone = br#"{"someone":true}"#;
-        watches.observe("room/presence", empty, 2 * SECOND, None);
-        watches.observe("room/presence", someone, 3 * SECOND, None);
-        assert!(
-            watches
-                .observe("room/presence", empty, 4 * SECOND, None)
-                .is_empty()
-        );
-        watches.ring_said(GUARD, true, None, 5 * SECOND);
-        watches.observe("room/presence", empty, 6 * SECOND, None);
-        watches.observe("room/presence", someone, 7 * SECOND, Some(600));
-        let visit = watches.observe("room/presence", empty, 20 * SECOND, None);
-        assert!(visit.iter().any(|(_, out)| matches!(out, Out::Text(_))));
-        // On again: on. Off: its mark given back.
-        assert!(
-            watches
-                .from_app(true, 21 * SECOND, true)
-                .unwrap()
-                .1
-                .is_empty()
-        );
-        let (answer, outs) = watches.from_app(false, 22 * SECOND, false).unwrap();
-        assert_eq!(answer, json!({"guard": "off"}));
-        assert_eq!(outs[0], Out::Unmark);
-        assert!(!watches.any_on());
-        // No mark to show: refused.
-        assert_eq!(
-            watches.from_app(true, MINUTE, false).unwrap_err(),
-            guard_words().no_mark
-        );
-        // Paused by the person's own light: only asked at the lamp.
-        watches.from_app(true, MINUTE, true).unwrap();
-        watches.paused_by_person(GUARD);
-        assert_eq!(
-            watches.from_app(true, 2 * MINUTE, true).unwrap_err(),
-            guard_words().paused_from_app
-        );
-        // Asked from the app, no face is the asker's: a known face ends
-        // nothing.
-        let mut watch = Watch::default();
-        watch.from_app(true, &spec(), SECOND, true).unwrap();
-        away(&mut watch, MINUTE);
-        assert!(
-            watch
-                .known(Some("known-a"), 2 * MINUTE, None, &the_spec(), false)
-                .is_empty()
-        );
-        assert!(watch.is_on());
-        // No guard mode: refused.
-        assert_eq!(
-            Watches::default().from_app(true, SECOND, true).unwrap_err(),
-            NOT_INSTALLED
-        );
-    }
-
-    /// #2562: only lamp-cloud's unit is the owner's app's link: not the
-    /// voice, another part, or a unit whose name only begins the same.
-    #[test]
-    fn only_lamp_clouds_unit_is_the_app() {
-        assert!(from_the_app(
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n"
-        ));
-        for other in [
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service-x\n",
-            "",
-        ] {
-            assert!(!from_the_app(other), "{other}");
-        }
-        assert!(switched_on(Some("on")));
-        for off in [None, Some("1"), Some("ON"), Some("")] {
-            assert!(!switched_on(off));
-        }
     }
 
     /// #6128: only lamp-voice's unit is the voice: not lamp-cloud,
@@ -2743,41 +2315,21 @@ mod tests {
         assert_eq!(VOICE, VoiceState::TOPIC);
     }
 
-    /// What went to the phone: each text, and whether it names someone
-    /// (#2562).
-    fn sent(outs: &[Out]) -> Vec<(&str, bool)> {
-        outs.iter()
-            .filter_map(|out| match out {
-                Out::Text(text) => Some((text.as_str(), false)),
-                Out::Named { text, .. } => Some((text.as_str(), true)),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// `room/presence`'s payload.
     fn presence_of(someone: bool) -> Vec<u8> {
         json!({ "someone": someone }).to_string().into_bytes()
     }
 
-    /// Guard mode on from the app, its mark shown, the desk empty at 1 min;
+    /// Guard mode started by voice, its mark shown, the desk empty at 1 min;
     /// a door at 18:10 (10 min), then the eyes' known names `seen` in turn,
-    /// a second apart, at the desk until 12 min; `before_text` just before
-    /// they go: everything it did.
-    fn came_in(
-        watches: &mut Watches,
-        seen: &[Option<&str>],
-        before_text: impl FnOnce(&mut Watches) -> Outs,
-    ) -> Vec<Out> {
+    /// a second apart, at the desk until 12 min.
+    fn came_in(watches: &mut Watches, seen: &[Option<&str>]) -> Vec<Out> {
         let mut outs: Outs = Vec::new();
-        outs.extend(
-            watches
-                .from_app(true, SECOND, true)
-                .unwrap()
-                .1
-                .into_iter()
-                .map(|out| (GUARD.to_owned(), out)),
-        );
+        watches.observe("voice/heard", HEARD, 0, None);
+        watches
+            .tool("keep_watch", &json!({"turn":"on"}), SECOND, None, true)
+            .unwrap()
+            .unwrap();
         outs.extend(watches.ring_said(GUARD, true, None, SECOND));
         outs.extend(watches.observe("room/presence", &presence_of(false), MINUTE, None));
         voice(watches, "resting", 10 * MINUTE - 5 * SECOND, 10 * MINUTE);
@@ -2793,7 +2345,6 @@ mod tests {
             outs.extend(watches.known(*name, now, None));
         }
         outs.extend(watches.observe("room/presence", &presence_of(true), 12 * MINUTE, None));
-        outs.extend(before_text(watches));
         outs.extend(watches.observe(
             "room/presence",
             &presence_of(false),
@@ -2803,310 +2354,27 @@ mod tests {
         outs.into_iter().map(|(_, out)| out).collect()
     }
 
-    /// Guard mode with `LAMP_GUARD_NAMES=on`: the eyes' `tellable` beside
-    /// their known file in `dir`, holding `yes`.
-    fn naming(dir: &std::path::Path, yes: &str) -> Watches {
-        let tellable = crate::known::tellable_of(&dir.join("known"));
-        std::fs::write(&tellable, yes).unwrap();
+    /// No visitor name is kept or sent.
+    #[test]
+    fn nobody_is_ever_named() {
         let mut watches = guard();
-        watches.tellable = Some(tellable);
-        watches
-    }
-
-    /// #2562 item 1, the first builder's test: two known people arriving
-    /// together, one who said yes to being named and one who didn't. The
-    /// text names the one and says "someone the lamp knows" for the other;
-    /// both who said yes are both named.
-    #[test]
-    fn two_known_one_tellable_names_one_and_says_someone_the_lamp_knows_for_the_other() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watches = naming(dir.path(), "Minh\n");
-        let outs = came_in(&mut watches, &[Some("Minh"), Some("Lan")], |_| Vec::new());
-        assert_eq!(
-            sent(&outs),
-            [(
-                "Minh and someone the lamp knows came in at 18:10 and were here for about 2 minutes.",
-                true
-            )]
-        );
-        // Beside it, for lamp-cloud's check as it sends: the line with
-        // names off, and who it names, by id, Minh alone.
-        let message = outs
-            .iter()
-            .find(|out| matches!(out, Out::Named { .. }))
-            .and_then(|out| text_message(GUARD, out.clone()))
-            .unwrap()
+        let outs = came_in(&mut watches, &[Some("Minh"), Some("Lan")]);
+        let messages: Vec<_> = outs
+            .into_iter()
+            .filter_map(|out| text_message(GUARD, out))
+            .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(
-            message.unnamed.as_deref(),
-            Some(
-                "Someone you've introduced me to came in at 18:10 and was here for about 2 minutes."
-            )
-        );
-        assert_eq!(message.named, [lamp_msgs::known::person_id("Minh")]);
-        assert_eq!(message.from, "skill:guard-mode");
-        // The name is in the text alone, never in what the journal says.
-        assert!(outs.iter().all(
-            |out| !matches!(out, Out::Said(why) if why.contains("Minh") || why.contains("Lan"))
-        ));
-        // Lan first, or Minh alone: the same, or just the name.
-        let mut watches = naming(dir.path(), "Minh\n");
-        let outs = came_in(
-            &mut watches,
-            &[Some("Lan"), Some("Minh"), Some("Lan")],
-            |_| Vec::new(),
-        );
-        assert_eq!(
-            sent(&outs)[0].0,
-            "Minh and someone the lamp knows came in at 18:10 and were here for about 2 minutes."
-        );
-        let mut watches = naming(dir.path(), "Minh\n");
-        let outs = came_in(&mut watches, &[Some("Minh")], |_| Vec::new());
-        assert_eq!(
-            sent(&outs)[0].0,
-            "Minh came in at 18:10 and was here for about 2 minutes."
-        );
-        // Both said yes.
-        let mut watches = naming(dir.path(), "Lan\nMinh\n");
-        let outs = came_in(&mut watches, &[Some("Minh"), Some("Lan")], |_| Vec::new());
-        assert_eq!(
-            sent(&outs)[0].0,
-            "Minh and Lan came in at 18:10 and were here for about 2 minutes."
-        );
-        // Neither did: as without names.
-        let mut watches = naming(dir.path(), "Thu\n");
-        let outs = came_in(&mut watches, &[Some("Minh"), Some("Lan")], |_| Vec::new());
-        assert_eq!(
-            sent(&outs),
-            [(
-                "Someone you've introduced me to came in at 18:10 and was here for about 2 minutes.",
-                false
-            )]
-        );
-    }
-
-    /// #2562, seen on lamp-06c1 on 22 Oct with names on: "Bramble and
-    /// someone the lamp knows was at your desk at 19:34". More than one
-    /// person in `{who}` says "were"; one, or no name, says "was" as before.
-    #[test]
-    fn more_than_one_person_at_the_desk_were_one_was() {
-        let words = Words::built_in();
-        let visit = |names: &[&str]| Visit {
-            began_us: 0,
-            began_minute: Some(19 * 60 + 34),
-            seen_us: 2 * MINUTE,
-            face: true,
-            known: true,
-            names: names.iter().map(|name| (*name).to_owned()).collect(),
-            came_in: false,
-            turned: false,
-        };
-        let yes = |names: &[&str]| {
-            names
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            visit(&["Bramble", "Lan"]).text(&words, &yes(&["Bramble"])),
-            "Bramble and someone the lamp knows were at your desk at 19:34, for about 2 minutes."
-        );
-        assert_eq!(
-            visit(&["Bramble"]).text(&words, &yes(&["Bramble"])),
-            "Bramble was at your desk at 19:34, for about 2 minutes."
-        );
-        assert_eq!(
-            visit(&["Bramble", "Lan"]).text(&words, &yes(&["Bramble", "Lan"])),
-            "Bramble and Lan were at your desk at 19:34, for about 2 minutes."
-        );
-        // Nobody named: the words with names off, two known or one.
-        for names in [&["Bramble", "Lan"][..], &["Bramble"], &[]] {
-            assert_eq!(
-                visit(names).text(&words, &[]),
-                "Someone you've introduced me to was at your desk at 19:34, for about 2 minutes."
-            );
-        }
-        let mut stranger = visit(&[]);
-        stranger.known = false;
-        assert_eq!(
-            stranger.text(&words, &[]),
-            "Someone I don't know was at your desk at 19:34, for about 2 minutes."
-        );
-        stranger.face = false;
-        stranger.came_in = true;
-        assert_eq!(
-            stranger.text(&words, &[]),
-            "Someone came in at 19:34 and was here for about 2 minutes."
-        );
-        // The door's line for two: "were" there too.
-        let mut two = visit(&["Bramble", "Lan"]);
-        two.came_in = true;
-        assert_eq!(
-            two.text(&words, &yes(&["Bramble", "Lan"])),
-            "Bramble and Lan came in at 19:34 and were here for about 2 minutes."
-        );
-    }
-
-    /// #2562: with `LAMP_GUARD_NAMES` off (no `tellable` given), nobody is
-    /// named, whoever said yes: today's words, and no name kept or said.
-    #[test]
-    fn with_names_off_nobody_is_ever_named() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watches = naming(dir.path(), "Minh\nLan\n");
-        watches.tellable = None;
-        let outs = came_in(&mut watches, &[Some("Minh"), Some("Lan")], |_| Vec::new());
-        assert_eq!(
-            sent(&outs),
-            [(
-                "Someone you've introduced me to came in at 18:10 and was here for about 2 minutes.",
-                false
-            )]
-        );
-        assert!(!format!("{outs:?}").contains("Minh"), "{outs:?}");
-        assert!(!format!("{watches:?}").contains("Minh"), "no name kept");
-        assert_eq!(NAMES_ENVIRONMENT, "LAMP_GUARD_NAMES");
-    }
-
-    /// #2562: a skill without `known_faces = true` is never told a name,
-    /// with names on.
-    #[test]
-    fn a_watch_without_known_faces_names_nobody() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watches = naming(dir.path(), "Minh\n");
-        for entry in watches.each.values_mut() {
-            entry.known_faces = false;
-        }
-        let outs = came_in(&mut watches, &[Some("Minh")], |_| Vec::new());
-        assert!(
-            sent(&outs)
-                .iter()
-                .all(|(text, named)| !named && !text.contains("Minh")),
-            "{outs:?}"
-        );
-    }
-
-    /// #2562: a yes taken back while the text still waits (the visit not
-    /// over) names nobody: the eyes' `tellable` is read as the text goes,
-    /// never as the face was seen. A forget, which removes the file, is the
-    /// same.
-    #[test]
-    fn a_yes_taken_back_before_the_text_goes_names_nobody() {
-        let dir = tempfile::tempdir().unwrap();
-        let tellable = crate::known::tellable_of(&dir.path().join("known"));
-        for took_back in ["Lan\n", ""] {
-            let mut watches = naming(dir.path(), "Minh\nLan\n");
-            let outs = came_in(&mut watches, &[Some("Minh")], |_| {
-                if took_back.is_empty() {
-                    std::fs::remove_file(&tellable).unwrap();
-                } else {
-                    std::fs::write(&tellable, took_back).unwrap();
-                }
-                Vec::new()
-            });
-            assert_eq!(
-                sent(&outs),
-                [(
-                    "Someone you've introduced me to came in at 18:10 and was here for about 2 minutes.",
-                    false
-                )],
-                "{took_back:?}"
-            );
-        }
-    }
-
-    /// #2562: never a name from a voice. Speech after the door, with the
-    /// person saying who they are, and no face the eyes know: "someone".
-    #[test]
-    fn a_voice_alone_never_names() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watches = naming(dir.path(), "Minh\n");
-        let mut outs: Outs = Vec::new();
-        watches.from_app(true, SECOND, true).unwrap();
-        outs.extend(watches.ring_said(GUARD, true, None, SECOND));
-        outs.extend(watches.observe("room/presence", &presence_of(false), MINUTE, None));
-        voice(
-            &mut watches,
-            "resting",
-            10 * MINUTE - 5 * SECOND,
-            10 * MINUTE,
-        );
-        outs.extend(watches.observe(
-            SOUNDS,
-            &classes(0.9, 0.0, "unknown", 10 * MINUTE),
-            10 * MINUTE,
-            Some(18 * 60 + 10),
-        ));
-        let heard = json!({ "text": "Hi, it's Minh, I'm back", "finished": true }).to_string();
-        outs.extend(watches.observe(
-            "voice/heard",
-            heard.as_bytes(),
-            10 * MINUTE + 5 * SECOND,
-            None,
-        ));
-        let mut now = 10 * MINUTE + 5 * SECOND;
-        while now < 12 * MINUTE {
-            outs.extend(watches.observe("room/presence", &presence_of(true), now, None));
-            // The eyes know no face at the desk.
-            outs.extend(watches.known(None, now, None));
-            now += SECOND;
-        }
-        outs.extend(watches.observe("room/presence", &presence_of(false), now, None));
-        let outs: Vec<Out> = outs.into_iter().map(|(_, out)| out).collect();
-        assert_eq!(
-            sent(&outs),
-            [(
-                "Someone came in at 18:10 and was here for about 2 minutes.",
-                false
-            )]
-        );
-        assert!(!format!("{outs:?}").contains("Minh"), "{outs:?}");
-    }
-    /// #2562 (reviewer-two's P2 on #2769): three names the eyes allow, 40
-    /// letters of two bytes each, are past one line named; the visit's
-    /// text is not lost: the message published is its unnamed words alone,
-    /// and passes `MessageOut::check`.
-    #[test]
-    fn names_too_long_for_one_line_send_the_unnamed_text_not_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let names: Vec<String> = ["é", "ñ", "ü"]
-            .iter()
-            .map(|letter| letter.repeat(40))
-            .collect();
-        assert!(
-            names
-                .iter()
-                .all(|name| name.chars().count() == 40 && name.len() == 80)
-        );
-        let mut watches = naming(dir.path(), &names.join("\n"));
-        let seen: Vec<Option<&str>> = names.iter().map(|name| Some(name.as_str())).collect();
-        let outs = came_in(&mut watches, &seen, |_| Vec::new());
-        let named = outs
-            .iter()
-            .find(|out| matches!(out, Out::Named { .. }))
-            .cloned()
-            .expect("named before the bound");
-        let Out::Named { text, .. } = &named else {
-            unreachable!()
-        };
-        assert!(text.len() > lamp_msgs::MESSAGE_TEXT_BYTES, "{}", text.len());
-        let message = text_message(GUARD, named)
-            .unwrap()
-            .expect("published, not dropped");
-        assert_eq!(message.check(), Ok(()));
+        assert_eq!(messages.len(), 1);
+        let message = &messages[0];
         assert_eq!(
             message.text,
             "Someone you've introduced me to came in at 18:10 and was here for about 2 minutes."
         );
-        assert_eq!((message.unnamed, message.named.len()), (None, 0));
-        // A plain text is its words; anything else is no message.
-        let plain = text_message(GUARD, Out::Text("Someone came in.".into()))
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            (plain.text.as_str(), plain.unnamed),
-            ("Someone came in.", None)
-        );
-        assert!(text_message(GUARD, Out::Unmark).is_none());
+        assert!(message.named.is_empty());
+        assert!(message.unnamed.is_none());
+        for name in ["Minh", "Lan"] {
+            assert!(!format!("{watches:?}").contains(name), "no name kept");
+        }
     }
 
     /// #2562: the named lines' slots are checked as the others are.

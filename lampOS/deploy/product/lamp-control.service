@@ -55,8 +55,8 @@ Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
 # #8475's switch-on, after its part 2 (#8535, the stop that ends a run) landed; DEFAULT-ON asked of a second reader.
 Environment=LAMP_TASK_NO_YES=on
 # The run socket (/run/lampos-control/control.sock) for lamp-tasks' skill runs as `lampos` (#6071 PR 1,
-# docs/control.md "The control socket, lamp-control's side"). With LAMP_CONTROL off, lamp-control serves only it and
-# admin.sock (no TLS door), once the first builder's (b) of 12 Nov 08:15 lands.
+# docs/control.md "The control socket, lamp-control’s side"). Without Connect SDK access,
+# local sockets stay available and the network listener stays closed.
 Environment=LAMP_CONTROL_RUN_SOCKET_USER=lampos
 # LAMP_APP_TOOLS: #8386's switch-on; a pushed app's manifest may name its tools (the package reader). The same line in
 # lamp-apps-manage@; its rules are its row in docs/switches.md.

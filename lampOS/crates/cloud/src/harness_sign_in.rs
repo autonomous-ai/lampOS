@@ -6,8 +6,7 @@
 //! `harness.sign_in.state` and `harness.sign_in.answer`
 //! (`{"id":N,"answer":"yes"}` or `"no"`), each handed to lamp-tasks' own
 //! route for the app (`serve --app-socket`, [`SOCKET`]) as one JSON line
-//! (`app_sign_in_start`, `app_sign_in_state`, `app_sign_in_answer`), as
-//! `guard.on` is handed to lamp-skills. Off unless
+//! (`app_sign_in_start`, `app_sign_in_state`, `app_sign_in_answer`). Off unless
 //! `LAMP_TASKS_SIGN_IN_APP=on`; lamp-tasks needs `--sign-in-by-code` and
 //! `--app-socket` too, so this is not the only gate.
 //!

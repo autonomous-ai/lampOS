@@ -2134,7 +2134,6 @@ impl SkillHarness {
         config.resume_closed = false;
         config.new_folder = None;
         config.session_index = None;
-        config.engines_ready = false;
         config.restart_daemon = false;
         config.health_after_start = false;
         config.session_machines = None;

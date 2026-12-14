@@ -15,8 +15,8 @@
 //! lamp-control clients [--admin-socket PATH]
 //! ```
 //!
-//! `serve` runs only with `LAMP_CONTROL=on` in its environment; otherwise it
-//! says so and exits 0. It keeps its certificate and paired computers in
+//! The network listener requires the shared Connect SDK opt-in.
+//! The service keeps its certificate and paired computers in
 //! `--state-dir` (`/var/lib/lampos-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
 //! (`/run/lampos-control/admin.sock`, 0600). Actions go to the body's
@@ -43,7 +43,6 @@ use lamp_control::{cert, pairing::Clients, parts, server, session};
 use lamp_msgs::LightRequest;
 use std::sync::{Arc, Mutex};
 
-const ENVIRONMENT: &str = "LAMP_CONTROL";
 const STATE_DIR: &str = "/var/lib/lampos-control";
 const LISTEN: &str = "0.0.0.0:7731";
 const ADMIN: &str = "/run/lampos-control/admin.sock";
@@ -141,17 +140,19 @@ fn started_line(door: &str, paired: usize, identity: &cert::Identity) -> String 
 }
 
 fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
-    // The door (paired computers over TLS on `--listen`) only with
-    // LAMP_CONTROL=on, the owner's developer setting. Without it the lamp
-    // still serves the owner's side (`--admin-socket`: the voice's yes
-    // records, lamp-tasks' mints) and the run socket, and nothing listens
-    // on the network.
-    let door_on = std::env::var(ENVIRONMENT).ok().as_deref() == Some("on");
-    if !door_on {
-        eprintln!(
-            "lamp-control: the door is off ({ENVIRONMENT} is not on): only the owner's side and skill runs, nothing on the network"
-        );
-    }
+    // The product uses only the owner's validated Connect SDK setting.
+    // A simulator with its own state directory reads the same file format.
+    let door_on = match (
+        option(arguments, "--state-dir"),
+        option(arguments, "--kit-flag"),
+    ) {
+        (Some(state), Some(flag)) if state != STATE_DIR => lamp_msgs::kit::read(
+            std::path::Path::new(&flag),
+            rustix::process::geteuid().as_raw(),
+        )
+        .unwrap_or(false),
+        _ => lamp_msgs::kit::on(),
+    };
     let state =
         PathBuf::from(option(arguments, "--state-dir").unwrap_or_else(|| STATE_DIR.to_owned()));
     let listen = option(arguments, "--listen").unwrap_or_else(|| LISTEN.to_owned());
@@ -679,22 +680,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             // The running apps' tools for Lamp's model (#8386).
             lamp_control::app_tools::start(bus, shared.clone());
             lamp_control::app_calls::start(bus, shared.clone());
-            // An app's facts for Lamp's memory to the voice and its word
-            // back; `apps.remember` is refused
-            // while the lamp is private, read as the speaker reads it.
             shared.set_private(lamp_control::speaker::gates(Some(watch.clone())).0);
-            lamp_control::app_remember::start(bus, shared.clone());
-            // An app's live context line (`apps.context`) to the voice, by
-            // the same gates.
             lamp_control::app_context::start(bus, shared.clone());
-            eprintln!(
-                "lamp-control: apps.remember is {}",
-                if lamp_control::app_remember::on() {
-                    "on (LAMP_APP_REMEMBER)"
-                } else {
-                    "off (LAMP_APP_REMEMBER)"
-                }
-            );
         }
         if let Some(bus) = &bus {
             server::watch_bus(bus, watch, shared.clone())

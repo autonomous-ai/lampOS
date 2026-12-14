@@ -1146,8 +1146,7 @@ fn task_card(html: &mut String, entry: &Entry, words: bool, now: Option<u64>) {
     if agent.steps.is_empty() && agent.end.is_none() {
         html.push_str(
             "<div class=\"io small\"><span class=\"lbl\">STEPS</span> none on the bus \
-             (tasks/step is published for OpenClaw only, while this page's monitor mode is on or \
-             with LAMP_TASKS_STEPS=on)</div>",
+             (tasks/step is published for OpenClaw only in monitor mode)</div>",
         );
     }
     html.push_str(&agent_lines(&agent, words));

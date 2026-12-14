@@ -19,16 +19,13 @@
 //! ([`remove_hook_shim`]).
 //!
 //! [`wrapper`]: the one wrapper and namespace script for every engine
-//! Harness reports (#6510 Part 1, step 1). [`rounds`]: that wrapper
-//! written by a round for each engine Harness says is installed, with
-//! `LAMP_AGENT_NS=on`.
+//! Harness reports (#6510 Part 1, step 1).
 //!
 //! **The one run path** (#6685, [`DEFAULT_AGENT_SWITCH`]): with it on, every
 //! agent's wrapper is one text, [`wrapper::one_path_text`], with only a
 //! small data block of the agent's own (its name, home, program and
 //! environment lines), Hermes's included; its run lines, `--net` lines and
 //! `unshare` line are the same bytes for every agent.
-pub mod rounds;
 pub mod wrapper;
 
 use crate::records::write_whole;

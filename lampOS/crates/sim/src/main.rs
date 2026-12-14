@@ -1180,7 +1180,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     children.push(
         watched_group(bin.join("lamp-control"))
-            .env("LAMP_CONTROL", "on")
             // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
             // switches, the file the body was given, and the body's unit with this user's file (`LAMP_BODY_REACH_MAP_VIRTUAL`,
             // lamp-sim's only), so a far move the body takes is not held to today's reach at the door.
@@ -1197,6 +1196,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 "--admin-socket",
                 &d("a.sock"),
             ])
+            .arg("--kit-flag")
+            .arg(lamp_sim::kit_skills::control_flag(dir)?)
             .args([
                 "--boot-id",
                 &boot_id,
