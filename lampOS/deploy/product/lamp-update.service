@@ -17,6 +17,11 @@ StartLimitBurst=5
 OnFailure=lamp-update-back.service
 
 [Service]
+# Gate candidate only. See docs/switches.md for pending lamp checks.
+Environment=LAMP_OPENCLAW_GATEWAY_BY_DEFAULT=on
+Environment=LAMP_HEAT_BACKOFF=on
+Environment=LAMP_AGENT_NS=on
+
 Type=simple
 User=root
 Group=root

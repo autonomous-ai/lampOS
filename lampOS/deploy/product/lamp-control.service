@@ -28,6 +28,9 @@ Wants=lamp-apps-manage.socket lamp-apps-folders.service
 After=lamp-apps-manage.socket
 
 [Service]
+# Gate candidate only. See docs/switches.md for pending lamp checks.
+Environment=LAMP_CONTROL_MUTE_REHOLD=on
+
 Type=simple
 User=lampos
 Group=lampos

@@ -10,6 +10,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# Gate candidate only. See docs/switches.md for pending lamp checks.
+Environment=LAMP_MEMORY_EMBED_CACHE=on
+
 Type=simple
 User=lampos-memory
 Group=lampos-memory

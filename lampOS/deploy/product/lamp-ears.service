@@ -10,6 +10,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# Gate candidate only. See docs/switches.md for pending lamp checks.
+Environment=LAMP_EARS_BODY_SOUNDS=on
+
 Type=simple
 User=lampos
 Group=lampos

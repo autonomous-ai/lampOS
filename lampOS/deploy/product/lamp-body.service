@@ -16,6 +16,10 @@ StartLimitIntervalSec=600
 StartLimitBurst=3
 
 [Service]
+# Gate candidate only. See docs/switches.md for pending lamp checks.
+Environment=LAMP_BODY_OWN_RANGES=on
+Environment=LAMP_BODY_CALL_NEEDS_LINE=on
+
 Type=notify
 NotifyAccess=main
 WatchdogSec=5

@@ -10,6 +10,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# Gate candidate only. See docs/switches.md for pending lamp checks.
+Environment=LAMP_NAME_MOVING_LEAST=on
+
 Type=simple
 User=lampos
 Group=lampos

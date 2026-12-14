@@ -23,6 +23,10 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# Gate candidate only. See docs/switches.md for pending lamp checks.
+Environment=LAMP_ENERGY_FROM_MODEL=on
+Environment=LAMP_FACES_PAGE=on
+
 Type=simple
 Environment=LAMP_CLOUD=on
 # A skill whose `needs` names a part lamp/health says is not fitted is not loaded, and the app lists it "needs <part>" (#9668,
