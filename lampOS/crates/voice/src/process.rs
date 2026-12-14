@@ -3165,9 +3165,8 @@ fn history_send_worker_environment(
         .then_some((crate::history_send::ENVIRONMENT, "on"))
 }
 
-// A final line that is a running app's trigger is told to that app
-// (`app_triggers::ENVIRONMENT`, #7415 piece 6): the exact `on`, to the second
-// route, whose spoken line it is.
+// Only the second route inherits an exact `on` for the old switch.
+// The worker keeps its name as the log label for `start_app` (#7415).
 fn app_triggers_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
