@@ -15,10 +15,10 @@ import subprocess
 import sys
 import time
 
-KIT_COMMIT = '704ba0ed0de3c060feecc09ba3f7b7b75997b6c7'
+KIT_COMMIT = '5289c4efaaea7237ab904211617b5b4c106387f8'
 KIT_PINS = {'lamp/call.sh': 'bcd329c2724f8614da4d8ac06ec192cfa8881bcb881323037011d041f0691e8b',
  'lamp/recovery-stage.sh': 'c3a929d8fd343760e34677900023337f6bbd06ed2718d69b75d53b8ef26721fd',
- 'lamp/state-compare.sh': 'f3b3f17d27aa1d91f35152e8e64a08ba17c88eaa3d592137fa86a7fb79949b11',
+ 'lamp/state-compare.sh': '14d5cf71b40cc6dc0e5ee32cfc5ef523b7421d29934ccd9aaa3f5a82dca8883c',
  'lamp/state.sh': 'ee16b0f68422405da218c7c972c2a8ffffab0cf09f54b3a43ffa8648b8cd6f3c',
  'lamp/timer-dispatch.sh': '3cbe15357c2faa0d7a7c7f4a30b2f510873a71cc070804306c333e3a5810a140',
  'lamp/timer-generation.sh': '67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb',

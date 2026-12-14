@@ -24,9 +24,9 @@ INCOMPLETE. They must never be reopened for this test.
 ## Seal and required files
 
 The runner is [runner_death_drill.py](../core-loop-reads/runner_death_drill.py),
-SHA-256 `617a2f2d118e45c13c6d991319ae601e1252769725bab73c207f0d9027ed0d99`.
+SHA-256 `462e5b8b840d4c53700f7725c84256a53363be75b13ed3aac3cde9f526aff236`.
 Its compiled manifest checks all 15 used kit files from
-`704ba0ed0de3c060feecc09ba3f7b7b75997b6c7` before copying or importing them.
+`5289c4efaaea7237ab904211617b5b4c106387f8` before copying or importing them.
 It freezes those files, the two verified binaries and its own runner into a
 new private output folder. Generated scripts and baseline evidence are kept;
 nothing is adopted from an earlier output folder. The row source digest is
@@ -38,6 +38,7 @@ nothing is adopted from an earlier output folder. The row source digest is
 | Timer executable | 3,168,408 bytes; `fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0` |
 | Readiness source | `716a12a634cbcfe72a3312d9dc3583c54ab8caf8` |
 | Readiness executable | 1,015,344 bytes; `f34a933b0412929bbeea2f8a0c2d7f0824e70a7fdc567ab1845edeca04fd8991` |
+| Saved-state comparator | `14d5cf71b40cc6dc0e5ee32cfc5ef523b7421d29934ccd9aaa3f5a82dca8883c` |
 | Timer wrapper | `67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb` |
 | Timer dispatcher | `3cbe15357c2faa0d7a7c7f4a30b2f510873a71cc070804306c333e3a5810a140` |
 | Readiness wrapper | `fe379b395c742b809ce64555fb4185d8292a52b9688898b55236a242b52a52aa` |
