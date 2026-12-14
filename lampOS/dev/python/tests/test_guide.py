@@ -129,7 +129,7 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
         for line in block.splitlines()
         if line.startswith(("pip install", "uv pip install"))
     ]
-    assert lines == [_version.install_line("0.1.102")]
+    assert lines == [_version.install_line("0.1.104")]
 
 
 def test_every_output_block_says_it_is_what_the_command_prints():

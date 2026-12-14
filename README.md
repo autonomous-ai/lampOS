@@ -25,7 +25,7 @@ A lamp put to sleep won't nod: tap its head first.
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-uv pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.102/lampos_kit-0.1.102-py3-none-any.whl
+uv pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.104/lampos_kit-0.1.104-py3-none-any.whl
 ```
 
 Other ways to get Python 3.10+: [Python setup](lampOS/dev/python-setup.md).
