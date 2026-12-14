@@ -1852,3 +1852,11 @@ tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở 
 
 Khi người dùng đã chọn mức năng lượng, đèn giữ nguyên mức đó. Nếu chưa chọn, dịch vụ
 đám mây có thể ước tính mức năng lượng từ lời mô tả nhân vật đã lưu.
+
+### Đối chiếu tín hiệu gọi tên (#10612)
+
+Bộ xử lý không còn dùng điểm gần giống tên để bác tín hiệu khác hay thay
+từ mở đầu. Điểm 0,86 không bác tín hiệu khác và cũng không đạt ngưỡng
+0,95 để xét độ gần. Mức tăng âm phải nằm trong khoảng từ 1,5 giây trước
+đến 0,3 giây sau tiếng gọi hợp lệ. Các ví dụ cũ về ngoại lệ 0,999 chỉ
+mô tả phiên bản trước.
