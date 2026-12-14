@@ -2,7 +2,7 @@
 //! network is gone (`lamp_setup::recover`), on a clock and looks of its own.
 use lamp_setup::recover::{
     ASKED_HOLDS_MS, Act, JOIN_WAIT_MS, LOSS_GRACE_MS, PHONE_HOLDS_MS, RECORDING_OPENED,
-    RETRY_EVERY_MS, RETRY_MOST_MS, Recovery, SAY_OPENED, Seen, State, on,
+    RETRY_EVERY_MS, RETRY_MOST_MS, Recovery, SAY_OPENED, Seen, State,
 };
 
 const GONE: Seen = Seen {
@@ -365,22 +365,14 @@ fn a_new_network_set_from_the_hotspot_ends_recovery() {
     assert_eq!(policy.state(), State::Online);
 }
 
-#[test]
-fn the_switch_is_on_for_on_only() {
-    assert!(on(Some("on")));
-    for value in [None, Some(""), Some("On"), Some("1"), Some("off")] {
-        assert!(!on(value), "{value:?}");
-    }
-}
-
 /// The product unit's own command line runs (the lead's agent on #1711, 27
 /// Oct): build 7071's `lamp-setup` matched `recover` only after it required
 /// `--plan`, which the unit never gives, so on lamp-52e6 the unit restarted 76
 /// times in 85 min. Its `ExecStart`, the configuration swapped for a test
-/// file and the switch off, ends at once and well, saying recovery is off.
+/// file, on a lamp not yet set up, ends at once and well, saying so.
 /// Without `--enable` it says so; with a `--plan` it is refused.
 #[test]
-fn the_product_units_command_line_runs_and_ends_when_recovery_is_off() {
+fn the_product_units_command_line_runs_and_ends_before_setup() {
     const UNIT: &str = include_str!("../../../../deploy/product/lamp-setup-recover.service");
     let exec = UNIT
         .lines()
@@ -416,7 +408,6 @@ fn the_product_units_command_line_runs_and_ends_when_recovery_is_off() {
             .collect();
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-setup"))
             .args(&args)
-            .env_remove(lamp_setup::recover::SWITCH)
             .output()
             .unwrap();
         (
@@ -427,7 +418,7 @@ fn the_product_units_command_line_runs_and_ends_when_recovery_is_off() {
     };
     let (ok, _, said) = run(&unit_args);
     assert!(ok, "{said}");
-    assert!(said.contains("recover: off"), "{said}");
+    assert!(said.contains("this lamp is not set up"), "{said}");
     assert!(!said.contains("--plan is required"), "{said}");
     let (ok, out, said) = run(&["recover", "--config", "/etc/lampOS/setup/serve.json"]);
     assert!(ok, "{said}");
@@ -862,8 +853,8 @@ fn the_hotspot_line_is_kept_as_told_only_once_played() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// docs/setup.md, "When the saved network is gone", with LAMP_WIFI_KEEP_TRYING
-/// on (the hackathon lamp, 4 Dec, that stayed off its network after an outage
+/// docs/setup.md, "When the saved network is gone", keeping on trying
+/// (the hackathon lamp, 4 Dec, that stayed off its network after an outage
 /// until unplugged): hours off every network never open the hotspot; the
 /// station is started again after 90 s, then less often up to every 10 min,
 /// and the lamp is back the look its network is.

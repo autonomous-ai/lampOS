@@ -895,8 +895,7 @@ app's slider. Read from the code on 6 Nov, before this switch:
   (`lamp-cmedia-speaker.service`'s drop-in), a different control,
   re-pinned at every boot.
 
-With `LAMP_FIRST_VOLUME=on` in `lamp-setup.service` (on in the product's
-unit, `deploy/product/lamp-setup.service`), a setup run that has
+A setup run that has
 joined the Wi-Fi and saved the settings sets that control to 70 % (about
 9 dB below full) and stores that card alone (`alsactl store allwinnerhdmi`,
 so a power cut before the first clean shutdown keeps it), just before the
@@ -1166,9 +1165,9 @@ to it. It is first said only after the old network has not
 come back in three 60 s waits, so 3 minutes at least after the lamp left it: a
 router's restart (2-3 minutes) never hears it.
 
-**With recovery on, the hotspot speaks instead** (#5550, from #4141): when
-`recover` runs with `LAMP_WIFI_RECOVERY=on` (its `/run/lampos-setup-recover/on`
-is there) and no `.lamp-previous` is left to hold it busy
+**With the recovery file there, the hotspot speaks instead** (#5550, from
+#4141; `recover` no longer writes it, since it keeps trying): when
+`/run/lampos-setup-recover/on` is there and no `.lamp-previous` is left to hold it busy
 (`wifi_change::left_to_hotspot`), the helper holds its lost line after a
 change that left the lamp on no network, and journals `recovery is on: the
 no-Wi-Fi line waits for its hotspot's`. `recover` opens its hotspot 90 s
@@ -1354,11 +1353,8 @@ Wi-Fi without a put-back to V1:
   until a real V1 pad on line 100 has been measured and a safe way to tell
   them apart is shown.
 - **Its way to a new Wi-Fi** is setup's hotspot when the saved network is
-  gone (#3020, below), with `LAMP_WIFI_RECOVERY=on` on its
-  `lamp-setup-recover.service` (Fourteen's P2 on #2977). Off, the unit says
-  so and exits at once; main's adapter (#2977) doesn't wait for it. The
-  first builder signs off before the switch goes on, as for product lamps
-  (on there since #5758).
+  gone (#3020, below), on its `lamp-setup-recover.service` (Fourteen's P2
+  on #2977).
 
 **What a moved lamp keeps of V1:** prepare never touches V1's own files,
 and the product's reset plan names V2's stores only, so V1's person data
@@ -1374,8 +1370,7 @@ setup writes it. Not run on a lamp.
 
 ## When the saved network is gone (#3020)
 
-**Kept on trying** (`LAMP_WIFI_KEEP_TRYING=on`, on in the product unit;
-the person's ask on Queue #9075, 4 Dec, after a hackathon lamp stayed off
+**Kept on trying** (the person's ask on Queue #9075, 4 Dec, after a hackathon lamp stayed off
 its network after an outage until it was unplugged): a lost network never
 opens the hotspot. The lamp keeps trying its saved network, as a phone or a
 TV does: wpa_supplicant scans and rejoins by itself, and as a net under it
@@ -1383,11 +1378,10 @@ TV does: wpa_supplicant scans and rejoins by itself, and as a net under it
 known network, then each gap twice the last up to 10 min, back to 90 s once
 online. No line is said, and lamp-cloud's `recovery` is not set. The hotspot
 opens only when the person asks for it ("Setting the Wi-Fi again", below).
-What follows is the lamp with `LAMP_WIFI_RECOVERY` alone.
+What follows is the older behaviour, hotspot on a loss, which no lamp runs now
+that keeping on trying has no switch; its code is still to be removed.
 
-With `LAMP_WIFI_RECOVERY=on` (off unless set; on in the product since
-#5758, set in `lamp-setup-recover.service` itself, which the product
-installs; a moved lamp's unit still needs a drop-in), a set-up lamp
+There, a set-up lamp
 whose saved network is gone (a new router, a changed password, a move)
 opens setup's own hotspot after 90 s, as V1 did (`system/network/recovery.go`
 in the parent repository), so the app's setup flow sets the new network
@@ -1466,7 +1460,7 @@ its only way back once its package carries the unit.
   line (`http::Refusals`), never the key, as an open hotspot can be asked
   many times a second and the journal is in RAM; a lamp without its key file refuses every one. Without it, someone
   in radio range could set **their own** network (the Reviewer-lead on
-  #3024). The first builder signed off on `LAMP_WIFI_RECOVERY` on in the
+  #3024). The first builder signed off on recovery on in the
   product on 11 Nov (#5758); the row on lamp-52e6 is owed.
 - **Back to the station when the hotspot closes** (#4863). `device-ap-mode`
   masks `wpa_supplicant@wlan0`, adds `denyinterfaces wlan0` to
@@ -1483,7 +1477,7 @@ its only way back once its package carries the unit.
   at whether the lamp was left a hotspot (`recover::left_as_hotspot`:
   `wpa_supplicant@wlan0` masked, its unit a link to `/dev/null`, or not
   enabled, no link in `multi-user.target.wants`, or the
-  `denyinterfaces wlan0` line), before it reads `LAMP_WIFI_RECOVERY`, and if
+  `denyinterfaces wlan0` line), first of all, and if
   so runs `device-sta-mode` and `sync` (`recover::at_start`). A try that
   fails with the lamp still left a hotspot is tried again, 3 tries in all,
   20 s apart (the script disables the hotspot before an `iw` with no
@@ -1499,18 +1493,15 @@ its only way back once its package carries the unit.
   write `/var/lib` (`ProtectSystem=strict`). The journal says
   `the radio was left a hotspot: back to the station`. A stuck lamp on an
   older build is put back by hand: `sudo /usr/local/bin/device-sta-mode`.
-- **The switch takes effect at the next start, or after the next round.**
+- **A new unit starts after the next round.**
   `lamp-setup-recover` is enabled and, as docs/updates.md's "A part added
   over the air" says of every unit that ends at once with nothing to do,
   never started or watched inside a round. A round that switches, once its
   watch has passed and the build is kept, starts it once when it is
-  enabled and `LAMP_WIFI_RECOVERY` reads `on` through its drop-ins
-  (`round::start_recover_if_on`; off, nothing). A failed start is said and
+  enabled
+  (`round::start_recover_if_enabled`). A failed start is said and
   the round stays switched. So a lamp updated to a build with `recover`
-  and its switch on watches from that round; one given only the switch
-  watches from its next start or its next switching round. A build's
-  settings can't write a drop-in, but since #5758 the product unit itself
-  sets the switch on, so a round that writes that unit turns it on.
+  watches from that round.
 - **Said:** the journal (`lamp-setup-recover`) says when it opens and why,
   each retry, and when recovery ends; once a run, when a setup run that
   went quiet holds the retry no more, `a setup run took no step for 10 min:

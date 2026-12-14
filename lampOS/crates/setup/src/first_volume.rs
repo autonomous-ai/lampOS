@@ -1,4 +1,4 @@
-//! A new lamp's first volume (#5551, `LAMP_FIRST_VOLUME`, off unless set):
+//! A new lamp's first volume (#5551):
 //! the speaker's "Speaker" softvol control, the one `lamp-actions` changes
 //! for "louder" and "quieter", set to [`LEVEL`] once, as setup finishes and
 //! before its marker starts the lamp, so the voice's first line is never at
@@ -19,8 +19,6 @@
 
 use std::{io, time::Duration};
 
-/// The switch, in `lamp-setup`'s unit.
-pub const ENVIRONMENT: &str = "LAMP_FIRST_VOLUME";
 /// The level, in points of 100: about 9 dB below full on the control's
 /// -30 to 0 dB (`/etc/asound.conf`, `device_speaker`).
 pub const LEVEL: u8 = 70;
@@ -32,11 +30,6 @@ pub const CONTROL: &str = "Speaker";
 pub const SET_WITHIN: Duration = Duration::from_millis(800);
 /// How long storing it may take before it is given up.
 pub const STORE_WITHIN: Duration = Duration::from_secs(2);
-
-/// Whether the switch is on, as `var` gives it: `on` exactly.
-pub fn on(var: Option<&str>) -> bool {
-    var == Some("on")
-}
 
 /// The level's write.
 pub fn set_command() -> Vec<String> {
@@ -83,21 +76,6 @@ pub fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_switch_is_on_only_when_it_says_on() {
-        assert!(on(Some("on")));
-        for off in [
-            None,
-            Some(""),
-            Some("off"),
-            Some("ON"),
-            Some("on "),
-            Some("1"),
-        ] {
-            assert!(!on(off), "{off:?}");
-        }
-    }
 
     #[test]
     fn it_sets_the_control_lamp_actions_changes_to_seventy_then_stores_that_card() {

@@ -1,8 +1,6 @@
 # Recovery (#3020, lampOS/docs/setup.md, "When the saved network is gone"), as the product's unit
 # (deploy/product/lamp-setup-recover.service), for a lamp moved from V1 (#2937): its only way to a new
 # Wi-Fi, since a moved lamp has no 5 s reset. Template: replace every @NAME@ (README.md here).
-# Off: without LAMP_WIFI_RECOVERY=on (a drop-in, lamp-setup-recover.service.d/on.conf) it says so and
-# exits at once, which main's adapter does not wait for.
 [Unit]
 Description=lampOS: setup's hotspot again when the saved network is gone
 ConditionHost=@UNIT_ID@

@@ -1,6 +1,6 @@
 //! A set-up lamp whose saved network is gone opens setup's own hotspot after
 //! 90 s, so a new router never needs a reset (#3020, `docs/setup.md`, "When
-//! the saved network is gone"). Off unless `LAMP_WIFI_RECOVERY=on`.
+//! the saved network is gone").
 //!
 //! The policy here is pure: [`Recovery::step`] takes what was seen and the
 //! time, and says what to do. V1 did the same in the parent repository's
@@ -11,7 +11,7 @@
 //! setup or a Wi-Fi change runs. Its own network still in reach but not
 //! joining (a changed password) is gone: that is a case it is for.
 //!
-//! With [`KEEP_TRYING`] on as well (`docs/setup.md`, "When the saved network
+//! On the lamp it keeps trying (`docs/setup.md`, "When the saved network
 //! is gone"), a lost network never opens the hotspot: the lamp keeps trying
 //! its saved network, as a phone does, its station started again after 90 s
 //! off every known network and then less often, at most every
@@ -55,8 +55,6 @@ pub const JOIN_WAIT_MS: u64 = 45_000;
 pub const ON_FILE: &str = "/run/lampos-setup-recover/on";
 /// What setup's status says while recovering (`runtime_phase`).
 pub const RECOVERING: &str = "recovering";
-/// The switch, exactly `on`.
-pub const SWITCH: &str = "LAMP_WIFI_RECOVERY";
 /// What the lamp says as the hotspot first opens for a loss (#3743, agreed
 /// with Sixth on #3020): what happened and what to do, with no control named
 /// and nothing erased; and that it keeps trying its saved network by itself
@@ -80,15 +78,7 @@ pub const SAY_AGAIN_WITHIN_MS: u64 = 60_000;
 /// leaves its own lost line to this one only once it is here (#5550).
 pub const TOLD_FILE: &str = "/run/lampos-setup-recover/told";
 
-/// Whether the switch's value turns recovery on.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The switch for keeping on trying the saved network in place of opening
-/// the hotspot on a loss, exactly `on`; read only with [`SWITCH`] on.
-pub const KEEP_TRYING: &str = "LAMP_WIFI_KEEP_TRYING";
-/// With [`KEEP_TRYING`], the longest gap between two starts of the station
+/// Keeping on trying, the longest gap between two starts of the station
 /// while the lamp is off every known network: the first is after
 /// [`LOSS_GRACE_MS`], each next gap twice the last, up to this.
 pub const RETRY_MOST_MS: u64 = 600_000;
@@ -144,7 +134,7 @@ pub enum Act {
     /// Open setup's hotspot and page as the person asked ([`Recovery::ask`]):
     /// no line, the person knows why.
     OpenAsked,
-    /// With [`KEEP_TRYING`]: no hotspot open, start the station again
+    /// Keeping on trying: no hotspot open, start the station again
     /// (`device-sta-mode`), the saved network tried afresh.
     Retry,
 }
@@ -165,7 +155,7 @@ pub enum State {
     Rejoining {
         until_ms: u64,
     },
-    /// With [`KEEP_TRYING`]: the station started again, no hotspot, its try
+    /// Keeping on trying: the station started again, no hotspot, its try
     /// until then.
     Retrying {
         until_ms: u64,
@@ -195,9 +185,9 @@ pub struct Recovery {
     dropped_for: Option<u64>,
     /// This look ended it: [`Recovery::dropped_stale`].
     dropped: bool,
-    /// [`KEEP_TRYING`] on: a loss never opens the hotspot.
+    /// Keeping on trying: a loss never opens the hotspot.
     keep_trying: bool,
-    /// With [`KEEP_TRYING`]: how long off every known network before the
+    /// Keeping on trying: how long off every known network before the
     /// station is started again, from [`LOSS_GRACE_MS`], doubling to
     /// [`RETRY_MOST_MS`]; back to the first once online.
     retry_gap_ms: u64,
@@ -231,7 +221,7 @@ impl Default for Recovery {
 }
 
 impl Recovery {
-    /// With [`KEEP_TRYING`] on (`keep_trying`): a lost network never opens
+    /// Keeping on trying (`keep_trying`): a lost network never opens
     /// the hotspot, and the station is started again instead.
     pub fn keeping_on(keep_trying: bool) -> Self {
         Self {
