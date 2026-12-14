@@ -6382,7 +6382,7 @@ cho phép thông báo do chính sách quyết định. Các giá trị `still` v
   trong 5 phút qua) hoặc `, status stale` (`tasks/status` mới nhất cũ hơn
   150 s).
 
-Test và chi tiết: [tasks.md](../tasks.md#still-working-beats).
+Test và chi tiết: [tasks.md](../tasks.md#still-working-beats-historical).
 
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 
