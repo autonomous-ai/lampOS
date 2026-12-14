@@ -126,15 +126,6 @@ fn main() -> ExitCode {
             "a skill run's services on: lamp-control may read, or prepare a write for a spoken yes",
         );
     }
-    // A made skill's fixed write sent by its run on the lamp's agent (13 Nov).
-    let skill_write_agent = on(std::env::var(skill_writes::AGENT_ENVIRONMENT)
-        .ok()
-        .as_deref());
-    if skill_write_agent {
-        say(
-            "a skill's fixed write through the lamp's agent on: its run sends it once, as the owner said yes to it",
-        );
-    }
     // An uploaded skill's keys given in the app (LAMP_SKILL_SECRETS):
     // kept here, and asked for by lamp-tasks for a run.
     let skill_secrets =
@@ -160,7 +151,6 @@ fn main() -> ExitCode {
         .with_skill_reads(skill_reads)
         .with_skill_writes(skill_writes)
         .with_skill_tasks(skill_tasks)
-        .with_skill_write_agent(skill_write_agent)
         .with_skill_secrets(skill_secrets)
         .with_run_calls(run_calls_on);
     let tools_dir = run.join("tools");

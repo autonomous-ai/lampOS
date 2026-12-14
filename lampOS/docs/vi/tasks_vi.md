@@ -1682,12 +1682,10 @@ write three apple facts into a file for me" được agent tạo, giữ, đọc 
 không còn thư mục `make-*`, phiên Harness hay lần chạy skill-start nào; trên
 đèn Hermes, các hàng tạo kỹ năng hôm nay vẫn đạt.
 
-### Lệnh ghi cố định của một kỹ năng tự tạo trên Hermes của đèn (`LAMP_SKILL_WRITE_AGENT`, bật trong sản phẩm)
+### Lệnh ghi cố định của một kỹ năng tự tạo trên Hermes của đèn
 
 Quyết định của chủ đèn (13/11): mọi thứ chạm vào một dịch vụ đã liên kết
-đều chạy qua tác tử của đèn. Khi `LAMP_SKILL_WRITE_AGENT=on` (đúng `on`;
-bật trong các unit `lamp-skills`, `lamp-tasks`, `lamp-control` và
-`lamp-services` của sản phẩm, mỗi unit một lần) và `LAMP_AGENT_SERVICES=on`
+đều chạy qua tác tử của đèn. Khi `LAMP_AGENT_SERVICES=on`
 trong lamp-tasks, socket trao việc cũng nhận lệnh ghi cố định của một kỹ
 năng tự tạo (`do.write`, docs/skills.md) như một lượt chạy
 (`skill_task::WriteHandOver`, `answer_with`):
