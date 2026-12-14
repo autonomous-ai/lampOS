@@ -527,13 +527,6 @@ pub fn gateway_checked_prompt(folder: &Path, switches: &CheckSwitches) -> String
     if std::env::var(ASKS_ENVIRONMENT).is_ok_and(|value| value == "on") {
         before.push_str(&format!("{ASKS_ENVIRONMENT}=on "));
     }
-    // #7742: with a gateway run's own way out on, a made skill's code may be
-    // granted `net`, which lamp-skills' check takes only with LAMP_TASK_NET
-    // on, so the agent's check is given it as the run would be.
-    let on = |name: &str| std::env::var(name).is_ok_and(|value| value == "on");
-    if on(crate::skill_task::NET_SWITCH) && on(crate::skill_task::GATEWAY_NET_SWITCH) {
-        before.push_str(&format!("{}=on ", crate::skill_task::NET_SWITCH));
-    }
     // The skill.toml form inline too, as in [`gateway_prompt`].
     // #7245 (lamp-c0a4, 18 Nov 13:27): Harness's `new` refused the checked
     // words at ~2,030 bytes (its own task cap is 2,000), so the form is

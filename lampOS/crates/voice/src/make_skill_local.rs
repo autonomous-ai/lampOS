@@ -6005,8 +6005,7 @@ fn net_made(
     }
     eprintln!(
         "lamp-voice: a skill made here: the model said it needs the internet: one task for the \
-         lamp's agent ({})",
-        crate::skill_task_yes::NET_ENVIRONMENT
+         lamp's agent"
     );
     agent_task(request, chat, began, kept, (from, keeping, named), watch)
 }

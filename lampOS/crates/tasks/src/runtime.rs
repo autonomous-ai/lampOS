@@ -5822,11 +5822,8 @@ fn set_no_harness(
 /// made).
 fn direct_start(config: &Config, stop: Arc<AtomicBool>) -> bool {
     let mut openclaw = false;
-    for (engine, switch) in crate::direct::ENGINES {
-        if switch.is_none_or(|name| crate::direct::on(std::env::var(name).ok().as_deref()))
-            && direct_start_one(config, stop.clone(), engine)
-            && engine == EngineKind::Openclaw
-        {
+    for engine in crate::direct::ENGINES {
+        if direct_start_one(config, stop.clone(), engine) && engine == EngineKind::Openclaw {
             openclaw = true;
         }
     }
