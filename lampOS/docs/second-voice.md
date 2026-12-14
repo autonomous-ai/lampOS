@@ -6494,8 +6494,7 @@ after a take-over, but now for every turn:
   (Reviewer-three's narrower P2 on #4201). A remark held is said on the bus
   as `voice/remarked` (`VoiceRemarked`, its request alone; `bus_out::RemarkOut`,
   from the verdict's own callback, so only a line `voice/turn` says
-  `held_back`), for Expression's one small glance with
-  `LAMP_REMARK_GLANCE=on`.
+  `held_back`). Expression ignores that event.
   Tests (`worker.rs`, `with_remarks_held_a_remark_about_the_lamp_opens_no_conversation`).
   **It keeps the person's conversation** (#4175, build 8652's busy_day on
   lamp-4ace, 29 Oct, `rUTNR-2031`: with the switch, "That lamp is cute."

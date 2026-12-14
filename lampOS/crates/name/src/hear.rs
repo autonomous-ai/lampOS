@@ -15,10 +15,9 @@
 //! The first two are fixed and know nothing of lamps. The files are not in
 //! the repository: they are installed beside the program (`docs/name.md`).
 //!
-//! 4. With `--stop-least`, `stop.onnx` (`models/stop/`, #828) on the same
-//!    sixteen embeddings: how likely it is that "stop", "wait" or "hold on"
-//!    has just been said (`docs/stop-word.md`). It costs about 24 µs a step
-//!    beside the name's 9–10 ms, and is loaded only when asked for.
+//! The offline replay example can run `stop.onnx` (`models/stop/`, #828)
+//! on the same sixteen embeddings to score "stop", "wait" or "hold on"
+//! (`docs/stop-word.md`). The product does not load this model.
 use std::{
     collections::VecDeque,
     path::Path,
@@ -376,7 +375,7 @@ struct Models {
     mel: Plan,
     embedding: Plan,
     name: Plan,
-    /// `stop.onnx`, only with `--stop-least` ([`Hearer::with_stop`]).
+    /// Offline replay only ([`Hearer::with_stop`]).
     stop: Option<Plan>,
 }
 
@@ -431,14 +430,9 @@ pub struct Grids {
     /// yet taken, by number.
     later: Vec<VecDeque<(u64, Score)>>,
     /// With [`Hearer::with_wake`]: the score a call is heard at (`--least`),
-    /// a stop word's (`--stop-least`, [`Grids::stop_heard_at`]), and the
-    /// first grid's newest name and stop scores by step. A later grid's
-    /// score given late for a step where the first grid heard a call, or a
-    /// stop word, leaves that out, so it is not heard a second time; the
-    /// other channel is kept (reviewer-two on #2759).
+    /// and the first grid's recent scores, to avoid hearing a call twice.
     least: Option<f32>,
-    stop_least: Option<f32>,
-    recent: VecDeque<(u64, f32, Option<f32>)>,
+    recent: VecDeque<(u64, f32)>,
 }
 
 /// The first grid's steps kept to judge a late score by, 3.84 s. A later
@@ -458,7 +452,6 @@ impl Grids {
             made: 0,
             later: (1..count).map(|_| VecDeque::new()).collect(),
             least: None,
-            stop_least: None,
             recent: VecDeque::with_capacity(RECENT),
         }
     }
@@ -469,18 +462,13 @@ impl Grids {
         self.least = Some(least);
     }
 
-    /// The same for a stop word, at `least` (`--stop-least`).
-    pub fn stop_heard_at(&mut self, least: f32) {
-        self.stop_least = Some(least);
-    }
-
-    /// Whether the first grid's score was `heard` within [`BACK`] + 1 steps
+    /// Whether the first grid heard a call within [`BACK`] + 1 steps
     /// of `step`.
-    fn heard_near(&self, step: u64, heard: impl Fn(f32, Option<f32>) -> bool) -> bool {
+    fn heard_near(&self, step: u64, least: f32) -> bool {
         let reach = BACK as u64 + 1;
         self.recent
             .iter()
-            .any(|(at, name, stop)| at.abs_diff(step) <= reach && heard(*name, *stop))
+            .any(|(at, name)| at.abs_diff(step) <= reach && *name >= least)
     }
 
     /// A later grid's score given late for `step`: without what the first
@@ -491,14 +479,9 @@ impl Grids {
             return None;
         }
         if let Some(least) = self.least
-            && self.heard_near(step, |name, _| name >= least)
+            && self.heard_near(step, least)
         {
             score.name = 0.0;
-        }
-        if let Some(least) = self.stop_least
-            && self.heard_near(step, |_, stop| stop.is_some_and(|stop| stop >= least))
-        {
-            score.stop = None;
         }
         Some(score)
     }
@@ -517,7 +500,7 @@ impl Grids {
         if self.recent.len() == RECENT {
             self.recent.pop_front();
         }
-        self.recent.push_back((step, score.name, score.stop));
+        self.recent.push_back((step, score.name));
         let mut best = score;
         for grid in 0..self.later.len() {
             while let Some((at, later)) = self.later[grid]
@@ -543,9 +526,9 @@ impl Grids {
     }
 
     pub fn forget(&mut self) {
-        let (least, stop_least) = (self.least, self.stop_least);
+        let least = self.least;
         *self = Self::new(self.later.len() + 1);
-        (self.least, self.stop_least) = (least, stop_least);
+        self.least = least;
     }
 }
 
@@ -885,14 +868,6 @@ impl Hearer {
         }
     }
 
-    /// With a wake bar and the stop model, a stop word the first grid heard
-    /// at `least` (`--stop-least`) is not heard again from a later grid's
-    /// late score ([`Grids::stop_heard_at`]).
-    pub fn stop_heard_at(mut self, least: f32) -> Self {
-        self.grids.stop_heard_at(least);
-        self
-    }
-
     /// Times the woken grids fell [`MOST_QUEUED`] blocks behind and started
     /// afresh, since the program started.
     pub fn overruns(&self) -> u64 {
@@ -1072,8 +1047,7 @@ mod tests {
         }
         woken.later(1, 41, score(0.97));
         assert_eq!(woken.first(score(0.02)).name, 0.02, "gone by");
-        // A stop word the first grid heard is let go too; the late score's
-        // name, for a call it missed, is kept, and the other way round.
+        // Suppressing a duplicate name leaves the offline replay score intact.
         let stop = |name, stop| Score {
             name,
             stop: Some(stop),
@@ -1081,7 +1055,6 @@ mod tests {
         };
         let mut both = Grids::new(2);
         both.hearing_at(0.9);
-        both.stop_heard_at(0.9);
         assert_eq!(both.first(stop(0.95, 0.1)), stop(0.95, 0.1));
         for _ in 1..10 {
             both.first(stop(0.0, 0.0));
@@ -1092,23 +1065,7 @@ mod tests {
             stop(0.0, 0.99),
             "the name let go, the stop kept"
         );
-        let mut stopped = Grids::new(2);
-        stopped.hearing_at(0.9);
-        stopped.stop_heard_at(0.9);
-        stopped.first(stop(0.1, 0.95));
-        for _ in 1..10 {
-            stopped.first(stop(0.0, 0.0));
-        }
-        stopped.later(1, 0, stop(0.97, 0.99));
-        assert_eq!(
-            stopped.first(stop(0.0, 0.0)),
-            Score {
-                late: 9,
-                ..stop(0.97, 0.0)
-            },
-            "the stop let go, the name kept, of step 1 given at step 10"
-        );
-        // A forget keeps the bars.
+        // A forget keeps the name threshold.
         woken.forget();
         assert_eq!(woken.least, Some(0.9));
         // After a forget, the first step is the first grid's alone again.
