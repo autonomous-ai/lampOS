@@ -57,7 +57,7 @@
 //!   wipe, or the sitting just begun), nothing is said either: the topic
 //!   runs out, and a skill holding on it runs as it did.
 //!
-//! Off unless `LAMP_SEEN_POSTURE=on` beside `LAMP_SEEN_ACTIVITY=on`.
+//! Off unless `LAMP_SEEN_POSTURE=on`.
 pub mod client;
 pub mod window;
 

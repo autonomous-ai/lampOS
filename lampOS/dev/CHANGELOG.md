@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.106 · not released
+
+- The kit's topic reference no longer says seen activity needs a switch: it is on every lamp, after the owner's yes.
+
 ## 0.1.105 · not released
 
 - On a Mac, the virtual lamp's own voice runs, with your browser as its microphone and speaker.

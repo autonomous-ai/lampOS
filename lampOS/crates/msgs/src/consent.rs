@@ -1,7 +1,7 @@
 //! The yeses another part reads (#5500, `docs/onboarding.md`, "Face
 //! expressions" and "Room sounds"): face expressions for lamp-eyes, on a
-//! lamp with no privacy slide room sounds for lamp-ears, and with
-//! `LAMP_SEEN_ACTIVITY=on` the owner's yes to seen activity for lamp-seen
+//! lamp with no privacy slide room sounds for lamp-ears, and the
+//! owner's yes to seen activity for lamp-seen
 //! (#6543), given by voice at any time, not at onboarding. Each is a file in
 //! [`FOLDER`], present only while the yes stands:
 //! `{"version":1,KEY:"yes","at_unix_s":N,"by":BY,"rev":REV}`, `root:lampos`

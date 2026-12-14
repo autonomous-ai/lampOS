@@ -1598,7 +1598,7 @@ Who is at the desk, what they are doing, and how the room is.
 
 What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `LAMP_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `lamp-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 2; off unless `LAMP_SEEN_ACTIVITY=on`, no product unit yet); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2 (off unless `LAMP_SEEN_ACTIVITY=on`), `humans/posture` by nobody yet
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
 - **Listened to by:** the voice (`humans/doing`, with `LAMP_SECOND_DOING=on`, second-voice.md), memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `HumanDoing` (`crates/msgs/src/doing.rs`):
@@ -1678,7 +1678,7 @@ Example values (made up from the type, not from a lamp):
 
 One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. Said once for each, for Policy and logs. It lasts 5 s (`DoingSeen::LASTS`, `expires_ms`), as `room/stood_up`. Producer: `lamp-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 2; off unless `LAMP_SEEN_ACTIVITY=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2 (off unless `LAMP_SEEN_ACTIVITY=on`), `humans/posture` by nobody yet
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
 - **Listened to by:** the voice (`humans/doing`, with `LAMP_SECOND_DOING=on`, second-voice.md), memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `DoingSeen` (`crates/msgs/src/doing.rs`):
@@ -1832,7 +1832,7 @@ Example values (made up from the type, not from a lamp):
 
 How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (lamp-seen's: the oldest kept sample's age plus 30 s, at most 60), `bad_share`, the share of its samples read as bad, 0 to 1, and `region`, the one most often bad: `neck`, `trunk`, `upper_arm`, `lower_arm` or `general` (bad by the overall RULA risk, `risk_level` 2 or more, with no one region high (the neck's subscore 3 or more, any other's 4 or more), or no bad sample yet; `none` until the owner's call of 27 Nov on #8377, read as nothing wrong, and still read as `general` by a typed reader so a value said before it keeps its meaning, never written; two paths are left uncovered across an update, each for at most one 90 s life of a value: a skill's predicates compare the raw text, so a kept `none` matches no region rule until the next value 30 s on, and an older typed reader refuses a new `general`; `wrist` is left out: the server fixes it at 1). Not said while the window holds fewer than 2 samples (frames not going out: the opt-in off, the slide shut, the server busy, no body found, the sitting just begun, a privacy or sleep wipe), so the topic runs out and a skill with `unknown = "holds_stale"` runs as it did; a `bad_share` of 0 is said only over at least 2 samples. lamp-seen's window is its newest two samples, a check every 30 s, so it says `window_s` 60, a full minute (the owner, #8377). Never a picture or a keypoint. Producer: `lamp-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 3; off unless `LAMP_SEEN_POSTURE=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2 (off unless `LAMP_SEEN_ACTIVITY=on`), `humans/posture` by nobody yet
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 3; off unless `LAMP_SEEN_POSTURE=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
 - **Listened to by:** the voice (`humans/doing`, with `LAMP_SECOND_DOING=on`, second-voice.md), memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `HumanPosture` (`crates/msgs/src/doing.rs`):
@@ -1901,7 +1901,7 @@ Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 | `for_s` | integer | s | How long `state` has held, in whole seconds. |
 | `sitting_s` | integer | s | How long this sitting has lasted, from its first face, a gap under `RoomActivity::SITTING_GAP_S` forgiven; 0 while away. |
 | `baseline` | boolean | — | Whether the sitting's baseline is in, so that leaning in and head down can be said at all. |
-| `yawns` | integer (may be absent) | counts | This sitting's yawns (#3709): always 0 now, the eyes no longer count them (`LAMP_EYES_YAWN` was deleted); the field stays so a skill that reads it still parses. |
+| `yawns` | integer (may be absent) | — | This sitting's yawns (#3709): always 0 now, the eyes no longer count them (`LAMP_EYES_YAWN` was deleted); the field stays so a skill that reads it still parses. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -3441,7 +3441,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/status`](#topic-tasks-status) | `lamp_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `lamp_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`dev/bridge/src/slow.rs`). |
-| [`world/state`](#topic-world-state) | `lamp_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`;… |
+| [`world/state`](#topic-world-state) | `lamp_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from lamp-world (world.md, #9154), enabled by the product unit with `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… |
 
 <a id="topic-actions-coverage"></a>
 
@@ -4775,7 +4775,7 @@ Events of a job handed to the lamp's agent with `think/slow`, made by the bridge
 
 **Type** `lamp_msgs/WorldState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** none in 4 s
 
-One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text
+One snapshot of the moment from lamp-world (world.md, #9154), enabled by the product unit with `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text
 
 Fields of `WorldState` (`crates/msgs/src/world.rs`):
 
