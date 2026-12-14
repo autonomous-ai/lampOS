@@ -7630,10 +7630,7 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
             if !text.chars().any(char::is_alphanumeric) {
                 return None;
             }
-            // Its relative day words dated from the day it is kept
-            // (`LAMP_KEEP_DATES`, #9377), by `LAMP_TOLD_DATES`'s rules when
-            // it is on; off, as it is.
-            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone, dates::rules());
+            let text = dates::keep_text(text, now_unix_ms, zone, dates::rules());
             json!({"op":"remember","at_unix_ms":now_unix_ms,"text":text})
         }
         FORGET => json!({"op":"forget_last","kind":"kept"}),
@@ -8051,8 +8048,6 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         let _ = KNOWN_FILE.set(known);
     }
     let days = *DAYS_MODE.get_or_init(days_from_environment);
-    // A keep's relative day words dated (#9377), with either memory.
-    dates::switch(std::env::var(dates::ENVIRONMENT).ok().as_deref() == Some("on"));
     // A told line's, as recall reads it back, with either memory.
     dates::switch_told(std::env::var(dates::TOLD_ENVIRONMENT).ok().as_deref() == Some("on"));
     // Rules live only in the Days memory: with the legacy one they stay off.
@@ -16989,7 +16984,6 @@ impl DaysClient {
         // the line's numbers, as heard (else the model's sentence), must be
         // the kept thing's ([`same_numbers`]); otherwise it goes on as a
         // plain keep or a correction, as before.
-        let mut again_took = false;
         if call.name == REMEMBER
             && self.replaces.load(Ordering::Acquire)
             && self.remember_once.load(Ordering::Acquire)
@@ -17018,7 +17012,6 @@ impl DaysClient {
                 request["text"] = json!(text);
                 request["replaces"] = json!(old);
                 request["shown"] = json!(context.shown(person));
-                again_took = true;
             } else {
                 eprintln!(
                     "lamp-voice provider: remember: again {old} not taken: the line's numbers are not the kept thing's (C81)"
@@ -17565,15 +17558,9 @@ impl DaysClient {
         // Kept things told with their words, so a correction of one can be
         // held against them (#2510).
         if self.replaces.load(Ordering::Acquire) {
-            // A kept thing said again (`again`) stays shown in its stored
-            // words, so saying it a third time still finds it (Twelve's P2
-            // on #8023). So does one kept with its days dated
-            // (`LAMP_KEEP_DATES`, #9377): shown as the store has it.
-            let given = if again_took || dates::on() {
-                request_text.as_deref()
-            } else {
-                call.args["text"].as_str()
-            };
+            // Use the stored wording, including dates and any repeat resolved
+            // to an earlier record, so subsequent corrections match (#9377).
+            let given = request_text.as_deref();
             if call.name == REMEMBER
                 && let (Some((whose, id)), Some(text)) = (ids.first(), given.map(str::trim))
             {
@@ -45205,6 +45192,18 @@ mod tests {
             assert!(is_tool(&tool.name) && !tool.silent);
         }
         assert!(!is_tool("not_for_me") && !is_tool("volume_up") && !is_tool(""));
+    }
+
+    #[test]
+    fn a_keep_dates_tomorrow_once_from_the_local_day_even_before_utc_midnight() {
+        let early = NOW + 4 * 3_600_000;
+        let save = |words: &str| {
+            request(&call(REMEMBER, json!({"text":words})), early, Some(&EAST)).unwrap()
+        };
+        let dated = "Dentist tomorrow (Thu 15 Oct)";
+        assert_eq!(save("Dentist tomorrow")["text"], dated);
+        assert_eq!(save(dated)["text"], dated);
+        assert_eq!(save("Dentist soon")["text"], "Dentist soon");
     }
 
     #[test]
