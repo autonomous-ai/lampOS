@@ -368,8 +368,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     if lamp_body::energy_in::enabled_from_environment() {
         service = service.with_energy(&bus);
     }
-    // The lamp's one breath, where Mood keeps it (#1670); Mood is off unless
-    // `LAMP_MOOD=on`, and with no fresh mood the breath is as before.
+    // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);
     eprintln!(
         "lamp-expression: started mode={} clock_id={} root={}{}{}",

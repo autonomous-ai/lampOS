@@ -1818,3 +1818,9 @@ hổ phách bốn giây mỗi phút. Người dùng tự tắt micrô sẽ khôn
 Khi đèn im lặng, sáu khối tiếng nói 10 ms trong 300 ms gần nhất có thể
 mở lượt nói dù bị ngắt quãng. Ngưỡng là 0,35 như trong lượt đang nói.
 Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị xóa.
+
+## Nhịp thở chung (#10529)
+
+Khi chạy, `lamp-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
+Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
+tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.

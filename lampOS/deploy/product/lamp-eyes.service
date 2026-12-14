@@ -126,7 +126,7 @@ Environment=LAMP_EYES_MESH_SMALL_SKIP=on
 # builder's yes on #6543). "-": no file, no visits.
 Environment=LAMP_EYES_VISITS=
 EnvironmentFile=-/run/lampos-seen/eyes-visits.env
-# How the near face seems, on humans/seems for Mood's LAMP_MOOD_SEEMS (#1671, #2799): Google's
+# How the near face seems, on humans/seems for Mood (#1671, #2799): Google's
 # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)
 # never runs here: its training pictures are for research only. Nothing is read without the
 # lamp's kept yes, for everyone it sees, in /var/lib/lampOS/consent/face-expressions.json (privacy-switch.md). The mesh
