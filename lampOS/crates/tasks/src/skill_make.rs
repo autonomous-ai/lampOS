@@ -738,6 +738,7 @@ pub fn make_run_with(
         answer: Default::default(),
         net: false,
         tells: false,
+        watch: false,
         cancel: Default::default(),
     }
 }
