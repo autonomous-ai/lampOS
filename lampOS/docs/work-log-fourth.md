@@ -1,3 +1,38 @@
+## 2026-12-14 - Follow-up admission (#10529) and switch cleanup (#9075)
+
+[Comparison](verification/going-on-1214/README.md) at 1105c01c1a. The two
+exports match on all 36 requests since rotation. Earlier cosines are lost.
+The 0.30 veto held all five reported misses. Removing it also admits the
+48 historical TV candidates through this check on the fixed chains.
+No independent speaker labels or post-change failure rate.
+
+- Temporary [#10570](https://github.com/autonomous-ai/lampOS/pull/10570)
+  60aa8205d49c40aa8877495a68164734bf00a107 over #10517 on 20508.
+  ARM64 dispatch 49281746476 passed. Verified archive, tree and all 64
+  checksums. The holder independently verified and [activated the build](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7699925106)
+  at 20:08 with the existing adapter. Holder only, excluded from trains.
+- Product [#10571](https://github.com/autonomous-ai/lampOS/pull/10571)
+  75d72be8f5a23fb9f5e11517af40e72a6b08f35c over fffb300d10. ARM64
+  49283573672, Clippy and required checks passed. Train #10579.
+  Both patches match. Reviewer 3 cleared both. First a failing low-score
+  check, then formatting and 80 focused passes per branch after correcting
+  privacy and stop fixtures and clearing an old gateway build artifact.
+
+[Seven removals](https://github.com/autonomous-ai/lampOS/pull/10578)
+9d6ae72518b131b2e08daac31d343e05039b506e over 1f5d26b786.
+#10535 had removed the eighth. Preserved guarded reach, regular name
+threshold, room scores, fresh query embeddings and the inert playback unit.
+Register 175 to 168 and seven tests passed. Strict Clippy for eight crates,
+format, 2,577 documentation links, 1,393 body, ears and expression tests,
+43 name and playback tests, three focused memory checks passed. Stopped the
+large local memory suite in slow history tests. An initial generated SDK
+edit would require a kit release, so only the source and reference changed.
+Python catalog and version 158, JS API and topics 155 passed. The Node 20
+try test timed out once in CI and passed unchanged on rerun. Reviewer 3
+cleared this head. Reviewer 4's hold applied only to the superseded head.
+
+Hosted ARM64 49289755258 passed 24,811 tests with 138 skipped, one slow and two leaky.
+
 ## 2026-12-14 - Numeric service events (#10152)
 
 [PR #10554](https://github.com/autonomous-ai/lampOS/pull/10554) on
