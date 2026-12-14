@@ -20,16 +20,20 @@ const NO_APPS: &str =
     "/dev/null/off: this virtual lamp deploys no programs; run yours with LAMP set";
 
 /// Where the bridge finds each part's socket under its `/run`, and where the lamp's folder has it.
-const LINKS: [(&str, &str); 8] = [
+const LINKS: [(&str, &str); 7] = [
     ("lampos-say/say.sock", "say.sock"),
     ("lampos-body/mood.sock", "mood.sock"),
     ("lampos-body/gaze.sock", "gaze.sock"),
-    ("lampos-eyes/sight.jpg", "sight.jpg"),
     ("lampos-schedule/call.sock", "schedule/call.sock"),
     ("lampos-skills-manage/manage.sock", "manage.sock"),
     ("lampos-actions", "actions"),
     ("lampos-skills", "skills-tools"),
 ];
+/// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`lamp_eyes::camera_image::PATH`'s folder): a link to the
+/// stand-in eyes' (eyes.rs `image_folder`), so the bridge's `camera/jpeg`, which takes a frame only from this folder, reads their frames.
+const IMAGE_FOLDER: &str = "lampos-eyes-image";
+/// The eyes' own runtime folder under the bridge's `/run`, where `eyes/who` asks (kit_stand_ins.rs `who`).
+const EYES_FOLDER: &str = "lampos-eyes";
 
 /// The port `--kit` (8765) or `--kit=PORT` asks for; `None` without the flag.
 pub fn wanted(args: &[String]) -> Result<Option<u16>, String> {
@@ -68,7 +72,8 @@ fn address(port: u16) -> SocketAddr {
 }
 
 /// `DIR/kit-run`, made fresh: private folders and the links (one to a socket not there yet is
-/// what the bridge reads as a part that is not running).
+/// what the bridge reads as a part that is not running). The camera is a link to the stand-in
+/// eyes' folder for `camera/image`'s file: the bridge reads no picture file of its own.
 pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
     let run = dir.join("kit-run");
     match std::fs::remove_dir_all(&run) {
@@ -85,6 +90,8 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
         }
         symlink(dir.join(to), at)?;
     }
+    private.create(run.join(EYES_FOLDER))?;
+    symlink(crate::eyes::image_folder(dir), run.join(IMAGE_FOLDER))?;
     // The stand-in brain's folder, or the real lamp-tasks' (`--tasks-outside`): `tasks/call`.
     symlink(crate::tasks::folder(dir), run.join("lampos-tasks"))?;
     Ok(run)
@@ -156,8 +163,16 @@ pub fn expression(
     Ok(Some((program, given)))
 }
 
-/// The bridge's arguments: loopback only, this lamp's bus and run folder, no deploys.
-pub fn arguments(port: u16, bus_root: &Path, run: &Path) -> Vec<String> {
+/// The bridge's arguments: loopback only, this lamp's bus and run folder, the kit's switch this lamp's lamp-control
+/// reads (`kit_flag`, `kit_skills::control_flag`: `camera/jpeg` reads the camera only while it is on), the sim's boot id
+/// for the ring's camera mark (`light/mark`, which the ring stand-in says it drew on that id), and no deploys.
+pub fn arguments(
+    port: u16,
+    bus_root: &Path,
+    run: &Path,
+    kit_flag: &Path,
+    boot_id: &str,
+) -> Vec<String> {
     [
         "--bind",
         "127.0.0.1",
@@ -167,6 +182,10 @@ pub fn arguments(port: u16, bus_root: &Path, run: &Path) -> Vec<String> {
         &bus_root.display().to_string(),
         "--run",
         &run.display().to_string(),
+        "--kit-flag",
+        &kit_flag.display().to_string(),
+        "--boot-id",
+        boot_id,
         "--apps",
         NO_APPS,
     ]
@@ -215,9 +234,28 @@ mod tests {
             ("lampos-say/say.sock", "say.sock"),
             ("lampos-skills-manage/manage.sock", "manage.sock"),
             ("lampos-tasks", "tasks"),
+            ("lampos-eyes-image", "run/lampos-eyes-image"),
         ] {
             assert_eq!(std::fs::read_link(run.join(at)).unwrap(), dir.join(to));
         }
+        // The bridge's camera is the stand-in eyes' `camera/image`, in the folder a lamp's eyes keep its file in,
+        // and no picture file of its own; their own folder is there for `eyes/who`.
+        assert_eq!(
+            Path::new("/run").join(IMAGE_FOLDER),
+            Path::new(lamp_eyes::camera_image::PATH).parent().unwrap()
+        );
+        assert_eq!(
+            std::fs::read_link(run.join(IMAGE_FOLDER)).unwrap(),
+            crate::eyes::image_folder(&dir)
+        );
+        assert!(run.join(EYES_FOLDER).is_dir());
+        assert_eq!(std::fs::read_dir(run.join(EYES_FOLDER)).unwrap().count(), 0);
+        // Once the stand-in eyes made their folder, the link leads to it, as the bridge reads it.
+        crate::eyes::run_folder(&dir).unwrap();
+        assert_eq!(
+            std::fs::canonicalize(run.join(IMAGE_FOLDER)).unwrap(),
+            std::fs::canonicalize(crate::eyes::image_folder(&dir)).unwrap()
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -236,9 +274,22 @@ mod tests {
 
     #[test]
     fn the_door_is_loopback_only_and_deploys_nothing() {
-        let given = arguments(8765, Path::new("/d/bus"), Path::new("/d/kit-run"));
+        let given = arguments(
+            8765,
+            Path::new("/d/bus"),
+            Path::new("/d/kit-run"),
+            Path::new("/d/kit-switch/on/developer.conf"),
+            "boot-1",
+        );
         assert_eq!(given[..4], ["--bind", "127.0.0.1", "--port", "8765"]);
         assert!(given.last().unwrap().starts_with("/dev/null/off"));
+        // The kit's switch lamp-control reads, and the sim's boot id for the ring's camera mark.
+        let line = given.join(" ");
+        assert!(
+            line.contains("--kit-flag /d/kit-switch/on/developer.conf"),
+            "{line}"
+        );
+        assert!(line.contains("--boot-id boot-1"), "{line}");
     }
 
     #[test]
