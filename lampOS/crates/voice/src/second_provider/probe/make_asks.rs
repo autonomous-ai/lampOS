@@ -752,13 +752,8 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
             .declarations(),
         _ => Vec::new(),
     };
-    if super::super::net::weather::on(
-        std::env::var(super::super::net::weather::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        search.push(super::super::net::weather::declaration());
-    }
+    // Spoken turns are always given the weather's function (#10210).
+    search.push(super::super::net::weather::declaration());
     let declared = super::super::worker::chat_tools(&settings, &search, false);
     let told =
         crate::without_a_tool::for_declared(&declared, settings.shutdown_from_app, settings.head);
