@@ -55,9 +55,27 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
 ## Ops and answers
 
 The socket is `/run/lampos-npu/npu.sock`, in the unit's own runtime folder
-(0700, `lampos`'s): only lamp-control and the lamp's own parts reach it, and an
-app only through lamp-control's grant check. One JSON line asked, one
-answered (`crates/npu/src/serve.rs`).
+(0700, `lampos`'s). One JSON line asked, one answered
+(`crates/npu/src/serve.rs`).
+
+- **Only lamp-control** (#10152). A connection is taken only from
+  `lamp-control.service` run as the service's own user (`lampos`), as the
+  kernel names the connector (`SO_PEERCRED` and its pid's cgroup,
+  `serve::control_only`, the same check as `faces`' for the eyes, below).
+  Any other caller is closed before its line is read, unanswered, and
+  counted: another part run as `lampos`, a transient
+  `systemd-run --uid=lampos`, a login shell, root, or a connector whose
+  unit can't be read (gone before it was, or off Linux). The journal says
+  the first refusal from each unit and uid, for up to 16 of them, with
+  names and numbers only: `[lamp-npu] npu.sock: a connection from
+  lamp-skills.service as uid 990 refused: only lamp-control.service as
+  lamp-npu's own user may ask (1 refused so far)`. So an app reaches `pose`
+  only through lamp-control's grant, local-only and privacy checks
+  (control.md, "Poses"), and the `client` a rate is kept by is always the
+  id of lamp-control's paired computer, never one a caller picked to dodge
+  its share. The check is one socket option and one read of the caller's
+  `/proc/<pid>/cgroup` at each connection, on the accept thread, before
+  its line is read.
 
 - `{"op":"pose","client":"c_…","jpeg":"<base64>"}` →
   `{"ok":true,"pose":{"score","keypoints":[{"x","y","score"}…17]}|null,
@@ -73,8 +91,17 @@ answered (`crates/npu/src/serve.rs`).
   model's state (`absent`, `preparing`, `ready`, `unavailable` with why),
   whether it is loaded, and the kept model's id, head and licence.
 
-`lamp-npu pose FILE.jpg` and `lamp-npu status` ask a running service from the
-lamp's own shell, through the same socket.
+`lamp-npu pose FILE.jpg` and `lamp-npu status` ask a running service through
+the same socket. Since the service takes lamp-control alone, from the lamp's
+shell they say "no answer" (and the journal says the refusal), unless root
+runs them inside lamp-control's cgroup as `lampos`, as the lamp kits do:
+
+```sh
+sudo sh -c 'echo $$ > /sys/fs/cgroup$(systemctl show -p ControlGroup --value lamp-control.service)/cgroup.procs &&
+  exec setpriv --reuid=lampos --regid=lampos --clear-groups /opt/lampOS/npu/current/lamp-npu status'
+```
+
+An app asks `pose` through lamp-control's door (control.md, "Poses").
 
 ## `faces`: the eyes' face detector (#8964, off unless set)
 

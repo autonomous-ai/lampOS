@@ -900,7 +900,7 @@ fn the_socket_says_busy_past_its_limit_and_holds_one_deadline_per_ask() {
     let service = rig.service.clone();
     let wait = Duration::from_millis(400);
     std::thread::spawn(move || {
-        serve::serve_within(listener, service, Arc::new(|| OPEN), wait);
+        serve::serve_within(listener, service, Arc::new(|| OPEN), as_control(), wait);
     });
     // Eight that say nothing hold every place.
     let held: Vec<UnixStream> = (0..serve::MOST_AT_ONCE)
@@ -935,4 +935,226 @@ fn the_socket_says_busy_past_its_limit_and_holds_one_deadline_per_ask() {
         "answered after {:?}: {answer}",
         started.elapsed()
     );
+}
+
+/// lamp-control's product cgroup line (`deploy/product/lamp-control.service`).
+const CONTROL_CGROUP: &str = "0::/lampos.slice/lampos-parts.slice/lamp-control.service\n";
+/// The user the product's lamp-npu and lamp-control run as, in these tests.
+const LAMPOS: u32 = 990;
+
+/// A test's resolver: every peer named as the unit `cgroup` names, as `uid`.
+fn named(cgroup: &'static str, uid: u32) -> serve::Resolve {
+    Arc::new(move |_| {
+        Some(lamp_ipc::caller::Caller {
+            pid: 7,
+            uid,
+            unit: lamp_ipc::caller::unit_of(cgroup),
+        })
+    })
+}
+
+/// The socket's own check, with every peer named lamp-control as lampos.
+fn as_control() -> serve::Callers {
+    serve::Callers::new(named(CONTROL_CGROUP, LAMPOS), Some(LAMPOS))
+}
+
+/// `rig`'s service on a socket in `dir`, to the callers `callers` takes.
+fn served(rig: &Rig, dir: &Path, callers: serve::Callers) -> std::path::PathBuf {
+    let socket = dir.join("npu.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let service = rig.service.clone();
+    std::thread::spawn(move || {
+        serve::serve_within(
+            listener,
+            service,
+            Arc::new(|| OPEN),
+            callers,
+            Duration::from_secs(2),
+        );
+    });
+    socket
+}
+
+/// One line asked on `socket`: its answer, or `None` when it was closed
+/// unanswered.
+fn ask(socket: &Path, line: &str) -> Option<Value> {
+    use std::io::{BufRead, BufReader};
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    // macOS refuses the option on a socket its peer has shut already (a
+    // refused caller): its read then ends at once anyway.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    // A refused caller may find its write cut short: its answer is read all
+    // the same.
+    let _ = writeln!(stream, "{line}");
+    let mut answer = String::new();
+    let _ = BufReader::new(&stream).read_line(&mut answer);
+    (!answer.trim().is_empty()).then(|| serde_json::from_str(answer.trim_end()).unwrap())
+}
+
+/// Who may ask npu.sock (#10152): lamp-control.service as lamp-npu's own
+/// user, both, as the kernel names it; nobody else.
+#[test]
+fn only_lamp_control_as_lamp_npus_own_user_may_ask() {
+    let caller = |uid, cgroup: &str| lamp_ipc::caller::Caller {
+        pid: 812,
+        uid,
+        unit: lamp_ipc::caller::unit_of(cgroup),
+    };
+    let lampos = Some(LAMPOS);
+    for cgroup in [
+        CONTROL_CGROUP,
+        "0::/lampos.slice/lampos-parts.slice/lamp-control.service/worker\n",
+        "0::/system.slice/lamp-control.service\n",
+        "1:name=systemd:/lampos.slice/lampos-parts.slice/lamp-control.service\n",
+    ] {
+        assert!(
+            serve::control_may(Some(&caller(LAMPOS, cgroup)), lampos),
+            "{cgroup}"
+        );
+    }
+    for (uid, cgroup, why) in [
+        (
+            LAMPOS,
+            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
+            "another part as lampos",
+        ),
+        (
+            LAMPOS,
+            "0::/lampos.slice/lampos-parts.slice/lamp-eyes.service\n",
+            "the eyes, which ask faces.sock",
+        ),
+        (
+            LAMPOS,
+            "0::/system.slice/next-npucheck-probe-1.service\n",
+            "a transient systemd-run --uid=lampos",
+        ),
+        (
+            LAMPOS,
+            "0::/user.slice/user-990.slice/user@990.service/app.slice/lamp-control.service\n",
+            "a user's own unit of that name",
+        ),
+        (
+            LAMPOS,
+            "0::/user.slice/user-990.slice/session-3.scope\n",
+            "a login shell as lampos",
+        ),
+        (LAMPOS, "", "a caller gone before its unit was read"),
+        (0, CONTROL_CGROUP, "lamp-control's unit as root"),
+        (1000, CONTROL_CGROUP, "lamp-control's unit as another user"),
+        (
+            0,
+            "0::/user.slice/user-0.slice/session-1.scope\n",
+            "root's shell",
+        ),
+    ] {
+        assert!(
+            !serve::control_may(Some(&caller(uid, cgroup)), lampos),
+            "{why}"
+        );
+    }
+    assert!(
+        !serve::control_may(None, lampos),
+        "a caller the kernel did not name"
+    );
+    assert!(
+        !serve::control_may(Some(&caller(LAMPOS, CONTROL_CGROUP)), None),
+        "lamp-npu's own user unknown"
+    );
+}
+
+#[test]
+fn a_refused_caller_is_said_by_unit_and_uid_only() {
+    assert_eq!(
+        serve::refused_line(Some("next-npucheck-probe-1.service"), Some(990), 1),
+        "npu.sock: a connection from next-npucheck-probe-1.service as uid 990 refused: only lamp-control.service as lamp-npu's own user may ask (1 refused so far)"
+    );
+    assert_eq!(
+        serve::refused_line(None, Some(0), 3),
+        "npu.sock: a connection from no system service as uid 0 refused: only lamp-control.service as lamp-npu's own user may ask (3 refused so far)"
+    );
+    assert_eq!(
+        serve::refused_line(None, None, 4),
+        "npu.sock: a connection from a caller the kernel did not name refused: only lamp-control.service as lamp-npu's own user may ask (4 refused so far)"
+    );
+}
+
+/// Through the socket's accept: anyone but lamp-control is closed before
+/// its line is read, unanswered and counted, and its `pose` never runs;
+/// lamp-control as lampos is answered both ops, as before.
+#[test]
+fn the_socket_answers_lamp_control_alone_and_closes_anyone_else_unanswered() {
+    let rig = Rig::new(fake_movenet(), true);
+    rig.shelve(&rig.key.clone(), b"a model's bytes", "movenet");
+    // The model fetched and kept, so a pose let through would run.
+    assert_eq!(rig.pose("c_0", Instant::now(), OPEN)["code"], "preparing");
+    assert_eq!(rig.run_jobs(), 1);
+    let runs = || rig.fake.runs.load(std::sync::atomic::Ordering::SeqCst);
+    let pose =
+        json!({"op": "pose", "client": "c_1", "jpeg": STANDARD.encode(jpeg(64, 48))}).to_string();
+    let status = r#"{"op":"status"}"#;
+    let refused: [(serve::Resolve, &str); 6] = [
+        (
+            named(
+                "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
+                LAMPOS,
+            ),
+            "another part as lampos",
+        ),
+        (
+            named("0::/system.slice/next-npucheck-probe-1.service\n", LAMPOS),
+            "a transient unit as lampos",
+        ),
+        (named(CONTROL_CGROUP, 0), "lamp-control's unit as root"),
+        (
+            named(
+                "0::/user.slice/user-990.slice/user@990.service/app.slice/lamp-control.service\n",
+                LAMPOS,
+            ),
+            "a user's own unit of that name",
+        ),
+        (named("", LAMPOS), "a caller whose unit could not be read"),
+        (Arc::new(|_| None), "a caller the kernel did not name"),
+    ];
+    for (k, (resolve, why)) in refused.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let callers = serve::Callers::new(resolve, Some(LAMPOS));
+        let socket = served(&rig, dir.path(), callers.clone());
+        assert_eq!(ask(&socket, status), None, "{why}: status answered");
+        assert_eq!(ask(&socket, &pose), None, "{why}: pose answered");
+        assert_eq!(callers.refused(), 2, "{why} ({k})");
+    }
+    assert_eq!(runs(), 0, "a refused pose ran");
+    // lamp-control.service as lampos: both answered, nothing refused.
+    let dir = tempfile::tempdir().unwrap();
+    let callers = as_control();
+    let socket = served(&rig, dir.path(), callers.clone());
+    let answer = ask(&socket, status).expect("lamp-control's status answered");
+    assert_eq!(answer["pose"]["state"], "ready", "{answer}");
+    let answer = ask(&socket, &pose).expect("lamp-control's pose answered");
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(
+        answer["pose"]["keypoints"].as_array().map(Vec::len),
+        Some(17)
+    );
+    assert_eq!(runs(), 1);
+    assert_eq!(callers.refused(), 0);
+}
+
+/// The product's check on the socket's accept, the peer named by the
+/// kernel: this test process is not lamp-control.service (off Linux no unit
+/// is named at all), so it is closed unanswered even as lamp-npu's own
+/// user. Without the check at accept, it would be answered.
+#[test]
+fn the_products_check_closes_a_caller_that_is_not_lamp_control() {
+    let rig = Rig::new(fake_movenet(), false);
+    let dir = tempfile::tempdir().unwrap();
+    let me = rustix::process::geteuid().as_raw();
+    let callers = serve::control_only(Some(me));
+    let socket = served(&rig, dir.path(), callers.clone());
+    assert_eq!(ask(&socket, r#"{"op":"status"}"#), None);
+    assert_eq!(callers.refused(), 1);
+    // The same service, its peers named lamp-control: answered.
+    let dir = tempfile::tempdir().unwrap();
+    let socket = served(&rig, dir.path(), as_control());
+    assert!(ask(&socket, r#"{"op":"status"}"#).is_some());
 }
