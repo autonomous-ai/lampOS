@@ -6,7 +6,6 @@
 //! keeps the lamp and here, at rest, eases its face into the same faint warm
 //! glow ([`lamp_ring::asleep::asleep_pixels`]) and back out on waking.
 //!
-//! Only with `LAMP_NIGHT_ASLEEP_FACE=on`, handed to the ring worker alone.
 //! It shapes the resting frame only: the ring stays the one writer, a cue
 //! paints over it as over any resting frame, and the person's light, on,
 //! wins. As with Mood ([`crate::ring_mood`]), the bus is read by a thread
@@ -25,14 +24,6 @@ use std::{
     thread,
     time::Duration,
 };
-
-/// The switch: the night's sleep shows the asleep face only with `on`.
-pub const ENVIRONMENT: &str = "LAMP_NIGHT_ASLEEP_FACE";
-
-/// Whether the switch is on in this process's environment.
-pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// Expression says its state every 200 ms and a state lasts 500 ms.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
