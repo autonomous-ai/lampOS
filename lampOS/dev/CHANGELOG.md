@@ -34,16 +34,12 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 - The `room/activity` `yawns` field is documented as always 0 now: the eyes no longer count yawns.
 
-## 0.1.102 · not released
+## 0.1.102 · 14 December 2026
+
+0.1.100 and 0.1.101 shipped inside 0.1.102 (they were never tagged).
 
 - Marked the legacy sleep audio topic inactive in both SDK catalogs.
-
-## 0.1.101 · not released
-
 - Updated the sleep descriptions and the legacy `voice/tone` topic documentation.
-
-## 0.1.100 · not released
-
 - Updated the account and sleep topic descriptions in the Python and JavaScript catalogs.
 
 ## 0.1.99 · 13 December 2026
