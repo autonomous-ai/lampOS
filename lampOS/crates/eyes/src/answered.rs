@@ -1,7 +1,7 @@
-//! Turning to the one the lamp answers (#1810, `LAMP_TURN_TO_ANSWERED=on`).
+//! Turning to the one the lamp answers (#1810).
 //!
 //! The body looks at the face the eyes send it (`gaze.sock`), which is
-//! otherwise the largest near one. With this on, when the voice begins to
+//! otherwise the largest near one. When the voice begins to
 //! speak, the eyes pick the face that was seen speaking (`speaking`, the
 //! eyes' own judge) just before, and send that one for the whole answer
 //! instead. It is picked once an answer and never again inside it: the
@@ -23,9 +23,6 @@ use crate::{
 use lamp_msgs::Voice;
 use std::collections::VecDeque;
 
-/// Where the eyes read whether to turn to the one answered: `on` only, and
-/// it needs `LAMP_BUS=on` and `LAMP_EYES_SPEAKING=on` too.
-pub const ENVIRONMENT: &str = "LAMP_TURN_TO_ANSWERED";
 /// How far back from the answer's start faces seen speaking count: a line
 /// and the lamp's thinking after it.
 pub const BEFORE_US: u64 = 10_000_000;
@@ -35,11 +32,6 @@ pub const LEAST_LOOKS: usize = 3;
 /// A `voice/state` older than this says nothing: the voice says it once a
 /// second.
 pub const VOICE_FRESH_US: u64 = 3_000_000;
-
-/// Whether the environment asks for it.
-pub fn from_environment() -> Option<Answered> {
-    (std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(Answered::default)
-}
 
 #[derive(Debug, Default)]
 pub struct Answered {
@@ -289,13 +281,6 @@ mod tests {
     }
 
     #[test]
-    fn off_unless_set() {
-        if std::env::var_os(ENVIRONMENT).is_none() {
-            assert!(from_environment().is_none());
-        }
-    }
-
-    #[test]
     fn two_faces_speaking_or_too_little_of_one_picks_none() {
         let mut both = Answered::default();
         let now = talk(&mut both, 0, 8, &[2, 5]);
@@ -313,6 +298,15 @@ mod tests {
             old.voice(Some(Voice::Speaking), 8 * LOOK + BEFORE_US + 1),
             None
         );
+    }
+
+    #[test]
+    fn exactly_three_recent_looks_count_but_an_expired_third_does_not() {
+        for (age, expected) in [(BEFORE_US, Some(2)), (BEFORE_US + 1, None)] {
+            let mut answered = Answered::default();
+            talk(&mut answered, 0, 3, &[2]);
+            assert_eq!(answered.voice(Some(Voice::Speaking), age), expected);
+        }
     }
 
     #[test]

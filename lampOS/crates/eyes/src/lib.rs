@@ -16,8 +16,8 @@
 //! (#10152). [`permit`] says
 //! whether the camera may be open. With
 //! `LAMP_PRESENCE=on`, [`away`] says whether anyone is at the lamp, from the
-//! faces and the voice's lines, on `room/presence` (#1677). With
-//! `LAMP_TURN_TO_ANSWERED=on`, [`answered`] picks the face seen asking as an
+//! faces and the voice's lines, on `room/presence` (#1677).
+//! [`answered`] picks the face seen asking as an
 //! answer begins, for the body to turn to while it lasts (#1810). With the
 //! bus on (always, no switch of its own), [`camera_image`] keeps the camera's newest
 //! frame in a file the `lampos` group may read and says it on

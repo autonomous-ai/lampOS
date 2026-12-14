@@ -2092,3 +2092,11 @@ một mẫu hoặc còn dưới năm mẫu, kết quả là `unknown`. Trong ch�
 nếu một mẫu đứng yên lệch trên 5% so với cả hai mẫu kề và hai mẫu kề khớp
 nhau trong phạm vi 5%, hệ thống ghép hai mẫu kề. Khi đó cần ít nhất bốn
 cặp ổn định để kết luận `yes`. Hai quy tắc này không còn công tắc riêng.
+
+### Nhìn người đang được trả lời (#10529)
+
+Khi có dữ liệu người nói và `voice/state`, mắt chọn một người duy nhất
+được ghi nhận đang nói ít nhất ba lần trong mười giây trước câu trả lời.
+Thân đèn giữ hướng nếu mất dấu người đó. Nếu thiếu dữ liệu hoặc có nhiều
+người đủ điều kiện, đèn vẫn dùng cách chọn khuôn mặt gần như bình thường.
+Hành vi này không còn công tắc riêng.
