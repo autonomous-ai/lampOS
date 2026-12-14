@@ -283,7 +283,9 @@ fn all_six_tools_reach_real_schedule_through_the_real_actions_server() {
         .iter()
         .map(|v| v["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, NAMES);
+    let mut offered = NAMES.to_vec();
+    offered.push("move_reminder");
+    assert_eq!(names, offered);
     let timer = actions.call("set_timer", json!({"text":"Check the pasta","seconds":600}));
     assert_eq!(timer["result"]["status"], "committed");
     assert_eq!(timer["result"]["id"], 1);
@@ -422,7 +424,7 @@ fn new_schemas_use_the_small_provider_vocabulary() {
     let encoded = tools.to_string();
     assert!(!encoded.contains("additionalProperties"));
     assert!(!encoded.contains("maxLength"));
-    assert_eq!(tools.as_array().unwrap().len(), 6);
+    assert_eq!(tools.as_array().unwrap().len(), 7);
     for tool in tools.as_array().unwrap() {
         assert_eq!(tool["parameters"]["type"], "object");
         assert!(tool["parameters"]["properties"].is_object());
@@ -498,7 +500,7 @@ fn cancel_by_text_cancels_the_one_match_and_names_several() {
 #[test]
 fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter().with_moving(true)));
+    let actions = Actions::new(Some(schedule.adapter()));
     for (name, args) in [
         (
             "repeat_reminder",
@@ -586,7 +588,7 @@ fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
 #[test]
 fn a_one_time_reminder_moved_with_no_day_stays_on_its_date() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter().with_moving(true)));
+    let actions = Actions::new(Some(schedule.adapter()));
     let set = actions.call(
         "set_reminder",
         json!({"text":"Call Mom","time":"09:00","day":"tomorrow","zone":"Asia/Ho_Chi_Minh"}),
@@ -611,7 +613,7 @@ fn a_one_time_reminder_moved_with_no_day_stays_on_its_date() {
 #[test]
 fn a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter().with_moving(true)));
+    let actions = Actions::new(Some(schedule.adapter()));
     let set = actions.call(
         "repeat_reminder",
         json!({"text":"Bins out","time":"19:00","every":"weekly","weekday":"thursday","zone":"Asia/Ho_Chi_Minh"}),
@@ -647,7 +649,7 @@ fn a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone() {
 #[test]
 fn a_room_reminder_moved_by_a_person_stays_the_rooms() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter().with_moving(true)));
+    let actions = Actions::new(Some(schedule.adapter()));
     let room = json!({"asker":{"person":null,"owner":false},"setter":null});
     for (text, who) in [
         ("Water plants", &room),
@@ -701,7 +703,6 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     let moved = script
         .adapter()
         .with_deadline(REAL_WAIT)
-        .with_moving(true)
         .call("move_reminder", &json!({"text":"go home","time":"16:30"}));
     let ops: Vec<Value> = script.finish().iter().map(|r| r["op"].clone()).collect();
     assert_eq!(
@@ -724,25 +725,6 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     );
     let list = setup.call("list_reminders", json!({}));
     assert_eq!(texts(&list), ["Go home", "Go home"], "both stay: {list}");
-}
-
-/// #8840: `LAMP_SCHEDULE_MOVE` off, the catalog is as it was and
-/// `move_reminder` is refused without a schedule connection.
-#[test]
-fn move_reminder_is_offered_only_with_its_switch() {
-    let names = |moving: bool| -> Vec<&'static str> {
-        lamp_actions::schedule::catalog_moving(lamp_actions::schedule::catalog_with(false), moving)
-            .iter()
-            .map(|function| function.name)
-            .collect()
-    };
-    assert_eq!(names(false), NAMES);
-    assert_eq!(names(true).last(), Some(&"move_reminder"));
-    assert_eq!(names(true).len(), NAMES.len() + 1);
-    let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter().with_moving(false)));
-    let refused = actions.call("move_reminder", json!({"text":"x","time":"10:00"}));
-    assert_eq!(refused["ok"], false, "{refused}");
 }
 
 #[test]

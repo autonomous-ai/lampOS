@@ -229,7 +229,7 @@ handover made a release, the first two fail.
 reload and every 60 s while the folder loads. Turned off by a person (the
 `off` file) or disabled, it says `on: false`: a lamp that does not sleep at
 night is that person's choice, so Expression does not sleep by itself
-either. With `LAMP_REST_REQUESTS=on`, Expression reads it once a second: a
+either. Expression reads it once a second: a
 claim from `skills` said under 180 s ago gives the night to the skill.
 None, or one older, is the fallback: Expression sleeps by its own schedule
 as before, so a crashed lamp-skills or an old skills folder never leaves a

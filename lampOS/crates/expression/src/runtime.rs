@@ -120,11 +120,6 @@ pub fn sleep_claim_line(claim: Option<&lamp_msgs::ExpressionSleepClaim>) -> Stri
 /// How often the live service tells the planner the local time of day.
 pub const DAYTIME_EVERY_US: u64 = 60_000_000;
 const DRAIN_LIMIT: usize = 32;
-pub const REST_REQUESTS_ENVIRONMENT: &str = "LAMP_REST_REQUESTS";
-
-pub fn rest_requests_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 pub fn rest_through_sounds_on(value: Option<&str>) -> bool {
     value == Some("on")
@@ -601,7 +596,7 @@ impl Service {
         })
     }
 
-    /// Opt-in intake only; Expression retains its existing actuator writers.
+    /// Rest intake only; Expression retains its existing actuator writers.
     /// Manual sleep is followed even when the optional head animation is off.
     pub fn with_rest_requests(mut self, bus: &Bus) -> io::Result<Self> {
         use lamp_msgs::{ExpressionRestRequest, ExpressionRestState};

@@ -279,8 +279,7 @@ what can't be read is said so, and what can't be confirmed within 0.6 s is
 said so. A ring really gone drops out after the grace. A light never seen
 is never offered.
 
-**The person's volume, kept across a power cut** (#5551, `LAMP_VOLUME_KEPT`,
-on in the product unit). A V2 lamp has no power button and is unplugged, so
+**The person's volume, kept across a power cut** (#5551). A V2 lamp has no power button and is unplugged, so
 it almost never gets the clean shutdown at which `alsa-restore` stores the
 mixer: `/var/lib/alsa/asound.state` was never written on lamp-a63e, and the
 softvol `Speaker` control came back at 100 % at every boot, whatever the

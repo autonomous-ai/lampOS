@@ -16,7 +16,7 @@
 //! The qualification, the shortest tap and the gap are settings
 //! ([`HeadTiming`]), to be sized from a recording of the lamp's own pads.
 //!
-//! With `LAMP_HEAD_PET` on ([`TouchEngine::set_head_pet`], #3997, Part of
+//! With pets told apart ([`TouchEngine::set_head_pet`], #3997, Part of
 //! #4133), a hand petting the head, its pads taking turns alone, is told
 //! apart and said on `controls/pet` ([`HeadPet`]), never as a gesture of
 //! `controls/touch`. That contact asks no sleep and holds nothing from then
@@ -68,7 +68,7 @@ pub const PET_RESTING_US: u64 = 400_000;
 /// While a pet lasts, it is said again at most this often (ten a second).
 pub const PET_EVERY_US: u64 = 100_000;
 
-/// What a head hand kept [`HEAD_SLEEP_US`] asks with `LAMP_HEAD_PET` on
+/// What a head hand kept [`HEAD_SLEEP_US`] asks with pets told apart
 /// (#3997, #4133).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoldSleeps {
@@ -78,18 +78,9 @@ pub enum HoldSleeps {
     Never,
 }
 
-/// The head's sleep with `LAMP_HEAD_PET` on: one line to change when
+/// The head's sleep with pets told apart: one line to change when
 /// #4133's design is agreed on a lamp.
 pub const HEAD_PET_HOLD: HoldSleeps = HoldSleeps::PetOnly;
-
-/// The switch, read by Controls when it serves the head (#3997).
-pub const HEAD_PET_ENV: &str = "LAMP_HEAD_PET";
-
-/// What `LAMP_HEAD_PET` asks: [`HEAD_PET_HOLD`] when it is exactly `on`,
-/// and nothing otherwise, unset as on every lamp today.
-pub fn head_pet(value: Option<&str>) -> Option<HoldSleeps> {
-    (value == Some("on")).then_some(HEAD_PET_HOLD)
-}
 
 /// The head's timing, from the touch pins file (`head_qualify_ms`,
 /// `head_tap_min_ms`, `head_gap_ms`), each defaulting to the constants above.
@@ -275,7 +266,7 @@ pub struct StripSample {
 pub struct TouchOutput {
     pub events: Vec<TouchEvent>,
     pub state: TouchState,
-    /// `controls/pet`, only with `LAMP_HEAD_PET` on: left out when empty, so
+    /// `controls/pet`, only with pets told apart: left out when empty, so
     /// a replay's frames are as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pets: Vec<HeadPet>,
@@ -570,7 +561,7 @@ struct Head {
     /// This contact overlapped a push: it asks nothing more.
     spoiled: bool,
     timing: HeadTiming,
-    /// `LAMP_HEAD_PET`: none when off ([`TouchEngine::set_head_pet`]).
+    /// Pets: none when not told apart ([`TouchEngine::set_head_pet`]).
     pet: Option<HoldSleeps>,
     /// This contact's pet, as [`Pet`] counts it.
     petting: Pet,
@@ -930,7 +921,7 @@ impl TouchEngine {
     pub fn set_head_pushed(&mut self, pushed: bool) {
         self.head.pushed = pushed;
     }
-    /// `LAMP_HEAD_PET` (#3997): with `Some`, a hand petting the head is said
+    /// Pets (#3997): with `Some`, a hand petting the head is said
     /// on `controls/pet`, and a kept hand's sleep is as `hold` says. With
     /// `None`, the default, the head is exactly as before.
     pub fn set_head_pet(&mut self, hold: Option<HoldSleeps>) {

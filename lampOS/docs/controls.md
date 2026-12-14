@@ -76,8 +76,8 @@ of the lamp's current state or of an action applied.
 | Qualified head touch (20 ms) | Stop if speaking, Notice (nothing asked) if quiet | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
-| Head hand kept 3 s | Sleep, except while onboarding is under way, and (with `LAMP_HEAD_PET=on`) never for a contact told apart as a pet | No request |
-| Head pads taking turns alone, 3 swaps within 1.2 s (`LAMP_HEAD_PET=on` only) | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
+| Head hand kept 3 s | Sleep, except while onboarding is under way, and never for a contact told apart as a pet | No request |
+| Head pads taking turns alone, 3 swaps within 1.2 s | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
@@ -105,7 +105,7 @@ tap, so it doesn't look like a mute the person chose (ring-choreography.md,
 (#1764), or something resting on the head, now wakes a sleeping lamp after a
 second. Before, a drift held 3 s would have put an awake one to sleep.
 
-### A pet (#3997, `LAMP_HEAD_PET=on`, on in the product)
+### A pet (#3997)
 
 A pet is a hand sliding left and right across the head, so the head pads are
 touched by turns. A tap and a still hand never do that: on lamp-06c1 (28 Oct,
@@ -261,8 +261,7 @@ send it back. **Privacy:** with the switch on, the mute and the microphones
 closing move from the 3 s Hold to the cue's end, at most 6 s after the
 Hold. The microphones stay open past the person's hold for that time, and
 speech in that window does not cancel the sleep. Not
-while onboarding is under way, as above, and a pet asks no Hold
-(`LAMP_HEAD_PET`). The journal says when the line starts (ms after the
+while onboarding is under way, as above, and a pet asks no Hold. The journal says when the line starts (ms after the
 hold's 2 s), when the owed sleep lands (ms after the cue ended, or at the
 cap) and when a letting go cuts it. With the switch off, the hold sleeps at
 3 s and cuts the breath, as before.
@@ -1176,7 +1175,7 @@ all actuator contracts are unchanged.
 | `controls/gesture`, `ControlGesture` v1 | Event, 500 ms lifespan | Source, gesture, one-way intent, original release/duration, enabled flag and stable event identity |
 | `controls/state`, `ControlsState` v1 | Latest, declared 100 ms heartbeat, 300 ms lifespan | Input health, observed button/base hold feedback, head activity, independent retained Stop and mute records; optional independent physical privacy evidence |
 | `diagnostics`, `Diagnostic` | Event, once a second | Reader faults, counts, drops, publication/recording errors and explicit lack of physical confirmation |
-| `controls/pet`, `HeadPet` v1 | Event, 500 ms lifespan; only with `LAMP_HEAD_PET=on` | A pet on the head, its intensity, and its end ("A pet", above) |
+| `controls/pet`, `HeadPet` v1 | Event, 500 ms lifespan | A pet on the head, its intensity, and its end ("A pet", above) |
 
 State is also published on feedback transitions and gestures. Its session is
 published before that step's event; consumers still handle loss and order.

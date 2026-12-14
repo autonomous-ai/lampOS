@@ -464,14 +464,12 @@ fn pump(
 }
 
 /// Room sound classes (#1669): model loading and inference run on their own
-/// thread, never on capture or the pump; capture only offers blocks. Off
-/// unless `LAMP_EARS_CLASSES` is exactly `on`. On a lamp with no slide
+/// thread, never on capture or the pump; capture only offers blocks. On a lamp with no slide
 /// (`route`, `LAMP_PRIVACY_CONTROLS=no-slide`) only with the person's stored
 /// yes (`room_sounds`, read here and again every `YES_EVERY_US` while it
 /// runs; the lead's decision, First on #1722 at 07:33). Otherwise no thread, no model, no handoff for capture and no
 /// publisher for the pump.
 fn start_classes(
-    switch: Option<&str>,
     route: Option<&str>,
     room_sounds: &Path,
     model: Option<String>,
@@ -480,19 +478,14 @@ fn start_classes(
     Option<lamp_ears::classes::Handoff>,
     Option<Receiver<Classified>>,
 )> {
-    match lamp_ears::classes::start(switch, route, || {
-        lamp_ears::classes::room_sounds_yes(room_sounds)
-    }) {
-        lamp_ears::classes::Start::Off => return Ok((None, None)),
+    match lamp_ears::classes::start(route, || lamp_ears::classes::room_sounds_yes(room_sounds)) {
         lamp_ears::classes::Start::NotOnThisRoute => {
-            log(
-                "LAMP_EARS_CLASSES=on needs LAMP_PRIVACY_CONTROLS=on or no-slide: no classifier runs",
-            );
+            log("the sound classes need LAMP_PRIVACY_CONTROLS=on or no-slide: no classifier runs");
             return Ok((None, None));
         }
         lamp_ears::classes::Start::NoYes => {
             log(&format!(
-                "LAMP_EARS_CLASSES=on on a lamp with no slide: no yes to room sounds in {}, so no classifier runs",
+                "the sound classes on a lamp with no slide: no yes to room sounds in {}, so no classifier runs",
                 room_sounds.display()
             ));
             return Ok((None, None));
@@ -537,7 +530,7 @@ fn start_classes(
             );
         })?;
     log(
-        "LAMP_EARS_CLASSES=on: ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
+        "ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
     );
     Ok((Some(handoff), Some(receive_classes)))
 }
@@ -627,7 +620,6 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
     let (classes, receive_classes) = start_classes(
-        std::env::var("LAMP_EARS_CLASSES").ok().as_deref(),
         std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
         &room_sounds_file(&arguments.device),
         std::env::var("LAMP_EARS_CLASSES_MODEL").ok(),
@@ -793,27 +785,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    /// The reviewer on #1923 (P3): with the switch anything but exactly
-    /// `on`, no classifier thread, no handoff for capture and no publisher
-    /// for the pump.
-    #[test]
-    fn classes_start_nothing_unless_the_switch_is_on() {
-        let shared = Arc::new(Shared::new(false));
-        for switch in [None, Some(""), Some("off"), Some("ON"), Some("on ")] {
-            let (handoff, receiver) =
-                start_classes(switch, Some("on"), Path::new("/nonexistent"), None, &shared)
-                    .unwrap();
-            assert!(handoff.is_none() && receiver.is_none(), "{switch:?}");
-        }
-        assert_eq!(
-            Arc::strong_count(&shared),
-            1,
-            "no thread holds the shared state"
-        );
-    }
-
-    /// On a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`) the switch
-    /// on starts no classifier without the person's stored yes (the lead's
+    /// On a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`) no
+    /// classifier starts without the person's stored yes (the lead's
     /// decision, 07:33), nor on any other route but `on`: no thread, no
     /// handoff, no publisher.
     #[test]
@@ -832,7 +805,7 @@ mod tests {
             (Some("off"), yes),
         ] {
             let (handoff, receiver) =
-                start_classes(Some("on"), route, &file, None, &shared).unwrap();
+                start_classes(route, &file, None, &shared).unwrap();
             assert!(
                 handoff.is_none() && receiver.is_none(),
                 "{route:?} {file:?}"

@@ -428,7 +428,7 @@ Example values (made up from the type, not from a lamp):
 Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode
 
 - **Published by:** `lamp-skills`, with an enabled routine
-- **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`
+- **Listened to by:** Expression
 
 Fields of `ExpressionRestRequest` (`crates/msgs/src/expression.rs`):
 
@@ -468,7 +468,7 @@ Example values (made up from the type, not from a lamp):
 
 Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise)
 
-- **Published by:** `lamp-expression`, with `LAMP_REST_REQUESTS=on`
+- **Published by:** `lamp-expression`
 - **Listened to by:** Skills' routine manager
 
 Fields of `ExpressionRestState` (`crates/msgs/src/expression.rs`):
@@ -520,7 +520,7 @@ Example values (made up from the type, not from a lamp):
 lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one release
 
 - **Published by:** `lamp-skills`, with the `night-sleep` folder, every 60 s
-- **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`: fresh under 180 s, the night is the skill's (#940)
+- **Listened to by:** Expression: fresh under 180 s, the night is the skill's (#940)
 
 Fields of `ExpressionSleepClaim` (`crates/msgs/src/expression.rs`):
 
@@ -703,7 +703,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
 | [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
 | [`controls/gesture`](#topic-controls-gesture) | `lamp_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
-| [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997), only with `LAMP_HEAD_PET=on` |
+| [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
 | [`controls/state`](#topic-controls-state) | `lamp_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `lamp_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `lamp-controls --touch` |
 | [`controls/touch_state`](#topic-controls-touch_state) | `lamp_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
@@ -907,7 +907,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/HeadPet` v1 · **Kind** event · **Rate** each good for 500 ms · **Seen** none in 4 s
 
-A pet on the head (#3997), only with `LAMP_HEAD_PET=on`
+A pet on the head (#3997)
 
 Fields of `HeadPet` (`crates/msgs/src/controls.rs`):
 
@@ -1242,7 +1242,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/SoundClasses` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** 2.2 a second
 
-Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md)
+Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes (#1669, sound-events.md); with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)
 
 An object tagged by `status`: `unavailable` with `reason`; `scored` with `model_id`, `window`, `scores`, `own_voice`.
 

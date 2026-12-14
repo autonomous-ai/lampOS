@@ -121,7 +121,7 @@ pub fn actions(
 const EXPRESSION: &str = include_str!("../../../deploy/product/settings/expression.json");
 
 /// lamp-expression as `lamp-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
-/// when there is none beside lamp-sim. Its environment: `LAMP_REST_REQUESTS=on`, as there.
+/// when there is none beside lamp-sim.
 pub fn expression(
     bin: &Path,
     bus_root: &Path,

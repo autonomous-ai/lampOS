@@ -444,7 +444,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // eyes' activity (`LAMP_ACTIVITY=place` in lamp-eyes).
     "watch-you-leave",
     // Music sway (#2834): on in the product, reading the ears' sound
-    // classes (`LAMP_EARS_CLASSES=on` in lamp-ears since #5748, with the
+    // classes (scored in lamp-ears since #5748, with the
     // pinned YAMNet install places, #6232).
     "music-sway",
     // Sit back (#3694, #5208): V1's posture reminder brought back, a core
@@ -471,7 +471,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "seen-tired",
     // A pet on the head (#3997, Part of #4133): Head pat's line, now and
     // then, and its wiggle at every pet, on `controls/pet`, which the
-    // product's lamp-controls says (`LAMP_HEAD_PET=on`); the design owner's
+    // product's lamp-controls says; the design owner's
     // yes after the lamp check on lamp-06c1 (29 Oct).
     "head-pat",
     "head-pat-wiggle",

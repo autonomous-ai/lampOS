@@ -3,15 +3,15 @@
 Status: the first builder accepted this topic and model direction on
 [19 October at 09:02](https://github.com/autonomous-ai/lampOS/issues/1669#issuecomment-6258073073).
 Third reviewed the typed contract on 19 October. A publisher now exists in
-Ears behind `LAMP_EARS_CLASSES=on`, off unless set (on in the product unit since 9 Nov, #5748) and only with
-`LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with a stored yes (see "The publisher behind LAMP_EARS_CLASSES"
+Ears (in the product since 9 Nov, #5748), and runs only with
+`LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with a stored yes (see "The publisher of the room sound classes"
 below). Third's privacy read of its two-second retention found no P1 or P2
 (19 October); its scores still need the empty-room and busy-room
-measurement, and the owner's word, before any unit sets it. The product's
-`lamp-ears.service` sets it since 9 Nov (the lead's ask on #5748), with
+measurement. The product's
+`lamp-ears.service` sets
 `LAMP_EARS_CLASSES_MODEL=/opt/lampOS/ears/models/yamnet.onnx`, where
 `models.json` places our own conversion's two files (#6232, below); a lamp
-without them publishes `invalid_model`. Without the switch Ears publishes levels and sudden changes,
+without them publishes `invalid_model`. Without the privacy route Ears publishes levels and sudden changes,
 not music or laughter.
 
 ## Purpose and boundaries
@@ -167,7 +167,7 @@ asked to listen for other people laughing, so the laugh glance is off and
 kept (`skills/laugh-glance`, held out of the product by
 `install::NOT_PRODUCT_SKILLS`). The score is still published. Install never
 removes a skill, so a copy already put on a lamp by hand (#2399's trial) stays
-and still acts with `LAMP_EARS_CLASSES=on` until its folder is removed.
+and still acts until its folder is removed.
 
 **Through a lamp's microphone** (lamp-52e6, #2399, 21 Oct, `tools/joys-scores.sh`
 with `KEEP_DIR`, from a speaker beside the lamp in a talking office): laughs
@@ -181,8 +181,8 @@ upbeat track whose 60 s held under the bar too often. Each skill keeps one
 case made of that run's own scores.
 
 The first of them, the music sway (`skills/music-sway`, #2834), is on in
-the product since #5770. The product's `lamp-ears.service` sets
-`LAMP_EARS_CLASSES` since 9 Nov (#5748), with YAMNet's two files from our own
+the product since #5770. `lamp-ears` scores the classes in the
+product since 9 Nov (#5748), with YAMNet's two files from our own
 conversion (below) in `models.json`. Music sway reads
 `scores.music` and does nothing without this topic. It never sways to the
 lamp's own music (#2833): a requested recording (#1757) plays while
@@ -307,17 +307,16 @@ Python half is `tools/yamnet-convert.py`, run with `python -I`):
   passes with it (load 98 ms, a patch 2.8 ms on the Mac). The 21 October
   clips (#1669) weren't on the Mac and were not rerun.
 
-## The publisher behind LAMP_EARS_CLASSES
+## The publisher of the room sound classes
 
-`lamp-ears` with `LAMP_EARS_CLASSES=on` (exactly `on`) and
+`lamp-ears` with
 `LAMP_PRIVACY_CONTROLS=on` publishes `ears/classes`
 (`crates/ears/src/classes.rs`), and with `no-slide` only when the person's
 yes to room sounds is stored (`room_sounds_yes`, read at the start and
 every 2 s while it runs, so a forget stops it;
-[privacy-switch.md](privacy-switch.md)). With the switch on and privacy
+[privacy-switch.md](privacy-switch.md)). With privacy
 controls off, or `no-slide` without the yes, one journal line says no
-classifier runs, and none does. Off, nothing below
-exists: no queue, thread or model.
+classifier runs, and none does: no queue, thread or model.
 
 **Model.** `LAMP_EARS_CLASSES_MODEL` is the absolute path to `yamnet.onnx`,
 with `yamnet.data` beside it. Both are pinned in the code by size and

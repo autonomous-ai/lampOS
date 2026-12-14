@@ -19,39 +19,26 @@ use std::{
 };
 
 pub const DEFAULT_SOCKET: &str = "/run/lampos-schedule/call.sock";
-/// `on` (#8840): `move_reminder` changes the time of a reminder the person
-/// set, keeping its words and how it repeats. Off, the catalog is as it was
-/// and the name is refused.
-pub const MOVE_SWITCH: &str = "LAMP_SCHEDULE_MOVE";
-
-/// Whether [`MOVE_SWITCH`] is `on` in this process's environment.
-pub fn moving_from_environment() -> bool {
-    std::env::var_os(MOVE_SWITCH).as_deref() == Some(OsStr::new("on"))
-}
-
-/// The tool [`MOVE_SWITCH`] adds, after the six [`NAMES`].
+/// The tool [`with_move`] adds, after the six [`NAMES`].
 pub const MOVE: &str = "move_reminder";
 
-/// `catalog` with [`MOVE_SWITCH`] on (`moving`): `move_reminder` after the
-/// six. Off, `catalog` as it came.
-pub fn catalog_moving(mut catalog: Vec<Function>, moving: bool) -> Vec<Function> {
-    if moving {
-        let time = json!({"type":"string","description":"The new local time in exact HH:MM, 00:00 through 23:59."});
-        catalog.push(Function {
-            name: MOVE,
-            description: MOVE_DESCRIBED,
-            parameters: Some(json!({"type":"object","properties":{
-                "id":{"type":"integer","minimum":1,"description":"An exact ID from list_reminders; never guess one."},
-                "text":{"type":"string","description":"What the reminder is for, in the person's words (\"go home\"), when no id is known."},
-                "time":time,
-                "day":{"type":"string","description":"For a one-time reminder only: today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."}
-            },"required":["time"]})),
-        });
-    }
+/// `catalog` with `move_reminder` after the six.
+pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
+    let time = json!({"type":"string","description":"The new local time in exact HH:MM, 00:00 through 23:59."});
+    catalog.push(Function {
+        name: MOVE,
+        description: MOVE_DESCRIBED,
+        parameters: Some(json!({"type":"object","properties":{
+            "id":{"type":"integer","minimum":1,"description":"An exact ID from list_reminders; never guess one."},
+            "text":{"type":"string","description":"What the reminder is for, in the person's words (\"go home\"), when no id is known."},
+            "time":time,
+            "day":{"type":"string","description":"For a one-time reminder only: today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."}
+        },"required":["time"]})),
+    });
     catalog
 }
 
-/// `move_reminder`'s description ([`MOVE_SWITCH`]).
+/// `move_reminder`'s description.
 const MOVE_DESCRIBED: &str = "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with `clock` and how it repeats, only after moved is true.";
 pub const DEADLINE: Duration = Duration::from_millis(1250);
 /// Told beside a list that left out `hidden` reminders or timers as
@@ -149,10 +136,7 @@ pub fn asks_how_long_from_environment() -> bool {
 /// The existing provider's small Schema vocabulary. Runtime validation below
 /// is stricter than a model schema; byte limits and unknown fields are checked.
 pub fn catalog() -> Vec<Function> {
-    catalog_moving(
-        asking_how_long(catalog_with(true), true),
-        moving_from_environment(),
-    )
+    with_move(asking_how_long(catalog_with(true), true))
 }
 
 /// `catalog` with [`ASKS_HOW_LONG_SWITCH`] on (`on`): `set_timer` and
@@ -278,8 +262,6 @@ pub struct Adapter {
     /// The room's list tells how many it left out as someone's own, a count
     /// only, with [`HIDDEN`] (the memory owner's option 2, 4 Nov).
     hidden: bool,
-    /// [`MOVE_SWITCH`]: `move_reminder` is offered and taken.
-    moving: bool,
 }
 
 impl Adapter {
@@ -290,19 +272,12 @@ impl Adapter {
             deadline: DEADLINE,
             every: true,
             hidden: true,
-            moving: moving_from_environment(),
         })
     }
 
     /// The same adapter with reminders every so often taken as `every`, for a test.
     pub fn with_every(mut self, every: bool) -> Self {
         self.every = every;
-        self
-    }
-
-    /// The same adapter with [`MOVE_SWITCH`] taken as `moving`, for a test.
-    pub fn with_moving(mut self, moving: bool) -> Self {
-        self.moving = moving;
         self
     }
 
@@ -409,9 +384,6 @@ impl Adapter {
         caller: Option<&Caller>,
     ) -> Value {
         let deadline = Instant::now() + self.deadline;
-        if name == MOVE && !self.moving {
-            return failure(Failure::BadArguments);
-        }
         match parse(name, args, self.every)
             .and_then(|call| self.perform(call, set_times, caller, deadline))
         {
