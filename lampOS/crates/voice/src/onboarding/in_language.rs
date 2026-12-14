@@ -2873,15 +2873,6 @@ pub(super) const LINES: &[Line] = &[
         "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst.",
         "Puedes agregar más habilidades en la app de Autonomous. Ahora, pregúntame lo que quieras.",
     ]),
-    ("You can add more skills in the Autonomous app. Now, ask me anything. If you'd like somewhere to start, ask me for a timer, the weather, or anything you're curious about. You can also add a skill from the Skill Store in the app, or just ask me to make one.", [
-        "Bạn có thể thêm kỹ năng trong app Autonomous. Giờ thì hỏi mình bất cứ điều gì nhé. Nếu bạn muốn bắt đầu từ đâu đó, cứ nhờ mình hẹn giờ, hỏi thời tiết, hay hỏi bất cứ điều gì bạn tò mò. Bạn cũng có thể thêm kỹ năng từ Skill Store trong app, hoặc cứ nhờ mình tạo một kỹ năng.",
-        "Autonomous アプリでスキルを追加できます。では、何でも聞いてください。まずは、タイマーや天気、気になることを何でも聞いてみてください。アプリの Skill Store からスキルを追加したり、私にスキルを作ってと頼んだりもできますよ。",
-        "你可以在 Autonomous App 里添加更多技能。现在，问我什么都行。想先试试的话，可以让我定个计时器、问问天气，或者问任何你好奇的事。你也可以在 App 的 Skill Store 里添加技能，或者直接让我帮你做一个。",
-        "Autonomous 앱에서 스킬을 더 추가할 수 있어요. 이제 무엇이든 물어보세요. 처음이라면 타이머나 날씨, 아니면 궁금한 건 뭐든 물어봐 주세요. 앱의 Skill Store에서 스킬을 추가하거나, 저한테 하나 만들어 달라고 하셔도 돼요.",
-        "Vous pouvez ajouter d'autres compétences dans l'application Autonomous. Maintenant, demandez-moi ce que vous voulez. Pour commencer, demandez-moi un minuteur, la météo, ou tout ce qui vous intrigue. Vous pouvez aussi ajouter une compétence depuis le Skill Store de l'application, ou simplement me demander d'en créer une.",
-        "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst. Hvis du vil have et sted at starte, så bed mig om en timer, vejret eller hvad som helst, du er nysgerrig på. Du kan også tilføje en færdighed fra Skill Store i appen eller bare bede mig om at lave en.",
-        "Puedes agregar más habilidades en la app de Autonomous. Ahora, pregúntame lo que quieras. Si quieres un lugar para empezar, pídeme un temporizador, el clima o cualquier cosa que te dé curiosidad. También puedes agregar una habilidad desde la Skill Store en la app, o simplemente pedirme que cree una.",
-    ]),
     // The sentence about Harness (#5488, `harness_line::SENTENCE`), alone
     // and ending each closing it goes into.
     ("If you work on a computer, I can take on tasks for you: open Harness in the app to connect.", [
@@ -2901,15 +2892,6 @@ pub(super) const LINES: &[Line] = &[
         "Vous pouvez ajouter d'autres compétences dans l'application Autonomous. Maintenant, demandez-moi ce que vous voulez. Si vous travaillez sur un ordinateur, je peux prendre des tâches en charge pour vous : ouvrez Harness dans l'application pour vous connecter.",
         "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst. Hvis du arbejder ved en computer, kan jeg tage opgaver for dig: åbn Harness i appen for at forbinde.",
         "Puedes agregar más habilidades en la app de Autonomous. Ahora, pregúntame lo que quieras. Si trabajas en una computadora, puedo encargarme de tareas por ti: abre Harness en la app para conectarte.",
-    ]),
-    ("You can add more skills in the Autonomous app. Now, ask me anything. If you'd like somewhere to start, ask me for a timer, the weather, or anything you're curious about. You can also add a skill from the Skill Store in the app, or just ask me to make one. If you work on a computer, I can take on tasks for you: open Harness in the app to connect.", [
-        "Bạn có thể thêm kỹ năng trong app Autonomous. Giờ thì hỏi mình bất cứ điều gì nhé. Nếu bạn muốn bắt đầu từ đâu đó, cứ nhờ mình hẹn giờ, hỏi thời tiết, hay hỏi bất cứ điều gì bạn tò mò. Bạn cũng có thể thêm kỹ năng từ Skill Store trong app, hoặc cứ nhờ mình tạo một kỹ năng. Nếu bạn làm việc trên máy tính, mình có thể nhận việc giúp bạn: mở mục Harness trong app để kết nối nhé.",
-        "Autonomous アプリでスキルを追加できます。では、何でも聞いてください。まずは、タイマーや天気、気になることを何でも聞いてみてください。アプリの Skill Store からスキルを追加したり、私にスキルを作ってと頼んだりもできますよ。パソコンでお仕事をしているなら、アプリの Harness でつなぐと、私が作業を引き受けられますよ。",
-        "你可以在 Autonomous App 里添加更多技能。现在，问我什么都行。想先试试的话，可以让我定个计时器、问问天气，或者问任何你好奇的事。你也可以在 App 的 Skill Store 里添加技能，或者直接让我帮你做一个。如果你在电脑上工作，我可以帮你接手任务：在 App 里打开 Harness 就能连接。",
-        "Autonomous 앱에서 스킬을 더 추가할 수 있어요. 이제 무엇이든 물어보세요. 처음이라면 타이머나 날씨, 아니면 궁금한 건 뭐든 물어봐 주세요. 앱의 Skill Store에서 스킬을 추가하거나, 저한테 하나 만들어 달라고 하셔도 돼요. 컴퓨터로 일하신다면 앱의 Harness에서 연결해 주세요, 제가 일을 맡아 드릴게요.",
-        "Vous pouvez ajouter d'autres compétences dans l'application Autonomous. Maintenant, demandez-moi ce que vous voulez. Pour commencer, demandez-moi un minuteur, la météo, ou tout ce qui vous intrigue. Vous pouvez aussi ajouter une compétence depuis le Skill Store de l'application, ou simplement me demander d'en créer une. Si vous travaillez sur un ordinateur, je peux prendre des tâches en charge pour vous : ouvrez Harness dans l'application pour vous connecter.",
-        "Du kan tilføje flere færdigheder i Autonomous-appen. Spørg mig nu om hvad som helst. Hvis du vil have et sted at starte, så bed mig om en timer, vejret eller hvad som helst, du er nysgerrig på. Du kan også tilføje en færdighed fra Skill Store i appen eller bare bede mig om at lave en. Hvis du arbejder ved en computer, kan jeg tage opgaver for dig: åbn Harness i appen for at forbinde.",
-        "Puedes agregar más habilidades en la app de Autonomous. Ahora, pregúntame lo que quieras. Si quieres un lugar para empezar, pídeme un temporizador, el clima o cualquier cosa que te dé curiosidad. También puedes agregar una habilidad desde la Skill Store en la app, o simplemente pedirme que cree una. Si trabajas en una computadora, puedo encargarme de tareas por ti: abre Harness en la app para conectarte.",
     ]),
     // The first update's line (#6284, `FIRST_UPDATE_LINE`), said while the
     // walk waits for it.
@@ -3601,13 +3583,11 @@ mod tests {
             [
                 super::super::skill::PREFERENCES_HELLO,
                 super::super::skill::PREFERENCES_DONE,
-                super::super::skill::PREFERENCES_DONE_TRIES,
                 super::super::skill::FACE_EXPRESSIONS_YES,
                 super::super::skill::FACE_EXPRESSIONS_NO,
                 super::super::skill::LATER,
                 super::super::skill::LAST_LATER,
                 super::super::skill::PREFERENCES_DONE_HARNESS,
-                super::super::skill::PREFERENCES_DONE_TRIES_HARNESS,
             ]
             .map(str::to_owned),
         );
@@ -3755,65 +3735,30 @@ mod tests {
         }
     }
 
-    /// #5316: the done line that names things to try is the done line, word
-    /// for word, then the tries, in English and in each language, so the
-    /// introduction ends the same way with something to do next.
-    #[test]
-    fn the_done_line_with_tries_is_the_done_line_then_the_tries() {
-        let plain = super::super::skill::PREFERENCES_DONE;
-        let tries = super::super::skill::PREFERENCES_DONE_TRIES;
-        for language in std::iter::once(None).chain(ALL.into_iter().map(Some)) {
-            let plain = said(plain.to_owned(), language);
-            let plain = super::super::fixed_words(&plain).unwrap();
-            let told = said(tries.to_owned(), language);
-            let words = super::super::fixed_words(&told).unwrap();
-            let rest = words.strip_prefix(plain);
-            assert!(
-                rest.is_some_and(|rest| rest.len() > 20),
-                "{language:?}: {words}"
-            );
-            if language.is_some() {
-                assert!(
-                    !words.contains("anything you're curious"),
-                    "{language:?}: {words}"
-                );
-            }
-        }
-    }
-
     /// #5488: each closing with the sentence about Harness is that closing,
     /// word for word, then the sentence, in English and in each language.
     #[test]
     fn a_closing_with_harness_is_the_closing_then_the_sentence() {
         let sentence = super::super::harness_line::SENTENCE;
-        for (plain, with) in [
-            (
-                super::super::skill::PREFERENCES_DONE,
-                super::super::skill::PREFERENCES_DONE_HARNESS,
-            ),
-            (
-                super::super::skill::PREFERENCES_DONE_TRIES,
-                super::super::skill::PREFERENCES_DONE_TRIES_HARNESS,
-            ),
-        ] {
-            for language in std::iter::once(None).chain(ALL.into_iter().map(Some)) {
-                let words = |note: &str| {
-                    let told = said(note.to_owned(), language);
-                    super::super::fixed_words(&told).unwrap().to_owned()
-                };
-                let alone = language.map_or_else(
-                    || sentence.to_owned(),
-                    |language| line_in(sentence, language).unwrap(),
-                );
-                // Japanese and Chinese write no space after their full stop.
-                let plain = words(plain);
-                let space = if plain.ends_with('。') { "" } else { " " };
-                assert_eq!(
-                    words(with),
-                    format!("{plain}{space}{alone}"),
-                    "{language:?}"
-                );
-            }
+        let plain = super::super::skill::PREFERENCES_DONE;
+        let with = super::super::skill::PREFERENCES_DONE_HARNESS;
+        for language in std::iter::once(None).chain(ALL.into_iter().map(Some)) {
+            let words = |note: &str| {
+                let told = said(note.to_owned(), language);
+                super::super::fixed_words(&told).unwrap().to_owned()
+            };
+            let alone = language.map_or_else(
+                || sentence.to_owned(),
+                |language| line_in(sentence, language).unwrap(),
+            );
+            // Japanese and Chinese write no space after their full stop.
+            let plain = words(plain);
+            let space = if plain.ends_with('。') { "" } else { " " };
+            assert_eq!(
+                words(with),
+                format!("{plain}{space}{alone}"),
+                "{language:?}"
+            );
         }
     }
 

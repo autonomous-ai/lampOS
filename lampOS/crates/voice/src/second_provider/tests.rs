@@ -7389,16 +7389,10 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
     assert_eq!(said.trim(), "I'll know you now, Walter.");
 }
 
-/// lamp-52e6, 27 October (#3504): while how_you_sound waits for a call
-/// (`StepCall`), a line that is only the lamp's name is the step's: the
-/// model is never asked and nothing is answered, so no answer cuts the
-/// walk's next prompt. "Lamp, what time is it?" in the same window is a
-/// turn and is answered. The name alone, bare or after "Hey" as the step's
-/// prompt may ask it (#3702), is told the coordinator as the step's call
-/// heard by speech to text (#3923, `StepCallHeard`), before the turn ends.
+/// A practice call reaches chat, with only the bare name counted for setup.
 #[tokio::test]
-async fn only_the_name_while_the_step_waits_for_a_call_is_not_a_turn() {
-    for (heard, asked) in [
+async fn the_step_measures_only_the_name_and_lets_every_line_reach_chat() {
+    for (heard, question) in [
         ("Lamp.", false),
         ("Lamp", false),
         ("Hey Lamp!", false),
@@ -7423,22 +7417,20 @@ async fn only_the_name_while_the_step_waits_for_a_call_is_not_a_turn() {
         engine.submit(end(1));
         let said = turn(&mut engine).await;
         assert_eq!(said.last().map(String::as_str), Some("complete"), "{heard}");
-        assert_eq!(
+        assert!(
             !script.asked.lock().unwrap().is_empty(),
-            asked,
             "{heard}: {said:?}"
         );
-        if !asked {
-            assert_eq!(said, ["started:1", "step_call:1", "complete"], "{heard}");
-        } else {
-            assert!(!said.iter().any(|label| label.starts_with("step_call")));
-        }
+        assert_eq!(
+            said.iter().filter(|s| *s == "step_call:1").count(),
+            usize::from(!question),
+            "{heard}: {said:?}"
+        );
     }
 }
 
 /// #3923: a line with no words is never a call by text, a cough or the TV.
-/// One the detector called (`Called`) is still the step's and not answered,
-/// but only the detector's hearing counts it: it is not told as heard.
+/// Only the detector's hearing counts it.
 #[tokio::test]
 async fn a_line_with_no_words_is_never_told_as_the_steps_call() {
     for called in [false, true] {

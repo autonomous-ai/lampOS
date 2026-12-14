@@ -94,10 +94,6 @@ pub(crate) const FACE_SAVE_HELD_US: u64 = 45_000_000;
 const LET_GO_CLOSE_US: u64 = 20_000_000;
 
 pub const NUDGE_ENVIRONMENT: &str = "LAMP_ONBOARDING_NUDGE";
-/// The walk's done line also names a few things to try first, once per
-/// setup, with `on` exactly (#5316, first customers' stage 2 on #5296);
-/// off, the done line is as before.
-pub const FIRST_TRIES_ENVIRONMENT: &str = "LAMP_ONBOARDING_FIRST_TRIES";
 /// The provider worker's flag: the onboarding file, whose mailbox it writes.
 pub const FLAG: &str = "--onboarding-file";
 pub const STEP: &str = "setup_step";
@@ -648,10 +644,8 @@ pub struct Progress {
     /// most [`MOST_TOLD_IDS`]; an older build reads past it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub face_again_names: Vec<String>,
-    /// The done line that names a few things to try first was handed out
-    /// ([`FIRST_TRIES_ENVIRONMENT`], #5316): said once, so a later
-    /// "preferences" done, or a redo of the whole walk, gets the plain done
-    /// line. A reset wipes it with the file. An older build reads past it.
+    /// Retained for old progress files and rollback only. New setups
+    /// never append suggestions to the closing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tries_said: bool,
     /// What became of the one line about Harness after the walk's last
@@ -713,10 +707,8 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// What a redo of the whole walk starts from: nothing kept but whether
-    /// the things to try were said ([`Self::tries_said`]), so they are
-    /// never said twice to the same owner, nor the line about Harness
-    /// ([`Self::harness_line`]).
+    /// Preserve prior closing decisions, including the legacy tutorial
+    /// marker for an older reader after rollback.
     fn redone(&self) -> Self {
         let mut redone = Self {
             tries_said: self.tries_said,
@@ -1455,8 +1447,6 @@ pub struct Onboarding {
     gesture: Option<&'static str>,
     /// [`NUDGE_ENVIRONMENT`].
     nudge: bool,
-    /// [`FIRST_TRIES_ENVIRONMENT`].
-    first_tries: bool,
     /// The walk Lamp leads by voice ([`walk_v2`], `LAMP_ONBOARDING_WALK_V2`,
     /// #8871): try and make a skill after how you sound, Wi-Fi counted as
     /// step one, the state lines and the done line of what was learned.
@@ -1951,7 +1941,6 @@ impl Onboarding {
         let mut walk = Self::with_definition(file, client, definition);
         walk.eyes = lamp_bus::Bus::from_environment().ok();
         walk.nudge = std::env::var(NUDGE_ENVIRONMENT).as_deref() == Ok("on");
-        walk.first_tries = std::env::var(FIRST_TRIES_ENVIRONMENT).as_deref() == Ok("on");
         walk.make_on = std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
         if walk_v2::on() {
             walk.set_walk_v2();
@@ -2101,7 +2090,6 @@ impl Onboarding {
             goals: None,
             body_heard: false,
             nudge: false,
-            first_tries: false,
             walk_v2: false,
             make_on: false,
             state_key: None,
@@ -6062,11 +6050,6 @@ impl Onboarding {
         }
     }
 
-    /// "Preferences"' done line: with [`FIRST_TRIES_ENVIRONMENT`] on, the
-    /// first time only, the one that also names a few things to try first
-    /// (#5316); kept as said once handed to [`Self::owed`], so a cut line
-    /// offered again is the same line, and nothing later says it again.
-    ///
     /// With [`harness_line::ENVIRONMENT`] on, the first done line handed
     /// out also ends with the one sentence about Harness (#5488) when
     /// Harness is not signed in: inside the same quoted line, one turn,
@@ -6075,18 +6058,13 @@ impl Onboarding {
     /// ([`Progress::harness_line`]), so no later done line says it; not
     /// known, decided at the next done line handed out.
     fn preferences_done(&mut self) -> &'static str {
-        let tries = self.first_tries && !self.desired.tries_said;
-        if tries {
-            self.desired.tries_said = true;
-        }
         let harness = self.harness_line
             && !self.harness_line_decided()
             && self.decide_harness_line() == harness_line::Kept::Said;
-        match (tries, harness) {
-            (true, true) => skill::PREFERENCES_DONE_TRIES_HARNESS,
-            (true, false) => skill::PREFERENCES_DONE_TRIES,
-            (false, true) => skill::PREFERENCES_DONE_HARNESS,
-            (false, false) => skill::PREFERENCES_DONE,
+        if harness {
+            skill::PREFERENCES_DONE_HARNESS
+        } else {
+            skill::PREFERENCES_DONE
         }
     }
 
@@ -13121,62 +13099,17 @@ mod tests {
         assert!(room.wait(10 * S, Some(NEAR_MIDDLE)).is_empty());
     }
 
-    /// #5316: with `LAMP_ONBOARDING_FIRST_TRIES` on, the walk ends on its
-    /// done line that names a few things to try first, said once as the
-    /// walk's own line; the switch off, the done line is as before.
     #[test]
-    fn the_first_walk_ends_by_naming_a_few_things_to_try() {
-        for (switch, done) in [
-            (true, skill::PREFERENCES_DONE_TRIES),
-            (false, skill::PREFERENCES_DONE),
+    fn setup_closes_without_suggestions_even_after_reloading_legacy_progress() {
+        let mut room = Room::new("plain-close");
+        for (file, legacy) in [
+            (r#"{"steps":{}}"#, false),
+            (r#"{"steps":{},"tries_said":true}"#, true),
         ] {
-            let mut room = Room::new(&format!("first-tries-{switch}"));
-            room.walk.first_tries = switch;
-            assert_eq!(room.wait(7 * S, Some(NEAR_MIDDLE)), [SIT_NOTE, SIT_DONE]);
-            assert_eq!(room.wait(20 * S, Some(NEAR_MIDDLE)), [WHO_NOTE]);
-            report(&room.walk, "who_you_are", "done");
-            assert_eq!(room.wait(5 * S, Some(NEAR_MIDDLE)), [PREFERENCES_NOTE]);
-            room.walk.heard("Quiet from 10PM, please.", room.at);
-            room.walk.lamp_said(room.at);
-            assert_eq!(room.wait(S, Some(NEAR_MIDDLE)), [skill::PREFERENCES_HELLO]);
-            room.walk.heard("Yes, that's fine.", room.at);
-            assert_eq!(room.wait(S, Some(NEAR_MIDDLE)), [done], "{switch}");
-            assert_eq!(room.outcome(Step::Preferences), Some(Outcome::Done));
-            assert_eq!(room.walk.desired.tries_said, switch);
-            // Said once: nothing more follows it.
-            assert!(room.wait(10 * S, Some(NEAR_MIDDLE)).is_empty());
-            assert!(fixed_words(done).is_some());
+            room.walk.desired = serde_json::from_str(file).unwrap();
+            assert_eq!(room.walk.preferences_done(), skill::PREFERENCES_DONE);
+            assert_eq!(room.walk.desired.redone().tries_said, legacy);
         }
-    }
-
-    /// #5316: the things to try are never said twice to the same owner: a
-    /// later "preferences" done says the plain done line, and a redo of the
-    /// whole walk keeps that they were said (a reset wipes the file).
-    #[test]
-    fn the_things_to_try_are_said_once_per_setup() {
-        let mut room = Room::new("first-tries-once");
-        room.walk.first_tries = true;
-        assert_eq!(room.walk.preferences_done(), skill::PREFERENCES_DONE_TRIES);
-        assert_eq!(room.walk.preferences_done(), skill::PREFERENCES_DONE);
-        let mut redone = room.walk.desired.redone();
-        assert!(redone.tries_said);
-        // The yeses' redo time and count aside (#5500, its own test below).
-        redone.yes_redone_at_unix_s.clear();
-        redone.yes_taken_back.clear();
-        assert_eq!(
-            redone,
-            Progress {
-                tries_said: true,
-                ..Progress::default()
-            }
-        );
-        // An older file without the field reads as not yet said.
-        let old: Progress = serde_json::from_str(r#"{"steps":{}}"#).unwrap();
-        assert!(!old.tries_said);
-        // And a file that has it said keeps it across a save and a read.
-        let kept: Progress =
-            serde_json::from_str(&serde_json::to_string(&room.walk.desired).unwrap()).unwrap();
-        assert!(kept.tries_said);
     }
 
     /// The reviewer on #5824: a walk whose last step (how_you_sound) is not
@@ -13539,76 +13472,30 @@ mod tests {
         }
     }
 
-    /// #5488, the PM's condition: with `LAMP_ONBOARDING_FIRST_TRIES` on
-    /// too, a new owner hears one closing, not two: the sentence ends the
-    /// done line with the tries, one note and one turn, and nothing follows
-    /// it. Signed in, it is dropped: the done line with the tries alone.
-    /// Either way it is kept as decided, as alone.
-    #[test]
-    fn with_the_first_tries_the_sentence_about_harness_is_in_the_one_closing() {
-        for (linked, done, kept) in [
-            (
-                harness_line::Linked::No,
-                skill::PREFERENCES_DONE_TRIES_HARNESS,
-                harness_line::Kept::Said,
-            ),
-            (
-                harness_line::Linked::Yes,
-                skill::PREFERENCES_DONE_TRIES,
-                harness_line::Kept::SignedIn,
-            ),
-        ] {
-            let mut room = harness_room(&format!("harness-tries-{kept:?}"), true, Some(linked));
-            room.walk.first_tries = true;
-            walk_to(&mut room, done);
-            assert!(room.wait(60 * S, Some(NEAR_MIDDLE)).is_empty(), "{kept:?}");
-            assert_eq!(room.walk.kept().harness_line, Some(kept));
-            assert!(room.walk.kept().tries_said);
-        }
-        assert_eq!(
-            fixed(skill::PREFERENCES_DONE_TRIES_HARNESS),
-            format!(
-                "{} {}",
-                fixed(skill::PREFERENCES_DONE_TRIES),
-                harness_line::SENTENCE
-            )
-        );
-    }
-
     /// #5488 on #5499's two-step walk: its done line, now said when "who you
     /// are" ends, carries the sentence as it does after "preferences": one
-    /// closing turn, said once (a restart says nothing more). With the
-    /// tries on too, that one closing has both.
+    /// closing turn, said once (a restart says nothing more).
     #[test]
     fn the_two_step_walks_one_closing_carries_the_sentence() {
-        for (tries, done) in [
-            (false, skill::PREFERENCES_DONE_HARNESS),
-            (true, skill::PREFERENCES_DONE_TRIES_HARNESS),
-        ] {
-            let mut room = harness_room(
-                &format!("harness-two-steps-{tries}"),
-                true,
-                Some(harness_line::Linked::No),
-            );
-            room.walk.first_tries = tries;
-            let mut definition = (*room.walk.definition).clone();
-            definition.order = vec![Step::WhereYouSit, Step::WhoYouAre];
-            room.walk.definition = Arc::new(definition.checked().unwrap());
-            assert_eq!(
-                room.wait(27 * S, Some(NEAR_MIDDLE)),
-                [SIT_NOTE, SIT_DONE, WHO_NOTE]
-            );
-            report(&room.walk, "who_you_are", "done");
-            assert_eq!(room.wait(5 * S, Some(NEAR_MIDDLE)), [done], "{tries}");
-            assert!(room.wait(60 * S, Some(NEAR_MIDDLE)).is_empty(), "{tries}");
-            assert_eq!(
-                room.walk.kept().harness_line,
-                Some(harness_line::Kept::Said)
-            );
-            let mut again = restarted(&room);
-            again.walk.definition = room.walk.definition.clone();
-            assert!(again.wait(60 * S, Some(NEAR_MIDDLE)).is_empty(), "{tries}");
-        }
+        let done = skill::PREFERENCES_DONE_HARNESS;
+        let mut room = harness_room("harness-two-steps", true, Some(harness_line::Linked::No));
+        let mut definition = (*room.walk.definition).clone();
+        definition.order = vec![Step::WhereYouSit, Step::WhoYouAre];
+        room.walk.definition = Arc::new(definition.checked().unwrap());
+        assert_eq!(
+            room.wait(27 * S, Some(NEAR_MIDDLE)),
+            [SIT_NOTE, SIT_DONE, WHO_NOTE]
+        );
+        report(&room.walk, "who_you_are", "done");
+        assert_eq!(room.wait(5 * S, Some(NEAR_MIDDLE)), [done]);
+        assert!(room.wait(60 * S, Some(NEAR_MIDDLE)).is_empty());
+        assert_eq!(
+            room.walk.kept().harness_line,
+            Some(harness_line::Kept::Said)
+        );
+        let mut again = restarted(&room);
+        again.walk.definition = room.walk.definition.clone();
+        assert!(again.wait(60 * S, Some(NEAR_MIDDLE)).is_empty());
     }
 
     /// #5488: the done note itself carries the sentence, so it goes
@@ -13617,51 +13504,21 @@ mod tests {
     /// signed in.
     #[test]
     fn the_done_note_carries_the_sentence_once_for_each_switch() {
-        for (harness, tries, linked, first) in [
+        for (harness, linked, first) in [
             (
                 true,
-                false,
                 harness_line::Linked::No,
                 skill::PREFERENCES_DONE_HARNESS,
             ),
-            (
-                true,
-                true,
-                harness_line::Linked::No,
-                skill::PREFERENCES_DONE_TRIES_HARNESS,
-            ),
-            (
-                true,
-                false,
-                harness_line::Linked::Yes,
-                skill::PREFERENCES_DONE,
-            ),
-            (
-                true,
-                true,
-                harness_line::Linked::Yes,
-                skill::PREFERENCES_DONE_TRIES,
-            ),
-            (
-                false,
-                false,
-                harness_line::Linked::No,
-                skill::PREFERENCES_DONE,
-            ),
-            (
-                false,
-                true,
-                harness_line::Linked::No,
-                skill::PREFERENCES_DONE_TRIES,
-            ),
+            (true, harness_line::Linked::Yes, skill::PREFERENCES_DONE),
+            (false, harness_line::Linked::No, skill::PREFERENCES_DONE),
         ] {
             let mut room = harness_room(
-                &format!("harness-done-{harness}-{tries}-{linked:?}"),
+                &format!("harness-done-{harness}-{linked:?}"),
                 harness,
                 Some(linked),
             );
-            room.walk.first_tries = tries;
-            let case = format!("{harness} {tries} {linked:?}");
+            let case = format!("{harness} {linked:?}");
             assert_eq!(room.walk.preferences_done(), first, "{case}");
             assert_eq!(
                 room.walk.preferences_done(),
