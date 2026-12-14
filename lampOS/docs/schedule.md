@@ -2094,7 +2094,7 @@ drops it from the retry map. Tests:
 `no_audio_or_provider_failure_stays_pending_and_selects_no_failure_recording`
 (`coordinator/tests/reminders.rs`).
 
-At the relay's usage limit, with `LAMP_LIMIT_LOCAL_ASKS=on` (#7642, V2's
+At the relay's usage limit, for an English owner (#7642, V2's
 ruling A), every such chat turn is refused, so a ring would end with no
 audio five times and be held. Instead the second route rings a due timer
 with "Your timer is done." and a reminder with "You have a reminder.", from
