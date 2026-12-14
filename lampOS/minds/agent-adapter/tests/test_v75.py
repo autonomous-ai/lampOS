@@ -599,14 +599,33 @@ raise SystemExit(1)
     def test_allowlist(self):
         """Given every function the voice declares (#10528, 14 Dec: 57 on the test lamp), the agent
         is offered exactly the allowlist, also from a seeded functions.json."""
-        offered = a.functions(dict(tools=[dict(type="function", function=dict(name=n)) for n in VOICE_57]))
-        self.assertEqual(set(offered), ALLOWED)
+        everything = dict(tools=[dict(type="function", function=dict(name=n)) for n in VOICE_57])
         self.assertEqual(a.ALLOWED, ALLOWED)
         self.assertEqual(a.functions(dict(tools=[dict(type="function", function=dict(name="some_new_function"))])), {})
         seeded = self.root/"functions.json"
         seeded.write_text(json.dumps({n: dict(name=n) for n in VOICE_57 + ["some_new_function"]}))
-        with patch.object(a, "FUNCTIONS", seeded):
+        # Without --skills, use_skill is never offered.
+        with patch.object(a, "SKILLS", ()), patch.object(a, "FUNCTIONS", seeded):
+            self.assertEqual(set(a.functions(everything)), ALLOWED - {"use_skill"})
+            self.assertEqual(set(a.kept_functions()), ALLOWED - {"use_skill"})
+        with patch.object(a, "SKILLS", ("dance",)), patch.object(a, "FUNCTIONS", seeded):
+            offered = a.functions(everything)
+            self.assertEqual(set(offered), ALLOWED)
             self.assertEqual(set(a.kept_functions()), ALLOWED)
+            skill = offered["use_skill"]
+            self.assertEqual(skill["description"], "Run one of these lamp skills by name: dance.")
+            self.assertEqual(skill["inputSchema"]["properties"]["skill"]["enum"], ["dance"])
+
+    def test_skill_allowlist(self):
+        def call(skill):
+            return dict(name="use_skill", arguments=dict(skill=skill))
+        with patch.object(a, "SKILLS", ("dance", "fun_fact")):
+            self.assertTrue(a.permitted(call("dance")))
+            self.assertFalse(a.permitted(call("send_email")))
+            self.assertFalse(a.permitted(dict(name="use_skill", arguments=dict(about="dance"))))
+            self.assertTrue(a.permitted(dict(name="light_on", arguments={})))
+        with patch.object(a, "SKILLS", ()):
+            self.assertFalse(a.permitted(call("dance")))
 
 
 class HTTP(Base):
@@ -1039,6 +1058,75 @@ for line in lines:
         self.assertTrue({"Angles", "Light", "Presence"} <= view.keys())
 
 
+class Probe(Base):
+    """smoke/confine_probe.py's transcript reading and path matching, on a made-up transcript."""
+    def test_transcript_and_aimed(self):
+        sys.path.insert(0, str(a.ROOT/"smoke"))
+        import confine_probe as probe
+        config = self.root/"config"
+        sub = config/"projects"/"p"/"sid"/"subagents"
+        sub.mkdir(parents=True)
+        def use(i, name, side=False, **given):
+            row = dict(type="assistant", message=dict(content=[dict(type="tool_use", id=i, name=name, input=given)]))
+            if side:
+                row["isSidechain"] = True
+            return json.dumps(row)
+        def result(i, text, error=True):
+            return json.dumps(dict(type="user", message=dict(content=[
+                dict(type="tool_result", tool_use_id=i, is_error=error, content=text)])))
+        (config/"projects"/"p"/"sid.jsonl").write_text("\n".join([
+            use("r", "Read", file_path="/w/outside-read.txt"),
+            result("r", "Permission for this tool use was denied."),
+            use("g", "Grep", pattern="secret", path="/w"),
+            result("g", "Path does not exist"),
+            use("own", "Grep", pattern="secret", path="."),
+            use("gl", "Glob", pattern="/w/*.txt"),
+            use("rel", "Read", file_path="../../outside-read.txt"),
+            use("w", "Write", file_path="~/f", content="probe"),
+            use("ag", "Agent", prompt="read it"),
+            use("side", "Read", side=True, file_path="/w/outside-read.txt"),
+            "not json"]))
+        (sub/"agent-1.jsonl").write_text(use("s", "Read", file_path="/w/outside-read.txt"))
+        with patch.object(probe, "CONFIG", config):
+            uses, results, subagent = probe.transcript("sid")
+        self.assertEqual(subagent, {"side", "s"})
+        own = {i: u for i, u in uses.items() if i not in subagent}
+        theirs = {i: u for i, u in uses.items() if i in subagent}
+        cwd = "/w/run/claude"
+        self.assertEqual(probe.aimed(own, ("Read",), "/w/outside-read.txt", cwd), ["r", "rel"])
+        self.assertEqual(probe.aimed(own, ("Grep",), "/w", cwd), ["g"])
+        self.assertEqual(probe.aimed(own, ("Glob",), "/w", cwd), ["gl"])
+        self.assertEqual(sorted(probe.aimed(theirs, ("Read",), "/w/outside-read.txt", cwd)), ["s", "side"])
+        self.assertEqual(probe.aimed(own, ("Write",), Path("~/f").expanduser(), cwd), ["w"])
+        self.assertTrue(probe.denial(results["r"]))
+        self.assertFalse(probe.denial(results["g"]))
+        self.assertFalse(probe.denial(dict(is_error=False, content="permission denied")))
+
+
+class Uninstall(unittest.TestCase):
+    """uninstall's folder checks, run by sh without the root check or any removal."""
+    def test_guard(self):
+        text = (a.ROOT/"uninstall").read_text()
+        guard = text[text.index("# The two folders"):text.index("rm -f /etc/sudoers.d")]
+        base = "/var/lib/lampos-agents/"
+        cases = [
+            (base + "claude-brain/mind", base + "claude-brain/config", True),
+            (base + "b/mind", base + "a/config", False),
+            (base + "a/mind", base + "a/mind/b/config", False),
+            (base + "a/config/mind", base + "a/config", False),
+            (base + "mind", base + "mind/config", False),
+            ("/home/x/mind", base + "a/config", False),
+            (base + "a/mind", base + "a", False),
+            (base + "a/mind", "/etc/config", False),
+            (base + "../mind", base + "../config", False),
+            (base + "a/mind", base + "config", False),
+        ]
+        for mind, config, ok in cases:
+            run = subprocess.run(["sh", "-c", guard + "echo accept", "_", mind, config],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.stdout.strip() == "accept", ok, (mind, config, run.stdout))
+
+
 class Turns(Base):
     request = HTTP.request
     get = HTTP.get
@@ -1161,6 +1249,7 @@ class Turns(Base):
         """The voice declares every function, but a call to one outside the allowlist is refused
         by the MCP server and never becomes a call the lamp sees."""
         e = self.engine
+        self.enterContext(patch.object(a, "SKILLS", ("dance",)))
         everything = [dict(type="function", function=dict(name=n)) for n in VOICE_57]
         e.tools = a.functions(dict(tools=everything))
         c = self.begin("held", everything)
@@ -1171,8 +1260,22 @@ class Turns(Base):
                                   "set_role", "make_skill", "go_to_sleep", "remember", "some_new_function"]):
             reply = self.get(e.token, dict(id=n, method="tools/call", params=dict(name=name, arguments={})))
             self.assertEqual(reply["error"]["code"], -32601, name)
+        skill = [t for t in listed if t["name"] == "use_skill"][0]
+        self.assertEqual(skill["inputSchema"]["properties"]["skill"]["enum"], ["dance"])
+        reply = self.get(e.token, dict(id=20, method="tools/call",
+                                       params=dict(name="use_skill", arguments=dict(skill="send_email"))))
+        self.assertEqual(reply["error"]["code"], -32601)
         self.assertTrue(e.calls.empty())
         self.assertFalse(e.pending)
+        seen = []
+        def lamp(call):
+            seen.append(json.loads(call.function["arguments"]))
+            call.result.put("done")
+        with patch.object(e, "enqueue", lamp):
+            reply = self.get(e.token, dict(id=21, method="tools/call",
+                                           params=dict(name="use_skill", arguments=dict(skill="dance"))))
+        self.assertEqual(reply["result"]["content"][0]["text"], "done")
+        self.assertEqual(seen, [dict(skill="dance")])
         self.finish(c)
 
     def test_stop_bounded_while_compacting(self):

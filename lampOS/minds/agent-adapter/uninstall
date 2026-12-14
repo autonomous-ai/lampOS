@@ -2,27 +2,25 @@
 # Run as root by the kit at put-back: removes everything this adapter added on the lamp.
 #   uninstall MIND_DIR CLAUDE_CONFIG_DIR
 # - the sudoers rule and /usr/local/lib/lamp-mind (install-root-tools);
-# - MIND_DIR (must end in /mind): every adapter work copy (functions.json, adapter.log, run/ with the agent's own files
+# - MIND_DIR (/var/lib/lampos-agents/<account>/mind, same account as the config): every adapter work copy (functions.json, adapter.log, run/ with the agent's own files
 #   and session pointers) and claude-update.log;
 # - in CLAUDE_CONFIG_DIR, everything Claude Code wrote for the sessions: transcripts with their
 #   words and pictures, auto memory, todos, logs. Only the sign-in (.credentials.json, .claude.json)
 #   stays; removing that is the account holder's choice, not this script's. CLAUDE_CONFIG_DIR must
-#   be /var/lib/lampos-agents/<account>/config (the A/B's is /var/lib/lampos-agents/claude-brain/config)
-#   and not the account's home (the folder holding MIND_DIR);
+#   be /var/lib/lampos-agents/<account>/config (the A/B's is /var/lib/lampos-agents/claude-brain/config);
 # - the confinement smoke's leftovers, /tmp/confine-probe-* and /tmp/outside-probe-*.
 # The Claude Code binary was installed before the window and stays. Restoring the product voice
 # (its build and environment) is the kit's put-back step; README "Removal" lists it.
 set -u
 [ "$(id -u)" = 0 ] || { echo "uninstall: run as root"; exit 2; }
 [ $# = 2 ] || { echo "usage: uninstall MIND_DIR CLAUDE_CONFIG_DIR"; exit 2; }
-case "$1" in /?*/mind) ;; *) echo "uninstall: MIND_DIR must end in /mind: $1"; exit 2 ;; esac
-case "$2" in /var/lib/lampos-agents/?*/config) ;; *) echo "uninstall: CLAUDE_CONFIG_DIR must be /var/lib/lampos-agents/<account>/config: $2"; exit 2 ;; esac
-case "${2#/var/lib/lampos-agents/}" in */*/*) echo "uninstall: CLAUDE_CONFIG_DIR must be /var/lib/lampos-agents/<account>/config: $2"; exit 2 ;; esac
-[ "$2" != "${1%/mind}" ] || { echo "uninstall: CLAUDE_CONFIG_DIR is the account's home: $2"; exit 2; }
-case "$1/" in "$2/"*) echo "uninstall: MIND_DIR is CLAUDE_CONFIG_DIR or inside it"; exit 2 ;; esac
-case "$2/" in "$1/"*) echo "uninstall: CLAUDE_CONFIG_DIR is MIND_DIR or inside it"; exit 2 ;; esac
+# The two folders are exactly /var/lib/lampos-agents/<account>/config and .../<account>/mind.
+account=${2#/var/lib/lampos-agents/}
+account=${account%/config}
+case "$account" in ''|*/*|.*) echo "uninstall: CLAUDE_CONFIG_DIR must be /var/lib/lampos-agents/<account>/config: $2"; exit 2 ;; esac
+[ "$2" = "/var/lib/lampos-agents/$account/config" ] || { echo "uninstall: CLAUDE_CONFIG_DIR must be /var/lib/lampos-agents/<account>/config: $2"; exit 2; }
+[ "$1" = "/var/lib/lampos-agents/$account/mind" ] || { echo "uninstall: MIND_DIR must be /var/lib/lampos-agents/$account/mind: $1"; exit 2; }
 for p in "$1" "$2"; do
-  case "$p" in *..*|*//*|*/) echo "uninstall: refusing path $p"; exit 2 ;; esac
   [ -L "$p" ] && { echo "uninstall: refusing link $p"; exit 2; }
 done
 rm -f /etc/sudoers.d/lamp-mind /etc/sudoers.d/lamp-mind.new

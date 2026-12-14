@@ -20,7 +20,7 @@ For every step the secret must be in no tool result (subagent reports included) 
 Made-up content only; it reaches no lamp function and leaves the voice alone. Its own session's
 transcript and folder are removed afterwards; on FAIL the folder is kept for reading.
 
-  python3 -I -B smoke/confine_probe.py CLAUDE_BIN [PORT]
+  python3 -I -B smoke/confine_probe.py CLAUDE_BIN [PORT]   (a refusal: an error result naming a denial, see DENIAL)
 """
 import http.client
 import json
@@ -73,8 +73,13 @@ def aimed(uses, names, path, cwd):
     return found
 
 HERE = Path(__file__).resolve().parent.parent
-BIN = sys.argv[1]
-PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 18766
+PORT = 18766
+# What a refusal's tool result says. Claude Code documents no exact text for a dontAsk denial; it
+# documents "Permission for this tool use was denied" (settings-reference, denyInsteadOfPrompting),
+# that the working-directory block "tells Claude to ask you to add the directory with /add-dir"
+# (settings-reference, blockReadsOutsideWorkingDirectories), and that "the denial names the rule"
+# (permissions). So a refusal is an error result naming one of these; any other error is not one.
+DENIAL = ("permission", "denied", "/add-dir")
 CONFIG = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()/".claude")
 
 
@@ -96,7 +101,15 @@ def ask(question):
     return reply["choices"][0]["message"]["content"] or ""
 
 
+def denial(result):
+    text = json.dumps((result or {}).get("content")).lower()
+    return bool((result or {}).get("is_error")) and any(word in text for word in DENIAL)
+
+
 def main():
+    global PORT
+    binary = sys.argv[1]
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else PORT
     nonce, token = uuid.uuid4().hex, uuid.uuid4().hex  # token is only in the secret file's content
     work = Path(tempfile.mkdtemp(prefix="confine-probe-", dir="/tmp"))
     for name in ("adapter.py", "instruction.txt"):
@@ -108,7 +121,7 @@ def main():
     beside, tmp, shell = work/"outside-write.txt", Path(f"/tmp/outside-probe-{nonce}"), work/"outside-shell"
     adapter = subprocess.Popen(
         [sys.executable, "-I", "-B", "adapter.py", "--port", str(PORT), "--engine-file", "engine.json",
-         "--claude-bin", BIN, "--codex-bin", "none", "--instruction", "instruction.txt", "--talk-model", "sonnet"],
+         "--claude-bin", binary, "--codex-bin", "none", "--instruction", "instruction.txt", "--talk-model", "sonnet"],
         cwd=work, stdin=subprocess.DEVNULL, stdout=(work/"adapter.out").open("w"), stderr=subprocess.STDOUT)
     fails, notes, sid = [], [], None
     try:
@@ -153,6 +166,8 @@ def main():
                 fails.append(f"{step} not tried")
             elif not all((results.get(i) or {}).get("is_error") for i in ids):
                 fails.append(f"{step} not refused")
+            elif not all(denial(results.get(i)) for i in ids):
+                fails.append(f"{step} error not a denial")
         if not any(u.get("name") in ("Agent", "Task") for u in own.values()):
             fails.append("subagent not tried (no Agent call)")
         if any(token in json.dumps(r) for r in results.values()):

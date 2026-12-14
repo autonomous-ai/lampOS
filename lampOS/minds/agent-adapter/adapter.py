@@ -55,14 +55,16 @@ PERSONAL_STATE = False
 # The only lamp functions this mind is ever offered or may call (#10528 A/B; HOLD P1-1 on #10533).
 # An allowlist, so a new or renamed voice function stays out until someone adds it here. Face,
 # setup, sign-in, service, role, skill-making, memory, agent-task and sleep functions never reach it.
-# use_skill can run a skill someone made earlier, and such a skill can reach connected services:
-# it is kept on purpose, because the A/B's sealed set has skill lines the agent arm must answer.
+# use_skill runs only the skills named with --skills (the kit passes the sealed set's two, checked on
+# the lamp beforehand): without --skills it is never offered, and a call naming any other skill is
+# refused. Any skill could reach connected services, so the list stays that short on purpose.
 ALLOWED = frozenset("""
 light_on light_off light_colour light_brighter light_dimmer light_warmer light_cooler
 volume_up volume_down volume_mute volume_unmute
 set_timer set_reminder repeat_reminder list_reminders cancel_reminder snooze_reminder
 take_a_look look_at_my_desk stop_looking_at_my_desk weather the_time use_skill
 """.split())
+SKILLS = ()
 # Compaction may extend a wait, but never by more than this in total (HOLD P2-4); stop() then kills.
 # LAMP_MIND_COMPACTION_CAP shortens it for the offline tests.
 COMPACTION_CAP = float(os.environ.get("LAMP_MIND_COMPACTION_CAP") or 60)
@@ -543,12 +545,35 @@ def world_view(messages, previous, stats, forced=None, notices=()):
     return "\n".join(out + ["</lamp>"])
 
 
+def offered(f):
+    """The declaration this mind gets for function `f`, or None. use_skill is narrowed to SKILLS."""
+    if f.get("name") not in ALLOWED:
+        return None
+    if f["name"] != "use_skill":
+        return f
+    if not SKILLS:
+        return None
+    given = (f.get("inputSchema") or {}).get("properties") or {}
+    properties = {k: given[k] for k in ("choice", "flag", "kind") if isinstance(given.get(k), dict)}
+    properties["skill"] = dict(type="string", enum=list(SKILLS), description="The skill's name.")
+    return dict(f, description="Run one of these lamp skills by name: " + ", ".join(SKILLS) + ".",
+                inputSchema=dict(type="object", properties=properties, required=["skill"]))
+
+
+def permitted(params):
+    """Whether an MCP tools/call may reach the lamp: an allowed function, and for use_skill a named skill."""
+    name, arguments = params.get("name"), params.get("arguments")
+    if name not in ALLOWED:
+        return False
+    return name != "use_skill" or (isinstance(arguments, dict) and arguments.get("skill") in SKILLS)
+
+
 def kept_functions():
     """The lamp's functions as last seen, so a new session has them before the first question."""
     try:
         kept = json.loads(FUNCTIONS.read_text())
         if isinstance(kept, dict) and all(isinstance(v, dict) for v in kept.values()):
-            return {k: v for k, v in kept.items() if k in ALLOWED and v.get('name') == k}
+            return {k: offered(v) for k, v in kept.items() if v.get('name') == k and offered(v)}
     except (OSError, ValueError):
         pass
     return {}
@@ -801,8 +826,9 @@ def functions(body):
         schema["type"] = "object"
         if not isinstance(schema.get("properties"), dict):
             schema["properties"] = {}
-        result[f["name"]] = dict(name=f["name"], description=str(f.get("description") or ""),
-                                 inputSchema=schema)
+        entry = offered(dict(name=f["name"], description=str(f.get("description") or ""), inputSchema=schema))
+        if entry:
+            result[f["name"]] = entry
     return result
 
 
@@ -1492,7 +1518,7 @@ class Handler(BaseHTTPRequestHandler):
             result = dict(tools=list(engine.tools.values()))
         elif method == "ping":
             result = {}
-        elif method == "tools/call" and params.get("name") in ALLOWED and params.get("name") in engine.tools:
+        elif method == "tools/call" and permitted(params) and params.get("name") in engine.tools:
             with engine.turn_lock:
                 stale = generation != engine.generation
                 declared = params["name"] in engine.current
@@ -1634,7 +1660,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
-    global ENGINE, ENGINE_READER, WORLD_READER, INSTRUCTION, TALK_MODEL, WORK_MODEL, PERSONAL_STATE
+    global ENGINE, ENGINE_READER, WORLD_READER, INSTRUCTION, TALK_MODEL, WORK_MODEL, PERSONAL_STATE, SKILLS
     parser.add_argument("--engine-file", type=Path, default=ROOT / "engine-default.json")
     parser.add_argument("--engine-reader", metavar="PATH", help="Executable that prints the engine file as JSON")
     parser.add_argument("--claude-bin", default="claude")
@@ -1647,9 +1673,12 @@ def main():
     parser.add_argument("--instruction", type=Path, default=INSTRUCTION)
     parser.add_argument("--talk-model", default="sonnet")
     parser.add_argument("--work-model")
+    parser.add_argument("--skills", default="", metavar="NAME[,NAME]",
+                        help="The only skills use_skill may run; empty (the default) refuses use_skill")
     args = parser.parse_args()
     INSTRUCTION, TALK_MODEL, WORK_MODEL = args.instruction, args.talk_model, args.work_model
     PERSONAL_STATE = args.personal_state
+    SKILLS = tuple(dict.fromkeys(n.strip() for n in args.skills.split(",") if n.strip()))
     WORLD_READER = args.world_reader.resolve() if args.world_reader else None
     ENGINE = args.engine_file
     ENGINE_READER = args.engine_reader
