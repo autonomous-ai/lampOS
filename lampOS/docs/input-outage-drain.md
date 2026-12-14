@@ -34,9 +34,9 @@ without reusing candidate identities. The coordinator must apply the existing
 hard-fault/privacy shutdown or reset policy to the detector as well; an error
 does not authorize resuming the same discarded audio under new authority.
 
-Existing policy-rejection draining remains unchanged. The detector's existing
-120-second utterance bound remains in force; this helper introduces no timer
-that can rearm midway through a long utterance.
+The detector ends each segment by 120 seconds. A rejected or abandoned
+line reaching that boundary stays discarded until a real pause. Only
+accepted speech may start a new segment immediately.
 
 The transition is fixed work with no allocation or blocking operation, targeting
 less than 1 ms on the local interaction path. Deterministic tests exercise the

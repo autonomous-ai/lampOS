@@ -6720,9 +6720,6 @@ fn conversation_with_gate_inner(
     let mut gap_cut_utterance = false;
     // An utterance a gap cut was abandoned: its rest is dropped after it.
     let mut kept_through_gap = false;
-    // A line cut at the detector's bound in the last pass (#9998): this pass
-    // ends it as a gap, keeping what is still said of it until a pause.
-    let mut too_long_cut = false;
     // This gap has already cancelled what it cut: once per gap.
     let mut gap_cancelled = false;
     // After the last capture drain, a held turn's lease ended within
@@ -8463,14 +8460,6 @@ fn conversation_with_gate_inner(
                 HELD_TURN_LEASE_MARGIN_US / 1_000,
             );
         }
-        // A line held past the detector's bound (#9998) is cut as #4332's
-        // lease cut is: the gap is told ended after the cut below, so the
-        // next gap cuts again, and what is still said of the line is kept
-        // through it until a pause (`resume_after_cut`).
-        let too_long = std::mem::take(&mut too_long_cut);
-        if too_long {
-            capture_gap.cut = true;
-        }
         let gap_cut = (std::mem::take(&mut gap_cut_utterance)
             || last_capture.is_some_and(|at| {
                 (INPUT_LEASE_US..CAPTURE_GAP_US).contains(&monotonic_us().saturating_sub(at))
@@ -8726,7 +8715,7 @@ fn conversation_with_gate_inner(
                     // ends with the gap. After the gap, what is still said
                     // of it is dropped until a pause, not a new question.
                     admission.reset();
-                    kept_through_gap = cut_question || too_long;
+                    kept_through_gap = cut_question;
                     gap_cancelled = true;
                 }
                 // A reply may already be complete while its independent text
@@ -10912,23 +10901,6 @@ fn conversation_with_gate_inner(
             }
             match step {
                 AdmissionStep::None => {}
-                // One line held open past the detector's bound (#9998): cut
-                // as a capture gap cuts what is in hand, on the next pass
-                // (`too_long_cut`), and what is still said of it is dropped
-                // until a pause; the next line after that pause is a new one.
-                AdmissionStep::TooLong => {
-                    eprintln!(
-                        "lamp-voice: a line was held open {} s, the detector's bound: it is cut as a gap cuts it, and listening goes on",
-                        crate::activity::MAX_UTTERANCE_BLOCKS / 100
-                    );
-                    record(
-                        trace,
-                        json!({"kind":"input_too_long","at_us":monotonic_us(),
-                        "blocks":crate::activity::MAX_UTTERANCE_BLOCKS}),
-                    )?;
-                    gap_cut_utterance = true;
-                    too_long_cut = true;
-                }
                 AdmissionStep::Rejected(rejection) => record_input_rejection(trace, rejection)?,
                 AdmissionStep::Candidate(candidate) => {
                     // Control and PCM travel independently. Recheck the original
@@ -12375,8 +12347,12 @@ fn conversation_with_gate_inner(
                     if as_sound {
                         endpoint_record["let_through_as_sound"] = json!(true);
                     }
-                    // Baseline records keep exactly their existing fields.
-                    if detector.confirmation_policy().is_some() {
+                    // A duration split is observable even without confirmation.
+                    if detector.confirmation_policy().is_some()
+                        || detector
+                            .last_endpoint()
+                            .is_some_and(|end| end.basis == "segment_limit")
+                    {
                         endpoint_record["endpoint"] = json!(detector.last_endpoint());
                     }
                     if let Some(sent) = sent.as_ref() {
@@ -16112,7 +16088,17 @@ fn observe_prospective_heard(
         crate::tiers_night::stir();
     }
     let ended = matches!(activity, Activity::End(_));
-    Ok((admission.observe(activity, context, at_us)?, ended))
+    let update = admission.observe(activity, context, at_us)?;
+    if ended
+        && detector
+            .last_endpoint()
+            .is_some_and(|end| end.basis == "segment_limit")
+        && !matches!(update.step, AdmissionStep::End(_))
+    {
+        // An outage or policy drain cannot gain authority at a segment boundary.
+        detector.discard_segment_tail();
+    }
+    Ok((update, ended))
 }
 
 fn decide_prospective_input(
