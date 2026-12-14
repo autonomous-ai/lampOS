@@ -808,7 +808,7 @@ mod tests {
         let unit = "[Service]\nEnvironment=LAMP_BUS=on\nEnvironment=LAMP_FACE_KNOWN_HOLD=on\n\
                     Environment=LAMP_FACE_STICKY=on\nEnvironment=LAMP_FACE_REFOUND=off\n\
                     Environment=LAMP_FACE_REFOUND=on\nEnvironment=LAMP_EYES_SPEAKING=on\n\
-                    # Environment=LAMP_FACE_TAKEOVER_SCORE=on\nEnvironment=LAMP_EYES_VISITS=\n";
+                    # Environment=LAMP_FACE_TAKEOVER_SCORE=on\n";
         let switches = Switches::from_unit(unit);
         assert!(switches.known_hold && switches.sticky && switches.speaking);
         // The last line for a key wins, as systemd reads them.

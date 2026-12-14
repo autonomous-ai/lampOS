@@ -2972,12 +2972,15 @@ Tests (`photo.rs`):
 The asks' parsing is in `who.rs`, `--photo-dir` in `main.rs`, and the reset's
 wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
-### How familiar a remembered person is (`--visits on`, #1670)
+### How familiar a remembered person is (#1670)
 
-Off unless `lamp-eyes --visits on`, which needs the recogniser (`--recogniser`, `--people`, `--who-socket`). Only
-for someone who asked to be remembered. The first builder's ruling on #1670
-(12:19): keep less than a day-by-day record, and the owner decides whether
-it is on in the product.
+The product recogniser counts familiarity for people who asked to be
+remembered. It uses the product gallery (`/var/lib/lampos-eyes/people.json`),
+request socket (`/run/lampos-eyes/who.sock`) and known file
+(`/run/lampos-eyes/known`) together. Recording sessions, diagnostic runs,
+alternate galleries and camera-only runs do not start this work.
+The choice is independent of desk activity in [lamp-seen](seen.md).
+Permission to name a visitor to someone else still requires a separate yes.
 
 - **Kept:** one number per remembered person in `people.json`
   (`familiar`), beside one time of scoring for the whole file

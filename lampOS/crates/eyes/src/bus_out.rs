@@ -425,7 +425,7 @@ pub struct BusOut {
     mouth_diagnostics: bool,
     /// With `LAMP_PRESENCE=on`: whether anyone is at the lamp.
     presence: Option<Presence>,
-    /// With `lamp-eyes --visits on`: how familiar the remembered person at
+    /// With product recognition: how familiar the remembered person at
     /// the lamp is (#1670).
     familiar: Option<Publisher>,
     /// With `lamp-eyes --seems`: how the person at the lamp seems from
@@ -463,7 +463,7 @@ struct Presence {
 impl BusOut {
     /// The publisher, if the environment says `on` and the bus can be used.
     /// A bus that cannot is said once and the eyes go on without. With
-    /// `familiar` (`--visits on`), how familiar the remembered person at the
+    /// `familiar` (product recognition), how familiar the remembered person at the
     /// lamp is is said too (#1670), and with `seems` (`--seems`), how the
     /// person at the lamp seems from their face (#1671).
     pub fn from_environment(familiar: bool, seems: bool) -> Option<Self> {

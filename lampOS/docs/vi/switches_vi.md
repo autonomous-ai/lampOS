@@ -27,6 +27,21 @@ thông thường vẫn là 4 giây. Chế độ giữ lâu vẫn dùng giới h�
 Nếu vẫn chưa xác định được người nói, câu nói được tính cho cả phòng.
 Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc được đặc trưng.
 
+## Mức độ quen thuộc của người đã yêu cầu đèn ghi nhớ (#1670)
+
+`lamp-eyes` tự tính mức độ quen thuộc khi nhận diện bằng bộ dữ liệu,
+ổ cắm và tệp danh tính của sản phẩm. Chế độ ghi hình, chẩn đoán, bộ dữ
+liệu thử nghiệm và chế độ chỉ dùng camera không tính mức độ này. Đèn
+chỉ tính cho người đã yêu cầu được ghi nhớ. Quyền gọi tên họ với người
+khác vẫn cần sự đồng ý riêng. Tính năng nhận biết hoạt động tại bàn của
+`lamp-seen` vẫn cần sự đồng ý của chủ đèn và không điều khiển việc này.
+
+Đèn đếm trong bộ nhớ tối đa một lần mỗi 16 giờ, cập nhật điểm lúc 03:00
+theo giờ địa phương và không lưu giờ đến của từng người. Điểm giảm một
+nửa sau mỗi 14 ngày và bị xóa khi quên khuôn mặt. Chủ đề `humans/familiar`
+chỉ cho biết mức độ quen thuộc, không kèm tên hoặc ảnh. `lamp-seen`
+không còn tạo tệp môi trường cho `lamp-eyes`.
+
 ## Trợ lý cục bộ (#10529)
 
 Chọn `LAMP_SECOND_CHAT=agent` và đặt `LAMP_SECOND_AGENT_URL` thành

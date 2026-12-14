@@ -158,7 +158,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/lamp-phonon.service"),
     ),
     // What the lamp sees for its skills (#6543, docs/seen.md); off unless
-    // LAMP_SEEN_ACTIVITY=on. Before the eyes, whose visits file it keeps.
+    // LAMP_SEEN_ACTIVITY=on. Before the eyes in the product start order.
     (
         "lamp-seen.service",
         include_str!("../../../deploy/product/lamp-seen.service"),

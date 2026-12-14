@@ -10,8 +10,6 @@
 //!   and the opt-in. No frame is even asked for unless it is open.
 //! - [`opt_in`]: the owner's opt-in, off unless a kept yes says otherwise,
 //!   read every 2 s and never written, and off again after a forget.
-//! - [`visits`]: the eyes' visits file, kept by the unit's start step with
-//!   the switch on and removed with it off.
 //! - [`frames`]: the camera's end as this part takes it, by these rules:
 //!   one request at a time, copy before anything else, the frame's privacy
 //!   lineage kept and checked, and everything dropped on a privacy close.
@@ -73,7 +71,6 @@ pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
 pub mod sitting;
-pub mod visits;
 pub mod watch;
 pub mod wire;
 
