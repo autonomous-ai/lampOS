@@ -320,6 +320,12 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: waiting switches can only disappear
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: |
+          git show HEAD^1:lampOS/docs/switches.md > "$RUNNER_TEMP/base-switches.md"
+          rustc --edition=2024 --test lampOS/crates/voice-eval/tests/it/switches.rs -o "$RUNNER_TEMP/register-test"
+          LAMPOS_SWITCHES_BASE="$RUNNER_TEMP/base-switches.md" "$RUNNER_TEMP/register-test"
       # A train's pull request restores only a cache lamp-voice's push saved, by
       # its exact key, or builds cold: lamp-voice may publish this build (#6556),
       # and an entry an earlier head saved in the pull request's own scope must
