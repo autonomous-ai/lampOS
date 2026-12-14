@@ -12745,8 +12745,7 @@ impl Heeding {
                     shadow_near,
                 )
             {
-                // The line's own words as written, not the rule's, which may
-                // hold a name mended by this very hearing (`LAMP_NAME_WORDS_SHADOW`).
+                // Prefer the original transcript for the diagnostic counts.
                 let began = crate::second_provider::name_words::raw_began(request)
                     .unwrap_or_else(|| crate::second_provider::name_words::began_with(&seen.heard));
                 let answered = matches!(own, crate::attention::Verdict::Play(_));
@@ -12897,7 +12896,7 @@ impl Heeding {
         // Its words or the name heard called the lamp, not a face alone.
         self.by_name =
             (played && (attention.called_for_itself() || seen.named_faced)).then_some(request);
-        // A stand-in `LAMP_NAME_WORDS_SHADOW` ruled not the name did not call it.
+        // The diagnostic shadow never changes the call verdict.
         if attention.called_for_itself() && !attention.ruled_not_the_name() {
             self.called(request);
         }
@@ -25393,8 +25392,7 @@ mod tests {
     /// Through `judge`, with `LAMP_NAME_SIGN_TIED=on`: closeness counts for
     /// the hearing only when the rise came while it was said (from 1.5 s
     /// before its hearing began to 0.3 s after) and the hearing reached
-    /// `attention::NEAR_SCORE`; and a line `LAMP_NAME_WORDS_SHADOW` ruled not the
-    /// name counts the hearing by no sign. Off, as on 14967.
+    /// `attention::NEAR_SCORE`; a simulated veto excludes the hearing. Off, as on 14967.
     #[test]
     fn with_the_sign_tied_closeness_counts_only_at_a_sure_hearing() {
         use crate::room_told::Room;
@@ -25428,7 +25426,7 @@ mod tests {
     /// request 19, the clip "Hey Lamp, make the light blue."; the journal's
     /// fixed lines, no words kept): 6 words in the window, 0 looks,
     /// lamp-name near at 1.00 by the line's start, its first word, set off,
-    /// written as one that doesn't sound like the name, so `LAMP_NAME_WORDS_SHADOW`
+    /// written as one that doesn't sound like the name, so the former near-name rule
     /// ruled the line not the name and `LAMP_NAME_SIGN_TIED` dropped its
     /// hearing; the line was played as "the text shows it was called", but
     /// the model was not told the lamp's name was heard and called
@@ -27999,9 +27997,8 @@ mod tests {
             Joined::Not("two voices (cosine 0.25)".to_owned()),
             "under 0.30, never"
         );
-        // A first word `LAMP_NAME_WORDS_SHADOW` ruled not the name ("Hey Man," a
-        // stand-in the text alone takes for the lamp's) did not call the
-        // lamp: no join by the band rule.
+        // Simulate the former veto of "Hey Man," a
+        // stand-in the text alone accepts. The veto prevents a band join.
         let stand_in = "Hey Man, compare the prices of three new laptops in five shops,";
         assert_eq!(
             split("cb6", stand_in, 49),
@@ -28147,7 +28144,7 @@ mod tests {
     }
 
     /// [`judged_lines`], each line heard as its `words`; `ruled`, the line
-    /// `LAMP_NAME_WORDS_SHADOW` ruled not the name before it was judged.
+    /// given a simulated near-name veto before it was judged.
     fn judged_saying(
         name: &str,
         in_view: &[Option<usize>],

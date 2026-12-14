@@ -4829,7 +4829,7 @@ mod tests {
     }
 
     /// #711: a head tap asks the lamp to listen. A request that begins
-    /// within two seconds of it, the window the lamp shows it listens for,
+    /// within eight seconds of it, the window the lamp shows it listens for,
     /// is a call in any room, even in the strict busy form with nobody seen
     /// turned to the lamp; later ones are not.
     #[test]
@@ -4858,12 +4858,8 @@ mod tests {
             Verdict::Hold(_)
         ));
         assert!(matches!(decide(None, tap + 500_000), Verdict::Hold(_)));
-        // After the window, a fresh utterance is not called: the face and
-        // the look-up have long settled.
-        assert!(matches!(
-            decide(Some(tap), tap + 3_000_000),
-            Verdict::Hold(_)
-        ));
+        // A line beyond the former two-second limit still counts.
+        assert_eq!(decide(Some(tap), tap + 3_000_000), Verdict::Play(TAPPED));
         // One that began inside it is, though it goes on past it and its
         // first output comes later.
         let mut attention = Attention::default();
@@ -4871,8 +4867,8 @@ mod tests {
             attention.began_at(request, 1, request * 1_000_000);
         }
         attention.head_tapped(tap);
-        attention.began_at(3, 1, tap + 1_900_000);
-        attention.ended(3, tap + 4_000_000);
+        attention.began_at(3, 1, tap + TAPPED_BEFORE_US - 100_000);
+        attention.ended(3, tap + TAPPED_BEFORE_US + 2_000_000);
         assert_eq!(
             attention.first_output_busy(3, Room::Busy, false, true, None),
             Some(Verdict::Play(TAPPED))

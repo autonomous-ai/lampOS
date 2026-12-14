@@ -325,7 +325,9 @@ lời bắt đầu bằng “Hey Lamp” hoặc lời chào theo ngôn ngữ đ�
 thật của đèn, ví dụ “Ey Lamp” hay “Hej Lamp”. Không bỏ qua từ đệm ở đầu.
 Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
 từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi
-chạm đầu hoặc nhấn nhanh nút chính, người dùng có 8 giây để bắt đầu nói.
+chạm đầu hoặc nhấn nhanh nút chính, người dùng có 8 giây kể từ lúc thả
+tay để bắt đầu nói. Đèn bỏ qua sự kiện trùng lặp hoặc đến muộn từ 2 giây
+trở lên sau khi thả tay.
 Sau khi điểm xuống dưới ngưỡng, các điểm tăng lại trong 320 ms theo
 thời gian âm thanh vẫn thuộc cùng một lời gọi. Một chuỗi điểm cao liên tục chỉ tính một lần. Nếu không có điểm
 mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian chờ 1 giây.
