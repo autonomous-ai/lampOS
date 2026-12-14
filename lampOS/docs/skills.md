@@ -4542,7 +4542,7 @@ gone ([switches.md](switches.md)). What happens:
      once: "a line that plainly asks the lamp to make a skill must call
      make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
    - **A phrase trigger ask is forced too** (`LAMP_STANDING_MAKE_ASKED=on`,
-     off, in no product unit; #10046): kit-10046c-jade's s13 on lamp-361f on
+     on in the product lamp-voice unit; #10046): kit-10046c-jade's s13 on lamp-361f on
      11 Dec, "When I say urgent, read urgent emails." heard whole on two
      tries, called `make_skill` on try 14 and `remember` on try 29 (round 1
      `make_ask=n forced=none`), a miss on 1 of 2 tries. With the switch, the

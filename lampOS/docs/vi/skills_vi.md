@@ -889,7 +889,7 @@ sau:
      động nói một lần: "a line that plainly asks the lamp to make a skill
      must call make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
    - **Một yêu cầu kích hoạt bằng cụm từ cũng bị ép gọi**
-     (`LAMP_STANDING_MAKE_ASKED=on`, tắt, không có trong unit sản phẩm nào;
+     (`LAMP_STANDING_MAKE_ASKED=on`, bật trong unit lamp-voice của sản phẩm;
      #10046): s13 của kit-10046c-jade trên lamp-361f ngày 11/12, "When I say
      urgent, read urgent emails." nghe đủ ở hai lần thử, gọi `make_skill` ở
      lần 14 và `remember` ở lần 29 (vòng 1 ghi `make_ask=n forced=none`),
