@@ -1,12 +1,11 @@
-//! A keep's relative day words given their date (#9377, `LAMP_KEEP_DATES`),
+//! A keep's relative day words given their date (#9377),
 //! and a told line's as it is read back (`LAMP_TOLD_DATES`).
 //!
 //! "Remember I have a doctor's appointment tomorrow", kept as said, still
-//! says "tomorrow" days later. With the switch on, before a keep is
+//! says "tomorrow" days later. Before a keep is
 //! written, each relative day word in it gets the date it meant on the
 //! lamp's local day it was kept, in parentheses after the word, in the
 //! word's own language: "tomorrow (Thu 3 Dec)", "ngày mai (thứ Năm 3/12)".
-//! Off, the text is kept byte for byte as before.
 //!
 //! Every `remember`, on either memory and either route, is written through
 //! `remember::request`, the one caller of [`keep_text`] at keep time.
@@ -58,10 +57,6 @@
 use super::on::{PAST, VI_WEEKDAYS, WEEKDAYS};
 use lamp_local_time::LocalTime;
 use std::{borrow::Cow, sync::OnceLock};
-
-/// Only the exact value `on`; off. Reaches both voice routes.
-pub const ENVIRONMENT: &str = "LAMP_KEEP_DATES";
-static ON: OnceLock<bool> = OnceLock::new();
 
 /// Told lines dated as recall reads them back ([`told_text`]): only the
 /// exact value `on`; off. Reaches both voice routes.
@@ -160,7 +155,7 @@ pub fn told_text<'a>(
     if !on {
         return Cow::Borrowed(text);
     }
-    dated(text, at_unix_ms, zone, Rules::Told)
+    keep_text(text, at_unix_ms, zone, Rules::Told)
 }
 
 /// A told line's text with the dates [`told_text`] put in taken out again:
@@ -190,7 +185,7 @@ pub fn undated(text: &str) -> Cow<'_, str> {
 }
 
 /// Which words a text is dated by. With `LAMP_TOLD_DATES` off, #9377's,
-/// unchanged, so `LAMP_KEEP_DATES` reads a keep exactly as before
+/// unchanged, so a keep uses the original rules
 /// ([`rules`]).
 #[derive(Clone, Copy, PartialEq)]
 pub enum Rules {
@@ -204,17 +199,6 @@ pub enum Rules {
 /// The rules a keep is dated by: [`Rules::Told`] with `LAMP_TOLD_DATES` on.
 pub fn rules() -> Rules {
     if told_on() { Rules::Told } else { Rules::Keep }
-}
-
-/// Whether a keep's relative day words are dated ([`ENVIRONMENT`]).
-pub fn on() -> bool {
-    ON.get() == Some(&true)
-}
-
-/// Set it once for this process, as `remember::start` does from the
-/// environment; the first setting stands.
-pub fn switch(on: bool) -> bool {
-    *ON.get_or_init(|| on)
 }
 
 /// Vietnamese past words beside [`PAST`]: "already", "done", "before".
@@ -238,25 +222,9 @@ enum Meant {
     Span(i64, i64),
 }
 
-/// `text` as it is kept: with `on`, each relative day word by `rules`
-/// followed by its date from the lamp's local day of `now_unix_ms` in
-/// `zone`; off, `text`.
-pub fn keep_text<'a>(
-    text: &'a str,
-    on: bool,
-    now_unix_ms: u64,
-    zone: Option<&LocalTime>,
-    rules: Rules,
-) -> Cow<'a, str> {
-    if !on {
-        return Cow::Borrowed(text);
-    }
-    dated(text, now_unix_ms, zone, rules)
-}
-
 /// `text` with each relative day word, by `rules`, followed by its date
 /// from the lamp's local day of `now_unix_ms` in `zone`.
-fn dated<'a>(
+pub fn keep_text<'a>(
     text: &'a str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
@@ -665,7 +633,7 @@ mod tests {
         let zone = zone();
         for (said, kept) in TABLE {
             assert_eq!(
-                keep_text(said, true, now(), Some(&zone), Rules::Keep),
+                keep_text(said, now(), Some(&zone), Rules::Keep),
                 *kept,
                 "{said}"
             );
@@ -677,22 +645,7 @@ mod tests {
         let zone = zone();
         for said in UNCHANGED {
             assert!(
-                matches!(keep_text(said, true, now(), Some(&zone), Rules::Keep), Cow::Borrowed(kept) if kept == *said),
-                "{said}"
-            );
-        }
-    }
-
-    #[test]
-    fn off_every_keep_is_byte_identical() {
-        let zone = zone();
-        for said in TABLE
-            .iter()
-            .map(|(said, _)| *said)
-            .chain(UNCHANGED.iter().copied())
-        {
-            assert!(
-                matches!(keep_text(said, false, now(), Some(&zone), Rules::Keep), Cow::Borrowed(kept) if kept == said),
+                matches!(keep_text(said, now(), Some(&zone), Rules::Keep), Cow::Borrowed(kept) if kept == *said),
                 "{said}"
             );
         }
@@ -786,33 +739,15 @@ mod tests {
         let zone = zone();
         let friday = said_on("2026-11-27");
         assert_eq!(
-            keep_text(
-                "Dentist next Friday",
-                true,
-                friday,
-                Some(&zone),
-                Rules::Told
-            ),
+            keep_text("Dentist next Friday", friday, Some(&zone), Rules::Told),
             "Dentist next Friday (Fri 11 Dec)"
         );
         assert_eq!(
-            keep_text(
-                "Dentist next Friday",
-                true,
-                friday,
-                Some(&zone),
-                Rules::Keep
-            ),
+            keep_text("Dentist next Friday", friday, Some(&zone), Rules::Keep),
             "Dentist next Friday (Fri 11 Dec)"
         );
         assert_eq!(
-            keep_text(
-                "Team call next Wednesday",
-                true,
-                now(),
-                Some(&zone),
-                Rules::Keep
-            ),
+            keep_text("Team call next Wednesday", now(), Some(&zone), Rules::Keep),
             "Team call next Wednesday (Wed 16 Dec)"
         );
         for said in [
@@ -823,14 +758,13 @@ mod tests {
             "Started the course two days ago",
         ] {
             assert!(
-                matches!(keep_text(said, true, now(), Some(&zone), Rules::Keep), Cow::Borrowed(kept) if kept == said),
+                matches!(keep_text(said, now(), Some(&zone), Rules::Keep), Cow::Borrowed(kept) if kept == said),
                 "{said}"
             );
         }
         assert_eq!(
             keep_text(
                 "Met Lan the day before yesterday",
-                true,
                 now(),
                 Some(&zone),
                 Rules::Keep
@@ -838,13 +772,7 @@ mod tests {
             "Met Lan the day before yesterday (Mon 30 Nov)"
         );
         assert_eq!(
-            keep_text(
-                "Eye test a week tomorrow",
-                true,
-                now(),
-                Some(&zone),
-                Rules::Keep
-            ),
+            keep_text("Eye test a week tomorrow", now(), Some(&zone), Rules::Keep),
             "Eye test a week tomorrow (Thu 3 Dec)"
         );
     }
@@ -865,7 +793,7 @@ mod tests {
                     "Paid the rent day before yesterday (Mon 30 Nov).",
                 ),
             ] {
-                assert_eq!(keep_text(said, true, now(), Some(&zone), rules), kept);
+                assert_eq!(keep_text(said, now(), Some(&zone), rules), kept);
             }
         }
     }
@@ -1308,12 +1236,12 @@ mod tests {
         let today = crate::local_time::day_of("2026-12-02").unwrap();
         for &(said, kept, named) in AS_LAMP_VOICE {
             assert_eq!(
-                keep_text(said, true, now(), Some(&zone), Rules::Keep),
+                keep_text(said, now(), Some(&zone), Rules::Keep),
                 kept,
                 "{said}"
             );
             assert_eq!(
-                keep_text(said, true, now(), Some(&zone), Rules::Told),
+                keep_text(said, now(), Some(&zone), Rules::Told),
                 kept,
                 "{said}"
             );
@@ -1339,9 +1267,9 @@ mod tests {
             let lines = AS_LAMP_VOICE.iter().map(|row| row.0);
             let others = WEEKS_TOLD_AS_SAID.iter().chain(TOLD_AS_BASE).copied();
             for said in lines.chain(others) {
-                let kept = keep_text(said, true, at, Some(&zone), Rules::Keep);
+                let kept = keep_text(said, at, Some(&zone), Rules::Keep);
                 assert_eq!(
-                    keep_text(said, true, at, Some(&zone), Rules::Told),
+                    keep_text(said, at, Some(&zone), Rules::Told),
                     kept,
                     "{said} {date}"
                 );
@@ -1357,7 +1285,7 @@ mod tests {
         for &said in WEEKS_TOLD_AS_SAID {
             for rules in [Rules::Keep, Rules::Told] {
                 assert!(
-                    matches!(keep_text(said, true, now(), Some(&zone), rules), Cow::Borrowed(kept) if kept == said),
+                    matches!(keep_text(said, now(), Some(&zone), rules), Cow::Borrowed(kept) if kept == said),
                     "{said}"
                 );
             }
@@ -1366,7 +1294,7 @@ mod tests {
         let friday = said_on("2026-12-04");
         for rules in [Rules::Keep, Rules::Told] {
             assert_eq!(
-                keep_text("Party a week next Friday", true, friday, Some(&zone), rules),
+                keep_text("Party a week next Friday", friday, Some(&zone), rules),
                 "Party a week next Friday (Fri 18 Dec)"
             );
         }
@@ -1404,7 +1332,7 @@ mod tests {
         ] {
             assert_ne!(lamp_voice, kept);
             for rules in [Rules::Keep, Rules::Told] {
-                assert_eq!(keep_text(said, true, now(), Some(&zone), rules), kept);
+                assert_eq!(keep_text(said, now(), Some(&zone), rules), kept);
             }
             assert_eq!(told_text(said, true, now(), Some(&zone)), kept);
         }
@@ -1509,7 +1437,7 @@ mod tests {
                     let dated = format!("{line} ({})", day_told(want, false));
                     assert_eq!(told_text(&line, true, at, Some(&zone)), dated, "{on}");
                     for rules in [Rules::Keep, Rules::Told] {
-                        assert_eq!(keep_text(&line, true, at, Some(&zone), rules), dated);
+                        assert_eq!(keep_text(&line, at, Some(&zone), rules), dated);
                     }
                     for other in day..=day + 14 {
                         assert_eq!(
@@ -1530,11 +1458,11 @@ mod tests {
     fn the_day_is_the_lamps_local_day() {
         let late = now() + 17 * 3_600 * 1_000;
         assert_eq!(
-            keep_text("Dentist tomorrow", true, late, Some(&zone()), Rules::Keep),
+            keep_text("Dentist tomorrow", late, Some(&zone()), Rules::Keep),
             "Dentist tomorrow (Fri 4 Dec)"
         );
         assert_eq!(
-            keep_text("Dentist tomorrow", true, late, None, Rules::Keep),
+            keep_text("Dentist tomorrow", late, None, Rules::Keep),
             "Dentist tomorrow (Thu 3 Dec)"
         );
     }
