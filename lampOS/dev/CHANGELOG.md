@@ -26,13 +26,12 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.104 · not released
+## 0.1.104 · 14 December 2026
+
+0.1.103 shipped inside 0.1.104 (it was never tagged).
 
 - `lm sim`'s Mirror says when the camera picture is the simulated test card, and how to use a webcam.
 - A move sent to the simulated lamp's `body/mood` no longer takes `queue`: the real lamp's move queue is gone.
-
-## 0.1.103 · not released
-
 - The `room/activity` `yawns` field is documented as always 0 now: the eyes no longer count yawns.
 
 ## 0.1.102 · 14 December 2026
