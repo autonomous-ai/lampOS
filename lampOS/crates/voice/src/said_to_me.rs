@@ -52,7 +52,7 @@
 //! (the Reviewer-lead's HOLD on #7705). Any other line out of the window is
 //! judged as before.
 //!
-//! With `LAMP_ASKED_LOOKS=on` ([`ASKED_LOOKS`], #8395) the lamp's question
+//! In the first-answer test (#8395) the lamp's question
 //! lets a line in the window skip the pitch and look checks only when the
 //! line is the first after the lamp's words and begins within
 //! `follows_on::WITHIN_US` (20 s) of their end
@@ -75,15 +75,6 @@ pub const ENVIRONMENT: &str = "LAMP_SAID_TO_ME";
 /// ([`Line::name_heard`]), not any hearing drained with it, however old:
 /// `on` only (#8384).
 pub const NAME_IN_LINE_ENVIRONMENT: &str = "LAMP_SAID_TO_ME_NAME_IN_LINE";
-
-/// Where the second route's worker reads `LAMP_ASKED_LOOKS` (#8395): `on`
-/// only.
-pub const ASKED_LOOKS: &str = "LAMP_ASKED_LOOKS";
-
-/// Whether `LAMP_ASKED_LOOKS` is on in this process's environment.
-pub fn asked_looks_on() -> bool {
-    std::env::var(ASKED_LOOKS).ok().as_deref() == Some("on")
-}
 
 /// Where the second route's worker reads `LAMP_FOLLOW_UPS`, the product
 /// owner's rules of 25 Nov 2026 (#7570, 18:16 and 18:30): `on` only. A

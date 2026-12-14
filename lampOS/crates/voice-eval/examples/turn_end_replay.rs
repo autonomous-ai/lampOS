@@ -447,7 +447,7 @@ fn main() -> Result<(), Error> {
             "--speech-level-db" => room.speech_level_db = Some(value.parse()?),
             "--faint-floor-db" => room.faint_floor_db = Some(value.parse()?),
             "--faint-hold-ms" => room.faint_hold_ms = value.parse()?,
-            "--pause-join" => pause_join = lamp_voice::pause_join::enabled(Some(value.as_str())),
+            "--pause-join" => pause_join = value == "on",
             "--unfinished-below" => {
                 dials.unfinished_below = Some(unfinished_below(value.trim()).ok_or_else(|| {
                     format!(

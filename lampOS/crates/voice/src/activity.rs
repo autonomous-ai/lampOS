@@ -139,26 +139,7 @@ pub fn end_keeps_reach_back() -> bool {
 /// ms, the usual 300 ms and a soft start's 300 ms more.
 pub const END_LEAD_BLOCKS: usize = PRE_ROLL_BLOCKS + SOFT_START_LEAD_BLOCKS;
 
-/// With `linear`, the detector reads the echo canceller's linear output in
-/// place of the processed block (#828): the residual suppressor that follows
-/// the canceller can take a person's "Stop." said over the lamp's own voice
-/// down with the echo. Only the detector: the provider's audio, the residual
-/// and the evidence keep the processed block. Off unless set.
-///
-/// With `linear-gated`, it reads the linear output only on a block where
-/// speech would plainly be a person: the room clear of the lamp
-/// (`Heard::Clear`), or someone over it that the render explains no more
-/// than `plain_percent` (20 %) of (`Hearing::plain`), judged at a score of 1.
-/// Elsewhere, the lamp's own voice, a block between 20 and 75 % explained, one
-/// not yet judged, or no evidence, it reads the processed block, as without
-/// the switch. The linear output keeps most of the lamp's voice (3.1–4.1 dB
-/// taken out on lamp-4ace's mic2), and the lamp's own voice misjudged as a
-/// person was 30 to 75 % explained, so a gate at the duplex rules' 75 % gave
-/// `linear`'s false yields; at 20 %, replayed on the #828 tables, it gave 2
-/// against `clean`'s 1 and `linear`'s 12, and `clean`'s 10 of 19 yields.
-pub const INPUT_ENVIRONMENT: &str = "LAMP_VAD_INPUT";
-
-/// What the detector reads, from `LAMP_VAD_INPUT`.
+/// Input for the detector. Live capture uses processed audio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DetectorInput {
     Processed,
@@ -167,11 +148,6 @@ pub enum DetectorInput {
 }
 
 impl DetectorInput {
-    /// This worker's, read once.
-    pub fn from_environment() -> Self {
-        Self::parse(std::env::var(INPUT_ENVIRONMENT).ok().as_deref())
-    }
-
     /// Only the exact values; anything else is the processed block.
     pub fn parse(value: Option<&str>) -> Self {
         match value {

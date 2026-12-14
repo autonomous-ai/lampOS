@@ -64,10 +64,6 @@ pub const UNFINISHED_BELOW: f32 = 0.5;
 /// The silence an uncertain verdict waits before the line ends
 /// (`ConfirmPolicy::uncertain_blocks`), from the same night's A/B.
 pub const UNSURE_MS: u16 = 1200;
-/// `on`: each pause the person goes on from is recorded as
-/// `endpoint_pause_shadow` with the end-of-turn verdict it had, for counting
-/// what a shorter commit would cut off (#9658). It changes no decision.
-pub const PAUSE_SHADOW_SWITCH: &str = "LAMP_ENDPOINT_PAUSE_SHADOW";
 
 /// The end-of-turn worker's real-time priority, below the voice's own
 /// round-robin 20 (#1608): the voice's capture, playback and coordinator
@@ -188,14 +184,6 @@ impl EndpointRig {
         detector = detector
             .with_confirmation(classifier, policy)
             .map_err(io::Error::other)?;
-        // Each pause the person went on from, recorded, never acted on
-        // (#9658).
-        if std::env::var(PAUSE_SHADOW_SWITCH).ok().as_deref() == Some("on") {
-            detector.keep_pause_shadows(true);
-            eprintln!(
-                "lamp-voice: each pause the person goes on from is recorded with its verdict ({PAUSE_SHADOW_SWITCH}); nothing acts on it"
-            );
-        }
         let event = policy_event(
             turn_taking,
             detector.endpoint_silence_ms(),

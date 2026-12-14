@@ -24,9 +24,6 @@
 use crate::activity::EndpointDecision;
 use std::time::Duration;
 
-/// Where the voice reads it: `on` exactly; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_ENDPOINT_PAUSE_JOIN";
-
 /// How long after a confidently ended line's speech ended its answer is
 /// kept back, and speech set off in it may go on from it: a thinking pause
 /// of up to about 1.5 s (#4449).
@@ -41,21 +38,6 @@ pub const DECIDE_REACH_US: u64 = 100_000;
 
 /// The basis of an end a confident verdict made at the commit.
 pub const CONFIDENT: &str = "model_complete";
-
-/// Whether `value` turns it on: `on` exactly.
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The switch as the voice reads it: only with the second route's own join
-/// (`LAMP_JOIN_CUT_WORDS=on`), which asks the two lines as one and alone
-/// knows whether one person said both. Without it a line cut short in the
-/// grace would be dropped, not joined.
-pub fn from_environment() -> bool {
-    let set = |name: &str| std::env::var(name).ok();
-    enabled(set(ENVIRONMENT).as_deref())
-        && enabled(set(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT).as_deref())
-}
 
 /// When the line's speech ended, by the capture clock, when `decision`
 /// ended it on a confident verdict: the block that ended it (`ended_us`)
@@ -138,15 +120,6 @@ mod tests {
             rechecked_from: None,
             unfinished_wait_ms: None,
         }
-    }
-
-    /// Only `on` turns it on.
-    #[test]
-    fn it_is_on_only_with_on() {
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!enabled(value), "{value:?}");
-        }
-        assert!(enabled(Some("on")));
     }
 
     /// A confident end at the 400 ms commit dates its speech's end 400 ms

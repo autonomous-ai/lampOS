@@ -237,23 +237,7 @@ pub fn raised(samples: &[i16], gain_db: f32) -> Vec<i16> {
         .collect()
 }
 
-/// Where the coordinator reads whether a stop heard over the lamp is held
-/// for the lamp's own words (`own-words`, #828 section 2): at a reply's
-/// start, with nothing queued, the lamp's text for a block can come after
-/// the speech-to-text's words for it, and its own "stop" stopped it. Off
-/// unless set.
-pub const HOLD_ENVIRONMENT: &str = "LAMP_STOP_WORDS_HOLD";
-
-/// Whether a stop heard over the lamp waits for its own words.
-pub fn holds_for_own_words() -> bool {
-    hold_for(std::env::var(HOLD_ENVIRONMENT).ok().as_deref())
-}
-
-fn hold_for(value: Option<&str>) -> bool {
-    value == Some("own-words")
-}
-
-/// With [`holds_for_own_words`], the longest a stop heard over the lamp
+/// With a hold for the lamp’s own words, the longest a stop heard over the lamp
 /// waits for the lamp's own words to cover the block it came in, on the
 /// blocks' capture clock: what a person's real stop is delayed by, at most.
 pub const HOLD_US: u64 = 150_000;
@@ -349,28 +333,7 @@ pub fn holds_backchannels() -> bool {
     std::env::var(BACKCHANNEL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Where the voice reads whether a yield committed before its words came
-/// waits for them to decide what the cut-in is (#5076, #5111): `on`. Off
-/// unless set, and inert without `LAMP_STOP_WORDS=heard`. On lamp-52e6 on 4
-/// November, at 14:16 and 18:31, "Stop, Lamp." over a story yielded, and
-/// its speech committed the yield 0.41 s later, before the stop stream,
-/// which takes 0.8 to 1.2 s to connect, had any words: the story was cut,
-/// the cut-in's own words came back empty or misheard ("Start land."), no
-/// stop line played, and the lamp went quiet. With the switch the commit
-/// still cuts the answer at once, and the yield's words are waited for, at
-/// most [`COMMIT_WAIT_US`]: a stop phrase among them ([`stop_phrase`])
-/// goes to the second route as the cut-in's words
-/// (`ProviderInput::StopWords`), which then ends it with the stop line
-/// (`LAMP_SPOKEN_STOP_ENDS`). Any other words, or none by the bound, and
-/// the cut-in goes on as before.
-pub const COMMIT_WAITS_ENVIRONMENT: &str = "LAMP_STOP_WORDS_COMMIT_WAITS";
-
-/// Whether the environment asks a commit to wait for its yield's words.
-pub fn commit_waits_from_environment() -> bool {
-    std::env::var(COMMIT_WAITS_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// With [`COMMIT_WAITS_ENVIRONMENT`], the longest a commit waits for its
+/// With a delayed commit, the longest a commit waits for its
 /// yield's words, from the commit, on the blocks' capture clock: 1 s. The
 /// stop stream took 0.8 to 1.2 s to connect on lamp-52e6 on 4 November,
 /// and the yield's audio, kept while it connects, is heard once it has;
@@ -665,7 +628,7 @@ pub enum Tell {
     },
     /// It ended before any words came.
     Unheard,
-    /// A commit waited for its yield's words ([`COMMIT_WAITS_ENVIRONMENT`]):
+    /// A commit waited for its yield's words (a delayed commit):
     /// whether they were a stop phrase and how many, or `None` when they
     /// had not come by [`COMMIT_WAIT_US`]; how long it waited, in ms; and
     /// the cut-in's request, once one was in hand
@@ -3873,10 +3836,6 @@ mod tests {
         let own = Some(("And the owl said: stop, little fox.", 80));
         assert_eq!(stop_delay_ms(false, "owl said stop", own), Some(0));
         assert_eq!(stop_delay_ms(false, "Lamp, stop.", None), Some(0));
-        assert!(hold_for(Some("own-words")));
-        for value in [None, Some(""), Some("on"), Some("OWN-WORDS")] {
-            assert!(!hold_for(value), "{value:?}");
-        }
         let yields = StopWords::new(Box::new(Scripted(Arc::new(Mutex::new(Script::default())))))
             .with_hold(true);
         assert!(!yields.hold);

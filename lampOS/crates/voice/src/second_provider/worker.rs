@@ -4750,15 +4750,6 @@ pub fn serve(
     // The next line's speech to text kept connected (#1712), and the first
     // line's opened before it (#2135).
     engine = engine.keeping_a_listener_ready(true);
-    // A line cut at a thinking pause keeps its answer back for the grace,
-    // and a line begun with the lamp's name is never held as a short sound
-    // (#4449).
-    if crate::pause_join::from_environment() {
-        eprintln!(
-            "lamp-voice second: a line ended by a confident verdict keeps its answer back until 1.5 s after its speech ended, and a line begun with the lamp's name is never held as a short sound (LAMP_ENDPOINT_PAUSE_JOIN)"
-        );
-        engine = engine.joining_pauses(true);
-    }
     // A line whose words end before a name waits for it (#2135).
     eprintln!(
         "lamp-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
@@ -5406,18 +5397,6 @@ pub fn serve(
         );
     }
     engine = engine.running_on_after(run_on.then_some(crate::long_make::RUN_ON_AFTER));
-    // A line said to the lamp by name never ends in silence from an empty
-    // answer (`LAMP_NO_WORDS_AGAIN=on`, #3704).
-    let no_words_again = std::env::var(crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if no_words_again {
-        eprintln!(
-            "lamp-voice second: a line begun with the lamp's name answered with no words and no call is asked once more, and said a short sorry if it has none again (LAMP_NO_WORDS_AGAIN)"
-        );
-    }
-    engine = engine.asking_again_for_no_words(no_words_again);
     // A cut-in that ended the lamp's answer with no words is asked "Did
     // someone say something?" (`LAMP_CUT_IN_WORDLESS_ASKS=on`).
     let wordless_asks = crate::cut_in_wordless::on();
@@ -5995,13 +5974,6 @@ pub fn serve(
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
-            // Only the first line soon after the lamp's question skips its
-            // look (`LAMP_ASKED_LOOKS=on`, #8395).
-            if crate::said_to_me::asked_looks_on() {
-                eprintln!(
-                    "lamp-voice second: in a conversation the lamp's question lets only the first line after its words, begun within 20 s of their end, skip its look; a later line is judged by its look (LAMP_ASKED_LOOKS)"
-                );
             }
             // In a conversation no camera sign holds a line alone
             // (`LAMP_FOLLOW_UPS=on`, the product owner's rules, 25 Nov 2026).
@@ -8567,9 +8539,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     }
     if on(crate::said_to_me::ENVIRONMENT) {
         heeding.hearing_only_said_to_me();
-        if on(crate::said_to_me::ASKED_LOOKS) {
-            heeding.letting_only_the_first_answer_skip_its_look();
-        }
         if on(crate::said_to_me::FOLLOW_UPS) {
             heeding.taking_follow_ups();
             if on(crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER) {
@@ -9987,6 +9956,7 @@ impl Heeding {
     /// skip its pose only when the line is the first after the lamp's words
     /// and begun within `follows_on::WITHIN_US` of their end
     /// (`LAMP_ASKED_LOOKS=on`, #8395).
+    #[cfg(test)]
     pub(crate) fn letting_only_the_first_answer_skip_its_look(&mut self) {
         self.asked_looks = true;
     }
@@ -10675,12 +10645,7 @@ impl Heeding {
     /// `LAMP_SAME_VOICE_MODEL` when a rule reads the prints
     /// ([`checking_the_voice_for`]).
     pub(crate) fn checking_the_voice(&mut self, printer: Box<dyn crate::same_voice::Printer>) {
-        self.voices = Some(
-            crate::same_voice::Voices::new(printer).callers_only(
-                std::env::var(crate::same_voice::CALLER_ONLY_ENVIRONMENT)
-                    .is_ok_and(|value| value == "on"),
-            ),
-        );
+        self.voices = Some(crate::same_voice::Voices::new(printer));
     }
 
     /// The same-voice check by `printer` for the linked services' judging
@@ -10691,14 +10656,7 @@ impl Heeding {
         &mut self,
         printer: Box<dyn crate::same_voice::Printer>,
     ) {
-        self.for_services = Some(
-            crate::same_voice::Voices::new(printer)
-                .callers_only(
-                    std::env::var(crate::same_voice::CALLER_ONLY_ENVIRONMENT)
-                        .is_ok_and(|value| value == "on"),
-                )
-                .for_services_only(true),
-        );
+        self.for_services = Some(crate::same_voice::Voices::new(printer).for_services_only(true));
     }
 
     /// The services' prints ([`Self::for_services`]) made only while a
@@ -27041,9 +26999,7 @@ mod tests {
                 going_on_same_one: set(crate::going_on_same_one::arguments(var(
                     crate::going_on_same_one::ENVIRONMENT,
                 ))),
-                turned_away: set(crate::turned_away::arguments(var(
-                    crate::turned_away::ENVIRONMENT,
-                ))),
+                turned_away: false,
                 name_note: has(&note, crate::called::FLAG)
                     .then_some((has(&note, crate::called::BUSY_FLAG), set(heard_as))),
                 ask_unclear: set(unclear).then_some(set(crate::misheard_hum::arguments(var(
@@ -27247,11 +27203,6 @@ mod tests {
     const NOT_IN_THE_UNIT: &[(&str, &str)] = &[
         ("attention::near_rise_db", "LAMP_ATTENTION_NEAR_CALIBRATED"),
         ("walk_v2::on", "LAMP_ONBOARDING_WALK_V2"),
-        ("Heeding::checking_the_voice", "LAMP_SAME_VOICE_CALLER_ONLY"),
-        (
-            "Heeding::checking_the_voice_for_services",
-            "LAMP_SAME_VOICE_CALLER_ONLY",
-        ),
     ];
 
     /// A function in the crate's source outside its tests: `Type::name` for

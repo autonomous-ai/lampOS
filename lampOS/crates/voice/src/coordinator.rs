@@ -231,18 +231,6 @@ const WAIT_KEEPS_WITHIN_US: u64 = 3_000_000;
 /// further apart than this are each let go.
 const AFTER_LET_GO_US: u64 = 1_000_000;
 
-/// `LAMP_OWN_LINE_KEEPS=on` (#2220, El on lamp-06c1, 20 Oct): a line the
-/// lamp starts on its own (a skill's say, a reminder, a line of the setup
-/// walk, news it tells) waiting for its first
-/// audio is not ended by room sound. On lamp-06c1 two of three of Welcome
-/// back's hellos were dropped as `user_interrupted` by a sound the room made
-/// about 2 s in, before any of their audio. Off unless set.
-pub const OWN_LINE_KEEPS_ENVIRONMENT: &str = "LAMP_OWN_LINE_KEEPS";
-
-fn own_line_keeps_from_environment() -> bool {
-    std::env::var(OWN_LINE_KEEPS_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// The lamp's own line over talk (#2602's design, a63e on 22 Oct: a say
 /// ended `dropped` under office talk): while a line the lamp started on its
 /// own is sounding, talk over it is let go and the line goes on, when the
@@ -419,7 +407,7 @@ fn over_bed_holds(
 /// What the own line's wait knows besides the candidate and the reply.
 #[derive(Clone, Copy, Debug, Default)]
 struct OwnLineWait {
-    /// [`OWN_LINE_KEEPS_ENVIRONMENT`].
+    /// a pending lamp line.
     on: bool,
     /// [`own_line`]'s turn the lamp began itself.
     lamp_began: Option<u64>,
@@ -5225,7 +5213,6 @@ fn provider_arguments(
     arguments.extend(crate::first_output::arguments_from_environment());
     arguments.extend(crate::not_speech::arguments_from_environment());
     arguments.extend(crate::not_speech::unclear_arguments_from_environment());
-    arguments.extend(crate::not_speech::transcription_arguments_from_environment());
     arguments.extend(crate::policy_holds::arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
     arguments.extend(crate::config::patience_arguments_from_environment());
@@ -5235,7 +5222,6 @@ fn provider_arguments(
     arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::messages::arguments_from_environment());
     arguments.extend(crate::going_on_same_one::arguments_from_environment());
-    arguments.extend(crate::turned_away::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
     arguments.extend(crate::scoped_session::arguments_from_environment());
     arguments.extend(crate::name_or_follow_up::arguments_from_environment());
@@ -6812,10 +6798,7 @@ fn conversation_with_gate_inner(
     #[cfg(test)]
     let wait_keeps_answer = wait_keeps_answer || TEST_WAIT_KEEPS_ANSWER.with(std::cell::Cell::get);
     let mut answer_kept_for: Option<crate::admission::CandidateId> = None;
-    // A new sound waits while the lamp's own line has not sounded
-    // (`LAMP_OWN_LINE_KEEPS=on`, #2220), and the candidate it was last
-    // recorded for.
-    let own_line_keeps = own_line_keeps_from_environment();
+    let own_line_keeps = false;
     let mut own_kept_for: Option<crate::admission::CandidateId> = None;
     // The sound last let go while the own line waited, at its deadline or as
     // it sounded, while it goes on (#2602).
@@ -6866,11 +6849,7 @@ fn conversation_with_gate_inner(
     // The turn in hand that was only the lamp's name, and when its speech
     // ended (the call taking the next line).
     let mut call_turn: Option<(u64, u64)> = None;
-    // The turn in hand a confident verdict ended, and when its speech ended,
-    // for speech that goes on from it in the grace
-    // (`LAMP_ENDPOINT_PAUSE_JOIN`, [`crate::pause_join`]): the second route's
-    // only, never kept with the switch off.
-    let pause_join = crate::pause_join::from_environment() && rig.provider.role == "second";
+    let pause_join = false;
     let mut pause_turn: Option<(u64, u64)> = None;
     // The turn that was asked while the room was busy, and when the lamp
     // began to be heard answering it.
@@ -7685,7 +7664,6 @@ fn conversation_with_gate_inner(
                     if always {
                         crate::stop_words::StopWords::always(Box::new(ears))
                             .with_source(crate::stop_words::source())
-                            .with_hold(crate::stop_words::holds_for_own_words())
                             .with_language(language.as_deref())
                             .with_backchannel_holds(crate::stop_words::holds_backchannels())
                             .with_backchannel_debug(crate::stop_words::debugs_backchannels())
@@ -7698,7 +7676,6 @@ fn conversation_with_gate_inner(
                             .with_language(language.as_deref())
                             .with_backchannel_debug(crate::stop_words::debugs_backchannels())
                             .with_asides(crate::stop_words::holds_asides())
-                            .with_commit_waits(crate::stop_words::commit_waits_from_environment())
                     }
                 })
                 .map_err(|error| eprintln!("lamp-voice: stop words are not heard: {error}"))

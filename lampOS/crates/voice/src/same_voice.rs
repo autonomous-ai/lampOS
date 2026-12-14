@@ -62,15 +62,6 @@ pub fn to_stderr() -> Journal {
 
 /// Where the coordinator reads the model's absolute path.
 pub const ENVIRONMENT: &str = "LAMP_SAME_VOICE_MODEL";
-/// `on` exactly, beside [`ENVIRONMENT`], on the second route: the
-/// conversation's voice is its caller's only, the prints of lines let out
-/// for themselves (the name, a call, a face turned to it), never of a line
-/// let out only as the conversation going on. On lamp-4ace on 21 Oct at
-/// 20:06 (sv-ab, the first builder on #2602), one of the other person's
-/// lines let out before its print was back made their voice the
-/// conversation's, and the two people's talk then went on as one
-/// conversation, at cosines of 0.55-0.84. Off unless set.
-pub const CALLER_ONLY_ENVIRONMENT: &str = "LAMP_SAME_VOICE_CALLER_ONLY";
 /// `services` exactly, beside [`ENVIRONMENT`]: the prints are made only for
 /// the linked services' judging (`crate::services::judging_voices`: a
 /// send's voice, a read in full), on the second route only, and only while
@@ -635,7 +626,7 @@ pub struct Voices<P: Printer> {
     /// at the next verdict ([`Self::take_late_other`]).
     late_other: Option<u64>,
     /// The conversation's voice is its caller's only
-    /// ([`CALLER_ONLY_ENVIRONMENT`], [`Self::callers_only`]).
+    /// (caller-only matching, [`Self::callers_only`]).
     caller_only: bool,
     /// With it, a going-on line the eyes saw only the caller speaking
     /// ([`Self::seen_from_the_caller`]): its print becomes the voice of a
@@ -713,7 +704,7 @@ impl<P: Printer> Voices<P> {
     }
 
     /// The conversation's voice is its caller's only, with `on`
-    /// ([`CALLER_ONLY_ENVIRONMENT`]): a line let out only as the
+    /// (caller-only matching): a line let out only as the
     /// conversation going on is judged against it, and never becomes it.
     pub fn callers_only(mut self, on: bool) -> Self {
         self.caller_only = on;
@@ -1738,7 +1729,7 @@ exec sleep 30"#,
     }
 
     /// sv-ab on lamp-4ace (21 Oct 20:06, the first builder on #2602): with
-    /// [`CALLER_ONLY_ENVIRONMENT`], the conversation's voice is its caller's
+    /// caller-only matching, the conversation's voice is its caller's
     /// alone. A calls and A's follow-up goes on. B's line, its print back
     /// only after its answer, is let out as going on (0.35 against A's, over
     /// the bar). Without the switch, B's print joins the conversation's, and
