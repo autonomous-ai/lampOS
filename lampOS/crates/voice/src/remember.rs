@@ -15883,7 +15883,7 @@ impl DaysClient {
             return (gone(), false);
         }
         let started = Instant::now();
-        let deadline = deadline.min(crate::tools::ASK_DEADLINE);
+        let deadline = call_budget(deadline);
         // #1693: something recall gave, by its id, in the scope it was
         // shown from; and everything of whoever is at the lamp.
         // A bare forget with no id would take the last kept thing. When the
@@ -21508,6 +21508,19 @@ fn legacy_exchange(
             Some(answer)
         }
     }
+}
+
+/// A memory call's budget: what it was given, at most
+/// [`crate::tools::ASK_DEADLINE`]. A stepped test scenario spends no logical
+/// time inside one call, so there the budget cannot run out on a loaded
+/// machine, and the scope's host watchdog bounds the real waits instead
+/// (#10088, as the reminders consumer's `request_deadline`).
+fn call_budget(deadline: Duration) -> Duration {
+    #[cfg(test)]
+    if let Some(watchdog) = crate::scenario_clock::host_deadline() {
+        return watchdog.saturating_duration_since(Instant::now());
+    }
+    deadline.min(crate::tools::ASK_DEADLINE)
 }
 
 fn bounded_exchange(socket: &Path, line: &Value, budget: Duration) -> Option<Value> {
@@ -27327,13 +27340,25 @@ mod tests {
         let socket = root.join("m.sock");
         let server = Server::bind(&socket).unwrap();
         let stop = server.stopper();
+        // A loaded build Mac (#10088): each memory request may be held this
+        // long before it is served. The memory asks the clock once a request.
+        let stall_ms = Arc::new(AtomicU64::new(0));
+        let stall = Arc::clone(&stall_ms);
         let worker = std::thread::spawn(move || {
             let mut days = days;
-            server.run(&mut days, &mut || NOW, &mut |_| {}).unwrap();
+            let mut clock = || {
+                std::thread::sleep(Duration::from_millis(stall.load(Ordering::Acquire)));
+                NOW
+            };
+            server.run(&mut days, &mut clock, &mut |_| {}).unwrap();
         });
+        // A stepped scenario spends no logical time inside one call, so no
+        // call's budget runs out on a slow machine; the watchdog bounds the
+        // real waits, here and in this test's own asks.
+        const WATCHDOG: Duration = Duration::from_secs(60);
+        let _scenario = crate::scenario_clock::Scope::enter(WATCHDOG).unwrap();
         let ask = |line: Value| {
-            let answer = bounded_exchange(&socket, &line, Duration::from_secs(2))
-                .expect("the memory answers");
+            let answer = bounded_exchange(&socket, &line, WATCHDOG).expect("the memory answers");
             assert_eq!(answer["ok"], true, "{line}: {answer}");
             answer
         };
@@ -27379,7 +27404,7 @@ mod tests {
                 told,
                 &json!(subject),
                 &owner,
-                Duration::from_secs(2),
+                WATCHDOG,
                 &owner_lease,
             )
         };
@@ -27429,7 +27454,7 @@ mod tests {
                 2
             ))
         );
-        let until = Instant::now() + Duration::from_secs(2);
+        let until = Instant::now() + WATCHDOG;
         let left = || until.checked_duration_since(Instant::now());
         let group =
             agreed_app_group(&socket, &json!("gym coach"), &owner, &left, &owner_lease).unwrap();
@@ -27442,6 +27467,9 @@ mod tests {
             .map(|n| coach(&format!("set {n} zorblax")))
             .collect();
         assert_eq!(listed(), nine);
+        // Nine forgets and their listing, each held past what the call's
+        // 300 ms would allow in all.
+        stall_ms.store(50, Ordering::Release);
         let (told, answered) = client.run_at(
             &call(FORGET, json!({"about": "what the gym coach said"})),
             FIRST_READ,
@@ -27451,6 +27479,7 @@ mod tests {
         );
         assert!(answered, "{told}");
         assert_eq!(told["count"], 9, "{told}");
+        stall_ms.store(0, Ordering::Release);
         assert!(listed().is_empty());
         drop(client);
         stop.stop();
