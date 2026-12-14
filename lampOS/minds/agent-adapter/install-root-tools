@@ -1,0 +1,27 @@
+#!/bin/sh
+# Run as root by the kit before a window: installs read-world and the bus tool root-owned in
+# /usr/local/lib/lamp-mind, checks both by sha256 after the copy, and adds one sudoers rule that
+# lets USER run exactly that read-world with no arguments. `uninstall` removes all three.
+#   install-root-tools USER BUS_TOOL BUS_SHA256 READ_WORLD_SHA256
+set -eu
+[ "$(id -u)" = 0 ] || { echo "install-root-tools: run as root"; exit 2; }
+[ $# = 4 ] || { echo "usage: install-root-tools USER BUS_TOOL BUS_SHA256 READ_WORLD_SHA256"; exit 2; }
+user=$1 bus=$2 bus_sha=$3 rw_sha=$4
+case "$user" in ''|-*|*[!a-z0-9_-]*) echo "install-root-tools: bad user name"; exit 2 ;; esac
+id -u "$user" > /dev/null
+DIR=/usr/local/lib/lamp-mind
+RULE=/etc/sudoers.d/lamp-mind
+put() {
+  install -o root -g root -m 0755 "$1" "$DIR/.$2.new"
+  [ "$(sha256sum < "$DIR/.$2.new" | cut -d' ' -f1)" = "$3" ] || { rm -f "$DIR/.$2.new"; echo "install-root-tools: sha256 mismatch: $1"; exit 3; }
+  mv -f "$DIR/.$2.new" "$DIR/$2"
+}
+install -d -o root -g root -m 0755 "$DIR"
+put "$bus" lamp-bus "$bus_sha"
+put "$(dirname "$0")/read-world" read-world "$rw_sha"
+# A file name with a dot is ignored by sudo, so the unchecked copy is never live.
+printf '%s ALL=(root) NOPASSWD: %s/read-world ""\n' "$user" "$DIR" > "$RULE.new"
+chmod 0440 "$RULE.new"
+visudo -cqf "$RULE.new" || { rm -f "$RULE.new"; echo "install-root-tools: sudoers rule rejected"; exit 4; }
+mv -f "$RULE.new" "$RULE"
+echo "install-root-tools: $DIR/lamp-bus $bus_sha, $DIR/read-world $rw_sha, $RULE for $user"

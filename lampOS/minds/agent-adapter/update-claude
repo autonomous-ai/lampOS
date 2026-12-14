@@ -7,6 +7,7 @@
 # It always exits 0: on an error or at a limit the window starts on the version it has, and the
 # window's own check of the binary follows this step.
 # Usage: update-claude [LIMIT seconds for the update, default 120]
+# CLAUDE_BIN names the binary (default $HOME/.local/bin/claude).
 LIMIT="${1:-120}"
 case "$LIMIT" in ''|*[!0-9]*) LIMIT=120 ;; esac
 PROBE="${UPDATE_CLAUDE_PROBE:-10}"
@@ -18,7 +19,7 @@ if [ "${UPDATE_CLAUDE_INNER:-}" != 1 ]; then
   exit 0
 fi
 LOG="$HOME/mind/claude-update.log"
-BIN="$HOME/.local/bin/claude"
+BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
 export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/mind/claude-home}"
 before=$(timeout -k 2 "$PROBE" "$BIN" --version < /dev/null 2>/dev/null | head -n 1)
 t0=$(date +%s)

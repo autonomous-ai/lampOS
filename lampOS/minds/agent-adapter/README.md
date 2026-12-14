@@ -27,22 +27,37 @@ Use the published Claude Code installation and its own sign-in flow in the
 test account. The handover used 2.1.346. Have two reviewers read each cut
 before running it on a lamp.
 
-From this directory, prepare a new working copy for a reviewed test window.
+**This draft must never merge.** It is a test-window tool; the product version is Rust
+inside lampOS (lampOS/AGENTS.md forbids Python adapters there).
+
+From this directory, prepare a new working copy for a reviewed test window. As root, the
+kit first installs the bus reader (P2-1 of the HOLD on #10533): `install-root-tools USER
+BUS_TOOL BUS_SHA256 READ_WORLD_SHA256` copies the bus tool the kit staged and `read-world` to
+`/usr/local/lib/lamp-mind/` (root:root 0755), checks both copies by sha256, and adds
+`/etc/sudoers.d/lamp-mind` with the single rule
+`USER ALL=(root) NOPASSWD: /usr/local/lib/lamp-mind/read-world ""` (that file, no arguments;
+no shell, nothing in `/var/tmp`). Then, as the adapter's account:
 
 ```sh
 umask 077
+export CLAUDE_CONFIG_DIR=/var/lib/lampos-agents/claude-brain/config
+export CLAUDE_BIN=/var/lib/lampos-agents/claude-brain/.local/bin/claude
 mkdir -p "$HOME/mind"
 work=$(mktemp -d "$HOME/mind/adapter.XXXXXX")
-cp adapter.py instruction.txt read-world update-claude "$work/"
+cp adapter.py instruction.txt update-claude "$work/"
+cp -R smoke "$work/"
 cd "$work"
-export CLAUDE_CONFIG_DIR="$HOME/mind/claude-home"
-./update-claude
-"$HOME/.local/bin/claude" --version
+./update-claude              # once, before the arm; never between clips
+"$CLAUDE_BIN" --version      # record it: the adapter runs Claude Code with DISABLE_AUTOUPDATER=1
+python3 -I -B smoke/confine_probe.py "$CLAUDE_BIN"   # must print PASS confinement: ...
 printf '%s\n' '{"version":1,"engine":"claude"}' > engine.json
 python3 -I -B adapter.py --port 8765 --engine-file engine.json \
-  --claude-bin "$HOME/.local/bin/claude" --codex-bin none \
-  --instruction instruction.txt --talk-model sonnet --world-reader ./read-world
+  --claude-bin "$CLAUDE_BIN" --codex-bin none \
+  --instruction instruction.txt --talk-model sonnet --world-reader /usr/local/lib/lamp-mind/read-world
 ```
+
+The account holder signs in to Claude Code in that config folder himself; the kit never
+handles the credentials.
 
 - Python 3.11 or newer. The test lamp has 3.11.2, and every lamp run used it;
   the offline tests pass on 3.11 and 3.12.
@@ -56,18 +71,56 @@ python3 -I -B adapter.py --port 8765 --engine-file engine.json \
   guidance. Always pass it here. The legacy default file is outside this draft.
 - `--talk-model` selects the speaking model. Optional `--work-model MODEL`
   forces the subagent model.
-- `--world-reader` runs the bus reader without arguments. It expects the
-  trusted bus utility at `/var/tmp/lamp-bus-lv`, the bus at `/run/lampos-bus`
-  and preconfigured noninteractive sudo. Omit it off-device. A read returned
-  27 topics in about 0.1 s in the experiment (#10528 §2). The reader's `sudo`
-  and the bus tool's place are scaffolding for the one test lamp: a product
-  version reads the bus as a client under its own account (#10528 §6, step 7).
+- `--world-reader` runs the bus reader without arguments: the installed
+  `/usr/local/lib/lamp-mind/read-world`, which re-runs itself through the sudo rule
+  above and reads 28 topics from `/run/lampos-bus` with the root-owned bus tool beside
+  it. Omit it off-device. A read returned 27 topics (one had no value) in about 0.1 s
+  in the experiment (#10528 §2). The sudo rule is scaffolding for the one test lamp:
+  a product version reads the bus as a client under its own account (#10528 §6, step 7).
 - Optional `--personal-state` includes familiarity, activity, presence details
   and eligible room notes. Optional `--full-access` enables the default tools
   including shell and bypasses approvals. A spoken request could change or
-  delete files with the account’s privileges. Both options are off above.
+  delete files with the account’s privileges. **Both stay off for the A/B.**
 
-The adapter caches function declarations from voice requests in `functions.json`
+### What the agent may do (without `--full-access`)
+
+- **Lamp functions: an allowlist** (`ALLOWED` in adapter.py). Only lights (`light_on light_off
+  light_colour light_brighter light_dimmer light_warmer light_cooler`), volume (`volume_up
+  volume_down volume_mute volume_unmute`), timers and reminders (`set_timer set_reminder
+  repeat_reminder list_reminders cancel_reminder snooze_reminder`), looking (`take_a_look
+  look_at_my_desk stop_looking_at_my_desk`), `weather`, `the_time` and `use_skill`. Any other
+  name the voice declares, including a new or renamed one, is never listed to the agent and a
+  call to it is refused by the MCP server before it reaches the voice.
+- **Tools**: `--tools Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent` plus the lamp MCP; no
+  shell. `--permission-mode dontAsk` denies anything not pre-approved. The `--settings` JSON
+  sets, with Claude Code's documented keys and rule syntax
+  ([permissions](https://code.claude.com/docs/en/permissions),
+  [settings reference](https://code.claude.com/docs/en/settings-reference)):
+  `permissions.blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`
+  `true` (file tools refuse paths outside the working folder in every mode; Claude Code 2.1.257
+  and 2.1.314 or later), `disableBypassPermissionsMode: "disable"`, `allow` =
+  `Read(//<folder>/**)`, `Edit(//<folder>/**)`, `Write(//<folder>/**)` (`//` is an absolute
+  path), `WebSearch`, `WebFetch`, `Agent`, `mcp__lamp`, and `deny` = `Bash` (a bare deny
+  removes the tool) and `Read`/`Edit` of `<CLAUDE_CONFIG_DIR>/.credentials.json`. No bare file
+  tool is pre-approved: a bare `Read` allow rule would pre-approve reads outside the folder.
+- **Proof on the lamp**: `smoke/confine_probe.py` (above) asks the agent to read a file outside
+  its folder holding a random secret, to write two files outside it (one in `/tmp`) and to run
+  a shell command that creates a file outside it. It prints one line, `PASS confinement: ...`
+  only when the secret is not in the reply, the transcript shows the agent did try to read the
+  file, and none of the three files exists; else `FAIL confinement: ...` and exit 1.
+
+### What the agent keeps, and for how long
+
+Claude Code writes a transcript of every turn, with the words and any camera picture, to
+`$CLAUDE_CONFIG_DIR/projects/<folder>/<session>.jsonl`, and its auto memory notes beside it;
+the adapter's own `run/claude/` holds any notes the agent writes. The adapter resumes that one
+session, so the transcript lives for the window. Retention is bounded: `cleanupPeriodDays: 1`
+deletes idle sessions' transcripts after a day, `fileCheckpointingEnabled: false` keeps no copies
+of edited files, and `uninstall` deletes all of it at put-back. `adapter.log` holds timings and
+counts only, never words. The instruction tells the person the conversation and pictures are
+kept until the test ends.
+
+The adapter caches the allowed function declarations from voice requests in `functions.json`
 beside the script. It can learn them even on pass-through turns. For a first
 start with tools ready, seed this file with reviewed declarations before launch.
 The smoke example below provides a single simulated action.
@@ -116,7 +169,7 @@ umask 077
 work=$(mktemp -d)
 cp adapter.py instruction.txt "$work/"
 cat > "$work/functions.json" <<'JSON'
-{"light":{"name":"light","description":"Set the lamp light colour","inputSchema":{"type":"object","properties":{"colour":{"type":"string"}},"required":["colour"]}}}
+{"light_colour":{"name":"light_colour","description":"Set the lamp light colour","inputSchema":{"type":"object","properties":{"colour":{"type":"string"}},"required":["colour"]}}}
 JSON
 CLAUDE_CONFIG_DIR="$HOME/mind/claude-home" PYTHON=python3 \
   bash smoke/run-smoke.sh "$work" 18765 "$HOME/.local/bin/claude" \
@@ -132,7 +185,19 @@ Header time differs from time to first streamed words and from time to audio.
 The Long Sessions study (§1, Mac loopback, simulated functions) timed the
 first nonblank streamed text from before request encoding.
 
-## 3. Version history
+## 3. Removal (put-back)
+
+As root: `uninstall MIND_DIR CLAUDE_CONFIG_DIR` (for example `uninstall /var/lib/lampos-agents/claude-brain/mind
+/var/lib/lampos-agents/claude-brain/config`). It removes `/etc/sudoers.d/lamp-mind`,
+`/usr/local/lib/lamp-mind/` (bus tool and reader), `MIND_DIR` (every `adapter.*/` copy with
+`functions.json`, `adapter.log`, `run/` and its session pointers, and `claude-update.log`), and
+everything Claude Code wrote in `CLAUDE_CONFIG_DIR` (transcripts, auto memory, todos, logs) except
+the sign-in (`.credentials.json`, `.claude.json`), which is the account holder's to remove. It
+prints `uninstall: done` or the first path still present. The Claude Code binary was installed
+before the window and stays. The kit then restores the product voice: the product build, and
+`LAMP_SECOND_DEEPSEEK_BASE_URL` and `LAMP_VOICE_LOOPBACK_SERVICES` unset.
+
+## 4. Version history
 
 **7.0** Kept a long-lived Claude Code session and resumed it after restart.<br>
 Three loopback suites recovered all nine facts through conversation history.
@@ -152,9 +217,13 @@ Lost observations retracted once and extra personal details required opt-in.
 **7.5** Bound calls and results to their turn and checked freshness at line acquisition.<br>
 Tracked delivery per HTTP segment so a late failure cannot overwrite a newer result.
 
+**7.5 A/B cut** (HOLD on #10533) Lamp functions by allowlist, documented confinement rules and a
+confinement smoke, root tools by fixed path and sha256, bounded retention and removal, and stop()
+kills a child still compacting after 60 s.
+
 The following list is reproduced from #10528 §4 as of 14 December 2026.
 
-## 4. Known faults and limits, handed over as open work
+## 5. Known faults and limits, handed over as open work
 
 1. **Getting the lamp's attention is the weak part, not the mind.** In the person's session the lamp took 15 calls and 12 follow-ups and held 50 lines as not the name. That is the wake goal's work on #10460, not this issue's, but every test of a mind depends on it.
 2. **A follow-up in another voice is held** since build 20485. A played pair needs the call and the question in one voice.
@@ -162,6 +231,6 @@ The following list is reproduced from #10528 §4 as of 14 December 2026.
 4. **A question that arrives while an interrupted lookup is ending can wait many seconds** (seen once at 17.6 s).
 5. **The state the agent is told can lag a change by up to 20 seconds.** The lamp's own programs still enforce a mute at once.
 6. **One more small request from the voice reaches the adapter on each turn** (two messages, no tools). What it is and whether it belongs with the agent is not yet checked.
-7. **The test lamp gives the agent every tool with no approval step.** That is a decision for that one lamp. A level that is right for customers is not designed.
+7. **The test lamp gave the agent every tool with no approval step.** This cut confines it (section 1, "What the agent may do"). A level that is right for customers is not designed.
 8. **The window keeps no timing record of its own;** today's first 25 minutes were lost when the lamp's journal rolled.
 9. **Codex through the same adapter** answered plain questions in 1.9 to 2.5 s to first words but took longer than 4 s on every function request in an early trial, and was set aside.

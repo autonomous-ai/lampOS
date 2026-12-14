@@ -4,10 +4,11 @@
 # Read-only, one sudo for the whole read (measured on the test lamp: 27 topics in 0.10 s).
 # The topics are those of Core Loop's state map (issue #10454); the adapter picks the
 # fields and passes nothing else on.
-BUS=/var/tmp/lamp-bus-lv
-ROOT=/run/lampos-bus
-exec sudo -n /bin/sh -c 'bus=$0; root=$1; shift; for t in "$@"; do "$bus" --root "$root" latest "$t" 2>/dev/null; done; exit 0' \
-  "$BUS" "$ROOT" \
+# Runs from its root-owned install path only: install-root-tools puts it and the bus tool
+# (both sha256-checked) in DIR, and a sudoers rule names this exact file with no arguments.
+DIR=/usr/local/lib/lamp-mind
+[ "$(id -u)" = 0 ] || exec sudo -n "$DIR/read-world"
+for t in \
   body/joint_states body/limits expression/state light/state \
   room/presence room/state room/activity \
   humans/faces/tracked humans/familiar humans/doing \
@@ -16,3 +17,5 @@ exec sudo -n /bin/sh -c 'bus=$0; root=$1; shift; for t in "$@"; do "$bus" --root
   voice/state voice/link voice/activity voice/mute voice/privacy \
   speaker/state character/energy board/state board/heat lamp/health \
   tasks/status schedule/due world/state
+do "$DIR/lamp-bus" --root /run/lampos-bus latest "$t" 2>/dev/null; done
+exit 0

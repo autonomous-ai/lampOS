@@ -66,7 +66,7 @@ def end(value):
     emit(type="result",result=value,subtype="success",session_id=sid)
 args=sys.argv[1:]
 with Path("argv").open("a") as f:
-    print(json.dumps([args,os.getenv("CLAUDE_CODE_SUBAGENT_MODEL"),os.getenv("CLAUDE_CODE_SUBAGENT_MODEL_FORCE")]),file=f)
+    print(json.dumps([args,os.getenv("CLAUDE_CODE_SUBAGENT_MODEL"),os.getenv("CLAUDE_CODE_SUBAGENT_MODEL_FORCE"),os.getenv("DISABLE_AUTOUPDATER")]),file=f)
 sid=str(uuid.uuid4())
 if "--resume" in args:
     sid=args[args.index("--resume")+1]
@@ -141,6 +141,24 @@ class Base(unittest.TestCase):
             time.sleep(.02)
         self.fail("condition timed out")
 
+
+# The 57 functions the voice declared on the test lamp (#10528, PM 14 Dec 14:27: the 44 served plus the 13 dropped).
+VOICE_57 = """
+cancel_reminder change_skill desk_time end_role forget_my_face go_to_sleep harness_status light_brighter
+light_colour light_cooler light_dimmer light_off light_on light_warmer list_reminders look_at_my_desk make_skill
+move_reminder photo_face_no photo_face_yes redo_setup remember_my_face repeat_reminder reports_state reports_stop
+service_read service_write services_connected set_reminder set_role set_timer setup_step sign_in_answer
+sign_in_computer snooze_reminder stop_looking_at_my_desk take_a_look the_time use_skill volume_down volume_mute
+volume_unmute volume_up weather
+remember recall forget forget_everything keep_rule list_rules forget_rule
+start_agent_task check_agent_task confirm_agent_task stop_agent_task web_search fetch_page
+""".split()
+ALLOWED = set("""
+light_on light_off light_colour light_brighter light_dimmer light_warmer light_cooler
+volume_up volume_down volume_mute volume_unmute
+set_timer set_reminder repeat_reminder list_reminders cancel_reminder snooze_reminder
+take_a_look look_at_my_desk stop_looking_at_my_desk weather the_time use_skill
+""".split())
 
 PERMIT={"voice/privacy":dict(permitted=True,physical_muted=False,expires_at_us=1050000),"voice/mute":dict(muted=False)}
 FORBIDDEN={"Software mic","Controls","Speaker","Voice","Voice link"}
@@ -568,8 +586,18 @@ raise SystemExit(1)
         chosen = a.ROOT/"instruction.txt"
         with patch.object(a, "INSTRUCTION", chosen):
             self.assertEqual(a.instruction(), chosen.read_text().rstrip()+a.BODY)
-        self.assertEqual(len(a.EXCLUDED),13)
-        self.assertTrue({"web_search","fetch_page"}<=a.EXCLUDED)
+
+    def test_allowlist(self):
+        """Given every function the voice declares (#10528, 14 Dec: 57 on the test lamp), the agent
+        is offered exactly the allowlist, also from a seeded functions.json."""
+        offered = a.functions(dict(tools=[dict(type="function", function=dict(name=n)) for n in VOICE_57]))
+        self.assertEqual(set(offered), ALLOWED)
+        self.assertEqual(a.ALLOWED, ALLOWED)
+        self.assertEqual(a.functions(dict(tools=[dict(type="function", function=dict(name="some_new_function"))])), {})
+        seeded = self.root/"functions.json"
+        seeded.write_text(json.dumps({n: dict(name=n) for n in VOICE_57 + ["some_new_function"]}))
+        with patch.object(a, "FUNCTIONS", seeded):
+            self.assertEqual(set(a.kept_functions()), ALLOWED)
 
 
 class HTTP(Base):
@@ -675,13 +703,25 @@ print(json.dumps(dict(topic="light/state",at_unix_ms=time.time()*1000,data=dict(
         self.wait(lambda:any(k.get("web")==2 and k["agents"]==1 for k in self.logs()))
         self.assertFalse(any("replay" in k for k in self.logs()))
         self.assertNotIn("report",(self.root/"adapter.log").read_text())
-        args,work,force=json.loads((self.folder/"argv").read_text())
-        self.assertEqual((work,force),("helper","1"))
+        args,work,force,updater=json.loads((self.folder/"argv").read_text())
+        self.assertEqual((work,force,updater),("helper","1","1"))
         self.assertIn("--replay-user-messages",args)
         self.assertEqual(args[args.index("--model")+1],"synthetic")
         self.assertEqual(args[args.index("--append-system-prompt")+1],"Whole custom prompt."+a.BODY)
-        self.assertIn("WebFetch",args[args.index("--tools")+1])
-        self.assertNotIn("Bash",args[args.index("--tools")+1])
+        self.assertEqual(args[args.index("--tools")+1],"Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent")
+        self.assertEqual(args[args.index("--permission-mode")+1],"dontAsk")
+        self.assertNotIn("--allowedTools",args)
+        settings=json.loads(args[args.index("--settings")+1])
+        self.assertEqual((settings["cleanupPeriodDays"],settings["fileCheckpointingEnabled"]),(1,False))
+        rules=settings["permissions"]
+        own="/"+str(self.folder.resolve())+"/**"
+        self.assertTrue(rules["blockReadsOutsideWorkingDirectories"] and rules["blockWritesOutsideWorkingDirectories"])
+        self.assertEqual(rules["disableBypassPermissionsMode"],"disable")
+        # No bare file tool is pre-approved: a bare Read or Edit rule would reach outside the folder.
+        self.assertEqual(rules["allow"],[f"Read({own})",f"Edit({own})",f"Write({own})",
+                                         "WebSearch","WebFetch","Agent","mcp__lamp"])
+        self.assertIn("Bash",rules["deny"])
+        self.assertIn(f"Read(/{self.root/'profile'}/.credentials.json)",rules["deny"])
 
     def test_queue_order(self):
         box=a.Outbox()
@@ -964,7 +1004,7 @@ class Turns(Base):
     ask = HTTP.ask
     inputs = HTTP.inputs
     path = "/v1/chat/completions"
-    tools = [dict(type="function", function=dict(name="light"))]
+    tools = [dict(type="function", function=dict(name="light_on"))]
 
     def setUp(self):
         super().setUp()
@@ -999,7 +1039,7 @@ class Turns(Base):
 
     def mcp(self, n=1):
         return self.get(self.engine.token, dict(id=n, method="tools/call",
-            params=dict(name="light", arguments=dict(level=n))))["result"]
+            params=dict(name="light_on", arguments=dict(level=n))))["result"]
 
     def interrupt(self, c):
         c.close()
@@ -1076,10 +1116,38 @@ class Turns(Base):
         self.assertEqual(response["content"][0]["text"], "That function is not available right now.")
         self.finish(c)
 
+    def test_refused_function(self):
+        """The voice declares every function, but a call to one outside the allowlist is refused
+        by the MCP server and never becomes a call the lamp sees."""
+        e = self.engine
+        everything = [dict(type="function", function=dict(name=n)) for n in VOICE_57]
+        e.tools = a.functions(dict(tools=everything))
+        c = self.begin("held", everything)
+        self.assertEqual(e.current, ALLOWED)
+        listed = self.get(e.token, dict(id=1, method="tools/list"))["result"]["tools"]
+        self.assertEqual({t["name"] for t in listed}, ALLOWED)
+        for n, name in enumerate(["forget_my_face", "redo_setup", "sign_in_answer", "service_write",
+                                  "set_role", "make_skill", "go_to_sleep", "remember", "some_new_function"]):
+            reply = self.get(e.token, dict(id=n, method="tools/call", params=dict(name=name, arguments={})))
+            self.assertEqual(reply["error"]["code"], -32601, name)
+        self.assertTrue(e.calls.empty())
+        self.assertFalse(e.pending)
+        self.finish(c)
+
+    def test_stop_bounded_while_compacting(self):
+        """A child that reports compacting and never finishes is killed after the cap."""
+        e = self.engine
+        e.stream.compacting = True
+        with patch.object(a, "COMPACTION_CAP", .3):
+            t = time.monotonic()
+            e.stop()
+        self.assertLess(time.monotonic() - t, 2)
+        self.assertIsNone(e.process)
+
     def test_stale_batch(self):
         c = self.begin("held", self.tools)
         e = self.engine
-        stale = a.Call(dict(name="light"), e.generation-1)
+        stale = a.Call(dict(name="light_on"), e.generation-1)
         e.calls.put(stale)
         e.events.put(e.calls)
         self.assertEqual(stale.result.get(timeout=1), "the lamp did not answer")
@@ -1102,7 +1170,7 @@ class Turns(Base):
         self.assertEqual(len(msg["tool_calls"]), count)
         messages = [msg]
         for call in msg["tool_calls"]:
-            self.assertEqual(call["function"]["name"], "light")
+            self.assertEqual(call["function"]["name"], "light_on")
             n = json.loads(call["function"]["arguments"])["level"]
             messages.append(dict(role="tool", tool_call_id=call["id"], content=f"ok {n}"))
         pending = next(iter(e.pending.values()))

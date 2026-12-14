@@ -52,10 +52,17 @@ FUNCTIONS = ROOT / "functions.json"
 ROOM = "What you know of the room now:"
 WORLD_READER = None
 PERSONAL_STATE = False
-EXCLUDED = frozenset("""
-remember recall forget forget_everything keep_rule list_rules forget_rule
-start_agent_task check_agent_task confirm_agent_task stop_agent_task web_search fetch_page
+# The only lamp functions this mind is ever offered or may call (#10528 A/B; HOLD P1-1 on #10533).
+# An allowlist, so a new or renamed voice function stays out until someone adds it here. Face,
+# setup, sign-in, service, role, skill-making, memory, agent-task and sleep functions never reach it.
+ALLOWED = frozenset("""
+light_on light_off light_colour light_brighter light_dimmer light_warmer light_cooler
+volume_up volume_down volume_mute volume_unmute
+set_timer set_reminder repeat_reminder list_reminders cancel_reminder snooze_reminder
+take_a_look look_at_my_desk stop_looking_at_my_desk weather the_time use_skill
 """.split())
+# A child that says it is compacting gets this long before stop() kills it (HOLD P2-4).
+COMPACTION_CAP = 60
 
 
 def message_text(m):
@@ -538,7 +545,7 @@ def kept_functions():
     try:
         kept = json.loads(FUNCTIONS.read_text())
         if isinstance(kept, dict) and all(isinstance(v, dict) for v in kept.values()):
-            return {k: v for k, v in kept.items() if k not in EXCLUDED and v.get('name') == k}
+            return {k: v for k, v in kept.items() if k in ALLOWED and v.get('name') == k}
     except (OSError, ValueError):
         pass
     return {}
@@ -553,7 +560,8 @@ def keep_functions(tools):
 
 
 def wait_for_compaction(process, stream):
-    while stream.compacting and process.poll() is None:
+    end = monotonic() + COMPACTION_CAP
+    while stream.compacting and process.poll() is None and monotonic() < end:
         time.sleep(.05)
 
 
@@ -769,7 +777,7 @@ def functions(body):
         if (not isinstance(f, dict) or not isinstance(f.get("name"), str)
                 or not 1 <= len(f["name"]) <= 64 or not f["name"].replace("-", "_").isidentifier()):
             raise Failure(400)
-        if f["name"] in EXCLUDED:
+        if f["name"] not in ALLOWED:
             continue
         schema = dict(f["parameters"]) if isinstance(f.get("parameters"), dict) else {}
         schema["type"] = "object"
@@ -824,6 +832,21 @@ def drain_stderr(pipe, tail):
         while chunk := pipe.read1(2048):
             del tail[:max(0, len(tail) + len(chunk) - 2048)]
             tail.extend(chunk)
+
+
+def confinement(cwd):
+    """Claude Code permission rules for the default (not --full-access) mode, documented syntax:
+    https://code.claude.com/docs/en/permissions (rule syntax, `//path` = absolute path, deny before
+    allow, `dontAsk` mode) and settings-reference (blockReads/WritesOutsideWorkingDirectories).
+    File tools stay in `cwd`; no shell; the web, subagents and the lamp's MCP functions are pre-approved.
+    Anything else would prompt, and `dontAsk` (passed on the command line) denies it instead."""
+    own = "/" + str(cwd) + "/**"
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()/".claude")
+    return dict(
+        blockReadsOutsideWorkingDirectories=True, blockWritesOutsideWorkingDirectories=True,
+        disableBypassPermissionsMode="disable",
+        allow=[f"Read({own})", f"Edit({own})", f"Write({own})", "WebSearch", "WebFetch", "Agent", "mcp__lamp"],
+        deny=["Bash", f"Read(/{config}/.credentials.json)", f"Edit(/{config}/.credentials.json)"])
 
 
 class Engine:
@@ -969,10 +992,11 @@ class Engine:
         url = f"http://127.0.0.1:{self.port}{self.token}"
         files = FILES + ",WebSearch,WebFetch,Agent"
         servers = {"lamp": dict(type="http", url=url)} if self.tools else {}
-        settings = dict(autoMemoryEnabled=True, disableAllHooks=True)
+        # Transcripts of idle sessions go after a day, and edited files are not snapshotted.
+        settings = dict(autoMemoryEnabled=True, disableAllHooks=True, cleanupPeriodDays=1,
+                        fileCheckpointingEnabled=False)
         if not self.full_access:
-            settings["permissions"] = dict(blockReadsOutsideWorkingDirectories=True,
-                                           blockWritesOutsideWorkingDirectories=True)
+            settings["permissions"] = confinement(self.cwd)
         cmd = [self.binary, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                "--include-partial-messages", "--verbose", "--replay-user-messages",
                "--model", TALK_MODEL,
@@ -981,12 +1005,13 @@ class Engine:
         if self.full_access:
             cmd.extend(["--permission-mode", "bypassPermissions"])
         else:
-            cmd.extend(["--tools", files, "--allowedTools", files, "mcp__lamp"])
+            cmd.extend(["--tools", files, "--permission-mode", "dontAsk"])
         if sid:
             cmd.extend(["--resume", sid])
-        env = None
+        # The version is held for the whole arm: update-claude runs once before it, never during.
+        env = dict(os.environ, DISABLE_AUTOUPDATER="1")
         if WORK_MODEL:
-            env = dict(os.environ, CLAUDE_CODE_SUBAGENT_MODEL=WORK_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1")
+            env.update(CLAUDE_CODE_SUBAGENT_MODEL=WORK_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1")
         self.process = subprocess.Popen(cmd, cwd=self.cwd, stdin=subprocess.PIPE, env=env,
             umask=0o077,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
@@ -1455,7 +1480,7 @@ class Handler(BaseHTTPRequestHandler):
             result = dict(tools=list(engine.tools.values()))
         elif method == "ping":
             result = {}
-        elif method == "tools/call" and params.get("name") in engine.tools:
+        elif method == "tools/call" and params.get("name") in ALLOWED and params.get("name") in engine.tools:
             with engine.turn_lock:
                 stale = generation != engine.generation
                 declared = params["name"] in engine.current
