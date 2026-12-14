@@ -142,7 +142,7 @@ topic = "reminders"
 holds = ["every week on a day you name"]
 
 [[ask]]
-said = "How do I stop the water reminders?"
+said = "How do I stop the sit-back nudges?"
 topic = "nudges"
 holds = ["not today", "snooze it until tomorrow morning"]
 
