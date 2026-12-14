@@ -6188,40 +6188,21 @@ after a take-over, but now for every turn:
         `simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used`
         and `simple_call_a_line_let_go_from_memory_never_revives_its_hearing`.
     - **Follow-ups under the simple rule.** Admitted lines keep the simple call note. The model cannot decline a follow-up, a cut-in or a carried line with `not_for_me`.
-      - **The same caller** (with `LAMP_SIMPLE_CALL=on`, no switch of its
-        own, under the owner's word of 11 Dec 07:37; the PM at 06:46 and
-        07:51 on 11 Dec, agreed with Quiet). Before the rule holds
-        the attention in `judge`, the worker reads the line's cosine to its
-        caller (`Heeding::caller_of`): `like_asker` on the product's own
-        prints (`Heeding::kept_voices`, the services', the join's, or the
-        gate's own), which
-        no conversation rule's reading changes, and never the line's one
-        judgement. The caller's print is the print of the line that began
-        the conversation, never the conversation's voice, which takes in
-        each answered line. Right after the `SIMPLE_HEARD_CALL` override,
-        every `SIMPLE_GOING_ON` line gets the counts line `lamp-voice second:
-        request N: the same caller: path …; caller cosine … against the bar
-        …` (or `caller: its print had not come`, `no print of its
-        own`, `no caller's print`, `no prints on this lamp`), `face
-        turned|not turned|unknown; line … ms, under|over the 600 ms length
-        bar (shown only); voiced … ms of … ms (…), levels …/…; confidence …
-        mean, … least, of … finals; the lamp's words ended … ms before it;
-        moving … ms of the 15 s before it (last …), sounding … ms (last …);
-        held: another voice than the caller's|let out`, never a word. For it the coordinator
+      - **Caller similarity is diagnostic only** (#10529). A line admitted by
+        `SIMPLE_GOING_ON` stays admitted regardless of its CAM++ cosine to
+        the conversation's first caller. The 20 s window still expires
+        normally and a reply can renew it. A nearby TV can also continue
+        the conversation. The worker logs the score against the historical
+        0.30 reference, or the reason it is missing, and ends the counts
+        line with `let out`. No words or voice prints are included.
+        For speech duration the coordinator
         sends `ProviderInput::Voiced` before each line's `End`
         (`coordinator::voiced_note`; never for a local-only turn, nor into
         the `End`'s last slot), the speech to text's confidence is noted at
         the line's end (`same_caller::heard_with`, from Nova's finals), and
         `body/joint_states` and `voice/sound` are read every 100 ms
-        (`same_caller::Gate::read_own_acts`). A `SIMPLE_GOING_ON` line whose cosine is under
-        `same_voice::DIFFERENT_BELOW` (0.30) is held (`same_caller::HELD`); a
-        line with no cosine and every other path stand as before. The hold
-        still allows a bare stop to cancel a voice-started skill, including
-        the first three seconds after speech. With nothing running the
-        hold stands. A line begun over playback gets no voice print, and
-        its stop can retire the cut ring. See
-        `same_caller_checks_a_quiet_stop_but_never_prints_over_playback` and
-        `same_caller_hold_cannot_hide_a_stop_of_active_work`. **The
+        (`same_caller::Gate::read_own_acts`). A bare stop can
+        still stop active playback or a running skill. **The
         gate's own prints** (the PM's ruling of 12 Dec, #9697 c7648286688;
         the owner's of 29 Nov: two people at the desk are told apart by
         voice): under the product's `LAMP_SAME_VOICE_FOR=services`, the
@@ -6234,20 +6215,10 @@ after a take-over, but now for every turn:
         only the gate reads them; the services' judge, the owner's enrolled
         print, a write's wait, the join and the window see none
         (`Heeding::gate_prints_only`). Test
-        `under_the_products_settings_the_gate_has_its_own_prints`. On 10–11
-        Dec's mic2 it holds 48 of the 256 chain heads, and 0 of the 10
-        printable follow-ups of the goal's 72 pairs (lowest 0.42; the other
-        62 have no print and stand) (#9697 c7605444103). Why: on
-        lamp-dbda a clip with speech, looping near the lamp, kept the
-        going-on window open (10–11 Dec), as a TV or a video at home would.
-        Its limits: a line under 1.5 s has no print and stands (68% of
-        Thursday's 256 heads), and 96 of Thursday's 126 chains began with a
-        call from the loop itself, which is then the caller (#9697
-        c7604602643). Tests: `same_caller`'s own, the worker's
-        `simple_call::same_caller` (another voice held, the caller's own voice
-        goes on, a short line stands, a new call is its own caller,
-        unchecked, no prints, only with the simple rule), `call_wait::the_voiced_note_goes_only_with_the_simple_rule_and_a_free_slot`
-        and `stt::the_finals_confidence_is_kept_for_the_same_caller`.
+        `under_the_products_settings_the_gate_has_its_own_prints`.
+        The earlier TV-loop analysis (#9697 c7605444103) describes
+        the removed hold. See `ordinary_follow_ups_renew_with_a_low_missing_or_carried_print`
+        and `both_voices_can_follow_up` for current behavior.
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A

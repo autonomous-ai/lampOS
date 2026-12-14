@@ -6025,7 +6025,7 @@ pub fn serve(
             .is_ok_and(|heeding| heeding.gates_by_caller());
         if gates_by_caller {
             eprintln!(
-                "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is held when its voice's cosine to the caller's print is under {:.2}; each such line gets a counts line of its likeness, speech, and the lamp's own words, motion and sound in the 15 s before it",
+                "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is never held by caller cosine (reference {:.2} only); each such line gets a counts line of its likeness, speech, and the lamp's own words, motion and sound in the 15 s before it",
                 crate::second_provider::same_caller::BAR
             );
             if let Some(root) = files.bus_root.as_deref()
@@ -9561,7 +9561,7 @@ impl Heeding {
 
     /// The same caller (#9697 goal 2), with the one simple rule: a line let
     /// out only as begun within 20 s of the lamp's words
-    /// ([`SIMPLE_GOING_ON`]) in another voice than the caller's is held, and
+    /// ([`SIMPLE_GOING_ON`]) keeps its verdict, and
     /// each such line gets a counts line
     /// ([`crate::second_provider::same_caller`]).
     pub(crate) fn checking_the_caller(&mut self) {
@@ -12828,16 +12828,11 @@ impl Heeding {
                 );
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
             }
-            // The same caller (#9697 goal 2): a going-on line in another
-            // voice than the caller's is held, and each going-on line's
-            // cosine, face, length, speech and the lamp's own words, motion
-            // and sound before it go to the journal as counts. Calls and
-            // lines after a call keep theirs.
+            // #10529: the score describes a follow-up but cannot veto it.
             if let Some(gate) = self.same_caller.as_ref()
                 && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
             {
                 let voiced = gate.voiced_of(request);
-                let held = crate::second_provider::same_caller::Gate::holds(caller);
                 let path = SIMPLE_GOING_ON;
                 eprintln!(
                     "{}",
@@ -12854,14 +12849,9 @@ impl Heeding {
                                 .said_until_us
                                 .map(|until| seen.began_us.saturating_sub(until) / 1_000),
                             acts: gate.own_acts(seen.began_us),
-                            held,
                         },
                     )
                 );
-                if held {
-                    own =
-                        crate::attention::Verdict::Hold(crate::second_provider::same_caller::HELD);
-                }
             }
             // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
             // start beside what its words began with, as counts in the
@@ -16720,10 +16710,7 @@ mod tests {
 
     /// #8839: a no-look arithmetic follow-up 15 s after the answer, with
     /// product voice prints and optionally an earlier line recorded as another voice.
-    /// Since 11 Dec (#9697 goal 2, the same caller) a follow-up whose print
-    /// is plainly another voice than the caller's, under 0.30, is held under
-    /// the one simple rule; at 0.30, with no print, or the caller's own, it
-    /// goes on and renews, carried or not.
+    /// Caller similarity cannot prevent admission or renewal (#10529).
     #[test]
     fn ordinary_follow_ups_renew_with_a_low_missing_or_carried_print() {
         use crate::room_told::Room;
@@ -16820,17 +16807,20 @@ mod tests {
                 *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
                 (admitted, renewed)
             };
-        for (score, goes_on) in [
-            (Some(26), false),
-            (Some(29), false),
-            (Some(30), true),
-            (None, true),
-            (Some(100), true),
+        for score in [
+            Some(10),
+            Some(26),
+            Some(27),
+            Some(28),
+            Some(29),
+            Some(30),
+            None,
+            Some(100),
         ] {
             for carried in [false, true] {
                 assert_eq!(
                     run_with(true, score, carried, &[]),
-                    (goes_on, goes_on),
+                    (true, true),
                     "{score:?}, carried={carried}"
                 );
             }

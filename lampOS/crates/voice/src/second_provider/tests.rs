@@ -17166,15 +17166,15 @@ async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
     }
 }
 
-/// #9697: inject the different-print verdict after recognition. Over a
+/// #9697: exercise both a simple hold and an admitted stop after recognition. Over a
 /// reply the coordinator has cut the audio already, but still needs
 /// StopAnswered to retire a ring. With nothing running the hold stands.
 #[tokio::test]
-async fn same_caller_hold_cannot_hide_a_stop_of_active_work() {
+async fn simple_call_stops_active_work_with_or_without_a_hold() {
     let _thread = thread_held();
     // A sound or ring can start with no preceding conversation. In that
     // case the simple rule can hold the line even without a voice print.
-    for hold in [super::same_caller::HELD, super::SIMPLE_HELD] {
+    for hold in [None, Some(super::SIMPLE_HELD)] {
         for (over, ago, running, words, stop) in [
             (false, 1, true, "Stop.", true),
             (false, 8, true, "Stop.", true),
@@ -17191,6 +17191,10 @@ async fn same_caller_hold_cannot_hide_a_stop_of_active_work() {
             (false, 1, true, "Don't stop.", false),
             (false, 1, true, "Wait, what time is it?", false),
         ] {
+            // The wider held-stop vocabulary and suppression only apply to held lines.
+            if hold.is_none() && (!stop || words != "Stop.") {
+                continue;
+            }
             let script = Arc::new(Script {
                 heard: Mutex::new([Ok(words.to_owned())].into()),
                 ..Script::default()
@@ -17199,7 +17203,7 @@ async fn same_caller_hold_cannot_hide_a_stop_of_active_work() {
             let mut engine = engine
                 .taking_simple_calls()
                 .ending_spoken_stops(true)
-                .heeding(Arc::new(move |_, _, _, _, _| Some(hold)))
+                .heeding(Arc::new(move |_, _, _, _, _| hold))
                 .judging_kept_lines(Arc::new(|_, _, _| false));
             if running {
                 crate::made_run::ran_here("photo-booth", std::time::Instant::now());
@@ -17221,7 +17225,7 @@ async fn same_caller_hold_cannot_hide_a_stop_of_active_work() {
             assert_eq!(
                 out.contains(&"stop:1".to_owned()),
                 stop,
-                "{hold} {over} {ago} {running} {words} {out:?}"
+                "{hold:?} {over} {ago} {running} {words} {out:?}"
             );
             assert!(script.asked.lock().unwrap().is_empty());
             crate::made_run::quiet_stop_taken("Stop.", false, false, std::time::Instant::now());

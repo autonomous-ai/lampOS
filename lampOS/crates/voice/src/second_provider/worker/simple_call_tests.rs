@@ -2039,7 +2039,6 @@ fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_ba
 mod same_caller {
     use super::*;
     use crate::second_provider::Heard;
-    use crate::second_provider::same_caller::HELD;
 
     #[derive(Default)]
     struct Voice(std::collections::VecDeque<(u64, Result<Vec<f32>, String>)>);
@@ -2112,7 +2111,7 @@ mod same_caller {
     }
 
     #[test]
-    fn same_caller_checks_a_quiet_stop_but_never_prints_over_playback() {
+    fn caller_similarity_never_vetoes_a_stop() {
         let _one = crate::provider_worker::tests::one_thread();
         for over in [false, true] {
             let mut heeding = checked(true);
@@ -2136,22 +2135,18 @@ mod same_caller {
                     "Stop.",
                     signs(None, crate::room_told::Room::Unknown, vec![]),
                 ),
-                (!over).then_some(HELD),
+                None,
                 "over playback: {over}"
             );
         }
     }
 
     #[test]
-    fn another_voice_than_the_callers_is_held_and_the_callers_goes_on() {
+    fn both_voices_can_follow_up() {
         let _one = crate::provider_worker::tests::one_thread();
         let mut heeding = checked(true);
         assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
-        assert_eq!(
-            line(&mut heeding, 2, -1, 3.0, false),
-            Some(HELD),
-            "B, going on"
-        );
+        assert_eq!(line(&mut heeding, 2, -1, 3.0, false), None, "B, going on");
         assert_eq!(line(&mut heeding, 3, 1, 3.0, false), None, "A, going on");
         assert_eq!(
             line(&mut heeding, 4, -1, 0.8, false),
@@ -2180,11 +2175,7 @@ mod same_caller {
             None,
             "B going on after B's call: B is the caller"
         );
-        assert_eq!(
-            line(&mut heeding, 4, 1, 3.0, false),
-            Some(HELD),
-            "A, now another"
-        );
+        assert_eq!(line(&mut heeding, 4, 1, 3.0, false), None, "A, now another");
     }
 
     #[test]
@@ -2202,7 +2193,7 @@ mod same_caller {
     /// was started, every line read "no prints on this lamp", and B going on
     /// after A's call stood (GOAL-RUN 1 and the A/B on lamp-dbda, 12 Dec).
     /// Through the worker's own setup, as `serve` calls it: the child starts
-    /// for the gate alone, B is held, A goes on, and no other reader sees a
+    /// for the gate alone, both voices go on, and no other reader sees a
     /// print. With services linked and not in the private room: the same.
     #[test]
     fn under_the_products_settings_the_gate_has_its_own_prints() {
@@ -2240,13 +2231,17 @@ mod same_caller {
             );
             assert_eq!(
                 line(&mut heeding, 2, -1, 3.0, false),
-                Some(HELD),
-                "{private} {services_on}: B, going on, is held ({printing:?})"
+                None,
+                "{private} {services_on}: B, going on, is admitted ({printing:?})"
             );
             assert_eq!(
                 line(&mut heeding, 3, 1, 3.0, false),
                 None,
                 "{private} {services_on}: A, going on"
+            );
+            assert_eq!(
+                heeding.caller_of(2),
+                crate::second_provider::same_caller::Caller::Like(0.0)
             );
             if printing == Printing::ForTheGate {
                 assert!(
@@ -2267,7 +2262,11 @@ mod same_caller {
         let _one = crate::provider_worker::tests::one_thread();
         let mut heeding = checked(true);
         assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
-        assert_eq!(line(&mut heeding, 2, -1, 3.0, false), Some(HELD), "B held");
+        assert_eq!(line(&mut heeding, 2, -1, 3.0, false), None, "B admitted");
+        assert!(matches!(
+            heeding.caller_of(2),
+            crate::second_provider::same_caller::Caller::Like(_)
+        ));
         heeding.privacy_changed();
         assert_eq!(
             heeding
@@ -2279,8 +2278,8 @@ mod same_caller {
         assert_eq!(line(&mut heeding, 3, 1, 3.0, true), None, "A calls again");
         assert_eq!(
             line(&mut heeding, 4, -1, 3.0, false),
-            Some(HELD),
-            "B held again"
+            None,
+            "B after a new call"
         );
     }
 

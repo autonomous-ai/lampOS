@@ -1,31 +1,7 @@
-//! The same caller (#9697 goal 2; the PM, 11 Dec 06:46 and 07:51, with
-//! Quiet; on with no switch under the owner's word of 11 Dec 07:37): with
-//! the one simple rule (`LAMP_SIMPLE_CALL`), a line it lets out only as
-//! begun within 20 s of the lamp's last words (`worker::SIMPLE_GOING_ON`)
-//! is held, [`HELD`], when its voice is plainly another than the caller's:
-//! the cosine of its CAM++ print against the print of the line that began
-//! the conversation (`same_voice::Voices::like_asker`) under [`BAR`]. Never
-//! against the conversation's voice, which takes in every line answered in
-//! it, so that after one line of a television or a video was answered the
-//! set would be its voice. On lamp-dbda on 10–11 Dec a clip with speech,
-//! looping near the lamp, kept the going-on window open, and a television
-//! or a video in a home will do the same: on that night's mic2 it holds 48
-//! of the 256 chain heads, every printed loop line after a played call, and
-//! none of the follow-up goal's 72 pairs (lowest 0.42; #9697 c7605444103).
-//!
-//! The prints are the product's own (`LAMP_SAME_VOICE_MODEL`, read through
-//! `worker::Heeding::kept_voices`, the services' or the join's): no other
-//! rule's reading of them changes. A line with no cosine stands: none of its
-//! own (under 1.5 s, begun over the lamp's voice, not come yet) or no
-//! caller's print. Calls, lines after a call and heard calls keep their
-//! paths. A chain begun by a call from the television itself has it for its
-//! caller, and this lets it through.
-//!
-//! Each going-on line gets one counts line in the journal, never a word: its
-//! cosine to the caller or why there is none, the face turned, its length,
-//! its speech (`ProviderInput::Voiced`), the speech to text's confidence,
-//! the lamp's own words, motion and sound in the 15 s before it, and whether
-//! it was held.
+//! Numeric observations for simple follow-ups (#10529). The caller's
+//! print comes from the line that opened the conversation. A low cosine
+//! can occur on the caller's own speech. It never vetoes a follow-up.
+//! No words or prints go into the journal.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -37,11 +13,8 @@ use crate::scenario_clock::monotonic_us;
 #[cfg(not(test))]
 use lamp_ipc::monotonic_us;
 
-/// A going-on line whose cosine to the caller is under this is another
-/// voice's: the one bar of every rule that reads a voice.
+/// Historical comparison point for the journal only.
 pub const BAR: f32 = crate::same_voice::DIFFERENT_BELOW;
-/// Why a going-on line is held.
-pub const HELD: &str = "another voice than the caller's in a line let out only as begun within 20 s of the lamp's words";
 
 /// Quiet's registered length bar from 10–11 Dec's w and w2 (#9697): a line
 /// under 0.6 s, which cut 30 of the 256 chain heads at none of the 124 call
@@ -130,12 +103,6 @@ impl Gate {
             .iter()
             .find(|(of, _)| *of == request)
             .map(|(_, voiced)| *voiced)
-    }
-
-    /// Whether a going-on line is held: only with a cosine to the caller
-    /// under [`BAR`].
-    pub fn holds(caller: Caller) -> bool {
-        matches!(caller, Caller::Like(like) if like < BAR)
     }
 
     /// Read the lamp's own motion (`body/joint_states`) and sound
@@ -276,7 +243,6 @@ pub struct Judged<'a> {
     /// How long after the end of the lamp's last words the line began.
     pub words_ended_ago_ms: Option<u64>,
     pub acts: Option<OwnActs>,
-    pub held: bool,
 }
 
 /// The journal's counts line for a going-on line. Never a word.
@@ -291,7 +257,6 @@ pub fn line(judged: &Judged) -> String {
         confidence,
         words_ended_ago_ms,
         acts,
-        held,
     } = *judged;
     let speech = voiced.map_or_else(
         || "voiced unknown".to_owned(),
@@ -350,13 +315,8 @@ pub fn line(judged: &Judged) -> String {
     } else {
         "over"
     };
-    let verdict = if held {
-        "held: another voice than the caller's"
-    } else {
-        "let out"
-    };
     format!(
-        "lamp-voice second: request {request}: the same caller: path {path}; {voice}; {face}; line {line_ms} ms, {length} the {LENGTH_SHADOW_MS} ms length bar (shown only); {speech}; {sure}; {words}; {own}; {verdict}"
+        "lamp-voice second: request {request}: the same caller: path {path}; {voice}; {face}; line {line_ms} ms, {length} the {LENGTH_SHADOW_MS} ms length bar (shown only); {speech}; {sure}; {words}; {own}; let out"
     )
 }
 
@@ -370,22 +330,6 @@ fn unix_ms(at: SystemTime) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_going_on_line_is_held_only_under_the_bar() {
-        assert_eq!(BAR, 0.30);
-        assert!(Gate::holds(Caller::Like(0.12)));
-        assert!(!Gate::holds(Caller::Like(0.30)), "at the bar: the caller's");
-        assert!(!Gate::holds(Caller::Like(0.65)));
-        for none in [
-            Caller::Coming,
-            Caller::NoPrint,
-            Caller::NoCaller,
-            Caller::NoPrints,
-        ] {
-            assert!(!Gate::holds(none), "no cosine never holds: {none:?}");
-        }
-    }
 
     #[test]
     fn voiced_share_is_of_the_span_and_capped() {
@@ -450,11 +394,10 @@ mod tests {
                 sounding_ms: 0,
                 sounded_ago_ms: None,
             }),
-            held: true,
         });
         assert_eq!(
             text,
-            "lamp-voice second: request 7: the same caller: path begun within 20 s of the lamp's words; caller cosine 0.18 against the bar 0.30; face not turned; line 820 ms, over the 600 ms length bar (shown only); voiced 120 ms of 800 ms (0.15), levels 40/60; confidence 0.91 mean, 0.84 least, of 2 finals; the lamp's words ended 12400 ms before it; moving 300 ms of the 15 s before it (last 4000 ms before), sounding 0 ms (last none); held: another voice than the caller's"
+            "lamp-voice second: request 7: the same caller: path begun within 20 s of the lamp's words; caller cosine 0.18 against the bar 0.30; face not turned; line 820 ms, over the 600 ms length bar (shown only); voiced 120 ms of 800 ms (0.15), levels 40/60; confidence 0.91 mean, 0.84 least, of 2 finals; the lamp's words ended 12400 ms before it; moving 300 ms of the 15 s before it (last 4000 ms before), sounding 0 ms (last none); let out"
         );
     }
 }
