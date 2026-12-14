@@ -5,7 +5,7 @@ snapshot of the moment that the other parts read, instead of each part
 putting the room together on its own. lamp-world decides nothing and moves
 nothing. The product unit sets `LAMP_WORLD=on` after setup. A standalone
 process without that exact setting exits before opening the bus. The voice
-worker still requires its own `LAMP_VOICE_WORLD_CONTEXT=on` to use the snapshot.
+worker reads it for each turn.
 Its paired room and task check on lamp-dbda is scheduled for 14 December
 2026, 10:30–12:00 GMT+7 (#10173).
 
