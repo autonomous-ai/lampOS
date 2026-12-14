@@ -450,10 +450,10 @@ ends, so a result is known within seconds rather than at the watch's next
 look: ["Watching"](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)
 below. It reads with the watch, so it refuses to go with `--no-watch`.
 
-`--push-watch` (off unless set; #5230) holds one Harness `watch --json` on
+Task monitoring (#5230) holds one Harness `watch --json` on
 each task the watch looks at, at most four, and reads a task as soon as
 its agent settles: ["Following by watch"](#following-by-watch-serve---push-watch-5230)
-below. It reads with the watch, so it refuses to go with `--no-watch`.
+below. Adapters without a watch stream use the usual polling path.
 
 `--bus-root ABS` selects an isolated bus for qualification. `--run-for-ms N`
 bounds an operator run to 1–86,400,000 ms; it does not cancel remote work.
@@ -830,8 +830,7 @@ for a mutation. It is not evidence that no commit or dispatch occurred.
 ## Harness adapter
 
 These argv forms are constructed, without a shell; `ps` only with
-`serve --progress`, `wait` only with `serve --push-wait` and `watch` only
-with `serve --push-watch`. The adapter
+`serve --progress`, `wait` only with `serve --push-wait` and `watch` when monitoring tasks. The adapter
 also builds `route`, `machines engines`, `reply`, `auth status`, `start`
 and `login --code` (`crates/tasks/src/harness.rs`), each in its own
 section below:
@@ -1409,7 +1408,7 @@ started once its answer is told:
 | CLI capture | 64 KiB stdout, 16 KiB stderr; individual poll waits capped at 10 ms |
 | Progress (`--progress`) | One `ps` per machine per watch period, 10 s each; 256 KiB stdout; 256 harnesses a reply; a progress line cut to 2 KiB; memory only, at most 16 tasks |
 | Tasks now (`tasks_now`, with `--progress`) | Memory only; at most 8 tasks, newest first; the reply under 2 KiB (body at most 1,900 bytes); a last step at most 160 characters, cut at a whole character, control characters removed; a settled task kept 30 min after it was told and at most 2 h after it settled; no Harness call of its own |
-| Follow (`--push-watch`) | One `watch` per watched task, at most 4 at once (`MOST_FOLLOWED`), each on its own thread and its own adapter beside the CLI worker, 600 s each (killed at 630 s) and started again at once; 64 KiB a line, each line dropped once read; killed on `done`/`failed`, when its task leaves the watch, and when the part stops (the owner joins every one before it ends); a failed one started again after 3, then 10 s, given up for its task after 3 in a row (a line from it does not end the row; one held 60 s, `FOLLOW_KEPT`, or one heard from that ended on `done`/`failed`/`stopped` does, #7248); a task settled by it not followed again for 3 s |
+| Follow | One `watch` per watched task, at most 4 at once (`MOST_FOLLOWED`), each on its own thread and its own adapter beside the CLI worker, 600 s each (killed at 630 s) and started again at once; 64 KiB a line, each line dropped once read; killed on `done`/`failed`, when its task leaves the watch, and when the part stops (the owner joins every one before it ends); a failed one started again after 3, then 10 s, given up for its task after 3 in a row (a line from it does not end the row; one held 60 s, `FOLLOW_KEPT`, or one heard from that ended on `done`/`failed`/`stopped` does, #7248); a task settled by it not followed again for 3 s |
 | Push (`--push-wait`) | One `wait` held per machine with watched tasks, on at most 64 agents, 600 s each (killed at 630 s), beside the CLI worker; the next on a machine no sooner than 3 s after one came back with an end, 30 s after one failed; a pushed task left out until the watch reads it again; 64 KiB stdout |
 | Private persistence | 8 MiB snapshot, 32 MiB database, 40 MiB journal; 4,096-byte pages |
 | SQLite | DELETE journal, FULL sync, fullfsync requested, 2 MiB cache, 50 ms busy wait, no mmap/WAL |
@@ -1417,7 +1416,7 @@ started once its answer is told:
 
 There are seven service threads including main: four clients, the storage
 owner and the CLI worker; with `--push-wait` (the product's), one
-`tasks-wait` thread more for each machine; with `--push-watch`, one
+`tasks-wait` thread more for each machine; for event streams, one
 `tasks-follow` thread more for each followed task, four at most, and sign-in's reader threads
 while one runs. Clients never run Harness. The CLI worker never
 holds the ledger. Main publishes the standard `diagnostics` type as `tasks`,
@@ -7914,7 +7913,7 @@ used only to say it.
   11.2 %, `lamp-tasks` about 4 % of one core, and the held `wait` one Node
   process of about 130 MB while a task is watched. One line in the journal
   for each `wait` that comes back or fails.
-- **Following by watch** (`serve --push-watch`, #5230,
+- **Following by watch** (#5230,
   `crates/tasks/src/follow.rs`). <a id="following-by-watch-serve---push-watch-5230"></a>
   Each task the watch looks at gets its own `harness watch --machine M
   <agent> --chars 200 --timeout 10m --json`, held on a lane of its own (a fresh
