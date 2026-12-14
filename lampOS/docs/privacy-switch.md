@@ -621,26 +621,12 @@ without the yes: `lamp-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless the yes file holds a yes (missing or
 unreadable is no; `Faces::for_skills`, the Reviewer-lead's P2 on #7450).
 The lamp's own parts, such as the voice deciding whether a line was said
-to it, read them on the lamp. The voice's
-onboarding writes it: with `LAMP_FACE_EXPRESSIONS_ASK=on` it asks once
-whether the lamp may notice whether people look happy or upset, to
-answer more warmly (never said aloud, no picture of a face kept), and keeps
-only a yes: a yes for this lamp, covering everyone it sees, not the yes of
-the one who answered; a no or silence leaves no file, as never asked does. `redo_setup`, a
-forget of everything and the reset plan remove it, as `room-sounds.json`
-([onboarding.md](onboarding.md), "Face expressions"), whoever gave it. With
-`LAMP_APP_CONSENT=on` on `lamp-cloud` (#5500, on in the product since 9 Nov) the
-owner also turns it on and off in the app (`consent.set`, [cloud.md](cloud.md),
-"The two yeses from the app"): root's change helper writes the same file
-with `"by":"app"`, which the eyes ignore, and removes it for an off; the
-voice's starts and writes keep that yes until a redo or a "no" at the lamp
-after it, taken back when the voice first writes it, whatever the clocks
-say; a take-back the disk refused is retried every 2 s until the file
-goes, without a fence or restart. Without the ask or the app (the
-product's units set neither yet), a test lamp's yes is written by hand, as
-root:
-`printf '{"face_expressions":"yes"}' > /var/lib/lampOS/consent/face-expressions.json`,
-`chown root:lampos` and `chmod 0640` it, and remove it after.
+to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
+expression question. The lamp still reads the choice saved by an earlier
+walk or the app. The setting covers everyone at that lamp.
+With `LAMP_APP_CONSENT=on` on `lamp-cloud`, the owner can change this choice
+in the app through `consent.set` ([cloud.md](cloud.md), "The two yeses from
+the app"). Existing revocation and reset paths still apply.
 
 **One rule for the yeses, and the default (#7767).** The face-expressions
 and room-sounds files above and seen activity's (seen.md) are all read by

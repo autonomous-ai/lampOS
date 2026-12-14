@@ -46,7 +46,7 @@ ready, not paused) and a face is in front of it.
 | 5 | `privacy` | led first, before step 1, whenever it is available (see "Physical privacy step" below); the core onboarding skill requests a short invitation naming the verified switch location | an invitation begun, a fresh physical close (even while it is said), the voice's verified microphone cleanup, then a fresh same-source open and normal readiness; with eyes that give receipts on the bus, also their receipt that the camera closed for this close (#1802) | bounded attempt evidence and completion identity |
 | 6 | `giving_way` | the core onboarding skill requests a short invitation, exactly "Hold my base with one hand. With the other, tilt my head gently to one side. Let go when I say so."; a second try's is `give_again`, "I didn't feel my head move. …" (#1800, below). A push is answered at once ("That's it, now let go."), and a minute with none a few seconds in is prompted once (#3702) | from the invitation's start to a minute after its playback, the body says a hand pushed it, a head joint moved more than the body's `HAND_MOVED` (15 counts) from where it was asked to be with its goal held there, and then the hand let go: done; two invitations without that: failed if the body felt a push, `later` if it felt none (#3996); no body, or the keeper's pause while it is led: `not_available` | the outcome only |
 | 6½ | `room_sounds` | only on a lamp with no privacy slide (`LAMP_PRIVACY_CONTROLS=no-slide`, exactly): asks exactly "May I notice music and laughter in the room? Nothing is recorded. Just say yes or no." (see "Room sounds" below); elsewhere `not_available`, unspoken | the model calls `setup_step`: `done` only after a clear yes, `skipped` for a no; never reported, `failed` after 90 s as any step | a yes alone, as `/var/lib/lampOS/consent/room-sounds.json` |
-| 6¾ | `face_expressions` | only with `LAMP_FACE_EXPRESSIONS_ASK=on` (a lamp whose eyes read how a face seems): asks exactly "May I notice when people look happy or upset, so I can answer more warmly? A yes covers everyone at this lamp. I never say it aloud and keep no pictures. Just say yes or no." (see "Face expressions" below); elsewhere `not_available`, unspoken | `done` only after a clear yes, `skipped` for a no, `failed` after 90 s; a plain yes or no heard once the question was handed out ends the step by the walk itself (`onboarding_heard`, below), the model's `setup_step` a second way in | a yes alone, as `/var/lib/lampOS/consent/face-expressions.json` |
+| 6¾ | `face_expressions` | retained for older progress records and skipped as `not_available` on new walks |
 | 7 | `preferences` | asks about quiet hours and whether it may say hello, one at a time; keeps each as a rule with `keep_rule` (#813) when the provider worker has both `LAMP_MEMORY_DAYS=on` and `LAMP_MEMORY_RULES=on` ([memory.md](memory.md), "What a person teaches and corrects"); without either, or with the legacy memory, there is no `keep_rule` and the model keeps them with `remember` if it has a memory at all and says that is everything | both answers heard: the quiet hours (the first line with words after the question that is no hello answer and either names the hours, even asked or after a greeting ("Can you be quiet at night?", "Hi, quiet after ten at night please."), or is no greeting, no question and no request to hear it again or have it explained ("repeat", "pardon", "again", "catch", "explain", or a line led by "what"), whatever its words, so "Only when I'm sleeping." and "From ten to six." count; the question's own words, "quiet" and "hours", name no hours, so "What are quiet hours?" owes nothing and the real answer after it owes the hello; "No, please." is a no, not a yes, so it is the quiet hours' answer (none) and the hello follows (lamp-e82d, 29 October, #3530); or later a time, a part of the day but not one right after "good", so "Good evening, Lamp." is a greeting, "after"/"before", or any no word, "no idea" included, which counts as "none"; for the quiet hours only, an hour said as a word, "two" to "twelve", is a time too when a time cue is beside it (before it "from", "until", "till", "til", "to", "at", "around", "by", "between" or "past"; after it "o'clock", "am", "pm" or "thirty", words no question uses after a number, so "Which two to pick?", "What, two and three?" and "Can you say the two in the middle again?" owe nothing, while "Ten to six." counts by "to six"), so a line with one counts even with "again" in it, or as a question or after a greeting: "Quiet from ten until I wake up again." and "Can you be quiet from eleven?" owe the hello, while "Can you say that one more time?" doesn't, since "one" is no hour word (the hour one comes with "am", "pm" or "o'clock"), nor do "Which two questions?" and "What, ten?", whose number has no cue, nor a bare hour said again or after a greeting ("Ten again.", "Hi, ten please."), which the step's re-ask asks for again; and "Yes, any time from seven." still answers the hello (Reviewer-three's P2s on #4346 and #4384, Fourth's P3 on #4384)) and the hello (a line with "hello", "hellos", "hi" or "greet" and a yes or a no in it, "Yes, say hello", "Please don't greet me"; or a yes or a no once the walk's hello question has been handed out to be said, in a line that names no hours, where a line that greets takes only a plain yes, so "That's fine." answers and "Hi, I'm fine." doesn't; never a line with "?" or a request to hear it again or have it explained, so "Sorry, can you repeat that please" and "Please explain what you mean." leave the hello unanswered and the answer after them answers it (Fourth, on #4469's read; test `asking_again_after_the_hello_is_no_answer`). Nor a line that puts it off (`puts_off_the_hello`: "wait", "hold", "moment", "second", "minute", "slower", "first", "more", "check", "later", "maybe", "perhaps", "unsure" or "dunno"; "let me", "not sure", "don't know", "no idea" or "think about" together; or "what" with "mean": "Okay, let me think.", "No, tell me more first.", "Yeah, I don't know."), while "No, I don't think so." and "Yes, I mean it." answer; "please" alone is no yes, and "Please do." is one; once asked, the hello's yes or no comes from a short answer (four words at most: "That's fine.", "Okay.", "No thanks.") or from a longer one that opens with a firm "yes", "yeah", "yep", "yup", "sure", "no", "nope" or "nah", or a yes phrase ("Yes, any time from seven.", "Sure, until I tell you to stop.", "Of course, any time you like."), so "Okay, what does that mean." and "Please tell me more." leave it to the model (Reviewer-three's P2 on #4480; test `a_short_answer_or_one_naming_the_hello_answers_it`). On lamp-52e6 on 29 October room speech gave the quiet hours, the person's "Please stay quiet after 10PM each day." then took its "please" as the hello's yes, and the step ended with the hello never asked. A greeting or an opener, "Hello, Lamp.", "Hi, how are you?", is someone saying hello, not an answer: on lamp-52e6 on 27 October "Hello, Lamp." ended the step and the lamp asked again); the walk ends the step itself (`onboarding_heard`). Or the model calls `setup_step` as soon as it has heard the hello answer, before it says anything else (row 10 on lamp-52e6: asked and answered, never reported). The model asks only the quiet hours and answers each line in at most five words, never with a question: the hello question and the done line are the walk's own, owed lines said as soon as the lamp may speak (its answer over, nothing queued), never waiting for the person to speak again. The hello is owed once, after that first answer to the quiet hours with no hello answer yet, whatever its words, since the model never asks it (Reviewer-two's P2 on #4326: "Only when I'm sleeping." left the lamp silent until the give-up), and the step never ends on what is heard before its answer. It is handed out once the model's answer has come (its words), or 5 s after the line if it says nothing (`HELLO_WAIT_US`), so it follows the person's line within 8 s (the lead, after lamp-52e6 on 29 October: a long answer about a full rule list, then the hello ~15 s after the line). The hello said again because its turn played none of it waits for 3 s of quiet only when the person, not the lamp, spoke last; the done line whenever the step ends done, by its answers or by `setup_step` (lamp-29e7, 29 October, 8545: the quiet hours met a rule already kept, the model said "Already set — I'll keep quiet from ten each night on." and asked nothing more, and the lamp was silent until the person spoke again, the step ending done on that unrelated line with no done line) | the rules, in memory |
 
 A placeholder is the step of a part another builder owns. It is recorded as
@@ -104,9 +104,9 @@ the voice's evidence decides it, never the model (`setup_step` takes no
 | `giving_way` | no push said by the body (`body/hand` pushed) in either try, while the step is led, inside a try's minute or not |
 | `privacy` | no switch close seen in either invitation (it was `skipped`) |
 
-`where_you_sit` is unchanged (a face held in view is an attempt), and so are
-`room_sounds` and `face_expressions`, where silence is a no that leaves each
-off. The attempts seen are kept in `progress.json`'s `tried` (step names, until
+For `where_you_sit`, a face held in view counts as an attempt.
+Silence during `room_sounds` grants no consent.
+The attempts seen are kept in `progress.json`'s `tried` (step names, until
 the step ends), so a voice restarted after a push or words still ends that
 step `failed`, never `later`; an older voice ignores the field. **On file, an older build still reads it:** a build from before `later`
 has no such outcome, and its storage refuses a file it can't parse, so a
@@ -281,7 +281,6 @@ said before the next step's invitation:
 | `giving_way` | `first`/`reoffer`: "Hold my base with one hand. With the other, tilt my head gently to one side. Let go when I say so."; `give_felt`, at once on a try's first push: "That's it, now let go." | `give_again`, the second try's invitation within the walk (a re-offer later opens as the first): "I didn't feel my head move. Hold my base with one hand. With the other, tilt my head gently to one side. Let go when I say so."; `give_prompt`, once, 8 s into a minute with nothing felt: "Hold my base with one hand. With the other, tilt my head gently to one side, then let go." (it ends like `give_more`: `give_felt` plays once a try, so a push after this prompt gets no "now let go") | `give_done`: "Got it, my head moved with your hand."; `give_more`, each push let go too soon: "A little more, then let go." | `give_failed`: "I didn't feel my head move this time. That's fine, you can redo the setup later. Just ask me to redo the setup." |
 | `who_you_are`, led by the model | `first`/`reoffer`: "What should I call you?" (then the name said back on its own for a yes, and, with `remember_my_face`, "May I remember your face, so I know you next time?") | `who_again`: "Sorry, what should I call you?" | no fixed line: the model greets them by name itself, and a fixed one would be a third greeting (#4151) | skipped or failed: "That's fine. You can tell me your name any time." |
 | `room_sounds`, led by the model | `first`/`reoffer`: "May I notice music and laughter in the room? Nothing is recorded. Just say yes or no." | an answer it can't tell, asked once: "Sorry, was that a yes or a no?" | after its `setup_step`: "Got it, I'll notice music and laughter." after a yes, "Okay, I won't." otherwise | (90 s, `failed`, unsaid) |
-| `face_expressions`, led by the model | `first`/`reoffer`: "May I notice when people look happy or upset, …? … Just say yes or no." | as `room_sounds`: "Sorry, was that a yes or a no?" | a plain yes or no is the walk's: the note tells the model to say nothing and call nothing, and the walk says "Got it, I'll notice how people look." or "Okay, I won't." (`FACE_EXPRESSIONS_YES`, `FACE_EXPRESSIONS_NO`, in the code, said by the route, never the model), so the line is said once; for any other answer the model calls `setup_step` and says the same words | (90 s, `failed`, unsaid) |
 | `preferences`, led by the model | `first`/`reoffer`: "Are there hours when I should keep quiet? …"; then the walk's own "May I say hello when you sit down?" (`PREFERENCES_HELLO`, in the code), once the quiet hours are first answered | none: any first answer is the quiet hours' answer, so the model never re-asks and the hello follows its few words (the Reviewer-lead's P2 on #4346) | the walk's own, once the step is done (its answers heard or the model's `setup_step`): "All done! You can add more skills in the Autonomous app. Now, ask me anything." (`PREFERENCES_DONE`, in the code), "All done, {Name}!" when the walk kept the owner's name (#4080). With `LAMP_ONBOARDING_FIRST_TRIES=on`, the first time only, it goes on to name a few things to try (`PREFERENCES_DONE_TRIES`, #5316; "The walk's last words name a few things to try" below) | (90 s, `failed`, unsaid) |
 
 Giving way's lines never mention sleep: the step never puts the lamp to
@@ -536,9 +535,8 @@ hours when I should keep quiet? For example, 'after ten at night', or 'no'." and
 only that; the walk asks "May I say hello when you sit down?" and ends with "All
 done! You can add more skills in the Autonomous app. Now, ask me anything."
 itself, each
-as soon as the lamp may speak after the model's answer (below). `room_sounds` and `face_expressions`
-ask their questions exactly too (see the step table), each ending "Just say yes
-or no.", and keep their consent clauses.
+as soon as the lamp may speak after the model's answer (below). `room_sounds` asks the question in the step table,
+ending with "Just say yes or no."
 
 **With nothing asked (`LAMP_FACE_NO_ASK=on`, off unless set).** The
 product owner's no-asks rule (the first builder 18:50, 18 Nov; the setup
@@ -726,8 +724,7 @@ With `LAMP_APP_CONSENT=on` on `lamp-cloud` (off unless set, on in the
 product unit since the first builder's yes on 9 Nov), the app reads and switches the same two records
 (`consent.get`, `consent.set`, [cloud.md](cloud.md), "The two yeses from
 the app"): face expressions on every lamp, room sounds only on a lamp with
-no slide (`lamp-cloud`'s own `LAMP_PRIVACY_CONTROLS=no-slide`). Both stay
-off until a yes, spoken or in the app.
+no slide (`lamp-cloud`'s own `LAMP_PRIVACY_CONTROLS=no-slide`). The walk asks only about room sounds.
 
 - **Written by root's helper**, `lamp-setup change`: `lamp-cloud` can't
   write the folder. The file is the voice's shape with `"by":"app"`
@@ -823,58 +820,13 @@ picture is taken or sent and nothing from the cloud is in them.
 
 ## Face expressions (#2872)
 
-lamp-eyes reads how the near face seems (`humans/seems`) only with a kept
-yes ([privacy-switch.md](privacy-switch.md), "Face reads stay off without a
-yes"), on every lamp, slide or not. It is a yes for this lamp, covering
-everyone it sees: one file, not one per person, so whoever answers answers
-for the household, and the ask says so. With
-`LAMP_FACE_EXPRESSIONS_ASK=on` (read once when the walk is made, behind
-`LAMP_ONBOARDING`) the walk asks for it once, after room sounds; without it
-the step is `not_available` and unspoken. Its words and its place in
-the order are the onboarding skill's (`[onboarding.steps.face_expressions]`
-in `skills/onboarding/skill.toml`), with the same code-checked
-`done only after a clear yes` clause as room sounds; the switch is code.
-
-Everything else is the room sounds step's, above: asked once, any kept
-outcome ends it, only a yes writes a record, and `redo_setup`, a forget of
-everything and the factory reset remove it; the app may set it too ("The
-two yeses from the app", above). The record is
-`/var/lib/lampOS/consent/face-expressions.json` (`FACE_EXPRESSIONS_PATH`,
-beside `room-sounds.json`, written the same way and with the same mode and
-group), shaped `{"version":1,"face_expressions":"yes","at_unix_s":<when>,"by":"voice","rev":<revision>}`,
-and read by lamp-eyes' `seems::face_expressions_yes` with the same rule:
-yes only when `face_expressions` is exactly `"yes"`.
-
-Unlike room sounds, the walk takes the answer from what it hears, as
-"preferences" takes the hello's (#3769: on lamp-52e6 on 30 October "Yes.
-That's fine." got the model's words but no `setup_step`, and the step was
-asked 3 times and failed). A consent takes only the strict reading, not
-the hello's loose yes (Fourth's and Reviewer-three's P2s on #4469): once the
-question was handed out, a line with no "?" that `yes_or_no` reads (four
-words at most; a yes is "yes", "yeah", "yep", "yup", "right", "correct",
-"exactly", "sure" or a yes phrase, never "please", "okay" or "fine"; a no is
-"no", "nope", "nah", "not" or "wrong", or any word ending in "n't" left once
-the yes phrases are out, so "Right, I don't." and "Yeah, I won't." are a no
-and "I don't mind" or "I wouldn't mind" a yes, a curly apostrophe read as a
-straight one (Fourth's P3 on #4469, Third's on #4529); "Yes, I can't wait."
-is a no too, the safe way; a no wins) ends the step `done` on a
-yes and `skipped` on a no, the same outcomes and the same consent record a
-`setup_step` call keeps (`onboarding_heard` with the outcome). The walk then
-says its own line, "Got it, I'll notice how people look." or "Okay, I
-won't.", as an owned line said by the route. The skill's note tells the
-model to say nothing and call nothing after a plain yes or no, so the worked
-line is said once, by the walk. Anything else is no answer and the model
-leads the step as before: a question ("What do you mean?"), a sound
-("Hmm."), a polite refusal ("Okay, I'd rather you didn't."), a request to
-repeat or explain ("Say that again please."), thinking aloud ("Okay, let me
-think about it.") or a conditional yes ("Sure, but only when I'm home."). A yes heard
-before the question was handed out is never taken, and a `setup_step` after
-the walk ended it changes nothing. Room sounds still waits for the model's
-call.
-
-Taking the yes back is as for room sounds: a forget of everything, a redo
-of the step (`redo_setup`), or the factory reset. There is no separate
-"stop noticing my face" yet.
+The walk skips `face_expressions` as `not_available` and takes no spoken
+answer for it. The legacy step remains in the skill and saved progress so
+existing lamps can still read their settings. The app can change the
+lamp-wide choice in `/var/lib/lampOS/consent/face-expressions.json`.
+Existing consent records, revocation and reset handling remain in effect.
+See [privacy-switch.md](privacy-switch.md) for the consent defaults
+when there is no record.
 
 ## Movement during onboarding
 
@@ -1675,7 +1627,7 @@ grants no microphone, camera or body authority.
 way (`Onboarding::under_way`: from its start to every step's outcome, the
 gaps between steps and a redo included, and while its progress is not yet
 read), whether or not an invitation is pending. The steps the model leads
-by talk (where you sit, who you are, touch, room sounds, face expressions,
+by talk (where you sit, who you are, touch, room sounds,
 preferences) hold no invitation, so a skill that keeps out of setup, as Head
 pat and Head pat wiggle do, gates on `walk` as well as on `invitations`.
 An older voice leaves it out, read as false. It also says `done_at_unix_ms`

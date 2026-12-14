@@ -90,7 +90,6 @@ pub mod day_tally;
 pub mod desk_time;
 pub mod diagnostic_control;
 pub mod diagnostics;
-pub mod doing_told;
 pub mod dont_know;
 pub mod early_words;
 pub mod expression_out;
@@ -173,7 +172,6 @@ pub mod name_or_follow_up;
 pub mod not_speech;
 pub mod offline_rings;
 pub mod onboarding;
-pub mod opens_further;
 pub mod ring_clips;
 // Used by the Linux audio workers, and by tests anywhere.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
@@ -237,7 +235,6 @@ pub mod search_pushed;
 pub mod second_config;
 pub mod second_look;
 pub mod second_provider;
-pub mod seems_told;
 pub mod seen_yes;
 pub mod service_contacts;
 pub mod service_read_ids;

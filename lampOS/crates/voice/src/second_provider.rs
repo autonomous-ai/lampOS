@@ -253,15 +253,6 @@ pub fn begin_limits(in_china: bool) -> (Duration, Duration) {
 /// first builder, 21:25). Past it, after "Let me look.", the lamp says
 /// [`COULD_NOT_LOOK`] rather than nothing.
 pub const LOOK_BEGIN_WITHIN: Duration = Duration::from_secs(5);
-/// With `LAMP_SECOND_WRITTEN_WAIT=on` ([`WRITTEN_WAIT_ENVIRONMENT`]): a turn
-/// the lamp wrote itself (news, a skill's say, a reminder; not a look) may
-/// begin this late. Nobody asked and nobody waits, so [`BEGIN_WITHIN`]'s
-/// reason doesn't hold, and a turn given up is news lost: on lamp-75c9 on
-/// 20 Oct at 18:19 "Devin finished" began past 3 s, ended unanswered, and
-/// was never told (`no_audio_answer`). Once its chat has begun, nothing on
-/// this route bounds its first audio (the provider file's 8 s no-reply
-/// wait, `config::PATIENT_NO_REPLY_MS`, is a Live session's).
-pub const WRITTEN_BEGIN_WITHIN: Duration = Duration::from_secs(7);
 /// What the lamp says when a look's first round has not begun within
 /// [`LOOK_BEGIN_WITHIN`]: after "Let me look.", silence reads as broken.
 pub const COULD_NOT_LOOK: &str = "I couldn't get a good look.";
@@ -1077,20 +1068,6 @@ pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
-/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
-/// (the first builder, 1 Dec 2026: "Hey Lamp", a pause of about 2 s, then a
-/// question, was answered 7 times in 10 on lamp-dbda at build 16977, and in
-/// 2 of the 3 misses lamp-name had heard the call). A call lamp-name heard
-/// that no line took makes the first line with words begun after it, within
-/// [`worker::CALL_CARRIES_FOR`] (15 s) of the hearing's start, that call's
-/// question, where the one rule would hold it
-/// ([`worker::Heeding::taking_the_line_after_a_heard_call`]). Such a call
-/// was heard with no line of its own (the turn detector opened none for a
-/// short "Hey Lamp."), or in the last 2.5 s of a line past that line's
-/// start. The one rule's own carry, `after_the_call`, starts only from a
-/// call some line was let out by, so neither set it.
-pub const HEARD_CALL_TAKES_NEXT_ENVIRONMENT: &str = "LAMP_HEARD_CALL_TAKES_NEXT_LINE";
-
 /// A switch's value as read from the environment, or none when
 /// [`SIMPLE_CALL_ENVIRONMENT`] is on: with the one simple rule, each switch
 /// passed through here (a sensor, a rule or a note that decides or colours
@@ -1337,11 +1314,6 @@ pub(crate) const NAMED_TO_A_FACE_ANSWER: &str =
 /// the turn's full look, as on the Live route ([`Engine::looking_for_skills`]):
 /// `on`, and nothing else.
 pub const SKILL_LOOK_ENVIRONMENT: &str = "LAMP_SECOND_SKILL_LOOK";
-
-/// The second route waits [`WRITTEN_BEGIN_WITHIN`] for the first round of a
-/// turn the lamp wrote itself ([`Engine::waiting_for_written`]): `on`, and
-/// nothing else (#1854's follow-up, the first builder at 18:28 on #1722).
-pub const WRITTEN_WAIT_ENVIRONMENT: &str = "LAMP_SECOND_WRITTEN_WAIT";
 
 /// A look's first round whose own still is in the chat (a look's turn
 /// only, never a spoken line with a still or the owner's app photo) waits
@@ -2028,8 +2000,6 @@ struct Shared {
     speech_tags: Option<bool>,
     /// [`Engine::answering_short`] (#2877).
     short_done: bool,
-    /// [`Engine::opening_further`] (#5194).
-    opens_further: bool,
     /// [`Engine::saying_checking`] (#4684).
     checking_line: bool,
     /// [`Engine::saying_while_recalling`] (#9784).
@@ -2087,9 +2057,6 @@ struct Shared {
     /// or two voices by their prints ([`Joined::told_apart`]). Such a line
     /// is never held as a split one (#7976).
     cut_told_apart: Mutex<Option<(u64, u64)>>,
-    /// The lamp's own written turns may begin as late as
-    /// [`WRITTEN_BEGIN_WITHIN`] ([`Engine::waiting_for_written`]).
-    written_wait: bool,
     /// A first round that carries a picture waits up to
     /// [`LOOK_WAITS_WITHIN`] ([`Engine::waiting_longer_for_looks`]).
     look_waits_longer: bool,
@@ -2319,14 +2286,6 @@ struct Shared {
     /// With `LAMP_AIR_FACTS=on`: what marks the air's note told when the
     /// Stuffy air skill's own line was said whole (#8773), with when.
     air_said: Option<Arc<dyn Fn(u64) + Send + Sync>>,
-    /// With `LAMP_SECOND_SEEMS=on`: how a known person in view seems from
-    /// their face, when it is due, and what is told once that request's
-    /// answer begins to be heard.
-    seems: Option<(TaskNote, AirHeard)>,
-    /// With `LAMP_SECOND_DOING=on`: what a known person in view was last
-    /// seen doing, as context only, when it is due, and what is told once
-    /// that request's answer begins to be heard.
-    doing: Option<(TaskNote, AirHeard)>,
     /// What the lamp did, told to the rule ([`Engine::telling_what_it_did`]).
     did: Option<LampDid>,
     /// Calls held as not said to the lamp ([`Engine::holding_calls`]).
@@ -2674,10 +2633,6 @@ struct Shared {
         Arc<crate::speaking_faces::SpeakingFaces>,
         std::path::PathBuf,
     )>,
-    /// A held face forget lasts through one question asking them to spell
-    /// their name (`LAMP_NAMES_RECORD_TOLD`, #5141 row 7,
-    /// [`Engine::holding_forgets_through_spelling`]).
-    forget_through_spelling: bool,
     /// A reply that says it saved their face with no `remember_my_face`
     /// call is a keep claim with no keep (`LAMP_MEMORY_KEEP_ASKED`, #5141
     /// row 8, [`Engine::claiming_faces`]).
@@ -5904,7 +5859,6 @@ impl Engine {
                 declines_silent: false,
                 speech_tags: None,
                 short_done: false,
-                opens_further: false,
                 checking_line: false,
                 recall_line: false,
                 say_at_once: false,
@@ -5926,7 +5880,6 @@ impl Engine {
                 declined_in_place: Mutex::new(None),
                 split_before: Mutex::new(None),
                 cut_told_apart: Mutex::new(None),
-                written_wait: false,
                 look_waits_longer: false,
                 begin: begin_limits(false),
                 measure_stages: false,
@@ -6009,8 +5962,6 @@ impl Engine {
                 spelled_name: None,
                 air: None,
                 air_said: None,
-                seems: None,
-                doing: None,
                 did: None,
                 hold: None,
                 said_hold: None,
@@ -6107,7 +6058,6 @@ impl Engine {
                 setup_open: None,
                 face_no_ask: false,
                 forget_sight: None,
-                forget_through_spelling: false,
                 face_claims: false,
                 doubt_undoes: false,
                 forget_target: None,
@@ -7159,16 +7109,6 @@ impl Engine {
         self
     }
 
-    /// A held `forget_my_face` whose turn's answer asked them to spell their
-    /// name is carried once through their next turn, whose answer may then
-    /// ask about it (`LAMP_NAMES_RECORD_TOLD`, #5141 row 7). Off, such an
-    /// answer drops it, as before.
-    pub fn holding_forgets_through_spelling(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.forget_through_spelling = on;
-        self
-    }
-
     /// A `remember` that kept something new, then doubted in the round
     /// right after it ("Was that 'rhinodulus' right?",
     /// `remember::doubted::doubts_what_was_heard`), is forgotten by its id in
@@ -8006,17 +7946,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_OPENS_FURTHER=on` ([`crate::opens_further`], #5194): a spoken
-    /// line the gates let through is told [`crate::opens_further::NOTE`]
-    /// beside it, so its answer may end with one short opening. Before any
-    /// turn only.
-    pub fn opening_further(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.opens_further = on;
-        }
-        self
-    }
-
     /// `LAMP_SECOND_CHECKING_LINE=on` ([`CHECKING_LINE_ENVIRONMENT`],
     /// #4684): a round with no words of its own that calls `web_search` or
     /// `fetch_page`, with nothing said yet in the turn, is begun with the
@@ -8288,17 +8217,6 @@ impl Engine {
     /// runtime; no turn waits for it.
     pub fn warm_ahead(&self) {
         tokio::spawn(self.shared.services.warm());
-    }
-
-    /// `LAMP_SECOND_WRITTEN_WAIT=on` ([`WRITTEN_WAIT_ENVIRONMENT`]): a turn
-    /// the lamp wrote itself, news above all, waits as long as
-    /// [`WRITTEN_BEGIN_WITHIN`] for its first round, not [`BEGIN_WITHIN`].
-    /// Before any turn only.
-    pub fn waiting_for_written(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.written_wait = on;
-        }
-        self
     }
 
     /// `LAMP_LOOK_WAITS_LONGER=on` ([`LOOK_WAITS_ENVIRONMENT`]): a first
@@ -9208,31 +9126,6 @@ impl Engine {
         if let Some(said) = &self.shared.air_said {
             said(at_us);
         }
-    }
-
-    /// A spoken request from a known person in view, not one held only by
-    /// a gap, is told how they seem from their face, when `note` says so
-    /// (`LAMP_SECOND_SEEMS=on`, `crate::seems_told`), and `heard` is told
-    /// the request once its answer's first audio goes, as for the air
-    /// ([`Engine::noting_the_air`]). Before any turn only.
-    pub fn noting_how_they_seem(mut self, note: TaskNote, heard: AirHeard) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.seems = Some((note, heard));
-        }
-        self
-    }
-
-    /// A spoken request from a known person in view, not one held only by
-    /// a gap, is told what they were last seen doing, as context only and
-    /// never to be raised, when `note` says so (`LAMP_SECOND_DOING=on`,
-    /// `crate::doing_told`, #6543), and `heard` is told the request once
-    /// its answer's first audio goes, as for the air
-    /// ([`Engine::noting_the_air`]). Before any turn only.
-    pub fn noting_what_they_did(mut self, note: TaskNote, heard: AirHeard) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.doing = Some((note, heard));
-        }
-        self
     }
 
     /// A spoken turn whose first round is slow makes one soft sound
@@ -15110,40 +15003,11 @@ async fn spoken(
     });
     // A stuffy room, told beside what a person says (#1712's map, item 6).
     let air = shared.air.as_ref().and_then(|(note, _)| note(request));
-    // How a known person in view seems, never the room's or a gap's (#1671):
-    // the scope is the room's when the camera may not be used.
+    // Scope-specific notes require a known person currently in view.
     let known_in_view = scope
         .as_ref()
         .and_then(crate::memory_scope::ScopeLease::scope)
         .is_some_and(|scope| scope.person().is_some() && !scope.held());
-    let seems = shared
-        .seems
-        .as_ref()
-        .filter(|_| known_in_view)
-        .and_then(|(note, _)| note(request));
-    // What a known person in view was last seen doing, as context only, on
-    // the same terms (#6543): never the room's or a gap's.
-    let doing = shared
-        .doing
-        .as_ref()
-        .filter(|_| known_in_view)
-        .and_then(|(note, _)| note(request));
-    // `LAMP_OPENS_FURTHER` (#5194): its answer may end with one short
-    // opening, as a companion's does, when the gates let it. None without
-    // the switch.
-    let opens = opening_note(
-        &shared,
-        (request, &text, scope.as_ref()),
-        stopped.is_some(),
-        alone.is_some(),
-        !cut_in.is_empty()
-            || called.is_some()
-            || misheard.is_some()
-            || waiting.is_some()
-            || pushed.is_some()
-            || spelled.is_some(),
-        true,
-    );
     // Said by name: answer it; else it may not be for the lamp. The line let
     // out by a conversation alone has its own note for that.
     let call = alone
@@ -15264,8 +15128,6 @@ async fn spoken(
         .chain(follows_on)
         .chain(called)
         .chain(air)
-        .chain(seems)
-        .chain(doing)
         // The desk noticing's state, read now, on a line naming the looking
         // (#7767): right before the quiet note, as the early words' chat
         // tells it, so a chat begun on them still fits.
@@ -15280,7 +15142,6 @@ async fn spoken(
         // on a line they were seen saying; never in the room's scope (the
         // Reviewer-lead's P2s on #5053).
         .chain(crate::keep_quietly::note_for(scope.as_ref(), request))
-        .chain(opens)
         // Last, right before the person's words: an acknowledgement asked
         // among the other notes was said only once in two on lamp-06c1
         // (30 Oct, #3997's cut-in proposal).
@@ -17415,62 +17276,6 @@ async fn note_ready(shared: &Shared, scope: Option<&crate::memory_scope::ScopeLe
     }
 }
 
-/// The note beside a spoken line that its answer may end with one short
-/// opening (`LAMP_OPENS_FURTHER`, #5194, [`crate::opens_further::note`]),
-/// or `None`: without the switch, or when a gate holds it. `scope`: whom the
-/// line was admitted for, counted among the conversation's people. `stopped`: the
-/// first line after a hand's stop (its words are read here too); `alone`:
-/// let out only as the conversation going on; `told_else`: told something
-/// else first. `journal`: say why on the final words, not on early ones,
-/// whose chat ([`prepared_on`]) is begun with the same note so the final
-/// words still fit it.
-fn opening_note(
-    shared: &Shared,
-    (request, text, scope): (u64, &str, Option<&crate::memory_scope::ScopeLease>),
-    stopped: bool,
-    alone: bool,
-    told_else: bool,
-    journal: bool,
-) -> Option<String> {
-    if !shared.opens_further {
-        return None;
-    }
-    // Whom this line was admitted for, counted beside the conversation's
-    // exchanges: their own is kept only once the lamp speaks.
-    let speaker = scope
-        .and_then(crate::memory_scope::ScopeLease::scope)
-        .and_then(|scope| scope.person());
-    let busy = shared.busy(request)
-        || crate::room_told::room()
-            .lock()
-            .is_ok_and(|mut room| room.at(monotonic_us()) == crate::room_told::Room::Busy);
-    let (lamp_said, people) = crate::thread::THREAD
-        .lock()
-        .map(|thread| thread.conversation_so_far(request, speaker, Instant::now()))
-        .unwrap_or_default();
-    let moment = crate::opens_further::Moment {
-        heard: text,
-        busy,
-        stopped: stopped || says_stop(text),
-        alone,
-        told_else,
-        lamp_said: &lamp_said,
-        people,
-    };
-    let note = crate::opens_further::note(&moment);
-    if journal {
-        match &note {
-            Ok(_) => eprintln!(
-                "lamp-voice second: request {request}: the model is told its answer may end with one short opening (LAMP_OPENS_FURTHER)"
-            ),
-            Err(why) => eprintln!(
-                "lamp-voice second: request {request}: no opening further: {why} (LAMP_OPENS_FURTHER)"
-            ),
-        }
-    }
-    note.ok()
-}
-
 /// What a turn's prepared chat is once `said` comes: begun on new early
 /// words, kept on the same, dropped when the person went on.
 fn prepared_on(
@@ -17535,18 +17340,7 @@ fn prepared_on(
                 &words,
                 shared.name_led.as_ref().is_some_and(|led| led(request)),
             );
-            // The opening's note as the final words will be told it, so a
-            // chat begun here still fits them (`LAMP_OPENS_FURTHER`).
-            let opens = opening_note(
-                shared,
-                (request, &words, scope),
-                false,
-                false,
-                !notes.is_empty(),
-                false,
-            );
-            // Its notes as round 1 tells them: the quiet note
-            // (`LAMP_KEEP_QUIETLY`) before the cut-in's, the opening last.
+            // Give the quiet note before the cut-in, as in round one.
             // The cut-in's note as these words choose it (#7285).
             // The simple-call worker adds this fixed instruction on admission.
             // Its final note list must still match even for a tentative pause.
@@ -17564,7 +17358,6 @@ fn prepared_on(
                         .iter()
                         .map(|_| crate::cut_in_told::note(&words).to_owned()),
                 )
-                .chain(opens)
                 .collect();
             Some(Prepared::begin(
                 shared,
@@ -17605,18 +17398,6 @@ enum Asker {
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
     /// alone, rung at the usage limit with its own line ([`limit_ring`]).
     Reminder { timer: bool },
-}
-
-/// How long a turn's first round may take to begin, when it has no wait's
-/// sound and is no look: [`WRITTEN_BEGIN_WITHIN`] for one the lamp wrote
-/// itself with `written_wait`, else `spoken` ([`BEGIN_WITHIN`], or
-/// [`CN_BEGIN_WITHIN`] in mainland China).
-fn begin_within(heard: bool, written_wait: bool, spoken: Duration) -> Duration {
-    if !heard && written_wait {
-        WRITTEN_BEGIN_WITHIN
-    } else {
-        spoken
-    }
 }
 
 /// A request's times for [`ProviderOutput::Stages`], from `from` (a spoken
@@ -19028,13 +18809,6 @@ struct HeldForget {
     /// forget ([`settle_held_forget`]): until then no yes runs it (Fourth's
     /// P2 on #2340: a yes to "Want me to set a reminder?" ran the forget).
     asked: bool,
-    /// A face forget whose held turn asked them to spell their name
-    /// (`LAMP_NAMES_RECORD_TOLD`, [`Shared::forget_through_spelling`]): the
-    /// next turn, theirs, carries it once, and that turn's answer is
-    /// judged as the held turn's was (#5141 row 7).
-    spelling: bool,
-    /// Carried once already: a second spelling question drops it.
-    carried: bool,
     /// A carried line's held keep ([`hold_carried_keep`]): that line's
     /// heard words, which its person's seen yes keeps
     /// ([`HeldKeepYes`]). A keep taken back on its own doubt
@@ -19818,7 +19592,7 @@ fn not_theirs(line: Option<&HeldAsker>, held: &HeldAsker) -> Option<&'static str
     }
 }
 
-/// A one-face yes's (or a held spelling's) lateness, then its person
+/// A one-face yes's lateness, then its person
 /// ([`not_theirs`]): a late yes
 /// reads as late, whoever the line is theirs by by then (Thirteen's row on
 /// #5627, 42 s after the hold, journaled as "not the same person").
@@ -19869,7 +19643,7 @@ enum Taken {
     NotTheirs,
     /// A held one-face forget's line dropped (not seen saying it, from no
     /// one known, too late, theirs in a later session or another person's),
-    /// or a spelling a face forget was held through dropped (#7478): nothing
+    /// so nothing
     /// runs, and the note is told only if the model's round on this line
     /// calls that forget, by [`Taken::Agrees`]'s door (#7971), as the
     /// call's answer; a line it answers with no such call is told nothing
@@ -19911,24 +19685,15 @@ fn dropped_yes(name: String, why: &str, line: Option<&HeldAsker>, held: &HeldAsk
     }
 }
 
-/// [`dropped_yes`] on a held one-face forget's line, or on the spelling
-/// (`spelling`) a face forget was held through: [`Taken::OnForget`] with
-/// its note, told only if the model's round calls that forget. A spelling
-/// is told as one, never as a yes, and a late line from no one known names
-/// neither the kind of thing held nor its call
-/// ([`crate::remember::unknown_late_told`]; the P3s on #7490).
+/// A dropped one-face yes is reported only when the model calls that forget.
+/// A late line from no one known names neither the kind of thing held nor its call.
 fn dropped_on_forget(
     call: net::ToolCall,
     why: &str,
     line: Option<&HeldAsker>,
     held: &HeldAsker,
-    spelling: bool,
 ) -> Taken {
-    let said = if spelling {
-        crate::remember::THAT_SPELLING
-    } else {
-        crate::remember::THAT_YES
-    };
+    let said = crate::remember::THAT_YES;
     let note = match dropped_yes(call.name.clone(), why, line, held) {
         Taken::NotTheirs => crate::remember::not_theirs_told(said),
         Taken::Unknown(_) if why == TOO_LATE && line.is_none() => {
@@ -20267,49 +20032,6 @@ fn take_held_forget(
         );
         return Taken::Nothing;
     }
-    // A face forget whose turn asked them to spell their name
-    // (`LAMP_NAMES_RECORD_TOLD`, #5141 row 7): their next turn, the
-    // spelling, carries it once, running nothing; that turn's answer is
-    // then judged as the held turn's was ([`settle_held_forget`]).
-    if held.spelling {
-        // Too late is judged first, as on a one-face line: any line takes
-        // the hold, and a late one from no one known names nothing held
-        // ([`dropped_on_forget`]).
-        let dropped = if !heard {
-            Some("a turn the lamp wrote")
-        } else if held.request >= request {
-            Some("not a later turn")
-        } else {
-            late_or_not_theirs(
-                now.saturating_duration_since(held.at) > crate::remember::HELD_FORGET_FOR,
-                asker,
-                &held.asker,
-            )
-        };
-        match dropped {
-            Some(why) => {
-                eprintln!(
-                    "lamp-voice second: request {request}: dropped a held forget ({}, held in request {}): {why}",
-                    held.call.name, held.request
-                );
-                // Told only if this line's round calls that forget (#7490).
-                return dropped_on_forget(held.call, why, asker, &held.asker, true);
-            }
-            None => {
-                eprintln!(
-                    "lamp-voice second: request {request}: carried a held forget ({}, held in request {}) through their spelling (LAMP_NAMES_RECORD_TOLD)",
-                    held.call.name, held.request
-                );
-                hold.held = Some(HeldForget {
-                    request,
-                    spelling: false,
-                    carried: true,
-                    ..held
-                });
-            }
-        }
-        return Taken::Nothing;
-    }
     // A one-face line's named forget the lamp asked about once (#5627): only
     // a plain yes from the same session's person (`line_person`, whoever
     // the line is theirs by), within `remember::ONE_FACE_FORGET_YES_FOR`,
@@ -20357,7 +20079,7 @@ fn take_held_forget(
                 // person's (#7478) is told, so the model never says it is
                 // forgotten, but only if this line's round calls that
                 // forget (#7490): any other line is told nothing.
-                dropped_on_forget(held.call, why, line_person, &held.asker, false)
+                dropped_on_forget(held.call, why, line_person, &held.asker)
             }
             None => {
                 let how = if seen {
@@ -21162,8 +20884,6 @@ fn hold_forget_as(
         asker,
         at: now,
         asked: false,
-        spelling: false,
-        carried: false,
         line: None,
         asked_again: false,
         one_face,
@@ -21855,18 +21575,6 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
             held.asked = true;
             held.offered_alone = held.call.name != crate::remember::REMEMBER
                 && crate::remember::offers_only_forgetting(answer, &held.call.name);
-            return None;
-        }
-        // With `LAMP_NAMES_RECORD_TOLD` (#5141 row 7, lamp-0c4e, 3 Nov): a
-        // face forget whose answer asks them to spell their name waits for
-        // that spelling, once ([`take_held_forget`]).
-        Some(answer)
-            if shared.forget_through_spelling
-                && held.call.name == crate::known_faces::FORGET
-                && !held.carried
-                && crate::known_faces::asks_to_spell(answer) =>
-        {
-            held.spelling = true;
             return None;
         }
         // A call held for a yes by their face, the answer asking nothing at
@@ -23038,7 +22746,7 @@ async fn answer(
     // A one-face forget whose yes is the model's to judge on this line
     // ([`Taken::Agrees`]): run by its `forget` call, naming nothing else.
     let mut held_forget_agreed = None;
-    // A one-face or spelling forget dropped on this line, and its note, told
+    // A one-face forget dropped on this line, and its note, told
     // only on the model's call to that forget ([`Taken::OnForget`]).
     let mut held_forget_dropped = None;
     // A held one-face forget's answer that is only a no, said by the lamp
@@ -24667,7 +24375,7 @@ async fn answer(
                     } else if looking {
                         LOOK_BEGIN_WITHIN
                     } else {
-                        begin_within(heard, shared.written_wait, shared.begin.0)
+                        shared.begin.0
                     };
                     // The wait sound stays timed from the line's end.
                     let first_at = if cues.is_some() {
@@ -28873,12 +28581,6 @@ async fn answer(
                         // The air's note, if this request was given it, is
                         // spent now its answer is heard.
                         if let Some((_, heard)) = &shared.air {
-                            heard(request);
-                        }
-                        if let Some((_, heard)) = &shared.seems {
-                            heard(request);
-                        }
-                        if let Some((_, heard)) = &shared.doing {
                             heard(request);
                         }
                         // An answer to someone, or the lamp's own turn or a
