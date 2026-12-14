@@ -362,7 +362,6 @@ impl Plan {
         // The product unit's switches, less skills' run steps, V1's tools and computer tasks (the stub Harness is signed out, so
         // none could start: left off, not left to depend on the stub).
         for switch in [
-            "LAMP_TASKS_STEPS",
             "LAMP_HARNESS_HOLD_UPDATES",
             "LAMP_OPENCLAW_ON_LAMP",
             "LAMP_TASKS_ONE_SESSION",
@@ -371,7 +370,6 @@ impl Plan {
         ] {
             tasks.env(switch, "on");
         }
-        tasks.env("LAMP_TASKS_COMPUTER_CALLER", "same-user");
         tasks.args([
             "serve",
             "--enable",

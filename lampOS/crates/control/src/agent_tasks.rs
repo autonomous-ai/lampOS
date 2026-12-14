@@ -3,10 +3,8 @@
 //!
 //! lamp-control asks lamp-tasks over its sockets in `dir` (the product's
 //! `/run/lampos-tasks`): `status` and `targets` on the public `request.sock`,
-//! then `prepare` and `confirm` on `app.sock`, where lamp-tasks knows
-//! lamp-control's door by its unit (`LAMP_TASKS_COMPUTER_TASKS=on`, the
-//! `Computer` route) and takes the computer's `agent` grant for the spoken
-//! yes. OpenClaw or Hermes, the lamp's default. The task's steps (`tasks/step`) and its end
+//! The product refuses computer requests on the app socket. A simulator
+//! can supply its own task stand-in. The task steps and end
 //! (`tasks/status`'s settled) come back as `task.progress` and `task.done`
 //! to the computer that started it, and to no other.
 use crate::protocol::{Error, ErrorCode};

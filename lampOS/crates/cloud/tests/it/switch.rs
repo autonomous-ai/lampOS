@@ -232,7 +232,7 @@ fn the_attachments_folder_the_unit_may_write_is_the_one_made_at_boot() {
     assert!(!UNIT.contains("LAMP_ATTACHMENTS"));
 }
 
-/// #2562: lamp-cloud's unit may reach lamp-skills' call socket, for guard
+/// The product unit may reach the skills runtime directory.
 /// mode from the app, where lamp-skills' unit makes it (its runtime folder,
 /// given as its `--tools-dir`); a lamp without it still starts (`-`).
 #[test]
@@ -246,7 +246,6 @@ fn the_unit_may_reach_lamp_skills_call_socket_where_lamp_skills_makes_it() {
     assert!(writable.contains(&"-/run/lampos-skills"), "{writable:?}");
     assert!(SKILLS.contains("RuntimeDirectory=lampos-skills\n"));
     assert!(SKILLS.contains("--tools-dir /run/lampos-skills "));
-    assert_eq!(lamp_cloud::guard::SOCKET, "/run/lampos-skills/call.sock");
 }
 
 /// #2813: lamp-cloud's unit may reach lamp-voice's app-make socket, in the

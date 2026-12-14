@@ -19,7 +19,7 @@
 //! every [`crate::openclaw_install::KEEP_EVERY`] between rounds
 //! ([`keep_between_rounds`]), both through [`crate::gateway_keeper`].
 //! OpenClaw's gateway follows the default with the switch on too (main:
-//! `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` read as on), so the two never run
+//! `LAMP_HERMES_GATEWAY` read as on), so the two never run
 //! side by side: the keeper reads the default once for both, stops the
 //! unwanted gateway first, and starts the wanted one only once the other
 //! is down.

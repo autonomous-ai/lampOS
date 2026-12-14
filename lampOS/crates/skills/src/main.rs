@@ -1448,10 +1448,8 @@ fn serve(
         }),
         looks: RefCell::new(HashMap::new()),
         watching: RefCell::new(Watching {
-            // Arrivals by sound too (#2562), and names only with
-            // LAMP_GUARD_NAMES=on: those the eyes' `tellable` says said yes,
-            // read as each text goes.
-            watches: Watches::hearing(true).naming(guard_tellable(options.known_file.as_deref())),
+            // Guard alerts describe visits anonymously, including arrivals by sound.
+            watches: Watches::hearing(true),
             marks: HashMap::new(),
             texts: None,
             known_file: options.known_file.clone(),
@@ -2506,24 +2504,6 @@ const MARK_AGAIN: Duration = Duration::from_secs(30);
 /// nothing.
 const KNOWN_FRESH: Duration = Duration::from_secs(5);
 
-/// The eyes' `tellable` file beside their known file, read as a guard
-/// text goes, with `LAMP_GUARD_NAMES=on` and a known file; else none, and
-/// nobody is named (#2562).
-fn guard_tellable(known_file: Option<&Path>) -> Option<PathBuf> {
-    let on = watch::switched_on(std::env::var(watch::NAMES_ENVIRONMENT).ok().as_deref());
-    match (on, known_file) {
-        (true, Some(known)) => Some(lamp_skills::known::tellable_of(known)),
-        (true, None) => {
-            eprintln!(
-                "lamp-skills: {}=on, but no known file: guard mode names nobody",
-                watch::NAMES_ENVIRONMENT
-            );
-            None
-        }
-        (false, _) => None,
-    }
-}
-
 /// The name in the eyes' known file, if it is fresh: kept in the program
 /// only, to tell a known face from one it does not know and the person who
 /// asked from anyone else; never in a text, an event or the journal.
@@ -2611,7 +2591,7 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
                     said(out, format!("mark: {back}"));
                 }
             }
-            Out::Text(_) | Out::Named { .. } => {
+            Out::Text(_) => {
                 // A text that names someone goes the same, with its unnamed
                 // words and who it names (ids) beside it for lamp-cloud to
                 // check as it sends, but its words are never in the journal
@@ -2757,63 +2737,6 @@ fn privacy_to_skills(
     let closed = closed_for_skills(lease.as_ref());
     let made = engine.privacy(closed, clock::now_us());
     dispatch(made, runs, out, runner, asking);
-}
-
-/// `guard.on` or `guard.off` from the owner's app, through lamp-cloud and
-/// the call socket, which took it only from lamp-cloud's unit and with
-/// `LAMP_GUARD_FROM_APP=on` (#2562): committed first, then turned, the app
-/// told how, and what the watch does done. Held to lamp-cloud's deadline
-/// again first ([`watch::let_go`]): the op may have waited in the loop too,
-/// and one let go turns nothing.
-fn app_call(
-    (name, args, _, reply, admission, _, _): ToolAsk,
-    out: &mut Publisher,
-    runner: &Runner,
-) {
-    let late = watch::let_go(
-        &name,
-        args[watch::DEADLINE].as_u64(),
-        lamp_ipc::monotonic_us(),
-    );
-    if !admission.commit() {
-        eprintln!("lamp-skills: {name} from the app not done: lamp-cloud gave up");
-        return;
-    }
-    if let Some(why) = late {
-        eprintln!("lamp-skills: {why}");
-        let _ = reply.send(json!({ "error": why }));
-        return;
-    }
-    let mut watching = runner.watching.borrow_mut();
-    let outs = privacy_now(&mut watching, runner);
-    watched(outs, &mut watching, out, runner);
-    let marks = can_mark(runner);
-    match watching
-        .watches
-        .from_app(name == watch::APP_ON, clock::now_us(), marks)
-    {
-        Ok((answer, outs)) => {
-            let _ = reply.send(answer);
-            publish(
-                out,
-                SkillEvent {
-                    skill: watch::GUARD.into(),
-                    stage: SkillStage::Triggered,
-                    why: format!("the owner's app asked {name}"),
-                    allowed: None,
-                },
-            );
-            let outs = outs
-                .into_iter()
-                .map(|did| (watch::GUARD.to_owned(), did))
-                .collect();
-            watched(outs, &mut watching, out, runner);
-        }
-        Err(why) => {
-            eprintln!("lamp-skills: {name} from the app refused: {why}");
-            let _ = reply.send(json!({ "error": why }));
-        }
-    }
 }
 
 /// A watch's tool called: committed first, so a caller that gave up turns
@@ -3750,15 +3673,6 @@ fn tool_call(
             runner,
         );
     }
-    // The owner's app's guard.on or guard.off (#2562): only ever from the
-    // call socket's `guard` op, which no tool's call can name.
-    if name == watch::APP_ON || name == watch::APP_OFF {
-        return app_call(
-            (name, args, None, reply, admission, voice, named),
-            out,
-            runner,
-        );
-    }
     // A watch's tool turns its watch, with no steps (guard mode, #1685).
     let watched_tool = runner.watching.borrow().watches.owner(&name).is_some();
     if watched_tool {
@@ -4217,68 +4131,8 @@ fn keep_tools(
     Ok(())
 }
 
-/// The call socket's `guard` op (#2562):
-/// `{"op":"guard","turn":"on"|"off","deadline_us":...}`, the owner's app's
-/// ask through lamp-cloud. Taken only with `LAMP_GUARD_FROM_APP=on` in this
-/// program's own environment, only from lamp-cloud's unit
-/// ([`from_the_app`]), and only before lamp-cloud stops waiting
-/// ([`watch::let_go`]): this socket answers one connection at a time, so
-/// the op may have waited behind a voice call. The name the main loop is
-/// given, or why not.
-fn app_turn(call: &serde_json::Value, stream: &UnixStream) -> Result<String, String> {
-    if !watch::switched_on(std::env::var(watch::FROM_APP_ENVIRONMENT).ok().as_deref()) {
-        return Err(format!(
-            "guard mode from the app is not on: {} is not on",
-            watch::FROM_APP_ENVIRONMENT
-        ));
-    }
-    if !from_the_app(stream) {
-        return Err(watch::NOT_THE_APP.into());
-    }
-    let name = match call["turn"].as_str() {
-        Some(watch::ON) => watch::APP_ON,
-        Some(watch::OFF) => watch::APP_OFF,
-        _ => return Err("turn is \"on\" or \"off\"".into()),
-    };
-    // On the host's shared clock, as lamp-cloud stamped it: not this
-    // program's test clock.
-    match watch::let_go(
-        name,
-        call[watch::DEADLINE].as_u64(),
-        lamp_ipc::monotonic_us(),
-    ) {
-        Some(why) => Err(why),
-        None => Ok(name.into()),
-    }
-}
-
-/// Whether the peer on `stream` is lamp-cloud, by its credentials
-/// (`SO_PEERCRED`) and its cgroup ([`watch::from_the_app`]), as the manage
-/// helper tells its askers; or, with `LAMP_SKILLS_ANY_ASKER=on` in this
-/// program's own environment (never the peer's, and no unit sets it), any
-/// peer: for the tests that drive the socket alone. Peer credentials are
-/// read on Linux only; elsewhere no peer is lamp-cloud.
-fn from_the_app(stream: &UnixStream) -> bool {
-    if std::env::var(lamp_skills::package::ANY_ASKER).as_deref() == Ok("on") {
-        return true;
-    }
-    #[cfg(target_os = "linux")]
-    {
-        rustix::net::sockopt::socket_peercred(stream).is_ok_and(|peer| {
-            std::fs::read_to_string(format!("/proc/{}/cgroup", peer.pid.as_raw_nonzero()))
-                .is_ok_and(|cgroup| watch::from_the_app(&cgroup))
-        })
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = stream;
-        false
-    }
-}
-
 /// Whether the peer on `stream` is lamp-voice, by its credentials
-/// (`SO_PEERCRED`) and its cgroup ([`watch::from_the_voice`]), as
-/// [`from_the_app`] tells lamp-cloud, its cgroup read between two reads of
+/// (SO_PEERCRED) and its cgroup, read between two readings of
 /// the peer's start time, which must agree, as lamp-play's and lamp-apps'
 /// peers are (`lamp_play::peer::peer_in_unit`; the first builder's P3 on
 /// #8550: the voice's word names a spoken ask, so a pid that went and came
@@ -4316,7 +4170,7 @@ fn from_the_voice(stream: &UnixStream) -> bool {
 
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop
-/// answering. And the owner's app's `{"op":"guard","turn":...}` ([`app_turn`]).
+/// answering.
 ///
 /// The caller is told apart (#6128): only lamp-voice's unit
 /// ([`from_the_voice`]) has its `requested_audio_context` taken and its
@@ -4436,22 +4290,8 @@ fn listen(
                         .as_str()
                         .filter(|_| voice),
                 );
-                // A tool's call never names the app's kinds: those come by
-                // the `guard` op alone, held to its checks.
                 let mut args = call["args"].clone();
                 let name = match call["op"].as_str() {
-                    Some("guard") => match app_turn(&call, &stream) {
-                        Ok(name) => {
-                            // The deadline goes on to the main loop, which
-                            // holds the op to it again before turning.
-                            args = json!({ watch::DEADLINE: call[watch::DEADLINE] });
-                            Some(name)
-                        }
-                        Err(why) => {
-                            eprintln!("lamp-skills: guard from the app refused: {why}");
-                            return writeln!(&stream, "{}", json!({"ok": false, "error": why}));
-                        }
-                    },
                     // A made skill run now, as its owner asked by voice
                     // (`lamp_voice::made_run`): only the voice's, which
                     // asked whose line it was.
@@ -4471,9 +4311,7 @@ fn listen(
                     }
                     Some("call") => call["name"]
                         .as_str()
-                        .filter(|name| {
-                            *name != watch::APP_ON && *name != watch::APP_OFF && *name != RUN_NOW
-                        })
+                        .filter(|name| !matches!(*name, "guard.on" | "guard.off" | RUN_NOW))
                         .map(str::to_owned),
                     _ => None,
                 };

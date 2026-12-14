@@ -114,7 +114,6 @@ impl Rig {
             cancel: None,
             as_person: false,
             folder_missing: false,
-            engines_ready: false,
             reply_named: false,
             resume_closed: false,
             restart_daemon: false,
@@ -970,7 +969,6 @@ fn bare(outcome: LaunchOutcome) -> LaunchOutcome {
 fn with_reply_named_a_slow_session_list_waits_for_the_launch_bound() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.engines_ready = true;
     rig.config.read_timeout = Duration::from_secs(3);
     rig.config.launch_timeout = Duration::from_secs(12);
     let rows = json!([ps_row(AGENT, "docs", "idle", None)]);
@@ -999,7 +997,6 @@ fn with_reply_named_a_slow_session_list_waits_for_the_launch_bound() {
 fn with_reply_named_a_list_that_leaves_no_time_types_nothing() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.engines_ready = true;
     rig.config.read_timeout = Duration::from_secs(3);
     rig.config.launch_timeout = Duration::from_millis(5600);
     let rows = json!([ps_row(AGENT, "docs", "idle", None)]);
@@ -1031,7 +1028,6 @@ fn with_reply_named_a_session_is_found_by_what_it_worked_on() {
     let pick = |session: &str, rows: Value| {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.engines_ready = true;
         let id = rows[0]["id"].as_str().unwrap().to_owned();
         rig.plan(json!({
             "machines":{"default":true},"new":{"default":true},
@@ -1221,7 +1217,6 @@ fn with_reply_named_the_joined_session_is_kept_by_its_name_and_first_ask() {
     let joined = |session: &str, rows: Value| -> Value {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.engines_ready = true;
         let id = rows[0]["id"].as_str().unwrap().to_owned();
         rig.plan(json!({
             "machines":{"default":true},"new":{"default":true},
@@ -1293,7 +1288,6 @@ fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
     let named = |session: &str, rows: Value, reply: Value| {
         let mut rig = Rig::new();
         rig.config.reply_named = true;
-        rig.config.engines_ready = true;
         rig.plan(json!({
             "machines":{"default":true},"new":{"default":true},
             "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":rows,"next":[]})),
@@ -1490,7 +1484,6 @@ fn with_reply_named_a_named_session_is_typed_into_and_never_started_new() {
 fn with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts() {
     let mut rig = Rig::new();
     rig.config.reply_named = true;
-    rig.config.engines_ready = true;
     rig.plan(json!({
         "machines":{"default":true},"new":{"default":true},
         "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":[
@@ -2956,118 +2949,11 @@ fn daemon_once_waits_for_a_start_under_way_and_tries_new_once_more() {
     }
 }
 
-/// `harness machines engines`' row for this computer and Codex
-/// (openharness#1888), with these readiness fields.
-fn engines_row(fields: Value) -> Value {
-    let mut row = json!({"machineId":MACHINE,"engine":"codex","installed":true,"installable":true});
-    row.as_object_mut()
-        .unwrap()
-        .extend(fields.as_object().unwrap().clone());
-    json!({"stdout":format!("{row}\n")})
-}
-
-fn engines_asked(rig: &Rig) -> usize {
-    rig.calls()
-        .iter()
-        .filter(|call| call["args"][0] == "machines" && call["args"][1] == "engines")
-        .count()
-}
-
 fn news(rig: &Rig) -> usize {
     rig.calls()
         .iter()
         .filter(|call| call["args"][0] == "new")
         .count()
-}
-
-/// With `--engines-ready` (openharness#1788), a computer's known no ends
-/// the hand-over before `new`: `signedIn: false` as `engine_signed_out`,
-/// `firstPrompt: false` as `engine_no_prompt`. Anything else it says, or
-/// nothing it can say, hands the work over as before; so does the switch
-/// off, which asks nothing.
-#[test]
-fn a_known_no_from_the_computer_is_not_sent_and_anything_else_hands_over() {
-    let created = LaunchOutcome::Created {
-        agent_id: AGENT.into(),
-    };
-    let other_machine = format!(
-        "{}\n",
-        json!({"machineId":"fedcba9876543210fedcba9876543210","engine":"codex","signedIn":false})
-    );
-    let other_engine = format!(
-        "{}\n",
-        json!({"machineId":MACHINE,"engine":"claude","signedIn":false})
-    );
-    for (engines, outcome) in [
-        (
-            engines_row(json!({"signedIn":false,"firstPrompt":true})),
-            not_sent("engine_signed_out"),
-        ),
-        (
-            engines_row(json!({"signedIn":true,"firstPrompt":false})),
-            not_sent("engine_no_prompt"),
-        ),
-        (
-            engines_row(json!({"signedIn":false,"firstPrompt":false})),
-            not_sent("engine_no_prompt"),
-        ),
-        // The machine id as another Harness may print it.
-        (
-            json!({"stdout":format!("{}\n", json!({"machineId":MACHINE.to_uppercase(),"engine":"codex","signedIn":false}))}),
-            not_sent("engine_signed_out"),
-        ),
-        (
-            engines_row(json!({"signedIn":true,"firstPrompt":true})),
-            created.clone(),
-        ),
-        (
-            engines_row(json!({"signedIn":null,"firstPrompt":null})),
-            created.clone(),
-        ),
-        (engines_row(json!({})), created.clone()),
-        (json!({"stdout":other_machine}), created.clone()),
-        (json!({"stdout":other_engine}), created.clone()),
-        // An older Harness: no such command, or its machine list.
-        (
-            json!({"exit":2,"stderr":"Usage: harness machines [--json]\n"}),
-            created.clone(),
-        ),
-        (
-            json!({"stdout":format!("{}\n", json!({"id":MACHINE,"engine":"codex","current":true}))}),
-            created.clone(),
-        ),
-        (json!({"stdout":"not json\n"}), created.clone()),
-        // A failed exit's words are never read as an answer.
-        (
-            json!({"exit":1,"stdout":format!("{}\n", json!({"machineId":MACHINE,"engine":"codex","signedIn":false}))}),
-            created.clone(),
-        ),
-    ] {
-        for switch in [true, false] {
-            let mut rig = Rig::new();
-            rig.config.engines_ready = switch;
-            rig.plan(json!({"machines":{"default":true},"engines":engines,"new":{"default":true}}));
-            let expected = if switch {
-                outcome.clone()
-            } else {
-                created.clone()
-            };
-            assert_eq!(rig.cli().launch(&launch()), expected, "{engines} {switch}");
-            assert_eq!(engines_asked(&rig), usize::from(switch), "{engines}");
-            assert_eq!(news(&rig), usize::from(expected == created), "{engines}");
-        }
-    }
-    // Asked of that computer, by its id, for the named engine only.
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.cli().launch(&launch());
-    let calls = rig.calls();
-    assert_eq!(
-        calls[1]["args"],
-        json!([
-            "machines", "engines", MACHINE, "--engine", "codex", "--json"
-        ])
-    );
 }
 
 /// #5199: `harness machines engines <id> --json` read whole, one call, as
@@ -3161,117 +3047,6 @@ fn a_computers_engines_are_one_call_read_as_harness_gives_them() {
     }
     let twice = format!("{}\n{}\n", rows[0], rows[0]);
     assert!(parse_engines(twice.as_bytes(), MACHINE).is_err());
-}
-
-/// One computer's answer for one engine that refuses nothing is kept
-/// (`ENGINES_KEPT`): a second hand-over asks nothing, and another engine
-/// is asked on its own. A refusal is asked again each time, so a person who
-/// signs in and asks again isn't refused on an old answer (the
-/// Reviewer-lead's P2 on #4033).
-#[test]
-fn a_computers_answer_is_kept_for_each_engine_unless_it_refused() {
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.plan(json!({
-        "machines":{"default":true},
-        "engines":{"each":[
-            engines_row(json!({"signedIn":false})),
-            engines_row(json!({"signedIn":false})),
-            engines_row(json!({"signedIn":true})),
-        ]},
-        "new":{"default":true}
-    }));
-    let cli = rig.cli();
-    assert_eq!(cli.launch(&launch()), not_sent("engine_signed_out"));
-    assert_eq!(cli.launch(&launch()), not_sent("engine_signed_out"));
-    assert_eq!(engines_asked(&rig), 2);
-    // Signed in at the computer: the next hand-over goes, and is kept.
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(engines_asked(&rig), 3);
-    let mut claude = launch();
-    claude.target.engine = EngineKind::Claude;
-    assert!(matches!(cli.launch(&claude), LaunchOutcome::Created { .. }));
-    assert_eq!(engines_asked(&rig), 4);
-    assert_eq!(news(&rig), 3);
-    // A new run of the part asks again.
-    assert!(matches!(
-        rig.cli().launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(engines_asked(&rig), 5);
-}
-
-/// Devin Cloud isn't one of Harness's engines (`--engine devin-cloud` is a
-/// usage error there), so its hand-over asks nothing (Ten's P3 on #4033).
-#[test]
-fn a_devin_cloud_hand_over_asks_the_computer_nothing() {
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.plan(json!({
-        "machines":{"default":true},
-        "engines":engines_row(json!({"signedIn":false})),
-        "new":step(json!({"ok":true,"machineId":MACHINE,"agent":{
-            "id":CLOUD,"name":"lamp-task-001","engine":"devin-cloud",
-            "permissionMode":null,"bypassPermission":null,"location":"cloud",
-            "cloud":{"place":"Devin's cloud","state":"starting"}}}))
-    }));
-    let mut cloud = launch();
-    cloud.target.engine = EngineKind::DevinCloud;
-    cloud.target.project = String::new();
-    assert_eq!(
-        rig.cli().launch(&cloud),
-        LaunchOutcome::Created {
-            agent_id: CLOUD.into()
-        }
-    );
-    assert_eq!(engines_asked(&rig), 0);
-    assert_eq!(news(&rig), 1);
-}
-
-/// A computer slow to answer costs the hand-over at most the read bound
-/// (`ENGINES_PROBE_TIMEOUT`, here the test's shorter one), and the work
-/// still goes; its no-answer is kept, so the next hand-over waits for
-/// nothing.
-#[test]
-fn a_computer_slow_to_answer_is_no_refusal_and_is_not_asked_again() {
-    let mut rig = Rig::new();
-    rig.config.engines_ready = true;
-    rig.config.read_timeout = Duration::from_secs(3);
-    rig.plan(json!({
-        "machines":{"default":true},
-        "engines":{"delay_ms":5000},
-        "new":{"default":true}
-    }));
-    let cli = rig.cli();
-    let began = Instant::now();
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert!(
-        began.elapsed() < Duration::from_millis(4900),
-        "{:?}",
-        began.elapsed()
-    );
-    let again = Instant::now();
-    assert!(matches!(
-        cli.launch(&launch()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert!(
-        again.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        again.elapsed()
-    );
-    assert_eq!(engines_asked(&rig), 1);
-    assert_eq!(news(&rig), 2);
 }
 
 /// Harness 0.4.55's refusal of a bare project name whose folder it made on
