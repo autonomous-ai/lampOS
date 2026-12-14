@@ -5501,7 +5501,7 @@ struct Marks {
     /// of the model nor kept ([`ProviderInput::CountOnly`]).
     count_only: AtomicBool,
     /// Begun while onboarding waits for a call (#3504): only the lamp's
-    /// name is the step's call, not a turn ([`ProviderInput::StepCall`]).
+    /// name supplies setup evidence ([`ProviderInput::StepCall`]).
     step_call: AtomicBool,
     setup_input: Mutex<Option<crate::provider_worker::SetupCapture>>,
     /// A cut-in's stop phrase, heard by the stop words while its commit
@@ -13226,44 +13226,19 @@ async fn spoken(
         }
         return;
     }
-    // Onboarding's call (#3504): begun while `how_you_sound` waits for the
-    // lamp's name, a line that is only the name (or the name heard and no
-    // words came back) is the step's, measured from `name/heard`. It is not
-    // a turn: no chat is asked, nothing is answered, and it carries to no
-    // later line. On lamp-52e6 each such "Lamp" was answered, and the answer
-    // cut the walk's next prompt. Any other words go on as a turn.
-    // V2 teaches the strict current product phrase. Bare names and a detector
-    // hit without words remain only the legacy route's call evidence.
-    let walk_v2_call = crate::onboarding::walk_v2::on();
-    let worded = if walk_v2_call {
-        crate::onboarding::walk_v2::hey_lamp_first(&text)
-    } else {
-        name_alone(&text)
-    };
+    // Report a bare practice call for the setup measurement before its
+    // transcript arrives. The mark never consumes a turn or its answer.
     if marks.step_call.load(Ordering::Acquire)
         && before
             .as_ref()
             .is_none_or(|before| before.trim().is_empty())
-        && (worded
-            || (!walk_v2_call && text.trim().is_empty() && marks.called.load(Ordering::Acquire)))
+        && (if crate::onboarding::walk_v2::on() {
+            crate::onboarding::walk_v2::hey_lamp_first(&text)
+        } else {
+            name_alone(&text)
+        })
+        && !shared.emit(ProviderOutput::StepCallHeard { request }).await
     {
-        drop(prepared.take());
-        eprintln!(
-            "lamp-voice second: request {request}: only the lamp's name, while how_you_sound waits for a call: left to the step, not answered"
-        );
-        // Its words were the name (#3923): the step counts it as a call
-        // when the detector missed it. A line with no words, which only the
-        // detector's call made one, is not told: the detector heard it.
-        // V2's helper accepts only the current strict "Hey Lamp" phrase;
-        // commands such as stop/pause keep their normal handler.
-        if !worded || shared.emit(ProviderOutput::StepCallHeard { request }).await {
-            shared
-                .emit(ProviderOutput::TurnComplete {
-                    request,
-                    idle: true,
-                })
-                .await;
-        }
         return;
     }
     if let Ok(mut last) = shared.heard_last.lock() {
