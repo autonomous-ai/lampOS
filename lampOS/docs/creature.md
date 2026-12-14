@@ -136,14 +136,14 @@ is released or the reader has failed.
 | Someone sits down | Looks up, eye brightens; a person it knows gets a word now and then ("you're back"), a stranger a glance | Faces now; who it knows to build |
 | You look at it | Looks back; the eye opens | To build |
 | You leave | Watches you go a moment, settles | Built: `skills/watch-you-leave` (#1669 (e)), a small base turn toward the side the sitter left by, held about 2 s; on in the product since #2834, with the eyes' `LAMP_ACTIVITY`; its lamp row, someone at the arm after a full update, is still owed |
-| You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Built, on in the product: `skills/stretch-break`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
+| You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Optional since #10603, `skills/stretch-break`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
 
 ### The air and the day
 
 | It senses | It | Status |
 |---|---|---|
-| CO2 high (stuffy room; 1,900 ppm on 2026-10-14 17:36) | First its posture droops a little and its eye dims a shade while it lasts; it says "it's getting stuffy in here, maybe open a window?" only if someone talks to it or looks at it, at most once in a few hours, and the remark can be switched off | Air part running (`lamp-air`, 17:43); the voice's note behind `LAMP_AIR_FACTS`, on in the product, and since #9608 the air now told beside every request; the droop and one short line in `skills/stuffy-air` (above 1,000 ppm held 5 min, V1's line) |
-| Fine dust high (PM2.5 94 ug/m3 the same minute) | Mentions it only if asked about the air, or once a day if it stays very high | `skills/dusty-air` since #9608: one short line above 35 ug/m3 held 5 min (V1's line), at most once in 30 min with the other air lines; told when asked |
+| CO2 high (stuffy room; 1,900 ppm on 2026-10-14 17:36) | First its posture droops a little and its eye dims a shade while it lasts; it says "it's getting stuffy in here, maybe open a window?" only if someone talks to it or looks at it, at most once in a few hours, and the remark can be switched off | Air part running (`lamp-air`, 17:43); the voice's note behind `LAMP_AIR_FACTS`, on in the product, and since #9608 the air now told beside every request; the droop and one short line in the optional `skills/stuffy-air` (above 1,000 ppm held 5 min, V1's line) |
+| Fine dust high (PM2.5 94 ug/m3 the same minute) | Mentions it only if asked about the air, or once a day if it stays very high | Optional since #10603, `skills/dusty-air` gives one short line above 35 ug/m3 held 5 min (V1's line), at most once in 30 min with the other air lines; told when asked |
 | Morning | Wakes with a stretch and a hum when the first person comes | To build |
 | Evening and night | Dimmer, warmer, slower; quieter voice; sleeps when nobody is there | To build |
 

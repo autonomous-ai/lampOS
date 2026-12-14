@@ -8142,14 +8142,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   switch-on, after row-7694s on lamp-52e6). The owner, 18 Nov: the lamp said "take a sip of water, you've been at the
   desk for a while", was asked "how long have I been at the desk?", and
   answered "I don't know. I don't track your time." Two parts, one switch:
-  - **The nudge's reason stays in the conversation.** `lamp-skills`, with
-    the same switch, begins Sip of water's, Stretch break's and Rest your
-    eyes' notes with the sitting from `room/activity`'s `sitting_s`, the
-    one their `[[while]]` waits on (`lamp_skills::SITTING_SLOT`): "(Measured:
-    at the desk 47 minutes, since 14:12. Tell it only if asked, rounded.)".
-    The thread keeps a written request's note with its answer, its first
-    300 bytes (`Thread::written`), so the fact is first and short; the
-    follow-up within `HISTORY_WITHIN` (10 minutes) has it.
+  - **Skill notes.** Only core skills can fill `{sitting}` from `room/activity`.
+    No default skill uses it since #10603. The optional water, stretch and
+    eye reminders cannot fill this slot.
   - **The voice can answer any time.** The `desk_time` function, declared
     only with the switch, reads the bus's latched `room/activity` at the
     call (as `known_faces::faces_in_view` reads the faces: no wait, no ask,

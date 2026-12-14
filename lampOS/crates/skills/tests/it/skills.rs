@@ -14696,11 +14696,12 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
         "{how}"
     );
     // The model sees the shared `when`
-    // first, so it names a drink too (the reviewer's P2 on #7753), in every
+    // first. Keep it accurate even without the optional water skill, in every
     // wellbeing skill alike, whichever is first in folder order.
     let summary = lamp_skills::tools_file_with_requested_audio(&skills, false);
     let when = summary["when"]["wellbeing_nudges"].as_str().unwrap();
-    assert!(when.contains("or told they just had a drink"), "{when}");
+    assert!(when.contains("already did what it suggested"), "{when}");
+    assert!(!when.contains("drink") && !when.contains("water"), "{when}");
     for skill in &skills {
         assert_eq!(
             skill.stop.as_ref().unwrap().when.as_deref(),
