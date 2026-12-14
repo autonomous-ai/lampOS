@@ -6628,7 +6628,7 @@ after a take-over, but now for every turn:
   (head pitch from 20 degrees up to 25 degrees down, `said_to_me::PITCH_DEG`
   as the eyes' `facing` window, and not looking away: the median `pitch`
   and the most-read `looking` of the one turned face read speaking over the
-  line's looks, each look's from that face, with `LAMP_EYES_PITCH_GAZE` (a
+  line's looks, each look's from that face, in legacy messages (a
   bystander turned to the lamp says nothing; two speaking faces give none),
   `SpeakingFaces::turned_pose_between`; not the newest look alone, #7891:
   head down to a phone at 40 degrees in three looks and 10 in the last was
@@ -8213,7 +8213,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   room, never a written turn. Spent as the air's note is, once an answer
   given it begins to be heard, then not again for ten minutes. `negative`
   is left out: brows drawn down while concentrating read as low
-  (`LAMP_SEEMS_BROW_LOW`); it waits for the labelled session's at-the-desk
+  in earlier trials. It waits for the labelled session's at-the-desk
   count (#2733). Nothing of the read is kept past the note: no person, no
   picture. The journal, at that first audio: `request N is told how the
   person seems`.

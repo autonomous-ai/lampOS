@@ -14,20 +14,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "lamp-eyes (--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT) --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --permit-socket ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--sight-file ABSOLUTE_PATH] [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off]] [--leave-still-faces on|off] [--steady-rate on|off] [--look-on-change on|off [--glance-log /var/lib/lampos-eyes/glance.log]] [--full-look WIDTHxHEIGHT [--sight-from-look on|off]] [--mouth-model ABSOLUTE_PATH [--mouth-on-heard on|off] [--mouth-runtime ABSOLUTE_PATH]] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--seems-log ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--frames-socket ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --steady-rate on, it looks\ntwice a second while one face has sat still for 3 s (off unless given). With\n--look-on-change on, once no face has been found for 4 s, a frame like the last one the\ndetector ran on is said to hold no face without it, and the detector runs at least every\n3 s (off unless given). With --glance-log /var/lib/lampos-eyes/glance.log (with --look-on-change on;
-that path only, the one place a reset wipes), each compared glance is written to that
-file, made new each start (0600, in a folder of the owner's only), as one JSON line of
-numbers: the rule's verdict, the cells past the bar and, per cell, its change over its
-noise and its change in greys after its row's median change; no grey, pixel or picture,
-and it stops after 20 minutes or 50 MB. A test flag: no unit lampOS deploys passes it
-(off unless given). With --record on, each look's frame is kept as the camera made it,
+const USAGE: &str = "lamp-eyes (--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT) --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --permit-socket ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--sight-file ABSOLUTE_PATH] [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off]] [--full-look WIDTHxHEIGHT [--sight-from-look on|off]] [--mouth-model ABSOLUTE_PATH] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--frames-socket ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --record on, each look's frame is kept as the camera made it,
 under /var/lib/lampos-eyes/record/START_UNIX_MS/frames (that place only, the one a reset
 wipes; owner-only folders, 0600 files), with one JSON line per look in looks.jsonl: the
 faces' boxes and scores, the near face, a recognition check's likeness to each known
 person, the path it took and the name held after the look; a writer thread does the disk
 work and a frame it cannot take is dropped and counted, never waited for; it stops after
 90 minutes or 8 GB. For measuring vision (docs/vision-eval.md); a test flag: no unit
-lampOS deploys passes it (off unless given). Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while {\"camera\":true} keeps arriving on\n--permit-socket, at least every 1.5 s; {\"camera\":false} closes it at once;\n{\"close_receipt\":N} after it asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each comes only from\nlamp-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup): any other sender's datagram is dropped, counted, and said once by its unit and uid. Without\n--sight-file, LAMP_EYES_CAMERA_IMAGE=on and LAMP_EYES_NPU (below) no frame is written anywhere and none leaves this process. With it the\nnewest frame, and only that one, is kept in that file (mode 0600) while the camera is\nopen and removed when it closes: it is what the voice service shows the model. With\nLAMP_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --leave-still-faces on, a face at a place\nwhere faces have come from for half an hour, every one small (under 0.14 of the height)\nand faint (scored under 0.8), is not a person: it is left out of what the body is told,\nthe bus and recognition (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture), and the working frame is kept in\n--sight-file at 320 across as before (off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored, and {\"look_full\":ID} on --permit-socket asks nothing.\nWith --sight-from-look on (with --full-look and --sight-file), the sight file's 320-across\nframe is encoded from the look's own decoded picture instead of the full frame being decoded\nand shrunk again (off unless given).\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given). With --mouth-on-heard on, the mesh runs only while the voice hears a\nline (voice/heard on the bus, from its first words until 2 s after it ends).\nWith LAMP_EYES_SPEAKING_HEARD=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith LAMP_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/lampOS/eyes/models/silero_vad_16k_op15.onnx or LAMP_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith LAMP_EYES_SPEAKING_ASD=on too (with LAMP_EYES_NPU's ,asd and LAMP_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to lamp-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (LAMP_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --mouth-runtime (the voice's pinned ONNX Runtime library, checked before it is loaded),\nthe mesh runs under ONNX Runtime on one thread instead of tract.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-log (with --seems or --seems-blendshapes), each read is also written to that\nfile (0600) as its time, kind, confidence and reader, nothing of whose face, up to 20,000\nlines, for the measure; lamp-seems-measure counts it against a labelled session and\nremoves both (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it. With LAMP_SEEMS_BROW_LOW=on, it also names a face negative with\nthe brows drawn down at or over 0.80 and the smiles under 0.3 (off unless set; #2132).\nWith LAMP_REMEMBER_SPEAKER=on (with --recogniser, LAMP_BUS and LAMP_EYES_SPEAKING),\nlive enrollment requires the internal remember_speaker operation and an existing print\nof the face seen speaking that line; plain live remember is refused (off unless set).\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith LAMP_EYES_PITCH_GAZE=on (with LAMP_BUS=on), each face on humans/faces/tracked also says how far\nits head is tipped (pitch, from the five marks), and the face the Blendshape V2 seems read ran on\nwhether its eyes look toward the lamp (looking), for 2.5 s after its frame; with no face-expressions\nyes that read still runs on the same timing for looking only, every other score dropped at once:\nnothing on humans/seems or in --seems-log (off unless set; #7442).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_TURN_TO_ANSWERED=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (off unless given; #1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith --frames-socket, one reader at a time (its owner's; a second is refused) that says its size,\n640x480, 1280x720 or 1280x960 (the product's own, for a measurement), gets every frame the camera makes while it is connected, as the camera\nmade it (MJPEG, never decoded for this), each as its length (4 bytes, big-endian) and its JPEG:\nthe camera runs at that size at 25 fps then, with 4 buffers (reopened only if it isn't in\nthat mode already), and at its own size again when the reader goes (reopened only if its\nown mode is another); each frame goes whole through a writer that holds two at most (eight\nfor a 1280x960 reader), a newer frame past that dropped, never the reader, so the eyes never wait (off unless given). With\nLAMP_EYES_FAST_STREAM=on and no --frames-socket, the frames are served at\n/run/lampos-eyes/frames.sock, where lamp-control looks by default (off unless set).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(lamp_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith LAMP_EYES_NPU=shadow, each look also sends its 320x256 picture to lamp-npu's faces socket\n(/run/lampos-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with LAMP_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by lamp-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by lamp-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), lamp-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nLAMP_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With LAMP_EYES_MESH_SMALL_SKIP=on (with\nLAMP_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
+lampOS deploys passes it (off unless given). Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while {\"camera\":true} keeps arriving on\n--permit-socket, at least every 1.5 s; {\"camera\":false} closes it at once;\n{\"close_receipt\":N} after it asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each comes only from\nlamp-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup): any other sender's datagram is dropped, counted, and said once by its unit and uid. Without\n--sight-file, LAMP_EYES_CAMERA_IMAGE=on and LAMP_EYES_NPU (below) no frame is written anywhere and none leaves this process. With it the\nnewest frame, and only that one, is kept in that file (mode 0600) while the camera is\nopen and removed when it closes: it is what the voice service shows the model. With\nLAMP_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture), and the working frame is kept in\n--sight-file at 320 across as before (off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored, and {\"look_full\":ID} on --permit-socket asks nothing.\nWith --sight-from-look on (with --full-look and --sight-file), the sight file's 320-across\nframe is encoded from the look's own decoded picture instead of the full frame being decoded\nand shrunk again (off unless given).\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith LAMP_EYES_SPEAKING_HEARD=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith LAMP_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/lampOS/eyes/models/silero_vad_16k_op15.onnx or LAMP_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith LAMP_EYES_SPEAKING_ASD=on too (with LAMP_EYES_NPU's ,asd and LAMP_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to lamp-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (LAMP_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it.\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_TURN_TO_ANSWERED=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (off unless given; #1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith --frames-socket, one reader at a time (its owner's; a second is refused) that says its size,\n640x480, 1280x720 or 1280x960 (the product's own, for a measurement), gets every frame the camera makes while it is connected, as the camera\nmade it (MJPEG, never decoded for this), each as its length (4 bytes, big-endian) and its JPEG:\nthe camera runs at that size at 25 fps then, with 4 buffers (reopened only if it isn't in\nthat mode already), and at its own size again when the reader goes (reopened only if its\nown mode is another); each frame goes whole through a writer that holds two at most (eight\nfor a 1280x960 reader), a newer frame past that dropped, never the reader, so the eyes never wait (off unless given). With\nLAMP_EYES_FAST_STREAM=on and no --frames-socket, the frames are served at\n/run/lampos-eyes/frames.sock, where lamp-control looks by default (off unless set).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(lamp_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith LAMP_EYES_NPU=shadow, each look also sends its 320x256 picture to lamp-npu's faces socket\n(/run/lampos-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with LAMP_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by lamp-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by lamp-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), lamp-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nLAMP_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With LAMP_EYES_MESH_SMALL_SKIP=on (with\nLAMP_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Usb {
@@ -58,13 +52,6 @@ struct Arguments {
     /// How often each remembered person comes by is counted, and the level
     /// of the one at the lamp said (`--visits on`, #1670). Off unless set.
     visits: bool,
-    /// Leave out a face that never moves (#763).
-    leave_still: bool,
-    /// Look half as often while one face sits still (#705).
-    steady_rate: bool,
-    /// With nobody in view, run no detector on a frame like the last (#705).
-    look_on_change: bool,
-    glance_log: Option<PathBuf>,
     /// Keep each look's frame and what the eyes made of it, for measuring
     /// vision (`lamp_eyes::record`). A test flag: nothing deployed passes it.
     record: bool,
@@ -76,10 +63,6 @@ struct Arguments {
     /// Face Mesh V2, to measure how open the largest face's mouth is a
     /// look (#720). Nothing without it.
     mouth_model: Option<PathBuf>,
-    /// The mesh only while the voice hears a line (#705's heat).
-    mouth_on_heard: bool,
-    /// ONNX Runtime for the mesh, the voice's pinned library, instead of tract.
-    mouth_runtime: Option<PathBuf>,
     /// The eyes' photo folder: a face is remembered from a photo put there
     /// (`{"remember":NAME,"photo":FILE}`), the file removed once read
     /// (#1722, faces from a photo). Nothing without it.
@@ -92,9 +75,6 @@ struct Arguments {
     /// `humans/seems`, from the mesh's points (#1671, the lead's 20 Oct
     /// 08:16). Needs `--mouth-model`; beside `--seems` for the measure.
     seems_blendshapes: Option<PathBuf>,
-    /// One line a face read, its time, kind, confidence and reader, for the
-    /// measure (#1671, step 0). Needs a reader; removed with the measure.
-    seems_log: Option<PathBuf>,
     /// Numeric explanations of the speaking judge, never another inference.
     mouth_diagnostics: bool,
     /// The camera's helper's socket (#2892): asked to re-authorize the
@@ -212,13 +192,12 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     // `--full-look-file` and `--full-look-movement`, which units from before
     // #10152's look from `camera/image` still pass: each taken once and ignored.
     let (mut still_file_given, mut still_movement_given) = (false, false);
-    let (mut leave_still, mut full_look) = (None, None);
-    let (mut steady_rate, mut look_on_change) = (None, None);
+    let mut full_look = None;
     let mut sight_from_look = None;
-    let (mut visits, mut glance_log) = (None, None);
+    let mut visits = None;
     let mut record = None;
-    let (mut mouth_model, mut mouth_on_heard, mut mouth_runtime) = (None, None, None);
-    let (mut seems, mut seems_blendshapes, mut seems_log) = (None, None, None);
+    let mut mouth_model = None;
+    let (mut seems, mut seems_blendshapes) = (None, None);
     let mut photo_dir = None;
     let mut mouth_diagnostics = None;
     let mut camera_helper = None;
@@ -236,22 +215,15 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
                 && people.is_none()
                 && who_socket.is_none()
                 && known_file.is_none()
-                && leave_still.is_none()
-                && steady_rate.is_none()
                 && visits.is_none()
-                && look_on_change.is_none()
-                && glance_log.is_none()
                 && record.is_none()
                 && !still_file_given
                 && !still_movement_given
                 && sight_from_look.is_none()
                 && full_look.is_none()
                 && mouth_model.is_none()
-                && mouth_on_heard.is_none()
-                && mouth_runtime.is_none()
                 && seems.is_none()
                 && seems_blendshapes.is_none()
-                && seems_log.is_none()
                 && photo_dir.is_none()
                 && mouth_diagnostics.is_none()
                 && args.next().is_none();
@@ -288,32 +260,11 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             Some("--people") if people.is_none() => people = Some(PathBuf::from(value)),
             Some("--who-socket") if who_socket.is_none() => who_socket = Some(PathBuf::from(value)),
             Some("--known-file") if known_file.is_none() => known_file = Some(PathBuf::from(value)),
-            Some("--leave-still-faces") if leave_still.is_none() => {
-                leave_still = Some(match value.to_str() {
-                    Some("on") => true,
-                    Some("off") => false,
-                    _ => return Err("--leave-still-faces is on or off"),
-                });
-            }
             Some("--visits") if visits.is_none() => {
                 visits = Some(match value.to_str() {
                     Some("on") => true,
                     Some("off") => false,
                     _ => return Err("--visits is on or off"),
-                });
-            }
-            Some("--steady-rate") if steady_rate.is_none() => {
-                steady_rate = Some(match value.to_str() {
-                    Some("on") => true,
-                    Some("off") => false,
-                    _ => return Err("--steady-rate is on or off"),
-                });
-            }
-            Some("--look-on-change") if look_on_change.is_none() => {
-                look_on_change = Some(match value.to_str() {
-                    Some("on") => true,
-                    Some("off") => false,
-                    _ => return Err("--look-on-change is on or off"),
                 });
             }
             Some("--sight-from-look") if sight_from_look.is_none() => {
@@ -348,16 +299,9 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             Some("--mouth-model") if mouth_model.is_none() => {
                 mouth_model = Some(PathBuf::from(value));
             }
-            Some("--mouth-runtime") if mouth_runtime.is_none() => {
-                mouth_runtime = Some(PathBuf::from(value));
-            }
             Some("--seems") if seems.is_none() => seems = Some(PathBuf::from(value)),
             Some("--seems-blendshapes") if seems_blendshapes.is_none() => {
                 seems_blendshapes = Some(PathBuf::from(value));
-            }
-            Some("--seems-log") if seems_log.is_none() => seems_log = Some(PathBuf::from(value)),
-            Some("--glance-log") if glance_log.is_none() => {
-                glance_log = Some(PathBuf::from(value));
             }
             Some("--record") if record.is_none() => {
                 record = Some(match value.to_str() {
@@ -372,13 +316,6 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             }
             Some("--frames-socket") if frames_socket.is_none() => {
                 frames_socket = Some(PathBuf::from(value));
-            }
-            Some("--mouth-on-heard") if mouth_on_heard.is_none() => {
-                mouth_on_heard = Some(match value.to_str() {
-                    Some("on") => true,
-                    Some("off") => false,
-                    _ => return Err("--mouth-on-heard is on or off"),
-                });
             }
             Some("--full-look") if full_look.is_none() => {
                 full_look = Some(value.to_str().and_then(size_of).ok_or(
@@ -408,20 +345,13 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             _ => return Err("--recogniser, --people and --who-socket go together"),
         },
         known_file,
-        leave_still: leave_still.unwrap_or(false),
-        steady_rate: steady_rate.unwrap_or(false),
         visits: visits.unwrap_or(false),
-        look_on_change: look_on_change.unwrap_or(false),
-        glance_log,
         record: record.unwrap_or(false),
         full_look,
         sight_from_look: sight_from_look.unwrap_or(false),
         mouth_model,
-        mouth_on_heard: mouth_on_heard.unwrap_or(false),
-        mouth_runtime,
         seems,
         seems_blendshapes,
-        seems_log,
         photo_dir,
         mouth_diagnostics: mouth_diagnostics.unwrap_or(false),
         camera_helper,
@@ -447,32 +377,6 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     if result.photo_dir.is_some() && result.who.is_none() {
         return Err("--photo-dir needs --recogniser, --people and --who-socket");
     }
-    if result.mouth_on_heard && result.mouth_model.is_none() {
-        return Err("--mouth-on-heard needs --mouth-model");
-    }
-    if result.mouth_runtime.is_some() && result.mouth_model.is_none() {
-        return Err("--mouth-runtime needs --mouth-model");
-    }
-    if result.seems_log.is_some() && result.seems.is_none() && result.seems_blendshapes.is_none() {
-        return Err("--seems-log needs --seems or --seems-blendshapes");
-    }
-    if result
-        .seems_log
-        .as_deref()
-        .is_some_and(|path| path != std::path::Path::new(lamp_eyes::seems_log::PATH))
-    {
-        return Err("--seems-log is /var/lib/lampos-eyes/seems.log, the one place a reset wipes");
-    }
-    if result.glance_log.is_some() && !result.look_on_change {
-        return Err("--glance-log needs --look-on-change on");
-    }
-    if result
-        .glance_log
-        .as_deref()
-        .is_some_and(|path| path != std::path::Path::new(lamp_eyes::glance_log::PATH))
-    {
-        return Err("--glance-log is /var/lib/lampos-eyes/glance.log, the one place a reset wipes");
-    }
     if result.seems_blendshapes.is_some() && result.mouth_model.is_none() {
         return Err("--seems-blendshapes needs --mouth-model");
     }
@@ -493,11 +397,8 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     )
     .chain(&result.known_file)
     .chain(&result.mouth_model)
-    .chain(&result.mouth_runtime)
     .chain(&result.seems)
     .chain(&result.seems_blendshapes)
-    .chain(&result.seems_log)
-    .chain(&result.glance_log)
     .chain(&result.photo_dir)
     .chain(&result.camera_helper)
     .chain(&result.frames_socket)
@@ -528,35 +429,6 @@ const FAST_STREAM_ENVIRONMENT: &str = "LAMP_EYES_FAST_STREAM";
 /// Where the frames are served with the switch on and no `--frames-socket`:
 /// the path lamp-control reads by default (`lamp-control --frames-socket`).
 const FAST_STREAM_SOCKET: &str = "/run/lampos-eyes/frames.sock";
-
-/// With `LAMP_REMEMBER_SPEAKER` (B3472), the voice and the eyes both set:
-/// a remember asked the other way is refused before any other check. On, a
-/// plain `remember`/`remember_one` is `speaker_required`, so no face is
-/// kept that is not bound to its speaker; off, a speaker-bound one is
-/// `not_understood`. Anything else is `None`.
-#[cfg(any(target_os = "linux", test))]
-fn speaker_refusal(ask: &lamp_eyes::who::Ask, remember_speaker: bool) -> Option<&'static str> {
-    use lamp_eyes::who::Ask;
-    match ask {
-        Ask::RememberSpeaker(_) if !remember_speaker => Some("not_understood"),
-        Ask::Remember(_) | Ask::RememberOne { .. } if remember_speaker => Some("speaker_required"),
-        _ => None,
-    }
-}
-
-/// Whether a frame's near print may be stored as the speaker's anchor
-/// (`LAMP_REMEMBER_SPEAKER`): exactly one face is near, and that face's
-/// passing id (`f3`) is one talking now. A second near face, or a near face
-/// not talking, anchors nothing.
-#[cfg(any(target_os = "linux", test))]
-fn anchors_the_speaker(heights: &[f32], near_id: Option<&str>, talking: &[u32]) -> bool {
-    heights
-        .iter()
-        .filter(|height| **height >= lamp_eyes::who::NEAR_ENOUGH)
-        .count()
-        == 1
-        && near_id.is_some_and(|near| talking.iter().any(|id| near == format!("f{id}")))
-}
 
 /// The frames socket the eyes serve: `--frames-socket` when given, else the
 /// default path with `LAMP_EYES_FAST_STREAM=on`, else none. The eyes' own
@@ -775,85 +647,6 @@ fn ask_helper(helper: Option<&Path>, failed: u32, asked: &mut Option<u64>) {
     });
 }
 
-/// Legacy reads remain compatible while the isolated v2 owner is enabled.
-/// Its separately authenticated app erase is the only legacy mutation.
-#[cfg(any(target_os = "linux", test))]
-fn required_face_legacy_read_only(ask: &lamp_eyes::who::Ask) -> bool {
-    matches!(
-        ask,
-        lamp_eyes::who::Ask::Who | lamp_eyes::who::Ask::List | lamp_eyes::who::Ask::ListWaiting
-    )
-}
-
-#[cfg(any(target_os = "linux", test))]
-enum LegacyDispatch {
-    Pass,
-    Immediate(serde_json::Value),
-    Pending(u64, lamp_eyes::required_face::runtime::ForgetReply),
-}
-
-/// Cloud retains its legacy wire format, but may only erase through the typed
-/// owner. Caller identity comes from the socket, never the JSON frame.
-#[cfg(any(target_os = "linux", test))]
-fn dispatch_required_legacy(
-    trial: bool,
-    ask: Option<&lamp_eyes::who::Ask>,
-    caller: Option<&lamp_ipc::caller::Caller>,
-    cloud_uid: Option<u32>,
-    required: Option<&mut lamp_eyes::required_face::runtime::Runtime>,
-    pending: usize,
-) -> LegacyDispatch {
-    use lamp_eyes::required_face::runtime::Dispatch;
-    use lamp_eyes::who::Ask;
-    if !trial || ask.is_some_and(required_face_legacy_read_only) {
-        return LegacyDispatch::Pass;
-    }
-    let Some(Ask::Forget(name)) = ask else {
-        return LegacyDispatch::Immediate(
-            serde_json::json!({"error":"required_face_legacy_mutation_unavailable"}),
-        );
-    };
-    if !lamp_ipc::caller::is_unit_as(caller, cloud_uid, "lamp-cloud.service") {
-        return LegacyDispatch::Immediate(serde_json::json!({"error":"authority"}));
-    }
-    if pending >= 4 {
-        return LegacyDispatch::Immediate(serde_json::json!({"error":"busy"}));
-    }
-    let Some(required) = required else {
-        return LegacyDispatch::Immediate(serde_json::json!({"error":"required_face_unavailable"}));
-    };
-    match required.forget_named(name, lamp_ipc::monotonic_us()) {
-        Ok((Dispatch::Pending(id), metadata)) => LegacyDispatch::Pending(id, metadata),
-        Ok((Dispatch::Immediate(reply), metadata)) => {
-            LegacyDispatch::Immediate(metadata.finish(reply))
-        }
-        Err(reply) => LegacyDispatch::Immediate(reply),
-    }
-}
-
-/// One bounded pending call retains its response dialect until the durable
-/// writer completes. Typed Voice replies and legacy app replies cannot mix.
-#[cfg(any(target_os = "linux", test))]
-struct RequiredCall {
-    id: u64,
-    stream: std::os::unix::net::UnixStream,
-    legacy: Option<lamp_eyes::required_face::runtime::ForgetReply>,
-}
-
-#[cfg(any(target_os = "linux", test))]
-impl RequiredCall {
-    fn finish(mut self, reply: lamp_msgs::required_face::Reply) {
-        use std::io::Write;
-        let _ = self.stream.set_nonblocking(true);
-        if let Some(metadata) = self.legacy {
-            let _ = writeln!(self.stream, "{}", metadata.finish(reply));
-        } else if let Ok(bytes) = lamp_msgs::required_face::encode_reply(&reply) {
-            let _ = self.stream.write_all(&bytes);
-            let _ = self.stream.write_all(b"\n");
-        }
-    }
-}
-
 /// A retained frame keeps the same permission hold observed on both sides of
 /// its dequeue. Processing it later must not assign a newly granted hold.
 #[cfg(any(target_os = "linux", test))]
@@ -914,8 +707,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     /// above the 70 at which its kernel begins to hold it back.
     const GLANCE_EVERY: Duration = Duration::from_millis(600);
     const FOLLOW_FOR: Duration = Duration::from_secs(4);
-    /// And this often while one face has sat still (`steady.rs`, #705).
-    const STEADY_EVERY: Duration = Duration::from_millis(lamp_eyes::steady::STEADY_EVERY_MS);
     /// Time for STREAMOFF and the buffers' release to return when the camera
     /// is closed, so it is left stopped and freed before its file is closed.
     const STOP: u64 = DRIVER_TEARDOWN_BUDGET_US;
@@ -930,11 +721,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         recogniser: Recogniser,
         people: People,
         listener: UnixListener,
-        /// Isolated v2 owns all gallery writes for its entire enabled lifetime.
-        required_trial: bool,
-        required: Option<lamp_eyes::required_face::runtime::Runtime>,
-        required_calls: Vec<RequiredCall>,
-        known_v2: Option<lamp_msgs::required_face::KnownObservation>,
         known: Option<(String, f32, Instant)>,
         looked_for: Option<Instant>,
         /// The passing ids a print was read for, the newest
@@ -956,19 +742,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// With `--photo-dir`: the faces added from photos, unconfirmed
         /// until their person says yes, in their own file (#1968).
         unconfirmed: Option<lamp_eyes::photo::Unconfirmeds>,
-        /// The unconfirmed face at the lamp now, its passing id under the
-        /// faces publisher's boot while speaking is judged (`boot/f3`), and
-        /// when it was last seen.
-        photo_here: Option<(String, Option<String>, Instant)>,
-        /// `LAMP_PHOTO_SPEAKER=on` (#2856): a yes is kept only with that id.
-        photo_speaker: bool,
-        /// `LAMP_FACE_NO_ASK=on`: a photo's face kept at once, no yes.
-        photo_no_ask: bool,
-        remember_speaker: bool,
-        speaker_anchors: lamp_eyes::remember_speaker::Anchors,
-        /// With it on, a yes that passed, waiting for the look forced after
-        /// it (`photo::PendingYes`).
-        photo_yes: Option<lamp_eyes::photo::PendingYes<UnixStream>>,
+        /// The unconfirmed face at the lamp now and when it was last seen.
+        photo_here: Option<(String, Instant)>,
         /// When each unconfirmed face was last seen, monotonic, for the end
         /// of a meeting with no answer.
         photo_seen: Vec<(String, u64)>,
@@ -1161,32 +936,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             Err(_) => serde_json::json!({"error": "storage"}),
         }
     }
-    /// A waiting photo yes ended: kept, or answered why not.
-    fn photo_yes_ended(
-        who: &mut Who,
-        ended: lamp_eyes::photo::YesEnded<UnixStream>,
-        known_file: Option<&std::path::Path>,
-    ) {
-        // The commit point (Fourth's 17:01 on #2856): `fenced` checks the
-        // voice's connection right before `confirmed()`. A close observed
-        // there refuses and nothing is kept; a close after it cannot undo
-        // the save. A close is not an atomic revocation across the two
-        // processes: one that lands after this fence is too late.
-        let (mut stream, reply) = match ended.fenced() {
-            lamp_eyes::photo::YesEnded::Keep(name, stream) => (stream, keep_photo_yes(who, &name)),
-            lamp_eyes::photo::YesEnded::Refuse(stream, why) => {
-                eprintln!("lamp-eyes: a yes to a face from a photo was not kept: {why}");
-                (stream, serde_json::json!({"error": why}))
-            }
-        };
-        answer(&mut stream, reply);
-        if let Some(known) = known_file {
-            lamp_eyes::who::keep_tellable(
-                &lamp_eyes::who::tellable_of(known),
-                &who.people.tellable(),
-            );
-        }
-    }
     fn answer(stream: &mut UnixStream, value: serde_json::Value) {
         // A caller that is gone or slow changes nothing here.
         let _ = writeln!(stream, "{value}");
@@ -1215,13 +964,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     let detector = Detector::load(&arguments.model)?;
     let load_mesh = || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
-        Ok(match (&arguments.mouth_model, &arguments.mouth_runtime) {
-            (Some(model), Some(runtime)) => {
-                Some(lamp_eyes::mesh::Mesh::load_with_runtime(model, runtime)?)
-            }
-            (Some(model), None) => Some(lamp_eyes::mesh::Mesh::load(model)?),
-            (None, _) => None,
-        })
+        arguments
+            .mouth_model
+            .as_deref()
+            .map(lamp_eyes::mesh::Mesh::load)
+            .transpose()
     };
     // The mouth's pass runs on the look, one mesh a look, with or without
     // --seems-blendshapes: on lamp-52e6 the seems thread meshing every look's
@@ -1233,26 +980,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // (#1671), each reader on its own: the reads, and how many there were
     // and how long they took, for the journal once a minute. With both, the
     // two run side by side for the measure (the first builder, 09:51).
-    /// One read's outcome, how long it took, when its face was seen, and
-    /// for Blendshape V2 that face's passing id and whether its eyes looked
-    /// toward the lamp (`looking`, #7442). A gaze-only read (no yes, with
-    /// LAMP_EYES_PITCH_GAZE=on) is `Ok(None)`: no kind, only `looking`.
-    type SeemsRead = (
-        Result<Option<lamp_msgs::HumanSeems>, String>,
-        Duration,
-        u64,
-        Option<(u32, Option<bool>)>,
-    );
-    /// One face offered to the seems worker: the look's mesh points or its
-    /// crop, the eye line, when it was seen, its passing id, and whether
-    /// the read is gaze-only (`seems::Due::GazeOnly`, #7442).
-    type SeemsOffer = (
-        lamp_eyes::blendshapes::Input,
-        (f32, f32),
-        u64,
-        Option<u32>,
-        bool,
-    );
+    /// One read's outcome, how long it took, and when its face was seen.
+    type SeemsRead = (Result<lamp_msgs::HumanSeems, String>, Duration, u64);
+    /// The look's mesh points or crop, the eye line and the time of the look.
+    type SeemsOffer = (lamp_eyes::blendshapes::Input, (f32, f32), u64);
     enum Reader {
         FerPlus(lamp_eyes::seems::Reader),
         /// On its own thread: the look offers the face's mesh points, or
@@ -1277,16 +1008,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         readers.push(Reader::FerPlus(lamp_eyes::seems::Reader::load(model)?));
     }
     if let Some(model) = &arguments.seems_blendshapes {
-        let reader = lamp_eyes::blendshapes::Reader::load(model)?.with_brow_low(
-            std::env::var(lamp_eyes::blendshapes::BROW_LOW_ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on"),
-        );
+        let reader = lamp_eyes::blendshapes::Reader::load(model)?;
         let mut mesh = load_mesh()?.ok_or("--seems-blendshapes needs --mouth-model")?;
         let (latest, done) = lamp_eyes::latest::worker(
             "eyes-seems",
-            move |(input, eye_line, at_us, id, gaze_only): SeemsOffer| -> SeemsRead {
+            move |(input, eye_line, at_us): SeemsOffer| -> SeemsRead {
                 let began = Instant::now();
                 let landmarks = match input {
                     lamp_eyes::blendshapes::Input::Landmarks(landmarks) => Ok(landmarks),
@@ -1294,17 +1020,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         mesh.landmarks_of(crop).map_err(|error| error.to_string())
                     }
                 };
-                let mut looking = None;
                 let read = landmarks.and_then(|landmarks| {
                     let points = lamp_eyes::blendshapes::points(&landmarks, eye_line)
                         .ok_or("no face to read")?;
-                    let (read, gaze) = reader
-                        .read_looking(&points, gaze_only)
-                        .map_err(|error| error.to_string())?;
-                    looking = gaze;
-                    Ok(read)
+                    reader.read(&points).map_err(|error| error.to_string())
                 });
-                (read, began.elapsed(), at_us, id.map(|id| (id, looking)))
+                (read, began.elapsed(), at_us)
             },
         )?;
         readers.push(Reader::Blendshapes { latest, done });
@@ -1323,15 +1044,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // Whether the lamp's yes to face reads, for everyone it sees, was there
     // at the last ask, for the journal's one line each time it changes.
     let mut face_yes_told: Option<bool> = None;
-    // With --seems-log, each read's time, kind, confidence and reader, for
-    // the measure (#1671, step 0): nothing of whose face.
-    let mut seems_log = match &arguments.seems_log {
-        Some(path) => Some(lamp_eyes::seems_log::Log::open(path)?),
-        None => None,
-    };
-    // With --mouth-on-heard on, the voice's lines (`voice/heard`), so the
-    // mesh runs only while one is heard; with LAMP_EYES_SPEAKING_HEARD=on,
-    // so a face is read speaking only while one is.
+    // With LAMP_EYES_SPEAKING_HEARD=on, report speech only during a line.
     let heard_asked = std::env::var(lamp_eyes::speaking::HEARD_ENVIRONMENT)
         .ok()
         .as_deref()
@@ -1395,15 +1108,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     // With LAMP_EYES_SPEAKING_HEARD alone, a bus that cannot be read is said
     // once and the switch is dropped (`speaking_heard_lost`): the eyes start
-    // and read speaking as without it. --mouth-on-heard needs it, as before.
+    // and read speaking as without it.
     let mut speaking_heard_lost = false;
     // With LAMP_EYES_SPEECH_OWN in force the eyes' own spans are the line
-    // (`own_speech::feed_heard`), for --mouth-on-heard too: voice/heard is
-    // not read.
+    // (own_speech::feed_heard), so voice/heard is not read.
     let mut heard_lines = if own_speech.is_some() {
         None
-    } else if arguments.mouth_on_heard {
-        Some(subscribe_heard()?)
     } else if speaking_heard {
         match subscribe_heard() {
             Ok(lines) => Some(lines),
@@ -1539,21 +1249,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
     let mut asd_look_waited: u64 = 0;
     let mut asd_look_waits_aside_said = false;
-    // Resolve once, outside the camera loop. Missing lampos fails closed.
-    let cloud_uid = lamp_ipc::caller::uid_named("lampos");
     // `LAMP_FACE_STRICT_MATCH=on`: the stricter match and hold bars.
     let strict = lamp_eyes::identity::strict_on();
     let mut who = match &arguments.who {
         Some((model, people_path, socket)) => {
             let recogniser = Recogniser::load(model)?;
-            let required_trial = std::env::var(lamp_eyes::required_face::runtime::ENVIRONMENT)
-                .as_deref()
-                == Ok("on");
-            let people = if required_trial {
-                People::inert_for_required_face(people_path.clone())
-            } else {
-                People::open(people_path.clone())?
-            };
+            let people = People::open(people_path.clone())?;
             // Visitor naming permission (#1997): those who said yes, as they are now.
             if let Some(known) = &arguments.known_file {
                 lamp_eyes::who::keep_tellable(
@@ -1576,17 +1277,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 recogniser,
                 people,
                 listener,
-                required_trial,
-                required: None,
-                required_calls: Vec::with_capacity(4),
-                known_v2: None,
                 known: None,
                 looked_for: None,
                 printed_ids: std::collections::VecDeque::new(),
                 new_face: lamp_eyes::who::NewFace::default(),
                 refound: lamp_eyes::who::refound_on(),
                 taking: None,
-                visits: arguments.visits && !required_trial,
+                visits: arguments.visits,
                 scored_looked: None,
                 zone: arguments
                     .visits
@@ -1600,17 +1297,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                     })
                     .flatten(),
-                unconfirmed: arguments.photo_dir.as_ref().filter(|_| !required_trial).map(|_| {
+                unconfirmed: arguments.photo_dir.as_ref().map(|_| {
                     lamp_eyes::photo::Unconfirmeds::open(
                         lamp_eyes::photo::Unconfirmeds::beside(people_path),
                     )
                 }),
                 photo_here: None,
-                photo_speaker: lamp_eyes::photo::speaker_from_environment(),
-                photo_no_ask: lamp_eyes::photo::no_ask_from_environment(),
-                remember_speaker: lamp_eyes::remember_speaker::from_environment() && !required_trial,
-                speaker_anchors: lamp_eyes::remember_speaker::Anchors::default(),
-                photo_yes: None,
                 photo_seen: Vec::new(),
                 photos_looked: None,
                 held: lamp_eyes::who::Held::new(lamp_eyes::who::known_hold_on())
@@ -1723,7 +1415,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         .full_look
         .and_then(|_| lamp_bus::Bus::from_environment().ok());
     // Every frame the camera has given.
-    let mut frames_all = 0u64;
     // The near face's size, said on eyes/near with the eyes' bus on (#10152).
     let mut presence = Presence::from_environment();
     // The faces in view, for whoever listens on the lamp's bus.
@@ -1843,60 +1534,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let voice_bus = answered
         .as_ref()
         .and_then(|_| lamp_bus::Bus::from_environment().ok());
-    // Faces that never move, left out when asked.
-    let mut still = arguments.leave_still.then(lamp_eyes::still::Still::default);
     let mut epoch = 0u64;
     let mut port: Option<LinuxPort> = None;
     let permit = std::sync::Arc::new(lamp_eyes::permit::Permit::listen(permits)?);
-    if let Some(who) = who.as_mut().filter(|who| who.required_trial)
-        && let Some((_, people_path, _)) = &arguments.who
-    {
-        let permission = std::sync::Arc::clone(&permit);
-        who.required = Some(lamp_eyes::required_face::runtime::Runtime::start(
-            people_path.clone(),
-            std::sync::Arc::new(move || permission.held()),
-        )?);
-        if let Some(path) = &arguments.known_file {
-            lamp_eyes::who::keep_required_known(path, None);
-        }
-    }
     // The receipt the voice asked for a close, said once the camera is shut.
     let mut receipt = lamp_eyes::permit::CloseReceipt::default();
     let mut retry_at = Instant::now();
     let mut frame = vec![0u8; MAX_FRAME_BYTES];
     // Bytes of a frame that has not been looked at yet.
     let mut latest: Option<usize> = None;
-    // When that frame was captured, monotonic µs: a photo yes is looked at
-    // only on a frame from after it (#2856).
+    // When that frame was captured, monotonic µs.
     let mut latest_us = 0u64;
-    let mut latest_hold = None;
     let mut looked_at = Instant::now();
     let mut face_at: Option<Instant> = None;
-    // When any face was last found, even one too small to follow: with
-    // `--look-on-change`, a frame like the last needs no detector only
-    // once nobody has been found for a while.
-    let mut any_face_at: Option<Instant> = None;
-    let mut change = arguments
-        .look_on_change
-        .then(lamp_eyes::change::Change::default);
-    // With it, the lamp's own light, read from the bus at each glance: a
-    // change while the ring's light changes is the lamp's own.
-    let own_bus = arguments
-        .look_on_change
-        .then(|| lamp_bus::Bus::from_environment().ok())
-        .flatten();
-    let mut own_light = lamp_eyes::change::OwnLight::default();
-    // With --glance-log, each compared glance's change counts and cell mask,
-    // no picture, for replaying the change bar's rules offline.
-    let mut glance_log = match &arguments.glance_log {
-        Some(path) => {
-            if let Some(change) = change.as_mut() {
-                change.keep_glances();
-            }
-            Some(lamp_eyes::glance_log::Log::open(path)?)
-        }
-        None => None,
-    };
     // With --record on, each look's frame and what the eyes made of it, for
     // measuring vision offline (`lamp_eyes::record`, docs/vision-eval.md).
     let mut recorder = if arguments.record {
@@ -1909,19 +1559,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     } else {
         None
     };
-    // Whether one face has sat still long enough to look half as often.
-    let mut steady = lamp_eyes::steady::Steady::default();
     let (mut frames, mut looks, mut with_face, mut unreadable) = (0u32, 0u32, 0u32, 0u32);
     let mut spent = Duration::ZERO;
-    // Looks the detector ran on, and its time: with `--look-on-change` the
-    // 10 s line's "ms a look" counts the glances it skipped too.
-    let (mut detected, mut detecting) = (0u32, Duration::ZERO);
-    // With `--look-on-change`, where a look's time goes (the sight file,
-    // the decode, the grid, the detector is `detecting`, and the rest), and
-    // the looks that found faces but none to follow (#1441 on lamp-4ace:
-    // half a look was not the detector, and almost no glance was skipped).
-    let mut stages = [Duration::ZERO; 3];
-    let mut unfollowed = 0u32;
     let mut reported_at = Instant::now();
     // How the camera is, for the lamp's health.
     let mut camera = lamp_eyes::bus_out::Camera::Closed;
@@ -1941,26 +1580,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     eprintln!("lamp-eyes: ready; the camera stays closed until it is permitted");
     loop {
-        if let Some(who) = who.as_mut().filter(|who| who.required_trial)
-            && let Some(required) = who.required.as_mut()
-        {
-            for (id, reply) in required.poll(lamp_ipc::monotonic_us()) {
-                if let Some(index) = who
-                    .required_calls
-                    .iter()
-                    .position(|pending| pending.id == id)
-                {
-                    who.required_calls.swap_remove(index).finish(reply);
-                }
-            }
-            let projected = required.project_known(lamp_ipc::monotonic_us(), epoch);
-            if who.known_v2 != projected {
-                who.known_v2 = projected;
-                if let Some(path) = &arguments.known_file {
-                    lamp_eyes::who::keep_required_known(path, who.known_v2.as_ref());
-                }
-            }
-        }
         // With LAMP_EYES_NPU, every 10 s: how the CPU and the NPU agreed,
         // or how often `on` fell back to the CPU.
         if let Some(said) = npu.as_mut().and_then(|npu| npu.report(Instant::now())) {
@@ -2009,7 +1628,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // Visits counted today reach the file once a UTC day begins, whoever
         // is at the lamp (#1670), looked at once a minute.
         if let Some(who) = who.as_mut()
-            && !who.required_trial
             && who.visits
             && who
                 .scored_looked
@@ -2033,7 +1651,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // end of the meeting is let go, and one never confirmed in 30 days
         // is deleted (#1968).
         if let Some(who) = who.as_mut()
-            && !who.required_trial
             && who
                 .photos_looked
                 .is_none_or(|at| at.elapsed() >= Duration::from_secs(1))
@@ -2073,10 +1690,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // What the voice service asks: one line. Remembering is answered
         // once the prints are taken.
         if let Some(who) = who.as_mut() {
-            if who.remember_speaker {
-                who.speaker_anchors
-                    .refresh(lamp_ipc::monotonic_us(), port.as_ref().and(permit.held()));
-            }
             for _ in 0..4 {
                 let Ok((mut stream, _)) = who.listener.accept() else {
                     break;
@@ -2094,7 +1707,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 );
                 let request_line = line.strip_suffix(b"\n").unwrap_or(&line);
                 if let Ok(request) = lamp_msgs::required_face::decode_request(request_line) {
-                    use lamp_eyes::required_face::runtime::Dispatch;
                     let caller = lamp_ipc::caller::of_stream(&stream);
                     if !lamp_ipc::caller::is_unit_as(caller.as_ref(), Some(0), "lamp-voice.service")
                     {
@@ -2107,40 +1719,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         );
                         continue;
                     }
-                    if !who.required_trial || who.required_calls.len() >= 4 {
-                        answer_required(
-                            &mut stream,
-                            lamp_eyes::required_face::runtime::unavailable_request(
-                                &request,
-                                if who.required_trial {
-                                    lamp_msgs::required_face::Unavailable::Busy
-                                } else {
-                                    lamp_msgs::required_face::Unavailable::Disabled
-                                },
-                            ),
-                        );
-                        continue;
-                    }
-                    if let Some(required) = who.required.as_mut() {
-                        if matches!(
-                            request,
-                            lamp_msgs::required_face::Request::Forget { .. }
-                                | lamp_msgs::required_face::Request::Cancel { .. }
-                        ) {
-                            who.known_v2 = None;
-                            if let Some(path) = &arguments.known_file {
-                                lamp_eyes::who::keep_required_known(path, None);
-                            }
-                        }
-                        match required.dispatch(request, lamp_ipc::monotonic_us()) {
-                            Dispatch::Immediate(reply) => answer_required(&mut stream, reply),
-                            Dispatch::Pending(id) => who.required_calls.push(RequiredCall {
-                                id,
-                                stream,
-                                legacy: None,
-                            }),
-                        }
-                    }
+                    answer_required(
+                        &mut stream,
+                        lamp_eyes::required_face::runtime::unavailable_request(
+                            &request,
+                            lamp_msgs::required_face::Unavailable::Disabled,
+                        ),
+                    );
                     continue;
                 }
                 // No truncated or malformed v2 frame may fall back to legacy
@@ -2150,92 +1735,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     continue;
                 }
                 let ask = ask_of(line.trim_ascii());
-                if who.required_trial {
-                    let caller = lamp_ipc::caller::of_stream(&stream);
-                    match dispatch_required_legacy(
-                        true,
-                        ask.as_ref(),
-                        caller.as_ref(),
-                        cloud_uid,
-                        who.required.as_mut(),
-                        who.required_calls.len(),
-                    ) {
-                        LegacyDispatch::Pass => {}
-                        LegacyDispatch::Immediate(reply) => {
-                            // Queue failure may have fenced capture; a refused
-                            // caller must not revoke an otherwise valid projection.
-                            let projected = who.required.as_mut().and_then(|required| {
-                                required.project_known(lamp_ipc::monotonic_us(), epoch)
-                            });
-                            if who.known_v2 != projected {
-                                who.known_v2 = projected;
-                                if let Some(path) = &arguments.known_file {
-                                    lamp_eyes::who::keep_required_known(
-                                        path,
-                                        who.known_v2.as_ref(),
-                                    );
-                                }
-                            }
-                            answer(&mut stream, reply);
-                            continue;
-                        }
-                        LegacyDispatch::Pending(id, metadata) => {
-                            who.known_v2 = None;
-                            who.known = None;
-                            who.held.let_go();
-                            who.printed_ids.clear();
-                            who.new_face = lamp_eyes::who::NewFace::default();
-                            who.takeover.reset();
-                            who.recent.clear();
-                            who.speaker_anchors.clear();
-                            if let Some(path) = &arguments.known_file {
-                                lamp_eyes::who::keep_required_known(path, None);
-                            }
-                            who.required_calls.push(RequiredCall {
-                                id,
-                                stream,
-                                legacy: Some(metadata),
-                            });
-                            continue;
-                        }
-                    }
-                    let Some(required) = who.required.as_mut() else {
-                        answer(
-                            &mut stream,
-                            serde_json::json!({"error":"required_face_unavailable"}),
-                        );
-                        continue;
-                    };
-                    let projected = required.project_known(lamp_ipc::monotonic_us(), epoch);
-                    if who.known_v2 != projected {
-                        who.known_v2 = projected;
-                        if let Some(path) = &arguments.known_file {
-                            lamp_eyes::who::keep_required_known(path, who.known_v2.as_ref());
-                        }
-                    }
-                    match &ask {
-                        Some(Ask::Who) => {
-                            let now = lamp_ipc::monotonic_us();
-                            let known = who.known_v2.as_ref().filter(|k| {
-                                now >= k.capture.at_us
-                                    && now - k.capture.at_us
-                                        <= lamp_eyes::required_face::runtime::FRESH_FRAME_US
-                            });
-                            answer(
-                                &mut stream,
-                                serde_json::json!({"who":known.and_then(|k| k.display_name.as_ref()),"person":known.map(|k| &k.person)}),
-                            );
-                        }
-                        Some(Ask::List | Ask::ListWaiting) => {
-                            answer(&mut stream, required.people_json())
-                        }
-                        _ => unreachable!("legacy reads checked above"),
-                    }
-                    continue;
-                }
-                let refused = ask
-                    .as_ref()
-                    .and_then(|ask| speaker_refusal(ask, who.remember_speaker));
                 let reply = match ask {
                     Some(Ask::Who) => match who
                         .known
@@ -2260,17 +1759,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .unwrap_or_default(),
                     }),
                     Some(Ask::Forget(name)) => {
-                        if who.remember_speaker {
-                            who.speaker_anchors.clear();
-                            if who
-                                .taking
-                                .as_ref()
-                                .is_some_and(|(taking, _)| taking.speaker.is_some())
-                                && let Some((_, mut caller)) = who.taking.take()
-                            {
-                                answer(&mut caller, serde_json::json!({"error": "forgotten"}));
-                            }
-                        }
                         // "Forget my face" takes a face from a photo too, and
                         // one let go is a face forgotten.
                         // A let-go its store couldn't write is an error, not
@@ -2367,25 +1855,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                             );
                                             serde_json::json!({"error": "known_as", "known_as": known})
                                         }
-                                        // `LAMP_FACE_NO_ASK=on`: kept at once,
-                                        // nothing asked at the lamp.
-                                        None if who.photo_no_ask => {
-                                            let now_unix_s = std::time::SystemTime::now()
-                                                .duration_since(std::time::UNIX_EPOCH)
-                                                .map_or(0, |since| since.as_secs());
-                                            let kept = lamp_eyes::photo::keep_at_once(
-                                                &mut who.people,
-                                                &name,
-                                                print,
-                                                now_unix_s,
-                                            );
-                                            if kept.is_ok() {
-                                                eprintln!(
-                                                    "lamp-eyes: kept a face from a photo at once, nothing asked (LAMP_FACE_NO_ASK)"
-                                                );
-                                            }
-                                            kept_reply(kept, who.visits, who.people.names().len())
-                                        }
                                         None => {
                                             let now_unix_s = std::time::SystemTime::now()
                                                 .duration_since(std::time::UNIX_EPOCH)
@@ -2416,11 +1885,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             unconfirmed,
                             who.photo_here
                                 .as_ref()
-                                .map(|(name, _, at)| (name.as_str(), at.elapsed())),
-                            who.photo_here
-                                .as_ref()
-                                .and_then(|(_, face, _)| face.as_deref()),
-                            who.photo_speaker,
+                                .map(|(name, at)| (name.as_str(), at.elapsed())),
                             KNOWN_FOR,
                         ),
                     },
@@ -2430,7 +1895,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let here = lamp_eyes::photo::is_here(
                             who.photo_here
                                 .as_ref()
-                                .map(|(n, _, at)| (n.as_str(), at.elapsed())),
+                                .map(|(n, at)| (n.as_str(), at.elapsed())),
                             &name,
                             KNOWN_FOR,
                         );
@@ -2448,65 +1913,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                         }
                     }
-                    // With the switch off, a yes naming a face, even as
-                    // `null`, is not understood, as before it (#2856).
-                    Some(Ask::PhotoYes { face: Some(_), .. }) if !who.photo_speaker => {
-                        serde_json::json!({"error": "not_understood"})
-                    }
-                    // A yes only from the face here, and only once it was
-                    // asked; with `LAMP_PHOTO_SPEAKER=on`, only with the id
-                    // of the face that matched the photo (#2856).
-                    Some(Ask::PhotoYes { name, face }) => {
+                    // Only a face here that has been asked can confirm.
+                    Some(Ask::PhotoYes(name)) => {
                         let here = lamp_eyes::photo::is_here(
                             who.photo_here
                                 .as_ref()
-                                .map(|(n, _, at)| (n.as_str(), at.elapsed())),
+                                .map(|(n, at)| (n.as_str(), at.elapsed())),
                             &name,
                             KNOWN_FOR,
                         );
                         match who.unconfirmed.as_mut() {
                             None => serde_json::json!({"error": "photos_off"}),
                             Some(_) if !here => serde_json::json!({"error": "not_here"}),
-                            Some(_)
-                                if who.photo_speaker
-                                    && !lamp_eyes::photo::is_that_face(
-                                        who.photo_here
-                                            .as_ref()
-                                            .and_then(|(_, here, _)| here.as_deref()),
-                                        face.as_ref().and_then(Option::as_deref),
-                                    ) =>
-                            {
-                                serde_json::json!({"error": "not_that_face"})
-                            }
                             Some(unconfirmed) if !unconfirmed.was_asked(&name) => {
                                 serde_json::json!({"error": "not_asked"})
-                            }
-                            // With `LAMP_PHOTO_SPEAKER=on`, kept only on a look
-                            // forced after it (`photo::yes_after_look`), so a
-                            // face that took the photo face's passing id can't
-                            // keep it (reviewer-three's P2 on #2856).
-                            Some(_) if who.photo_speaker && who.photo_yes.is_some() => {
-                                serde_json::json!({"error": "busy"})
-                            }
-                            // Pinned to this record of the name and this hold
-                            // of the camera's permission (#2856).
-                            Some(unconfirmed) if who.photo_speaker => {
-                                match (unconfirmed.record_of(&name), permit.held()) {
-                                    (None, _) => serde_json::json!({"error": "not_unconfirmed"}),
-                                    (_, None) => serde_json::json!({"error": "eyes_shut"}),
-                                    (Some(record), Some(hold)) => {
-                                        who.photo_yes = Some(lamp_eyes::photo::PendingYes::new(
-                                            name,
-                                            face.flatten(),
-                                            stream,
-                                            record,
-                                            hold,
-                                            lamp_ipc::monotonic_us(),
-                                        ));
-                                        who.looked_for = None;
-                                        continue;
-                                    }
-                                }
                             }
                             Some(_) => keep_photo_yes(who, &name),
                         }
@@ -2531,30 +1951,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 serde_json::json!({"error": "storage"})
                             }
                         },
-                    },
-                    Some(_) if refused.is_some() => serde_json::json!({"error": refused}),
-                    Some(Ask::RememberSpeaker(_)) if who.taking.is_some() => {
-                        serde_json::json!({"error": "busy"})
-                    }
-                    Some(Ask::RememberSpeaker(_)) if port.is_none() => {
-                        serde_json::json!({"error": "eyes_shut"})
-                    }
-                    Some(Ask::RememberSpeaker(request)) => match plain_name(&request.name) {
-                        None => serde_json::json!({"error": "not_a_name"}),
-                        Some(name) => {
-                            let now = lamp_ipc::monotonic_us();
-                            match who.speaker_anchors.begin(&request, now, permit.held()) {
-                                Err(error) => serde_json::json!({"error": error}),
-                                Ok(guard) => {
-                                    let mut taking = Taking::new(name, now);
-                                    taking.one_face = Some(request.replace);
-                                    taking.apart = request.apart;
-                                    taking.speaker = Some(guard);
-                                    who.taking = Some((taking, stream));
-                                    continue;
-                                }
-                            }
-                        }
                     },
                     Some(Ask::Remember(_) | Ask::RememberOne { .. }) if who.taking.is_some() => {
                         serde_json::json!({"error": "busy"})
@@ -2625,36 +2021,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             // Remembering ends with enough prints, or without them in time.
             if let Some((mut taking, mut stream)) = who.taking.take() {
-                let refused = taking.speaker.as_ref().and_then(|guard| {
-                    guard
-                        .checked(
-                            lamp_ipc::monotonic_us(),
-                            port.as_ref().and(permit.held()),
-                            lamp_eyes::photo::Caller::closed(&stream),
-                        )
-                        .err()
-                });
-                if let Some(error) = refused {
-                    answer(&mut stream, serde_json::json!({"error": error}));
-                } else if let Some(prints) = taking.taken() {
+                if let Some(prints) = taking.taken() {
                     let now_unix_s = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map_or(0, |since| since.as_secs());
-                    // The final fence is separate from the per-loop check:
-                    // a closed caller or changed permission cannot write a
-                    // completed capture while the loop was otherwise busy.
-                    if let Some(error) = taking.speaker.as_ref().and_then(|guard| {
-                        guard
-                            .checked(
-                                lamp_ipc::monotonic_us(),
-                                port.as_ref().and(permit.held()),
-                                lamp_eyes::photo::Caller::closed(&stream),
-                            )
-                            .err()
-                    }) {
-                        answer(&mut stream, serde_json::json!({"error": error}));
-                        continue;
-                    }
                     let kept = match taking.one_face {
                         None => who
                             .people
@@ -2692,15 +2062,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
                 } else {
                     who.taking = Some((taking, stream));
-                }
-            }
-            // A photo yes whose forced look did not come in time, or whose
-            // camera was shut meanwhile, before the closed camera's turn
-            // below: not kept, for good (#2856).
-            if let Some(pending) = who.photo_yes.take() {
-                match pending.checked(lamp_ipc::monotonic_us(), permit.held()) {
-                    Ok(ended) => photo_yes_ended(who, ended, arguments.known_file.as_deref()),
-                    Err(pending) => who.photo_yes = Some(pending),
                 }
             }
         }
@@ -2984,10 +2345,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some(open) = port.as_mut() {
             loop {
                 let asked_us = lamp_ipc::monotonic_us();
-                let dequeue_hold = who
-                    .as_ref()
-                    .filter(|who| who.required_trial)
-                    .and_then(|_| permit.held());
                 let image_before = camera_image.as_ref().and_then(|_| permit.held());
                 // With LAMP_EYES_CAMERA_READ_RT: raised before the read's
                 // budget begins, back to the ordinary policy as it returns
@@ -2995,14 +2352,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let read = read_rt.around(|| open.try_frame(&mut frame, budget(READ_BUDGET_US)));
                 match read {
                     Ok(Some(got)) => {
-                        let retained_hold = dequeue_hold
-                            .and_then(|hold| frame_dequeue_hold(Some(hold), permit.held()));
                         // For the camera stream: the permission's hold this
                         // frame was read under, the same on both sides of its
                         // dequeue; none without the stream, or across a change.
                         let image_hold = frame_dequeue_hold(image_before, permit.held());
                         frames += 1;
-                        frames_all += 1;
                         let newest = got.bytes_used.min(frame.len());
                         if let Some(tap) = tap.as_mut()
                             && let Some(said) = tap.send(&frame[..newest])
@@ -3011,7 +2365,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         latest = Some(newest);
                         latest_us = lamp_eyes::photo::frame_us(got.timestamp);
-                        latest_hold = retained_hold;
                         // The camera stream (`camera/image`, #9416): EVERY
                         // frame as it is read, not only a turn's newest, so a
                         // turn that drains two frames (a look longer than a
@@ -3211,17 +2564,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             retry_at = Instant::now();
             continue;
         }
-        // A remember under way wants every look it can have.
-        let halved = arguments.steady_rate
-            && steady.halved(
-                who.as_ref().is_some_and(|who| {
-                    who.taking.is_some() || who.required.as_ref().is_some_and(|r| r.active())
-                }),
-                lamp_ipc::monotonic_us(),
-            );
-        let every = if halved {
-            STEADY_EVERY
-        } else if face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR) {
+        let every = if face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR) {
             LOOK_EVERY
         } else {
             GLANCE_EVERY
@@ -3255,10 +2598,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             let mut look_record = recorder.as_mut().and_then(|recorder| {
                 recorder.begin(frame_us, lamp_eyes::full_look::unix_ms(), &frame[..used])
             });
-            let required_frame_hold = latest_hold.take();
-            // Existing readers keep their original processing-time check.
-            // Only required-face setup uses the retained acquisition hold.
-            let frame_hold = permit.held();
             // With LAMP_EYES_SPEAKING_STEADY, whether the head moved at this
             // frame, judged before the look's slow work from the joint
             // reading nearest the frame's capture (on the bus's wall clock),
@@ -3272,12 +2611,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 (joint_history.head_moved_at(frame_unix_ms), age_ms)
             });
             looked_at = Instant::now();
-            let mut stage_at = looked_at;
-            let stage = |at: &mut Instant, into: &mut Duration| {
-                let now = Instant::now();
-                *into += now.saturating_duration_since(*at);
-                *at = now;
-            };
             // What the lamp sees now, for the voice service; a frame that is
             // not whole leaves the one before it.
             // With a full look the frame is larger: it is kept shrunk to
@@ -3292,38 +2625,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     let _ = kept.keep(&working);
                 }
             }
-            stage(&mut stage_at, &mut stages[0]);
-            // No full look is asked of the eyes now (#10152): the glance's
-            // `asked` reason stays in its log and line, never given.
-            let busy = lamp_eyes::change::busy(
-                false,
-                who.as_ref().is_some_and(|who| {
-                    who.taking.is_some()
-                        || who.photo_yes.is_some()
-                        || who.required.as_ref().is_some_and(|r| r.active())
-                }),
-                any_face_at.map(|at| at.elapsed().as_micros() as u64),
-            );
-            if let Some(change) = change.as_mut() {
-                let fresh = |topic: &str| {
-                    own_bus
-                        .as_ref()
-                        .and_then(|bus| bus.latest(topic).ok().flatten())
-                        .filter(|message| !message.expired)
-                };
-                let light = fresh("light/state").and_then(|message| message.parse().ok());
-                change.set_lit(own_light.lit(light));
-            }
-            // Keep the full frame for the known hold and the required-face trial,
+            // Keep the full frame for the known hold and,
             // with `LAMP_EYES_MOUTH_FULL_LOOK=on`, `--full-look` and
             // `--mouth-model`, for the mouths' mesh
             // (`mesh::crop_full`): a seated face's eyes are about 20 of the
             // picture's pixels apart, too few for the mesh to be judged on.
             // The picture is shrunk from that same decode, so keeping it
             // costs no second decode.
-            let full_crop = who
-                .as_ref()
-                .is_some_and(|who| who.held.on() || who.required_trial);
+            let full_crop = who.as_ref().is_some_and(|who| who.held.on());
             let full_mouth = mouth_full_look && arguments.full_look.is_some() && mesh.is_some();
             let (decoded, full_frame) = if full_crop || full_mouth {
                 match Picture::from_jpeg_full(&frame[..used]) {
@@ -3333,81 +2642,31 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             } else {
                 (Picture::from_jpeg(&frame[..used]), None)
             };
-            stage(&mut stage_at, &mut stages[1]);
             if arguments.sight_from_look
                 && let (Some(kept), Ok(picture)) = (kept.as_mut(), &decoded)
                 && let Ok(working) = lamp_eyes::full_look::working_from_picture(picture)
             {
                 let _ = kept.keep(&working);
             }
-            stage(&mut stage_at, &mut stages[0]);
             // Set when this look sends nothing (an answer's held face is gone).
             let mut quiet = false;
             let found = decoded.and_then(|picture| {
-                let detect = lamp_eyes::change::detect(
-                    change.as_mut(),
-                    &picture,
-                    busy,
-                    lamp_ipc::monotonic_us(),
-                );
-                stage(&mut stage_at, &mut stages[2]);
-                // A frame like the last one the detector ran on, with
-                // nobody in it then: nobody in it now either.
-                let faces = if detect {
-                    let began = Instant::now();
-                    // With `,asd`: the next look due at this cadence, or at
-                    // four a second if slower (nobody followed: someone
-                    // arriving is looked at as soon as before). A quicker
-                    // one decided after this look begins from the next.
-                    if let Some(next) = next_look.as_ref() {
-                        next.looking(
-                            looked_at,
-                            lamp_eyes::npu::next_due_in(every, halved, LOOK_EVERY),
-                        );
-                    }
-                    let faces = match npu.as_mut() {
-                        None => detector.find(&picture),
-                        Some(npu) => npu.find(&picture, |picture| detector.find(picture)),
-                    };
-                    (detected, detecting) = (detected + 1, detecting + began.elapsed());
-                    faces
-                } else {
-                    Ok(Vec::new())
+                // With `,asd`: the next look due at this cadence, or at
+                // four a second if slower (nobody followed: someone
+                // arriving is looked at as soon as before). A quicker
+                // one decided after this look begins from the next.
+                if let Some(next) = next_look.as_ref() {
+                    next.looking(
+                        looked_at,
+                        lamp_eyes::npu::next_due_in(every, LOOK_EVERY),
+                    );
+                }
+                let faces = match npu.as_mut() {
+                    None => detector.find(&picture),
+                    Some(npu) => npu.find(&picture, |picture| detector.find(picture)),
                 };
                 faces
-                    .map(|mut faces| {
-                        if let Some(who) = who.as_mut().filter(|who| who.required_trial)
-                            && let Some(required) = who.required.as_mut()
-                        {
-                            // Before stationary-face suppression: a second raw
-                            // face must not disappear from the trial's gate.
-                            who.known_v2 = required.frame(&faces, &picture, full_frame.as_ref(), epoch,
-                                lamp_msgs::required_face::Capture { sequence: frames_all, at_us: frame_us },
-                                required_frame_hold, &who.recogniser);
-                            if let Some(path) = &arguments.known_file {
-                                lamp_eyes::who::keep_required_known(path, who.known_v2.as_ref());
-                            }
-                        }
-                        if let Some(still) = still.as_mut() {
-                            let now_us = lamp_ipc::monotonic_us();
-                            faces.retain(|face| {
-                                !still.leave_out(
-                                    lamp_eyes::bus_out::edges(face, picture.filled),
-                                    face.score,
-                                    now_us,
-                                )
-                            });
-                        }
-                        if !faces.is_empty() {
-                            any_face_at = Some(Instant::now());
-                        }
-                        if let (Some(log), Some(glance)) = (
-                            glance_log.as_mut(),
-                            change.as_mut().and_then(|change| change.take_glance()),
-                        ) && let Some(said) = log.write(&glance, faces.len())
-                        {
-                            eprintln!("lamp-eyes: {said}");
-                        }
+                    .map(|faces| {
                         // How open the largest face's mouth is (#720), how far apart
                         // its eyes, and how long the mesh took, for the journal and,
                         // with LAMP_EYES_SPEAKING=on, for that face's `speaking`.
@@ -3458,7 +2717,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             now_us,
                         );
                         let mut opens = vec![None; faces.len()];
-                        let mouth_wanted = !arguments.mouth_on_heard || heard.hears(now_us);
                         // Only the largest face gets a mouth mesh.
                         let heights: Vec<f32> = faces.iter().map(|face| face.height).collect();
                         // Each meshed face's points this look, for a
@@ -3470,7 +2728,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let mouth_frame = full_frame.as_ref().filter(|_| full_mouth);
                         let mesh_scale = mouth_frame.map_or(1.0, |frame| 1.0 / frame.scale);
                         if let Some(mesh) = mesh.as_mut()
-                            && mouth_wanted
                             && let Some(index) = lamp_eyes::mesh::largest_face(&heights)
                         {
                             let face = &faces[index];
@@ -3616,7 +2873,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                         }
                         if let Some(who) = who.as_mut()
-                            && !who.required_trial
                             && (who.new_face.due(who.looked_for, Instant::now())
                                 || lamp_eyes::who::recognise_due_near(
                                 who.looked_for,
@@ -3680,7 +2936,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .filter(|_| {
                                     lamp_eyes::npu::print::may_ask(
                                         who.taking.is_some(),
-                                        who.remember_speaker,
                                         who.unconfirmed
                                             .as_ref()
                                             .is_some_and(|unconfirmed| !unconfirmed.is_empty()),
@@ -3782,27 +3037,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 // Said once the check has decided, with its path.
                                 told = Some(measures);
                             }
-                            let near_face = near_id
-                                .as_ref()
-                                .zip(bus_out.as_ref())
-                                .map(|(id, bus)| format!("{}/{id}", bus.faces_boot()));
-                            // Reuse this recognition print only: no extra
-                            // inference or disk write for enrollment evidence.
-                            // The passing id alone does not mean it spoke.
-                            if who.remember_speaker
-                                && let (Some(face), Some(print), Some(bus)) =
-                                    (near_face.as_deref(), print.as_deref(), bus_out.as_ref())
-                                && anchors_the_speaker(&heights, near_id.as_deref(), bus.talking())
-                            {
-                                who.speaker_anchors.observe(face, print, frame_us,
-                                    lamp_ipc::monotonic_us(), frame_hold, permit.held());
-                            }
-                            // The face from a photo the near print matched.
-                            let mut matched = None;
                             if let Some((taking, _)) = who.taking.as_mut() {
                                 lamp_eyes::record::took(&mut look_record, "taking");
-                                taking.look_seen(&heights, print, near_face.as_deref(),
-                                    frame_us, lamp_ipc::monotonic_us(), permit.held());
+                                taking.look(&heights, print);
                             } else {
                                 // Who is held after this check: one library
                                 // function a replay runs too (`identity::check`);
@@ -3854,17 +3091,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         if let Some(gap) = &printed.gap {
                                             eprintln!("{gap}");
                                         }
-                                        matched = printed.matched;
-                                        // A print not the photo's: no longer here
-                                        // (`photo::print_is_photos`, #2856).
-                                        if who.photo_speaker
-                                            && who.photo_here.as_ref().is_some_and(|(here, ..)| {
-                                                !lamp_eyes::photo::print_is_photos(here, matched.as_deref())
-                                            })
-                                        {
-                                            who.photo_here = None;
-                                        }
-                                        if let Some(name) = matched.clone()
+                                        if let Some(name) = printed.matched
                                             && let Some(unconfirmed) = who.unconfirmed.as_mut()
                                             && let Some(print) = print.as_ref()
                                         {
@@ -3873,7 +3100,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                             unconfirmed.saw(&name, print.clone());
                                             who.photo_seen.retain(|(seen, _)| seen != &name);
                                             who.photo_seen.push((name.clone(), lamp_ipc::monotonic_us()));
-                                            who.photo_here = Some((name, near_face.clone(), Instant::now()));
+                                            who.photo_here = Some((name, Instant::now()));
                                         }
                                         if who.visits && !printed.held && !printed.rematched {
                                             let level = familiar(&mut who.people, who.known.as_ref());
@@ -3926,34 +3153,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     }
                                 }
                             }
-                            // The look forced by a photo yes, on a frame
-                            // captured after it: its deadline, the camera's
-                            // hold and the name's record checked here, as it
-                            // is kept (`photo::PendingYes::looked`, #2856).
-                            if let Some(pending) = who.photo_yes.take() {
-                                let look = lamp_eyes::photo::YesLook {
-                                    frame_us,
-                                    now_us: lamp_ipc::monotonic_us(),
-                                    hold: permit.held(),
-                                    record: who.unconfirmed.as_ref().and_then(|unconfirmed| {
-                                        unconfirmed.record_of(pending.name())
-                                    }),
-                                    matched: matched.as_deref(),
-                                    face: near_face.as_deref(),
-                                };
-                                match pending.looked(&look) {
-                                    Ok(ended) => photo_yes_ended(
-                                        who,
-                                        ended,
-                                        arguments.known_file.as_deref(),
-                                    ),
-                                    // A frame from before it: the next look.
-                                    Err(pending) => {
-                                        who.photo_yes = Some(pending);
-                                        who.looked_for = None;
-                                    }
-                                }
-                            }
                         }
                         // How the near face seems, at most every 2 s and
                         // only with the lamp's kept yes, for everyone it sees
@@ -3967,18 +3166,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let mut read_this_look = false;
                         // The face the seems worker reads for how it seems.
                         let mut seems_face = None;
-                        // Whether that read is gaze-only (#7442).
-                        let mut gaze_only = false;
-                        // What the journal says once the yes is missing:
-                        // with the gaze switch, where the near face looks is
-                        // still read (#7442).
-                        let no_yes_said = if arguments.seems_blendshapes.is_some()
-                            && bus_out.as_ref().is_some_and(|bus| bus.pitch_gaze())
-                        {
-                            "no face is read for how it seems; with LAMP_EYES_PITCH_GAZE=on, only where the near face looks, for looking, nothing kept or said of it"
-                        } else {
-                            "no face is read"
-                        };
                         for seems in seems.iter_mut() {
                             // A far face, its eyes too close together to
                             // read, gets no read rather than `unsure`.
@@ -3986,18 +3173,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 &faces,
                                 picture.filled.1.max(1) as f32,
                             );
-                            // With LAMP_EYES_PITCH_GAZE=on and no yes, a
-                            // Blendshape V2 read due still runs on the same
-                            // timing, for where the face looks only (#7442).
-                            let gaze = matches!(seems.reader, Reader::Blendshapes { .. })
-                                && bus_out.as_ref().is_some_and(|bus| bus.pitch_gaze());
-                            let mut this_gaze_only = false;
                             let due = !read_this_look
                                 && near.is_some()
-                                && match lamp_eyes::seems::due_gaze(
+                                && match lamp_eyes::seems::due(
                                     seems.read_at,
                                     std::path::Path::new(lamp_eyes::seems::FACE_EXPRESSIONS_FILE),
-                                    gaze,
                                 ) {
                                     lamp_eyes::seems::Due::NotYet => false,
                                     lamp_eyes::seems::Due::NoYes => {
@@ -4005,23 +3185,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         seems.read_at = Some(Instant::now());
                                         if face_yes_told != Some(false) {
                                             eprintln!(
-                                                "lamp-eyes: no yes to face reads in {}: {no_yes_said}",
+                                                "lamp-eyes: no yes to face reads in {}: no face is read",
                                                 lamp_eyes::seems::FACE_EXPRESSIONS_FILE
                                             );
                                             face_yes_told = Some(false);
                                         }
                                         false
-                                    }
-                                    lamp_eyes::seems::Due::GazeOnly => {
-                                        if face_yes_told != Some(false) {
-                                            eprintln!(
-                                                "lamp-eyes: no yes to face reads in {}: {no_yes_said}",
-                                                lamp_eyes::seems::FACE_EXPRESSIONS_FILE
-                                            );
-                                            face_yes_told = Some(false);
-                                        }
-                                        this_gaze_only = true;
-                                        true
                                     }
                                     lamp_eyes::seems::Due::Now => {
                                         if face_yes_told != Some(true) {
@@ -4059,46 +3228,24 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         let read = aligned
                                             .map(|aligned| reader.read(&aligned))
                                             .unwrap_or_else(|| Err("no face to read".into()))
-                                            .map(Some)
                                             .map_err(|error| error.to_string());
-                                        reads.push((read, began.elapsed(), at_us, None));
+                                        reads.push((read, began.elapsed(), at_us));
                                     }
                                     // Offered below.
                                     Reader::Blendshapes { .. } => {
                                         seems_face = Some((index, face));
-                                        gaze_only = this_gaze_only;
                                     }
                                 }
                             }
                             if let Reader::Blendshapes { done, .. } = &seems.reader {
                                 reads.extend(done.try_iter());
                             }
-                            for (read, took, at_us, gaze) in reads {
-                                // The read face's gaze, said as its
-                                // `looking` with LAMP_EYES_PITCH_GAZE (#7442).
-                                if read.is_ok()
-                                    && let Some((id, looking)) = gaze
-                                    && let Some(bus) = bus_out.as_mut()
-                                {
-                                    bus.gazed(id, looking, at_us);
-                                }
+                            for (read, took, at_us) in reads {
                                 match read {
-                                    // Gaze-only (#7442): `looking` above and
-                                    // nothing else, never said, logged or
-                                    // counted.
-                                    Ok(None) => {}
-                                    Ok(Some(read)) => {
+                                    Ok(read) => {
                                         seems.reads += 1;
                                         seems.spent += took;
                                         seems.longest = seems.longest.max(took);
-                                        if let Some(log) = seems_log.as_mut() {
-                                            let unix_s = std::time::SystemTime::now()
-                                                .duration_since(std::time::UNIX_EPOCH)
-                                                .map_or(0, |since| since.as_secs());
-                                            if let Some(said) = log.write(&read, unix_s) {
-                                                eprintln!("lamp-eyes: {said}");
-                                            }
-                                        }
                                         // As of when the face was seen, so a
                                         // read done off the look lasts no
                                         // longer for it (`HumanSeems::LASTS`).
@@ -4153,8 +3300,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .zip(lamp_eyes::mesh::eye_line(face))
                             {
                                 Some((input, eye_line)) => {
-                                    let id = bus_out.as_ref().and_then(|bus| bus.id_at(index));
-                                    latest.offer((input, eye_line, lamp_ipc::monotonic_us(), id, gaze_only));
+                                    latest.offer((input, eye_line, lamp_ipc::monotonic_us()));
                                 }
                                 None => {
                                     eprintln!("lamp-eyes: the face was not read: no face to read");
@@ -4187,21 +3333,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 None => quiet = true,
                             }
                         }
-                        unfollowed += u32::from(!faces.is_empty() && sight.is_none());
-                        let tall = picture.filled.1.max(1) as f32;
-                        steady.look(
-                            faces
-                                .iter()
-                                .filter(|face| face.height / tall >= lamp_eyes::sight::LEAST_SIZE)
-                                .count(),
-                            sight,
-                            who.is_some(),
-                            who.as_ref()
-                                .and_then(|who| who.known.as_ref())
-                                .filter(|known| known.2.elapsed() < KNOWN_FOR)
-                                .map(|known| known.0.as_str()),
-                            lamp_ipc::monotonic_us(),
-                        );
                         sight
                     })
                     .map_err(|error| error.to_string())
@@ -4231,56 +3362,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
                 Err(_) => {
                     unreadable += 1;
-                    if let Some((taking, _)) = who.as_mut().and_then(|who| who.taking.as_mut())
-                        && taking.speaker.is_some()
-                    {
-                        taking.look_seen(
-                            &[],
-                            None,
-                            None,
-                            frame_us,
-                            lamp_ipc::monotonic_us(),
-                            permit.held(),
-                        );
-                    }
                 }
             }
         }
         if reported_at.elapsed() >= REPORT_EVERY {
             eprintln!(
-                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look{}{}{}",
+                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look",
                 spent.as_secs_f32() * 1e3 / (looks + unreadable).max(1) as f32,
-                if halved { ", steady" } else { "" },
-                change.as_mut().map_or(String::new(), |change| {
-                    let each = |spent: Duration| {
-                        spent.as_secs_f32() * 1e3 / (looks + unreadable).max(1) as f32
-                    };
-                    let rest = spent
-                        .saturating_sub(stages.iter().sum::<Duration>())
-                        .saturating_sub(detecting);
-                    format!(
-                        ", {} of them unchanged and not detected, {:.0} ms a detected look{}; ms a look: sight file {:.1}, decode {:.1}, grid {:.1}, detector {:.1}, the rest {:.1}{}; {unfollowed} found faces but none to follow",
-                        change.skipped(),
-                        detecting.as_secs_f32() * 1e3 / detected.max(1) as f32,
-                        change.take_why().line(),
-                        each(stages[0]),
-                        each(stages[1]),
-                        each(stages[2]),
-                        each(detecting),
-                        each(rest),
-                        kept.as_mut()
-                            .map_or(String::new(), |kept| std::mem::take(&mut kept.cost).line()),
-                    )
-                }),
-                still.as_ref().map_or(String::new(), |still| format!(
-                    ", {} still faces left out so far",
-                    still.left_out
-                ))
             );
             (frames, looks, with_face, unreadable) = (0, 0, 0, 0);
             spent = Duration::ZERO;
-            (detected, detecting) = (0, Duration::ZERO);
-            (stages, unfollowed) = ([Duration::ZERO; 3], 0);
             reported_at = Instant::now();
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -4311,284 +3402,6 @@ mod tests {
 
     use super::*;
 
-    fn app_runtime(
-        label: &str,
-    ) -> (
-        lamp_eyes::required_face::runtime::Runtime,
-        std::path::PathBuf,
-    ) {
-        use std::io::Write;
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root =
-            std::env::temp_dir().join(format!("app-forget-{}-{label}-{nonce}", std::process::id()));
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&root)
-            .unwrap();
-        let root = root.canonicalize().unwrap();
-        let path = root.join("people.json");
-        let mut print = vec![0.0f32; 128];
-        print[0] = 1.0;
-        let data = serde_json::json!({"version":1,"people":[{
-            "name":"Generated Person", "id":"p-0123456789abcdef", "prints":[print], "added_unix_s":1
-        }]});
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)
-            .unwrap();
-        write!(file, "{data}").unwrap();
-        drop(file);
-        let mut runtime =
-            lamp_eyes::required_face::runtime::Runtime::start(path, std::sync::Arc::new(|| None))
-                .unwrap();
-        let start = std::time::Instant::now();
-        loop {
-            runtime.poll(lamp_ipc::monotonic_us());
-            if runtime.person_for_forget("Generated Person").is_some() {
-                break;
-            }
-            assert!(
-                start.elapsed() < std::time::Duration::from_secs(2),
-                "runtime startup: {}",
-                runtime.people_json()
-            );
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-        (runtime, root)
-    }
-
-    #[test]
-    fn app_forget_trial_socket_regression() {
-        use std::io::{BufRead, BufReader, Write};
-        use std::os::unix::net::{UnixListener, UnixStream};
-        use std::time::{Duration, Instant};
-        let (mut runtime, root) = app_runtime("socket");
-        let socket = root.join("who.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let start = Instant::now();
-        let app = std::thread::spawn(move || {
-            let mut stream = UnixStream::connect(socket).unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(2)))
-                .unwrap();
-            writeln!(
-                stream,
-                "{}",
-                serde_json::json!({"forget":"Generated Person"})
-            )
-            .unwrap();
-            let mut line = String::new();
-            BufReader::new(stream).read_line(&mut line).unwrap();
-            serde_json::from_str::<serde_json::Value>(&line).unwrap()
-        });
-        let (stream, _) = listener.accept().unwrap();
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line).unwrap();
-        let ask = lamp_eyes::who::ask_of(line.trim().as_bytes());
-        // Host tests supply the systemd identity; the production caller is
-        // always obtained from of_stream (macOS has no systemd cgroups).
-        let caller = lamp_ipc::caller::Caller {
-            pid: 7,
-            uid: 990,
-            unit: Some("lamp-cloud.service".into()),
-        };
-        let admission = Instant::now();
-        let dispatch = dispatch_required_legacy(
-            true,
-            ask.as_ref(),
-            Some(&caller),
-            Some(990),
-            Some(&mut runtime),
-            0,
-        );
-        let admission_us = admission.elapsed().as_micros();
-        let LegacyDispatch::Pending(id, metadata) = dispatch else {
-            panic!("app forget refused under trial")
-        };
-        let call = RequiredCall {
-            id,
-            stream,
-            legacy: Some(metadata),
-        };
-        assert_eq!(call.id, id);
-        loop {
-            if let Some((_, reply)) = runtime
-                .poll(lamp_ipc::monotonic_us())
-                .into_iter()
-                .find(|(pending, _)| *pending == id)
-            {
-                call.finish(reply);
-                break;
-            }
-            assert!(start.elapsed() < Duration::from_secs(1));
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let reply = app.join().unwrap();
-        eprintln!(
-            "app face.remove trial response: {reply}; admission_us={admission_us}; durable_reply_us={}",
-            start.elapsed().as_micros()
-        );
-        assert_eq!(
-            reply,
-            serde_json::json!({"forgot":true,"id":"p-0123456789abcdef","name_id_free":true})
-        );
-        assert!(runtime.person_for_forget("Generated Person").is_none());
-        let canonical: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(root.join("people.json")).unwrap()).unwrap();
-        assert_eq!(canonical["people"], serde_json::json!([]));
-        // A restart with the trial off must not resurrect the erased face.
-        assert!(
-            lamp_eyes::who::People::open(root.join("people.json"))
-                .unwrap()
-                .names()
-                .is_empty()
-        );
-        drop(runtime);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn app_forget_socket_authority_capacity_and_default_off() {
-        use std::io::{BufRead, BufReader, Write};
-        use std::os::unix::net::UnixStream;
-        let cloud = lamp_ipc::caller::Caller {
-            pid: 7,
-            uid: 990,
-            unit: Some("lamp-cloud.service".into()),
-        };
-        let voice = lamp_ipc::caller::Caller {
-            pid: 8,
-            uid: 0,
-            unit: Some("lamp-voice.service".into()),
-        };
-        let wrong_uid = lamp_ipc::caller::Caller {
-            uid: 991,
-            ..cloud.clone()
-        };
-        let wrong_unit = lamp_ipc::caller::Caller {
-            unit: Some("lamp-skills.service".into()),
-            ..cloud.clone()
-        };
-        for (trial, caller, uid, pending, request, error) in [
-            (
-                true,
-                None,
-                Some(990),
-                0,
-                serde_json::json!({"forget":"Generated Person"}),
-                Some("authority"),
-            ),
-            (
-                true,
-                Some(&voice),
-                Some(990),
-                0,
-                serde_json::json!({"forget":"Generated Person"}),
-                Some("authority"),
-            ),
-            (
-                true,
-                Some(&wrong_uid),
-                Some(990),
-                0,
-                serde_json::json!({"forget":"Generated Person"}),
-                Some("authority"),
-            ),
-            (
-                true,
-                Some(&wrong_unit),
-                Some(990),
-                0,
-                serde_json::json!({"forget":"Generated Person"}),
-                Some("authority"),
-            ),
-            (
-                true,
-                Some(&cloud),
-                None,
-                0,
-                serde_json::json!({"forget":"Generated Person"}),
-                Some("authority"),
-            ),
-            (
-                true,
-                Some(&cloud),
-                Some(990),
-                4,
-                serde_json::json!({"forget":"Generated Person"}),
-                Some("busy"),
-            ),
-            (
-                true,
-                Some(&cloud),
-                Some(990),
-                0,
-                serde_json::json!({"forget":"Generated Person"}),
-                Some("required_face_unavailable"),
-            ),
-            (
-                true,
-                Some(&cloud),
-                Some(990),
-                0,
-                serde_json::json!({"remember":"Generated Person"}),
-                Some("required_face_legacy_mutation_unavailable"),
-            ),
-            (
-                false,
-                None,
-                None,
-                0,
-                serde_json::json!({"forget":"Generated Person"}),
-                None,
-            ),
-            (
-                false,
-                None,
-                None,
-                0,
-                serde_json::json!({"remember":"Generated Person"}),
-                None,
-            ),
-            (true, None, None, 0, serde_json::json!({"list":true}), None),
-        ] {
-            let (mut app, mut eyes) = UnixStream::pair().unwrap();
-            writeln!(app, "{request}").unwrap();
-            let mut line = String::new();
-            BufReader::new(&eyes).read_line(&mut line).unwrap();
-            let ask = lamp_eyes::who::ask_of(line.trim().as_bytes());
-            let result = dispatch_required_legacy(trial, ask.as_ref(), caller, uid, None, pending);
-            let reply = match result {
-                LegacyDispatch::Immediate(reply) => reply,
-                LegacyDispatch::Pass => serde_json::json!({"legacy":true}),
-                LegacyDispatch::Pending(..) => panic!("unauthorized/unavailable request queued"),
-            };
-            writeln!(eyes, "{reply}").unwrap();
-            line.clear();
-            BufReader::new(&app).read_line(&mut line).unwrap();
-            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
-            if let Some(error) = error {
-                assert_eq!(reply["error"], error);
-            } else {
-                assert_eq!(reply["legacy"], true);
-            }
-        }
-        // The host's real socket peer cannot manufacture Cloud's service identity.
-        let (one, _) = UnixStream::pair().unwrap();
-        let caller = lamp_ipc::caller::of_stream(&one);
-        let ask = lamp_eyes::who::Ask::Forget("Generated Person".into());
-        assert!(
-            matches!(dispatch_required_legacy(true, Some(&ask), caller.as_ref(), Some(990), None, 0),
-            LegacyDispatch::Immediate(reply) if reply["error"] == "authority")
-        );
-    }
-
     #[test]
     fn retained_frame_never_acquires_a_regranted_permission() {
         assert_eq!(frame_dequeue_hold(Some(5), Some(5)), Some(5));
@@ -4596,75 +3409,6 @@ mod tests {
         assert_eq!(frame_dequeue_hold(Some(5), None), None);
         assert_eq!(frame_dequeue_hold(None, Some(6)), None);
         assert_eq!(frame_dequeue_hold(None, None), None);
-    }
-
-    #[test]
-    fn required_face_v2_legacy_ingress_is_read_only() {
-        use lamp_eyes::who::ask_of;
-        for bytes in [
-            &br#"{"who":true}"#[..],
-            &br#"{"list":true}"#[..],
-            &br#"{"list":true,"waiting":true}"#[..],
-        ] {
-            assert!(required_face_legacy_read_only(&ask_of(bytes).unwrap()));
-        }
-        for bytes in [
-            &br#"{"forget":"Generated Person"}"#[..],
-            &br#"{"forget":"p-0123456789abcdef"}"#[..],
-            &br#"{"remember":"Generated Person"}"#[..],
-            &br#"{"remember":"Generated Person","one_face":true}"#[..],
-        ] {
-            let ask = ask_of(bytes).expect("valid legacy mutation");
-            assert!(!required_face_legacy_read_only(&ask));
-        }
-    }
-
-    /// Heron's P3 on #7622: the eyes' own refusal of a remember not bound to
-    /// its speaker, and of a speaker-bound one with the switch off.
-    #[test]
-    fn a_plain_remember_is_speaker_required_with_the_switch_on() {
-        use lamp_eyes::who::{Ask, ask_of};
-        let plain = Ask::Remember("Kesh".into());
-        let one = Ask::RememberOne {
-            name: "Kesh".into(),
-            replace: false,
-            apart: false,
-            known_only: false,
-        };
-        for ask in [&plain, &one] {
-            assert_eq!(speaker_refusal(ask, true), Some("speaker_required"));
-            assert_eq!(speaker_refusal(ask, false), None);
-        }
-        let speaker = ask_of(
-            br#"{"remember_speaker":{"name":"Kesh","face":"b/f1","began_us":1,"ended_us":2,"replace":false,"apart":false}}"#,
-        )
-        .expect("a speaker-bound remember");
-        assert!(matches!(speaker, Ask::RememberSpeaker(_)));
-        assert_eq!(speaker_refusal(&speaker, true), None);
-        assert_eq!(speaker_refusal(&speaker, false), Some("not_understood"));
-        assert_eq!(speaker_refusal(&Ask::List, true), None);
-    }
-
-    /// Heron's P3 on #7622: an anchor is stored only when exactly one face
-    /// is near and it is the one talking.
-    #[test]
-    fn only_the_one_near_face_talking_anchors_the_speaker() {
-        use lamp_eyes::who::NEAR_ENOUGH;
-        let near = NEAR_ENOUGH + 0.05;
-        let far = NEAR_ENOUGH / 2.0;
-        assert!(anchors_the_speaker(&[near], Some("f3"), &[3]));
-        assert!(anchors_the_speaker(&[near, far], Some("f3"), &[3, 4]));
-        // A second near face, even both talking.
-        assert!(!anchors_the_speaker(&[near, near], Some("f3"), &[3]));
-        assert!(!anchors_the_speaker(&[near, near], Some("f3"), &[3, 4]));
-        // The near face is not the one talking.
-        assert!(!anchors_the_speaker(&[near], Some("f3"), &[4]));
-        assert!(!anchors_the_speaker(&[near], Some("f3"), &[]));
-        assert!(!anchors_the_speaker(&[near], None, &[3]));
-        // No near face at all.
-        assert!(!anchors_the_speaker(&[far], Some("f3"), &[3]));
-        // An id that only starts the same is another face.
-        assert!(!anchors_the_speaker(&[near], Some("f31"), &[3]));
     }
 
     fn args(values: &[&str]) -> Vec<OsString> {
@@ -4762,23 +3506,6 @@ mod tests {
         );
         let twice = [&given[..], &["--mouth-model", "/tmp/other.onnx"]].concat();
         assert!(parse(args(&twice)).is_err());
-        let heard = [&given[..], &["--mouth-on-heard", "on"]].concat();
-        assert!(parse(args(&heard)).unwrap().unwrap().mouth_on_heard);
-        assert!(!parse(args(&given)).unwrap().unwrap().mouth_on_heard);
-        assert!(parse(args(&[&FULL[..], &["--mouth-on-heard", "on"]].concat())).is_err());
-        assert!(parse(args(&[&given[..], &["--mouth-on-heard", "yes"]].concat())).is_err());
-        let runtime = [
-            "--mouth-runtime",
-            "/opt/lampOS/voice/current/libonnxruntime.so.1.30.0",
-        ];
-        assert!(
-            parse(args(&[&given[..], &runtime[..]].concat()))
-                .unwrap()
-                .unwrap()
-                .mouth_runtime
-                .is_some()
-        );
-        assert!(parse(args(&[&FULL[..], &runtime[..]].concat())).is_err());
     }
 
     #[test]
@@ -4842,20 +3569,6 @@ mod tests {
             PathBuf::from("/run/lampos-body/gaze.sock")
         );
         assert!(parse(args(&["--help"])).unwrap().is_none());
-        // A face that never moves is kept unless asked otherwise.
-        assert!(!value.leave_still);
-        let leaving = [&FULL[..], &["--leave-still-faces", "on"]].concat();
-        assert!(parse(args(&leaving)).unwrap().unwrap().leave_still);
-        let keeping = [&FULL[..], &["--leave-still-faces", "off"]].concat();
-        assert!(!parse(args(&keeping)).unwrap().unwrap().leave_still);
-        assert!(parse(args(&[&FULL[..], &["--leave-still-faces", "yes"]].concat())).is_err());
-        // Four looks a second stay unless the steady rate is asked for.
-        assert!(!value.steady_rate);
-        let halving = [&FULL[..], &["--steady-rate", "on"]].concat();
-        assert!(parse(args(&halving)).unwrap().unwrap().steady_rate);
-        let keeping = [&FULL[..], &["--steady-rate", "off"]].concat();
-        assert!(!parse(args(&keeping)).unwrap().unwrap().steady_rate);
-        assert!(parse(args(&[&FULL[..], &["--steady-rate", "yes"]].concat())).is_err());
         // #1670: visits are counted only when asked for, and only where
         // faces are recognised.
         assert!(!value.visits);
@@ -4911,48 +3624,6 @@ mod tests {
         ];
         assert!(parse(args(&relative.concat())).is_err());
         assert!(parse(args(&[&meshed[..], &blendshapes].concat())).is_err());
-        // #1671's measure log: off unless given, only beside a reader, a short
-        // absolute path given once.
-        assert!(value.seems_log.is_none());
-        let log = ["--seems-log", "/var/lib/lampos-eyes/seems.log"];
-        assert!(
-            parse(args(&[&reading[..], &log].concat()))
-                .unwrap()
-                .unwrap()
-                .seems_log
-                .is_some()
-        );
-        assert!(
-            parse(args(&[&meshed[..], &log].concat()))
-                .unwrap()
-                .unwrap()
-                .seems_log
-                .is_some()
-        );
-        assert_eq!(
-            parse(args(&[&FULL[..], &log].concat())).err(),
-            Some("--seems-log needs --seems or --seems-blendshapes")
-        );
-        assert!(
-            parse(args(
-                &[&reading[..], &["--seems-log", "seems.log"]].concat()
-            ))
-            .is_err()
-        );
-        assert!(parse(args(&[&reading[..], &log, &log].concat())).is_err());
-        // Anywhere else, a reset wouldn't wipe it: refused.
-        assert_eq!(
-            parse(args(
-                &[
-                    &reading[..],
-                    &["--seems-log", "/var/lib/lampos-eyes/other.log"]
-                ]
-                .concat()
-            ))
-            .err(),
-            Some("--seems-log is /var/lib/lampos-eyes/seems.log, the one place a reset wipes")
-        );
-        assert_eq!(log[1], lamp_eyes::seems_log::PATH);
         // Faces from a photo: off unless given, and only with the recogniser.
         assert!(value.photo_dir.is_none());
         let photos = [&FULL[..], &["--photo-dir", "/var/lib/lampos-eyes/photos"]].concat();
@@ -4988,47 +3659,6 @@ mod tests {
         );
         let twice = [&helper[..], &["--camera-helper", "/run/x.sock"]].concat();
         assert!(parse(args(&twice)).is_err());
-        // Every glance is detected unless looking on change is asked for.
-        assert!(!value.look_on_change);
-        let on = [&FULL[..], &["--look-on-change", "on"]].concat();
-        assert!(parse(args(&on)).unwrap().unwrap().look_on_change);
-        let off = [&FULL[..], &["--look-on-change", "off"]].concat();
-        assert!(!parse(args(&off)).unwrap().unwrap().look_on_change);
-        assert!(parse(args(&[&FULL[..], &["--look-on-change", "yes"]].concat())).is_err());
-        let twice = [&on[..], &["--look-on-change", "on"]].concat();
-        assert!(parse(args(&twice)).is_err());
-        // The glance log only with looking on change, at the one path a
-        // reset wipes.
-        assert_eq!(value.glance_log, None);
-        let logged = [
-            &on[..],
-            &["--glance-log", "/var/lib/lampos-eyes/glance.log"],
-        ]
-        .concat();
-        assert_eq!(
-            parse(args(&logged)).unwrap().unwrap().glance_log,
-            Some(PathBuf::from("/var/lib/lampos-eyes/glance.log"))
-        );
-        assert_eq!(
-            parse(args(
-                &[
-                    &FULL[..],
-                    &["--glance-log", "/var/lib/lampos-eyes/glance.log"]
-                ]
-                .concat()
-            ))
-            .err(),
-            Some("--glance-log needs --look-on-change on")
-        );
-        assert!(parse(args(&[&on[..], &["--glance-log", "glance.log"]].concat())).is_err());
-        assert_eq!(
-            parse(args(
-                &[&on[..], &["--glance-log", "/var/lib/lampos-eyes/other.log"]].concat()
-            ))
-            .err(),
-            Some("--glance-log is /var/lib/lampos-eyes/glance.log, the one place a reset wipes")
-        );
-        assert_eq!(logged[logged.len() - 1], lamp_eyes::glance_log::PATH);
         // The recording mode is off unless given, on or off only, once.
         assert!(!value.record);
         let recording = [&FULL[..], &["--record", "on"]].concat();
@@ -5259,33 +3889,24 @@ mod tests {
         );
     }
 
-    /// No file lampOS deploys (units, their drop-ins, env files and the
-    /// scripts that write them) passes the test flag `--glance-log`.
     #[test]
-    fn nothing_deployed_passes_glance_log() {
-        let deploy = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
-        let (mut folders, mut units) = (vec![deploy.clone()], 0);
-        while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(&folder).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    folders.push(path);
-                    continue;
-                }
-                units += usize::from(path.extension().is_some_and(|ext| ext == "service"));
-                // Text only: a binary file says nothing a unit passes.
-                if let Ok(text) = std::fs::read_to_string(&path) {
-                    assert!(
-                        !text.contains("--glance-log"),
-                        "{} passes --glance-log",
-                        path.display()
-                    );
-                }
-            }
-        }
-        assert!(units > 0, "no unit found under deploy/");
-        for unit in ["units/lamp-eyes.service", "product/lamp-eyes.service"] {
-            assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
+    fn retired_camera_options_are_refused_and_absent_from_help() {
+        for (option, value) in [
+            ("--steady-rate", "on"),
+            ("--look-on-change", "on"),
+            ("--glance-log", "/var/lib/lampos-eyes/glance.log"),
+            ("--leave-still-faces", "on"),
+            ("--seems-log", "/var/lib/lampos-eyes/seems.log"),
+            ("--mouth-on-heard", "on"),
+            ("--mouth-runtime", "/tmp/runtime.so"),
+        ] {
+            assert!(!super::USAGE.contains(option), "{option}");
+            let given = [&FULL[..], &[option, value]].concat();
+            assert_eq!(
+                parse(args(&given)).err(),
+                Some("unknown or duplicate option"),
+                "{option}"
+            );
         }
     }
 

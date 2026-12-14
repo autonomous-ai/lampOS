@@ -168,11 +168,6 @@ struct Unconfirmed {
     /// The voice has asked them, in this meeting.
     #[serde(default)]
     asked: bool,
-    /// This record's number in memory, never in the file: a face added
-    /// again under the name is another record, so a yes waiting for the
-    /// last one keeps nothing ([`PendingYes`], #2856).
-    #[serde(skip)]
-    record: u64,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -193,8 +188,6 @@ pub struct Unconfirmeds {
     /// memory only, never in the file, kept with its photo's on a yes and
     /// gone with it otherwise.
     seen: Vec<(String, Vec<Vec<f32>>)>,
-    /// The last record's number given ([`Unconfirmed::record`]).
-    records: u64,
     /// A staging copy is still there that could not be removed: every look
     /// ([`Self::expire`]) tries again, whether or not a face is kept.
     staging_left: std::cell::Cell<bool>,
@@ -235,28 +228,12 @@ impl Unconfirmeds {
                 "lamp-eyes: the staging copy of the faces from photos could not be removed; each look tries again"
             );
         }
-        let mut faces = Self {
+        Self {
             path,
             kept,
             seen: Vec::new(),
-            records: 0,
             staging_left: std::cell::Cell::new(staging_left),
-        };
-        for at in 0..faces.kept.len() {
-            faces.kept[at].record = faces.next_record();
         }
-        faces
-    }
-
-    fn next_record(&mut self) -> u64 {
-        self.records += 1;
-        self.records
-    }
-
-    /// The record kept for `name` now, if any: another after it is let go
-    /// and added again ([`Unconfirmed::record`]).
-    pub fn record_of(&self, name: &str) -> Option<u64> {
-        self.find(name).map(|at| self.kept[at].record)
     }
 
     /// The staging copy a save writes before its rename:
@@ -311,13 +288,11 @@ impl Unconfirmeds {
         if next.len() >= MOST_UNCONFIRMED {
             return Err(io::Error::other("too many faces from photos"));
         }
-        let record = self.next_record();
         next.push(Unconfirmed {
             name: name.to_owned(),
             print,
             added_unix_s: now_unix_s,
             asked: false,
-            record,
         });
         let before = std::mem::replace(&mut self.kept, next);
         self.save().inspect_err(|_| self.kept = before)?;
@@ -518,255 +493,27 @@ pub fn is_here(
     here.is_some_and(|(here, ago)| ago < fresh && crate::who::same_name(here, name))
 }
 
-/// Off unless `LAMP_PHOTO_SPEAKER=on` on lamp-eyes (#2856): `photo_here`
-/// names the passing id of the face that matched the photo, and a yes is
-/// kept only with that id ([`is_that_face`]). Off, both answer as before.
-pub const SPEAKER_ENVIRONMENT: &str = "LAMP_PHOTO_SPEAKER";
-
-pub fn speaker_from_environment() -> bool {
-    std::env::var(SPEAKER_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// Off unless `LAMP_FACE_NO_ASK=on` on lamp-eyes (the first builder 18:50,
-/// from the product owner: nothing is asked of the person): the one face of
-/// a photo is kept at once as an ordinary print ([`keep_at_once`]), with no
-/// yes at the lamp. Off, it is kept unconfirmed as before.
-pub const NO_ASK_ENVIRONMENT: &str = "LAMP_FACE_NO_ASK";
-
-pub fn no_ask_from_environment() -> bool {
-    std::env::var(NO_ASK_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// With [`NO_ASK_ENVIRONMENT`] on: a photo's one face kept under `name` at
-/// once, so "forget my face" and the app's removal forget it as any other.
-/// A face already known by another name is refused as at the lamp
-/// (`known_as`). Never `apart`: with nobody at the lamp to judge it, a face
-/// only near someone already kept under `name` (a sibling's photo sent
-/// under the owner's name) is refused (`near_to`), never put beside their
-/// prints (Heron's P2-2 on #7787); one not like them at all, `not_like_them`.
-pub fn keep_at_once(
-    people: &mut crate::who::People,
-    name: &str,
-    print: Vec<f32>,
-    now_unix_s: u64,
-) -> std::result::Result<crate::who::Remembered, crate::who::Refused> {
-    people.remember_one_replacing(name, vec![print], now_unix_s, false, false)
-}
-
-/// Whether a yes's `face` is the one that matched the photo here (`here`,
-/// `boot/f3`, `None` while speaking isn't judged): the same id under the
-/// same boot, or the yes is not kept. It closes the gap between the voice's
-/// `photo_here` and its yes, in which another face could have come.
-pub fn is_that_face(here: Option<&str>, face: Option<&str>) -> bool {
-    here.is_some() && here == face
-}
-
-/// With [`SPEAKER_ENVIRONMENT`] on, a yes that passes is not kept at once:
-/// the eyes force one look after it reached them and keep it only on that
-/// look (#2856, reviewer-three's P2: a newcomer within 1.5 s of the photo
-/// face takes its passing id, `bus_out::Ids::of`). No such look within this
-/// long, the yes is `not_that_face`: it bounds the yes's answer at about a
-/// second, inside the voice's 6 s (`known_faces::DEADLINE`).
-pub const YES_LOOK_WITHIN: std::time::Duration = std::time::Duration::from_millis(1000);
-
-/// Whether a look's near face is the photo's `name` by its print: `matched`
-/// is the unconfirmed face its print matched (`Unconfirmeds::here`), `None`
-/// for no match or someone who asked. With [`SPEAKER_ENVIRONMENT`] on, a
-/// print that isn't the photo's drops `photo_here`, so a passing id taken
-/// over by another face is not left naming the photo's.
-pub fn print_is_photos(name: &str, matched: Option<&str>) -> bool {
-    matched.is_some_and(|matched| crate::who::same_name(matched, name))
-}
-
-/// The yes's answer from the look forced after it: kept only if that look's
-/// near face printed as the photo's `name` and has the yes's passing id
-/// (`face_now`, `yes_face`, both `boot/f3`). Anything else, no face or no
-/// print among them, is `not_that_face`, and nothing is kept.
-pub fn yes_after_look(
-    name: &str,
-    matched: Option<&str>,
-    face_now: Option<&str>,
-    yes_face: Option<&str>,
-) -> bool {
-    print_is_photos(name, matched) && is_that_face(face_now, yes_face)
-}
-
-/// With [`SPEAKER_ENVIRONMENT`] on, the one yes that passed and waits for a
-/// look forced after it (#2856). It pins what it answers: the unconfirmed
-/// record (`Unconfirmeds::record_of`), the camera permission's hold
-/// (`permit::Permit::held`) and when it reached the eyes. The loop asks it
-/// at every turn ([`Self::checked`]) and at each look ([`Self::looked`]).
-pub struct PendingYes<C> {
-    name: String,
-    face: Option<String>,
-    caller: C,
-    record: u64,
-    hold: u64,
-    arrived_us: u64,
-}
-
-/// What a waiting yes ends as: kept, with its name and caller, or not, with
-/// the caller and the error to answer.
-#[derive(Debug, PartialEq)]
-pub enum YesEnded<C> {
-    Keep(String, C),
-    Refuse(C, &'static str),
-}
-
-/// A waiting yes's caller, the voice's connection: whether it has closed
-/// it, so the yes was withdrawn (Fourth's 17:01 on #2856).
-pub trait Caller {
-    fn closed(&self) -> bool;
-}
-
-impl Caller for std::os::unix::net::UnixStream {
-    /// A read that doesn't wait: the connection's end (nothing more will
-    /// come) or an error is closed; nothing to read yet, or a byte, is open.
-    /// Its one line was read already and only the answer is left to write,
-    /// so a stray byte this takes is lost to no one. The stream is left
-    /// blocking, as it was accepted.
-    fn closed(&self) -> bool {
-        if self.set_nonblocking(true).is_err() {
-            return true;
-        }
-        let read = (&mut &*self).read(&mut [0u8]);
-        let _ = self.set_nonblocking(false);
-        match read {
-            Ok(0) => true,
-            Ok(_) => false,
-            Err(error) => !matches!(
-                error.kind(),
-                io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-            ),
-        }
-    }
-}
-
-impl<C: Caller> YesEnded<C> {
-    /// The last fence before a yes is kept: a caller that closed meanwhile
-    /// makes it `peer_closed`, and nothing is kept.
-    pub fn fenced(self) -> Self {
-        match self {
-            YesEnded::Keep(_, caller) if caller.closed() => YesEnded::Refuse(caller, "peer_closed"),
-            ended => ended,
-        }
-    }
-}
-
-/// A frame's capture time for a waiting yes ([`YesLook::frame_us`]): the
-/// driver's time in the shared monotonic clock, or, without it, 0, before
-/// any yes, so such a frame never answers one, which then runs out (not
-/// dated by its read, which a frame buffered before the yes would pass,
-/// #3257).
+/// Frame capture time on the monotonic clock, or zero if unavailable.
 pub fn frame_us(timestamp: Option<lamp_camera::DriverTimestamp>) -> u64 {
     timestamp
         .filter(|at| at.domain == lamp_camera::TimestampDomain::HostMonotonic)
         .map_or(0, |at| at.micros)
 }
 
-/// A look's part in a waiting yes: when its frame was captured, the
-/// permission's hold and the record of the yes's name now, and the near
-/// face's match and passing id ([`yes_after_look`]).
-pub struct YesLook<'a> {
-    pub frame_us: u64,
-    pub now_us: u64,
-    pub hold: Option<u64>,
-    pub record: Option<u64>,
-    pub matched: Option<&'a str>,
-    pub face: Option<&'a str>,
-}
-
-impl<C: Caller> PendingYes<C> {
-    pub fn new(
-        name: String,
-        face: Option<String>,
-        caller: C,
-        record: u64,
-        hold: u64,
-        arrived_us: u64,
-    ) -> Self {
-        Self {
-            name,
-            face,
-            caller,
-            record,
-            hold,
-            arrived_us,
-        }
-    }
-
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Every turn: a caller that closed its connection withdrew the yes,
-    /// `peer_closed` ([`Caller`]); past [`YES_LOOK_WITHIN`] it is
-    /// `not_that_face`; under another hold, or none, the camera was shut
-    /// meanwhile and it is `eyes_shut`, for good, though the camera opens
-    /// again. Else it waits.
-    pub fn checked(self, now_us: u64, hold: Option<u64>) -> Result<YesEnded<C>, Self> {
-        if self.caller.closed() {
-            Ok(YesEnded::Refuse(self.caller, "peer_closed"))
-        } else if now_us >= self.arrived_us + YES_LOOK_WITHIN.as_micros() as u64 {
-            Ok(YesEnded::Refuse(self.caller, "not_that_face"))
-        } else if hold != Some(self.hold) {
-            Ok(YesEnded::Refuse(self.caller, "eyes_shut"))
-        } else {
-            Err(self)
-        }
-    }
-
-    /// At a look, as it ends, so nothing between the frame and the keep is
-    /// unchecked: first [`Self::checked`]; a frame not captured strictly
-    /// after the yes reached the eyes, the same microsecond included, leaves
-    /// it waiting; another record under its name (added again, let
-    /// go, forgotten or a no) is `not_unconfirmed`; and it is kept only if
-    /// the near face is the photo's and the one that said it
-    /// ([`yes_after_look`]).
-    pub fn looked(self, look: &YesLook) -> Result<YesEnded<C>, Self> {
-        let pending = match self.checked(look.now_us, look.hold) {
-            Ok(ended) => return Ok(ended),
-            Err(pending) => pending,
-        };
-        if look.frame_us <= pending.arrived_us {
-            Err(pending)
-        } else if look.record != Some(pending.record) {
-            Ok(YesEnded::Refuse(pending.caller, "not_unconfirmed"))
-        } else if yes_after_look(
-            &pending.name,
-            look.matched,
-            look.face,
-            pending.face.as_deref(),
-        ) {
-            Ok(YesEnded::Keep(pending.name, pending.caller))
-        } else {
-            Ok(YesEnded::Refuse(pending.caller, "not_that_face"))
-        }
-    }
-}
-
 /// The eyes' answer to `{"photo_here":true}`: the face from a photo seen at
 /// the lamp within `fresh` (`here`: its name and how long ago), and whether
 /// that face was asked about, its own mark. A face let go and added again
 /// under the same name is a new face, not asked yet (Mobile on #1968).
-/// With `speaker` ([`SPEAKER_ENVIRONMENT`]), also that face's passing id
-/// (`face`), or `null`.
 pub fn here_answer(
     unconfirmed: &Unconfirmeds,
     here: Option<(&str, std::time::Duration)>,
-    face: Option<&str>,
-    speaker: bool,
     fresh: std::time::Duration,
 ) -> serde_json::Value {
     let name = here.filter(|(_, ago)| *ago < fresh).map(|(name, _)| name);
-    let mut answer = serde_json::json!({
+    serde_json::json!({
         "photo_here": name,
         "asked": name.map(|name| unconfirmed.was_asked(name)),
-    });
-    if speaker {
-        answer["face"] = serde_json::json!(name.and(face));
-    }
-    answer
+    })
 }
 
 /// The asked names whose meeting is over: not seen for [`MEETING_GAP_US`]
@@ -917,62 +664,6 @@ mod tests {
         print
     }
 
-    /// `LAMP_FACE_NO_ASK` (the first builder 18:50): a photo's face is kept
-    /// at once in the people's file, recognised with no yes, and forgotten
-    /// as any other face; a face known by another name is refused.
-    #[test]
-    fn with_no_ask_a_face_from_a_photo_is_kept_at_once_and_forgets() {
-        let dir = folder("no-ask");
-        let mut people = crate::who::People::open(dir.join("people.json")).unwrap();
-        let kept = keep_at_once(&mut people, "Lan", unit(3), 1).unwrap();
-        assert_eq!(kept.name, "Lan");
-        assert_eq!(
-            people.who(&unit(3)).map(|(name, _)| name).as_deref(),
-            Some("Lan")
-        );
-        assert!(matches!(
-            keep_at_once(&mut people, "Mai", unit(3), 2),
-            Err(crate::who::Refused::KnownAs(known)) if known == "Lan"
-        ));
-        // Read back from the file: kept, not held apart.
-        let reopened = crate::who::People::open(dir.join("people.json")).unwrap();
-        assert_eq!(reopened.names(), ["Lan"]);
-        // "Forget my face" removes it.
-        people.forget("Lan").unwrap();
-        assert!(people.who(&unit(3)).is_none());
-        assert!(people.names().is_empty());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    /// Heron's P2-2 on #7787: a sibling's photo sent under the owner's name,
-    /// near the owner's face but not theirs, is refused (`near_to`) with
-    /// nobody at the lamp, and the owner's record is left as it was.
-    #[test]
-    fn with_no_ask_a_near_photo_under_a_kept_name_is_refused() {
-        let dir = folder("no-ask-near");
-        let path = dir.join("people.json");
-        let mut people = crate::who::People::open(path.clone()).unwrap();
-        keep_at_once(&mut people, "Owner", unit(3), 1).unwrap();
-        let before = std::fs::read(&path).unwrap();
-        // Between NEAR_PERSON (0.30) and SAME_PERSON (0.363) to theirs.
-        let mut sibling = vec![0.0f32; crate::who::PRINT];
-        sibling[3] = 0.33;
-        sibling[4] = (1.0f32 - 0.33 * 0.33).sqrt();
-        assert_eq!(
-            keep_at_once(&mut people, "Owner", sibling.clone(), 2),
-            Err(crate::who::Refused::NearTo("Owner".into()))
-        );
-        assert_eq!(std::fs::read(&path).unwrap(), before, "owner unchanged");
-        assert!(people.who(&sibling).is_none(), "the sibling is nobody");
-        assert_eq!(people.names(), ["Owner"]);
-        // Someone not like them at all is refused too.
-        assert_eq!(
-            keep_at_once(&mut people, "Owner", unit(9), 3),
-            Err(crate::who::Refused::NotLikeThem)
-        );
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
     /// The first builder on #1968, 22:12: a face from a photo is kept
     /// unconfirmed in its own file, found only as "one is here", taken out
     /// on a yes, deleted on a no, after a meeting with no answer, or after
@@ -1026,18 +717,18 @@ mod tests {
         let fresh = std::time::Duration::from_secs(5);
         let near = Some(("Hoa", std::time::Duration::from_secs(1)));
         assert_eq!(
-            here_answer(&faces, near, None, false, fresh),
+            here_answer(&faces, near, fresh),
             serde_json::json!({"photo_here": "Hoa", "asked": true})
         );
         assert_eq!(
-            here_answer(&faces, Some(("Hoa", fresh)), None, false, fresh),
+            here_answer(&faces, Some(("Hoa", fresh)), fresh),
             serde_json::json!({"photo_here": null, "asked": null})
         );
         // Let go and added again under the name: a new face, not asked.
         assert!(faces.let_go("Hoa").unwrap());
         faces.add("Hoa", unit(3), 1_000).unwrap();
         assert_eq!(
-            here_answer(&faces, near, None, false, fresh),
+            here_answer(&faces, near, fresh),
             serde_json::json!({"photo_here": "Hoa", "asked": false})
         );
         assert!(faces.asked("Hoa").unwrap());
@@ -1278,199 +969,10 @@ mod tests {
         assert!(!is_here(None, "Lan", fresh));
     }
 
-    /// With `LAMP_PHOTO_SPEAKER=on` (#2856) a yes is kept only with the
-    /// passing id, under its boot, of the face that matched the photo.
-    #[test]
-    fn a_yes_is_kept_only_from_the_face_that_matched_the_photo() {
-        assert!(is_that_face(Some("b1/f3"), Some("b1/f3")));
-        // Another face, the same id from an older boot, none, or none judged.
-        assert!(!is_that_face(Some("b1/f3"), Some("b1/f4")));
-        assert!(!is_that_face(Some("b1/f3"), Some("b0/f3")));
-        assert!(!is_that_face(Some("b1/f3"), None));
-        assert!(!is_that_face(None, None));
-        assert!(!is_that_face(None, Some("b1/f3")));
-    }
-
-    /// Reviewer-three's P2 on #2856: another face leaning into the photo
-    /// face's place within 1.5 s takes its passing id, so the yes passes
-    /// `is_that_face`; the look forced after it is kept only on the
-    /// photo's print.
-    #[test]
-    fn a_yes_from_a_face_that_took_the_photo_faces_id_is_not_kept() {
-        // The same id, a print that isn't the photo's: not kept.
-        assert!(!yes_after_look("Lan", None, Some("b1/f1"), Some("b1/f1")));
-        assert!(!yes_after_look(
-            "Lan",
-            Some("Hoa"),
-            Some("b1/f1"),
-            Some("b1/f1")
-        ));
-        // Nobody near, or no id judged, at that look: not kept.
-        assert!(!yes_after_look("Lan", None, None, Some("b1/f1")));
-        assert!(!yes_after_look("Lan", Some("Lan"), None, Some("b1/f1")));
-        // The photo's print, but another face's id: not kept.
-        assert!(!yes_after_look(
-            "Lan",
-            Some("Lan"),
-            Some("b1/f2"),
-            Some("b1/f1")
-        ));
-        // The photo's print on the face that said yes: kept.
-        assert!(yes_after_look(
-            "Lan",
-            Some("lan"),
-            Some("b1/f1"),
-            Some("b1/f1")
-        ));
-    }
-
-    /// The waiting yes's caller, a number here, that never closes; its
-    /// arrival at 1 s.
-    const ARRIVED_US: u64 = 1_000_000;
-
-    impl Caller for u32 {
-        fn closed(&self) -> bool {
-            false
-        }
-    }
-
-    fn yes_on(
-        caller: std::os::unix::net::UnixStream,
-    ) -> PendingYes<std::os::unix::net::UnixStream> {
-        PendingYes::new(
-            "Mirel".into(),
-            Some("b1/f1".into()),
-            caller,
-            1,
-            3,
-            ARRIVED_US,
-        )
-    }
-
-    fn why<C>(ended: Result<YesEnded<C>, PendingYes<C>>) -> Option<&'static str> {
-        match ended {
-            Ok(YesEnded::Refuse(_, why)) => Some(why),
-            Ok(YesEnded::Keep(..)) => Some("kept"),
-            Err(_) => None,
-        }
-    }
-
-    /// Fourth's barrier on #2856 (17:01): the yes is accepted, the voice
-    /// closes its connection before the forced look, then a matching frame
-    /// comes: nothing is kept. The same at a turn without a look, and at
-    /// the last fence before the keep. An open caller still keeps.
-    #[test]
-    fn a_yes_whose_voice_closed_its_connection_keeps_nothing() {
-        use std::os::unix::net::UnixStream;
-        let (ours, voice) = UnixStream::pair().unwrap();
-        let waiting = yes_on(ours);
-        drop(voice);
-        assert_eq!(
-            why(waiting.looked(&look(ARRIVED_US + 60_000, ARRIVED_US + 120_000))),
-            Some("peer_closed")
-        );
-
-        let (ours, voice) = UnixStream::pair().unwrap();
-        let waiting = yes_on(ours);
-        let Err(waiting) = waiting.checked(ARRIVED_US + 60_000, Some(3)) else {
-            panic!("an open caller's yes ended");
-        };
-        drop(voice);
-        assert_eq!(
-            why(waiting.checked(ARRIVED_US + 60_000, Some(3))),
-            Some("peer_closed")
-        );
-
-        // Kept by the look, closed before the fence: refused there.
-        let (ours, voice) = UnixStream::pair().unwrap();
-        let ended = yes_on(ours).looked(&look(ARRIVED_US + 60_000, ARRIVED_US + 120_000));
-        let Ok(ended @ YesEnded::Keep(..)) = ended else {
-            panic!("an open caller's matching look was not kept");
-        };
-        drop(voice);
-        assert!(matches!(ended.fenced(), YesEnded::Refuse(_, "peer_closed")));
-
-        // Open to the end: kept.
-        let (ours, _voice) = UnixStream::pair().unwrap();
-        let ended = yes_on(ours).looked(&look(ARRIVED_US + 60_000, ARRIVED_US + 120_000));
-        assert!(matches!(
-            ended.ok().map(YesEnded::fenced),
-            Some(YesEnded::Keep(..))
-        ));
-    }
-
-    fn pending(record: u64) -> PendingYes<u32> {
-        PendingYes::new(
-            "Mirel".into(),
-            Some("b1/f1".into()),
-            7,
-            record,
-            3,
-            ARRIVED_US,
-        )
-    }
-
-    /// A look at `frame_us`, ending at `now_us`, under hold 3 with record 1,
-    /// whose near face is the photo's and the one that said yes.
-    fn look(frame_us: u64, now_us: u64) -> YesLook<'static> {
-        YesLook {
-            frame_us,
-            now_us,
-            hold: Some(3),
-            record: Some(1),
-            matched: Some("Mirel"),
-            face: Some("b1/f1"),
-        }
-    }
-
-    /// Fourth's first P2 on #2856: a frame buffered before the yes, though
-    /// it matches, leaves it waiting; no newer frame, and its deadline ends
-    /// it; a newer frame that isn't the photo's ends it too.
-    #[test]
-    fn a_yes_is_looked_at_only_on_a_frame_captured_after_it() {
-        let Err(waiting) = pending(1).looked(&look(ARRIVED_US - 40_000, ARRIVED_US + 50_000))
-        else {
-            panic!("a frame from before the yes was looked at");
-        };
-        let Err(waiting) = waiting.checked(ARRIVED_US + 999_999, Some(3)) else {
-            panic!("ended before its deadline");
-        };
-        assert_eq!(
-            waiting.checked(ARRIVED_US + 1_000_000, Some(3)).ok(),
-            Some(YesEnded::Refuse(7, "not_that_face"))
-        );
-        let Err(waiting) = pending(1).looked(&look(ARRIVED_US - 40_000, ARRIVED_US + 50_000))
-        else {
-            panic!("a frame from before the yes was looked at");
-        };
-        let other = YesLook {
-            matched: None,
-            ..look(ARRIVED_US + 60_000, ARRIVED_US + 120_000)
-        };
-        assert_eq!(
-            waiting.looked(&other).ok(),
-            Some(YesEnded::Refuse(7, "not_that_face"))
-        );
-        // Strictly after it (Fourth's P3 on #3257): a frame of the yes's
-        // own microsecond leaves it waiting; one a microsecond later, the
-        // photo's face that said it, is kept.
-        let Err(waiting) = pending(1).looked(&look(ARRIVED_US, ARRIVED_US + 120_000)) else {
-            panic!("a frame of the yes's own microsecond was looked at");
-        };
-        assert_eq!(
-            waiting
-                .looked(&look(ARRIVED_US + 1, ARRIVED_US + 120_000))
-                .ok(),
-            Some(YesEnded::Keep("Mirel".into(), 7))
-        );
-    }
-
-    /// Fourth's P3 on #3257: the conversion the loop uses. A frame without a
-    /// timestamp, or with one in another clock, is dated 0 and never
-    /// answers a yes; a known monotonic time is kept as it is, so an old
-    /// one leaves the yes waiting and a new one answers it.
+    /// Only driver timestamps on the monotonic clock can date a frame.
     #[test]
     fn a_frame_is_dated_only_by_the_drivers_monotonic_time() {
+        const ARRIVED_US: u64 = 1_000_000;
         use lamp_camera::{DriverTimestamp, TimestampDomain, TimestampPoint};
         let at = |micros, domain| {
             Some(DriverTimestamp {
@@ -1491,123 +993,6 @@ mod tests {
         let old = frame_us(at(ARRIVED_US - 40_000, TimestampDomain::HostMonotonic));
         let new = frame_us(at(ARRIVED_US + 60_000, TimestampDomain::HostMonotonic));
         assert_eq!((old, new), (ARRIVED_US - 40_000, ARRIVED_US + 60_000));
-        for undated in [
-            frame_us(None),
-            frame_us(at(ARRIVED_US + 60_000, TimestampDomain::Unknown)),
-            old,
-        ] {
-            assert!(
-                pending(1)
-                    .looked(&look(undated, ARRIVED_US + 120_000))
-                    .is_err()
-            );
-        }
-        assert_eq!(
-            pending(1).looked(&look(new, ARRIVED_US + 120_000)).ok(),
-            Some(YesEnded::Keep("Mirel".into(), 7))
-        );
-    }
-
-    /// Fourth's second P2 on #2856: the deadline and the camera's hold are
-    /// checked as it is kept. A look that ends late, a camera shut during it,
-    /// or shut and open again, keeps nothing; shut between looks, it ends at
-    /// the next turn, and a hold given again doesn't bring it back.
-    #[test]
-    fn a_yes_ends_past_its_deadline_or_once_the_camera_is_shut() {
-        assert_eq!(
-            pending(1)
-                .looked(&look(ARRIVED_US + 900_000, ARRIVED_US + 1_000_000))
-                .ok(),
-            Some(YesEnded::Refuse(7, "not_that_face"))
-        );
-        for hold in [None, Some(4)] {
-            let shut = YesLook {
-                hold,
-                ..look(ARRIVED_US + 60_000, ARRIVED_US + 120_000)
-            };
-            assert_eq!(
-                pending(1).looked(&shut).ok(),
-                Some(YesEnded::Refuse(7, "eyes_shut"))
-            );
-            assert_eq!(
-                pending(1).checked(ARRIVED_US + 60_000, hold).ok(),
-                Some(YesEnded::Refuse(7, "eyes_shut"))
-            );
-        }
-        assert!(pending(1).checked(ARRIVED_US + 60_000, Some(3)).is_err());
-    }
-
-    /// Fourth's third P2 on #2856: a face added again under the name before
-    /// the forced look, let go or forgotten, is another record (or none),
-    /// and the yes waiting for the last keeps nothing.
-    #[test]
-    fn a_yes_for_a_face_added_again_under_its_name_is_not_kept() {
-        let dir = folder("pending-yes");
-        let mut faces = Unconfirmeds::open(dir.join("people.json.from-photos"));
-        faces.add("Mirel", unit(3), 1_000).unwrap();
-        assert!(faces.asked("Mirel").unwrap());
-        let record = faces.record_of("Mirel").unwrap();
-        let later = |faces: &Unconfirmeds| YesLook {
-            record: faces.record_of("Mirel"),
-            ..look(ARRIVED_US + 60_000, ARRIVED_US + 120_000)
-        };
-        assert_eq!(
-            pending(record).looked(&later(&faces)).ok(),
-            Some(YesEnded::Keep("Mirel".into(), 7))
-        );
-        // The same name, from another photo, in the same batch.
-        faces.add("mirel", unit(4), 1_001).unwrap();
-        assert_ne!(faces.record_of("Mirel"), Some(record));
-        assert_eq!(
-            pending(record).looked(&later(&faces)).ok(),
-            Some(YesEnded::Refuse(7, "not_unconfirmed"))
-        );
-        // Let go (a no, or forgotten): no record.
-        assert!(faces.let_go("Mirel").unwrap());
-        assert_eq!(
-            pending(record).looked(&later(&faces)).ok(),
-            Some(YesEnded::Refuse(7, "not_unconfirmed"))
-        );
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    /// A look whose near print isn't the photo's drops `photo_here`.
-    #[test]
-    fn a_print_that_is_not_the_photos_drops_it_from_here() {
-        assert!(print_is_photos("Lan", Some("Lan")));
-        assert!(!print_is_photos("Lan", None));
-        assert!(!print_is_photos("Lan", Some("Hoa")));
-    }
-
-    /// `photo_here` names that face with the switch on, and is today's
-    /// answer, without `face`, with it off.
-    #[test]
-    fn the_face_here_is_named_only_with_the_switch_on() {
-        let dir = folder("speaker");
-        let path = dir.join("people.json.from-photos");
-        let mut faces = Unconfirmeds::open(path);
-        faces.add("Hoa", unit(3), 1_000).unwrap();
-        let fresh = std::time::Duration::from_secs(5);
-        let near = Some(("Hoa", std::time::Duration::from_secs(1)));
-        assert_eq!(
-            here_answer(&faces, near, Some("b1/f3"), false, fresh),
-            serde_json::json!({"photo_here": "Hoa", "asked": false})
-        );
-        assert_eq!(
-            here_answer(&faces, near, Some("b1/f3"), true, fresh),
-            serde_json::json!({"photo_here": "Hoa", "asked": false, "face": "b1/f3"})
-        );
-        // Speaking not judged: no face to name.
-        assert_eq!(
-            here_answer(&faces, near, None, true, fresh),
-            serde_json::json!({"photo_here": "Hoa", "asked": false, "face": null})
-        );
-        // Nobody fresh here: no face either.
-        assert_eq!(
-            here_answer(&faces, Some(("Hoa", fresh)), Some("b1/f3"), true, fresh),
-            serde_json::json!({"photo_here": null, "asked": null, "face": null})
-        );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

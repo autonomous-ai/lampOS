@@ -66,38 +66,6 @@ pub fn known_face_of(known: &Path) -> PathBuf {
     PathBuf::from(beside)
 }
 
-/// Strict optional-name recognition record for the isolated required-face v2
-/// runtime. It is separate from the legacy name-first file; an anonymous stable
-/// ID must never be substituted for a human name in that legacy format.
-pub fn required_known_of(known: &Path) -> PathBuf {
-    let mut beside = known.as_os_str().to_owned();
-    beside.push("-required-face-v2");
-    PathBuf::from(beside)
-}
-
-pub fn keep_required_known(
-    path: &Path,
-    known: Option<&lamp_msgs::required_face::KnownObservation>,
-) {
-    let beside = required_known_of(path);
-    match known {
-        Some(known) => {
-            let frame = serde_json::json!({"required_face_known_v2":known});
-            replace_line(&beside, &frame.to_string());
-            keep_known(
-                path,
-                known.display_name.as_ref().map(|n| n.as_str()),
-                Some(known.person.as_str()),
-                None,
-            );
-        }
-        None => {
-            let _ = std::fs::remove_file(beside);
-            keep_known(path, None, None, None);
-        }
-    }
-}
-
 /// Beside the known file (`--known-file`): `-unsure`, the known file's
 /// words moved there (and its face to `-unsure-face`, [`known_face_of`] of
 /// it) while the one known is held with no print read as theirs since a gap
@@ -724,20 +692,6 @@ pub struct People {
 }
 
 impl People {
-    /// No read, repair, cleanup or write of v1 while its source is owned by the
-    /// v2 writer. Main fences every legacy mutation and uses the v2 snapshot.
-    /// This object is a structural placeholder, never a recognition gallery.
-    pub fn inert_for_required_face(path: PathBuf) -> Self {
-        Self {
-            path,
-            people: Vec::new(),
-            scored_at: None,
-            counted: Vec::new(),
-            unscored: Vec::new(),
-            stable_ids: lamp_msgs::known::stable_ids(),
-            repair_revision: Arc::new(AtomicU64::new(0)),
-        }
-    }
     /// What the file holds; none at all if there is no file yet. Read one
     /// release forward (#1505): what this build cannot read is set aside in
     /// [`SET_ASIDE`] beside it, never dropped, and the eyes start with the
@@ -1828,7 +1782,6 @@ fn repair_file(path: &Path) -> io::Result<(PathBuf, File)> {
 /// because a face was known at the lamp (#7704). Anything else is nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
-    RememberSpeaker(crate::remember_speaker::Request),
     Remember(String),
     RememberOne {
         name: String,
@@ -1849,15 +1802,8 @@ pub enum Ask {
     PhotoHere,
     /// The voice has asked them, in this meeting.
     PhotoAsked(String),
-    /// Their yes: kept as an ordinary print. With `LAMP_PHOTO_SPEAKER=on`
-    /// (#2856), `face` is the passing id, under its boot (`boot/f3`), of the
-    /// face the voice heard saying it: `None` with no `face` key,
-    /// `Some(None)` with `"face":null`, so the switch off can refuse any
-    /// `face` key as the parser before it did (Fourth's P3 on #3257).
-    PhotoYes {
-        name: String,
-        face: Option<Option<String>>,
-    },
+    /// Their yes, kept as an ordinary print.
+    PhotoYes(String),
     /// Their no: deleted.
     PhotoNo(String),
     /// Their yes to being named to others (#1997), taken
@@ -1875,16 +1821,6 @@ pub enum Ask {
 }
 
 pub fn ask_of(line: &[u8]) -> Option<Ask> {
-    // A distinct operation makes older Eyes refuse the guarded request,
-    // rather than silently treating an unknown proof as an ordinary save.
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Speaker {
-        remember_speaker: crate::remember_speaker::Request,
-    }
-    if let Ok(Speaker { remember_speaker }) = serde_json::from_slice(line) {
-        return Some(Ask::RememberSpeaker(remember_speaker));
-    }
     // A face from a photo's consent (`--photo-dir`): one of these alone.
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -1895,15 +1831,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
         photo_no: Option<String>,
         visits_yes: Option<String>,
         visits_no: Option<String>,
-        /// Absent is `None`, `null` is `Some(None)`: only a yes may carry
-        /// it, even as `null`.
-        #[serde(default, deserialize_with = "present")]
-        face: Option<Option<String>>,
-    }
-    fn present<'de, D: serde::Deserializer<'de>>(
-        given: D,
-    ) -> std::result::Result<Option<Option<String>>, D::Error> {
-        Option::<String>::deserialize(given).map(Some)
     }
     if let Ok(consent) = serde_json::from_slice::<Consent>(line) {
         return match consent {
@@ -1914,7 +1841,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: None,
-                face: None,
             } => Some(Ask::PhotoHere),
             Consent {
                 photo_here: None,
@@ -1923,7 +1849,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: None,
-                face: None,
             } => Some(Ask::PhotoAsked(name)),
             Consent {
                 photo_here: None,
@@ -1932,8 +1857,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: None,
-                face,
-            } => Some(Ask::PhotoYes { name, face }),
+            } => Some(Ask::PhotoYes(name)),
             Consent {
                 photo_here: None,
                 photo_asked: None,
@@ -1941,7 +1865,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: Some(name),
                 visits_yes: None,
                 visits_no: None,
-                face: None,
             } => Some(Ask::PhotoNo(name)),
             Consent {
                 photo_here: None,
@@ -1950,7 +1873,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: Some(name),
                 visits_no: None,
-                face: None,
             } => Some(Ask::VisitsYes(name)),
             Consent {
                 photo_here: None,
@@ -1959,7 +1881,6 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 photo_no: None,
                 visits_yes: None,
                 visits_no: Some(name),
-                face: None,
             } => Some(Ask::VisitsNo(name)),
             _ => None,
         };
@@ -2252,10 +2173,8 @@ pub fn takeover_score_on() -> bool {
 }
 
 /// With [`TAKEOVER_SCORE_ENVIRONMENT`], the detector score a takeover look
-/// needs: `still::PERSON_SCORE` (0.8, "scored this high, is a person's"),
-/// reused as a cap. The margin is thin: one covered print in row 5 scored
-/// 0.81.
-pub const TAKEOVER_SCORE: f32 = crate::still::PERSON_SCORE;
+/// needs. The margin is thin: one covered print in row 5 scored 0.81.
+pub const TAKEOVER_SCORE: f32 = 0.8;
 
 /// With [`STICKY_ENVIRONMENT`], how long a held name lasts with nobody near
 /// since their face was last seen on its id (a match, or a look of it,
@@ -3354,9 +3273,6 @@ pub fn after_remembering(looked_for: &mut Option<Instant>, kept: bool) {
 #[derive(Debug)]
 pub struct Taking {
     pub name: String,
-    /// Present only for speaker-bound enrollment; checked before every
-    /// accepted print and once more at the final store boundary.
-    pub speaker: Option<crate::remember_speaker::Guard>,
     /// One name for one face, and whether to replace another name for it
     /// (`Ask::RememberOne`); `None`: as asked plainly.
     pub one_face: Option<bool>,
@@ -3458,7 +3374,6 @@ impl Taking {
     pub fn new(name: String, now_us: u64) -> Self {
         Self {
             name,
-            speaker: None,
             one_face: None,
             apart: false,
             known_only: false,
@@ -3486,32 +3401,6 @@ impl Taking {
             && self.prints.len() < MOST_PRINTS
         {
             self.prints.push(print);
-        }
-    }
-
-    /// The real camera path: the optional speaker guard sees every fresh
-    /// capture before the legacy sample collector can accept its print.
-    pub fn look_seen(
-        &mut self,
-        heights: &[f32],
-        print: Option<Vec<f32>>,
-        face: Option<&str>,
-        frame_us: u64,
-        now_us: u64,
-        hold: Option<u64>,
-    ) {
-        let accepts = self.speaker.as_mut().is_none_or(|guard| {
-            guard.looked(
-                face,
-                print.as_deref(),
-                heights.iter().filter(|h| **h >= NEAR_ENOUGH).count() == 1,
-                frame_us,
-                now_us,
-                hold,
-            )
-        });
-        if accepts {
-            self.look(heights, print);
         }
     }
 
@@ -6865,29 +6754,10 @@ mod tests {
         );
         assert_eq!(
             ask_of(br#"{"photo_yes":"A"}"#),
-            Some(Ask::PhotoYes {
-                name: "A".into(),
-                face: None
-            })
+            Some(Ask::PhotoYes("A".into()))
         );
-        // The face the voice heard saying it (`LAMP_PHOTO_SPEAKER=on`, #2856):
-        // only beside a yes.
-        assert_eq!(
-            ask_of(br#"{"photo_yes":"A","face":"b0/f3"}"#),
-            Some(Ask::PhotoYes {
-                name: "A".into(),
-                face: Some(Some("b0/f3".into()))
-            })
-        );
-        // `null` is a `face` key too, not its absence (Fourth's P3 on
-        // #3257): told apart for the yes, and refused beside anything else.
-        assert_eq!(
-            ask_of(br#"{"photo_yes":"A","face":null}"#),
-            Some(Ask::PhotoYes {
-                name: "A".into(),
-                face: Some(None)
-            })
-        );
+        assert_eq!(ask_of(br#"{"photo_yes":"A","face":"b0/f3"}"#), None);
+        assert_eq!(ask_of(br#"{"photo_yes":"A","face":null}"#), None);
         assert_eq!(ask_of(br#"{"photo_here":true,"face":null}"#), None);
         assert_eq!(ask_of(br#"{"photo_no":"A","face":null}"#), None);
         assert_eq!(ask_of(br#"{"photo_no":"A","face":"b0/f3"}"#), None);

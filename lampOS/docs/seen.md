@@ -425,29 +425,9 @@ and behind the gate, so a frame reaches it only while the gate is clear
 that one too, aborts a burst under way.
 
 - **One burst a minute** (`activity::EVERY_US`), of **8 frames**
-  (`activity::FRAMES`, the server's clip). With `LAMP_SEEN_BURST_15S=on`
-  (exactly; dark, no unit sets it), the cloud may ask for one as often as
-  every 15 s (`activity::FAST_EVERY_US`, the owner's call on #7401, 19 Nov,
-  for the seen reactions) through the `/ping` reply's `seen_clip`
-  (`clip.rs`): lamp-cloud keeps it as
-  `/var/lib/lampos-cloud/seen-clip.json`, `{"every_s": N, "until_unix_s":
-  T}` in whole seconds (cloud.md), and lamp-seen reads it again every 2 s
-  (`opt_in::READ_EVERY`). It is a minute whenever lamp-seen hasn't heard:
-  no file, one that can't be read or is over 4096 bytes, not exactly those
-  two whole numbers, `every_s` outside 15–60 s, or `until_unix_s` reached.
-  With the switch off it is a minute whatever the cloud says; the heat
-  pace multiplies the period in force ("The board's heat"). The seen
-  reactions' switch-on (#7668) leaves it dark: it waits for a heat read
-  and the perception service's capacity confirmation, and no product unit
-  sets it (`no_product_unit_sets_the_fifteen_second_switch`), so every
-  lamp stays at a burst a minute until a unit sets it and Backend sends
-  `seen_clip`. Nor do the reactions send anything: they read
-  `humans/doing_more` on the lamp and make only a turn and a line
-  (skills.md, the seen reactions' row), so nothing seen leaves the lamp
-  but what lamp-seen already sends and counts here. At 15 s,
-  against a minute, a seated lamp then sends the
-  perception server four times the bursts and spends about four times the
-  encode and TLS work. At either rate a burst under way holds the next back
+  (`activity::FRAMES`, the server's clip). The lamp ignores cloud requests
+  for a shorter interval. Heat can increase the interval to two or four
+  minutes. A burst already in progress holds the next one back
   until it ends, so two never overlap and none is queued. The sink wants a frame
   (`Sink::ready`) only while a burst is due or under way with frames left,
   so between bursts no frame is asked for and the ring is not asked for its
@@ -1134,7 +1114,7 @@ the future or not valid is ok: full speed.
 With activity on, `lamp-seen`'s journal says each burst and each posture
 sample, and what the server answered: diagnostics only, never a picture, an
 id or a name. A burst a minute and a sample each 30 s keep it to a few
-lines a minute (about fourteen at the cloud's fastest `seen_clip`, 15 s, with `LAMP_SEEN_BURST_15S=on`).
+lines a minute.
 
 By default the lines say only counts and outcomes: no label, confidence,
 score, risk, bad or good flag, region or bad share. The journal is kept on

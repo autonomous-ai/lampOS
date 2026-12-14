@@ -466,9 +466,7 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
       `LAMP_SIMPLE_CALL`).
       It keeps passing ids and two booleans, and nothing past 30 s.
     - **It needs the eyes to judge speaking while the sound waits:**
-      `LAMP_EYES_SPEAKING=on` with the mouth model running. With
-      `--mouth-on-heard on` they judge it only once the voice hears a line,
-      and a sound waiting here isn't heard yet. Without that reading, the
+      `LAMP_EYES_SPEAKING=on` with the mouth model running. Without that reading, the
       person's sound waits as the room's does.
   - **With `LAMP_WAIT_KEEPS_ANSWER=words`,** a waiting sound's words are heard
     as the answer's wait hears them (`own_line_with_words`, through

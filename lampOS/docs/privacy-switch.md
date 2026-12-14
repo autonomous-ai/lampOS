@@ -611,18 +611,11 @@ the room sounds' yes and kept the same way (`root:lampos` 0640 in the 0750
 folder lamp-eyes, in group `lampos`, can traverse), and only a JSON object
 whose `face_expressions` is exactly `"yes"` counts. Missing, unreadable,
 over 4096 bytes or anything else is no: no face is read and nothing goes on
-`humans/seems` or into `--seems-log`. The yes is read again every 2 s while
+`humans/seems`. The yes is read again every 2 s while
 a face is near, so a removed yes stops the reads within that and the one read
 already running. The journal says once each time the yes comes or goes. The
 eyes still look: the camera, the gaze, presence, who is there and the
-speaking read are unchanged. With `LAMP_EYES_PITCH_GAZE=on` (#7442) the
-eyes also compute, with no yes, only where the near face is looking, on the
-lamp, for the voice to decide whether a line was said to it: the
-Blendshape V2 model runs on the same 2 s timing, only its eye-look scores
-are kept to give `looking` on `humans/faces/tracked`, and every other score
-is dropped at once. The eyes write it nowhere: it lives only on the
-lamp's bus (its newest message in `/run`, gone at a reboot), and nothing
-of how the face seems is read (eyes.md, "Pitch and gaze"). Skills, which
+speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`
 without the yes: `lamp-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless the yes file holds a yes (missing or

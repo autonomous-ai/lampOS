@@ -7,9 +7,9 @@
 #  Before each change to the eyes and before each ask it waits for the lamp to have heard and said nothing for 45 s
 #  (quiet_gate.sh; unreadable counts as not quiet), up to QUIET_MAX seconds (default 900), else it stops (exit 5).
 #  1. The pair, as lamp-75c9's (22 Oct 06:30, Ten on #2602): a /run drop-in runs the unit's own ExecStart with
-#     `--sight-from-look off`, then `on`, both with `--look-on-change on` (the 10 s line's stage times need it); 30 s to
-#     settle, then 4 minutes each. Prints the medians of the 10 s line's "sight file" and "decode" ms a look and of its
-#     "ms a look". The drop-in is removed on exit and the eyes restarted, as installed. With each drop-in the lamp arms
+#     --sight-from-look off, then on. Settle for 30 s and measure four minutes per arm.
+#     The journal reports total ms per look. Restore the installed unit on exit.
+#     With each drop-in the lamp arms
 #     its own guard, a systemd-run timer (zz-look-row-guard) that takes the drop-in off and restarts the eyes unaided
 #     10 min after the arm and the quiet wait after it are due to end; the put-back stops it. So a Mac that sleeps or
 #     drops off mid-arm, and never runs its exit trap, leaves the lamp changed for at most that long (lamp-0c89, 22 Oct:
@@ -61,10 +61,10 @@ for mode in off on; do
   [[ $armed == yes ]] || { trap 'put_back' EXIT; armed=yes }
   print -r -- "[Service]
 ExecStart=
-ExecStart=${line/--sight-from-look on/--sight-from-look $mode} --look-on-change on" | ./lamp_ssh "cat > /tmp/zz-look-row.conf && { $unguard; true; } && sudo -n systemd-run --unit=$GUARD --on-active=${guard_after}s /bin/sh -c 'rm -f $D/zz-look-row.conf && systemctl daemon-reload && systemctl restart lamp-eyes' && sudo -n mkdir -p $D && sudo -n install -m 0644 /tmp/zz-look-row.conf $D/zz-look-row.conf && rm /tmp/zz-look-row.conf && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-eyes" || { echo "full-look-row: the drop-in could not be put on (sudo -n)" >&2; exit 4 }
+ExecStart=${line/--sight-from-look on/--sight-from-look $mode}" | ./lamp_ssh "cat > /tmp/zz-look-row.conf && { $unguard; true; } && sudo -n systemd-run --unit=$GUARD --on-active=${guard_after}s /bin/sh -c 'rm -f $D/zz-look-row.conf && systemctl daemon-reload && systemctl restart lamp-eyes' && sudo -n mkdir -p $D && sudo -n install -m 0644 /tmp/zz-look-row.conf $D/zz-look-row.conf && rm /tmp/zz-look-row.conf && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-eyes" || { echo "full-look-row: the drop-in could not be put on (sudo -n)" >&2; exit 4 }
   sleep 30
   got=$(lamp 'tr "\0" " " < /proc/$(systemctl show -p MainPID --value lamp-eyes)/cmdline')
-  [[ $got == *"--sight-from-look $mode"*"--look-on-change on"* ]] || { echo "full-look-row: lamp-eyes isn't running the $mode arm: $got" >&2; exit 6 }
+  [[ $got == *"--sight-from-look $mode"* ]] || { echo "full-look-row: lamp-eyes isn't running the $mode arm: $got" >&2; exit 6 }
   s=$(lamp 'date +%s'); sleep 240
   lamp "sudo -n journalctl -u lamp-eyes --since @$s --no-pager" | python3 -c '
 import re, statistics, sys
@@ -84,10 +84,10 @@ put_back || exit 6
 # The asks go to the eyes as installed: wait until they run their own line again, with the full look.
 for i in {1..30}; do
   got=$(lamp 'systemctl is-active lamp-eyes; tr "\0" " " < /proc/$(systemctl show -p MainPID --value lamp-eyes)/cmdline')
-  [[ $got == active*"--full-look "*"--sight-from-look on"* && $got != *"--look-on-change on"* ]] && break
+  [[ $got == active*"--full-look "*"--sight-from-look on"* ]] && break
   sleep 2
 done
-[[ $got == active*"--full-look "*"--sight-from-look on"* && $got != *"--look-on-change on"* ]] || { echo "full-look-row: lamp-eyes isn't back as installed with the full look: $got" >&2; exit 6 }
+[[ $got == active*"--full-look "*"--sight-from-look on"* ]] || { echo "full-look-row: lamp-eyes isn't back as installed with the full look: $got" >&2; exit 6 }
 trap - EXIT
 sleep 10
 files=()
