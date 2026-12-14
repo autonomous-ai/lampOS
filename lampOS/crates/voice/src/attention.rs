@@ -643,17 +643,10 @@ pub const FRESH_REQUESTS: u32 = 2;
 /// or one of the words the service has written in its place at the start
 /// of a called request in the lamp's own records ("Milan, what is the
 /// capital of Italy?", "Man, tell me a joke.", "Lam", "Lan", "plan", "Helen,
-/// what color is the sky on a clear day?", "Hey Mom", "Amen", "Weiland").
+/// what color is the sky on a clear day?", "Amen", "Weiland").
 /// Each was written for "Lamp" or "Hey Lamp" at least once on lamp-4ace.
 /// Positive evidence only: a text without them says nothing either way.
 pub fn called(heard: &str) -> bool {
-    called_with(heard, mom_not_the_name_on())
-}
-
-/// [`called`], `mom_out` saying whether "mom" is left out of the words
-/// written for the name ([`MOM_NOT_THE_NAME_ENVIRONMENT`]), as the second
-/// route's rule holds it ([`Attention::leave_mom_out_of_the_name`]).
-pub(crate) fn called_with(heard: &str, mom_out: bool) -> bool {
     let mut words = heard
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty());
@@ -664,7 +657,7 @@ pub(crate) fn called_with(heard: &str, mom_out: bool) -> bool {
     }
     // A misheard name stands where the name stood: first, or after a
     // greeting. Or the name as the owner's language writes it (#4473).
-    called_by_stand_in_with(&all, mom_out)
+    called_by_stand_in(&all)
         || calls_as_written(heard, crate::language::at_start())
             .next()
             .is_some()
@@ -676,7 +669,7 @@ const REAL_NAMES: [&str; 2] = ["lamp", "lamb"];
 
 /// Words the service has written in the lamp's name's place ([`called`]).
 const STAND_INS: &[&str] = &[
-    "lam", "lan", "milan", "man", "plan", "helen", "mom", "amen", "weiland",
+    "lam", "lan", "milan", "man", "plan", "helen", "amen", "weiland",
 ];
 
 /// More words the service writes for the lamp's name, counted as its call
@@ -898,7 +891,7 @@ pub(crate) fn retries(held: &str, line: &str) -> bool {
 /// the lamp (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945): "Ma'am, could you
 /// pass me the salt please?" was heard as the lamp's name at 0.95 to 0.99
 /// at its start and answered. None is the lamp's name, a word written for
-/// it ([`STAND_INS`], [`STAND_ALONE_INS`]; "man" and "mom" stay those, and
+/// it ([`STAND_INS`], [`STAND_ALONE_INS`]; "man" remains a stand-in, and
 /// the text calls them before a hearing matters), or one of its shape.
 pub(crate) const SAID_TO_A_PERSON: &[&str] = &[
     "ma'am", "madam", "sir", "mum", "dad", "honey", "sweetie", "babe", "dude", "bro", "buddy",
@@ -1062,8 +1055,17 @@ fn opens_with_the_name(heard: &str) -> bool {
         .is_some_and(|word| word.eq_ignore_ascii_case("lamp") || word.eq_ignore_ascii_case("lamb"))
 }
 
-/// Whether `heard` opens with one of [`HEY_GREETINGS`] and then the lamp's
-/// name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
+/// Only an explicit opening can replace a missing score. An isolated noun
+/// or a similar sounding word is insufficient.
+pub(crate) fn explicit_greeting(heard: &str) -> bool {
+    let mut words = heard
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty());
+    words.next().is_some_and(|w| w.eq_ignore_ascii_case("hey"))
+        && words.next().is_some_and(|w| w.eq_ignore_ascii_case("lamp"))
+}
+
+/// Whether the opening is a greeting and the name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
 /// lamb". Not "Hey man, …" nor "Hey, Lynn.".
 fn greets_the_lamp_by_name(heard: &str) -> bool {
     let mut words = past_a_filler(heard);
@@ -1260,24 +1262,18 @@ pub fn called_by_name(heard: &str) -> bool {
 /// alone ([`STAND_ALONE_INS`]) counted as its call when `stand_alone_ins`:
 /// on the second route only ([`Attention::count_stand_alone_ins`]).
 pub fn called_by_name_on(heard: &str, stand_alone_ins: bool) -> bool {
-    called_by_name_on_with(heard, stand_alone_ins, mom_not_the_name_on())
-}
-
-/// [`called_by_name_on`], with `mom_out` as [`called_with`] takes it.
-pub(crate) fn called_by_name_on_with(heard: &str, stand_alone_ins: bool, mom_out: bool) -> bool {
-    name_said_to(heard, stand_alone(stand_alone_ins), Some(mom_out))
+    name_said_to(heard, stand_alone(stand_alone_ins), true)
 }
 
 /// A literal "lamp" or "lamb" in a call position. The busy-room text
 /// exemption has no name-listener evidence for recognizer stand-ins.
 pub(crate) fn called_by_real_name(heard: &str) -> bool {
-    name_said_to(heard, &[], None)
+    name_said_to(heard, &[], false)
 }
 
 /// Whether `heard` says the name to the lamp. With `stand_ins`, the words
-/// the recognizer writes in its place count too, "mom" among them unless
-/// `stand_ins` is `Some(true)` ([`MOM_NOT_THE_NAME_ENVIRONMENT`]).
-fn name_said_to(heard: &str, alone: &[&str], stand_ins: Option<bool>) -> bool {
+/// the recognizer writes in its place count too.
+fn name_said_to(heard: &str, alone: &[&str], stand_ins: bool) -> bool {
     // Words, and the punctuation between them that marks a sentence's start
     // or a comma.
     #[derive(Clone, Copy, PartialEq)]
@@ -1335,9 +1331,8 @@ fn name_said_to(heard: &str, alone: &[&str], stand_ins: Option<bool>) -> bool {
         })
         .collect();
     said_to
-        || stand_ins.is_some_and(|mom_out| called_by_stand_in_with(&words, mom_out))
-        || calls_as_written(heard, crate::language::at_start())
-            .any(|call| stand_ins.is_some() || call.real)
+        || (stand_ins && called_by_stand_in(&words))
+        || calls_as_written(heard, crate::language::at_start()).any(|call| stand_ins || call.real)
 }
 
 /// Whether `heard` is a line of one or two words, not a question, none of
@@ -1380,7 +1375,7 @@ pub fn only_the_name(heard: &str) -> bool {
 /// Whether what was heard opens with the lamp's name set off as a call:
 /// "Lamp" or "Lamb" after a greeting ("Hey Lamp …"), or followed by a
 /// pause ("Lamp, …", "Lamp."). Never a stand-in ([`called`]'s "man",
-/// "plan", "mom" are everyday words), and not "Lamp is broken, …" or
+/// "plan" is an everyday word), and not "Lamp is broken, …" or
 /// "Lamb for dinner tonight?" (#2191, the reviewer's P2 on #2210).
 pub fn begins_with_the_name(heard: &str) -> bool {
     let is = |word: &str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
@@ -1683,35 +1678,12 @@ pub(crate) fn only_the_name_as_written(heard: &str, language: Option<Language>) 
     all && named
 }
 
-/// Where the second route's worker reads `LAMP_MOM_NOT_THE_NAME`: `on` only.
-/// With it, "mom" is no stand-in for the lamp's name in the words
-/// ([`called_by_stand_in`]), and a hearing of the name in the sound still
-/// counts as before. On lamp-74ff on 26 Nov (the product owner's "test all
-/// scenarios"), none of 196 played calls opening with the lamp's name came
-/// back as "mom". Lines said to a mother, or to a person as "ma'am", were
-/// answered as calls by it, with no hearing of the name: "Mom, can I have a
-/// snack?" and "Mom, can you leave the lamp on tonight?" (requests 129 and
-/// 134, 05:58 and 05:59), and "Hey, mom. You dropped your keys." for "Hey
-/// ma'am, …" in every person-word pass. "Hey Mom" was written for "Hey Lamp"
-/// on lamp-4ace in October, and such a call is now answered only when
-/// lamp-name hears the name.
-pub const MOM_NOT_THE_NAME_ENVIRONMENT: &str = "LAMP_MOM_NOT_THE_NAME";
-
-/// Whether [`MOM_NOT_THE_NAME_ENVIRONMENT`] is on in this process's
-/// environment.
-pub fn mom_not_the_name_on() -> bool {
-    std::env::var(MOM_NOT_THE_NAME_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// What the service has written in the name's place, first or after a
-/// greeting ([`called`]), `mom_out` saying whether "mom" is left out
-/// (`LAMP_MOM_NOT_THE_NAME`).
-fn called_by_stand_in_with(words: &[&str], mom_out: bool) -> bool {
+fn called_by_stand_in(words: &[&str]) -> bool {
     let is = |word: &str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
     words
         .iter()
         .find(|word| !is(word, GREETINGS))
-        .is_some_and(|word| is(word, STAND_INS) && !(mom_out && word.eq_ignore_ascii_case("mom")))
+        .is_some_and(|word| is(word, STAND_INS))
 }
 
 /// Whether a call for this function is the start of an answer, to be
@@ -1857,10 +1829,9 @@ pub const NAME_AT_THE_START_US: u64 = 1_300_000;
 /// call for a request that begins no longer than this after it: the tap
 /// asks the lamp to listen, and the person may take a breath first. It is
 /// the one window the lamp shows it listens for, the ring's listening face
-/// ([`crate::ring_face::TAP_LISTENS_US`] is this) and Expression's look-up:
-/// as long as a call waits for the rest on lamp-4ace (#891, First on #711).
+/// ([`crate::ring_face::TAP_LISTENS_US`]) uses the control turn window.
 /// A request that begins inside it keeps it however long it goes on.
-pub const TAPPED_BEFORE_US: u64 = 2_000_000;
+pub const TAPPED_BEFORE_US: u64 = crate::control_turn::OPEN_FOR_US;
 const TAPPED: &str = "someone tapped its head to talk to it";
 /// A computer opened a turn through lamp-control (`docs/control.md`,
 /// "Turns and listening"), and the line began in its window: a call, as a
@@ -2174,9 +2145,6 @@ pub struct Attention {
     /// The name heard only in the room's sound counts only with a second
     /// sign (`LAMP_NAME_SECOND_SIGN=on`, [`Self::weigh_the_name`]).
     name_second_sign: bool,
-    /// "Mom" is no word written for the name ([`MOM_NOT_THE_NAME_ENVIRONMENT`],
-    /// [`Self::leave_mom_out_of_the_name`]).
-    mom_out: bool,
     /// With `name_second_sign`, a hearing at the line's start is no second
     /// sign of its own when the line's first word, set off, is one said to
     /// a person ([`SAID_TO_A_PERSON`], `LAMP_NAME_SAID_TO_A_PERSON=on`,
@@ -2297,18 +2265,6 @@ impl Attention {
     /// sign ([`Self::weigh_the_name`]).
     pub fn ask_a_second_sign_of_the_name(&mut self, on: bool) {
         self.name_second_sign = on;
-    }
-
-    /// With `on`, "mom" in a line's words is no stand-in for the name
-    /// ([`MOM_NOT_THE_NAME_ENVIRONMENT`]): set once at the worker's start,
-    /// so judging reads no switch from the process (#9963).
-    pub fn leave_mom_out_of_the_name(&mut self, on: bool) {
-        self.mom_out = on;
-    }
-
-    /// Whether [`Self::leave_mom_out_of_the_name`] is on.
-    pub fn mom_left_out(&self) -> bool {
-        self.mom_out
     }
 
     /// With [`Self::ask_a_second_sign_of_the_name`], a hearing of the name
@@ -2625,9 +2581,9 @@ impl Attention {
     /// ([`Self::lamp_asked`]) ([`short_line_without_the_name`], #7891).
     pub fn weigh_the_name(&mut self, turned: Option<bool>, going_on: bool) -> bool {
         let text_calls = if self.name_in_passing_ignored {
-            name_said_to(&self.heard, stand_alone(false), Some(self.mom_out))
+            name_said_to(&self.heard, stand_alone(false), true)
         } else {
-            called_with(&self.heard, self.mom_out)
+            called(&self.heard)
         };
         let said_to_a_person = self.named_at_start && self.start_said_to_a_person().is_some();
         let start_counts = self.named_at_start && !said_to_a_person;
@@ -3024,20 +2980,9 @@ impl Attention {
         self.named_near_the_start = false;
     }
 
-    /// With `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple
-    /// 'hey lamp' + 20s renewing"), whether the line last judged opens a
-    /// conversation: lamp-name's own wake for it, a hearing of the name for
-    /// the line's own sound ([`hearing_counts_for_line`]) begun within
-    /// [`HEY_AT_THE_START_US`] of its start, as `LAMP_NAME_HEY_ONLY` bounds a
-    /// start hearing, at the detector's own decision with no score bar of
-    /// this rule's (its threshold is the detector's tuning, #8844); its head
-    /// tapped; or a turn a computer opened (the coordinator, within the
-    /// ordinary reply window, `control_turn`). The words decide nothing: "Hey,
-    /// Lynn." heard at its start is a call, "Hey Lamp" written with no
-    /// hearing is none. The detector's false wakes are fixed in the detector,
-    /// by training, never by a rule here.
-    pub fn simple_called(&self) -> bool {
-        self.tapped || self.opened || self.named_near_the_start
+    /// A direct greeting can also call the lamp without a detector score.
+    pub fn simple_called(&self, heard: &str) -> bool {
+        self.tapped || self.opened || self.named_near_the_start || explicit_greeting(heard)
     }
 
     /// Whether the line last judged was a turn the lamp began itself.
@@ -3602,8 +3547,7 @@ impl Attention {
     /// ([`Self::alone_ins`]), and "One," as [`opens_with_one`] reads it
     /// outside a busy room.
     fn called_by_name_here(&self, heard: &str) -> bool {
-        name_said_to(heard, &self.alone_ins(), Some(self.mom_out))
-            || self.one_counts && opens_with_one(heard)
+        name_said_to(heard, &self.alone_ins(), true) || self.one_counts && opens_with_one(heard)
     }
 
     /// With [`Self::count_one_as_the_lamp`], whether the request in hand
@@ -4120,7 +4064,7 @@ impl Attention {
         let read = if self.name_in_passing_ignored {
             self.called_by_name_here(heard)
         } else {
-            called_with(heard, self.mom_out)
+            called(heard)
         };
         // `LAMP_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".
         read && (!self.hey_only || opens_with_hey(heard))
@@ -4744,7 +4688,7 @@ mod tests {
     /// is a call in any room, even in the strict busy form with nobody seen
     /// turned to the lamp; later ones are not.
     #[test]
-    fn a_head_tap_is_a_call_for_the_two_seconds_the_lamp_shows_it_listens() {
+    fn a_head_tap_is_a_call_for_the_window_the_lamp_shows_it_listens() {
         let decide = |tapped_at: Option<u64>, began_at: u64| {
             let mut attention = Attention::default();
             for request in 1..=2 {
@@ -4809,11 +4753,11 @@ mod tests {
 
     /// A line begun in a turn a computer opened (`crate::control_turn`) is
     /// a call in any room, as a tapped one is, by its own reason, whether
-    /// the worker hears of it before the line begins here or after; no
-    /// other line is, and the tap's own window stays two seconds.
+    /// the worker hears of it before the line begins here or after. A tap
+    /// gives the same time to begin speaking.
     #[test]
-    fn a_line_begun_in_a_computers_turn_is_a_call_and_the_tap_keeps_two_seconds() {
-        assert_eq!(TAPPED_BEFORE_US, 2_000_000);
+    fn a_line_begun_in_a_computers_turn_is_a_call_and_a_tap_has_the_same_window() {
+        assert_eq!(TAPPED_BEFORE_US, 8_000_000);
         let busy = |attention: &mut Attention, request| {
             attention
                 .first_output_busy(request, Room::Busy, false, true, None)
@@ -4836,7 +4780,7 @@ mod tests {
         // The next line is not the turn's.
         attention.began_at(3, 1, 22_000_000);
         assert!(matches!(busy(&mut attention, 3), Verdict::Hold(_)));
-        // A tap is still a call for two seconds only.
+        // A tap expires at the same boundary.
         let mut attention = Attention::default();
         attention.began_at(1, 1, 1_000_000);
         attention.turn_opened(1);
@@ -4845,15 +4789,15 @@ mod tests {
         assert!(matches!(busy(&mut attention, 2), Verdict::Hold(_)));
     }
     #[test]
-    fn a_taps_window_stays_two_seconds() {
-        assert_eq!(TAPPED_BEFORE_US, 2_000_000);
+    fn a_tap_allows_time_to_speak_and_expires() {
+        assert_eq!(TAPPED_BEFORE_US, 8_000_000);
         let tap = 10_000_000;
         let mut attention = Attention::default();
         for request in 1..=2 {
             attention.began_at(request, 1, request * 1_000_000);
         }
         attention.head_tapped(tap);
-        attention.began_at(3, 1, tap + 8_000_000);
+        attention.began_at(3, 1, tap + TAPPED_BEFORE_US + 1);
         assert!(matches!(
             attention.first_output_busy(3, Room::Busy, false, true, None),
             Some(Verdict::Hold(_))
@@ -4863,7 +4807,7 @@ mod tests {
             attention.began_at(request, 1, request * 1_000_000);
         }
         attention.head_tapped(tap);
-        attention.began_at(3, 1, tap + 1_000_000);
+        attention.began_at(3, 1, tap + 3_000_000);
         assert_eq!(
             attention.first_output_busy(3, Room::Busy, false, true, None),
             Some(Verdict::Play(TAPPED))
@@ -6874,14 +6818,8 @@ mod tests {
         }
     }
 
-    /// `LAMP_MOM_NOT_THE_NAME` (the product owner's "test all scenarios",
-    /// 26 Nov 2026): on lamp-74ff "Mom, can I have a snack?" and "Hey, mom.
-    /// You dropped your keys." (for "Hey ma'am, …") were answered as calls by
-    /// the stand-in "mom", with no hearing of the name, and none of 196 played
-    /// calls came back as it. With the switch "mom" opening the words calls
-    /// nothing, and every other stand-in and the name itself still do.
     #[test]
-    fn with_mom_not_the_name_mom_opening_the_words_calls_nothing() {
+    fn addressing_a_family_member_is_not_a_call() {
         let words = |line: &'static str| -> Vec<&'static str> {
             line.split(|c: char| !c.is_alphanumeric())
                 .filter(|word| !word.is_empty())
@@ -6893,14 +6831,7 @@ mod tests {
             "Hey, mom. You dropped your keys.",
             "Hi Mom, I will be home at six.",
         ] {
-            assert!(
-                called_by_stand_in_with(&words(line), false),
-                "{line}: as before"
-            );
-            assert!(
-                !called_by_stand_in_with(&words(line), true),
-                "{line}: with the switch"
-            );
+            assert!(!called_by_stand_in(&words(line)), "{line}");
         }
         for line in [
             "Man, tell me a joke.",
@@ -6908,16 +6839,10 @@ mod tests {
             "Helen, what is the weather like?",
             "Plan, set a timer for ten minutes.",
         ] {
-            assert!(
-                called_by_stand_in_with(&words(line), true),
-                "{line}: still a stand-in"
-            );
+            assert!(called_by_stand_in(&words(line)), "{line}: still a stand-in");
         }
         assert!(called("Hey, Lamp. Good morning."), "the name itself");
-        assert!(
-            !called_by_stand_in_with(&words("Where is my mom?"), false),
-            "not first"
-        );
+        assert!(!called_by_stand_in(&words("Where is my mom?")), "not first");
     }
 
     /// #1973, the first builder at 22:38: on Live "Lin, pass me that."
@@ -7285,7 +7210,6 @@ mod tests {
             "Hey Lan",
             "plan",
             "Helen, what color is the sky on a clear day?",
-            "Hey Mom, what time is it?",
             "Amen.",
             "Weiland, tell me a joke.",
         ] {

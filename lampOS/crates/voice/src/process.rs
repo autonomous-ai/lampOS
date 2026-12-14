@@ -3333,7 +3333,6 @@ fn second_route_worker_environment(
         // "Hey, Lynn. …" keeps a sure hearing in a busy room (the owner's
         // first rule, 25 Nov 2026).
         // "Mom, …" is said to a mother, not a call (26 Nov 2026).
-        crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
         // "One," as the lamp's name, and a retry no reply (#4710).
         crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // The name at a line's start dated from its usual start (#4226).
@@ -3345,7 +3344,6 @@ fn second_route_worker_environment(
         crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
-        lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
         // The name said as a sentence of its own, with the near hearing (#5277).
         // A plain light or volume ask done at the usage limit (#7346).
         crate::second_provider::OWN_ECHO_ENVIRONMENT,
@@ -3803,7 +3801,6 @@ mod tests {
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
             crate::second_provider::name_words::ENVIRONMENT,
-            crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
@@ -3849,7 +3846,6 @@ mod tests {
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
-            lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
@@ -4994,7 +4990,6 @@ mod tests {
                 } else if name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::second_provider::name_words::ENVIRONMENT
-                    || name == crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::second_provider::SPEECH_WARM_SOON_ENVIRONMENT
@@ -5045,7 +5040,6 @@ mod tests {
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
-                    || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
@@ -5345,11 +5339,9 @@ mod tests {
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
-                    "LAMP_MOM_NOT_THE_NAME=on",
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
                     "LAMP_NAME_LEARN_FIX=on",
-                    "LAMP_NAME_NEAR=on",
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",

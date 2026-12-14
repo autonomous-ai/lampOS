@@ -988,10 +988,8 @@ from `--touch` Controls on the bus (`controls/touch`, `bus_out::TapsIn`).
 A tap is a touch on the head let go between 0.12 and 0.5 s
 ([controls.md](controls.md)): the owner's "tap its head while it is quiet:
 you can talk without its name" ([creature.md](creature.md#touch)). A request
-that begins within 2 s of the tap's release (`TAPPED_BEFORE_US`, the same
-window the ring's listening face and Expression's look-up show; it was 6 s
-until the #849 review found it let a request out after both had settled), or
-one whose
+that begins within 8 s of release (`TAPPED_BEFORE_US`, the window the ring
+shows when the tap gets a hum), or one whose
 sound is still going on when the tap comes, is let out in every room and
 every form of the rule, even the strict busy one with nobody seen turned to
 the lamp: a hand on the lamp's head is surer than any hearing of its name.
@@ -1003,7 +1001,7 @@ A short press of the primary button is a tap too (#9641, the lead): Controls'
 button `Tap` on `controls/touch`, let go under 2 s (`bus_out::is_tap`). It
 stops the lamp's speech by its own Stop, so a press whose hand came while the
 lamp was speaking is no call, as a head tap is not; pressed while it is quiet,
-the next line within 2 s of its release is let in with no "Hey Lamp", under
+the next line within 8 s of its release is let in with no "Hey Lamp", under
 `LAMP_SIMPLE_CALL` too. A press on a sleeping lamp wakes it (#9036) and is a
 call as a head tap there is. Its holds (the sleep from 2 s, the shutdown from
 5 s) are `Hold`s and never calls; a double press is two taps. It gets no
