@@ -552,25 +552,6 @@ trong dòng này. Tiếng TV cũng có thể được nhận trong khoảng đó
 gọi tên, hết hạn, dừng, quyền truy cập dịch vụ và xóa dấu giọng khi đổi
 quyền riêng tư vẫn giữ nguyên.
 
-## Không hỏi tên người hỏi chưa nhận ra (#9695, `LAMP_MEMORY_UNPLACED_NO_ASK`)
-
-Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; truyền cho worker
-của tuyến thứ hai. Chốt chặn của #4196 (một lượt hỏi bằng giọng mà không nhận
-ra ai, hỏi về chính họ) vẫn áp dụng y như trước, nhưng báo mô hình
-`remember::unplaced_no_ask::NOTE` (259 byte) thay cho
-`remember::UNPLACED_SELF_NOTE`: vẫn không kể điều gì đã giữ như là của họ, và
-không kể điều của căn phòng hay của người khác như là của người hỏi, nhưng mô
-hình nói ngắn gọn rằng đèn không có điều đó để kể cho họ và không hỏi gì, không
-xin tên cũng không xin nhìn mặt. Dòng nhật ký của chốt chặn không đổi. Tắt thì
-như hiện nay.
-
-Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
-năng hay trạng thái không có" là đèn xin tên hoặc xin nhìn mặt người hỏi thay vì
-nói rằng nó không có điều đó (#9695, lý do 3, nhóm B).
-
-Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
-vẫn tắt.
-
 ## Lệnh quên bị từ chối vẫn bỏ cuộc trò chuyện đang diễn ra (#10166, `LAMP_MEMORY_FORGET_DROPS_TALK`)
 
 Chỉ `on`; tắt nếu không đặt; unit sản phẩm bật; chỉ truyền cho worker của tuyến

@@ -1825,6 +1825,10 @@ fn worker_command(
             role,
             var(crate::told_when_asked::ENVIRONMENT).as_deref(),
         ))
+        .envs(history_send_worker_environment(
+            role,
+            var(crate::history_send::ENVIRONMENT).as_deref(),
+        ))
         .envs(app_triggers_worker_environment(
             role,
             var(crate::app_triggers::ENVIRONMENT).as_deref(),
@@ -3115,6 +3119,17 @@ fn told_when_asked_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::told_when_asked::ENVIRONMENT, "on"))
+}
+
+// Each turn the memory keeps sent to the account's history
+// (`history_send::ENVIRONMENT`, #7771): the exact `on`, to the second route,
+// whose memory writer hands the turns on.
+fn history_send_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::history_send::ENVIRONMENT, "on"))
 }
 
 // A final line that is a running app's trigger is told to that app
@@ -4873,6 +4888,13 @@ mod tests {
                         "LAMP_TOLD_WHEN_ASKED",
                         ["second"].as_slice(),
                     ),
+                    // Each kept turn sent to the account's history: the
+                    // second route alone (#7771).
+                    (
+                        history_send_worker_environment,
+                        "LAMP_HISTORY_SEND",
+                        ["second"].as_slice(),
+                    ),
                     // A final line that is a running app's trigger told to
                     // it: the second route alone (#7415 piece 6).
                     (
@@ -5202,6 +5224,7 @@ mod tests {
                     crate::tools::skill_asked::ENVIRONMENT,
                     crate::skill_named::ENVIRONMENT,
                     crate::told_when_asked::ENVIRONMENT,
+                    crate::history_send::ENVIRONMENT,
                     crate::app_triggers::ENVIRONMENT,
                     crate::app_tools::ENVIRONMENT,
                     crate::app_help::ENVIRONMENT,
@@ -5602,6 +5625,7 @@ mod tests {
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HISTORY_FORGET=on",
+                    "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
                     "LAMP_KEEP_CLAIM_WHOLE=on",
