@@ -15,6 +15,8 @@ impl Probability for Loud {
         Ok(if 2 * loud > window.len() { 1.0 } else { 0.0 })
     }
 
+    fn skip(&mut self, _window: &[f32]) {}
+
     fn reset(&mut self) {
         self.resets += 1;
     }
@@ -343,7 +345,11 @@ fn the_feed_times_windows_by_the_blocks_and_makes_spans() {
     assert!(spans.speech_at(t0 + 1_000_000));
     assert!(!spans.speech_at(t0 + 512_000 - PRE_US - 1));
     assert!(!spans.speech_at(t0 + 1_504_000 - TAIL_BACK_US));
+    // 78 whole windows came; read in bursts of 4, the last 2 still wait.
+    assert_eq!(feed.windows, 76);
+    assert!(feed.flush(&mut spans));
     assert_eq!(feed.windows, 125 * 20 / 32);
+    assert_eq!(spans.closed.len(), 1);
 }
 
 #[test]
@@ -550,7 +556,10 @@ fn a_held_block_ends_the_span_and_reads_nothing() {
         ));
     }
     assert!(spans.is_open());
-    let windows = feed.windows;
+    // The whole windows still waiting for their burst are read as the hold
+    // begins, as a break reads them, and nothing after.
+    let windows = feed.windows + feed.ready.len() as u64;
+    assert_eq!(windows, 9_600 / WINDOW as u64);
     // The lamp speaks for 2 s: its echo is never read.
     for k in 30..130u64 {
         assert!(!feed.take(
@@ -782,7 +791,7 @@ fn a_model_of_another_size_or_digest_is_refused() {
 }
 
 /// `make_reference.py`'s signal, number for number.
-fn made_up() -> Vec<i16> {
+pub(super) fn made_up() -> Vec<i16> {
     const R: [(f64, f64); 3] = [
         (1.876397, -0.950231),
         (1.706480, -0.924465),

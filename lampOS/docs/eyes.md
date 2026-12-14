@@ -4431,8 +4431,10 @@ with the known face's id the eyes keep beside the known file
   one in a pause is not until the talk comes back. `--mouth-on-heard`
   follows the same line, and voice/heard is not read. A model or bus that
   cannot be had is said once and the gate reads `voice/heard`, as without
-  the switch. The sound is in memory only, a window at a time, never
-  written, logged or said on
+  the switch. The sound is in memory only, at most 160 ms of it at a time
+  (the windows waiting for their burst of 4 and the samples not yet in a
+  window, in a buffer of 2,560 samples; one 32 ms window before #10240),
+  never written, logged or said on
   the bus; the journal says counts once a minute. Why: the voice's line
   detector is made for conversation turns; on 9 Dec's first two monitor
   runs its lines covered 73% and 86% of the played talk (172 and 201 of
@@ -4484,6 +4486,116 @@ with the known face's id the eyes keep beside the known file
   24,144 windows (772.6 s of sound, 9.2%) and 69.8 s for 24,274 (776.8 s,
   9.0%), 2.59 to 3.46 ms a 32 ms window by minute. A person talking at
   the desk is in no lamp run yet.
+  - **Cheaper on the CPU (#10240; always, whenever the detector runs).**
+    Read one at a time, a window cost the detector 3.44 ms on lamp-6baf
+    (its minute lines, 73,906 windows over four runs of 9-11 Dec, 2.93 to
+    3.90 ms by run), about a tenth of a core's time at 31 windows a second,
+    mostly a cold call on a waking core: the model itself is about 0.68 M
+    multiply-adds. So the detector does two things, from the vision
+    builder's study (lamp-vision-evals `data/npu-silero-20261211/`; every
+    count in
+    [verification/eyes-speech-cost-20261211](verification/eyes-speech-cost-20261211/README.md)):
+    - **The gate:** a window under -50 dBFS (10 log10 of its mean square,
+      `own_speech::GATE_DBFS`) is not given to the model unless a window it
+      read reached 0.05 within the 20 before it (640 ms, `GATE_HOLD_BAR`,
+      `GATE_HOLD_WINDOWS`); it counts as probability 0, the model's state
+      stays as it was and the next window's context is its last 64 samples;
+      a break (the lamp speaking, a lost block, a mute, a hole, a restart)
+      ends the hold with the model's state. This is the study's variant
+      `g50k20` exactly: on lamp-6baf's microphone it leaves unread 21.7% of
+      the windows in the quiet room 20:45 (4571 of 21087), 32.6% and 37.5%
+      in 10 and 11 Dec's quiet runs (7877 of 24141, 9080 of 24186) and
+      15.5% in the loud office 15:14 (3863 of 24907). Scored as the
+      attention read is (alone talk caught, alone silent read speaking, TV
+      read speaking, with the voice's parts and today's veto): the quiet
+      room unchanged, 193 of 221, 26 of 324, 12 of 183; the loud office 180
+      of 222, 60 of 323, 17 of 178, against 177, 56 and 17 with every window
+      read.
+    - **Quieter talk** (#10240's review; offline, the
+      `own_speech_sweep` example and the study's scoring): talk whose
+      windows all stay under -50 dBFS never wakes the model, so the four
+      recordings were turned down 10, 20 and 30 dB and read gated and with
+      every window read at the same level. As recorded, the talk's windows
+      are at -18 dBFS RMS, about a person at the lamp's microphone
+      (-18 dBFS on lamp 4ace, -33 on a0ae, [duplex-listening](duplex-listening.md)),
+      so 10 dB down is a soft-spoken person there and 20 and 30 dB down
+      softer or farther still. Against every window read, the gate misses
+      7 of 238 spans at full level (1.9% of their seconds), 5 of 243 at
+      10 dB down (1.7%), 12 of 231 at 20 dB (4.7%) and 11 of 188 at 30 dB
+      (6.6%); of those only one at 20 dB (1.4 s) and five at 30 dB (24.2 s)
+      had no window at or over -50 dBFS. The others were read: the model's
+      state, kept across the unread windows before them, left them just
+      under 0.98. Against the truth, alone talk caught by the eyes' spans
+      alone: the quiet room within a second either way (gated 172, 171,
+      172 and 170 of 221 at 0, 10, 20 and 30 dB down, against 170, 172,
+      171 and 169 with every window read); the loud office within a second
+      or better at 0 and 10 dB (176, 176 against 177, 173), and 14 and 17
+      seconds fewer at 20 and 30 dB (155 and 144 of 222 against 169 and
+      161). A bar of -60 dBFS reads
+      every one of those quiet spans but does not win the seconds back
+      (152 and 125 in the loud office; 172 and 167 in the quiet room)
+      and leaves fewer windows unread (25.5% of all four recordings'
+      windows at full level against 26.9%), so the bar stays -50 dBFS.
+      The voice's own parts, joined in the line, were not turned down in
+      this check.
+    - **Bursts of 4** (`BURST_WINDOWS`): the windows wait until 4 have come
+      and are read back to back, each into the spans at its own time, and
+      each timed as one at a time would time it (from the block its first
+      sample came in, though the timing's base moves). The probabilities
+      and the spans' times are the same; they are known later: a window's
+      probability comes 0 to 96 ms of sound later, at most 100 ms in the
+      voice's 20 ms blocks (48 ms on average over a steady stream). On the
+      four recordings the 231 spans opened 0 to 100 ms later, 41 to 51 ms
+      on average by recording. A break reads the whole windows waiting
+      before it (a mute: when it is seen, 0.2 s after the last block). The
+      model runs with the spans' lock free, taken for each window's push
+      alone, so a look never waits for a burst. Light-ASD's sound
+      (`LAMP_EYES_ASD_MFCC=own`) is made from each block as it comes, not
+      from the windows, and SPAN's veto begins at the span's own start, so
+      neither moves. **What moves is the line, both ways:** it opens up to
+      100 ms later, and it also lasts up to that much longer into a pause,
+      until the pause's first window is read (never past 0.2 s after the
+      last speech window, `GAP_US`). In steady talk the newest window read
+      is at most 124 ms behind the newest block, inside those 0.2 s, so a
+      look mid-talk still reads the line. The 76 ms margin assumes no audio
+      jitter and a look at its block's own time, as the host test asks; on
+      the lamp a look, made a frame's latency after its frame, asks about
+      the frame's capture time, and the newest block may then be up to
+      20 ms old, so there the margin is the frame's latency and 56 ms, less
+      the audio's jitter. A check at build time keeps a whole burst
+      (4 x 32 ms), a 20 ms block and 50 ms for that jitter within `GAP_US`:
+      bursts of 5 do not build (230 ms), and bursts of 6 could fall 188 ms
+      behind, 208 with the block, and drop such looks. Another keeps the
+      gate from leaving a window unread inside an open span: the hold's bar
+      is at or under the span's (0.05) and the hold at least as long as the
+      pause that ends a span (640 ms), so a span's quiet tail is always
+      read and the gate never cuts a span short. Scored with each window's probability coming with its
+      burst's last: the quiet room 192 of 221, 24 of 324, 12 of 183 (one
+      talk second fewer), the loud office 176 of 222, 55 of 323, 17 of 178;
+      with the gate too, as the detector runs, 192, 25 and 12, and 178, 59
+      and 17. Under tract one window each 32 ms took 0.56 to 0.65 ms against
+      0.43 to 0.46 in fours, 27% less (three runs in an arm64 Linux
+      container on the Mac, not a lamp; the Mac's own cores show no saving,
+      as they do not sleep).
+    - **What the journal says:** the start line names the gate and the
+      bursts. The minute line adds the windows the gate left unread, those
+      the model read and their mean time, the bursts of 4, the time of all
+      windows, and windows read whose spans could not be had (a poisoned
+      lock: a look panicked). Its own "N windows at X ms each" counts the
+      unread windows too, so it falls with the gate: to compare the model's
+      own time between builds, use "read by the model at X ms each".
+    - This detector reproduces the study: on the four recordings its gate
+      reads exactly the windows the study's did, every score above is the
+      same, and bursts give the same probabilities bit for bit
+      (`npu-silero-20261211/branch-check/`, through the `own_speech_wav`
+      example). Host tests (`own_speech::cost_tests`: the study's loop
+      window for window; bursts of 4 against the same detector flushed
+      after every block, one window at a time; with the model, which is not
+      in git, the same bit for bit, ignored in CI). Its lamp check comes
+      before the merge: lamp-6baf runs lamp-eyes built from #10240's base
+      and from its branch in turn, 5 minutes each (lamp-vision-evals
+      `data/next-npu-topic-20261212/scripts/10240/`), for lamp-eyes' CPU,
+      the detector's minute lines and the attention read's own.
 - **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
   set, only with `LAMP_EYES_SPEAKING_HEARD`; on in the product since #9157's
   switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
