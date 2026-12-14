@@ -3436,27 +3436,16 @@ pub fn serve(
             bus
         })
         .flatten();
-    // With `LAMP_VOICE_WORLD_CONTEXT=on` (#9152 step 2), what the lamp knows
-    // of the room now, from `lamp-world`'s kept `world/state`, read as each
-    // turn's message is made, never waited on: counts and states only.
-    let world_bus = crate::world_told::on_from_environment()
-        .then(|| {
-            let bus = files
-                .bus_root
-                .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok());
-            eprintln!(
-                "lamp-voice second: {} ({})",
-                if bus.is_some() {
-                    "each turn is told what the lamp knows of the room now, as world/state says it"
-                } else {
-                    "there is no bus to read the room from, so it is never told"
-                },
-                crate::world_told::ENVIRONMENT
-            );
-            bus
-        })
-        .flatten();
+    // What the lamp knows of the room now (#9152 step 2), from `lamp-world`'s
+    // kept `world/state`, read as each turn's message is made, never waited
+    // on: counts and states only.
+    let world_bus = files
+        .bus_root
+        .as_deref()
+        .and_then(|root| lamp_bus::Bus::new(root).ok());
+    if world_bus.is_none() {
+        eprintln!("lamp-voice second: there is no bus to read the room from, so it is never told");
+    }
     // What the texts' task is built from, kept before the spoken turns take
     // their own (`texts_task`).
     let texts_from = (character.clone(), tools.clone());
