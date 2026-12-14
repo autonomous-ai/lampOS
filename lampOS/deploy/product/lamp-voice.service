@@ -31,7 +31,6 @@ StartLimitBurst=10
 
 [Service]
 # Product defaults from the revised 14 December review (#9075).
-Environment=LAMP_KEEP_DATES=on
 Type=exec
 User=root
 Group=root
