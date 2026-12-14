@@ -91,7 +91,7 @@ jobs:
           cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge \
             -p lamp-actions -p lamp-phonon -p lamp-ears -p lamp-name -p lamp-tasks \
             -p lamp-schedule -p lamp-expression -p lamp-controls \
-            -p lamp-voice -p lamp-same-voice -p lamp-memory -p lamp-policy --features lamp-tasks/sim-paths
+            -p lamp-voice -p lamp-same-voice -p lamp-memory -p lamp-policy --features lamp-tasks/sim-paths,lamp-voice/sim-paths
           cargo build --release --locked -p lamp-cloud --example forwarder
           cargo build --release --locked -p lamp-update --bin lamp-update
       - name: pack, then run the unpacked bundle with the kit

@@ -7289,19 +7289,18 @@ fn conversation_with_gate_inner(
     let mut loose_blocks: VecDeque<(u64, u8)> = VecDeque::new();
     let mut floor_turn: Option<u64> = None;
     // Taking a look when asked: the lamp's own "Let me look" is how it asks
-    // for its eyes, and the look is the turn after it. Only where the eyes
-    // keep a frame for it.
+    // for its eyes, and the look is the turn after it. Only where the voice
+    // is given eyes (`sight::looks`), whose `camera/image` the look's
+    // picture is taken from (#10152).
     #[cfg(test)]
     let test_look = TEST_FULL_LOOK.with(|still| still.borrow().clone());
     #[cfg(not(test))]
     let test_look: Option<std::path::PathBuf> = None;
-    let looks = test_look.is_some()
-        || lifetime.continuous()
-            && std::env::var_os(crate::sight::LOOK_ENVIRONMENT)
-                .is_some_and(|path| !path.is_empty());
-    // A full look (#836, `LAMP_LOOK_FULL=on`): the eyes are asked for one
-    // still as the lamp says it will look, the look waits for it at most
-    // `STILL_WAIT`, and the model is told to say what it cannot make out.
+    let looks = test_look.is_some() || lifetime.continuous() && crate::sight::looks();
+    // A full look (#836): the eyes link's keeper takes one still from
+    // `camera/image` as the lamp says it will look (`look_topic`), the look
+    // waits for it at most `STILL_WAIT`, and the model is told to say what
+    // it cannot make out.
     let mut look = match test_look {
         #[cfg(test)]
         Some(_) if TEST_LOOK_NOT_FULL.with(std::cell::Cell::get) => crate::sight::Look::new(None),
@@ -17207,8 +17206,9 @@ fn tell_eyes_no(eyes: Option<&mut crate::body_link::EyesLink>, exit: &str) {
     }
 }
 
-/// The eyes asked for a full look's still, once a turn (#836): whether
-/// they were asked now.
+/// A full look's still asked for, once a turn (#836): of the eyes link's
+/// keeper, which takes it from `camera/image` (#10152). Whether it was
+/// asked now.
 fn ask_for_still(
     look: &mut crate::sight::Look,
     eyes: Option<&mut crate::body_link::EyesLink>,

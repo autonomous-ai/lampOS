@@ -251,10 +251,9 @@ giving the model one with everything said was switched off).
   the round ends in the look ([second-voice.md](second-voice.md), "Nothing
   after "Let me look." before the picture").
 - When the lamp has finished saying so, the next turn is its own: a written
-  request with `look` set. The provider worker puts the eyes' newest frame
-  with the note (`--eyes-look PATH`, from `LAMP_EYES_LOOK_FILE`; a frame
-  written in the last second, at most 64 KiB) and the model answers what
-  was asked from what it sees. If the eyes are shut the note says so
+  request with `look` set. The provider worker puts the look's still with
+  the note (`--eyes-look PATH`; the voice's own still, below) and the model
+  answers what was asked from what it sees. If the eyes are shut the note says so
   instead, and the model is not left to describe a picture it was not
   given. If someone speaks before the look begins, they have the turn and
   the look is dropped.
@@ -265,28 +264,30 @@ giving the model one with everything said was switched off).
   ([conversation-thread.md](conversation-thread.md)). Until then a
   follow-up ("and what colour is it?") is answered from the same picture.
 
-- With `LAMP_EYES_FULL_LOOK_FILE` set (#836) a look is a full look.
-  As soon as the lamp's words ask for its eyes, the eyes are asked for one
-  larger still (`{"look_full":ID}` on the eyes' permit socket, a new id
-  for every ask, counted from the clock when the service began;
-  `look_full_asked` in the record), taken once the head has settled
-  ([eyes.md](eyes.md), "A full look"), while the lamp is still saying
-  "Let me look". The eyes mark the still with the id (a JPEG comment,
-  `lamp-look ID`) in their own file, `--full-look-file`, which the voice
-  reads from `LAMP_EYES_FULL_LOOK_FILE` (a full look needs it; the worker
-  is given that path as `--eyes-look`). The
-  working frame stays in the sight file. The look then waits until that file holds the still
+- A look is a full look (#836) on every voice given eyes
+  (`LAMP_EYES_PERMIT_SOCKET`). As soon as the lamp's words ask for its
+  eyes, one still is asked for (a new id for every ask, counted from the
+  clock when the service began; `look_full_asked` in the record): the
+  voice's own keeper takes the first `camera/image` frame captured once the
+  head has settled, while the lamp is still saying "Let me look" (#10152,
+  [second-voice.md](second-voice.md), "A look's picture from
+  `camera/image`"; the eyes are never asked for a still since #10242, and
+  no file of theirs is read). The keeper marks the still with the id (a
+  JPEG comment, `lamp-look ID`) in the voice's own file,
+  `/run/lampos-voice/look.jpg`, which the worker is given as
+  `--eyes-look`. The look then waits until that file holds the still
   with this ask's id, or at most 2.6 s after the lamp said it would look
   (`look_full_still` in the record, with how long after and whether the
   still was there). The worker is started with `--eyes-look-full` after
   `--eyes-look PATH` and takes a picture up to 15 s old instead of 1 s
   (`FULL_FRESH`, as long as a look may wait to begin, and as long as the
-  eyes keep the still; at 3 s a look that began late went without it, #842),
+  keeper keeps the still; at 3 s a look that began late went without it, #842),
   and of up to 184 KiB instead of 64 (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`).
 - A still for writing on paper (#941): with `LAMP_LOOK_FULL_SIDE=N` (320 to
-  4096, off unless set) every full look asks the eyes for a still N across,
-  `{"look_full":ID,"side":N}`, made to 184 KiB instead of 1024 across and
-  64 KiB; `side` goes into `look_full_asked` in the record. One look may ask
+  4096, off unless set) every full look asks for a still N across; `side`
+  goes into `look_full_asked` in the record. Not made since #10242: the
+  still is the camera's own frame from `camera/image`, and the journal says
+  a side was asked. One look may ask
   its own side instead (`sight::Look::side_next`): what a skill tool's look
   step will ask with `look = { side = N }` once skill tools (#984) carry it to
   the voice. Unset and unasked, the ask and the still are as before.
@@ -295,18 +296,18 @@ giving the model one with everything said was switched off).
   its turn whether or not the model then says "Let me look". Once the answer
   has gone to the model the worker sends `LookAsked` to the coordinator,
   only for a call the skills answered (`skills/`), never another part's.
-  The coordinator records `look_asked` with `"by":"tool"` and asks the eyes
-  (`look_full_asked`) when the turn's first audio plays or its reply ends,
+  The coordinator records `look_asked` with `"by":"tool"` and asks for the
+  still (`look_full_asked`) when the turn's first audio plays or its reply ends,
   whichever is first, as the phrase would have: lamp-skills has sent the
-  head down before answering (#1146), so the eyes wait for it to settle.
+  head down before answering (#1146), so the keeper waits for it to settle.
   It goes on from there as above, the still's wait counted from that ask;
   the model's own words after it ask nothing more. Only with
-  the full look's file, only for the turn in hand, never for a reminder's
+  a full look (a voice given eyes), only for the turn in hand, never for a reminder's
   or one the lamp wrote itself, and only for the session that made the
   call (no renewal while it is owed). A look dropped, tool's or words',
   is recorded as `look_dropped` with `why`, a tool's look the coordinator
   turns down too. A turn cut off unsaid or asked again ("Sorry?") drops
-  its look before the eyes are asked, and so does a look owed when the
+  its look before the still is asked for, and so does a look owed when the
   other route answers now (the second route took a Gemini call's turn, or
   Gemini is back from the second route's) or the calling session has been
   renewed: the coordinator keeps which route made the call, since the two
