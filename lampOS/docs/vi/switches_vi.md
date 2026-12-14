@@ -1,5 +1,16 @@
 # Các công tắc
 
+CI ARM64 từ chối công tắc `LAMP_*` kiểu bật/tắt mới trong mã sản phẩm,
+kể cả khi bỏ một công tắc khác hoặc mặc định tắt (#10584). CI so sánh
+bản hợp nhất với nút cha đầu tiên, đọc tên biến trong mã nguồn các crate
+và giá trị mặc định trong deploy/product và deploy/units. Đường dẫn, cổng,
+kích thước và lựa chọn bộ suy nghĩ là giá trị cấu hình. Với giá trị khác,
+ghi miền giá trị vào bảng tiếng Anh và đánh dấu **setting**. Phép thử
+bật/tắt trực tiếp vẫn bị chặn. Người duyệt kiểm tra tên ghép và cách dùng
+gián tiếp mà công cụ không nhận ra. Chạy từ thư mục gốc của kho mã bằng
+
+    python3 -B -I lampOS/tools/feature-flag-check/check.py BASE HEAD
+
 ## Thông tin về phòng (`LAMP_VOICE_WORLD_CONTEXT`, #9152)
 
 Bản sản phẩm bật `LAMP_VOICE_WORLD_CONTEXT=on` trong `lamp-voice.service`

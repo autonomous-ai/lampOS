@@ -1,5 +1,16 @@
 # Switches
 
+ARM64 CI also rejects a new boolean `LAMP_*` switch in product code,
+even if another disappears or the new one starts off (#10584). It compares
+the proposed merge with its first parent. The check reads literal keys in
+crate source and defaults in deploy/product and deploy/units. Paths, ports,
+sizes and mind selection are values. For another value, describe its domain
+in a register row counted as **setting**. An explicit on/off test still
+fails. Reviewers check computed names and indirect uses that a text scan
+cannot resolve. Run from the repository root with
+
+    python3 -B -I lampOS/tools/feature-flag-check/check.py BASE HEAD
+
 Every setting that turns a behaviour on in `lamp-voice`, `lamp-body`, `lamp-eyes`,
 `lamp-expression`, `lamp-name`, `lamp-skills`, `lamp-actions`, `lamp-tasks`, `lamp-controls`, `lamp-ears`, `lamp-cloud`, `lamp-mood` and `lamp-seen`: what it does,
 what lamp-4ace and the product set, the pull request that added it with the lamp
