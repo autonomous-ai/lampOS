@@ -571,7 +571,7 @@ mod tests {
         }
         let mut at = place("lci-debt");
         let (voice, eyes) = std::os::unix::net::UnixDatagram::pair().unwrap();
-        let permit = crate::permit::Permit::listen(eyes).unwrap();
+        let permit = crate::permit::Permit::listen_allowing(eyes, Box::new(|_| true)).unwrap();
         let until = |wanted: &dyn Fn(Option<u64>) -> bool| {
             let waited = std::time::Instant::now();
             loop {
