@@ -4663,7 +4663,7 @@ Example values (made up from the type, not from a lamp):
 How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, seconds at it, when last active, when read, how many times its progress line changed, whether it changed at this read, the share of it that is new, and the `Sign`s new in it and seen in it; and the tasks watched whose progress has not been read yet (`unread`, added 2026-10-15, left out when none); and the tasks let go because their agent settled, for two minutes after, with that state (`settled`, `TaskSettled`, added 2026-10-16 for Task news, #1021, left out when none). Never the agent's words
 
 - **Published by:** `lamp-tasks serve --progress`
-- **Listened to by:** The policy's progress question (`lamp-policy --progress`); the voice's task news, for a task newly settled (#560, tasks.md, "Telling") and, with `LAMP_PROGRESS_NEWS=on` or `still`, for progress and the still-working beats; `lamp-peek`'s Tasks section and overview, read as the kept value (peek.md, #7208)
+- **Listened to by:** The policy's progress question (`lamp-policy --progress`); the voice's task news, for a task newly settled (#560, tasks.md, "Telling") and, with `LAMP_PROGRESS_NEWS=on`, for policy progress; `lamp-peek`'s Tasks section and overview, read as the kept value (peek.md, #7208)
 
 Fields of `TaskStatus` (`crates/msgs/src/tasks.rs`):
 

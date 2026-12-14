@@ -6873,8 +6873,7 @@ cầu. Việc `no_news` đã lưu quan sát cuối có thể trả lại pane ng
 60 giây báo câu trả lời; câu trả lời vẫn đọc được sau khi việc tiếp theo dùng
 pane. Việc đang chạy hoặc cần thông tin không được trả pane sớm.
 
-Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả tiến độ và nhịp báo
-đang làm. Nhịp báo kiểm tra metadata; thiếu hoặc không khớp thì không nói.
+Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả tiến độ.
 Chương trình tự trình bày câu trả lời. `say:true` cho phép lời báo Task thông
 thường, vẫn qua các điều kiện yên tĩnh/hiện diện và điều kiện khác; không gọi
 thẳng `voice/say` và không bảo đảm lời nói sẽ phát. Tư thế và đèn khi làm việc

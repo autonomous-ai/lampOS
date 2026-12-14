@@ -1,5 +1,7 @@
 # Physical skills
 
+The product ignores `LAMP_MAKE_NO_ASKS`. References below to that setting describe earlier releases. Current voice requests follow the normal skill confirmation and conflict checks.
+
 A physical skill is something the lamp can do in the room: it notices
 something with its senses and answers with its body, its light and its
 voice. A skill made for Claude Code or Codex acts in software; a lamp skill
