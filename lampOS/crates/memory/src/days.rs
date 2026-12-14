@@ -2257,8 +2257,10 @@ impl Days {
     /// exchanges are everyone's in the house: never reached here. Marked
     /// for the night first, found or not ([`Self::forget_mark`]). Their
     /// nightly items no longer current (settle's retire or update, #9682,
-    /// or any nightly correction), and their kept things a newer row
-    /// replaced (settle's update of one), with the same words go too
+    /// or any nightly correction), their kept things a newer row replaced
+    /// (settle's update of one), and their observed rows no longer current
+    /// (settle's retire or update of one, or an observe correction's older
+    /// version), with the same words go too
     /// ([`Self::retired_about`]): the voice's listing has only current
     /// ones, `history` search still finds these, and their exchanges may be
     /// gone. Each goes by one rule, whatever a walk reaches

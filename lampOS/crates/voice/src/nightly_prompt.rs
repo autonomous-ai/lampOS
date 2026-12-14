@@ -40,7 +40,7 @@ An episode is a run of this day's records on one topic. A \"plan\" or \"maybe\" 
 
 const PATTERNS_RULE: &str = " A pattern is something the person does again and again: it cites at least two ids from two different days.";
 
-const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). When unsure, \"add\".";
+const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). Two similar items with the same old value need one item each: \"update\" one, \"retire\" the other. When unsure, \"add\".";
 
 const FEELINGS_RULE: &str = " A feeling is one the person said they had, in their words' sense, never your guess at a mood.";
 

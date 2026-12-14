@@ -98,11 +98,13 @@ pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
 /// come first, and while they wait the night's last call is theirs.
 pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
 /// Settle (#9682, on in the product since #10078 fixed Reviewer-three's two
-/// post-merge P2s on #9772): `on` only, and only with [`ENVIRONMENT`] on. A day's prepare also gives the person's older facts, profile lines
-/// and kept things like its records (`similar`), in the same call, and
-/// each new fact or profile line says how it settles against them: add,
-/// update (the old one superseded), retire (superseded, nothing new) or
-/// skip (a duplicate). Sent `settle:true` to Days only when on.
+/// post-merge P2s on #9772): `on` only, and only with [`ENVIRONMENT`] on.
+/// A day's prepare also gives the person's older facts, profile lines,
+/// kept things and observed promises and preferences like its records
+/// (`similar`), in the same call, and each new fact or profile line says
+/// how it settles against them: add, update (the old one superseded),
+/// retire (superseded, nothing new) or skip (a duplicate). Sent
+/// `settle:true` to Days only when on.
 pub const SETTLE_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SETTLE";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;

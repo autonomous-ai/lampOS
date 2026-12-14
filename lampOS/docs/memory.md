@@ -1976,8 +1976,10 @@ note is byte for byte as before. Rules and limits:
 voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
-profile lines, kept things and rows the observe pass kept (a promise,
-thread or preference) of the same person, 32 and 16 KiB in all,
+profile lines, kept things and rows the observe pass kept (a promise
+or preference; never a thread, nor one with an event day not yet followed
+up, which the lamp still asks about) of the same person, 32 and 16 KiB
+in all,
 so the day's records keep the rest of the 64 KiB), in the same
 call, so the night's calls and tokens stay within the same caps. Each new
 fact or profile line says how it settles against them: `add`; `update`,
