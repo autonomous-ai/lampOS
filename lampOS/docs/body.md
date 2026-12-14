@@ -2729,7 +2729,7 @@ that why at once, not after its 10 s lapse (#8999). It also carries `mark`,
 the refused datagram's FNV-1a hash as 16 hex digits
 (`lamp_body::moves::mark`), and lamp-control keeps the same mark of each move
 it sends, so of two of that name sent the refused one is told, whichever was
-sent first (a queued move accepted behind it waits on). A datagram of 16 KiB or more,
+sent first. A datagram of 16 KiB or more,
 or one that is not a move with a name, still has no name to tell, and
 waits for that lapse. Each refused datagram is told once (the journal line is
 said at most once in 5 s), so an app sending past a limit gets one `dropped`
@@ -2748,40 +2748,6 @@ than 4 MiB (`MOST_REPLACED_BYTES`: each replaced move stays in memory, as it
 may still be playing, its frames and its name, about 1,650 of the largest
 move), a changed move is dropped the same way (`sent moves changed already
 hold 4096 KB`), and the kept ones still play.
-
-### A move that waits for the one playing (`LAMP_BODY_MOVE_QUEUE=on`)
-
-A paired computer's dance longer than 10 s is several moves, and today each join
-stalls: a move asked over one playing ends it and eases it back to the stand
-(`EASE_OUT`, 700 ms or more) before it starts, and one sent on the first's `done`
-waits a round trip (about 0.25 s still on lamp-75c9, 27 Nov, `measure-join`). With
-`LAMP_BODY_MOVE_QUEUE=on` (off in the product until its row; `moves::MOVE_QUEUE`)
-a sent move may say `"queue": true`:
-`{"move":{...},"source":"control:c_1","replace":true,"queue":true}`.
-
-- **Honoured only behind the same asker's move:** from lamp-control (`control:<client>`, as `replace`), while that
-  client's own move plays at the same priority with nothing easing out, or still waits to begin (the lamp rising for
-  it, or behind an ease out), and no gesture is paused. Then that move is not ended or dropped: the new one waits and
-  starts on the step it ends (`Asked::queue`), so the two meet at the stand with
-  nothing between. Asked once the first has ended (easing out, or nothing playing), it is a move as before, with the gap. A dance that crosses the stand with speed there (every joint at 0 at the same instant) passes
-  through it without a stop; one that lands still lands still, with no stall after it.
-- **Otherwise it is asked as unqueued**, exactly as today: behind another asker's motion, with nothing playing, or with
-  the switch off (`queue` is not read), a replace ends what plays and eases it back, and the person still wins.
-- **One waits at a time:** a newer queued move takes its place, and the one waiting is dropped, "dropped: another was
-  asked after it".
-- **Anything the body ends the first for drops it:** a hand, a higher ask, a replace, a conversation beginning, a
-  sit-down, a stop of the body: the waiting move never plays, said "dropped: the move it waited for did not play out"
-  (`moves::QUEUED_FIRST_ENDED`). The owner's pause (the keeper's) drops it at once, "dropped: paused", and gives back
-  the window its queue opened, so the lamp folds after the first. A gesture paused for a turn (#2602) holds both, and
-  it starts when the first plays out after it; a lamp not standing when its turn comes drops it, "dropped: it did not
-  stand when its turn came". The body ties no move to lamp-control's lease: a computer's `stop`, revoke or leaving
-  does not end a move it sent, so its queued move still plays, as the first does (up to 10 s each).
-- **The same checks as any gesture:** it begins where a gesture waiting begins, so the app's reach and V1's anti-tip
-  rule judge it from the pose it begins in, and `LAMP_BODY_ENERGY` plays it livelier as any sent move. The moves
-  check is unchanged: it still begins and ends at nothing.
-- **Said as two gestures:** every computer move is named `control`, so `body/gesture` uses `Glimpse::gesture_began` to
-  say the first `over` and the second `began` on the join's step, though the name reads the same.
-- **Not the voice's gestures:** only a sent move from lamp-control may wait (the first builder, 27 Nov, #7814).
 
 ### Who may ask over whom (#940)
 

@@ -469,20 +469,6 @@ impl Lamp {
         client: &str,
         re: u64,
         name: &str,
-        ask: Value,
-    ) -> Result<Value, Error> {
-        self.motion_sending_as(client, re, name, false, ask)
-    }
-
-    /// As [`Self::motion_sending`], for a move that may wait for this
-    /// computer's own move playing (`queue`): its `done` waits longer to
-    /// begin ([`crate::motion_done::QUEUED_BEGIN_WITHIN_US`]).
-    fn motion_sending_as(
-        &mut self,
-        client: &str,
-        re: u64,
-        name: &str,
-        queued: bool,
         mut ask: Value,
     ) -> Result<Value, Error> {
         ask["replace"] = json!(true);
@@ -492,7 +478,7 @@ impl Lamp {
         if let Some(motions) = &self.motions {
             let told = {
                 let mut motions = motions.lock().expect("motions");
-                let told = motions.sent_as(client, self.asking, re, name, queued, (self.clock)());
+                let told = motions.sent(client, self.asking, re, name, (self.clock)());
                 motions.marked(client, re, lamp_body::moves::mark(datagram.as_bytes()));
                 told
             };
@@ -1771,19 +1757,10 @@ impl Parts for Lamp {
     fn act(&mut self, client: &str, re: u64, op: &Op, _now_us: u64) -> Result<Value, Error> {
         match op {
             Op::Gesture { name } => self.motion_sending(client, re, name, json!({"gesture": name})),
-            Op::Move {
-                step_ms,
-                frames,
-                queue,
-            } => {
-                let mut ask =
+            Op::Move { step_ms, frames } => {
+                let ask =
                     json!({"move": {"name": MOVE_NAME, "step_ms": step_ms, "frames": frames}});
-                // Waits for this computer's own move playing, under the
-                // body's LAMP_BODY_MOVE_QUEUE; the body judges the rest.
-                if *queue {
-                    ask["queue"] = json!(true);
-                }
-                self.motion_sending_as(client, re, MOVE_NAME, *queue, ask)
+                self.motion_sending(client, re, MOVE_NAME, ask)
             }
             Op::Light {
                 colour: Some(colour),
@@ -2164,18 +2141,7 @@ mod tests {
         let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
         assert_eq!(sent["move"]["frames"][1], json!([20, 0, 30, 0, 0]));
         assert_eq!(sent["priority"], "skill");
-        assert_eq!(
-            sent.get("queue"),
-            None,
-            "a move unqueued says nothing of it"
-        );
-        lamp.act("c_1", 3, &op(r#"{"id":3,"op":"move","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]],"queue":true}"#), 10_000_000).unwrap();
-        let length = body.recv(&mut buffer).unwrap();
-        let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
-        assert_eq!(
-            (sent["queue"].clone(), sent["replace"].clone()),
-            (json!(true), json!(true))
-        );
+        assert_eq!(sent["replace"], json!(true));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

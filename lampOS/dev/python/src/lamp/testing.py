@@ -807,7 +807,7 @@ _IGNORED = "a lamp would take this and do nothing: "
 _MOODS = ("resting", "listening", "thinking", "speaking", "reading")
 _MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp-body.rs, moves.rs)
     "gesture": ("gesture", "source", "priority", "replace", "lively"),
-    "move": ("move", "source", "priority", "replace", "queue", "lively"),
+    "move": ("move", "source", "priority", "replace", "lively"),
     "mood": ("mood", "level", "toward"),
     "quiet": ("quiet",),
 }
@@ -838,7 +838,7 @@ def _mood_wrong(request: Any, gestures: Sequence[str] = GESTURES) -> str | None:
         return "source is a string"
     if request.get("priority") not in (None, "idle", "skill", "conversation", "safety", "person"):
         return "priority is one of idle, skill, conversation, safety, person"
-    for flag in ("replace", "queue", "lively"):
+    for flag in ("replace", "lively"):
         if flag in request and not isinstance(request[flag], bool):
             return f"{flag} is true or false"
     return None
