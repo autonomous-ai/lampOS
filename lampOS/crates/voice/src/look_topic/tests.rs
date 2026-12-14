@@ -646,9 +646,12 @@ fn the_thread_listens_only_while_a_look_waits_and_keeps_its_frame() {
     drop(look);
 }
 
-/// The product's voice unit removes the still after any stop, a kill
+/// The product's voice unit also removes the still after any stop, a kill
 /// included, at the path the keeper writes it: the runtime folder is kept
-/// across stops (`RuntimeDirectoryPreserve=yes`), so nothing else would.
+/// across stops (`RuntimeDirectoryPreserve=yes`) and a kill skips the
+/// keeper's removal at its end, so until the next start only this line
+/// would. The still's bound does not rest on it: the code's three removals
+/// are tested above (the PM's ruling, c7672489157).
 #[test]
 fn the_voices_unit_removes_the_still_after_any_stop() {
     let unit = include_str!("../../../../deploy/product/lamp-voice.service");
@@ -765,8 +768,23 @@ fn inaccessible_paths(unit: &str) -> Vec<String> {
     paths
 }
 
+/// A word of a unit's line without one pair of quotes around it, as systemd
+/// unquotes it (`"/run"` and `'/run'` are `/run`).
+fn unquoted(word: &str) -> &str {
+    for quote in ['"', '\''] {
+        if let Some(inner) = word
+            .strip_prefix(quote)
+            .and_then(|rest| rest.strip_suffix(quote))
+        {
+            return inner;
+        }
+    }
+    word
+}
+
 /// One path of an `InaccessiblePaths=` line as systemd takes it for a
-/// system unit: without the `-` or `+` before it; its specifiers expanded
+/// system unit: unquoted ([`unquoted`], the quotes around the `-` or `+`
+/// before it or after it); without that `-` or `+`; its specifiers expanded
 /// (`%t`, the runtime folder, is `/run`; `%S` `/var/lib`, `%C`
 /// `/var/cache`, `%L` `/var/log`, `%E` `/etc`, `%T` `/tmp`, `%V`
 /// `/var/tmp`, `%%` a `%`), any other taken as `/`, which hides everything,
@@ -776,7 +794,7 @@ fn inaccessible_paths(unit: &str) -> Vec<String> {
 /// `/` after it (`/` itself stays `/`).
 fn as_systemd_takes(path: &str) -> String {
     let mut expanded = String::new();
-    let mut chars = path.trim_start_matches(['-', '+']).chars();
+    let mut chars = unquoted(unquoted(path).trim_start_matches(['-', '+'])).chars();
     while let Some(c) = chars.next() {
         if c != '%' {
             expanded.push(c);
@@ -853,15 +871,21 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
     // Specifiers and `/var/run` as systemd resolves them for a system unit.
     assert_eq!(
         inaccessible_paths(
-            "InaccessiblePaths=-%t/lampos-eyes-image/ /var/run -%S/lampos-eyes /var/run/x %%t\n"
+            "InaccessiblePaths=-%t/lampos-eyes-image/ /var/run -%S/x /var/run/x %%t\n"
         ),
         [
             "/run/lampos-eyes-image",
             "/run",
-            "/var/lib/lampos-eyes",
+            "/var/lib/x",
             "/run/x",
             "%t"
         ]
+    );
+    // A quoted path as systemd unquotes it, the `-` or `+` inside the
+    // quotes or before them.
+    assert_eq!(
+        inaccessible_paths("InaccessiblePaths=\"/run\" '-/dev/ttyACM0' -\"%t/x/\" \"+/var/run\"\n"),
+        ["/run", "/dev/ttyACM0", "/run/x", "/run"]
     );
     // A hide of a folder above it hides the eyes' image folder too.
     let folder = "/run/lampos-eyes-image";
@@ -879,6 +903,11 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
         "InaccessiblePaths=-%t\n",
         // A specifier not resolved here is taken as hiding everything.
         "InaccessiblePaths=%d/x\n",
+        // Quoted, as systemd unquotes it.
+        "InaccessiblePaths=\"/run\"\n",
+        "InaccessiblePaths=\"-/run/lampos-eyes-image/\"\n",
+        "InaccessiblePaths=-\"%t\"\n",
+        "InaccessiblePaths=/dev/ttyACM0 '/var/run'\n",
     ] {
         assert!(hides(&inaccessible_paths(unit), folder), "{unit}");
     }
@@ -889,6 +918,8 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
         "InaccessiblePaths=/var/runx\n",
         "InaccessiblePaths=%S/lampos-eyes\n",
         "InaccessiblePaths=-%t/lampos-eyes\n",
+        "InaccessiblePaths=\"/run/lampos-eyes\"\n",
+        "InaccessiblePaths=\"/run/lampos-eyes-imagex\"\n",
         "InaccessiblePaths=/run\nInaccessiblePaths=\n",
         "",
     ] {
@@ -903,9 +934,9 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
 /// `only_the_eyes_see_camera_images_folder` names the voice beside
 /// lamp-seen). Under that hide the file is never there, and every look would
 /// go without its picture. The hide is read however it is written (with or
-/// without `-`, beside other paths, after an empty reset, of a folder above
-/// it such as `/run`, through `/var/run`, or with a specifier such as
-/// `%t`), so a spelling can't slip past. Only the
+/// without `-`, quoted or not, beside other paths, after an empty reset, of a
+/// folder above it such as `/run`, through `/var/run`, or with a specifier
+/// such as `%t`), so a spelling can't slip past. Only the
 /// shipped unit is read: a drop-in on a lamp that hides the folder again
 /// passes every test, and its looks then go with `no file` in the journal.
 #[test]

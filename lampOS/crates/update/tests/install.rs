@@ -4398,8 +4398,22 @@ fn only_the_eyes_see_camera_images_folder() {
         "lampos.conf does not make /run/lampos-eyes-image"
     );
     let hidden = "\nInaccessiblePaths=-/run/lampos-eyes-image\n";
-    // One path of the line as systemd takes it for a system unit: without
-    // the `-` or `+` before it; its specifiers expanded (`%t`, the runtime
+    // A word of the line without one pair of quotes around it, as systemd
+    // unquotes it (`"/run"` and `'/run'` are `/run`).
+    fn unquoted(word: &str) -> &str {
+        for quote in ['"', '\''] {
+            if let Some(inner) = word
+                .strip_prefix(quote)
+                .and_then(|rest| rest.strip_suffix(quote))
+            {
+                return inner;
+            }
+        }
+        word
+    }
+    // One path of the line as systemd takes it for a system unit: unquoted
+    // (the quotes around the `-` or `+` before it or after it); without that
+    // `-` or `+`; its specifiers expanded (`%t`, the runtime
     // folder, is `/run`; `%S` `/var/lib`, `%C` `/var/cache`, `%L`
     // `/var/log`, `%E` `/etc`, `%T` `/tmp`, `%V` `/var/tmp`, `%%` a `%`), any
     // other taken as `/`, which hides everything, so a spelling this can't
@@ -4407,7 +4421,7 @@ fn only_the_eyes_see_camera_images_folder() {
     // to on the lamp's Debian (systemd follows the link).
     fn as_systemd_takes(path: &str) -> std::path::PathBuf {
         let mut expanded = String::new();
-        let mut chars = path.trim_start_matches(['-', '+']).chars();
+        let mut chars = unquoted(unquoted(path).trim_start_matches(['-', '+'])).chars();
         while let Some(c) = chars.next() {
             if c != '%' {
                 expanded.push(c);
@@ -4432,9 +4446,9 @@ fn only_the_eyes_see_camera_images_folder() {
         }
     }
     // Whether any `InaccessiblePaths=` line hides the folder: names it or a
-    // folder above it (`/run`, `/`), with or without `-` or `+`, beside other
-    // paths, with a `/` after it, through `/var/run` or with a specifier
-    // such as `%t`; whole names only.
+    // folder above it (`/run`, `/`), with or without `-` or `+`, quoted or
+    // not, beside other paths, with a `/` after it, through `/var/run` or
+    // with a specifier such as `%t`; whole names only.
     let hides = |text: &str| {
         text.lines()
             .filter_map(|line| line.trim().strip_prefix("InaccessiblePaths="))
@@ -4454,6 +4468,10 @@ fn only_the_eyes_see_camera_images_folder() {
         ("InaccessiblePaths=%t/lampos-eyes-image\n", true),
         ("InaccessiblePaths=-%t\n", true),
         ("InaccessiblePaths=%d/x\n", true),
+        ("InaccessiblePaths=\"/run\"\n", true),
+        ("InaccessiblePaths=\"-/run/lampos-eyes-image/\"\n", true),
+        ("InaccessiblePaths=-\"%t\"\n", true),
+        ("InaccessiblePaths=/x '/var/run'\n", true),
         ("InaccessiblePaths=/run/lampos-eyes\n", false),
         ("InaccessiblePaths=/run/lampos-eyes-imagex\n", false),
         (
@@ -4463,6 +4481,8 @@ fn only_the_eyes_see_camera_images_folder() {
         ("InaccessiblePaths=/var/runx\n", false),
         ("InaccessiblePaths=%S/lampos-eyes\n", false),
         ("InaccessiblePaths=-%t/lampos-eyes\n", false),
+        ("InaccessiblePaths=\"/run/lampos-eyes\"\n", false),
+        ("InaccessiblePaths=\"/run/lampos-eyes-imagex\"\n", false),
         ("# InaccessiblePaths=/run\n", false),
     ] {
         assert_eq!(hides(text), hides_it, "{text}");

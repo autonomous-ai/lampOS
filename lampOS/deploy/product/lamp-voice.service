@@ -74,8 +74,8 @@ NoNewPrivileges=yes
 RuntimeDirectory=lampos-voice
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
-# A look's still from camera/image (#10152) is removed after any stop, a kill included: the folder is kept across
-# stops, and the voice removes it itself only at a mute, 15 s after keeping it and as it starts.
+# A look's still from camera/image (#10152) is also removed after any stop, a kill included, as the folder is kept
+# across stops; the voice removes it itself at a mute, 15 s after keeping it, as it ends and as it starts.
 ExecStopPost=-/usr/bin/rm -f /run/lampos-voice/look.jpg /run/lampos-voice/look.jpg.new
 # LAMP_OWN_KEYS (#2094, #8367): the person's own keys from the app as credentials own_<file>; an empty folder is none (docs/own-keys.md).
 Environment=LAMP_OWN_KEYS=on
