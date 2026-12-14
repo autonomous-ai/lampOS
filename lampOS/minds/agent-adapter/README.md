@@ -91,6 +91,8 @@ handles the credentials.
   look_at_my_desk stop_looking_at_my_desk`), `weather`, `the_time` and `use_skill`. Any other
   name the voice declares, including a new or renamed one, is never listed to the agent and a
   call to it is refused by the MCP server before it reaches the voice.
+  `use_skill` can run a skill someone made earlier, and such a skill can reach connected
+  services; it is kept on purpose, because the A/B's sealed set has skill lines.
 - **Tools**: `--tools Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent` plus the lamp MCP; no
   shell. `--permission-mode dontAsk` denies anything not pre-approved. The `--settings` JSON
   sets, with Claude Code's documented keys and rule syntax
@@ -187,12 +189,14 @@ first nonblank streamed text from before request encoding.
 
 ## 3. Removal (put-back)
 
-As root: `uninstall MIND_DIR CLAUDE_CONFIG_DIR` (for example `uninstall /var/lib/lampos-agents/claude-brain/mind
+As root: `uninstall MIND_DIR CLAUDE_CONFIG_DIR` (MIND_DIR must end in `/mind`, the config folder
+must be under `/var/lib/lampos-agents/`; for example `uninstall /var/lib/lampos-agents/claude-brain/mind
 /var/lib/lampos-agents/claude-brain/config`). It removes `/etc/sudoers.d/lamp-mind`,
 `/usr/local/lib/lamp-mind/` (bus tool and reader), `MIND_DIR` (every `adapter.*/` copy with
 `functions.json`, `adapter.log`, `run/` and its session pointers, and `claude-update.log`), and
 everything Claude Code wrote in `CLAUDE_CONFIG_DIR` (transcripts, auto memory, todos, logs) except
-the sign-in (`.credentials.json`, `.claude.json`), which is the account holder's to remove. It
+the sign-in (`.credentials.json`, `.claude.json`), which is the account holder's to remove, and the
+confinement smoke's `/tmp/confine-probe-*` and `/tmp/outside-probe-*`. It
 prints `uninstall: done` or the first path still present. The Claude Code binary was installed
 before the window and stays. The kit then restores the product voice: the product build, and
 `LAMP_SECOND_DEEPSEEK_BASE_URL` and `LAMP_VOICE_LOOPBACK_SERVICES` unset.

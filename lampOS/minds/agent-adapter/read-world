@@ -1,7 +1,8 @@
 #!/bin/sh
 # The lamp's state for its mind: the kept value of each state topic, exactly as the bus
 # tool prints it (a header object, one space, the payload object), one line a topic.
-# Read-only, one sudo for the whole read (measured on the test lamp: 27 topics in 0.10 s).
+# Read-only, one sudo for the whole read of 28 topics (measured on the test lamp: 0.10 s, when
+# 27 had a value and world/state had none).
 # The topics are those of Core Loop's state map (issue #10454); the adapter picks the
 # fields and passes nothing else on.
 # Runs from its root-owned install path only: install-root-tools puts it and the bus tool

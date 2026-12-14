@@ -2,24 +2,28 @@
 # Run as root by the kit at put-back: removes everything this adapter added on the lamp.
 #   uninstall MIND_DIR CLAUDE_CONFIG_DIR
 # - the sudoers rule and /usr/local/lib/lamp-mind (install-root-tools);
-# - MIND_DIR: every adapter work copy (functions.json, adapter.log, run/ with the agent's own files
+# - MIND_DIR (must end in /mind): every adapter work copy (functions.json, adapter.log, run/ with the agent's own files
 #   and session pointers) and claude-update.log;
 # - in CLAUDE_CONFIG_DIR, everything Claude Code wrote for the sessions: transcripts with their
 #   words and pictures, auto memory, todos, logs. Only the sign-in (.credentials.json, .claude.json)
-#   stays; removing that is the account holder's choice, not this script's.
+#   stays; removing that is the account holder's choice, not this script's. CLAUDE_CONFIG_DIR must
+#   be under /var/lib/lampos-agents/ (the A/B's is /var/lib/lampos-agents/claude-brain/config);
+# - the confinement smoke's leftovers, /tmp/confine-probe-* and /tmp/outside-probe-*.
 # The Claude Code binary was installed before the window and stays. Restoring the product voice
 # (its build and environment) is the kit's put-back step; README "Removal" lists it.
 set -u
 [ "$(id -u)" = 0 ] || { echo "uninstall: run as root"; exit 2; }
 [ $# = 2 ] || { echo "usage: uninstall MIND_DIR CLAUDE_CONFIG_DIR"; exit 2; }
+case "$1" in /?*/mind) ;; *) echo "uninstall: MIND_DIR must end in /mind: $1"; exit 2 ;; esac
+case "$2" in /var/lib/lampos-agents/?*) ;; *) echo "uninstall: CLAUDE_CONFIG_DIR must be under /var/lib/lampos-agents/: $2"; exit 2 ;; esac
 for p in "$1" "$2"; do
-  case "$p" in /*/*) ;; *) echo "uninstall: refusing path $p"; exit 2 ;; esac
+  case "$p" in *..*|*//*|*/) echo "uninstall: refusing path $p"; exit 2 ;; esac
   [ -L "$p" ] && { echo "uninstall: refusing link $p"; exit 2; }
 done
 rm -f /etc/sudoers.d/lamp-mind /etc/sudoers.d/lamp-mind.new
-rm -rf /usr/local/lib/lamp-mind "$1"
+rm -rf /usr/local/lib/lamp-mind "$1" /tmp/confine-probe-* /tmp/outside-probe-*
 if [ -d "$2" ]; then
   find "$2" -mindepth 1 -maxdepth 1 ! -name .credentials.json ! -name .claude.json -exec rm -rf {} +
 fi
-left=$(find /etc/sudoers.d/lamp-mind /usr/local/lib/lamp-mind "$1" "$2/projects" 2>/dev/null | head -n 1)
+left=$(find /etc/sudoers.d/lamp-mind /usr/local/lib/lamp-mind "$1" "$2/projects" /tmp/confine-probe-* 2>/dev/null | head -n 1)
 [ -z "$left" ] && echo "uninstall: done" || { echo "uninstall: still present: $left"; exit 1; }

@@ -90,6 +90,10 @@ for line in sys.stdin:
         emit(type="user",uuid=str(uuid.uuid4()),isReplay=True)
         text("outside")
         end("outside")
+    if q=="stuck":
+        emit(type="system",subtype="status",status="compacting")
+        Path("stuck").touch()
+        time.sleep(3600)
     if q=="compact":
         emit(type="system",subtype="status",status="compacting")
         time.sleep(.5)
@@ -601,7 +605,7 @@ raise SystemExit(1)
 
 
 class HTTP(Base):
-    def boot(self,full=False,lost=False,mode=None):
+    def boot(self,full=False,lost=False,mode=None,env=()):
         shutil.copy(a.ROOT/"adapter.py",self.root)
         self.folder=self.root/"run/claude"
         self.folder.mkdir(parents=True)
@@ -633,7 +637,7 @@ print(json.dumps(dict(topic="light/state",at_unix_ms=time.time()*1000,data=dict(
               "--claude-bin",str(self.script("child",STUB)),"--talk-model","synthetic",
               "--work-model","helper","--instruction",str(instr)]
         if full:args.append("--full-access")
-        self.process=subprocess.Popen(args,cwd=self.root,env=dict(os.environ,CLAUDE_CONFIG_DIR=str(profile)))
+        self.process=subprocess.Popen(args,cwd=self.root,env=dict(os.environ,CLAUDE_CONFIG_DIR=str(profile),**dict(env)))
         self.addCleanup(self.stop)
         if mode=="offline":
             self.wait(lambda:(self.folder/"argv").exists())
@@ -810,6 +814,19 @@ print(json.dumps(dict(topic="light/state",at_unix_ms=time.time()*1000,data=dict(
         self.assertEqual(lost.stat().st_mode & 0o777,0o600)
         self.assertEqual(sum(k.get("reason")=="session_lost" for k in self.logs()),1)
         self.ask("new")
+
+    def test_sigterm_while_compacting(self):
+        """A child that starts compacting and never ends it: SIGTERM still ends the adapter
+        within the cap (1 s here), and the waiting request is not held past it either."""
+        self.boot(env={"LAMP_MIND_COMPACTION_CAP":"1"})
+        c=self.request("/v1/chat/completions",dict(stream=True,messages=[dict(role="user",content="stuck")]))
+        self.addCleanup(c.close)
+        self.wait(lambda:(self.folder/"stuck").exists())
+        time.sleep(.1)
+        t=time.monotonic()
+        self.process.terminate()
+        self.process.wait(5)
+        self.assertLess(time.monotonic()-t,2)
 
     def test_network_retries(self):
         self.boot(mode="offline")

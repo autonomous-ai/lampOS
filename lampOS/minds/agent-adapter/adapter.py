@@ -55,14 +55,17 @@ PERSONAL_STATE = False
 # The only lamp functions this mind is ever offered or may call (#10528 A/B; HOLD P1-1 on #10533).
 # An allowlist, so a new or renamed voice function stays out until someone adds it here. Face,
 # setup, sign-in, service, role, skill-making, memory, agent-task and sleep functions never reach it.
+# use_skill can run a skill someone made earlier, and such a skill can reach connected services:
+# it is kept on purpose, because the A/B's sealed set has skill lines the agent arm must answer.
 ALLOWED = frozenset("""
 light_on light_off light_colour light_brighter light_dimmer light_warmer light_cooler
 volume_up volume_down volume_mute volume_unmute
 set_timer set_reminder repeat_reminder list_reminders cancel_reminder snooze_reminder
 take_a_look look_at_my_desk stop_looking_at_my_desk weather the_time use_skill
 """.split())
-# A child that says it is compacting gets this long before stop() kills it (HOLD P2-4).
-COMPACTION_CAP = 60
+# Compaction may extend a wait, but never by more than this in total (HOLD P2-4); stop() then kills.
+# LAMP_MIND_COMPACTION_CAP shortens it for the offline tests.
+COMPACTION_CAP = float(os.environ.get("LAMP_MIND_COMPACTION_CAP") or 60)
 
 
 def message_text(m):
@@ -559,9 +562,22 @@ def keep_functions(tools):
         os.replace(new, FUNCTIONS)
 
 
+class Deadline:
+    """A wait of `seconds` that compaction re-arms, never past COMPACTION_CAP after it was first seen."""
+    def __init__(self, seconds):
+        self.seconds, self.end, self.cap = seconds, monotonic() + seconds, None
+
+    def hold(self, compacting):
+        if compacting:
+            if self.cap is None:
+                self.cap = monotonic() + COMPACTION_CAP
+            self.end = min(monotonic() + self.seconds, self.cap)
+        return self.end
+
+
 def wait_for_compaction(process, stream):
-    end = monotonic() + COMPACTION_CAP
-    while stream.compacting and process.poll() is None and monotonic() < end:
+    wait = Deadline(COMPACTION_CAP)
+    while stream.compacting and process.poll() is None and monotonic() < wait.hold(True):
         time.sleep(.05)
 
 
@@ -1020,11 +1036,9 @@ class Engine:
         self.stderr_worker.start()
         threading.Thread(target=read_events, args=(self.process, self.stream), daemon=True).start()
         self.start_turn("(The lamp is starting up. Reply with only: ok)", [])
-        end = monotonic() + 40
+        wait = Deadline(40)
         while True:
-            if self.stream.compacting:
-                end = monotonic() + 40
-            m = self.receive(end)
+            m = self.receive(wait.hold(self.stream.compacting))
             if stopping.is_set() or m.get("error") or m.get("is_error") or m.get("type") == "error":
                 raise Failure(classify(m))
             if m.get("type") == "system" and m.get("subtype") == "init":
@@ -1088,13 +1102,11 @@ class Engine:
                     client.stats["agents"] += 1
 
     def pieces(self, client):
-        deadline = monotonic() + 120
+        wait = Deadline(120)
         emitted = False
         while True:
             client.check_connection()
-            if self.stream.compacting:
-                deadline = monotonic() + 120
-            m = self.receive(deadline)
+            m = self.receive(wait.hold(self.stream.compacting))
             if m is self.calls:
                 if m.empty():
                     continue
@@ -1121,7 +1133,7 @@ class Engine:
                     piece = delta.get("text")
             if piece:
                 emitted = True
-                deadline = monotonic() + 60
+                wait.end = monotonic() + 60
                 yield piece
 
     def drain_disconnect(self, client):
@@ -1129,16 +1141,14 @@ class Engine:
         self.end_turn()
         self.draining = self.stream.met_compaction or bool(self.stream.expected)
         try:
-            deadline = monotonic() + 120
+            wait = Deadline(120)
             while True:
                 if self.stream.owned and not self.stream.met_compaction:
                     start = monotonic()
                     self.interrupt()
                     client.stats["interrupt_ms"] = round((monotonic() - start) * 1000, 1)
                     return
-                if self.stream.compacting:
-                    deadline = monotonic() + 120
-                event = self.receive(deadline)
+                event = self.receive(wait.hold(self.stream.compacting))
                 if event is self.calls:
                     continue
                 elif event.get("type") == "result":
