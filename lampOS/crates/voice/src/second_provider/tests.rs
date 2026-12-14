@@ -80,6 +80,7 @@ use std::sync::atomic::AtomicUsize;
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    agent_route: bool,
     listen_error: Option<net::Error>,
     /// How long each stream takes to open, in the order they are asked for.
     listen_after: Mutex<VecDeque<Option<Duration>>>,
@@ -262,6 +263,9 @@ impl Listener for ScriptListener {
 }
 
 impl Services for Script {
+    fn agent_route(&self) -> bool {
+        self.agent_route
+    }
     fn turn_begins(&self) {
         self.turns_begun.fetch_add(1, Ordering::Relaxed);
     }
@@ -27868,4 +27872,41 @@ async fn with_simple_call_a_called_lines_sound_still_goes_first() {
         2 * lamp_audio::CAPTURE_SAMPLES,
         "the called line's sound went first"
     );
+}
+
+/// A provisional request could already have side effects by the time a
+/// room verdict arrives. Neither that request nor a replay is allowed.
+#[tokio::test(start_paused = true)]
+async fn agent_held_turn_never_prepares_a_chat_or_acts_on_early_words() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok("Me.".to_owned())].into()),
+        early: Mutex::new(
+            [vec![net::Early::Words(
+                "Set a timer for five minutes.".into(),
+            )]]
+            .into(),
+        ),
+        finish_after: Some(Duration::from_millis(400)),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let (mut engine, told) = telling(
+        engine
+            .preparing(true)
+            .heeding(Arc::new(|_, _, _, _, _| Some("a busy room"))),
+    );
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    assert_eq!(
+        turn(&mut engine).await,
+        ["started:1", "heard:Me.", "complete"]
+    );
+    assert_eq!(
+        *told.lock().unwrap(),
+        [(1, lamp_msgs::TurnVerdict::HeldBack)]
+    );
+    assert!(script.asked.lock().unwrap().is_empty());
+    assert!(calls.lock().unwrap().is_empty());
 }

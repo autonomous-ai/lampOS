@@ -3469,6 +3469,7 @@ fn second_route_worker_environment(
 ) -> Vec<(&'static str, std::ffi::OsString)> {
     [
         crate::second_config::GEMINI_BASE_URL_ENV,
+        crate::second_config::AGENT_URL_ENV,
         crate::second_config::DEEPSEEK_BASE_URL_ENV,
         crate::second_config::SPEECH_BASE_URL_ENV,
         crate::second_config::LISTENING_BASE_URL_ENV,
@@ -5458,6 +5459,8 @@ mod tests {
                     "/run/credentials/lamp-voice.service"
                 } else if name == crate::second_config::GEMINI_BASE_URL_ENV {
                     "https://relay.example.invalid/v1beta"
+                } else if name == crate::second_config::AGENT_URL_ENV {
+                    "http://127.0.0.1:8765/v1"
                 } else if name == crate::second_config::DEEPSEEK_BASE_URL_ENV {
                     "https://relay.example.invalid/deepseek"
                 } else if name == crate::second_config::SPEECH_BASE_URL_ENV
@@ -5928,6 +5931,7 @@ mod tests {
                     "LAMP_SAME_VOICE_CALLER_ONLY=on",
                     "LAMP_SCHEDULE_ASKED=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
+                    "LAMP_SECOND_AGENT_URL=http://127.0.0.1:8765/v1",
                     "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_WAIT_LONGER=on",
                     "LAMP_SECOND_CHECKING_LINE=on",
