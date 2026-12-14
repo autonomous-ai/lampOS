@@ -2260,9 +2260,8 @@ pub(crate) fn early_query(heard: &str, month_and_year: Option<String>) -> Option
 /// the lamp's `country` first (#7593), its days told from that place's own
 /// date by `clock`. Nothing is fetched here and no task is started. With
 /// `LAMP_OWNER_PLACE=on`, the owner's place from the app goes over `here`
-/// while one is kept (#4333). With `LAMP_WEATHER_BACKUP=on` (off unless
-/// set, #7593), a forecast Open-Meteo can't be reached for comes from MET
-/// Norway.
+/// while one is kept (#4333). The native weather skill can fall back to
+/// MET Norway when the primary forecast is unavailable.
 fn weather_asked(
     (here, country): (Option<String>, Option<String>),
     fetch: crate::second_provider::net::weather::Fetch,
@@ -2272,11 +2271,7 @@ fn weather_asked(
     // A place's name is found in the lamp's own country first (#7593).
     let weather = weather::Weather::new(here, fetch, clock)
         .with_country(country)
-        .with_backup(
-            std::env::var(weather::met::ENVIRONMENT).ok().as_deref(),
-            weather::met::met_norway(),
-            weather::met::lamp_offset(),
-        );
+        .with_backup(weather::met::met_norway(), weather::met::lamp_offset());
     Arc::new(if crate::owner_place::on_from_environment() {
         weather.with_owner_place(lamp_msgs::owner_place::FILE.into())
     } else {

@@ -3172,6 +3172,7 @@ dependencies = [
  "lamp-turn-end-wire",
  "lamp-turn-owner",
  "lamp-voice-processes",
+ "lamp-weather-skill",
  "nix 0.29.0",
  "reqwest",
  "rtrb",
@@ -3224,6 +3225,14 @@ dependencies = [
 [[package]]
 name = "lamp-voice-processes"
 version = "0.1.0"
+
+[[package]]
+name = "lamp-weather-skill"
+version = "0.1.0"
+dependencies = [
+ "lamp-local-time",
+ "serde_json",
+]
 
 [[package]]
 name = "lamp-world"
