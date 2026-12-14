@@ -1,9 +1,8 @@
-//! Asks that need no model, done at the usage limit (#7346, done-when 4,
-//! `LAMP_LIMIT_LOCAL_ASKS`): while the relay refuses the chat with its
+//! Asks that need no model, done at the usage limit (#7346, done-when 4).
+//! While the relay refuses the chat with its
 //! usage limit, a heard English line that is plainly a light or volume
 //! ask runs the same function the model would have called, and the lamp
-//! says that function's own short line. Anything else goes on as the limit
-//! does without the switch.
+//! says that function's own short line. Other requests follow the ordinary usage-limit path.
 //!
 //! The words are matched whole: once the lamp's name, a greeting and
 //! politeness are set aside, every word left must belong to the ask, so
@@ -11,14 +10,6 @@
 //! is never one.
 
 use serde_json::{Value, json};
-
-/// The switch, exactly `on`. Off unless set.
-pub const ENVIRONMENT: &str = "LAMP_LIMIT_LOCAL_ASKS";
-
-/// Whether the switch is on.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
 
 /// Words an ask may hold that change nothing about which ask it is. The
 /// lamp's name and a greeting are read as `attention` reads a call.

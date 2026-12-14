@@ -1,4 +1,4 @@
-//! `LAMP_LIMIT_LOCAL_ASKS` (#7346, done-when 4): at the usage limit, a
+//! (#7346, done-when 4): at the usage limit, a
 //! plain light or volume ask is done with no model and answered with the
 //! acting part's own line, and "what time is it?" is said from the lamp's
 //! clock (#7642); anything else is the limit as before.
@@ -33,7 +33,7 @@ fn told(name: &str) -> Value {
     }
 }
 
-/// An engine with the down line, the switch `on`, the given heard lines and
+/// An engine with the down line, the chosen language, the given heard lines and
 /// chats, in the order asked (a line done with no chat asks none), and its
 /// tools taking `tool_takes` each; its lines rendered ahead.
 async fn engine(
@@ -77,7 +77,7 @@ async fn engine_going_on(
         Arc::new(Instant::now),
     )
     .saying_when_down(true)
-    .doing_at_the_limit(on)
+    .for_limit_language((!on).then_some(crate::language::Language::French))
     .noting_the_conversation_alone(Arc::new(move |request| {
         going_on
             .contains(&request)
@@ -250,10 +250,10 @@ async fn at_the_limit_only_a_line_said_to_the_lamp_is_done() {
     assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
 
-/// With the switch off the limit is as it was: the plain ask hears the
+/// For a non-English owner, the plain ask hears the
 /// limit line and nothing is run.
 #[tokio::test]
-async fn with_the_switch_off_the_limit_is_as_before() {
+async fn non_english_users_do_not_trigger_an_english_local_action() {
     let (mut engine, _, ran) = engine(
         false,
         &["What time is it?", "Make it brighter.", "Quieter, please."],
@@ -273,7 +273,7 @@ async fn with_the_switch_off_the_limit_is_as_before() {
 }
 
 /// Not at the limit (a 503, a plain answer): a plain ask is the model's,
-/// whatever the switch.
+/// regardless of language.
 #[tokio::test]
 async fn only_at_the_limit() {
     let (mut engine, _, ran) = engine(
@@ -507,10 +507,10 @@ async fn at_the_known_limit_a_due_timer_or_reminder_is_rung_with_its_own_line() 
 
 /// #7642: the limit not known yet, a due timer's own chat refused with the
 /// relay's `usage_limit` is rung with its line all the same, ending
-/// answered. With the switch off it is as before: nothing said, the turn
+/// answered. Outside English, nothing said, the turn
 /// failed, for the consumer to offer again.
 #[tokio::test]
-async fn a_due_timer_refused_by_the_limit_is_rung_and_without_the_switch_is_not() {
+async fn a_due_timer_at_the_limit_uses_the_local_clip_only_for_english() {
     for on in [true, false] {
         let (engine, script, _) = engine(on, &[], vec![limited()], Duration::ZERO).await;
         let mut engine = engine.saying_reminders(true);

@@ -465,12 +465,12 @@ pub const LIMIT_AFTER: Duration = Duration::from_secs(120);
 /// After a run's first [`DOWN_LINE_LIMIT`], how long before a line that
 /// names the lamp hears it again (the first builder's ruling on #7362).
 pub const LIMIT_AGAIN_NAMED: Duration = Duration::from_secs(300);
-/// With `LAMP_LIMIT_LOCAL_ASKS`, how long after the last usage-limit
+/// How long after the last usage-limit
 /// refusal a line is taken as still at the limit, its chat not asked: after
 /// it, one line asks the chat again to find whether the limit has passed,
 /// as a held refusal tries once a minute (#4265; Heron on #7612).
 pub const LIMIT_TRY_AGAIN: Duration = Duration::from_secs(60);
-/// With `LAMP_LIMIT_LOCAL_ASKS`, a due timer's line at the usage limit, in
+/// A due timer's line at the usage limit, in
 /// place of the chat turn the limit refuses (#7642, V2's ruling A).
 pub const LIMIT_TIMER_DONE: &str = "Your timer is done.";
 /// [`LIMIT_TIMER_DONE`] for a reminder, its words being the chat's to say.
@@ -2109,7 +2109,7 @@ struct Shared {
     /// [`DOWN_LINE`], when switched on.
     down: Option<Arc<DownLine>>,
     /// At the usage limit, a plain light or volume ask is done without the
-    /// model (`LAMP_LIMIT_LOCAL_ASKS`, #7346, [`Engine::doing_at_the_limit`]).
+    /// model (#7346, [`Engine::for_limit_language`]).
     limit_local: bool,
     /// The owner's language, read at start (`None`: English): every fixed
     /// line this route says itself is said in it ([`Shared::fixed`], #4473).
@@ -9256,16 +9256,16 @@ impl Engine {
         self
     }
 
-    /// `LAMP_LIMIT_LOCAL_ASKS=on` (#7346, done-when 4): while the chat is
+    /// (#7346, done-when 4): while the chat is
     /// refused with the usage limit, a heard line that plainly asks for a
     /// light or volume change ([`limit_local::matched`]) runs that function
     /// with no model and says its own short line, rendered ahead
     /// ([`FixedClips`]), and a due timer or reminder is rung with its own
     /// line ([`limit_ring`], #7642). Only with the down line, whose run of
     /// refusals knows the limit. Before any turn only.
-    pub fn doing_at_the_limit(mut self, on: bool) -> Self {
+    pub fn for_limit_language(mut self, language: Option<crate::language::Language>) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.limit_local = on;
+            shared.limit_local = language.is_none();
         }
         self
     }
@@ -9370,7 +9370,7 @@ impl Engine {
         ]
         .into_iter()
         .filter_map(|(on, line)| on.then_some(line))
-        // `LAMP_LIMIT_LOCAL_ASKS`: the light's and volume's own lines,
+        // At the limit, the light's and volume's own lines,
         // rendered while the voice still answers (#7346).
         .chain(
             crate::action_claim::SAID_LINES
@@ -11439,7 +11439,7 @@ fn limit_local_unmatched_line(request: u64, said: &str) -> String {
     )
 }
 
-/// `LAMP_LIMIT_LOCAL_ASKS` (#7346, done-when 4): at the usage limit, a
+/// (#7346, done-when 4): at the usage limit, a
 /// heard line that plainly asks for a light or volume change
 /// ([`limit_local::matched`]) runs the function the model would have called,
 /// through the same runner, and the lamp says that function's own short
@@ -11448,7 +11448,7 @@ fn limit_local_unmatched_line(request: u64, said: &str) -> String {
 /// Told to the coordinator as the limit line is, so no `turn_lost` or
 /// limit line follows it. False, with nothing said, when the line is no
 /// such ask or its function was refused or failed: the limit's own way
-/// then, as without the switch. A line that plainly asks the time
+/// then. A line that plainly asks the time
 /// ([`limit_local::asks_the_time`], #7642) is answered from the lamp's
 /// clock, said from its pieces rendered ahead ([`limit_local::time_said`]);
 /// with the clock unknown or a piece not kept, the limit's own way.
@@ -11468,13 +11468,13 @@ async fn limit_local_ask(
         });
         let Some(clip) = clip else {
             eprintln!(
-                "lamp-voice second: request {request}: at the usage limit the time was asked, and the clock or its words are not at hand: the limit's own way (LAMP_LIMIT_LOCAL_ASKS)"
+                "lamp-voice second: request {request}: at the usage limit the time was asked, and the clock or its words are not at hand: the limit's own way"
             );
             return Ok(false);
         };
         cue(shared, request, clip).await?;
         eprintln!(
-            "lamp-voice second: request {request}: at the usage limit the time was said without the model (LAMP_LIMIT_LOCAL_ASKS)"
+            "lamp-voice second: request {request}: at the usage limit the time was said without the model"
         );
         if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
             return Err(Stop::Gone);
@@ -11495,7 +11495,7 @@ async fn limit_local_ask(
     let told = run_tool(shared, request, true, &call, scope).await;
     if told.get("error").is_some() {
         eprintln!(
-            "lamp-voice second: request {request}: at the usage limit {name} was asked without the model and refused: the limit's own way (LAMP_LIMIT_LOCAL_ASKS)"
+            "lamp-voice second: request {request}: at the usage limit {name} was asked without the model and refused: the limit's own way"
         );
         return Ok(false);
     }
@@ -11511,7 +11511,7 @@ async fn limit_local_ask(
         cue(shared, request, clip).await?;
     }
     eprintln!(
-        "lamp-voice second: request {request}: at the usage limit {name} was done without the model, {} in {} ms (LAMP_LIMIT_LOCAL_ASKS)",
+        "lamp-voice second: request {request}: at the usage limit {name} was done without the model, {} in {} ms",
         if spoke {
             "its own line said"
         } else {
@@ -11525,7 +11525,7 @@ async fn limit_local_ask(
     Ok(true)
 }
 
-/// `LAMP_LIMIT_LOCAL_ASKS` (#7642, V2's ruling A): at the usage limit a due
+/// (#7642, V2's ruling A): at the usage limit a due
 /// timer is rung with [`LIMIT_TIMER_DONE`] and a reminder with
 /// [`LIMIT_REMINDER_DUE`], from its clip rendered ahead, in place of the
 /// chat turn the limit refuses. The turn then ends answered, so the
@@ -11541,13 +11541,13 @@ async fn limit_ring(shared: &Shared, request: u64, timer: bool) -> Result<bool, 
     };
     let Some(clip) = shared.fixed_clips.kept(line) else {
         eprintln!(
-            "lamp-voice second: request {request}: at the usage limit \"{line}\" isn't rendered yet: the reminder's chat is asked (LAMP_LIMIT_LOCAL_ASKS)"
+            "lamp-voice second: request {request}: at the usage limit \"{line}\" isn't rendered yet: the reminder's chat is asked"
         );
         return Ok(false);
     };
     cue(shared, request, clip).await?;
     eprintln!(
-        "lamp-voice second: request {request}: at the usage limit the due {} was rung with \"{line}\", no chat asked (LAMP_LIMIT_LOCAL_ASKS)",
+        "lamp-voice second: request {request}: at the usage limit the due {} was rung with \"{line}\", no chat asked",
         if timer { "timer" } else { "reminder" }
     );
     if !shared.emit(ProviderOutput::OwnWordsSaid { request }).await {
@@ -22856,7 +22856,7 @@ async fn answer(
             shared.name_led.as_ref().is_some_and(|led| led(request)),
         );
     }
-    // `LAMP_LIMIT_LOCAL_ASKS` (#7346): only a line said to the lamp is
+    // (#7346): only a line said to the lamp is
     // acted on without the model: one named, or one not let out only as the
     // conversation going on, which the model alone could judge not for it
     // (Heron on #7612: "Louder." from the TV).
@@ -24180,7 +24180,7 @@ async fn answer(
         // Whether a don't-know was recalled once already in this turn
         // (`LAMP_MEMORY_DONT_KNOW_RECALLS`).
         let mut dont_know_recalled = false;
-        // `LAMP_LIMIT_LOCAL_ASKS` (#7346): a spoken line is tried as an ask
+        // (#7346): a spoken line is tried as an ask
         // with no model at the usage limit, at round 1 only.
         let limit_local = shared.limit_local && heard && !quoted;
         // And a due timer or reminder is rung with its own line (#7642).
@@ -24317,7 +24317,7 @@ async fn answer(
             }
             // Already at the usage limit: a plain light or volume ask is
             // done at once, and any other line ends as the limit does, with
-            // no chat asked (`LAMP_LIMIT_LOCAL_ASKS`; Heron on #7612: the
+            // no chat asked (Heron on #7612: the
             // chat would only be refused again).
             if round == 1
                 && !said_at_once
@@ -25016,7 +25016,7 @@ async fn answer(
                                 down.refused(status, word.is_some() || spent)
                             });
                             if let Some(lasted) = limited {
-                                // `LAMP_LIMIT_LOCAL_ASKS`: a plain light or
+                                // At the limit, a plain light or
                                 // volume ask is done with no model instead,
                                 // only on the service's own usage-limit
                                 // word, not 429s that last (#7642).
