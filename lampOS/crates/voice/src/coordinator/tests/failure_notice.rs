@@ -1152,14 +1152,14 @@ fn offline_with_no_recording_is_silent_and_a_local_turn_sends_nothing() {
 }
 
 #[test]
-fn offline_only_with_the_switch_and_after_the_links_grace() {
+fn offline_only_in_continuous_voice_and_after_the_links_grace() {
     let grace = crate::bus_out::LINK_GRACE_US;
-    // Without the switch: never, however long the link is down.
+    // In one-shot voice: never, however long the link is down.
     assert!(!offline_now(false, Some(0), 3_600_000_000, None));
-    // With it: not while the link is up, nor within its grace.
+    // In continuous voice: not while the link is up, nor within its grace.
     assert!(!offline_now(true, None, 3_600_000_000, None));
     assert!(!offline_now(true, Some(1_000), 1_000 + grace - 1, None));
-    assert!(offline_now(true, Some(1_000), 1_000 + grace, None));
+    assert!(offline_now(true, Some(1_000), 1_000 + grace, Some(false)));
 }
 
 /// El on #1247: with the probe on, the first seconds of a relay outage never
@@ -1173,43 +1173,33 @@ fn with_the_probe_the_first_seconds_of_an_outage_wait_for_its_verdict() {
     // The internet answering (a relay down): never offline, at any moment.
     for at in (0..=60_000_000).step_by(250_000) {
         assert!(
-            !offline_now(true, Some(since), since + at, Some(Some(true))),
+            !offline_now(true, Some(since), since + at, Some(true)),
             "{at}"
         );
     }
     // No verdict yet: not offline until the wait, however the grace stands.
-    assert!(!offline_now(true, Some(since), since + grace, Some(None)));
+    assert!(!offline_now(true, Some(since), since + grace, None));
     assert!(!offline_now(
         true,
         Some(since),
         since + REACH_WAIT_US - 1,
-        Some(None)
+        None
     ));
-    assert!(offline_now(
-        true,
-        Some(since),
-        since + REACH_WAIT_US,
-        Some(None)
-    ));
+    assert!(offline_now(true, Some(since), since + REACH_WAIT_US, None));
     // The internet not answering: offline once past the grace, as before.
     assert!(!offline_now(
         true,
         Some(since),
         since + grace - 1,
-        Some(Some(false))
+        Some(false)
     ));
-    assert!(offline_now(
-        true,
-        Some(since),
-        since + grace,
-        Some(Some(false))
-    ));
+    assert!(offline_now(true, Some(since), since + grace, Some(false)));
     // The wait leaves room for the probe: grace, its 2 s bound, two reports.
     assert!(REACH_WAIT_US >= grace + 2_000_000 + 2 * 1_000_000);
 }
 
 /// #830 (C): the voice service alone down, the internet answering, is its
-/// own outage only with the switch and past the link's grace, and never at
+/// own outage only in continuous voice and past the link's grace, and never at
 /// the same moment as the internet's: the probe's verdict decides which.
 #[test]
 fn the_service_alone_down_is_its_own_outage_on_the_probes_verdict() {
@@ -1219,34 +1209,29 @@ fn the_service_alone_down_is_its_own_outage_on_the_probes_verdict() {
         false,
         Some(since),
         since + grace,
-        Some(Some(true))
+        Some(true)
     ));
-    assert!(!service_down_now(
-        true,
-        None,
-        since + grace,
-        Some(Some(true))
-    ));
+    assert!(!service_down_now(true, None, since + grace, Some(true)));
     assert!(!service_down_now(
         true,
         Some(since),
         since + grace - 1,
-        Some(Some(true))
+        Some(true)
     ));
     assert!(service_down_now(
         true,
         Some(since),
         since + grace,
-        Some(Some(true))
+        Some(true)
     ));
-    for verdict in [None, Some(None), Some(Some(false))] {
+    for verdict in [None, Some(false)] {
         assert!(
             !service_down_now(true, Some(since), since + 60_000_000, verdict),
             "{verdict:?}"
         );
     }
     // Never both: whatever the verdict and the moment, one outage at a time.
-    for verdict in [None, Some(None), Some(Some(false)), Some(Some(true))] {
+    for verdict in [None, Some(false), Some(true)] {
         for at in (0..=30_000_000).step_by(500_000) {
             assert!(
                 !(offline_now(true, Some(since), since + at, verdict)
