@@ -25,7 +25,8 @@ pub const TOOLS: [&str; 4] = ["bundle-mcp", "web_search", "web_fetch", "session_
 /// file tools need the speaker grant, which the agent's pairing lacks.
 const DENIED: [&str; 1] = ["lamp__lamp_upload_sound"];
 /// The forwarder's and the gateway's loopback ports, as lamp-tasks and the
-/// product's settings name them.
+/// product's settings name them. Taken (another virtual lamp, your own
+/// OpenClaw), this lamp takes free ones and tells every part.
 const PORTS: [u16; 2] = [7741, 18789];
 /// The product's own OpenClaw settings: the model provider is taken from it.
 const PRODUCT: &str = include_str!("../../tasks/src/openclaw_config_today.json");
@@ -66,6 +67,8 @@ pub struct Plan {
     lamp_tools: Option<PathBuf>,
     path: OsString,
     key: String,
+    /// The forwarder's and the gateway's ports here ([`PORTS`] when free).
+    ports: [u16; 2],
     /// `relay.url`'s DeepSeek base, when the developer gave one: the forwarder sends the key there, not to the company relay.
     relay_base: Option<String>,
     /// The mark native-sim.sh keeps (its fetcher's pid) while OpenClaw is still downloading.
@@ -133,10 +136,7 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
     let mut path = packages.join("node/bin").into_os_string();
     path.push(":");
     path.push(environment("PATH").unwrap_or_else(|| "/usr/bin:/bin".into()));
-    for port in PORTS {
-        std::net::TcpListener::bind(("127.0.0.1", port))
-            .map_err(|_| format!("port {port} is taken (your own OpenClaw?)"))?;
-    }
+    let ports = free_ports(PORTS).map_err(|e| format!("no free loopback port: {e}"))?;
     Ok(Plan {
         forwarder,
         tasks,
@@ -144,17 +144,39 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
         lamp_tools,
         path,
         key,
+        ports,
         relay_base,
         coming,
     })
+}
+
+/// Each of `usual` if nothing listens there, else one the computer gives. All are held until both are chosen, so they differ.
+fn free_ports(usual: [u16; 2]) -> io::Result<[u16; 2]> {
+    let bind = |port: u16| {
+        std::net::TcpListener::bind(("127.0.0.1", port))
+            .or_else(|_| std::net::TcpListener::bind(("127.0.0.1", 0)))
+    };
+    let held = [bind(usual[0])?, bind(usual[1])?];
+    Ok([held[0].local_addr()?.port(), held[1].local_addr()?.port()])
 }
 
 /// A shell's wait for the download's mark to go, or its fetcher to end.
 const AWAIT: &str = "while [ -f \"$COMING\" ] && kill -0 \"$(cat \"$COMING\")\" 2>/dev/null && kill -0 \"$OWNER\" 2>/dev/null; do sleep 2; done; ";
 
 /// OpenClaw's settings here, written at every start.
-fn settings(token: &str, workspace: &Path, lamp_mcp: Option<(&Path, &Path)>) -> Value {
-    let mut config: Value = serde_json::from_str(PRODUCT).expect("the product's settings");
+fn settings(
+    ports: [u16; 2],
+    token: &str,
+    workspace: &Path,
+    lamp_mcp: Option<(&Path, &Path)>,
+) -> Value {
+    // The product's settings name the forwarder by its usual port.
+    let product = PRODUCT.replace(
+        &format!("127.0.0.1:{}/", PORTS[0]),
+        &format!("127.0.0.1:{}/", ports[0]),
+    );
+    let mut config: Value = serde_json::from_str(&product).expect("the product's settings");
+    config["gateway"]["port"] = json!(ports[1]);
     config["agents"]["defaults"]["workspace"] = json!(workspace);
     config["gateway"]["auth"]["token"] = json!(token);
     config["tools"] = json!({"allow": TOOLS, "deny": DENIED, "elevated": {"enabled": false}});
@@ -264,7 +286,7 @@ impl Plan {
         private_file(
             &state.join("openclaw.json"),
             0o600,
-            &format!("{:#}\n", settings(&token, &workspace, lamp_mcp)),
+            &format!("{:#}\n", settings(self.ports, &token, &workspace, lamp_mcp)),
         )?;
         private_file(&home.join("targets.json"), 0o600, TARGETS)?;
         private_file(&home.join("harness"), 0o700, HARNESS)?;
@@ -277,7 +299,9 @@ impl Plan {
             &self.path,
             &home.join("forwarder.log"),
         )?;
+        let [forwarder_port, gateway_port] = self.ports.map(|port| port.to_string());
         let forwarder = forwarder.arg("--state").arg(&cloud);
+        forwarder.arg("--port").arg(&forwarder_port);
         if let Some(base) = &self.relay_base {
             forwarder.arg("--relay-base").arg(base);
         }
@@ -311,7 +335,7 @@ impl Plan {
         }
         children.push(
             openclaw
-                .args(["gateway", "run"])
+                .args(["gateway", "run", "--port", &gateway_port])
                 .current_dir(&state)
                 .env("HOME", &oc_home)
                 .env("OPENCLAW_STATE_DIR", &state)
@@ -333,6 +357,8 @@ impl Plan {
         }
         tasks.env("HOME", &tasks_home);
         tasks.env("LAMP_SIM_OPENCLAW_TOKEN", &token_file);
+        tasks.env("LAMP_SIM_FORWARDER_PORT", &forwarder_port);
+        tasks.env("LAMP_SIM_OPENCLAW_PORT", &gateway_port);
         // The product unit's switches, less skills' run steps, V1's tools and computer tasks (the stub Harness is signed out, so
         // none could start: left off, not left to depend on the stub).
         for switch in [
@@ -462,7 +488,7 @@ mod tests {
 
     #[test]
     fn the_agent_has_no_command_file_or_browser_tool() {
-        let config = settings("t", Path::new("/w"), None);
+        let config = settings(PORTS, "t", Path::new("/w"), None);
         assert_eq!(
             config["tools"],
             json!({"allow": TOOLS, "deny": ["lamp__lamp_upload_sound"], "elevated": {"enabled": false}})
@@ -478,8 +504,21 @@ mod tests {
     }
 
     #[test]
+    fn a_taken_port_is_replaced_and_every_setting_follows() {
+        let theirs = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let taken = theirs.local_addr().unwrap().port();
+        let [first, second] = free_ports([taken, taken]).unwrap();
+        assert!(first != taken && second != taken && first != second);
+        let config = settings([40001, 40002], "t", Path::new("/w"), None);
+        assert_eq!(config["gateway"]["port"], 40002);
+        let text = config.to_string();
+        assert!(text.contains("127.0.0.1:40001/") && !text.contains(":7741"));
+    }
+
+    #[test]
     fn lamp_tools_add_one_server_and_no_other_tool() {
         let config = settings(
+            PORTS,
             "t",
             Path::new("/w"),
             Some((Path::new("/m"), Path::new("/h"))),

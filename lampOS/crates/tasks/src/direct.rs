@@ -337,7 +337,7 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
     match engine {
         EngineKind::Openclaw => {
             let mut cfg = lamp_agent_gateway::openclaw::Config {
-                url: format!("ws://127.0.0.1:{}", crate::gateway::PORT),
+                url: format!("ws://127.0.0.1:{}", crate::gateway::port()),
                 fence: crate::skill_start::LAUNCHER.into(),
                 ..lamp_agent_gateway::openclaw::Config::default()
             };

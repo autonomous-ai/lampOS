@@ -28,6 +28,17 @@ use crate::skill_task::{PYTHONPATH_ENV, SOCKET_ENV, SkillRun};
 
 /// Where the Gateway listens, on loopback.
 pub const PORT: u16 = 18789;
+
+/// [`PORT`], or in a `sim-paths` build the one lamp-sim chose: two virtual lamps on one computer each run a Gateway of their own.
+pub fn port() -> u16 {
+    sim_port("LAMP_SIM_OPENCLAW_PORT").unwrap_or(PORT)
+}
+
+/// A port `name` gives a `sim-paths` build; a product build never reads it.
+pub(crate) fn sim_port(name: &str) -> Option<u16> {
+    let value = cfg!(feature = "sim-paths").then(|| std::env::var(name).ok())?;
+    value?.parse().ok().filter(|port| *port > 0)
+}
 /// How long a launch waits for a Gateway not answering yet before it is
 /// given up: its own start after a boot or a restart (27-50 s on lamp-c0a4
 /// with two plugins). A Gateway stopped by `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT`
@@ -410,7 +421,10 @@ pub trait Probe: Send {
 
     /// What was not ready at the last look, in words.
     fn not_ready(&self) -> String {
-        format!("the OpenClaw Gateway did not answer on 127.0.0.1:{PORT}")
+        format!(
+            "the OpenClaw Gateway did not answer on 127.0.0.1:{}",
+            port()
+        )
     }
 
     /// Whether the last look found the Gateway's port answering, though it
@@ -433,7 +447,7 @@ pub struct Loopback;
 
 impl Probe for Loopback {
     fn ready(&mut self) -> bool {
-        answers(PORT)
+        answers(port())
     }
 }
 
@@ -586,7 +600,7 @@ pub fn listener_inode(tables: &[&str], port: u16) -> Option<u64> {
 fn listener_here() -> Option<u64> {
     let tcp = std::fs::read_to_string("/proc/net/tcp").unwrap_or_default();
     let tcp6 = std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
-    listener_inode(&[&tcp, &tcp6], PORT)
+    listener_inode(&[&tcp, &tcp6], port())
 }
 
 impl Serving {
@@ -682,7 +696,7 @@ pub type RpcRead = Box<dyn FnMut(Duration) -> Result<(), String> + Send>;
 /// the first read and kept, so a later look reuses the connection.
 fn lamp_rpc_read() -> RpcRead {
     rpc_read(lamp_agent_gateway::openclaw::Config {
-        url: format!("ws://127.0.0.1:{PORT}"),
+        url: format!("ws://127.0.0.1:{}", port()),
         fence: crate::skill_start::LAUNCHER.into(),
         ..lamp_agent_gateway::openclaw::Config::default()
     })
@@ -961,7 +975,8 @@ impl Probe for Serving {
     fn not_ready(&self) -> String {
         if self.port_answered {
             format!(
-                "the OpenClaw Gateway answered on 127.0.0.1:{PORT} but did not serve its approvals read (exec.approvals.get)"
+                "the OpenClaw Gateway answered on 127.0.0.1:{} but did not serve its approvals read (exec.approvals.get)",
+                port()
             )
         } else {
             self.port.not_ready()
