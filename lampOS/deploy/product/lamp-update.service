@@ -17,6 +17,8 @@ StartLimitBurst=5
 OnFailure=lamp-update-back.service
 
 [Service]
+# Product defaults from the 14 December switch review (#10573).
+Environment=LAMP_HEAT_BACKOFF=on
 Type=simple
 User=root
 Group=root

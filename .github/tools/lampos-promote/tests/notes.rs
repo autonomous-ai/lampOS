@@ -551,3 +551,43 @@ fn on_this_repository_each_listed_switch_has_a_plain_line() {
         missing.join("\n")
     );
 }
+
+#[test]
+fn visits_needs_the_producer_and_the_eyes_reading_its_file() {
+    let seen = "Environment=LAMP_SEEN_ACTIVITY=on\nBefore=lamp-eyes.service\nExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen";
+    let eyes = "Environment=LAMP_EYES_VISITS=\nEnvironmentFile=-/run/lampos-seen/eyes-visits.env\nExecStart=lamp-eyes $LAMP_EYES_VISITS";
+    let files = BTreeMap::from([
+        ("lamp-seen.service".to_owned(), seen.to_owned()),
+        ("lamp-eyes.service".to_owned(), eyes.to_owned()),
+    ]);
+    assert_eq!(turned_on(&files)["--visits"], "lamp-seen.service");
+    for (unit, text) in &files {
+        for line in text
+            .lines()
+            .filter(|line| *line != "Environment=LAMP_EYES_VISITS=")
+        {
+            let mut broken = files.clone();
+            broken.insert(unit.clone(), text.replace(line, &format!("#{line}")));
+            assert!(!turned_on(&broken).contains_key("--visits"), "{line}");
+        }
+    }
+}
+
+#[test]
+fn installed_service_settings_are_in_the_service_section() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    for (unit, text) in notes::product_files(&root).unwrap() {
+        if !unit.ends_with(".service") {
+            continue;
+        }
+        let mut section = "";
+        for (i, line) in text.lines().map(str::trim).enumerate() {
+            if line.starts_with('[') {
+                section = line;
+            }
+            if line.starts_with("Environment=") || line.starts_with("ExecStart=") {
+                assert_eq!(section, "[Service]", "{unit} line {}", i + 1);
+            }
+        }
+    }
+}
