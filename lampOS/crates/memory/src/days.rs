@@ -22,11 +22,6 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub const DATABASE: &str = "memory-days.sqlite3";
-/// #9681: `on` (the exact value) ranks a known person's own search by
-/// keyword, meaning and names together ([`Days::enable_recall_fused`]);
-/// anything else leaves the search as before. lamp-voice reads the same
-/// name to stop asking meaning search a second time after it.
-pub const RECALL_FUSED_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_FUSED";
 /// A follow-up's observation is at least this old: not the same conversation.
 pub const FOLLOW_UP_AFTER_MS: u64 = 6 * 3_600_000;
 /// And at most this old: a wedding three weeks ago isn't asked about.
@@ -279,9 +274,6 @@ thread_local! {
     pub(crate) static ALIAS_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// The switch lamp-memory reads from its own environment: a found line's
-/// later change joins the answer ([`Days::enable_correction_pull`]).
-pub const CORRECTION_PULL_SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
 /// At most this many later changes pulled in per found line.
 const PULL_PER_LINE: usize = 2;
 /// A change is pulled in only within this long after the line it changes.
@@ -292,21 +284,13 @@ const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
 /// prefilter on the cue words if a store's month outgrows it.
 const PULL_SCAN_MOST: usize = 200;
 
-/// The switch lamp-memory reads from its own environment (#9762).
-pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
-
 /// How many rows a word search reads to rank by match count (#9762).
 /// ponytail: a fixed pool; an entry the index ranks past it is never seen,
 /// raise it if a store's word searches fill it.
 const RANK_POOL: usize = 200;
 
-/// The switch lamp-memory reads from its own environment: with
-/// [`RANK_MATCH_FIRST_SWITCH`], a fused search's 2 best lines only meaning
-/// found take its 2nd and 4th places ([`meaning_in`]).
-pub const FUSED_INTERLEAVE_SWITCH: &str = "LAMP_MEMORY_FUSED_INTERLEAVE";
-
 /// The places, from 0, a fused search's best lines only meaning found take
-/// with [`FUSED_INTERLEAVE_SWITCH`] ([`meaning_in`]): the 2nd and 4th.
+/// when it interleaves them ([`meaning_in`]): the 2nd and 4th.
 const MEANING_SLOTS: [usize; 2] = [1, 3];
 
 /// `ranked` (a fused search's pool, by match count) with `lifted` (its best
@@ -382,16 +366,16 @@ pub struct Days {
     /// time whose line is never written (lost, or the memory restarted in
     /// between) is never told. The oldest goes past [`SAID_PENDING`].
     said_pending: std::collections::VecDeque<(i64, u64)>,
-    /// `LAMP_MEMORY_RANK_MATCH_FIRST` (#9762): a word search ranks by how
+    /// #9762: a word search ranks by how
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
-    /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
+    /// Fused recall (#9681): off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
-    /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
+    /// Meaning-only lines interleaved: off unless
     /// [`Self::enable_fused_interleave`].
     fused_interleave: bool,
-    /// [`CORRECTION_PULL_SWITCH`]: off unless
+    /// Later changes pulled in: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
     /// `LAMP_MEMORY_ABOUT_ME_MORE`: `about_me` answers up to
@@ -672,7 +656,7 @@ impl Days {
         Ok(())
     }
 
-    /// Switches `LAMP_MEMORY_RANK_MATCH_FIRST` on (#9762): word searches
+    /// #9762: word searches
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
         self.rank_match_first = true;
@@ -685,14 +669,14 @@ impl Days {
         self.recall_fused = true;
     }
 
-    /// Switches [`FUSED_INTERLEAVE_SWITCH`] on: a fused search ranked by
+    /// Interleaves: a fused search ranked by
     /// match count gives its 2nd and 4th places to its 2 best lines only
     /// meaning found ([`meaning_in`]).
     pub fn enable_fused_interleave(&mut self) {
         self.fused_interleave = true;
     }
 
-    /// Switches [`CORRECTION_PULL_SWITCH`] on: a known person's search or
+    /// The correction pull: a known person's search or
     /// recall also gives, for each line found, up to [`PULL_PER_LINE`] of
     /// their later lines within [`PULL_WITHIN_MS`] that change it
     /// ([`search::follows_up`]), each just before the line it changes; the
@@ -2016,7 +2000,7 @@ impl Days {
                 .filter(|id| meant.contains(id) && !keyword.contains(id))
                 .collect();
             // Fusion's order replaces the keyword one. With
-            // [`FUSED_INTERLEAVE_SWITCH`] and #9762, a recall's fused list
+            // the interleave and #9762, a recall's fused list
             // that holds a line only meaning found is ranked by match count
             // and its 2 best such lines take the 2nd and 4th places; without
             // one (meaning search off, failing, finding none above 0, or only
@@ -5496,7 +5480,7 @@ mod tests {
         assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
     }
 
-    /// `LAMP_MEMORY_CORRECTION_PULL`: the question matches the old plan,
+    /// The correction pull: the question matches the old plan,
     /// not its later change. Off, only the old line; on, the change just
     /// before it, in search and recall.
     #[test]

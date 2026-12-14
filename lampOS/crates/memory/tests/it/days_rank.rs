@@ -1,4 +1,4 @@
-//! #9762, `LAMP_MEMORY_RANK_MATCH_FIRST`: a word search ranks by how many
+//! #9762: a word search ranks by how many
 //! of the query's content words an entry holds, one per day first among an
 //! equal count. Off, the index's order as before.
 use lamp_memory::{

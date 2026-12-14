@@ -1624,10 +1624,6 @@ fn worker_command(
             role,
             var(crate::remember::SEMANTIC_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_recall_fused_worker_environment(
-            role,
-            var(crate::remember::RECALL_FUSED_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_day_lines_no_word_worker_environment(
             role,
             var(crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT).as_deref(),
@@ -2298,16 +2294,6 @@ fn memory_semantic_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::SEMANTIC_ENVIRONMENT, "on"))
-}
-
-/// Recall fused in the memory (#9681): the exact `on`, to the two routes
-/// that recall through the Days client.
-fn memory_recall_fused_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::RECALL_FUSED_ENVIRONMENT, "on"))
 }
 
 fn memory_profile_worker_environment(
@@ -4039,12 +4025,6 @@ mod tests {
                         "LAMP_MEMORY_SEMANTIC",
                         ["provider", "second"].as_slice(),
                     ),
-                    // Recall fused in the memory (#9681).
-                    (
-                        memory_recall_fused_worker_environment,
-                        "LAMP_MEMORY_RECALL_FUSED",
-                        ["provider", "second"].as_slice(),
-                    ),
                     (
                         memory_day_lines_no_word_worker_environment,
                         "LAMP_MEMORY_DAY_LINES_NO_WORD",
@@ -4566,7 +4546,6 @@ mod tests {
                     crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::SEMANTIC_ENVIRONMENT,
-                    crate::remember::RECALL_FUSED_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
                     crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT,
@@ -4822,7 +4801,6 @@ mod tests {
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
-                    "LAMP_MEMORY_RECALL_FUSED=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
                     "LAMP_MEMORY_REPLACES=on",
@@ -4948,7 +4926,6 @@ mod tests {
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_ALSO=on",
-                    "LAMP_MEMORY_RECALL_FUSED=on",
                     "LAMP_MEMORY_RECALL_STEM=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",

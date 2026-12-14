@@ -29,9 +29,6 @@ use std::path::Path;
 pub const SWITCH: &str = "LAMP_MEMORY_SEMANTIC";
 /// `local` (the default) or `cloud`; the app sets it later.
 pub const BACKEND: &str = "LAMP_MEMORY_SEMANTIC_BACKEND";
-/// `on` also finds a known person's exchanges by meaning: what they said
-/// (`heard`, never the lamp's reply), local backend only. Needs [`SWITCH`].
-pub const EXCHANGES: &str = "LAMP_MEMORY_SEMANTIC_EXCHANGES";
 /// The local model's directory: [`local::MODEL_FILE`] and
 /// [`local::TOKENIZER_FILE`].
 pub const MODEL: &str = "LAMP_MEMORY_SEMANTIC_MODEL";
@@ -58,7 +55,7 @@ pub trait Semantic: Send {
     fn forget(&mut self, db: &Connection, person: &Person, ids: &[u64]) -> Result<()>;
     /// At most `k` of `person`'s kept things by meaning, closest first,
     /// each with its score; with `exchanges`, their exchanges too when the
-    /// backend indexes them ([`EXCHANGES`]).
+    /// backend indexes them (exchange indexing).
     fn find(
         &mut self,
         db: &Connection,
@@ -95,11 +92,6 @@ pub fn from_env(
     }
     match get(BACKEND).as_deref() {
         None | Some("" | "local") => {
-            let exchanges = match get(EXCHANGES).as_deref() {
-                None | Some("" | "off") => false,
-                Some("on") => true,
-                Some(_) => return Err(format!("{EXCHANGES} is not on or off")),
-            };
             let (Some(dir), Some(model), Some(tokenizer)) =
                 (get(MODEL), get(MODEL_SHA256), get(TOKENIZER_SHA256))
             else {
@@ -108,7 +100,7 @@ pub fn from_env(
                 ));
             };
             Ok(Some(Box::new(
-                local::Local::open(Path::new(&dir), &model, &tokenizer)?.with_exchanges(exchanges),
+                local::Local::open(Path::new(&dir), &model, &tokenizer)?.with_exchanges(true),
             )))
         }
         Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
@@ -127,7 +119,7 @@ fn known(person: &Person) -> bool {
 }
 
 /// [`Days::add`](crate::days::Days)'s call: a known person's kept thing (or,
-/// with [`EXCHANGES`], an exchange's `heard`) is indexed in its own write. A failure never costs the keep: a local
+/// with exchange indexing, an exchange's `heard`) is indexed in its own write. A failure never costs the keep: a local
 /// vector missing is made at the next find.
 pub(crate) fn index(
     backend: &mut Option<Box<dyn Semantic>>,
@@ -160,7 +152,7 @@ impl Days {
     /// `person`'s own active kept things closest in meaning to `query`, at
     /// most `limit`: what `{"op":"semantic"}` answers, whose reader (the
     /// voice's recall, #9388 chunk 2) tells kept things only, so an exchange
-    /// found by [`EXCHANGES`] never takes a kept thing's place. Whatever a
+    /// found by exchange indexing never takes a kept thing's place. Whatever a
     /// backend gives, only ids that are still this person's own active kept
     /// things are answered.
     pub fn semantic_find(
@@ -173,7 +165,7 @@ impl Days {
     }
 
     /// [`Self::semantic_find`], with `exchanges` their own active exchanges
-    /// too (with [`EXCHANGES`]): a fused search's meaning list, which ranks
+    /// too (with exchange indexing): a fused search's meaning list, which ranks
     /// lines of every kind.
     pub(crate) fn semantic_find_in(
         &mut self,
@@ -465,7 +457,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// `LAMP_MEMORY_SEMANTIC_EXCHANGES`: what a person said is found by
+    /// With exchanges indexed, what a person said is found by
     /// meaning, their own only, and a find never writes; off, exchanges
     /// are never indexed.
     #[test]
@@ -475,7 +467,7 @@ mod tests {
             let (mut store, dir) = open(&format!("exchanges-{exchanges}"));
             store
                 .enable_semantic(Box::new(
-                    Local::new("fake", Box::new(fake)).with_exchanges(exchanges),
+                    Local::new("fake", Box::new(fake)).with_exchanges(true),
                 ))
                 .unwrap();
             let said = store
@@ -541,8 +533,8 @@ mod tests {
     }
 
     /// `{"op":"semantic"}` (`semantic_find`), what the voice's recall asks
-    /// without `LAMP_MEMORY_RECALL_FUSED` and reads for kept things only,
-    /// answers kept things only with `LAMP_MEMORY_SEMANTIC_EXCHANGES` on:
+    /// without fused recall and reads for kept things only,
+    /// answers kept things only with exchanges indexed:
     /// closer exchanges never push a kept thing out of its places.
     #[test]
     fn exchanges_never_crowd_kept_things_out_of_the_semantic_op() {
@@ -1155,7 +1147,7 @@ mod tests {
 
     /// Ranked by match count, ten lines sharing an asked word fill the answer
     /// and the lines only meaning finds go last, past it; with
-    /// `LAMP_MEMORY_FUSED_INTERLEAVE` the best two take the 2nd and 4th
+    /// the interleave the best two take the 2nd and 4th
     /// places, and the line holding most of the asked words keeps the 1st.
     #[test]
     fn fused_interleave_puts_meaning_only_lines_in_the_top_five() {
@@ -1295,7 +1287,7 @@ mod tests {
     }
 
     /// The product's pairing (pre-review of #9924, P2-3): with
-    /// `LAMP_MEMORY_CORRECTION_PULL` on too, the pull runs after the
+    /// the correction pull on too, it runs after the
     /// interleave. The change goes just before its line, the lines after it
     /// (the 2nd and 4th meaning places included) move down by the pulled
     /// count, and the tail is cut back to the limit.
@@ -1335,7 +1327,7 @@ mod tests {
 
     /// RL's HOLD at cb2250e34e, P2 2: a recall fused on a name alone, with
     /// meaning search finding nothing above 0, keeps fusion's order with
-    /// `LAMP_MEMORY_FUSED_INTERLEAVE` on as off. By match count alone the
+    /// the interleave on as off. By match count alone the
     /// boat line (two asked words) would go first; fusion puts the line the
     /// name and a word both found first.
     #[test]

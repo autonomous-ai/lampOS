@@ -483,21 +483,6 @@ camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Kiểm th�
 và `name_carries::looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_question`
 (một tiếng động không lời sau "Hey Lamp." không làm mất lời gọi).
 
-## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
-
-Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
-Lead ngày 9/12, cùng `LAMP_MEMORY_RECALL_FUSED`); lamp-memory tự đọc từ môi
-trường của nó khi khởi động (cần `--memory-days`). Khi bật, một lần tìm theo
-từ (`search`, tức gợi ý của một lượt, và `recall` có từ) đọc tối đa 200 kết
-quả của chỉ mục, rồi xếp theo số từ nội dung khác nhau của câu hỏi mà mỗi mục
-chứa, nhiều nhất trước; cùng số thì giữ thứ tự chỉ mục (điểm, rồi mới nhất),
-mỗi ngày một mục trước rồi đến phần còn lại. Giới hạn (tối đa 50) và số byte
-giữ nguyên; bộ lọc người, phạm vi, ngày và loại không đổi. Tắt thì kết quả
-giống hệt trước. Số liệu (bộ kiểm 30 ngày): mục đã lưu có trong kết quả tra
-cứu ở 59% câu hỏi dưới 15 ngày và 41% trên 15 ngày; các lần trượt dài hạn là
-do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ ngày.
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
 ## Dòng nói sau là dòng còn đúng (#9674, `LAMP_MEMORY_TOLD_LATER_HOLDS`)
 
@@ -580,11 +565,9 @@ người, kèm tên lệnh gọi và tên công tắc. Tắt: như cũ, từng b
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 
-## Truy xuất gộp (#9681, `LAMP_MEMORY_RECALL_FUSED`)
+## Truy xuất gộp (#9681, fused recall)
 
-Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
-(quyết định của Lead ngày 9/12: chỉ riêng tìm theo nghĩa làm truy xuất kém đi
-khi tắt gộp). Khi bật, một lần `search` của chính người đã biết có
+Luôn chạy khi bộ nhớ Days đang dùng. Một lần `search` của chính người đã biết có
 `"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
 cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
 theo nghĩa (`LAMP_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
@@ -742,7 +725,7 @@ miệng nào?" tìm ra "I love apple crumble"), bằng mô hình all-MiniLM-L6-v
 trên đèn. Unit lamp-memory ghi thư mục mô hình mà `models.json` đặt và hai
 SHA-256 (#9776); đèn chưa tải mô hình, hoặc tệp không khớp, thì nói ra và tìm
 theo chữ như trước. Chỉ của chính người đó, không bao giờ của căn phòng hay của
-người khác; quên một điều thì xóa luôn vector của nó. Trong voice, khi `LAMP_MEMORY_RECALL_FUSED`
+người khác; quên một điều thì xóa luôn vector của nó. Trong voice, khi fused recall
 tắt, `recall` có từ của người đã biết hỏi thêm `semantic`; khi bật (như trong
 sản phẩm), kết quả theo nghĩa vào danh sách gộp ở trên và `semantic` không
 được hỏi. Gợi ý của một lượt
@@ -750,50 +733,6 @@ không hỏi nó (một câu hỏi mất p90 179 ms trên đèn, 30 câu hỏi, 
 `run-semprobe-b028.log` của kit-semprobe). Tắt thì không có
 bảng, không có mô hình, mọi yêu cầu như trước.
 
-`LAMP_MEMORY_SEMANTIC_EXCHANGES` (tắt trừ khi đặt đúng `on`; unit lamp-memory
-của sản phẩm có đặt; cần `LAMP_MEMORY_SEMANTIC=on` với backend local): các lượt
-trao đổi của người đã biết cũng được lập chỉ mục theo `heard` của chúng (lời của
-chính người đó, không bao giờ `said` của đèn), nên "what do I eat for
-breakfast" tìm thấy "I have porridge every morning at seven" mà họ chỉ nói ra,
-không nhờ giữ. Chỉ vào danh sách theo nghĩa của một recall gộp; `{"op":"semantic"}`
-vẫn chỉ trả các điều đã giữ. Vì sản phẩm bật recall gộp (#9771), công tắc này
-chạy thật trong sản phẩm. Một lần tìm không bao giờ ghi: vector làm ra được giữ
-trong bộ nhớ và ghi cùng lần giữ hay lượt trao đổi kế tiếp. Tắt thì lượt trao
-đổi không bao giờ được lập chỉ mục.
-
-`LAMP_MEMORY_FUSED_INTERLEAVE` (tắt trừ khi đặt đúng `on`; unit lamp-memory của
-sản phẩm có đặt; cần `LAMP_MEMORY_RECALL_FUSED` và `LAMP_MEMORY_RANK_MATCH_FIRST`,
-cả hai đều bật trong sản phẩm, nên công tắc này chạy thật): khi danh sách gộp
-của một recall có dòng chỉ tìm theo nghĩa mới thấy, danh sách được xếp theo số
-từ khớp và 2 dòng tốt nhất như vậy lên chỗ thứ 2 và thứ 4; chỗ thứ 1 là dòng
-chứa nhiều từ được hỏi nhất. Không có dòng như vậy (tìm theo nghĩa tắt, lỗi,
-không thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ
-tự gộp, kể cả khi chỉ gộp theo một cái tên. Gợi ý có giới hạn của một lượt
-không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo trong tệp nào
-được giữ; một hàng corpus bộ nhớ trên code này quyết định có giữ bật hay
-không.
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
-
-## Kéo theo thay đổi về sau (#9813, `LAMP_MEMORY_CORRECTION_PULL`)
-
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm `lamp-memory.service`;
-lamp-memory tự đọc từ môi trường của nó khi khởi động (cần `--memory-days`),
-giọng nói không truyền gì. Khi bật, lần tìm và truy xuất của một người đã biết
-đưa thêm, ngay trước mỗi dòng tìm thấy, tối đa 2 lượt về sau của chính người đó
-trong 30 ngày có dấu hiệu sửa lại ("Saturday instead") và chung một từ riêng
-với dòng đó; một thay đổi đã tìm thấy nhưng xếp dưới dòng đó được chuyển lên
-ngay trước nó. Giới hạn và số byte giữ nguyên. Tắt thì kết quả giống hệt trước.
-
-Chi phí tính vào giới hạn hits của lượt (60 ms, `remember::HITS_WITHIN`):
-chỉ dùng chung với danh sách đã nhớ khi bật riêng `LAMP_MEMORY_HITS_JOURNAL`;
-với `LAMP_MEMORY_HITS_TOLD`, mỗi lần tìm của người đó có giới hạn riêng tính từ
-lúc nó bắt đầu (remember.rs:11806). Bench đo +66 ms p90 mỗi lần tìm (n = 200
-lần tìm, `days::tests::correction_pull_cost`), hơn cả giới hạn đó. Lần tìm trả
-lời quá giới hạn của nó bị bỏ cả, lượt đó chỉ kể những điều đã nhớ. Hôm nay chưa unit sản phẩm nào bật
-hai công tắc đó, nên lần kéo chỉ chạy trong `recall` (1.500 ms).
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
 ## Bộ dò tiếng nói riêng của mắt tốn ít CPU hơn (#10240, không có công tắc)
 
@@ -962,7 +901,7 @@ những chỗ đầu của họ quyết định chỗ của căn phòng, rồi c
 cùng các chỗ trống của `LAMP_MEMORY_TOLD_MEANING`, y như khi tắt; dòng ở chỗ thêm
 chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
 khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba điều: bộ nhớ xếp cùng
-những chỗ đầu trong câu trả lời rộng hơn; với `LAMP_MEMORY_CORRECTION_PULL` của
+những chỗ đầu trong câu trả lời rộng hơn; với the correction pull của
 lamp-memory (bật trong sản phẩm), lần quét lời sửa về sau, bắt đầu từ dòng cũ nhất
 của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới được những thay đổi mà lần
 quét hẹp hơn tới được, và không đặt vào những chỗ đầu một lời sửa được kéo vào mà
