@@ -3041,26 +3041,25 @@ struct SaidBy {
 
 /// Words the speech to text wrote for "Lamp" at a line's start on
 /// lamp-4ace in 22 Oct's played rounds that the shape in
-/// [`sounds_like_the_name`] misses (`LAMP_NAME_NEAR`).
+/// [`sounds_like_the_name`] misses.
 pub(crate) const HEARD_FOR_THE_NAME: [&str; 5] = ["louvre", "month", "life", "light", "length"];
 
 /// People's names of the name's shape, that a colleague may call at a desk
 /// ("Lynn, pass me that"), English and Vietnamese: never the lamp's
-/// (`LAMP_NAME_NEAR`, the first builder's P3 on 3d0b34d50).
+/// (the first builder's P3 on 3d0b34d50).
 const NAMES_OF_ITS_SHAPE: [&str; 15] = [
     "lynn", "lyn", "lin", "linn", "lane", "lan", "len", "lam", "lim", "liam", "loan", "luan",
     "lien", "leanne", "lorne",
 ];
 
-/// How a word sounds beside the lamp's name (`LAMP_NAME_NEAR`).
+/// How a word sounds beside the lamp's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LikeTheName {
     /// One of [`HEARD_FOR_THE_NAME`]: the name as the speech to text wrote
     /// it on lamp-4ace, no word a colleague is called by.
     AsHeard,
     /// Only its shape: one syllable from an L to an M, P or N ("Lump",
-    /// "Loom", "Leon"), which people's names have too, so it counts only
-    /// with a face turned to the lamp ([`named_near`]).
+    /// "Loom", "Leon"), a shape people's names can have too.
     Shape,
     Not,
 }
@@ -3199,8 +3198,7 @@ pub(crate) const OPENS_SET_OFF: &[&str] = &[
 /// given), the first word past a greeting, set off as a name is
 /// ([`first_word_set_off`]: "Ramon. …", "Edeland, …", "Hey, mom. …"), is
 /// the lamp's name as speech to text wrote it, not a person's: when it is
-/// not "Lamp" itself (the name, or `LAMP_NAME_NEAR`'s word put in its
-/// place), is none of [`OPENS_SET_OFF`], and more is said after it. Text
+/// not "Lamp" itself, is none of [`OPENS_SET_OFF`], and more is said after it. Text
 /// alone can't tell the misheard name from a person's (Ramon, Ilan and Elan
 /// are names too), so this is read only on such a line. The word, and the
 /// line after it. N4b (lamp-06c1, 28 Oct): a line may open with one
