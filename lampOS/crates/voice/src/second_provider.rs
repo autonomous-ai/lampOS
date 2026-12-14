@@ -967,11 +967,6 @@ impl Told {
 /// search really runs, so it never promises one that isn't made (#4595).
 pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 
-/// Where the worker reads whether a due reminder said on time, alone and
-/// not again is said as the lamp's own line, with no chat asked
-/// ([`Engine::saying_reminders_fixed`], #9784): `on`, and nothing else.
-pub const REMINDER_SAID_FIXED_ENVIRONMENT: &str = "LAMP_REMINDER_SAID_FIXED";
-
 /// Where the worker reads whether a turn whose every call is a light or
 /// volume change lamp-actions answered short is answered with the calls'
 /// own line when the round after them adds nothing
@@ -4386,7 +4381,7 @@ async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &s
     }
 }
 
-/// `LAMP_REMINDER_SAID_FIXED` (#9784): a due reminder or timer on time,
+/// `fixed reminder wording` (#9784): a due reminder or timer on time,
 /// alone and not again, said as the lamp's own line, the offline ring's
 /// words ([`crate::language::ring_words`]: "You have a reminder." or, for a
 /// timer, "Your timer is done." in the owner's language, and its text),
@@ -4399,10 +4394,10 @@ async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &s
 /// question about what it just said is answered from them.
 async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
     eprintln!(
-        "lamp-voice second: request {request}: a due reminder is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+        "lamp-voice second: request {request}: a due reminder is said as the lamp's own line, no chat asked (fixed reminder wording)"
     );
     let most = crate::say::tts_cache::MOST_FRAMES as usize;
-    let why = "LAMP_REMINDER_SAID_FIXED";
+    let why = "fixed reminder wording";
     if play_words(
         shared,
         (request, Instant::now()),
@@ -5310,10 +5305,6 @@ const TEST_PENDING_VERDICT: &str = "test pending verdict";
 /// Whether the lamp is asleep for the night, resting through sounds, now
 /// (`expression/state` names [`RESTING_THROUGH_SOUNDS`]).
 pub type NightRest = Arc<dyn Fn() -> bool + Send + Sync>;
-
-/// The switch the voice shares with `lamp-expression` and `lamp-skills`
-/// (#1672).
-pub const REST_THROUGH_SOUNDS_ENVIRONMENT: &str = "LAMP_REST_THROUGH_SOUNDS";
 
 /// What `expression/state` names while the night's sleep rests through
 /// sounds (`lamp_expression::RESTING_THROUGH_SOUNDS`).
@@ -10361,7 +10352,7 @@ impl Engine {
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
-                // `LAMP_REMINDER_SAID_FIXED` (#9784): a reminder or a timer
+                // `fixed reminder wording` (#9784): a reminder or a timer
                 // on time, alone and not again, said as the lamp's own line,
                 // a timer with the ring's timer words (the room-talk scene's
                 // water item is a timer, so it never hit the reminder-only
@@ -10479,8 +10470,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_REMINDER_SAID_FIXED=on` ([`REMINDER_SAID_FIXED_ENVIRONMENT`],
-    /// #9784): a due reminder said on time, alone and not again
+    /// Fixed reminder wording (#9784): a due reminder said on time, alone and not again
     /// (`provider_worker::reminder_plain`) is said as the lamp's own line,
     /// with no chat asked ([`say_reminder_fixed`]). Before any turn only.
     pub fn saying_reminders_fixed(mut self, on: bool) -> Self {

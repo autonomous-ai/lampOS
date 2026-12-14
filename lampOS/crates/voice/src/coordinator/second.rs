@@ -196,6 +196,7 @@ impl Routes {
 
     /// Whether a second route's worker runs at all, standing by or as the
     /// only voice: the one that answers texts (`crate::messages`).
+    #[cfg(test)]
     pub(super) fn has_second(&self) -> bool {
         matches!(self, Self::Live { standby: Some(_) } | Self::SecondOnly(_))
     }

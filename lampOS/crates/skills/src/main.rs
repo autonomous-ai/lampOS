@@ -133,11 +133,6 @@ fn end_hold(skill: &str) {
 /// How long an ask waits for the Policy: its own 2 s from the receipt
 /// (#958), and a little for the bus each way.
 const ASK_WAIT: Duration = Duration::from_millis(2_500);
-/// `LAMP_REMINDER_WAITS_FOR_POLICY=on` (the first builder, 1 Dec 2026): a
-/// reminder the person set that the Policy holds (`wait`, someone talking)
-/// is kept and asked again, never let go. Off unless set: a `wait` leaves it
-/// undone, and the voice says it itself after its 10 s.
-const REMINDER_WAITS_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
 /// How often a reminder the Policy holds is asked again: well inside the
 /// voice's `reminder_waits::HOLD_LIVES_US` (6 s), so its wait stays.
 const ASK_AGAIN: Duration = Duration::from_secs(2);
@@ -1272,19 +1267,6 @@ fn serve(
     // and rearm follow it. Off, level 1: as written.
     let mut energy = lamp_body::energy_in::enabled_from_environment()
         .then(|| lamp_body::energy_in::EnergyIn::on(bus.clone()));
-    // A sound heard as no words is slept through, only with
-    // LAMP_REST_THROUGH_SOUNDS=on (#1672).
-    if watch::switched_on(
-        std::env::var(lamp_skills::REST_THROUGH_SOUNDS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-skills: a [[while]]'s clock carries through its through values ({})",
-            lamp_skills::REST_THROUGH_SOUNDS_ENVIRONMENT
-        );
-        engine = engine.resting_through_sounds();
-    }
     // A wellbeing note says the current sitting, only with LAMP_DESK_TIME=on
     // (#7694: the voice's follow-up knows what the nudge was about).
     if watch::switched_on(
@@ -1397,13 +1379,13 @@ fn serve(
         waiting: HashMap::new(),
         last: 0,
         holding: Holding {
-            on: std::env::var(REMINDER_WAITS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            on: false,
             ..Holding::default()
         },
     };
     if asking.holding.on && asking.gate.is_some() {
         eprintln!(
-            "lamp-skills: a reminder the Policy holds is asked again every {} s, for at most {} s ({REMINDER_WAITS_ENVIRONMENT})",
+            "lamp-skills: a reminder the Policy holds is asked again every {} s, for at most {} s",
             ASK_AGAIN.as_secs(),
             HELD_AT_MOST.as_secs()
         );
@@ -3316,7 +3298,7 @@ fn answer_asks(
                         skill: run.skill.clone(),
                         stage: SkillStage::Answered,
                         why: format!(
-                            "the Policy answered wait ({}, by {}): a reminder the person set, asked again every {} s while it holds it ({REMINDER_WAITS_ENVIRONMENT})",
+                            "the Policy answered wait ({}, by {}): a reminder the person set, asked again every {} s while it holds it",
                             decision["about"].as_str().unwrap_or("?"),
                             decision["by"].as_str().unwrap_or("?"),
                             ASK_AGAIN.as_secs()
@@ -3400,7 +3382,7 @@ fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Pu
                     skill: held.run.skill,
                     stage: SkillStage::Answered,
                     why: format!(
-                        "the Policy held the reminder {} s, asked {} times: let go, the voice says it ({REMINDER_WAITS_ENVIRONMENT})",
+                        "the Policy held the reminder {} s, asked {} times: let go, the voice says it",
                         HELD_AT_MOST.as_secs(),
                         held.asked + 1
                     ),
