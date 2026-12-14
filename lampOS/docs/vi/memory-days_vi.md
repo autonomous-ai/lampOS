@@ -3339,8 +3339,7 @@ Bản tiếng Việt của mục `lamp-cloud face-remove NAME` trong
 `lamp-cloud face-remove TÊN` làm đúng việc nút «Remove» của app làm với
 `entirely: true` (`faces::remove`): mắt quên khuôn mặt, rồi bộ nhớ chạy
 `forget_person` cho từng id mà câu trả lời của mắt nêu, không hủy nhắc nhở:
-lệnh không có schedule, còn nút «Remove» của app trong bản product, với
-`LAMP_APP_SCHEDULE` bật, hủy luôn các nhắc nhở người đó đã đặt. Lệnh không cần công tắc,
+lệnh không có schedule, còn nút «Remove» của app trong bản product hủy luôn các nhắc nhở người đó đã đặt. Lệnh không cần công tắc,
 không qua broker và không mở socket nào mới: nó chỉ kết nối tới socket của
 mắt (`/run/lampos-eyes/who.sock`, hoặc `LAMP_EYES_WHO_SOCKET`) và của bộ nhớ
 (`/run/lampos-memory/memory.sock`, 0600 cho user của bộ nhớ, hoặc socket hẹp

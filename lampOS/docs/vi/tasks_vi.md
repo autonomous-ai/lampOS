@@ -13,7 +13,7 @@ trên máy tính (người xây dựng đầu tiên, 3/11, trên Queue;
 `LAMP_MAKE_SKILL=on` là giọng nói có hàm của riêng nó, `make_skill`
 (`put_on_made_skill` đã bị bỏ từ #5977: kỹ năng đã tạo được bật ngay khi được
 giữ lại), có hay không có phần
-tasks, và một kỹ năng gõ trong ứng dụng (`LAMP_APP_MAKE_SKILL`) cũng được tạo
+tasks, và một kỹ năng gõ trong ứng dụng cũng được tạo
 như vậy, không bao giờ được giao đi như một việc. Khi có
 `LAMP_MAKE_SKILL_AGENT=on`, một lần tạo bằng giọng nói hay một lần tạo bằng
 MAKE IT của ứng dụng mà mô hình của đèn không tạo được sẽ được giao cho Hermes

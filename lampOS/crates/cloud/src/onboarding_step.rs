@@ -17,7 +17,7 @@
 //! lead's rule on #5979: one the client doesn't take is not tried again,
 //! nothing waits for the broker's ack, and an end more than [`FOR`] old when
 //! first looked at (ended offline) is let go. Behind `onboarding.done`'s
-//! switch (`LAMP_APP_ONBOARDING_DONE`), and never holds `onboarding.done` up.
+//! place, and never holds `onboarding.done` up.
 //!
 //! With the voice's `LAMP_ONBOARDING_WALK_V2` on (#8871), the step Lamp
 //! asks is told too, once, as soon as it is on the heartbeat, with

@@ -2040,7 +2040,7 @@ fn the_product_lets_what_a_caller_said_follow_their_face() {
     );
 }
 
-/// The owner's two yeses from the app (`LAMP_APP_CONSENT`, #5500): on in
+/// The owner's two yeses from the app (#5500): on in
 /// the product since the first builder's yes on 9 Nov, once each set was a
 /// compare-and-set on the key's revision, so a retry of an old yes after a
 /// later "no" at the lamp changes nothing. Taken only with `LAMP_CLOUD=on`, which the
@@ -2055,7 +2055,6 @@ fn the_product_takes_the_owners_yeses_from_the_app() {
     let service = section(cloud, "Service");
     for line in [
         "Environment=LAMP_CLOUD=on",
-        "Environment=LAMP_APP_CONSENT=on",
         "Environment=LAMP_SETTINGS_CHANGE=on",
     ] {
         assert!(service.contains(&line), "lamp-cloud lacks {line}");
@@ -2765,7 +2764,6 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
     for line in [
         "Environment=LAMP_SKILL_UPLOAD=on",
         "Environment=LAMP_SKILLS_PAGE=on",
-        "Environment=LAMP_APP_MAKE_SKILL=on",
     ] {
         assert_eq!(
             cloud.iter().filter(|set| **set == line).count(),

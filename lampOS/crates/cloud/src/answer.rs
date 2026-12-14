@@ -187,7 +187,7 @@ pub trait Lamp {
 
     /// The file the app's `onboarding.done` acked is kept in
     /// (`crate::onboarding_done`): there only with
-    /// `LAMP_APP_ONBOARDING_DONE=on` and a state folder.
+    /// A state folder.
     fn onboarding_done(&self) -> Option<std::path::PathBuf> {
         None
     }
@@ -226,7 +226,7 @@ pub trait Lamp {
     }
 
     /// lamp-voice's app-make socket, for a skill typed in the owner's app
-    /// (`LAMP_APP_MAKE_SKILL=on` with the skills page, #2813,
+    /// (with the skills page, #2813,
     /// `crate::make_skill`).
     fn make_skill(&self) -> Option<std::path::PathBuf> {
         None
@@ -264,14 +264,14 @@ pub trait Lamp {
         None
     }
 
-    /// The lamp's timers and reminders (`LAMP_APP_SCHEDULE=on`, #2195,
+    /// The lamp's timers and reminders (where its socket is named, #2195,
     /// `crate::schedule`): there only with the switch.
     fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
         None
     }
 
     /// The owner's face expressions and room sounds yeses from the app
-    /// (`LAMP_APP_CONSENT=on`, #5500, `crate::consent`): there only with the
+    /// (#5500, `crate::consent`): there only with the
     /// switch.
     fn consent(&self) -> Option<crate::consent::Place> {
         None
@@ -304,7 +304,7 @@ pub trait Lamp {
     }
 
     /// Whether the app may read the lamp's software update
-    /// (`LAMP_APP_UPDATE=on`, #2194, `crate::update`).
+    /// (#2194, `crate::update`).
     fn update_page(&self) -> bool {
         false
     }
@@ -316,7 +316,7 @@ pub trait Lamp {
 
     /// The file the app's `update.started` and `update.ended` are kept in
     /// (#6284, `crate::update_events`): there only with
-    /// `LAMP_APP_UPDATE_EVENTS=on` and a state folder.
+    /// A state folder.
     fn update_events(&self) -> Option<std::path::PathBuf> {
         None
     }
@@ -330,7 +330,7 @@ pub trait Lamp {
     /// Asks `lamp-update serve` for its next round now (`update.check`,
     /// #4153, `crate::update::Checks`), at `now`: at most once a minute, and
     /// only when a running lamp-update reads it. Only with
-    /// `LAMP_APP_UPDATE=on`.
+    /// The update page.
     /// With `retry` set to a refused build's sequence (#6266): lamp-update
     /// drops that refusal before the round.
     fn check_update(
@@ -342,7 +342,7 @@ pub trait Lamp {
     }
 
     /// Whether the owner's Update now is answered (#7517, `LAMP_UPDATE_NOW=on`
-    /// with `LAMP_APP_UPDATE=on`, `crate::update::Checks::ask_now`).
+    /// with the update page, `crate::update::Checks::ask_now`).
     fn update_now_page(&self) -> bool {
         false
     }
@@ -360,7 +360,7 @@ pub trait Lamp {
     }
 
     /// Whether the app may see and install the lamp's agents
-    /// (`LAMP_APP_ENGINES=on` with `LAMP_APP_UPDATE=on`, #6240,
+    /// (`LAMP_APP_ENGINES=on` with the update page, #6240,
     /// `crate::update`).
     fn engines_page(&self) -> bool {
         false
@@ -382,12 +382,12 @@ pub trait Lamp {
 
     /// Asks setup's change helper to restart the lamp (`system.reboot`, #2193): its
     /// answer, given before the lamp goes down, or why not. Only with
-    /// `LAMP_APP_RESTART=on`.
+    /// The helper's socket.
     fn restart(&mut self) -> Result<Value, String> {
         Err(not_here("system.reboot"))
     }
 
-    /// Whether `system.reboot` is answered (`LAMP_APP_RESTART=on`), asked
+    /// Whether `system.reboot` is answered (the helper's socket given), asked
     /// of nobody.
     fn restarts(&self) -> bool {
         false
@@ -413,7 +413,7 @@ pub trait Lamp {
         None
     }
 
-    /// The owner's dev monitor (`LAMP_APP_MONITOR=on`, #5883,
+    /// The owner's dev monitor (#5883,
     /// `crate::monitor`): there only with the switch.
     fn monitor(&self) -> Option<crate::monitor::Place> {
         None
@@ -929,7 +929,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             crate::faces::remove(&eyes, data, lamp.schedule()).map(Some)
         }
         // The lamp's timers and reminders, for the app's Lamp 2 page
-        // (#2195): only with `LAMP_APP_SCHEDULE=on`.
+        // (#2195): only with the schedule's client.
         "schedule.list" | "schedule.cancel" if on(lamp, kind) => {
             let adapter = lamp.schedule().ok_or_else(|| not_here(kind))?;
             if kind == "schedule.list" {
@@ -1055,7 +1055,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             crate::skills::install(&places, data).map(Some)
         }
         // The lamp's software update, for the app's Lamp 2 page (#2194):
-        // only with `LAMP_APP_UPDATE=on`.
+        // only with the update page.
         "update.status" if on(lamp, kind) => {
             let mut status = crate::update::status(lamp.update_status(), lamp.engines_page())?;
             // The default agent beside the agents (#6492), when lamp-tasks
@@ -1639,7 +1639,7 @@ pub mod tests {
         let _ = std::fs::remove_dir_all(&folder);
     }
 
-    /// #5500: the owner's two yeses, with `LAMP_APP_CONSENT=on` only.
+    /// #5500: the owner's two yeses, only with a consent place.
     /// Off: neither kind in `can`, each "not on this lamp". On a lamp with a
     /// slide: face expressions alone, read from its file with its `rev` and
     /// set through the helper against the `rev` the app saw, the reply what
@@ -1779,7 +1779,7 @@ pub mod tests {
 
     /// #7767, slice 6: `system.info`'s `can` carries
     /// [`crate::consent::DEFAULTS_ON`] only with the app's yeses taken
-    /// (`LAMP_APP_CONSENT=on`) and `LAMP_NOTICING_BY_DEFAULT=on`, so the app
+    /// (a consent place) and `LAMP_NOTICING_BY_DEFAULT=on`, so the app
     /// reads a missing answer as on only on a lamp that ships the default.
     /// It is no kind: asked, it is refused as any unknown one.
     #[test]
@@ -2461,7 +2461,7 @@ pub mod tests {
             "system.shutdown",
             "guard.on",
             "guard.off",
-            // Without LAMP_APP_MAKE_SKILL=on (#2813).
+            // With no maker's socket (#2813).
             "skills.make",
             "skills.made",
             "speaker.boost",
@@ -3001,7 +3001,7 @@ pub mod tests {
         );
     }
 
-    /// #4153: `update.check` is answered only with `LAMP_APP_UPDATE=on`,
+    /// #4153: `update.check` is answered only with the update page,
     /// with `update.status`'s object and `"check": "started"` once a
     /// running lamp-update has the check. Refused, with what the app shows,
     /// while a round runs, within a minute of the last, and when no
