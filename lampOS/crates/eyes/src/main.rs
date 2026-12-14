@@ -1307,7 +1307,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 photos_looked: None,
                 held: lamp_eyes::who::Held::new(lamp_eyes::who::known_hold_on())
                 .following(lamp_eyes::bus_out::follows_from_environment())
-                .unsure_holds(lamp_eyes::who::known_unsure_on())
                 .holds_on_id(lamp_eyes::who::known_on_id_on())
                 .sticky(lamp_eyes::who::sticky_on())
                 .follows_near(lamp_eyes::who::follow_near_new_id_on())

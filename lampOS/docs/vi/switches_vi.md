@@ -11,6 +11,22 @@ gián tiếp mà công cụ không nhận ra. Chạy từ thư mục gốc của
 
     python3 -B -I lampOS/tools/feature-flag-check/check.py BASE HEAD
 
+## Giữ kín danh tính khi chưa chắc chắn (#5738)
+
+Khi bật `LAMP_FACE_KNOWN_HOLD`, cả `lamp-eyes` và chương trình phát lại
+đều áp dụng cùng một quy tắc, không cần công tắc riêng. Nếu không đọc
+được đặc trưng khuôn mặt và không còn theo dõi liên tục được cùng một
+khuôn mặt ở gần, đèn tạm chuyển tên và mã khuôn mặt sang `known-unsure`
+và `known-unsure-face`. Chương trình đọc tệp `known` sẽ không thấy tên.
+Khi có khuôn mặt ở gần, đèn kiểm tra lại mỗi 0,5 giây. Mã theo dõi cũ
+xuất hiện trở lại không đủ để khôi phục tên.
+
+Một lần nhận diện mới sẽ xác nhận hoặc xóa danh tính. Thời hạn giữ
+thông thường vẫn là 4 giây. Chế độ giữ lâu vẫn dùng giới hạn riêng
+30 giây. Giọng nói thứ hai chờ tối đa 1 giây sau khi câu nói kết thúc.
+Nếu vẫn chưa xác định được người nói, câu nói được tính cho cả phòng.
+Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc được đặc trưng.
+
 ## Thông tin về phòng (`LAMP_VOICE_WORLD_CONTEXT`, #9152)
 
 Bản sản phẩm bật `LAMP_VOICE_WORLD_CONTEXT=on` trong `lamp-voice.service`
