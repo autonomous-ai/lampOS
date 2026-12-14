@@ -2902,18 +2902,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     forms, a yes to an offer and to none, a yes after a second offer, a no,
     a yes after a no and a second offer, a correction after a yes);
     `remember::tests` for the observation pass's bare answers, on and off.
-- **A keep's relative day words get their date** (#9377,
-  `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
-  set). "Remember I have a doctor's appointment tomorrow" was kept as
-  said, so days later the lamp still spoke of "tomorrow". With the switch,
-  every `remember`'s text, as `remember::request` sends it (the one place
-  a keep's text is written from, on either memory), goes through
-  `remember::dates::keep_text`: each clear relative day word keeps its
-  words and gains its date in parentheses, from the lamp's local day at
-  the moment it is kept (`wall_ms` in `wall_zone`, the system zone), in
-  the phrase's own language: "tomorrow (Thu 3 Dec)", "next week (Mon 7
-  Dec–Sun 13 Dec)", "ngày mai (thứ Năm 3/12)", "thứ sáu tuần sau (thứ
-  Sáu 11/12)".
+- **Saved memories include dates for relative days** (#9377). Both voice
+  routes and both memory clients use `remember::request`. Before writing
+  a memory, `remember::dates::keep_text` adds the date in parentheses
+  after each clear relative day phrase. It uses the local day at save
+  time (`wall_ms` in `wall_zone`) and the phrase's language. Examples
+  include "tomorrow (Thu 3 Dec)", "next week (Mon 7 Dec–Sun 13 Dec)",
+  "ngày mai (thứ Năm 3/12)" and "thứ sáu tuần sau (thứ Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
     yesterday, the day before yesterday (two days back, with or without
     "the"); "this", "next" or "on" before a weekday; this weekend; next
@@ -2936,12 +2931,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - **Left as said:** unclear words (soon, later, some day, sắp, lát
     nữa), a word already followed by "(", a keep with none, and a "this",
     "on" or "vào" weekday in a line with a past word (went, last, met, đã,
-    rồi, trước: "went to the dentist on Friday" is no coming Friday). Off,
-    the text is byte for byte as before. With the switch a kept thing is
-    shown to the session in its dated words, as the store has it, so a
-    correction or a "said again" matches it.
+    rồi, trước: "went to the dentist on Friday" is no coming Friday).
+    The session uses the stored wording, including dates, to match
+    corrections and repeated requests.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
-    Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
+    Wednesday 2 December 2026 at UTC+7, the unchanged lines and the
     lamp's local day against UTC).
 - **A told line's relative day words get their date when read back**
   (`LAMP_TOLD_DATES=on`, both voice routes and both clients; off unless
@@ -2983,15 +2977,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     switch ("a week tomorrow" dates its tomorrow; "a month and two days
     ago" stays as said); dating a phrase of weeks is #9959
     (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`).
-    On, a keep is dated by them too (`dates::rules`, with
-    `LAMP_KEEP_DATES`); `on::names_the_day` (`LAMP_MEMORY_EVENTS`) is
-    unchanged.
+    When enabled, these rules also apply to saved memories (`dates::rules`).
+    The event rule `on::names_the_day` (`LAMP_MEMORY_EVENTS`) is unchanged.
     Off, every consumer is byte for byte as before, but for a keep's "the
     day before yesterday", two days back either way (it was dated as
     yesterday).
   - **Link words:** a recall line's words for linking (`found_words`) are the stored line's, the dates put in taken
     out (`dates::undated`).
-  - **Not dated here:** a kept thing's text (`LAMP_KEEP_DATES` dates it as
+  - **Not dated here:** a kept thing's text (`dates::keep_text` dates it as
     it is kept), the session note's facts and the night's chapters (written
     by the night pass, which is given each record's day).
   - Tests: `remember::dates::tests::a_told_line_is_dated_from_the_day_it_was_said`
