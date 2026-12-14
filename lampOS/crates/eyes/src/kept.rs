@@ -88,8 +88,8 @@ impl Kept {
         Self::up_to(path, MOST_BYTES)
     }
 
-    /// A file that takes frames of up to `most` bytes: a full look's still
-    /// asked for at a size of its own (`full_look::LARGE_MOST_BYTES`).
+    /// A file that takes frames of up to `most` bytes: `camera/image`'s
+    /// frame at the camera's own size (`camera_image`).
     pub fn up_to(path: PathBuf, most: usize) -> Self {
         let mut writing = path.clone().into_os_string();
         writing.push(".new");
@@ -221,14 +221,6 @@ fn removed(path: &Path) -> bool {
     }
 }
 
-/// The camera closed, for whatever reason: the working frame and a full
-/// look's still are both gone, at once (#842).
-pub fn forget_all(working: &mut Option<Kept>, still: &mut Option<Kept>) {
-    for kept in [working, still].into_iter().flatten() {
-        kept.forget();
-    }
-}
-
 /// How large the near face is, said on `eyes/near` after each look that finds
 /// one ([`lamp_msgs::EyesNear`], #10152: once a file the voice read, `present`
 /// in the eyes' runtime folder): how the voice knows someone has come to sit in
@@ -293,32 +285,6 @@ impl Drop for Kept {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-
-    /// Reviewer's case on #842: a still finished just before the eyes close
-    /// the camera to try the full size again, and the reopen fails. Every
-    /// close goes through `forget_all`, so the still is gone with the
-    /// working frame at once, not left for a 3 s expiry that a failed
-    /// reopen's early return would skip.
-    #[test]
-    fn a_camera_close_removes_the_working_frame_and_the_still_at_once() {
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-eyes-forget-all-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        fs::create_dir_all(&directory).unwrap();
-        let (working_path, still_path) = (directory.join("sight.jpg"), directory.join("full.jpg"));
-        let mut working = Some(Kept::new(working_path.clone()));
-        let mut still = Some(Kept::new(still_path.clone()));
-        working.as_mut().unwrap().keep(&frame(true, 10)).unwrap();
-        still.as_mut().unwrap().keep(&frame(true, 10)).unwrap();
-        assert!(working_path.exists() && still_path.exists());
-        forget_all(&mut working, &mut still);
-        assert!(!working_path.exists() && !still_path.exists());
-        // Without the files, nothing to do.
-        forget_all(&mut None, &mut None);
-        fs::remove_dir_all(&directory).unwrap();
-    }
 
     /// #1441: each keep's check, write and rename are counted, with its
     /// bytes, for the eyes' 10 s line; a refused frame counts its check
@@ -505,7 +471,7 @@ mod tests {
         assert!(kept.keep(&frame(false, 10)).is_err());
         assert!(kept.keep(&frame(true, MOST_BYTES)).is_err());
         assert_eq!(fs::read(&path).unwrap(), second);
-        // A still's file takes what its own bound allows, and no more.
+        // A file with a larger bound takes what it allows, and no more.
         let large = directory.join("full.jpg");
         let mut still = Kept::up_to(large.clone(), 4 * MOST_BYTES);
         still.keep(&frame(true, MOST_BYTES)).unwrap();

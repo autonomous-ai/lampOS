@@ -47,22 +47,12 @@ pub const LOOK_FLAG: &str = "--eyes-look";
 /// cannot make out rather than guess. The worker is told with a flag after
 /// the look's path.
 pub const LOOK_FULL_FLAG: &str = "--eyes-look-full";
-/// The still's longer side for every full look, in pixels from 320 to
-/// 4096 (`LAMP_LOOK_FULL_SIDE`, off unless set), for writing on paper
-/// (#941). One look may ask its own side instead ([`Look::side_next`]). Not
-/// made since a look's picture is taken from `camera/image` (#10152): the
-/// still is the camera's own frame, and the journal says a side was asked.
-pub const LOOK_FULL_SIDE_ENVIRONMENT: &str = "LAMP_LOOK_FULL_SIDE";
-/// The sides a look may ask for.
+/// The sides one look may ask for ([`Look::side_next`], #941). Not made
+/// since a look's picture is taken from `camera/image` (#10152): the still
+/// is the camera's own frame, and the journal says a side was asked. The
+/// switch that set every look's side went with the eyes' still, which it
+/// alone shaped.
 pub const LOOK_SIDES: std::ops::RangeInclusive<u32> = 320..=4_096;
-
-/// `LAMP_LOOK_FULL_SIDE`, when it is a side a look may ask for.
-pub fn side_from_environment() -> Option<u32> {
-    std::env::var(LOOK_FULL_SIDE_ENVIRONMENT)
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|side| LOOK_SIDES.contains(side))
-}
 
 /// A look that has not begun this long after the lamp said it would look
 /// is dropped.
@@ -214,8 +204,8 @@ pub fn take_look_full(flags: &[String]) -> (bool, &[String]) {
 }
 
 /// The id of the ask a still was taken for, from the JPEG comment its keeper
-/// puts right after the start of the image (`look_topic::tagged`, as
-/// `lamp-eyes`' `full_look::tagged` does): `FF D8 FF FE`, the length,
+/// puts right after the start of the image (`look_topic::tagged`, as the
+/// eyes once marked their still): `FF D8 FF FE`, the length,
 /// `lamp-look ID`.
 pub fn still_id(jpeg: &[u8]) -> Option<u64> {
     let [0xff, 0xd8, 0xff, 0xfe, high, low, ..] = *jpeg else {
@@ -272,21 +262,14 @@ pub struct Look {
     /// The next ask's id: from the clock when this began, so that a still
     /// of a service that stopped is not taken for one of the next.
     next_id: u64,
-    /// The still's side for every look, and for the next one only.
-    side: Option<u32>,
+    /// The still's side for the next look only.
     side_next: Option<u32>,
 }
 
 impl Look {
     /// A full look whose still is the voice's own, for a lamp that looks.
     pub fn from_environment() -> Self {
-        Self::new(Some(crate::look_topic::still_file())).with_side(side_from_environment())
-    }
-
-    /// Every look's still at this side; `None`, as before.
-    pub fn with_side(mut self, side: Option<u32>) -> Self {
-        self.side = side.filter(|side| LOOK_SIDES.contains(side));
-        self
+        Self::new(Some(crate::look_topic::still_file()))
     }
 
     /// The next look only at this side: what a skill tool's look step asks
@@ -304,7 +287,6 @@ impl Look {
             full,
             asked: None,
             next_id: now_ms.max(1),
-            side: None,
             side_next: None,
         }
     }
@@ -323,7 +305,7 @@ impl Look {
         let id = self.next_id;
         self.next_id += 1;
         self.asked = Some((turn, id));
-        Some((id, self.side_next.take().or(self.side)))
+        Some((id, self.side_next.take()))
     }
 
     /// `turn`'s look, asked already, is to ask its still again (a still
@@ -835,7 +817,7 @@ mod tests {
         assert_eq!(take_look_full(&flags), (false, &flags[..]));
     }
 
-    /// A still as the eyes write it (`lamp_eyes::full_look::tagged`).
+    /// A still as it is marked (`look_topic::tagged`).
     #[test]
     fn a_still_s_id_is_read_from_its_comment_and_nothing_else_has_one() {
         assert_eq!(still_id(&still_of(42)), Some(42));
@@ -880,29 +862,20 @@ mod tests {
     }
 
     #[test]
-    fn a_look_asks_no_side_unless_one_is_set_and_one_look_may_ask_its_own() {
-        let path = PathBuf::from("/run/lampos-eyes/full-look.jpg");
-        // Unset: no side, as before.
-        let mut look = Look::new(Some(path.clone()));
+    fn a_look_asks_no_side_unless_one_look_asks_its_own() {
+        let path = PathBuf::from("/run/lamp-test/look.jpg");
+        // No side, as before.
+        let mut look = Look::new(Some(path));
         assert_eq!(look.ask(1).unwrap().1, None);
         // One look at its own side, the next as before.
         look.side_next(3_264);
         assert_eq!(look.ask(2).unwrap().1, Some(3_264));
         assert_eq!(look.ask(3).unwrap().1, None);
-        // A side the eyes do not take is none.
+        // A side outside 320 to 4096 is none.
         look.side_next(100);
         assert_eq!(look.ask(4).unwrap().1, None);
-        // Every look at a side, one look at another.
-        let mut look = Look::new(Some(path)).with_side(Some(2_048));
-        assert_eq!(look.ask(1).unwrap().1, Some(2_048));
-        look.side_next(3_264);
-        assert_eq!(look.ask(2).unwrap().1, Some(3_264));
-        assert_eq!(look.ask(3).unwrap().1, Some(2_048));
-        assert_eq!(
-            Look::new(None).with_side(Some(5_000)).side,
-            None,
-            "outside 320 to 4096"
-        );
+        look.side_next(5_000);
+        assert_eq!(look.ask(5).unwrap().1, None);
     }
 
     /// The eyes' folder is another user's: the still is read only as a

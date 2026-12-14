@@ -1715,12 +1715,22 @@ nhận sẽ được ghi một lần vào nhật ký lúc bộ giữ ảnh khở
 (`look_topic::say_sim_run`): bản build `sim-paths` ghi thư mục bị từ chối
 (không tuyệt đối, có `..`, hoặc đường dẫn dài quá 200 byte) cùng các đường
 dẫn dưới `/run` được dùng thay; bản build khác ghi rằng biến này bị bỏ qua.
-Vẫn giữ, để làm
-tiếp theo quy tắc topic: phía mắt của `{"look_full":ID}` và
-`--full-look-file` (không còn gì hỏi ảnh tĩnh đó: không phần nào của sản phẩm,
-kể cả đèn ảo); `LAMP_EYES_SIGHT_FILE` (ảnh gửi kèm
-khi người bắt đầu nói, sản phẩm không bật); `LAMP_LOOK_FULL_SIDE` và
-`look = { side = N }` của skill (không còn được làm, nhật ký ghi lại).
+Sau đó đã bỏ khỏi mắt (#10152): ảnh tĩnh riêng của mắt cho cái nhìn. Lời hỏi
+`{"look_full":ID}` (hay `{"look_full":ID,"side":N}`) trên socket permit của
+mắt không còn hỏi gì (bị bỏ qua); `--full-look-file PATH` và
+`--full-look-movement on|off`, mà các unit cũ còn truyền, mỗi cái được nhận
+một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi động; mắt không còn ghi
+`/run/lampos-eyes/look.jpg` hay `/run/lampos-eyes/full-look.jpg`.
+`lamp-eyes --full-look 1280x960` (của sản phẩm) tự nó đặt cỡ của camera: khung
+`camera/image`, tức ảnh của cái nhìn. Bỏ khỏi giọng nói cùng lúc:
+`LAMP_LOOK_FULL_SIDE`, công tắc đặt cạnh ảnh tĩnh của mọi cái nhìn và chỉ có
+tác dụng với ảnh tĩnh của mắt; unit nào còn đặt nó thì không thay đổi gì.
+Vẫn giữ, để làm tiếp theo quy tắc topic: `LAMP_EYES_SIGHT_FILE` (ảnh gửi kèm
+khi người bắt đầu nói, sản phẩm không bật), và tệp sight của mắt
+(`/run/lampos-eyes/sight.jpg`, còn phần khác đọc) cùng
+`tools/played/full-look-row.sh`, công cụ đo chi phí `--sight-from-look` của
+tệp đó; `look = { side = N }` của skill (không được làm, nhật ký ghi rằng có
+hỏi một cạnh).
 
 Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
 (`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` chỉ
