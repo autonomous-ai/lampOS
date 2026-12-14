@@ -8103,9 +8103,13 @@ the same code for both writers.
   comment). The judge took 811-1302 ms. A build host has no
   `lamp-services`, so the copied-grant rule can't show there; its tests
   do. No price-watch draft failed in the four runs, so (1) never held one
-  (0 of 400 on makes): its evidence is the unit tests alone. The lamp
-  check owed is the kit-10046 spoken sample on art with this branch, which
-  must include a failed price-watch draft.
+  (0 of 400 on makes): its evidence is the unit tests alone. The kit-10046
+  spoken sample on art 1213b with this branch (e98f7d93bc, OpenClaw on
+  lamp-9adf, 14 Dec) is a ROW PASS, 5 gains and 0 losses against the
+  same-day release
+  (https://github.com/autonomous-ai/lampOS/pull/10065#issuecomment-7688511064);
+  it does not show a failed price-watch draft, so (1) still rests on its
+  unit tests.
   **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
   as words, silent (a lone dash or none) or failed (`task::ran`). Only a
