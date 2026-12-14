@@ -72,8 +72,7 @@ pub struct Senses {
     /// ([`crate::ring_mood`]).
     pub mood: Option<crate::ring_mood::RingMood>,
     pub unplug: Option<crate::ring_unplug::RingUnplug>,
-    /// Expression's night sleep, for the asleep face at rest (#3748): only
-    /// with `LAMP_NIGHT_ASLEEP_FACE=on` ([`crate::ring_night`]).
+    /// Expression's night sleep, for the asleep face at rest (#3748) ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
     /// An update's breath and its one look after (#7516): only with
     /// `LAMP_RING_UPDATE=on` ([`crate::ring_update`]).
@@ -347,10 +346,7 @@ pub fn run_continuous(
         .filter(|_| lamp_body::unplug::enabled())
         .map(crate::ring_unplug::RingUnplug::on)
         .transpose()?;
-    let night = bus_root
-        .filter(|_| crate::ring_night::enabled())
-        .map(crate::ring_night::RingNight::on)
-        .transpose()?;
+    let night = bus_root.map(crate::ring_night::RingNight::on).transpose()?;
     let update = bus_root
         .filter(|_| crate::ring_update::enabled())
         .map(crate::ring_update::RingUpdate::on)

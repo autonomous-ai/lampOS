@@ -2274,7 +2274,7 @@ fn the_muted_waits_own_closures_count_the_slide_for_a_taps_face() {
     assert_eq!(faces_for(PrivacyState::Allowed), 0, "the slide open");
 }
 
-/// #7224 (`LAMP_GUARD_SIGN=on`): the muted wait tells the asleep face the
+/// #7224: the muted wait tells the asleep face the
 /// guard's mute on every look while it holds, with one time for the wait,
 /// the first pulse once the face has come in; nothing from the look where
 /// the mute is no longer the guard's, and nothing for a person's mute or a

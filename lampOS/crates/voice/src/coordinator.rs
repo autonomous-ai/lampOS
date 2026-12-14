@@ -2163,12 +2163,12 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
     )
 }
 
-/// With `light` (`LAMP_LIGHT_WHILE_MUTED=on`, #1816), the person's light is
+/// With `light` (#1816), the person's light is
 /// said and taken at each look, with no session's ring worker to do it; it
 /// draws nothing, and is let go before this returns, so the next session's
 /// ring worker owns it again.
 ///
-/// With `guard` (the asleep face's [`Asleep::owed`], `LAMP_GUARD_SIGN=on`,
+/// With `guard` (the asleep face's [`Asleep::owed`],
 /// #7224), on each look while the mute is the restart guard's
 /// ([`HandControls::restored_after_fault`]), from when its pulses come:
 /// [`crate::ring_asleep::GUARD_FIRST_AFTER`] after the first look that
@@ -3768,12 +3768,9 @@ fn run_source(
                         crate::ring_asleep::SleepFace::new(move || sleeping_face(ceiling), yields)
                     });
                     // The restart guard's mute pulses on the asleep face
-                    // (#7224, `LAMP_GUARD_SIGN=on`).
+                    // (#7224).
                     #[cfg(target_os = "linux")]
-                    let guard = asleep
-                        .as_ref()
-                        .filter(|_| crate::ring_asleep::guard_enabled_from_environment())
-                        .map(crate::ring_asleep::Asleep::owed);
+                    let guard = asleep.as_ref().map(crate::ring_asleep::Asleep::owed);
                     #[cfg(not(target_os = "linux"))]
                     let guard = None;
                     let outcome = muted_wait_pulsing(

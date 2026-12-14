@@ -43,10 +43,6 @@ pub const TAP_SHOWS: Duration = Duration::from_millis(1_000);
 /// Its fade in, and its fade out, each.
 pub const TAP_FADE: Duration = Duration::from_millis(250);
 
-/// The switch for the restart guard's sign on the asleep face (#7224): only
-/// with `LAMP_GUARD_SIGN=on`, and only where the asleep face is shown.
-pub const GUARD_SWITCH: &str = "LAMP_GUARD_SIGN";
-
 /// How long after the muted wait first finds the guard's mute its first
 /// pulse comes: once the face has waited and faded in ([`AFTER`],
 /// [`FADE_IN`]), so the first is seen whole.
@@ -72,16 +68,6 @@ impl Pulses {
         let into = Duration::from_nanos((elapsed.as_nanos() % self.every.as_nanos()) as u64);
         (into < self.takes).then(|| into.as_secs_f32() / self.takes.as_secs_f32())
     }
-}
-
-/// Whether the guard's sign is on in this process's environment (#7224).
-pub fn guard_enabled_from_environment() -> bool {
-    guard_enabled(std::env::var(GUARD_SWITCH).ok().as_deref())
-}
-
-/// Whether the guard sign's switch's value turns it on: only `on`.
-pub fn guard_enabled(value: Option<&str>) -> bool {
-    enabled(value)
 }
 
 /// The muted wait tells the painter when the restart guard's pulses begin.
@@ -916,15 +902,6 @@ mod tests {
                 let offset = lamp_ring::PRIMER_BYTES + index * 24;
                 frame.bytes()[offset..offset + 24].contains(&0xFC)
             })
-    }
-
-    /// #7224: the guard's sign is off unless its switch is set to `on`.
-    #[test]
-    fn the_guard_sign_is_off_unless_set_to_on() {
-        assert!(guard_enabled(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!guard_enabled(value), "{value:?}");
-        }
     }
 
     /// #7224: the guard's pulse is the asleep face with the whole ring

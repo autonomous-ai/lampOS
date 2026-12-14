@@ -2111,3 +2111,11 @@ Khi có dữ liệu người nói và `voice/state`, mắt chọn một người
 Thân đèn giữ hướng nếu mất dấu người đó. Nếu thiếu dữ liệu hoặc có nhiều
 người đủ điều kiện, đèn vẫn dùng cách chọn khuôn mặt gần như bình thường.
 Hành vi này không còn công tắc riêng.
+
+### Đèn vòng khi ngủ hoặc tắt micrô (#10592)
+
+Khi có đèn vòng và bus, ứng dụng vẫn đọc và đổi trạng thái đèn lúc tắt
+micrô. Màu mới chỉ hiện khi đèn thức, không che tín hiệu riêng tư. Ban đêm,
+đèn vòng dùng trạng thái ngủ còn hiệu lực từ Expression khi đèn cá nhân đã
+tắt. Chỉ khi bộ bảo vệ tắt micrô sau lỗi khởi động lại, mặt ngủ mới sáng màu
+hổ phách bốn giây mỗi phút. Người dùng tự tắt micrô sẽ không thấy tín hiệu này.
