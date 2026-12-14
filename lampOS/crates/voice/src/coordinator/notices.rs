@@ -15,7 +15,7 @@ pub(super) struct FailureNotices {
     /// It can again: said only if `offline` was.
     back_online: std::result::Result<Arc<Recording>, Missing>,
     /// The internet answers but the voice service does not, and nothing
-    /// else can answer (#830, `LAMP_SERVICE_DOWN_LINE=on`): said once an
+    /// else can answer (#830): said once an
     /// outage, by a local-only turn, in place of `offline`.
     service_down: std::result::Result<Arc<Recording>, Missing>,
     /// The Wi-Fi helper's line with no network (#1959): played only when
@@ -286,7 +286,7 @@ fn notice_words(kind: NoticeKind) -> Option<&'static str> {
 /// (a cough must not make the lamp apologise).
 /// `back`: the turn the lamp takes for itself to say it is back online.
 /// `service`: taken while the internet answers but the voice service does
-/// not (`LAMP_SERVICE_DOWN_LINE=on`), so its line is the service's.
+/// not, so its line is the service's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct LocalOnly {
     pub(super) speech: bool,
