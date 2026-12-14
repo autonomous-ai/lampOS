@@ -488,17 +488,9 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             lamp_seen::JOURNAL_LABELS
         );
     }
-    // The board's heat (#7879): with LAMP_HEAT_BACKOFF=on, read at most
-    // once a second, and the bursts and posture frames spaced out on a warm
-    // or hot board. Off, nothing is read and the pace is today's.
-    let mut heat_in = lamp_seen::heat::enabled_from_environment()
-        .then(|| lamp_seen::heat::HeatIn::on(bus.clone()));
-    if heat_in.is_some() {
-        eprintln!(
-            "lamp-seen: {}=on: the bursts and posture frames ease off on a warm or hot board",
-            lamp_seen::heat::SWITCH
-        );
-    }
+    // The board's heat (#7879): read at most once a second, and the bursts
+    // and posture frames spaced out on a warm or hot board.
+    let mut heat_in = lamp_seen::heat::HeatIn::on(bus.clone());
     let mut paced = lamp_seen::heat::Pace::FULL;
     let mut doing_said: Option<Instant> = None;
     let started = Instant::now();
@@ -660,20 +652,11 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             // The pace for the board's heat: the
             // next burst and posture frame only, never the frames within a
             // burst or any gate.
-            let level = heat_in
-                .as_mut()
-                .map_or(lamp_msgs::HeatLevel::Ok, lamp_seen::heat::HeatIn::level);
-            let pace = lamp_seen::heat::Pace::at(level, heat_in.is_some())
+            let level = heat_in.level();
+            let pace = lamp_seen::heat::Pace::at(level)
                 .holding(holds.as_ref().is_some_and(hold::Hold::held));
             if pace != paced {
-                if heat_in.is_some() {
-                    eprintln!("lamp-seen: {}", pace.line(level));
-                } else {
-                    eprintln!(
-                        "lamp-seen: bursts every {} s",
-                        pace.burst_every_us / 1_000_000
-                    );
-                }
+                eprintln!("lamp-seen: {}", pace.line(level));
                 paced = pace;
             }
             let outlet = marked.inner_mut();

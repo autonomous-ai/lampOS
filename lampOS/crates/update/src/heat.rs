@@ -1,12 +1,10 @@
 //! The board's heat for OpenClaw's install (#7879; docs/install.md, "Gives
-//! way while it runs"): with `LAMP_HEAT_BACKOFF=on` in lamp-update's own
-//! unit, the install watch ([`crate::hermes_schedule`]) pauses OpenClaw's
+//! way while it runs"): the install watch ([`crate::hermes_schedule`]) pauses OpenClaw's
 //! install in Harness's one-shot while lamp-health's `board/heat` reads
 //! hot, as it does while someone talks (the first builder, 10:42 on
 //! #7879: npm at a full core is what a hot lamp can't afford).
 //!
-//! - **Read only with the switch on** ([`SWITCH`], read once at the
-//!   watch's start), from the topic's kept value at most once a second,
+//! - **Read** from the topic's kept value at most once a second,
 //!   as lamp-seen's `heat::HeatIn` does: never waiting longer than a file
 //!   read, and with no subscriber name.
 //! - **Not hot:** warm or ok, a value past its life (`BoardHeat::LASTS`),
@@ -18,20 +16,8 @@ use lamp_bus::{Bus, Message};
 use lamp_msgs::{BoardHeat, HeatLevel};
 use std::time::{Duration, Instant};
 
-/// The switch, shared with lamp-seen, lamp-eyes and lamp-body: off unless
-/// exactly `on`.
-pub const SWITCH: &str = "LAMP_HEAT_BACKOFF";
 pub const TOPIC: &str = BoardHeat::TOPIC;
 const LOOK_EVERY: Duration = Duration::from_secs(1);
-
-/// Whether the switch's value turns it on: only `on`.
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
-}
 
 /// The level `message` says, read at `now_us` (this boot's monotonic
 /// clock): ok unless it is fresh and valid.
@@ -49,10 +35,10 @@ pub fn level_in(message: &Message, now_us: u64) -> HeatLevel {
         .map_or(HeatLevel::Ok, |said| said.level)
 }
 
-/// Whether the board's `level` holds the install now: only hot, only with
-/// the switch `on`, and only on OpenClaw's turn (`openclaw_turn`).
-pub fn holds(level: HeatLevel, on: bool, openclaw_turn: bool) -> bool {
-    on && openclaw_turn && level == HeatLevel::Hot
+/// Whether the board's `level` holds the install now: only hot, and only on
+/// OpenClaw's turn (`openclaw_turn`).
+pub fn holds(level: HeatLevel, openclaw_turn: bool) -> bool {
+    openclaw_turn && level == HeatLevel::Hot
 }
 
 /// lamp-update's end of `board/heat`.
