@@ -1,19 +1,18 @@
-//! The frames: a client of the camera's frame link (`lamp_camera::frames`,
-//! the `perception` role), kept to that module's rules (#6543):
+//! The frames: the camera's end as this part takes it, `camera/image`
+//! ([`crate::image_topic`], #10152), kept to the camera's rules (#6543):
 //!
 //! - **One request at a time**, and only while the gate ([`crate::gate`])
 //!   is open in this same step; a frame that arrives is used only under it.
-//! - **Copy first**: the client copies the frame into this part's one
+//! - **Copy first**: the source copies the frame into this part's one
 //!   buffer before anything else happens to it, and nothing here borrows
 //!   the camera's bytes.
-//! - **The grant kept and checked**: the first frame's `CameraGrant` is
-//!   kept; a frame under another grant means the camera's privacy lineage
+//! - **The lineage kept and checked**: the first frame's [`Lineage`] is
+//!   kept; a frame under another lineage means the camera's privacy
 //!   changed, and it is dropped with everything else.
 //! - **On a privacy close, drop everything**: the gate closed for any
-//!   reason, the link closed by the camera (its privacy close closes every
-//!   consumer), or an error: the connection goes (its partial frame with
-//!   it), the request in flight is forgotten, the copy is wiped and the
-//!   grant let go.
+//!   reason, the camera closed (the source says so), or an error: the
+//!   source lets go of what it holds, the request in flight is forgotten,
+//!   the copy is wiped and the lineage let go.
 //!
 //! Each copy is handed to a [`Sink`]: the one place a frame would go to
 //! the server. In phase 1 that is [`Discard`], and the copy is wiped right
@@ -23,22 +22,8 @@
 //! sending stops ([`Sink::stopped`]): the ring's mark
 //! ([`crate::mark::Marked`]) wraps the sink there, so no frame is asked for
 //! or passed, to `Discard` too, unless the ring said it drew the mark.
-//!
-//! The link is read by a thread of its own ([`Drained`]), never by the
-//! serve loop: the camera closes a reader that leaves a frame unread for
-//! 0.5 s (`STALL_DEADLINE_US`), its kernel buffer holds about 16 KiB, and a
-//! frame of the eyes' full look is several times that, so a loop that
-//! reads once a 100 ms tick, and longer while a frame is scaled for
-//! sending, took the frame too slowly and lost the link mid-burst. The
-//! thread copies a whole frame into one slot of its own, which the next
-//! step takes and wipes; a loss, the gate closing or a stop wipes it too.
 use crate::gate::Closed;
-use lamp_camera::frames::{DerivedImage, FrameClient, FrameMeta};
-use lamp_turn_owner::CameraGrant;
 use std::io;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::thread::JoinHandle;
-use std::time::Duration;
 use zeroize::Zeroize;
 
 /// The newest frame asked for may be at most this old when the camera
@@ -48,23 +33,18 @@ pub const MAX_AGE_US: u32 = 500_000;
 /// its own rate ([`Taker::with_every`]: activity's bursts).
 pub const EVERY_US: u64 = 5_000_000;
 
-/// Where a frame's privacy lineage comes from: the camera's grant on its
-/// frame link, or `camera/image`'s publisher (its topic boot, which the eyes
-/// begin again with each start). A frame under another lineage than the
-/// last one's means the camera's privacy changed: everything is dropped.
+/// A frame's privacy lineage: `camera/image`'s publisher (its topic boot,
+/// which the eyes begin again with each start), and this reader's session,
+/// one more after each close of the camera it saw ([`crate::image_topic`]).
+/// A frame under another lineage than the last one's means the camera's
+/// privacy changed: everything is dropped.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Lineage {
-    Grant(CameraGrant),
-    /// The publisher's topic boot, and this reader's session: one more after
-    /// each close of the camera it saw ([`crate::image_topic`]).
-    Topic {
-        boot: String,
-        session: u64,
-    },
+pub struct Lineage {
+    pub boot: String,
+    pub session: u64,
 }
 
-/// A frame as this part uses it, from either source ([`FrameClient`]'s
-/// link or [`crate::image_topic::TopicImage`]).
+/// A frame as this part uses it ([`crate::image_topic::TopicImage`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub request: u64,
@@ -72,30 +52,13 @@ pub struct Frame {
     pub format: [u8; 4],
     pub width: u32,
     pub height: u32,
-    /// Present when the bytes are a reduced copy of the camera's frame.
-    pub derived: Option<DerivedImage>,
     /// When the frame was captured, on this part's clock (the boot clock's
     /// microseconds, as the ring's mark is).
     pub dequeue_completed_at_us: u64,
 }
 
-impl From<FrameMeta> for Frame {
-    fn from(meta: FrameMeta) -> Self {
-        Self {
-            request: meta.request,
-            lineage: Lineage::Grant(meta.grant),
-            format: meta.format,
-            width: meta.width,
-            height: meta.height,
-            derived: meta.derived,
-            dequeue_completed_at_us: meta.dequeue_completed_at_us,
-        }
-    }
-}
-
-/// The camera's end, as this part uses it: [`FrameClient`] or
-/// `camera/image` ([`crate::image_topic::TopicImage`]) in the product, a
-/// stand-in in tests.
+/// The camera's end, as this part uses it: `camera/image`
+/// ([`crate::image_topic::TopicImage`]) in the product, a stand-in in tests.
 pub trait Source {
     fn connected(&self) -> bool;
     /// One nonblocking step of connecting: `Ok(true)` once connected.
@@ -106,192 +69,6 @@ pub trait Source {
     fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<Frame>>;
     /// Drop the connection, its partial frame and the request in flight.
     fn disconnect(&mut self);
-}
-
-impl Source for FrameClient {
-    fn connected(&self) -> bool {
-        self.is_connected()
-    }
-    fn connect(&mut self) -> io::Result<bool> {
-        FrameClient::connect(self)
-    }
-    fn outstanding(&self) -> Option<u64> {
-        FrameClient::outstanding(self)
-    }
-    fn request(&mut self, max_age_us: u32) -> io::Result<u64> {
-        FrameClient::request(self, max_age_us)
-    }
-    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<Frame>> {
-        FrameClient::poll(self, jpeg).map(|meta| meta.map(Frame::from))
-    }
-    fn disconnect(&mut self) {
-        FrameClient::disconnect(self)
-    }
-}
-
-/// How often the reader thread reads the link while a frame is asked for:
-/// a frame of a few hundred KiB, 16 KiB a read, comes well within the
-/// camera's 0.5 s.
-pub const DRAIN_EVERY: Duration = Duration::from_millis(2);
-/// How long the reader thread waits with nothing asked for, unless a
-/// request or a stop wakes it.
-const IDLE_WAIT: Duration = Duration::from_millis(100);
-
-/// What the reader thread and the serve loop share.
-struct Shared<S> {
-    source: S,
-    /// The thread's one copy: a whole frame, until the next step takes it.
-    jpeg: Vec<u8>,
-    frame: Option<Frame>,
-    /// The link failed while the thread read it: told at the next step.
-    failed: Option<io::Error>,
-    stop: bool,
-}
-
-impl<S: Source> Shared<S> {
-    fn wipe(&mut self) {
-        self.jpeg.zeroize();
-        self.frame = None;
-    }
-}
-
-/// A [`Source`] whose link is read by a thread of its own, so it is
-/// drained however long the serve loop's step takes (the camera's
-/// 0.5 s stall rule). The thread only reads while a request is out, and
-/// only until a whole frame has come; that frame waits in one slot,
-/// copied, for the next [`Source::poll`], which moves it into the
-/// taker's buffer and wipes the slot. A failure drops the connection at
-/// once and is said at the next step; a disconnect (the gate closing, a
-/// loss, a stop) wipes the slot. Dropped, the thread stops and the slot
-/// is wiped.
-pub struct Drained<S: Source> {
-    shared: Arc<(Mutex<Shared<S>>, Condvar)>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl<S: Source + Send + 'static> Drained<S> {
-    pub fn new(source: S) -> io::Result<Self> {
-        let shared = Arc::new((
-            Mutex::new(Shared {
-                source,
-                jpeg: Vec::new(),
-                frame: None,
-                failed: None,
-                stop: false,
-            }),
-            Condvar::new(),
-        ));
-        let theirs = Arc::clone(&shared);
-        let thread = std::thread::Builder::new()
-            .name("seen-frames".into())
-            .spawn(move || drain(&theirs))?;
-        Ok(Self {
-            shared,
-            thread: Some(thread),
-        })
-    }
-}
-
-impl<S: Source> Drained<S> {
-    fn lock(&self) -> MutexGuard<'_, Shared<S>> {
-        self.shared
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
-
-/// The reader thread: reads while a request is out and no whole frame
-/// waits, every [`DRAIN_EVERY`].
-fn drain<S: Source>(shared: &(Mutex<Shared<S>>, Condvar)) {
-    let (lock, wake) = shared;
-    let mut held = lock
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    while !held.stop {
-        let reading = held.failed.is_none()
-            && held.frame.is_none()
-            && held.source.connected()
-            && held.source.outstanding().is_some();
-        if reading {
-            let state = &mut *held;
-            match state.source.poll(&mut state.jpeg) {
-                Ok(Some(meta)) => state.frame = Some(meta),
-                Ok(None) => {}
-                Err(error) => {
-                    state.source.disconnect();
-                    state.wipe();
-                    state.failed = Some(error);
-                }
-            }
-        }
-        let wait = if reading { DRAIN_EVERY } else { IDLE_WAIT };
-        held = wake
-            .wait_timeout(held, wait)
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .0;
-    }
-}
-
-impl<S: Source> Source for Drained<S> {
-    fn connected(&self) -> bool {
-        let held = self.lock();
-        // A failure not yet said keeps it "connected" until the step's
-        // poll says it.
-        held.source.connected() || held.failed.is_some() || held.frame.is_some()
-    }
-    fn connect(&mut self) -> io::Result<bool> {
-        let mut held = self.lock();
-        if let Some(error) = held.failed.take() {
-            return Err(error);
-        }
-        held.source.connect()
-    }
-    fn outstanding(&self) -> Option<u64> {
-        let held = self.lock();
-        held.source
-            .outstanding()
-            .or(held.frame.as_ref().map(|meta| meta.request))
-    }
-    fn request(&mut self, max_age_us: u32) -> io::Result<u64> {
-        let id = self.lock().source.request(max_age_us)?;
-        self.shared.1.notify_all();
-        Ok(id)
-    }
-    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<Frame>> {
-        let mut held = self.lock();
-        if let Some(error) = held.failed.take() {
-            return Err(error);
-        }
-        let Some(meta) = held.frame.take() else {
-            return Ok(None);
-        };
-        jpeg.clear();
-        jpeg.extend_from_slice(&held.jpeg);
-        held.jpeg.zeroize();
-        Ok(Some(meta))
-    }
-    fn disconnect(&mut self) {
-        let mut held = self.lock();
-        held.source.disconnect();
-        held.wipe();
-        held.failed = None;
-    }
-}
-
-impl<S: Source> Drop for Drained<S> {
-    fn drop(&mut self) {
-        {
-            let mut held = self.lock();
-            held.stop = true;
-            held.source.disconnect();
-            held.wipe();
-        }
-        self.shared.1.notify_all();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
 }
 
 /// Where a copied frame goes. Its bytes are lent for the call only and
@@ -311,7 +88,7 @@ pub trait Sink {
     }
     /// A frame copied at `now_us`, lent for the call only.
     fn frame(&mut self, now_us: u64, meta: &Frame, jpeg: &[u8]);
-    /// Sending stopped: the gate closed, the link was lost, the grant
+    /// Sending stopped: the gate closed, the camera was lost, the lineage
     /// changed or the process stops. Called again harmlessly.
     fn stopped(&mut self) {}
 }
@@ -340,9 +117,10 @@ pub enum Step {
     Requested,
     /// A frame was copied and handed to the sink, then wiped.
     Handed,
-    /// A frame came under another grant: dropped, with everything else.
+    /// A frame came under another lineage: dropped, with everything else
+    /// (`grant_changed` on `diagnostics`, its name kept).
     GrantChanged,
-    /// The link closed or failed (the camera's privacy close among the
+    /// The camera closed or failed (the camera's privacy close among the
     /// causes): everything dropped.
     Lost,
 }
@@ -357,7 +135,7 @@ pub struct Counts {
     pub dropped: u64,
 }
 
-/// The frame client and the one buffer a copy lives in.
+/// The camera's end and the one buffer a copy lives in.
 pub struct Taker<S> {
     source: S,
     jpeg: Vec<u8>,
@@ -390,7 +168,7 @@ impl<S: Source> Taker<S> {
         self.counts
     }
 
-    /// Whether anything is held: a connection, a request in flight, a grant
+    /// Whether anything is held: a connection, a request in flight, a lineage
     /// or bytes.
     pub fn holds_anything(&self) -> bool {
         self.source.connected()
@@ -400,7 +178,7 @@ impl<S: Source> Taker<S> {
     }
 
     /// Drop everything: the connection with its partial frame, the request
-    /// in flight, the grant and the copy, wiped.
+    /// in flight, the lineage and the copy, wiped.
     pub fn drop_everything(&mut self) {
         self.source.disconnect();
         self.jpeg.zeroize();
@@ -433,7 +211,7 @@ impl<S: Source> Taker<S> {
         if !self.source.connected() && !self.source.connect()? {
             return Ok(Step::Idle);
         }
-        // A frame is copied into this part's buffer by the client itself.
+        // A frame is copied into this part's buffer by the source itself.
         if let Some(meta) = self.source.poll(&mut self.jpeg)? {
             if self
                 .lineage

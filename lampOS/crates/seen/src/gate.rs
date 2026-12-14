@@ -8,7 +8,7 @@
 //!    say service never opens the gate;
 //! 2. the camera's privacy is open: a fresh `voice/privacy` lease that
 //!    permits capture (the camera looks exactly while the microphone may
-//!    listen, docs/eyes.md); a frame's own grant is checked again when it
+//!    listen, docs/eyes.md); a frame's own lineage is checked again when it
 //!    comes ([`crate::frames`]);
 //! 3. someone is at the desk: a fresh `room/presence` saying someone, and a
 //!    face in view now on `humans/faces/tracked` (a voice alone shows
