@@ -15595,17 +15595,6 @@ async fn a_piece_folded_into_the_next_by_its_sound_keeps_the_chain() {
     );
 }
 
-/// The judge of kept lines is set only before anything else holds the
-/// engine's shared state (the Reviewer-lead's P3 on #8892): set too late, it
-/// fails loudly, never dropped silently.
-#[tokio::test]
-#[should_panic(expected = "judging_kept_lines")]
-async fn the_judge_of_kept_lines_set_too_late_fails_loudly() {
-    let (engine, _, _) = scripted(Arc::new(Script::default()));
-    let _held = engine.shared.clone();
-    let _ = engine.judging_kept_lines(Arc::new(|_, _, _| true));
-}
-
 /// `LAMP_SIMPLE_CALL`: words cut short from a line the one rule let out are
 /// still answered in the place of a held line that cut them (#1712), as
 /// before: only words whose own line the rule never let out are not.
@@ -17224,8 +17213,7 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
             let mut engine = engine
                 .taking_simple_calls()
                 .ending_spoken_stops(true)
-                .heeding(Arc::new(move |_, _, _, _, _| hold))
-                .judging_kept_lines(Arc::new(|_, _, _| false));
+                .heeding(Arc::new(move |_, _, _, _, _| hold));
             if running {
                 crate::made_run::ran_here("photo-booth", std::time::Instant::now());
             }
@@ -17276,8 +17264,7 @@ async fn with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_st
         .taking_simple_calls()
         .ending_spoken_stops(true)
         // No call in its sound, no conversation going on: held.
-        .heeding(Arc::new(|_, _, _, _, _| Some(super::SIMPLE_HELD)))
-        .judging_kept_lines(Arc::new(|_, _, _| false));
+        .heeding(Arc::new(|_, _, _, _, _| Some(super::SIMPLE_HELD)));
     // The voice asked a made skill to run a moment ago: under way.
     let ran_at = std::time::Instant::now();
     crate::made_run::ran_here("photo-booth", ran_at);
@@ -19084,14 +19071,6 @@ async fn a_wordless_call_is_asked_as_the_name_and_a_worded_call_as_said() {
     assert_eq!(whole[0].last(), Some(&Message::user(asked)));
 }
 
-/// #6363, lamp-9adf on 13 Nov: a mail read back, then a line of no words
-/// at the second of the lamp's own arrival move, heard as a call, was
-/// answered as the name, and the one "Yes." after it found the mail dropped
-/// ("the lamp answered request 143 after its read-back with no send"). While
-/// the write waits for its answer such a call is left as a sound; asked as
-/// the name otherwise (here more lines came since), its answer is no other
-/// request. The yes after either sends; a worded line answered with no send
-/// still drops the write.
 #[tokio::test]
 async fn a_wordless_call_between_a_read_back_and_its_yes_keeps_the_write() {
     use crate::services::{NOTHING_WAITING, Pending, Turn, WRITE};
@@ -19119,11 +19098,33 @@ async fn a_wordless_call_between_a_read_back_and_its_yes_keeps_the_write() {
         let mut pending = crate::services::pending_for_test_take();
         crate::services::gate(&mut pending, &send, 2, &yes, now)
     };
-    // The answer awaited: not asked, nothing said, and the yes sends.
+    // The acknowledgment neither discloses the pending write to the
+    // model nor replaces a real answer. A subsequent yes can still send.
     crate::services::pending_for_test(Some(waiting(0)));
-    let asked = asked_with("", |engine| engine, start(1), true, false).await;
-    assert!(asked.is_empty(), "{asked:?}");
-    assert!(sends("").is_ok(), "the yes after a held call sends");
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(String::new())].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(ProviderInput::Called {
+        request: 1,
+        privacy_generation: 1,
+    });
+    engine.submit(end(1));
+    let events = turn(&mut engine).await;
+    assert!(script.asked.lock().unwrap().is_empty());
+    assert_eq!(*script.spoken.lock().unwrap(), [super::CALL_ACK]);
+    assert!(
+        events.iter().any(|event| event.starts_with("audio:")),
+        "{events:?}"
+    );
+    assert!(crate::services::awaits_an_answer());
+    assert!(
+        sends(super::CALL_ACK).is_ok(),
+        "the yes after the acknowledgment sends"
+    );
     // Two lines since, so no answer awaited: asked as the name, and still
     // the yes after its answer sends.
     crate::services::pending_for_test(Some(waiting(2)));
@@ -27732,8 +27733,7 @@ async fn with_simple_call_a_held_lines_words_are_never_answered_by_a_later_wordl
             // conversation is going on.
             .heeding(Arc::new(|_, _, _, _, _| {
                 Some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
-            }))
-            .judging_kept_lines(Arc::new(|_, _, _| false));
+            }));
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
@@ -27771,17 +27771,6 @@ async fn with_simple_call_a_held_lines_words_are_never_answered_by_a_later_wordl
     }
 }
 
-/// The PM's ruling over #1712's carry (c7646297919): a held line's words
-/// are never answered by a later request. Here the later request, with no
-/// words of its own, cuts the line before it short and is let out (a call,
-/// a tap), while the one rule does not let that line out: no call in its
-/// sound, no conversation going on. Before the fix the kept-sound carry
-/// gave it that line's sound first ("goes on from request 1"), so on the
-/// lamp its speech to text heard the held talk as its own and it was
-/// answered (GOAL-RUN 1's request 483). The script's streams hear by the
-/// order they open, not by their sound, so the carry is seen in the sound
-/// the later line's stream took: only its own. Fails before the fix
-/// (Quiet's).
 #[tokio::test]
 async fn with_simple_call_a_line_let_out_never_takes_the_sound_of_a_line_the_rule_holds() {
     let script = Arc::new(Script {
@@ -27795,11 +27784,14 @@ async fn with_simple_call_a_line_let_out_never_takes_the_sound_of_a_line_the_rul
         .heeding(Arc::new(|request, _, _, _, _| {
             (request == 1)
                 .then_some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
-        }))
-        .judging_kept_lines(Arc::new(|_, _, _| false));
+        }));
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
+    // The rule must actually hold the first line before the next
+    // one starts. A fragment cut before judgment is tested below.
+    turn(&mut engine).await;
+    assert_eq!(*engine.shared.held_last.lock().unwrap(), Some(1));
     engine.submit(start(2));
     engine.retire_through(1);
     engine.submit(audio(2, 1));
@@ -27826,12 +27818,8 @@ async fn with_simple_call_a_line_let_out_never_takes_the_sound_of_a_line_the_rul
     );
 }
 
-/// The same carry, kept for a line the one rule lets out: "Lamp," cut at a
-/// pause and its question after it (#1712, the owner on lamp-4ace on 19 Oct
-/// at 16:37). The name's line is a call, so its sound still goes first and
-/// the question is heard whole.
 #[tokio::test]
-async fn with_simple_call_a_called_lines_sound_still_goes_first() {
+async fn a_cut_fragment_and_its_question_need_only_one_call() {
     let script = Arc::new(Script {
         chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
@@ -27839,8 +27827,7 @@ async fn with_simple_call_a_called_lines_sound_still_goes_first() {
     let (engine, _, _) = scripted(script.clone());
     let mut engine = engine
         .taking_simple_calls()
-        .heeding(Arc::new(|_, _, _, _, _| None))
-        .judging_kept_lines(Arc::new(|request, _, _| request == 1));
+        .heeding(Arc::new(|_, _, _, _, _| None));
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
