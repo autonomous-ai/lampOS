@@ -1,6 +1,6 @@
 //! The owner's dev monitor from the app (#5883, `docs/cloud.md`, "The dev
 //! monitor"): lamp-peek's monitor mode (`docs/peek.md`) switched on and off,
-//! read, and opened by a one-time link. Off unless `LAMP_APP_MONITOR=on`,
+//! read, and opened by a one-time link. On with `LAMP_CLOUD=on` and `LAMP_SETTINGS_CHANGE=on`,
 //! with `LAMP_CLOUD=on` and `LAMP_SETTINGS_CHANGE=on` (its helper); without
 //! them the kinds are answered as any this lamp lacks.
 //!
@@ -35,9 +35,6 @@ use std::io::{BufRead, BufReader, Read};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
-
-/// `on` takes [`KINDS`], beside `LAMP_CLOUD` and `LAMP_SETTINGS_CHANGE`.
-pub const ENVIRONMENT: &str = "LAMP_APP_MONITOR";
 
 /// The kinds, in `can`'s order.
 pub const KINDS: [&str; 3] = [SET_KIND, "monitor.get", LINK_KIND];
@@ -131,20 +128,13 @@ pub fn day_from(value: Option<&str>) -> Duration {
         .map_or(DAY, Duration::from_secs)
 }
 
-/// Whether the kinds are taken: `LAMP_CLOUD`, `LAMP_SETTINGS_CHANGE` and
-/// `LAMP_APP_MONITOR` each `on` exactly.
-pub fn gates(cloud: Option<&str>, change: Option<&str>, monitor: Option<&str>) -> bool {
-    crate::settings::gates(cloud, change) && monitor == Some("on")
-}
-
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment(device_id: &str) -> Option<Self> {
         let var = |name: &str| std::env::var(name).ok();
-        gates(
+        crate::settings::gates(
             var("LAMP_CLOUD").as_deref(),
             var(crate::settings::ENVIRONMENT).as_deref(),
-            var(ENVIRONMENT).as_deref(),
         )
         .then(|| Self {
             dropin: DROPIN.into(),
@@ -503,20 +493,6 @@ mod tests {
     fn asked(request_id: &str) -> Value {
         let key = crate::seal::public_of(&APP_KEY);
         json!({"seal_to": URL_SAFE_NO_PAD.encode(key), "request_id": request_id})
-    }
-
-    #[test]
-    fn the_switch_is_on_exactly_and_needs_the_cloud_and_the_helper() {
-        assert!(gates(Some("on"), Some("on"), Some("on")));
-        for (cloud, change, monitor) in [
-            (Some("on"), Some("on"), None),
-            (Some("on"), Some("on"), Some("ON")),
-            (Some("on"), Some("on"), Some("monitor")),
-            (Some("on"), None, Some("on")),
-            (None, Some("on"), Some("on")),
-        ] {
-            assert!(!gates(cloud, change, monitor), "{monitor:?}");
-        }
     }
 
     #[test]

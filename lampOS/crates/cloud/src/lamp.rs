@@ -89,9 +89,9 @@ pub struct Real {
     /// their request socket is (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
     /// The lamp's timers and reminders for the app, with
-    /// `LAMP_APP_SCHEDULE=on` (#2195, `crate::schedule`).
+    /// its socket named (#2195, `crate::schedule`).
     pub schedule: Option<lamp_actions::schedule::Adapter>,
-    /// The lamp's software update for the app, with `LAMP_APP_UPDATE=on`
+    /// The lamp's software update for the app
     /// (#2194, `crate::update`).
     pub update_page: bool,
     /// The app's checks for an update asked of lamp-update, with the same
@@ -99,7 +99,7 @@ pub struct Real {
     /// missing agent with `LAMP_APP_ENGINES=on` too (#6240).
     pub update_checks: crate::update::Checks,
     /// Setup's change helper's socket ([`crate::settings::SOCKET`]), asked
-    /// to restart the lamp, with `LAMP_APP_RESTART=on` (#2193,
+    /// to restart the lamp (#2193,
     /// `system.reboot`).
     pub restart: Option<PathBuf>,
     /// Setup's change helper asked to turn the lamp off, with
@@ -110,7 +110,7 @@ pub struct Real {
     /// `LAMP_TASKS_SIGN_IN_APP=on` (#5198, `crate::harness_sign_in`).
     pub harness_sign_in: Option<crate::harness_sign_in::Place>,
     /// lamp-voice's app-make socket, for a skill typed in the owner's app,
-    /// with `LAMP_APP_MAKE_SKILL=on` and the skills page (#2813,
+    /// with the skills page (#2813,
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,
     /// The Skills Store's owner upload, for a made skill sent there
@@ -129,7 +129,7 @@ pub struct Real {
     /// app, with `--control-admin-socket` (#5299, `crate::control`).
     pub control: Option<crate::control::Door>,
     /// The owner's face expressions and room sounds yeses from the app,
-    /// with `LAMP_APP_CONSENT=on` (#5500, `crate::consent`).
+    /// with `LAMP_CLOUD=on` (#5500, `crate::consent`).
     pub consent: Option<crate::consent::Place>,
     /// The owner's desk noticing switch from the app (#6543, `crate::consent::DESK_KINDS`).
     pub desk_noticing: Option<crate::consent::Place>,
@@ -137,7 +137,7 @@ pub struct Real {
     /// `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide (#8696,
     /// `crate::privacy_light`).
     pub privacy_light: Option<crate::privacy_light::Place>,
-    /// The owner's dev monitor, with `LAMP_APP_MONITOR=on` (#5883,
+    /// The owner's dev monitor (#5883,
     /// `crate::monitor`).
     pub monitor: Option<crate::monitor::Place>,
     /// The owner's desk and Hydrate bottles through the cloud, with
@@ -146,9 +146,6 @@ pub struct Real {
     /// The owner's installed apps, with `LAMP_STORE_APPS=on` (#7415 piece 4, `crate::apps`).
     pub apps: Option<std::sync::Arc<crate::apps::Apps>>,
 }
-
-/// `on` takes the app's `system.reboot` (#2193), with `LAMP_CLOUD=on`.
-pub const RESTART_ENVIRONMENT: &str = "LAMP_APP_RESTART";
 
 /// The app's `system.shutdown` (#3697): setup's change helper's socket, and
 /// its yes once given, with the moment it lapses ([`YES_KEPT`] on), so an

@@ -213,20 +213,16 @@ fn main() -> ExitCode {
         (shared, sources)
     });
     let shared_for_alerts = shared.clone();
-    // The app told once that setup is done (#5812): LAMP_APP_ONBOARDING_DONE=on
-    // with a state folder, where the acked date is kept.
+    // The app told once that setup is done (#5812): with
+    // a state folder, where the acked date is kept.
     lamp_cloud::onboarding_done::switch(
-        lamp_cloud::onboarding_done::on()
-            .then(|| std::env::var_os("STATE_DIRECTORY"))
-            .flatten()
+        std::env::var_os("STATE_DIRECTORY")
             .map(|dir| PathBuf::from(dir).join(lamp_cloud::onboarding_done::FILE)),
     );
     // The app told when an update starts and ends (#6284):
-    // LAMP_APP_UPDATE_EVENTS=on with a state folder, where what is owed is kept.
+    // with a state folder, where what is owed is kept.
     lamp_cloud::update_events::switch(
-        lamp_cloud::update_events::on()
-            .then(|| std::env::var_os("STATE_DIRECTORY"))
-            .flatten()
+        std::env::var_os("STATE_DIRECTORY")
             .map(|dir| PathBuf::from(dir).join(lamp_cloud::update_events::FILE)),
     );
     let mut login = watches_login(lamp_cloud::services::on_from_environment(), &key).then(|| {
@@ -302,10 +298,10 @@ fn main() -> ExitCode {
         photos: lamp_cloud::photos::Place::from_environment(),
         // The faces it knows, and removing one (#2192): where the eyes' request socket is.
         faces: lamp_cloud::faces::Eyes::from_environment(),
-        // The lamp's timers and reminders for the app (#2195): only with LAMP_APP_SCHEDULE=on.
+        // The lamp's timers and reminders for the app (#2195), where its socket is named.
         schedule: lamp_cloud::schedule::from_environment(),
-        // The lamp's software update for the app (#2194): only with LAMP_APP_UPDATE=on.
-        update_page: lamp_cloud::update::from_environment(),
+        // The lamp's software update for the app (#2194).
+        update_page: true,
         // The lamp's agents, a missing one installed from the app (#6240): only with
         // LAMP_APP_ENGINES=on as well.
         // The owner's Update now (#7517): only with LAMP_UPDATE_NOW=on as well,
@@ -320,21 +316,15 @@ fn main() -> ExitCode {
                 checks
             }
         },
-        // A restart from the app, asked of setup's change helper (#2193): only with LAMP_APP_RESTART=on.
-        restart: (std::env::var(lamp_cloud::lamp::RESTART_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on"))
-        .then(|| lamp_cloud::settings::SOCKET.into()),
+        // A restart from the app, asked of setup's change helper (#2193).
+        restart: Some(lamp_cloud::settings::SOCKET.into()),
         // The lamp turned off from the app, asked of setup's change helper (#3697): only with LAMP_SHUTDOWN=on.
         shutdown: lamp_cloud::lamp::Shutdown::from_environment(),
         // Harness signed in from the app (#5198): only with LAMP_TASKS_SIGN_IN_APP=on, and the
         // backend there for the code, which never goes on the broker.
         harness_sign_in: lamp_cloud::harness_sign_in::Place::product(&account, &key),
-        // A skill typed in the app (#2813): only with LAMP_APP_MAKE_SKILL=on and the skills page.
-        make_skill: skills::on_from_environment()
-            .then(lamp_cloud::make_skill::from_environment)
-            .flatten(),
+        // A skill typed in the app (#2813): only with the skills page.
+        make_skill: skills::on_from_environment().then(|| lamp_cloud::make_skill::SOCKET.into()),
         share,
         services,
         upload,
@@ -346,13 +336,13 @@ fn main() -> ExitCode {
             device_id: account.device_id.clone(),
         }),
         // The owner's face expressions and room sounds yeses (#5500): only
-        // with LAMP_APP_CONSENT=on; room sounds only with LAMP_PRIVACY_CONTROLS=no-slide.
+        // with LAMP_CLOUD=on; room sounds only with LAMP_PRIVACY_CONTROLS=no-slide.
         consent: lamp_cloud::consent::Place::from_environment(),
         // The owner's desk noticing switch (#6543), the yes kept as the
         // spoken one.
         desk_noticing: lamp_cloud::consent::desk_from_environment(),
         privacy_light: lamp_cloud::privacy_light::Place::from_environment(),
-        // The owner's dev monitor (#5883): only with LAMP_APP_MONITOR=on and
+        // The owner's dev monitor (#5883): only with LAMP_CLOUD=on and
         // LAMP_SETTINGS_CHANGE=on, each link sealed to this lamp's device id.
         monitor: lamp_cloud::monitor::Place::from_environment(&account.device_id),
         // The owner's desk and Hydrate bottles (#7470): only with LAMP_DEVICES=on.

@@ -9319,7 +9319,7 @@ with the real `lamp-skills` `made::loosened_a_key_the_check_refuses_is_left_out_
 `made::loosened_a_step_the_check_refuses_is_left_out_and_nothing_left_is_refused`
 and `made::loosened_a_trigger_the_check_refuses_is_never_loosened`.
 
-#### Asked for in the app (#2813, always on; lamp-cloud's `LAMP_APP_MAKE_SKILL=on`)
+#### Asked for in the app (#2813, always on)
 
 The same maker, from words typed in the app; put on as above, at once,
 with no spoken yes (#5977; the owner, 10 Nov: the app's MAKE IT is the

@@ -631,8 +631,7 @@ stay in whole minutes, so the section does not change every second.
 A developer who owns the lamp opens the same page from a computer or phone
 on the same Wi-Fi, by a one-time link from the app. The product installs
 `deploy/product/lamp-peek.service` (outside `lampos.target`, as `lampos`)
-with no `LAMP_PEEK`, so nothing listens; lamp-cloud's `monitor.set` (with
-`LAMP_APP_MONITOR=on`, cloud.md, "The dev monitor") has root's helper write
+with no `LAMP_PEEK`, so nothing listens; lamp-cloud's `monitor.set` (cloud.md, "The dev monitor") has root's helper write
 the drop-in below and restart it, or stop it and remove the drop-in, and
 `monitor.link` asks the admin socket for the code. Its second piece, the
 [timeline](#the-timeline-from-the-bus-5883-second-piece), shows the words

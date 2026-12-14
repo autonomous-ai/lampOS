@@ -2,7 +2,7 @@
 //! 22 Oct 10:3x): `skills.make` hands the words to lamp-voice's app-make
 //! socket (`lamp_voice::app_make`), where the lamp's own model makes the
 //! skill from them as the voice's own brief; `skills.made` reads what became of the
-//! app's ask. Off unless `LAMP_APP_MAKE_SKILL=on` here and on the skills
+//! app's ask. On with the skills
 //! page (`LAMP_SKILLS_PAGE=on`); lamp-voice checks the same switch in its
 //! own unit, so this is not the only gate.
 //!
@@ -19,10 +19,6 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-
-/// The switch, in lamp-cloud's unit: `on` exactly. lamp-voice's own name
-/// for it (`lamp_voice::app_make::ENVIRONMENT`, held equal by a test).
-pub const ENVIRONMENT: &str = "LAMP_APP_MAKE_SKILL";
 
 /// lamp-voice's app-make socket, in its own runtime folder
 /// (`lamp_voice::app_make::DEFAULT_SOCKET`, held equal by a test).
@@ -152,11 +148,6 @@ pub fn watch(socket: PathBuf) {
     if let Err(error) = spawned {
         eprintln!("lamp-cloud: making a skill: its readiness can't be watched: {error}");
     }
-}
-
-/// The socket, with the switch on.
-pub fn from_environment() -> Option<PathBuf> {
-    (std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(|| SOCKET.into())
 }
 
 /// One line to lamp-voice, one line back.
@@ -380,10 +371,9 @@ mod tests {
         }
     }
 
-    /// lamp-voice's own names, so the two never part.
+    /// lamp-voice's own name, so the two never part.
     #[test]
-    fn the_switch_and_the_socket_are_lamp_voices() {
-        assert_eq!(ENVIRONMENT, lamp_voice::app_make::ENVIRONMENT);
+    fn the_socket_is_lamp_voices() {
         assert_eq!(SOCKET, lamp_voice::app_make::DEFAULT_SOCKET);
     }
 

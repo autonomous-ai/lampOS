@@ -6,8 +6,7 @@ nhau, bản tiếng Anh đúng.
 
 ## Tạo bằng giọng nói (#1685, `LAMP_MAKE_SKILL=on`, bật trong sản phẩm)
 
-Từ fourteen-P15 (first builder đồng ý, 30/10 15:5x), `LAMP_MAKE_SKILL` và
-`LAMP_APP_MAKE_SKILL` bật trong sản phẩm. Kỹ năng do chính mô hình của đèn
+Từ fourteen-P15 (first builder đồng ý, 30/10 15:5x), `LAMP_MAKE_SKILL` bật trong sản phẩm. Kỹ năng do chính mô hình của đèn
 viết, không cần máy tính và không cần phần tasks (`crate::make_skill_local`,
 đề xuất của Fourteen trên #4710, 2/11). Đó là cách tạo duy nhất: tác tử trên
 máy tính không còn tạo kỹ năng nữa (first builder, 3/11, trên Queue), và
@@ -5621,7 +5620,7 @@ Test: `a_made_skill_its_remover_cannot_delete_is_refused_and_nothing_is_set_asid
 (`tests/it/made.rs`), `a_skill_its_remover_cannot_delete_is_refused_with_nothing_moved`
 (`tests/it/package.rs`).
 
-## Gõ trong ứng dụng (#2813, `LAMP_APP_MAKE_SKILL=on` của lamp-cloud, bật trong sản phẩm; phía giọng nói luôn bật)
+## Gõ trong ứng dụng (#2813, luôn bật)
 
 Cùng người tạo đó, từ chữ gõ trong ứng dụng; được bật như trên, ngay, không cần
 lời "có" nói thành tiếng (#5977; nút MAKE IT của ứng dụng là lời hỏi). Cần

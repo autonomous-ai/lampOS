@@ -41,7 +41,7 @@ const READ: &[(&str, &str, Type)] = &[
     // carries it: an app that missed `onboarding.done` opens Skills on it.
     ("system.info", "onboarding_done_at", Type::Whole),
     // This lamp will send `onboarding.done` (Mobile's ask on #5824): said
-    // only with LAMP_APP_ONBOARDING_DONE on, so the app waits for the event
+    // only with a state folder, so the app waits for the event
     // on such a lamp alone.
     ("system.info", "onboarding_done_supported", Type::Flag),
     // This lamp will send `onboarding.step` as each walk step ends (#5979),
@@ -51,7 +51,7 @@ const READ: &[(&str, &str, Type)] = &[
     // (#6076), with the same switch.
     ("system.info", "onboarding_page_supported", Type::Flag),
     // This lamp sends `update.started` and `update.ended` (#6284): said only
-    // with LAMP_APP_UPDATE_EVENTS on.
+    // with a state folder.
     ("system.info", "update_events_supported", Type::Flag),
     // Which page contract (#6366): 2 is per-tap Add and the `done` page.
     ("system.info", "onboarding_page_version", Type::Whole),
@@ -424,7 +424,7 @@ fn schedule(socket: &PathBuf, replies: Vec<(&'static str, Value)>) -> std::threa
     })
 }
 
-/// #2195 (Mobile on #1396): with `LAMP_APP_SCHEDULE=on`, the app's Lamp 2
+/// #2195 (Mobile on #1396): with the schedule's socket, the app's Lamp 2
 /// page reads the lamp's timers and reminders, each as the lamp keeps it,
 /// and cancels one, through lamp-schedule (a stand-in here) and the client
 /// the voice's own reminder functions use. Its refusals are its fixed
@@ -661,7 +661,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
 /// #2194: `update.status` for the Lamp 2 page, from lamp-update's kept
 /// `update/status` on the bus, with the field types the app takes; `now`
 /// is `unknown` before lamp-update has said anything, and without
-/// `LAMP_APP_UPDATE=on` the kind is not here.
+/// the update page the kind is not here.
 #[test]
 fn the_software_update_is_answered_from_lamp_updates_status() {
     let root = PathBuf::from(format!("/tmp/lcu-{}", std::process::id()));
@@ -925,7 +925,7 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
 }
 
 /// #6240: the lamp's agents in `update.status`, with the field types the
-/// app takes, only with `LAMP_APP_ENGINES=on` beside `LAMP_APP_UPDATE=on`;
+/// app takes, only with `LAMP_APP_ENGINES=on`;
 /// `engines.install` in the reply the app reads, refused for an agent that
 /// is not missing or failed, and not here without the switch.
 #[test]

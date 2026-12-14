@@ -18,19 +18,11 @@ use std::time::{Duration, Instant};
 /// The kind the app opens Skills on, once per `(device id, at)`.
 pub const KIND: &str = "onboarding.done";
 
-/// The switch, in lamp-cloud's unit: `on` exactly. On in the product's.
-pub const ENVIRONMENT: &str = "LAMP_APP_ONBOARDING_DONE";
-
 /// The file, in `STATE_DIRECTORY`, that holds the `at` the broker acked.
 pub const FILE: &str = "onboarding-done";
 
 /// How often the heartbeat is looked at.
 pub const EVERY: Duration = Duration::from_secs(1);
-
-/// Whether the switch is on in the environment.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// [`FILE`]'s path while the switch is on, set once at start ([`switch`]).
 static KEPT_IN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);

@@ -1,5 +1,5 @@
 //! The lamp's software update for the app's Lamp 2 page (#2194, Mobile on
-//! #1396), off unless `LAMP_APP_UPDATE=on`.
+//! #1396).
 //!
 //! lamp-update says it on `update/status` (`lamp_msgs::UpdateStatus`): the
 //! build the lamp runs, what its round is doing now, and how the last one
@@ -25,9 +25,6 @@ use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{EngineInstallAsk, UpdateCheck, UpdateStatus};
 use serde_json::{Value, json};
 use std::time::Instant;
-
-/// The switch, in lamp-cloud's unit: `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_APP_UPDATE";
 
 /// `update.check`, refused: lamp-update's round is under way.
 pub const RUNNING: &str = "a round is running";
@@ -71,10 +68,6 @@ pub const INSTALLABLE: [&str; 4] = ["hermes", "openclaw", "codex", "claude"];
 /// `tap` (`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`): `off` is
 /// [`NO_ENGINE`], as an agent this lamp does not have.
 pub const TAP_ONLY: [&str; 2] = ["codex", "claude"];
-
-pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// [`NOW_ENVIRONMENT`] `on` exactly.
 pub fn now_from_environment() -> bool {
