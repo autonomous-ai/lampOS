@@ -2972,7 +2972,7 @@ fn a_short_yes_begun_as_the_lamps_question_drains_is_heard() {
 }
 
 /// #5198: news a turn told that was not heard whole goes to
-/// `TaskNews::not_heard`, whether the turn was cancelled (talked over: a
+/// `NotHeard::not_heard`, whether the turn was cancelled (talked over: a
 /// barge-in, `cancel_reply`) or ended not heard whole (`heard_news`): a
 /// sign-in's question among it is asked again at the next pause. Other
 /// news is not offered again by it.

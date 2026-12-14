@@ -3602,8 +3602,6 @@ mod tests {
                 super::super::skill::PREFERENCES_HELLO,
                 super::super::skill::PREFERENCES_DONE,
                 super::super::skill::PREFERENCES_DONE_TRIES,
-                super::super::skill::FACE_EXPRESSIONS_YES,
-                super::super::skill::FACE_EXPRESSIONS_NO,
                 super::super::skill::LATER,
                 super::super::skill::LAST_LATER,
                 super::super::skill::PREFERENCES_DONE_HARNESS,

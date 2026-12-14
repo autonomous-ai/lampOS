@@ -126,7 +126,6 @@ fn admitted_lines_keep_the_simple_note_without_holding_round_one() {
     check(&follow, 8);
 
     let mut call = heeding(true, None);
-    call.taking_the_line_after_a_heard_call();
     assert_eq!(
         judged(
             &mut call,
@@ -143,30 +142,6 @@ fn admitted_lines_keep_the_simple_note_without_holding_round_one() {
         None
     );
     check(&call, 10);
-
-    let mut heard = heeding(true, None);
-    heard.taking_the_line_after_a_heard_call();
-    let base = now.saturating_sub(30 * S);
-    assert_eq!(
-        judged(&mut heard, 11, base, "Something else entirely.", quiet()),
-        Some(crate::second_provider::SIMPLE_HELD)
-    );
-    let orphan = signs(
-        None,
-        crate::room_told::Room::Unknown,
-        vec![(base + 3 * S, 0.95)],
-    );
-    assert_eq!(
-        judged(
-            &mut heard,
-            12,
-            base + 5 * S,
-            "What is eight minus two?",
-            orphan
-        ),
-        None
-    );
-    check(&heard, 12);
 
     let mut own = heeding(true, None);
     let owner = crate::attention::own_request();
@@ -1021,392 +996,36 @@ fn judged_over(
     verdict
 }
 
-/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: scene B of the experience eval on
-/// lamp-dbda (build 16977, 30 Nov 23:16:5x), replayed with the journal's own
-/// timing, in milliseconds after 1796055400 s on the lamp's clock.
-/// - B4: lamp-name heard "Hey Lamp." at 12 960, and no line opened for it.
-///   Its question was request 29, 16 210 to 17 580.
-/// - B5: "Hi Lamp." was not heard (request 30, 19 770 to 20 790).
-/// - B6: "Hi Lamp." was heard at 27 640, 4 380 ms into request 31 (23 260 to
-///   28 750), which began with B5's question. Its own question was request
-///   32, 30 330 to 32 360.
-///
-/// Without the switch all four are held, as the journal said: "not "Hey
-/// Lamp", and no conversation going on". With it, the two questions are let
-/// out as their calls', and the other two are still held.
+/// A name heard outside the request cannot start a new conversation.
 #[test]
-fn simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause() {
+fn simple_call_a_hearing_outside_a_line_or_at_its_end_does_not_admit_the_next_line() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
-    // The run's clock, moved to this process's a minute back.
     let base = monotonic_us().saturating_sub(60 * S);
     let at = |ms: u64| base + ms * 1_000;
-    let heard_at = |ms: u64, score: f32| signs(None, Room::Quiet, vec![(at(ms), score)]);
-    let none = || signs(None, Room::Quiet, vec![]);
     let held = Some(crate::second_provider::SIMPLE_HELD);
-    for on in [false, true] {
-        let mut heeding = heeding(true, None);
-        if on {
-            heeding.taking_the_line_after_a_heard_call();
-        }
-        let b4 = judged_over(
-            &mut heeding,
-            29,
-            (at(16_210), at(17_580)),
-            "What is eight minus two?",
-            heard_at(12_960, 0.902),
-        );
-        let b5 = judged_over(
-            &mut heeding,
-            30,
-            (at(19_770), at(20_790)),
-            "Hi Lamp.",
-            none(),
-        );
-        let b5_and_b6 = judged_over(
+    let mut heeding = heeding(true, None);
+    // #9166, build 16977. The name starts 4.38 s into a sentence.
+    assert_eq!(
+        judged_over(
             &mut heeding,
             31,
             (at(23_260), at(28_750)),
             "How many months are in a year? Hi Lamp.",
-            heard_at(27_640, 0.935),
-        );
-        let b6 = judged_over(
+            signs(None, Room::Quiet, vec![(at(27_640), 0.935)]),
+        ),
+        held
+    );
+    assert_eq!(
+        judged_over(
             &mut heeding,
             32,
             (at(30_330), at(32_360)),
             "What is the opposite of up?",
-            none(),
-        );
-        let question = if on { None } else { held };
-        assert_eq!(
-            (b4, b5, b5_and_b6, b6),
-            (question, held, held, question),
-            "with the switch {on}"
-        );
-    }
-}
-
-/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`'s bounds ([`HeardCalls`]):
-/// - A call heard with no line of its own takes the first line with words
-///   begun within 15 s of it, and none later.
-/// - A sound with no words between them doesn't spend it. A line with words
-///   does, taken or not.
-/// - A hearing in a line's last 2.5 s, past its start, carries to the next
-///   line. Not with "OK Lamp" there, and not for a name said further from the
-///   line's end.
-/// - A hearing at a line's start is that line's own call and carries nothing.
-/// - A hearing begun after a line waits, unplaced, for the next: between two
-///   lines it is a call with no line of its own; in the next line's sentence,
-///   none (Reviewer-four on #9166).
-#[test]
-fn simple_call_a_heard_call_carries_to_the_first_line_with_words_within_fifteen_seconds() {
-    let line = |began_s: u64, ended_s: u64| (began_s * S, ended_s * S);
-    let heard_at = |s: u64| [(s * S, 0.9)];
-    let question = "What is eight minus two?";
-    // No line of its own, 3 s before the question: taken, and spent.
-    let mut calls = HeardCalls::default();
-    assert_eq!(
-        calls.question_of(line(13, 15), question, &heard_at(10)),
-        Some(10 * S)
-    );
-    assert_eq!(calls.pending, None);
-    // 16 s on: past the carry.
-    assert_eq!(
-        HeardCalls::default().question_of(line(26, 28), question, &heard_at(10)),
-        None
-    );
-    // A sound between them spends nothing; the question takes it.
-    let mut calls = HeardCalls::default();
-    assert_eq!(calls.question_of(line(12, 13), "", &heard_at(10)), None);
-    assert_eq!(calls.pending, Some(10 * S));
-    assert_eq!(calls.question_of(line(14, 16), question, &[]), Some(10 * S));
-    // A line with words is the call's; the one after it is not.
-    let mut calls = HeardCalls::default();
-    assert_eq!(
-        calls.question_of(line(12, 13), "Did you see the build?", &heard_at(10)),
-        Some(10 * S)
-    );
-    assert_eq!(calls.question_of(line(14, 16), question, &[]), None);
-    // Ending a line: the next line is its question.
-    let mut calls = HeardCalls::default();
-    assert_eq!(
-        calls.question_of(
-            line(20, 25),
-            "How many months are in a year? Hi Lamp.",
-            &heard_at(24)
-        ),
-        None
-    );
-    assert_eq!(calls.question_of(line(27, 29), question, &[]), Some(24 * S));
-    // "OK Lamp" ending it, or the name inside a sentence: nothing.
-    for (words, ended_s) in [
-        ("How many months are in a year? OK Lamp.", 25),
-        (
-            "I put the lamp on my desk and then went out to get some lunch.",
-            30,
-        ),
-    ] {
-        let mut calls = HeardCalls::default();
-        assert_eq!(
-            calls.question_of(line(20, ended_s), words, &heard_at(24)),
-            None
-        );
-        assert_eq!(calls.pending, None, "{words}");
-    }
-    // At a line's start: that line's own call, for the one rule.
-    let mut calls = HeardCalls::default();
-    assert_eq!(
-        calls.question_of(line(20, 23), "Hey Lamp, what time is it?", &heard_at(20)),
-        None
-    );
-    assert_eq!(calls.pending, None);
-    // Begun after a line, between it and the next: the next line's call.
-    let mut calls = HeardCalls::default();
-    assert_eq!(
-        calls.question_of(line(10, 12), "Did you see the build?", &heard_at(14)),
-        None
-    );
-    assert_eq!(calls.question_of(line(17, 19), question, &[]), Some(14 * S));
-    // Begun after a line, inside the next line's sentence: no call, and none
-    // for the line after that either.
-    let mut calls = HeardCalls::default();
-    assert_eq!(
-        calls.question_of(line(10, 12), "Did you see the build?", &heard_at(16)),
-        None
-    );
-    assert_eq!(
-        calls.question_of(
-            line(13, 21),
-            "I told the lamp to wake me early and then I slept in.",
-            &[]
-        ),
-        None
-    );
-    assert_eq!(calls.question_of(line(22, 24), question, &[]), None);
-    for ok in ["Okay, Lamp.", "ok lamp", "Fine. OK Lamp"] {
-        assert!(ok_lamp_last(ok), "{ok}");
-    }
-    for not in ["That's okay. Hi Lamp.", "Hey Lamp.", "Okay.", ""] {
-        assert!(!ok_lamp_last(not), "{not}");
-    }
-}
-
-/// Reviewer-four's first P2 on #9166: a stop or a privacy change ends a
-/// heard call's carry, as it ends the call's own (`called_at`). A hearing 2 s
-/// before a sound with no words waits for its question; ordinary speech 4 s
-/// after the hearing is that question with no reset between, and held after
-/// a stop or a privacy change.
-#[test]
-fn simple_call_a_stop_or_a_privacy_change_ends_a_heard_calls_carry() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    let base = monotonic_us().saturating_sub(60 * S);
-    let at = |ms: u64| base + ms * 1_000;
-    for reset in ["none", "stop", "privacy"] {
-        let mut heeding = heeding(true, None);
-        heeding.taking_the_line_after_a_heard_call();
-        assert_eq!(
-            judged_over(
-                &mut heeding,
-                1,
-                (at(10_000), at(11_000)),
-                "",
-                signs(None, Room::Quiet, vec![(at(8_000), 0.95)])
-            ),
-            Some(crate::second_provider::SIMPLE_NO_WORDS),
-            "{reset}"
-        );
-        match reset {
-            "stop" => heeding.lamp_did(crate::second_provider::Did::Stopped),
-            "privacy" => heeding.privacy_changed(),
-            _ => {}
-        }
-        let speech = judged_over(
-            &mut heeding,
-            2,
-            (at(12_000), at(14_000)),
-            "What time is it?",
             signs(None, Room::Quiet, vec![]),
-        );
-        let expected = (reset != "none").then_some(crate::second_provider::SIMPLE_HELD);
-        assert_eq!(speech, expected, "{reset}");
-    }
-}
-
-/// Reviewer-four's second P2 on #9166: a hearing whose event comes late is
-/// placed against the line it belongs to, so it never makes a call of what a
-/// judged line used or ruled out. Name-stays-in-its-line on, as their
-/// replays had it, and off.
-/// - A: a call at 10 s, a line with words at 12-13 s, and the call's event
-///   coming with unrelated speech at 16-17 s. The line at 12 s spent it.
-/// - B: "Okay Lamp" judged, its hearing's event coming with later speech, at
-///   the line's start or in its last words.
-///
-/// The same call ending a line, with its event in time, still takes the
-/// next line.
-#[test]
-fn simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    let base = monotonic_us().saturating_sub(60 * S);
-    let at = |ms: u64| base + ms * 1_000;
-    let with = |names: Vec<(u64, f32)>| signs(None, Room::Quiet, names);
-    let held = Some(crate::second_provider::SIMPLE_HELD);
-    let lunch = "We should order lunch soon.";
-    for stays in [true, false] {
-        let rule = || {
-            let mut heeding = heeding(true, None);
-            heeding.taking_the_line_after_a_heard_call();
-            if stays {
-                heeding.keeping_the_name_in_its_line();
-            }
-            heeding
-        };
-        let mut heeding = rule();
-        assert_eq!(
-            judged_over(
-                &mut heeding,
-                1,
-                (at(12_000), at(13_000)),
-                "Did you see the build?",
-                with(vec![])
-            ),
-            held
-        );
-        assert_eq!(
-            judged_over(
-                &mut heeding,
-                2,
-                (at(16_000), at(17_000)),
-                lunch,
-                with(vec![(at(10_000), 0.95)])
-            ),
-            held,
-            "A, name stays {stays}"
-        );
-        for (words, hearing_ms) in [
-            ("Okay Lamp.", 10_200),
-            ("How are you doing? Okay Lamp.", 13_200),
-        ] {
-            let mut heeding = rule();
-            assert_eq!(
-                judged_over(
-                    &mut heeding,
-                    1,
-                    (at(10_000), at(14_000)),
-                    words,
-                    with(vec![])
-                ),
-                held
-            );
-            assert_eq!(
-                judged_over(
-                    &mut heeding,
-                    2,
-                    (at(16_000), at(17_000)),
-                    lunch,
-                    with(vec![(at(hearing_ms), 0.95)])
-                ),
-                held,
-                "B: {words}, name stays {stays}"
-            );
-        }
-        let mut heeding = rule();
-        assert_eq!(
-            judged_over(
-                &mut heeding,
-                1,
-                (at(10_000), at(14_000)),
-                "How are you doing? Hi Lamp.",
-                with(vec![(at(13_200), 0.95)])
-            ),
-            held
-        );
-        assert_eq!(
-            judged_over(
-                &mut heeding,
-                2,
-                (at(16_000), at(17_000)),
-                "What is the opposite of up?",
-                with(vec![])
-            ),
-            None,
-            "in time, name stays {stays}"
-        );
-    }
-}
-
-/// Reviewer-three on #9166: lines let go from the heard calls' memory leave
-/// their end as a mark, and a late hearing begun by then is no call, even
-/// with only sounds kept after it, inside the 15 s carry.
-/// - An excluded owner: "Okay Lamp." judged at 10-11 s, a line of only
-///   punctuation every 0.5 s (no words) until it is let go, then unrelated
-///   words with that hearing's event coming late, from 10.1 s.
-/// - A spent call with no line of its own: its first line with words at
-///   12-13 s, the same sounds, then unrelated words with the event of a
-///   hearing at 10 s.
-#[test]
-fn simple_call_a_line_let_go_from_memory_never_revives_its_hearing() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    let base = monotonic_us().saturating_sub(60 * S);
-    let at = |ms: u64| base + ms * 1_000;
-    let with = |names: Vec<(u64, f32)>| signs(None, Room::Quiet, names);
-    let held = Some(crate::second_provider::SIMPLE_HELD);
-    let sounds = HEARD_KEPT as u64;
-    for (first, from_ms, hearing_ms) in [
-        ("Okay Lamp.", 10_000, 10_100),
-        ("Did you see the build?", 12_000, 10_000),
-    ] {
-        let mut heeding = heeding(true, None);
-        heeding.taking_the_line_after_a_heard_call();
-        heeding.keeping_the_name_in_its_line();
-        assert_eq!(
-            judged_over(
-                &mut heeding,
-                1,
-                (at(from_ms), at(from_ms + 1_000)),
-                first,
-                with(vec![])
-            ),
-            held
-        );
-        for n in 0..sounds {
-            let began = from_ms + 2_000 + n * 500;
-            assert_eq!(
-                judged_over(
-                    &mut heeding,
-                    2 + n,
-                    (at(began), at(began + 200)),
-                    "...",
-                    with(vec![])
-                ),
-                Some(crate::second_provider::SIMPLE_NO_WORDS)
-            );
-        }
-        let last = from_ms + 2_000 + sounds * 500 + 500;
-        assert!(last - hearing_ms <= 15_000, "inside the carry");
-        assert_eq!(
-            judged_over(
-                &mut heeding,
-                2 + sounds,
-                (at(last), at(last + 1_000)),
-                "Please pass the notebook.",
-                with(vec![(at(hearing_ms), 0.99)])
-            ),
-            held,
-            "after {first}"
-        );
-    }
-    // In the memory itself: the line let go leaves its end as the mark.
-    let mut calls = HeardCalls::default();
-    calls.question_of((10 * S, 11 * S), "Okay Lamp.", &[]);
-    for n in 0..sounds {
-        let began = 12 * S + n * S / 2;
-        calls.question_of((began, began + S / 5), "...", &[]);
-    }
-    assert_eq!(calls.forgotten_us, Some(11 * S));
-    assert_eq!(calls.placed_before(10 * S + S / 10), None);
+        ),
+        held
+    );
 }
 
 /// An unnamed follow-up is offered an app's tools only in answer to the
@@ -1754,10 +1373,7 @@ fn simple_call_without_the_words_rule_the_verdicts_are_todays() {
     }
 }
 
-/// `LAMP_NAME_WORDS` (#9697): no hearing opens a call without a line the
-/// voice took, at any score. A call lamp-name heard with no line of its own,
-/// which `LAMP_HEARD_CALL_TAKES_NEXT_LINE` makes the next line's, is none
-/// with the rule on, sure or not; with the rule off it is that line's call.
+/// A hearing with no line opens no call, with or without the words rule.
 #[test]
 fn simple_call_with_the_words_rule_a_hearing_in_no_line_opens_no_call() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -1769,7 +1385,6 @@ fn simple_call_with_the_words_rule_a_hearing_in_no_line_opens_no_call() {
     for score in [0.902, 0.9995] {
         for ruled in [false, true] {
             let mut heeding = heeding(true, None);
-            heeding.taking_the_line_after_a_heard_call();
             if ruled {
                 let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
                     Bars::DEFAULT,
@@ -1785,152 +1400,9 @@ fn simple_call_with_the_words_rule_a_hearing_in_no_line_opens_no_call() {
                 "What is eight minus two?",
                 signs(None, Room::Quiet, vec![(at(12_960), score)]),
             );
-            assert_eq!(
-                question,
-                if ruled { held } else { None },
-                "{score} with the rule {ruled}"
-            );
+            assert_eq!(question, held, "{score} with the rule {ruled}");
         }
     }
-}
-
-/// `LAMP_NAME_QUIET` (#9697): with the words rule, a hearing in no line
-/// that the coordinator's quiet path ruled a call is one, as lamp-name's
-/// own is without the rule: the next line with words is its question.
-/// Without a quiet call the same line is held; without the words rule a
-/// quiet call is none; and a stop or a privacy change after it spends it.
-#[test]
-fn simple_call_a_quiet_call_in_no_line_takes_the_next_line_only_with_the_words_rule() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    use crate::second_provider::name_rule::Bars;
-    let base = monotonic_us().saturating_sub(60 * S);
-    let at = |ms: u64| base + ms * 1_000;
-    let held = Some(crate::second_provider::SIMPLE_HELD);
-    for (ruled, quiet, cleared, verdict) in [
-        (true, true, false, None),
-        (true, false, false, held),
-        (false, true, false, held),
-        (true, true, true, held),
-    ] {
-        let mut heeding = heeding(true, None);
-        heeding.taking_the_line_after_a_heard_call();
-        if ruled {
-            let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
-                Bars::DEFAULT,
-            ));
-            rule.step(at(12_960), 0.93);
-            heeding.ruling_by_name_words(rule);
-        }
-        if quiet {
-            heeding.quiet_heard.push((at(12_960), 0.93));
-        }
-        if cleared {
-            heeding.heard_calls.clear(at(14_000));
-        }
-        // lamp-name's own hearing is not said here (`signs`): with the rule
-        // off it would make the call by itself.
-        let question = judged_over(
-            &mut heeding,
-            29,
-            (at(16_210), at(17_580)),
-            "What is eight minus two?",
-            signs(None, Room::Quiet, Vec::new()),
-        );
-        assert_eq!(
-            question, verdict,
-            "rule {ruled} quiet {quiet} cleared {cleared}"
-        );
-        assert!(heeding.quiet_heard.is_empty() || !ruled);
-    }
-}
-
-/// A quiet call opens nothing by itself: with no line cut after it (the
-/// lamp asleep or muted: the voice cuts none then), nothing is judged, and
-/// the first line begun more than 15 s after it is held as any line is.
-#[test]
-fn simple_call_a_quiet_call_with_no_line_in_15_s_opens_nothing() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    use crate::second_provider::name_rule::Bars;
-    let base = monotonic_us().saturating_sub(60 * S);
-    let at = |ms: u64| base + ms * 1_000;
-    for (began_ms, verdict) in [
-        (27_900, None),
-        (28_100, Some(crate::second_provider::SIMPLE_HELD)),
-    ] {
-        let mut heeding = heeding(true, None);
-        heeding.taking_the_line_after_a_heard_call();
-        heeding.ruling_by_name_words(Arc::new(crate::second_provider::name_ruler::Ruler::unread(
-            Bars::DEFAULT,
-        )));
-        heeding.quiet_heard.push((at(13_000), 0.9995));
-        let question = judged_over(
-            &mut heeding,
-            29,
-            (at(began_ms), at(began_ms + 1_400)),
-            "What is eight minus two?",
-            signs(None, Room::Quiet, Vec::new()),
-        );
-        assert_eq!(question, verdict, "begun at {began_ms} ms");
-    }
-}
-
-/// The quiet path's calls come from `name/quiet` on a real bus, dated by
-/// their `ago_ms`; with no subscriber ([`Heeding::taking_quiet_calls`] not
-/// called) a message there is never read.
-#[test]
-fn simple_call_quiet_calls_are_read_from_the_bus_only_when_taken() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::second_provider::name_rule::Bars;
-    let root = std::path::PathBuf::from(format!("/tmp/lnq-{}", std::process::id()));
-    for taken in [true, false] {
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let mut heeding = heeding(true, None);
-        heeding.ruling_by_name_words(Arc::new(crate::second_provider::name_ruler::Ruler::unread(
-            Bars::DEFAULT,
-        )));
-        let bus = lamp_bus::Bus::new(&root).unwrap();
-        let names = bus
-            .subscribe_typed(
-                lamp_msgs::NameHeard::TOPIC,
-                "second",
-                lamp_msgs::NameHeard::TYPE,
-            )
-            .unwrap();
-        heeding.bus = Some((lamp_bus::Bus::new(&root).unwrap(), names));
-        if taken {
-            heeding.taking_quiet_calls().unwrap();
-        }
-        let mut calls = bus
-            .publisher_declared(
-                lamp_msgs::NameHeard::QUIET_TOPIC,
-                &lamp_msgs::NameHeard::declaration(),
-                "voice",
-            )
-            .unwrap();
-        let now = monotonic_us();
-        calls
-            .publish_json(
-                now,
-                &lamp_msgs::NameHeard {
-                    score: 0.93,
-                    ago_ms: 2_400,
-                },
-            )
-            .unwrap();
-        let read = heeding.quiet_calls();
-        if taken {
-            assert_eq!(read.len(), 1);
-            assert_eq!(read[0].1, 0.93);
-            let ago = monotonic_us().saturating_sub(read[0].0);
-            assert!((2_400_000..2_900_000).contains(&ago), "{ago}");
-        } else {
-            assert!(read.is_empty());
-        }
-    }
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// `LAMP_NAME_WORDS` at its defaults: the second read's two loose paths are

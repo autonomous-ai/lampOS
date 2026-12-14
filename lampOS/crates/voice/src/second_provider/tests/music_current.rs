@@ -230,17 +230,16 @@ async fn the_written_holding_continuation_has_no_music_capability() {
     assert_private_model(&script);
 }
 
-/// The longer Written wait changes when a task-news round may begin, never
-/// who asked it. A late Music call remains an ordinary, unheard call even
-/// while task news is extracted for the coordinator beside it.
+/// Written news never authorizes music. Only a response before the normal
+/// deadline can deliver news to the coordinator.
 #[tokio::test(start_paused = true)]
-async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
+async fn delayed_written_news_keeps_music_unheard_on_both_sides_of_the_deadline() {
     const REQUEST: u64 = 51;
     const NOTE: &str = "(Nobody has spoken. News from work you handed over.)";
     const NEWS: &str = "written-music-wait:2:4";
     const ANSWER: &str = "The task is ready.";
-    const FIRST_EVENT: Duration = Duration::from_secs(5);
-    for enabled in [false, true] {
+
+    for first_event in [Duration::from_secs(1), Duration::from_secs(5)] {
         for wrapped in [false, true] {
             let music_name = if wrapped {
                 crate::use_skill::NAME
@@ -253,7 +252,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                 json!({})
             };
             let script = Arc::new(Script {
-                first_event_after: Some(FIRST_EVENT),
+                first_event_after: Some(first_event),
                 chats: Mutex::new(
                     [
                         vec![
@@ -297,14 +296,13 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
             let mut engine = engine
                 .with_memory_scope(boot, Arc::default(), scoped, None)
                 .requesting_audio(boot, audio_runner)
-                .waiting_for_written(enabled)
                 .announcing(false);
             let begun = tokio::time::Instant::now();
             engine.submit(written(REQUEST, NOTE));
             // The Script delays both rounds by five seconds. This bound
             // covers both deliberately, without changing the production
             // first-round deadline or the existing output helper's bound.
-            let outputs = tokio::time::timeout(WRITTEN_BEGIN_WITHIN * 2, async {
+            let outputs = tokio::time::timeout(BEGIN_WITHIN * 2, async {
                 let mut outputs = Vec::new();
                 for _ in 0..64 {
                     let event = engine.next().await;
@@ -358,7 +356,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                 .collect();
             let asked = script.asked.lock().unwrap();
             assert_eq!(asked[0].last(), Some(&Message::user(NOTE)));
-            if enabled {
+            if first_event < BEGIN_WITHIN {
                 assert_eq!(
                     *ordinary.lock().unwrap(),
                     [
@@ -368,7 +366,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                 );
                 assert!(dispatched_at.lock().unwrap().iter().all(|at| {
                     let after = at.duration_since(begun);
-                    (FIRST_EVENT..WRITTEN_BEGIN_WITHIN).contains(&after)
+                    (first_event..BEGIN_WITHIN).contains(&after)
                 }));
                 assert_eq!(said, ANSWER);
                 assert_eq!(news, [(REQUEST, NEWS)]);
@@ -399,7 +397,7 @@ async fn delayed_written_news_keeps_music_unheard_with_the_longer_wait() {
                     "{outputs:?}"
                 );
                 assert!(begun.elapsed() >= BEGIN_WITHIN);
-                assert!(begun.elapsed() < FIRST_EVENT);
+                assert!(begun.elapsed() < first_event);
             }
             let model = serde_json::to_string(&*asked).unwrap();
             assert!(!model.contains(NEWS) && !model.contains(crate::agent_tasks::NEWS_KEY));

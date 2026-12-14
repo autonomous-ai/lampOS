@@ -14,8 +14,7 @@
 //! is the warm [`NOT_CAUGHT`].
 //!
 //! What it tells, and to whom (the owner, 18 Nov; the first builder on
-//! #7694, squared with `crate::doing_told`'s rule that the lamp never
-//! volunteers what it saw):
+//! #7694):
 //! - only the current sitting, which the eyes begin again when someone else
 //!   sits down and end when the chair empties; nothing is kept here, no
 //!   history and no day's total;
@@ -211,7 +210,7 @@ mod tests {
         }
     }
 
-    /// Never volunteered (`crate::doing_told`'s rule): a written turn, such
+    /// Never volunteered: a written turn, such
     /// as the nudge's own say, or a typed one, is refused, and reads nothing.
     #[test]
     fn a_turn_nobody_asked_in_words_is_told_nothing() {

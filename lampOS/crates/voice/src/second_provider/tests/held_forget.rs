@@ -95,7 +95,7 @@ async fn run_seen(turns: &[Turn], sight: Option<&[Sight]>) -> Ran {
 /// [`run_seen`], its first turn request `first`: lines seen are kept for
 /// the whole process, so a test that reads them takes numbers of its own.
 async fn run_seen_from(turns: &[Turn], sight: Option<&[Sight]>, first: u64) -> Ran {
-    run_switched(turns, sight, first, false, json!({"ok": true})).await
+    run_seen_from_result(turns, sight, first, json!({"ok": true})).await
 }
 
 /// [`run_seen_from`], each forget answered with `result`.
@@ -105,29 +105,17 @@ async fn run_seen_from_result(
     first: u64,
     result: Value,
 ) -> Ran {
-    run_switched(turns, sight, first, false, result).await
+    run_full(turns, sight, first, false, result).await
 }
 
-/// [`run_seen_from_result`], a held face forget lasting through a spelling
-/// question when `spelling` (`LAMP_NAMES_RECORD_TOLD`, #5141 row 7).
-async fn run_switched(
-    turns: &[Turn],
-    sight: Option<&[Sight]>,
-    first: u64,
-    spelling: bool,
-    result: Value,
-) -> Ran {
-    run_full(turns, sight, first, (spelling, false), result).await
-}
-
-/// [`run_switched`], with `LAMP_MEMORY_DOUBT_UNDOES` when `switches.1`
+/// [`run_seen_from_result`], with `LAMP_MEMORY_DOUBT_UNDOES` when `doubt_undoes`
 /// (C37): a `remember` is then answered as a new keep with id 391, and a
 /// `forget` as forgotten.
 async fn run_full(
     turns: &[Turn],
     sight: Option<&[Sight]>,
     first: u64,
-    (spelling, doubt_undoes): (bool, bool),
+    doubt_undoes: bool,
     result: Value,
 ) -> Ran {
     use crate::speaking_faces::{SpeakingFaces, known_face_of};
@@ -236,7 +224,6 @@ async fn run_full(
             })),
         )
         .announcing(false)
-        .holding_forgets_through_spelling(spelling)
         .undoing_doubted_keeps(doubt_undoes)
         .not_keeping_unsure(UNSURE.with(|on| on.replace(false)))
         .judging_call_words(CALL_WORDS.with(|on| on.replace(false)))
@@ -1457,14 +1444,9 @@ async fn a_lines_end_records_who_was_seen_saying_it() {
     assert_eq!(ran.lines, [(3_037_003, None)]);
 }
 
-/// lamp-0c4e, 3 Nov (#5141 row 7): a face saved under a misheard name, and
-/// the forget the model held for their yes was dropped when the lamp's
-/// answer asked them to spell their name, so the wrong record stuck. With
-/// `LAMP_NAMES_RECORD_TOLD` their spelling carries it once, and their plain
-/// yes to the lamp's question about it then runs it; every other guard
-/// stands. Off, it is dropped as before.
+/// Asking someone to spell a name drops a pending face deletion.
 #[tokio::test]
-async fn with_the_record_switch_a_held_face_forget_lasts_through_the_spelling_question() {
+async fn a_spelling_question_drops_the_held_face_forget() {
     let held = (
         "A",
         "That's not my name.",
@@ -1478,57 +1460,8 @@ async fn with_the_record_switch_a_held_face_forget_lasts_through_the_spelling_qu
         5,
     );
     let yes = ("A", "Yes.", Lamp::Says("Done."), 5);
-    let face = || vec![(FACE.to_owned(), json!({"name": "A"}))];
-    // Each case: its turns, whether the switch is on, and the forgets run.
-    type Case<'a> = (&'a [Turn], bool, Vec<(String, Value)>);
-    let cases: &[Case] = &[
-        (&[held, spelled, yes], true, face()),
-        // Off: dropped at the spelling question, as before.
-        (&[held, spelled, yes], false, Vec::new()),
-        // Someone else spells, or their spelling's answer asks nothing
-        // about the forget, or asks them to spell again: dropped.
-        (
-            &[held, ("B", "L, A, U, R, E, N.", spelled.2, 5), yes],
-            true,
-            Vec::new(),
-        ),
-        (
-            &[
-                held,
-                ("A", "L, A, U, R, E, N.", Lamp::Says("Nice to meet you."), 5),
-                yes,
-            ],
-            true,
-            Vec::new(),
-        ),
-        (
-            &[
-                held,
-                (
-                    "A",
-                    "L, A, U, R, E, N.",
-                    Lamp::Says("Can you spell it again?"),
-                    5,
-                ),
-                spelled,
-                yes,
-            ],
-            true,
-            Vec::new(),
-        ),
-        // A yes in place of the spelling runs nothing, and the minute still
-        // counts from the held turn.
-        (&[held, yes, yes], true, Vec::new()),
-        (
-            &[held, spelled, ("A", "Yes.", Lamp::Says("Done."), 56)],
-            true,
-            Vec::new(),
-        ),
-    ];
-    for (at, (turns, on, want)) in cases.iter().enumerate() {
-        let ran = run_switched(turns, None, 1, *on, json!({"ok": true})).await;
-        assert_eq!(&ran.forgets, want, "case {at}");
-    }
+    let ran = run_seen(&[held, spelled, yes], None).await;
+    assert!(ran.forgets.is_empty());
 }
 
 #[tokio::test]
@@ -1740,7 +1673,7 @@ async fn a_keep_the_next_round_doubts_is_taken_back_until_their_yes() {
             turns,
             Some(sight),
             9101 + 10 * at as u64,
-            (false, *on),
+            *on,
             json!({"ok": true}),
         )
         .await;
@@ -1831,7 +1764,7 @@ async fn a_keep_its_next_round_offers_another_word_for_waits_for_their_yes_to_th
             turns,
             Some(sight),
             9501 + 10 * at as u64,
-            (false, true),
+            true,
             json!({"ok": true}),
         )
         .await;
@@ -1868,7 +1801,7 @@ async fn a_keep_beside_a_question_offering_another_word_is_not_run() {
         )],
         Some(&[(&["A"], true)]),
         9601,
-        (false, true),
+        true,
         json!({"ok": true}),
     )
     .await;
@@ -1891,7 +1824,7 @@ async fn a_doubted_keep_stays_without_the_eyes() {
         )],
         None,
         9301,
-        (false, true),
+        true,
         json!({"ok": true}),
     )
     .await;
@@ -2334,7 +2267,7 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
             turns,
             sight,
             9801 + 10 * at as u64,
-            (false, undoes),
+            undoes,
             json!({"remembered": true}),
         )
         .await;
@@ -2397,7 +2330,7 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
         &[("A", "Forget everything about me.", asks, 0)],
         Some(&[A]),
         9901,
-        (false, false),
+        false,
         json!({"ok": true}),
     )
     .await;
@@ -2410,7 +2343,7 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
         ],
         Some(&[A, A]),
         9911,
-        (false, false),
+        false,
         json!({"ok": true}),
     )
     .await;
@@ -2422,16 +2355,16 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
 }
 
 /// #7478: `take_held_forget` on "Yes.", with a held `name` forget asked of
-/// A in session 3, one-face or spelling as given, and the line `line`'s
+/// A in session 3, one-face as given, and the line `line`'s
 /// (both the session's asker and the line's person) `after` the hold.
-fn taken_on(name: &str, flags: (bool, bool), line: Option<HeldAsker>, after: Duration) -> Taken {
-    taken_said(name, flags, "Yes.", line, after)
+fn taken_on(name: &str, one_face: bool, line: Option<HeldAsker>, after: Duration) -> Taken {
+    taken_said(name, one_face, "Yes.", line, after)
 }
 
 /// [`taken_on`] on the line `said`.
 fn taken_said(
     name: &str,
-    (one_face, spelling): (bool, bool),
+    one_face: bool,
     said: &str,
     line: Option<HeldAsker>,
     after: Duration,
@@ -2446,8 +2379,6 @@ fn taken_said(
             asker: held,
             at,
             asked: true,
-            spelling,
-            carried: false,
             line: None,
             asked_again: false,
             one_face,
@@ -2479,7 +2410,7 @@ fn same_later_none_other() -> [(Option<HeldAsker>, bool); 4] {
 }
 
 /// What `taken` tells the model, or none, as [`answer`] tells it: a
-/// one-face or spelling drop's note on the model's call to that forget
+/// one-face drop's note on the model's call to that forget
 /// ([`Taken::OnForget`]).
 fn told(taken: &Taken) -> Option<String> {
     match taken {
@@ -2496,7 +2427,7 @@ fn told(taken: &Taken) -> Option<String> {
 fn a_late_one_face_yes_tells_the_model_nothing_was_forgotten() {
     let late = crate::remember::ONE_FACE_FORGET_YES_FOR + Duration::from_secs(1);
     for (line, other) in same_later_none_other() {
-        let taken = taken_on(crate::remember::FORGET, (true, false), line.clone(), late);
+        let taken = taken_on(crate::remember::FORGET, true, line.clone(), late);
         let want = if other {
             crate::remember::not_theirs_told(crate::remember::THAT_YES)
         } else if line.is_none() {
@@ -2520,20 +2451,20 @@ fn a_late_one_face_yes_tells_the_model_nothing_was_forgotten() {
 #[test]
 fn a_hold_past_its_window_and_grace_is_let_go_silently() {
     let grace = crate::remember::HELD_FORGET_GRACE;
-    for (name, flags, window) in [
+    for (name, one_face, window) in [
         (
             crate::remember::FORGET,
-            (true, false),
+            true,
             crate::remember::ONE_FACE_FORGET_YES_FOR,
         ),
         (
             crate::remember::FORGET,
-            (false, false),
+            false,
             crate::remember::HELD_FORGET_FOR,
         ),
         (
             crate::known_faces::FORGET,
-            (false, true),
+            false,
             crate::remember::HELD_FORGET_FOR,
         ),
     ] {
@@ -2543,17 +2474,20 @@ fn a_hold_past_its_window_and_grace_is_let_go_silently() {
                     window + grace + Duration::from_secs(1),
                     Duration::from_secs(3600),
                 ] {
-                    let taken = taken_said(name, flags, said, line.clone(), after);
+                    let taken = taken_said(name, one_face, said, line.clone(), after);
                     assert!(
                         matches!(taken, Taken::Nothing),
-                        "{name} {flags:?} {said:?} {line:?} {after:?}: not let go"
+                        "{name} {one_face:?} {said:?} {line:?} {after:?}: not let go"
                     );
                 }
             }
         }
         // Within the grace a late yes is still taken, and told.
-        let taken = taken_on(name, flags, None, window + grace);
-        assert!(told(&taken).is_some(), "{name} {flags:?}: within the grace");
+        let taken = taken_on(name, one_face, None, window + grace);
+        assert!(
+            told(&taken).is_some(),
+            "{name} {one_face:?}: within the grace"
+        );
     }
 }
 
@@ -2562,26 +2496,14 @@ fn a_hold_past_its_window_and_grace_is_let_go_silently() {
 /// names neither the kind of thing held nor its call.
 #[test]
 fn a_late_line_from_no_one_known_names_nothing_held() {
-    for (name, flags, window) in [
-        (
-            crate::remember::FORGET,
-            (true, false),
-            crate::remember::ONE_FACE_FORGET_YES_FOR,
-        ),
-        (
-            crate::known_faces::FORGET,
-            (false, true),
-            crate::remember::HELD_FORGET_FOR,
-        ),
-    ] {
-        let late = window + Duration::from_secs(1);
-        let note = told(&taken_on(name, flags, None, late))
-            .unwrap_or_default()
-            .to_lowercase();
-        assert!(note.contains("nothing was forgotten"), "{name}: {note}");
-        for word in ["blue", "umbrella", "face", "everything", "_", "call"] {
-            assert!(!note.contains(word), "{name}: {word:?} in {note}");
-        }
+    let late = crate::remember::ONE_FACE_FORGET_YES_FOR + Duration::from_secs(1);
+    let name = crate::remember::FORGET;
+    let note = told(&taken_on(name, true, None, late))
+        .unwrap_or_default()
+        .to_lowercase();
+    assert!(note.contains("nothing was forgotten"), "{name}: {note}");
+    for word in ["blue", "umbrella", "face", "everything", "_", "call"] {
+        assert!(!note.contains(word), "{name}: {word:?} in {note}");
     }
 }
 
@@ -2626,7 +2548,7 @@ fn a_dropped_one_face_line_is_told_only_on_the_models_forget_call() {
             crate::remember::not_theirs_told(crate::remember::THAT_YES),
         ),
     ] {
-        let taken = taken_said(crate::remember::FORGET, (true, false), said, line, after);
+        let taken = taken_said(crate::remember::FORGET, true, said, line, after);
         let Taken::OnForget(held, note) = taken else {
             panic!("{what}: not held for the model's forget");
         };
@@ -2666,7 +2588,7 @@ fn a_held_forgets_dropped_yes_tells_the_model_nothing_was_forgotten() {
                 if in_time_theirs {
                     continue;
                 }
-                let taken = taken_on(name, (false, false), line.clone(), after);
+                let taken = taken_on(name, false, line.clone(), after);
                 let want = if other {
                     crate::remember::not_theirs_told(crate::remember::THAT_YES)
                 } else {
@@ -2682,56 +2604,19 @@ fn a_held_forgets_dropped_yes_tells_the_model_nothing_was_forgotten() {
     }
 }
 
-/// #7478 (3): a face forget held through the spelling question, its
-/// spelling dropped as too late or not theirs, tells the model one of the
-/// two notes, as a spelling, never as a yes (the P3 on #7490), and a late
-/// one from no one known naming nothing held; nothing runs.
-#[test]
-fn a_spellings_dropped_forget_tells_the_model_nothing_was_forgotten() {
-    let late = crate::remember::HELD_FORGET_FOR + Duration::from_secs(1);
-    let name = crate::known_faces::FORGET;
-    for after in [Duration::from_secs(5), late] {
-        for (line, other) in same_later_none_other() {
-            if !other && after != late && line.as_ref().is_some_and(|l| l.0 == 3) {
-                continue;
-            }
-            let taken = taken_on(name, (false, true), line.clone(), after);
-            let spelling = crate::remember::THAT_SPELLING;
-            let want = if other {
-                crate::remember::not_theirs_told(spelling)
-            } else if line.is_none() && after == late {
-                crate::remember::unknown_late_told(spelling)
-            } else {
-                crate::remember::unknown_told(name, spelling)
-            };
-            assert!(matches!(taken, Taken::OnForget(..)), "{after:?} {line:?}");
-            assert!(
-                !matches!(taken, Taken::Runs(..)),
-                "{after:?} {line:?}: runs"
-            );
-            assert_eq!(told(&taken), Some(want), "{after:?} {line:?}");
-        }
-    }
-}
-
 /// #7478: another known person's dropped yes is told it was not theirs,
 /// and the note never names the held thing: not its words, its kind or its
 /// call.
 #[test]
 fn another_persons_yes_note_never_names_the_held_thing() {
     let b = Some((3, crate::remember::person_id("B")));
-    for (name, one_face, spelling) in [
-        (crate::remember::FORGET, true, false),
-        (crate::remember::FORGET, false, false),
-        (crate::remember::FORGET_EVERYTHING, false, false),
-        (crate::known_faces::FORGET, false, true),
+    for (name, one_face) in [
+        (crate::remember::FORGET, true),
+        (crate::remember::FORGET, false),
+        (crate::remember::FORGET_EVERYTHING, false),
+        (crate::known_faces::FORGET, false),
     ] {
-        let taken = taken_on(
-            name,
-            (one_face, spelling),
-            b.clone(),
-            Duration::from_secs(5),
-        );
+        let taken = taken_on(name, one_face, b.clone(), Duration::from_secs(5));
         let note = told(&taken).unwrap_or_default().to_lowercase();
         assert!(note.contains("nothing was forgotten"), "{name}: {note}");
         for word in ["blue", "umbrella", "face", "everything", "name", "_"] {
@@ -2804,7 +2689,7 @@ async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
         &[("A", "My favorite flower is a rhinodulus.", lamp, 0)],
         Some(&[(&["A"], true)]),
         9951,
-        (false, true),
+        true,
         json!({"remembered": true}),
     )
     .await;

@@ -1927,18 +1927,6 @@ pub(crate) const SIMPLE_GOING_ON: &str =
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
     "begun within 15 s of \"Hey Lamp\" (LAMP_SIMPLE_CALL)";
 
-/// Why a line is let out with `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: the first
-/// line with words begun within 15 s of a call lamp-name heard that no line
-/// took ([`HeardCalls`]).
-pub(crate) const SIMPLE_HEARD_CALL: &str = "lamp-name heard \"Hey Lamp\" just before it, with no line of its own: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)";
-
-/// How far from its line's end a hearing past that line's start may begin
-/// and still be a call that ends the line (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
-/// [`HeardCalls`]): as long as "Hey Lamp" may take at a line's
-/// start ([`crate::attention::HEY_AT_THE_START_US`]). A name further from
-/// the end is said inside a sentence and calls nothing.
-const CALL_ENDS_ITS_LINE_US: u64 = crate::attention::HEY_AT_THE_START_US;
-
 /// The note for a spoken line: [`BY_NAME_NOTE`] when it called the lamp by
 /// name, else [`DECLINE_NOTE`].
 pub(crate) fn call_note(by_name: bool) -> &'static str {
@@ -2746,74 +2734,6 @@ mod forget_fanout_tests {
     }
 }
 
-async fn seems_task(bus: lamp_bus::Bus, seems: Arc<Mutex<crate::seems_told::SeemsTold>>) {
-    let mut every = tokio::time::interval(Duration::from_secs(1));
-    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    loop {
-        every.tick().await;
-        let fresh_ms = lamp_msgs::HumanSeems::LASTS.as_millis() as u64;
-        let now_ms = SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as u64);
-        let read = bus
-            .latest(lamp_msgs::HumanSeems::TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < fresh_ms)
-            .and_then(|message| {
-                let said_ms = message.header.at_unix_ms;
-                Some((message.parse::<lamp_msgs::HumanSeems>().ok()?, said_ms))
-            });
-        let faces = crate::known_faces::faces_in_view(&bus);
-        if let Ok(mut seems) = seems.lock() {
-            seems.seen_in_view(read, faces, monotonic_us());
-        }
-    }
-}
-
-/// `humans/doing` as lamp-seen says it, read every two seconds while the
-/// voice runs (`LAMP_SECOND_DOING=on`, #6543): a fresh value (within
-/// `HumanDoing::LASTS`) with the time it was said, kept only with exactly
-/// one face in view (`crate::doing_told`).
-async fn doing_task(bus: lamp_bus::Bus, doing: Arc<Mutex<crate::doing_told::DoingTold>>) {
-    let mut every = tokio::time::interval(crate::doing_told::POLL);
-    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    loop {
-        every.tick().await;
-        let now_ms = SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as u64);
-        let read = doing_read(
-            bus.latest(lamp_msgs::HumanDoing::TOPIC).ok().flatten(),
-            now_ms,
-        );
-        let faces = crate::known_faces::faces_in_view(&bus);
-        if let Ok(mut doing) = doing.lock() {
-            doing.seen_in_view(read, faces, now_ms, monotonic_us());
-        }
-    }
-}
-
-/// The newest `humans/doing` message as [`doing_task`] keeps it, with the
-/// time it was said, at `now_ms` on the wall clock: none when it is older
-/// than `HumanDoing::LASTS` by its wall stamp, or expired as the bus has it
-/// (`message.expired`, as `faces_in_view` reads it): a stamp from another
-/// boot or ahead of now is never fresh, even with the wall clock stepped
-/// back (Heron's P3 on #6661).
-fn doing_read(
-    message: Option<lamp_bus::Message>,
-    now_ms: u64,
-) -> Option<(lamp_msgs::HumanDoing, u64)> {
-    let fresh_ms = lamp_msgs::HumanDoing::LASTS.as_millis() as u64;
-    message
-        .filter(|message| !message.expired)
-        .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < fresh_ms)
-        .and_then(|message| {
-            let said_ms = message.header.at_unix_ms;
-            Some((message.parse::<lamp_msgs::HumanDoing>().ok()?, said_ms))
-        })
-}
-
 /// The most requests remembered as given the air's note and not yet heard.
 const AIR_GIVEN_MOST: usize = 4;
 
@@ -2865,67 +2785,6 @@ fn with_air_now(
             (once, now) => once.or(now),
         }
     })
-}
-
-/// How a known person seems, from their face (`LAMP_SECOND_SEEMS=on`,
-/// `crate::seems_told`): given and spent as the air's note is
-/// ([`air_noting`]), not in a busy room. Which requests may be given it (a
-/// known person in view, spoken) is the engine's to say.
-fn seems_noting(
-    seems: Arc<Mutex<crate::seems_told::SeemsTold>>,
-    busy: impl Fn(u64) -> bool + Send + Sync + 'static,
-    clock: fn() -> u64,
-) -> (
-    crate::second_provider::TaskNote,
-    crate::second_provider::AirHeard,
-) {
-    let spent = seems.clone();
-    noting_once(
-        move |now| seems.lock().ok()?.due(now),
-        move |request, now| {
-            if let Ok(mut seems) = spent.lock() {
-                seems.told(now);
-                eprintln!("lamp-voice second: request {request} is told how the person seems");
-            }
-        },
-        busy,
-        clock,
-    )
-}
-
-/// What a known person was last seen doing, as context only
-/// (`LAMP_SECOND_DOING=on`, `crate::doing_told`, #6543): given as the air's
-/// note is ([`air_noting`]), not in a busy room, and spent once an answer
-/// it was given begins to be heard. Unlike the air's, each request keeps
-/// the sighting it was given, so an answer heard spends only that one and
-/// never a newer one given to a request still in flight (Heron's P3 on
-/// #6661). Which requests may be given it (a known person in view, spoken)
-/// is the engine's to say.
-fn doing_noting(
-    doing: Arc<Mutex<crate::doing_told::DoingTold>>,
-    busy: impl Fn(u64) -> bool + Send + Sync + 'static,
-    clock: fn() -> u64,
-) -> (
-    crate::second_provider::TaskNote,
-    crate::second_provider::AirHeard,
-) {
-    let spent = doing.clone();
-    let note: crate::second_provider::TaskNote = Arc::new(move |request| {
-        let now = clock();
-        if busy(now) {
-            return None;
-        }
-        doing.lock().ok()?.due(request, now)
-    });
-    let heard: crate::second_provider::AirHeard = Arc::new(move |request| {
-        let Ok(mut doing) = spent.lock() else { return };
-        if doing.told(request, clock()) {
-            eprintln!(
-                "lamp-voice second: request {request} is told what the person was last seen doing"
-            );
-        }
-    });
-    (note, heard)
 }
 
 /// A note `due` says, given to a request unless the room is `busy`, and
@@ -4167,58 +4026,6 @@ pub fn serve(
             }
         }));
     }
-    // How a known person seems, with `LAMP_SECOND_SEEMS=on` and the bus
-    // (#1671): a note on tone only, never said.
-    let seems = files
-        .second_seems
-        .then(|| {
-            files
-                .bus_root
-                .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok())
-        })
-        .flatten()
-        .map(|bus| {
-            (
-                bus,
-                Arc::new(Mutex::new(crate::seems_told::SeemsTold::default())),
-            )
-        });
-    if let Some((_, told)) = &seems {
-        let busy = |now| {
-            crate::room_told::room()
-                .lock()
-                .is_ok_and(|mut room| room.at(now) == crate::room_told::Room::Busy)
-        };
-        let (note, heard) = seems_noting(told.clone(), busy, monotonic_us);
-        engine = engine.noting_how_they_seem(note, heard);
-    }
-    // What a known person was last seen doing, with `LAMP_SECOND_DOING=on`
-    // and the bus (#6543): context only, never raised by the lamp.
-    let doing = files
-        .second_doing
-        .then(|| {
-            files
-                .bus_root
-                .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok())
-        })
-        .flatten()
-        .map(|bus| {
-            (
-                bus,
-                Arc::new(Mutex::new(crate::doing_told::DoingTold::default())),
-            )
-        });
-    if let Some((_, told)) = &doing {
-        let busy = |now| {
-            crate::room_told::room()
-                .lock()
-                .is_ok_and(|mut room| room.at(now) == crate::room_told::Room::Busy)
-        };
-        let (note, heard) = doing_noting(told.clone(), busy, monotonic_us);
-        engine = engine.noting_what_they_did(note, heard);
-    }
     if let Some(runner) = audio_runner {
         engine = engine.requesting_audio(boots.own, runner);
     }
@@ -4905,15 +4712,6 @@ pub fn serve(
     {
         engine = engine.noting_turn_tools(true);
     }
-    // A held face forget lasts through the question asking them to spell
-    // their name (`LAMP_NAMES_RECORD_TOLD`, #5141 row 7).
-    if crate::known_faces::record_told_on() {
-        eprintln!(
-            "lamp-voice second: a refused face request is told the face record as it stands, and a held face forget lasts through one spelling question ({})",
-            crate::known_faces::RECORD_TOLD_ENVIRONMENT
-        );
-        engine = engine.holding_forgets_through_spelling(true);
-    }
     // A face rename's yes is judged by its guards, and a rename the lamp
     // asked about is held for that yes and run by the voice
     // (`LAMP_NAMES_RENAME_YES`, #5485): only with names checked.
@@ -5199,16 +4997,6 @@ pub fn serve(
         );
     }
     engine = engine.answering_short(short_done);
-    // After an answer the lamp may open the talk a little further, as a
-    // companion does, outside commands, stops and busy rooms
-    // (`LAMP_OPENS_FURTHER=on`, #5194).
-    let opens_further = crate::opens_further::on();
-    if opens_further {
-        eprintln!(
-            "lamp-voice second: a spoken line outside a command, a stop, a busy room, a close or another person's conversation is told its answer may end with one short opening (LAMP_OPENS_FURTHER)"
-        );
-    }
-    engine = engine.opening_further(opens_further);
     // A search begun with nothing said is begun with the lamp's own "Let me
     // check." (`LAMP_SECOND_CHECKING_LINE=on`, #4684).
     let checking_line = std::env::var(crate::second_provider::CHECKING_LINE_ENVIRONMENT)
@@ -5461,19 +5249,6 @@ pub fn serve(
         );
     }
     engine = engine.answering_cut_words_a_decline_leaves(cut_ask_answered);
-    // The lamp's own written turns, news above all, may begin later than a
-    // spoken one (`LAMP_SECOND_WRITTEN_WAIT=on`; #1854's follow-up).
-    let written_wait = std::env::var(crate::second_provider::WRITTEN_WAIT_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if written_wait {
-        eprintln!(
-            "lamp-voice second: a turn the lamp wrote itself may begin as late as {} ms (LAMP_SECOND_WRITTEN_WAIT)",
-            crate::second_provider::WRITTEN_BEGIN_WITHIN.as_millis()
-        );
-    }
-    engine = engine.waiting_for_written(written_wait);
     // A first round that carries a picture says it is still looking at 5 s
     // and waits to 12 s before it says it could not look
     // (`LAMP_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
@@ -5694,15 +5469,6 @@ pub fn serve(
                     .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
             }));
         }
-        // A call heard that no line took: the line after it is its question
-        // (`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`, only with `LAMP_SIMPLE_CALL`).
-        if std::env::var(crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a call lamp-name heard that no line took (no line of its own, or the last words of a line) makes the first line with words begun within 15 s after it its question; only with LAMP_SIMPLE_CALL (LAMP_HEARD_CALL_TAKES_NEXT_LINE)"
-            );
-        }
         // The words beside the hearing at a line's start, as counts
         // (`LAMP_NAME_WORDS_SHADOW=on`, only with `LAMP_SIMPLE_CALL`, #9697).
         if crate::second_provider::name_words::on(
@@ -5770,22 +5536,6 @@ pub fn serve(
                             "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled with what is in hand when its line is ruled and only said, as path=late shadow: the line waits for nothing more and its ruling stands; a read still out is said as segment=late. No word is kept ({LATE_ENVIRONMENT}=shadow)"
                         ),
                         crate::second_provider::name_rule::LateRule::Off => {}
-                    }
-                    if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
-                        let taken = heeding
-                            .lock()
-                            .map_err(|_| "the rule's state is lost".to_owned())
-                            .and_then(|mut heeding| heeding.taking_quiet_calls());
-                        match taken {
-                            Ok(()) => eprintln!(
-                                "lamp-voice second: a hearing of the name in no line that the quiet path rules a call (name/quiet) is one: the next line with words is its question ({})",
-                                crate::name_bright::QUIET_ENVIRONMENT
-                            ),
-                            Err(why) => eprintln!(
-                                "lamp-voice second: the quiet path is off here: its calls cannot be read from the bus: {why} ({})",
-                                crate::name_bright::QUIET_ENVIRONMENT
-                            ),
-                        }
                     }
                 }
                 Some(Err(why)) => eprintln!(
@@ -6487,18 +6237,6 @@ pub fn serve(
             "lamp-voice second: a stuffy room is told beside what a person says (LAMP_AIR_FACTS)"
         );
         runtime.spawn(air_task(bus, told));
-    }
-    if let Some((bus, told)) = seems {
-        eprintln!(
-            "lamp-voice second: how a known person seems is told beside what they say (LAMP_SECOND_SEEMS)"
-        );
-        runtime.spawn(seems_task(bus, told));
-    }
-    if let Some((bus, told)) = doing {
-        eprintln!(
-            "lamp-voice second: what a known person was last seen doing is told beside what they say, as context only (LAMP_SECOND_DOING)"
-        );
-        runtime.spawn(doing_task(bus, told));
     }
     let summaries = crate::conversation_summary::on();
     // Pending writes must forget even when summaries are off.
@@ -8076,10 +7814,6 @@ pub(crate) struct Heeding {
     name_or_follow_up: bool,
     /// `LAMP_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
     simple_call: bool,
-    /// `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`
-    /// ([`Self::taking_the_line_after_a_heard_call`]), only with
-    /// `simple_call`.
-    heard_call_takes_next: bool,
     /// `LAMP_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
     /// line the one rule judges with a hearing at its start is one journal
     /// line of counts ([`crate::second_provider::name_words`]).
@@ -8094,24 +7828,12 @@ pub(crate) struct Heeding {
     /// rule's running parts. Which hearings are calls is its ruling
     /// ([`crate::second_provider::name_rule`]).
     name_rule: Option<Arc<crate::second_provider::name_ruler::Ruler>>,
-    /// `LAMP_NAME_QUIET` ([`Self::taking_quiet_calls`]): the hearings in no
-    /// line that the coordinator's quiet path ruled calls (`name/quiet`),
-    /// and those read and not yet given to a line's judgement: when each
-    /// began, by this process's clock, and its score.
-    quiet: Option<lamp_bus::Subscriber>,
-    quiet_heard: Vec<(u64, f32)>,
     name_words_last: Option<(
         u64,
         (crate::second_provider::name_words::Band, f32),
         crate::second_provider::name_words::Began,
         bool,
     )>,
-    /// With it, the hearings not placed yet, the lines judged lately and the
-    /// call no line took ([`HeardCalls`]).
-    heard_calls: HeardCalls,
-    /// With it, the line being judged and where the call it is the question
-    /// of began, for the one rule's verdict.
-    heard_call_for: Option<(u64, u64)>,
     /// `LAMP_NAME_STAYS_IN_ITS_LINE=on` ([`Self::keeping_the_name_in_its_line`]),
     /// and the last [`SAID_KEPT`] requests judged, newest last, each with its
     /// line's sound, whether its words called the lamp by name, a call
@@ -8527,9 +8249,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     heeding.attention.only_hey_lamp(true);
     if on(second::SIMPLE_CALL_ENVIRONMENT) {
         heeding.taking_simple_calls();
-    }
-    if on(second::HEARD_CALL_TAKES_NEXT_ENVIRONMENT) {
-        heeding.taking_the_line_after_a_heard_call();
     }
     // In a conversation a reply of a word or two carries as any line does
     // (#8772, the product owner's rule of 26 Nov 2026).
@@ -8949,197 +8668,6 @@ fn follows_up(
 /// noises after a call the lamp never answered were carried and answered).
 pub(crate) const CALL_CARRIES_FOR: Duration = Duration::from_secs(15);
 
-/// How many judged lines, and hearings not placed yet, [`HeardCalls`] keeps.
-/// Nothing bounds how many lines a 15 s carry ([`CALL_CARRIES_FOR`]) can hold,
-/// so a line let go past this leaves its end as a mark: a hearing begun by
-/// then is never placed as a call (Reviewer-three on #9166).
-const HEARD_KEPT: usize = 8;
-
-/// A line [`HeardCalls`] has judged: its sound, whether it had words, and
-/// whether its words end with "OK Lamp" ([`ok_lamp_last`]).
-#[derive(Clone, Copy, Debug)]
-struct JudgedLine {
-    began_us: u64,
-    ended_us: u64,
-    words: bool,
-    ok_lamp: bool,
-}
-
-/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`
-/// ([`Heeding::taking_the_line_after_a_heard_call`]): which line, if any, is
-/// the question of a call lamp-name heard that no line took. Every hearing is
-/// placed against the line it belongs to, however late its event came, so a
-/// late one never makes a call of what a judged line already used or ruled
-/// out (Reviewer-four on #9166). It keeps a few judged lines ([`HEARD_KEPT`]),
-/// the hearings begun after the last of them, not placed yet, and the call
-/// waiting for its question. A stop or a privacy change clears it
-/// ([`Self::clear`]).
-#[derive(Debug, Default)]
-pub(crate) struct HeardCalls {
-    judged: std::collections::VecDeque<JudgedLine>,
-    unplaced: std::collections::VecDeque<u64>,
-    /// Where the call no line took began, by this process's clock.
-    pending: Option<u64>,
-    /// Hearings begun by then count for nothing: a stop or a privacy change.
-    cleared_us: Option<u64>,
-    /// The end of the newest line let go from `judged`: a hearing begun by
-    /// then may have been that line's, or spent by it, so it is no call.
-    forgotten_us: Option<u64>,
-}
-
-impl HeardCalls {
-    /// For a line over `began_us..=ended_us` with the words `heard`, and the
-    /// hearings of the name read for it (`names`: when each began, by this
-    /// process's clock, and its score), where the call it is the question of
-    /// began, if any.
-    ///
-    /// Each hearing, with any read before and not placed yet, is placed:
-    /// - **In this line's sound**, from [`crate::attention::NAME_BEFORE_US`]
-    ///   before it:
-    ///   - at its start, it is this line's own call, the one rule's;
-    ///   - in its last words, past its first
-    ///     [`crate::attention::HEY_AT_THE_START_US`] and within
-    ///     [`CALL_ENDS_ITS_LINE_US`] of its end, it is a call for the line
-    ///     after it ("How many months are in a year? Hi Lamp."), unless the
-    ///     words have "OK Lamp" there;
-    ///   - anywhere else it is a name in a sentence, which calls nothing.
-    /// - **After this line**: kept, unplaced, for the next line.
-    /// - **Before this line**: placed against the lines judged lately
-    ///   ([`Self::placed_before`]).
-    ///
-    /// The line is the question of the call waiting, begun before it within
-    /// [`CALL_CARRIES_FOR`], when it has words. A line with words begun after
-    /// a call spends it, taken or not; a sound with no words does not.
-    fn question_of(
-        &mut self,
-        (began_us, ended_us): (u64, u64),
-        heard: &str,
-        names: &[(u64, f32)],
-    ) -> Option<u64> {
-        let words = heard.chars().any(char::is_alphanumeric);
-        let ok_lamp = ok_lamp_last(heard);
-        let newer = |kept: Option<u64>, at: u64| Some(kept.map_or(at, |before| before.max(at)));
-        let cleared_us = self.cleared_us;
-        let hearings: Vec<u64> = self
-            .unplaced
-            .drain(..)
-            .chain(names.iter().map(|(at, _)| *at))
-            .filter(|at| cleared_us.is_none_or(|cleared| *at > cleared))
-            .collect();
-        let mut for_the_next = None;
-        for at in hearings {
-            if at.saturating_add(crate::attention::NAME_BEFORE_US) < began_us {
-                if let Some(call) = self.placed_before(at) {
-                    self.pending = newer(self.pending, call);
-                }
-            } else if at > ended_us {
-                self.unplaced.push_back(at);
-            } else if last_words(at, (began_us, ended_us)) && !ok_lamp {
-                for_the_next = newer(for_the_next, at);
-            }
-        }
-        let carries_us = u64::try_from(CALL_CARRIES_FOR.as_micros()).unwrap_or(u64::MAX);
-        let question = self
-            .pending
-            .filter(|at| words && *at < began_us && began_us - *at <= carries_us);
-        if words && self.pending.is_some_and(|at| at < began_us) {
-            self.pending = None;
-        }
-        if let Some(at) = for_the_next {
-            self.pending = newer(self.pending, at);
-        }
-        if self.judged.len() == HEARD_KEPT
-            && let Some(gone) = self.judged.pop_front()
-        {
-            self.forgotten_us = newer(self.forgotten_us, gone.ended_us);
-        }
-        self.judged.push_back(JudgedLine {
-            began_us,
-            ended_us,
-            words,
-            ok_lamp,
-        });
-        while self.unplaced.len() > HEARD_KEPT {
-            self.unplaced.pop_front();
-        }
-        question
-    }
-
-    /// A hearing begun at `at`, before the line judged now by more than a
-    /// hearing may lead a line, as the lines judged lately place it: the call
-    /// it is, if one is still waiting for its question.
-    /// - **In a judged line's sound**, it is that line's: its own call at its
-    ///   start, a name in a sentence inside it, both used there; in its last
-    ///   words, and not "OK Lamp", a call for the line after it.
-    /// - **In no judged line's sound**, it had no line of its own.
-    ///
-    /// Either is spent once a line with words began after it: that line was
-    /// its question, whether its event came in time or not. One begun by the
-    /// end of a line let go from the memory is no call either.
-    fn placed_before(&self, at: u64) -> Option<u64> {
-        // Begun by the end of a line let go: whose it was, and whether a line
-        // spent it, is no longer known, and lost history is no proof that it
-        // had no line (Reviewer-three on #9166).
-        if self.forgotten_us.is_some_and(|forgotten| at <= forgotten) {
-            return None;
-        }
-        let owner = self.judged.iter().rev().find(|line| {
-            at.saturating_add(crate::attention::NAME_BEFORE_US) >= line.began_us
-                && at <= line.ended_us
-        });
-        let from_us = match owner {
-            Some(line) if last_words(at, (line.began_us, line.ended_us)) && !line.ok_lamp => {
-                line.ended_us
-            }
-            Some(_) => return None,
-            None => at,
-        };
-        (!self
-            .judged
-            .iter()
-            .any(|line| line.words && line.began_us > from_us))
-        .then_some(at)
-    }
-
-    /// A stop or a privacy change, at `now_us`: no call carries across it.
-    /// The call waiting and the hearings not placed go, and a hearing begun
-    /// by then counts for nothing if its event comes later.
-    fn clear(&mut self, now_us: u64) {
-        self.pending = None;
-        self.unplaced.clear();
-        self.cleared_us = Some(now_us);
-    }
-}
-
-/// Whether a hearing begun at `at` is in the last words of a line over
-/// `began_us..=ended_us`: past its first
-/// [`crate::attention::HEY_AT_THE_START_US`], and within
-/// [`CALL_ENDS_ITS_LINE_US`] of its end.
-fn last_words(at: u64, (began_us, ended_us): (u64, u64)) -> bool {
-    at > began_us.saturating_add(crate::attention::HEY_AT_THE_START_US)
-        && at <= ended_us
-        && at.saturating_add(CALL_ENDS_ITS_LINE_US) >= ended_us
-}
-
-/// Whether the last word of `heard` written for the lamp's name has "ok" or
-/// "okay" before it: "OK Lamp" there is no call (the product owner, 30 Nov
-/// 2026), so a hearing ending such a line makes no question of the next.
-fn ok_lamp_last(heard: &str) -> bool {
-    let words: Vec<&str> = heard
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .filter(|word| !word.is_empty())
-        .collect();
-    words
-        .iter()
-        .rposition(|word| crate::attention::written_for_the_name(word))
-        .and_then(|name| name.checked_sub(1))
-        .is_some_and(|before| {
-            ["ok", "okay"]
-                .iter()
-                .any(|ok| words[before].eq_ignore_ascii_case(ok))
-        })
-}
-
 /// With `LAMP_REMARK_ABOUT_IT`, the longest after the end of the lamp's own
 /// last words that lines held in its conversation keep it going on
 /// (`Heeding::held_in_conversation_us`), however many are held: twice the
@@ -9330,32 +8858,6 @@ pub(crate) struct Signs {
 /// three short lines can fill.
 const SAID_KEPT: usize = 4;
 
-/// [`Heeding::quiet_calls`], over its parts.
-fn quiet_calls_read(
-    ruled: bool,
-    quiet: Option<&mut lamp_bus::Subscriber>,
-    heard: &mut Vec<(u64, f32)>,
-) -> Vec<(u64, f32)> {
-    if !ruled {
-        return Vec::new();
-    }
-    if let Some(quiet) = quiet {
-        let now_us = monotonic_us();
-        let now_ms = unix_ms(SystemTime::now());
-        for _ in 0..NAMES_READ {
-            let Ok(Some(message)) = quiet.recv(Duration::ZERO) else {
-                break;
-            };
-            if let Ok(name) = message.parse::<lamp_msgs::NameHeard>() {
-                let ago_ms =
-                    now_ms.saturating_sub(message.header.at_unix_ms) + u64::from(name.ago_ms);
-                heard.push((now_us.saturating_sub(ago_ms * 1_000), name.score));
-            }
-        }
-    }
-    std::mem::take(heard)
-}
-
 /// Hearings of the name read in one turn's judgement; more wait for the next.
 const NAMES_READ: usize = 64;
 /// `LAMP_NAME_NEAR`: a near hearing counts for a line's first word from
@@ -9533,16 +9035,11 @@ impl Heeding {
             asked_first: None,
             name_or_follow_up: false,
             simple_call: false,
-            heard_call_takes_next: false,
             name_words_shadow: false,
             name_rule: None,
-            quiet: None,
-            quiet_heard: Vec::new(),
             name_words_last: None,
             #[cfg(test)]
             name_words_near: None,
-            heard_calls: HeardCalls::default(),
-            heard_call_for: None,
             name_stays: false,
             from_start: false,
             follow_up_renews: false,
@@ -9836,17 +9333,6 @@ impl Heeding {
         self.attention.only_hey_lamp(true);
     }
 
-    /// `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`, with [`Self::taking_simple_calls`]:
-    /// a call lamp-name heard that no line took makes the first line with
-    /// words begun within [`CALL_CARRIES_FOR`] after it that call's question,
-    /// where the one rule would hold it ([`HeardCalls`]). A short
-    /// "Hey Lamp." may open no turn of its own, or end a line that began with
-    /// someone else's words; the one rule's own carry (`after_the_call`)
-    /// starts only from a call a line was let out by.
-    pub(crate) fn taking_the_line_after_a_heard_call(&mut self) {
-        self.heard_call_takes_next = true;
-    }
-
     /// `LAMP_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
     /// each line the one rule judges, lamp-name's hearing at its start is
     /// put beside what its words began with, in the journal, as counts
@@ -9869,37 +9355,6 @@ impl Heeding {
         rule: Arc<crate::second_provider::name_ruler::Ruler>,
     ) {
         self.name_rule = Some(rule);
-    }
-
-    /// `LAMP_NAME_QUIET=on` (#9697), only with [`Self::ruling_by_name_words`]:
-    /// a hearing in no line that the coordinator's quiet path ruled a call
-    /// ([`crate::name_bright::quiet`]: sure by its score, or at lamp-name's
-    /// bar with a bright sound) is a call as lamp-name's own hearing in no
-    /// line is without the words rule: the next line with words is its
-    /// question ([`HeardCalls`]). Whether its calls can be read from the bus.
-    pub(crate) fn taking_quiet_calls(&mut self) -> Result<(), String> {
-        let (bus, _) = self.bus.as_ref().ok_or("there is no bus")?;
-        let quiet = bus
-            .subscribe_typed(
-                lamp_msgs::NameHeard::QUIET_TOPIC,
-                "second",
-                lamp_msgs::NameHeard::TYPE,
-            )
-            .map_err(|why| why.to_string())?;
-        self.quiet = Some(quiet);
-        Ok(())
-    }
-
-    /// The quiet path's calls not yet given to a line's judgement: those
-    /// waiting, and those on the bus now. None is one without the words
-    /// rule.
-    #[cfg(test)]
-    fn quiet_calls(&mut self) -> Vec<(u64, f32)> {
-        quiet_calls_read(
-            self.name_rule.is_some(),
-            self.quiet.as_mut(),
-            &mut self.quiet_heard,
-        )
     }
 
     /// With [`Self::taking_simple_calls`], the verdict on a line begun at
@@ -11091,10 +10546,6 @@ impl Heeding {
     /// looks go, so no passing id outlives a privacy change.
     pub(crate) fn privacy_changed(&mut self) {
         self.caller_faces.clear();
-        // No heard call carries across it (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
-        // Reviewer-four on #9166).
-        self.heard_calls.clear(monotonic_us());
-        self.heard_call_for = None;
         // No line's words are kept past it for a repeat
         // (`LAMP_NAME_REPEAT_NOT_A_CALL`, Reviewer-two's P3 on #4645).
         self.attention.forget_said_lines();
@@ -11278,10 +10729,6 @@ impl Heeding {
                     self.words_cut_now();
                     self.called_at = None;
                 }
-                // Nor a heard call no line took (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
-                // Reviewer-four on #9166).
-                self.heard_calls.clear(monotonic_us());
-                self.heard_call_for = None;
             }
         }
     }
@@ -12242,39 +11689,6 @@ impl Heeding {
         let near_at_the_name = signs.near
             && near_at_a_hearing(self.levels.as_ref(), &signs.names, (began_us, ended_us));
         attention.set_near_at_the_name(near_at_the_name);
-        // `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: whether this line is the
-        // question of a call lamp-name heard that no line took, and the call
-        // its own last words make for the line after it.
-        self.heard_call_for = None;
-        if self.simple_call && self.heard_call_takes_next {
-            // `LAMP_NAME_WORDS` (#9697): no hearing opens a call without a
-            // line the voice took, at any score, so none is a call waiting
-            // for the line after it. (On lamp-dbda on 8 Dec, with nothing
-            // played, lamp-name heard its name 12 times in 28 minutes, 0.90
-            // to 0.997, from other desks; the voice cut no line for any.)
-            // `LAMP_NAME_QUIET`: but for those the quiet path ruled calls,
-            // sure or bright; without that switch there is none.
-            let mut none = quiet_calls_read(
-                self.name_rule.is_some(),
-                self.quiet.as_mut(),
-                &mut self.quiet_heard,
-            );
-            // And the calls of lines given up for a newer one while their
-            // rule waited on its read, ruled since (#9697): each in no line
-            // judged, so the next line with words is its question.
-            if let Some(rule) = &self.name_rule {
-                none.extend(rule.take_dropped());
-            }
-            let names = if self.name_rule.is_some() {
-                &none
-            } else {
-                &signs.names
-            };
-            self.heard_call_for = self
-                .heard_calls
-                .question_of((began_us, ended_us), heard, names)
-                .map(|call_us| (request, call_us));
-        }
         for (at_us, score) in signs.names {
             attention.name_heard_scored(at_us, score);
         }
@@ -12840,19 +12254,6 @@ impl Heeding {
                 seen.began_us,
                 &seen.heard,
             );
-            // `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: a line the one rule holds,
-            // the first with words begun within 15 s of a call lamp-name
-            // heard that no line took, is that call's question.
-            let mut own = own;
-            if let Some((_, call_us)) = self.heard_call_for.take().filter(|(of, _)| *of == request)
-                && own == crate::attention::Verdict::Hold(crate::second_provider::SIMPLE_HELD)
-            {
-                eprintln!(
-                    "lamp-voice second: request {request}: begun {} ms after a call lamp-name heard that no line took, the first line with words since: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)",
-                    seen.began_us.saturating_sub(call_us) / 1_000
-                );
-                own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
-            }
             // #10529: the score describes a follow-up but cannot veto it.
             if let Some(gate) = self.same_caller.as_ref()
                 && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
@@ -16072,167 +15473,6 @@ mod tests {
             !after.contains("minutes") && after.contains("a bit stuffy now"),
             "{after}"
         );
-    }
-
-    /// #6543 (`LAMP_SECOND_DOING`): what the person was last seen doing is
-    /// given as context only, never in a busy room, spent only once its
-    /// request's answer is heard, and told once for each sighting.
-    #[test]
-    fn what_they_were_seen_doing_is_given_once_and_spent_when_heard() {
-        let doing = Arc::new(Mutex::new(crate::doing_told::DoingTold::default()));
-        let busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let room_busy = busy.clone();
-        let (note, heard) = super::doing_noting(
-            doing.clone(),
-            move |_| room_busy.load(std::sync::atomic::Ordering::Relaxed),
-            monotonic_us,
-        );
-        assert_eq!(note(1), None, "nothing read yet");
-        let now_ms = 1_800_000_000_000;
-        let drank = lamp_msgs::HumanDoing {
-            drank_s_ago: 120,
-            ate_s_ago: 3000,
-            break_s_ago: 3000,
-            last: lamp_msgs::Doing::Drinking,
-            confidence: 0.8,
-        };
-        doing
-            .lock()
-            .unwrap()
-            .seen_in_view(Some((drank, now_ms)), Some(1), now_ms, monotonic_us());
-        // Due, but the room is busy: neither said nor counted.
-        busy.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(note(2), None, "never in a busy room");
-        busy.store(false, std::sync::atomic::Ordering::Relaxed);
-        let said = note(3).expect("due once the room is not busy");
-        assert!(said.contains("seen drinking about 2 minutes ago"), "{said}");
-        assert!(said.contains("Don't mention it unless they bring it up"));
-        // Request 3 cut short before any word: not spent.
-        heard(99);
-        assert!(note(4).is_some(), "not heard: still due for the next");
-        heard(4);
-        assert_eq!(note(5), None, "heard once: told");
-        // The next message of the same sighting: not told again.
-        let later = lamp_msgs::HumanDoing {
-            drank_s_ago: 150,
-            ..drank
-        };
-        doing.lock().unwrap().seen_in_view(
-            Some((later, now_ms + 30_000)),
-            Some(1),
-            now_ms + 30_000,
-            monotonic_us(),
-        );
-        assert_eq!(note(6), None, "one sighting, told once");
-        // Two faces in view: the drink may be the other's.
-        let again = lamp_msgs::HumanDoing {
-            drank_s_ago: 10,
-            ..drank
-        };
-        doing.lock().unwrap().seen_in_view(
-            Some((again, now_ms + 900_000)),
-            Some(2),
-            now_ms + 900_000,
-            monotonic_us(),
-        );
-        assert_eq!(note(7), None, "two faces in view");
-        // Heron's P3 on #6661: A given one sighting, B a newer one; A's
-        // answer heard spends only A's, so B's is still due.
-        let ate = lamp_msgs::HumanDoing {
-            last: lamp_msgs::Doing::Eating,
-            ate_s_ago: 5,
-            ..drank
-        };
-        doing.lock().unwrap().seen_in_view(
-            Some((again, now_ms + 900_000)),
-            Some(1),
-            now_ms + 900_000,
-            monotonic_us(),
-        );
-        assert!(note(10).is_some(), "A given the drink");
-        doing.lock().unwrap().seen_in_view(
-            Some((ate, now_ms + 901_000)),
-            Some(1),
-            now_ms + 901_000,
-            monotonic_us(),
-        );
-        assert!(
-            note(11).unwrap().contains("seen eating"),
-            "B given the meal"
-        );
-        heard(10);
-        assert!(
-            note(12).unwrap().contains("seen eating"),
-            "B's not spent by A"
-        );
-        heard(11);
-        assert_eq!(note(13), None, "B's heard: told");
-    }
-
-    /// `humans/doing` as [`super::doing_task`] keeps it: fresh only within
-    /// `HumanDoing::LASTS` (90 s) by its wall stamp and never expired as the
-    /// bus has it, even when the wall clock says it is fresh (Heron's P3 on
-    /// #6661).
-    #[test]
-    fn a_doing_read_past_ninety_seconds_or_expired_is_not_kept() {
-        let now_ms = 1_800_000_000_000;
-        let drank = lamp_msgs::HumanDoing {
-            drank_s_ago: 120,
-            ate_s_ago: 3000,
-            break_s_ago: 3000,
-            last: lamp_msgs::Doing::Drinking,
-            confidence: 0.8,
-        };
-        let message = |at_unix_ms: u64, expired: bool| lamp_bus::Message {
-            header: lamp_bus::Header {
-                topic: lamp_msgs::HumanDoing::TOPIC.into(),
-                kind: lamp_bus::Kind::Latest,
-                enc: lamp_bus::JSON.into(),
-                type_name: Some(lamp_msgs::HumanDoing::TYPE.into()),
-                source: "seen".into(),
-                boot: "0123456789abcdef".into(),
-                seq: 1,
-                at_us: 1,
-                at_unix_ms,
-                expires_ms: Some(lamp_msgs::HumanDoing::LASTS.as_millis() as u64),
-                clock: None,
-            },
-            payload: serde_json::to_vec(&drank).unwrap(),
-            gap: 0,
-            publisher_restarted: false,
-            expired,
-        };
-        let lasts_ms = lamp_msgs::HumanDoing::LASTS.as_millis() as u64;
-        assert_eq!(lasts_ms, 90_000);
-        assert_eq!(
-            super::doing_read(Some(message(now_ms - 1_000, false)), now_ms),
-            Some((drank, now_ms - 1_000)),
-            "fresh"
-        );
-        assert!(
-            super::doing_read(Some(message(now_ms - lasts_ms + 1, false)), now_ms).is_some(),
-            "just inside 90 s"
-        );
-        assert_eq!(
-            super::doing_read(Some(message(now_ms - lasts_ms, false)), now_ms),
-            None,
-            "a latched value 90 s old is stale"
-        );
-        assert_eq!(
-            super::doing_read(Some(message(now_ms - 600_000, false)), now_ms),
-            None,
-            "a latched value ten minutes old is stale"
-        );
-        // Fresh by the wall clock (stepped back, or a stamp ahead of now)
-        // but expired as the bus judged it: not kept.
-        for at_unix_ms in [now_ms - 1_000, now_ms + 60_000] {
-            assert_eq!(
-                super::doing_read(Some(message(at_unix_ms, true)), now_ms),
-                None,
-                "expired at {at_unix_ms}"
-            );
-        }
-        assert_eq!(super::doing_read(None, now_ms), None, "none on the bus");
     }
 
     /// #1712, the first builder at 16:43: the route's lines are judged as
@@ -22690,7 +21930,7 @@ mod tests {
     }
 
     /// Tests' map on #1712 (20:11), (2): the task switches
-    /// (`LAMP_TASKS_WHO`, `_ASKED`, `_ACCOUNTS`, `_MACHINE_NAMES` and
+    /// (`LAMP_TASKS_WHO`, `_ASKED` and
     /// `LAMP_TOOL_LEAD_IN`) reach the second worker as Live's do. The
     /// coordinator gives it the Live worker's flags (`coordinator/second.rs`,
     /// `arguments`), and it parses them with the same parser into its tools'
@@ -22716,15 +21956,12 @@ mod tests {
                 crate::agent_tasks::WHO_FLAG,
                 crate::agent_tasks::LEAD_IN_FLAG,
                 crate::agent_tasks::ASKED_FLAG,
-                crate::agent_tasks::ACCOUNTS_FLAG,
-                crate::agent_tasks::NAMES_FLAG,
             ]),
         )
         .unwrap();
         let place = files.tools.tasks.expect("the tasks part");
         assert_eq!(place.directory, Path::new("/run/lampos-tasks"));
         assert!(place.who && place.lead_in && place.asked);
-        assert!(place.accounts && place.machine_names);
         let (_, _, files, _) = parse_flags(
             dir,
             &strings(&["--tools", crate::agent_tasks::FLAG, "/run/lampos-tasks"]),
@@ -22732,7 +21969,6 @@ mod tests {
         .unwrap();
         let place = files.tools.tasks.expect("the tasks part");
         assert!(!place.who && !place.lead_in && !place.asked);
-        assert!(!place.accounts && !place.machine_names);
     }
 
     /// The model, services scope and following flag all reach the worker.
@@ -32757,8 +31993,6 @@ mod memory_observer {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,

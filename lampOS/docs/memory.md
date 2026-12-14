@@ -1335,14 +1335,13 @@ may ask them once to say it facing the lamp (`remember::unknown_yes_told`,
 #7454: on lamp-06c1 the model was told nothing and could say it was
 forgotten). The same note is told for every held forget whose yes is
 dropped as too late, from no one known or as theirs in a later session:
-a one-face forget's next line after its 30 s, a held forget that is not
-one-face, and a face forget held through their spelling (#7478). A yes
+a one-face forget's next line after its 30 s or an ordinary held forget
+after 60 s (#7478). A yes
 dropped as another known person's is told only that it was not theirs to
 give and nothing was forgotten, with nothing of what was held, since the
 yes is not the person's it belongs to (`remember::not_theirs_told`); a
 late yes is judged by whose it is too, so a late yes from another person
-is told that note. **On a one-face forget's line, and on the spelling a
-face forget was held through, any line takes the hold, so these notes (and
+is told that note. **For a one-face forget, any line takes the hold, so these notes (and
 an unseen yes's) are told only when the model's round on that line calls
 the held forget, naming nothing else**: the same door as `Taken::Agrees`
 (`second_provider::told_on_forget`, `Taken::OnForget`, the Reviewer-lead's
@@ -1351,11 +1350,9 @@ line the model answers with no `forget` ("Good morning." an hour later,
 another person's unrelated line, a question from someone unknown within
 the 30 s) is told nothing, and the hold is gone as before. A held forget
 that is not one-face still needs a plain yes first, and its note is told
-before round 1. A dropped spelling is told as a spelling, never as a yes
-(`remember::THAT_SPELLING`), and a late line from no one known names
-neither the kind of thing held nor its call (`remember::unknown_late_told`;
-the P3s on #7490). On a spelling, too late is judged before whose it is,
-as on a one-face line. A held keep's dropped yes is not told. **A hold has
+before round 1. A late line from no one known names neither the kind of
+thing held nor its call (`remember::unknown_late_told`, #7490).
+A held keep's dropped yes is not told. **A hold has
 a clock of its own:** past its window (30 s one-face, `HELD_FORGET_FOR`
 60 s otherwise) plus `remember::HELD_FORGET_GRACE` (15 s), the next line
 lets it go silently, journaled with its call name and the seconds only:
@@ -2415,27 +2412,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   journal says so, and the model is told nothing was forgotten and how to
   ask, never that the person didn't ask. Not on the Live route, whose tool
   runner has neither gate; lamps run the second route.
-  **A held face forget lasts through the spelling question**
-  (`LAMP_NAMES_RECORD_TOLD=on`, off unless set; the second route; #5141
-  row 7). On lamp-0c4e on 3 Nov a face was saved under a misheard name.
-  Forgetting it got stuck: the held `forget_my_face` was dropped as soon as
-  the lamp asked them to spell their name, since that answer asked nothing
-  about the forget. With the switch, a held `forget_my_face` whose answer
-  asks them to spell their name (`known_faces::asks_to_spell`: "spell",
-  "spelling", "spelled", "letter by letter", "đánh vần") waits for that
-  spelling. Their next spoken turn, from the same session's person, within
-  the same 60 s counted from the held turn, carries it once and runs
-  nothing. That turn's answer is then judged as the held turn's was: a
-  question naming the forget keeps it for their plain yes, and anything
-  else drops it, a second spelling question included. Another face, a turn
-  the lamp wrote, or too late drops it as before. The journal says
-  "carried a held forget … through their spelling", never words. Renaming
-  in one step was the other way proposed. It is not built, because it
-  would skip the say-back and yes that a replaced name needs
-  (`known_faces::NOT_AGREED`), and a misheard name is how lamp-0c4e's
-  record went wrong in the first place. Off, such an answer drops the hold
-  as before. Test:
-  `held_forget::with_the_record_switch_a_held_face_forget_lasts_through_the_spelling_question`.
+  **A spelling question drops a pending face deletion.** When the reply
+  asks only how to spell a name, the lamp drops the pending `forget_my_face`.
+  Spelling the name and then saying yes cannot run that earlier deletion.
+  See `held_forget::a_spelling_question_drops_the_held_face_forget`.
 - **A word it doubts is asked about before it is kept** (#3504 finding
   N5; every lamp, no switch). On lamp-06c1 on 27 Oct (P5) "tulip" was
   heard as "the two", kept, and then said back as "Kept: … "the two." I
@@ -5318,28 +5298,9 @@ then use that person's scope:
   `NOT_THEIRS` and the eyes are never asked (the first builder on #2602,
   El's P2 and P3 on #3018). The eyes read a moving mouth, not a living
   face: a photo or a screen showing them is a limit of the eyes. Forgetting everything (`forget_all`) is as before.
-  **A face refusal says what is kept** (`LAMP_NAMES_RECORD_TOLD=on`, off
-  unless set; the second route; #5141 rows 9 and 10). On lamp-0c4e on 3
-  Nov the model asked to forget a face under the name the person said, but
-  the face was kept under a misheard one. It heard only `NOT_THEIRS`, and
-  nothing said what the lamp kept. With the switch, every refused
-  `remember_my_face` or `forget_my_face` also gets `kept`, the face record
-  as it stands for the one asking (`known_faces::record_now`): "Nothing
-  was changed: the face of the one asking is kept as Loren. Use that name
-  to forget or rename it." It names only their own record: the known face
-  at the lamp when the line is that person's, or, on a room's line, the
-  known face the eyes saw saying it and no other (`forget_name`'s rule).
-  Otherwise it says `RECORD_UNKNOWN`: nothing was changed, and no face the
-  lamp keeps is the one asking. Someone else only in view is never named.
-  The journal says each refusal's reason name
-  (`known_faces::refusal_reason`: `not_heard`, `not_agreed`, `near_to`,
-  `not_like_them`, `not_theirs`, `speaker_not_seen`, the eyes' own codes
-  such as `no_face` or `known_as`, else `other`) with the function:
-  "lamp-voice: forget_my_face refused: not_theirs; …". It never logs the
-  person's words, a name or an id. Off, every refusal is byte for byte as
-  before. Tests:
-  `known_faces::tests::with_the_record_switch_a_face_refusal_says_the_record_as_it_stands`
-  and `known_faces::tests::each_face_refusal_has_a_reason_name_and_the_journal_says_only_it`.
+  **Face refusals** return the existing error without adding a `kept` field
+  containing a face record. See
+  `known_faces::tests::a_face_refusal_does_not_disclose_the_kept_name`.
   **A rename asked about is held for the yes** (`LAMP_NAMES_RENAME_YES=on`,
   off unless set, on in the product unit since #6859 after 9 of 9 on
   lamp-52e6 on 9 Nov and the re-run on 15 Nov, #5485; only with `LAMP_NAMES=checked`; the second route;

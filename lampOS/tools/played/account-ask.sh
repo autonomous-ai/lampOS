@@ -4,9 +4,8 @@
 # fixture's plan, its `show` the made-up answer) and WORDS (two words of that answer the lamp must say). The ask is
 # handed over to the computer's agent, the stand-in answers, and the lamp tells it back. Nothing reaches a real
 # Harness or account: lamp-tasks gets lamp-tasks-harness-fixture as its Harness (stand-in.sh) and a targets file for
-# the run, one alias, the voice's own, on the fixture's machine; the voice gets LAMP_TASKS_ACCOUNTS=on (the person's
-# calendar and email are asked of their computer's agent, #1676). All through /run drop-ins put back when this ends,
-# and by a reboot. Hand-overs fail while it runs.
+# the run, one alias, the voice's own, on the fixture's machine. Each prompt names the computer's agent.
+# The /run drop-ins are removed at the end of the test or by a reboot. Hand-overs fail while it runs.
 # PLAYS SOUND IN THE ROOM. About 4 minutes. Needs `sudo -n` on the lamp and the lamp's voice quiet for 45 s.
 # argv: LABEL FIXTURE, FIXTURE being an ARM64 lamp-tasks-harness-fixture (from a lampOS ARM64 run's artifact).
 # TASKS=PATH (optional): an ARM64 lamp-tasks from the same build, for a lamp whose own is older (as ask-again.sh).
@@ -76,7 +75,7 @@ wait_called() {  # OPERATION SECONDS: wait until the stand-in was called with OP
 print "$KIND $L  $(date -u +%Y-%m-%dT%H:%M:%SZ)  fixture $(shasum -a 256 "$FIXTURE" | cut -c1-16)" | tee "$OUT"
 ./lamp_ssh "sudo -n mkdir -p $REMOTE && sudo -n tee $REMOTE/harness-fixture >/dev/null && sudo -n chmod 0755 $REMOTE/harness-fixture" < "$FIXTURE" || exit 9
 print -r -- "$PLAN" | ./lamp_ssh "sudo -n tee $REMOTE/plan.json >/dev/null" || exit 9
-SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_TARGET=auto PLAYED_VOICE_ENV=LAMP_TASKS_ACCOUNTS=on"
+SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_TARGET=auto"
 if [[ -n ${TASKS:-} ]]; then
   print "lamp-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
   ./lamp_ssh "sudo -n tee $REMOTE/lamp-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/lamp-tasks" < "$TASKS" || exit 9
