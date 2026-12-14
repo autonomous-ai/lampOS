@@ -4,3 +4,6 @@ c7643304063	/run/lampos-eyes-image/camera.jpg	keep	camera.jpg is kept until the 
 c7643304063	/run/lampos-eyes-image	own	camera.jpg's own folder, as the PM read it (c7648232790)
 c7643304063	/run/lampos-eyes-image/camera.jpg.new	own	camera.jpg's file written beside it and renamed over it, as the PM read it (c7648232790)
 c7652827270	/run/lampos-controls	own	lamp-controls' own runtime folder for the touch strip's device claim (PM ruling #9075 c7652827270)
+c7688637392	/run/lampos-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate (PM ruling #9075 c7688637392)
+c7688637392	/run/lampos-eyes/who.sock	keep	a service with a caller check, the faces to remember or forget (PM ruling #9075 c7688637392)
+c7688637392	/run/lampos-npu/faces.sock	keep	a service, not a stream: lamp-npu's per-look ask for lamp-eyes alone (PM ruling #9075 c7688637392)
