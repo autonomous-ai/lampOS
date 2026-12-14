@@ -7533,8 +7533,9 @@ fn a_refusal_holds_lines_for_its_minute_then_a_line_is_sent_and_its_answer_ends_
         only: true,
         second_fails: Some(Fault::QuotaExceeded),
         second_fails_first: Some(1),
-        // Held (20 s), sent past the minute (75 s), then sent again (85 s).
-        speak_at: &[2_000, 7_500, 8_500],
+        // Both requests during backoff get the local recording. No replay.
+        notices: true,
+        speak_at: &[2_000, 4_000, 7_500, 8_500],
         mute_at_frame: Some(9_500),
         limit: Duration::from_secs(100),
         ..Script::question(Live::Answer(12))
@@ -7568,7 +7569,15 @@ fn a_refusal_holds_lines_for_its_minute_then_a_line_is_sent_and_its_answer_ends_
         .into_iter()
         .filter(|event| event["local_only"] == true)
         .count();
-    assert_eq!(held, 1, "the line within the minute: {}", run.summary());
+    assert_eq!(held, 2, "both lines within the minute: {}", run.summary());
+    let acknowledged = run
+        .seen
+        .chunks
+        .iter()
+        .filter(|chunk| chunk.accepted && chunk.value == 55)
+        .map(|chunk| chunk.turn)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(acknowledged.len(), 2, "{}", run.summary());
 }
 
 /// #4265 as lamp-52e6 ran it on 30 Oct: connections refused, so a refusal

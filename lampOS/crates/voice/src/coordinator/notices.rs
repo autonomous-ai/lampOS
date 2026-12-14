@@ -292,6 +292,9 @@ pub(super) struct LocalOnly {
     pub(super) speech: bool,
     pub(super) back: bool,
     pub(super) service: bool,
+    /// Model retry backoff at admission. Every directed request during
+    /// backoff deserves an acknowledgement, even after the first one.
+    pub(super) refused: bool,
 }
 
 /// What one outage has said: the offline line once, and "back online" only
@@ -783,8 +786,8 @@ pub(super) fn select_failure_notice_in(
         return Ok(false);
     }
     let owed = outage.line_owed(catalog.line_again);
-    // A local-only turn says the offline line, once an outage (with
-    // again every time, #8235) and only for speech;
+    // Offline speech gets the line once per outage, or every time with
+    // #8235. A model refusal always acknowledges each directed speech turn;
     // any other try gets no words, only the ring's offline breath.
     let (selected, stands_in, kind) = match current.local_only {
         // The second route's down line already told the person it broke
@@ -800,7 +803,7 @@ pub(super) fn select_failure_notice_in(
         None => (&catalog.selected, true, NoticeKind::TurnLost),
         // "Back online" is never stood in for: nothing failed.
         Some(local) if local.back => (&catalog.back_online, false, NoticeKind::BackOnline),
-        Some(local) if local.speech && owed && local.service => (
+        Some(local) if local.speech && (owed || local.refused) && local.service => (
             &catalog.service_down,
             true,
             NoticeKind::VoiceServiceUnreachable,

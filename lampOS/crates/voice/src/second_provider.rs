@@ -4375,8 +4375,9 @@ impl DownLine {
     /// then, as before); else its clip for the run's first line, and after
     /// that only for a line that names the lamp (`named`), at most once in
     /// [`LIMIT_AGAIN_NAMED`]; `Some(None)`, no words, for every other (the
-    /// first builder's ruling on #7362, 23:56).
-    fn limit_due(&self, named: bool) -> Option<Option<Vec<i16>>> {
+    /// first builder's ruling on #7362, 23:56). A directed request handled
+    /// entirely in local backoff always gets the cached recording (#10573).
+    fn limit_due(&self, named: bool, local_request: bool) -> Option<Option<Vec<i16>>> {
         let clip = self.limit.lock().ok()?.clone()?;
         let said_at = self.refused_since.lock().ok()?.and_then(|(_, at)| at);
         let due = match said_at {
@@ -4385,7 +4386,7 @@ impl DownLine {
                 named && tokio::time::Instant::now().duration_since(at) >= LIMIT_AGAIN_NAMED
             }
         };
-        Some(due.then_some(clip))
+        Some((due || local_request).then_some(clip))
     }
 
     fn limit_said(&self) {
@@ -11408,20 +11409,22 @@ const LIMIT_RENDER_WITHIN: Duration = Duration::from_secs(3);
 /// line ([`say_down`]) while the plain one isn't rendered. Tells the
 /// coordinator as [`say_down`] does, so no `turn_lost` follows it. After
 /// the run's first, only a line that names the lamp (`named`) hears it
-/// again, once in [`LIMIT_AGAIN_NAMED`]; every other ask hears nothing and
+/// again, once in [`LIMIT_AGAIN_NAMED`], except for a directed local
+/// request during backoff. Every other ask hears nothing and
 /// tells the coordinator too, so no `turn_lost` or other line is said over
 /// it (the Reviewer-lead's question and the first builder's ruling on
 /// #7362). True when a line was said.
 async fn say_limit(
     shared: &Shared,
     (request, heard, named): (u64, bool, bool),
+    local_request: bool,
     lasted: Duration,
     reset: Option<i64>,
 ) -> Result<bool, Stop> {
     let Some(down) = shared.down.as_ref().filter(|_| heard) else {
         return Ok(false);
     };
-    let Some(due) = down.limit_due(named) else {
+    let Some(due) = down.limit_due(named, local_request) else {
         return say_down(shared, request, heard).await;
     };
     let said = due.is_some();
@@ -24379,7 +24382,14 @@ async fn answer(
                 if !(limit_addressed
                     && limit_local_ask(shared, request, &heard_words, scope.as_ref()).await?)
                 {
-                    say_limit(shared, (request, heard, named), down.lasted(), None).await?;
+                    say_limit(
+                        shared,
+                        (request, heard, named),
+                        limit_addressed,
+                        down.lasted(),
+                        None,
+                    )
+                    .await?;
                 }
                 return Err(Stop::Failed(Fault::RateLimited));
             }
@@ -25091,6 +25101,7 @@ async fn answer(
                                 refusal_said = say_limit(
                                     shared,
                                     (request, heard, named),
+                                    false,
                                     lasted,
                                     word.flatten(),
                                 )
