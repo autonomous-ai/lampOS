@@ -126,7 +126,7 @@ Parts: `body` (grant body), `light` (light), `voice` (speak). `for_ms` up to
 | start a turn (the lamp asks, the person answers) | `await lamp.start_turn("Shall we start?", wait=True)` | `lamp.startTurn('Shall we start?', { wait: true })` | `lamp_start_turn(prompt, wait)` | speak and hear |
 | end the turn you started | `await lamp.end_turn()` | `lamp.endTurn()` | `lamp_end_turn()` | speak |
 | your mute on, off | `await lamp.set_listening(False)`, `set_listening(True)` | `lamp.setListening(false)` | `lamp_set_listening(on)` | hear |
-| a task for the lamp's own agent (OpenClaw or Hermes; off unless the lamp has `LAMP_TASKS_COMPUTER_TASKS` on; one a minute, 20 a day) | `await lamp.agent_task("Tidy my downloads folder")` | `lamp.agentTask('Tidy my downloads folder')` | `lamp_agent_task(text)` | agent (only the owner gives it, in the app) |
+| Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them. | `await lamp.agent_task("Tidy my downloads folder")` | `lamp.agentTask('Tidy my downloads folder')` | `lamp_agent_task(text)` | agent (only the owner gives it, in the app) |
 | stop everything of mine | `await lamp.stop()` | `lamp.stop()` | `lamp_stop()` | none |
 
 Ranges, from lamp-control and the body:

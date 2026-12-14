@@ -1703,20 +1703,10 @@ class Lamp:
     # A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent").
 
     async def agent_task(self, text: str) -> dict:
-        """Start a task on the lamp's own agent (OpenClaw or Hermes, its default), in `text`'s
-        words (1 to 2000 characters). The reply is `{"task": <number>,
-        "engine": "openclaw" or "hermes"}` once the task has started; its steps come as
-        `task.progress` and its end as `task.done`, to this computer alone
-        (`lamp.on("task.done", ...)`). Needs agent, which only the owner
-        gives in the app. Refused `off` unless the lamp's
-        LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day.
-        `task.done` carries `result`, the agent's last reply (untrusted),
-        when one was seen. The real agent runs only on a lamp with
-        LAMP_TASKS_COMPUTER_TASKS=on in lamp-tasks and OpenClaw or Hermes as its agent
-        (on Hermes: `task.done` with its last words, no `task.progress` steps yet);
-        the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only
-        shows the event shape, and its answers say "stand-in brain on the
-        virtual lamp: no real agent ran"."""
+        """Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text.
+        The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`.
+        No real agent runs. Product lamps refuse computer tasks with `off`. No setting
+        enables them."""
         reply = await self._act("agent.task", False, text=text)
         return {"task": reply.get("task"), "engine": reply.get("engine")}
 
