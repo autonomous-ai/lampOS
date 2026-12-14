@@ -302,13 +302,13 @@ pub const PRODUCT: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/lamp-setup-wifi-restore.service"),
     ),
     // The waking face, from power-on until the voice takes the ring
-    // (#1681); off unless `LAMP_WAKING_FACE=on`.
+    // (#1681).
     (
         "lamp-waking.service",
         include_str!("../../../deploy/product/lamp-waking.service"),
     ),
     // Setup's hotspot again when a set-up lamp's saved network is gone
-    // (#3020); `LAMP_WIFI_RECOVERY=on` in the unit (#5758).
+    // (#3020, #5758).
     // The Store apps (#7415, docs/apps.md): the manage helper, root's, started by its socket for each
     // connection (the socket enabled, the template never); the boot's start of the apps the owner has
     // not stopped; and the two static app templates, started by name, never enabled. All do nothing

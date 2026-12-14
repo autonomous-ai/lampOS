@@ -60,9 +60,8 @@ pub const OWN_UNIT: &str = "lamp-update.service";
 /// The voice: its restart boundary must still be quiet.
 pub const VOICE_UNIT: &str = "lamp-voice.service";
 /// Recovery: enabled by a round that adds it, never watched, started once
-/// after a round's watch passed when [`RECOVER_SWITCH`] is on.
+/// after a round's watch passed.
 pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
-pub const RECOVER_SWITCH: &str = "LAMP_WIFI_RECOVERY";
 /// lamp-control (#6699): started by a kept or up-to-date round whenever it
 /// ended cleanly, changed or not.
 pub const CONTROL_UNIT: &str = "lamp-control.service";
@@ -3321,7 +3320,7 @@ impl Run<'_, '_> {
                 "switched, and the state cannot be written: {error}"
             ));
         }
-        self.start_recover_if_on();
+        self.start_recover_if_enabled();
         self.start_added(&backs, build.sequence);
         self.prune(state);
         match held {
@@ -3379,10 +3378,10 @@ impl Run<'_, '_> {
     /// started once here: after the watch passed and the build is kept, so
     /// its exit can never put a build back. A round only enables a unit it
     /// adds (docs/updates.md, "A part added over the air"); without this a
-    /// lamp given recovery, or its switch, would watch only from its next
+    /// lamp given recovery would watch only from its next
     /// start. Starting it when it already runs does nothing; a start that
     /// fails is said and the round stays switched.
-    fn start_recover_if_on(&mut self) {
+    fn start_recover_if_enabled(&mut self) {
         let path = format!("{}{RECOVER_UNIT}", crate::install::UNITS);
         let Ok(text) = fs::read_to_string(self.config.on(&path)) else {
             return;
@@ -3393,14 +3392,11 @@ impl Run<'_, '_> {
                     .iter()
                     .all(|link| fs::symlink_metadata(self.config.on(link)).is_ok())
         });
-        let on = |lamp: &str| self.config.on(lamp);
-        let mut sources = vec![(path.clone(), crate::switches::environment(&text))];
-        sources.extend(crate::install::kept_sources(&on, RECOVER_UNIT, &text, &[]));
-        if !enabled || crate::switches::effective(RECOVER_SWITCH, &sources) != Some("on") {
+        if !enabled {
             return;
         }
         match self.world.systemd.start_unit(RECOVER_UNIT) {
-            Ok(()) => self.say(&format!("started {RECOVER_UNIT}, its switch on")),
+            Ok(()) => self.say(&format!("started {RECOVER_UNIT}")),
             Err(why) => self.say(&format!(
                 "{RECOVER_UNIT} could not be started ({why}); it starts at the next boot"
             )),

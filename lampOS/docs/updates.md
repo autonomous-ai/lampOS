@@ -1713,7 +1713,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `lamp-body's restart tried once more: refused again (…)` | the retry was refused too; the build is put back |
 | `setup is complete; its phone grace period is not restarted` | a completed setup's unit changed, and isn't restarted |
 | `the first update after setup: setup is done; its phone grace period is not restarted` | the first update after setup, before the walk: setup is done and its new unit still skips once done, so it isn't restarted though its unit differs from this build's (#6284) |
-| `started lamp-setup-recover.service, its switch on` | the switch's watch passed and the build is kept; recovery is enabled and `LAMP_WIFI_RECOVERY` reads `on` (#4863, "A part added over the air") |
+| `started lamp-setup-recover.service` | the switch's watch passed and the build is kept; recovery is enabled (#4863, "A part added over the air") |
 | `lamp-setup-recover.service could not be started (…); it starts at the next boot` | that start failed: said only, the round stays switched |
 | `started <unit>, added by build N` | the watch passed and the build is kept; a long-running part of `lampos.target` the switch added, enabled and inactive, was started with `--no-block` ("A part added over the air") |
 | `started <unit>, ended before build N, which changed it` | the watch passed and the build is kept; a long-running part of `lampos.target` the lamp had, that the switch changed and that had ended cleanly (inactive, last run a success), was started with `--no-block` (#6699, "A part added over the air") |
@@ -2655,17 +2655,15 @@ there (an old enable) is left as it is, and stays on the way back too. An
 `[Install]` with anything else (`Alias=`, `Also=`), or a template's, is
 refused. As `install` leaves it, an added unit is enabled for the lamp's
 next start and not started inside the switch's watch. Some product units end at once when they
-have nothing to do (the waking face without `LAMP_WAKING_FACE=on`, the
+have nothing to do (the waking face before setup, the
 Wi-Fi restore, recovery). Started and watched, one of those would read as
 stopped, and every build would be put back. The waking face would also
 start mid-day. One exception is recovery (`lamp-setup-recover.service`,
 #4863): once a switching round's watch has passed and the build is kept,
-outside the watch, the round starts it once when it is enabled and
-`LAMP_WIFI_RECOVERY` reads `on` through its drop-ins (`crate::switches`,
-as install reads a switch). Off, it is left alone. A start that fails is
+outside the watch, the round starts it once when it is enabled. A start that fails is
 said and the round stays switched; nothing it does can put a build back. Each of
 its starts, the round's too, first returns a radio left a hotspot to the
-station, whatever the switch says (setup.md, "When the saved network is
+station (setup.md, "When the saved network is
 gone"); a round still starts it only with the switch on.
 
 The other exception is a long-running part of the lamp

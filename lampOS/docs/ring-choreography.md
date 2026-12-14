@@ -756,7 +756,7 @@ lamp, so the voice's ring worker is again the only writer.
 
 From power-on until the voice takes the ring, nothing else of a set-up lamp
 lights it, often for a quarter of a minute, and a dark lamp reads as a
-broken one. With `LAMP_WAKING_FACE=on`, `lamp-setup wake`
+broken one. So `lamp-setup wake`
 (`lamp-waking.service`, early at boot, only once setup's marker exists)
 lights it as a creature waking: the asleep face's warm glow at the bottom
 opens slowly up the ring, as an eye opens, over 20 s, and breathes every

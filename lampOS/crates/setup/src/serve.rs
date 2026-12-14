@@ -799,7 +799,7 @@ pub trait Save {
         lamp_msgs::consent::reports_by_default()
     }
     fn marker(&mut self) -> io::Result<()>;
-    /// A new lamp's first speaker volume (#5551, `LAMP_FIRST_VOLUME=on`),
+    /// A new lamp's first speaker volume (#5551),
     /// just before the marker: best effort, it never fails setup. Nothing
     /// by default: only [`Files`] sets it, and [`NetworkOnly`] never does.
     fn first_volume(&mut self) {}
@@ -1147,11 +1147,9 @@ impl Save for Files<'_> {
     }
     fn first_volume(&mut self) {
         use crate::first_volume;
-        if first_volume::on(std::env::var(first_volume::ENVIRONMENT).ok().as_deref()) {
-            first_volume::apply(crate::reset::run_within, |line| {
-                eprintln!("lamp-setup: {line}");
-            });
-        }
+        first_volume::apply(crate::reset::run_within, |line| {
+            eprintln!("lamp-setup: {line}");
+        });
     }
     fn first_update(&mut self) {
         use crate::first_update;
