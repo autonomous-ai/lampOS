@@ -1824,3 +1824,8 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 Khi chạy, `lamp-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
 Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
 tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.
+
+## Mức năng lượng (#10529)
+
+Khi người dùng đã chọn mức năng lượng, đèn giữ nguyên mức đó. Nếu chưa chọn, dịch vụ
+đám mây có thể ước tính mức năng lượng từ lời mô tả nhân vật đã lưu.

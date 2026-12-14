@@ -46,9 +46,8 @@ the words** (#7566, the first builder's 18:36): a save of new words with no
 Otherwise root's helper works it out from the words once, when
 they are kept (`lamp_msgs::chosen_voice::energy_of`, kept as `derived`), from a
 fixed table, no model asked: start at 1, add each word's weight found as a whole
-word or phrase (lowercase), hold to 1 to 5. The table is the fallback while
-`LAMP_ENERGY_FROM_MODEL` is off; it is parked only once that switch is on by
-default (#7314).
+word or phrase (lowercase), hold to 1 to 5. This stored level remains available
+when the relay client cannot be constructed (#7314).
 
 | Weight | English | Vietnamese |
 |---|---|---|
@@ -64,7 +63,7 @@ So "energetic, playful and excited" is 5, "cheerful and curious" 3, "calm
 and quiet" or "a wise old owl" 1, and "playful but gentle" 1. "funny" is not
 "fun": whole words only.
 
-With `LAMP_ENERGY_FROM_MODEL=on` in `lamp-cloud` (off unless set), the level
+When the relay is configured, the level
 said on `character/energy` for derived words is the model's instead of the
 table's: `lamp-cloud` asks once per saved words (`crate::energy_rate`), the
 voice's DeepSeek on the company relay with the voice's key (the same relay,
