@@ -2097,3 +2097,13 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+## Giữ phần cuối câu nói nhỏ (#10529)
+
+Với `LAMP_FAINT_HOLD_MS=400`, chỉ cần một khối âm thanh đạt ngưỡng là
+đèn giữ thêm 400 ms âm thanh nhỏ hơn. Khối dưới ngưỡng không kéo dài
+khoảng này. Đặt bằng 0 hoặc bỏ cấu hình để xét riêng từng khối.
+
+Khi đèn im lặng, sáu khối tiếng nói 10 ms trong 300 ms gần nhất có thể
+mở lượt nói dù bị ngắt quãng. Ngưỡng là 0,35 như trong lượt đang nói.
+Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị xóa.

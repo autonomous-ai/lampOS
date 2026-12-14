@@ -24,7 +24,7 @@ pub const MIN_END_SILENCE_BLOCKS: u16 = 30;
 pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 /// Scores below this are a low-activity block for every endpoint policy.
 pub(crate) const SILENCE_PROBABILITY: f32 = 0.35;
-/// [`START_BLOCKS`] blocks in a row scoring this or more begin an utterance.
+/// Conservative onset for playback overlap and echo recovery.
 pub(crate) const START_PROBABILITY: f32 = 0.80;
 /// An utterance with no more speech than this when the lamp's name is
 /// heard in it is only the call ("Hey Lamp," / "Lamp,"): `--call-wait-ms`
@@ -87,8 +87,8 @@ pub const REACH_LEAD_BLOCKS: usize = 20;
 /// usual 300 ms, never past a block heard while the lamp was sounding, and
 /// never later than the usual start.
 ///
-/// Why: a line starts on [`START_BLOCKS`] blocks scored [`START_PROBABILITY`]
-/// and over the faint floor, and keeps 300 ms before that. A first word that
+/// Historically a line started on [`START_BLOCKS`] blocks scored [`START_PROBABILITY`]
+/// above the faint floor and kept 300 ms before that. A first word that
 /// takes longer to reach both leaves the line's sound beginning at it, or
 /// in it, and speech to text then drops the word. On lamp-4ace on 24 October
 /// "Lamp, what did I just ask you?" (the name, 1.5 s, the question) was heard
@@ -325,6 +325,11 @@ pub struct TurnDetector {
     /// [`Self::name_heard`] from after it, as before the carry, so the last
     /// line's late name sign never starts a call wait on this one.
     carried_through_us: u64,
+    // The silent lamp counts speech anywhere in the retained pre-roll.
+    // Clear this history across playback, stops and discarded prefixes.
+    opening_speech: u32,
+    // Trigger sequence and first contributing block, for late mask evidence.
+    onset: Option<(u64, u64)>,
     start_count: u16,
     silence_count: u16,
     end_silence_blocks: u16,
@@ -388,6 +393,8 @@ impl Default for TurnDetector {
             end_lead: false,
             trailing: VecDeque::new(),
             carried_through_us: 0,
+            opening_speech: 0,
+            onset: None,
             start_count: 0,
             silence_count: 0,
             end_silence_blocks: END_SILENCE_BLOCKS,
@@ -660,6 +667,12 @@ impl TurnDetector {
         if self.active { self.silence_count } else { 0 }
     }
 
+    pub(crate) fn onset_first(&self, trigger: u64) -> Option<u64> {
+        self.onset
+            .filter(|(at, _)| *at == trigger)
+            .map(|(_, first)| first)
+    }
+
     pub fn push(&mut self, frame: ObservedAudio, probability: f32) -> Activity {
         self.push_heard(frame, probability, Some(probability))
     }
@@ -774,6 +787,7 @@ impl TurnDetector {
                 self.active = false;
                 self.waiting = false;
                 self.unfinished = None;
+                self.opening_speech = 0;
                 self.start_count = 0;
                 self.silence_count = 0;
                 self.abandoned = false;
@@ -804,7 +818,27 @@ impl TurnDetector {
         } else {
             0
         };
-        if self.start_count >= START_BLOCKS {
+        // Use the same speech decision as an active turn. A quiet syllable
+        // or a gap no longer erases the start. Keep the stricter overlap
+        // test while the lamp may be audible.
+        self.opening_speech = if lamp_silent {
+            ((self.opening_speech << 1) | u32::from(probability >= SILENCE_PROBABILITY))
+                & ((1_u32 << PRE_ROLL_BLOCKS) - 1)
+        } else {
+            0
+        };
+        let opening = self.opening_speech.count_ones() as u16;
+        if self.start_count.max(opening) >= START_BLOCKS {
+            let span = if self.start_count >= START_BLOCKS {
+                usize::from(START_BLOCKS)
+            } else {
+                (u32::BITS - self.opening_speech.leading_zeros()) as usize
+            };
+            let end = self.prefix.len() - 1;
+            self.onset = Some((
+                self.prefix[end].sequence,
+                self.prefix[end + 1 - span].sequence,
+            ));
             let begin = self.begin(reach_back, reach_onset);
             self.began_ordinarily = !(reach_back || reach_onset);
             self.prefix.drain(..begin);
@@ -814,7 +848,8 @@ impl TurnDetector {
             self.active_blocks = self.prefix.len() as u32;
             self.silence_count = 0;
             self.began_us = self.prefix.front().map_or(0, |first| first.captured_at_us);
-            self.speech_blocks = self.start_count;
+            self.speech_blocks = self.start_count.max(opening);
+            self.opening_speech = 0;
             self.waiting = false;
             self.unfinished = None;
             self.held_end = None;
@@ -991,6 +1026,8 @@ impl TurnDetector {
         self.scores.clear();
         self.lamp_silent.clear();
         self.trailing.clear();
+        self.opening_speech = 0;
+        self.onset = None;
         self.start_count = 0;
         self.silence_count = 0;
         self.active_blocks = 0;
@@ -1007,6 +1044,8 @@ impl TurnDetector {
         self.scores.clear();
         self.lamp_silent.clear();
         self.trailing.clear();
+        self.opening_speech = 0;
+        self.onset = None;
         self.start_count = 0;
         self.silence_count = 0;
         self.active_blocks = 0;
@@ -1047,6 +1086,7 @@ impl TurnDetector {
             self.prefix.clear();
             self.scores.clear();
             self.lamp_silent.clear();
+            self.opening_speech = 0;
             self.start_count = 0;
         }
     }
@@ -1127,7 +1167,7 @@ pub struct ConfirmPolicy {
     pub recheck_uncertain: bool,
     /// The utterance's start counts toward `least_speech_blocks`: the
     /// confirmation's count begins at the speech blocks the detector already
-    /// heard to start the line (its [`START_BLOCKS`] run), not at 0
+    /// heard to start the line (its [`START_BLOCKS`] speech blocks), not at 0
     /// (`coordinator::endpoint::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
     /// 04:28). Without it the six start blocks never count, so a line needs
     /// 0.86 s of speech, not the floor's 0.8 s, to be asked. Absent from the
@@ -1690,6 +1730,25 @@ impl Confirmation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delayed_playback_evidence_protects_the_whole_sparse_opening() {
+        let mut detector = TurnDetector::v1_baseline();
+        for sequence in 1..=11 {
+            detector.lamp_silent(true);
+            let frame = ObservedAudio {
+                sequence,
+                captured_at_us: sequence * 10_000,
+                samples: [0; CAPTURE_SAMPLES],
+            };
+            let result = detector.push(frame, if sequence % 2 == 1 { 0.5 } else { 0.0 });
+            assert_eq!(matches!(result, Activity::Start(_)), sequence == 11);
+        }
+        assert_eq!(detector.onset_first(11), Some(1));
+        assert_eq!(detector.onset_first(10), None);
+        detector.clear_prospective();
+        assert_eq!(detector.onset_first(11), None);
+    }
 
     /// "Stop. Please stop talking." generated with Piper's
     /// `en_US-libritts-high` voice, speaker 0 (trained on LibriTTS, CC BY 4.0,

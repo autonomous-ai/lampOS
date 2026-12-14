@@ -123,3 +123,32 @@ fn a_yields_start_is_not_a_soft_start() {
     let (begins, onset) = start(true, true, &[true; 40], true, true);
     assert_eq!(begins, usual(onset));
 }
+
+#[test]
+fn soft_speech_can_start_across_gaps_only_while_the_lamp_is_silent() {
+    for silent in [true, false] {
+        let mut detector = TurnDetector::v1_baseline();
+        for n in 1..=11 {
+            detector.lamp_silent(silent);
+            let result = detector.push(frame(n), if n % 2 == 1 { 0.5 } else { 0.0 });
+            if silent && n == 11 {
+                assert!(matches!(result, Activity::Start(audio) if audio.len() == 11));
+            } else {
+                assert!(matches!(result, Activity::Quiet));
+            }
+        }
+    }
+}
+
+#[test]
+fn expired_soft_speech_cannot_start_a_later_turn() {
+    let mut detector = TurnDetector::v1_baseline();
+    for n in 1..=PRE_ROLL_BLOCKS as u64 + 5 {
+        detector.lamp_silent(true);
+        let speech = n <= 5 || n > PRE_ROLL_BLOCKS as u64;
+        assert!(matches!(
+            detector.push(frame(n), if speech { 0.5 } else { 0.0 }),
+            Activity::Quiet
+        ));
+    }
+}

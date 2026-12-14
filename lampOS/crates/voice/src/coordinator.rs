@@ -16181,12 +16181,16 @@ fn decide_prospective_input(
                 Disposition::Pass => {}
             }
         }
-        // A delayed receipt may cover pre-roll retained before the six fresh
-        // onset blocks. Never splice disjoint blocks or erase an accepted input.
+        // A delayed receipt may cover pre-roll retained before the first
+        // contributing speech block. Never splice disjoint blocks or erase an accepted input.
         if let Some(through_sequence) = last_masked {
-            let first_onset = candidate
-                .trigger_sequence
-                .checked_sub(u64::from(crate::activity::START_BLOCKS) - 1)
+            let first_onset = detector
+                .onset_first(candidate.trigger_sequence)
+                .or_else(|| {
+                    candidate
+                        .trigger_sequence
+                        .checked_sub(u64::from(crate::activity::START_BLOCKS) - 1)
+                })
                 .ok_or_else(|| io::Error::other("candidate has no complete onset"))?;
             if through_sequence >= first_onset {
                 if mask.masked_speech(candidate.trigger_read_at_us) {

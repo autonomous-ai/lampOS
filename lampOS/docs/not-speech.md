@@ -98,13 +98,12 @@ of the phrase as speech; it began at about -20 dBFS and trailed to about
 -30; 28 of the 50 were turned away for being 1 to 4 dB under the floor,
 and the 22 left were under the 30 an utterance needs.
 
-So a block under the floor is now still counted for a while after a run of
-blocks over it (`crates/voice/src/room_floor.rs`, `Near`): six blocks in a
-row, as many as begin an utterance, and then 400 ms (`LAMP_FAINT_HOLD_MS`
-in the voice unit; unset or 0, each block is judged alone as before). A
-voice across the room has a block at the floor now and then and no such
-run.
+Each block at or above the floor now keeps quieter audio for 400 ms
+(`LAMP_FAINT_HOLD_MS` in the product). A quiet block cannot renew the hold.
+Unset or zero still judges each block independently. A brief sound across
+the room may now admit its tail too.
 
+The following measurements used the previous six-block requirement.
 On lamp-4ace with the hold at 400 ms, none of 7 short phrases was thrown
 out (six "Good night, Lamp." and a "Thank you, Lamp."), utterances with a
 middle level of -28 to -31 dBFS and a loudest tenth of -23 to -25 among
@@ -1005,3 +1004,10 @@ left them unanswered; five were never taken for speech at all. No restart,
 and the turns after the dropped one went as usual. These are played and
 synthetic sounds. A person's cough beside the lamp, which is what was
 reported, has not been tried on purpose.
+
+## Quiet openings (#10529)
+
+While the lamp is silent, six 10 ms speech blocks anywhere in the last
+300 ms can start a turn. Each uses the active speech threshold of 0.35.
+Continuous speech can still start in 60 ms. Playback clears this history
+and keeps the stricter echo check. Stops and discarded prefixes clear it too.
