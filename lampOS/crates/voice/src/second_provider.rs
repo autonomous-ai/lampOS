@@ -298,24 +298,19 @@ pub const KEPT_SAMPLES: usize = 16_000 * 3 / 2;
 /// with only the last 1.5 s, and "Lamp, make a skill" was lost, so no make
 /// was asked.
 pub const KEPT_SAMPLES_LONG: usize = 16_000 * 6;
-/// Where the second route reads it: `on` exactly; off unless set.
-pub const CARRY_LONG_ENVIRONMENT: &str = "LAMP_CARRY_UNANSWERED_SOUND";
 
 /// The most of a line's sound kept for the next: [`KEPT_SAMPLES`], or with
-/// [`CARRY_LONG_ENVIRONMENT`] [`KEPT_SAMPLES_LONG`]. Read once.
+/// a test override, [`KEPT_SAMPLES_LONG`].
 fn kept_most() -> usize {
     #[cfg(test)]
     if let Some(long) = tests::LONG_FOR_TEST.with(std::cell::Cell::get) {
         return most_kept(long);
     }
-    static LONG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    most_kept(
-        *LONG
-            .get_or_init(|| std::env::var(CARRY_LONG_ENVIRONMENT).is_ok_and(|value| value == "on")),
-    )
+    KEPT_SAMPLES
 }
 
 /// [`kept_most`] for `long` (the switch).
+#[cfg(test)]
 fn most_kept(long: bool) -> usize {
     if long {
         KEPT_SAMPLES_LONG
@@ -1143,11 +1138,6 @@ pub const NAME_REPEAT_NOT_A_CALL_ENVIRONMENT: &str = "LAMP_NAME_REPEAT_NOT_A_CAL
 /// (`LAMP_ROOM_HELD_TALK=on`,
 /// [`crate::room_told::RoomTold::count_held_not_spoken_to`], #7332).
 pub const ROOM_HELD_TALK_ENVIRONMENT: &str = "LAMP_ROOM_HELD_TALK";
-
-/// A held rename's one- or two-word yes read by the short-line rule, with
-/// `LAMP_NAME_LEARN_FIX` (`LAMP_RENAME_SHORT_YES=on`, #7419,
-/// [`held_rename::SHORT_YES_ENVIRONMENT`]).
-pub const RENAME_SHORT_YES_ENVIRONMENT: &str = "LAMP_RENAME_SHORT_YES";
 
 /// Where the worker reads whether a reply to a line told
 /// `worker::CONVERSATION_ALONE` that opens with the words "not for me" is
@@ -13051,11 +13041,7 @@ async fn spoken(
             // Each id with the eyes' boot, the known face's too: after the
             // eyes start again a passing id names someone else (#3037).
             let speakers = eyes.speakers_with_boot(begun, finishing);
-            // A held rename's short yes, with `LAMP_NAME_LEARN_FIX` and
-            // `LAMP_RENAME_SHORT_YES` (#7419).
-            let short_yes = shared.name_learn_fix && held_rename::short_yes_from_environment();
-            let rename_speakers =
-                renaming.then(|| held_rename::yes_speakers(eyes, begun, finishing, short_yes));
+            let rename_speakers = renaming.then(|| eyes.speakers_with_boot(begun, finishing));
             let (eyes, known) = (eyes.clone(), known.clone());
             let pair = tokio::task::spawn_blocking(move || eyes.known_with_boot(&known))
                 .await

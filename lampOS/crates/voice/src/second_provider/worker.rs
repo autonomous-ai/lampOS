@@ -3126,11 +3126,6 @@ pub fn serve(
         {
             crate::history_privacy::start(root);
         }
-        crate::history_send::start_from_environment(
-            &config.llm_base_url,
-            config.llm_key.expose(),
-            socket,
-        );
         // As the Live route starts it: each known person's memory apart.
         crate::remember::start(
             socket.clone(),
@@ -5086,14 +5081,6 @@ pub fn serve(
         engine = engine.catching_named_agents(Arc::new(move |words: &str| {
             crate::agent_tasks::named_for_work(&place, words)
         }));
-        // And handed to that agent in code as round 1 (#7269).
-        if crate::agent_tasks::named_agent_takes_line_on() {
-            eprintln!(
-                "lamp-voice second: a spoken line naming an agent for the work is handed to it in code as round 1, before any own tool ({})",
-                crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT
-            );
-            engine = engine.handing_named_agents_the_line();
-        }
     }
     // A look reads the eyes' look file with the Live route's bounds: a full
     // look's still may be older and larger (#836, #941).
@@ -27246,7 +27233,6 @@ mod tests {
     /// absent from the unit.
     const NOT_IN_THE_UNIT: &[(&str, &str)] = &[
         ("attention::near_rise_db", "LAMP_ATTENTION_NEAR_CALIBRATED"),
-        ("walk_v2::on", "LAMP_ONBOARDING_WALK_V2"),
         ("Heeding::checking_the_voice", "LAMP_SAME_VOICE_CALLER_ONLY"),
         (
             "Heeding::checking_the_voice_for_services",

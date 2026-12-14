@@ -13,7 +13,6 @@ use lamp_msgs::required_face::{
     Binding, Capture, Cue, CueTicket, Distance, Gate, Progress, Reply, WholePlayback, Yaw,
 };
 
-pub const ENVIRONMENT: &str = "LAMP_ONBOARDING_WALK_V2";
 pub const TARGET_ANCHORS: usize = 9;
 pub const STALL_US: u64 = 180_000_000;
 /// Same acquisition-age ceiling as remember_speaker, not measured readiness.

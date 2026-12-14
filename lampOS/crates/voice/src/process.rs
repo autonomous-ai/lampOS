@@ -1825,14 +1825,6 @@ fn worker_command(
             role,
             var(crate::told_when_asked::ENVIRONMENT).as_deref(),
         ))
-        .envs(named_agent_takes_line_worker_environment(
-            role,
-            var(crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT).as_deref(),
-        ))
-        .envs(history_send_worker_environment(
-            role,
-            var(crate::history_send::ENVIRONMENT).as_deref(),
-        ))
         .envs(app_triggers_worker_environment(
             role,
             var(crate::app_triggers::ENVIRONMENT).as_deref(),
@@ -1844,10 +1836,6 @@ fn worker_command(
         .envs(app_help_worker_environment(
             role,
             var(crate::app_help::ENVIRONMENT).as_deref(),
-        ))
-        .envs(doctor_turns_worker_environment(
-            role,
-            var(crate::turn_ledger::ENVIRONMENT).as_deref(),
         ))
         .envs(make_skill_asked_worker_environment(
             role,
@@ -2019,10 +2007,6 @@ fn worker_command(
             role,
             var(crate::ring_update::ENVIRONMENT).as_deref(),
         ))
-        .envs(ring_capture_barrier_worker_environment(
-            role,
-            var(crate::onboarding::walk_v2::ENVIRONMENT).as_deref(),
-        ))
         .envs(rest_through_sounds_worker_environment(
             role,
             var(crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT).as_deref(),
@@ -2114,7 +2098,6 @@ fn worker_command(
             role,
             var(crate::onboarding::ENVIRONMENT).as_deref(),
             var(crate::onboarding::FILE_ENVIRONMENT).as_deref(),
-            var(crate::onboarding::NUDGE_ENVIRONMENT).as_deref(),
         ))
         .envs(private_room_worker_environment(
             role,
@@ -2878,24 +2861,15 @@ fn ledger_refence_worker_environment(
     switch.into_iter().chain(directory).collect()
 }
 
-// With the walk's file above, the nudge (`LAMP_ONBOARDING_NUDGE`, the exact
-// `on`): with the nudge off, a line that spells the person's name is told
-// its read-back there (`onboarding::spelled_name_note_now`, #5580 row 2).
 fn onboarding_worker_environment(
     role: &str,
     switch: Option<&std::ffi::OsStr>,
     file: Option<&std::ffi::OsStr>,
-    nudge: Option<&std::ffi::OsStr>,
 ) -> Vec<(&'static str, std::ffi::OsString)> {
     if role != "second" {
         return Vec::new();
     }
-    // The nudge on its own does nothing there: the read-back note also
-    // needs the walk's file below.
     let mut environment = Vec::new();
-    if nudge == Some(std::ffi::OsStr::new("on")) {
-        environment.push((crate::onboarding::NUDGE_ENVIRONMENT, "on".into()));
-    }
     if let Some(file) = crate::onboarding::switched_on(
         switch.and_then(std::ffi::OsStr::to_str),
         file.and_then(std::ffi::OsStr::to_str),
@@ -3143,28 +3117,6 @@ fn told_when_asked_worker_environment(
         .then_some((crate::told_when_asked::ENVIRONMENT, "on"))
 }
 
-// A line naming an agent for the work is handed to it in code as round 1
-// (`agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT`, #7269): the exact
-// `on`, to the second route, whose catch of named agents it is.
-fn named_agent_takes_line_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT, "on"))
-}
-
-// Each turn the memory keeps sent to the account's history
-// (`history_send::ENVIRONMENT`, #7771): the exact `on`, to the second route,
-// whose memory writer hands the turns on.
-fn history_send_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::history_send::ENVIRONMENT, "on"))
-}
-
 // A final line that is a running app's trigger is told to that app
 // (`app_triggers::ENVIRONMENT`, #7415 piece 6): the exact `on`, to the second
 // route, whose spoken line it is.
@@ -3196,17 +3148,6 @@ fn app_help_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::app_help::ENVIRONMENT, "on"))
-}
-
-// The failed calls a turn's record carries (`turn_ledger`, #8726) are told
-// in the second route's worker, which sends them to the coordinator: the exact
-// `on`, to the second route alone.
-fn doctor_turns_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::turn_ledger::ENVIRONMENT, "on"))
 }
 
 // A plain ask to make a skill calls make_skill (`tools::make_skill_asked`,
@@ -3580,7 +3521,6 @@ fn second_route_worker_environment(
         // And a fresh session before the sources bound (#9797).
         crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         // Nor is an unplaced asker asked their name or face (#9695).
-        crate::remember::unplaced_no_ask::ENVIRONMENT,
         // And an overall ask ("how has my week been?") as its span's lines.
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
         // Their own told search asks 20 places, the extra ones last (#9388).
@@ -3664,7 +3604,6 @@ fn second_route_worker_environment(
         crate::made_skill::ENVIRONMENT,
         // The walk Lamp leads by voice (#8871): its order and its try and
         // make evidence are the worker's too.
-        crate::onboarding::walk_v2::ENVIRONMENT,
         // A recurring thing for the lamp to do told a skill, and listening
         // for a make's words (lamp-9adf, 17 Nov).
         crate::skill_recurring::ENVIRONMENT,
@@ -3699,7 +3638,6 @@ fn second_route_worker_environment(
         crate::opens_further::ENVIRONMENT,
         crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
         crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
-        crate::second_provider::CARRY_LONG_ENVIRONMENT,
         // Read by the second worker, which tells the coordinator (#3026).
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
@@ -3773,7 +3711,6 @@ fn second_route_worker_environment(
         // The owner's name kept on the paths that lost it on lamp-74ff (#7331).
         crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
         // A new face past setup kept with nothing asked (the first builder 18:50).
-        crate::known_faces::FACE_NO_ASK_ENVIRONMENT,
         // A new face's save past the face question on a known file kept
         // only for a face the eyes know (#7704).
         crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
@@ -3782,11 +3719,8 @@ fn second_route_worker_environment(
         // Whether the eyes mark a name held, not matched (#7933's mark).
         crate::known_faces::FACE_STICKY_ENVIRONMENT,
         // The model's decline of the walk's name ask (#7876).
-        crate::onboarding::learn_later::ENVIRONMENT,
         // The owner's face linked to the typed name by their own words (#7501).
-        crate::owner_link::ENVIRONMENT,
         // A held rename's short yes, with it (#7419).
-        crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT,
         // Deepgram's Search phrases, a shadow (#9658/#9697).
         crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
         // A line's key terms without the stop or skill words (#9658/#9695).
@@ -3866,17 +3800,6 @@ fn ring_update_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::ring_update::ENVIRONMENT, "on"))
-}
-
-// The same default-off walk switch reaches the ring as exact `on` only.
-// A fresh or restarted physical writer then stays blank until the owner's
-// first explicit hold/release handshake, before ordinary authority can paint.
-fn ring_capture_barrier_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::onboarding::walk_v2::ENVIRONMENT, "on"))
 }
 
 // Resting through sounds at night (#1672, #4285), the same narrow way: the
@@ -4101,7 +4024,6 @@ mod tests {
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
             crate::second_provider::SKILL_LOOK_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
-            crate::onboarding::walk_v2::ENVIRONMENT,
             crate::skill_recurring::ENVIRONMENT,
             crate::skill_named::SPEECH_ENVIRONMENT,
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT,
@@ -4118,7 +4040,6 @@ mod tests {
             crate::opens_further::ENVIRONMENT,
             crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
             crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
-            crate::second_provider::CARRY_LONG_ENVIRONMENT,
             crate::unfinished_words::ENVIRONMENT,
             crate::same_voice::CALLER_ONLY_ENVIRONMENT,
             crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
@@ -4156,7 +4077,6 @@ mod tests {
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
-            crate::remember::unplaced_no_ask::ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::HITS_PLACES_20_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
@@ -4197,13 +4117,9 @@ mod tests {
             crate::known_faces::RENAME_ASKED_ENVIRONMENT,
             crate::known_faces::RENAME_YES_ENVIRONMENT,
             crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            crate::known_faces::FACE_NO_ASK_ENVIRONMENT,
             crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
             crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
-            crate::onboarding::learn_later::ENVIRONMENT,
-            crate::owner_link::ENVIRONMENT,
-            crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT,
             crate::light_told::ENVIRONMENT,
             crate::history_forget::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
@@ -4608,52 +4524,6 @@ mod tests {
     }
 
     #[test]
-    fn ring_capture_barrier_passes_only_exact_on_to_the_actual_worker_command() {
-        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
-
-        let boot = new_boot().unwrap();
-        let name = crate::onboarding::walk_v2::ENVIRONMENT;
-        for value in [
-            None,
-            Some(OsString::from("on")),
-            Some(OsString::from("off")),
-            Some(OsString::from("ON")),
-            Some(OsString::from("true")),
-            Some(OsString::from("1")),
-            Some(OsString::from("on ")),
-            Some(OsString::from("")),
-            Some(OsString::from_vec(vec![0xff])),
-        ] {
-            let expected = (value.as_deref() == Some(std::ffi::OsStr::new("on")))
-                .then_some(std::ffi::OsStr::new("on"));
-            let command = worker_command(
-                Path::new("/bin/true"),
-                Path::new("/run/lampos-voice"),
-                "ring",
-                (boot, boot),
-                &[],
-                |asked| (asked == name).then(|| value.clone()).flatten(),
-            );
-            let got = command
-                .get_envs()
-                .find(|(key, _)| *key == name)
-                .and_then(|(_, value)| value);
-            assert_eq!(got, expected);
-            for role in [
-                "provider", "second", "capture", "speaker", "denoise", "echo", "camera", "privacy",
-                "unknown",
-            ] {
-                // Existing provider/second propagation is independently
-                // unchanged; this new helper grants no additional role.
-                assert_eq!(
-                    ring_capture_barrier_worker_environment(role, value.as_deref()),
-                    None
-                );
-            }
-        }
-    }
-
-    #[test]
     fn cleared_worker_environment_passes_only_the_exact_voice_route_opt_in() {
         use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
@@ -5003,20 +4873,6 @@ mod tests {
                         "LAMP_TOLD_WHEN_ASKED",
                         ["second"].as_slice(),
                     ),
-                    // A line naming an agent for the work handed to it in
-                    // code: the second route alone (#7269).
-                    (
-                        named_agent_takes_line_worker_environment,
-                        "LAMP_NAMED_AGENT_TAKES_LINE",
-                        ["second"].as_slice(),
-                    ),
-                    // Each kept turn sent to the account's history: the
-                    // second route alone (#7771).
-                    (
-                        history_send_worker_environment,
-                        "LAMP_HISTORY_SEND",
-                        ["second"].as_slice(),
-                    ),
                     // A final line that is a running app's trigger told to
                     // it: the second route alone (#7415 piece 6).
                     (
@@ -5036,13 +4892,6 @@ mod tests {
                     (
                         app_help_worker_environment,
                         "LAMP_APP_HELP",
-                        ["second"].as_slice(),
-                    ),
-                    // The failed calls of a turn, for its record (#8726): the
-                    // second route alone.
-                    (
-                        doctor_turns_worker_environment,
-                        "LAMP_DOCTOR_TURNS",
                         ["second"].as_slice(),
                     ),
                     // A plain ask to make a skill calls make_skill: the
@@ -5353,8 +5202,6 @@ mod tests {
                     crate::tools::skill_asked::ENVIRONMENT,
                     crate::skill_named::ENVIRONMENT,
                     crate::told_when_asked::ENVIRONMENT,
-                    crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT,
-                    crate::history_send::ENVIRONMENT,
                     crate::app_triggers::ENVIRONMENT,
                     crate::app_tools::ENVIRONMENT,
                     crate::app_help::ENVIRONMENT,
@@ -5523,7 +5370,6 @@ mod tests {
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
                     || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT
-                    || name == crate::onboarding::walk_v2::ENVIRONMENT
                     || name == crate::skill_recurring::ENVIRONMENT
                     || name == crate::skill_named::SPEECH_ENVIRONMENT
                     || name == crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
@@ -5543,7 +5389,6 @@ mod tests {
                     || name == crate::opens_further::ENVIRONMENT
                     || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
                     || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
-                    || name == crate::second_provider::CARRY_LONG_ENVIRONMENT
                     || name == crate::unfinished_words::ENVIRONMENT
                     || name == crate::same_voice::CALLER_ONLY_ENVIRONMENT
                     || name == crate::second_provider::WRITTEN_WAIT_ENVIRONMENT
@@ -5577,7 +5422,6 @@ mod tests {
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
-                    || name == crate::remember::unplaced_no_ask::ENVIRONMENT
                     || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
@@ -5620,13 +5464,9 @@ mod tests {
                     || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
                     || name == crate::known_faces::RENAME_YES_ENVIRONMENT
                     || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
-                    || name == crate::known_faces::FACE_NO_ASK_ENVIRONMENT
                     || name == crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT
                     || name == crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
-                    || name == crate::onboarding::learn_later::ENVIRONMENT
-                    || name == crate::owner_link::ENVIRONMENT
-                    || name == crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT
                     || name == crate::coordinator::early_finalize::SOON_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
@@ -5740,7 +5580,6 @@ mod tests {
                     "LAMP_CARE_LINE=on",
                     "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",
                     "LAMP_CARE_REGION=VN",
-                    "LAMP_CARRY_UNANSWERED_SOUND=on",
                     "LAMP_CHOSEN_VOICE=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
                     "LAMP_CUT_ASK_ANSWERED=on",
@@ -5753,8 +5592,6 @@ mod tests {
                     "LAMP_EYES_SPEAKING=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
                     "LAMP_FACE_GAP_HOLD=on",
-                    "LAMP_FACE_LEARN_LATER=on",
-                    "LAMP_FACE_NO_ASK=on",
                     "LAMP_FACE_NO_FACE_HOLD=on",
                     "LAMP_FACE_QUESTION_NOT_ASK=on",
                     "LAMP_FACE_SAVE_KNOWN_ONLY=on",
@@ -5765,7 +5602,6 @@ mod tests {
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HISTORY_FORGET=on",
-                    "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
                     "LAMP_KEEP_CLAIM_WHOLE=on",
@@ -5879,12 +5715,10 @@ mod tests {
                     "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",
                     "LAMP_MEMORY_TOLD_RANKED=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
-                    "LAMP_MEMORY_UNPLACED_NO_ASK=on",
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
                     "LAMP_MOM_NOT_THE_NAME=on",
-                    "LAMP_NAMED_AGENT_TAKES_LINE=on",
                     "LAMP_NAMES_RECORD_TOLD=on",
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
@@ -5902,13 +5736,11 @@ mod tests {
                     "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
-                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_FORGETS_ON_YES=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_OPENS_FURTHER=on",
                     "LAMP_OWNER_AWAY_KEEP=on",
-                    "LAMP_OWNER_LINK=on",
                     "LAMP_OWNER_PLACE=on",
                     "LAMP_OWN_ELEVENLABS_URL=https://relay.example.invalid/api/v1/ai",
                     "LAMP_OWN_KEYS=on",
@@ -5920,7 +5752,6 @@ mod tests {
                     "LAMP_REMARK_ABOUT_IT=on",
                     "LAMP_REMINDERS_ASKED=on",
                     "LAMP_REMINDER_SAID_FIXED=on",
-                    "LAMP_RENAME_SHORT_YES=on",
                     "LAMP_REST_THROUGH_SOUNDS=on",
                     "LAMP_ROOM_HELD_TALK=on",
                     "LAMP_SAID_TO_ME=on",
@@ -6003,7 +5834,6 @@ mod tests {
                 "ring",
                 vec![
                     "LAMP_NIGHT_ASLEEP_FACE=on",
-                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RESET_OPENS_SETUP=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",
@@ -6147,11 +5977,7 @@ mod tests {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
         let boot = new_boot().unwrap();
         let walk = "/var/lib/lamp-voice/onboarding.json";
-        let given = |role: &str,
-                     switch: &'static str,
-                     file: &'static str,
-                     nudge: Option<&'static str>|
-         -> Vec<String> {
+        let given = |role: &str, switch: &'static str, file: &'static str| -> Vec<String> {
             let status = status_of_fresh(&mut worker_command(
                 &script,
                 &home.path,
@@ -6163,8 +5989,6 @@ mod tests {
                         Some(switch.into())
                     } else if name == crate::onboarding::FILE_ENVIRONMENT {
                         Some(file.into())
-                    } else if name == crate::onboarding::NUDGE_ENVIRONMENT {
-                        nudge.map(Into::into)
                     } else {
                         None
                     }
@@ -6178,7 +6002,7 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         };
-        let mut got = given("second", "on", walk, None);
+        let mut got = given("second", "on", walk);
         got.sort_unstable();
         assert_eq!(
             got,
@@ -6188,35 +6012,14 @@ mod tests {
             ]
         );
         for role in ["provider", "privacy", "ring", "speaker"] {
-            assert!(given(role, "on", walk, None).is_empty(), "{role}");
+            assert!(given(role, "on", walk).is_empty(), "{role}");
         }
-        assert!(given("second", "off", walk, None).is_empty(), "off");
+        assert!(given("second", "off", walk).is_empty(), "off");
         assert!(
-            given("second", "on", "onboarding.json", None).is_empty(),
+            given("second", "on", "onboarding.json").is_empty(),
             "relative"
         );
-        assert!(given("second", "on", "", None).is_empty(), "empty");
-        // The nudge, the exact `on` only, and only with the walk (#5580 row 2).
-        let mut got = given("second", "on", walk, Some("on"));
-        got.sort_unstable();
-        assert_eq!(
-            got,
-            [
-                "LAMP_ONBOARDING=on".to_owned(),
-                format!("LAMP_ONBOARDING_FILE={walk}"),
-                "LAMP_ONBOARDING_NUDGE=on".to_owned(),
-            ]
-        );
-        assert_eq!(given("second", "on", walk, Some("yes")).len(), 2, "not on");
-        assert_eq!(
-            given("second", "off", walk, Some("on")),
-            ["LAMP_ONBOARDING_NUDGE=on".to_owned()],
-            "the nudge alone"
-        );
-        assert!(
-            given("provider", "on", walk, Some("on")).is_empty(),
-            "provider"
-        );
+        assert!(given("second", "on", "").is_empty(), "empty");
     }
 
     /// `LAMP_PRIVACY_CONTROLS=no-slide`: the privacy worker's environment is

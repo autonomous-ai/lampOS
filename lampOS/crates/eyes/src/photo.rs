@@ -527,17 +527,11 @@ pub fn speaker_from_environment() -> bool {
     std::env::var(SPEAKER_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_NO_ASK=on` on lamp-eyes (the first builder 18:50,
-/// from the product owner: nothing is asked of the person): the one face of
-/// a photo is kept at once as an ordinary print ([`keep_at_once`]), with no
-/// yes at the lamp. Off, it is kept unconfirmed as before.
-pub const NO_ASK_ENVIRONMENT: &str = "LAMP_FACE_NO_ASK";
-
 pub fn no_ask_from_environment() -> bool {
-    std::env::var(NO_ASK_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
-/// With [`NO_ASK_ENVIRONMENT`] on: a photo's one face kept under `name` at
+/// With immediate saving on: a photo's one face kept under `name` at
 /// once, so "forget my face" and the app's removal forget it as any other.
 /// A face already known by another name is refused as at the lamp
 /// (`known_as`). Never `apart`: with nobody at the lamp to judge it, a face

@@ -7483,12 +7483,6 @@ fn run_for_guarded(
         // asked (#7787's HOLDs, the first builder 21:13).
         if !crate::known_faces::face_no_ask_on() {
             needs_face::NoAsk::Off
-        } else if crate::remember_speaker::switched_on(
-            std::env::var(crate::remember_speaker::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
-            needs_face::NoAsk::Save
         } else {
             needs_face::NoAsk::Quiet
         },

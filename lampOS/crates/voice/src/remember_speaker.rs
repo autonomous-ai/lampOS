@@ -6,7 +6,6 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_REMEMBER_SPEAKER";
 pub const FLAG: &str = "--remember-speaker";
 pub const FRESH_US: u64 = 30_000_000;
 pub const HEARD_BYTES: usize = 4_096;

@@ -36,8 +36,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::Path;
 
-/// The switch, in the voice's unit: `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_ONBOARDING_WALK_V2";
 /// The two steps' ids, as the progress file and the app name them.
 pub const TRY_SKILL: &str = "try_skill";
 pub const MAKE_SKILL: &str = "make_skill";
@@ -70,11 +68,15 @@ pub fn switched(value: Option<&str>) -> bool {
 /// The switch in this process's environment.
 pub fn on() -> bool {
     #[cfg(test)]
-    if ON_FOR_TEST.with(std::cell::Cell::get) {
+    if ON_FOR_TEST.with(std::cell::Cell::get) || ISOLATED_WALK.get().is_some() {
         return true;
     }
-    switched(std::env::var(ENVIRONMENT).ok().as_deref())
+    false
 }
+
+/// Isolated owner refresh tests also exercise the walk on background threads.
+#[cfg(test)]
+pub(crate) static ISOLATED_WALK: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
 #[cfg(test)]
 thread_local! {

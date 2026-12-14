@@ -21,13 +21,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock, mpsc};
 
-/// The switch: `on` only, off unless set, in no product unit. With it off
-/// nothing is tallied or published, and a worker's cases are dropped.
-pub const ENVIRONMENT: &str = "LAMP_DOCTOR_TURNS";
-
-/// Whether [`ENVIRONMENT`] is `on` in this process.
+/// The live voice does not record a turn ledger.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// Failed calls told and not yet taken by a turn that finished.

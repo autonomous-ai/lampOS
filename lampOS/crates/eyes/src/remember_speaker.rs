@@ -6,13 +6,12 @@
 use crate::who::{PRINT, SAME_PERSON, TAKING_FOR_US, likeness};
 use std::collections::VecDeque;
 
-pub const ENVIRONMENT: &str = "LAMP_REMEMBER_SPEAKER";
 pub const KEPT_US: u64 = 30_000_000;
 pub const MOST_ANCHORS: usize = 16;
 const FRESH_FRAME_US: u64 = 1_200_000;
 
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// Internal Voice-to-Eyes proof; never model-selected arguments.

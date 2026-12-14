@@ -1546,14 +1546,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut who = match &arguments.who {
         Some((model, people_path, socket)) => {
             let recogniser = Recogniser::load(model)?;
-            let required_trial = std::env::var(lamp_eyes::required_face::runtime::ENVIRONMENT)
-                .as_deref()
-                == Ok("on");
-            let people = if required_trial {
-                People::inert_for_required_face(people_path.clone())
-            } else {
-                People::open(people_path.clone())?
-            };
+            let required_trial = false;
+            let people = People::open(people_path.clone())?;
             // Visitor naming permission (#1997): those who said yes, as they are now.
             if let Some(known) = &arguments.known_file {
                 lamp_eyes::who::keep_tellable(

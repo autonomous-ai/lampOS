@@ -12,13 +12,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
-
-/// `on` exactly, with `LAMP_ONBOARDING`; off, nothing changes.
-pub const ENVIRONMENT: &str = "LAMP_ONBOARDING_HARNESS_LINE";
 
 /// The one sentence about Harness, said at the end of the walk's closing,
 /// inside its quoted line (`skill::PREFERENCES_DONE_HARNESS`,
@@ -104,17 +101,6 @@ pub(crate) fn linked_of(answer: Option<&Value>) -> Linked {
 
 /// The last read, shared with the thread that reads it.
 pub(crate) type Read = Arc<Mutex<Linked>>;
-
-/// The tasks part's request socket, with an absolute `LAMP_TASKS_DIR`;
-/// `None` with no tasks part. Read only with the switch on.
-pub(crate) fn socket_from_environment() -> Option<PathBuf> {
-    let directory = std::env::var(crate::agent_tasks::ENVIRONMENT).ok()?;
-    let directory = Path::new(&directory);
-    if !directory.is_absolute() {
-        return None;
-    }
-    Some(directory.join("request.sock"))
-}
 
 /// What starts the read's thread: [`spawn`] in a voice, a fake in tests.
 pub(crate) type Spawn = fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
