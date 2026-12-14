@@ -414,13 +414,10 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// The skills every lamp receives: each a folder of `lampOS/skills/`, put in
 /// `/var/lib/lampOS/skills/` whole but for its `tests/` ([`SETTINGS`]).
 /// Every core skill is one (the owner: core skills are always installed;
-/// `tests/install.rs` holds the two lists equal). Thirty-one keep their
-/// folders' own default: thirty enabled (Bedtime and Morning since #5753,
-/// with `LAMP_OUTPUT_CAPS=on` in the product units; Light show since #5745,
-/// Light scenes and Point the light since #5744; Music sway since #5770; the
-/// four seen reactions since the owner's call, #6543), and Comfort break
-/// by its own but on by its `[present]` with `LAMP_NUDGES_PRESENT=on`, which
-/// the product's skills units set (#5207); those of
+/// `tests/install.rs` holds the two lists equal). Skills with no entry in
+/// [`PRODUCT_SKILLS_OFF`] use their own defaults. The eight optional desk
+/// and air nudges are absent from both install and the signed bundle.
+/// The skills in
 /// [`PRODUCT_SKILLS_OFF`] are installed disabled until their lamp checks,
 /// so none of their functions reach a session.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
@@ -433,8 +430,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "reminders",
     "task-news",
     "onboarding",
-    "stretch-break",
-    "stuffy-air",
     "dance",
     "bedtime-morning",
     // When the lamp sleeps at night (#940): Expression's built-in trigger,
@@ -454,21 +449,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // classes (`LAMP_EARS_CLASSES=on` in lamp-ears since #5748, with the
     // pinned YAMNet install places, #6232).
     "music-sway",
-    // The wellbeing nudges (#1685), each saying one short line since the
-    // owner's 25 Oct "talk to the user": water, the eyes, standing up and
-    // winding down, in no budget between them (the owner, 27 Nov).
-    // Their one function, `wellbeing_nudges` (their `[stop]`), is a product
-    // session's 32nd of its 32.
-    "sip-of-water",
-    "rest-your-eyes",
-    "stand-up",
-    "wind-down",
-    // A short break after a long sitting (#3504, #5207): V1's bathroom-break
-    // reminder, shipped off by its own `enabled = false` and on by its
-    // `[present]` with `LAMP_NUDGES_PRESENT=on`, which `lamp-skills.service`,
-    // `lamp-skills-manage@.service` and `lamp-cloud.service` set: after 60
-    // minutes (the owner, 27 Nov). Its function is the nudges' one `wellbeing_nudges`, no new one.
-    "comfort-break",
     // Sit back (#3694, #5208): V1's posture reminder brought back, a core
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
@@ -510,9 +490,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // Dusty air (#1684), on since #9608: V1's line and wording (PM2.5 over
-    // 35 for 5 minutes, the lead: V1's numbers, not an office's).
-    "dusty-air",
     // Installed disabled ([`PRODUCT_SKILLS_OFF`]).
     "light-out",
     "smoky-air",
@@ -582,6 +559,26 @@ pub const OFF_LINE: &str = off_line!();
 /// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
 /// put the last of them past it, left out without a word.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
+    (
+        "comfort-break",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    ("dusty-air", "optional nudge, installed by choice (#10573)"),
+    (
+        "rest-your-eyes",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    (
+        "sip-of-water",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    ("stand-up", "optional nudge, installed by choice (#10573)"),
+    (
+        "stretch-break",
+        "optional nudge, installed by choice (#10573)",
+    ),
+    ("stuffy-air", "optional nudge, installed by choice (#10573)"),
+    ("wind-down", "optional nudge, installed by choice (#10573)"),
     // An installable skill (#3504): its owner chooses it; not in the
     // product's install until it has been tried on a lamp.
     (
@@ -725,14 +722,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("task-news", "SKILL.md"),
     skill_file!("onboarding", "skill.toml"),
     skill_file!("onboarding", "SKILL.md"),
-    skill_file!("stretch-break", "skill.toml"),
-    skill_file!("stretch-break", "SKILL.md"),
-    skill_file!("stretch-break", "agent.toml"),
-    core_brief!("stretch-break"),
-    skill_file!("stuffy-air", "skill.toml"),
-    skill_file!("stuffy-air", "SKILL.md"),
-    skill_file!("stuffy-air", "agent.toml"),
-    core_brief!("stuffy-air"),
     skill_file!("dance", "skill.toml"),
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
@@ -753,26 +742,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("watch-you-leave", "SKILL.md"),
     skill_file!("watch-you-leave", "moves/watch-left.json"),
     skill_file!("watch-you-leave", "moves/watch-right.json"),
-    skill_file!("sip-of-water", "skill.toml"),
-    skill_file!("sip-of-water", "SKILL.md"),
-    skill_file!("sip-of-water", "agent.toml"),
-    core_brief!("sip-of-water"),
-    skill_file!("rest-your-eyes", "skill.toml"),
-    skill_file!("rest-your-eyes", "SKILL.md"),
-    skill_file!("rest-your-eyes", "agent.toml"),
-    core_brief!("rest-your-eyes"),
-    skill_file!("stand-up", "skill.toml"),
-    skill_file!("stand-up", "SKILL.md"),
-    skill_file!("stand-up", "agent.toml"),
-    core_brief!("stand-up"),
-    skill_file!("wind-down", "skill.toml"),
-    skill_file!("wind-down", "SKILL.md"),
-    skill_file!("wind-down", "agent.toml"),
-    core_brief!("wind-down"),
-    skill_file!("comfort-break", "skill.toml"),
-    skill_file!("comfort-break", "SKILL.md"),
-    skill_file!("comfort-break", "agent.toml"),
-    core_brief!("comfort-break"),
     skill_file!("sit-back", "skill.toml"),
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),
@@ -815,8 +784,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("pose", "SKILL.md"),
     skill_file_off!("smoky-air"),
     skill_file!("smoky-air", "SKILL.md"),
-    skill_file!("dusty-air", "skill.toml"),
-    skill_file!("dusty-air", "SKILL.md"),
     skill_file_off!("feelings"),
     skill_file!("feelings", "SKILL.md"),
     skill_file!("feelings", "moves/glad-lift.json"),
