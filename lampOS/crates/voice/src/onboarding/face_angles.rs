@@ -973,6 +973,9 @@ pub fn running() -> bool {
     RUNNING.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// How long a new phase waits for one just stopped to end.
+const ENDING_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Asked to end the phase now (the app's `onboarding.stop`).
 static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The stop keeps what was taken pending (`closed`, a pause), or lets it go
@@ -1334,11 +1337,17 @@ fn settle_heartbeat(saved: bool) {
 /// the face saved as a save does, or lets it go when no face was kept.
 pub fn begin(eyes: &std::path::Path, walk: &std::path::Path, save: Save) -> bool {
     use std::sync::atomic::Ordering;
-    if RUNNING
+    // A phase just stopped (a step begun anew) ends at its next turn: its
+    // end is awaited a little, not taken for a phase still running.
+    let waited = std::time::Instant::now();
+    while RUNNING
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
-        return false;
+        if waited.elapsed() >= ENDING_WAIT {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
     // Photos taken again in "where you sit": those still pending from this
     // walk are kept and only the other angles taken; another walk's are let

@@ -6350,10 +6350,27 @@ impl Onboarding {
                 }
                 // "Who you are" begun (again) by the app: its name check
                 // starts anew, never one already settled.
-                if step == Step::WhoYouAre && self.app_running() != Some(step) {
+                let again = self.app_running() == Some(step);
+                if step == Step::WhoYouAre && !again {
                     name_offer::reset();
                 }
                 lead_back(&mut self.app);
+                // The step running asked again (the app's Retry, Mobile on
+                // #9839, 14 Dec): cut, as a stop cuts it, and run anew from
+                // its first line; the walk and the other steps' ends stay.
+                if again {
+                    eprintln!(
+                        "lamp-voice: onboarding: the app asked {} again while it ran: begun anew",
+                        step.name()
+                    );
+                    self.drop_led();
+                    if step == Step::WhereYouSit && face_angles::running() {
+                        face_angles::stop(false);
+                    }
+                    self.app.by_app = true;
+                    self.redo_step(step, now_us);
+                    self.app.by_app = false;
+                }
                 if self.desired.steps.contains_key(step.name()) {
                     self.app.by_app = true;
                     self.redo_step(step, now_us);
@@ -6963,7 +6980,7 @@ impl Onboarding {
         }
         if step == Step::WhereYouSit {
             // Photos still running from before end first, their angles let go.
-            if self.sit_photos == SitPhotos::Running {
+            if self.sit_photos == SitPhotos::Running || face_angles::running() {
                 face_angles::stop(false);
             }
             self.sit_photos = SitPhotos::Idle;
@@ -18517,6 +18534,46 @@ mod tests {
             room.at += S / 4;
         }
         notes
+    }
+
+    /// The app's Retry (Mobile on #9839, 14 Dec): a `go` on the step
+    /// running cuts it and runs it again from its first line; the walk and
+    /// the other steps' ends stay.
+    #[test]
+    fn a_go_on_the_step_running_runs_it_again() {
+        use app_leads::Command;
+        let mut room = Room::new("app-again");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 42 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        room.wait(10 * S, Some(SIDE));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        room.wait(5 * S, Some(SIDE));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE], "asked again");
+        assert_eq!(room.outcome(Step::WhoYouAre), None);
+        assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Skipped));
+        assert_eq!(room.walk.desired.walk_id, Some(42));
+        assert_eq!(room.walk.app.permitted, Some(Step::WhoYouAre));
     }
 
     /// The owner, 10 Dec: once an app led, the lamp never goes on by itself.
