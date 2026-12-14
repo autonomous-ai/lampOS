@@ -638,7 +638,7 @@ fn a_queued_unreadable_fault_with_a_clean_exit_is_no_failed_shutdown() {
     }
 }
 
-/// #1816: with `LAMP_LIGHT_WHILE_MUTED=on`, the person's light is said on
+/// #1816: the person's light is said on
 /// `light/state` and a light asked for is taken while the voice waits out a
 /// closed switch, with no session's ring worker; nothing is drawn (nothing
 /// on `light/drawn`); and once the wait ends the light is let go, so the
