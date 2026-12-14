@@ -708,7 +708,7 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
 ## Phase 3: posture
 
 `src/pose.rs` and `src/pose/`. Off unless `LAMP_SEEN_POSTURE=on` beside
-`LAMP_SEEN_ACTIVITY=on`, with a frames socket and activity's account
+`LAMP_SEEN_ACTIVITY=on`, with the camera (`--camera-image`, `camera/image`) and activity's account
 (`--account`, `--key`, `--public-key-file`, read and checked by
 `endpoint.rs`): posture uses the same base, key and host rule, on the pose
 path. Without the switch or the account it sends nothing and says nothing.

@@ -804,7 +804,13 @@ fn visits(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::err
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1).peekable();
+    run_args(std::env::args().skip(1))
+}
+
+/// The command and its arguments, as `run` is given them after the
+/// program's name: `visits`, or `serve`'s.
+fn run_args(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = args.peekable();
     if args.peek().map(String::as_str) == Some("visits") {
         args.next();
         return visits(args);
@@ -904,9 +910,25 @@ mod tests {
                 "serve --frames-socket /run/x/camera.frames --own-boot {hex} --controller-boot {hex}"
             ),
             format!("serve --own-boot {hex}"),
-            "frame-link".to_owned(),
         ] {
             assert!(parse(args(&bad)).is_err(), "{bad}");
+        }
+    }
+
+    /// `lamp-seen frame-link`, the start step of units from before #10393,
+    /// is refused at the dispatch with the usage, before anything is read,
+    /// written or served.
+    #[test]
+    fn the_frame_link_command_is_refused_at_the_dispatch() {
+        for line in [
+            "frame-link",
+            "frame-link --file /run/x/f.env --socket /run/x/camera.frames",
+        ] {
+            let error = run_args(args(line)).unwrap_err().to_string();
+            assert!(
+                error.starts_with("usage: lamp-seen serve"),
+                "{line}: {error}"
+            );
         }
     }
 
