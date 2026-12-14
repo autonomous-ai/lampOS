@@ -18,6 +18,8 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# Product defaults from the 14 December switch review (#10573).
+Environment=LAMP_HEAT_BACKOFF=on
 Type=simple
 # LAMP_SEEN_JOURNAL_LABELS stays unset: a diagnostics switch.
 # LAMP_SEEN_ACTIVITY: its why and rules are its row in docs/switches.md (#6543).

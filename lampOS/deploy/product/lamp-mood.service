@@ -1,10 +1,7 @@
 # lampOS mood: the lamp's one inner state, awake, energy and warmth, said on the bus as
 # mood/state for every behaviour to read (lampOS/docs/mood.md, #1670). It reads metadata only:
 # no words, no faces kept, no actuator, microphone or speaker of its own.
-# The product unit (lampOS/docs/install.md). Off unless set: a drop-in turns it on,
-#   [Service]
-#   Environment=LAMP_MOOD=on
-# Off, it exits at once with nothing touched, and stays inactive.
+# The product runs Mood with the eyes’ expression signals (#10573).
 [Unit]
 Description=lampOS mood (lamp-mood)
 PartOf=lampos.target
@@ -22,6 +19,7 @@ Slice=lampos-parts.slice
 Nice=10
 # With LAMP_MOOD on, how the near face seems (the eyes' Blendshape reader on humans/seems) is one
 # of Mood's inputs: a smile or someone low, seen only in the breath and the idle head (#1671, #2799).
+Environment=LAMP_MOOD=on
 Environment=LAMP_MOOD_SEEMS=on
 # The lamp's own zone, followed as it changes, for the time of day it dozes by.
 # camera/image's folder: only the units that read the camera see it (#10152).
