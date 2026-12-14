@@ -909,11 +909,8 @@ pub fn two_skills(on: &str, run: &str) -> Value {
 
 /// The made skill `name` run now by lamp-skills, on its call socket in
 /// `folder` ([`OP`]): whether its run speaks its own words (`says`), or why
-/// not, in its words, or [`NOT_ANSWERED`]. With `LAMP_TASK_NO_YES` on
-/// (`spoken_ask`, [`crate::tools::spoken_ask_here`]), the line says whether
-/// the owner named the skill ([`crate::tools::SPOKEN_ASK`]): lamp-skills
-/// runs a made skill's task now only then (#8475, the first builder's P2
-/// on #8550); off, the line is as before. `just_made`: the owner's newest
+/// not, in its words, or [`NOT_ANSWERED`]. The voice marks named asks.
+/// `just_made`: the owner's newest
 /// make here, taken as named ([`crate::just_made::run_named_here`],
 /// #10046), said by its name as [`crate::tools::JUST_MADE`]: it runs,
 /// never as asked aloud.

@@ -41,11 +41,6 @@ Environment=LAMP_SKILL_READS=on
 Environment=LAMP_PRIVATE_ROOM=on
 # Where a `do.task` is handed to lamp-tasks (its skill-task.sock, #6306); without it nothing is handed over.
 Environment=LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock
-# #8475, docs/switches.md: a skill's task is handed over with no yes asked (task::hand), and the voice's model's call
-# of a skill's task runs only when the voice says the owner named it (lamp_skills::task_call_refused). The same line
-# in lamp-control, lamp-services and lamp-voice.
-# #8475's switch-on, after its part 2 (#8535, the stop that ends a run) landed; DEFAULT-ON asked of a second reader.
-Environment=LAMP_TASK_NO_YES=on
 # A skill made here is the person's own (#6059, docs/skills.md "A made skill loosened"): a made say's cooldown
 # as asked, at least a minute. The same line in lamp-voice and lamp-skills-manage@.
 Environment=LAMP_MADE_SKILL_LOOSE=on

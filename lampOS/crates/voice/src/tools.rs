@@ -3411,8 +3411,7 @@ fn stop_as_heard(directory: &Path, call: &ToolCall, request: u64, heard: bool) -
     }
 }
 
-/// The key the voice adds to a call line to `lamp-skills` (#8475,
-/// `LAMP_TASK_NO_YES`): `true` when the call is the owner's named ask
+/// The voice marks whether the owner named the skill
 /// ([`spoken_ask`]). `lamp-skills` reads it from the voice's peer alone
 /// (its cgroup), never from the call's `args`, which are the model's.
 pub const SPOKEN_ASK: &str = "spoken_ask";
@@ -3427,13 +3426,9 @@ pub fn spoken_ask(call: &ToolCall) -> bool {
     call.id == crate::skill_named::CALL_ID
 }
 
-/// [`spoken_ask`] on the lamp, for a line to `lamp-skills`: with
-/// `LAMP_TASK_NO_YES` on, whether `call` is the owner's named ask; off,
-/// none, and the line is as before. A tool's call and a made skill's run
-/// now (`make_skill`'s `run`, the `run` op, the first builder's P2 on
-/// #8550) say it alike.
+/// A skill call always carries the voice's own named-ask decision.
 pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
-    lamp_services::task_no_yes::on().then(|| spoken_ask(call))
+    Some(spoken_ask(call))
 }
 
 /// The key the voice adds, the make's name, to a call line to
@@ -3479,7 +3474,7 @@ fn ask_with_context(
     if let Some(context) = context {
         line["requested_audio_context"] = json!(context);
     }
-    // With `LAMP_TASK_NO_YES` on (#8475): whether the owner named this
+    // Whether the owner named this
     // skill, for `lamp-skills`, which runs a model's call of a skill's
     // task only then and can't read the voice's record itself.
     let spoken_ask = spoken_ask_here(call);
@@ -5151,16 +5146,11 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #8475: with `LAMP_TASK_NO_YES` on, every call line to the skills
-    /// carries [`SPOKEN_ASK`], `true` for the heard words' own call; off,
-    /// the line is as before, with no such key. Fails on the old
-    /// `ask_with_context`, whose line was only `op`, `name` and `args`.
     #[test]
-    fn a_skills_call_line_says_whether_it_was_named_only_with_task_no_yes() {
-        for (on, id, expected) in [
-            (Some(true), crate::skill_named::CALL_ID, Some(true)),
-            (Some(true), "model-1", Some(false)),
-            (None, crate::skill_named::CALL_ID, None),
+    fn a_skills_call_line_says_whether_it_was_named() {
+        for (id, expected) in [
+            (crate::skill_named::CALL_ID, Some(true)),
+            ("model-1", Some(false)),
         ] {
             let dir = schedule_directory("task-no-yes-line");
             let listener = UnixListener::bind(dir.join(CALL_SOCKET)).unwrap();
@@ -5173,14 +5163,12 @@ mod tests {
                 writeln!(stream, "{}", json!({"ok":true,"result":{}})).unwrap();
                 serde_json::from_str::<Value>(&line).unwrap()
             });
-            lamp_services::task_no_yes::set_here(on);
             let call = ToolCall {
                 id: id.into(),
                 name: "fixture_task_skill".into(),
                 args: json!({}),
             };
             let (_, answered) = ask(&dir, &call, ASK_DEADLINE);
-            lamp_services::task_no_yes::set_here(None);
             assert!(answered);
             let line = served.join().unwrap();
             assert_eq!(line[SPOKEN_ASK].as_bool(), expected, "{line}");
@@ -5242,7 +5230,6 @@ mod tests {
         )
         .unwrap();
         crate::just_made::set_installed_here(Some(installed.clone()));
-        lamp_services::task_no_yes::set_here(Some(true));
         // The private room on: the make is kept for whoever speaks.
         crate::person::set_private_room_for_test(Some(true));
         // Nothing made yet: as before.
@@ -5264,7 +5251,6 @@ mod tests {
         assert!(!line_of(&own));
         crate::just_made::set_installed_here(None);
         crate::person::set_private_room_for_test(None);
-        lamp_services::task_no_yes::set_here(None);
         std::fs::remove_dir_all(installed).unwrap();
     }
 
@@ -5333,7 +5319,6 @@ mod tests {
         )
         .unwrap();
         crate::just_made::set_installed_here(Some(installed.clone()));
-        lamp_services::task_no_yes::set_here(Some(true));
         crate::person::set_private_room_for_test(Some(true));
         crate::just_made::made_for_test("fixture-task-skill");
         let own = call("fixture_task_skill", json!({}));
@@ -5393,7 +5378,6 @@ mod tests {
         assert!(!word(&skills, &asked));
         crate::just_made::set_installed_here(None);
         crate::person::set_private_room_for_test(None);
-        lamp_services::task_no_yes::set_here(None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

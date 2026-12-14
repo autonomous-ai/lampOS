@@ -1,14 +1,6 @@
-//! #8475 (the first builder's P1s on #8550), through the real lamp-skills
-//! process and its call socket: with `LAMP_TASK_NO_YES` on, the voice's
-//! call of a skill whose run hands a task over runs only on the owner's
-//! named ask (`spoken_ask`), and only that run's hand-over to lamp-tasks is
-//! marked as the named ask's (`asked_aloud`), so lamp-control names it to
-//! lamp-services and its write may go with no yes. A call the voice didn't
-//! mark is refused with nothing handed over. A call that isn't the voice's
-//! (the lamp's own Hermes or OpenClaw through `lamp-tasks skill call`) runs
-//! on its declared grants, its hand-over unmarked, so every send it makes
-//! keeps its yes. The skill is a Store skill whose tool is not its name
-//! (ee17's `pear-probe`, tool `fruit_check`).
+//! An obsolete environment value, a spoken name or a just-made marker
+//! must never stand in for a folder approval from control.
+
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -160,7 +152,7 @@ fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Va
             lamp_skills::package::ANY_ASKER,
             if voice { "on" } else { "" },
         )
-        .env(lamp_skills::TASK_NO_YES_ENVIRONMENT, "on")
+        .env("LAMP_TASK_NO_YES", "on")
         // A made skill's code on, so `pear-made` may hand its task over.
         .env(lamp_skills::task::MADE_ENVIRONMENT, "on")
         .args([
@@ -198,16 +190,8 @@ fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Va
     (dir, socket, running, lines)
 }
 
-/// The voice's call of the skill's tool with no `spoken_ask` (a half
-/// match, or a model's call of a skill nobody named) is refused with
-/// [`lamp_skills::NOT_NAMED`] and nothing is handed over; the same call
-/// with `spoken_ask` true is handed over on its declared grants, its line
-/// marked `asked_aloud`, so lamp-control names that run, and only that
-/// run, to lamp-services. Fails on the old `tool_call` with the gate at
-/// `lamp_skills::task_call_refused` deleted (the unnamed call is then
-/// handed over), and on the old `hand`, whose line carried no mark.
 #[test]
-fn only_the_voices_named_call_runs_a_task_and_is_handed_over_marked() {
+fn a_named_call_still_requires_task_approval() {
     let (_dir, socket, _running, lines) = start(true);
     let unnamed = call(
         &socket,
@@ -239,32 +223,14 @@ fn only_the_voices_named_call_runs_a_task_and_is_handed_over_marked() {
         &socket,
         &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": true}),
     );
-    assert_eq!(named["ok"], true, "{named}");
-    let line = lines
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the named call's run handed over");
-    assert_eq!(line["skill"], "pear-probe", "{line}");
-    assert_eq!(line["grants"], json!(["light"]), "{line}");
-    assert_eq!(line[lamp_skills::task::ASKED_ALOUD], true, "{line}");
     assert!(
         lines.recv_timeout(Duration::from_millis(500)).is_err(),
-        "one run handed over"
+        "an unapproved task reached the worker {named}"
     );
 }
 
-/// #10046 (the pre-review's P1 on 7d286cf7dc): the voice's call of the
-/// owner's newest make, taken as named (`just_made`, its `spoken_ask`
-/// false), runs and is handed over on its declared grants, but never marked
-/// `asked_aloud`: lamp-control then names no run to lamp-services, which
-/// holds its send for its own yes even when the voice's record of spoken
-/// asks names the skill from an earlier named ask
-/// (`serve::tests::only_the_asked_runs_write_is_sent_with_no_yes`, its
-/// fresh record with no mark held). A `just_made` in the model's own args
-/// is never the voice's word, nor one that names another skill than the
-/// one the function runs. Fails on a lamp-skills that read `just_made` as
-/// a named ask, that refused it, or that took it for any skill.
 #[test]
-fn the_voices_just_made_call_runs_a_task_unmarked() {
+fn the_voices_just_made_call_still_requires_approval() {
     let (_dir, socket, _running, lines) = start(true);
     let in_args = call(
         &socket,
@@ -284,31 +250,14 @@ fn the_voices_just_made_call_runs_a_task_unmarked() {
         &socket,
         &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": "pear-probe"}),
     );
-    assert_eq!(just_made["ok"], true, "{just_made}");
-    let handed = lines
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the just-made call's run handed over");
-    assert_eq!(handed["skill"], "pear-probe", "{handed}");
-    assert_eq!(handed["grants"], json!(["light"]), "{handed}");
-    assert!(
-        handed.get(lamp_skills::task::ASKED_ALOUD).is_none(),
-        "{handed}"
-    );
     assert!(
         lines.recv_timeout(Duration::from_millis(500)).is_err(),
-        "one run handed over"
+        "an unapproved task reached the worker {just_made}"
     );
 }
 
-/// The reviewer-lead's P3-1 on #10328: the `run` op (a run now of a skill
-/// made here, `lamp_voice::made_run::OP`) holds `just_made` as a tool's
-/// call does: with `spoken_ask` false alone, or a `just_made` naming
-/// another skill, it is refused [`lamp_skills::NOT_NAMED`]; with the
-/// voice's `just_made` naming it, it runs and is handed over, never marked
-/// `asked_aloud`. Fails on a `run_now_call` that read `just_made` as a
-/// named ask, that refused it, or that took it for any skill.
 #[test]
-fn the_voices_just_made_run_now_runs_a_task_unmarked() {
+fn the_voices_just_made_run_now_still_requires_approval() {
     let (_dir, socket, _running, lines) = start(true);
     let unnamed = call(
         &socket,
@@ -325,18 +274,9 @@ fn the_voices_just_made_run_now_runs_a_task_unmarked() {
         &socket,
         &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-made"}),
     );
-    assert_eq!(just_made["ok"], true, "{just_made}");
-    let handed = lines
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the just-made run now's run handed over");
-    assert_eq!(handed["skill"], "pear-made", "{handed}");
-    assert!(
-        handed.get(lamp_skills::task::ASKED_ALOUD).is_none(),
-        "{handed}"
-    );
     assert!(
         lines.recv_timeout(Duration::from_millis(500)).is_err(),
-        "one run handed over"
+        "an unapproved task reached the worker {just_made}"
     );
 }
 
@@ -404,18 +344,8 @@ impl Drop for OpenLease {
     }
 }
 
-/// The first builder's P1 1 on #8550: with `LAMP_TASK_NO_YES` on, a call
-/// that isn't the voice's (the lamp's own Hermes or OpenClaw through
-/// `lamp-tasks skill call`) runs a skill's task on its declared grants, as
-/// #8475 says for a run nobody named just now, and its hand-over is never
-/// marked as a named ask, even when its line says `spoken_ask`: only the
-/// voice's word counts, so lamp-services holds every send it makes for its
-/// yes (`serve::tests::only_the_asked_runs_write_is_sent_with_no_yes`,
-/// which fails on the old `run_tool_answer` for such a run's write). Here
-/// it fails on a lamp-skills that took `spoken_ask` from any peer, or
-/// whose gate refused every peer's unnamed call.
 #[test]
-fn another_programs_call_runs_a_task_unmarked() {
+fn another_programs_call_still_requires_approval() {
     let (dir, socket, _running, lines) = start(false);
     let open = OpenLease::keep(&dir.path().join("bus"));
     let line = json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": true});
@@ -432,15 +362,9 @@ fn another_programs_call_runs_a_task_unmarked() {
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    assert_eq!(answered["ok"], true, "{answered}");
-    let handed = lines
-        .recv_timeout(Duration::from_secs(10))
-        .expect("another program's call handed over on its declared grants");
-    assert_eq!(handed["skill"], "pear-probe", "{handed}");
-    assert_eq!(handed["grants"], json!(["light"]), "{handed}");
     assert!(
-        handed.get(lamp_skills::task::ASKED_ALOUD).is_none(),
-        "{handed}"
+        lines.recv_timeout(Duration::from_millis(500)).is_err(),
+        "an unapproved task reached the worker {answered}"
     );
     drop(open);
 }

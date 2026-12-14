@@ -23609,11 +23609,8 @@ async fn answer(
         // call runs as soon as it would without the switch; the say
         // service's ask waits a little for it instead
         // (`told_when_asked::ASKED_WAIT`).
-        // And with `LAMP_TASK_NO_YES` (#8475), for lamp-services' send of
-        // the asked run and the voice's word to lamp-skills on a named ask.
-        if (crate::told_when_asked::on() || lamp_services::task_no_yes::on())
-            && let Some(call) = &named_call
-        {
+        // Keep the name for skill admission, independently of write approval.
+        if let Some(call) = &named_call {
             let skill = crate::skill_named::function_of(&call.name, &call.args).to_owned();
             let lease = scope.clone();
             // On the boot clock (#8475): a wall clock set never makes an

@@ -76,11 +76,7 @@ impl Services {
         value.to_string()
     }
 
-    /// `line` for a run minted for the owner's named ask (#8475,
-    /// `LAMP_TASK_NO_YES`): with its run's id beside it
-    /// ([`lamp_skills::TASK_ASKED_ALOUD_RUN`]), so lamp-services
-    /// may send its write with no yes when the voice's own record names its
-    /// skill just now.
+    /// Attribute the run to a voice request without granting write permission.
     pub fn asked_aloud(line: &str, run: &str) -> String {
         let mut value: Value = serde_json::from_str(line).unwrap_or_default();
         value[lamp_skills::TASK_ASKED_ALOUD_RUN] = json!(run);

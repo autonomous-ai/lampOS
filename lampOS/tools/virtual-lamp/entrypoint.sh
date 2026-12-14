@@ -85,7 +85,7 @@ elif [ -w /run/lampos-tasks ]; then
   runsteps=yes
   mkdir -p -m 700 "$PRIV/run-control"; ln -sfn "$PRIV/run-control" /tmp/lampos-run-control
   # lamp-control (started by lamp-sim below) mints a run's token on the product's switches.
-  export LAMP_TASK_NO_YES=on LAMP_CONTROL_RUN_SOCKET_USER=same-user
+  export LAMP_CONTROL_RUN_SOCKET_USER=same-user
 fi
 # The door listens on this container's loopback; the relay takes what Docker publishes on $IP:$DOOR (from the gateway only) to it, so lamp-control sees
 # loopback for a program on the host, and the camera, microphone and speaker are not refused as "beyond the lamp's own network" (tools/virtual-lamp/door-relay.mjs).
