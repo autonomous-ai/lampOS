@@ -548,9 +548,7 @@ pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
     // #3691's core skill, built and not yet seen on a lamp.
     (
         "feelings",
-        "not yet seen on a lamp (#3691): it reads `mood/state`'s `felt`, which Mood says only with \
-         `LAMP_MOOD=on`, a trial switch; each \
-         feeling's move and light wait for an observer's verdict with the video face",
+        "not yet seen on a lamp (#3691): each feeling's move and light wait for an observer's verdict with the video face",
     ),
     // #9608's two core skills, V1's temperature and humidity lines, built
     // off until the sensor reads the room.

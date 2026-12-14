@@ -14,10 +14,9 @@
 #
 # on: lamp-eyes from its own unit with `--seems FERPLUS --mouth-model MESH
 # --seems-blendshapes BLEND --seems-log` and `LAMP_SEEMS_BROW_LOW=on` (with
-# FERPLUS unset, Blendshape alone: no `--seems`), and
-# lamp-mood with `LAMP_MOOD=on` and `LAMP_MOOD_SEEMS=on`, each from a `/run`
-# drop-in that only adds to the unit's own command line, so a reboot undoes
-# it. `mood/state` is kept in /run/seems-session (0600) for `read`. A timer
+# FERPLUS unset, Blendshape alone: no `--seems`). Only the eyes need a
+# temporary drop-in. Mood always consumes fresh expression metadata.
+# `mood/state` is kept in /run/seems-session (0600) for `read`. A timer
 # runs `off` after an hour if nobody does. Nobody else near the lamp: the
 # readers read whoever is near (eyes.md, "Only for the session").
 #
@@ -94,11 +93,9 @@ on() {
   case " $own " in *" --mouth-model "*) ;; *) blend="--mouth-model $MESH " ;; esac
   case " $own " in *" --seems-blendshapes "*) ;; *) blend="$blend--seems-blendshapes $BLEND " ;; esac
   "$SYSTEMCTL" is-active lamp-mood.service >"$DIR/mood-was" || true
-  install -d "$DROPINS/lamp-eyes.service.d" "$DROPINS/lamp-mood.service.d"
+  install -d "$DROPINS/lamp-eyes.service.d"
   dropin lamp-eyes.service "$fer$blend--seems-log $SEEMS_LOG" \
     "LAMP_SEEMS_BROW_LOW=on" >"$DROPINS/lamp-eyes.service.d/zz-seems-session.conf"
-  dropin lamp-mood.service "" "LAMP_MOOD=on LAMP_MOOD_SEEMS=on" \
-    >"$DROPINS/lamp-mood.service.d/zz-seems-session.conf"
   "$SYSTEMCTL" daemon-reload
   "$SYSTEMCTL" restart lamp-eyes.service lamp-mood.service
   systemd-run --quiet --unit=seems-session-mood --uid=lampos --gid=lampos \
@@ -111,11 +108,11 @@ on() {
 
 off() {
   "$SYSTEMCTL" stop seems-session-mood.service seems-session-off.timer 2>/dev/null || true
-  rm -f "$DROPINS/lamp-eyes.service.d/zz-seems-session.conf" "$DROPINS/lamp-mood.service.d/zz-seems-session.conf"
-  rmdir "$DROPINS/lamp-eyes.service.d" "$DROPINS/lamp-mood.service.d" 2>/dev/null || true
+  rm -f "$DROPINS/lamp-eyes.service.d/zz-seems-session.conf"
+  rmdir "$DROPINS/lamp-eyes.service.d" 2>/dev/null || true
   "$SYSTEMCTL" daemon-reload
   "$SYSTEMCTL" restart lamp-eyes.service
-  # Mood as it was: running, or stopped as on a lamp without LAMP_MOOD.
+  # Restore the previous service state.
   if [ "$(cat "$DIR/mood-was" 2>/dev/null)" = active ]; then
     "$SYSTEMCTL" restart lamp-mood.service
   else

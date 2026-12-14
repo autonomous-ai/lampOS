@@ -334,8 +334,7 @@ pub fn run_continuous(
                 }
             }
         });
-    // No switch of its own: Mood is off unless `LAMP_MOOD=on`, and with no
-    // fresh mood the face breathes as before.
+    // Keep the plain breath when the shared mood is stale.
     let mood = bus_root.and_then(|root| match crate::ring_mood::RingMood::on(root) {
         Ok(mood) => Some(mood),
         Err(error) => {

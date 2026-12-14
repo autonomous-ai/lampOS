@@ -3627,8 +3627,7 @@ run on a lamp.
 
 Off unless `lamp-eyes --seems /opt/lampOS/eyes/models/emotion-ferplus-8.onnx`
 is given. It doesn't need the recogniser, and it never asks who anyone is. It's a
-read for **measuring how often it is wrong**. Only Mood takes it, with
-`LAMP_MOOD_SEEMS=on`, and only as the breath's pace and the idle head's
+read for **measuring how often it is wrong**. Mood uses it for the breath's pace and the idle head's
 liveliness (#1671, mood.md), and
 the lamp never says how anyone looks (#1671; the first builder's 14:04).
 
@@ -3706,8 +3705,7 @@ Then `lamp-seems-measure … --delete`, by reader and confidence.
 `tools/seems-session.sh` runs it (the first builder on #2602, 22 Oct
 03:56):
 - `on`, on the lamp, adds both readers, the log and `LAMP_SEEMS_BROW_LOW`
-  to the eyes' own unit, and `LAMP_MOOD_SEEMS` to Mood, through `/run`
-  drop-ins, and keeps `mood/state` for the session. Without `FERPLUS`
+  to the eyes’ own unit through a temporary drop-in, and keeps `mood/state` for the session. Without `FERPLUS`
   (FER+'s model isn't shipped, #811) it runs Blendshape alone, and `read`
   prints Blendshape's rows only.
 - `labels`, at the person's keyboard, says each stretch in turn. Space

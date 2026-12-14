@@ -93,7 +93,7 @@ differs. Folders are what the unit makes or names.
 | air | `lamp-air` | orangepi, `/dev/i2c-0` | none | none | the bus |
 | air's bus clock | `lamp-air limit-clock --bus-number 0` (a oneshot, before air and controls) | root | none | none | I2C bus 0's `device/freq` |
 | tasks | `lamp-tasks serve` | orangepi | `/var/lib/lampos-tasks/` (0700); `/run/lampos-tasks/` (0700) | `targets.json` in its state folder (none at first: the product unit's `--set-up-later --targets-from-machines claude` writes it from the person's machines once Harness is signed in); the Harness program in the user's home | `request.sock`, `voice.sock` |
-| mood | `lamp-mood serve --zone system` (off unless `LAMP_MOOD=on`, `mood.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
+| mood | `lamp-mood serve --zone system` (see `mood.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
 | world | `lamp-world --zone system --bus-root /run/lampos-bus` (product unit sets `LAMP_WORLD=on`, `world.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
 | addons | `lamp-addons serve` (off unless `LAMP_ADDONS=on`, `addons.md`) | lampos | none | none | the bus (`addon/proposal` and the lamp's state in, `light/request` out) |
 | services | `lamp-services --store /var/lib/lampos-services --run /run/lampos-services --run-calls` (on in the product unit, `LAMP_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group lampos, no capability | `/var/lib/lampos-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/lampos-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`lamp-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
@@ -267,8 +267,7 @@ product since #5744, asked for by a person only and reached through
 (`install::PRODUCT_SKILLS_OFF`, each with why): Light out when you leave
 (#1677, [presence.md](presence.md), which must never take the light of
 someone reading face down), Smoky air (#1684), until it is measured for
-false alarms on real traces, Feelings (#3691), which needs Mood on
-(`LAMP_MOOD=on`, trial-only), and Room temperature and Room humidity
+false alarms on real traces, Feelings (#3691), which awaits its movement trial, and Room temperature and Room humidity
 (#9608), since the air sensor sits in the lamp's warm base and reads its
 heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
 and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
