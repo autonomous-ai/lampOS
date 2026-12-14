@@ -128,8 +128,7 @@ holds = ["remind me to call Mom at six"]
 [[ask]]
 said = "How do I see my reminders in the app?"
 topic = "reminders"
-cannot = true
-holds = ["aren't in the app yet"]
+holds = ["the app's page for me lists your timers and reminders", "cancel one there"]
 never = ["in the app: skills, then reminders"]
 
 [[ask]]

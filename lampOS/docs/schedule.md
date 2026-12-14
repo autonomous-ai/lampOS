@@ -1267,8 +1267,8 @@ dropping the field (its items then are no one's: the room's, heard on every line
   (`Adapter::call_plain`, `Adapter::call`) send no asker and see every
   item, as before: the app is the owner's, over the lamp's own account
   channel. That route is lamp-cloud's, only with `LAMP_APP_SCHEDULE=on`,
-  and the product's `lamp-cloud.service` does not set it
-  ([switches.md](switches.md): off until the app's page uses it).
+  which the product's `lamp-cloud.service` sets (#6851, 13 Dec;
+  [switches.md](switches.md)).
 - **A forget takes them too.** A person's "forget everything about me"
   that emptied their memory cancels every reminder they set
   (`Request::Forget`, the executive's own `schedule_forget` op, which no
