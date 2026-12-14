@@ -503,7 +503,6 @@ pub fn gives_way(error: &net::Error) -> u16 {
     }
 }
 
-
 /// Gemini's API as the route calls it: where, with which key and model.
 pub struct GeminiCall<'a> {
     pub base_url: &'a str,
