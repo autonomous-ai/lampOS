@@ -484,9 +484,9 @@ lamp-setup reset-now`). That unit, in this order:
    cloud.md), `/run/lampos-eyes-kept` (the eyes' sitting kept
    across a restart, eyes.md) and `/run/lampos-eyes-image`
    (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
-   lamp-seen's, lamp-controls' and the eyes' own folders
+   lamp-controls' and the eyes' own folders
    (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
-   the eyes' visits file, the touch strip's device claim, and the eyes'
+   the touch strip's device claim, and the eyes'
    frames, full look, known name and sockets; `/run/lampos-eyes` is made at
    boot too and kept across the eyes' stop so lamp-seen's and lamp-npu's
    hides hold, eyes.md, "The runtime folder", #10243).

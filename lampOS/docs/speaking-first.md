@@ -52,7 +52,7 @@ service, sent by `lamp-skills` only for a skill whose `[permissions]` say
 `who = true`: Welcome back alone; refused with exact `text`, an add-on's
 quoted line or what the voice keeps) is told who it is, after the note: a known face's name ([eyes.md](eyes.md)), and for a
 remembered person Mood calls `regular` or `close` (`familiar` in
-`mood/state`, from the eyes' `lamp-eyes --visits on`, [mood.md](mood.md)),
+`mood/state`, from `humans/familiar`, [mood.md](mood.md)),
 the sentence above. The level is read with `eyes/near`, four times a
 second, from source `mood` only and within its 2.5 s
 (`speak_up::familiar_in`); if the eyes have not recognised them yet, nothing

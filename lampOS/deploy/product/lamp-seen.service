@@ -3,15 +3,13 @@
 # (lampOS/docs/install.md): installed and enabled on every lamp, under the keeper (in lampos.target,
 # restarted on a crash and by an update), with LAMP_SEEN_ACTIVITY=on below (#6543's switch-on).
 # Nothing is sent until the owner's yes. Masked or with the switch unset, `serve` idles and touches
-# nothing (no bus, no file, no socket), and `visits` removes the eyes' visits file, so the eyes keep no
-# visits. The camera is read from camera/image (#10152).
+# nothing (no bus, no file, no socket). The camera is read from camera/image (#10152).
 [Unit]
 Description=lampOS seen (lamp-seen)
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done
-# After the voice (its say socket says the opt-in back), and before the eyes, so the visits file
-# below is there when the eyes start and read it.
+# After the voice so its say socket can announce the opt-in.
 After=local-fs.target network-online.target lamp-voice.service
 Before=lamp-eyes.service
 StartLimitIntervalSec=600
@@ -46,9 +44,6 @@ SetCredential=account:\n
 SetCredential=key:\n
 LoadCredential=account:/etc/lampOS/setup/backend.json
 LoadCredential=key:/etc/lampOS/voice/credential
-# The eyes' visits file (eyes-visits.env, read by lamp-eyes.service), kept with the switch on and
-# removed with it off.
-ExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen
 # The owner's yes, /var/lib/lampOS/consent/seen-activity.json, only read here, as a member of lampos
 # (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root
 # path; any forget removes it). lamp-seen never writes the consent folder: under ProtectSystem=strict
@@ -64,13 +59,9 @@ StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=lamp-seen
 NoNewPrivileges=yes
-# Its own state, private and writable (the said-back record), and the eyes' visits file, kept
-# across its own stop and restart.
+# Its own private state contains the said-back record.
 StateDirectory=lampos-seen
 StateDirectoryMode=0700
-RuntimeDirectory=lampos-seen
-RuntimeDirectoryMode=0700
-RuntimeDirectoryPreserve=yes
 ProtectSystem=strict
 # The bus; nothing else is written, the consent folder least of all. The say socket is only
 # connected to, and camera/image's file only read.

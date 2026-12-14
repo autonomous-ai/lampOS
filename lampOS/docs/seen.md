@@ -681,9 +681,8 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
 - With no camera (no `--camera-image`), `lamp-seen` runs the gate and says it on
   `diagnostics`, and asks for no frame. In the product it reads
   `camera/image` ([The product unit](#the-product-unit)).
-- `lamp-seen` no longer reads `humans/familiar` (no stranger check). The
-  product unit still gives the eyes `--visits` with the switch on, as it
-  did ([The product unit](#the-product-unit)).
+- Familiarity belongs to [the eyes](eyes.md). Desk activity neither
+  enables familiarity nor reads `humans/familiar`.
 
 ## Phase 3: posture
 
@@ -1174,33 +1173,29 @@ close person; it comes back with posture, #9080); `LAMP_SEEN_MORE_DOINGS` is in 
 the boss: the four seen reactions made the lamp chatty, with false
 eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit. With
 `LAMP_SEEN_ACTIVITY` unset (a drop-in, or another unit), it idles and
-touches nothing, and the eyes serve no link.
+touches nothing. The eyes continue their own work.
 
 - **Under the keeper.** In `lampos.target` (`PartOf=`, `WantedBy=`),
   `Restart=on-failure` after 5 s, at most 5 starts in 10 min, as every
   part ([keeper.md](keeper.md)). An update round restarts it with the
   other running parts it changes; the round that first adds it starts it
   only after the watch, once the switch is kept (`start_added` in
-  `round.rs`), not with the restart. The eyes may restart before it in
-  that round, with no `/run/lampos-seen` yet: no folder reads as no file,
-  so they start without a link. So `humans/doing` does not run out for
-  long when it stops.
+  `round.rs`), not with the restart.
 - **As `lampos`**, in `lampos-parts.slice`, `Nice=10`. That one user covers
   the three it reaches: the bus (group `lampos`), the voice's say socket
   (`LAMP_SAY_GROUP=lampos`) and `camera/image`'s folder
   (`/run/lampos-eyes-image`), the eyes' own user's with no group access,
   which every other part's unit has inaccessible but the voice's, whose
   take a look reads `camera/image` too (#10242). Least privilege:
-  `ProtectSystem=strict` with only the bus writable besides its own two
-  folders, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
+  `ProtectSystem=strict` with only the bus writable besides its own state
+  folder, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
   the eyes' files kept as the same user (`/run/lampos-eyes`,
   `/var/lib/lampos-eyes`, `/run/lampos-eyes-kept`, `/run/lampos-photos`)
   and lamp-control's state made inaccessible.
 - **Its own state**: `/var/lib/lampos-seen` (0700, its
   `StateDirectory=`, wiped by the reset plan), for the "said once" record,
-  `said-back.json`, passed as `--state-folder` (also its default), and
-  `/run/lampos-seen` (0700, kept across its own stop until the lamp
-  restarts). **The consent folder is only read**, as a member of `lampos`
+  `said-back.json`, passed as `--state-folder` (also its default).
+  **The consent folder is only read**, as a member of `lampos`
   (`root:lampos` 0750, the file 0640): `ProtectSystem=strict` leaves it
   read-only, so `lamp-seen` never writes it (Fourteen's ruling). The reset
   plan removes the yes, `seen-activity.json`, beside the other two.
@@ -1210,26 +1205,12 @@ touches nothing, and the eyes serve no link.
   %d/account --key %d/key`): the key is read inside the process, never on
   a command line. A lamp without them starts all the same, and sends
   nothing.
-- **No frame link** since #10152: the unit reads `camera/image` (above)
-  and its `ExecStartPre=` is `lamp-seen visits --folder /run/lampos-seen`
-  (`visits::keep`), which keeps the eyes' visits file below. The eyes'
-  frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)),
-  and so are `lamp-seen frame-link`, its boots file
-  (`/run/lampos-seen/frame-link.env`) and `serve --frame-link-file`: a
-  unit from before #10393 no longer starts `lamp-seen`, and an update
-  always writes the build's own units with its binaries. A boots file an
-  older unit left stays, read by nothing, until the lamp restarts.
-  Turning the switch on, or off, takes effect for the eyes' visits only at
-  their next start (the lamp's restart, or the target's).
-- **The eyes' visits.** `LAMP_EYES_VISITS=--visits on`, kept as
-  `/run/lampos-seen/eyes-visits.env` (the one file the eyes' unit loads,
-  `EnvironmentFile=-`, and removed with the switch off), starts the eyes
-  with `--visits` (they
-  already run with `LAMP_BUS=on`), so `humans/familiar` says the level of
-  the one at the lamp, with no name, face or picture. It was for the gate's
-  stranger check (the first builder's yes on #6543), which is gone; the
-  line is kept as it was, and `lamp-seen` no longer reads the level. Off,
-  the eyes run without it, as before.
+- **Camera input.** The unit reads `camera/image`. The old private
+  [frame link](eyes.md#the-cameras-frame-link-for-lamp-seen-removed) is gone.
+  Seen starts directly with `serve`. It no longer writes an environment
+  file for the eyes or needs a runtime directory. An old file left in
+  `/run` has no reader and disappears at reboot. Updates install the
+  matching service units and binaries together.
 - **Not in `lamp/health`'s expected parts**: off, it says nothing on
   `diagnostics`, so expecting it would mark every lamp stale. It goes in
   with the switch.
