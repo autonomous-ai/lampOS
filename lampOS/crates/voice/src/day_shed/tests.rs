@@ -88,13 +88,7 @@ fn the_coordinator_reads_what_the_worker_kept() {
 
 /// The switch: `on` exactly, and the worker's flag only then.
 #[test]
-fn the_switch_is_on_exactly() {
-    assert!(on(Some("on")));
-    for value in [None, Some(""), Some("ON"), Some("1"), Some("off")] {
-        assert!(!on(value), "{value:?}");
-        assert!(arguments(value).is_empty(), "{value:?}");
-    }
-    assert_eq!(arguments(Some("on")), [FLAG]);
+fn the_worker_takes_the_leading_flag() {
     let flags = [FLAG.to_owned(), "--rest".to_owned()];
     assert_eq!(take(&flags), (true, &flags[1..]));
     assert_eq!(take(&flags[1..]), (false, &flags[1..]));

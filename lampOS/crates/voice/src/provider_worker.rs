@@ -494,10 +494,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (day_shed, flags) = crate::day_shed::take(flags);
     if day_shed {
         crate::day_shed::start_worker();
-        eprintln!(
-            "lamp-voice second: the lamp's day is read on the relay's answers, and what nobody asked for is shed near its end ({})",
-            crate::day_shed::ENVIRONMENT
-        );
     }
     let (keep_link, flags) = take_keep_link(flags);
     let (wait_for_room, flags) = take_wait_for_room(flags);

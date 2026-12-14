@@ -1178,12 +1178,8 @@ mod tests {
         let dir = scratch("relay");
         let second = relay_only_route(&dir);
         let relay = "https://relay.example.invalid/deepseek";
-        let config = crate::second_config::load_from_path(&second)
-            .unwrap()
-            .with_environment(|name| {
-                (name == crate::second_config::DEEPSEEK_BASE_URL_ENV).then(|| relay.into())
-            })
-            .unwrap();
+        let mut config = crate::second_config::load_from_path(&second).unwrap();
+        config.hosted.deepseek_base_url = Some(relay.into());
         let (base, key) = deepseek_route(&config, None).unwrap();
         assert_eq!(base, relay);
         assert_eq!(key.expose(), "relay-key");

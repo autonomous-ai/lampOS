@@ -5204,7 +5204,6 @@ fn provider_arguments(
     arguments.extend(crate::seems_told::arguments_from_environment());
     arguments.extend(crate::doing_told::arguments_from_environment());
     arguments.extend(crate::health_told::arguments_from_environment());
-    arguments.extend(crate::day_shed::arguments_from_environment());
     if keep_link {
         arguments.push(crate::provider_worker::KEEP_LINK_FLAG.to_owned());
     }
@@ -5231,14 +5230,11 @@ fn provider_arguments(
     arguments.extend(crate::config::patience_arguments_from_environment());
     arguments.extend(crate::cut_in_told::arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
-    arguments.extend(crate::misheard_hum::arguments_from_environment());
     arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::messages::arguments_from_environment());
     arguments.extend(crate::going_on_same_one::arguments_from_environment());
     arguments.extend(crate::turned_away::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
-    arguments.extend(crate::scoped_session::arguments_from_environment());
-    arguments.extend(crate::name_or_follow_up::arguments_from_environment());
     // The faint floor, for the share of each line's sound over it in the
     // journal (#8776).
     arguments.extend(crate::second_provider::net::sent_floor_arguments(
@@ -6923,13 +6919,10 @@ fn conversation_with_gate_inner(
     // The head tap's "hm?" (#711): its sound, made once for the cycle when
     // the head is read, and when it last played, so it plays at most once
     // in 30 s.
-    // A misheard cut-in's "hm?" in place of the model's "Sorry?"
-    // (`LAMP_MISHEARD_HUM=on`, #828).
     #[cfg(test)]
-    let misheard_hum_on = crate::misheard_hum::enabled_from_environment()
-        || TEST_MISHEARD_HUM.with(std::cell::Cell::get);
+    let misheard_hum_on = TEST_MISHEARD_HUM.with(std::cell::Cell::get);
     #[cfg(not(test))]
-    let misheard_hum_on = crate::misheard_hum::enabled_from_environment();
+    let misheard_hum_on = false;
     leases.keep(rig, owner, &mut stalls)?;
     let head_cue = if controls.as_ref().is_some_and(HandControls::head_touch) || misheard_hum_on {
         let level = crate::head_cue::level_from_environment().map_err(io::Error::other)?;

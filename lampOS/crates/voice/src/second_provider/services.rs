@@ -580,7 +580,7 @@ impl Net {
     /// With `LAMP_SECOND_LINE_KEY_TERMS=plain` the lines don't
     /// ([`crate::stop_words::lines_plain`]); the stop stream still does.
     pub fn asking_for_the_stop_words(mut self, on: bool) -> Self {
-        if on && !crate::stop_words::lines_plain() {
+        if on {
             self.config = Arc::new(crate::stop_words::with_key_terms(
                 (*self.config).clone(),
                 true,

@@ -803,14 +803,6 @@ impl Default for RoomTold {
     }
 }
 
-/// Where the coordinator reads the path of the room's file (#1465): the
-/// room and its clocks, kept so that a voice started again a moment later
-/// knows the room it left, instead of not knowing it for five minutes. On
-/// lamp-4ace on 18 October at 10:57, a minute after the voice had been
-/// restarted for an install, the Policy read the room as unknown and held a
-/// plain follow-up. An absolute short path, as the thread's
-/// (`crate::thread`); unset, the room is in memory only. Off unless set.
-pub const FILE_ENVIRONMENT: &str = "LAMP_ROOM_FILE";
 /// The provider worker's flag for it, with the path, after
 /// [`CUT_INS_FLAG`].
 pub const FILE_FLAG: &str = "--room-file";
@@ -830,26 +822,15 @@ const GAP_COUNTED_US: u64 = 30_000_000;
 /// Where Linux keeps this boot's id.
 pub const MACHINE_BOOT_FILE: &str = "/proc/sys/kernel/random/boot_id";
 
-/// The provider worker's arguments for the switches and the room's file
-/// in the environment.
+/// Provider flags for room facts and cut-ins.
 pub fn arguments_from_environment() -> Vec<String> {
-    let mut arguments = arguments(
+    let mut flags = arguments(
         crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref(),
     );
-    arguments.extend(cut_ins_arguments(
+    flags.extend(cut_ins_arguments(
         std::env::var(CUT_INS_ENVIRONMENT).ok().as_deref(),
     ));
-    arguments.extend(file_arguments(
-        std::env::var(FILE_ENVIRONMENT).ok().as_deref(),
-    ));
-    arguments
-}
-
-fn file_arguments(value: Option<&str>) -> Vec<String> {
-    value
-        .filter(|path| crate::thread::usable(std::path::Path::new(path)))
-        .map(|path| vec![FILE_FLAG.to_owned(), path.to_owned()])
-        .unwrap_or_default()
+    flags
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {
@@ -1299,12 +1280,6 @@ mod tests {
 
     #[test]
     fn the_room_files_flag_takes_a_short_absolute_path_after_the_switches() {
-        assert_eq!(
-            file_arguments(Some("/run/lampos-voice/room.json")),
-            [FILE_FLAG, "/run/lampos-voice/room.json"]
-        );
-        assert!(file_arguments(Some("room.json")).is_empty());
-        assert!(file_arguments(None).is_empty());
         let flags = [CUT_INS_FLAG, FILE_FLAG, "/run/room.json", "--rest"].map(str::to_owned);
         let (cut_ins, rest) = take_cut_ins(&flags);
         assert!(cut_ins);

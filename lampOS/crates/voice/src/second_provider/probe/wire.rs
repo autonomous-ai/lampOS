@@ -1062,9 +1062,7 @@ fn chat_targets(
             println!("wire target=relay:{}", relay.told());
             targets.push(("relay", kinds(relay.url(), config.llm_key.expose())?));
         }
-        None => println!(
-            "wire target=relay: left out: no deepseek_base_url (systemd-run does not carry the voice unit's LAMP_SECOND_DEEPSEEK_BASE_URL: give it with -E)"
-        ),
+        None => println!("wire target=relay: left out: no deepseek_base_url configured"),
     }
     match unit_credential(credentials, DEEPSEEK_CREDENTIAL) {
         Ok(key) => targets.push((
