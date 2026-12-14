@@ -44278,7 +44278,7 @@ mod tests {
             read[0],
             format!(
                 "{}\n",
-                json!({"op":"remember","at_unix_ms":NOW,"text":"Sister's wedding is on Saturday."})
+                json!({"op":"remember","at_unix_ms":NOW,"text":"Sister's wedding is on Saturday (Sat 17 Oct)."})
             )
         );
         let on: Vec<Value> = read[1..]
