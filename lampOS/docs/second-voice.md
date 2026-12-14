@@ -2636,15 +2636,12 @@ order is kept. A written turn is the same from the chat on.
     lamp said" (or "… in a busy room; the model is not told …"), "only
     the lamp's name was said, and the model is told so", and "… no words
     of it came back: asked as the name".
-  - While a prepared write waits for the answer its read-back asked for
-    (`services::awaits_an_answer`, #6363), that line with no words is left
-    as a sound at any score, with or without the switch: the journal says
-    "only the lamp's name, and no words of it came back, while a write waits
-    for its answer: not answered as a call". Asked as the name at any other
-    time, its answer is no answer to a waiting write's read-back
-    (`services::answered_in_place`). On lamp-9adf on 13 Nov one at the
-    second of the lamp's own arrival move was answered as the name, and the
-    one "Yes." after it found the mail dropped. Test:
+  - While a service write waits for consent (`services::awaits_an_answer`),
+    an admitted detector call with no words or carried question gets a
+    fixed “I'm here.” in the selected language (#10573). The call skips
+    the wait for another line. Its reply uses `services::answered_in_place`.
+    No model or tool sees a confirmation from it. A later answer still
+    needs the usual owner and consent checks. See
     `a_wordless_call_between_a_read_back_and_its_yes_keeps_the_write`.
   - So too a line that is only the lamp's name, with words ("Hey Lamp"):
     answered as a call, with or without `LAMP_SECOND_NAME_CARRIES`, its
@@ -6194,19 +6191,10 @@ after a take-over, but now for every turn:
       (#8892, Reviewer-three's P2).
     - **Anything else** is held, `not "Hey Lamp", and no conversation going
       on (LAMP_SIMPLE_CALL)`, and never answered.
-    - **A held line's sound never goes into a later line** (#9697, GOAL-RUN
-      1's request 483; the PM's ruling over #1712's carry). A line that goes
-      on from the one before it, or begins just after it ended, takes that
-      line's kept sound first only when the rule would let that line out on its own: a call over its
-      sound (`simple_called_over`), or words in a conversation going on. Its
-      words, when not back yet, count as some, so only the hearing and the
-      conversation decide; back empty, only a call carries it
-      (`Engine::kept_sound_let_out`, judged by `Shared::kept_line_let_out`).
-      Otherwise the later line is heard by its own sound alone: `request
-      N's sound is not carried into the next line: the rule did not let its
-      line out (LAMP_SIMPLE_CALL)`. "Lamp," cut at a pause still carries
-      into its question, since its own line is a call. Without
-      `LAMP_SIMPLE_CALL`, the carry is as before.
+    - **Fragments cut before judgment** (#10573) can begin a question
+      without another detector hit or a separate conversation window.
+      The combined line receives the ordinary verdict. A line already held
+      stays out. The same-session, recency, stop and privacy limits remain.
     - **A name outside a line** cannot admit the next line. A name heard
       late in a sentence also gives no authority to the next sentence.
       An admitted call still carries its ordinary 15 s window.
@@ -6242,23 +6230,11 @@ after a take-over, but now for every turn:
         The earlier TV-loop analysis (#9697 c7605444103) describes
         the removed hold. See `ordinary_follow_ups_renew_with_a_low_missing_or_carried_print`
         and `both_voices_can_follow_up` for current behavior.
-    - **In a held line's place**: words cut short are answered in the place
-      of a held line that cut them (#1712) only when the one rule let out
-      the line that said them (`Shared::words_let_out`, by `said_by`). A
-      name kept waiting for the line after it, when that line is not shown
-      said by it, is judged by the rule with its own window, changing
-      nothing (`Heeding::simple_lets_out`), and answered in the held line's
-      place only if its line is let out: a call, lamp-name's start hearing,
-      never its words. On lamp-dbda (28 Nov 08:18, lamp-name stopped) a bare
-      "Lamp." no rule let out was answered in a held line's place, and the
-      window its answer opened let played clips chain in for two hours.
-      `LAMP_CUT_ASK_ANSWERED`'s "only declined" path takes the same check.
-      With no judge installed for kept lines it fails closed: none is let
-      out, journaled once, and a judge set too late fails loudly (the
-      Reviewer-lead's P3s on #8892). The lines let out are kept by request
-      number alone: one worker runs per service cycle, whose turn owner
-      numbers every turn and never starts again (a cycle that does, after a
-      mute, a head sleep or a privacy switch, spawns a new worker).
+    - **In a held line's place**, only words previously admitted can be
+      answered (`Shared::words_let_out`). When a saved name and the next
+      line cannot be joined, the original call mark allows answering the
+      name alone. The worker no longer reconstructs an earlier listening
+      window from the current clock. A held question stays private.
     - **What the ring and `voice/state` show of a line** (#8875): the voice detector
       opens a turn on any sound over its floor, and the verdict comes only
       once the line's words are in, so room noise was told to every reader
