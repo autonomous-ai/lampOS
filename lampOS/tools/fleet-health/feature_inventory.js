@@ -297,7 +297,7 @@ window.LampFeatures = {
       "title": "Look at my desk",
       "source": "crates/voice/src/seen_yes.rs",
       "line": 202,
-      "availability": "LAMP_SEEN_ACTIVITY (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "Registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -360,7 +360,7 @@ window.LampFeatures = {
       "title": "Offer desk noticing",
       "source": "crates/voice/src/seen_yes.rs",
       "line": 189,
-      "availability": "LAMP_SEEN_ACTIVITY (product: on); LAMP_SEEN_VOICE_OFFER (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "LAMP_SEEN_VOICE_OFFER (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -621,7 +621,7 @@ window.LampFeatures = {
       "title": "Stop looking at my desk",
       "source": "crates/voice/src/seen_yes.rs",
       "line": 215,
-      "availability": "LAMP_SEEN_ACTIVITY (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "Registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {

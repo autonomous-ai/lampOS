@@ -10631,9 +10631,8 @@ fn an_install_removes_sysstats_kept_files_and_a_second_changes_nothing() {
 /// Cloud perception is on in the product (#6543's switch-on): lamp-seen
 /// with activity and the stand-up break, and the held sitting's switch
 /// (inert while posture is off: no pose answer shows a close person, so
-/// a sitting ends when the face is lost past the 120 s keep); the voice's yes
-/// and offer, and the app's consent key, read the same
-/// `LAMP_SEEN_ACTIVITY`; lamp-skills' `sooner`. Posture
+/// a sitting ends when the face is lost past the 120 s keep); lamp-skills'
+/// `sooner`. Posture
 /// (`LAMP_SEEN_POSTURE`) and the more doings (`LAMP_SEEN_MORE_DOINGS`,
 /// #7529) are off in every unit (the owner, 30 Nov: the posture readings
 /// were not correct, and the four seen reactions made the lamp chatty).
@@ -10648,24 +10647,13 @@ fn the_product_sees_with_cloud_perception() {
             .unwrap()
             .1
     };
-    for (name, lines) in [
-        (
-            "lamp-seen.service",
-            &[
-                "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_HOLDS_SITTING=on",
-                "Environment=LAMP_SEEN_BREAK_IS_STANDING=on",
-            ][..],
-        ),
-        (
-            "lamp-voice.service",
-            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
-        ),
-        (
-            "lamp-cloud.service",
-            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
-        ),
-    ] {
+    for (name, lines) in [(
+        "lamp-seen.service",
+        &[
+            "Environment=LAMP_SEEN_HOLDS_SITTING=on",
+            "Environment=LAMP_SEEN_BREAK_IS_STANDING=on",
+        ][..],
+    )] {
         let service = section(unit(name), "Service");
         for line in lines {
             assert_eq!(

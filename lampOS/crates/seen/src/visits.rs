@@ -2,7 +2,7 @@
 //!
 //! `lamp-seen visits --folder DIR`, run by `lamp-seen.service` before
 //! `lamp-seen serve`, keeps one line in [`FILE`] in `lamp-seen`'s runtime
-//! folder with `LAMP_SEEN_ACTIVITY=on`, and removes it with the switch off:
+//! folder:
 //!
 //! ```text
 //! LAMP_EYES_VISITS=--visits on

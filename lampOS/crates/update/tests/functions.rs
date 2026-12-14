@@ -58,8 +58,8 @@ const SERVICES: &str = "services";
 /// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
 /// `make_skill`'s parameters stay within
 /// `lamp_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`; before
-/// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk` since
-/// `LAMP_SEEN_ACTIVITY` is on in the product, #6543, its
+/// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk`,
+/// #6543, its
 /// `offer_desk_noticing` not, `LAMP_SEEN_VOICE_OFFER` being off in the
 /// product, and before them 30: lamp-services'
 /// `services_connected`, `service_read` and `service_write` since

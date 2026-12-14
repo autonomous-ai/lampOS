@@ -1,10 +1,8 @@
 # lampOS seen: what the lamp sees for its skills, eating, drinking, a break and posture, from the cloud
 # perception service on the owner's opt-in (lampOS/docs/seen.md, #6543). The product unit
 # (lampOS/docs/install.md): installed and enabled on every lamp, under the keeper (in lampos.target,
-# restarted on a crash and by an update), with LAMP_SEEN_ACTIVITY=on below (#6543's switch-on).
-# Nothing is sent until the owner's yes. Masked or with the switch unset, `serve` idles and touches
-# nothing (no bus, no file, no socket), and `visits` removes the eyes' visits file, so the eyes keep no
-# visits. The camera is read from camera/image (#10152).
+# restarted on a crash and by an update).
+# Nothing is sent until the owner's yes. The camera is read from camera/image (#10152).
 [Unit]
 Description=lampOS seen (lamp-seen)
 PartOf=lampos.target
@@ -20,8 +18,6 @@ StartLimitBurst=5
 [Service]
 Type=simple
 # LAMP_SEEN_JOURNAL_LABELS stays unset: a diagnostics switch.
-# LAMP_SEEN_ACTIVITY: its why and rules are its row in docs/switches.md (#6543).
-Environment=LAMP_SEEN_ACTIVITY=on
 # LAMP_SEEN_HOLDS_SITTING: its why and rules are its row in docs/switches.md (#6543).
 Environment=LAMP_SEEN_HOLDS_SITTING=on
 # LAMP_SEEN_BREAK_IS_STANDING: its why and rules are its row in docs/switches.md (#6543).
