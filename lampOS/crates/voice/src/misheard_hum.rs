@@ -13,8 +13,6 @@
 //! when they didn't catch you, and the model is told so beside the next
 //! request ([`NOTE`]), not asked to answer it. Off unless set.
 
-/// Where the coordinator and the provider worker read the switch.
-pub const ENVIRONMENT: &str = "LAMP_MISHEARD_HUM";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--misheard-hum";
 /// Beside the first request begun after the misheard cut-in was held, in
@@ -34,28 +32,6 @@ pub fn answers_the_hum(held_us: u64, now_us: u64) -> bool {
     now_us.saturating_sub(held_us) <= NOTE_WITHIN_US
 }
 
-/// Whether the switch is on: `on` only.
-pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The provider worker's argument for it, from the environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
-    if enabled(value) {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
 /// Take a leading [`FLAG`] off a worker's flags.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
     match flags {
@@ -69,12 +45,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_switch_is_on_only_for_on_and_its_flag_is_taken_first() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("yes")] {
-            assert!(arguments(value).is_empty(), "{value:?}");
-            assert!(!enabled(value), "{value:?}");
-        }
+    fn the_worker_takes_the_leading_flag() {
         let flags: Vec<String> = [FLAG, "--next"].map(str::to_owned).into();
         let (on, rest) = take(&flags);
         assert!(on);

@@ -1424,34 +1424,12 @@ mod tests {
         };
         assert_eq!(flags(&[]), Ok(always));
         assert_eq!(
-            flags(&[("LAMP_SECOND_CHAT", "gemini"), ("LAMP_SECOND_SPEECH", "")]),
+            flags(&[("LAMP_SECOND_CHAT", "gemini")]),
             Ok(RouteFlags {
                 chat: Some(ChatRoute::Gemini),
                 ..always
             })
         );
-        // One voice per lamp: each value picks its voice (#1712).
-        for (value, voice) in [
-            ("gemini", SpeechRoute::Gemini),
-            ("elevenlabs", SpeechRoute::ElevenLabs),
-            ("openai", SpeechRoute::OpenAi),
-        ] {
-            let route = RouteFlags::from_values(|name| {
-                (name == "LAMP_SECOND_SPEECH").then(|| OsString::from(value))
-            })
-            .unwrap();
-            assert_eq!(route.speech, Some(voice), "{value}");
-            let given: Vec<String> = route
-                .flags()
-                .iter()
-                .map(|flag| (*flag).to_owned())
-                .collect();
-            assert_eq!(
-                RouteFlags::take(&given).0,
-                route,
-                "{value} goes to the worker"
-            );
-        }
         assert_eq!(
             flags(&[
                 ("LAMP_SECOND_CHAT", "openrouter"),
@@ -1489,8 +1467,6 @@ mod tests {
                 "DeepSeek",
                 "gemini, openrouter, deepseek, agent",
             ),
-            ("LAMP_SECOND_SPEECH", "Gemini", "gemini, elevenlabs, openai"),
-            ("LAMP_SECOND_SPEECH", "polly", "gemini, elevenlabs, openai"),
             ("LAMP_SECOND_SEARCH", "google", "deepseek, openrouter, exa"),
         ] {
             let why =

@@ -168,25 +168,8 @@ pub fn key_terms_from_environment() -> bool {
 /// first among its key terms, then the unit's own not already among them,
 /// at most [`crate::second_config::MOST_KEY_TERMS`]. Without, as it is.
 pub fn with_key_terms(mut config: SecondConfig, on: bool) -> SecondConfig {
-    config.stt_key_terms =
-        stop_key_terms(std::mem::take(&mut config.stt_key_terms), on, lines_plain());
+    config.stt_key_terms = stop_key_terms(std::mem::take(&mut config.stt_key_terms), on, false);
     config
-}
-
-/// `plain` only, off unless set (#9658/#9695, the PM's c7651425835 point 4):
-/// a request's line asks the speech to text with the lamp's name and the
-/// unit's own terms, not the stop words or a skill's words, which stay with
-/// the stop stream that hears over the lamp's voice; there they're written
-/// in lower case, as the provider advises for words that aren't names.
-pub const LINE_TERMS_ENVIRONMENT: &str = "LAMP_SECOND_LINE_KEY_TERMS";
-
-/// Whether [`LINE_TERMS_ENVIRONMENT`] is exactly `plain`.
-pub fn lines_plain() -> bool {
-    plain(std::env::var(LINE_TERMS_ENVIRONMENT).ok().as_deref())
-}
-
-fn plain(value: Option<&str>) -> bool {
-    value == Some("plain")
 }
 
 /// The key terms the stop stream asks with, from the unit's `own`
@@ -2547,15 +2530,6 @@ mod tests {
             ["stop", "wait", "hold on", "hang on", "enough", "pause"]
         );
         assert_eq!(&lower[KEY_TERMS.len()..], ["Hanoi"]);
-    }
-
-    /// The switch is on for `plain` alone.
-    #[test]
-    fn a_lines_key_terms_are_plain_only_for_plain() {
-        assert!(plain(Some("plain")));
-        for other in [None, Some(""), Some("on"), Some("Plain")] {
-            assert!(!plain(other), "{other:?}");
-        }
     }
 
     /// A makeup gain is a number of dB over 0 and at most 24, clips at full
