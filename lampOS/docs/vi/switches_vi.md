@@ -1,9 +1,8 @@
 # Các công tắc
 
-## Thông tin về phòng (`LAMP_VOICE_WORLD_CONTEXT`, #9152)
+## Thông tin về phòng (#9152)
 
-Bản sản phẩm bật `LAMP_VOICE_WORLD_CONTEXT=on` trong `lamp-voice.service`
-từ PR này. Nếu không đặt biến này, tính năng mặc định tắt. Khi có dữ liệu
+Khi có dữ liệu
 `world/state` còn hiệu lực từ `lamp-world`, tuyến thoại thứ hai thêm vào
 lời nhắc hệ thống một dòng tóm tắt về phòng, chẳng hạn như số người
 trong tầm nhìn. Dòng này không chứa tên, mã khuôn mặt, hình ảnh hay lời
