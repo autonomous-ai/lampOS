@@ -309,11 +309,7 @@ pub fn someone_there(
         said_at_us,
     )
 }
-/// Progress news is told only with this set to `on` (the policy's),
-/// `still` (the beats, [`Still`]) or `on,still`, read at start (#752).
-/// Off unless set: without it no decision is subscribed to and no progress
-/// is asked for or kept. `tasks/status` is listened to either way, only for
-/// a task newly settled (#560).
+/// Only a policy decision can enable progress news.
 pub const PROGRESS_ENVIRONMENT: &str = "LAMP_PROGRESS_NEWS";
 /// The still-working beats (`still`): while a task's agent works, a fixed
 /// line ([`note_beat`]) at `first` after the hand-over, then at gaps that
@@ -325,19 +321,6 @@ pub struct Still {
     pub every: Duration,
     pub most: u32,
 }
-
-impl Still {
-    /// The lamp's beats, fixed: the product owner chose "quieter" (#9308),
-    /// so the first beat at 60 s and at most 2 a task; the gap 90 s, over
-    /// the quiet window ([`QUIET_US`], #8977 review).
-    pub const PRODUCT: Self = Self {
-        first: Duration::from_secs(60),
-        every: Duration::from_secs(90),
-        most: 2,
-    };
-}
-
-const _: () = assert!(Still::PRODUCT.every.as_micros() > QUIET_US as u128);
 
 /// What progress news tells: the policy's, and the beats. `true` is the
 /// policy's alone, as before the beats.
@@ -658,24 +641,9 @@ impl Drop for TaskNews {
     }
 }
 
-/// Whether the policy's progress news is on: `on` or `on,still`.
+/// Retired timer values cannot enable progress announcements.
 pub fn progress_on(value: Option<&str>) -> bool {
-    progress_words(value).is_some_and(|words| words.contains(&"on"))
-}
-
-/// Whether the still-working beats are on: `still` or `on,still`.
-pub fn still_on(value: Option<&str>) -> bool {
-    progress_words(value).is_some_and(|words| words.contains(&"still"))
-}
-
-/// The words of [`PROGRESS_ENVIRONMENT`], if each is `on` or `still`: a
-/// value with any other word turns nothing on.
-fn progress_words(value: Option<&str>) -> Option<Vec<&str>> {
-    let words: Vec<&str> = value?.split(',').map(str::trim).collect();
-    words
-        .iter()
-        .all(|word| matches!(*word, "on" | "still"))
-        .then_some(words)
+    value == Some("on")
 }
 
 /// The file of what was told.
@@ -1009,10 +977,7 @@ impl TaskNews {
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())?;
         let switch = std::env::var(PROGRESS_ENVIRONMENT).ok();
-        let progress = Progress {
-            policy: progress_on(switch.as_deref()),
-            still: still_on(switch.as_deref()).then_some(Still::PRODUCT),
-        };
+        let progress = Progress::from(progress_on(switch.as_deref()));
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
             Err(error) => {
@@ -1363,7 +1328,7 @@ impl TaskNews {
                     "task settled",
                 )
         });
-        // With `LAMP_PROGRESS_NEWS=on,still`, a task's policy note and
+        // When a fixture also schedules beats, a policy note and
         // its beat are never said back to back: one a quiet window.
         let window = Duration::from_micros(QUIET_US);
         self.progress_told
@@ -7845,29 +7810,13 @@ mod tests {
         );
     }
 
-    /// #9308, the product owner's "quieter": the first beat at 60 s and at
-    /// most 2 a task, the second at 150 s; none after, however long the
-    /// task works.
     #[test]
-    fn the_product_beats_first_at_60_s_and_at_most_2_a_task() {
-        let still = Still::PRODUCT;
-        assert_eq!(
-            still,
-            Still {
-                first: Duration::from_secs(60),
-                every: Duration::from_secs(90),
-                most: 2,
-            }
-        );
-        let status = status_of(AgentState::Working, 0, Some(0));
-        let (base, mut beats, mut offered) = (Instant::now(), Beats::new(), Vec::new());
-        for t in 0..=900u64 {
-            let now = base + Duration::from_secs(t);
-            for (of, ..) in beats_due(&still, Some(&status), Duration::ZERO, &mut beats, now) {
-                offered.push((of.beat.unwrap(), t));
-            }
+    fn retired_timer_settings_do_not_schedule_progress() {
+        for value in [None, Some("still"), Some("on,still"), Some("on")] {
+            let progress = Progress::from(progress_on(value));
+            assert_eq!(progress.policy, value == Some("on"));
+            assert!(progress.still.is_none());
         }
-        assert_eq!(offered, [(0, 60), (1, 150)]);
     }
 
     /// The beats' timelines, second by second, through the beats' own code

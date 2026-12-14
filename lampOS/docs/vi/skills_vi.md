@@ -6255,16 +6255,11 @@ bằng lời nói:
 Lần tạo trong app không có bước phán xét và không bao giờ bị nó từ chối. Ở
 ngôn ngữ khác bước kiểm tra được bỏ qua và ghi nhật ký.
 
-## Không hỏi gì (`LAMP_MAKE_NO_ASKS=on`, bật trong sản phẩm)
+## Xác nhận thay đổi kỹ năng (#10529)
 
-Tắt nếu không đặt `LAMP_MAKE_NO_ASKS=on`; bật trong `lamp-voice` của sản
-phẩm từ lần bật #7783 (phán quyết của người xây dựng đầu tiên trên #7819,
-19/11 lúc 01:26). Người xây dựng đầu tiên, 18/11 lúc 18:41, theo chủ sản
-phẩm: "A made skill is made and said in one line, with an undo ('Made it, say "remove it" to
-undo'), never read back for a yes. Offers become the action plus that one
-line. An unsure line is simply not acted on, with no 'did you say…?'"; và
-lúc 18:45: việc xóa kỹ năng tự tạo không nằm trong ngoại lệ. Chỉ "quên hết"
-và khôi phục cài đặt gốc là còn hỏi. Khi bật (`crate::make_no_asks`):
+Khi có xung đột hoặc yêu cầu xóa chưa rõ, đèn hỏi lại theo quy trình
+thông thường. Cấu hình cũ `LAMP_MAKE_NO_ASKS` không bỏ qua bước này.
+Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử lý trước đây.
 
 - **Tạo xong, bật, một câu.** Một lần tạo bằng giọng nói, thường hay có code
   riêng, được bật ngay và mô hình giọng nói được bảo nói một câu ngắn bằng

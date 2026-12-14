@@ -10410,16 +10410,12 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
 The app's make has no judge and is never refused by it. In another language
 the check is skipped and journaled.
 
-#### Nothing asked (`LAMP_MAKE_NO_ASKS=on`, on in the product)
+#### Skill changes and questions (#10529)
 
-Off unless `LAMP_MAKE_NO_ASKS=on`; on in the product's `lamp-voice` since
-#7783's switch-on (the first builder's ruling on #7819, 19 Nov 01:26). The
-first builder, 18 Nov 18:41, from the product owner: "A made skill is made
-and said in one line, with an undo ('Made it, say "remove it" to undo'), never read back
-for a yes. Offers become the action plus that one line. An unsure line is
-simply not acted on, with no 'did you say…?'"; and 18:45: a made skill's
-remove is not in the carve-out. Only "forget everything" and a factory
-reset still ask. On (`crate::make_no_asks`):
+Voice skill creation and removal use the normal clarification and conflict
+checks. A stale `LAMP_MAKE_NO_ASKS` setting cannot bypass them. Existing
+undo data stays readable. The following describes the retired immediate
+path for historical fixtures.
 
 - **Made, on, one line.** A voice make, plain or with code of its own, goes
   on at once and the voice model is told to say one short line in the
@@ -10750,7 +10746,7 @@ where it goes:
 |---|---|---|
 | Hello when someone comes back to the desk | The Welcome back skill on a product lamp and on lamp-4ace; the voice's own (`speak_up.rs`, asking the Policy, #883) was removed (#2825) | Skill: Welcome back |
 | A reminder or timer coming due | The Reminders skill on a product lamp (`LAMP_SCHEDULE_SPEAK=skill`), asking while the voice rests, so one due during a talk is said when it ends, with the look: the voice says it in the skill's words (`[reminder.words]`, #940), and itself when no ask comes within 10 s. The voice's reminder consumer, timing it too, on lamp-4ace (`on`) | Skill: Reminders (setting one stays a voice tool) |
-| News of a task handed to Claude Code or Codex, and progress news | The Task news skill on a product lamp for done and failed (`LAMP_TASK_NEWS=skill`): the voice tells it in the skill's words (`[news.words]`, #940), and itself when no ask comes within 10 s of having it (at once, without the sway, for news that settled while nobody was there: the skill's ask is gone 20 s after the work settles, and an item's run cannot wait), and for stopped and asking news too (#1722: a look, and a curious tilt for a question). The voice (`task_news.rs`) on lamp-4ace; the Policy's progress news (`on`) is off in the product, and a short "still working" line is on (`LAMP_PROGRESS_NEWS=still`) | Skill: Task news |
+| News of a task handed to Claude Code or Codex, and progress news | The Task news skill on a product lamp for done and failed (`LAMP_TASK_NEWS=skill`): the voice tells it in the skill's words (`[news.words]`, #940), and itself when no ask comes within 10 s of having it (at once, without the sway, for news that settled while nobody was there: the skill's ask is gone 20 s after the work settles, and an item's run cannot wait), and for stopped and asking news too (#1722: a look, and a curious tilt for a question). The voice (`task_news.rs`) on lamp-4ace; the Policy's progress news (`on`) is off in the product, and elapsed-time announcements are retired | Skill: Task news |
 | Sleep at night, waking in the morning | [Bedtime and Morning](bedtime-morning.md), on in the product since #5753 | Skill selects local windows and fresh absence/arrival; Expression keeps the owned renderer and reflexes |
 | Turning to a voice, looking away to think, back before its first word, nods while speaking | Voice, body, Expression | Built in: the conversation, under a second |
 | A tap on the head, a hand held on it, three seconds to sleep | Controls, Expression, voice (#711, #849) | Built in: a reflex, under 150 ms |

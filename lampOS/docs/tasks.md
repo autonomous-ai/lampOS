@@ -11383,10 +11383,8 @@ refuses a skill that lists `tasks/step`. Not tried on a lamp.
 
 Built by the second builder on 2026-10-15, in `crates/voice/src/task_news.rs`
 (the voice is the first builder's; the change stays in that file). **Off
-unless the voice starts with `LAMP_PROGRESS_NEWS=on`** or `on,still` (and
-the tasks part is set, `LAMP_TASKS_DIR`, as for all task news). `still`
-alone turns on only the still-working beats ("Still-working beats",
-below), not this.
+unless the voice starts with `LAMP_PROGRESS_NEWS=on`** and the tasks directory is set.
+Elapsed time alone never schedules an update.
 
 - **What is listened to.** `policy/decisions` and `tasks/status`, on the
   lamp's bus (`LAMP_BUS_ROOT`, or `/run/lampos-bus`), by a thread of its own,
@@ -11472,13 +11470,10 @@ and words that come back past it are let go
 "Told" here is offered and taken by `TaskNews::tell`, as the coordinator
 takes it: the coordinator, the model and the sound are not in these tests.
 
-### Still-working beats
+### Still-working beats (historical)
 
-With `LAMP_PROGRESS_NEWS=still` (on in the product unit) or `on,still`,
-during a long task the lamp says briefly that it is still on it. No
-policy decision is asked: the same progress thread reads `tasks/status`
-(without `on`, it subscribes to no `policy/decisions`). The value is read
-exactly: words other than `on` and `still` (`on,off`) turn nothing on.
+The product no longer enables these timers. The former values `still` and
+`on,still` are ignored. The following describes the historical test fixture.
 
 - **When.** Each task shown `working` is counted from its hand-over: when
   the voice first saw it at work. Its `working_s` is not used, since it

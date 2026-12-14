@@ -1,11 +1,6 @@
-//! Nothing asked of the person while a skill is made or removed (the
-//! first builder, 18 Nov 18:41, from the product owner: "A made skill is
-//! made and said in one line, with an undo ('Made it, say "remove it" to
-//! undo'), never read back for a yes. Offers become the action plus that
-//! one line. An unsure line is simply not acted on, with no 'did you
-//! say…?'"; and at 18:45: a made skill's remove is not in the carve-out).
-//! With [`ENVIRONMENT`] `on` exactly, as lamp-voice's unit sets it; off, every make and
-//! remove is byte for byte as before.
+//! Historical immediate skill changes. Only unit fixtures exercise the
+//! former bypass. Production uses the ordinary clarification and conflict
+//! checks. Keep undo support for skills created by earlier versions.
 //!
 //! - **Made, on, one line.** A voice make, plain or with code of its own,
 //!   goes on at once and the lamp says one line through the model, in the
@@ -60,26 +55,22 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The switch: `on` exactly, off unless set; on in the product's `lamp-voice`.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_NO_ASKS";
-
+#[cfg(test)]
 thread_local! {
-    /// [`ENVIRONMENT`] as a test of this thread sets it.
     static HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// Whether nothing is asked of the person in a make or a remove, in this
-/// process.
+/// Production always keeps the normal confirmation path.
 pub fn on() -> bool {
+    #[cfg(test)]
     if let Some(on) = HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
-/// [`on`] for the calling thread alone, for tests; `None` reads the
-/// environment again. The product never calls it.
-#[doc(hidden)]
+/// Replay historical behavior in isolated unit tests.
+#[cfg(test)]
 pub fn set_here(on: Option<bool>) {
     HERE.with(|here| here.set(on));
 }

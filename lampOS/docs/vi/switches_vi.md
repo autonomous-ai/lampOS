@@ -512,6 +512,12 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../secon
 đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
 Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
 
+## Thay đổi kỹ năng và báo tiến độ (#10529)
+
+Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.
+Cấu hình cũ không bỏ qua bước này. Đèn không tự báo tiến độ theo thời gian.
+Chỉ giá trị `on` của `LAMP_PROGRESS_NEWS` cho phép thông báo từ chính sách.
+
 ## Nhắc việc đúng giờ được nói bằng câu cố định (#9784, `LAMP_REMINDER_SAID_FIXED`)
 
 Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ đến worker của

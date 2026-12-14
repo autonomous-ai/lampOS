@@ -6292,14 +6292,11 @@ do là cổng đầu tiên đóng: `reminder_waiting`,
 `turn_open`, `not_ready`); tin được kể (`task news told: task N, X ms after
 it landed`); và một câu ngắn được kể.
 
-### Nhịp "vẫn đang làm" (`LAMP_PROGRESS_NEWS=still`)
+### Nhịp báo vẫn đang làm trước đây
 
-Với `LAMP_PROGRESS_NEWS=still` (bật trong unit sản phẩm) hoặc `on,still`, khi
-một việc chạy lâu, đèn nói một câu ngắn rằng nó vẫn đang làm: kể việc agent
-đang làm khi có một dòng tiến độ phù hợp, nếu không thì một câu cố định. Không
-hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` thì không
-đăng ký `policy/decisions`). Giá trị được đọc chính xác: một từ khác `on` và
-`still` (`on,off`) thì không bật gì.
+Đèn không tự báo tiến độ theo thời gian. `LAMP_PROGRESS_NEWS=on` chỉ
+cho phép thông báo do chính sách quyết định. Các giá trị `still` và
+`on,still` đã bị bỏ. Phần dưới mô tả các phép thử trước đây.
 
 - **Khi nào.** Mỗi việc đang `working` được tính từ lúc giao: lúc giọng nói
   thấy nó đang làm lần đầu. Không dùng `working_s` của nó, vì số đó tính từ
