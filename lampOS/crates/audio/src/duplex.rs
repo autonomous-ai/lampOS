@@ -12,10 +12,9 @@
 //! [`Interruption`] turns a run of such blocks into at most three moments. A
 //! person heard over the lamp makes it **yield**: the caller stops handing
 //! reply audio to the speaker, which costs nothing that cannot be taken back.
-//! Once the lamp's own sound has died away, speech that is still there is a
-//! person beyond doubt, and the lamp **commits** to the interruption. If there
-//! is none, it **resumes**. A brief acknowledgment, or a mistake by the first
-//! step, therefore costs a short pause and never the reply.
+//! Once the lamp's sound dies away, continued speech or a short word
+//! unexplained by the render **commits** the interruption. Echo alone
+//! lets the lamp **resume**.
 //!
 //! What this cannot do is hear a person the canceller has already removed.
 //! When the lamp's own voice reaches its microphone far louder than the
@@ -209,16 +208,10 @@ pub struct Confirmation {
     /// [`Heard::Clear`] blocks, after the lamp's own sound has gone, that
     /// make the yield an interruption.
     pub speech_blocks: u8,
-    /// Consecutive [`Heard::Still`] blocks that end the yield with the reply
-    /// resumed.
+    /// Consecutive still blocks before deciding a short cut-in.
     pub silence_blocks: u8,
     /// Blocks after which an undecided yield is given up.
     pub deadline_blocks: u16,
-    /// Plain blocks, in the run that made the lamp yield and after it (only
-    /// that run with `LAMP_CUT_IN_OVER_BED=on` in a busy room,
-    /// [`Interruption::over_bed`]), with
-    /// which a yield that ends in stillness is an interruption all the same.
-    pub plain_blocks: u8,
     /// Consecutive [`Heard::Over`] blocks that make the lamp yield while it
     /// has only just had something to say, and for how many blocks that is.
     /// A canceller takes its first second of a reply to settle, and what it
@@ -240,7 +233,6 @@ impl Confirmation {
         speech_blocks: 6,
         silence_blocks: 40,
         deadline_blocks: 110,
-        plain_blocks: 10,
         // 1.2 s from the answer's first audio arriving: its first second
         // of sound and the quarter second it is held before it plays.
         early_onset_blocks: 10,
@@ -262,21 +254,44 @@ pub enum Step {
     Resume,
 }
 
+/// Evidence from the current onset and yield only. A word may end at
+/// the pause, leaving no more speech to count. If the canceller took most
+/// of the input, a verified render tail can still identify that sound as
+/// the lamp (#5032). It cannot erase independent speech.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Overlap {
+    None,
+    Attenuated,
+    EchoTail,
+    Distinct,
+}
+
+impl Overlap {
+    fn add(&mut self, block: Self) {
+        if *self != Self::Distinct && block != Self::None {
+            *self = block;
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
     Listening {
         over: u8,
-        plain: u8,
+        overlap: Overlap,
     },
     Yielded {
         blocks: u16,
         speech: u8,
         still: u8,
-        plain: u8,
+        overlap: Overlap,
     },
 }
 
-const LISTENING: State = State::Listening { over: 0, plain: 0 };
+const LISTENING: State = State::Listening {
+    over: 0,
+    overlap: Overlap::None,
+};
 
 /// One reply's worth of yielding. Counts are kept for the trace.
 #[derive(Clone, Copy, Debug)]
@@ -322,51 +337,13 @@ pub struct Interruption {
     /// person the lamp is answering ([`Self::quiet_talk`], #3967).
     quiet_talk: bool,
     /// `LAMP_CUT_IN_OVER_BED=on` (#4868): see [`Self::over_bed`].
-    onset_plain_only: bool,
     over_bed: bool,
-    /// The voice's late yield, always on: see [`Self::commit_late_yields`].
-    commits_late: bool,
     /// The voice's stale onsets, always on: see [`Self::count_unknown_onsets`].
     unknown_onsets: bool,
     /// Blocks since the lamp's sound last fell still ([`Heard::Still`])
     /// while it had something to yield: a pause in the reply.
     since_still: u16,
-    /// One flag per block of the last [`LATE_YIELD_WINDOW_BLOCKS`]: whether
-    /// it was heard plainly as a person over the lamp ([`Hearing::plain`]),
-    /// or unknown past the reply's start ([`LATE_YIELD_OVER_BLOCKS`]),
-    /// while it had something to yield. A ring, written at `over_at`, with
-    /// `over_count` flags set.
-    over_window: [u64; 3],
-    over_at: u8,
-    over_count: u8,
-    /// The yield in force, or the last one, was made late in a person's
-    /// speech over the lamp ([`LATE_YIELD_OVER_BLOCKS`]).
-    late: bool,
 }
-
-/// Blocks heard plainly as a person over the lamp ([`Hearing::plain`]: the
-/// render explains at most 20% of them), in the last
-/// [`LATE_YIELD_WINDOW_BLOCKS`] up to and including the one that made a
-/// yield, with which the yield was made late in their speech
-/// ([`Interruption::commit_late_yields`]).
-/// On lamp-c0a4, 31 Oct, every cut-in switch off: a question over a story
-/// yielded to late counted 12-23 blocks over the lamp, plain or not (three
-/// of them were dropped); the lamp's own voice 7-8, the onset run alone; a
-/// side remark at most 11. Only plain blocks count since lamp-4ace on
-/// 1 Nov, where the lamp's own voice, misjudged as a person over it but
-/// still partly explained by the render, made a late yield and stopped its
-/// own story twice with nobody talking (#4705). Speech-like blocks with no
-/// alignment to judge by ([`Heard::Unknown`]) count as well once the reply
-/// is past its first [`Confirmation::early_blocks`]: on lamp-52e6 on 20 Nov
-/// (#7413) the "Wait" of "Wait, hold on." came where the alignment was
-/// stale, 11 blocks unknown, and its yield, with 4 plain, resumed. At a
-/// reply's start, and after a resume, an unknown block is the lamp's own
-/// first word heard against the last reply's alignment, and is not counted.
-pub const LATE_YIELD_OVER_BLOCKS: u8 = 14;
-/// The blocks [`LATE_YIELD_OVER_BLOCKS`] are counted in: 1.5 s, the most
-/// of a short question that can come before the yield.
-pub const LATE_YIELD_WINDOW_BLOCKS: u8 = 150;
-const _: () = assert!(LATE_YIELD_WINDOW_BLOCKS as usize <= 3 * 64);
 
 /// How long a yield's commit is held for its words once they have been
 /// asked for (#2939): 500 ms, for the speech-to-text's answer, about
@@ -402,30 +379,10 @@ impl Interruption {
             speech_at_ask: None,
             held: 0,
             quiet_talk: false,
-            onset_plain_only: false,
             over_bed: false,
-            commits_late: false,
             unknown_onsets: false,
             since_still: u16::MAX,
-            over_window: [0; 3],
-            over_at: 0,
-            over_count: 0,
-            late: false,
         }
-    }
-
-    /// With the late yield (the voice's, always on): a yield made late in a person's speech
-    /// over the lamp ([`LATE_YIELD_OVER_BLOCKS`]) commits on stillness
-    /// instead of resuming. Most of a plain question over the lamp's voice
-    /// can be heard as under the detector's threshold, so the run that
-    /// makes the yield comes as the question ends, and nothing is left of
-    /// it to hear in the clear once the lamp's sound has died away
-    /// (lamp-c0a4, 31 Oct: 3 of 27 played cut-ins dropped so). The deadline
-    /// still resumes, and so does talk well under the asker
-    /// ([`Self::quiet_talk`], #3967); a yield awaiting or holding its words
-    /// is left to them.
-    pub fn commit_late_yields(&mut self) {
-        self.commits_late = true;
     }
 
     /// With stale onsets (the voice's, always on, #7413): a block heard
@@ -457,42 +414,6 @@ impl Interruption {
         self.unknown_onsets = true;
     }
 
-    /// The yield in force, or the last one, was made late in a person's
-    /// speech over the lamp ([`LATE_YIELD_OVER_BLOCKS`]), with the switch
-    /// or without it.
-    pub fn yield_was_late(&self) -> bool {
-        self.late
-    }
-
-    /// The window of [`LATE_YIELD_OVER_BLOCKS`] starts over: with nothing
-    /// to yield, and once a yield is settled, so a second remark soon
-    /// after a first is not counted with it.
-    fn clear_over(&mut self) {
-        self.over_window = [0; 3];
-        self.over_at = 0;
-        self.over_count = 0;
-    }
-
-    /// One block into the window of [`LATE_YIELD_OVER_BLOCKS`]; with
-    /// nothing to yield it starts over.
-    fn note_over(&mut self, speaking: bool, over: bool) {
-        if !speaking {
-            self.clear_over();
-            return;
-        }
-        let (word, bit) = (usize::from(self.over_at / 64), self.over_at % 64);
-        let was = self.over_window[word] >> bit & 1 == 1;
-        if was != over {
-            self.over_window[word] ^= 1 << bit;
-            if over {
-                self.over_count += 1;
-            } else {
-                self.over_count -= 1;
-            }
-        }
-        self.over_at = (self.over_at + 1) % LATE_YIELD_WINDOW_BLOCKS;
-    }
-
     /// `LAMP_BACKCHANNEL_HOLDS=on` (#2939): while a yield's words are
     /// awaited ([`Self::await_words`]), its commit is held for them: until
     /// [`BACKCHANNEL_WORDS_WAIT_BLOCKS`] after they are asked for, at
@@ -519,12 +440,6 @@ impl Interruption {
     /// backchannel; `None` until they came.
     pub fn backchannel(&self) -> Option<bool> {
         self.backchannel
-    }
-
-    /// The yield in force, or the last one, was held as a backchannel: its
-    /// words were one and backchannels are held.
-    pub fn yield_was_backchannel(&self) -> bool {
-        self.holds_backchannels && self.backchannel == Some(true)
     }
 
     /// Blocks the commit of the yield in force, or the last one, was held.
@@ -601,18 +516,9 @@ impl Interruption {
 
     /// `LAMP_CUT_IN_OVER_BED=on` (#4868): `on` with `busy`, the room was
     /// busy as the reply began, and sound alone commits nothing: a bed of
-    /// talk never stops, so neither speech in the clear nor stillness after
-    /// plain blocks ends the reply; a stop word and a forced yield still
-    /// do, and stillness counts only the plain blocks of the run that made
-    /// the yield, not those after it: once the lamp has yielded, the render
-    /// is silent and its own tail can be heard as a person, plainly, where
-    /// the render under it has not fallen [`TAIL_DROP_TENTHS`] (with
-    /// [`TAIL_CANCELLED_TENTHS`] cancelled). Without
-    /// `busy`, or off, nothing changes: a late yield's seven onset blocks
-    /// never reach `plain_blocks`, so a quiet room needs the blocks after.
+    /// talk never stops. A stop word and a forced yield still commit.
     /// Set before each block.
     pub fn over_bed(&mut self, on: bool, busy: bool) {
-        self.onset_plain_only = on && busy;
         self.over_bed = on && busy;
     }
 
@@ -630,18 +536,69 @@ impl Interruption {
         self.observe(heard, false, speaking)
     }
 
-    /// One capture block. `speaking` is whether the lamp has reply audio it
-    /// would otherwise be handing to the speaker; without it there is nothing
-    /// to yield and a person is an ordinary new turn. `plain` is
-    /// [`Hearing::plain`] for the block.
-    ///
-    /// A yield ends in one of three ways. Speech once the lamp is silent
-    /// commits it. Stillness resumes the reply, unless what made the lamp
-    /// yield was heard plainly for long enough: a short word that the lamp's
-    /// own voice cannot account for is a person telling it something, "stop"
-    /// as likely as anything, and the lamp does not talk over that. The
-    /// deadline resumes it whatever was heard.
+    /// Use the echo evidence for this block. A verified render match
+    /// plus cancellation can explain an apparent cut-in (#4705). Mere
+    /// coincidence with playback cannot.
+    pub fn observe_evidence(
+        &mut self,
+        heard: Heard,
+        evidence: &EchoEvidence,
+        speaking: bool,
+    ) -> Step {
+        let cancelled = evidence.residual_level.tenths_of_db()
+            <= evidence.capture_level.tenths_of_db() - TAIL_CANCELLED_TENTHS;
+        let overlap = match (heard, evidence.echo) {
+            // A last spill while the same verified tail is falling (#5032).
+            // Once the render recovers, score new overlap as usual.
+            (Heard::Over, Some(echo))
+                if echo.render_drop >= TAIL_DROP_TENTHS
+                    && matches!(
+                        self.state,
+                        State::Yielded {
+                            overlap: Overlap::EchoTail,
+                            ..
+                        }
+                    ) =>
+            {
+                Overlap::None
+            }
+            (Heard::Over, Some(echo)) if cancelled => {
+                if echo.capture_explained >= crate::evidence::MATCH_PERCENT {
+                    Overlap::None
+                } else {
+                    Overlap::Attenuated
+                }
+            }
+            (Heard::Over, _) => Overlap::Distinct,
+            (Heard::Own, Some(echo)) if cancelled && echo.render_drop >= TAIL_DROP_TENTHS => {
+                if let State::Yielded {
+                    overlap: overlap @ Overlap::Attenuated,
+                    ..
+                } = &mut self.state
+                {
+                    // The cancelled run ended in the lamp's own ringing
+                    // tail. A final spill in that tail cannot retroactively
+                    // confirm the onset. Clear speech still commits below.
+                    *overlap = Overlap::EchoTail;
+                }
+                Overlap::None
+            }
+            _ => Overlap::None,
+        };
+        self.advance(heard, overlap, speaking)
+    }
+
+    /// A block from a trace with only a plain speech marker available.
     pub fn observe(&mut self, heard: Heard, plain: bool, speaking: bool) -> Step {
+        let overlap = if plain && heard == Heard::Over {
+            Overlap::Distinct
+        } else {
+            Overlap::None
+        };
+        self.advance(heard, overlap, speaking)
+    }
+
+    fn advance(&mut self, heard: Heard, overlap: Overlap, speaking: bool) -> Step {
         self.spoken = if speaking {
             self.spoken.saturating_add(1)
         } else {
@@ -654,24 +611,21 @@ impl Interruption {
         };
         // Unknown counts only past the reply's first blocks (#7413).
         let past_start = self.spoken > self.rule.early_blocks;
-        let person = match heard {
-            Heard::Over => plain,
-            Heard::Unknown => past_start,
-            _ => false,
-        };
-        self.note_over(speaking, speaking && person);
         let needed = self.onset_needed();
         let forced = std::mem::take(&mut self.forced) && speaking;
         match &mut self.state {
-            State::Listening { over, plain: seen } => {
+            State::Listening {
+                over,
+                overlap: seen,
+            } => {
                 let onset = heard == Heard::Over
                     || (self.unknown_onsets && heard == Heard::Unknown && past_start);
                 if speaking && onset {
                     *over = over.saturating_add(1);
-                    *seen = seen.saturating_add(u8::from(plain));
+                    seen.add(overlap);
                 } else {
                     *over = 0;
-                    *seen = 0;
+                    *seen = Overlap::None;
                 }
                 if *over < needed && !forced {
                     return Step::Carry;
@@ -680,14 +634,7 @@ impl Interruption {
                     blocks: 0,
                     speech: 0,
                     still: 0,
-                    // A stop heard by its own listener counts as heard plainly:
-                    // quiet after it commits the yield, as after a short word
-                    // the lamp's own voice cannot explain.
-                    plain: if forced {
-                        self.rule.plain_blocks
-                    } else {
-                        *seen
-                    },
+                    overlap: if forced { Overlap::Distinct } else { *seen },
                 };
                 self.yields += 1;
                 self.forced_yield = forced;
@@ -696,14 +643,13 @@ impl Interruption {
                 self.speech_at_words = 0;
                 self.speech_at_ask = None;
                 self.held = 0;
-                self.late = self.over_count >= LATE_YIELD_OVER_BLOCKS;
                 Step::Yield
             }
             State::Yielded {
                 blocks,
                 speech,
                 still,
-                plain: seen,
+                overlap: seen,
             } => {
                 *blocks = blocks.saturating_add(1);
                 match heard {
@@ -714,7 +660,7 @@ impl Interruption {
                     Heard::Still => *still = still.saturating_add(1),
                     // The person going on over the lamp's dying sound.
                     Heard::Over => {
-                        *seen = seen.saturating_add(u8::from(plain && !self.onset_plain_only));
+                        seen.add(overlap);
                     }
                     // The lamp's own sound is still dying away: no evidence.
                     Heard::Under | Heard::Own | Heard::Unknown => {}
@@ -733,25 +679,14 @@ impl Interruption {
                 // Nor does sound alone over a room busy before the reply
                 // (#4868).
                 let room_behind = (self.quiet_talk || self.over_bed) && !self.forced_yield;
-                // A yield made late in a person's speech over the lamp ends
-                // in stillness as a cut-in, not as one that came to nothing:
-                // what was left of the question went under the lamp's dying
-                // sound (lamp-c0a4, 31 Oct). Not at the deadline, not for
-                // the room behind the asker, and not while words are
-                // awaited, which decide it.
-                let late_commit = self.commits_late
-                    && self.late
-                    && !room_behind
-                    && quiet
-                    && !self.words_pending
-                    && *blocks < self.rule.deadline_blocks;
                 let due = self.stop_heard
                     || (!room_behind
                         && if self.holds_backchannels && self.backchannel == Some(true) {
                             sentence || after_words >= self.rule.speech_blocks.max(1)
                         } else {
                             *speech >= self.rule.speech_blocks.max(1)
-                                || (quiet && *seen >= self.rule.plain_blocks.max(1))
+                                || (quiet
+                                    && matches!(*seen, Overlap::Distinct | Overlap::Attenuated))
                         });
                 // Awaiting words that may yet be a backchannel: a due
                 // commit waits for them, and one whose words never come
@@ -782,12 +717,11 @@ impl Interruption {
                 if held {
                     self.held += 1;
                     Step::Carry
-                } else if (due && !wordless) || late_commit {
+                } else if due && !wordless {
                     self.state = LISTENING;
                     self.words_pending = false;
                     self.stop_heard = false;
                     self.commits += 1;
-                    self.clear_over();
                     Step::Commit
                 } else if due
                     || (quiet && !self.words_pending)
@@ -797,7 +731,6 @@ impl Interruption {
                     self.words_pending = false;
                     self.stop_heard = false;
                     self.resumes += 1;
-                    self.clear_over();
                     // Going on after a pause is a beginning again.
                     self.spoken = 0;
                     Step::Resume
@@ -1216,8 +1149,7 @@ mod tests {
         for &(probability, evidence, count) in blocks {
             for _ in 0..count {
                 let heard = HEARING.heard(probability, &evidence);
-                let plain = HEARING.plain(heard, &evidence);
-                match interruption.observe(heard, plain, true) {
+                match interruption.observe_evidence(heard, &evidence, true) {
                     Step::Carry => {}
                     step => steps.push((index, step)),
                 }
@@ -1253,6 +1185,28 @@ mod tests {
         assert_eq!(
             steps,
             [(yielded, Step::Yield), (yielded + 12 + 40, Step::Resume)]
+        );
+    }
+
+    #[test]
+    fn a_word_when_the_render_recovers_still_interrupts() {
+        let mut word = dropped(0);
+        word.residual_level = word.capture_level;
+        let steps = hear(&[
+            (0.9, evidence(0, Some((97, 10))), 130),
+            (0.9, dropped(0), LATE),
+            (0.9, dropped(70), 12),
+            (0.9, word, 7),
+            (0.9, dropped(70), 4),
+            (0.1, evidence(30, None), 45),
+        ]);
+        let yielded = 130 + LATE - 1;
+        assert_eq!(
+            steps,
+            [
+                (yielded, Step::Yield),
+                (yielded + 12 + 7 + 4 + 40, Step::Commit)
+            ]
         );
     }
 
@@ -1423,105 +1377,30 @@ mod tests {
         steps
     }
 
-    /// 150 blocks of the lamp's reply with `over` single blocks heard
-    /// plainly over it among blocks under, the last of them 8 blocks before
-    /// the end, then the 7 consecutive blocks over it that make the lamp
-    /// yield.
-    fn late_yield(interruption: &mut Interruption, over: usize) {
-        let mut blocks = Vec::new();
-        for _ in 0..150 - 8 * over {
-            blocks.push((Heard::Under, 1));
-        }
-        for _ in 0..over {
-            blocks.extend([(Heard::Over, 1), (Heard::Under, 7)]);
-        }
-        blocks.push((Heard::Over, LATE));
+    /// A short question that ends at the yield needs no earlier words.
+    fn short_overlap(interruption: &mut Interruption) {
+        assert_eq!(run(interruption, &[(Heard::Own, 150)]), []);
         assert_eq!(
-            run_plain(interruption, &blocks),
-            [(149 + LATE, Step::Yield)]
+            run_plain(interruption, &[(Heard::Over, LATE)]),
+            [(LATE - 1, Step::Yield)]
         );
     }
-
-    /// The lamp's sound dying away after the yield, then stillness: the
-    /// question's end over the lamp on lamp-c0a4 at 04:06, 31 Oct.
-    const DYING_AWAY: [(Heard, usize); 3] =
-        [(Heard::Own, 2), (Heard::Under, 18), (Heard::Still, 44)];
-
-    /// With the late yield: a question over a story, most of it
-    /// heard as under the lamp, made the yield only as it ended (lamp-c0a4,
-    /// 31 Oct, 17 blocks over it in the 150 before the onset run). With the
-    /// switch its stillness commits; without it the story goes on.
+    const DYING_AWAY: [(Heard, usize); 2] = [(Heard::Under, 20), (Heard::Still, 40)];
     #[test]
-    fn a_yield_late_in_a_question_commits_on_stillness_with_the_switch() {
-        for (switch, step) in [(true, Step::Commit), (false, Step::Resume)] {
-            let mut interruption = Interruption::new(Confirmation::EVALUATED);
-            if switch {
-                interruption.commit_late_yields();
-            }
-            late_yield(&mut interruption, 17);
-            assert!(interruption.yield_was_late());
-            assert_eq!(run(&mut interruption, &DYING_AWAY), [(59, step)]);
-            assert!(!interruption.yielded());
-        }
+    fn a_short_overlap_commits_without_a_lookback_window() {
+        let mut i = Interruption::new(Confirmation::EVALUATED);
+        short_overlap(&mut i);
+        assert_eq!(run(&mut i, &DYING_AWAY), [(59, Step::Commit)]);
     }
 
-    /// With the switch, a yield that is not late resumes as before: the
-    /// lamp's own voice, its onset run alone over it, and a side remark
-    /// with 11 blocks over the lamp, the most heard for one on lamp-c0a4.
-    #[test]
-    fn a_yield_not_late_in_speech_resumes_with_the_switch() {
-        for over in [0, 4] {
-            let mut interruption = Interruption::new(Confirmation::EVALUATED);
-            interruption.commit_late_yields();
-            late_yield(&mut interruption, over);
-            assert!(!interruption.yield_was_late(), "{over}");
-            assert_eq!(run(&mut interruption, &DYING_AWAY), [(59, Step::Resume)]);
-        }
-        // The window starts over when there is nothing to yield: 10 blocks
-        // over the lamp, then the onset run of its first second.
-        for (pause, late) in [(false, true), (true, false)] {
-            let mut interruption = Interruption::new(Confirmation::EVALUATED);
-            interruption.commit_late_yields();
-            let scattered = [(Heard::Over, 1), (Heard::Under, 2)].repeat(10);
-            assert_eq!(run_plain(&mut interruption, &scattered), []);
-            if pause {
-                interruption.block(Heard::Still, false);
-            }
-            assert_eq!(
-                run_plain(&mut interruption, &[(Heard::Over, ONSET)]),
-                [(ONSET - 1, Step::Yield)]
-            );
-            assert_eq!(interruption.yield_was_late(), late, "{pause}");
-        }
-        // Nor is a remark soon after one that yielded counted with it: the
-        // window starts over once a yield is settled. A first remark (4
-        // blocks over the lamp and its onset run) resumed, then a second
-        // one's onset run 0.3 s on: 21 together, 10 on their own.
-        let mut interruption = Interruption::new(Confirmation::EVALUATED);
-        interruption.commit_late_yields();
-        late_yield(&mut interruption, 4);
-        assert_eq!(run(&mut interruption, &DYING_AWAY), [(59, Step::Resume)]);
-        assert_eq!(run(&mut interruption, &[(Heard::Under, 30)]), []);
-        assert_eq!(
-            run_plain(&mut interruption, &[(Heard::Over, ONSET)]),
-            [(ONSET - 1, Step::Yield)]
-        );
-        assert!(!interruption.yield_was_late());
-    }
-
-    /// With the switch, a late yield with no stillness still resumes at its
-    /// deadline, and one whose talk is the room behind the asker (#3967)
-    /// resumes on stillness.
     #[test]
     fn a_late_yield_resumes_at_its_deadline_and_for_the_room_behind_the_asker() {
         let mut deadline = Interruption::new(Confirmation::EVALUATED);
-        deadline.commit_late_yields();
-        late_yield(&mut deadline, 17);
+        short_overlap(&mut deadline);
         let steps = run(&mut deadline, &[(Heard::Under, 60), (Heard::Unknown, 60)]);
         assert_eq!(steps, [(109, Step::Resume)]);
         let mut room = Interruption::new(Confirmation::EVALUATED);
-        room.commit_late_yields();
-        late_yield(&mut room, 17);
+        short_overlap(&mut room);
         let mut steps = Vec::new();
         let dying_away = DYING_AWAY
             .iter()
@@ -1537,116 +1416,20 @@ mod tests {
         assert_eq!(steps, [(59, Step::Resume)]);
     }
 
-    /// Plays `blocks` (heard, plain, count) into `interruption` after 200
-    /// blocks of the lamp's own voice, past its first second; the steps,
-    /// counted from the first of `blocks`.
-    fn mid_reply(
-        interruption: &mut Interruption,
-        blocks: &[(Heard, bool, usize)],
-    ) -> Vec<(usize, Step)> {
-        assert_eq!(run(interruption, &[(Heard::Own, 200)]), []);
-        let mut steps = Vec::new();
-        let mut index = 0;
-        for &(heard, plain, count) in blocks {
-            for _ in 0..count {
-                match interruption.observe(heard, plain, true) {
-                    Step::Carry => {}
-                    step => steps.push((index, step)),
-                }
-                index += 1;
-            }
-        }
-        steps
-    }
-
-    /// #7413, lamp-52e6 on 20 Nov (15219, q-cutin try 19): "Wait, hold on."
-    /// over a story. "Wait" came where the render's alignment was stale, 11
-    /// blocks `Unknown`; 26 under; "hold on" 9 blocks over the lamp, 4 of
-    /// the 7 that made the yield plain; then its sound dying away, and
-    /// stillness. The yield is late (4 plain and 11 unknown in its window,
-    /// 15 of 14): with the late yield it commits; without it,
-    /// it resumes as it did on the lamp, 75 blocks after the yield.
-    const TRY_19: [(Heard, bool, usize); 10] = [
-        (Heard::Under, false, 106),
-        (Heard::Unknown, false, 11),
-        (Heard::Under, false, 26),
-        (Heard::Over, false, 2),
-        (Heard::Over, true, 4),
-        (Heard::Over, false, 3),
-        (Heard::Under, false, 7),
-        (Heard::Own, false, 4),
-        (Heard::Under, false, 22),
-        (Heard::Still, false, 50),
-    ];
-
     #[test]
-    fn a_first_word_heard_unknown_makes_a_late_yield_that_commits_with_the_switch() {
-        for (switch, step) in [(true, Step::Commit), (false, Step::Resume)] {
-            let mut interruption = Interruption::new(Confirmation::EVALUATED);
-            if switch {
-                interruption.commit_late_yields();
-            }
-            let steps = mid_reply(&mut interruption, &TRY_19);
-            assert!(interruption.yield_was_late(), "{switch}");
-            assert_eq!(steps, [(149, Step::Yield), (149 + 75, step)], "{switch}");
-        }
-    }
-
-    /// With the switch, what is not a person still resumes: the lamp's own
-    /// first word after a pause heard `Unknown` with its onset run misjudged
-    /// over it (not plain), a short run with a few plain blocks, the two
-    /// together under the bound, and `Unknown` at the start of a reply,
-    /// where the alignment is the last reply's.
-    #[test]
-    fn unknown_blocks_alone_make_no_late_yield() {
-        for (unknown, plain) in [(11, 0), (0, 4), (6, 4)] {
-            let mut interruption = Interruption::new(Confirmation::EVALUATED);
-            interruption.commit_late_yields();
-            let blocks = [
-                (Heard::Under, false, 100),
-                (Heard::Unknown, false, unknown),
-                (Heard::Under, false, 26),
-                (Heard::Over, true, plain),
-                (Heard::Over, false, LATE - plain),
-                (Heard::Under, false, 30),
-                (Heard::Still, false, 40),
-            ];
-            let steps = mid_reply(&mut interruption, &blocks);
-            let yielded = 100 + unknown + 26 + LATE - 1;
-            assert!(!interruption.yield_was_late(), "{unknown} {plain}");
-            assert_eq!(
-                steps,
-                [(yielded, Step::Yield), (yielded + 70, Step::Resume)],
-                "{unknown} {plain}"
-            );
-        }
-        let mut interruption = Interruption::new(Confirmation::EVALUATED);
-        interruption.commit_late_yields();
-        let steps = run_plain(
-            &mut interruption,
-            &[
-                (Heard::Unknown, 40),
-                (Heard::Under, 26),
-                (Heard::Over, ONSET),
-            ],
+    fn an_uncertain_onset_can_yield_without_confirming_an_echo_as_speech() {
+        let mut i = Interruption::new(Confirmation::EVALUATED);
+        i.count_unknown_onsets();
+        assert_eq!(
+            run(&mut i, &[(Heard::Own, 200), (Heard::Unknown, LATE)]),
+            [(200 + LATE - 1, Step::Yield)]
         );
-        assert_eq!(steps, [(40 + 26 + ONSET - 1, Step::Yield)]);
-        assert!(!interruption.yield_was_late());
+        assert_eq!(run(&mut i, &DYING_AWAY), [(59, Step::Resume)]);
     }
 
-    /// The lamp's own voice, nobody talking, misjudged as a person over it
-    /// (`Over`, the render explaining half of it, so not plain) in 10
-    /// single blocks and the 7 of the onset run in the 1.5 s before a late
-    /// yield, then its sound dying away and stillness: lamp-4ace on 1 Nov,
-    /// where the late yield stopped its own story twice with
-    /// nobody talking (#4705). `drop` is the render's fall under those
-    /// blocks, in tenths of a decibel: 10 while it holds, 70 at a word's
-    /// tail. Returns whether the yield was late, and its steps.
-    fn own_voice_yielded_to_late(switch: bool, drop: u16) -> (bool, Vec<(usize, Step)>) {
-        let mut interruption = Interruption::new(Confirmation::EVALUATED);
-        if switch {
-            interruption.commit_late_yields();
-        }
+    /// Lamp-4ace #4705. The render explains half the input and the
+    /// canceller removes 10 dB of it, even when the detector fires.
+    fn own_voice_yielded_to_late(drop: u16) -> Vec<(usize, Step)> {
         let own = evidence(0, Some((97, 10)));
         let mut misjudged = evidence(0, Some((50, 10)));
         if let Some(echo) = misjudged.echo.as_mut() {
@@ -1664,47 +1447,17 @@ mod tests {
             block.render_quiet_blocks = quiet;
             (0.1, block, 1)
         }));
-        let mut steps = Vec::new();
-        let mut index = 0;
-        for &(probability, evidence, count) in &blocks {
-            for _ in 0..count {
-                let heard = HEARING.heard(probability, &evidence);
-                let plain = HEARING.plain(heard, &evidence);
-                match interruption.observe(heard, plain, true) {
-                    Step::Carry => {}
-                    step => steps.push((index, step)),
-                }
-                index += 1;
-            }
-        }
-        (interruption.yield_was_late(), steps)
+        hear(&blocks)
     }
 
-    /// #4705: with the switch, the lamp's own voice misjudged as a person
-    /// over a held render makes no late yield: its blocks are not plain, so
-    /// the yield resumes on stillness as it does with the switch off.
     #[test]
-    fn the_lamps_own_voice_over_a_held_render_is_not_a_late_yield() {
-        for switch in [false, true] {
-            let (late, steps) = own_voice_yielded_to_late(switch, 10);
-            assert!(!late, "{switch}");
-            assert_eq!(steps, [(276, Step::Yield), (345, Step::Resume)], "{switch}");
-        }
+    fn a_held_render_match_with_verified_cancellation_resumes() {
+        assert_eq!(
+            own_voice_yielded_to_late(10),
+            [(276, Step::Yield), (345, Step::Resume)]
+        );
+        assert_eq!(own_voice_yielded_to_late(70), []);
     }
-
-    /// #4705: with the switch, the lamp's own voice misjudged as a person at
-    /// its words' tails, the render fallen 7 dB, makes no late yield either.
-    /// Since 32a00aa48e a word's tail under a fallen render is the lamp's
-    /// own, so these blocks make no yield at all, with the switch or without.
-    #[test]
-    fn the_lamps_own_voice_at_its_word_tails_is_not_a_late_yield() {
-        for switch in [false, true] {
-            let (late, steps) = own_voice_yielded_to_late(switch, 70);
-            assert!(!late, "{switch}");
-            assert_eq!(steps, [], "{switch}");
-        }
-    }
-
     /// #828, step 2: a yield that waits for the words said in it. A short
     /// word over the lamp, then stillness: while its words are awaited,
     /// stillness does not resume it. A stop word commits it at its next
@@ -1772,67 +1525,15 @@ mod tests {
     }
 
     #[test]
-    fn a_short_word_heard_plainly_is_an_interruption_though_nothing_follows_it() {
-        let rule = Confirmation::EVALUATED;
-        let plain = usize::from(rule.plain_blocks);
-        let play = |blocks: &[(Heard, bool, usize)]| {
-            let mut interruption = Interruption::new(rule);
-            let mut steps = Vec::new();
-            let mut index = 0;
-            for &(heard, plainly, count) in blocks {
-                for _ in 0..count {
-                    match interruption.observe(heard, plainly, true) {
-                        Step::Carry => {}
-                        step => steps.push((index, step)),
-                    }
-                    index += 1;
-                }
-            }
-            (steps, interruption.counts())
-        };
-        // "Stop.": 200 ms that the render cannot account for, then nobody.
-        let (steps, counts) = play(&[
-            (Heard::Over, true, 20),
-            (Heard::Under, false, 30),
-            (Heard::Still, false, 40),
-        ]);
-        assert_eq!(steps, [(ONSET - 1, Step::Yield), (89, Step::Commit)]);
-        assert_eq!(counts, (1, 1, 0));
-        // The same length with the lamp's own voice half of every block: a
-        // pause, as for any acknowledgment.
-        let (steps, counts) = play(&[
-            (Heard::Over, false, 20),
-            (Heard::Under, false, 30),
-            (Heard::Still, false, 40),
-        ]);
-        assert_eq!(steps, [(ONSET - 1, Step::Yield), (89, Step::Resume)]);
-        assert_eq!(counts, (1, 0, 1));
-        // Plain blocks count from the first of the run to the last heard
-        // over the lamp's dying sound, and one short of enough is not enough.
-        for (after, step) in [(1, Step::Commit), (0, Step::Resume)] {
-            let (steps, _) = play(&[
-                (Heard::Over, false, ONSET - (plain - 1)),
-                (Heard::Over, true, plain - 1),
-                (Heard::Own, false, 5),
-                (Heard::Over, true, after),
-                (Heard::Under, false, 30),
-                (Heard::Still, false, 40),
-            ]);
-            assert_eq!(steps.last().unwrap().1, step, "{after} after the yield");
-        }
-        // A run that broke before the yield lends the next one nothing.
-        let (steps, _) = play(&[
-            (Heard::Over, true, ONSET - 1),
-            (Heard::Own, false, 1),
-            (Heard::Over, false, ONSET),
-            (Heard::Over, true, plain - 1),
-            (Heard::Under, false, 30),
-            (Heard::Still, false, 40),
-        ]);
-        assert_eq!(steps.last().unwrap().1, Step::Resume);
-        // And the deadline resumes whatever was heard.
-        let (steps, _) = play(&[(Heard::Over, true, 30), (Heard::Unknown, false, 200)]);
-        assert_eq!(steps.last().unwrap().1, Step::Resume);
+    fn a_short_word_can_end_as_the_lamp_yields() {
+        let mut i = Interruption::new(Confirmation::EVALUATED);
+        assert_eq!(
+            run_plain(
+                &mut i,
+                &[(Heard::Over, ONSET), (Heard::Under, 30), (Heard::Still, 40)]
+            ),
+            [(ONSET - 1, Step::Yield), (ONSET + 69, Step::Commit)]
+        );
     }
 
     #[test]
