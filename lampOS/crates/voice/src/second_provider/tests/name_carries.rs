@@ -2582,3 +2582,31 @@ fn a_short_lines_text_is_kept_and_a_longer_lines_never_is() {
         Some(SHORT_LINE_MOST_CHARS)
     );
 }
+
+/// The Reviewer-lead's P2 on #10482 (db3a7efac0): `LAMP_SHORT_LINE_TEXT`
+/// journals a short line only once it is answered, past the holds: a short
+/// line the rule holds as not said to the lamp ("Okay then.") journals
+/// nothing, and one it lets out ("Lamp, the time.") journals its words.
+#[tokio::test(start_paused = true)]
+async fn a_short_line_held_is_never_journaled_and_one_answered_is() {
+    for (line, journaled) in [("Okay then.", false), ("Lamp, the time.", true)] {
+        crate::second_provider::SHORT_LINES_JOURNALED.with(|kept| kept.borrow_mut().clear());
+        let played = script(&[line]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&played, false, &judged);
+        let mut engine = engine.journaling_short_lines(true);
+        say_the_name(&mut engine, false, false);
+        turn(&mut engine).await;
+        let kept = crate::second_provider::SHORT_LINES_JOURNALED.with(|kept| kept.borrow().clone());
+        assert_eq!(
+            kept,
+            if journaled {
+                vec![line.to_owned()]
+            } else {
+                Vec::new()
+            },
+            "{line:?}: asked {:?}",
+            asked(&played)
+        );
+    }
+}

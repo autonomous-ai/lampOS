@@ -5615,6 +5615,14 @@ pub(crate) const SHORT_LINE_MOST_WORDS: usize = 3;
 /// The most characters of that text journaled ([`short_line_text`]).
 pub(crate) const SHORT_LINE_MOST_CHARS: usize = 80;
 
+#[cfg(test)]
+thread_local! {
+    /// The heard words each `LAMP_SHORT_LINE_TEXT` journal line carried on
+    /// this thread, for tests.
+    pub(crate) static SHORT_LINES_JOURNALED: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// A line's heard text to journal under `LAMP_SHORT_LINE_TEXT`: only for a
 /// line of 1 to [`SHORT_LINE_MOST_WORDS`] words, trimmed and cut to
 /// [`SHORT_LINE_MOST_CHARS`] characters; `None` for any longer line.
@@ -13344,16 +13352,6 @@ async fn spoken(
         && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
-    if !name_waits
-        && shared.short_line_text
-        && let Some(heard) = short_line_text(&text)
-    {
-        eprintln!(
-            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name {}, whole {} (LAMP_SHORT_LINE_TEXT)",
-            name_of.is_some(),
-            whole_already(&text)
-        );
-    }
     if name_waits {
         // Only the name, asleep for the night, resting through sounds
         // (#4285): held back, the lamp only stirs, so the wait is the
@@ -14549,6 +14547,21 @@ async fn spoken(
                 .await;
         }
         return;
+    }
+    // `LAMP_SHORT_LINE_TEXT` (#9784): only a line that is answered, past
+    // every hold above (the stir's, its own echo, not for the lamp), and not
+    // one held as the name alone, journals its heard words.
+    if !name_waits
+        && shared.short_line_text
+        && let Some(heard) = short_line_text(&text)
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name {}, whole {} (LAMP_SHORT_LINE_TEXT)",
+            name_of.is_some(),
+            whole_already(&text)
+        );
+        #[cfg(test)]
+        SHORT_LINES_JOURNALED.with(|journaled| journaled.borrow_mut().push(heard.clone()));
     }
     // This route's speech checks are necessary but do not prove capture was
     // outside playback. Join the coordinator's exact original read span too.
