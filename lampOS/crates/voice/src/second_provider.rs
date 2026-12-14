@@ -4632,7 +4632,11 @@ async fn play_words(
                     failed = true;
                     break;
                 };
-                for part in packet.chunks(PACKET_SAMPLES) {
+                // Only EOF proves a complete clip. At the exact limit read
+                // the next event, but never play or cache an excess sample.
+                let remaining = most.saturating_sub(played);
+                let accepted = packet.len().min(remaining);
+                for part in packet[..accepted].chunks(PACKET_SAMPLES) {
                     let audio = play(part.to_vec());
                     if !shared.emit(audio).await {
                         return None;
@@ -4641,10 +4645,11 @@ async fn play_words(
                     shared.fixed_words_sent(request, part.len());
                     played += part.len();
                 }
-                clip.extend(packet);
-                if clip.len() >= most {
+                if accepted < packet.len() {
+                    failed = true;
                     break;
                 }
+                clip.extend(packet);
             }
             if played > 0 {
                 if !failed {
@@ -10613,31 +10618,8 @@ impl Engine {
                             } else {
                                 format!(" {}", item.trim())
                             };
-                            match play_words(
-                                &shared,
-                                (request, Instant::now()),
-                                (&line, None, crate::say::tts_cache::MOST_FRAMES as usize),
-                                "local reminder",
-                                true,
-                            )
-                            .await
-                            {
-                                None => return,
-                                Some((0, _)) => {
-                                    shared
-                                        .emit(ProviderOutput::TurnFailed {
-                                            request,
-                                            stage: if index == 0 {
-                                                FailedStage::AwaitingResponse
-                                            } else {
-                                                FailedStage::Responding
-                                            },
-                                            reason: Fault::StalledResponse,
-                                        })
-                                        .await;
-                                    return;
-                                }
-                                Some(_) => {}
+                            if !agent_reply::deliver(&shared, request, &line, Some(index)).await {
+                                return;
                             }
                         }
                         return complete_fixed(&shared, request).await;

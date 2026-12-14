@@ -120,6 +120,7 @@ struct Script {
     speech_ready: Option<mpsc::UnboundedSender<String>>,
     /// An empty successful stream, as speech skipped after bounded retries.
     skipped: Option<&'static str>,
+    partial_speech: bool,
     /// The same, for each of these sentences the first time it is asked.
     silent_once: Mutex<Vec<&'static str>>,
     /// Every sentence asked of the voice, in order.
@@ -381,6 +382,9 @@ impl Services for Script {
 
     fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
         self.spoken.lock().unwrap().push(text.clone());
+        if self.partial_speech {
+            return stream::iter([Ok(vec![7; 64]), Err(net::Error::Status(503))]).boxed();
+        }
         if self.skipped == Some(text.as_str()) {
             return stream::empty().boxed();
         }
@@ -28114,4 +28118,89 @@ async fn agent_reminders_do_not_complete_a_group_with_a_silent_second_item() {
     assert!(!events.iter().any(|e| e == "generated"));
     assert!(script.asked.lock().unwrap().is_empty());
     assert!(calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn agent_quoted_and_repeated_reminder_partial_audio_fails_without_replay_or_next_item() {
+    for reminder_turn in [false, true] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            partial_speech: true,
+            ..Script::default()
+        });
+        let (engine, calls, _) = scripted(script.clone());
+        let mut engine = engine.announcing(false).saying_reminders(true);
+        if reminder_turn {
+            let mut due = reminder(1, "First.");
+            if let ProviderInput::Reminder { again, also, .. } = &mut due {
+                *again = true;
+                also.push("Second.".into());
+            }
+            engine.submit(due);
+        } else {
+            let mut line = written(1, &crate::say::quoted_turn("First."));
+            if let ProviderInput::Written { quoted, .. } = &mut line {
+                *quoted = true;
+            }
+            engine.submit(line);
+        }
+        let events = turn(&mut engine).await;
+        assert_eq!(
+            &events[2..],
+            ["audio:7", "failed:Responding:StalledResponse"]
+        );
+        assert!(engine.try_output().is_none());
+        assert_eq!(script.spoken.lock().unwrap().len(), 1);
+        assert!(script.asked.lock().unwrap().is_empty());
+        assert!(calls.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
+    let limit = crate::say::tts_cache::MOST_FRAMES as usize;
+    for samples in [limit, limit + 1] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            lasting: Some(("Bound.", samples)),
+            ..Script::default()
+        });
+        let (mut engine, calls, _) = scripted(script.clone());
+        let mut line = written(1, &crate::say::quoted_turn("Bound."));
+        if let ProviderInput::Written { quoted, .. } = &mut line {
+            *quoted = true;
+        }
+        engine.submit(line);
+        let mut played = 0;
+        let mut generated = false;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(2), engine.next())
+                .await
+                .unwrap()
+            {
+                ProviderOutput::Audio { samples, .. } => played += samples.len(),
+                ProviderOutput::GenerationComplete { .. } => generated = true,
+                ProviderOutput::TurnComplete { .. } => {
+                    assert_eq!(samples, limit);
+                    assert!(generated);
+                    break;
+                }
+                ProviderOutput::TurnFailed {
+                    stage: FailedStage::Responding,
+                    reason: Fault::StalledResponse,
+                    ..
+                } => {
+                    assert!(samples > limit);
+                    assert!(!generated);
+                    break;
+                }
+                ProviderOutput::Started { .. } | ProviderOutput::Transcript { .. } => {}
+                other => panic!("unexpected event {other:?}"),
+            }
+        }
+        assert_eq!(played, limit);
+        assert!(engine.try_output().is_none());
+        assert!(script.asked.lock().unwrap().is_empty());
+        assert!(calls.lock().unwrap().is_empty());
+    }
 }
