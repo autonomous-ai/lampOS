@@ -75,9 +75,10 @@ claude code session"); the person's spoken yes to each exact task is still
 what lets a task start.
 
 `serve --route` is gone (deleted 13 Dec, the owner's "features ship on" sort of the `until` switches): it asked Harness's
-router (`harness route --machine <id> --json --send -- <task>`) before `new`, off unless set, and no run with a real
-`harness route` was ever made. lamp-75c9's `/usr/local/bin/harness` is a link to a program no user there owns, so the
-flag could not run on it. A task is always handed over with `new`, or with `reply` for a session the person names
+router (`harness route --machine <id> --json --send -- <task>`) before `new`, off unless set. No run with a real
+`harness route` was ever made for it, though lamp-75c9's Harness (0.5.8-dev, run as `lampos`) does have the command
+(read on 14 Dec); it was removed as an unreleased switch, not because it could not run. On 9 Nov a `harness route` call on
+lamp-c0a4 took 6.6–18.6 s and called a clear request new work (see below). A task is always handed over with `new`, or with `reply` for a session the person names
 (`--reply-named`, below). A flag left in a unit now stops lamp-tasks at start as any unknown flag does.
 
 `--reply-named` (off unless set; #5535, the owner, 9 Nov) hands the work
