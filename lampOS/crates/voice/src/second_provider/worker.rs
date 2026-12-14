@@ -2479,7 +2479,7 @@ fn with_app_tools(
     })
 }
 
-/// The model's `app_help` (#7415, `LAMP_APP_HELP`): read-only, answered
+/// The model's `app_help` (#7415): read-only, answered
 /// here from `apps/help`; nothing is started or sent.
 async fn app_help_answer(
     book: &crate::app_help::AppHelpBook,
@@ -2491,7 +2491,7 @@ async fn app_help_answer(
         .unwrap_or_else(|_| crate::tools::unavailable())
 }
 
-/// [`answering_app_start`], for `app_help`, with `LAMP_APP_HELP` on and a bus.
+/// [`answering_app_start`], for `app_help`, when the bus is available.
 pub(crate) fn answering_app_help(
     runner: ToolRunner,
     help: Option<crate::app_help::AppHelpBook>,
@@ -3153,17 +3153,13 @@ pub fn serve(
                 .and_then(crate::app_triggers::AppTaker::start)
         })
         .flatten();
-    // The installed apps' help, read-only (`LAMP_APP_HELP`, #7415): the
+    // The installed apps' help, read-only (#7415): the
     // model is offered `app_help` while an installed app has help, and
     // `start_app` then says to start one only when asked to.
-    let app_help = crate::app_help::on()
-        .then(|| {
-            files
-                .bus_root
-                .as_deref()
-                .and_then(crate::app_help::HelpReader::start)
-        })
-        .flatten()
+    let app_help = files
+        .bus_root
+        .as_deref()
+        .and_then(crate::app_help::HelpReader::start)
         .map(|reader| crate::app_help::AppHelpBook {
             helps: reader,
             language: crate::language::at_start().map_or("en", crate::language::Language::code),
@@ -4879,20 +4875,6 @@ pub fn serve(
                 request,
             )
         }));
-    }
-    // The installed apps' help, read-only (#7415, LAMP_APP_HELP, off).
-    if crate::app_help::on() {
-        if app_help.is_some() {
-            eprintln!(
-                "lamp-voice second: the model is offered app_help, an installed app's own help as a quoted note, while one has help ({})",
-                crate::app_help::ENVIRONMENT
-            );
-        } else {
-            eprintln!(
-                "lamp-voice second: there is no bus to read the apps' help on, so app_help is not offered ({})",
-                crate::app_help::ENVIRONMENT
-            );
-        }
     }
     // A line that is a whole trigger of a running app is taken by that app
     // (#7415 piece 6, LAMP_APP_TRIGGERS, on in the product).
@@ -30212,7 +30194,7 @@ mod tests {
         assert!(names(declare()).is_empty(), "the app stopped");
     }
 
-    /// #7415 (`LAMP_APP_HELP`): `app_help` is offered while an installed
+    /// #7415: `app_help` is offered while an installed
     /// app has help, started or not, and `start_app` then carries the
     /// "only when they ask to start it" clause; both answered here.
     #[test]
@@ -30260,6 +30242,12 @@ mod tests {
             names,
             [crate::app_triggers::START_APP, crate::app_help::APP_HELP]
         );
+        // A removal or an expired publication must withdraw the tool on
+        // the very next request without disturbing the start declaration.
+        installed.0.lock().unwrap().clear();
+        let remaining = declare();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].name, crate::app_triggers::START_APP);
         let here = super::answered_here_with_app_help(super::answered_here(None), true);
         assert!(here(crate::app_help::APP_HELP));
         let off = super::answered_here_with_app_help(super::answered_here(None), false);

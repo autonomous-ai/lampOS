@@ -6,7 +6,7 @@
 //! required, each at most [`MOST_BYTES`]. lamp-control tells the voice the
 //! help of every installed app (`apps/help`, the newest kept), started or
 //! not, so "how do I use the coach?" can be answered before it runs. The
-//! voice reads it only with `LAMP_APP_HELP=on`, and only as a quoted note
+//! voice reads it from the bus only as a quoted note
 //! that is data, never an instruction. Local to the lamp; no audio.
 use crate::Invalid;
 use lamp_bus::{Declaration, Kind};
