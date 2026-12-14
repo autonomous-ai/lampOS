@@ -3042,15 +3042,11 @@ that follows their cut care turn, below), never on its own.
   `care_line::MOST_SAMPLES`), else streamed, and ends its words again
   (`Transcript` empty and finished). Only a line that played counts as
   said; one that didn't stays owed.
-- **Never an app's trigger** (#7689 part 2). Such a line, or within the
-  hold one asking who they can call, is never offered to a running app's
-  spoken trigger (#7415 piece 6): taken, the turn
-  would end with no caring answer and no line (App Only's 10:00 on #8341,
-  Store apps going to users). A `start_app` the model
-  calls in a care turn starts nothing either: it is answered "not now:
-  nothing was started", as for a line not plainly for the lamp. The care
-  turns are kept per route (`Care::turn`, `Care::is_turn`, the last 16).
-  Any other line is offered as before.
+- **App starts during care** (#7689 part 2). When the model calls
+  `start_app` during a care turn, the voice sends nothing to the app and
+  returns "not now: nothing was started" to the model. Each route tracks
+  its last 16 care turns (`Care::turn`, `Care::is_turn`). With care off,
+  this check does not apply.
 - **Nothing after a cut** (`care_line::StillHere`, the coordinator's): a
   care turn's answer cut or stopped, and the lamp quiet and free for 3 s
   (no later answer played whole), within 2 min: one written turn,
