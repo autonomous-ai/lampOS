@@ -58,10 +58,6 @@ const SUBSCRIBER: &str = "voice_hand";
 /// Off unless `on`: keep the restart guard's marker, so a restored mute can be
 /// told from a chosen one (#960).
 pub const RESTORED_MUTE_ENVIRONMENT: &str = "LAMP_RESTORED_MUTE";
-/// Off unless `on` (#9998): an owed sleep (a hold's or one asked aloud,
-/// waiting for its sleep line) is noted on disk beside the mute record, and
-/// the next start of the same boot lands it.
-pub const OWED_SLEEP_NOTE_ENVIRONMENT: &str = "LAMP_OWED_SLEEP_NOTE";
 /// The owed-sleep note's suffix on the mute record's name.
 const OWED_NOTE_SUFFIX: &str = ".owed-sleep";
 const GUARD_MARKER_SUFFIX: &str = ".restart-guard";
@@ -479,8 +475,6 @@ pub struct HandControls {
     touch: Option<TouchReceiver>,
     /// `LAMP_RESTORED_MUTE=on`: arming leaves the guard's marker.
     mark_guard: bool,
-    /// `LAMP_OWED_SLEEP_NOTE=on` ([`OWED_SLEEP_NOTE_ENVIRONMENT`]).
-    owed_note: bool,
     /// The owed sleep the note on disk says, as last written: the hold's
     /// begin and its time (#9998).
     noted: Option<(u64, u64)>,
@@ -1069,9 +1063,8 @@ impl HandControls {
                 "lamp-voice: a sleep of an earlier boot (a power cut) ends with it: listening, and the lamp says it is back"
             );
         }
-        let owed_note = std::env::var(OWED_SLEEP_NOTE_ENVIRONMENT).ok().as_deref() == Some("on");
         if let Some(path) = &options.mute_record
-            && land_owed_note(path, owed_note, &mut restored)?
+            && land_owed_note(path, &mut restored)?
         {
             eprintln!(
                 "lamp-voice: a sleep owed as the last run of this boot ended lands at this start: asleep"
@@ -1086,8 +1079,7 @@ impl HandControls {
             now_us,
         )?;
         controls.mark_guard = mark_guard;
-        controls.owed_note = owed_note;
-        if owed_note {
+        if controls.options.mute_record.is_some() {
             controls.owed_writer = Some(OwedWriter::start()?);
         }
         controls.never_listened =
@@ -1136,7 +1128,6 @@ impl HandControls {
             persistence_failed: false,
             touch,
             mark_guard: false,
-            owed_note: false,
             noted: None,
             owed_writer: None,
             never_listened: false,
@@ -1839,13 +1830,13 @@ impl HandControls {
             .or(self.hold_line_asked.map(|began_us| (began_us, began_us)))
     }
 
-    /// `LAMP_OWED_SLEEP_NOTE=on` (#9998): the note beside the mute record
+    /// The note (#9998) beside the mute record
     /// says the owed sleep this run holds. It is written when one is owed,
     /// and goes once none is and none is waiting to be saved: a sleep that
     /// landed keeps its note until [`Self::persist_muted`] saves it. No disk
     /// I/O here: the writer does it, or a test inline.
     fn sync_owed_note(&mut self) {
-        if !self.owed_note || self.options.mute_record.is_none() {
+        if self.options.mute_record.is_none() {
             return;
         }
         let owed = self.owed_now();
@@ -1858,7 +1849,7 @@ impl HandControls {
 
     /// After a save that leaves nothing owed, the note goes.
     fn owed_note_saved(&mut self) {
-        if self.owed_note && self.noted.is_some() && self.owed_now().is_none() {
+        if self.noted.is_some() && self.owed_now().is_none() {
             self.noted = None;
             self.write_owed_note(None);
         }
@@ -2703,9 +2694,9 @@ fn ended_by_power_cut(path: &Path, restored: &mut Restored) -> io::Result<bool> 
 /// guard's mute becomes that sleep and the marker goes. A mute the person
 /// chose keeps as it is, and a record already asleep needs nothing. A note
 /// of another boot is a power cut's, which ends a sleep (#9036): removed,
-/// never landed. Without the switch a note is removed unread. The record is
+/// never landed. The record is
 /// saved before the note goes.
-fn land_owed_note(path: &Path, owed_note: bool, restored: &mut Restored) -> io::Result<bool> {
+fn land_owed_note(path: &Path, restored: &mut Restored) -> io::Result<bool> {
     let note_path = owed_note_path(path);
     if !note_path
         .symlink_metadata()
@@ -2713,9 +2704,8 @@ fn land_owed_note(path: &Path, owed_note: bool, restored: &mut Restored) -> io::
     {
         return Ok(false);
     }
-    let note = owed_note
-        .then(|| std::fs::read_to_string(&note_path).ok())
-        .flatten()
+    let note = std::fs::read_to_string(&note_path)
+        .ok()
         .and_then(|text| OwedNote::parse(&text))
         .filter(|note| note.clock_id == restored.record.clock_id);
     let mut landed = false;
