@@ -635,7 +635,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
     let mut _eyes = None;
-    let (mut real_voice, mut voice_plan) = if lamp_sim::real_voice::wanted(args) {
+    // Off Linux the real voice does not start: one line, and the stand-in voice answers while the lamp runs.
+    let real_voice_here = lamp_sim::real_voice::wanted(args)
+        && match lamp_sim::real_voice::off_linux_line() {
+            Some(line) => {
+                eprintln!("lamp-sim: {line}");
+                false
+            }
+            None => true,
+        };
+    let (mut real_voice, mut voice_plan) = if real_voice_here {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
         let environment = |name: &str| std::env::var_os(name);
         let file = lamp_sim::keys::path_from(&environment);
