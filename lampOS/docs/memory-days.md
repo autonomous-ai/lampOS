@@ -1537,11 +1537,16 @@ most 2,000 a person, the one changed longest ago going first past it. An
 older memory answers `unknown_op`, so the voice sends them only with its
 switch on.
 
-## The account's history (the voice's `LAMP_HISTORY_SEND`, #7771, off)
+## Account history
 
-The product owner's decision of 18 Nov: a person's conversations with the lamp
-are kept on our server too. With `LAMP_HISTORY_SEND=on` (the second route only,
-passed to that worker alone; a Live route turn is never saved) the voice saves
+Voice keeps exchanges on the lamp. The old upload and deletion settings
+are ignored together. A local forget does not delete copies uploaded by
+earlier builds. See [Local forgets and account history](memory.md#local-forgets-and-account-history).
+
+### Historical protocol (#7771)
+
+The following describes older builds and the tests for their protocol.
+The second route could save
 each exchange the Days memory wrote to the account's history store (Backend3,
 19 Nov): `POST <base>/history/turns` with the lamp's key in `x-api-key`, the
 body `{"turns":[{"id","at","person","heard","said"}]}`.
@@ -1595,8 +1600,8 @@ body `{"turns":[{"id","at","person","heard","said"}]}`.
   checked. Other people's unsent turns are never let go.
   Every memory answer the voice reads with `exchanges` turn ids (all five
   forget ops, `history_forget::answered`, on the voice's way) goes to
-  `history_send::deleting`, so those ids are never posted, whatever
-  `LAMP_HISTORY_FORGET`; with it on, the pages of a big forget's rest are
+  `history_send::deleting`, so those ids are never posted, regardless of
+  the deletion setting. With deletion enabled, the pages of a big forget's rest are
   read off the voice's way and their ids go there too, as do those the
   memory kept of a forget the worker never queued, read again at the next
   start (`history_unsent`, [memory.md](memory.md)). With it off after
@@ -1652,12 +1657,6 @@ body `{"turns":[{"id","at","person","heard","said"}]}`.
   one that missed the worker's hand-off is seen at the next read again by
   the memory's changed epoch),
   and nothing is saved before it goes ([memory.md](memory.md)).
-- **Off in every unit:** by the first builder's rulings (#7935, and 17:09 on
-  #7957), the save goes on in the product only after the forget half
-  (`LAMP_HISTORY_FORGET`) is on, with its row. The setup sentence the issue
-  first asked for was dropped by the product owner (18 Nov): the notice is in
-  the privacy policy.
-
 ## Storage and migration
 
 `<dir>/memory-days.sqlite3` holds raw exchanges, explicit kept facts,

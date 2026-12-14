@@ -1821,10 +1821,6 @@ fn worker_command(
             role,
             var(crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT).as_deref(),
         ))
-        .envs(history_send_worker_environment(
-            role,
-            var(crate::history_send::ENVIRONMENT).as_deref(),
-        ))
         .envs(app_triggers_worker_environment(
             role,
             var(crate::app_triggers::ENVIRONMENT).as_deref(),
@@ -3073,17 +3069,6 @@ fn named_agent_takes_line_worker_environment(
         .then_some((crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT, "on"))
 }
 
-// Each turn the memory keeps sent to the account's history
-// (`history_send::ENVIRONMENT`, #7771): the exact `on`, to the second route,
-// whose memory writer hands the turns on.
-fn history_send_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::history_send::ENVIRONMENT, "on"))
-}
-
 // A final line that is a running app's trigger is told to that app
 // (`app_triggers::ENVIRONMENT`, #7415 piece 6): the exact `on`, to the second
 // route, whose spoken line it is.
@@ -3611,7 +3596,6 @@ fn second_route_worker_environment(
         crate::same_voice::CALLER_ONLY_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
-        // What a forget removes reaches the account's history (#7771).
         // A one-face line read as its person's, forgets refused (#5522).
         // A narrowed line named for its reply by the one-face count (5 Nov).
         // A quiet keep theirs on their one face in view, no mouth (17 Nov).
@@ -4879,13 +4863,6 @@ mod tests {
                         "LAMP_NAMED_AGENT_TAKES_LINE",
                         ["second"].as_slice(),
                     ),
-                    // Each kept turn sent to the account's history: the
-                    // second route alone (#7771).
-                    (
-                        history_send_worker_environment,
-                        "LAMP_HISTORY_SEND",
-                        ["second"].as_slice(),
-                    ),
                     // A final line that is a running app's trigger told to
                     // it: the second route alone (#7415 piece 6).
                     (
@@ -5203,6 +5180,9 @@ mod tests {
         let on = |name: &str| {
             Some(std::ffi::OsString::from(
                 if [
+                    // Stale paired account settings must reach neither worker (#10573).
+                    "LAMP_HISTORY_SEND",
+                    "LAMP_HISTORY_FORGET",
                     "LAMP_MEMORY_DAYS",
                     crate::rules::ENVIRONMENT,
                     crate::remember::FORGET_ALL_ENVIRONMENT,
@@ -5222,7 +5202,6 @@ mod tests {
                     crate::skill_named::ENVIRONMENT,
                     crate::told_when_asked::ENVIRONMENT,
                     crate::agent_tasks::NAMED_AGENT_TAKES_LINE_ENVIRONMENT,
-                    crate::history_send::ENVIRONMENT,
                     crate::app_triggers::ENVIRONMENT,
                     crate::app_tools::ENVIRONMENT,
                     crate::app_help::ENVIRONMENT,
@@ -5620,7 +5599,6 @@ mod tests {
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
-                    "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
                     "LAMP_KEEP_CLAIM_WHOLE=on",

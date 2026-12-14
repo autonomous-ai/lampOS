@@ -589,10 +589,8 @@ trước khi kể mạch cho nó. Các kiểu từ chối: luật một khuôn m
 (`second_provider::one_face_refused`: không thấy miệng nói câu ấy), cùng luật ấy
 sau cái nhìn muộn (`tools`) và khi chạy một lệnh quên đang giữ
 (`run_tool_in_context`), lời «có» cho lệnh quên đang giữ mà không thấy mặt họ
-nói (`Taken::Unseen` của `take_held_forget`), và lệnh quên được báo là điều ấy
-chưa từng được giữ (`LAMP_MEMORY_FORGET_NEVER_KEPT`, trong
-`remember::run_for_guarded`; switch ấy đang tắt trong sản phẩm nên kiểu này
-không bao giờ xảy ra ở đó). Các câu hỏi lại (`HEARD_UNCLEAR`, `HEARD_KEPT`)
+nói (`Taken::Unseen` của `take_held_forget`).
+Các câu hỏi lại (`HEARD_UNCLEAR`, `HEARD_KEPT`)
 không bỏ gì; `needs_face` chỉ từ chối `remember`, không bao giờ từ chối lệnh
 quên. Lệnh quên tới được bộ nhớ vốn đã bỏ mạch. Lệnh quên trong lúc đang giữ chờ
 lời «có», đang hỏi lại một lần, hay mô hình gọi khi không được yêu cầu thì không
@@ -611,34 +609,6 @@ câu hỏi tiếp theo được trả lời bằng mã ấy từ mạch; chưa c
 của đèn không còn giữ lần chạy ấy.
 
 Mặc định đề xuất cho sản phẩm: bật.
-
-## Quên điều chưa từng được giữ (#9695, `LAMP_MEMORY_FORGET_NEVER_KEPT`)
-
-Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; đến cả hai tuyến
-giọng nói; chỉ có tác dụng cùng `LAMP_MEMORY_PERSONAL_NEEDS_FACE`. Một
-`remember` bị switch đó từ chối (khi không nhận ra ai đang nói) được giữ các từ
-nội dung (của câu nghe được và của chữ mô hình viết, từ ba chữ cái trở lên, bỏ
-các từ chỉ nói phải làm gì) trong bộ nhớ của tiến trình giọng nói 10 phút, tối
-đa 4 lần, không bao giờ ghi ra hay ghi nhật ký. Một lệnh quên sau đó bị đánh
-dấu là không rõ (`heard_unclear`, vốn hỏi là thứ nào), của người hỏi vẫn chưa
-được nhận ra, mà câu nghe được có ít nhất hai từ nội dung, hai phần ba trong số
-đó thuộc một lần giữ bị từ chối và có một từ từ bốn chữ cái trở lên (đại từ, trợ
-từ và hư từ tiếng Việt như "quên", "giùm", "tôi" không bao giờ được tính), thì
-được báo rằng điều họ vừa nhờ giữ đã không được giữ, không nói gì về những thứ
-bộ nhớ đang có, và hỏi lại một lần là thứ nào nếu họ muốn nói điều đã giữ từ
-trước (`never_kept::NOTE`, cùng cờ cố định
-`never_kept`, là thứ duy nhất qua được bước làm mới cuộc trò chuyện sau lệnh
-quên), thay vì hỏi là thứ nào. Lệnh quên không rõ của một người đã được nhận ra
-vẫn hỏi là thứ nào như trước. Dù thế nào cũng không xoá gì. Bất kỳ `remember`
-nào đến được bộ nhớ đều xoá mọi lần giữ đang giữ lại. Tắt thì như hiện nay.
-
-Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
-năng hay trạng thái không có" là đèn hỏi lại ghi chú nào trong khi ghi chú đó
-chưa từng được giữ, và hứa sẽ xoá nó (#9695, lý do 3, nhóm D; số đếm của một
-người đọc, c7555528225).
-
-Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
-vẫn tắt.
 
 ## Lời gọi tên nhận câu hỏi sau nó (#9784, #10108, luôn bật từ 11/12, #10173)
 
@@ -1156,7 +1126,6 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [npu.md](../npu.md).
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
-| LAMP_MEMORY_NIGHTLY_SETTLE | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; không unit nào đặt. Đối chiếu hằng đêm (#9682, không unit sản phẩm nào đặt cho đến khi hai P2 sau merge của Reviewer-three trên #9772 được sửa; học từ add/update/delete/no-op của mem0): trong cùng lượt gọi hằng đêm, không thêm lượt gọi hay token nào vào giới hạn của đêm, Days `nightly_prepare` (gửi `settle:true`) đưa thêm `similar`: với mỗi bản ghi của ngày, theo từ ngữ của nó (luật truy vấn FTS của tìm kiếm), tối đa 8 fact, dòng hồ sơ và điều đã giữ còn hiệu lực của cùng người đó, chưa có trong `existing`, tổng cộng 32 và 16 KiB (phần còn lại của 64 KiB dành cho các bản ghi); prompt yêu cầu mỗi fact và dòng hồ sơ mới có `settle`: `add`, `update` (id cũ trong `supersedes`, có thể là một điều đã giữ), `retire` (id cũ trong `supersedes`, không ghi gì mới) hoặc `skip` (trùng lặp, bị bỏ). `nightly_apply` (gửi `settle:true`) thay thế như một chỉnh sửa hằng đêm: hàng cũ thành inactive và, với update, được nối bằng `replacements(newer, older)`; retire chỉ làm nó inactive. Update hay retire chỉ đổi một id mà `existing` hoặc `similar` của đêm đó đã đưa cho chính người đó; id khác thì quay về add. Một điều đã giữ (người đó yêu cầu giữ) không bao giờ bị retire, và chỉ được update khi mọi trích dẫn là bản ghi của chính người đó trong job này (không phải của phòng, không phải lời nghe lỏm như dòng của khách); ngược lại quyết định quay về add. Bị ẩn khỏi recall, tìm kiếm và note như mọi hàng bị thay thế; tìm kiếm `history` vẫn liệt kê. Chỉ hàng của chính người đó; không bao giờ của phòng, của scope luật hay của khách; hàng sức khỏe hay tiền bạc chỉ đổi từ lời người đó yêu cầu giữ. Quên nguồn của item mới sẽ xóa nó và không khôi phục gì. Journal đếm `skip` và `retire` trong các lý do. Tắt thì không dòng nào mang `settle` và đêm chạy như trước, từng byte. Cần lamp-memory cùng bản build (bản cũ từ chối trường này) | Qua đêm, khi bạn nói điều gì đã thay đổi, đèn thôi trả lời theo phiên bản cũ. |
 
 ## Đo thời gian trả lời của tuyến thoại thứ hai (#9658)
 
@@ -1917,9 +1886,7 @@ fits, never list them", mô hình bỏ qua điều được hỏi ở cả hai c
 te1211e: của priscilla không nói nghề, cũng không nói con mèo Clementine dù ghi
 chú có; của rafael kể gia đình mà không nói môn hoá, nữ hộ sinh hay bass), từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
 byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
-khác; lượt không ai được nhận ra thì như trước (với
-`LAMP_MEMORY_UNPLACED_SOLE_OWNER`, tắt trong sản phẩm, worker của tuyến thứ hai
-coi chủ đèn duy nhất là đã được nhận ra, nên lượt đó được kể của chủ đèn). Tắt
+khác; lượt không ai được nhận ra thì như trước. Tắt
 thì như trước, từng byte. Các điều đã giữ trong đó được tính là đã cho xem, như
 các điều đã giữ của lượt, để một lời sửa hay một lời "quên cái đó" sau đó gọi
 được một dòng; dòng sở thích hay hồ sơ thì không bao giờ, vì bộ nhớ chỉ thay
