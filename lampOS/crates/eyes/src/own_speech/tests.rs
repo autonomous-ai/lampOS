@@ -992,8 +992,8 @@ fn a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before() {
     );
 }
 
-/// `LAMP_EYES_ASD_MFCC=own`: the read's ring is given to the detector's
-/// thread once, through any clone of the spans; none until it is given.
+/// Light-ASD's read's ring is given to the detector's thread once, through
+/// any clone of the spans; none until it is given.
 #[test]
 fn the_reads_ring_is_given_to_the_detectors_thread_once() {
     let shared = Shared::default();
@@ -1011,7 +1011,7 @@ fn the_reads_ring_is_given_to_the_detectors_thread_once() {
     assert!(std::sync::Arc::ptr_eq(&seen.sound, &given.sound));
 }
 
-// Light-ASD's sound on the detector's thread (`LAMP_EYES_ASD_MFCC=own`).
+// Light-ASD's sound on the detector's thread (`crate::asd::mfcc`).
 
 /// A 20 ms block of a made-up sound, `k` its count.
 fn sounding(k: u64) -> Vec<i16> {

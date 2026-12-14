@@ -1,7 +1,7 @@
-//! The eyes' own MFCCs for Light-ASD (`LAMP_EYES_ASD_MFCC=own`,
-//! `lamp_eyes::asd::mfcc`) allocate nothing per block once their buffers
-//! have grown: every allocation this test's thread makes is counted while
-//! 10 s of 20 ms blocks go through `Filler` into a read's ring.
+//! The eyes' own MFCCs for Light-ASD (`lamp_eyes::asd::mfcc`) allocate
+//! nothing per block once their buffers have grown: every allocation this
+//! test's thread makes is counted while 10 s of 20 ms blocks go through
+//! `Filler` into a read's ring.
 //!
 //! A test binary of its own, as its counting allocator serves the whole
 //! binary.
