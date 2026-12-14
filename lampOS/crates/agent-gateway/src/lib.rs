@@ -52,6 +52,9 @@ pub struct Turn {
     /// What kind of hand-over this is: a spoken task, a skill's `do.task`,
     /// or a make. Kept with the run, for progress and the journal.
     pub kind: TurnKind,
+    /// The folder the turn works in: a make's own (`None`: the session's
+    /// own place for it, [`process::Session`]'s fresh per-turn folder).
+    pub folder: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
