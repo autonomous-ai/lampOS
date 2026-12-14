@@ -33,4 +33,12 @@ Due reminders on this route go directly to speech after the standard
 validation, admission and memory exclusion. A repeat is announced as such.
 A late or grouped delivery uses a short cue for earlier items instead of
 estimating the delay. Each item gets its own bounded render in order. The
-lamp completes the group once. Neither chat service receives reminder text.
+lamp completes the group once. If an item produces no audio twice, delivery
+fails instead of marking the group complete. Neither chat service receives
+reminder text.
+
+On the agent route the lamp reads an admitted add-on quote, agent response
+or made skill's quoted text directly. Only the words inside the original
+say envelope reach speech. They grant no authority to call tools, enter
+neither chat nor memory, and cannot resume after a cut. A malformed frame
+fails before speech. If synthesis returns no audio twice, the turn fails.
