@@ -190,7 +190,7 @@ pub fn with_reach(online: Online, verdict: Option<bool>) -> Online {
     }
 }
 
-/// [`with_reach`], and with the idle probe (`--reach-idle on`, #1844) the
+/// [`with_reach`], and with the idle probe (#1844) the
 /// internet not answering is offline from `reach` with the link up too: on
 /// the second route as the only voice the link stays ready until a turn
 /// fails, so the lamp would say online through an outage nobody spoke in.
