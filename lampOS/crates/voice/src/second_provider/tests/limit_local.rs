@@ -187,10 +187,10 @@ async fn at_the_limit_a_plain_ask_is_done_without_the_model() {
     assert_eq!(names(&ran).len(), 2, "nothing run: {other:?}");
     assert_eq!(script.asked.lock().unwrap().len(), 2, "no chat: {other:?}");
 
-    // Refused by its function: the limit's own way (here quiet, named
-    // within 5 min), and the function run once, not again after the chat.
+    // A directed request the local function refuses still gets the cached
+    // limit line during backoff. No extra chat or second function call.
     let refused = sent_with_down(&mut engine, 5).await;
-    assert_eq!(refused, quiet, "{refused:?}");
+    assert!(only(&refused, &limit), "{refused:?}");
     assert_eq!(
         names(&ran),
         ["light_brighter", "volume_down", "light_cooler"]
