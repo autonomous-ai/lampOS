@@ -244,7 +244,7 @@ live with?
 | # | Step | Issue, PR | Owner | Status |
 |---|---|---|---|---|
 | 1 | Every direct call publishes `actions/done` (no content) | #9145; PR #9168 (#9218 follows) | Builder #3 | merged 2 Dec, off |
-| 2 | `lamp-world` publishes `world/state` (`LAMP_WORLD`, on in the product unit); lamp-voice can add a short "what I know now" to DeepSeek's turn (`LAMP_VOICE_WORLD_CONTEXT`, off) | #9154; PRs #9161 and #9164 | first builder | publisher enabled in unit, voice check 14 Dec |
+| 2 | `lamp-world` publishes `world/state` (`LAMP_WORLD`, on in the product unit); lamp-voice can add a short "what I know now" to DeepSeek's turn | #9154; PRs #9161 and #9164 | first builder | publisher enabled in unit, voice check 14 Dec |
 | 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `lamp-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | merged 2 Dec, off |
 | 4 | The simple-call rule decides whether the lamp answers. The comparison with policy decisions was retired after the shadow trial. | #9146; #10173 | Core Loop | comparison removed 13 Dec |
 | 5 | Feedback as a topic: each lamp judges its own actions from what happens next, with no one asked (the product owner's re-scope on #9147, 1 Dec: no thumbs in the app). Implicit signals come first, counted from the journals (off, not yet a reward) | #9147; #9158 (PR #9163) | first builder; Tests (the implicit rows) | implicit rows in review |
