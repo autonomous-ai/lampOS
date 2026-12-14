@@ -88,8 +88,7 @@ has "Mood's state is checked" "$T/said" "sessions=1 sequences_rising=true pace_m
 has "the head is in step with Mood" "$T/said" "fit_to_mood_breath=1.00 in_step=true"
 has "on's period is Mood's" "$T/said" "period_s=4.34"
 has "CPU is said for each part" "$T/said" "on cpu_ms voice=0 expression=0 mood=0"
-has "Mood runs with its switch, as the bus's user" "$T/run-args" "--unit=lamp-mood-check --uid=orangepi --gid=orangepi"
-has "LAMP_MOOD is on" "$T/run-args" "-E LAMP_MOOD=on"
+has "Mood runs as the bus's user" "$T/run-args" "--unit=lamp-mood-check --uid=orangepi --gid=orangepi"
 has "with the lamp's zone" "$T/run-args" "serve --zone system --bus-root /run/lampos-bus"
 has "Mood is stopped after" "$T/stops" "stop"
 [[ ! -e $T/mood-running ]]; check "nothing left running" 0 $?

@@ -30,7 +30,7 @@ const AIR_REDUCTION: f64 = 0.08;
 const SLEEP_THRESHOLD: f64 = 0.25;
 const CHANGE_DELTA: f64 = 0.01;
 const EVENT_STREAMS: usize = 14;
-/// How someone near seems (#1671, `LAMP_MOOD_SEEMS`): small, like a pet's,
+/// How someone near seems (#1671): small, like a pet's,
 /// and nothing kept of anyone. A smile is two `positive` reads in a row
 /// (about 4 s); someone low, three `negative` (about 6 s).
 pub const SMILE_READS: u8 = 2;

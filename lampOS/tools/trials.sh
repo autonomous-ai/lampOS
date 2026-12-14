@@ -541,7 +541,7 @@ mkdir -p @UNIT_DIR@/lamp-expression.service.d && printf "[Service]\nExecStart=\n
       # 25 s and the liveliness about 40 s, and only one counts in 120 s
       # (mood SUDDEN_COOLDOWN_US), so it's asked for 40 s in, to be still
       # there at the minute (the reviewer on #2042, P2-1).
-      CAUSE='run systemd-run --unit=lamp-trial-mood --uid=@EXPRESSION_USER@ --gid=@EXPRESSION_GROUP@ -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths=@BUS_ROOT@ -E LAMP_MOOD=on @MOOD_BIN@ serve --zone system --bus-root @BUS_ROOT@ && sleep 1 && systemctl is-active --quiet lamp-trial-mood
+      CAUSE='run systemd-run --unit=lamp-trial-mood --uid=@EXPRESSION_USER@ --gid=@EXPRESSION_GROUP@ -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths=@BUS_ROOT@ @MOOD_BIN@ serve --zone system --bus-root @BUS_ROOT@ && sleep 1 && systemctl is-active --quiet lamp-trial-mood
 wait 40
 play one clap, close to the lamp, now (by day: Mood breathes at the plain pace until it; at night it need not)'
       AFTER='run systemctl stop lamp-trial-mood 2>/dev/null; systemctl reset-failed lamp-trial-mood 2>/dev/null; true

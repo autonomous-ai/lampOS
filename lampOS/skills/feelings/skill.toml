@@ -7,8 +7,7 @@
 # schema, as lamp-skills reads it").
 needs = ["eyes", "body", "light"]
 # A core skill (docs/skills.md, "Core and installable skills"), installed
-# disabled until its lamp check (install::PRODUCT_SKILLS_OFF). Without Mood
-# (LAMP_MOOD=on) mood/state says nothing and it does nothing.
+# disabled until its lamp check (install::PRODUCT_SKILLS_OFF). It waits for fresh mood/state.
 kind = "core"
 version = "1.0.0"
 # Six a day at most, counted from the local midnight.
