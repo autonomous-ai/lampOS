@@ -5240,20 +5240,8 @@ pub fn serve(
         );
     }
     engine = engine.saying_at_once(say_at_once);
-    // At the usage limit, a plain light or volume ask done with no model
-    // (`LAMP_LIMIT_LOCAL_ASKS=on`, #7346): its words are matched in English,
-    // and its lines are the acting part's English ones.
-    let limit_local = crate::second_provider::limit_local::on();
-    if limit_local && language.is_none() {
-        eprintln!(
-            "lamp-voice second: at the usage limit, a plain light or volume ask, or the time, is done without the model (LAMP_LIMIT_LOCAL_ASKS)"
-        );
-    } else if limit_local {
-        eprintln!(
-            "lamp-voice second: the asks done without the model at the usage limit are English, and the owner's language is {language:?}; the limit is said as without LAMP_LIMIT_LOCAL_ASKS"
-        );
-    }
-    engine = engine.doing_at_the_limit(limit_local && language.is_none());
+    // Only English has a complete local vocabulary and rendered clips.
+    engine = engine.for_limit_language(language);
     // A voice make offered: its opening for a bare make_skill call rendered
     // ahead in the owner's language (#7554).
     engine = engine.rendering_make_opening(

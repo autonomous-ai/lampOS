@@ -46,11 +46,9 @@ pub(super) fn set_for_test(on: Option<bool>) {
 
 /// Whether a spoken line refused only by 429s (the usage limit among them)
 /// is sent all the same, for the route to do a plain light or volume ask
-/// with no model (`LAMP_LIMIT_LOCAL_ASKS`, #7346): that switch (the down
-/// line that tells the limit and keeps other lines quiet is always on), and
-/// the owner's language English, the only one its words are matched in.
-pub(super) fn limit_local_on() -> bool {
-    crate::second_provider::limit_local::on() && crate::language::at_start().is_none()
+/// without the model (#7346). Only English has the local vocabulary.
+pub(super) fn english_at_limit() -> bool {
+    crate::language::at_start().is_none()
 }
 
 /// While refusing, one turn is sent to find the service back this often.
@@ -141,7 +139,7 @@ impl ModelRefusing {
     }
 
     /// Refusing, and only ever with 429s ("rate_limited"), the usage
-    /// limit's status ([`limit_local_on`]).
+    /// limit's status ([`english_at_limit`]).
     pub(super) fn only_rate_limited(&self) -> bool {
         self.refusing() && self.said.iter().all(|kind| *kind == "rate_limited")
     }
@@ -303,7 +301,7 @@ mod tests {
         assert!(!well.holds(6) && well.health(6).is_none());
     }
 
-    /// `LAMP_LIMIT_LOCAL_ASKS` (#7346): the coordinator sends a spoken line
+    /// (#7346): the coordinator sends a spoken line
     /// held only for 429s (the usage limit's status), so the route can do a
     /// plain light or volume ask with no model; a refusal that is or was
     /// ever anything else (a 402, a key, unreachable) still holds it.

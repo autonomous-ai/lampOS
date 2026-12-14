@@ -468,7 +468,7 @@ down line for the failed request ("Sorry, my thoughts are slow just now. Ask
 me again in a moment.", the shorter "Still slow, sorry.", or "I've hit my
 usage limit." for a usage-limit 429, second-voice.md; and a later ask in
 the same usage-limit run, which hears nothing since the limit was said once;
-or, with `LAMP_LIMIT_LOCAL_ASKS`, a light or volume ask done at the limit
+or, in English, a light or volume ask done at the limit
 with no model, which says its own short line instead, or the time asked
 there, said from the lamp's clock),
 it tells the coordinator so with `DownLineSaid`, after the line's audio and
@@ -480,8 +480,7 @@ the key, not whether the turn had audio: a turn that played part of its
 answer and then failed mid-sentence still says `turn_lost`, since nothing
 told the person it broke, and so does a turn with nothing played. The route's
 "Sorry, I can't answer just now." (`DOWN_LINE_CANNOT`) sends no
-`DownLineSaid`. A due timer or reminder rung at the usage limit with
-`LAMP_LIMIT_LOCAL_ASKS` ("Your timer is done.", "You have a reminder.",
+`DownLineSaid`. A due timer or reminder rung at the usage limit in English ("Your timer is done.", "You have a reminder.",
 #7642) is no failure: its turn ends answered, so no notice is selected.
 
 `failure_notice_selected`, `failure_notice_attempted`,

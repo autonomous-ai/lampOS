@@ -6883,10 +6883,10 @@ fn conversation_with_gate_inner(
     // `LAMP_VOICE_DAY_SHED` (#7664): the lamp's day as the worker read it
     // on the relay's answers, looked at once a second at most.
     let mut day_look = crate::day_shed::Look::from_environment();
-    // With `LAMP_LIMIT_LOCAL_ASKS=on` (#7346): a spoken line is not held for
+    // For English (#7346): a spoken line is not held for
     // 429s alone, so the route can do a plain light or volume ask without
     // the model; its own down line keeps the room's other lines quiet.
-    let limit_local = model_refusing::limit_local_on();
+    let limit_local = model_refusing::english_at_limit();
     let mut model_refusing = model_refusing::ModelRefusing::default();
     // With `LAMP_CARE_LINE=on` (#7689): words of self-harm heard hold what
     // nobody asked for for 30 minutes, on either route.
