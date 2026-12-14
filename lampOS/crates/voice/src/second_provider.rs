@@ -27403,15 +27403,6 @@ async fn answer(
         agent: false,
     };
     let saying = playback.say(queued, round_waited);
-    // The model's answer ended: all its pieces are handed on, though not all
-    // are said yet (`LAMP_CUT_IN_WORDLESS_RESUMES`, [`Written`]).
-    let writing = async move {
-        let wrote = writing.await;
-        if wrote.is_ok() {
-            shared.wrote_whole(request, None);
-        }
-        wrote
-    };
     let ended = tokio::try_join!(writing, saying);
     // A stop said over a parked look ended it as the line took it (above);
     // any other line that played nothing puts it back before its turn's end

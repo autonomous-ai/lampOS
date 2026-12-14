@@ -157,7 +157,6 @@ async fn stream_reply(
             if stale() {
                 return Err(Stop::Held);
             }
-            shared.wrote_piece(request, &piece);
             if let Ok(mut said) = shared.lamp_said.lock() {
                 if said.0 != request {
                     *said = (request, String::new());
@@ -181,7 +180,6 @@ async fn stream_reply(
             break;
         }
     }
-    shared.wrote_whole(request, None);
     drop(tx);
     // Keep packet producers alive until drained. Dropping this future on a
     // cut aborts all outstanding synthesis requests with the turn.

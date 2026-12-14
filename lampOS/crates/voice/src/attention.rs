@@ -1857,7 +1857,7 @@ pub const NAME_AT_THE_START_US: u64 = 1_300_000;
 /// the one window the lamp shows it listens for, the ring's listening face
 /// ([`crate::ring_face::TAP_LISTENS_US`]) uses the control turn window.
 /// A request that begins inside it keeps it however long it goes on.
-pub const TAPPED_BEFORE_US: u64 = crate::control_turn::OPEN_FOR_US;
+pub const TAPPED_BEFORE_US: u64 = 8_000_000;
 const TAPPED: &str = "someone tapped its head to talk to it";
 /// A computer opened a turn through lamp-control (`docs/control.md`,
 /// "Turns and listening"), and the line began in its window: a call, as a
