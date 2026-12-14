@@ -1,6 +1,7 @@
-> **PM override, 14 Dec 19:2x:** `LAMP_VOICE_WORLD_CONTEXT` is **ON**, not REMOVE, by the product owner's own word ("turn on world view for the old voice"). Final count: ON 41, REMOVE 135.
+> **PM override, 14 Dec 19:2x:** `LAMP_VOICE_WORLD_CONTEXT` is **ON**, not REMOVE, by the product owner's own word ("turn on world view for the old voice"). Final count: ON 42, REMOVE 134 (with `LAMP_FACE_KNOWN_UNSURE` ON as a privacy guard, below).
 
-# ON 40 · REMOVE 136 · 176 waiting switches
+# ON 42 · REMOVE 134 · 176 waiting switches
+> **Kept together:** `LAMP_HISTORY_FORGET` is removed only because `LAMP_HISTORY_SEND` is removed too; if history is ever sent to the account again, forgetting must come with it.
 
 ## Counts by program
 
@@ -25,7 +26,7 @@
 - **lamp-skills** — ON 0, REMOVE 4
 - **lamp-tasks** — ON 1, REMOVE 6
 - **lamp-update** — ON 1, REMOVE 2
-- **lamp-voice** — ON 30, REMOVE 102
+- **lamp-voice** — ON 31, REMOVE 101
 
 The total counts each register row once. Program counts include each participating service, so shared switches appear under more than one program.
 
@@ -48,7 +49,7 @@ Paths in the table start at `lampOS/crates/`. The last column lists the main sou
 | `LAMP_CUT_IN_OVER_BED` | lamp-voice | REMOVE | Requiring a special interruption over chatter could trap a listener in an answer. Continuous stop recognition is absent. | `voice/src/turn_taking.rs:125` | Keep ordinary cut-ins over background talk. `voice/src/turn_taking.rs` `voice/src/coordinator.rs` |
 | `LAMP_BACKCHANNEL_DEBUG` | lamp-voice | REMOVE | Logging short reactions does nothing to help the lamp listen. | `voice/src/stop_words.rs:405` | Keep the log silent. `voice/src/stop_words.rs` `voice/src/coordinator.rs` |
 | `LAMP_ASIDES_HOLD` | lamp-voice | REMOVE | The absent stop listener cannot classify asides, and a brief reaction may be a real interruption. | `voice/src/stop_words.rs:392` | Leave short sounds to normal turn taking. `voice/src/stop_words.rs` `voice/src/coordinator.rs` |
-| `LAMP_CUT_INS_NOT_TALK` | lamp-voice | REMOVE | Discounting interruptions as room evidence hurt the earlier comparison, with 7 of 20 accepted versus 8. | `voice/src/room_told.rs:840` | Keep counting the same overlapping lines. `voice/src/room_told.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
+| `LAMP_CUT_INS_NOT_TALK` | lamp-voice | REMOVE | Discounting interruptions as room evidence has no measured benefit (the one comparison, #828, was within the room's own hour-to-hour noise). | `voice/src/room_told.rs:840` | Keep counting the same overlapping lines. `voice/src/room_told.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_FACE_GAP_HOLD` | lamp-voice | REMOVE | The newer no-face setting already keeps track of the person through a brief gap and takes precedence. | `voice/src/memory_scope.rs:101` | Retain the separate no-face and visible-face bounds. `voice/src/memory_scope.rs` `voice/src/process.rs` |
 | `LAMP_NAME_OPENS_FLOOR_MS` | lamp-voice | ON | A clear call lowers the volume threshold for three seconds so a soft question can get through. | `voice/src/room_floor.rs:71` | — |
 | `LAMP_FOLLOWS_ON` | lamp-voice | REMOVE | Simple call already admits quick follow-ups. An extra chat hint can misread a change of subject. | `voice/src/follows_on.rs:36` | Keep the call window without the additional prompt note. `voice/src/follows_on.rs` `voice/src/second_provider/worker.rs` `voice/src/provider_worker.rs` `voice/src/second_provider.rs` |
@@ -121,7 +122,7 @@ Paths in the table start at `lampOS/crates/`. The last column lists the main sou
 | `LAMP_PLAY_URL` | lamp-play | REMOVE | The proposed player relies on streaming into voice. Without that path the listener gets no episode. | `play/src/main.rs:20` | Keep the URL player inactive and normal local playback intact. `play/src/main.rs` `play/src/accept.rs` |
 | `LAMP_NO_WORDS_AGAIN` | lamp-voice | REMOVE | A forced second attempt and scripted fallback can replace intentional silence. Played calls do not resolve that ambiguity. | `voice/src/second_provider/worker.rs:5411` | Keep the current handling of empty replies. `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
 | `LAMP_NAME_MOVING_LEAST` | lamp-name | REMOVE | A higher wake threshold during motion could miss someone asking the lamp to stop moving. | `name/src/main.rs:990` | Keep the regular wake threshold during gestures. `name/src/main.rs` |
-| `LAMP_VOICE_WORLD_CONTEXT` | lamp-voice | REMOVE | A wrong headcount breaks the illusion of attention. The [paired room and latency check](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7684301602) remains unverified. | `voice/src/world_told.rs:40` | Keep the world publisher without injecting its summary into each turn. `voice/src/world_told.rs` `voice/src/process.rs` `voice/src/second_provider/worker.rs` |
+| `LAMP_VOICE_WORLD_CONTEXT` | lamp-voice | ON | The product owner's own word: the lamp's own mind is told who is in the room (counts and states only), as a living companion would know. | `voice/src/world_told.rs:40` | — |
 | `LAMP_VOICE_GOALS` | lamp-voice | REMOVE | These additional tools break the tested function list. Unreliable goal tracking would make promises the lamp cannot keep. | `voice/src/policy_goals.rs:70` | Keep the current tools and conversation preferences. `voice/src/policy_goals.rs` `voice/src/process.rs` `voice/src/tools.rs` |
 | `LAMP_SECOND_SEEMS` | lamp-voice | ON | With permission, a recent expression can help the mind choose a warmer tone for the person in sight. | `voice/src/seems_told.rs:113` | — |
 | `LAMP_SECOND_DOING` | lamp-voice | ON | Fresh activity from the opted-in desk gives the mind context for a relevant reply without forcing a comment. | `voice/src/doing_told.rs:207` | — |
@@ -137,7 +138,7 @@ Paths in the table start at `lampOS/crates/`. The last column lists the main sou
 | `LAMP_KEEP_DATES` | lamp-voice | ON | Saving the calendar date alongside relative wording keeps later recollections anchored to the right day. | `voice/src/remember.rs:8055` | — |
 | `LAMP_APP_MEMORY` | lamp-voice | REMOVE | The install check excludes this app context. A single paired exercise cannot establish separation across apps and people. | `voice/src/app_context.rs:70` | Keep conversation independent of live app notes and retain existing deletion support. `voice/src/app_context.rs` `voice/src/process.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_MEMORY_NOTE_HABITS` | lamp-voice | ON | A known person’s recurring routines give the mind useful context without attributing them to everyone in the room. | `voice/src/remember.rs:8079` | — |
-| `LAMP_MEMORY_NIGHTLY_SETTLE` | lamp-voice | REMOVE | The combined corpus found 19 correct in both arms, with more questions in the changed arm. No clear gain justifies merging memories. | `voice/src/nightly.rs:495` | Keep existing nightly summaries without automatic conflict settlement. `voice/src/nightly.rs` `voice/src/process.rs` `voice/src/remember.rs` |
+| `LAMP_MEMORY_NIGHTLY_SETTLE` | lamp-voice | REMOVE | The combined corpus found (no sourced figure), with more questions in the changed arm. No clear gain justifies merging memories. | `voice/src/nightly.rs:495` | Keep existing nightly summaries without automatic conflict settlement. `voice/src/nightly.rs` `voice/src/process.rs` `voice/src/remember.rs` |
 | `LAMP_MEMORY_ROOM_AFTER_FORGET` | lamp-voice | ON | After someone clears their memories, leaving personal room notes out for the rest of the day helps the lamp respect that request. | `voice/src/remember.rs:15924` | — |
 | `LAMP_MEMORY_DONE_IN_PLACE` | lamp-voice | REMOVE | A later affirmation could be applied to an interrupted write. The required confirmation retest is unresolved. | `voice/src/remember/heard.rs:129` | Keep current completed-write matching and confirmation scope. `voice/src/remember/heard.rs` `voice/src/process.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` `voice/src/remember.rs` |
 | `LAMP_MEMORY_NUMBERS_RECALL_FIT` | lamp-voice | REMOVE | Number matching also changes how partial recall is handled. The combined accuracy and privacy result is missing. | `voice/src/remember.rs:21098` | Keep existing heard-word matching and recall limits. `voice/src/remember.rs` `voice/src/process.rs` |
@@ -176,7 +177,7 @@ Paths in the table start at `lampOS/crates/`. The last column lists the main sou
 | `LAMP_TASKS_COMPUTER_TASKS` | lamp-tasks | REMOVE | A trusted computer could confirm work without the person speaking. The paired control path is also off by default. | `tasks/src/runtime.rs:6805` | Keep ordinary task approval and deny computer-prepared work on this route. `tasks/src/runtime.rs` `control/src/server.rs` |
 | `LAMP_PEEK` | lamp-peek | REMOVE | A developer dashboard does not help the lamp pay attention to someone in the room. | `peek/src/main.rs:57` | Keep the listener closed by default and preserve the owner’s separate monitor choice. `peek/src/main.rs` `peek/src/lib.rs` `cloud/src/monitor.rs` `setup/src/change.rs` |
 | `LAMP_BODY_OWN_RANGES` | lamp-body | REMOVE | Rejecting an arm position can end movement entirely. The register has no successful per-lamp range check for normal gestures. | `body/src/bin/lamp-body.rs:1838` | Keep the existing motion bounds, load checks and stops. `body/src/bin/lamp-body.rs` `body/src/body.rs` |
-| `LAMP_BODY_MOVE_QUEUE` | lamp-body | REMOVE | The body test expressly excludes queued motion. Unverified moves could keep going after the person expects a pause. | `body/src/bin/lamp-body.rs:2187` | Keep individual moves and their current stop behavior. `body/src/bin/lamp-body.rs` `body/src/moves.rs` |
+| `LAMP_BODY_MOVE_QUEUE` (already removed by #10535) | lamp-body | REMOVE | The body test expressly excludes queued motion. Unverified moves could keep going after the person expects a pause. | `body/src/bin/lamp-body.rs:2187` | Keep individual moves and their current stop behavior. `body/src/bin/lamp-body.rs` `body/src/moves.rs` |
 | `LAMP_ENERGY_FROM_MODEL` | lamp-cloud | ON | When the owner leaves energy unset, movement can match the personality they chose. | `cloud/src/main.rs:169` | — |
 | `--steady-rate` | lamp-eyes | REMOVE | Slower checks on a still face make the lamp slower to follow a small movement. | `eyes/src/main.rs:305` | Keep the current face check rate. `eyes/src/main.rs` |
 | `--look-on-change` | lamp-eyes | REMOVE | Skipping checks until the picture changes could delay welcoming a quiet arrival. | `eyes/src/main.rs:312` | Keep checking for faces even when the view seems unchanged. `eyes/src/main.rs` |
@@ -192,7 +193,7 @@ Paths in the table start at `lampOS/crates/`. The last column lists the main sou
 | `LAMP_FACES_PAGE` | lamp-cloud | ON | People can see who the lamp recognizes and remove a mistaken face and its linked memories. | `cloud/src/faces.rs:54` | — |
 | `LAMP_MEMORY_EMBED_CACHE` | lamp-memory | REMOVE | Exact repeat questions are rare and the corpus has no demonstrated timing gain. Most people would hear no difference. | `memory/src/semantic.rs:107` | Embed each query as today and keep the local semantic index. `memory/src/semantic.rs` |
 | `LAMP_SEEMS_BROW_LOW` | lamp-eyes | REMOVE | A lowered brow might mean concentration. Labeling it distress risks a patronizing reply. | `eyes/src/main.rs:1281` | Keep existing expression scores without this extra inference. `eyes/src/main.rs` `eyes/src/blendshapes.rs` |
-| `LAMP_FACE_KNOWN_UNSURE` | lamp-eyes | REMOVE | Hiding a recently known face during a missed print could make the lamp forget whom it is addressing. | `eyes/src/who.rs:2153` | Keep the current hold and release rules without moving the identity aside. `eyes/src/who.rs` `eyes/src/main.rs` |
+| `LAMP_FACE_KNOWN_UNSURE` | lamp-eyes | ON | A privacy guard: a known face stays hidden from every reader of the known file while its print is missing. It protects a person, so it ships on. | `eyes/src/who.rs:2153` | — |
 | `--seems-log` | lamp-eyes | REMOVE | Writing a file of expression scores does nothing to improve the person’s interaction. | `eyes/src/main.rs:358` | Keep normal consented expression processing without the measurement file. `eyes/src/main.rs` |
 | `LAMP_PRESENCE_FAR` | lamp-eyes | REMOVE | A quiet person across the room could vanish from the count simply by sitting still. | `eyes/src/bus_out.rs:659` | Keep existing distant presence handling. `eyes/src/bus_out.rs` `eyes/src/main.rs` |
 | `LAMP_EYES_PITCH_GAZE` | lamp-eyes | REMOVE | Extra head and eye measurements have no direct response here and the product test excludes them. | `eyes/src/bus_out.rs:586` | Keep existing tracked-face fields without extra gaze estimates. `eyes/src/bus_out.rs` `eyes/src/main.rs` |
@@ -269,6 +270,7 @@ Environment=LAMP_HEAT_BACKOFF=on
 
 ### lamp-voice.service
 
+Environment=LAMP_VOICE_WORLD_CONTEXT=on
 ```ini
 Environment=LAMP_NAME_OPENS_FLOOR_MS=3000
 Environment=LAMP_REACH_PROBE=on
