@@ -48,8 +48,8 @@ có từ đặc trưng mà lượt đi xóa quan sát ấy thì để lại đi�
 ở trạng thái không hiện hành; `days::walk_versions`). Lượt đi qua liên kết vẫn tiếp tục
 qua những lượt được giữ lại, và bản sao được so với từ của từng phiên bản
 riêng, nên bản sao của «tím» mới vẫn bị xóa dù không có «xanh mòng két» cũ.
-Voice chỉ yêu cầu quy tắc này bằng `selective:true` khi không bật
-`LAMP_MEMORY_LINK_USED`; khi bật (liên kết nghĩa là đã dùng), lệnh quên xóa
+Voice chỉ yêu cầu quy tắc này bằng `selective:true` khi không liên kết
+theo những gì lượt đã dùng; khi có (liên kết nghĩa là đã dùng), lệnh quên xóa
 mọi thứ có liên kết như trước. Lệnh quên không có trường này (voice cũ) cũng
 như trước; memory cũ từ chối trường này và voice gửi lại một lần không kèm nó.
 Quy tắc chỉ đọc những dòng nó có thể xóa (#3871): các dòng có liên kết đến từ
@@ -668,11 +668,9 @@ byte. Memory cũ từ chối trường này (`bad_request`) và phiên không c�
 nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 [memory-days.md](../memory-days.md), "A rich session note".
 
-## Thói quen trong ghi chú của một người (`habits`, `LAMP_MEMORY_NOTE_HABITS`, #9425, tắt)
+## Thói quen trong ghi chú của một người (`habits`, #9425, bật cùng Days)
 
-Với `habits:true` trong `session_open` (công tắc `LAMP_MEMORY_NOTE_HABITS`
-của voice, tắt trừ khi đặt đúng `on`, chỉ với Days, không có trong unit sản
-phẩm; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
+Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
 căn phòng), ghi chú riêng của người đó có thêm trường `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
 hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.

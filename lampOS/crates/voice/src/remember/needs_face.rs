@@ -3,7 +3,7 @@
 //! colour is blue", said with no face known, was kept as the room's, so
 //! every later visitor's sessions carried it. With the switch, and nobody
 //! known, a `remember` and the observation pass's proposals keep nothing
-//! that `LAMP_MEMORY_ROOM_AFTER_FORGET`'s detector
+//! that the room-after-forget rule's detector
 //! ([`super::about_someone`]) marks as about a person. A room fact ("the
 //! plant needs water on Fridays") is kept as before, and a known face's own
 //! is kept to them. A conversation nobody known was seen in is not given to

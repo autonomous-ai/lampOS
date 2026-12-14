@@ -3015,23 +3015,20 @@ pub fn switch_note_rich(on: bool, bytes: u64) -> bool {
     *NOTE_RICH.get_or_init(|| on)
 }
 
-/// Only the exact value `on`, with the Days client (#9425, off unless set):
-/// a known person's own session open asks Days for their habits
-/// (`"habits":true`), the nightly patterns seen on several days, and the
-/// note tells them after the person's rules ([`habits_note`]) as a hint
-/// for how to treat them. Off, the request and the note are as before. An
-/// older Days refuses the field (`bad_request`), and the session then has
-/// no note of theirs, so upgrade the voice and the memory together.
-pub const NOTE_HABITS_ENVIRONMENT: &str = "LAMP_MEMORY_NOTE_HABITS";
+/// With the Days memory (#9425): a known person's own session open asks Days
+/// for their habits (`"habits":true`), the nightly patterns seen on several
+/// days, and the note tells them after the person's rules ([`habits_note`]) as
+/// a hint for how to treat them. An older Days refuses the field
+/// (`bad_request`), and the session then has no note of theirs, so upgrade the
+/// voice and the memory together.
 static NOTE_HABITS: OnceLock<bool> = OnceLock::new();
 
-/// Whether a person's session open asks for their habits
-/// ([`NOTE_HABITS_ENVIRONMENT`]).
+/// Whether a person's session open asks for their habits.
 pub fn note_habits_on() -> bool {
     NOTE_HABITS.get() == Some(&true)
 }
 
-/// Set it once for this process, as [`start`] does from the environment;
+/// Set it once for this process, as [`start`] does with the Days memory;
 /// the first setting stands.
 pub fn switch_note_habits(on: bool) -> bool {
     *NOTE_HABITS.get_or_init(|| on)
@@ -3067,9 +3064,7 @@ fn tiers_ideas_fields(request: &mut Value, strength: bool, profile: bool) {
 /// linked to every later exchange of the session that is the same
 /// person's, so a follow-up that says "it" goes with the turn it follows;
 /// that carry ends with a session that presents no resumption, or the
-/// session's close. Off, every exchange is linked to every
-/// source the session was shown, as before.
-pub const LINK_USED_ENVIRONMENT: &str = "LAMP_MEMORY_LINK_USED";
+/// session's close.
 static LINK_USED: OnceLock<bool> = OnceLock::new();
 
 /// Whether an exchange links only to what its turn used.
@@ -3077,31 +3072,28 @@ pub fn link_used_on() -> bool {
     LINK_USED.get() == Some(&true)
 }
 
-/// Set it once for this process, as [`start`] does from the environment;
+/// Set it once for this process, as [`start`] does with the Days memory;
 /// the first setting stands.
 pub fn switch_link_used(on: bool) -> bool {
     *LINK_USED.get_or_init(|| on)
 }
 
-/// Only the exact value `on`, with the Days client (#2849, the first
-/// builder's yes, 23 Oct 09:37; off unless set): a room line said by one
-/// known person keeps their id beside it in the memory (`speaker` on
-/// `append_linked` and `remember`), and that person's "forget everything"
-/// (`forget_all`, answered `ok`) also sends `forget_said`, so the room's
-/// lines they said go too. The speaker is only ever the one known face the
-/// eyes saw saying that line ([`speaker_of`]), so it needs
-/// `LAMP_EYES_SPEAKING=on`; without it no line has a speaker, and the start
-/// says so. The id is never told to anyone nor used to pick what is said.
-/// Off, nothing new is sent.
-pub const ROOM_SPEAKER_ENVIRONMENT: &str = "LAMP_MEMORY_ROOM_SPEAKER";
+/// With the Days memory (#2849): a room line said by one known person keeps
+/// their id beside it in the memory (`speaker` on `append_linked` and
+/// `remember`), and that person's "forget everything" (`forget_all`, answered
+/// `ok`) also sends `forget_said`, so the room's lines they said go too. The
+/// speaker is only ever the one known face the eyes saw saying that line
+/// ([`speaker_of`]), so it needs `LAMP_EYES_SPEAKING=on`; without it no line
+/// has a speaker, and the start says so. The id is never told to anyone nor
+/// used to pick what is said.
 static ROOM_SPEAKER: OnceLock<bool> = OnceLock::new();
 
-/// Whether the room's lines keep who said them ([`ROOM_SPEAKER_ENVIRONMENT`]).
+/// Whether the room's lines keep who said them.
 pub fn room_speaker_on() -> bool {
     ROOM_SPEAKER.get() == Some(&true)
 }
 
-/// Set it once for this process, as [`start`] does from the environment;
+/// Set it once for this process, as [`start`] does with the Days memory;
 /// the first setting stands.
 pub fn switch_room_speaker(on: bool) -> bool {
     *ROOM_SPEAKER.get_or_init(|| on)
@@ -3112,9 +3104,9 @@ pub fn switch_room_speaker(on: bool) -> bool {
 /// in this run.
 pub const ROOM_SPEAKER_KEPT_WITHOUT: &str = "room line kept without its speaker (older memory)";
 
-/// The start's line with [`ROOM_SPEAKER_ENVIRONMENT`] on and the eyes not
-/// judging who speaks.
-pub const ROOM_SPEAKER_NO_EYES: &str = "no room line is kept with who said it: the room speaker switch is on but the eyes do not judge who speaks (LAMP_EYES_SPEAKING)";
+/// The start's line with the Days memory and the eyes not judging who speaks.
+pub const ROOM_SPEAKER_NO_EYES: &str =
+    "no room line is kept with who said it: the eyes do not judge who speaks (LAMP_EYES_SPEAKING)";
 
 /// Who said a room line (#2849): the memory id ([`crate::known_faces::memory_person`])
 /// of the known person whose face, and no other, the eyes saw saying it
@@ -3132,7 +3124,7 @@ pub fn speaker_of(line: Option<&crate::speaking_faces::LineSeen>) -> Option<Stri
 }
 
 /// Whether a room line is sent with who said it, shared by the client and
-/// its writer ([`HandOns`]): [`ROOM_SPEAKER_ENVIRONMENT`], read when the
+/// its writer ([`HandOns`]): [`room_speaker_on`], read when the
 /// client is made, and whether an older memory has refused the field in
 /// this run ([`send_with_speaker`]).
 #[derive(Default)]
@@ -3163,7 +3155,7 @@ impl RoomSpeaker {
     /// Whether a guest line's write in `person`'s scope carries the guest's
     /// mark (#8639, [`guest`]): only the room's, while no older memory
     /// refused the mark ([`send_with_speaker`]). Whatever
-    /// [`ROOM_SPEAKER_ENVIRONMENT`] is: the mark is the guest switch's.
+    /// [`room_speaker_on`] is: the mark is the guest switch's.
     fn guest(&self, person: Option<&str>) -> bool {
         person.is_none() && !self.guest_refused.load(Ordering::Acquire)
     }
@@ -3665,22 +3657,16 @@ fn facts_in(snapshot: &Value) -> usize {
         .unwrap_or(0)
 }
 
-/// Only the exact value `on`, with the Days client and
-/// [`FORGET_ALL_ENVIRONMENT`] (#2849's find, seen again in #1693's c0a4
-/// run; the first builder's yes on #2602, 23 Oct 03:31): for the rest of
-/// the local day after someone known said "forget everything about me",
-/// their turns are given none of the room's kept things or exchanges that
-/// are about a person ([`about_someone`]): not in a session's note, nor in
-/// what recall or search gives from the room's. The room's other things
-/// still reach them. Remembered in this process only: a restart forgets
-/// who forgot. Off, the room's reach them as before.
-pub const ROOM_AFTER_FORGET_ENVIRONMENT: &str = "LAMP_MEMORY_ROOM_AFTER_FORGET";
-
-/// How many people [`ROOM_AFTER_FORGET_ENVIRONMENT`] remembers at once.
+/// After a known person's "forget everything about me" (#2849, with
+/// [`FORGET_ALL_ENVIRONMENT`]): for the rest of that local day their turns are
+/// given none of the room's kept things or exchanges that are about a person
+/// ([`about_someone`]), in a session's note, recall or search. The room's other
+/// things still reach them. Held in this process only: a restart forgets who
+/// forgot. This is how many people it remembers at once.
 const FORGOT_MOST: usize = 64;
 
 /// The words that make a line about a person for
-/// [`ROOM_AFTER_FORGET_ENVIRONMENT`]: the first person, the second's own
+/// [`FORGOT_MOST`]'s rule: the first person, the second's own
 /// ("your favourite colour is green", Fourteen's P3 on #3142) and the
 /// third. "we" and "our" are left out: they are the household's; so is a
 /// bare "you", which most of the lamp's own lines hold.
@@ -3718,7 +3704,7 @@ const NOT_POSSESSIVE: [&str; 11] = [
 ];
 
 /// Whether a line's words are about a person, for
-/// [`ROOM_AFTER_FORGET_ENVIRONMENT`]: a word of [`PERSON_WORDS`] ("I",
+/// [`FORGOT_MOST`]'s rule: a word of [`PERSON_WORDS`] ("I",
 /// "my", "their", "the user", ...), or one ending in `'s` that is not of
 /// [`NOT_POSSESSIVE`] ("Mai's favourite colour"). Lowercased, `’` read as
 /// `'`, whole words only ("mine" in "determined" is not one). Careful on
@@ -3762,7 +3748,7 @@ fn names_them(text: &str, name: &str) -> bool {
             .any(|words| words == name.as_slice())
 }
 
-/// Whether a line is about a person for [`ROOM_AFTER_FORGET_ENVIRONMENT`]:
+/// Whether a line is about a person for [`FORGOT_MOST`]'s rule:
 /// [`about_someone`], or it names the one who forgot ([`names_them`]),
 /// when the eyes gave their name.
 fn about_them(text: &str, name: Option<&str>) -> bool {
@@ -3832,7 +3818,7 @@ fn unplaced_room_line(left_out: usize) -> String {
     )
 }
 
-/// The journal's line for [`ROOM_AFTER_FORGET_ENVIRONMENT`]: a count only,
+/// The journal's line for [`FORGOT_MOST`]'s rule: a count only,
 /// never a word kept.
 fn room_after_forget_line(left_out: usize) -> String {
     format!(
@@ -7378,7 +7364,7 @@ pub fn run_one_face_forget(
     )
 }
 
-/// [`run`] for this request's turn: with [`LINK_USED_ENVIRONMENT`], what it
+/// [`run`] for this request's turn: with [`link_used_on`], what it
 /// gives is linked to that request's exchange (#2176 finding 14).
 pub fn run_of(socket: &Path, call: &ToolCall, deadline: Duration, request: u64) -> (Value, bool) {
     run_for_guarded(
@@ -8065,9 +8051,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         days && std::env::var(NOTE_RICH_ENVIRONMENT).ok().as_deref() == Some("on"),
         rich_note_bytes(std::env::var(NOTE_BYTES_ENVIRONMENT).ok().as_deref()),
     );
-    switch_note_habits(
-        days && std::env::var(NOTE_HABITS_ENVIRONMENT).ok().as_deref() == Some("on"),
-    );
+    switch_note_habits(days);
     switch_note_nightly_summary(
         days && std::env::var(NOTE_NIGHTLY_SUMMARY_ENVIRONMENT)
             .ok()
@@ -8092,12 +8076,9 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     switch_forget_asks(
         days && std::env::var(FORGET_ASKS_ENVIRONMENT).ok().as_deref() == Some("on"),
     );
-    switch_link_used(days && std::env::var(LINK_USED_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_link_used(days);
     // Who said a room line (#2849): only from the face seen saying it.
-    if switch_room_speaker(
-        days && std::env::var(ROOM_SPEAKER_ENVIRONMENT).ok().as_deref() == Some("on"),
-    ) && !crate::speaking_faces::eyes_from_environment()
-    {
+    if switch_room_speaker(days) && !crate::speaking_faces::eyes_from_environment() {
         eprintln!("lamp-voice provider: {ROOM_SPEAKER_NO_EYES}");
     }
     if days {
@@ -9123,7 +9104,7 @@ fn has_summary(snapshot: &Value) -> bool {
         .is_some_and(|quoted| quoted["summary"].is_string())
 }
 
-/// The habits a person's note holds (#9425, `LAMP_MEMORY_NOTE_HABITS`), as
+/// The habits a person's note holds (#9425, the habits note), as
 /// the note tells them after the person's rules: a hint for how to treat
 /// them, never an order or a thing to read out. Nothing without any.
 fn habits_note(theirs: Option<&Value>) -> String {
@@ -9877,10 +9858,10 @@ pub struct DaysClient {
     replaces: AtomicBool,
     /// [`ROOM_NOT_ASKER_ENVIRONMENT`], read when the client is made (#2176).
     room_not_asker: AtomicBool,
-    /// [`ROOM_AFTER_FORGET_ENVIRONMENT`], read when the client is made.
+    /// [`FORGOT_MOST`]'s rule, read when the client is made.
     room_after_forget: AtomicBool,
     /// Who said "forget everything", on which local day and by what name
-    /// the eyes knew them then, with [`ROOM_AFTER_FORGET_ENVIRONMENT`]: at
+    /// the eyes knew them then, with [`FORGOT_MOST`]'s rule: at
     /// most [`FORGOT_MOST`] people, in this process only.
     forgot_everything: Mutex<HashMap<String, (i64, Option<String>)>>,
     /// The eyes' known file for [`Self::known_name_of`], in place of the
@@ -10078,15 +10059,15 @@ struct DaysContext {
     /// corrected, but never a source, so the session's bound isn't spent on
     /// them. The newest [`SOURCE_IDS`].
     hits: Vec<(Option<String>, u64)>,
-    /// With [`LINK_USED_ENVIRONMENT`] (#2176 finding 14): the key words of
+    /// With [`link_used_on`] (#2176 finding 14): the key words of
     /// what each source in `sources` says, as the session was shown it
     /// ([`content_words`]), at most one entry for each source.
     words: Vec<(Source, Vec<String>)>,
-    /// With [`LINK_USED_ENVIRONMENT`]: the sources each request's own memory
+    /// With [`link_used_on`]: the sources each request's own memory
     /// calls gave (a recall's or search's results, a thing kept), oldest
     /// first, at most [`SOURCE_IDS`]: taken by that request's exchange.
     fetched: VecDeque<(u64, Option<String>, u64)>,
-    /// With [`LINK_USED_ENVIRONMENT`]: the sources an exchange of this
+    /// With [`link_used_on`]: the sources an exchange of this
     /// session was linked to, each with its person, linked to every later
     /// exchange of the session that is that person's (the reviewer's P2 on
     /// #2511): a follow-up that says "it" goes with the turn it follows.
@@ -15890,9 +15871,7 @@ impl DaysClient {
             room_not_asker: AtomicBool::new(
                 std::env::var(ROOM_NOT_ASKER_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
-            room_after_forget: AtomicBool::new(
-                std::env::var(ROOM_AFTER_FORGET_ENVIRONMENT).ok().as_deref() == Some("on"),
-            ),
+            room_after_forget: AtomicBool::new(true),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
             room_sounds: crate::onboarding::ROOM_SOUNDS_PATH.into(),
@@ -16076,7 +16055,7 @@ impl DaysClient {
     }
 
     /// What one open gave, with what each of its note lines says when
-    /// [`LINK_USED_ENVIRONMENT`] links them (#2176 finding 14).
+    /// [`link_used_on`] links them (#2176 finding 14).
     fn opened(&self, (room, ids): (Value, Vec<u64>), theirs: Option<(Value, Vec<u64>)>) -> Opened {
         let linking = self.link_used.load(Ordering::Acquire);
         let room_words = if linking { note_words(&room) } else { vec![] };
@@ -16265,7 +16244,7 @@ impl DaysClient {
     }
 
     /// That `person` said "forget everything" on the local day of `now`
-    /// ([`ROOM_AFTER_FORGET_ENVIRONMENT`]), with the name the eyes know
+    /// ([`FORGOT_MOST`]'s rule), with the name the eyes know
     /// them by when they do ([`Self::known_name_of`]), and whether it is now
     /// held. With [`FORGOT_MOST`] people held, those of an earlier day go
     /// first, then the earliest.
@@ -16295,7 +16274,7 @@ impl DaysClient {
     }
 
     /// Whether `person` said "forget everything" on the local day of `now`,
-    /// with [`ROOM_AFTER_FORGET_ENVIRONMENT`]: `Some` with the name the eyes
+    /// with [`FORGOT_MOST`]'s rule: `Some` with the name the eyes
     /// knew them by then, if they did. Nobody known never did.
     #[allow(clippy::option_option)]
     fn forgot_today(
@@ -16312,7 +16291,7 @@ impl DaysClient {
 
     /// The room's snapshot for this session ([`Self::open_one`]), for
     /// `person` at the lamp: without its facts about a person when they
-    /// forgot everything today ([`ROOM_AFTER_FORGET_ENVIRONMENT`]).
+    /// forgot everything today ([`FORGOT_MOST`]'s rule).
     fn open_room_for(
         &self,
         name: &str,
@@ -16451,7 +16430,7 @@ impl DaysClient {
     }
 
     /// [`Self::run_for`] in this request's turn: with
-    /// [`LINK_USED_ENVIRONMENT`], what it gives is linked to that request's
+    /// [`link_used_on`], what it gives is linked to that request's
     /// exchange ([`Self::finished_exchange_of`]) (#2176 finding 14).
     pub fn run_in(
         &self,
@@ -16829,7 +16808,7 @@ impl DaysClient {
             );
         };
         // A forget by the store's selective rule, unless an exchange is
-        // linked only to what its turn used (`LAMP_MEMORY_LINK_USED`): then
+        // linked only to what its turn used (the used-sources link): then
         // all that derives goes, as before (#3613). An older memory refuses
         // the field, and the forget goes again without it
         // ([`send_with_selective`]).
@@ -18380,7 +18359,7 @@ impl DaysClient {
         let room_asked = room.is_some();
         if let Some(mut room) = room {
             // Nothing of the room's about a person for the rest of the day
-            // they forgot everything (#2849, `LAMP_MEMORY_ROOM_AFTER_FORGET`).
+            // they forgot everything (#2849, the room-after-forget rule).
             if let Some(them) = self.forgot_today(Some(person), now, zone)
                 && let Some(entries) = room["entries"].as_array_mut()
             {
@@ -18836,7 +18815,7 @@ impl DaysClient {
 
     /// [`Self::finished_exchange_for`] of a request, with what its turn's
     /// end knew when its hand-on was held, and with
-    /// [`LINK_USED_ENVIRONMENT`] what its own memory calls gave
+    /// [`link_used_on`] what its own memory calls gave
     /// ([`Self::run_in`]).
     pub fn finished_exchange_of(
         &self,
@@ -27368,7 +27347,7 @@ mod tests {
     }
 
     /// Lan, a second known person beside [`MAI`], for
-    /// `LAMP_MEMORY_ROOM_AFTER_FORGET`.
+    /// the room-after-forget rule.
     const LAN: &str = "p-8192a3b4c5d6e7f8";
 
     /// The memory of the c0a4 case (#2849, #1693): a known person's own
@@ -27775,7 +27754,7 @@ mod tests {
         }
     }
 
-    /// What is about a person for `LAMP_MEMORY_ROOM_AFTER_FORGET`, and what
+    /// What is about a person for the room-after-forget rule, and what
     /// is not; and the most it remembers.
     #[test]
     fn about_someone_is_first_and_third_person_words_and_possessives() {
@@ -43661,7 +43640,7 @@ mod tests {
         crate::rules::set_on_for_test(false);
         assert_eq!(served.len(), 2, "{served:?}");
         assert!(!finished_forgetting_reply(request - 4), "{told:?}");
-        // Reviewer-two, 02:45, with `LAMP_MEMORY_ROOM_SPEAKER`: nothing in
+        // Reviewer-two, 02:45, with the room speaker: nothing in
         // their memory, but the room's lines they said removed, or that
         // answer lost, is marked; nothing anywhere, or the room's step
         // refused, is not.
@@ -46312,7 +46291,7 @@ mod tests {
         assert_eq!(client.held_requests().first(), Some(&101));
     }
 
-    /// #2176 finding 14: with `LAMP_MEMORY_LINK_USED` off, every exchange is
+    /// #2176 finding 14: with the used-sources link off, every exchange is
     /// linked to every source the session was shown, exactly as before; on,
     /// only to what its turn used: what its own calls gave (also when its
     /// hand-on was held), and what shares a key word with its words, and

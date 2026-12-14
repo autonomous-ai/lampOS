@@ -83,7 +83,7 @@ pub enum Request {
         heard: String,
         #[serde(default)]
         said: String,
-        /// The Days store's (#2849, the voice's `LAMP_MEMORY_ROOM_SPEAKER`):
+        /// The Days store's (#2849, the voice's the room speaker):
         /// on a room line only, the id of the one known person seen saying
         /// it, kept for their `forget_said`. The legacy store ignores it.
         #[serde(default)]

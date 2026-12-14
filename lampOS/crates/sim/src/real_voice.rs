@@ -548,10 +548,6 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
 /// A test below reads the unit and fails when one of these differs from it.
 const MEMORY_SWITCHES: &[(&str, &str)] = &[
-    ("LAMP_MEMORY_LINK_USED", "on"),
-    ("LAMP_MEMORY_NOTE_HABITS", "on"),
-    ("LAMP_MEMORY_ROOM_AFTER_FORGET", "on"),
-    ("LAMP_MEMORY_ROOM_SPEAKER", "on"),
     ("LAMP_SECOND_MEMORY_HITS", "on"),
     ("LAMP_MEMORY_RULES", "on"),
     ("LAMP_MEMORY_DAYS", "on"),

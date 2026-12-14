@@ -6107,7 +6107,7 @@ impl Engine {
     /// With `LAMP_SERVICES=on`: who the eyes saw saying a known person's
     /// line is kept as it is admitted, before the chat begins, for the
     /// line's own services write (`services::seen_saying_owner`), whatever
-    /// `LAMP_MEMORY_ROOM_SPEAKER` says.
+    /// the room speaker says.
     pub fn keeping_sight_for_services(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.services_sight = on;
@@ -11519,7 +11519,7 @@ async fn spoken(
                 // the line's own services write before the chat begins: a
                 // write is the owner's only when their face was seen saying
                 // it (`services::seen_saying_owner`), and nothing else keeps
-                // the reading without `LAMP_MEMORY_ROOM_SPEAKER`.
+                // the reading without the room speaker.
                 if shared.services_sight {
                     publish_room_line(
                         crate::speaking_faces::LineSeen {
@@ -12061,7 +12061,7 @@ async fn spoken(
                 .await
                 .ok()
                 .flatten();
-            // And with `LAMP_MEMORY_ROOM_SPEAKER`, for who said it (#2849).
+            // And with the room speaker, for who said it (#2849).
             if asks || crate::remember::room_speaker_on() {
                 let seen = crate::speaking_faces::LineSeen {
                     request,
@@ -12084,7 +12084,7 @@ async fn spoken(
                 hold.sight = Some((request, speakers, pair));
             }
         } else if crate::remember::room_speaker_on() {
-            // Who said a room line (#2849, `LAMP_MEMORY_ROOM_SPEAKER`): the
+            // Who said a room line (#2849, the room speaker): the
             // same reading, kept for the line's own writes (its exchange,
             // a remember it asks for), never waited for: the known file is
             // read beside the turn, and a line whose reading isn't in yet
