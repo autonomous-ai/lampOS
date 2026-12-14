@@ -54,20 +54,51 @@ pub fn voice_still(dir: &Path) -> PathBuf {
     under_run(dir, VOICE_STILL)
 }
 
-/// `DIR/run` made new, with the eyes' image folder and the voice's runtime folder in it, each 0700 (this user runs the
-/// whole lamp), as the product's tmpfiles and the voice's unit make them: whatever an earlier run left there is gone.
+/// `DIR/run` ready, with the eyes' image folder and the voice's runtime folder in it, each 0700 (this user runs the
+/// whole lamp), as the product's tmpfiles and the voice's unit make them ([`private_folder`]). What an earlier run left of
+/// the eyes' frame and the voice's still, each with its file beside it, is removed by name; nothing else in these folders
+/// is touched, so a `DIR/run` that holds anything of the developer's keeps it.
 pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
     let run = dir.join(RUN);
-    match std::fs::remove_dir_all(&run) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    let mut private = std::fs::DirBuilder::new();
-    private.recursive(true).mode(0o700);
+    private_folder(&run)?;
     for file in [image_file(dir), voice_still(dir)] {
-        private.create(file.parent().unwrap_or(&run))?;
+        private_folder(file.parent().unwrap_or(&run))?;
+        for left in [beside(&file), file] {
+            match std::fs::remove_file(&left) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
     }
     Ok(run)
+}
+
+/// `folder` made, 0700; or, when it is there, taken only if it is a folder (not a link) of this user's own, and made 0700
+/// again. Anything else in its place is refused, and nothing is made or removed through it.
+fn private_folder(folder: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    match std::fs::DirBuilder::new().mode(0o700).create(folder) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            let about = std::fs::symlink_metadata(folder)?;
+            if !about.file_type().is_dir() || about.uid() != rustix::process::geteuid().as_raw() {
+                return Err(io::Error::other(format!(
+                    "{} is not a folder of this user's own: lamp-sim keeps the lamp's /run there, and will not use it",
+                    folder.display()
+                )));
+            }
+        }
+        Err(error) => return Err(error),
+    }
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+}
+
+/// The file `file` is written to before it is renamed into place: `.new` after its name, as the eyes and the voice write
+/// theirs.
+fn beside(file: &Path) -> PathBuf {
+    let mut beside = file.to_path_buf().into_os_string();
+    beside.push(".new");
+    PathBuf::from(beside)
 }
 
 /// What the real voice is told of its eyes: their socket, as the product's unit names the eyes' (a voice given eyes
@@ -273,14 +304,12 @@ impl Drop for Eyes {
         }
         let _ = std::fs::remove_file(self.dir.join(SOCKET));
         let still = voice_still(&self.dir);
-        let mut beside = still.clone().into_os_string();
-        beside.push(".new");
         let _ = std::fs::remove_file(&still);
-        let _ = std::fs::remove_file(beside);
+        let _ = std::fs::remove_file(beside(&still));
     }
 }
 
-/// The lamp's `/run` made new ([`run_folder`]), the eyes' socket bound in `dir` and `camera/image` declared on the bus at `bus_root`: the permits are
+/// The lamp's `/run` made ready ([`run_folder`]), the eyes' socket bound in `dir` and `camera/image` declared on the bus at `bus_root`: the permits are
 /// heard and the frames said on a thread for as long as the returned [`Eyes`] lives.
 pub fn start(dir: &Path, bus_root: &Path) -> io::Result<Eyes> {
     run_folder(dir)?;
@@ -452,6 +481,65 @@ mod tests {
             given.iter().all(|(name, _)| !name.contains("LOOK_FILE")),
             "the voice reads no file of the eyes' for a look: {given:?}"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The eyes' start removes only what an earlier run left of their frame and the voice's still, each with its file
+    /// beside it, by name: anything else in `DIR/run` (a file of the developer's beside a stale still, in the folders or
+    /// deeper) stays, and the folders are made 0700 again. A link or a file where one of its folders goes is refused, and
+    /// nothing is removed through it.
+    #[test]
+    fn the_lamps_run_loses_only_the_eyes_frame_and_the_voices_still() {
+        let (root, dir) = scratch("sentinel");
+        run_folder(&dir).unwrap();
+        let (frame, still) = (image_file(&dir), voice_still(&dir));
+        let left = [frame.clone(), beside(&frame), still.clone(), beside(&still)];
+        for file in &left {
+            std::fs::write(file, b"stale").unwrap();
+        }
+        let sentinels = [
+            dir.join("run/sentinel"),
+            dir.join("run/lampos-voice/sentinel.jpg"),
+            dir.join("run/lampos-eyes-image/sentinel.jpg"),
+            dir.join("run/other/sentinel"),
+        ];
+        for sentinel in &sentinels {
+            std::fs::create_dir_all(sentinel.parent().unwrap()).unwrap();
+            std::fs::write(sentinel, b"the developer's").unwrap();
+        }
+        std::fs::set_permissions(dir.join(RUN), std::fs::Permissions::from_mode(0o755)).unwrap();
+        run_folder(&dir).unwrap();
+        for file in &left {
+            assert!(!file.exists(), "{} is gone", file.display());
+        }
+        for sentinel in &sentinels {
+            assert_eq!(
+                std::fs::read(sentinel).unwrap(),
+                b"the developer's",
+                "{} stays",
+                sentinel.display()
+            );
+        }
+        for folder in ["run", "run/lampos-voice", "run/lampos-eyes-image"] {
+            let mode = std::fs::metadata(dir.join(folder))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o700, "{folder}");
+        }
+        // A link in the voice's folder's place: refused, and the still where it leads stays.
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("look.jpg"), b"not the lamp's").unwrap();
+        std::fs::remove_dir_all(dir.join("run/lampos-voice")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join("run/lampos-voice")).unwrap();
+        assert!(run_folder(&dir).is_err(), "a link is refused");
+        assert!(elsewhere.join("look.jpg").exists());
+        // A file in the lamp's `/run`'s place: refused, and left as it is.
+        std::fs::remove_dir_all(dir.join(RUN)).unwrap();
+        std::fs::write(dir.join(RUN), b"a file").unwrap();
+        assert!(run_folder(&dir).is_err(), "a file is refused");
+        assert_eq!(std::fs::read(dir.join(RUN)).unwrap(), b"a file");
         let _ = std::fs::remove_dir_all(&root);
     }
 
