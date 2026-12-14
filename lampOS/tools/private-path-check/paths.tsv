@@ -54,7 +54,7 @@
 /run/lampos-locks	own	a folder
 /run/lampos-locks/camera	own	one program's own
 /run/lampos-locks/motor	move	body
-/run/lampos-memory/forget.sock	move	memory
+/run/lampos-memory/forget.sock	keep	Private deletion requests stay on this service socket. The service owner and the lampos group may call it (0660). #10554 reports only start time, duration and result on memory/forget_calls (PM ruled c7691466550).
 /run/lampos-memory/memory.sock	move	memory
 /run/lampos-npu	own	a folder
 /run/lampos-npu/faces.sock	keep	a service, not a stream: lamp-npu's ask and answer for each look, only from lamp-eyes.service as lampos (npu::faces::EYES_UNIT), a direct ask as docs/bus.md's three patterns rule (ruled c7688637392)
