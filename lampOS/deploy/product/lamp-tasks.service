@@ -80,7 +80,7 @@ InaccessiblePaths=-/var/lib/lampos-control
 # lamp-control's apps socket folder hidden (#7793): no ProtectSystem=strict here, so it could replace apps.sock. "-": made by the tmpfiles.
 InaccessiblePaths=-/run/lampos-apps
 # --progress puts how each task goes on the bus (tasks/status), which the voice's news reads (#1156);
-# --push-wait holds Harness's own wait so a result is known within about 10 s of the agent ending (#560).
+# Monitored tasks follow Harness events. --push-wait covers tasks without a live event stream.
 # On lamp-75c9 (Ten, 2026-10-16): 8.3 to 10.2 s against 39 to 41 s without, about 1 point more of
 # the lamp's CPU, and one ~130 MB Node `harness wait` held while a task is watched.
 # --set-up-later starts the part with no targets.json yet (hand-overs off, said why), rather than
@@ -93,7 +93,7 @@ InaccessiblePaths=-/run/lampos-apps
 # lamp-cloud.service run as lampos (#5379).
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/lampos-eyes-image
-ExecStart=/opt/lampOS/tasks/current/lamp-tasks serve --enable --watch --progress --push-wait --close-told --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/lampos-tasks/app.sock --dir /var/lib/lampos-tasks/store --socket /run/lampos-tasks/request.sock --voice-socket /run/lampos-tasks/voice.sock --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness --push-watch
+ExecStart=/opt/lampOS/tasks/current/lamp-tasks serve --enable --watch --progress --push-wait --close-told --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/lampos-tasks/app.sock --dir /var/lib/lampos-tasks/store --socket /run/lampos-tasks/request.sock --voice-socket /run/lampos-tasks/voice.sock --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
