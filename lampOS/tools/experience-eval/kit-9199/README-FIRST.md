@@ -418,7 +418,10 @@ The collector keeps all reported Speaker channels and distinguishes regular
 runtime files from symbolic links (hashing the link target). Failed runtime
 inventory does not emit the completion marker. The comparator requires six
 active executable identities, one build, both speaker cards, known mute and a
-bounded valid runtime-file inventory; output is numeric success only. Eight
+bounded valid runtime-file inventory. Card 0 can report exactly two levels
+without switches. Otherwise both cards require level/switch pairs. Levels
+must be 0–100%. The complete snapshots must still match byte for byte,
+including every channel, switch and space. Output is numeric success only. Ten
 saved-state/collector controls use private fixtures alongside the watchdog suite.
 The protected baseline caller and current-invocation admission are described
 below. None of these controls establishes device recovery.

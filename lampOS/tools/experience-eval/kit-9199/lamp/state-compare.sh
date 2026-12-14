@@ -24,8 +24,10 @@ valid() {
     }
     $1=="speaker" {
       if (($2!="card0" && $2!="card2") || NF<4 || NF>66 || NF%2!=0 || seen[$2]++) exit 1
-      for (i=3;i<=NF;i+=2) {
-        if ($i !~ /^\[[0-9][0-9]?[0-9]?%\]$/ || $(i+1) !~ /^\[(on|off)\]$/) exit 1
+      # Card 0 can report two channel levels without playback switches.
+      step = ($2=="card0" && NF==4 && $4 ~ /%\]$/) ? 1 : 2
+      for (i=3;i<=NF;i+=step) {
+        if ($i !~ /^\[[0-9][0-9]?[0-9]?%\]$/ || (step==2 && $(i+1) !~ /^\[(on|off)\]$/)) exit 1
         percent=$i; gsub(/[^0-9]/,"",percent); if (percent+0>100) exit 1
       }
       speakers++; next

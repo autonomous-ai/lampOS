@@ -24,8 +24,8 @@ class RecoveryState(unittest.TestCase):
         self.before.write_text(snapshot())
         self.after.write_text(snapshot())
 
-    def compare(self):
-        return subprocess.run(['sh', str(HERE/'lamp/state-compare.sh'), str(self.before), str(self.after)],
+    def compare(self, after=None):
+        return subprocess.run(['sh', str(HERE/'lamp/state-compare.sh'), str(self.before), str(after or self.after)],
                               capture_output=True, text=True, timeout=3)
 
     def test_complete_matching_snapshots_pass_without_content_output(self):
@@ -33,6 +33,45 @@ class RecoveryState(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, '{"version":1,"state_equal":1}\n')
         self.assertEqual(result.stderr, '')
+
+    def test_switchless_stereo_card0_snapshot_against_itself(self):
+        root, script, env = self.collector_fixture()
+        (root/'bin/amixer').write_text(
+            "#!/bin/sh\n"
+            "case $2 in\n"
+            "  0) echo '[0%] [100%]' ;;\n"
+            "  2) echo '[40%] [on] [42%] [off]' ;;\n"
+            "  *) exit 1 ;;\nesac\n")
+        collected = subprocess.check_output(['bash', str(script)], env=env, text=True, timeout=3)
+        state = collected.replace(str(root), '')
+        self.assertIn('speaker card0 [0%] [100%] ', state)
+        self.assertIn('speaker card2 [40%] [on] [42%] [off] ', state)
+        self.before.write_text(state)
+        self.after.write_text(state)
+        for path in (self.before, self.after):
+            result = self.compare(path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, '{"version":1,"state_equal":1}\n')
+        for old, new in [('[0%]', '[1%]'), ('[100%]', '[99%]'), ('[off]', '[on]'),
+                         ('[100%] ', '[100%]'), ('[0%] [100%]', '[0%] [on] [100%] [on]')]:
+            with self.subTest(old=old, new=new):
+                self.after.write_text(state.replace(old, new))
+                self.assertEqual(self.compare().returncode, 3)
+
+    def test_only_card0_accepts_exactly_two_bare_percentages(self):
+        for card, fields in [('card0', '[70%]'), ('card0', '[70%] [101%]'),
+                             ('card0', '[101%] [70%]'), ('card0', '[70%] [bad]'),
+                             ('card0', '[70%] [80%] [90%] [10%]'),
+                             ('card0', '[70%] [on] [80%] [90%]'),
+                             ('card2', '[70%] [80%]')]:
+            with self.subTest(card=card, fields=fields):
+                prefix = 'speaker ' + card + ' '
+                state = ''.join(prefix + fields + '\n' if row.startswith(prefix) else row
+                                for row in snapshot().splitlines(keepends=True))
+                self.before.write_text(state)
+                result = self.compare(self.before)
+                self.assertEqual(result.returncode, 3)
+                self.assertEqual(result.stdout, '')
 
     def test_changed_fields_and_secondary_speaker_channel_fail(self):
         for old, new in [('19817','19818'), ('"muted":false','"muted":true'),
