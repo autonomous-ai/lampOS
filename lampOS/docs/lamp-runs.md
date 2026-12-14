@@ -192,7 +192,6 @@ Friday, El and Jarvis are off (#7570). Their open memory runs here go to the lea
 | `LAMP_SECOND_STT_WARM` | #1712, #2135 | Both ways: each line's `speech to text kept ready in … ms` and `words done`; after a voice restart, request 1 says `kept ready`. On in the product unit since 21 Oct (#2593): the socket sends KeepAlive only until a line begins, never sound, and an idle one is not billed (Backend2, 16:59); the run is still owed. | Mac (any line) | #1712 |
 | `LAMP_SECOND_SAID_ONCE` | #1722 | The day lines' timer and reminder: 4 of 4 runs with one confirmation each. | Mac (played) | #1712 |
 | `LAMP_MEMORY_RULES` | #822 | Rules kept, told and taken back by number; the Policy reading them; a seventh rule. | Mac (played) | #1712 |
-| `LAMP_WAIT_KEEPS_ANSWER` | #1130, #1123 | A cough within 2 s of an answer, a real follow-up, #1123's count before and after; then "No." and "Wait." five times each and five coughs in the gap, counting `wait_words` and `stop_said`. | Mac (its voice, and played coughs) | #1712 |
 
 ## lamp-75c9 (Ten, Eighth, Blue)
 

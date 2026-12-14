@@ -7004,7 +7004,6 @@ fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
         ..Script::question(Live::Answer(12))
     });
     run.assert_clean();
-    assert!(run.events("answer_waits").is_empty(), "{}", run.summary());
     let continues: Vec<(u64, bool)> = run
         .seen
         .second
@@ -7053,11 +7052,6 @@ fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
             ..Script::question(Live::Answer(12))
         });
         run.assert_clean();
-        assert!(
-            run.events("answer_waits").is_empty(),
-            "on {on}: {}",
-            run.summary()
-        );
         assert_eq!(
             run.events("call_takes_next").len(),
             usize::from(on),

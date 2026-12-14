@@ -578,7 +578,6 @@ fn answer_unheard(current: &Reply) -> bool {
         && current.playback.is_none()
 }
 
-/// Whether a new sound may still wait for `current`'s answer at `now_us`,
 /// One capture block.
 const BLOCK_US: u64 = 10_000;
 /// A candidate the asker-first rule keeps waiting is judged on what has
@@ -6440,8 +6439,7 @@ fn conversation_with_gate_inner(
     });
     // The candidate last decided as the own line's person, recorded once.
     let mut own_theirs_for: Option<crate::admission::CandidateId> = None;
-    // When the lamp's name was last heard beginning, and when the sound
-    // last let go had stopped, for the wait.
+    // When the lamp’s name was last heard beginning.
     let mut name_began_us: Option<u64> = None;
     // The turn whose speech last ended and when, and the turn for which the
     // floor was last held, so that the record says so once.
@@ -11106,15 +11104,7 @@ fn conversation_with_gate_inner(
                         );
                     }
                     if after_the_pause {
-                        pause_turn = None;
-                        eprintln!(
-                            "lamp-voice: request {}: set off in the grace after a line a confident verdict ended, taken at once (LAMP_ENDPOINT_PAUSE_JOIN)",
-                            reply.as_ref().map_or(0, |current| current.owner.turn())
-                        );
-                        record(
-                            trace,
-                            json!({"kind":"pause_join_taken","turn":reply.as_ref().map(|current| current.owner.turn()),"at_us":monotonic_us()}),
-                        )?;
+                        pause_join_taken(&mut pause_turn, reply.as_ref(), trace)?;
                     } else if after_the_call {
                         call_turn = None;
                         eprintln!(
@@ -18810,6 +18800,24 @@ fn voiced_note(
         median: levels.get(levels.len() / 2).copied().unwrap_or(0),
         upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
     })
+}
+
+/// Consume the grace only once the follow-up has taken the turn.
+fn pause_join_taken(
+    pause_turn: &mut Option<(u64, u64)>,
+    reply: Option<&Reply>,
+    trace: &mut SessionState,
+) -> Result<()> {
+    *pause_turn = None;
+    let turn = reply.map(|current| current.owner.turn());
+    eprintln!(
+        "lamp-voice: request {}: set off in the grace after a line a confident verdict ended, taken at once (LAMP_ENDPOINT_PAUSE_JOIN)",
+        turn.unwrap_or(0)
+    );
+    record(
+        trace,
+        json!({"kind":"pause_join_taken","turn":turn,"at_us":monotonic_us()}),
+    )
 }
 
 /// With `LAMP_ENDPOINT_PAUSE_JOIN` (`on`) on the second route: the note that

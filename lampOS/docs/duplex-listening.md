@@ -564,11 +564,10 @@ is matched (`MATCHED_BLOCKS`), which reaches the yield as `Under`.
 **ReSpeaker Lite** (#9865, #10573). The coordinator applies the same
 duplex onset rule on every board. The initial 120 blocks still exclude
 `Unknown`. After that, seven consecutive unknown blocks can cause a yield,
-or ten following a pause. Retest echo and interruption together on HAT v2.
+or ten following a pause.
 Earlier trials found that counting uncertain starts could cause the lamp
-to stop during its own answer. The temporary board exception suppressed
-five such pauses in one run and at least twelve in another. The source
-of the echo remains under investigation in #9865.
+to stop during its own answer. Test self-interruption and spoken stops on
+HAT v2 before release. The source of the echo is still tracked in #9865.
 
 **With this rule, too, a reply going on after a pause in which its sound
 fell still (`Still`, the render quiet 30 blocks) has begun again for the

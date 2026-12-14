@@ -1,15 +1,5 @@
 # Các công tắc
 
-## Ngắt lời (14 tháng 12)
-
-Người dùng có thể nói tiếp để sửa yêu cầu trước khi đèn bắt đầu trả lời.
-Sau khi dừng đèn bằng tay hoặc chạm đầu đèn, hệ thống vẫn xét câu ngắn
-theo quy tắc thông thường. Mọi bo mạch, kể cả ReSpeaker Lite, đều tính
-tín hiệu bắt đầu lời nói như nhau ở chế độ song công. Khi bị ngắt mà
-không nhận được lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một
-phần câu, đèn vẫn có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách
-giữa các lần hỏi. Lệnh dừng được ưu tiên.
-
 ## Thông tin về phòng (`LAMP_VOICE_WORLD_CONTEXT`, #9152)
 
 Bản sản phẩm bật `LAMP_VOICE_WORLD_CONTEXT=on` trong `lamp-voice.service`
@@ -200,6 +190,15 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 
 ## Các công tắc đã bỏ ngày 14/12/2026
 
+- `LAMP_WAIT_KEEPS_ANSWER` và luồng nhận dạng lời nói riêng đã được gỡ.
+  Người dùng có thể nói tiếp để sửa yêu cầu trước khi đèn bắt đầu trả lời.
+  Sau khi dừng đèn bằng tay hoặc chạm đầu đèn, hệ thống vẫn xét câu ngắn
+  theo quy tắc thông thường. Mọi bo mạch, kể cả ReSpeaker Lite, đều tính
+  tín hiệu bắt đầu lời nói như nhau ở chế độ song công.
+- `LAMP_CUT_IN_WORDLESS_RESUMES` đã được gỡ. Khi bị ngắt mà không nhận được
+  lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một phần câu, đèn vẫn
+  có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách giữa các lần hỏi.
+  Lệnh dừng được ưu tiên.
 - `LAMP_EYES_ASD_MFCC` (đặt `own` trong sản phẩm từ lần bật của #9157):
   lamp-eyes luôn tự tạo MFCC cho Light-ASD từ `mic2/audio`, trên luồng của
   bộ dò lời nói riêng của mắt (eyes.md, "The sound made here"). Phía còn lại

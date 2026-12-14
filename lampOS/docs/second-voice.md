@@ -1804,8 +1804,7 @@ order is kept. A written turn is the same from the chat on.
     The route gives it the line's final words before the answer
     (`Transcript` with no request). When they end before a name and none of
     the turn's answer has been heard, a sound that began within 2.5 s of
-    the turn's end isn't let go by the answer wait (#1123, with its words)
-    or the body's motors. The keeper's pause, the busy-room hold and
+    the turn’s end can supply that name. The keeper’s pause, the busy-room hold and
     asker-first (#829) still judge it: they keep the room's next voice off
     an awaited answer, so a colleague's "…see you at lunch" begun in those
     2.5 s, in a busy room or well under the person's voice, is never taken
@@ -2470,12 +2469,11 @@ order is kept. A written turn is the same from the chat on.
     follow-on's) still drops that chat. The note asks a short "Okay, I'll
     stop." alone for a stop or wait, a few words ("Oh, sure —") before any
     other answer, and where it was before going back (#3997's cut-in
-    proposal, `docs/not-speech.md`). A line with a stop word and more
-    asked ("Hold on, hey Lamp, make the light a little warmer",
-    `stop_words::a_stop_and_more`: a stop that the answer wait's
-    `wait_words::only_a_stop` does not read as bare; "Hold on a second,
-    Lamp." is bare) is told `cut_in_told::ASKED_MORE`
-    instead, only the note's facts (they cut in, it stopped, it goes back
+    proposal, `docs/not-speech.md`). The function `wait_words::only_a_stop`
+    treats "Hold on a second, Lamp." as a bare stop. A stop with another
+    request ("Hold on, hey Lamp, make the light a little warmer") gets
+    `cut_in_told::ASKED_MORE` through `stop_words::a_stop_and_more`.
+    That note gives only the facts (they cut in, it stopped, it goes back
     only if asked), with no stop sentence and no first words ("Oh, sure —")
     or their example, so the ask reads as a plain ask: told the whole, that
     line was answered "Okay, I'll stop." with no call 8 times in 29 core
@@ -5999,8 +5997,7 @@ after a take-over, but now for every turn:
       with its room and face rule). The journal says `its words call the
       lamp: the model is still told its name was heard (#8136)`. It
       changes no verdict.
-    Not in it: the wordless cut-in calling a room with two voices "a quiet
-    room" (`LAMP_CUT_IN_WORDLESS_RESUMES`, shape 7's second half), and a
+    The rule does not cover a
     short line standing in a conversation's window by a hearing under the
     sure score (`said_to_me`'s `named`).
   - **A call is "Hey Lamp" at the line's start, with `LAMP_NAME_HEY_ONLY=on`**

@@ -861,8 +861,7 @@ With the switch:
   666 ms later, after its words' 610 ms hold had run out, and the person's
   question was dropped. Connecting measured 620 to 740 ms all day, longer
   than the hold. With `heard-always` the reply's one stream takes all its
-  audio, so one is kept; a waited sound's words keep one too. None is kept
-  without a reply.
+  audio, so one is kept. No stream remains open without a reply.
   **Its cost:** one more idle stream for the length of each answer,
   carrying only `KeepAlive`: a 30 s answer adds 0.5 stream-minutes, and one
   more connection.
@@ -965,7 +964,7 @@ once that backchannels aren't held, and nothing changes. On lamp-52e6 on 22 Octo
   some 0.7 s later, is still held (the reviewer-lead on #2959). It never
   lasts past the yield's 1.1 s deadline, so the
   request kept for the commit is never older than the duplex hold allows;
-  the mask remembers as many blocks as for a waited sound (`WAITED_HEARD`).
+  the mask retains 192 blocks (`turn_taking::BACKCHANNEL_HEARD`).
 - **A backchannel resumes.** Words of one or two, all on the list, with no
   "?" and no stop phrase (`stop_words::backchannel`, read after hyphens
   and other dashes are joined and NFC): mm, mmm, mhm, mhmm, mmhm, mmhmm,
@@ -1130,10 +1129,10 @@ holds with it.
   Lamp." and "Talent plan.", the name a key term and "Stop" not. The
   switch is on in the product unit since #5111 (the first builder's call
   on #1711, 8 Nov): on lamp-52e6 that day, 8 loud stops over a story an
-  arm, the stop line was said 3/8 off and 6/8 with it. The wait words' stream (`RelayEars::for_waits`) is read
-  the same way. A `LAMP_SECOND_KEY_TERMS` the check refuses (more than 20
-  terms, an empty one) is refused in the journal and the file's key terms
-  are kept, so the stop and wait words are still heard (the second worker
+  arm, the stop line was said 3/8 off and 6/8 with it.
+  If the coordinator rejects `LAMP_SECOND_KEY_TERMS` (more than 20
+  terms, or an empty one), it logs the error and keeps the file’s key
+  terms, so the stop listener keeps working (the second worker
   still fails on it).
 - **When the stream is open:** from the start of each reply to its end. It
   is opened before it's needed (connecting takes 0.6 to 0.7 s) and carries
