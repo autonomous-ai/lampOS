@@ -1587,6 +1587,11 @@ cần nhìn 84 trên 86; thư mục của lần chạy:
 
 ## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
 
+Khi máy chủ xác nhận đã hết hạn mức, nếu dùng tiếng Anh, đèn vẫn xử lý
+yêu cầu đơn giản về ánh sáng, âm lượng và giờ địa phương. Hẹn giờ và lời
+nhắc dùng âm thanh đã tạo sẵn. Lỗi mạng hoặc mã 429 thông thường không đủ
+để kích hoạt hành vi này.
+
 Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_FORCED=on`
 và cái nhìn bằng lời gọi hàm (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`; thiếu công tắc ép
 nhìn thì worker ghi lại và không đổi gì); chỉ truyền cho worker của tuyến thứ
@@ -1659,7 +1664,7 @@ couldn't get a good look.") và lượt kết thúc có câu trả lời: không
 me look." rồi im lặng. Khi giới hạn sử dụng đã biết trước lượt 1
 (`DownLine::limit_known`: lời báo giới hạn nghe trong `LIMIT_TRY_AGAIN`, hay
 câu giới hạn đã nói trong đợt lỗi 429 này, chưa có lượt nào bắt đầu từ đó) thì
-không nói câu nhìn ngay, dù `LAMP_LIMIT_LOCAL_ASKS` thế nào: câu đó nghe đúng
+không nói câu nhìn ngay, bất kể ngôn ngữ: câu đó nghe đúng
 như mọi câu bị từ chối (#7362), không bao giờ "Let me look." rồi câu không nhìn
 được. Giới hạn đã biết: dấu "câu giới hạn đã nói trong đợt này" không có hạn
 thời gian; nó chỉ mất khi một lượt chat bắt đầu (`DownLine::answered`) hay khi

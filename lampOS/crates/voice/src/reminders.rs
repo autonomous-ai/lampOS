@@ -453,7 +453,7 @@ pub(crate) struct Offer {
     pub again: bool,
     /// A timer, by Schedule's `kind` for the item, not a reminder: at the
     /// usage limit it is rung with its own fixed line
-    /// (`LAMP_LIMIT_LOCAL_ASKS`, #7642). Sent only when true.
+    /// (#7642). Sent only when true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub timer: bool,
     /// Rung already with no link from the generic line, "You have a
