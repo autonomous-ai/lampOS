@@ -165,7 +165,6 @@ impl Rig {
             },
             online: false,
             reach: None,
-            reach_idle: false,
             needs: Vec::new(),
         };
         change(&mut options);
@@ -1350,7 +1349,7 @@ fn link_then_online(
 }
 
 #[test]
-fn lamp_online_asks_the_internet_only_while_the_voice_link_is_down() {
+fn lamp_online_probes_between_conversations_and_during_outages() {
     // A local listener stands for the internet (#1247, the reviewer).
     let internet = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     internet.set_nonblocking(true).unwrap();
@@ -1369,14 +1368,18 @@ fn lamp_online_asks_the_internet_only_while_the_voice_link_is_down() {
         .bus
         .subscribe_typed(lamp_msgs::Online::TOPIC, "test", lamp_msgs::Online::TYPE)
         .unwrap();
-    // The link up: online from the voice, and the internet is never asked.
+    // A ready voice link still gets a real probe between conversations.
     link_then_online(&mut voice, &mut online, "ready", Some(true), "voice");
-    thread::sleep(ms(300));
-    assert_eq!(
-        internet.accept().map(|_| ()).unwrap_err().kind(),
-        io::ErrorKind::WouldBlock,
-        "asked with the link up"
-    );
+    let until = Instant::now() + Duration::from_secs(3);
+    loop {
+        match internet.accept() {
+            Ok(_) => break,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock && Instant::now() < until => {
+                thread::sleep(ms(10))
+            }
+            Err(e) => panic!("idle probe: {e}"),
+        }
+    }
     // The link down with the internet answering: online, from the probe.
     link_then_online(&mut voice, &mut online, "down", Some(true), "reach");
     assert!(internet.accept().is_ok(), "the probe connected");
@@ -1403,7 +1406,7 @@ fn lamp_online_asks_the_internet_only_while_the_voice_link_is_down() {
     rig.stop();
 }
 
-/// #1844 (lamp-06c1, 20 Oct): with `--reach-idle on`, the internet not
+/// #1844 (lamp-06c1, 20 Oct): with probing configured, the internet not
 /// answering is offline from `reach` with the voice's link still ready, as
 /// on the second route through an outage nobody spoke in; answering, it is
 /// online from the voice as before.
@@ -1415,7 +1418,6 @@ fn with_the_idle_probe_no_internet_is_offline_with_the_link_ready() {
         |options| {
             options.online = true;
             options.reach = Some(vec![closed]);
-            options.reach_idle = true;
         },
         None,
         |_| {},
@@ -1435,7 +1437,6 @@ fn with_the_idle_probe_no_internet_is_offline_with_the_link_ready() {
         |options| {
             options.online = true;
             options.reach = Some(vec![target]);
-            options.reach_idle = true;
         },
         None,
         |_| {},

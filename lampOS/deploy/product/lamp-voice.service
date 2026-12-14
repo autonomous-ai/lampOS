@@ -31,8 +31,6 @@ StartLimitBurst=10
 
 [Service]
 # Product defaults from the revised 14 December review (#9075).
-Environment=LAMP_REACH_PROBE=on
-Environment=LAMP_SERVICE_DOWN_LINE=on
 Environment=LAMP_OWED_SLEEP_NOTE=on
 Environment=LAMP_PRIVACY_LATE_TOLD=on
 Environment=LAMP_GUARD_SIGN=on

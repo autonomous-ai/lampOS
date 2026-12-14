@@ -86,7 +86,7 @@ breaks, a part that says whether the lamp is online, show it) come after it.
 
 Two cells have changed since that read at `4ad0ec5c3`. Health can now ask
 the internet itself with `--reach-probe on` (`crates/health/src/reach.rs`,
-below), which the product's unit doesn't pass. And the second voice's doc is on `lamp-voice` as
+below), as configured in the product unit. And the second voice's doc is on `lamp-voice` as
 [second-voice.md](second-voice.md).
 
 ## Each part with a clock not set
@@ -147,7 +147,7 @@ out, which is Live waiting for its link. The second route
 `listening_ready` as soon as the route is up, with no link wait, stays
 active, and never prints the line: the 25 s budget does not apply there at
 all. On the second route it is the offline voice (always on since 11 Dec,
-with no switch) and `LAMP_REACH_PROBE` that make an offline start useful, not `LAMP_START_OFFLINE` (#1844).
+with no switch) and the Health verdict that make an offline start useful, not `LAMP_START_OFFLINE` (#1844).
 
 Kind: off unless set. Not yet shown on a host with its network cut or on a
 lamp.
@@ -233,7 +233,7 @@ it showed "not set", and none has since.
   it says `closed` (waiting with its microphones off, #1371). Once a
   second. No probe of its own and no new process. Off unless set.
 
-## The relay is not the internet (`--reach-probe`, `LAMP_REACH_PROBE`)
+## The relay is not the internet
 
 On a product lamp the voice's link goes through the company's relay
 (campaign-api's proxy for Gemini Live, `voice-provider.json`), so the link is
@@ -244,7 +244,7 @@ Decided by the first builder on #830 (17 Oct): `lamp/online` comes from the
 internet, not the relay, and nothing in #830 depends on the relay.
 
 - **`lamp-health serve --online on --reach-probe on`** (`crates/health/src/reach.rs`):
-  while the voice's link is down, and only then, a TCP connection to
+  Health checks connectivity between conversations and during outages. It opens a TCP connection to
   223.5.5.5:443, 1.1.1.1:443 and 8.8.8.8:443 at once (223.5.5.5 for a lamp
   in mainland China, #6414), any answering is enough, at most
   every 30 s (`PROBE_EVERY`), the try bounded at 4 s (`PROBE_WITHIN`; a
@@ -256,44 +256,26 @@ internet, not the relay, and nothing in #830 depends on the relay.
   knows** (`online` absent). With the link up
   again what was found is forgotten, so the next outage asks at once.
   Refused without `--online on`. Off unless set.
-- **`--reach-idle on`** (with `--reach-probe on`, #1844): the probe asks
-  with the link up too, every 30 s, and every 5 s (`PROBE_EVERY_DOWN`) once
-  the internet doesn't answer, and not answering is `online: false`, from
-  `reach`, with the link still ready (`parts::with_idle_reach`). Why: on the
-  second route as the only voice its link goes down only when a turn fails
-  on the network, so a Wi-Fi cut nobody spoke in left `lamp/online` true:
-  38 s and 13 s at lamp-06c1 on 20 Oct, until a turn failed. Off unless
-  set.
+- **Idle checks** (#1844). Health probes every 30 seconds even when the
+  voice link appears ready. After a failed attempt it retries every five
+  seconds. A negative result reports the lamp offline even if nobody
+  has spoken since the connection dropped.
 - **Never port 53** (the reviewer on #1247): a router that forces its own
   name server (OpenWrt's "force DNS", several ISP routers) redirects port 53
   to itself, and that server answers with the WAN down, so a dead network
   would read as online. 443 is asked instead, still with nothing sent. The
   limit that stays: a network that answers 443 itself while the internet is
   down (a captive portal that takes every connection) reads as online.
-- **The voice, `LAMP_REACH_PROBE=on`** (with the offline voice, always on since 11 Dec): while its
-  link is down it reads the probe's verdict from the kept `lamp/online` at
-  most once a second (`reach_verdict`) and says the lamp offline only on it
-  (`offline_now`): the internet answering is never offline (no offline line,
-  no offline breath), not answering is offline once past the link's grace, and with
-  no verdict it waits `REACH_WAIT_US` (the 5 s grace, the probe's 2 s bound
-  and two of health's reports: 10 s) before taking the link alone, so a
-  lamp without `lamp-health` is still said offline. So the first seconds of
-  a relay outage never say no internet (El on #1247). Off unless set.
-- **What answers during a relay outage then:** only the second route. With
-  `LAMP_VOICE_SECOND_CONFIG` set the backup voice answers, and its down line
-  (always on) when that fails too. **Without the second
-  route, speech while the link is down and the probe says online is dropped
-  without a word or a breath** (`accepted_without_cloud`, trace
-  `input_not_submitted`), unless `LAMP_SERVICE_DOWN_LINE=on` (below). So a unit
-  takes `LAMP_REACH_PROBE=on` where the second route is set, or knowingly
-  without it (the reviewer on #1247).
-- **The service's own line (`LAMP_SERVICE_DOWN_LINE=on`, the first
-  builder's (C), 17 Oct):** with the probe on and no second route answering,
-  a relay outage is no longer silent. Speech is a local-only turn with the
-  offline breath and the service's recording once an outage, "I can't reach
-  my voice service right now", never the internet's words and never "back
-  online" after ([failure-notices.md](failure-notices.md), "Service down").
-  Off unless set; silent until its recording is given.
+- **Voice** reads the latest `lamp/online` at most once a second while its
+  link is down. Only a fresh result from the probe counts. After the link
+  grace period, a positive result indicates a service outage and a negative
+  result indicates an internet outage. With no verdict the voice waits
+  `REACH_WAIT_US` (the grace period plus five seconds) before reporting
+  an internet outage.
+- **Service outage** (#830). The second route can still answer. When
+  nothing else can answer, a local speech turn uses the service recording
+  and offline breath ([failure-notices.md](failure-notices.md)). The lamp
+  stays silent if the recording is missing.
 - **A long outage (#8235; always on since 11 Dec, with no switch):**
   every speech turn of the outage says the existing line of its
   cause, not only the first: no internet, "can't reach the internet"; the
@@ -307,29 +289,20 @@ internet, not the relay, and nothing in #830 depends on the relay.
   hosts answer, and back when one does, checked every 5 s and at once when
   the default route comes back ([second-voice.md](second-voice.md), "The link, when it is the only
   voice"). The offline line, the breath, `lamp/online` and "back online"
-  then follow as above. `LAMP_REACH_PROBE` and `LAMP_SERVICE_DOWN_LINE`
-  add nothing there: the worker's own check is already the internet's.
-- **What the product sets** (#830, 17 Oct): `LAMP_START_OFFLINE=on` in the
-  voice (the offline voice and the line on every turn of an outage, #8235,
-  are always on since 11 Dec, with no switch), `--online on` in health, and
-  no probe: its voice's only route is
-  the second one (`LAMP_VOICE_ROUTE=second`), whose worker already checks
-  the internet itself (above). Any link loss, the internet's or the relay's,
-  gets the offline line on every speech turn and the breath; the relay's is
-  said in the internet's words, but never dropped in silence.
-  lamp-4ace's and lamp-52e6's units set no probe either. `install`'s
-  `a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence`
-  holds it: the probe only where `LAMP_VOICE_SECOND_CONFIG` is set.
+  then follow as above.
+- **Product settings** include `LAMP_START_OFFLINE=on` for voice and
+  `--online on --reach-probe on` for Health. The installer checks that the
+  product voice has its second route and only Health runs the probe.
 - Tests: `reach::tests` (a target answering, none answering and asked again
   only after its time, a target that never answers given up within the
   bound, the default targets never on port 53), health's
-  `lamp_online_asks_the_internet_only_while_the_voice_link_is_down` (a real
-  `serve` with a local listener as the target: link `ready`, no connection;
+  `lamp_online_probes_between_conversations_and_during_outages` (a real
+  `serve` with a local listener as the target: link `ready`, idle probe;
   `down`, online from `reach`; a closed port, offline from `reach`), `parts::tests::a_link_down_with_the_internet_answering_is_online_from_reach`,
   the voice's `the_probe_verdict_is_read_from_lamp_online_only_when_it_is_from_reach`,
   `with_the_probe_the_first_seconds_of_an_outage_wait_for_its_verdict` (the
   first minute of a relay outage, every 250 ms: never offline) and
-  `offline_only_with_the_switch_and_after_the_links_grace`.
+  `offline_only_in_continuous_voice_and_after_the_links_grace`.
 - Not yet shown on a lamp: the first builder's minute with the Wi-Fi off
   (offline, the line once), and a minute with only the relay unreachable
   (online from `reach`, no line). The probe is IPv4 only: on an IPv6-only
