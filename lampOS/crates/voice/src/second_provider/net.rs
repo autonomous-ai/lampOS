@@ -36,8 +36,7 @@ pub use phonon_tts::{
 pub(crate) use public::get_public_json_within;
 pub use sentences::Sentences;
 pub use stt::{
-    Early, Replies, SttStream, check as stt_check,
-    sent_floor_arguments, take_sent_floor,
+    Early, Replies, SttStream, check as stt_check, sent_floor_arguments, take_sent_floor,
 };
 #[cfg(test)]
 pub(crate) use tts::{
