@@ -18,11 +18,11 @@
 //! - **Each frame** ([`Sink::frame`]) passes only if it was captured while
 //!   the blink was surely lit: at or after the ring's first word that it
 //!   drew the mark since that ask, and no later than the ask plus
-//!   [`BLINK_US`] (the Reviewer-lead's P2 on #6615). The ring starts the
-//!   blink when it takes the ask, which is after the ask and before its
-//!   first draw, and holds it [`BLINK_US`], so the dot is lit through all
-//!   of that window. The capture time is the frame's
-//!   `dequeue_completed_at_us`; it, the ask and the ring's word are all on
+//!   [`BLINK_US`] (the Reviewer-lead's P2 on #6615). The ring holds the blink [`BLINK_US`]
+//!   from its take of the ask; the dot is lit at that first word, said for a frame drawn with it
+//!   or, in a turn the ring doesn't show, for one drawn before the ask (another asker's dot) still
+//!   on the strip, and each rest or cue drawn while the blink holds has it. The capture time is
+//!   the frame's `dequeue_completed_at_us`; it, the ask and the ring's word are all on
 //!   the boot's `CLOCK_MONOTONIC` (the ring's word only for this boot's
 //!   clock id). The ring's word must also be within [`SHOWN_WITHIN_US`] of
 //!   now. Any other frame is dropped (and wiped by the frames), and a

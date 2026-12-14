@@ -270,20 +270,24 @@ vẽ dấu đó (`light/mark_drawn`, `camera::MARK_SHOWN_WITHIN`). Không có l�
 quá 1 giây thì stream dừng với `camera.ended` "the ring is not showing the
 camera's mark".
 
-Vòng đèn nói lời ấy sau mỗi khung hình nó vẽ có dấu, tối đa mỗi 250 ms cho mỗi
-máy tính. Nó vẫn nói tiếp, cùng nhịp đó, chừng nào khung hình có dấu ấy còn là
-khung trên dải đèn và chưa có gì được ghi đè lên
+Vòng đèn nói lời ấy sau mỗi khung hình nó vẽ có dấu, khi chấm còn thấy được
+dưới mức trần sáng của vòng đèn (`ring_mark::visible`), tối đa mỗi 250 ms cho
+mỗi máy tính, và chỉ cho máy tính mà lời xin dấu còn hiệu lực (`until_us` của
+nó chưa qua). Nó vẫn nói tiếp, cùng nhịp và cùng các điều kiện đó, chừng nào
+khung hình có dấu ấy còn là khung trên dải đèn và chưa có gì được ghi đè lên
 (`pai_ring::GuardedRing::writes` không đổi). Điều này xảy ra khi một lượt mà
 vòng đèn không hiện đang giữ đèn: câu của một người mà `PAI_SIMPLE_CALL` giữ
 lại, hay âm thanh của một skill. Lúc đó không có khung nghỉ hay khung tín hiệu
-nào được vẽ, nên khung cuối, cả chấm đỏ, vẫn sáng.
+nào được vẽ, nên khung cuối, cả chấm đỏ, vẫn sáng. Trong một lượt như vậy,
+chấm đã ở trên dải đèn vẫn sáng đến hết lượt, kể cả khi mọi lời xin dấu đã hết
+hạn; khi đó vòng đèn không nói lời nào về nó.
 
 Trước bản sửa này, vòng đèn im lặng suốt mỗi lượt như vậy. Trên lamp-6baf
 (14/12, bản ổn định 20508, văn phòng ban ngày), lời ấy ngắt 1,2 đến 6,6 giây ở
 mỗi câu bị giữ, 14 lần trong 2 phút. Mọi stream, ở cả hai cỡ ảnh, đều dừng sau
 9 đến 94 giây.
 
-Quy tắc riêng tư không đổi: một khoảng trắng do riêng tư hay do quyền hết hạn,
+Quy tắc riêng tư không đổi: một khung đen do riêng tư hay do quyền hết hạn,
 một lần mờ dần, một lần giảm sáng, hay bất kỳ khung nào không có chấm đều làm
 lời ấy dừng, cho đến khi chấm được vẽ lại.
 
