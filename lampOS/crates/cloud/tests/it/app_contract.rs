@@ -285,7 +285,7 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
 /// The Lamp 2 page's faces (#2192, `face.list` and `face.remove`): what it
 /// reads of each, by name and type, from `lamp-cloud`'s own answer to a
 /// stand-in for the eyes' request socket, in V1's envelope. Without
-/// `LAMP_FACES_PAGE` the kinds aren't on this lamp, and the page shows no
+/// that socket the kinds aren't on this lamp, and the page shows no
 /// row.
 #[test]
 fn the_faces_page_reads_names_and_removes_one() {
