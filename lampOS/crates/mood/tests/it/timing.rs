@@ -113,7 +113,6 @@ fn authored_bus_cues_to_observed_state_first_and_repeated() {
             .env_clear()
             .args([
                 "serve",
-                "--enable",
                 "--zone",
                 "UTC",
                 "--clock-id",

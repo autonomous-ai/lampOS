@@ -38,9 +38,6 @@ fn invalid(message: impl Into<String>) -> io::Error {
 
 #[derive(Clone, Debug)]
 pub struct Config {
-    pub enabled: bool,
-    /// How the near face seems taken as an input (#1671, `LAMP_MOOD_SEEMS`).
-    pub seems: bool,
     pub bus_root: PathBuf,
     pub zone: Option<String>,
     pub clock_id: Option<String>,
@@ -50,8 +47,6 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            enabled: false,
-            seems: false,
             bus_root: PathBuf::from(lamp_bus::DEFAULT_ROOT),
             zone: None,
             clock_id: None,
@@ -179,8 +174,7 @@ pub trait Transport: Send + 'static {
 
 struct BusTransport<C> {
     clock: Arc<C>,
-    /// One for each of `INPUTS`, with `humans/seems` only for `LAMP_MOOD_SEEMS`.
-    inputs: Vec<Option<Subscriber>>,
+    inputs: Vec<Subscriber>,
     adapter: InputAdapter,
     output: Publisher,
     diagnostic: Publisher,
@@ -214,7 +208,7 @@ fn owner_lock(root: &Path) -> io::Result<File> {
 }
 
 impl<C: Clock> BusTransport<C> {
-    fn new(root: &Path, clock: Arc<C>, seems: bool) -> io::Result<Self> {
+    fn new(root: &Path, clock: Arc<C>) -> io::Result<Self> {
         let owner = owner_lock(root)?;
         let bus = Bus::new(root)?;
         let output = bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
@@ -222,17 +216,9 @@ impl<C: Clock> BusTransport<C> {
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "mood")?;
         let inputs = INPUTS
             .iter()
-            .map(|spec| {
-                if spec.topic == lamp_msgs::HumanSeems::TOPIC && !seems {
-                    return Ok(None);
-                }
-                bus.subscribe_typed(spec.topic, "mood", spec.type_name)
-                    .map(Some)
-            })
+            .map(|spec| bus.subscribe_typed(spec.topic, "mood", spec.type_name))
             .collect::<io::Result<Vec<_>>>()?;
-        let adapter = InputAdapter::new(clock.clock_id().to_owned())
-            .map_err(io::Error::other)?
-            .with_seems(seems);
+        let adapter = InputAdapter::new(clock.clock_id().to_owned()).map_err(io::Error::other)?;
         Ok(Self {
             _owner: owner,
             clock,
@@ -254,9 +240,6 @@ impl<C: Clock> Transport for BusTransport<C> {
         self.adapter.expire(self.clock.sample()?.now_us);
         let mut events = Vec::with_capacity(INPUTS.len() * DRAIN_PER_TOPIC);
         for (input, spec) in self.inputs.iter_mut().zip(INPUTS.iter()) {
-            let Some(input) = input else {
-                continue;
-            };
             for _ in 0..DRAIN_PER_TOPIC {
                 // recv may internally skip an invalid flood. Isolation keeps
                 // the engine alive, but this is not a hard syscall deadline.
@@ -373,9 +356,6 @@ pub fn run<C: Clock, T: Transport>(
     mut transport: T,
     stop: Arc<AtomicBool>,
 ) -> io::Result<Report> {
-    if !config.enabled {
-        return Ok(Report::default());
-    }
     let _stop_on_drop = StopOnDrop(stop.clone());
     let started = Instant::now();
     let sample = clock.sample()?;
@@ -495,20 +475,16 @@ pub fn run<C: Clock, T: Transport>(
     Ok(report.finish(&counts))
 }
 
-/// The production entry point returns before all clock/filesystem/bus work
-/// unless explicitly enabled. The enabled owner has no actuator handles.
+/// The mood owner publishes metadata and has no actuator handles.
 /// Clock/zone and bus attachment perform synchronous startup I/O; the worker
 /// shutdown bound begins after attachment, not during those startup syscalls.
 pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
-    if !config.enabled {
-        return Ok(Report::default());
-    }
     let zone = config
         .zone
         .as_deref()
-        .ok_or_else(|| invalid("--zone is required when enabled"))?;
+        .ok_or_else(|| invalid("--zone is required"))?;
     let clock = Arc::new(SystemClock::new(zone, config.clock_id.as_deref())?);
-    let transport = BusTransport::new(&config.bus_root, clock.clone(), config.seems)?;
+    let transport = BusTransport::new(&config.bus_root, clock.clone())?;
     run(&config, clock, transport, stop)
 }
 
@@ -523,7 +499,7 @@ mod tests {
             .tempdir_in("/tmp")
             .unwrap();
         let clock = Arc::new(SystemClock::new("UTC", Some("diagnostic-test")).unwrap());
-        let mut transport = BusTransport::new(root.path(), clock.clone(), false).unwrap();
+        let mut transport = BusTransport::new(root.path(), clock.clone()).unwrap();
         let obstruction = root.path().join(Diagnostic::TOPIC).join("subs");
         if obstruction.is_dir() {
             fs::remove_dir_all(&obstruction).unwrap();

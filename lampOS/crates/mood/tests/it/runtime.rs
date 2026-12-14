@@ -42,7 +42,6 @@ impl Clock for TestClock {
 
 fn config(ms: u64) -> Config {
     Config {
-        enabled: true,
         run_for: Some(Duration::from_millis(ms)),
         ..Config::default()
     }
@@ -102,10 +101,10 @@ fn transport(
 }
 
 #[test]
-fn disabled_entry_point_does_not_resolve_zone_clock_or_create_bus_files() {
+fn invalid_clock_or_zone_fails_before_creating_bus_files() {
     let root = tempfile::tempdir().unwrap();
     let bus_root = root.path().join("must-not-exist");
-    let report = serve(
+    let error = serve(
         Config {
             bus_root: bus_root.clone(),
             zone: Some("invalid/zone".into()),
@@ -114,8 +113,8 @@ fn disabled_entry_point_does_not_resolve_zone_clock_or_create_bus_files() {
         },
         Arc::new(AtomicBool::new(false)),
     )
-    .unwrap();
-    assert!(!report.enabled);
+    .unwrap_err();
+    assert!(!error.to_string().is_empty());
     assert!(!bus_root.exists());
 }
 
