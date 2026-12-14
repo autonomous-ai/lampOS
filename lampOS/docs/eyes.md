@@ -4617,9 +4617,11 @@ with the known face's id the eyes keep beside the known file
     takes the region's nearest edge (`asd::crop_rows` holds each row read
     to the region's rows, as the whole region's decode would). So every
     crop is the same bytes as one cut from the faces' whole region decoded
-    as the frame came (`asd::decode_for_faces`): on recorded frames, every
-    crop of 43,403 frames with a face the same
-    (`examples/asd_rows_read_check.rs`, below). Decoding the region as it
+    as the frame came (`asd::decode_for_faces`): on recorded frames, 46,447
+    of 46,447 crops of 43,403 frames with a face the same
+    (`examples/asd_rows_read_check.rs`;
+    [verification/eyes-cpu-cut-20261214](verification/eyes-cpu-cut-20261214/README.md)).
+    Decoding the region as it
     came had to cover where the box settles 0.2 s later, so it decoded a
     quarter of a square more on each side and the square's outer half,
     about three times the rows the crop reads. A frame whose header libjpeg
@@ -4839,32 +4841,26 @@ with the known face's id the eyes keep beside the known file
   is heard; the camera's 25 frames a second are only taken. With SPAN on,
   every frame of a near face is decoded and cropped, line or not.
 
-  **Only the rows the crops read** (`asd::decode_rows_read`, 14 Dec). On
-  lamp-6baf, 14 Dec, with a person at the desk, a decode took 4.4 ms at
-  about 24.5 frames a second, about 10.8% of a core, and cutting the rows
-  above the faces' region at the restart markers alone (4.39 against 4.41
-  ms) saved none of it: a face near the lamp sits high and fills much of
-  the picture, so its region began near the top, and its rows below the
-  face (the margin, and the outer half of the crop's square) were most of
-  the work. Decoding at the crop, in the rows the crops read, the frame cut
-  at the markers to those rows, leaves out both the rows above and those.
-  Measured on the Mac with `cargo run --release -p lamp-eyes --example
-  asd_rows_read_check` (the two ways side by side on each frame: the
-  faces' whole region decoded as the frame comes, as lamp-voice did, and
-  this; the Mac busy with other builds, so the ratio is the figure): 9
-  Dec's 25-a-second capture (640 x 480), 19,455 frames with a face, 0.552
-  to 0.137 ms a frame (75% less); the look frames of seven recordings
-  (1280 x 960; 9 Dec's mostly 640 x 480), 23,948 frames with a face, a look
-  every third frame and its boxes held between: 1.328 to 0.408 (exam),
-  1.386 to 0.400 (solo), 2.071 to 0.604 (live-fix), 1.780 to 0.594
-  (two-person), 1.761 to 0.548 (dry run), 0.919 to 0.235 (9 Dec's looks)
-  and 2.309 to 0.532 ms (10 Dec's monitor run): 67% to 77% less. Of the
-  43,362 decodes at a crop, 43,359 were cut at the markers, 3 decoded
-  whole-width (a scan without its end), none fell back to the faces' whole
-  region; one broken frame (no header) was decoded as it came and counted
-  undecoded, as before. Reading a frame's header as it comes takes 2 to 5
-  us. Every crop the same: 46,447 faces' crops compared after their
-  frames, 0 differing. The lamp's own figure is its lamp check.
+  **Only the rows the crops read** (`asd::decode_rows_read`, 14 Dec, #10543).
+  Cutting the rows above the faces' region at the restart markers alone saved
+  no decode time on lamp-6baf (4.39 against 4.41 ms, "Each frame cut to its
+  faces' rows", above): a face near the lamp sits high and fills much of the
+  picture, so its region began near the top, and its rows below the face
+  (the margin, and the outer half of the crop's square) were most of the
+  work. Decoding at the crop, in the rows the crops read, the frame cut at
+  the markers to those rows, leaves out both. On the Mac
+  ([verification/eyes-cpu-cut-20261214](verification/eyes-cpu-cut-20261214/README.md):
+  `asd_rows_read_check` at `dde7cf56d6`, lamp-voice's decode as the frame
+  comes against this one on the same frames, the Mac busy, so the ratio is
+  the figure): 9 Dec's 25-a-second capture (640 x 480), 0.451 to 0.107 ms a
+  frame (76% less); the look frames of seven recordings, 63% to 77% less;
+  46,447 of 46,447 crops the same over 43,403 frames with a face; of 43,362
+  decodes at a crop, 43,359 cut at the markers, 3 whole-width, none in the
+  faces' whole region. Reading a frame's header as it comes: 1 to 6 us. On
+  lamp-6baf, the kit's run on the head before the stacking (`728b9bd156`,
+  without the markers' cut; the lamp ROW on #10543, c7691036441): a decode
+  3.25 to 1.30 ms, lamp-eyes 38.5% to 32.4% of a core in the comparable
+  pair.
 
   **Measured on lamp-6baf** (10 Dec, 22:30, the quiet monitor run behind
   #10098's first ROW, with that switch-on's set: this switch with

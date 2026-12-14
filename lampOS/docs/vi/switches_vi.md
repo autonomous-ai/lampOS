@@ -77,7 +77,8 @@ Mỗi điểm ảnh mà ảnh cắt đọc giống hệt điểm nó đọc trê
 trước (`asd::crop_rows` giữ mỗi hàng trong các hàng của vùng đó, như
 `asd::crop`), nên mọi ảnh cắt mặt giống từng byte: trên các khung hình đã
 ghi, 46.447/46.447 ảnh cắt của 43.403 khung hình có mặt giống hệt
-(`examples/asd_rows_read_check.rs`).
+(`examples/asd_rows_read_check.rs`;
+`docs/verification/eyes-cpu-cut-20261214/`).
 
 Khung hình mà libjpeg không đọc được phần đầu vẫn được giải mã ngay khi đến
 như trước (`asd::decode_rows_for_faces`). Khung hình mà libjpeg không cho
@@ -93,14 +94,17 @@ chỉ vùng xám quanh khuôn mặt), chỉ trong bộ nhớ, tối đa 5 khung 
 theo tuổi 2 giây như ảnh cắt mặt và ngay khi xoá, nên không khung hình nào
 được giữ quá khoảng 2,2 giây.
 
-Trên Mac (so với cách lamp-voice giải mã cả vùng khuôn mặt khi khung hình
-đến): ghi hình 25 khung hình mỗi giây ngày 9/12 (640 x 480, 19.455 khung
-hình có mặt) giảm 75% thời gian mỗi lần giải mã; khung hình của bảy phiên
-ghi (23.948 khung hình có mặt) giảm 67% đến 77%. Trong 43.362 lần giải mã
-khi cắt mặt, 43.359 lần được cắt tại các điểm khởi động lại, 3 lần giải mã
-cả chiều rộng, 0 lần phải giải mã cả vùng khuôn mặt. Trên đèn: chưa đo
-(phép thử trên đèn trước khi gộp). Chi tiết: `docs/eyes.md`, mục "The
-frame" và "Only the rows the crops read".
+Trên Mac (`docs/verification/eyes-cpu-cut-20261214/`, so với cách
+lamp-voice giải mã cả vùng khuôn mặt khi khung hình đến, trên cùng các khung
+hình): ghi hình 25 khung hình mỗi giây ngày 9/12 (640 x 480, 19.455 khung
+hình có mặt) từ 0,451 còn 0,107 ms mỗi khung hình (giảm 76%); khung hình
+của bảy phiên ghi giảm 63% đến 77%. Trong 43.362 lần giải mã khi cắt mặt,
+43.359 lần được cắt tại các điểm khởi động lại, 3 lần giải mã cả chiều
+rộng, 0 lần phải giải mã cả vùng khuôn mặt. Trên lamp-6baf, lần chạy bộ thử
+trên bản trước khi xếp chồng (`728b9bd156`, chưa cắt tại các điểm khởi
+động lại; ROW trên #10543, c7691036441): mỗi lần giải mã từ 3,25 còn 1,30
+ms, lamp-eyes từ 38,5% còn 32,4% của một lõi trong cặp so sánh được. Chi
+tiết: `docs/eyes.md`, mục "The frame" và "Only the rows the crops read".
 
 ## Các công tắc đã bỏ ngày 11/12/2026
 
