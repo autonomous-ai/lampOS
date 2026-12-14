@@ -5032,13 +5032,13 @@ fn a_buttons_hold_4_s_before_a_restart_is_in_force_by_its_note() {
 }
 
 #[test]
-fn without_a_mute_record_a_pending_sleep_stays_in_memory() {
-    let (mut owner, _sender) = fixture(options(false, None));
+fn without_a_mute_record_a_spoken_sleep_cannot_arm_a_restart_note() {
+    let (mut owner, _sender) = fixture(head_options(None));
     owner.set_sleep_line(true);
     owner.owe_sleep(START + 1_000_000);
     owner.sleep_cue_sounding(START + 1_100_000);
     owner.poll_at(START + 1_100_000).unwrap();
-    assert!(owner.hold_owed.is_some());
+    assert!(owner.hold_owed.is_none());
     assert!(owner.noted.is_none());
 }
 

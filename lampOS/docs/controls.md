@@ -252,8 +252,8 @@ that record as `<record>.owed-sleep` (#9998). The note contains the boot
 clock identifier and timing, without speech. A voice restart during the
 same boot can complete the sleep even after the original button event
 expires. Saving the sleep or dropping the request removes the note.
-A new boot discards the old note. Without a mute record the request
-lives only in memory.
+A new boot discards the old note. Without a mute record, a spoken sleep request
+cannot be armed.
 
 The owed sleep is asked with the time the hand arrived, so a hand that woke
 the lamp (a kept hand's wake at the stroke) and stays past 3 s still cannot
