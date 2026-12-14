@@ -2097,3 +2097,11 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+### Nhìn người đang được trả lời (#10529)
+
+Khi có dữ liệu người nói và `voice/state`, mắt chọn một người duy nhất
+được ghi nhận đang nói ít nhất ba lần trong mười giây trước câu trả lời.
+Thân đèn giữ hướng nếu mất dấu người đó. Nếu thiếu dữ liệu hoặc có nhiều
+người đủ điều kiện, đèn vẫn dùng cách chọn khuôn mặt gần như bình thường.
+Hành vi này không còn công tắc riêng.

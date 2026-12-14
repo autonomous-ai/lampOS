@@ -13,7 +13,6 @@ StartLimitBurst=5
 # Product defaults from the 14 December switch review (#10573).
 Environment=LAMP_EYES_SPEAKING_DROP_OUTLIER=on
 Environment=LAMP_EYES_SPEAKING_SKIP_JUMP=on
-Environment=LAMP_TURN_TO_ANSWERED=on
 Type=exec
 User=lampos
 Group=lampos
