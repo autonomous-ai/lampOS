@@ -70,10 +70,10 @@ remain loaded, installed, removable, enabled, with its exact title, description,
 permission, version and actual package SHA-256.
 
 Each Cloud has an entirely cleared environment plus minimal PATH/LANG and only
-`LAMP_CLOUD=on`, private `CREDENTIALS_DIRECTORY` and
+`LAMP_CLOUD=on`, `LAMP_SKILLS_PAGE=on`, private `CREDENTIALS_DIRECTORY` and
 `STATE_DIRECTORY`. Its dummy account names `127.0.0.1`, the peer's ephemeral
 port, dummy login and `compat/fa`/`compat/fd`; the backend base and key are empty.
-No HTTP ping URL exists. Only `--bus-root` points at a private local bus. Every
+No HTTP ping URL exists (`LAMP_SKILLS_PAGE` is read by these published releases). Only `--bus-root` points at a private local bus. Every
 other feature switch is absent. The peer uses CONNECT/CONNACK,
 SUBSCRIBE/SUBACK and QoS-1 PUBLISH/PUBACK, distinguishes initial `info`, and
 requires both acknowledgement and the exact successful `skills.list` reply.
