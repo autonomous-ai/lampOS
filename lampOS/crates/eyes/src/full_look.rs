@@ -1,22 +1,27 @@
-//! A full look (#836): one larger picture, taken when the voice service asks
-//! because the lamp said it would look, after the head has stopped moving.
+//! A full look (#836): the camera's stream at a larger size, the picture a
+//! look of the lamp's is made from.
 //!
 //! The owner held something up at lamp-4ace and asked "what do you see?".
 //! The picture that went was the eyes' working frame, 320 by 240: the room,
 //! the person side-on, and nothing to tell what was held up. With
 //! `--full-look WIDTHxHEIGHT` the eyes' stream runs at that size all the
 //! time (the detector shrinks every frame to its own 320 by 256 as it always
-//! could), the working frame is kept in the sight file at 320 across as
-//! before ([`working`]), and `--full-look-file` holds only a still made for
-//! one request and removed [`KEPT_US`] after.
+//! could), and the working frame is kept in the sight file at 320 across as
+//! before ([`working`]). Take a look's picture is that size's `camera/image`
+//! frame, which the voice keeps itself (#10152). The eyes once made a still
+//! of their own when the voice asked (`{"look_full":ID}`, kept in
+//! `--full-look-file`): nothing asks for it since #10242, and it is gone.
 //!
-//! The stream is not switched to a larger mode for the still and back: on
+//! The stream is not switched to a larger mode for a look and back: on
 //! UVC that is a stop and a start, and lamp-52e6's camera often fails to
 //! start again for minutes (#763). One mode, opened once, costs a larger
 //! decode a look and nothing at the moment of asking.
 //!
-//! The head is the body's: it already turns to the face the eyes see and to
-//! a call. The still waits only while `body/joint_states` says it moves: a
+//! The head's settling below is the voice's rule for its look's frame
+//! (`lamp_msgs::head_settle`), first written for the eyes' still and tested
+//! here; the speaking read takes its speeds and freshness too. The head is
+//! the body's: it already turns to the face the eyes see and to
+//! a call. A look waits only while `body/joint_states` says it moves: a
 //! head joint turning faster than [`STILL_RADIANS_A_SECOND`], or asked to a
 //! place more than [`ASKED_RADIANS`] from where it stands. A head that has
 //! not moved since the ask and was not asked to is taken at once, with no
@@ -24,18 +29,19 @@
 //! with a body). Once the head has moved since the ask, a reading slower
 //! than [`STILL_RADIANS_A_SECOND`] may be a pause inside the move (lamp-52e6,
 //! 18.88 s into `look-at-name-lamp-52e6-20261014`: base_yaw at -263 counts
-//! a second, then -25 and 0, then +225), so the still waits [`STILL_FOR_US`]
+//! a second, then -25 and 0, then +225), so the look waits [`STILL_FOR_US`]
 //! with every head joint within [`DRIFT_RADIANS`] of where it stopped, as it
 //! also does when the body does not say how fast the joints turn. A reading
 //! older than [`FRESH_MS`] is taken as moving. A head that moves again
 //! before the frame comes is waited for again. No longer than
 //! [`SETTLE_AT_MOST_US`] in all.
-//! With no body on the bus the still is taken at once.
+//! With no body on the bus the frame is taken at once.
 //!
-//! With `--full-look-movement on` (off unless given) the head settles on
-//! movement only: no joint's distance to its goal counts, and what is waited
-//! for is the camera's aim turning ([`aim_speeds`]), the shoulder and the
-//! elbow with the head's joints. Judged joint by joint (#1251), an arm
+//! With `head_of`'s `movement` (the eyes' `--full-look-movement on` while
+//! they made a still) the head settles on movement only: no joint's
+//! distance to its goal counts, and what is waited for is the camera's aim
+//! turning ([`aim_speeds`]), the shoulder and the elbow with the head's
+//! joints. Judged joint by joint (#1251), an arm
 //! standing up held the still to the 2 s cap: 329 of 4,113 asks replayed on
 //! lamp-52e6, against 14 off. The shoulder and the elbow rise together and
 //! the aim turns by their difference, so it is 36 (`tests/full_look_replay.rs`).
@@ -50,100 +56,9 @@ pub use lamp_msgs::head_settle::{
     ASKED_RADIANS, DRIFT_RADIANS, FRESH_MS, GIVE_UP_US, HEAD, Head, SETTLE_AT_MOST_US,
     STILL_FOR_US, STILL_RADIANS_A_SECOND, Wanted, aim_speeds, head, head_by, head_of, unix_ms,
 };
-/// A still is on the lamp no longer than this: the voice service reads it
-/// for the one request it was taken for, once the lamp has finished saying
-/// it will look, and drops a look that has not begun 15 s after it said so
-/// (`lamp_voice::sight::LOOK_BEGINS_WITHIN`). At 3 s, as first built, a
-/// look that went later than that went without its still (#842).
-pub const KEPT_US: u64 = 15_000_000;
-/// The still's longer side at most. What a model is shown is scaled to
-/// about this anyway, and a picture this size fits the provider's bound.
-pub const LONGEST_SIDE: usize = 1_024;
 /// Qualities tried in turn until the picture fits.
 const QUALITIES: [u8; 4] = [85, 75, 65, 50];
 const MAX_SIDE: usize = 4_096;
-
-/// One full look asked for: its id from 1, and the still's longer side when
-/// the ask names one.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Ask {
-    pub id: u64,
-    pub side: Option<usize>,
-}
-
-/// The longest side an ask may name: the largest the decoder takes.
-pub const ASKED_SIDE: std::ops::RangeInclusive<usize> = 320..=MAX_SIDE;
-
-/// The most bytes of a still asked for at a side of its own, for writing on
-/// paper (Desk tutor, #941). The provider worker sends a still as base64
-/// inside one websocket message, and `lamp_gemini` bounds every message at
-/// `MAX_WIRE_BYTES`, 256 KiB (its write buffer at 4 KiB more): 184 KiB is
-/// 245 KiB as base64, which leaves room for the look's note (1 KiB at most)
-/// and the JSON around it. That message bound is the real one; Google's own
-/// request bound is far larger.
-pub const LARGE_MOST_BYTES: usize = 184 * 1024;
-
-impl Ask {
-    /// The still's bytes and longer side at most: 64 KiB and 1024 across
-    /// unless the ask names a side, as before; with one, that side and
-    /// [`LARGE_MOST_BYTES`]. What the id adds is left out of both.
-    pub fn bounds(self) -> (usize, usize) {
-        match self.side {
-            None => (crate::kept::MOST_BYTES - TAG_BYTES, LONGEST_SIDE),
-            Some(side) => (LARGE_MOST_BYTES - TAG_BYTES, side),
-        }
-    }
-}
-
-/// Exactly `{"look_full":ID}` or `{"look_full":ID,"side":PIXELS}`, the id
-/// from 1 and the side within [`ASKED_SIDE`]: anything else asks nothing.
-pub fn asked(datagram: &[u8]) -> Option<Ask> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Wire {
-        look_full: u64,
-        side: Option<usize>,
-    }
-    let wire = serde_json::from_slice::<Wire>(datagram).ok()?;
-    (wire.look_full > 0 && wire.side.is_none_or(|side| ASKED_SIDE.contains(&side))).then_some(Ask {
-        id: wire.look_full,
-        side: wire.side,
-    })
-}
-
-/// Bytes a still's id takes: what [`tagged`] adds, at most.
-pub const TAG_BYTES: usize = 64;
-
-/// The still with the id of the ask it was taken for, as a JPEG comment
-/// right after the start of the image: `lamp-look ID`. The voice service
-/// takes a still only with its own ask's id (#842), so a still of an
-/// earlier ask written late is never taken for a later one. A number, no
-/// more.
-pub fn tagged(jpeg: &[u8], id: u64) -> Vec<u8> {
-    let text = format!("lamp-look {id}");
-    let length = (text.len() + 2) as u16;
-    let mut out = Vec::with_capacity(jpeg.len() + text.len() + 4);
-    out.extend_from_slice(&jpeg[..2.min(jpeg.len())]);
-    out.extend_from_slice(&[0xff, 0xfe]);
-    out.extend_from_slice(&length.to_be_bytes());
-    out.extend_from_slice(text.as_bytes());
-    out.extend_from_slice(jpeg.get(2..).unwrap_or_default());
-    out
-}
-
-/// The camera's frame as a picture the provider takes: itself when it is a
-/// whole JPEG small enough already, or else decoded, shrunk to
-/// [`LONGEST_SIDE`] by averaging and encoded at the best quality that fits
-/// in `most_bytes`. With its size, across and down.
-pub fn fit(frame: &[u8], most_bytes: usize) -> Result<(Vec<u8>, (usize, usize)), String> {
-    fit_within(frame, most_bytes, LONGEST_SIDE)
-}
-
-/// The still for one ask, within its [`Ask::bounds`].
-pub fn fit_for(frame: &[u8], ask: Ask) -> Result<(Vec<u8>, (usize, usize)), String> {
-    let (most_bytes, longest) = ask.bounds();
-    fit_within(frame, most_bytes, longest)
-}
 
 /// The working frame kept in `--sight-file` while the stream runs at the
 /// full size: the frame at 320 across, as the eyes kept it before (#873
@@ -308,7 +223,7 @@ fn shrink(
 /// Whether a look waits for a `camera/image` frame: the voice subscribes to
 /// it as [`lamp_msgs::ImageRef::LOOK_SUBSCRIBER`] only while one does
 /// (its look's picture, #10152), so a live subscriber by that name is a
-/// look pending, as an asked still is, and [`Upgrade::due`] waits for it. A
+/// look pending, and the full size's retry ([`Upgrade::due`]) waits for it. A
 /// socket a dead subscriber left counts for nothing. A socket's name is the
 /// subscriber's, its process and a count, `.` between them.
 pub fn look_listens(listeners: &[lamp_bus::Listener]) -> bool {
@@ -334,8 +249,9 @@ pub fn full_next(failures: u32) -> bool {
 
 /// After the stream opened at the working size for want of the full one:
 /// when to close it and try the full size once more. Only after streaming
-/// that long with nobody in view and no look asked for, so that nobody sees
-/// the eyes shut; then after half an hour, then every hour.
+/// that long with nobody in view, so that nobody sees the eyes shut (and,
+/// checked apart, no look waiting on `camera/image`: [`look_listens`]); then
+/// after half an hour, then every hour.
 #[derive(Debug, Default)]
 pub struct Upgrade {
     /// Since when the stream has run at the working size, if it does.
@@ -357,10 +273,9 @@ impl Upgrade {
     }
 
     /// Whether to close the working-size stream now and try the full size.
-    pub fn due(&self, now_us: u64, somebody_in_view: bool, look_pending: bool) -> bool {
+    pub fn due(&self, now_us: u64, somebody_in_view: bool) -> bool {
         let wait = UPGRADE_AFTER_US[(self.tries as usize).min(UPGRADE_AFTER_US.len() - 1)];
         !somebody_in_view
-            && !look_pending
             && self
                 .fallback_since_us
                 .is_some_and(|since| now_us.saturating_sub(since) >= wait)
@@ -435,74 +350,33 @@ mod tests {
         let mut upgrade = Upgrade::default();
         // Opened at the full size: nothing to do.
         upgrade.opened(true, 0);
-        assert!(!upgrade.due(100 * MINUTE, false, false));
+        assert!(!upgrade.due(100 * MINUTE, false));
         // Fallen back at minute 0.
         upgrade.opened(false, 0);
-        assert!(!upgrade.due(10 * MINUTE - 1, false, false));
-        // Not while somebody is in view or a look is asked for.
-        assert!(!upgrade.due(10 * MINUTE, true, false));
-        assert!(!upgrade.due(10 * MINUTE, false, true));
-        assert!(upgrade.due(10 * MINUTE, false, false));
+        assert!(!upgrade.due(10 * MINUTE - 1, false));
+        // Not while somebody is in view.
+        assert!(!upgrade.due(10 * MINUTE, true));
+        assert!(upgrade.due(10 * MINUTE, false));
         // The try fails: reopened at the working size at minute 11, the next
         // try half an hour later, then every hour.
         assert_eq!(upgrade.tried(), 1);
-        assert!(!upgrade.due(11 * MINUTE, false, false));
+        assert!(!upgrade.due(11 * MINUTE, false));
         upgrade.opened(false, 11 * MINUTE);
-        assert!(!upgrade.due(40 * MINUTE, false, false));
-        assert!(upgrade.due(41 * MINUTE, false, false));
+        assert!(!upgrade.due(40 * MINUTE, false));
+        assert!(upgrade.due(41 * MINUTE, false));
         assert_eq!(upgrade.tried(), 2);
         upgrade.opened(false, 42 * MINUTE);
-        assert!(!upgrade.due(101 * MINUTE, false, false));
-        assert!(upgrade.due(102 * MINUTE, false, false));
+        assert!(!upgrade.due(101 * MINUTE, false));
+        assert!(upgrade.due(102 * MINUTE, false));
         assert_eq!(upgrade.tried(), 3);
         upgrade.opened(false, 103 * MINUTE);
-        assert!(upgrade.due(163 * MINUTE, false, false));
+        assert!(upgrade.due(163 * MINUTE, false));
         // A try that opens at the full size ends it.
         upgrade.tried();
         upgrade.opened(true, 164 * MINUTE);
-        assert!(!upgrade.due(1_000 * MINUTE, false, false));
+        assert!(!upgrade.due(1_000 * MINUTE, false));
         upgrade.opened(false, 1_000 * MINUTE);
-        assert!(upgrade.due(1_010 * MINUTE, false, false));
-    }
-
-    #[test]
-    fn only_the_exact_ask_is_one() {
-        let ask = |id, side| Some(Ask { id, side });
-        assert_eq!(asked(br#"{"look_full":42}"#), ask(42, None));
-        assert_eq!(
-            asked(br#"{"look_full":42,"side":3264}"#),
-            ask(42, Some(3_264))
-        );
-        assert_eq!(asked(br#"{"side":320,"look_full":9}"#), ask(9, Some(320)));
-        for not in [
-            &br#"{"look_full":42,"side":319}"#[..],
-            br#"{"look_full":42,"side":4097}"#,
-            br#"{"look_full":42,"side":"3264x2448"}"#,
-            br#"{"look_full":42,"side":-1}"#,
-            br#"{"look_full":0,"side":1024}"#,
-            br#"{"look_full":true}"#,
-            br#"{"look_full":0}"#,
-            br#"{"look_full":-1}"#,
-            br#"{"camera":true}"#,
-            br#"{"look_full":4,"keep":true}"#,
-            b"",
-        ] {
-            assert_eq!(asked(not), None);
-        }
-    }
-
-    #[test]
-    fn a_still_carries_its_ask_s_id_and_stays_a_whole_jpeg() {
-        let (still, _) = fit(&camera_frame(320, 240, 80), 64 * 1024 - TAG_BYTES).unwrap();
-        let marked = tagged(&still, 42);
-        assert!(marked.len() <= still.len() + TAG_BYTES);
-        assert!(crate::kept::whole_jpeg(&marked));
-        // The exact bytes the voice service looks for after the start.
-        let mark = b"\xff\xd8\xff\xfe\x00\x0elamp-look 42";
-        assert_eq!(&marked[..mark.len()], &mark[..]);
-        assert_eq!(&marked[mark.len()..], &still[2..]);
-        assert!(crate::picture::Picture::from_jpeg(&marked).is_ok());
-        assert!(tagged(&still, u64::MAX).len() <= still.len() + TAG_BYTES);
+        assert!(upgrade.due(1_010 * MINUTE, false));
     }
 
     #[test]
@@ -848,7 +722,7 @@ mod tests {
         let large = camera_frame(1_280, 960, 90);
         assert!(large.len() > most);
         let started = std::time::Instant::now();
-        let (still, size) = fit(&large, most).unwrap();
+        let (still, size) = fit_within(&large, most, 1_024).unwrap();
         eprintln!(
             "1280x960 of {} bytes to {size:?} of {} bytes in {} ms",
             large.len(),
@@ -857,12 +731,15 @@ mod tests {
         );
         assert!(still.len() <= most);
         // As large as fits, at most 1024 across, and the same shape.
-        assert!(size.0 <= LONGEST_SIDE && size.0 >= 640 && size.0 * 3 == size.1 * 4);
+        assert!(size.0 <= 1_024 && size.0 >= 640 && size.0 * 3 == size.1 * 4);
         assert!(crate::kept::whole_jpeg(&still));
         let small = camera_frame(320, 240, 80);
         assert!(small.len() <= most);
-        assert_eq!(fit(&small, most).unwrap(), (small.clone(), (320, 240)));
-        assert!(fit(b"not a jpeg", most).is_err());
+        assert_eq!(
+            fit_within(&small, most, 1_024).unwrap(),
+            (small.clone(), (320, 240))
+        );
+        assert!(fit_within(b"not a jpeg", most, 1_024).is_err());
     }
 
     /// `--sight-from-look`: the working frame made from the look's own
@@ -952,79 +829,6 @@ mod tests {
             assert!(now.0.len() <= crate::kept::MOST_BYTES, "{}", now.0.len());
             assert!(crate::kept::whole_jpeg(&now.0));
         }
-    }
-
-    #[test]
-    fn an_ask_without_a_side_is_bounded_as_before_and_one_with_a_side_by_its_own() {
-        let before = Ask { id: 1, side: None };
-        assert_eq!(before.bounds(), (64 * 1024 - TAG_BYTES, LONGEST_SIDE));
-        let paper = Ask {
-            id: 1,
-            side: Some(3_264),
-        };
-        assert_eq!(paper.bounds(), (LARGE_MOST_BYTES - TAG_BYTES, 3_264));
-        // Without a side the still is the one made before (#836).
-        let frame = camera_frame(1_280, 960, 90);
-        assert_eq!(
-            fit_for(&frame, before).unwrap(),
-            fit(&frame, 64 * 1024 - TAG_BYTES).unwrap()
-        );
-        // A side smaller than the frame's is kept to; a larger one is not
-        // enlarged to.
-        let (_, size) = fit_for(
-            &frame,
-            Ask {
-                id: 1,
-                side: Some(640),
-            },
-        )
-        .unwrap();
-        assert_eq!(size.0, 640);
-        let (still, size) = fit_for(
-            &frame,
-            Ask {
-                id: 1,
-                side: Some(4_096),
-            },
-        )
-        .unwrap();
-        assert!(size.0 <= 1_280 && still.len() <= LARGE_MOST_BYTES - TAG_BYTES);
-        // Tagged, it still fits the larger file.
-        assert!(tagged(&still, u64::MAX).len() <= LARGE_MOST_BYTES);
-    }
-
-    /// The camera's largest mode (3264x2448, ZVCAI 01da:5875) asked for at
-    /// its own side, as Desk tutor asks: made to fit the larger bound, and
-    /// what it costs here. Decode is what every look pays at this size.
-    #[test]
-    fn the_camera_s_largest_frame_fits_the_larger_bound() {
-        let large = camera_frame(3_264, 2_448, 90);
-        let started = std::time::Instant::now();
-        let picture = crate::picture::Picture::from_jpeg(&large).unwrap();
-        let decoded = started.elapsed();
-        assert_eq!(picture.filled, (320, 240));
-        let started = std::time::Instant::now();
-        let working = working(&large).unwrap();
-        let worked = started.elapsed();
-        assert!(working.len() <= crate::kept::MOST_BYTES);
-        let started = std::time::Instant::now();
-        let ask = Ask {
-            id: 1,
-            side: Some(3_264),
-        };
-        let (still, size) = fit_for(&large, ask).unwrap();
-        eprintln!(
-            "3264x2448 of {} bytes: the detector's decode {} ms, the working frame {} ms, a still of {size:?} and {} bytes in {} ms",
-            large.len(),
-            decoded.as_millis(),
-            worked.as_millis(),
-            still.len(),
-            started.elapsed().as_millis()
-        );
-        assert!(still.len() <= LARGE_MOST_BYTES - TAG_BYTES);
-        // 4:3 within the rounding of each shrink.
-        assert!(size.0.abs_diff(size.1 * 4 / 3) <= 2 && size.0 > LONGEST_SIDE);
-        assert!(crate::kept::whole_jpeg(&still));
     }
 
     #[test]

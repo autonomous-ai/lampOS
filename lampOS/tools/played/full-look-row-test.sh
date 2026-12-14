@@ -15,7 +15,7 @@ cat >"$T/lamp_ssh" <<'EOF'
 #!/usr/bin/env bash
 # The eyes run their installed line, or the drop-in's arm while $FAKE_DIR/dropin holds it.
 echo "$*" >>"$FAKE_DIR/calls"
-LINE="/opt/lampOS/eyes/current/lamp-eyes --sight-file /run/lampos-eyes/sight.jpg --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on"
+LINE="/opt/lampOS/eyes/current/lamp-eyes --sight-file /run/lampos-eyes/sight.jpg --full-look 1280x960 --sight-from-look on"
 running() { if [[ -s $FAKE_DIR/dropin ]]; then cat "$FAKE_DIR/dropin"; else echo "$LINE"; fi; }
 case "$*" in
   "ls /run/systemd/system/lamp-eyes.service.d 2>/dev/null") [[ -n ${FAKE_OTHER_DROPIN:-} ]] && echo other.conf; true ;;

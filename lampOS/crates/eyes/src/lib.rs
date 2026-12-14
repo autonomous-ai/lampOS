@@ -12,8 +12,10 @@
 //! who asked the lamp to remember them, and nobody else. With
 //! `--leave-still-faces on`, [`still`] leaves out a face at a place where no
 //! person has been seen, only small faint faces for half an hour. With
-//! `--full-look`, [`full_look`] makes one larger still for a request the
-//! lamp said it would look for, after its head has settled. [`permit`] says
+//! `--full-look`, [`full_look`] keeps the camera's stream at that larger
+//! size (`camera/image`'s frame, take a look's picture) and the sight file's
+//! working frame at 320 across; the eyes make no still of their own
+//! (#10152). [`permit`] says
 //! whether the camera may be open. [`steady`] says when one face has sat
 //! still long enough for the eyes to look half as often. With
 //! `--look-on-change on`, [`change`] says when a frame of an empty room is

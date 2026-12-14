@@ -132,8 +132,8 @@ EnvironmentFile=-/run/lampos-seen/eyes-visits.env
 # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its
 # points on its own thread, off the look (eyes.md).
 # The full look: the camera at 1280x960. "What do you see" is answered from that size's camera/image
-# frame, which the voice takes itself (#10152); nothing reads or asks for the still --full-look-file
-# names any more, so none is made, and taking that option out is a follow-up of the topic rule. The sight
+# frame, which the voice takes itself (#10152); the eyes make no still of their own and write no look
+# file (--full-look-file is gone; an old line's is taken and ignored). The sight
 # file's working frame is encoded from the look's own decoded picture (--sight-from-look, #2748). On
 # lamp-75c9 it cost about 12 ms a look (125 to 137.5 ms, an empty desk; #2791's product half).
 # The camera is taken by its ids on whichever USB port it is (#4074: 3-1.1.4 on lamp-4ace and
@@ -149,7 +149,7 @@ EnvironmentFile=-/run/lampos-seen/eyes-visits.env
 # so it is emptied after every stop, a crash or a kill included, and again before a start. As lampos, its owner.
 ExecStartPre=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
 ExecStopPost=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
-ExecStart=/opt/lampOS/eyes/current/lamp-eyes --lock-directory /run/lampos-locks/camera --usb 01da:5875 --model /opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock --sight-file /run/lampos-eyes/sight.jpg --people /var/lib/lampos-eyes/people.json --who-socket /run/lampos-eyes/who.sock --known-file /run/lampos-eyes/known --mouth-model /opt/lampOS/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/lampOS/eyes/models/face_blendshapes.onnx --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on --camera-helper /run/lampos-eyes-camera/camera.sock --photo-dir /run/lampos-photos $LAMP_EYES_VISITS
+ExecStart=/opt/lampOS/eyes/current/lamp-eyes --lock-directory /run/lampos-locks/camera --usb 01da:5875 --model /opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock --sight-file /run/lampos-eyes/sight.jpg --people /var/lib/lampos-eyes/people.json --who-socket /run/lampos-eyes/who.sock --known-file /run/lampos-eyes/known --mouth-model /opt/lampOS/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/lampOS/eyes/models/face_blendshapes.onnx --full-look 1280x960 --sight-from-look on --camera-helper /run/lampos-eyes-camera/camera.sock --photo-dir /run/lampos-photos $LAMP_EYES_VISITS
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

@@ -7412,7 +7412,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`/run/lampos-voice/look.jpg`): the coordinator never sends the eyes
   `{"look_full":ID}`, and the worker is started with `--eyes-look
   /run/lampos-voice/look.jpg --eyes-look-full`, so the voice reads neither
-  the eyes' sight file nor their full look's file for a look. Removed with
+  the eyes' sight file nor the full look's file they once wrote for a look. Removed with
   it: `LAMP_LOOK_FROM_TOPIC`, `LAMP_EYES_LOOK_FILE` and
   `LAMP_EYES_FULL_LOOK_FILE` (the product unit sets none of them). On the
   virtual lamp a voice built with its `sim-paths` feature (never a product
@@ -7424,14 +7424,23 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   not taken is said once at the keeper's start (`look_topic::say_sim_run`):
   by a `sim-paths` voice, a folder refused (not absolute, with `..`, or a
   path over 200 bytes) and the `/run` paths used instead; by any other
-  build, that the variable is ignored. Kept, each a
-  follow-up of the topic rule: the eyes' side of `{"look_full":ID}` and
-  `--full-look-file` (nothing asks for that still now, the virtual lamp
-  included); `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the
-  eyes' sight file offered as someone begins to speak, off in the product);
-  and a side asked (`LAMP_LOOK_FULL_SIDE`, a skill's `look = { side = N }`,
-  #941), which is not made: the frame is the camera's own size, and the
-  journal says so. As the coordinator asks for the still (`ask_for_still`,
+  build, that the variable is ignored. Gone from the eyes since (#10152):
+  their own still for a look. A `{"look_full":ID}` (or
+  `{"look_full":ID,"side":N}`) on their permit socket asks nothing, and
+  `--full-look-file PATH` and `--full-look-movement on|off`, which units
+  from before pass, are each taken once and ignored with one journal line
+  at start; the eyes write neither `/run/lampos-eyes/look.jpg` nor
+  `/run/lampos-eyes/full-look.jpg`. `lamp-eyes --full-look 1280x960` (the
+  product's) alone sets the camera's size: `camera/image`'s frame, so the
+  look's picture. Gone from the voice with it: `LAMP_LOOK_FULL_SIDE`, which
+  set every look's still side and only shaped the eyes' still; a unit that
+  still sets it changes nothing. Kept, each a follow-up of the topic rule:
+  `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the eyes' sight file offered as
+  someone begins to speak, off in the product), and the sight file
+  (`/run/lampos-eyes/sight.jpg`, which other parts read) with
+  `tools/played/full-look-row.sh`, which measures its `--sight-from-look`
+  cost; and a skill's `look = { side = N }` (#941), which is not made: the
+  frame is the camera's own size, and the journal says a side was asked. As the coordinator asks for the still (`ask_for_still`,
   at the same moments as before), a thread of the voice's
   (`look_topic::TopicLook`) subscribes to `camera/image` as `voice_look`
   (`ImageRef::LOOK_SUBSCRIBER`), only while that look waits for its frame:
@@ -7448,7 +7457,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   shrunk by a quarter at a time until it fits (`look_topic::fit`, as the
   eyes made their still fit), on the thread outside the keeper's lock, so
   never refused for its size alone. It is marked with the ask's id
-  (`look_topic::tagged`, as the eyes mark theirs) in
+  (`look_topic::tagged`, as the eyes marked theirs) in
   `/run/lampos-voice/look.jpg` (0600; its time set to the frame's capture).
   A frame is passed over, and the next one tried, unless: its message's
   source is `eyes`, it has not expired, `ImageRef::check` passes, its
@@ -7484,7 +7493,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   goes with the no-look note ("the eye was shut", never "Let me look."
   and then silence), and the worker reads it with a full look's bounds (15 s from its capture,
   184 KiB). The keeper gives a look up 2.5 s after its ask
-  (`head_settle::GIVE_UP_US`, as the eyes do), and looks at that time
+  (`head_settle::GIVE_UP_US`, as the eyes did), and looks at that time
   before a frame is taken and again under its lock just before the still
   is written, not only at its thread's turn: a frame handled after it, or
   one taken before it and shrunk past it, writes nothing, so no still
@@ -7557,8 +7566,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   at most four encodes at the size it fits at (quality 50 first, then 85,
   75 and 65 until one fits), plus one at 50 for each quarter it is shrunk
   first (not measured on a lamp). The picture sent is the
-  camera's own frame, about twice the bytes of the eyes' still (a median of
-  136 KB against at most 64 KiB); what that adds to the chat's upload and
+  camera's own frame, about twice the bytes of the eyes' former still (a median of
+  136 KB against at most 64 KiB; that still is gone since, #10152); what that adds to the chat's upload and
   answer is not measured. Host tests (`look_topic::tests::*`: the first
   frame captured after the head settled
   and none before, and at 25 a second the frame after the reading that
@@ -7907,8 +7916,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   Only the look the coordinator still holds as the line begins is carried:
   right after the line's Start the coordinator tells the route that look
   and the id its still was asked with (`LookHeld`, `look_held_told`), and
-  the route carries it only when the eyes' still has that id
-  (`sight::still_id`). A look the coordinator let go before the line (a
+  the route carries it only when the look's still (the voice's own since
+  #10242, `/run/lampos-voice/look.jpg`) has that id (`sight::still_id`). A look the coordinator let go before the line (a
   stop, a head touch, a gap, a stop word, a mute, a privacy close, a line
   that played) is never told, so never carried. Nor is one whose answer
   would be kept elsewhere than the look's own: a room's look only on a
