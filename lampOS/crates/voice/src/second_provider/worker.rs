@@ -5438,15 +5438,6 @@ pub fn serve(
                     .lock()
                     .is_ok_and(|heeding| heeding.unasked_follow_up(request))
             }));
-            // Words kept from a line never judged as the line in hand (a
-            // name waiting for the line after it) are answered in a held
-            // line's place only when the rule lets their own line out.
-            let judge = heeding.clone();
-            engine = engine.judging_kept_lines(Arc::new(move |request, said, heard| {
-                judge
-                    .lock()
-                    .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
-            }));
         }
         // The words beside the hearing at a line's start, as counts
         // (`LAMP_NAME_WORDS_SHADOW=on`, only with `LAMP_SIMPLE_CALL`, #9697).
@@ -9375,27 +9366,6 @@ impl Heeding {
         } else {
             Verdict::Hold(crate::second_provider::SIMPLE_HELD)
         }
-    }
-
-    /// With [`Self::taking_simple_calls`], whether the one rule lets out a
-    /// line kept and never judged as the line in hand (a name waiting for
-    /// the line after it, `LAMP_SECOND_NAME_CARRIES`), by its request,
-    /// window and words, judged now and changing nothing.
-    pub(crate) fn simple_lets_out(
-        &self,
-        request: u64,
-        (began_us, ended_us): (u64, u64),
-        heard: &str,
-    ) -> bool {
-        if !self.simple_call {
-            return true;
-        }
-        // As [`Self::simple_verdict`] judges a line, a call first.
-        self.attention
-            .simple_called_over(request, began_us, ended_us)
-            || (heard.chars().any(char::is_alphanumeric)
-                && (crate::follows_on::due(true, false, self.said_until_us, began_us)
-                    || Self::after_the_call(self.called_at, began_us)))
     }
 
     /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
