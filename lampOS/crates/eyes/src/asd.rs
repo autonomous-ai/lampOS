@@ -111,10 +111,6 @@ pub const FORGET_US: u64 = RING_US;
 /// Jobs that may wait for the worker: a few frames; a frame past that is
 /// dropped and counted, never waited for.
 pub const QUEUE: usize = 4;
-/// `on` exactly (development): each read's mean score and share over the
-/// bar, said in the journal, numbers only; and the frames' size when it
-/// changes.
-pub const LOG_ENVIRONMENT: &str = "LAMP_EYES_ASD_LOG";
 
 use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
@@ -2474,13 +2470,6 @@ impl<E: Encoders> Asker<E> {
         }
         self.verdicts.set(ask.id, v);
         self.verdicts.record(ask.id, ask.end_us, &scores);
-        if std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on") {
-            let mean = scores.iter().sum::<f32>() / scores.len().max(1) as f32;
-            eprintln!(
-                "lamp-eyes: asd read f{} ending {} us: mean {mean:.3}, {:.2} over the bar",
-                ask.id, ask.end_us, v.share
-            );
-        }
         Some((ask.id, v, scores))
     }
 
@@ -2828,10 +2817,6 @@ impl Asd {
         let crop = std::thread::Builder::new()
             .name("asd".to_owned())
             .spawn(move || {
-                let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
-                // The frame cut to its faces' rows, reused frame to frame,
-                // and the reasons frames could not be cut, each said once.
-                let mut logged_size: Option<(usize, usize)> = None;
                 // The sound a frame's crop reads, copied out of the ring so
                 // its lock is let go before the crop, and emptied after.
                 let mut heard = Sound::default();
@@ -2886,13 +2871,6 @@ impl Asd {
                     let asks = match header_size(&job.jpeg) {
                         Ok(size) => {
                             crop_counts.lock().expect("counts").frames += 1;
-                            if log_reads && logged_size != Some(size) {
-                                logged_size = Some(size);
-                                eprintln!(
-                                    "lamp-eyes: asd frames now {} x {} by their headers, each kept to be decoded at its crop in the rows its crops read",
-                                    size.0, size.1
-                                );
-                            }
                             cropper.frame_jpeg(
                                 job.at_us,
                                 job.jpeg,

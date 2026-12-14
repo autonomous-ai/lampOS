@@ -1,7 +1,5 @@
 #!/bin/sh
-# eyes-cost.sh: what lamp-eyes costs the lamp, read-only, for #720's mesh switches
-# (--mouth-on-heard, --mouth-runtime): run it once with them off and once with
-# them on, in the same empty room, and compare the two summaries (#705).
+# Read the cost of lamp-eyes and its mouth mesh without changing settings.
 #
 # Every INTERVAL seconds for SECONDS seconds it prints one line:
 #   time, lamp-eyes' CPU (% of one core, from /proc/<pid>/stat), the core it last

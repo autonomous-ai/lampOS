@@ -48,7 +48,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: lamp-seen serve [--bus-root ABSOLUTE_PATH] [--opt-in-folder ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n       lamp-seen visits --folder ABSOLUTE_PATH\n\nOff unless LAMP_SEEN_ACTIVITY=on: off, it idles and touches nothing. On, it reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (seen-activity.json in\n--opt-in-folder, default /var/lib/lampOS/consent, read again every 2 s and never written),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/lampos-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open and once the ring\nsaid it drew its mark (light/mark, light/mark_drawn). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute (or the cloud's seen_clip, 15-60 s, with LAMP_SEEN_BURST_15S=on) goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), through the voice's say service\n(--say-socket, LAMP_SAY_SOCKET or /run/lampos-say/say.sock), and what was said back is\nkept in --state-folder (default /var/lib/lampos-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With LAMP_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\n\nvisits (the product's start step): with LAMP_SEEN_ACTIVITY=on, keeps eyes-visits.env\n(LAMP_EYES_VISITS=--visits on, the eyes' humans/familiar, kept as it was) in --folder for\nlamp-eyes.service; off, removes it.";
+const USAGE: &str = "usage: lamp-seen serve [--bus-root ABSOLUTE_PATH] [--opt-in-folder ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n       lamp-seen visits --folder ABSOLUTE_PATH\n\nOff unless LAMP_SEEN_ACTIVITY=on: off, it idles and touches nothing. On, it reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (seen-activity.json in\n--opt-in-folder, default /var/lib/lampOS/consent, read again every 2 s and never written),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/lampos-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open and once the ring\nsaid it drew its mark (light/mark, light/mark_drawn). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), through the voice's say service\n(--say-socket, LAMP_SAY_SOCKET or /run/lampos-say/say.sock), and what was said back is\nkept in --state-folder (default /var/lib/lampos-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With LAMP_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\n\nvisits (the product's start step): with LAMP_SEEN_ACTIVITY=on, keeps eyes-visits.env\n(LAMP_EYES_VISITS=--visits on, the eyes' humans/familiar, kept as it was) in --folder for\nlamp-eyes.service; off, removes it.";
 
 /// One step of the loop.
 const TICK: Duration = Duration::from_millis(100);
@@ -503,16 +503,6 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             lamp_seen::heat::SWITCH
         );
     }
-    // A burst a minute, or the cloud's seen_clip (15-60 s) once
-    // LAMP_SEEN_BURST_15S=on allows faster (#7401): the heat multiplies
-    // whichever is in force.
-    let fastest_us =
-        activity::fastest_us(std::env::var(activity::FAST_ENVIRONMENT).ok().as_deref());
-    eprintln!(
-        "lamp-seen: a burst a minute, or the cloud's seen_clip down to {} s",
-        fastest_us / 1_000_000
-    );
-    let mut clip_in = lamp_seen::clip::ClipIn::at(PathBuf::from(lamp_seen::clip::FILE), fastest_us);
     let mut paced = lamp_seen::heat::Pace::FULL;
     let mut doing_said: Option<Instant> = None;
     let started = Instant::now();
@@ -671,14 +661,13 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         // Whether this tick's burst answer raised a count (#7401).
         let mut raised = false;
         if let Some((taker, marked)) = frames.as_mut() {
-            // The pace for the cloud's seen_clip and the board's heat: the
+            // The pace for the board's heat: the
             // next burst and posture frame only, never the frames within a
             // burst or any gate.
-            let burst_every_us = clip_in.every_us(unix_s());
             let level = heat_in
                 .as_mut()
                 .map_or(lamp_msgs::HeatLevel::Ok, lamp_seen::heat::HeatIn::level);
-            let pace = lamp_seen::heat::Pace::at_every(level, heat_in.is_some(), burst_every_us)
+            let pace = lamp_seen::heat::Pace::at(level, heat_in.is_some())
                 .holding(holds.as_ref().is_some_and(hold::Hold::held));
             if pace != paced {
                 if heat_in.is_some() {

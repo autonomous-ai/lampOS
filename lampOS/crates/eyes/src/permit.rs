@@ -249,8 +249,7 @@ impl Permit {
     }
 
     /// The hold the camera may be open under now, or `None`: another once
-    /// it was taken back or ran out, though it is given again. A photo yes
-    /// waits only within one (`photo::PendingYes`, #2856).
+    /// it was taken back or ran out, though it is given again.
     pub fn held(&self) -> Option<u64> {
         let at = self
             .at
@@ -297,8 +296,7 @@ mod tests {
         (permit, voice)
     }
 
-    /// A photo yes waits within one hold (#2856): a renewal keeps it; a
-    /// close, though the permission comes again, or one run out, is another.
+    /// Renewing a permission keeps its hold. Closing it or letting it expire ends that hold.
     #[test]
     fn each_close_and_each_permission_after_one_ran_out_is_another_hold() {
         let (permit, voice) = permitted();

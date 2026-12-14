@@ -671,63 +671,15 @@ fn a_stop_still_aborts_the_burst_on_a_hot_board() {
     );
 }
 
-/// #7668, the reactions' switch-on: the camera stays at a burst a minute
-/// until the cloud sends `seen_clip`, and even then only on a lamp whose
-/// unit sets `LAMP_SEEN_BURST_15S=on`. No product unit sets it, so the
-/// switch-on leaves every lamp at 60 s.
 #[test]
-fn no_product_unit_sets_the_fifteen_second_switch() {
-    fn each_file(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                each_file(&path, files);
-            } else {
-                files.push(path);
-            }
-        }
-    }
-    let deploy = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
-    let mut files = Vec::new();
-    for dir in ["product", "units"] {
-        each_file(&deploy.join(dir), &mut files);
-    }
-    assert!(
-        files
-            .iter()
-            .any(|file| file.ends_with("product/lamp-seen.service")),
-        "{files:?}"
-    );
-    for file in files {
-        let text = std::fs::read(&file).unwrap();
-        assert!(
-            !String::from_utf8_lossy(&text).contains(FAST_ENVIRONMENT),
-            "{} sets {FAST_ENVIRONMENT}",
-            file.display()
-        );
-    }
-}
-
-/// #7401: a burst a minute by default; as fast as every 15 s only with
-/// `LAMP_SEEN_BURST_15S=on` exactly, which no unit sets.
-#[test]
-fn a_burst_a_minute_unless_the_switch_allows_fifteen_seconds() {
-    assert_eq!(fastest_us(None), 60_000_000, "off: 60 s");
-    for value in ["", "ON", "1", "true", " on"] {
-        assert_eq!(fastest_us(Some(value)), EVERY_US, "{value:?}");
-    }
-    assert_eq!(fastest_us(Some("on")), 15_000_000, "on: 15 s");
-    assert_eq!(FAST_EVERY_US, 15_000_000);
-    assert_eq!(FAST_ENVIRONMENT, "LAMP_SEEN_BURST_15S");
-    // The next burst after one that started at 0 and answered, at each
-    // rate.
-    for (every, label) in [(EVERY_US, "off"), (FAST_EVERY_US, "on")] {
-        let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![]); 8])]);
-        let mut activity = Activity::new(mock.endpoint(), pace()).every(every);
-        assert!(activity.ready(0), "{label}: due at once");
-        burst(&mut activity, 0, 8);
-        assert_eq!(finish(&mut activity, 10 * S).outcome, Outcome::Answered);
-        assert!(!activity.ready(every - 1), "{label}");
-        assert!(activity.ready(every), "{label}");
-    }
+fn a_shorter_period_cannot_start_another_burst_before_one_minute() {
+    let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![]); 8])]);
+    let mut activity = Activity::new(mock.endpoint(), pace());
+    assert!(activity.ready(0));
+    burst(&mut activity, 0, 8);
+    assert_eq!(finish(&mut activity, 10 * S).outcome, Outcome::Answered);
+    activity.set_every_us(15 * S);
+    assert_eq!(activity.every_us(), 60 * S);
+    assert!(!activity.ready(60 * S - 1));
+    assert!(activity.ready(60 * S));
 }

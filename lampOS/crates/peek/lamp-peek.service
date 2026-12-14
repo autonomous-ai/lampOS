@@ -1,8 +1,7 @@
 # lampOS peek: a read-only page on an office lamp (lampOS/docs/peek.md, #2141).
 # Office lamps only, installed by hand, never on a person's lamp. A person's lamp has
 # deploy/product/lamp-peek.service, in monitor mode only when the owner's app switch says so (#5883).
-# Template: replace every @NAME@ as deploy/units/README.md says. Off until a drop-in sets
-# LAMP_PEEK=on (/etc/systemd/system/lamp-peek.service.d/on.conf).
+# Template. Only the owner's monitor mode opens the page.
 [Unit]
 Description=lampOS peek (read-only page, office lamps only)
 ConditionHost=@UNIT_ID@
@@ -25,10 +24,6 @@ SupplementaryGroups=systemd-journal
 Slice=lampos-parts.slice
 Nice=10
 Environment=LAMP_BUS_ROOT=/run/lampos-bus
-# 127.0.0.1:8077 unless set. Anywhere else needs the token below. An office
-# lamp's drop-in sets 0.0.0.0:80, so the page is http://lamp-xxxx.local/.
-#Environment=LAMP_PEEK_LISTEN=0.0.0.0:80
-#LoadCredential=peek-token:/etc/lampOS/peek/token
 # Monitor mode (LAMP_PEEK=monitor, #5883): its admin socket, where lamp-cloud asks for a
 # one-time code, /run/lampos-peek/admin.sock, this user and root only.
 # In monitor mode its flag, monitor, and words socket, words.sock, too (#9211): the voice (root) and

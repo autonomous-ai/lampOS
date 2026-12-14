@@ -185,9 +185,7 @@ pub const CARRY_US: u64 = 8_000_000;
 pub const CARRY_SOUND_US: u64 = 2_000_000;
 /// How far back a face's mouth is read: five to eight looks at the eyes'
 /// pace while they follow a face (250 ms, up to 350 ms on a 10 fps camera,
-/// `main.rs`). With `--steady-rate` a still face is looked at 500 to 600 ms
-/// apart, four looks a window, under `LEAST_LOOKS`: in practice `unknown`
-/// (docs/eyes.md).
+/// `main.rs`).
 pub const WINDOW_US: u64 = 2_000_000;
 /// The looks a window needs before it says anything.
 pub const LEAST_LOOKS: usize = 5;
@@ -1463,7 +1461,7 @@ mod tests {
                     // What docs/eyes.md rests on: at the eyes' pace while they
                     // follow a face it holds (both at least 0.9) only at 0.3 px of
                     // jitter and 60 px between the eyes; 0.3 px at 40 px and 0.5 px
-                    // at 60 px fall just short; at --steady-rate's 500 to 600 ms
+                    // at 60 px fall just short; at intervals of 500 to 600 ms
                     // it is never wrong, only `unknown`.
                     if pace.0 >= 500_000 {
                         for talk in [false, true] {

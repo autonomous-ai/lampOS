@@ -8376,10 +8376,7 @@ thấy trước đó được nói khi nắp mở lại. Không có `most_a_day`
 nhắn, không camera, không lịch sử hay tìm kiếm), và mọi lệnh gọi chỉ là quay
 về khuôn mặt hoặc một câu (`nothing_the_reactions_see_leaves_the_lamp_through_them`);
 điều rời khỏi đèn vẫn là của riêng lamp-seen, không đổi khi bật. Nhịp clip
-vẫn là một burst mỗi phút: không unit sản phẩm nào đặt
-`LAMP_SEEN_BURST_15S`, công tắc này chờ một lần đo nhiệt và xác nhận sức chứa
-của dịch vụ perception (`no_product_unit_sets_the_fifteen_second_switch`
-trong `crates/seen`). Một hàm `[stop]`, `seen_remarks`, dùng chung nhờ
+vẫn là tối đa một đợt mỗi phút. Một hàm `[stop]`, `seen_remarks`, dùng chung nhờ
 `[stop] group = "seen-remarks"`; một câu không ai nghe thấy không phải là
 câu gần nhất. Của ai: lamp-seen không kiểm tra người lạ
 ([seen.md](../seen.md), "No stranger check"): cổng mở với bất kỳ khuôn mặt nào
@@ -8413,14 +8410,7 @@ của nhóm `[budget]` cùng tên (#8377: Tư thế dùng chung hàm của các 
 wellbeing; kỹ năng được đẩy lên không dùng chung; từ 27/11 các lời nhắc
 wellbeing lõi cũng vậy, `group = "wellbeing"`, cùng hàm với nhóm `[budget]`
 cùng tên, xem "Một `[stop]` dùng chung gọi tên một loại"). Nhịp clip: mặc định
-một burst mỗi phút; với `LAMP_SEEN_BURST_15S=on` (tối, không unit nào đặt),
-cloud có thể đặt nhịp từ 15 s tới 60 s qua `seen_clip` trong phản hồi
-`/ping` (`{"every_s": N, "until_unix_s": T}`, số giây nguyên). lamp-cloud
-giữ nó ở `/var/lib/lampos-cloud/seen-clip.json` như cách giữ `region` (ghi
-trọn khi đổi, xóa khi phản hồi bỏ nó đi), và lamp-seen đọc lại mỗi 2 s
-(`lamp_seen::clip`). Là 60 s khi không có tệp, tệp không đọc được hoặc quá
-4096 byte, không đúng hai số nguyên đó, `every_s` ngoài 15–60 s, hoặc đã tới
-`until_unix_s`; tắt công tắc thì 60 s dù cloud nói gì. Nhịp nhiệt
+một đợt mỗi phút. Đề nghị gửi nhanh hơn từ cloud không thay đổi nhịp này. Nhịp nhiệt
 (`LAMP_HEAT_BACKOFF`) nhân nhịp đang dùng (×2 khi ấm, ×4 khi nóng). Một ca
 ghi sẵn là điều kỹ năng làm khi bật, nên `lamp-skills test` phát lại nó đã
 bật và có sẵn lời đồng ý `seen_more` của chủ đèn; chỉ lần phát lại giả định

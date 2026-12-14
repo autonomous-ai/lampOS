@@ -368,9 +368,7 @@ pub fn ask_line() -> Value {
 }
 
 /// The `faces` ask's field saying when the eyes' next look is due, in ms
-/// from the ask (`lamp_npu::faces::NEXT_MS`, read by lamp-npu with
-/// `LAMP_NPU_LOOKS_FIRST`; any other lamp-npu reads past it, as past any
-/// field its ask does not name).
+/// from the ask. Legacy lamp-npu versions may honor it.
 pub const NEXT_MS: &str = "next_ms";
 
 /// The `faces` ask's field saying the eyes take a share (`true`, with
@@ -402,12 +400,12 @@ pub struct Said {
 }
 
 /// lamp-npu's `faces` answer's field saying it runs Light-ASD between the
-/// looks (`LAMP_NPU_LOOKS_FIRST`): `true`, or not there.
+/// looks on a legacy build. Absent on current builds.
 pub const LOOKS_FIRST: &str = "looks_first";
 
 /// With `,asd` in the switch (#9157): when the eyes' next look is due,
-/// said to lamp-npu with each `faces` ask ([`NEXT_MS`]) so that with
-/// `LAMP_NPU_LOOKS_FIRST` it runs Light-ASD's encoders between the looks,
+/// said to older lamp-npu versions with each `faces` ask ([`NEXT_MS`])
+/// so they can run Light-ASD encoders between the looks,
 /// never across one; and kept while lamp-npu's last `faces` answer says it
 /// does ([`LOOKS_FIRST`]): the look loop then never looks before it
 /// ([`may_look`]), so a quicker cadence decided after a look (a face that
@@ -479,12 +477,10 @@ pub fn asd_look_waits(asked: bool, next_look: Option<&NextLook>) -> bool {
     asked && !next_look.is_some_and(NextLook::kept)
 }
 
-/// The next look's due from a look whose cadence is `every`: that cadence
-/// while one face sits still (`halved`), and at most `look_every` (four a
-/// second) otherwise, so someone arriving while the eyes look less often is
-/// looked at as soon as without `,asd`.
-pub fn next_due_in(every: Duration, halved: bool, look_every: Duration) -> Duration {
-    if halved { every } else { every.min(look_every) }
+/// Bound the advertised interval by the tracking cadence so a person
+/// arriving during a slower look is followed promptly.
+pub fn next_due_in(every: Duration, look_every: Duration) -> Duration {
+    every.min(look_every)
 }
 
 /// The `faces` asker on `socket`: with `next_look`, each ask says the next
@@ -1246,7 +1242,7 @@ impl Npu {
         Some(match switch.print {
             Some(mode) => {
                 eprintln!(
-                    "lamp-eyes: {ENVIRONMENT} print={}: each recognition check's face printed by the NPU too{}; a print that may be kept (remembering, LAMP_REMEMBER_SPEAKER, a face from a photo waiting for its yes) is the CPU's",
+                    "lamp-eyes: {ENVIRONMENT} print={}: each recognition check's face printed by the NPU too{}; a print that may be kept (remembering, a face from a photo waiting for its yes) is the CPU's",
                     mode.word(),
                     if mode == Mode::Shadow {
                         ", the CPU's print deciding"

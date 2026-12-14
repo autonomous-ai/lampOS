@@ -6628,7 +6628,7 @@ after a take-over, but now for every turn:
   (head pitch from 20 degrees up to 25 degrees down, `said_to_me::PITCH_DEG`
   as the eyes' `facing` window, and not looking away: the median `pitch`
   and the most-read `looking` of the one turned face read speaking over the
-  line's looks, each look's from that face, with `LAMP_EYES_PITCH_GAZE` (a
+  line's looks, each look's from that face, in legacy messages (a
   bystander turned to the lamp says nothing; two speaking faces give none),
   `SpeakingFaces::turned_pose_between`; not the newest look alone, #7891:
   head down to a phone at 40 degrees in three looks and 10 in the last was
@@ -7120,10 +7120,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   room's`, so with two faces in view the journal says which one a line
   went to (#3699). A face the eyes say `follows` a lost passing id (their
   `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, both on in the
-  product's eyes since C65, #4885, eyes.md "The followed id") is that face (and a line ending while the eyes mark their
-  hold unsure, `LAMP_FACE_KNOWN_UNSURE=on`, waits up to 1 s for a print:
-  then the known file as it stands, or the room's at the bound, #5738,
-  eyes.md "Unsure until a print"), but only on the eyes' word as of the line's
+  product's eyes since C65, #4885, eyes.md "The followed id") is that face, but only on the eyes' word as of the line's
   end: each link said in their looks up to it, kept as a chain (longer
   than the eyes, which drop a link 1.5 s after the old id was lost: the
   voice keeps it for the 30 s of looks it keeps unless a look cuts it), so a face re-found twice in a line (`f15` to `f16` to `f17`,
@@ -8213,7 +8210,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   room, never a written turn. Spent as the air's note is, once an answer
   given it begins to be heard, then not again for ten minutes. `negative`
   is left out: brows drawn down while concentrating read as low
-  (`LAMP_SEEMS_BROW_LOW`); it waits for the labelled session's at-the-desk
+  in earlier trials. It waits for the labelled session's at-the-desk
   count (#2733). Nothing of the read is kept past the note: no person, no
   picture. The journal, at that first audio: `request N is told how the
   person seems`.

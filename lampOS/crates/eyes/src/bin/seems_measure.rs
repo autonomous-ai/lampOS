@@ -1,12 +1,10 @@
 //! `lamp-seems-measure READS LABELS [--delete]` (#1671, step 0): how often
-//! the face read was wrong, counted from `lamp-eyes --seems-log`'s reads and
+//! the face read was wrong, counted from historical reads and
 //! a labelled session's notes, one line a label, `{"t": unix_s, "says":
 //! "positive"|"negative"|"neutral"}`. Prints, for each reader and each
 //! confidence, the reads judged, the wrong ones, the rate and whether it is
 //! under the bar (wrong at most 1 in 10). With `--delete`, both files are
-//! removed afterwards, as the measure asks (the first builder, 14:04 and
-//! 16:16 on #1671): stop lamp-eyes, or take `--seems-log` off it, first, or
-//! it goes on writing to the removed file. Under 20 reads judged say "too
+//! removed afterwards. Under 20 reads judged say "too
 //! few", not whether the bar is met. It reads and prints numbers only.
 use lamp_eyes::seems_log::{measure, table};
 use std::process::ExitCode;
