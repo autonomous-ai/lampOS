@@ -440,8 +440,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   the board was heavily loaded (1-minute load 7.9 at 31 s; containerd
   35.7 s and lircd 13 s in `systemd-analyze blame`) (#7224). The timeout
   names the role and how long it waited (`worker readiness timed out
-  (capture after 3012 ms)`). With `LAMP_VOICE_YOUNG_BOOT_GRACE=on` (off
-  unless set, read by the process that spawns the worker), a worker
+  (capture after 3012 ms)`). A worker
   spawned while the system has been up less than 2 min
   (`YOUNG_BOOT`, on `CLOCK_BOOTTIME`) has 10 s for its first ready
   (`YOUNG_BOOT_STARTUP_TIMEOUT`) instead of 3 s; a role already ready
@@ -451,9 +450,9 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   speaker busy at start gets its 20 s on top of its own bound, so 20 s
   plus 10 s with the grace. The journal says once per worker given it
   `lamp-voice: capture was given the young-boot grace (system up 31 s):
-  readiness bound 10 s`. Off, the bound and the journal are as before.
+  readiness bound 10 s`.
   Off Linux there is no boot clock read, so no start is young.
-  Whatever the switch, the `second` worker is waited for past its bound
+  The `second` worker is waited for past its bound
   while it is still running (#7224 fault 5: lamp-06c1, stable 15203,
   20 Nov 23:28, a normal reboot: `worker readiness timed out (second after
   3000 ms)` 9 s after the start, a restart, ready 15 s after the start).
