@@ -77,10 +77,6 @@ pub mod visits;
 pub mod watch;
 pub mod wire;
 
-/// The switch: `on` exactly runs the gate and, given the camera's folder,
-/// the frames; anything else and the process idles, touching nothing.
-pub const ENVIRONMENT: &str = "LAMP_SEEN_ACTIVITY";
-
 /// Whether the switch's value turns it on: `on` exactly.
 pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")

@@ -81,7 +81,7 @@
 //!   after it. A `request_id` more than a day past the lamp's now
 //!   ([`lamp_msgs::consent::REQUEST_AHEAD_MOST_MS`]) is no send time: a yes
 //!   is refused, an off raises the mark only to the lamp's now. `lamp-cloud`
-//!   sends it only with `LAMP_SEEN_ACTIVITY=on`. With
+//!   sends it. With
 //!   `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `lamp_msgs::consent`), where a
 //!   missing file is on, an off keeps a no (`"by":"app"`) in place of the
 //!   removal, under the same lock and mark ([`apply_or`]). Each write

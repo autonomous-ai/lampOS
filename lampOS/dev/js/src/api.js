@@ -246,7 +246,7 @@ export const topics = Object.freeze({
   speaker_volume: new Topic("speaker/volume"),
   /** The sound the VOICE plays, put on the bus instead of into a sound card (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer beside lamp-sim): the voice publishes it and a simulat… */
   speaker1_play: new Topic("speaker1/play"),
-  /** "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… */
+  /** Reserved. */
   stop_heard: new Topic("stop/heard"),
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
   tasks_status: new Topic("tasks/status"),
@@ -284,7 +284,7 @@ export const topics = Object.freeze({
   voice_privacy: new Topic("voice/privacy"),
   /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold */
   voice_progress: new Topic("voice/progress"),
-  /** A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). */
+  /** The request number of a held remark. */
   voice_remarked: new Topic("voice/remarked"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),
@@ -304,7 +304,7 @@ export const topics = Object.freeze({
   voice_turn_record: new Topic("voice/turn_record"),
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   voice_turn_time: new Topic("voice/turn_time"),
-  /** One snapshot of the moment from lamp-world (world.md, #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`;… */
+  /** One snapshot of the moment from lamp-world (world.md, #9154), enabled by the product unit with `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
   world_state: new Topic("world/state"),
 });
 
