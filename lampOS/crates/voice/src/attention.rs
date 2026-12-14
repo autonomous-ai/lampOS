@@ -1913,7 +1913,7 @@ pub const TAPPED_BEFORE_US: u64 = 2_000_000;
 const TAPPED: &str = "someone tapped its head to talk to it";
 /// A computer opened a turn through lamp-control (`docs/control.md`,
 /// "Turns and listening"), and the line began in its window: a call, as a
-/// tap is. The voice decides the window ([`crate::control_turn::OPEN_FOR_US`]);
+/// tap is. The voice decides the window ([`ONE_REPLY_WINDOW_US`]);
 /// this worker is told only which request began in it.
 const OPENED: &str = "a computer opened a turn for it to answer";
 /// A request that begins this long after one that was only the lamp's name
@@ -3080,8 +3080,8 @@ impl Attention {
     /// [`HEY_AT_THE_START_US`] of its start, as `LAMP_NAME_HEY_ONLY` bounds a
     /// start hearing, at the detector's own decision with no score bar of
     /// this rule's (its threshold is the detector's tuning, #8844); its head
-    /// tapped; or a turn a computer opened (the coordinator, within 8 s of
-    /// its `turn.start`, `control_turn`). The words decide nothing: "Hey,
+    /// tapped; or a turn a computer opened (the coordinator, within the
+    /// ordinary reply window, `control_turn`). The words decide nothing: "Hey,
     /// Lynn." heard at its start is a call, "Hey Lamp" written with no
     /// hearing is none. The detector's false wakes are fixed in the detector,
     /// by training, never by a rule here.
