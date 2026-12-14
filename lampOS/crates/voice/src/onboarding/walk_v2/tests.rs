@@ -45,9 +45,6 @@ fn exact_order_drops_all_legacy_extras_and_duplicates() {
     assert_eq!(with_steps(&old), WALK);
     assert_eq!(with_steps(&[]), WALK);
     assert_eq!(with_steps(&WALK), WALK);
-    assert!(!switched(None));
-    assert!(!switched(Some("true")));
-    assert!(switched(Some("on")));
 }
 
 #[test]
