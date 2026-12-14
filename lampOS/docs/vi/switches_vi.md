@@ -2082,3 +2082,12 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+### Nhận biết người đang nói bằng hình ảnh (#10529)
+
+`lamp-eyes` luôn loại mẫu có khoảng cách giữa hai mắt lệch từ 30% so với
+trung vị của cửa sổ. Không ghép hai mẫu qua khoảng trống này. Nếu loại hơn
+một mẫu hoặc còn dưới năm mẫu, kết quả là `unknown`. Trong chế độ ổn định,
+nếu một mẫu đứng yên lệch trên 5% so với cả hai mẫu kề và hai mẫu kề khớp
+nhau trong phạm vi 5%, hệ thống ghép hai mẫu kề. Khi đó cần ít nhất bốn
+cặp ổn định để kết luận `yes`. Hai quy tắc này không còn công tắc riêng.
