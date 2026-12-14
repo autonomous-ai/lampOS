@@ -32,3 +32,21 @@ Source SHA-256 digests for the privately retained input tables
 - calls.tsv `f0995bb21a415392d923f8d5ce066b94cbee30d968dde28a11a93de14a1ac87f`
 - marked.tsv `432d2fdb138373df2a6de92a2688f4ac1bc594ec4fbcfccb654cb64021acd6ae`
 - pairs.tsv `be5d230b3578a2b6c3dc9d6c5f5890828c6ca6a53b2f931ca9fd7b6fb0be25f5`
+
+## Retained live window · 14 December, GMT+7
+
+[All 36 distinct requests](live.tsv) from the supplied numeric journal
+export. The source's 51 lines are one header, 49 records and one retention
+footer. Group by voice process and request. Replace the two PIDs by
+chronological epochs. For each of 13 held requests one additional
+same-second held row has no score. Keep the scored row, count both in
+source_rows. All other requests appear once. Times are HHMMSS. Empty
+cosines are missing, never zero. Source SHA-256
+`9b49e8bca79a0b57ecb702f8dc62eb94118091a5fe4e55175ab8b1d74cb7338f`.
+
+The journal retained data only from 18:24:22. No scores survive in this
+export from 16:07 until then. The first and last observations are 18:24:56
+and 18:46:38. There were 21 scored requests (13 held, 8 passed this check)
+and 15 without a score. Passing the check does not establish a reply.
+Neither the speaker's identity nor the duration is in this export. No
+claim of error rate by speaker or line length follows from these rows.
