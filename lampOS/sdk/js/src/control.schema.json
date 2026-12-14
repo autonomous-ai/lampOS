@@ -3859,7 +3859,7 @@
       ]
     },
     "service.read": {
-      "description": "A skill's run only (the control socket, LAMP_SKILL_TASKS=on): one read of a linked service through lamp-services' service_read, args as that function takes them, without service. Needs the <service>-read grant. The reply's result is lamp-services' answer; its refusal comes as refused, with off while the switch is off.",
+      "description": "A skill's run only (the control socket): one read of a linked service through lamp-services' service_read, args as that function takes them, without service. Needs the <service>-read grant. The reply's result is lamp-services' answer; its refusal comes as refused, with off while the switch is off.",
       "type": "object",
       "properties": {
         "id": {
@@ -3884,7 +3884,7 @@
       "additionalProperties": false
     },
     "service.write": {
-      "description": "A skill's run only (the control socket, LAMP_SKILL_TASKS=on): one write to a linked service, only prepared by lamp-services' service_write, read back and held for the person's spoken yes, which sends it; never sent by the run. Needs the <service>-write grant. The reply's result is the read_back, sent false and held true, with no send_id.",
+      "description": "A skill's run only (the control socket): one write to a linked service, only prepared by lamp-services' service_write, read back and held for the person's spoken yes, which sends it; never sent by the run. Needs the <service>-write grant. The reply's result is the read_back, sent false and held true, with no send_id.",
       "type": "object",
       "properties": {
         "id": {

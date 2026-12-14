@@ -53,9 +53,6 @@ Environment=LAMP_SKILL_READS=on
 # owner's yes holds that content's SHA-256, at most 10 a skill and 30 in all a day, never a public post. On in the
 # product (owner, 11 Nov).
 Environment=LAMP_SKILL_WRITES=on
-# A skill's run on the lamp's Hermes (#6432, services.md): the lamp-control.service cgroup onto the tools socket
-# for service_read and service_write alone, by the run's grants; a write still waits for the person's yes.
-Environment=LAMP_SKILL_TASKS=on
 # #8475, docs/switches.md: a skill run's write is sent with no yes when the voice's own record of the owner's spoken
 # asks (/run/lampos-voice/spoken-asks.json, read here as its owner) names its skill within 5 minutes; any other run's
 # waits for its spoken yes as before. The same line in lamp-control, lamp-skills and lamp-voice.

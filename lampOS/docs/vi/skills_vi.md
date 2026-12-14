@@ -840,7 +840,7 @@ sau:
    `lamp-voice`, được truyền cho cả hai route, trong `lamp-skills` và trong
    `lamp-skills-manage@`, chỉ nhận `on`, tắt nếu không đặt; bật trong cả ba
    unit sản phẩm (12/11, theo yêu cầu của lead trên #6307); xếp chồng
-   trên `do.task` của #6305, `LAMP_SKILL_TASKS`).
+   trên `do.task` của #6305).
    Khi tắt, mô hình tạo kỹ năng không bao giờ được bảo rằng một kỹ
    năng có thể mang mã (system prompt và brief giữ như cũ), và một khối
    `scripts/…` trong câu trả lời, một bước `task` hay một danh sách
@@ -1137,7 +1137,7 @@ sau:
      (`make_skill_local::code_approve`) bật đúng package đã đọc lại, theo
      SHA-256 của nó (`made_skill::put_on_agreed`, helper quản lý chỉ cài
      đúng các byte đó; một kỹ năng không có mã không bao giờ được bật qua
-     đường đó), rồi, khi `LAMP_SKILL_TASKS=on`, đọc kỹ năng như lúc nó vừa
+     đường đó), rồi đọc kỹ năng như lúc nó vừa
      được bật (`task_asks` của #6305) và để lamp-control ghi lời đồng ý cho
      task của nó (`task_yes_record`, không bao giờ vào state của
      lamp-skills) theo SHA-256 của thư mục lúc đó và các quyền của nó, chỉ
@@ -3242,7 +3242,7 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   (`services::skill_writes_approved`, như read-back hỏi) là "it waits for
   their yes to what it sends" (hoặc "it changed on the lamp since it was
   made"); cái có task chưa có "có" của lamp-control
-  (`skill_task_yes::asks_by`, khi `LAMP_SKILL_TASKS` bật) là "it waits for
+  (`skill_task_yes::asks_by`) là "it waits for
   their yes to what it uses"; không biết được cái "có" nào thì "I can't
   tell now whether …". Không gì chạy, và không việc chờ nào bắt đầu: cái
   "có" vẫn được cho như trước, bằng cách hỏi nó gửi gì hay dùng gì. Nếu
@@ -3817,7 +3817,7 @@ cả hai người viết.
     dung nó có trước #8079, `SCRIPT_BEFORE_8079`, mà một task được giữ từ
     trước đó vẫn mang; code model viết ở đường dẫn đó được nói và giữ là
     code của model). Nó qua cùng các phép kiểm tra, lưu và đóng gói như mọi kỹ năng được tạo
-    có code (cần `LAMP_MADE_SCRIPTS` và `LAMP_SKILL_TASKS`), và được đọc lại
+    có code (cần `LAMP_MADE_SCRIPTS`), và được đọc lại
     ngay, không bao giờ nói là đã tạo: "I can have the lamp's agent do that,
     as plant check: every day at 08:00, it hands one task to the lamp's agent:
     “…”. … The lamp's agent does it, and it changes the light and speaks and
@@ -3872,7 +3872,7 @@ cả hai người viết.
       lamp can't use them yet."
     - Một dịch vụ đèn không biết (`service_unknown`): "I can't make that
       one yet: it needs a service the lamp can't link yet."
-    - `LAMP_MADE_SCRIPTS` hoặc `LAMP_SKILL_TASKS` tắt (`tasks_off`): "I can't
+    - `LAMP_MADE_SCRIPTS` tắt (`tasks_off`): "I can't
       make that one yet: it needs the lamp's agent, and skills on this lamp
       can't hand tasks to it yet."
     - Thứ model nêu mà không quyền nào cho (`needs: paying for things`,
@@ -4649,7 +4649,7 @@ cả hai người viết.
     đầu cộng lại không quá 30 giây. Những lần sửa thường vừa là của chính
     hướng dẫn, bên trong lần chạy.
 - **Không có lần chạy tạo thì không giao.** Khi lamp-tasks không cho được
-  lần chạy đó (bản cũ không có socket tạo, `LAMP_SKILL_TASKS` tắt, hoặc khi
+  lần chạy đó (bản cũ không có socket tạo, hoặc khi
   `held` mà wrapper của Hermes không có các dòng mạng), lần tạo không được
   giao (`NotWritten::NoMakeRun`). Thất bại của một câu trả lời của DeepSeek
   vẫn giữ nguyên và được nói rõ ràng. Nhật ký ghi "can't be run in a skill
@@ -7210,17 +7210,15 @@ trong `src/holds.rs` (`a_failed_write_leaves_no_hold_to_take_back`,
 đầy đủ ở [skills.md](../skills.md),
 "A hold kept across a restart".
 
-## Tác vụ của kỹ năng (`do.task`, #6305, `LAMP_SKILL_TASKS`, bật trong sản phẩm)
+## Tác vụ của kỹ năng (`do.task`, #6305)
 
 Phần 2 của #6071 (theo các điều kiện của first builder ở đó): một kỹ năng
 phản ứng ngay bằng các bước của chính nó và giao phần chậm hơn cho agent của
-đèn, một script trong thư mục `scripts/` của chính kỹ năng. Tắt trừ khi
-`LAMP_SKILL_TASKS=on`, trong `lamp-skills`, manage helper của nó,
-`lamp-voice` (truyền cho cả hai route) và `lamp-control` (có cửa developer, hoặc
-không có khi bật công tắc này; control.md, "A skill's tasks without the door"),
-nơi giữ cái "có"; các unit sản phẩm đặt nó ở cả bốn
-nơi đó (12/11), và ở lamp-services, lamp-tasks và lamp-update, những nơi phục
-vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
+đèn, một script trong thư mục `scripts/` của chính kỹ năng. Luôn bật, trong
+`lamp-skills`, manage helper của nó, `lamp-voice` (truyền cho cả hai route) và
+`lamp-control` (có cửa developer, hoặc không có; control.md, "A skill's tasks
+without the door"), nơi giữ cái "có", và ở lamp-services, lamp-tasks và
+lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
 [skills.md](../skills.md), "A skill's task".
 
 - **Bước:** `[[do]] task = { task = "...", run = "scripts/main.py" }`, đứng

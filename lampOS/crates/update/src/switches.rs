@@ -237,7 +237,7 @@ pub fn said(what: &str, how: &str) -> String {
 }
 
 /// One of lamp-update's own switches (#6607), as `LAMP_APP_ENGINES` and
-/// `LAMP_SKILL_TASKS` are read: set in its environment (`env`), `on`
+/// `LAMP_SKILL_DEFAULT_AGENT` are read: set in its environment (`env`), `on`
 /// exactly and any other value off, so the environment always wins; not set
 /// there at all, the switch file every build carries
 /// (`manifest::UPDATE_ENV`, `/etc/lampOS/update.env`) under `root`, read by
@@ -256,13 +256,10 @@ pub fn update_switch(root: &std::path::Path, switch: &str, env: Option<&std::ffi
 pub struct UpdateSwitches {
     /// `LAMP_APP_ENGINES` (crate::engines::SWITCH), on any lamp.
     pub engines: bool,
-    /// `LAMP_SKILL_TASKS` (crate::hermes_install::TASKS_SWITCH): set in the
-    /// environment, on any lamp; from the carried file only on a product
-    /// lamp (`product`), as before the file.
-    pub tasks: bool,
     /// The one run path (#6685, `LAMP_SKILL_DEFAULT_AGENT`,
-    /// crate::agent_ns::DEFAULT_AGENT_SWITCH), read as `tasks` is, and
-    /// only with `tasks` on.
+    /// crate::agent_ns::DEFAULT_AGENT_SWITCH): set in the environment, on
+    /// any lamp; from the carried file only on a product lamp (`product`),
+    /// as before the file.
     pub one_path: bool,
     /// The owner's Update now (#7517, `LAMP_UPDATE_NOW`,
     /// crate::update_now::SWITCH), on any lamp, read as `engines` is: the
@@ -297,12 +294,8 @@ pub fn update_switches(
     env: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> UpdateSwitches {
     let engines = crate::engines::SWITCH;
-    let tasks = crate::hermes_install::TASKS_SWITCH;
     let one_path = crate::agent_ns::DEFAULT_AGENT_SWITCH;
-    let tasks_env = env(tasks);
     let one_path_env = env(one_path);
-    let tasks =
-        (tasks_env.is_some() || product) && update_switch(root, tasks, tasks_env.as_deref());
     UpdateSwitches {
         engines: update_switch(root, engines, env(engines).as_deref()),
         now: update_switch(
@@ -325,9 +318,7 @@ pub fn update_switches(
             crate::hermes_gateway::SWITCH,
             env(crate::hermes_gateway::SWITCH).as_deref(),
         ),
-        tasks,
-        one_path: tasks
-            && (one_path_env.is_some() || product)
+        one_path: (one_path_env.is_some() || product)
             && update_switch(root, one_path, one_path_env.as_deref()),
     }
 }
@@ -554,23 +545,21 @@ mod tests {
     }
 
     /// #6607: a lamp whose lamp-update unit lacks `LAMP_APP_ENGINES` and
-    /// `LAMP_SKILL_TASKS` (c0a4's, dated 5 Nov) takes both from the carried
+    /// `LAMP_SKILL_DEFAULT_AGENT` (c0a4's, dated 5 Nov) takes both from the carried
     /// file the product ships; the environment set wins; no file is off.
     #[test]
     fn lamp_updates_switches_come_from_the_carried_file_the_environment_winning() {
         use std::ffi::OsStr;
         let product = include_bytes!("../../../deploy/product/settings/update.env");
         let engines = crate::engines::SWITCH;
-        let tasks = crate::hermes_install::TASKS_SWITCH;
         assert!(crate::models::file_says_on(product, engines));
-        assert!(crate::models::file_says_on(product, tasks));
         let one_path = crate::agent_ns::DEFAULT_AGENT_SWITCH;
         assert!(crate::models::file_says_on(product, one_path));
 
         let root = tempfile::tempdir().unwrap();
         // No file, nothing set: off.
         assert!(!update_switch(root.path(), engines, None));
-        assert!(!update_switch(root.path(), tasks, None));
+        assert!(!update_switch(root.path(), one_path, None));
         // Set in the environment, it decides with no file.
         assert!(update_switch(root.path(), engines, Some(OsStr::new("on"))));
 
@@ -581,7 +570,6 @@ mod tests {
         std::fs::write(&at, product).unwrap();
         // The unit lacks the lines: the carried file turns them on.
         assert!(update_switch(root.path(), engines, None));
-        assert!(update_switch(root.path(), tasks, None));
         assert!(update_switch(root.path(), one_path, None));
         // The environment set always wins over the file.
         assert!(!update_switch(
@@ -589,13 +577,13 @@ mod tests {
             engines,
             Some(OsStr::new("off"))
         ));
-        assert!(!update_switch(root.path(), tasks, Some(OsStr::new(""))));
+        assert!(!update_switch(root.path(), one_path, Some(OsStr::new(""))));
         // A switch the file doesn't name stays off.
         assert!(!update_switch(root.path(), "LAMP_NOT_A_SWITCH", None));
         // The file saying off, or garbled: off.
-        std::fs::write(&at, b"LAMP_APP_ENGINES=off\nLAMP_SKILL_TASKS=on\n").unwrap();
+        std::fs::write(&at, b"LAMP_APP_ENGINES=off\nLAMP_SKILL_DEFAULT_AGENT=on\n").unwrap();
         assert!(!update_switch(root.path(), engines, None));
-        assert!(update_switch(root.path(), tasks, None));
+        assert!(update_switch(root.path(), one_path, None));
         std::fs::write(&at, b"LAMP_APP_ENGINES=on\ngarbage\n").unwrap();
         assert!(!update_switch(root.path(), engines, None));
     }
@@ -658,7 +646,6 @@ mod tests {
             now,
             UpdateSwitches {
                 engines: true,
-                tasks: true,
                 one_path: true,
                 now: true,
                 gateway_by_default: false,
@@ -669,21 +656,16 @@ mod tests {
         assert!(restart_for(started, now));
         // Started again with the file there: nothing more is asked.
         assert!(!restart_for(now, update_switches(root.path(), true, unset)));
-        // Skill tasks from the file only on a product lamp; set, on any.
+        // The one run path from the file only on a product lamp.
         let other = update_switches(root.path(), false, unset);
-        assert!(other.engines && !other.tasks && !other.one_path);
-        let set = |name: &str| (name == crate::hermes_install::TASKS_SWITCH).then(|| "on".into());
-        let tasks_set = update_switches(root.path(), false, set);
-        assert!(tasks_set.tasks && !tasks_set.one_path);
-        // The one run path only with skill tasks on: off there holds it off.
-        let tasks_off =
-            |name: &str| (name == crate::hermes_install::TASKS_SWITCH).then(|| "off".into());
-        let held = update_switches(root.path(), true, tasks_off);
-        assert!(held.engines && !held.tasks && !held.one_path);
+        assert!(other.engines && !other.one_path);
+        let one_path_set =
+            |name: &str| (name == crate::agent_ns::DEFAULT_AGENT_SWITCH).then(|| "on".into());
+        assert!(update_switches(root.path(), false, one_path_set).one_path);
         let one_path_off =
             |name: &str| (name == crate::agent_ns::DEFAULT_AGENT_SWITCH).then(|| "off".into());
         let no_path = update_switches(root.path(), true, one_path_off);
-        assert!(no_path.tasks && !no_path.one_path);
+        assert!(no_path.engines && !no_path.one_path);
         assert!(restart_for(now, no_path));
         // lamp-tasks' gateway runs switch (#6882) is no switch of lamp-update's
         // (#6685): set in the environment or in the file, it changes nothing here.

@@ -1947,10 +1947,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `ReadWritePaths=` under `/run` or `/var/lib` of the product units run
      as `lampos`, and the tmpfiles folders made `lampos`'s, and fails if
      any of them is not hidden, so a new service is hidden with no change.
-     With `LAMP_HERMES_SKILLS` and `LAMP_SKILL_TASKS` off nothing under
-     `/run` is shown to Hermes; with `LAMP_HERMES_SKILLS` on (the product's
-     default), lamp-skills' socket folder; with `LAMP_SKILL_TASKS` on,
-     lamp-control's control socket file alone (both next).
+     Under `/run` Hermes is shown lamp-control's control socket file alone,
+     and, with `LAMP_HERMES_SKILLS` on (the product's default),
+     lamp-skills' socket folder too (both next).
      Shown on lamp-c0a4 by hand (10 Nov, the earlier deny-list scripts):
      the key hidden; `umount` refused, nested too. As plain `lampos`, `ls
      /proc/<lamp-cloud pid>/root/run/credentials/lamp-cloud.service/`
@@ -2016,14 +2015,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      named), `no_lampos_service_folder_is_visible_to_hermes` (off, no
      folder under `/run` is named; on, exactly `/run/lampos-skills`), and
      the switch turned on and off over an installed Hermes.
-   - **lamp-control's socket for a skill's run, behind `LAMP_SKILL_TASKS`**
-     (#6306; in `lamp-update.service`'s environment, the same name
-     lamp-tasks reads to serve a skill's task, so one name turns skill
-     tasks on; on only when `on` exactly, on any lamp; the product's unit
-     sets it). A skill's run under Hermes is told
+   - **lamp-control's socket for a skill's run** (#6306, on every lamp).
+     A skill's run under Hermes is told
      `LAMP_CONTROL_SOCKET=/run/lampos-control/control.sock`
      (`lamp_tasks::skill_task::CONTROL_SOCKET`), which the empty `/run`
-     would hide. On, the namespace script is written with these lines too
+     would hide. The namespace script is written with these lines too
      (`hermes_install::ns_text(_, true)`, `TASKS_EDITS`, each found once in
      the script with the skills switch on or off):
 
@@ -2052,7 +2048,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      unchanged with it off, both switches' edits together, and the switch
      turned on and off over an installed Hermes.
    - **A skill's run gets its own network namespace, with two ways out**
-     (#6306, the first builder's design on #6443; behind `LAMP_SKILL_TASKS`
+     (#6306, the first builder's design on #6443; on every lamp,
      as the control socket is). A skill's run has `LAMP_NS_NET=run`: set
      by the wrapper itself for a run Harness starts in the run's own folder
      (#6510 Part 1 step 2, `skill_task::HarnessRunner`, next), or by
@@ -2183,7 +2179,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      model call answered while `curl https://example.com` fails.
    - **A voice make gets a fresh home, and nothing of Hermes's lasting
      one** (#6643, the first builder's 19:14 ruling and the HOLDs of 12 Nov
-     19:58 and 20:0x; behind `LAMP_SKILL_TASKS` too). lamp-tasks starts a
+     19:58 and 20:0x; on every lamp too). lamp-tasks starts a
      make's run (`lamp_tasks::skill_make`, docs/tasks.md) with
      `LAMP_NS_HOME` naming the make's own new home,
      `/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-<run id>/home`.
@@ -3098,9 +3094,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      lead's decision): its one gateway has no wrapper started per run
      (OpenClaw 2026.11.2 can't open its state outside its gateway's PID
      namespace), so its wrapper never takes the one run path's per-run
-     form. With the one run path on (`LAMP_SKILL_DEFAULT_AGENT=on`, read
-     only with `LAMP_SKILL_TASKS` on, the same switch Hermes's one run
-     path wrapper follows, and nothing else: lamp-update reads no gateway
+     form. With the one run path on (`LAMP_SKILL_DEFAULT_AGENT=on`, the same
+     switch Hermes's one run path wrapper follows, and nothing else: lamp-update reads no gateway
      runs switch, `openclaw_install::shown`), OpenClaw's install writes
      its wrapper with the gateway mark (`GATEWAY_MARK`, `# lampOS: a
      gateway agent: a skill's run is one turn on its warm gateway (#6685).
@@ -3429,7 +3424,7 @@ yet on a lamp.
 - **The namespace script**, `/usr/local/lib/lampos/agent-ns` (root's,
   0755), is Hermes's (`hermes-ns`, "Hermes on the lamp": the same
   allow-list, hidden `/run`, `/var/lib` and `/etc/lampOS`, private `/tmp`,
-  hidden devices, the skills and `LAMP_SKILL_TASKS` switches, and a skill
+  hidden devices, the skills switch, and a skill
   run's network) with the engine made data, but for a voice make's home
   (`LAMP_NS_HOME`, #6643), which runs Hermes only: that block is left out
   and the variable unset. It checks the name again and
@@ -3483,8 +3478,8 @@ yet on a lamp.
   `lampos`) is said once (`rounds::Said`, kept by `serve` between rounds,
   as the look at Harness says a failed look once), and again only when it
   changes, or after it stopped being true. The namespace shows what
-  Hermes's does (`LAMP_HERMES_SKILLS`, `LAMP_SKILL_TASKS`), so turning
-  either changes the script and every engine is written again.
+  Hermes's does (`LAMP_HERMES_SKILLS`), so turning
+  it changes the script and every engine is written again.
 - **Taken out by a round**, before writing, with the same switch on: a
   wrapper lamp-update wrote (`wrapper::ours`: a regular file holding
   exactly this build's wrapper text for that name; the engine's own
@@ -3512,8 +3507,7 @@ yet on a lamp.
   and OpenClaw's removal look for).
 - **The one run path** (#6685, `LAMP_SKILL_DEFAULT_AGENT=on` in
   lamp-update's own unit or, not set there, its carried switch file
-  `/etc/lampOS/update.env` on a product lamp (`switches::update_switches`,
-  as `LAMP_SKILL_TASKS` is), read only with `LAMP_SKILL_TASKS` on; on in
+  `/etc/lampOS/update.env` on a product lamp (`switches::update_switches`); on in
   the product, in that unit, that file and lamp-tasks' unit, which reads
   the same switch). One way to run a skill
   for every agent: every agent's wrapper is one text

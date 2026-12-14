@@ -970,8 +970,8 @@ fn ran_named(
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
 /// folder (`LAMP_MAKE_SKILL`), the owner's hearing as a read-back's
 /// (`services::owner_hears`), the writes' approval of `lamp-services`, the
-/// task's yes of lamp-control through the manage helper (with a skill's
-/// tasks on, `LAMP_SKILL_TASKS`), and lamp-skills' own folder `skills`, the
+/// task's yes of lamp-control through the manage helper, and lamp-skills'
+/// own folder `skills`, the
 /// tools' (`--skills-dir`). Not `LAMP_SKILLS_DIR`: the second route's
 /// worker is started without it, and on lamp-9adf (15 Nov, 17:42) "Run my
 /// read newest email when sitting skill now" was answered "that part of me
@@ -1023,9 +1023,6 @@ pub fn asked_here(
         &keeping,
         || crate::services::owner_hears(request, heard, lease),
         |skill| {
-            if !crate::skill_task_yes::on() {
-                return Ok(None);
-            }
             crate::skill_task_yes::asks_by(
                 &manage,
                 Path::new(crate::skill_task_yes::CONTROL_SOCKET),
@@ -1790,7 +1787,6 @@ mod tests {
         for on in [true, false] {
             crate::made_skill::set_writes_here(Some(on));
             crate::made_skill::set_scripts_here(Some(on));
-            crate::skill_task_yes::set_on_here(Some(on));
             let tool = crate::make_skill_local::tool();
             assert!(
                 tool.description
@@ -1808,7 +1804,6 @@ mod tests {
             assert!(parameters["properties"][RUN].is_object(), "{parameters}");
             assert!(parameters.to_string().len() <= 4_096);
         }
-        crate::skill_task_yes::set_on_here(None);
         crate::made_skill::set_scripts_here(None);
         crate::made_skill::set_writes_here(None);
     }

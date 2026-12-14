@@ -552,7 +552,6 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     ])
     .await;
     let address = metered_forwarder(&base, Some(&cloud)).await;
-    task::set_on_here(Some(true));
     relay_share::set_here(Some(&cloud));
     // One chat through the forwarder, and the bound as lamp-skills reads it
     // just after.
@@ -608,7 +607,6 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     assert_eq!(relay_share::read(&cloud).unwrap().used, None);
     assert_eq!(refused, None, "no header lets the run through");
     relay_share::set_here(None);
-    task::set_on_here(None);
 }
 
 #[test]

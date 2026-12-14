@@ -102,7 +102,7 @@ fn the_makes_switches_are_the_ones_pack_reads() {
 /// the switch on, both pack; off, both refuse. Before the line carried
 /// them (`make_run`'s environment alone), the make refused both even with
 /// the switch on. A `do.task` with a script and a lamp grant packs either
-/// way: `LAMP_SKILL_TASKS` and `LAMP_MADE_SCRIPTS` are read as a skill
+/// way: `LAMP_MADE_SCRIPTS` is read as a skill
 /// runs or goes on, never at `pack`.
 #[test]
 fn the_guides_check_packs_a_draft_exactly_when_the_voices_does() {

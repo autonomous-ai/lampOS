@@ -9,7 +9,7 @@ khác nhau, bản tiếng Anh đúng. Các thông điệp nằm trong
 `lamp-control` là phần sẽ làm việc đó, tắt cho đến khi chủ đèn bật quyền truy
 cập cho nhà phát triển trong ứng dụng.
 
-Khi `LAMP_CONTROL` không bật mà `LAMP_SKILL_TASKS=on`, `lamp-control` vẫn
+Khi `LAMP_CONTROL` không bật, `lamp-control` vẫn
 chạy nhưng không có cửa: không lắng nghe TCP, không TLS, không ghép đôi. Nó
 chỉ phục vụ phía chủ đèn (`--admin-socket`: lời đồng ý của voice, việc cấp
 token của lamp-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:

@@ -912,7 +912,6 @@ pub(crate) mod tests {
     fn make_skill_is_offered_for_a_remove_within_the_bounds() {
         crate::made_skill::set_writes_here(Some(true));
         crate::made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         let tool = crate::make_skill_local::tool();
         assert!(tool.description.contains("remove"), "{}", tool.description);
         assert!(tool.description.contains("delete"), "{}", tool.description);
@@ -926,13 +925,11 @@ pub(crate) mod tests {
         assert!(parameters["properties"][REMOVE].is_object(), "{parameters}");
         assert!(parameters.to_string().len() <= 4_096);
         // Every switch off: still offered, as `make_skill` is.
-        crate::skill_task_yes::set_on_here(Some(false));
         crate::made_skill::set_scripts_here(Some(false));
         crate::made_skill::set_writes_here(Some(false));
         let off = crate::make_skill_local::tool();
         assert!(off.description.contains("remove"), "{}", off.description);
         assert!(off.parameters.unwrap()["properties"][REMOVE].is_object());
-        crate::skill_task_yes::set_on_here(None);
         crate::made_skill::set_scripts_here(None);
         crate::made_skill::set_writes_here(None);
     }
@@ -950,7 +947,6 @@ pub(crate) mod tests {
         crate::make_no_asks::set_here(Some(true));
         crate::made_skill::set_writes_here(Some(true));
         crate::made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         let tool = crate::make_skill_local::tool();
         let parameters = tool.parameters.unwrap();
         let remove = parameters["properties"][REMOVE]["description"]
@@ -969,7 +965,6 @@ pub(crate) mod tests {
         );
         assert!(parameters.to_string().len() <= 4_096);
         assert!(tool.description.len() <= 1_024);
-        crate::skill_task_yes::set_on_here(None);
         crate::made_skill::set_scripts_here(None);
         crate::made_skill::set_writes_here(None);
         crate::make_no_asks::set_here(None);

@@ -723,21 +723,19 @@ fn control_starts(lamp: &Lamp) -> usize {
 }
 
 /// #6699, V2's case: a lamp-control that ended cleanly under an older build
-/// while a switch that keeps it up is on is started by a kept switch even
+/// is started by a kept switch even
 /// when the build did not change it, and by an up-to-date round: the round
 /// that installs a build is run by the updater the lamp had, so the new
 /// updater's first round finds the lamp up to date.
 #[test]
-fn lamp_control_ended_cleanly_with_its_switch_on_is_started_by_a_switch_or_an_up_to_date_round() {
-    let mut lamp = with_control(product_lamp(), "LAMP_SKILL_TASKS=on", ended("success"));
+fn lamp_control_ended_cleanly_is_started_by_a_switch_or_an_up_to_date_round() {
+    let mut lamp = with_control(product_lamp(), "", ended("success"));
     publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(control_starts(&lamp), 1, "{:?}", lamp.calls());
     assert!(
-        lamp.said
-            .iter()
-            .any(|line| line
-                == &format!("started {CONTROL}, ended cleanly with LAMP_SKILL_TASKS on")),
+        lamp.said.iter().any(|line| line
+            == &format!("started {CONTROL}, ended cleanly, and lamp-control is always kept up")),
         "{:?}",
         lamp.said
     );
@@ -750,50 +748,24 @@ fn lamp_control_ended_cleanly_with_its_switch_on_is_started_by_a_switch_or_an_up
     lamp.systemd.units.insert(CONTROL.into(), ended("success"));
     assert_eq!(lamp.round(), Outcome::UpToDate(2));
     assert_eq!(control_starts(&lamp), 2, "{:?}", lamp.calls());
-
-    // The developers' door through a drop-in keeps it up as well.
-    let drop_in = lamp.root.join(format!("etc/systemd/system/{CONTROL}.d"));
-    fs::create_dir_all(&drop_in).unwrap();
-    fs::write(
-        drop_in.join("off.conf"),
-        "[Service]\nEnvironment=LAMP_SKILL_TASKS=off\nEnvironment=LAMP_CONTROL=on\n",
-    )
-    .unwrap();
-    lamp.systemd.units.insert(CONTROL.into(), ended("success"));
-    assert_eq!(lamp.round(), Outcome::UpToDate(2));
-    assert_eq!(control_starts(&lamp), 3, "{:?}", lamp.calls());
-    assert!(
-        lamp.said
-            .iter()
-            .any(|line| line == &format!("started {CONTROL}, ended cleanly with LAMP_CONTROL on")),
-        "{:?}",
-        lamp.said
-    );
 }
 
-/// Off by both switches it exits 0 by design and is left; a failed one is
-/// left as any failed part is; one its unit's condition skipped (no setup
+/// A failed one is left as any failed part is; one its unit's condition skipped (no setup
 /// marker) is left too, or every round would start it again (Twelve's P3
 /// on #6708).
 #[test]
-fn lamp_control_off_by_both_switches_or_failed_is_not_started() {
+fn lamp_control_failed_or_skipped_is_not_started() {
     let skipped = Running {
         condition: "no".into(),
         ..ended("success")
     };
-    let mut lamp = with_control(product_lamp(), "LAMP_SKILL_TASKS=on", skipped);
+    let mut lamp = with_control(product_lamp(), "", skipped);
     publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.round(), Outcome::UpToDate(2));
     assert_eq!(control_starts(&lamp), 0, "{:?}", lamp.calls());
 
-    let mut lamp = with_control(product_lamp(), "", ended("success"));
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
-    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.round(), Outcome::UpToDate(2));
-    assert_eq!(control_starts(&lamp), 0, "{:?}", lamp.calls());
-
-    let mut lamp = with_control(product_lamp(), "LAMP_SKILL_TASKS=on", ended("exit-code"));
+    let mut lamp = with_control(product_lamp(), "", ended("exit-code"));
     publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.round(), Outcome::UpToDate(2));

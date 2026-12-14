@@ -993,7 +993,7 @@ pub fn first_run_with(
     mut asks: impl FnMut(&str) -> Result<Option<crate::skill_task_yes::TaskAsks>, String>,
     now: std::time::Instant,
 ) -> Option<Value> {
-    if !on() || !crate::skill_task_yes::on() {
+    if !on() {
         return None;
     }
     let name = agent_named(directory, tool)?;
@@ -1017,7 +1017,7 @@ pub fn first_run(
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Option<Value> {
-    if !on() || !crate::skill_task_yes::on() {
+    if !on() {
         return None;
     }
     let keeping = Keeping::when(true)?;

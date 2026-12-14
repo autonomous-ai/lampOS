@@ -71,7 +71,7 @@ pub fn wanted(
         );
         let shown = hermes::Shown {
             skills,
-            tasks: switches.tasks,
+            tasks: true,
             one_path: switches.one_path,
         };
         (on, shown)
@@ -171,7 +171,7 @@ pub fn on_image<'a>(
 /// in name order, each later value of a variable winning and an empty
 /// `Environment=` clearing what came before. On an image there is no
 /// systemd to have read it, and a switch the product's unit sets
-/// (`LAMP_SKILL_TASKS`, `LAMP_SKILL_DEFAULT_AGENT`) changes what Hermes's and
+/// (`LAMP_SKILL_DEFAULT_AGENT`) changes what Hermes's and
 /// OpenClaw's namespaces show. `EnvironmentFile=` is not read: the product's
 /// unit names none (the carried `/etc/lampOS/update.env` is read by
 /// crate::switches itself).

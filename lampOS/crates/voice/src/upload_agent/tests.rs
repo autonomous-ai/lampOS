@@ -216,7 +216,6 @@ fn a_short_file_with_only_light_and_speak_goes_on_at_once() {
 #[test]
 fn an_agent_skills_first_run_asks_the_yes_and_an_agreed_one_runs() {
     switches(true, true);
-    crate::skill_task_yes::set_on_here(Some(true));
     let (root, keeping) = keeping("agent-first-run");
     let made = take(&place(&root), &keeping, None, &strip_booth(), NOW).unwrap();
     let asked = manage_helper(&keeping.manage);
@@ -292,7 +291,6 @@ fn an_agent_skills_first_run_asks_the_yes_and_an_agreed_one_runs() {
         )
         .is_none()
     );
-    crate::skill_task_yes::set_on_here(None);
     let _ = std::fs::remove_dir_all(&root);
     switches(false, false);
 }

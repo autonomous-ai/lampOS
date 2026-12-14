@@ -345,7 +345,6 @@ impl Plan {
         ] {
             tasks.env(switch, "on");
         }
-        tasks.env("LAMP_SKILL_TASKS", "off");
         tasks.env("LAMP_TASKS_COMPUTER_CALLER", "same-user");
         tasks.args([
             "serve",

@@ -1510,15 +1510,13 @@ pub fn tool() -> lamp_gemini::Tool {
         .to_owned();
     // A made skill read back (`LAMP_SKILL_WRITES`): what it sends, and
     // its wait for the person's agreement again.
-    // A skill's task read back (`LAMP_SKILL_TASKS`, #6305): what its
-    // script uses, and its wait for the person's agreement. Both on, one
-    // sentence says both, so a remove fits within the link's 1,024 bytes.
-    let tasks = crate::skill_task_yes::on();
-    description.push_str(match (writes, tasks) {
-        (true, true) => BOTH_READ_BACK_TOLD,
-        (true, false) => READ_BACK_TOLD,
-        (false, true) => TASKS_READ_BACK_TOLD,
-        (false, false) => "",
+    // A skill's task read back (#6305): what its script uses, and its wait
+    // for the person's agreement. With a made skill's writes read back too,
+    // one sentence says both, so a remove fits within the link's 1,024 bytes.
+    description.push_str(if writes {
+        BOTH_READ_BACK_TOLD
+    } else {
+        TASKS_READ_BACK_TOLD
     });
     // A made skill with code of its own (#6307): not on until the person
     // agrees to its say-back.
@@ -1557,7 +1555,7 @@ pub fn tool() -> lamp_gemini::Tool {
     // A thing for the lamp to do at a time or on a repeat is a skill, never
     // a reminder (`LAMP_SKILL_RECURRING_TOLD`, lamp-9adf, 17 Nov): told on
     // the request, since with every switch on the description has no room.
-    let mut parameters = parameters_with(writes, tasks, code);
+    let mut parameters = parameters_with(writes, code);
     if crate::skill_recurring::on()
         && let Some(request) = parameters["properties"]["request"]["description"]
             .as_str()
@@ -1632,17 +1630,12 @@ pub const REMOVE_TOLD: &str = " To delete or remove a skill, call it with remove
 pub const TURN_OFF_TOLD: &str = " To turn off, pause, stop one they made or added: turn_off at \
      once, never remove; on: turn_on; delete: remove; run now: run; list: made; say nothing first.";
 
-/// What [`tool`]'s description adds with a made skill's writes on.
-pub const READ_BACK_TOLD: &str = " Call it too, with read_back alone, when the person asks \
-     what a skill they made sends or to hear one read back, saying nothing before it.";
-
-/// What [`tool`]'s description adds with a skill's tasks on (#6305).
+/// What [`tool`]'s description adds for a skill's tasks (#6305).
 pub const TASKS_READ_BACK_TOLD: &str = " Call it with read_back alone too when the person \
      asks what a skill on the lamp uses, saying nothing before it.";
 
-/// What [`tool`]'s description adds with a made skill's writes and a
-/// skill's tasks both on: [`READ_BACK_TOLD`] and [`TASKS_READ_BACK_TOLD`]
-/// in one sentence.
+/// What [`tool`]'s description adds with a made skill's writes on too:
+/// what they send and what a skill's task uses, in one sentence.
 pub const BOTH_READ_BACK_TOLD: &str = " Call it with read_back alone to hear what a skill they \
      made sends or what a skill on the lamp uses, saying nothing first.";
 
@@ -1651,7 +1644,7 @@ pub const BOTH_READ_BACK_TOLD: &str = " Call it with read_back alone to hear wha
 /// `approve_id`, given alone, and with writes a read-back.
 #[cfg(test)]
 fn parameters(writes: bool, code: bool) -> Value {
-    parameters_with(writes, false, code)
+    parameters_with(writes, code)
 }
 
 /// The most bytes `make_skill`'s parameters come to with every switch the
@@ -1661,12 +1654,12 @@ fn parameters(writes: bool, code: bool) -> Value {
 /// description is said in as few words as keep its meaning.
 pub const PRODUCT_MOST_PARAMETERS_BYTES: usize = 3_750;
 
-/// [`parameters`], and with a skill's tasks on (#6305) the same
-/// `approve_id` and `read_back` for a skill's task. A parameter given
+/// [`parameters`], with the same `approve_id` and `read_back` for a
+/// skill's task (#6305). A parameter given
 /// "alone" is the call's one argument, with no request: said in that one
 /// word (#8002), so with every switch the product's unit sets on these
 /// stay within [`PRODUCT_MOST_PARAMETERS_BYTES`].
-fn parameters_with(writes: bool, tasks: bool, code: bool) -> Value {
+fn parameters_with(writes: bool, code: bool) -> Value {
     let mut parameters = json!({
         "type": "object",
         "properties": {
@@ -1774,54 +1767,47 @@ fn parameters_with(writes: bool, tasks: bool, code: bool) -> Value {
         );
         parameters["properties"]["request"]["description"] = json!(request);
     }
-    if writes || tasks || code {
-        parameters["properties"][crate::skill_write_yes::APPROVE_ID] = json!({
-            "type": "string",
-            "description": "Only when a skill you just made or read back waits for their yes and they agree in any words, or a note asks their answer by it: its approve_id, alone."
-        });
-        // With `answer` "change" (#7912), `request` is the ask as it is
-        // now, whole, never the change alone (Twelve's and Heron's HOLD on
-        // #7936 at bdd4728407): said in the notes that ask for it
-        // ([`making_note`], `skill_write_yes`'s wait), never on `request`,
-        // so the product's parameters stay within
-        // [`PRODUCT_MOST_PARAMETERS_BYTES`].
-        // What the person answered (#6835 gap 2): a call made in code's
-        // turn may be a no or unclear, never only a yes; a change of a
-        // voice make under way or waiting for its yes (#7912) is its own
-        // answer, never a no, given with `request`, the whole ask as it is
-        // now (the notes say so; no argument of its own, as the product's
-        // parameters are held to [`PRODUCT_MOST_PARAMETERS_BYTES`]).
-        let answers: Vec<&str> = crate::skill_write_yes::ANSWERS
-            .into_iter()
-            .chain([CHANGE])
-            .collect();
-        parameters["properties"][crate::skill_write_yes::ANSWER] = json!({
-            "type": "string",
-            "enum": answers,
-            "description": "With approve_id only: their answer to the say-back: yes if they agree, no if they decline or wait, unclear if you can't tell, new_ask if they ask something new instead (another skill or thing), which you then answer; one naming the skill asked about is never new_ask. Left out: yes for a made skill's writes or code, unclear for a skill's task."
-        });
-        // The skill the person's line names (#7545): a yes is taken only
-        // for the skill waiting, matched in code.
-        parameters["properties"][crate::skill_write_yes::NAMED] = json!({
-            "type": "string",
-            "description": "With approve_id only: the skill their line names, or none. If it is the skill asked about, copy its name exactly as the note gives it. A yes counts only for that skill."
-        });
-        parameters["required"] = json!([]);
-    }
-    if writes || tasks {
-        let asked = match (writes, tasks) {
-            (true, false) => "what a skill they made sends, or to hear it read back",
-            (false, _) => "what a skill on the lamp uses",
-            (true, true) => {
-                "what a skill they made sends or a skill on the lamp uses, or to hear one read back"
-            }
-        };
-        parameters["properties"][READ_BACK] = json!({
-            "type": "string",
-            "description": format!("Only when they ask {asked}: its name, alone.")
-        });
-        parameters["required"] = json!([]);
-    }
+    parameters["properties"][crate::skill_write_yes::APPROVE_ID] = json!({
+        "type": "string",
+        "description": "Only when a skill you just made or read back waits for their yes and they agree in any words, or a note asks their answer by it: its approve_id, alone."
+    });
+    // With `answer` "change" (#7912), `request` is the ask as it is
+    // now, whole, never the change alone (Twelve's and Heron's HOLD on
+    // #7936 at bdd4728407): said in the notes that ask for it
+    // ([`making_note`], `skill_write_yes`'s wait), never on `request`,
+    // so the product's parameters stay within
+    // [`PRODUCT_MOST_PARAMETERS_BYTES`].
+    // What the person answered (#6835 gap 2): a call made in code's
+    // turn may be a no or unclear, never only a yes; a change of a
+    // voice make under way or waiting for its yes (#7912) is its own
+    // answer, never a no, given with `request`, the whole ask as it is
+    // now (the notes say so; no argument of its own, as the product's
+    // parameters are held to [`PRODUCT_MOST_PARAMETERS_BYTES`]).
+    let answers: Vec<&str> = crate::skill_write_yes::ANSWERS
+        .into_iter()
+        .chain([CHANGE])
+        .collect();
+    parameters["properties"][crate::skill_write_yes::ANSWER] = json!({
+        "type": "string",
+        "enum": answers,
+        "description": "With approve_id only: their answer to the say-back: yes if they agree, no if they decline or wait, unclear if you can't tell, new_ask if they ask something new instead (another skill or thing), which you then answer; one naming the skill asked about is never new_ask. Left out: yes for a made skill's writes or code, unclear for a skill's task."
+    });
+    // The skill the person's line names (#7545): a yes is taken only
+    // for the skill waiting, matched in code.
+    parameters["properties"][crate::skill_write_yes::NAMED] = json!({
+        "type": "string",
+        "description": "With approve_id only: the skill their line names, or none. If it is the skill asked about, copy its name exactly as the note gives it. A yes counts only for that skill."
+    });
+    parameters["required"] = json!([]);
+    let asked = if writes {
+        "what a skill they made sends or a skill on the lamp uses, or to hear one read back"
+    } else {
+        "what a skill on the lamp uses"
+    };
+    parameters["properties"][READ_BACK] = json!({
+        "type": "string",
+        "description": format!("Only when they ask {asked}: its name, alone.")
+    });
     parameters
 }
 
@@ -3088,12 +3074,8 @@ const NOT_MAKING_NEXT: &str = "Nothing is being made now, and nothing was change
 /// and the id a no drops it by ([`making_answered`]). The newest under
 /// way, never in its own request; none with none. Read from memory: no
 /// call, no file.
-/// Only with `approve_id` declared (a made skill's writes, code, or a
-/// skill's tasks on).
+/// Only with `approve_id` declared.
 pub fn making_note(request: u64) -> Option<String> {
-    if !(made_skill::writes_on() || crate::skill_task_yes::on() || made_skill::scripts_on()) {
-        return None;
-    }
     making_note_where(request, |_| true)
 }
 
@@ -4016,15 +3998,13 @@ pub fn code_on_here(
 /// source needs none ([`made_skill::grants_need_no_yes`]), so lamp-control
 /// mints its run's token from its folder's declared grants and agrees its
 /// task's check, and its first run asks nothing. Whether its task runs
-/// here (a skill's tasks on), or why it isn't on.
+/// here (always now), or why it isn't on.
 pub fn code_on_at_once(keeping: &Keeping, made: &Made) -> Result<bool, String> {
     made_skill::put_on_agreed(keeping, &code_asks(made).sha256)?;
-    let task = crate::skill_task_yes::on();
     eprintln!(
-        "lamp-voice: a made skill with code of its own is on at once (LAMP_MADE_CODE_ON_AT_ONCE); its task {}",
-        if task { "kept" } else { "not kept" }
+        "lamp-voice: a made skill with code of its own is on at once (LAMP_MADE_CODE_ON_AT_ONCE); its task kept"
     );
-    Ok(task)
+    Ok(true)
 }
 
 /// A made task for the lamp's agent ([`made_skill::Uses::agent_task`]: the
@@ -4086,10 +4066,6 @@ fn code_task_kept(
     task_asks: impl FnOnce(&str) -> Result<Option<crate::skill_task_yes::TaskAsks>, String>,
     task_yes: impl FnOnce(&crate::skill_write_yes::Asks) -> Result<Value, String>,
 ) -> bool {
-    if !crate::skill_task_yes::on() {
-        eprintln!("lamp-voice: a made skill's task not kept: a skill's tasks are off");
-        return false;
-    }
     let set = |grants: &[String]| {
         grants
             .iter()
@@ -4536,14 +4512,11 @@ pub fn read_back_asked(heard: &str, names: &[String]) -> Option<String> {
 /// The skill a heard line asks what it uses ([`read_back_asked`]), among
 /// the made skills kept on the lamp ([`made_skill::kept_on_names`]) and
 /// those pushed from a computer ([`crate::skill_task_yes::pushed_names`]),
-/// with the read-back on (`LAMP_SKILL_WRITES` or `LAMP_SKILL_TASKS`): the
+/// with the read-back on: the
 /// second route reads it back in code, never left to the model (V2 on
 /// #6413). The skills' folders are read only for a line with a question
 /// word and an ask word.
 pub fn read_back_heard(heard: &str) -> Option<String> {
-    if !made_skill::writes_on() && !crate::skill_task_yes::on() {
-        return None;
-    }
     let words = heard_words(heard);
     let shaped = words
         .iter()
@@ -6628,13 +6601,9 @@ pub fn answer(
     }
     // A made skill read back by voice (`LAMP_SKILL_WRITES`): what it
     // sends, and its yes awaited again when it waits for one. Or a skill on
-    // the lamp with a task (`LAMP_SKILL_TASKS`, #6305): what its script
-    // uses, and its yes awaited.
+    // the lamp with a task (#6305): what its script uses, and its yes
+    // awaited.
     if let Some(name) = call.args[READ_BACK].as_str() {
-        let (writes, tasks) = (made_skill::writes_on(), crate::skill_task_yes::on());
-        if !writes && !tasks {
-            return crate::tools::unavailable();
-        }
         let Some(keeping) = Keeping::when(true) else {
             return crate::tools::unavailable();
         };
@@ -6647,10 +6616,8 @@ pub fn answer(
         };
         // A made skill's read-back, but an agent skill added from a file
         // (`LAMP_UPLOAD_TO_AGENT`), whose task is read back as any skill's.
-        if tasks
-            && made_skill::kept_on_named(&keeping.directory, name).is_none_or(|made| {
-                made_skill::agent_grants(&keeping.directory, &made.sha256).is_some()
-            })
+        if made_skill::kept_on_named(&keeping.directory, name)
+            .is_none_or(|made| made_skill::agent_grants(&keeping.directory, &made.sha256).is_some())
             && let Some(told) = crate::skill_task_yes::read_back(
                 name,
                 asking,
@@ -10281,8 +10248,7 @@ light = { dim = 1 }
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The read-back is offered only with a made skill's writes on, and
-    /// `make_skill` stays within what the voice's link takes: a description
+    /// The read-back is always offered, and `make_skill` stays within what the voice's link takes: a description
     /// of at most 1,024 bytes with no "yes", parameters of at most 4,096.
     #[test]
     fn the_read_back_is_offered_with_writes_alone_within_the_bounds() {
@@ -10297,8 +10263,8 @@ light = { dim = 1 }
             assert!(!tool.description.contains("yes"), "{}", tool.description);
             let parameters = tool.parameters.unwrap();
             assert!(parameters.to_string().len() <= 4_096);
-            assert_eq!(parameters["properties"].get(READ_BACK).is_some(), writes);
-            assert_eq!(tool.description.contains("read_back"), writes);
+            assert!(parameters["properties"].get(READ_BACK).is_some());
+            assert!(tool.description.contains("read_back"));
         }
         made_skill::set_writes_here(None);
     }
@@ -10343,11 +10309,6 @@ light = { dim = 1 }
             );
             assert!(!off.contains("services = { CODE = \"write\" }"));
         }
-        assert!(
-            parameters(false, false)["properties"]
-                .get("approve_id")
-                .is_none()
-        );
         // A clash's choice (#6593) comes with no request: none required.
         assert_eq!(parameters(false, false)["required"], json!([]));
         assert!(parameters(false, false)["properties"]["clash_id"].is_object());
@@ -14303,7 +14264,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(tool().description.contains(CODE_TOLD));
         let parameters = parameters(false, true);
         assert!(parameters["properties"]["approve_id"].is_object());
-        assert!(parameters["properties"].get(READ_BACK).is_none());
         made_skill::set_scripts_here(None);
     }
 
@@ -14351,7 +14311,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         );
         // Every switch on, as on the lamps: still within the link's bounds.
         made_skill::set_writes_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         let all = tool();
         assert!(all.description.len() <= 1_024, "{}", all.description.len());
         assert!(!all.description.contains("yes"), "{}", all.description);
@@ -14369,7 +14328,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             "boolean"
         );
         assert!(parameters.to_string().len() <= 4_096);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_writes_here(None);
         made_skill::set_scripts_here(None);
     }
@@ -14393,7 +14351,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(!request(&off).contains("every morning at nine"));
         made_skill::set_writes_here(Some(true));
         made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         crate::skill_recurring::set_on_here(Some(false));
         let before = tool();
         crate::skill_recurring::set_on_here(Some(true));
@@ -14411,7 +14368,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         );
         assert!(all.parameters.unwrap().to_string().len() <= 4_096);
         crate::skill_recurring::set_on_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_writes_here(None);
         made_skill::set_scripts_here(None);
     }
@@ -14477,7 +14433,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_writes_here(Some(true));
         made_skill::set_scripts_here(Some(true));
         made_skill::set_off_said_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         crate::make_no_asks::set_here(Some(true));
         crate::make_core_offer::set_on_here(Some(true));
         crate::skill_recurring::set_on_here(Some(true));
@@ -14538,7 +14493,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         crate::skill_recurring::set_on_here(None);
         crate::make_core_offer::set_on_here(None);
         crate::make_no_asks::set_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_off_said_here(None);
         made_skill::set_scripts_here(None);
         made_skill::set_writes_here(None);
@@ -14694,7 +14648,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let asked = manage_helper(&keeping.manage);
         // With a skill's tasks on (#6305), its task is kept for the folder
         // as it went on, with exactly the grants said back.
-        crate::skill_task_yes::set_on_here(Some(true));
         let folder = "cd".repeat(32);
         let kept = std::cell::RefCell::new(None);
         let agreed = crate::skill_write_yes::approve(&id, 9, true, true, now, |asks| {
@@ -14721,7 +14674,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ("photo-booth", folder.as_str(), false)
         );
         assert_eq!(kept.grants, Some(vec!["camera".to_owned()]));
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_code_at_once_here(None);
         made_skill::set_scripts_here(None);
         let _ = std::fs::remove_dir_all(&root);
@@ -14784,7 +14736,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     fn with_the_switch_a_code_make_with_the_camera_mic_or_who_goes_on_at_once() {
         made_skill::set_scripts_here(Some(true));
         made_skill::set_code_at_once_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         crate::skill_task_yes::set_net_here(Some(true));
         let folder = "cd".repeat(32);
         let sensed = code_light_toml().replace(
@@ -14841,7 +14792,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             let _ = std::fs::remove_dir_all(&root);
         }
         crate::skill_task_yes::set_net_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_code_at_once_here(None);
         made_skill::set_scripts_here(None);
     }
@@ -14857,7 +14807,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     fn with_the_switch_a_voice_code_make_goes_on_at_once_and_its_first_run_asks_nothing() {
         made_skill::set_scripts_here(Some(true));
         made_skill::set_code_at_once_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         let folder = "cd".repeat(32);
         set_tasks_here(Some(task_asks("photo-booth", &folder, "", &["light"])));
         let (root, keeping) = keeping("code-at-once");
@@ -14911,7 +14860,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(tasks_recorded_here().is_empty());
         let _ = &folder;
         set_tasks_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_code_at_once_here(None);
         made_skill::set_scripts_here(None);
         let _ = std::fs::remove_dir_all(&root);
@@ -14985,8 +14933,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(told.get(crate::skill_write_yes::APPROVE_ID).is_none());
         assert!(!crate::skill_write_yes::awaited(std::time::Instant::now()));
         let _ = take_said_line();
-        // On, with a skill's tasks off: its code runs nowhere yet, said so.
-        crate::skill_task_yes::set_on_here(Some(false));
+        // On, its task kept: its code runs, and nothing says it runs nowhere.
         let (other, keeping) = super::tests::keeping("code-at-once-nowhere");
         let (url, served) = service(vec![(200, code_answer())]);
         let asked = manage_helper(&keeping.manage);
@@ -15003,17 +14950,16 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = asked.join();
         assert_eq!(
             (told["on"].as_bool(), told["task"].as_bool()),
-            (Some(true), Some(false)),
+            (Some(true), Some(true)),
             "{told}"
         );
         let next = told["next"].as_str().unwrap();
         assert!(
-            next.contains(made_skill::CODE_RUNS_NOWHERE_YET.trim()),
+            !next.contains(made_skill::CODE_RUNS_NOWHERE_YET.trim()),
             "{next}"
         );
         let _ = take_said_line();
         let _ = std::fs::remove_dir_all(&other);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_code_at_once_here(None);
         made_skill::set_scripts_here(None);
         let _ = std::fs::remove_dir_all(&root);
@@ -15089,14 +15035,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let never = |_: &crate::skill_write_yes::Asks| -> Result<Value, String> {
             panic!("a task kept that wasn't said back")
         };
-        crate::skill_task_yes::set_on_here(Some(false));
-        assert!(!code_task_kept(
-            "photo-booth",
-            &said,
-            |_| panic!("asked with tasks off"),
-            never
-        ));
-        crate::skill_task_yes::set_on_here(Some(true));
         for (name, grants) in [
             ("photo-booth", ["camera", "microphone"].as_slice()),
             ("photo-booth", [].as_slice()),
@@ -15141,14 +15079,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             |_| Ok(Some(read)),
             |_| Ok(json!({}))
         ));
-        crate::skill_task_yes::set_on_here(None);
     }
 
     /// `LAMP_MAKE_NO_CANNOT` (#7234): what this test's thread needs on.
     fn no_cannot_here(on: Option<bool>) {
         crate::make_no_cannot::set_on_here(on);
         made_skill::set_scripts_here(on.map(|_| true));
-        crate::skill_task_yes::set_on_here(on.map(|_| true));
     }
 
     const PLANT: &str = "every morning at eight, tell me a short poem about my plant";
@@ -15742,7 +15678,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     fn net_make_here(on: Option<bool>) {
         crate::skill_task_yes::set_net_here(on);
         made_skill::set_scripts_here(on);
-        crate::skill_task_yes::set_on_here(on);
         crate::upload_agent::set_on_here(on);
         crate::make_no_cannot::set_on_here(on.map(|_| false));
     }

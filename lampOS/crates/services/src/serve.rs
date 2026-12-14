@@ -45,8 +45,8 @@ pub const TOOLS_ASKER_CGROUP: &str = "/lampos.slice/lampos-voice.slice/lamp-voic
 /// `LAMP_SKILL_READS=on`, a second caller of the tools' socket, for a made
 /// skill's read alone ([`Services::skill_tool`], #5288).
 pub const SKILLS_ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-skills.service";
-/// Where it puts `lamp-control.service` (`Slice=lampos-parts.slice`): with
-/// `LAMP_SKILL_TASKS=on`, a third caller of the tools' socket, for a skill
+/// Where it puts `lamp-control.service` (`Slice=lampos-parts.slice`):
+/// a third caller of the tools' socket, for a skill
 /// run's read or a write it prepares, under the grants lamp-control holds it
 /// to ([`Services::run_tool`], #6432).
 pub const CONTROL_ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-control.service";
@@ -63,8 +63,7 @@ pub const RUN_WRITE_WAITS: &str =
 /// names) first: a skill run's call goes to whichever is linked
 /// ([`Services::run_code`]).
 pub const RUN_PAIRS: [(&str, &str); 2] = [("gmail", "gmail-app"), ("figma", "figma-api")];
-/// The voice's own call (never offered to its model), with
-/// `LAMP_SKILL_TASKS=on`: the write a skill's run prepared, if it still
+/// The voice's own call (never offered to its model): the write a skill's run prepared, if it still
 /// waits, for the voice to read back and take the person's yes
 /// ([`Services::run_waiting`], #6432).
 pub const RUN_WAITING: &str = "run_write_waiting";
@@ -346,9 +345,6 @@ pub struct Services<H, M> {
     pub signed_out: AtomicBool,
     /// Held while a skill's write is counted against the bounds.
     skill_send: Mutex<()>,
-    /// `LAMP_SKILL_TASKS=on`: `lamp-control` may call the tools' socket for
-    /// a skill's run ([`Services::run_tool`]).
-    pub skill_tasks: bool,
     /// The write a skill's run prepared, by its `send_id`, and the skill:
     /// its send, whoever confirms it, counts against the skills' bounds
     /// ([`skill_writes::Ledger`]).
@@ -511,7 +507,6 @@ impl<H: Http, M: Mail> Services<H, M> {
             not_approved: AtomicUsize::new(0),
             signed_out: AtomicBool::new(false),
             skill_send: Mutex::new(()),
-            skill_tasks: false,
             run_held: Mutex::new(None),
             fixed_runs: Mutex::new(std::collections::VecDeque::new()),
             desk: Desk::default(),
@@ -603,12 +598,6 @@ impl<H: Http, M: Mail> Services<H, M> {
             && from_asker(cgroup, SKILLS_ASKER_CGROUP)
     }
 
-    /// With `LAMP_SKILL_TASKS` as `on` gives it.
-    pub fn with_skill_tasks(mut self, on: bool) -> Self {
-        self.skill_tasks = on;
-        self
-    }
-
     /// With `--run-calls` given or not: the last 64 calls across all skill
     /// runs kept for the voice ([`run_calls`]).
     pub fn with_run_calls(mut self, on: bool) -> Self {
@@ -670,10 +659,10 @@ impl<H: Http, M: Mail> Services<H, M> {
         Ok(sent)
     }
 
-    /// Whether a peer in `cgroup` is `lamp-control` on the tools' door with
-    /// `LAMP_SKILL_TASKS=on`: then [`Self::run_tool`] answers it.
+    /// Whether a peer in `cgroup` is `lamp-control` on the tools' door:
+    /// then [`Self::run_tool`] answers it.
     pub fn run_caller(&self, door: Door, cgroup: &str) -> bool {
-        door == Door::Tools && self.skill_tasks && from_asker(cgroup, CONTROL_ASKER_CGROUP)
+        door == Door::Tools && from_asker(cgroup, CONTROL_ASKER_CGROUP)
     }
 
     /// A skill run's call, sent on by lamp-control (#6432), which has held
@@ -1104,9 +1093,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                     self.skill_writes_approved(&args)
                 }
                 // The voice's own: a skill run's write waiting for its yes.
-                RUN_WAITING if asker == Asker::Owner && self.skill_tasks => {
-                    Ok(self.run_waiting(Instant::now()))
-                }
+                RUN_WAITING if asker == Asker::Owner => Ok(self.run_waiting(Instant::now())),
                 // The voice's own: the last 64 calls across all skill runs,
                 // no content (`--run-calls`, the linked-service memory plan,
                 // slice 4). The run door and the skill door refuse it before
@@ -2694,7 +2681,7 @@ fn answer_one<H: Http, M: Mail>(
     let cgroup = peer_cgroup(stream).unwrap_or_default();
     let asker = from_asker(&cgroup, door.asker());
     let skill = !asker && services.skill_caller(door, &cgroup);
-    // A skill's run (#6432): `lamp-control`, only with LAMP_SKILL_TASKS=on.
+    // A skill's run (#6432): `lamp-control`.
     let run = !asker && !skill && services.run_caller(door, &cgroup);
     // A run's keys (`LAMP_SKILL_SECRETS`): `lamp-tasks`, for that alone.
     let keys = !asker && !skill && !run && services.secrets_caller(door, &cgroup);
@@ -2963,15 +2950,13 @@ mod tests {
         assert!(services.with_skill_reads(true).skill_reads);
     }
 
-    /// #6432: lamp-control is a caller only with LAMP_SKILL_TASKS=on, on
-    /// the tools' door, by its own cgroup.
+    /// #6432: lamp-control is a caller on the tools' door, by its own
+    /// cgroup.
     #[test]
-    fn lamp_control_calls_only_with_the_switch_on() {
+    fn lamp_control_calls_on_the_tools_door_by_its_own_cgroup() {
         let dir = tempfile::tempdir().unwrap();
         let control = "0::/lampos.slice/lampos-parts.slice/lamp-control.service\n";
-        let off = services(dir.path(), "[]");
-        assert!(!off.run_caller(Door::Tools, control));
-        let on = services(dir.path(), "[]").with_skill_tasks(true);
+        let on = services(dir.path(), "[]");
         assert!(on.run_caller(Door::Tools, control));
         assert!(!on.run_caller(Door::Admin, control));
         for other in [
@@ -3049,7 +3034,7 @@ mod tests {
     #[test]
     fn a_skill_run_reads_by_its_grant() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]").with_skill_tasks(true);
+        let services = services(dir.path(), "[]");
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3204,7 +3189,7 @@ mod tests {
     #[test]
     fn a_skill_runs_call_goes_to_the_linked_code_of_its_pair() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}").with_skill_tasks(true);
+        let services = services(dir.path(), "{}");
         let read = |service: &str, what: &str| {
             run(services.run_tool(&run_line(
                 tools::READ,
@@ -3261,7 +3246,7 @@ mod tests {
     #[test]
     fn a_skill_runs_write_is_held_for_the_yes_and_counted_when_sent() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]").with_skill_tasks(true);
+        let services = services(dir.path(), "[]");
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3332,7 +3317,7 @@ mod tests {
     #[test]
     fn a_skill_runs_write_too_long_to_read_back_is_refused_with_its_room() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]").with_skill_tasks(true);
+        let services = services(dir.path(), "[]");
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3398,7 +3383,7 @@ mod tests {
         let draft = json!({"service":"gmail","action":"send_mail","to":["mom@home.test"],
             "subject":"Dinner","text":"Home by 7"});
         // Off: a run's read keeps nothing, and the voice's call is refused.
-        let off = services(dir.path(), "[]").with_skill_tasks(true);
+        let off = services(dir.path(), "[]");
         link(&off);
         assert_eq!(
             run(off.run_tool(&named(tools::READ, read.clone())))["ok"],
@@ -3408,9 +3393,7 @@ mod tests {
             run(off.tool(&since(0))),
             json!({"ok": false, "error": run_calls::OFF})
         );
-        let on = services(dir.path(), "[]")
-            .with_skill_tasks(true)
-            .with_run_calls(true);
+        let on = services(dir.path(), "[]").with_run_calls(true);
         link(&on);
         assert_eq!(
             run(on.run_tool(&named(tools::READ, read.clone())))["ok"],
@@ -3492,7 +3475,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let since = json!({"op":"call","name":run_calls::CALL,"args":{"after":0}}).to_string();
         let on = services(dir.path(), "[]")
-            .with_skill_tasks(true)
             .with_skill_reads(true)
             .with_run_calls(true);
         run(on.admin(&set_line(
@@ -3534,18 +3516,14 @@ mod tests {
         assert_eq!(pulled["result"]["last"], 1);
     }
 
-    /// #6432: the voice asks for a run's held write (its own call, with
-    /// LAMP_SKILL_TASKS=on alone) and is given it whole, still held; its
+    /// #6432: the voice asks for a run's held write (its own call) and is given it whole, still held; its
     /// send goes only with the SHA-256 of that very read-back, and a no
     /// cancels it unsent.
     #[test]
     fn the_voice_is_told_a_runs_held_write_and_sends_only_what_it_read_back() {
         let dir = tempfile::tempdir().unwrap();
         let waiting = json!({"op":"call","name":RUN_WAITING,"args":{}}).to_string();
-        // Off: no such call.
-        let off = services(dir.path(), "[]");
-        assert_eq!(run(off.tool(&waiting))["ok"], false);
-        let services = services(dir.path(), "[]").with_skill_tasks(true);
+        let services = services(dir.path(), "[]");
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3657,9 +3635,7 @@ mod tests {
                 let _ = std::fs::remove_file(&asks);
             }
         };
-        let mut on = services(dir.path(), "[]")
-            .with_skill_tasks(true)
-            .with_task_no_yes(true);
+        let mut on = services(dir.path(), "[]").with_task_no_yes(true);
         on.spoken_asks = asks.clone();
         run(on.admin(&link()));
         // The asked run, its ask kept: sent, nothing waits.
@@ -3694,7 +3670,7 @@ mod tests {
         }
         // The switch off: the mark and the record change nothing.
         let off_dir = tempfile::tempdir().unwrap();
-        let mut off = services(off_dir.path(), "[]").with_skill_tasks(true);
+        let mut off = services(off_dir.path(), "[]");
         off.spoken_asks = asks.clone();
         run(off.admin(&link()));
         keep(Some("mail-count"));
@@ -4649,7 +4625,7 @@ mod tests {
     #[test]
     fn a_fixed_writes_run_sends_the_approved_content_once_within_the_bounds() {
         let dir = tempfile::tempdir().unwrap();
-        let on = approved(dir.path()).with_skill_tasks(true);
+        let on = approved(dir.path());
         let sent = run(on.run_tool(&fixed_write_line("task-1-1-1", &arrival_mail())));
         assert_eq!(sent["result"]["sent"], true, "{sent}");
         assert_eq!(on.mail.sent.lock().unwrap().len(), 1);

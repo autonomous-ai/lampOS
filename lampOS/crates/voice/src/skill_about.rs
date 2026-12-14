@@ -950,7 +950,7 @@ pub fn with_reminders_here(
 /// [`told`] on the lamp, by `use_skill`'s call: the product's places,
 /// `skills` the voice's skills folder, the owner's hearing as a list's
 /// (`services::owner_hears`), and a task's yes as lamp-control keeps it
-/// (`skill_task_yes::asks_by`, with a skill's tasks on).
+/// (`skill_task_yes::asks_by`).
 pub fn told_here(
     asked: &str,
     request: u64,
@@ -968,9 +968,6 @@ pub fn told_here(
         heard,
         || crate::services::owner_hears(request, heard, lease),
         |name| {
-            if !crate::skill_task_yes::on() {
-                return None;
-            }
             task_waits(
                 Path::new(made_skill::MANAGE_SOCKET),
                 Path::new(crate::skill_task_yes::CONTROL_SOCKET),

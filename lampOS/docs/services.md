@@ -132,7 +132,6 @@ connected apps.
 | `LAMP_SERVICES_TOLD=on` (#5523) | `lamp-voice`'s two routes, with `LAMP_SERVICES=on` | The owner's line is told nothing of what is linked: the model knows only the three functions and asks `services_connected` when it thinks to ("The voice is told what is linked", below) |
 | `LAMP_SKILL_WRITES=on` (#6066; on in the product's four units since 11 Nov) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill writes to no service: a skill with a `write` step or a `"write"` permission does not load, `lamp-services` refuses `skill_write` and `skill_write_approve`, and the voice makes none ("I can't do that yet: sending or writing on its own") nor takes a yes ("A made skill's write", below) |
 | `LAMP_SKILL_READS=on` (on in the product's four units) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill reaches no service: `lamp-services` refuses `lamp-skills` on its tools socket, a skill's `read` step does nothing at its run ("not made: LAMP_SKILL_READS is not on"), and the making model is told to answer a request for a skill naming a service with `cannot:` ("A made skill's read", below) |
-| `LAMP_SKILL_TASKS=on` (#6432; on in the product units) | `lamp-services`, `lamp-control` (and `lamp-tasks`, which runs the task) and `lamp-voice` | A skill's run reaches no service: lamp-control answers `service.read` and `service.write` `off`, `lamp-services` refuses the `lamp-control.service` cgroup on its tools socket and the voice's `run_write_waiting`, and the voice reads no run's write back ("A skill's run on the lamp's Hermes", below) |
 | `lamp-services --run-calls` (the linked-service memory plan, slice 4; in `lamp-services.service` since 19 Nov) | `lamp-services` | No skill run's calls are kept and the voice's `run_calls_since` is refused ("The last 64 calls across all runs kept", below) |
 | `LAMP_SERVICE_READ_IDS_KEPT=on` (tracker row C132; on in the product's lamp-voice unit, beside #6410) | `lamp-voice`'s second route, with `LAMP_SERVICES=on` | A calendar read keeps nothing: a move or cancel of an event from an earlier conversation reads in each request and is refused by the after-read rule there ("After a read", below) |
 
@@ -2418,7 +2417,7 @@ Tests: `a_fixed_write_is_handed_to_lamp_tasks_with_its_one_grant`,
 `a_fixed_writes_contentless_call_is_given_the_skills_write`,
 `a_fixed_writes_run_sends_the_approved_content_once_within_the_bounds`.
 
-## A skill's run on the lamp's Hermes (#6432, `LAMP_SKILL_TASKS`, on in the product)
+## A skill's run on the lamp's Hermes (#6432)
 
 A skill that uses a linked service is run by the lamp's Hermes with that
 service as a tool, as in V1: a `do.task` run (#6417, lamp-tasks) holds a
@@ -2451,7 +2450,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   to this program's tools socket, off the door's lock (at most 20 s). The
   reply is `{"re":N,"ok":true,"result":...}`, or this program's refusal in
   its own words as `refused`.
-- **Who may call.** With `LAMP_SKILL_TASKS=on` here, the
+- **Who may call.** The
   `lamp-control.service` cgroup (`CONTROL_ASKER_CGROUP`) is a third caller
   of the tools socket, answered by `Services::run_tool` alone: `service_read`
   and `service_write`, nothing else (`services_connected`, a made skill's
@@ -2462,10 +2461,9 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   `gmail-app`, `figma` and `figma-api`, one grant each) goes to whichever of
   the pair is linked, the folded name's own (`gmail`, `figma`) when both are
   (`Services::run_code`). lamp-control sends these calls
-  only with `LAMP_SKILL_TASKS=on` in its own environment
-  (`--services-socket` moves the socket from
-  `/run/lampos-services/tools/call.sock`); off there, they are `off`, "a
-  skill's linked services are off on this lamp (LAMP_SKILL_TASKS)".
+  to the tools socket (`--services-socket` moves it from
+  `/run/lampos-services/tools/call.sock`); a door built with no socket
+  answers them `off`, "a skill's linked services are off on this lamp".
 - **A read** goes on the grant alone, quoted as a made skill's read is
   (`Asker::Skill`: a security mail left out, never masked), with the same
   allow-lists. Unlike a made skill's fixed read, a run may read a whole text
@@ -2507,8 +2505,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   existing send, the spoken yes through the voice's gate, and then counts
   against the skills' bounds as a made skill's write does (50 a day a skill,
   200 across every skill, `skill_writes::Ledger`): over them it is "not sent".
-- **The voice reads it back** (`crates/voice/src/run_write_yes.rs`, with
-  `LAMP_SKILL_TASKS=on` in `lamp-voice` too). The coordinator asks this
+- **The voice reads it back** (`crates/voice/src/run_write_yes.rs`). The coordinator asks this
   program for the run's held write, the voice's own call on the tools
   socket, never offered to its model: `run_write_waiting` answers
   `{"waiting": {"send_id","service","skill","read_back","left_ms"}}` or
@@ -2567,7 +2564,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   (`services::answered`); over the skills' bounds or refused, "not sent".
 - **Not yet (said so the code is not read as more):** lamp-control keeps
   no skill yes yet (#6408's `SkillYes`; #6509 adds it), so no token is
-  minted; the product units set `LAMP_SKILL_TASKS` (12 Nov). A no in other words than a plain
+  minted. A no in other words than a plain
   no drops the voice's waiting write only, and this program's hold lapses
   after its 2 minutes. The coordinator does not know which route answers: on the Live route the
   read-back is said but its yes is "not done on this voice". Tests:
@@ -2623,11 +2620,9 @@ Nov that everything is on by default (https://github.com/autonomous-ai/lampOS/is
   (--run-calls)".
 - **Its reader.** The voice's agent rows (slice 5, below): it pulls this
   ring and names each run's person itself; no `t-` task row is needed.
-- **Rollback.** Drop the flag, or an older build: nothing is kept and the
-  call is "no such function". lamp-control's extra `run` is passed over.
-  That `run` is on every service line lamp-control sends wherever
-  `LAMP_SKILL_TASKS=on` (the product path); with the flag off lamp-services
-  reads nothing of it, so it is inert.
+- **Rollback.** An older build: nothing is kept and the call is "no such
+  function". lamp-control's extra `run` is passed over. That `run` is on
+  every service line lamp-control sends.
 - **Tests.** `run_calls::tests` (the last 64 kept and a late pull's
   `missed`, no content field and free words as `other`, a dotted run id
   kept, only the catalog's words for the tool and service kept, each answer
