@@ -1,9 +1,7 @@
 //! The agents (engines) the lamp's Harness has, for the phone app (#6240;
 //! docs/cloud.md, "The lamp's agents"): said in `update/status`'s
 //! `engines`, and the app's tap to install a missing one, heard on
-//! `update/engine_install` (`lamp_msgs::EngineInstallAsk`). Both only with
-//! [`SWITCH`] (`LAMP_APP_ENGINES`) `on` exactly in lamp-update's own unit;
-//! off, `engines` is absent and nothing is subscribed to.
+//! `update/engine_install` (`lamp_msgs::EngineInstallAsk`).
 //!
 //! Hermes ([`HERMES`]) is read from its install's
 //! record ([`crate::hermes_install::record`]) as [`hermes`] maps it. A tap
@@ -273,9 +271,6 @@ pub fn look_at_harness(kept: &Mutex<HarnessLook>, run: &mut HarnessRun) -> Resul
     }
 }
 
-/// The switch, in lamp-update's own unit: `on` exactly, any other value or
-/// none off.
-pub const SWITCH: &str = "LAMP_APP_ENGINES";
 /// Hermes's name among the engines, as the app reads it.
 pub const HERMES: &str = "hermes";
 /// The errors of Hermes's record the app is told by name; any other is
@@ -445,11 +440,6 @@ pub fn tap(record: Option<&TapInstall>, frozen: bool, pending: bool) -> EngineIn
         error: record.error.clone(),
     });
     openclaw(true, record.as_ref(), frozen, pending)
-}
-
-/// [`SWITCH`]'s value: `on` exactly.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
 }
 
 /// Hermes as the app is told it: `off` with Hermes off on this lamp (its

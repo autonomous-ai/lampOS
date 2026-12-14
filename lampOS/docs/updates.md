@@ -2850,15 +2850,14 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
 - **The update switch file.** `/etc/lampOS/update.env`
   (`manifest::UPDATE_ENV`, `deploy/product/settings/update.env`,
   `install::UPDATE_SETTING`) is carried by every build with settings from
-  updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607): `LAMP_APP_ENGINES=on`,
+  updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607):
   `LAMP_SKILL_DEFAULT_AGENT=on` (the one run
   path, #6685) and
-  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp, as
-  `LAMP_APP_ENGINES` is), and `LAMP_UPDATE_CDN_FEED=on` (the move to the
-  CDN feed, #7728, on any lamp, as `LAMP_APP_ENGINES` is), and
+  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp), and `LAMP_UPDATE_CDN_FEED=on` (the move to the
+  CDN feed, #7728, on any lamp, as `LAMP_UPDATE_NOW` is), and
   `LAMP_CODEX_ON_LAMP=tap` / `LAMP_CLAUDE_ON_LAMP=tap` (Codex and Claude
   Code on the app's tap, #9646, #9647, on any lamp, read as
-  `LAMP_APP_ENGINES` is but on `tap` exactly, `switches::update_switch_is`;
+  `LAMP_UPDATE_NOW` is but on `tap` exactly, `switches::update_switch_is`;
   `on` is off for them, and `tap` turns no other switch on). No round rewrites lamp-update's own unit, so
   these lines in `lamp-update.service` never reached a lamp already in a
   home. lamp-update reads each switch at its start

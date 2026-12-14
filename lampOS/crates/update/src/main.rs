@@ -1346,10 +1346,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // reading stops it; one watch for Hermes's and OpenClaw's both (#6226).
     let hermes_watch = (matches!(hermes, Some((true, _))) || matches!(openclaw, Some((true, _))))
         .then(|| lamp_update::hermes_schedule::Watcher::start(&bus_root, &records));
-    // The lamp's agents for the app (#6240): LAMP_APP_ENGINES, as read above
-    // (#6607). Hermes's state on update/status, and the app's tap heard beside
+    // The lamp's agents for the app (#6240). Hermes's state on update/status, and the app's tap heard beside
     // the app's checks.
-    let engines = switches.engines.then(|| lamp_update::engines::Engines {
+    let engines = lamp_update::engines::Engines {
         root: config.root.clone(),
         hermes_on: matches!(hermes, Some((true, _))),
         frozen: hermes_watch
@@ -1366,8 +1365,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             pending: Default::default(),
         }),
         harness: Default::default(),
-    });
-    if let Some(engines) = &engines {
+    };
+    {
         // Every other engine the lamp's Harness has (the lead's rule of 12
         // Nov: the list is Harness's, never a fixed two), looked at on a
         // thread of its own every five minutes (`HARNESS_LOOK_EVERY`), only by a `serve` that acts.
@@ -1396,7 +1395,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             &bus_root,
             &records,
             harness.is_some(),
-            engines.clone(),
+            Some(engines.clone()),
             &mut say,
         )
     }));
@@ -1517,10 +1516,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
-                    if engines
-                        .as_ref()
-                        .is_some_and(lamp_update::engines::Engines::pending)
-                    {
+                    if engines.pending() {
                         hermes_schedule::Window::Asked
                     } else {
                         window
@@ -1539,9 +1535,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     window,
                     &mut say,
                 );
-                if let Some(engines) = &engines {
-                    engines.settle(&records);
-                }
+                engines.settle(&records);
                 // Hermes's gateway after Hermes's own step (LAMP_HERMES_GATEWAY).
                 if let (true, Some(wanted)) = (hermes_gateway, hermes_gateway_wanted) {
                     lamp_update::hermes_gateway::after_round(
@@ -1565,10 +1559,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
-                    if engines
-                        .as_ref()
-                        .is_some_and(lamp_update::engines::Engines::openclaw_pending)
-                    {
+                    if engines.openclaw_pending() {
                         hermes_schedule::Window::Asked
                     } else {
                         window
@@ -1586,9 +1577,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     window,
                     &mut say,
                 );
-                if let Some(engines) = &engines {
-                    engines.settle_openclaw(&records);
-                }
+                engines.settle_openclaw(&records);
             }
             // Codex and Claude Code after OpenClaw (#9646, #9647): only a
             // tap the round has not taken up yet installs one; its window
@@ -1598,9 +1587,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 if !on || hermes_watch.is_none() {
                     continue;
                 }
-                let asked = engines
-                    .as_ref()
-                    .is_some_and(|engines| engines.tap_pending(engine));
+                let asked = engines.tap_pending(engine);
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
                     walk_under_way: lamp_update::walk::under_way(&config),
                 })
@@ -1624,9 +1611,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     window,
                     &mut say,
                 );
-                if let Some(engines) = &engines {
-                    engines.settle_tap(&records, engine);
-                }
+                engines.settle_tap(&records, engine);
             }
         }
         if matches!(hermes, Some((false, _)))

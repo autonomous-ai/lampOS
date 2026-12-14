@@ -9509,8 +9509,7 @@ conversation going on, or an answer awaited: nothing offered or sent, and
 the call is told `not now: nothing was done`. The thread keeps the call by
 its name and outcome only, and the exchange stays out of memory. Tools in
 the file's `outside` list are not offered in this build. With no app
-running, nothing changes; lamp-control's side stays behind its own
-`LAMP_APP_TOOLS` ([switches.md](switches.md)).
+running, nothing changes; lamp-control's side is always on too.
 
 ## An installed app's spoken trigger (#7415 pieces 6 and 3b-2b, always on)
 

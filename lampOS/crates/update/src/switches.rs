@@ -236,7 +236,7 @@ pub fn said(what: &str, how: &str) -> String {
     format!("{what} {how}; the product sets it on")
 }
 
-/// One of lamp-update's own switches (#6607), as `LAMP_APP_ENGINES` and
+/// One of lamp-update's own switches (#6607), as `LAMP_UPDATE_NOW` and
 /// `LAMP_SKILL_DEFAULT_AGENT` are read: set in its environment (`env`), `on`
 /// exactly and any other value off, so the environment always wins; not set
 /// there at all, the switch file every build carries
@@ -267,30 +267,28 @@ pub fn update_switch_is(
 /// lamp-update's own switches as one read gives them (#6607).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UpdateSwitches {
-    /// `LAMP_APP_ENGINES` (crate::engines::SWITCH), on any lamp.
-    pub engines: bool,
     /// The one run path (#6685, `LAMP_SKILL_DEFAULT_AGENT`,
     /// crate::agent_ns::DEFAULT_AGENT_SWITCH): set in the environment, on
     /// any lamp; from the carried file only on a product lamp (`product`),
     /// as before the file.
     pub one_path: bool,
     /// The owner's Update now (#7517, `LAMP_UPDATE_NOW`,
-    /// crate::update_now::SWITCH), on any lamp, read as `engines` is: the
+    /// crate::update_now::SWITCH), on any lamp, read as `now` is: the
     /// carried file turns it on for a lamp already in a home.
     pub now: bool,
     /// The move to the CDN feed (#7728, `LAMP_UPDATE_CDN_FEED`,
-    /// crate::cdn_feed::SWITCH), on any lamp, read as `engines` is: the
+    /// crate::cdn_feed::SWITCH), on any lamp, read as `now` is: the
     /// carried file turns it on for a lamp already in a home, and the round
     /// that does restarts lamp-update so it moves in that round.
     pub cdn_feed: bool,
     /// Hermes's API gateway (Hermes direct, `LAMP_HERMES_GATEWAY`,
-    /// crate::hermes_gateway::SWITCH), on any lamp, read as `engines` is: the
+    /// crate::hermes_gateway::SWITCH), on any lamp, read as `now` is: the
     /// carried file turns it on for a lamp already in a home, and the round
     /// that does restarts lamp-update so its gateway is kept from then on.
     pub hermes_gateway: bool,
     /// Codex's and Claude Code's install on the app's tap (#9646, #9647,
     /// `LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, in the order of
-    /// crate::tap_install::ENGINES), on any lamp, read as `engines` is but
+    /// crate::tap_install::ENGINES), on any lamp, read as `now` is but
     /// on `tap` exactly ([`update_switch_is`]): the carried file turns it
     /// on for a lamp already in a home.
     pub taps: [bool; 2],
@@ -307,11 +305,9 @@ pub fn update_switches(
     product: bool,
     env: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> UpdateSwitches {
-    let engines = crate::engines::SWITCH;
     let one_path = crate::agent_ns::DEFAULT_AGENT_SWITCH;
     let one_path_env = env(one_path);
     UpdateSwitches {
-        engines: update_switch(root, engines, env(engines).as_deref()),
         now: update_switch(
             root,
             crate::update_now::SWITCH,
@@ -561,24 +557,24 @@ mod tests {
         assert_eq!(found.get("LAMP_X"), None);
     }
 
-    /// #6607: a lamp whose lamp-update unit lacks `LAMP_APP_ENGINES` and
+    /// #6607: a lamp whose lamp-update unit lacks `LAMP_UPDATE_NOW` and
     /// `LAMP_SKILL_DEFAULT_AGENT` (c0a4's, dated 5 Nov) takes both from the carried
     /// file the product ships; the environment set wins; no file is off.
     #[test]
     fn lamp_updates_switches_come_from_the_carried_file_the_environment_winning() {
         use std::ffi::OsStr;
         let product = include_bytes!("../../../deploy/product/settings/update.env");
-        let engines = crate::engines::SWITCH;
-        assert!(crate::models::file_says_on(product, engines));
+        let now = crate::update_now::SWITCH;
+        assert!(crate::models::file_says_on(product, now));
         let one_path = crate::agent_ns::DEFAULT_AGENT_SWITCH;
         assert!(crate::models::file_says_on(product, one_path));
 
         let root = tempfile::tempdir().unwrap();
         // No file, nothing set: off.
-        assert!(!update_switch(root.path(), engines, None));
+        assert!(!update_switch(root.path(), now, None));
         assert!(!update_switch(root.path(), one_path, None));
         // Set in the environment, it decides with no file.
-        assert!(update_switch(root.path(), engines, Some(OsStr::new("on"))));
+        assert!(update_switch(root.path(), now, Some(OsStr::new("on"))));
 
         let at = root
             .path()
@@ -586,23 +582,19 @@ mod tests {
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
         std::fs::write(&at, product).unwrap();
         // The unit lacks the lines: the carried file turns them on.
-        assert!(update_switch(root.path(), engines, None));
+        assert!(update_switch(root.path(), now, None));
         assert!(update_switch(root.path(), one_path, None));
         // The environment set always wins over the file.
-        assert!(!update_switch(
-            root.path(),
-            engines,
-            Some(OsStr::new("off"))
-        ));
+        assert!(!update_switch(root.path(), now, Some(OsStr::new("off"))));
         assert!(!update_switch(root.path(), one_path, Some(OsStr::new(""))));
         // A switch the file doesn't name stays off.
         assert!(!update_switch(root.path(), "LAMP_NOT_A_SWITCH", None));
         // The file saying off, or garbled: off.
-        std::fs::write(&at, b"LAMP_APP_ENGINES=off\nLAMP_SKILL_DEFAULT_AGENT=on\n").unwrap();
-        assert!(!update_switch(root.path(), engines, None));
+        std::fs::write(&at, b"LAMP_UPDATE_NOW=off\nLAMP_SKILL_DEFAULT_AGENT=on\n").unwrap();
+        assert!(!update_switch(root.path(), now, None));
         assert!(update_switch(root.path(), one_path, None));
-        std::fs::write(&at, b"LAMP_APP_ENGINES=on\ngarbage\n").unwrap();
-        assert!(!update_switch(root.path(), engines, None));
+        std::fs::write(&at, b"LAMP_UPDATE_NOW=on\ngarbage\n").unwrap();
+        assert!(!update_switch(root.path(), now, None));
     }
 
     /// #7728: a lamp in a home whose unit doesn't set `LAMP_UPDATE_CDN_FEED`
@@ -662,7 +654,6 @@ mod tests {
         assert_eq!(
             now,
             UpdateSwitches {
-                engines: true,
                 one_path: true,
                 now: true,
                 cdn_feed: true,
@@ -675,14 +666,14 @@ mod tests {
         assert!(!restart_for(now, update_switches(root.path(), true, unset)));
         // The one run path from the file only on a product lamp.
         let other = update_switches(root.path(), false, unset);
-        assert!(other.engines && !other.one_path);
+        assert!(other.now && !other.one_path);
         let one_path_set =
             |name: &str| (name == crate::agent_ns::DEFAULT_AGENT_SWITCH).then(|| "on".into());
         assert!(update_switches(root.path(), false, one_path_set).one_path);
         let one_path_off =
             |name: &str| (name == crate::agent_ns::DEFAULT_AGENT_SWITCH).then(|| "off".into());
         let no_path = update_switches(root.path(), true, one_path_off);
-        assert!(no_path.engines && !no_path.one_path);
+        assert!(no_path.now && !no_path.one_path);
         assert!(restart_for(now, no_path));
         // lamp-tasks' gateway runs switch (#6882) is no switch of lamp-update's
         // (#6685): set in the environment or in the file, it changes nothing here.
@@ -749,7 +740,7 @@ mod tests {
         let set = |name: &str| (name == codex).then(|| TAP.into());
         assert_eq!(update_switches(root.path(), true, set).taps, [true, false]);
         // `tap` turns no `on` switch on.
-        std::fs::write(&at, b"LAMP_APP_ENGINES=tap\nLAMP_UPDATE_CDN_FEED=tap\n").unwrap();
+        std::fs::write(&at, b"LAMP_UPDATE_NOW=tap\nLAMP_UPDATE_CDN_FEED=tap\n").unwrap();
         assert_eq!(
             update_switches(root.path(), true, unset),
             UpdateSwitches::default()
