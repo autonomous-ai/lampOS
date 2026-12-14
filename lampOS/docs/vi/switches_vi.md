@@ -1659,10 +1659,10 @@ six days from now".
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
-## Chờ phần còn lại sau "When I say X," (#10046, thuộc `LAMP_SECOND_UNFINISHED_WAIT`)
+## Chờ phần còn lại sau "When I say X," (#10046, thuộc `unfinished_words`)
 
 Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy
-mỗi khi `LAMP_SECOND_UNFINISHED_WAIT=on` (bật trong sản phẩm). Các từ nghe được đến lúc
+luôn luôn, cùng luật từ chưa xong (`unfinished_words`, công tắc của nó đã bỏ ở #10512). Các từ nghe được đến lúc
 đó mà MỞ ĐẦU câu bằng "when", "whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ
 (`unfinished_words::SAY_PHRASE_MOST`), phía trước chỉ có lời chào, tên đèn hoặc từ đệm
 (ví dụ "Hey Lamp, when I say ocean,"), được coi là chưa nói xong, loại `say_trigger`.
@@ -1687,4 +1687,4 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 đó ("When I say night lights off.", hoặc "When I say ocean." rồi "Lights off." thành
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
-Bản đầy đủ: [switches.md](../switches.md), dòng `LAMP_SECOND_UNFINISHED_WAIT`.
+Bản đầy đủ: [second-voice.md](../second-voice.md).

@@ -1671,8 +1671,7 @@ order is kept. A written turn is the same from the chat on.
   the query; `a_filler_ended_line_is_held_and_joined_with_what_follows` on
   the detector; `words_end_holds_the_lines_end_only_with_the_switch`
   through the coordinator.
-- **With `LAMP_SECOND_UNFINISHED_WAIT=on`, a line that opens by naming a
-  phrase is unfinished too** (#10046, no switch of its own: the product
+- **A line that opens by naming a phrase is unfinished too** (#10046, no switch of its own: the product
   owner's yes on #9961). The line's words so far (all its segments: a
   pause of 300 ms or more starts a new one; a result not yet final is
   replaced by the next, so a revised first word is read as revised) that
