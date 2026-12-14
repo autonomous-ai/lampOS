@@ -401,6 +401,7 @@ impl Test {
                     speech: false,
                     back: false,
                     service: false,
+                    refused: false,
                 },
                 &mut self.trace,
                 |state| self.speaker.publish_speaker_snapshot(state),
