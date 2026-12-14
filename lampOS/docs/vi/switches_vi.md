@@ -1576,12 +1576,15 @@ cần nhìn 84 trên 86; thư mục của lần chạy:
 [verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
-## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
+## Xử lý tại chỗ khi hết hạn mức
 
 Khi máy chủ xác nhận đã hết hạn mức, nếu dùng tiếng Anh, đèn vẫn xử lý
 yêu cầu đơn giản về ánh sáng, âm lượng và giờ địa phương. Hẹn giờ và lời
 nhắc dùng âm thanh đã tạo sẵn. Lỗi mạng hoặc mã 429 thông thường không đủ
-để kích hoạt hành vi này.
+để kích hoạt hành vi này. Dù đã hết hạn mức ngày, mã 429 thông thường
+chỉ làm đèn báo sớm hơn, không cho phép xử lý tại chỗ ở lượt sau.
+
+## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
 
 Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_FORCED=on`
 và cái nhìn bằng lời gọi hàm (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`; thiếu công tắc ép
