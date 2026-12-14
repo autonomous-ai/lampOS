@@ -3292,9 +3292,8 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
 - **Kỹ năng vừa tạo** (#10046, gap U2; không có công tắc riêng, chủ sản
   phẩm đồng ý trên #9961, c7607426481). Ngay sau khi tạo, "Run that new
   skill now" không gọi tên kỹ năng nào nên bị từ chối `NOT_NAMED` (#8475).
-  Khi `LAMP_TASK_NO_YES` bật (chỉ khi đó lời của giọng nói mới được gửi)
-  và `LAMP_MADE_SKILL_OFF_SAID` bật (chỉ khi đó lần tạo mới được giữ lại),
-  cả hai đều bật trong sản phẩm, lần chạy kỹ năng tự tạo (trên tuyến thứ
+  Khi `LAMP_MADE_SKILL_OFF_SAID` bật như trong sản phẩm, lần tạo mới
+  được giữ lại và lần chạy kỹ năng tự tạo
   hai của sản phẩm; cả trên tuyến Live, trừ lời gọi hàm riêng của kỹ năng
   khi worker đó không có thiết lập cho lời gọi nói, `answered_scoped` của
   `provider_worker`, lời gọi này không mang lời và bị từ chối như trước)
@@ -5390,9 +5389,7 @@ run = "scripts/main.py"
   (`task::RUN_WORDS`, "run its own script", là điều mà lời đọc lại để chủ
   nhân đồng ý nêu ra), nên mọi cổng của `do.task` vẫn giữ: công tắc, chỉ
   loại đầu tiên, `grants` bên cạnh, lời đồng ý của chủ nhân cho các quyền
-  đó và SHA-256 của thư mục (được hỏi thành tiếng khi chưa có; với
-  `LAMP_TASK_NO_YES=on`, như trong sản phẩm, không hỏi, xem "Không cần cái
-  "có" cho thư mục", #8475), kỹ năng
+  đó và SHA-256 của thư mục (được hỏi thành tiếng khi chưa có), kỹ năng
   tắt, tạm dừng hay đã gỡ, một lần một lúc mỗi kỹ năng, 20 lần mỗi kỹ năng
   và 100 lần tổng trong 24 giờ.
 - **Bàn giao**: dòng của task với `"op": "skill_run"` (`task::HandOver::line`),
@@ -7623,40 +7620,13 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   (`TASK_NOT_RUN`), không bao giờ "Done." (lamp-9adf, 15/11). Lần chạy có
   bước khác vẫn làm các bước đó ngay, tác vụ vẫn bị từ chối trên luồng của
   nó.
-- **Không cần cái "có" cho thư mục, khi `LAMP_TASK_NO_YES=on`** (#8475,
-  thiết kế người xây dựng đầu tiên đã duyệt; tắt nếu không đặt, và bật
-  trong sản phẩm: bốn unit sản phẩm đọc nó, lamp-control, lamp-skills,
-  lamp-services và lamp-voice, đặt nó từ lần bật công tắc của #8475, sau
-  khi phần 2 (#8535) được merge (docs/switches.md); một công tắc, `lamp_services::task_no_yes::on`,
-  `lamp_skills::task_no_yes_on`). (1) Tác vụ của kỹ năng không chờ cái
-  "có" cho thư mục, dù kỹ năng đến từ đâu (được đẩy lên, từ Store, thêm
-  bằng tay, được tạo trên đèn) và dù ai bắt đầu lần chạy (giọng nói,
-  trigger, lịch, lời gọi của chương trình khác như Hermes hay OpenClaw trên
-  đèn qua `lamp-tasks skill call`): lamp-skills giao ngay, không hỏi lamp-control và không
-  hỏi thành tiếng (`task::hand`), và lamp-control tạo token của lần chạy từ
-  các quyền khai báo trong thư mục, `net` được đồng ý cho thư mục đúng như
-  hiện tại (`task_yes::no_yes_folder`); thư mục đã đổi là thư mục mới.
-  Khi bật, không mục nào bên dưới được hỏi. (2) Mọi lần gửi vẫn chờ cái
-  "có" trừ khi lần chạy của nó là yêu cầu gọi tên của chủ đèn vừa rồi: lần
-  chạy không ai vừa yêu cầu bằng giọng nói (của trigger, của lịch, lời gọi
-  của chương trình khác) chạy với các quyền khai báo, và lần gửi theo quyền
-  `<code>-write` vẫn chờ cái "có" nói ra của riêng nó trong lamp-services,
-  như trước. (3) Chỉ lần gửi của đúng lần chạy được yêu cầu mới được thả:
-  lamp-skills chỉ đánh dấu lần giao của lời gọi đúng tên từ giọng nói
-  (`"asked_aloud": true`, `task::named_ask`), lamp-tasks tạo token cho lần
-  chạy đó như vậy, và lamp-control gắn id của lần chạy đó vào dòng nó
-  chuyển tới lamp-services (`asked_aloud_run`, không bao giờ từ đối số của
-  lần chạy); lamp-services cũng tự đọc bản ghi của giọng nói về các yêu
-  cầu nói ra của chủ đèn (`/run/lampos-voice/spoken-asks.json`, chỉ ghi cho
-  kỹ năng mà lời nghe được gọi đúng tên đầy đủ, khi nghe chính chủ đèn
-  nói, dưới tên tool và tên thư mục của kỹ năng,
-  `told_when_asked::keep_asked`) và chỉ gửi ngay lần ghi đã chuẩn bị qua
-  đúng đường gửi của cái "có" nói ra khi cả hai khớp: dấu nêu đúng lần chạy
-  đó và bản ghi nêu kỹ năng của nó trong vòng 5 phút theo đồng hồ khởi động
-  (`task_no_yes::boot_ms`). Lời của lamp-skills một mình chỉ có thể giữ lần
-  gửi lại (docs/tasks.md). Khi công tắc bật, bản ghi bị xoá khi quên, khi
-  đổi chế độ riêng tư và khi dừng; khi tắt, nó được giữ như trước (P2 của
-  Heron trên #8550). (4) Khớp một nửa thì không chạy gì: lời gọi của model giọng
+- **Xác nhận quyền cho thư mục** (#10573). Kỹ năng từ Store, được đẩy
+  lên hoặc thêm bằng tay cần lời đồng ý cho đúng SHA-256 của thư mục và
+  danh sách quyền trước khi giao tác vụ. Quy tắc riêng cho mã tạo trên
+  đèn (`LAMP_MADE_CODE_ON_AT_ONCE`) và trường hợp thử nghiệm không xin
+  quyền vẫn giữ nguyên. Gọi tên kỹ năng không thay cho việc đồng ý gửi
+  nội dung đã chuẩn bị. Khi quên, đổi chế độ riêng tư hoặc dừng, giọng
+  nói xoá bản ghi lời yêu cầu. Lời gọi của model giọng
   nói tới kỹ năng có giao tác vụ, và lần chạy ngay một kỹ năng được tạo
   (`run` của `make_skill`, op `run`), chỉ chạy khi giọng nói nói chủ đèn đã
   gọi tên nó. Giọng nói đặt `spoken_ask` trên mỗi dòng như vậy tới
@@ -7672,9 +7642,8 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   nghe gì và nhờ họ nói tên kỹ năng nếu muốn chạy). Dấu đã-chạy-tool của
   lời gọi bị từ chối được gỡ lại (`Engine::tool_not_run`), nên "lại lần
   nữa" sau đó không chạy lại nó. Lần chạy của trigger hay lịch và lời gọi
-  của bên khác (`skill call` của agent trên đèn) không bị chặn; lời gọi đó
-  chạy với các quyền khai báo, không được đánh dấu, nên các lần gửi của nó
-  vẫn chờ cái "có". Tắt: mọi cái "có" bên dưới, đúng từng byte như trước.
+  của bên khác (`skill call` của agent trên đèn) không cần dấu gọi tên.
+  Việc kiểm tra quyền và xác nhận gửi vẫn áp dụng.
 - **Tự hỏi thành tiếng khi tác vụ đến lượt** (V2 của #6071): lần chạy bị từ
   chối vì thiếu cái "có" thì lamp-skills nhờ say service của giọng nói
   (`{"skill": NAME, "task_yes": true, "priority": 5, "expires_in_ms":
