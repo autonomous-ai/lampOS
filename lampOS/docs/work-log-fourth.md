@@ -1,3 +1,25 @@
+## 2026-12-14 - Voice cleanup and agent admission (#10592, #10529)
+
+Combined check on b73a07929c at 22:05 GMT+7, in application order.
+
+- #10578 5a8bb2e87e rebased, Reviewer 3 cleared. ARM64 49305136282.
+- #10599 66e3253318 removes the twelve ad hoc switches. Stand-in checks
+  passed (66), Clippy 49311912588 passed. ARM64 49311912693.
+- #10600 a0102d1ba9 sends only admitted final words to the local agent.
+  Reviewer 4 cleared the base with 84 URL cases. Clippy 49312254858
+  passed. ARM64 49312255810. Pair with Hear's #10604 for rows 1–74.
+  On 0a502f3eb3 the legacy service rejects a repeated reminder and quoted
+  add-on. Supplied fad4860e25 for direct, ordered reminder speech with a
+  short cue for late items. Quoted delivery and a new review still needed.
+- After Kai, #10606 0c18537c96 for ring state, #10616 fce5257961 for
+  installed app help and #10624 1add68a8d8 for English local actions on
+  confirmed usage limits. Drop the five settings from the candidate unit.
+
+Only the two switch registers conflicted. With the retired rows removed
+and both sets of additions kept, seven switch tests passed and all 2,575
+local links resolved. [Integration notes](https://github.com/autonomous-ai/lampOS/issues/10592#issuecomment-7703473460).
+Hosted runs still pending at this check. No hardware or latency result.
+
 ## 2026-12-14 - Follow-up admission (#10529) and switch cleanup (#9075)
 
 [Comparison](verification/going-on-1214/README.md) at 1105c01c1a. The two
