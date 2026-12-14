@@ -532,23 +532,15 @@ a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
-## Câu tiếp lời chỉ được trả lời khi là giọng của người gọi (#9697, cùng `LAMP_SIMPLE_CALL`, không có công tắc)
+## Độ giống giọng của câu tiếp lời chỉ dùng để đo (#10529)
 
-Từ 11/12, cùng quy tắc đơn giản `LAMP_SIMPLE_CALL` và không có công tắc riêng
-(`second_provider::same_caller`): câu chỉ được cho qua vì bắt đầu trong 20 s
-sau lời của đèn (`SIMPLE_GOING_ON`) bị giữ lại khi độ tương đồng cosine CAM++
-của nó với dấu giọng của người gọi (câu đã mở cuộc nói chuyện,
-`same_voice::Voices::like_asker`, đọc từ dấu giọng sẵn có của sản phẩm) dưới
-`same_voice::DIFFERENT_BELOW` (0,30). Câu không có cosine thì giữ nguyên: ngắn
-hơn 1,5 s, bắt đầu khi đèn đang nói, dấu giọng chưa tới, hoặc chưa có dấu giọng
-người gọi. Lời gọi, câu sau lời gọi và lời gọi nghe được giữ đường đi cũ. Mỗi
-câu tiếp lời có một dòng nhật ký chỉ có số: cosine với người gọi (hoặc lý do
-không có), khuôn mặt, độ dài, số liệu tiếng nói (`ProviderInput::Voiced`), độ
-tin cậy của nhận dạng giọng nói, cách lời của đèn bao lâu, chuyển động và âm
-thanh của đèn trong 15 s trước đó, và câu có bị giữ không. Lý do: một đoạn âm
-thanh có tiếng nói phát lặp lại gần lamp-dbda giữ cửa sổ 20 s mở (10–11/12);
-TV hay video ở nhà cũng vậy. Trên mic2 đêm đó nó giữ 48 trong 256 câu đầu chuỗi
-và không câu nào trong 10 câu tiếp lời có dấu giọng của 72 cặp mục tiêu.
+Với `LAMP_SIMPLE_CALL`, nếu câu đã được nhận vì bắt đầu trong vòng 20 giây
+sau lời của đèn, độ giống giọng với người mở cuộc trò chuyện không còn chặn
+câu đó hoặc việc gia hạn sau khi đèn trả lời. Nhật ký vẫn ghi số đo và mốc
+0,30 để so sánh, hoặc lý do không có số đo. Không ghi lời nói hay dấu giọng
+trong dòng này. Tiếng TV cũng có thể được nhận trong khoảng đó. Các quy tắc
+gọi tên, hết hạn, dừng, quyền truy cập dịch vụ và xóa dấu giọng khi đổi
+quyền riêng tư vẫn giữ nguyên.
 
 ## Không hỏi tên người hỏi chưa nhận ra (#9695, `LAMP_MEMORY_UNPLACED_NO_ASK`)
 

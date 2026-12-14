@@ -14003,7 +14003,7 @@ async fn spoken(
             .lock()
             .is_ok_and(|said| crate::spoken_stop::could_be_echo(&text, &said.1))
     };
-    let caller_hold = matches!(heeded, Some(SIMPLE_HELD | same_caller::HELD));
+    let caller_hold = matches!(heeded, Some(SIMPLE_HELD));
     let quiet_run_stop = !marks.over_the_lamps_voice
         && !echoed
         && !went_on
