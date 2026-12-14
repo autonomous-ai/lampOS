@@ -34,11 +34,7 @@ StartLimitBurst=10
 Environment=LAMP_OWED_SLEEP_NOTE=on
 Environment=LAMP_SECOND_SPEECH_WARM_SOON=on
 Environment=LAMP_VOICE_YOUNG_BOOT_GRACE=on
-Environment=LAMP_MEMORY_LINK_USED=on
 Environment=LAMP_KEEP_DATES=on
-Environment=LAMP_MEMORY_NOTE_HABITS=on
-Environment=LAMP_MEMORY_ROOM_AFTER_FORGET=on
-Environment=LAMP_MEMORY_ROOM_SPEAKER=on
 Type=exec
 User=root
 Group=root

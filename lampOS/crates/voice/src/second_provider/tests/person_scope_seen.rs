@@ -5928,7 +5928,7 @@ async fn services_sight(on: bool, request: u64) -> Option<crate::speaking_faces:
 }
 
 /// With `LAMP_SERVICES`, a line A was seen saying is kept as theirs for its
-/// services write, without `LAMP_MEMORY_ROOM_SPEAKER` (lamp-9adf, 3 Nov:
+/// services write, without the room speaker (lamp-9adf, 3 Nov:
 /// every calendar write refused as not seen said); without it, nothing.
 #[tokio::test]
 async fn a_line_seen_said_by_its_person_is_kept_for_a_services_write() {

@@ -68,7 +68,7 @@ pub const SUMMARY_BYTES: usize = 8_192;
 /// session's recalls (Fifth's P2 on #9397).
 pub const RICH_FACTS: usize = 20;
 /// With `habits` (`Days::session_open_habits`, the voice's
-/// `LAMP_MEMORY_NOTE_HABITS`, #9425), a known person's own note holds at
+/// the habits note, #9425), a known person's own note holds at
 /// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
 pub const HABITS_MOST: usize = 3;
 pub const HABITS_BYTES: usize = 300;
@@ -803,7 +803,7 @@ impl Days {
         self.append_ruled_by(person, at, heard, said, sources, rules, None)
     }
     /// [`Self::append_ruled`], said by `speaker` (#2849, the voice's
-    /// `LAMP_MEMORY_ROOM_SPEAKER`): the room's line, kept with the id of the
+    /// the room speaker): the room's line, kept with the id of the
     /// one known person seen saying it ([`speaker_of`]), for their
     /// [`Self::forget_said`].
     #[allow(clippy::too_many_arguments)]
@@ -2332,7 +2332,7 @@ impl Days {
     /// [`Self::forget`], `selective` or not. Not, everything linked to a
     /// kept thing or an observation goes with it, as before this rule: what
     /// a request without `selective` gets, so an older voice, and one whose
-    /// links say what was used (`LAMP_MEMORY_LINK_USED`), forget as before.
+    /// links say what was used (the used-sources link), forget as before.
     pub fn forget_linked(&mut self, person: &Person, id: u64, selective: bool) -> Result<u64> {
         // Marked first, found or not: what they asked to forget may be a
         // line nothing else names (`Days::forget_mark`).
@@ -2434,7 +2434,7 @@ impl Days {
         Ok(count)
     }
     /// The room's lines `speaker` said (#2849, the voice's
-    /// `LAMP_MEMORY_ROOM_SPEAKER`, after that person's own `forget_all`):
+    /// the room speaker, after that person's own `forget_all`):
     /// the room's (`everyone`) exchanges and kept things whose `speakers`
     /// row is theirs, with their versions but for a version someone else
     /// was seen saying (a correction of theirs by another, or theirs of
@@ -2834,7 +2834,7 @@ impl Days {
     }
 
     /// [`Days::session_open_rich`], and with `habits` (the voice's
-    /// `LAMP_MEMORY_NOTE_HABITS`, #9425, off unless set): a known person's
+    /// the habits note, #9425, off unless set): a known person's
     /// own note also holds their habits in its own field, `"habits"`
     /// (`[{id,text}]`, [`Days::note_habits`]): at most [`HABITS_MOST`],
     /// adding at most [`HABITS_BYTES`], taken from the cap before the facts
@@ -6326,7 +6326,7 @@ mod tests {
     }
 
     /// A forget without `selective` (an older voice, or one with
-    /// `LAMP_MEMORY_LINK_USED`) is as before: a linked follow-up without the
+    /// the used-sources link) is as before: a linked follow-up without the
     /// fact's words goes, an unlinked copy stays. With it, the other way.
     #[test]
     fn without_selective_a_forget_is_as_before() {
@@ -7613,7 +7613,7 @@ mod tests {
 
     /// An exchange is kept `keep_days` (30) from its own day. The voice
     /// links each exchange to every source its session was shown
-    /// (`LAMP_MEMORY_LINK_USED` unset), an older exchange a recall gave
+    /// (a voice without the used-sources link), an older exchange a recall gave
     /// among them. When that older exchange ages out, the exchange linked
     /// to it, 3 days old, stays. Asked as the voice asks (`append_linked`
     /// with `source_ids`, then any request, which runs the expiry); the

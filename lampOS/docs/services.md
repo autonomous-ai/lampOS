@@ -89,7 +89,7 @@ as it is admitted to the owner's scope, before the chat begins, whenever
 `LAMP_SERVICES=on` (`Engine::keeping_sight_for_services`; the second
 route's worker knows it by the services folder it is given, `--services-dir`,
 not by its own environment), whatever
-`LAMP_MEMORY_ROOM_SPEAKER` says. Even then, a read is said in full
+the room speaker says. Even then, a read is said in full
 only on the second route, while the eyes count one face in view
 (`known_faces::most_faces_lately`, counted whenever `LAMP_SERVICES=on` there)
 and the line is in the conversation's voice

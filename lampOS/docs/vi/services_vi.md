@@ -111,7 +111,7 @@ câu được nhận vào phạm vi của chủ đèn, trước khi cuộc trò 
 khi `LAMP_SERVICES=on` (`Engine::keeping_sight_for_services`; worker của
 tuyến thứ hai biết điều đó qua thư mục dịch vụ nó được giao, `--services-dir`,
 không qua môi trường của chính nó), bất kể
-`LAMP_MEMORY_ROOM_SPEAKER` ra sao. Ngay cả khi đó, một lần đọc chỉ được nói
+người nói của căn phòng ra sao. Ngay cả khi đó, một lần đọc chỉ được nói
 đầy đủ trên tuyến thứ hai, khi mắt đếm
 được đúng một khuôn mặt trong tầm nhìn (`known_faces::most_faces_lately`,
 được đếm mỗi khi `LAMP_SERVICES=on` ở đó) và câu nói ở giọng của cuộc trò
