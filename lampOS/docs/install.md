@@ -1869,7 +1869,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      reach every lamp service run as `lampos`: lamp-cloud's relay key (its
      systemd credential under `/run/credentials`, and lamp-cloud's state
      folder), the eyes' `/run/lampos-eyes/permit.sock` (it turns the
-     camera on) and `/var/lib/lampos-eyes/people.json` (the face prints),
+     camera on; the eyes now drop every datagram there that the kernel
+     does not name as from `lamp-voice.service` run as root, by its
+     credentials and its pid's cgroup, so a `lampos` process can no
+     longer open the camera through it: eyes.md, "When the camera is
+     open") and `/var/lib/lampos-eyes/people.json` (the face prints),
      the body's motors under `/run/lampos-body`, the person's asks in
      `/var/lib/lampos-tasks/store`, and, through `lampos`'s groups
      (`video`, `audio`, `dialout`, `i2c`), the camera, mic and serial
