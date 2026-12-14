@@ -2142,3 +2142,9 @@ micrô. Màu mới chỉ hiện khi đèn thức, không che tín hiệu riêng 
 đèn vòng dùng trạng thái ngủ còn hiệu lực từ Expression khi đèn cá nhân đã
 tắt. Chỉ khi bộ bảo vệ tắt micrô sau lỗi khởi động lại, mặt ngủ mới sáng màu
 hổ phách bốn giây mỗi phút. Người dùng tự tắt micrô sẽ không thấy tín hiệu này.
+
+## Giữ phần cuối câu nói nhỏ (#10529)
+
+Khi đèn im lặng, sáu khối tiếng nói 10 ms trong 300 ms gần nhất có thể
+mở lượt nói dù bị ngắt quãng. Ngưỡng là 0,35 như trong lượt đang nói.
+Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị xóa.
