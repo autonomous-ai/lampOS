@@ -891,7 +891,7 @@ fn selected_offline(reply: &Option<Reply>) -> bool {
 #[test]
 fn back_online_is_its_own_recording_and_does_not_count_as_the_outages_line() {
     let catalog = FailureNotices::synthetic_offline();
-    let mut outage = Outage::default();
+    let outage = Outage::default();
     let mut trace = SessionState::default();
     let (_owner, mut back) = offline_reply(true);
     back.as_mut().unwrap().local_only = Some(notices::LocalOnly {
@@ -900,7 +900,7 @@ fn back_online_is_its_own_recording_and_does_not_count_as_the_outages_line() {
         service: false,
         refused: false,
     });
-    select_failure_notice_in(&catalog, &mut back, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut back, &None, &outage, &mut trace).unwrap();
     assert!(selected(&back, lamp_audio::notice::NoticeKind::BackOnline));
     assert!(!outage.said);
     // Without its recording: silent, as every notice is.
@@ -915,8 +915,7 @@ fn back_online_is_its_own_recording_and_does_not_count_as_the_outages_line() {
         &FailureNotices::synthetic(),
         &mut silent,
         &None,
-        &mut outage,
-        false,
+        &outage,
         &mut trace,
     )
     .unwrap();
@@ -956,15 +955,8 @@ fn offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise
             refused: false,
         });
         let mut trace = SessionState::default();
-        select_failure_notice_in(
-            catalog,
-            &mut reply,
-            &None,
-            &mut Outage::default(),
-            false,
-            &mut trace,
-        )
-        .unwrap();
+        select_failure_notice_in(catalog, &mut reply, &None, &Outage::default(), &mut trace)
+            .unwrap();
         let Some(Reply {
             notice: NoticeDelivery::Selected { .. },
             ..
@@ -1022,8 +1014,7 @@ fn offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise
         &owners,
         &mut lost,
         &None,
-        &mut Outage::default(),
-        false,
+        &Outage::default(),
         &mut SessionState::default(),
     )
     .unwrap();
@@ -1037,8 +1028,7 @@ fn offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise
         &FailureNotices::synthetic_offline(),
         &mut lost,
         &None,
-        &mut Outage::default(),
-        false,
+        &Outage::default(),
         &mut SessionState::default(),
     )
     .unwrap();
@@ -1061,7 +1051,7 @@ fn offline_the_line_is_said_once_an_outage_and_only_for_speech() {
     let mut trace = SessionState::default();
     // A sound let through (a cough): nothing, and the outage keeps its line.
     let (_owner, mut cough) = offline_reply(false);
-    select_failure_notice_in(&catalog, &mut cough, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut cough, &None, &outage, &mut trace).unwrap();
     assert!(matches!(
         cough.as_ref().unwrap().notice,
         NoticeDelivery::Unselected
@@ -1070,7 +1060,7 @@ fn offline_the_line_is_said_once_an_outage_and_only_for_speech() {
     assert!(!outage.said);
     // Speech: the offline line, never turn_lost. Chosen is not said.
     let (mut owner, mut first) = offline_reply(true);
-    select_failure_notice_in(&catalog, &mut first, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut first, &None, &outage, &mut trace).unwrap();
     assert!(selected_offline(&first));
     outage.note_delivery(&first);
     assert!(!outage.said, "chosen, not yet taken by the speaker");
@@ -1079,7 +1069,7 @@ fn offline_the_line_is_said_once_an_outage_and_only_for_speech() {
     assert!(outage.said);
     // A second try in the same outage: no words.
     let (_owner, mut second) = offline_reply(true);
-    select_failure_notice_in(&catalog, &mut second, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut second, &None, &outage, &mut trace).unwrap();
     assert!(matches!(
         second.as_ref().unwrap().notice,
         NoticeDelivery::Unselected
@@ -1087,9 +1077,9 @@ fn offline_the_line_is_said_once_an_outage_and_only_for_speech() {
     // It settles at once, so the next turn is not held.
     assert!(second.as_ref().unwrap().settled(&None));
     // A new outage says it again.
-    let mut next = Outage::default();
+    let next = Outage::default();
     let (_owner, mut again) = offline_reply(true);
-    select_failure_notice_in(&catalog, &mut again, &None, &mut next, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut again, &None, &next, &mut trace).unwrap();
     assert!(selected_offline(&again));
 }
 
@@ -1102,7 +1092,7 @@ fn offline_a_line_cancelled_before_the_speaker_took_it_is_still_owed() {
     let mut outage = Outage::default();
     let mut trace = SessionState::default();
     let (mut owner, mut first) = offline_reply(true);
-    select_failure_notice_in(&catalog, &mut first, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut first, &None, &outage, &mut trace).unwrap();
     assert!(selected_offline(&first));
     outage.note_delivery(&first);
     let current = first.take().unwrap();
@@ -1111,13 +1101,13 @@ fn offline_a_line_cancelled_before_the_speaker_took_it_is_still_owed() {
     assert!(!outage.said, "cancelled before acceptance: not said");
     // So the next speech in the same outage gets the line.
     let (_owner, mut next) = offline_reply(true);
-    select_failure_notice_in(&catalog, &mut next, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut next, &None, &outage, &mut trace).unwrap();
     assert!(selected_offline(&next));
 }
 
 #[test]
 fn offline_with_no_recording_is_silent_and_a_local_turn_sends_nothing() {
-    let mut outage = Outage::default();
+    let outage = Outage::default();
     let mut trace = SessionState::default();
     // No asset provisioned: skipped, said in the capability, nothing played.
     let (_owner, mut reply) = offline_reply(true);
@@ -1125,8 +1115,7 @@ fn offline_with_no_recording_is_silent_and_a_local_turn_sends_nothing() {
         &FailureNotices::synthetic(),
         &mut reply,
         &None,
-        &mut outage,
-        false,
+        &outage,
         &mut trace,
     )
     .unwrap();
@@ -1256,14 +1245,14 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
     };
     let (_owner, mut cough) = offline_reply(false);
     service(&mut cough);
-    select_failure_notice_in(&catalog, &mut cough, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut cough, &None, &outage, &mut trace).unwrap();
     assert!(matches!(
         cough.as_ref().unwrap().notice,
         NoticeDelivery::Unselected
     ));
     let (mut owner, mut first) = offline_reply(true);
     service(&mut first);
-    select_failure_notice_in(&catalog, &mut first, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut first, &None, &outage, &mut trace).unwrap();
     assert!(selected(
         &first,
         lamp_audio::notice::NoticeKind::VoiceServiceUnreachable
@@ -1273,7 +1262,7 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
     assert!(outage.said && outage.service);
     let (_owner, mut second) = offline_reply(true);
     service(&mut second);
-    select_failure_notice_in(&catalog, &mut second, &None, &mut outage, false, &mut trace).unwrap();
+    select_failure_notice_in(&catalog, &mut second, &None, &outage, &mut trace).unwrap();
     assert!(matches!(
         second.as_ref().unwrap().notice,
         NoticeDelivery::Unselected
@@ -1281,15 +1270,7 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
     // The internet's outage: its own line, and "back online" may follow.
     let mut internet = Outage::default();
     let (mut owner, mut offline) = offline_reply(true);
-    select_failure_notice_in(
-        &catalog,
-        &mut offline,
-        &None,
-        &mut internet,
-        false,
-        &mut trace,
-    )
-    .unwrap();
+    select_failure_notice_in(&catalog, &mut offline, &None, &internet, &mut trace).unwrap();
     assert!(selected_offline(&offline));
     speaker_took(&mut owner, &mut offline);
     internet.note_delivery(&offline);
@@ -1301,8 +1282,7 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
         &FailureNotices::synthetic(),
         &mut silent,
         &None,
-        &mut Outage::default(),
-        false,
+        &Outage::default(),
         &mut trace,
     )
     .unwrap();
@@ -1420,8 +1400,7 @@ fn long_outage(catalog: &FailureNotices, service: bool) -> Vec<Heard> {
                 service,
                 refused: false,
             });
-            select_failure_notice_in(catalog, &mut reply, &None, &mut outage, false, &mut trace)
-                .unwrap();
+            select_failure_notice_in(catalog, &mut reply, &None, &outage, &mut trace).unwrap();
             let heard = match &reply.as_ref().unwrap().notice {
                 NoticeDelivery::Selected { recording, .. } => match recording.kind() {
                     Some(kind) => Heard::Line(kind, recording.transcript().unwrap().to_owned()),
@@ -1500,8 +1479,7 @@ fn a_long_outage_says_the_line_of_its_cause_on_every_turn() {
         &catalog,
         &mut cough,
         &None,
-        &mut Outage::default(),
-        false,
+        &Outage::default(),
         &mut SessionState::default(),
     )
     .unwrap();
@@ -1593,45 +1571,4 @@ fn a_lost_provider_turn_says_turn_lost_from_the_speech_cache_with_the_switch() {
     assert!(!selected(&reply, NoticeKind::TurnLost));
     assert!(trace.iter().any(|e| e["fallback_for"] == "no_directory"));
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// #8632 (`LAMP_OFFLINE_RINGS`): the outage's line is heard at each pass
-/// its turn plays, so a scrap is timed from about the line's end. A line
-/// only chosen, a sound's turn, or the "back online" line is not heard as
-/// the outage's line.
-#[test]
-fn the_outages_line_is_followed_to_the_last_pass_it_played() {
-    let catalog = FailureNotices::synthetic_offline();
-    let mut outage = Outage::default();
-    let mut trace = SessionState::default();
-    let (mut owner, mut line) = offline_reply(true);
-    select_failure_notice_in(&catalog, &mut line, &None, &mut outage, false, &mut trace).unwrap();
-    outage.follow(&line, 1_000);
-    assert_eq!(outage.line_heard_at(), None, "chosen, not yet taken");
-    speaker_took(&mut owner, &mut line);
-    outage.follow(&line, 2_000);
-    outage.follow(&line, 3_500);
-    assert_eq!(outage.line_heard_at(), Some(3_500));
-    // The turn gone: the time stays where the line was last heard.
-    outage.follow(&None, 9_000);
-    assert_eq!(outage.line_heard_at(), Some(3_500));
-    // A sound's turn, played: not the line.
-    let mut sound = Outage::default();
-    let (mut owner, mut cough) = offline_reply(false);
-    speaker_took(&mut owner, &mut cough);
-    sound.follow(&cough, 4_000);
-    assert_eq!(sound.line_heard_at(), None);
-    // "Back online" playing: not the outage's line.
-    let (mut owner, mut back) = offline_reply(true);
-    back.as_mut().unwrap().local_only = Some(notices::LocalOnly {
-        speech: true,
-        back: true,
-        service: false,
-        refused: false,
-    });
-    let mut after = Outage::default();
-    select_failure_notice_in(&catalog, &mut back, &None, &mut after, false, &mut trace).unwrap();
-    speaker_took(&mut owner, &mut back);
-    after.follow(&back, 5_000);
-    assert_eq!(after.line_heard_at(), None);
 }

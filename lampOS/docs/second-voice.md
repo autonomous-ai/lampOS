@@ -627,9 +627,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   fault, and each person who asks is answered, where it used to fall silent
   for the rest of the minute). Any other status before any word (401, 402,
   403, 400, 404: a wrong or expired key, no credit, a request refused)
-  says "Sorry, I can't answer just now." (`DOWN_LINE_CANNOT`) instead, at
-  most once a minute, since asking again won't mend it and the slow line
-  would promise it would (the Reviewer-lead's P3 on #3771); its journal:
+  says "Sorry, I can't answer just now." (`DOWN_LINE_CANNOT`) on each
+  spoken request when the clip is ready, even within the same minute.
+  The route sends `DownLineSaid` after the audio to avoid an additional
+  `turn_lost` notice. The journal records
   `said it can't answer just now`. A usage limit says so, not "slow"
   (#7346: lamp-74ff's relay answered 429 for over an hour on 16 Nov, and
   the lamp said "slow" and "still slow" the whole time). It is recognised

@@ -1,5 +1,18 @@
 # Các công tắc
 
+## Thông báo khi mất mạng hoặc dịch vụ từ chối (14/12/2026)
+
+Mỗi lượt được nhận là lời nói khi mất mạng đều có thông báo tại đèn,
+kể cả khi người nói hỏi lại ngay hoặc đèn không nghe thấy tên mình.
+`LAMP_OFFLINE_RINGS` chỉ điều khiển hẹn giờ và nhắc việc khi mất mạng.
+`LAMP_SIMPLE_CALL` vẫn điều khiển hiển thị trạng thái nghe, với khoảng
+20 giây sau khi đèn phát lời nói, kể cả thông báo tại đèn. Nếu nhận
+dạng giọng nói hoặc kết nối thất bại trước khi xác định lời gọi, đèn
+vẫn có thể phát `turn_lost`. Khi dịch vụ từ chối yêu cầu bằng mã 4xx
+khác 429, đèn phát `DOWN_LINE_CANNOT` nếu đã có sẵn cho từng lượt nói,
+kể cả hai lượt trong cùng một phút. Sau khi phát, tuyến thoại gửi
+`DownLineSaid` để tránh phát thêm `turn_lost` cho cùng một lượt.
+
 CI ARM64 từ chối công tắc `LAMP_*` kiểu bật/tắt mới trong mã sản phẩm,
 kể cả khi bỏ một công tắc khác hoặc mặc định tắt (#10584). CI so sánh
 bản hợp nhất với nút cha đầu tiên, đọc tên biến trong mã nguồn các crate
@@ -1349,8 +1362,7 @@ sử dụng khi `say_limit` nói nó, câu báo chậm, câu không trả lời 
 mọi câu, rồi lượt thất bại như trước); khi nó không nói gì (câu giới hạn sử
 dụng đã nói trong đợt, mà `say_limit` chỉ nói lại cho một câu gọi tên đèn từ
 `LIMIT_AGAIN_NAMED`, 300 s, trở lên sau lần nói cuối, mọi câu khác không nghe
-gì; hay câu đó chưa bật, chưa dựng sẵn hay chưa đến lúc, như câu không trả lời
-được trong `DOWN_LINE_EVERY` sau lần trước), đèn nói `COULD_NOT_LOOK` ("I
+gì; hay câu đó chưa bật hoặc chưa dựng sẵn), đèn nói `COULD_NOT_LOOK` ("I
 couldn't get a good look.") và lượt kết thúc có câu trả lời: không bao giờ "Let
 me look." rồi im lặng. Khi giới hạn sử dụng đã biết trước lượt 1
 (`DownLine::limit_known`: lời báo giới hạn nghe trong `LIMIT_TRY_AGAIN`, hay

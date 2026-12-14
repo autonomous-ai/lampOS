@@ -296,6 +296,8 @@ struct Script {
     /// The recorded failure lines, an offline and a voice service one
     /// among them (`FailureNotices::synthetic_offline`); none without.
     notices: bool,
+    /// Exercise the product policy of repeating the outage cue on each speech turn.
+    repeat_outage: bool,
     /// This peer reads Stop and keeps its process running (#1620).
     ignores_stop: Option<&'static str>,
     /// The scenario's own bound, past which capture reports a fault.
@@ -400,6 +402,7 @@ impl Script {
             second_unheard: &[],
             second_slow: &[],
             notices: false,
+            repeat_outage: false,
             ignores_stop: None,
             limit: LIMIT,
             silent: false,
@@ -1968,7 +1971,7 @@ fn hand_stop_state(at_us: u64) -> lamp_msgs::ControlsState {
 fn run(script: Script) -> Run {
     let limit = script.limit;
     let notices = if script.notices {
-        FailureNotices::synthetic_offline()
+        FailureNotices::synthetic_offline().line_again(script.repeat_outage)
     } else {
         FailureNotices::none()
     };
@@ -7292,15 +7295,9 @@ fn a_real_coordinator_transcript_is_projected_before_shared_storage() {
     }
 }
 
-/// #9697 c7650733667: with `LAMP_SIMPLE_CALL=on`, a line the one rule would
-/// hold gets no reply of any kind. With no link, a remark in the room (no
-/// lamp-name hearing, no tap, no conversation going on) is still admitted
-/// as a local-only turn, and the outage's line ("can't reach the internet",
-/// `ProviderUnavailable`) is said for it. Held, it gets nothing. Without the
-/// simple call the same line gets the outage's line, as before: the outage
-/// is real and its line is there to say.
+/// Offline speech still gets a notice when the call detector misses it.
 #[test]
-fn with_simple_call_a_line_with_no_call_heard_offline_gets_no_outage_line() {
+fn a_line_with_no_call_heard_offline_gets_the_outage_line() {
     let _one = super::pilot_faults::one_session();
     /// `FailureNotices::synthetic_offline`'s outage line, sample by sample.
     const OFFLINE_LINE: i16 = 123;
@@ -7341,19 +7338,15 @@ fn with_simple_call_a_line_with_no_call_heard_offline_gets_no_outage_line() {
         "without the simple call, the outage's line: {summary}"
     );
     let (said, _, summary) = offline(true);
-    assert_eq!(
-        said, 0,
-        "a line with no call, held by the simple call, gets no outage line: {summary}"
+    assert!(
+        said > 0,
+        "missing the call does not suppress the outage notice: {summary}"
     );
 }
 
-/// #9697 c7650733667, the other side of the rule: with the simple call and
-/// no link, a line called by the lamp's name at its start is still told the
-/// outage (the owner's ruling of 22 Nov, #8235, holds for the person who
-/// called). And the outage's line opens no 20 s window: a remark begun just
-/// after it, with no call of its own, is held, not taken as going on.
+/// A short retry following an outage cue has no name of its own.
 #[test]
-fn with_simple_call_offline_a_called_line_gets_the_outage_line_and_it_opens_no_window() {
+fn a_short_offline_retry_after_an_outage_notice_gets_its_own_notice() {
     let _one = super::pilot_faults::one_session();
     const OFFLINE_LINE: i16 = 123;
     crate::session_lifetime::set_start_offline_for_test(Some(true));
@@ -7364,11 +7357,10 @@ fn with_simple_call_offline_a_called_line_gets_the_outage_line_and_it_opens_no_w
         live_late: Some(None),
         notices: true,
         speech_from: 3_000,
-        // The second line begins 17 s after the speaker took the outage's
-        // last chunk (30, as the line with no call shows): past the call's
-        // own carry (`CALL_CARRIES_US`, 15 s), inside 20 s of the lamp's
-        // words, where only a window the outage's line opened could take it.
-        speak_again: Some(When::AfterAccepted(30, 1_700)),
+        repeat_outage: true,
+        speak_again: Some(When::AfterAccepted(30, 350)),
+        // At least 30 speech blocks, below the old 400 ms cutoff.
+        speak_again_bursts: Some((36, 36, 36)),
         mute_at_frame: Some(7_500),
         limit: Duration::from_secs(90),
         ..Script::question(Live::Answer(12))
@@ -7391,27 +7383,12 @@ fn with_simple_call_offline_a_called_line_gets_the_outage_line_and_it_opens_no_w
         .filter_map(|event| event["turn"].as_u64())
         .collect();
     assert_eq!(local.len(), 2, "both lines are local-only turns: {summary}");
-    let held: Vec<u64> = run
-        .events("offline_no_call_no_line")
-        .into_iter()
-        .filter_map(|event| event["turn"].as_u64())
-        .collect();
-    assert_eq!(
-        held,
-        vec![local[1]],
-        "the remark after the outage's line is held, the called one is not: {summary}"
-    );
+    assert_eq!(said, 60, "two complete outage notices: {summary}");
 }
 
-/// #9697 c7650013577 row 12, the PM's rule that a held line gets no reply of
-/// any kind: a line whose speech to text fails is failed by the route
-/// (`TurnFailed`) before the one rule ever judges it, and the coordinator
-/// said its `turn_lost` line for it. With the simple call, a line with no
-/// call (no name, no tap, nothing of the lamp's within 20 s) gets no line:
-/// nobody spoke to the lamp. A called one, and any line without it, says
-/// `turn_lost` as before.
+/// A failure before speech recognition should still reach the notice path.
 #[test]
-fn with_simple_call_a_failed_line_with_no_call_says_no_turn_lost() {
+fn a_failed_line_with_no_call_gets_a_turn_lost_notice() {
     let _one = super::pilot_faults::one_session();
     let failed = |simple_call: bool, named: u32| {
         TEST_SIMPLE_CALL.with(|on| on.set(simple_call));
@@ -7438,8 +7415,8 @@ fn with_simple_call_a_failed_line_with_no_call_says_no_turn_lost() {
     let (selected, failed_turns, summary) = failed(true, 0);
     assert_eq!(failed_turns, 1, "the route fails the line: {summary}");
     assert_eq!(
-        selected, 0,
-        "a failed line with no call, held by the simple call, says nothing: {summary}"
+        selected, 1,
+        "a failed line without a detected call gets turn_lost: {summary}"
     );
     // The lamp's name heard at its start: a call, so its loss is told.
     let (selected, failed_turns, summary) = failed(true, 1);

@@ -6563,15 +6563,13 @@ fn conversation_with_gate_inner(
     // Said once when a service started with no link goes on listening.
     let mut said_waiting_for_link = false;
     // A service speaks for itself when the internet cannot be reached
-    // (#830, `docs/offline.md`): the offline line once an outage, a
+    // (#830, `docs/offline.md`): the offline line on each speech turn, a
     // local-only turn for each try, and the ring's offline breath while
     // listening. Silent until the offline recordings are provisioned with
     // `--failure-notice-dir`.
     let offline_voice = lifetime.continuous();
     let mut outage = Outage::default();
-    // A due timer or reminder rings from its clip with no link, and a scrap
-    // after the outage's line gets no second line (`LAMP_OFFLINE_RINGS`,
-    // #8632). Off unless exactly `on`.
+    // A due timer or reminder rings from its clip with no link (`LAMP_OFFLINE_RINGS`).
     let offline_rings = lifetime.continuous() && crate::offline_rings::on();
     let ring_clips = if offline_rings {
         crate::say::tts_cache::from_environment()
@@ -6810,13 +6808,6 @@ fn conversation_with_gate_inner(
     // When the lamp was last speaking, and the turn that took the place of
     // another: neither a word after its own nor one that cut in is a sound.
     let mut last_spoke_us: Option<u64> = None;
-    // `LAMP_SIMPLE_CALL` (#9697 c7650733667): when the lamp last spoke in a
-    // turn that was no local-only one. The outage's own line (and "back
-    // online") is no answer, so it opens no 20 s window for
-    // the room's next remark, or one remark's line would carry the next.
-    let mut last_answer_spoke_us: Option<u64> = None;
-    // The last held line told it gets no `turn_lost`, so it is told once.
-    let mut held_lost_told: Option<u64> = None;
     // When a hand or the head last stopped the lamp's speech: a short sound
     // just after is the tap's own, not an answer (#829, 16:33).
     let mut stopped_at_us: Option<u64> = None;
@@ -11240,10 +11231,7 @@ fn conversation_with_gate_inner(
                                 |state| rig.publish(state),
                             )?;
                             last_publish = monotonic_us();
-                            // Its line is watched for the one rule's signs as
-                            // any other is, so that offline it is told the
-                            // outage only if the rule could take it as the
-                            // lamp's (#9697 c7650733667).
+                            // Track the call for the ring and voice/state as on any turn.
                             if let Some(current) = reply.as_ref() {
                                 quiet_line.began(current.owner.turn(), monotonic_us(), false);
                             }
@@ -11936,51 +11924,10 @@ fn conversation_with_gate_inner(
                     rig.publish(snapshot)?;
                     last_publish = monotonic_us();
                     let as_sound = sound_turn == Some(current.owner.turn());
-                    // Offline, only speech gets the line: never a sound let
-                    // through, nor a scrap too short to be a request.
+                    // Every admitted speech turn can get an outage notice, even a short retry
+                    // or one without a detected call. Sounds still get no notice.
                     if let Some(local) = current.local_only.as_mut() {
                         local.speech = !as_sound && said_turn == Some(current.owner.turn());
-                        // `LAMP_SIMPLE_CALL` (#9697 c7650733667, the PM's
-                        // rule: a held line gets no reply of any kind): with
-                        // no link, only a line the one rule could let out
-                        // with no words is told the outage, a tap, the
-                        // lamp's name heard at its start, or the lamp's own
-                        // answer within 20 s before it. Room talk with no
-                        // call gets nothing, as it would online.
-                        if local.speech && simple_call && !quiet_line.shown(current.owner.turn()) {
-                            local.speech = false;
-                            eprintln!(
-                                "lamp-voice: request {}: offline, a line with no call gets no outage line (LAMP_SIMPLE_CALL)",
-                                current.owner.turn()
-                            );
-                            record(
-                                trace,
-                                json!({"kind":"offline_no_call_no_line","turn":current.owner.turn(),"at_us":monotonic_us()}),
-                            )?;
-                        }
-                        // A short scrap just after the outage's line (the
-                        // lamp's own tail, the room) gets no second line
-                        // (`LAMP_OFFLINE_RINGS`, #8632).
-                        let speech_ms = detector.last_endpoint().and_then(|end| end.speech_ms);
-                        if local.speech
-                            && crate::offline_rings::scrap_after_line(
-                                offline_rings,
-                                speech_ms,
-                                outage.line_heard_at(),
-                                monotonic_us(),
-                            )
-                        {
-                            local.speech = false;
-                            eprintln!(
-                                "lamp-voice: offline, a {} ms scrap just after the outage's line gets no line of its own (LAMP_OFFLINE_RINGS)",
-                                speech_ms.unwrap_or_default()
-                            );
-                            record(
-                                trace,
-                                json!({"kind":"offline_scrap_no_line","turn":current.owner.turn(),"speech_ms":speech_ms,
-                                    "line_heard_at_us":outage.line_heard_at(),"at_us":monotonic_us()}),
-                            )?;
-                        }
                     }
                     if sent.is_none() {
                         // Only the lamp's name, and nothing more in its
@@ -12267,37 +12214,7 @@ fn conversation_with_gate_inner(
             )?;
         }
         outage.note_delivery(reply);
-        if offline_rings {
-            outage.follow(reply, monotonic_us());
-        }
-        // A line the one rule held: no sign shown, nothing of the lamp's
-        // played (#9697 c7650013577 row 12).
-        let held_line = simple_call
-            && reply.as_ref().is_some_and(|current| {
-                current.local_only.is_none()
-                    && !current.had_audio
-                    && !quiet_line.shown(current.owner.turn())
-            });
-        if select_failure_notice_in(
-            notices,
-            reply,
-            &speaker_pending,
-            &mut outage,
-            held_line,
-            trace,
-        )? && let Some(current) = reply.as_ref()
-            && held_lost_told != Some(current.owner.turn())
-        {
-            held_lost_told = Some(current.owner.turn());
-            eprintln!(
-                "lamp-voice: request {}: failed, a line with no call gets no turn_lost (LAMP_SIMPLE_CALL)",
-                current.owner.turn()
-            );
-            record(
-                trace,
-                json!({"kind":"held_line_no_turn_lost","turn":current.owner.turn(),"at_us":monotonic_us()}),
-            )?;
-        }
+        select_failure_notice_in(notices, reply, &speaker_pending, &outage, trace)?;
         if let Some((request, why)) = reply.as_ref().and_then(|current| {
             current
                 .requested_audio_invalidity(rig.provider.boot, snapshot, monotonic_us())
@@ -12650,9 +12567,9 @@ fn conversation_with_gate_inner(
                 name_began_us,
                 last_spoke_us: reply
                     .as_ref()
-                    .filter(|current| current.playback.is_some() && current.local_only.is_none())
+                    .filter(|current| current.playback.is_some())
                     .map(|_| clock)
-                    .or(last_answer_spoke_us),
+                    .or(last_spoke_us),
                 tapped_us,
             },
             clock,
@@ -12704,9 +12621,6 @@ fn conversation_with_gate_inner(
                 )?;
             }
             last_spoke_us = Some(monotonic_us());
-            if current.local_only.is_none() {
-                last_answer_spoke_us = last_spoke_us;
-            }
             spoke_in_turn = Some(turn);
         }
         // A turn that ended by itself with the lamp saying nothing was the

@@ -430,8 +430,7 @@ pub const DOWN_LINE_AGAIN: &str = "Still slow, sorry.";
 /// What it says when the chat refuses before any word for a reason asking
 /// again won't mend (401, 402, 403, any other 4xx but 429: a wrong or
 /// expired key, no credit): no promise of a moment (the Reviewer-lead's P3
-/// on #3771). At most once in [`DOWN_LINE_EVERY`]; asking again changes
-/// nothing, so it isn't repeated.
+/// on #3771). Each new spoken request gets its own notice.
 pub const DOWN_LINE_CANNOT: &str = "Sorry, I can't answer just now.";
 /// What it says when the chat has refused with 429 for [`LIMIT_AFTER`],
 /// with no answer between: a usage limit, not a burst, so no promise of a
@@ -470,6 +469,7 @@ pub(crate) const DOWN_LINES: [&str; 4] = [
 fn passing(status: u16) -> bool {
     status == 429 || status >= 500
 }
+/// Choose alternate wording for nearby temporary failures, without suppressing a reply.
 pub const DOWN_LINE_EVERY: Duration = Duration::from_secs(60);
 /// The kept line is at most 8 s of speech, so the longest is never cut
 /// before "ask me again": the Japanese down line is about 6 s (5.97 s in the
@@ -4003,7 +4003,6 @@ struct DownLine {
     clip: Mutex<Option<Vec<i16>>>,
     again: Mutex<Option<Vec<i16>>>,
     cannot: Mutex<Option<Vec<i16>>>,
-    cannot_at: Mutex<Option<tokio::time::Instant>>,
     /// [`DOWN_LINE_LIMIT`].
     limit: Mutex<Option<Vec<i16>>>,
     /// When the first of the 429s before any word came, with no chat round
@@ -4091,20 +4090,9 @@ impl DownLine {
         }
     }
 
-    /// [`DOWN_LINE_CANNOT`], if rendered and not said in the last
-    /// [`DOWN_LINE_EVERY`].
-    fn cannot_due(&self) -> Option<Vec<i16>> {
-        let at = *self.cannot_at.lock().ok()?;
-        if at.is_some_and(|at| tokio::time::Instant::now().duration_since(at) < DOWN_LINE_EVERY) {
-            return None;
-        }
+    /// [`DOWN_LINE_CANNOT`], if rendered.
+    fn cannot_clip(&self) -> Option<Vec<i16>> {
         self.cannot.lock().ok()?.clone()
-    }
-
-    fn cannot_said(&self) {
-        if let Ok(mut at) = self.cannot_at.lock() {
-            *at = Some(tokio::time::Instant::now());
-        }
     }
 
     /// A refusal before any word with `status`: how long the 429s have
@@ -11092,19 +11080,22 @@ async fn say_down(shared: &Shared, request: u64, heard: bool) -> Result<bool, St
     Ok(true)
 }
 
-/// [`DOWN_LINE_CANNOT`], when switched on, kept and due, to someone who
+/// [`DOWN_LINE_CANNOT`], when switched on and kept, to someone who
 /// spoke only, as [`say_down`]. True when it was said.
 async fn say_cannot(shared: &Shared, request: u64, heard: bool) -> Result<bool, Stop> {
-    let Some((down, clip)) = shared
+    let Some(clip) = shared
         .down
         .as_ref()
         .filter(|_| heard)
-        .and_then(|down| Some((down, down.cannot_due()?)))
+        .and_then(|down| down.cannot_clip())
     else {
         return Ok(false);
     };
     cue(shared, request, clip).await?;
-    down.cannot_said();
+    // The coordinator must not play a second failure cue for this request.
+    if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
+        return Err(Stop::Gone);
+    }
     eprintln!("lamp-voice second: request {request} said it can't answer just now");
     Ok(true)
 }
