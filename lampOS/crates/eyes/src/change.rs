@@ -195,7 +195,8 @@ pub const EMPTY_AFTER_US: u64 = 4_000_000;
 /// Why the room does not count as empty, so every glance is detected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {
-    /// A full look is asked for.
+    /// A full look is asked for: never since the eyes make no still for a
+    /// look (#10152); kept so the glance log and the 10 s line keep their form.
     Asked,
     /// Someone is being remembered.
     Remembering,

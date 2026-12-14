@@ -258,8 +258,8 @@ const QUALITIES: [u8; 4] = [85, 75, 65, 50];
 const MOST_SIDE: usize = 4_096;
 
 /// The frame with the id of the ask it was taken for, as a JPEG comment
-/// right after the start of the image: `lamp-look ID`, as the eyes mark a
-/// still (`lamp_eyes::full_look::tagged`), so `sight::still_id` reads it.
+/// right after the start of the image: `lamp-look ID`, as the eyes marked
+/// the still they once made, so `sight::still_id` reads it.
 pub fn tagged(jpeg: &[u8], id: u64) -> Vec<u8> {
     let text = format!("lamp-look {id}");
     let length = (text.len() + 2) as u16;

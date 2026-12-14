@@ -1399,8 +1399,10 @@ audio plays or its reply ends, whichever is first: the moment the model's
 "Let me take a look." would have come. The head is then moving, so the
 voice's keeper waits for it to settle before it takes the still from
 `camera/image` (`look_topic.rs`, #10152; `lamp_msgs::head_settle`). A side
-asked (`LAMP_LOOK_FULL_SIDE`, or the skill's own) is not made since
-#10242: the still is the camera's own frame. The still's wait counts from that ask, and
+for one look (`sight::Look::side_next`, which a skill's `look = { side = N }`
+would ask once #984 carries it) is not made since #10242: the still is the
+camera's own frame (`LAMP_LOOK_FULL_SIDE`, which asked one for every look,
+is gone, #10152). The still's wait counts from that ask, and
 the model's own "Let me take a look." asks nothing more. The look is
 the calling session's: no session is renewed while it is owed (at most
 `LOOK_BEGINS_WITHIN` plus `STILL_WAIT`), and if another session is the
