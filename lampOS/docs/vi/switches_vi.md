@@ -307,11 +307,43 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 - `LAMP_EYES_FAST_STREAM` (lamp-eyes): `camera.stream` của một máy tính đã
   ghép đôi nhận mọi khung hình camera tạo ra (`fast: true`), nay lấy từ
   `camera/image` trên bus, ở bất cứ đâu lamp-control thấy được thư mục của
-  mắt chứa tệp của topic đó; ở nơi khác, luồng gửi tệp ảnh nhìn (sight
-  file) của mắt. Socket khung hình riêng của mắt mà công tắc này bật
+  mắt chứa tệp của topic đó; ở nơi khác, lamp-control không có camera
+  (từ #10152 mắt không còn giữ tệp ảnh nhìn, sight file). Socket khung hình
+  riêng của mắt mà công tắc này bật
   (`/run/lampos-eyes/frames.sock`, `--frames-socket` của lamp-eyes và
   lamp-control) cũng bị bỏ cùng nó (control.md, "The camera"; quy tắc
   topic, #10152; #10547).
+
+## Các công tắc đã bỏ ngày 15/12/2026
+
+- `lamp-eyes --sight-from-look` (đặt `on` cùng `--full-look` trong unit sản
+  phẩm từ nửa sản phẩm của #2791; Ten trên #2602): khung làm việc ngang 320
+  điểm ảnh của tệp sight được mã hoá từ chính ảnh đã giải mã của lần nhìn,
+  thay vì giải mã rồi thu nhỏ lại từ khung đầy đủ (lamp-75c9, 22/10: bước
+  "sight file" trong dòng 10 s giảm từ 37,7 xuống 8,6 ms mỗi lần nhìn). Tệp
+  sight đã bị bỏ (quy tắc topic, #10152): mọi bên đọc lấy ảnh từ
+  `camera/image`, nên mắt không còn mã hoá và ghi một khung ngang 320 điểm
+  ảnh mỗi lần nhìn. `--sight-from-look` và `--sight-file`, mà các unit cũ còn
+  truyền, mỗi cờ được nhận một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi
+  động; cả unit sản phẩm lẫn unit mẫu đều không truyền chúng (eyes.md, "What
+  the model sees"). `tools/played/full-look-row.sh`, công cụ đo chi phí của
+  cờ này, cũng bị bỏ cùng nó.
+
+## Chuẩn bị câu trả lời khi dùng Nova (#9658)
+
+`LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,
+có thể chọn thời điểm đèn bắt đầu chuẩn bị câu trả lời từ các từ Nova nhận dạng tạm thời.
+
+| Giá trị | Thời điểm bắt đầu |
+|---|---|
+| `end` | Chỉ khi đèn xác định lượt nói đã kết thúc, Nova vẫn đang chờ các từ cuối cùng và đã có kết quả tạm thời. Nếu Nova đã chốt lời nói thì đèn xử lý kết quả theo cách thông thường. |
+| `on` | Khi bật thêm `LAMP_SECOND_EARLY_FINALIZE=on`, đèn có thể thử tối đa hai lần từ kết quả tạm thời trong các khoảng ngừng của một lượt nói. |
+| Bỏ biến hoặc đặt giá trị khác | Đèn dùng cách chuẩn bị câu trả lời hiện hành. |
+
+Đèn chỉ dùng câu trả lời đã chuẩn bị khi kết quả nhận dạng cuối cùng có cùng các từ,
+cùng chữ hoa chữ thường (chỉ dấu câu và khoảng trắng được khác), với lời dùng để chuẩn bị, ngữ cảnh hội thoại và các ghi chú vẫn khớp, và lượt nói
+được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
+chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
 
 ## Connect SDK và kit phát triển (#9438)
 

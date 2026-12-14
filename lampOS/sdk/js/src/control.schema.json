@@ -3682,7 +3682,7 @@
       "additionalProperties": false
     },
     "camera.snapshot": {
-      "description": "The camera's newest picture, once, as the eyes keep it (a JPEG about 320 across). Needs the camera grant. Refused while the lamp is private (private) or with the camera closed (refused: the camera is closed).",
+      "description": "The camera's newest picture, once: the newest frame the eyes said on camera/image, as the camera made it (a JPEG, 1280x960 on the product, at most 512 KiB). Needs the camera grant. Refused while the lamp is private (private) or with the camera closed (refused: the camera is closed).",
       "type": "object",
       "properties": {
         "id": {
@@ -3699,7 +3699,7 @@
       "additionalProperties": false
     },
     "camera.stream": {
-      "description": "The camera's pictures as camera.frame events, each new frame once as it comes, at most fps a second (1 to 30, 2 if not given; today the eyes give about 1 to 2 new frames a second), until on is false, stop, the connection closes, or a camera.ended event (the lamp turned private, or the camera closed for 10 s). The answer's fps_now is the rate new frames came at lately, null before any was measured. Needs the camera grant; refused while the lamp is private. Where lamp-control reads camera/image (the answer's fast: true), each frame the camera makes comes as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev camera.frame, bytes, width, height, fps_now, age_ms), then the JPEG, at most 512 KiB: the camera's own frame as it made it, at either size.",
+      "description": "The camera's pictures as camera.frame events, each new camera/image frame once as it comes, as the camera made it, at most fps a second (1 to 30, 2 if not given; a most, not a promise), until on is false, stop, the connection closes, or a camera.ended event (the lamp turned private, or the camera closed for 10 s). The answer's fps_now is the rate new frames came at lately, null before any was measured. Needs the camera grant; refused while the lamp is private. With binary frames (the answer's fast: true, as on every product lamp), each frame the camera makes comes instead as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev camera.frame, bytes, width, height, fps_now, age_ms), then the JPEG, at most 512 KiB: the camera's own frame as it made it, at either size.",
       "type": "object",
       "properties": {
         "id": {

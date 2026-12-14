@@ -4,7 +4,8 @@ The camera comes through lamp-control with the `camera` grant. On a lamp
 without it, the calls are refused, or the `camera` grant can't be given.
 
 - **A picture:** Python `await lamp.camera_snapshot()` returns the JPEG
-  bytes, about 320 across, of the eyes' newest frame. JS
+  bytes of the camera's newest frame, as the camera made it (1280x960 on
+  the product; about 320 across from the eyes' sight file before #10152). JS
   `await lamp.cameraSnapshot()` returns a Buffer.
 - **From lamp-mcp:** `lamp_camera_snapshot()` returns the picture as an
   image. The stream has no tool: its frames are for a program, not an
@@ -26,9 +27,10 @@ without it, the calls are refused, or the `camera` grant can't be given.
     (1280x960 on the product). The JPEG comes as bytes in `data`; read
     the frame's size from its own `width` and `height`, and `age_ms`, the
     time from its capture to its sending.
-  - **Otherwise:** the eyes' newest frame, about 1 to 2 a second, the JPEG
-    as base64 `jpeg`. On older stables (11450 and before) this is the only
-    path.
+  - **Otherwise:** each new `camera/image` frame as the camera made it
+    (#10152), the JPEG as base64 `jpeg`. On older stables this was the
+    eyes' sight file, about 1 to 2 new frames a second, and on 11450 and
+    before it is the only path.
 
   The answer and each frame carry `fps_now`, the rate new frames come at.
   Measured on lamp-75c9 before #10152, when the fast path was the eyes'

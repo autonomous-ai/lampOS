@@ -52,7 +52,7 @@ và thoát với mã 0.
   (#8610): chỉ âm lượng loa (thao tác `volume`, trạng thái `volume`,
   `volume.changed`), không bao giờ phát tiếng; `speak` cũng bao gồm nó.
 - **Không bao giờ qua cửa này:** khung hình camera (trừ với quyền `camera`,
-  xem "Camera: luồng nhanh" bên dưới), âm thanh, bản ghi lời nói, dấu khuôn
+  xem "Camera" bên dưới), âm thanh, bản ghi lời nói, dấu khuôn
   mặt hay tên.
 
 ## Đường truyền
@@ -116,17 +116,43 @@ owner hasn't said yes to this skill's task", như trước. Test:
 `a_fixed_writes_run_names_its_run_to_lamp_services`,
 `a_fixed_writes_contentless_call_is_given_the_skills_write`.
 
-## Camera: luồng nhanh (`camera.stream`, #10152)
+## Camera (`camera.snapshot`, `camera.stream`, #10152)
 
-Với quyền `camera`, `camera.stream` gửi mọi khung hình camera tạo ra dưới
-dạng tin nhắn WebSocket nhị phân (câu trả lời có `fast: true`). Khung hình lấy
-từ topic `camera/image` của mắt trên bus (tệp
-`/run/lampos-eyes-image/camera.jpg`, 25 khung hình một giây, 1280x960 trên sản
-phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.sock`. Socket
-đó, phần "tap" của mắt và công tắc `LAMP_EYES_FAST_STREAM` đã bị bỏ.
+Với quyền `camera`, máy tính thấy những gì camera của đèn thấy. Chỉ mắt mở
+camera; khi camera mở, mắt nói từng khung hình nó tạo ra trên topic
+`camera/image` của bus (nguồn `eyes`, tệp `/run/lampos-eyes-image/camera.jpg`,
+25 khung hình một giây, 1280x960 trên sản phẩm). lamp-control chỉ lấy ảnh từ
+topic đó, không theo đường nào khác (quy tắc topic, #10152), và đọc tệp trong
+thư mục của mắt, `--camera-image-folder PATH|off` (mặc định
+`/run/lampos-eyes-image`; `off`: không có camera). Tệp ảnh nhìn (sight file)
+của mắt, `/run/lampos-eyes/sight.jpg`, mà snapshot và luồng không nhị phân
+từng đọc, đã bị bỏ, cùng cờ `--sight-file` của lamp-control; lamp-control tìm
+cờ theo tên, nên dòng lệnh cũ còn truyền `--sight-file` thì cờ đó bị bỏ qua.
+Socket riêng của mắt `/run/lampos-eyes/frames.sock`, phần "tap" của mắt và
+công tắc `LAMP_EYES_FAST_STREAM` cũng đã bị bỏ.
 
-- lamp-control chỉ đăng ký `camera/image`, và chỉ đọc tệp, khi một luồng đang
-  chạy; khung hình bị bỏ qua theo `fps` thì không bao giờ được đọc.
+- Nơi lamp-control không thấy thư mục đó (unit ẩn nó đi) thì không có camera:
+  cả hai thao tác bị từ chối ("the camera is not reachable from lamp-control
+  here"), `features` báo `camera: false`, và nhật ký nói vậy lúc khởi động.
+- `camera.snapshot`: khung hình mới nhất mà bus giữ trên `camera/image`
+  (`Topic::latest`, không đăng ký), qua cùng các bước kiểm như luồng nhanh
+  (bên dưới), và được gửi nguyên như camera tạo ra: 1280x960 trên sản phẩm,
+  khoảng 104 đến 136 kB, trong khi tệp sight trước #10152 là 320x240 và 12
+  đến 20 kB. lamp-control không giải mã hay mã hoá lại ảnh nào: thu nhỏ từng
+  khung ở đó tốn nhiều CPU ở tốc độ của camera (bên dưới). Câu trả lời vẫn là `jpeg`, `bytes`,
+  `age_ms`. Khung bị thay hoặc chưa trọn khi đang đọc được thử lại trong tối
+  đa 100 ms (ở 25 khung một giây, lần đọc có thể rơi vào giữa lúc mắt đổi tên
+  tệp và lúc nó báo), rồi mới bị từ chối "the frame was being written; ask
+  again". Không có khung, khung đã hết hạn hoặc quá 1 s, hay không phải của
+  mắt: "the camera is closed". Trước khi vòng đèn nháy dấu, chỉ tin nhắn được
+  bus giữ được xem; tệp khung chỉ được mở sau khi vòng đèn báo đã
+  vẽ dấu, nên một snapshot bị từ chối vì dấu không đọc khung nào.
+- `camera.stream` chỉ đăng ký `camera/image` khi đang chạy. Với kênh nhị phân
+  của server (sản phẩm luôn có), đó là luồng nhanh: mọi khung hình camera tạo
+  ra, dưới dạng tin nhắn WebSocket nhị phân (câu trả lời có `fast: true`).
+  Không có kênh đó thì mỗi khung mới được gửi thành sự kiện `camera.frame`
+  (`jpeg`, `bytes`, `age_ms`, `fps_now`), nguyên như camera tạo ra, như
+  snapshot. Khung hình bị bỏ qua theo `fps` thì không bao giờ được đọc.
 - Mỗi khung hình được kiểm như ảnh "nhìn" của voice: do mắt nói (`eyes`),
   đúng tệp đó, chụp không quá 1 s trước, mở không theo liên kết, là tệp thường
   tối đa 512 KiB, một JPEG trọn vẹn có kích thước đúng như tin nhắn.
@@ -135,16 +161,27 @@ phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.soc
   sản phẩm: lamp-control không giải mã hay mã hoá lại ảnh nào. Phần đầu mỗi
   khung hình cho biết `width`, `height` thật và `age_ms` (từ lúc chụp đến
   lúc gửi).
+- Camera mở khi được hỏi (`--camera-opens-on-demand`, đèn bàn ảo của
+  lamp-sim): khi chưa có khung nào, lamp-control vẫn xin dấu trên vòng đèn để
+  camera mở, ở cả hai kiểu luồng; snapshot chờ tối đa 3 s cho khung đầu tiên.
 - **Cái giá về riêng tư.** Để đọc tệp này, unit `lamp-control.service` của
   sản phẩm không ẩn thư mục `/run/lampos-eyes-image` như unit của mọi phần
   khác trừ mắt, lamp-seen và voice (PM đã đồng ý: Queue c7688637392, quyết định 1).
   lamp-control chạy với user `lampos`, nên unit này có thể đọc mọi khung hình
   mắt ghi khi camera mở, không chỉ khi có luồng. lamp-control chỉ đăng ký
-  `camera/image` và chỉ đọc tệp khi một máy có quyền `camera` đang mở luồng,
-  dấu đỏ trên vòng đèn đã hiện, và không bao giờ khi đèn ở chế độ riêng tư
-  (điều kiện của quyết định, có kiểm thử). Trước đây nó cũng có thể xin mọi
-  khung hình từ socket của mắt bất cứ lúc nào; khi đó mắt ghi nhật ký từng
-  bên đọc, còn việc đọc tệp này thì không được ghi nhật ký.
+  `camera/image` khi một máy có quyền `camera` đang mở luồng, và chỉ đọc tệp
+  cho một snapshot (một khung, khung mới nhất bus giữ) hoặc khi luồng đó đang
+  chạy, luôn cần quyền `camera` và không bao giờ khi đèn ở chế độ riêng tư
+  (`camera::tests::camera_image_is_read_only_for_a_snapshot_or_while_a_stream_runs`).
+  Điều kiện của quyết định là lamp-control chỉ đọc tệp khi một luồng có quyền
+  `camera` đang mở; lần đọc một khung của snapshot nằm ngoài câu chữ đó, nên
+  việc này còn chờ quyết định của PM, đã hỏi trên pull request. Trước đây nó
+  cũng có thể xin mọi khung hình từ socket của mắt bất cứ lúc nào; khi đó mắt
+  ghi nhật ký từng bên đọc, còn việc đọc tệp này thì không được ghi nhật ký.
+- Khi cập nhật, các phần được đổi lần lượt từng phần: lamp-control mới với
+  mắt cũ vẫn chạy (mắt cũ cũng nói `camera/image`); lamp-control cũ với mắt
+  mới (không còn tệp sight) từ chối mọi snapshot và mọi luồng không nhị phân
+  là "the camera is closed" cho đến khi nó cũng được cập nhật.
 - Việc thu nhỏ mỗi khung hình xuống 640x480 trong lamp-control đã được thử
   rồi bỏ: trên lamp-6baf, ở 24 khung hình một giây, nó tốn 41,5% một lõi
   CPU, so với 4,4% của socket cũ của mắt và 7,0% khi gửi nguyên khung hình
@@ -152,9 +189,6 @@ phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.soc
   [kiểm chứng](../verification/control-camera-topic-20261214/README.md)).
   Ảnh nhỏ hơn sẽ đến từ chế độ 640x480 của chính camera, không phải từ
   lamp-control.
-- Nơi lamp-control không thấy thư mục đó (ví dụ đèn mô phỏng), luồng gửi tệp
-  ảnh nhìn 320 điểm ảnh của mắt như trước. `camera.snapshot` vẫn đọc tệp ảnh
-  nhìn đó.
 
 ## Ai thắng
 
