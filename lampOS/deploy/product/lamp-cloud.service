@@ -24,7 +24,6 @@ StartLimitBurst=5
 
 [Service]
 # Product defaults from the 14 December switch review (#10573).
-Environment=LAMP_ENERGY_FROM_MODEL=on
 Environment=LAMP_FACES_PAGE=on
 Type=simple
 Environment=LAMP_CLOUD=on
