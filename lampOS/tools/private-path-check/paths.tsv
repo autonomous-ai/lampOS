@@ -45,7 +45,7 @@
 /run/lampos-eyes/look.jpg	move	camera
 /run/lampos-eyes/permit.sock	move	who
 /run/lampos-eyes/present	moved	who: eyes/near (#10353)
-/run/lampos-eyes/request.sock	move	who
+/run/lampos-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)
 /run/lampos-eyes/sight.jpg	move	camera
 /run/lampos-eyes/who.sock	move	who
 /run/lampos-gateway-bin	own	a folder
