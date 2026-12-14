@@ -63,6 +63,12 @@ So "energetic, playful and excited" is 5, "cheerful and curious" 3, "calm
 and quiet" or "a wise old owl" 1, and "playful but gentle" 1. "funny" is not
 "fun": whole words only.
 
+Setup saves an explicit movement choice before replacing the character text.
+Clearing removes the text first. Cloud reads the words before checking for a
+complete derived record. Missing or damaged records cannot authorize a request.
+Cloud checks again before a retry and discards a pending rating when the
+owner changes the words, clears them or chooses a level.
+
 When the relay is configured, the level
 said on `character/energy` for derived words is the model's instead of the
 table's: `lamp-cloud` asks once per saved words (`crate::energy_rate`), the

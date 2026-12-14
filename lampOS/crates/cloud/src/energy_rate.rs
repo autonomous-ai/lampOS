@@ -109,6 +109,15 @@ impl Rater {
     }
 
     async fn level_at(&mut self, words: &str, now: Instant) -> u8 {
+        self.level_if(words, now, || true).await
+    }
+
+    pub(crate) async fn level_if(
+        &mut self,
+        words: &str,
+        now: Instant,
+        current: impl Fn() -> bool,
+    ) -> u8 {
         if let Some((rated, level)) = &self.last
             && rated == words
         {
@@ -121,6 +130,9 @@ impl Rater {
         };
         let level = tokio::time::timeout(WITHIN, async {
             for _ in 0..2 {
+                if !current() {
+                    return None;
+                }
                 if let Some(level) = self.ask(words).await {
                     return Some(level);
                 }
@@ -130,6 +142,9 @@ impl Rater {
         .await
         .ok()
         .flatten();
+        if !current() {
+            return 1;
+        }
         match level {
             Some(level) => {
                 self.last = Some((words.to_owned(), level));
@@ -221,8 +236,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
         let bus = lamp_bus::Bus::new(root.path()).unwrap();
-        std::fs::write(dir.path().join("energy"), "2\nchosen\n").unwrap();
-        std::fs::write(dir.path().join("character"), "bright and cheerful").unwrap();
+
         let task = tokio::spawn(crate::settings::tell_energy(
             dir.path().to_owned(),
             Some(lamp_bus::Bus::new(root.path()).unwrap()),
@@ -248,11 +262,73 @@ mod tests {
                 .unwrap();
             }
         };
+        wait(1, false).await;
+        // First save stalls after the choice. Then the words arrive, with
+        // the reader already running. A broken record is never permission.
+        std::fs::write(dir.path().join("energy"), "2\nchosen\n").unwrap();
         wait(2, true).await;
+        std::fs::write(dir.path().join("character"), "bright and cheerful").unwrap();
+        std::fs::write(dir.path().join("energy"), "3\nchosen\n").unwrap();
+        wait(3, true).await;
+        std::fs::write(dir.path().join("energy"), "4\n").unwrap();
+        wait(4, false).await;
+        std::fs::remove_file(dir.path().join("energy")).unwrap();
+        wait(1, false).await;
         assert_eq!(asks.load(Ordering::SeqCst), 0);
         std::fs::write(dir.path().join("energy"), "2\nderived\n").unwrap();
         wait(5, false).await;
         assert_eq!(asks.load(Ordering::SeqCst), 1);
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn a_choice_while_the_relay_is_busy_wins_without_waiting_or_retrying() {
+        use lamp_msgs::Energy;
+        let dir = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let energy = dir.path().join("energy");
+        std::fs::write(&energy, "3\nderived\n").unwrap();
+        std::fs::write(dir.path().join("character"), "bright").unwrap();
+        let task = tokio::spawn(crate::settings::tell_energy(
+            dir.path().to_owned(),
+            Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            Some(Rater::new(&base, "key").unwrap()),
+        ));
+        let (mut conn, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut data = [0; 4096];
+        assert!(conn.read(&mut data).await.unwrap() > 0);
+        std::fs::write(&energy, "2\nchosen\n").unwrap();
+        let chosen = Some(Energy {
+            level: 2,
+            chosen: true,
+        });
+        let latest = || {
+            bus.latest(Energy::TOPIC)
+                .unwrap()
+                .and_then(|m| m.parse::<Energy>().ok())
+        };
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while latest() != chosen {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let _ = conn
+            .write_all(b"HTTP/1.1 500 Error\r\nContent-Length: 0\r\n\r\n")
+            .await;
+        assert!(
+            tokio::time::timeout(Duration::from_millis(600), listener.accept())
+                .await
+                .is_err()
+        );
+        assert_eq!(latest(), chosen);
         task.abort();
     }
 
