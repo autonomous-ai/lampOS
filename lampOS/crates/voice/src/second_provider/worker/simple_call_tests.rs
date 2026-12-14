@@ -456,8 +456,8 @@ fn simple_call_carries_the_call_for_15_s() {
 
 /// A turn a computer opened is a call, as a tap is (the Reviewer-lead's
 /// P2 1 on #8892: an explicit call the Harness team relies on,
-/// `docs/control.md`; the coordinator opens it only within 8 s of
-/// `turn.start`). A line in it with no "Hey Lamp" is answered; so is one
+/// `docs/control.md`; the coordinator applies the ordinary reply
+/// window after `turn.start`). A line in it with no "Hey Lamp" is answered; so is one
 /// just after a head tap.
 #[test]
 fn simple_call_a_computers_turn_and_a_tap_are_calls() {

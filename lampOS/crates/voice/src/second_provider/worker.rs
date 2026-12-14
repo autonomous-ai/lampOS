@@ -9947,8 +9947,8 @@ impl Heeding {
 
     /// With [`Self::taking_simple_calls`], the verdict on a line begun at
     /// `began_us`: let out when it calls the lamp (lamp-name heard the name
-    /// at its start, a head tap, or a turn a computer opened within 8 s of its
-    /// `turn.start`), is the lamp's own turn, or begins within
+    /// at its start, a head tap, or a turn a computer opened within the
+    /// ordinary reply window), is the lamp's own turn, or begins within
     /// [`crate::follows_on::WITHIN_US`]
     /// (20 s) of the end of the lamp's last words, measured to its start, as
     /// every answer's words move it on, and the route's fixed lines' (a
