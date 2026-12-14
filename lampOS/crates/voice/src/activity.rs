@@ -17,9 +17,6 @@ pub const END_SILENCE_BLOCKS: u16 = 60;
 /// separate Silero endpoint classifier or optional semantic confirmation.
 pub const V1_END_SILENCE_BLOCKS: u16 = 120;
 pub const MAX_UTTERANCE_BLOCKS: u32 = 12_000;
-/// What the detector says of a line held open [`MAX_UTTERANCE_BLOCKS`]: it
-/// has reset itself, and the line is cut ([`crate::admission::Step::TooLong`]).
-pub const UTTERANCE_BOUND: &str = "utterance exceeded 120 second bound";
 pub const MIN_END_SILENCE_BLOCKS: u16 = 30;
 pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 /// Scores below this are a low-activity block for every endpoint policy.
@@ -700,10 +697,6 @@ impl TurnDetector {
         self.ignore_through_us = None;
         if self.active {
             self.active_blocks += 1;
-            if self.active_blocks >= MAX_UTTERANCE_BLOCKS {
-                self.reset();
-                return Activity::Fault(UTTERANCE_BOUND);
-            }
             let speech = probability >= SILENCE_PROBABILITY;
             let quiet_before = self.silence_count;
             self.silence_count = if speech { 0 } else { self.silence_count + 1 };
@@ -769,6 +762,19 @@ impl TurnDetector {
             // Words so far that can't end a request: the end waits a little
             // longer (`crate::unfinished_words`).
             decision = self.hold_unfinished(decision, speech, quiet_before);
+            // Bound audio and provider work per segment. A continuous speaker
+            // can start the next segment immediately, with normal pre-roll.
+            // Stopped speech, however, stays discarded through its real pause.
+            if decision.is_none() && self.active_blocks >= MAX_UTTERANCE_BLOCKS {
+                self.await_pause = self.abandoned;
+                self.cancel_confirmation();
+                self.held_end = None;
+                self.trailing.clear();
+                decision = Some(EndpointDecision {
+                    basis: "segment_limit",
+                    ..EndpointDecision::silence(self.silence_count)
+                });
+            }
             if let Some(decision) = decision {
                 self.carry_end_lead();
                 self.active = false;
@@ -1028,6 +1034,12 @@ impl TurnDetector {
         self.await_pause = true;
     }
 
+    /// A segment boundary is not a pause that can rearm rejected speech.
+    /// Unlike a capture gap, sequence validation remains in force.
+    pub(crate) fn discard_segment_tail(&mut self) {
+        self.await_pause = true;
+    }
+
     /// Pending and late verdicts can never end a later utterance.
     fn cancel_confirmation(&mut self) {
         if let Some(confirmation) = self.confirmation.as_mut() {
@@ -1266,7 +1278,7 @@ impl ConfirmPolicy {
 /// Recorded with each local endpoint; not an acoustic speech-end measurement.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EndpointDecision {
-    /// `silence`, `model_complete`, `model_incomplete`, `model_uncertain`
+    /// `segment_limit`, `silence`, `model_complete`, `model_incomplete`, `model_uncertain`
     /// (a verdict between the thresholds, ended on the silence window) or
     /// `silence_fallback` (no usable verdict).
     pub basis: &'static str,
@@ -1706,6 +1718,70 @@ mod tests {
             .chunks_exact(CAPTURE_SAMPLES)
             .map(|chunk| chunk.try_into().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn continuous_speech_splits_without_missing_or_repeating_a_block() {
+        let mut detector = TurnDetector::default()
+            .with_confirmation(Box::new(Answers(0.97, None)), ConfirmPolicy::responsive())
+            .unwrap();
+        let limit = u64::from(MAX_UTTERANCE_BLOCKS);
+        let mut seen = Vec::new();
+        let mut ends = Vec::new();
+        for sequence in 1..=2 * limit + 40 {
+            match detector.push(
+                ObservedAudio {
+                    sequence,
+                    captured_at_us: sequence * 10_000,
+                    samples: [0; CAPTURE_SAMPLES],
+                },
+                0.95,
+            ) {
+                Activity::Start(prefix) => seen.extend(prefix.iter().map(|block| block.sequence)),
+                Activity::Continue(block) => seen.push(block.sequence),
+                Activity::End(block) => {
+                    seen.push(block.sequence);
+                    ends.push(block.sequence);
+                    let end = detector.last_endpoint().unwrap();
+                    assert_eq!(end.basis, "segment_limit");
+                    assert_eq!(end.quiet_ms(), 0);
+                }
+                Activity::Quiet => (),
+                Activity::Fault(reason) => panic!("{reason}"),
+            }
+        }
+        assert_eq!(ends, [limit, 2 * limit]);
+        assert!(seen.into_iter().eq(1..=2 * limit + 40));
+    }
+
+    #[test]
+    fn a_hand_stop_near_the_limit_still_waits_for_a_pause() {
+        let mut detector = TurnDetector::default();
+        let limit = u64::from(MAX_UTTERANCE_BLOCKS);
+        let mut sequence = 0;
+        let mut push = |detector: &mut TurnDetector, p| {
+            sequence += 1;
+            detector.push(
+                ObservedAudio {
+                    sequence,
+                    captured_at_us: sequence * 10_000,
+                    samples: [0; CAPTURE_SAMPLES],
+                },
+                p,
+            )
+        };
+        for _ in 1..limit {
+            push(&mut detector, 0.95);
+        }
+        detector.abandon_input((limit - 1) * 10_000);
+        assert!(matches!(push(&mut detector, 0.95), Activity::End(_)));
+        for _ in 0..100 {
+            assert!(matches!(push(&mut detector, 0.95), Activity::Quiet));
+        }
+        for _ in 0..END_SILENCE_BLOCKS {
+            assert!(matches!(push(&mut detector, 0.0), Activity::Quiet));
+        }
+        assert!((0..START_BLOCKS).any(|_| matches!(push(&mut detector, 0.95), Activity::Start(_))));
     }
 
     /// A classifier that answers every request at once with `probability`.
