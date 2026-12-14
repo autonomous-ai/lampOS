@@ -605,46 +605,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Eh, perdón, ¿alguien dijo algo?",
         ],
     ),
-    // Before the rest of an answer a wordless cut ended, picked up again in a
-    // busy room (`LAMP_CUT_IN_WORDLESS_RESUMES`, on in the product, #7413).
-    (
-        crate::cut_in_wordless::BRIDGE,
-        [
-            "Dù sao thì,",
-            "それでね、",
-            "总之，",
-            "아무튼,",
-            "Bref,",
-            "Nå, men",
-            "En fin,",
-        ],
-    ),
-    // The same, when it was cut again within the minute.
-    (
-        crate::cut_in_wordless::AGAIN,
-        [
-            "Ôi, lại bị ngắt rồi. Dù sao thì,",
-            "おっと、また途切れちゃった。それでね、",
-            "哎呀，又被打断了。总之，",
-            "앗, 또 끊겼네요. 아무튼,",
-            "Oups, encore coupée. Bref,",
-            "Ups, afbrudt igen. Nå, men",
-            "Uy, me interrumpieron otra vez. En fin,",
-        ],
-    ),
-    // A third wordless cut within the minute: why it stops, and how to go on.
-    (
-        crate::cut_in_wordless::PAUSE,
-        [
-            "Ở đây hơi ồn, nên mình tạm dừng nhé. Khi nào muốn nghe tiếp thì cứ gọi 'Lamp' nhé.",
-            "ここは少しにぎやかだから、いったん止めるね。続きを聞きたいときは「Lamp」って呼んでね。",
-            "这里有点吵，我先停一下。想听下去的时候，叫一声“Lamp”就行。",
-            "여기가 좀 시끄러워서 잠깐 멈출게요. 계속 듣고 싶으면 'Lamp'라고 불러 주세요.",
-            "C'est un peu bruyant ici, alors je fais une pause. Dites simplement « Lamp » quand vous voulez que je continue.",
-            "Her er lidt larmende, så jeg holder en pause. Sig bare »Lamp«, når du vil have mig til at fortsætte.",
-            "Hay un poco de ruido aquí, así que voy a hacer una pausa. Solo di “Lamp” cuando quieras que siga.",
-        ],
-    ),
     // What it says when a line by name gets no words twice
     // (`LAMP_NO_WORDS_AGAIN`, off in the product; Tests' P3 on #4723).
     (
@@ -1249,7 +1209,7 @@ pub fn heard_in(
 }
 
 /// The second route's file for the coordinator's own streams, the stop
-/// words' and the wait words', heard in the owner's language
+/// words, heard in the owner's language
 /// ([`heard_in`]).
 pub fn hearing_config_from_env() -> std::io::Result<Option<crate::second_config::SecondConfig>> {
     Ok(crate::second_config::load_from_env()?.map(|config| heard_in(config, from_environment())))
@@ -1530,7 +1490,7 @@ mod tests {
         }
     }
 
-    /// The stop and wait words' streams hear the owner's language; English
+    /// The stop words' streams hear the owner's language; English
     /// leaves the file's.
     #[test]
     fn the_coordinators_streams_hear_the_owners_language() {

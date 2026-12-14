@@ -31,12 +31,8 @@ const MAX_HEARD: usize = 128;
 /// The same with a yield's first words kept (#828): 1.6 s before the
 /// onset, the duplex hold's 1.2 s after it, and room to spare.
 const FIRST_WORDS_HEARD: usize = 320;
-/// The same for a sound that waits while an answer is still to come
-/// (#1123): its pre-roll (`activity::PRE_ROLL_BLOCKS`, 30), the duplex
-/// hold's 1.2 s (120), and room to spare. At its decision, 1 s after its
-/// trigger, it holds about 130 blocks, which [`MAX_HEARD`] would not (the
-/// reviewer and the first builder on #1130).
-const WAITED_HEARD: usize = 192;
+/// The backchannel hold retains the pre-roll and the entire 1.1 s yield.
+const BACKCHANNEL_HEARD: usize = 192;
 
 /// With onset fade, the reply's level while someone is heard
 /// over it and the yield is not yet decided: -12 dB. Lower than a person's
@@ -421,14 +417,6 @@ impl PlaybackMask {
             duplex.max_heard = duplex.max_heard.max(FIRST_WORDS_HEARD);
         }
     }
-    /// Remember enough hearing for a sound that waits while an answer is
-    /// still to come (#1123, [`WAITED_HEARD`]); never less than is kept
-    /// already.
-    pub fn keep_waited_sound(&mut self) {
-        if let Some(duplex) = self.duplex.as_mut() {
-            duplex.max_heard = duplex.max_heard.max(WAITED_HEARD);
-        }
-    }
     /// The yield in force waits for the words said in it, with
     /// `LAMP_STOP_WORDS=heard` (#828): see `Interruption::await_words`.
     pub fn await_words(&mut self) {
@@ -472,15 +460,14 @@ impl PlaybackMask {
     /// its words, and a backchannel resumes the reply. See
     /// `Interruption::hold_backchannels`. Only with ears. A commit held to
     /// the yield's deadline (1.1 s) keeps its pre-roll and onset with it,
-    /// more than [`MAX_HEARD`] remembers: as much is kept as for a waited
-    /// sound ([`WAITED_HEARD`]).
+    /// more than [`MAX_HEARD`] remembers.
     /// The words are asked for after `crate::stop_words::FINALIZE_AFTER_STILL_BLOCKS`.
     pub fn hold_backchannels(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex
                 .interruption
                 .hold_backchannels(crate::stop_words::FINALIZE_AFTER_STILL_BLOCKS);
-            duplex.max_heard = duplex.max_heard.max(WAITED_HEARD);
+            duplex.max_heard = duplex.max_heard.max(BACKCHANNEL_HEARD);
         }
     }
     /// Whether backchannels are held ([`Self::hold_backchannels`]).

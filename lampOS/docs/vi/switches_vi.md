@@ -1,5 +1,15 @@
 # Các công tắc
 
+## Ngắt lời (14 tháng 12)
+
+Người dùng có thể nói tiếp để sửa yêu cầu trước khi đèn bắt đầu trả lời.
+Sau khi dừng đèn bằng tay hoặc chạm đầu đèn, hệ thống vẫn xét câu ngắn
+theo quy tắc thông thường. Mọi bo mạch, kể cả ReSpeaker Lite, đều tính
+tín hiệu bắt đầu lời nói như nhau ở chế độ song công. Khi bị ngắt mà
+không nhận được lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một
+phần câu, đèn vẫn có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách
+giữa các lần hỏi. Lệnh dừng được ưu tiên.
+
 ## Thông báo khi mất mạng hoặc dịch vụ từ chối (14/12/2026)
 
 Mỗi lượt được nhận là lời nói khi mất mạng đều có thông báo tại đèn,
@@ -1544,15 +1554,9 @@ công tắc của tính năng nhìn: `LAMP_LOOK_ASKED_ABOUT`, `LAMP_LOOK_ASKED_F
 `LAMP_LOOK_BEFORE_WORDS`, `LAMP_LOOK_OUTLASTS_WORDLESS`,
 `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`,
 `LAMP_LOOK_SAYS_CANT_TELL`, `LAMP_LOOK_FIGURES_SEEN` và
-`LAMP_LOOK_WAITS_LONGER`. `LAMP_WAIT_KEEPS_ANSWER` vẫn là `on` như trước:
-lần đếm riêng của `words` ("Wait.", "No." và tiếng ho trong lúc chờ câu trả
-lời) chạy hai lần trên lamp-6baf ngày 10 Dec và không đạt (bản ghi của hai
-lần chạy, cùng các dòng journal, ở cùng thư mục verification bên dưới:
-`wait-count-20261210-2059.md` và `wait-count-20261210-2258.md`), vì chữ của tiếng
-ngắn hầu như không về kịp trước khi nó được quyết định; `words` chờ bản sửa
-luồng nghe chữ đó ở một PR sau.
+`LAMP_LOOK_WAITS_LONGER`.
 Khi chín công tắc cùng bật, bộ thử nhìn trên lamp-6baf (100 cảnh, 9 Dec
-22:56; lần chạy đó còn đặt `LAMP_WAIT_KEEPS_ANSWER=words`) trả lời đúng 64
+22:56, trên bản cũ) trả lời đúng 64
 trên 73 câu hỏi cần nhìn và chỉ 1 câu sai một cách tự tin; kết quả từng cảnh ở
 [verification/look-train-lamp-6baf-20261209](../verification/look-train-lamp-6baf-20261209/README.md).
 Trong mã, mỗi công tắc vẫn tắt trừ khi được đặt; muốn tắt lại trên một đèn thì

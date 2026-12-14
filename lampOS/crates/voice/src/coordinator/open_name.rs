@@ -9,8 +9,7 @@
 //! Once the second route's final words for the turn in
 //! hand end before a name (`known_faces::opens_a_name`), a sound that began
 //! within `second_provider::OPEN_NAME_WITHIN` (2.5 s) of the turn's end, before any of
-//! its answer was heard, goes on from it. The answer wait (#1123, with its
-//! words) doesn't let it go, and its Start says it goes
+//! its answer was heard, goes on from it. Its Start says it goes
 //! on from the turn given up, so the second route asks the two as one line.
 //! That route holds the answer meanwhile (`Engine::waiting_for_a_name`). The
 //! keeper's pause, the busy-room hold and asker-first still judge it: they
@@ -25,14 +24,6 @@ const GOES_ON_WITHIN_US: u64 = crate::second_provider::OPEN_NAME_WITHIN.as_micro
 /// lets the line said next take the turn at once (`on`; off unless set; only
 /// with `LAMP_SECOND_NAME_CARRIES=on` on the second route).
 ///
-/// Why: the second route holds a bare "Lamp." for the line after it, as
-/// long as `second_provider::NAME_CARRIES_FOR` (2.5 s). But the line after
-/// it began while that answer was awaited, so the answer wait (#1123) judged
-/// it as a sound: one that ended or went quiet before it had gone on was let
-/// go as the room's, and the name was answered as a call. On lamp-4ace on
-/// 24 October "Lamp, {2 s} tell me a joke." went so in 2 of 10 pause lines
-/// with `LAMP_WAIT_KEEPS_ANSWER=on` ("Yes?", "Mm? I'm here."), and 1 of 10
-/// with `words`, whose words were not back before it was let go.
 /// With the second route's name carrying the line after it (always on a
 /// product lamp since 11 Dec; it needs only the name's carry).
 pub(super) fn call_takes_next_from_environment() -> bool {
