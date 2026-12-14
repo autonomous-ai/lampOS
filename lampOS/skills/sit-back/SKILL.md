@@ -1,14 +1,13 @@
 ---
 name: sit-back
-description: When someone has leaned in toward the desk for about a minute, the lamp says in one short, kind line that it's a good moment to sit back, and gives a short warm word when they do.
+description: When someone has leaned in toward the desk for about a minute, the lamp says in one short, kind line that it's a good moment to sit back.
 ---
 
 # Sit back
 
 When you have leaned in toward your desk for about a minute, the lamp
 turns to you and says, in one short, kind line, that it might be a good
-moment to sit back for a bit. When you sit back a minute after that, it
-gives you a short warm word.
+moment to sit back for a bit. When you sit back, the lamp stays quiet.
 
 What it watches: only what the lamp's eyes already say of the person at the
 desk, that your face is nearer the lamp than it was as you sat down this
@@ -27,9 +26,7 @@ What it says and when:
   an hour, shared with the others and its own last one included, whichever
   kind (a seen remark too), at most 6 wellbeing lines a day between them,
   and never within a minute after you talk with the lamp: it waits, then
-  speaks. The warm word after you sit back is part of its line, not
-  another.
-- No warm word for coming back after a break: only for sitting back.
+  speaks.
 - "Not today" or "stop the sit-back reminders" to the lamp snoozes it until
   tomorrow morning or turns it off until you ask for it again. The
   wellbeing nudges share that one function, which stops the last of them.

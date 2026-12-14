@@ -1178,8 +1178,8 @@ fn a_dropped_morning_lets_welcome_back_greet_after_it() {
     assert!(waits < dropped, "{said:?}");
     assert_eq!(
         said.iter().filter(|why| why.contains("waits")).count(),
-        2,
-        "each of its two hellos says it once: {said:?}"
+        1,
+        "the single greeting waits once: {said:?}"
     );
 }
 
@@ -1212,7 +1212,7 @@ fn without_bedtime_morning_welcome_back_does_not_wait() {
     let welcome = welcome_back(root.path());
     let notes = lamp_skills::yield_notes(std::slice::from_ref(&welcome));
     let note = "welcome-back: yields_to bedtime-morning's morning, which is not a loaded daily trigger: ignored, it does not wait";
-    assert_eq!(notes, vec![note, note], "one for each of its two hellos");
+    assert_eq!(notes, vec![note]);
     let bedtime = bedtime_morning(root.path());
     assert!(lamp_skills::yield_notes(&[bedtime, welcome.clone()]).is_empty());
     let mut engine = Engine::new(vec![welcome], true)
@@ -1514,7 +1514,7 @@ fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
     );
 }
 
-/// The real welcome-back folder, as installed, with its `[present]` values
+/// The installed greeting stays short even with the legacy present setting
 /// (`LAMP_NUDGES_PRESENT=on`, #5207).
 fn welcome_back_present(root: &Path) -> Skill {
     welcome_back(root);
@@ -1533,10 +1533,8 @@ fn hellos(engine: &mut Engine, (from, to): (u64, u64), face_at: u64) -> Vec<Stri
             let face = if minute >= face_at { FACE } else { EMPTY };
             for run in engine.observe(Faces::TOPIC, now, face, None) {
                 words.extend(run.calls.into_iter().filter_map(|call| match call {
-                    // The day's first hello alone asks the voice for its
-                    // one question (#5207, the played check on lamp-9adf).
                     Call::Words(words) => {
-                        assert_eq!(words.question, words.words == FIRST_TODAY);
+                        assert!(!words.question);
                         Some(words.words)
                     }
                     _ => None,
@@ -1547,21 +1545,15 @@ fn hellos(engine: &mut Engine, (from, to): (u64, u64), face_at: u64) -> Vec<Stri
     words
 }
 
-const FIRST_TODAY: &str = "They are at their desk for the first time today. Say a hello and their name if you know it, then ask what's first today, in one short line: nothing else.";
 const BACK: &str = "They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.";
 
-/// With the switch, the day's first arrival before noon is one hello with
-/// "what's first today?", never a second hello beside it; the next arrival
-/// is the plain hello, and so is the next day's first after noon.
 #[test]
-fn with_the_switch_the_days_first_arrival_asks_whats_first_once() {
+fn morning_arrivals_get_one_plain_hello_each() {
     let root = private_root();
     let mut engine = Engine::new(vec![welcome_back_present(root.path())], true)
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     let said = hellos(&mut engine, (MORNING - 6, MORNING + 3), MORNING);
-    assert_eq!(said, vec![FIRST_TODAY]);
-    // Away past the five minutes and back at 08:00: the day's chance is
-    // spent, so the hello is the plain one.
+    assert_eq!(said, vec![BACK]);
     let said = hellos(&mut engine, (MORNING + 3, 8 * 60 + 1), 8 * 60);
     assert_eq!(said, vec![BACK]);
 }
