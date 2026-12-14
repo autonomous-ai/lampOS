@@ -14,7 +14,7 @@ and the idle head, and never decide whether the ring may show anything or
 the body may move. Warmth has no reader yet: nothing the lamp shows has a
 colour warmth Mood could move.
 
-The component is off unless explicitly enabled. There is no model, transcript
+The service publishes the shared state whenever it runs. There is no model, transcript
 classification, word storage, face history, familiarity learning (the eyes keep how often a
 remembered person comes, #1670) or private
 restart record. A restart starts from the current local time, with calm
@@ -58,8 +58,8 @@ no history of anyone.
 | Calm energy | Baseline 0.30. An accepted bang adds 0.25 to a transient component with a 15-second half-life and 120-second cooldown. Total energy is capped at 0.70, including the air offset. |
 | Warmth | Baseline 0.60. Kindly touch adds 0.05 to an excess capped at 0.25; the excess has a 20-minute half-life and a 10-second cooldown. |
 | Future explicit feedback | While awake, typed thanks adds 0.04 and laughter 0.03, within the same warmth bound and cooldown. These are not inferred from words or available as live semantic observations. |
-| Smiled at (#1671, `LAMP_MOOD_SEEMS=on`) | Two `positive` reads in a row of the near face (about 4 s) add 0.10 energy, half an accepted bang's, with the same 15-second half-life, and 0.03 warmth, as laughter, within its bound and cooldown. At most once in 120 seconds; a smile held on doesn't add again. Seen only as the resting ring's breath a touch quicker and the idle head a touch livelier for some seconds: nothing turns to the person and nothing is said. |
-| Someone low (#1671, `LAMP_MOOD_SEEMS=on`) | Three `negative` reads in a row (about 6 s) let go energy's transient and lower energy 0.10 for two minutes while a face is near: a slower breath and fewer idle moves, keeping them company quietly. A smile, or nobody near (said, or the face's lease lapsing), ends it, and it doesn't come back with the face. It doesn't renew while they stay low: after two minutes the lamp is its usual self beside them. A change of near face doesn't end it or a run of reads, since one person's passing id changes often; a second person who sits down beside someone low finds the lamp quiet for the rest of those two minutes. |
+| Smiled at (#1671) | Two `positive` reads in a row of the near face (about 4 s) add 0.10 energy, half an accepted bang's, with the same 15-second half-life, and 0.03 warmth, as laughter, within its bound and cooldown. At most once in 120 seconds; a smile held on doesn't add again. Seen only as the resting ring's breath a touch quicker and the idle head a touch livelier for some seconds: nothing turns to the person and nothing is said. |
+| Someone low (#1671) | Three `negative` reads in a row (about 6 s) let go energy's transient and lower energy 0.10 for two minutes while a face is near: a slower breath and fewer idle moves, keeping them company quietly. A smile, or nobody near (said, or the face's lease lapsing), ends it, and it doesn't come back with the face. It doesn't renew while they stay low: after two minutes the lamp is its usual self beside them. A change of near face doesn't end it or a run of reads, since one person's passing id changes often; a second person who sits down beside someone low finds the lamp quiet for the rest of those two minutes. |
 | Air | Fresh CO2 at or above 1,200 ppm must remain uninterrupted for ten minutes before an energy offset can grow toward -0.08, with a five-minute half-life. Freshness loss or clear air ends the sustained qualification. |
 | What it felt (#3691) | Mood names the feeling behind the numbers in `mood/state`'s optional `felt`. A smile or kindly touch is `glad` for 90 seconds (`FELT_HOLD_US`). Three negative face readings start a two-minute `low` spell that ends early when nobody is near. A smile ends the spell, even during its cooldown. A kindly touch still lifts warmth during the spell and leaves `low` in place. A bang and the air affect energy alone. Sleep ends any feeling. |
 
@@ -223,7 +223,7 @@ shape, age and ordering checks before the pure engine accepts an event.
 | `air/state` / `AirState` | `air` | 15 s | Fresh CO2 metadata for the sustained air offset. |
 | `schedule/due` / `ScheduleDue` | `schedule` | 3 s | A user-created due-item token, not reminder text, delivery acknowledgement or speech permission. |
 | `humans/familiar` / `HumanFamiliar` | `eyes` | 5 s | The level of the remembered person recognised at the lamp, or none; no name (#1670, product recognition). Held for its lease, never kept. |
-| `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's), with `LAMP_MOOD_SEEMS=on`; without it Mood doesn't subscribe to it, and the adapter drops any before it is read (#1671, `lamp-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only Blendshape V2's reads are taken: a FER+ read (`from: fer_plus`, or no `from`) within 10 s of Blendshape's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
+| `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's) (#1671, `lamp-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only Blendshape V2's reads are taken: a FER+ read (`from: fer_plus`, or no `from`) within 10 s of Blendshape's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
 | `mood/nudge` / `MoodNudge` | `addons` | 3 s | A kept add-on's nudge (#2530, [addons.md](addons.md)), written only by the add-ons' judge with `LAMP_ADDONS=on`. Energy moves both ways and warmth up only, each 0.1 at most, added before Mood's own clamps, so neither passes them. Held until its `until_us` (10 minutes at most), fading over its last minute; the newest replaces the last; none is taken asleep, and sleep ends one. |
 
 **On the second voice route** (`LAMP_VOICE_ROUTE=second`, the owner's rule
@@ -300,26 +300,21 @@ response.
 The process has this explicit opt-in interface:
 
 ```sh
-lamp-mood serve --enable --zone Asia/Ho_Chi_Minh --bus-root /run/lampos-bus
+lamp-mood serve --zone Asia/Ho_Chi_Minh --bus-root /run/lampos-bus
 ```
 
-`--zone` is required when enabled and resolves an IANA timezone through Jiff's
+`--zone` is required and resolves an IANA timezone through Jiff's
 bundled rules, or `system`: the lamp's own zone (`/etc/localtime`), followed
 as it changes ([local-time](../crates/local-time/src/lib.rs), as Schedule and
 Skills take it). `--run-for-ms N` bounds an observational run from 1 to 86,400,000 ms.
 `--clock-id ID` is a test-only clock identity override. Duplicate and unknown
-options are rejected. `LAMP_MOOD=on` in the environment is `--enable`; any
-other value is not. Without either, startup exits before clock lookup,
-timezone resolution, bus access, signal setup or threads.
+options are rejected.
 
 The product unit, `deploy/product/lamp-mood.service` (#1670), runs
 `lamp-mood serve --zone system --bus-root /run/lampos-bus` as `lampos`, after
-setup, and is off unless a drop-in sets `Environment=LAMP_MOOD=on`. Off, it
-prints its disabled result, exits 0 and stays inactive, with nothing on the
-bus touched. The unit sets `LAMP_MOOD_SEEMS=on` (#2799), so once Mood is on
-it takes how the near face seems from the product eyes' Blendshape V2 reader
-(FER+ is never in the product). A test runs the binary with each value of the switch, and on
-Linux with `--zone system`.
+setup. It takes the expression kind from fresh `humans/seems` messages from
+the eyes. The product uses Blendshape V2. Tests exercise the system zone
+on Linux and verify that stale environment settings cannot disable Mood.
 
 The runtime separates one state owner from one bus worker. Both use a 5 ms
 loop; the worker drains at most four messages per topic per poll and at most
@@ -413,10 +408,7 @@ The rule for turning Mood on on a lamp, lamp-4ace first (the first builder on
 - **Builds:** lamp-voice and lamp-expression from a build with #1728 and
   #1749, so the ring and Expression read Mood's breath, and `lamp-mood` from
   the same build. lamp-4ace's Expression is pinned by hash, so it moves too.
-- **The switch:** `LAMP_MOOD=on` for `lamp-mood`, the product unit's drop-in
-  above, or on lamp-4ace (which has no `lamp-mood` unit of its own) the same
-  as `orangepi`. Nothing else: the ring and Expression read it whenever it
-  runs.
+- **One publisher.** The ring and Expression read the same fresh `mood/state`. Run trials only where no other Mood service is publishing.
 - **Familiarity** comes from product recognition for people who asked to
   be remembered. A run without recognition supplies no level.
 
@@ -429,7 +421,7 @@ sudo MOOD_BIN=/opt/lampOS/mood/current/lamp-mood EVAL=/path/to/lamp-voice-eval \
 ```
 
 It taps `expression/body` for 60 s with Mood off, then starts `lamp-mood` as
-a transient unit (`lamp-mood-check`, `LAMP_MOOD=on`, as `RUN_AS`, orangepi
+a transient unit (`lamp-mood-check`, as `RUN_AS`, orangepi
 by default) and taps `expression/body` and `mood/state` for 60 s more. Then
 it stops Mood, with nothing installed. The shell only runs the minute: the
 numbers are `lamp-voice-eval mood-minute DIR`'s (`crates/voice-eval/src/mood_minute.rs`),
@@ -478,7 +470,7 @@ of its own, so it plans each move on `expression/state` and asks the body
 for nothing. It's refused, with nothing changed, while a Mood already runs
 (`lamp-mood.service` or a trial's left behind). Then, after the trial's mark so the readers' first lines are
 seen, it starts `lamp-mood` as a transient unit (`lamp-trial-mood`,
-`LAMP_MOOD=on`, as Expression's user). It passes on all of these within
+as Expression's user). It passes on all of these within
 120 s:
 
 - `mood/state`'s breath at a pace other than 1, its `pace` and `phase` in
@@ -528,7 +520,7 @@ First can start with a one-minute metadata-only trial of the provisioned
 binary, leaving all physical consumers unchanged:
 
 ```sh
-lamp-mood serve --enable --zone Asia/Ho_Chi_Minh --bus-root /run/lampos-bus --run-for-ms 60000
+lamp-mood serve --zone Asia/Ho_Chi_Minh --bus-root /run/lampos-bus --run-for-ms 60000
 ```
 
 In another shell, observe the existing topic without retaining input words
@@ -542,9 +534,7 @@ Expect the current host clock identity, one publisher session, advancing
 sequences, bounded scalars and familiarity `unknown`; roughly one update per
 second plus meaningful changes. Sleep has awake zero and no attention.
 The process prints its fixed counters on normal exit; the retained state
-loses authority after its 2.5-second TTL. Running `lamp-mood serve` without
-`--enable` prints its disabled result and touches no bus files. Stop the
-optional producer to roll it back; there are no deployment or consumer changes.
+loses authority after its 2.5-second TTL. Consumers return to their plain breathing pace when the signal expires.
 
 This command alone does not record the day. The qualified capture procedure
 must specify the accepted metadata schema, privacy filtering, receipt times

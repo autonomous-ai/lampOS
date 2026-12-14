@@ -121,7 +121,7 @@ Environment=LAMP_EYES_FAST_STREAM=on
 # why and rules are its row in docs/switches.md.
 Environment=LAMP_EYES_MESH_SMALL_SKIP=on
 # Product recognition also publishes a nameless familiarity level on humans/familiar (#1670).
-# How the near face seems, on humans/seems for Mood's LAMP_MOOD_SEEMS (#1671, #2799): Google's
+# How the near face seems, on humans/seems for Mood (#1671, #2799): Google's
 # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)
 # never runs here: its training pictures are for research only. Nothing is read without the
 # lamp's kept yes, for everyone it sees, in /var/lib/lampOS/consent/face-expressions.json (privacy-switch.md). The mesh
