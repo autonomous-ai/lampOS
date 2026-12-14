@@ -292,8 +292,8 @@ cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#999
 
 Luôn bật, không còn công tắc (trước là `LAMP_NAME_ALONE_LOOKS`); chỉ có tác dụng
 cùng `LAMP_SECOND_NAME_CARRIES=on` và `LAMP_SIMPLE_CALL=on` trên route thứ hai,
-luôn đi cùng lời gọi tên nhận câu hỏi sau nó. Ban ngày cũng như ban đêm
-(`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
+luôn đi cùng lời gọi tên nhận câu hỏi sau nó. Ban ngày cũng như ban đêm,
+một câu chỉ có tên đèn ("Hey Lamp") không được
 trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
 đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
 được trả lời. Câu bắt đầu trong khoảng đó mà không có gì cho thấy cùng một người nói (giọng không thấy mặt) thì được xét như câu riêng; nếu bị giữ, tên được trả lời thay cho nó như khi tắt công tắc, khi quy tắc cho câu của chính tên đi qua (chỉ giấc ngủ ban đêm vẫn giữ tên lại, `name_alone_held`; ROW FAIL của Seventh trên Finn, #9784, 10/12: 6 trên 40 lời gọi cảnh B được trả lời, so với 20 khi tắt, ~/lamp-rows/seventh-9784/out-b028-1210-144325-live; kiểm thử `name_carries::looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_place`). Gọi tên lần nữa trong lúc đang giữ (tên trơn, hoặc lời gọi lamp-name nghe thấy) cũng chỉ được nhìn, không trả lời, giữ thêm 5 s mới và vẫn giữ lời gọi đầu. Với LAMP_SIMPLE_CALL, câu trong lúc giữ chỉ được trả lời khi tên trước đó là lời gọi lamp-name nghe thấy: câu được cho qua như câu của lời gọi đó, dù tên bị giữ chưa từng được cho qua (journal `said by a called name held with the look: the call's line, let out (LAMP_NAME_ALONE_LOOKS)`); sau một tên trơn chỉ bộ chuyển giọng nói thành chữ nghe được, câu vẫn bị giữ vì không có lời gọi. Tên bị giữ được giữ thêm 3 s sau lúc hết chờ (`LATE_START_GRACE`) cho câu có Start đến muộn: câu đó chỉ đi kèm tên khi âm thanh đầu tiên của nó bắt đầu trong lúc chờ (Alex, 10/12, #9941 + #10037 trên 19145: hết chờ mà không câu nào được ghép 22 lần, trong khi 22/24 câu hỏi sau tên bị giữ bắt đầu trong lúc chờ). Ban ngày, một tên là lời gọi bị giữ (chỉ nhìn) vẫn giữ quyền mang theo của lời gọi (`worker::CALL_CARRIES_FOR`, 15 s từ lúc hết chờ tới âm thanh đầu tiên của câu, như quyền mang theo của quy tắc sau một lời gọi, đặt ngay khi tên bị giữ; lệnh dừng bằng tay, đầu hay bằng lời đều xoá nó; không áp dụng ban đêm): với LAMP_SIMPLE_CALL, câu trong khoảng đó, bắt đầu trong lúc chờ hay sau đó, dù không ghép được với tên vẫn được cho qua như câu của lời gọi (Nova, 11/12, cảnh B: khi chỉ đặt lúc hết chờ, câu hỏi bắt đầu ở giây 2,6 của lúc chờ 4,6 s bị giữ, 4/20 được trả lời so với 11/20 khi tắt; ~/lamp-rows/seventh-9784/out-74ff-1211-130520-live, lượt VOID với 2 cặp đủ; kiểm thử `name_carries::looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the_calls`). Trên đèn việc ghép hai câu hiếm khi xác nhận được (name_carried 0–4 mỗi nhánh trong bốn lần A/B ngày 10/12, trong đó out-b028-1210-194545-live là lượt VOID với 1 cặp), và trước bản này câu hỏi sau lời gọi bị giữ vẫn bị giữ (Alex, 10/12, cảnh B: 5/40 khi bật so với 26/40 khi tắt; ~/lamp-rows/seventh-9784/out-9adf-1210-172337-live/ab-report.txt). Mỗi
@@ -512,36 +512,6 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../secon
 đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
 Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
 
-## Nhắc việc đúng giờ được nói bằng câu cố định (#9784, `LAMP_REMINDER_SAID_FIXED`)
-
-Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ đến worker của
-tuyến thứ hai, và chỉ có tác dụng khi tuyến đó nói nhắc việc
-(`LAMP_VOICE_ROUTE=second`, `LAMP_SCHEDULE_SPEAK`). Một nhắc việc hoặc hẹn giờ đến hạn đúng
-giờ (biết độ trễ và trễ dưới 3 phút), một mình (không ghép cái nào) và không
-phải nói lại sau khi bị cắt (`provider_worker::reminder_plain`) được nói như
-câu của chính đèn, không hỏi chat (`second_provider::say_reminder_fixed`):
-đúng lời của chuông ngoại tuyến (`language::ring_words`: "You have a reminder.",
-với hẹn giờ là "Your timer is done.", theo ngôn ngữ của chủ, rồi nội dung của nó), phát dần từ giọng như một câu cố
-định, giữ trong luồng hội thoại là lời của đèn, và kết thúc như một lượt đã trả
-lời, nên coordinator hoàn tất mục đó như với câu của chat. Nhắc việc trễ, nhắc
-việc ghép và lần nói lại vẫn do chat diễn đạt như trước; hẹn giờ một mình cũng
-được nói bằng câu cố định, vì món uống nước trong cảnh nói chuyện là hẹn giờ và
-câu chỉ-cho-nhắc-việc bật 0 lần trong 2/2 block có bật công tắc (Nova, 10/12,
-~/lamp-rows/seventh-9784/out-74ff-1210-090714-live). Journal ghi
-`request N: a due reminder is said as the lamp's own line, no chat asked
-(LAMP_REMINDER_SAID_FIXED)`. Tắt thì mọi nhắc việc do chat diễn đạt như trước.
-
-Lý do: do chat diễn đạt, lời nhắc đến quá muộn so với khoảng lặng khi mọi người
-nói chuyện trong phòng (trung vị 4.1 s, n=3888): câu tiếp theo của người bắt đầu
-0.0-1.3 s sau khi lời nhắc bắt đầu phát (n=22; 22 trên 23 câu đèn tự nói đè lên
-người, 20.53 giờ cảnh, 8-9/12, một đèn; ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). Hiệu quả chỉ là
-ước tính, chưa đo trên đèn.
-
-Người dùng nhận thấy: nhắc việc đến hạn được nói ngay bằng câu cố định "You have
-a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói chuyện.
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
-
 ## Độ giống giọng của câu tiếp lời chỉ dùng để đo (#10529)
 
 Với `LAMP_SIMPLE_CALL`, nếu câu đã được nhận vì bắt đầu trong vòng 20 giây
@@ -659,8 +629,8 @@ mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
 (`Engine::joining_a_called_names_line`). Trước đây, khi tắt, câu đó được xét như câu riêng
 và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
 `called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
-("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm
-(`LAMP_REST_THROUGH_SOUNDS`), khi có dấu hiệu hai người, hay khi câu của tên
+("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm,
+khi có dấu hiệu hai người, hay khi câu của tên
 không phải lời gọi. Kiểm thử:
 `name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`.
 
@@ -1193,7 +1163,6 @@ trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc t
 | `LAMP_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
 | `LAMP_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
 | `LAMP_WEATHER_BACKUP` | tắt | `on`: khi Open-Meteo không mở được hoặc trả lỗi 5xx, dự báo thời tiết lấy từ MET Norway | tắt cho đến khi thử trên đèn |
-| `LAMP_WEATHER_DOH` | tắt | `on`: khi máy chủ thời tiết không mở được, hỏi địa chỉ qua DNS-over-HTTPS của Google | tắt cho đến khi thử trên đèn |
 
 Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
 `LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
