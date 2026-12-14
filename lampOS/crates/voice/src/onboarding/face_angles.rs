@@ -890,8 +890,23 @@ fn countdown() {
         if let Some(wait) = at.checked_sub(began.elapsed()) {
             std::thread::sleep(wait);
         }
-        say(line);
+        // The app's stop cuts the countdown between beats (lamp-e82d, 14
+        // Dec: "two, one" and the shutter played after a skip).
+        if stop_asked() {
+            return;
+        }
+        // A beat that cannot begin at once is dropped, never said late
+        // behind another line.
+        say_within(line, BEAT_BEGINS_MS);
     }
+}
+
+/// The longest a countdown beat may wait to begin.
+const BEAT_BEGINS_MS: u64 = 2_000;
+
+/// Whether the app's stop is asked and not yet taken by [`run`].
+fn stop_asked() -> bool {
+    STOP.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// A camera shutter's click, synthesized: the mirror's slap and the
@@ -1427,12 +1442,19 @@ fn run(
         let mut events = Vec::new();
         let mut over = None;
         for action in std::mem::take(&mut todo) {
+            // Stopped by the app: no cue, countdown or capture after it.
+            if stop_asked() {
+                break;
+            }
             match action {
                 Action::Say(COUNTDOWN) => {
                     if !cued {
                         look_back(eyes);
                     }
                     cued = false;
+                    if stop_asked() {
+                        break;
+                    }
                     countdown();
                     events.push(Event::Said);
                 }
@@ -1440,6 +1462,9 @@ fn run(
                     cued = Angle::ALL.iter().any(|angle| cue(*angle) == line);
                     if cued {
                         look_back(eyes);
+                    }
+                    if stop_asked() {
+                        break;
                     }
                     say(line);
                     events.push(Event::Said);
@@ -1664,6 +1689,9 @@ fn look_back(eyes: &std::path::Path) {
     let most = std::time::Duration::from_millis(LOOK_BACK_MOST_MS);
     let mut told = false;
     loop {
+        if stop_asked() {
+            return;
+        }
         // Never past the cap: each ask is bounded by what is left of it,
         // and the line said on the way counts (11.4 s on lamp-0c89).
         let left = most.saturating_sub(began.elapsed());
@@ -1707,9 +1735,14 @@ fn say(line: &'static str) {
 /// [`say`] for any exact text: "who you are"'s lines with the name in them
 /// ([`super::name_offer`]), already in the owner's language.
 pub(crate) fn say_text(line: &str) {
+    say_within(line, 30_000);
+}
+
+/// [`say_text`] that must begin within `expires_in_ms`, or is not said.
+fn say_within(line: &str, expires_in_ms: u64) {
     use std::io::{BufRead as _, Write as _};
     let ask = json!({"skill": SKILL, "text": line, "exact": true, "answers": true,
-        "expires_in_ms": 30_000});
+        "expires_in_ms": expires_in_ms});
     let Ok(mut stream) = std::os::unix::net::UnixStream::connect(crate::say::socket_path()) else {
         eprintln!("lamp-voice: face photos: the say service is not there; a line not said");
         return;
