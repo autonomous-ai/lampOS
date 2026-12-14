@@ -98,7 +98,7 @@ case $said in *".env"*) fail "an older lamp-sim is told a .env" "$said" ;; esac
 said=$(FAKE_DOTENV=1 fetch good) || fail "a lamp-sim that reads a .env" "$said"
 case $said in *"put LAMP_RELAY_KEY=... in .env here"*) ;; *) fail "a lamp-sim that reads a .env is told one" "$said" ;; esac
 case $said in *"keys set"*) fail "a lamp-sim that reads a .env is told keys set" "$said" ;; esac
-said=$(FAKE_RELAY="set (file)" fetch good) || fail "a failed agent fetch stopped the lamp" "$said"
+said=$(NATIVE_SIM_OS=Linux FAKE_RELAY="set (file)" fetch good) || fail "a failed agent fetch stopped the lamp" "$said"
 # With a key: the voice's own download, the real voice asked for, and the agent fetched beside the lamp, never before it.
 case $said in *"ran with --kit --page --agent --real-voice=second"*) ;; *) fail "the real voice with a key" "$said" ;; esac
 case $said in *"could not be fetched"*) ;; *) fail "a failed agent fetch is not said" "$said" ;; esac
@@ -106,7 +106,11 @@ case $(logged) in *"fetching the agent, once"*) ;; *) fail "the agent's fetch is
 case $said in *"fetching the agent"*|*"downloading"*) fail "the terminal is noisy" "$said" ;; esac
 said=$(fetch good --verbose) || fail "--verbose" "$said"
 case $said in *"downloading the virtual lamp"*) ;; *) fail "--verbose says everything" "$said" ;; esac
-said=$(FAKE_RELAY="set (file)" fetch good --page=9) || fail "--page=PORT" "$said"
+# On a Mac lamp-voice's `serve` does not exist: one clear line, no real voice asked for, never the three failed tries.
+said=$(NATIVE_SIM_OS=Darwin FAKE_RELAY="set (file)" fetch good) || fail "a Mac with a key" "$said"
+case $said in *"the lamp's own voice runs on Linux only for now; the stand-in voice answers"*) ;; *) fail "a Mac is told why" "$said" ;; esac
+case $said in *"--real-voice"*) fail "a Mac asks for the real voice" "$said" ;; esac
+said=$(NATIVE_SIM_OS=Linux FAKE_RELAY="set (file)" fetch good --page=9) || fail "--page=PORT" "$said"
 case $said in *"ran with "*"--real-voice=second"*) ;; *) fail "--page=PORT keeps the voice" "$said" ;; esac
 # --full also takes memory and the policy.
 said=$(fetch good --full 2>&1) || fail "--full" "$said"

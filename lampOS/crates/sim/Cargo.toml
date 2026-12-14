@@ -53,3 +53,5 @@ workspace = true
 
 [dev-dependencies]
 lamp-tasks = { path = "../tasks" }
+# The argv lamp-sim gives `lamp-voice serve` must be one the voice parses (a test of real_voice.rs).
+lamp-voice = { path = "../voice" }

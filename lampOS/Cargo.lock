@@ -2965,6 +2965,7 @@ dependencies = [
  "lamp-ipc",
  "lamp-msgs",
  "lamp-tasks",
+ "lamp-voice",
  "objc2",
  "objc2-avf-audio",
  "objc2-foundation",
