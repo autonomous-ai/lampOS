@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] FILE...";
+const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--stop-least SCORE] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
@@ -24,9 +24,6 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
   --step-ms     80, 40, 20 or 10: a step's score is the highest of 80 / STEP_MS grids, each this
                 much later than the one before, so a name between two steps of 80 ms is
                 scored where it lies (#694); the models' work grows as many times (80)
-  --wake        with --step-ms under 80: the later grids run only while the 80 ms grid's
-                name score is over this, 0.01 to 0.5, and briefly after, scoring the steps
-                just before as they wake; a name they hear best comes up to 0.4 s late (off)
   --stop-least  also run stop.onnx (beside the others, SHA-256 checked) on the same numbers,
                 and publish stop/heard at the step its score first reaches this, 0.5 to 1;
                 then nothing new for 1 s (#828, docs/stop-word.md). Off unless set
@@ -49,7 +46,9 @@ It keeps no sound and writes none down.
 lamp-name check MODELS_DIR FILE... runs the same models over files of sound (16 kHz, one
 channel, 16 bits, raw or WAV) and prints for each every time it would have said the name
 was heard (seconds into the file, and the score), its highest score and when, and then how
-long a step took: for trying the models where they are installed. It touches no bus.";
+long a step took: for trying the models where they are installed. It touches no bus.
+Only check accepts --wake SCORE (0.01 to 0.5, step under 80 ms) to replay
+the former cascade. Live scoring runs all selected grids.";
 
 /// The name it publishes under, and reports as.
 const NAME: &str = "name";
@@ -81,8 +80,6 @@ struct Arguments {
     least: f32,
     /// `--step-ms`: the grids a step's score is the highest of (`hear::Grids`).
     step_ms: usize,
-    /// `--wake`: the 80 ms grid's score that wakes the others (`Hearer::with_wake`).
-    wake: Option<f32>,
     /// `--stop-least`: the stop model's bar, and with it the model.
     stop_least: Option<f32>,
     /// `--near`: the lower bar of the hearings said on `name/near`.
@@ -97,7 +94,6 @@ struct Arguments {
 fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, String> {
     let (mut models, mut microphone, mut least, mut bus) = (None, None, None, None);
     let (mut stop_least, mut step_ms) = (None, None);
-    let mut wake = None;
     let mut near = None;
     let mut steps = None;
     let mut moving_least = None;
@@ -136,7 +132,6 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
             }
             "--stop-least" => stop_least.replace(stop_bar(&value)?).is_some(),
             "--step-ms" => step_ms.replace(step_of(&value)?).is_some(),
-            "--wake" => wake.replace(wake_of(&value)?).is_some(),
             "--near" => near.replace(near_of(&value)?).is_some(),
             "--steps" => steps
                 .replace(near_of(&value).map_err(|_| "--steps is a score from 0.05 to under 1")?)
@@ -157,7 +152,6 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         }
     }
     let step_ms = step_ms.unwrap_or(80);
-    woken_step(wake, step_ms)?;
     let least = least.unwrap_or(DEFAULT_LEAST);
     if near.is_some_and(|near| near >= least) {
         return Err("--near is under --least".into());
@@ -170,7 +164,6 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         microphone: microphone.unwrap_or_else(|| "mic2".to_owned()),
         least,
         step_ms,
-        wake,
         stop_least,
         near,
         steps,
@@ -218,10 +211,8 @@ fn step_of(value: &str) -> Result<usize, String> {
 
 /// Whether a block follows on from the last one: by the microphone's own
 /// count, and by its owner's monotonic clock when it sent each, never by
-/// when this process got to them, nor by a wall clock. A wake's catch-up can
-/// take most of a second on a lamp (`Hearer::with_wake`), and the blocks sent
-/// meanwhile wait unread: timed by their arrival they would look like a gap
-/// (reviewer-two on #2759). A lamp with no battery clock has its wall clock
+/// when this process got to them, nor by a wall clock. Timing by arrival would mistake
+/// processing delays for gaps. A lamp with no battery clock has its wall clock
 /// set 30 to 70 s after boot (`lamp-schedule.service`), which would make a
 /// gap of nothing or hide a real one. Times count within one publisher (its
 /// name and the boot it picked); a new one is a fresh start.
@@ -360,10 +351,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     let started = Instant::now();
     let mut models = Hearer::load(&arguments.models)
         .and_then(|models| models.with_step_ms(arguments.step_ms))
-        .and_then(|models| match arguments.wake {
-            Some(bar) => models.with_wake(bar, arguments.least),
-            None => Ok(models),
-        })
         .map_err(io::Error::other)?;
     if let Some(least) = arguments.stop_least {
         models = models
@@ -375,8 +362,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     // (#6462).
     let models = models.with_lead(quiet::LEAD).map_err(io::Error::other)?;
     let mut hearer = Quiet::new(models);
-    // `--wake`'s counts at the last minute line, to say the minute's.
-    let mut woken_before = (0u64, 0u64, 0u64);
     let mut stops = arguments.stop_least.map(Stops::new);
     let mut loudness = Loudness::default();
     let loaded = started.elapsed();
@@ -431,7 +416,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         ));
     }
     log(&format!(
-        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} wake={} stop_least={} rescue=off not_while_speaking=off bus_root={}",
+        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} stop_least={} rescue=off not_while_speaking=off bus_root={}",
         arguments.models.display(),
         loaded.as_millis(),
         arguments.least,
@@ -439,9 +424,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             .near
             .map_or("off".to_owned(), |score| score.to_string()),
         arguments.step_ms,
-        arguments
-            .wake
-            .map_or("off".to_owned(), |score| score.to_string()),
         arguments
             .stop_least
             .map_or("off".to_owned(), |score| score.to_string()),
@@ -690,20 +672,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         if now.duration_since(told) >= Duration::from_secs(60) {
             told = now;
             let loudest = loudness.take();
-            let models = hearer.models();
-            let woken = (models.wakes, models.woken_steps, models.overruns());
-            let wakes = arguments.wake.map_or(String::new(), |_| {
-                format!(
-                    " wakes={} woken_steps={} overruns={}",
-                    woken.0 - woken_before.0,
-                    woken.1 - woken_before.1,
-                    woken.2 - woken_before.2
-                )
-            });
-            woken_before = woken;
             if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops={} rescued_steps=0 sound_lost={}{wakes} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all={}{}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops={} rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all={}{}",
                     counted.steps,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
@@ -1266,7 +1237,6 @@ mod tests {
                 microphone: "mic2".into(),
                 least: 0.9,
                 step_ms: 80,
-                wake: None,
                 stop_least: None,
                 near: None,
                 steps: None,
@@ -1283,7 +1253,6 @@ mod tests {
                 microphone: "mic1".into(),
                 least: 0.999,
                 step_ms: 80,
-                wake: None,
                 stop_least: None,
                 near: None,
                 steps: None,
@@ -1494,28 +1463,22 @@ mod tests {
         assert_eq!(stops(0.0), 1, "with no name before it");
     }
 
-    /// `--wake` (#694): off unless given, a score from 0.01 to 0.5, and only
-    /// with a step under 80, in the program and in `check`.
     #[test]
-    fn the_wake_bar_is_read_with_a_step_under_80_only() {
-        assert_eq!(of("--models /m").unwrap().unwrap().wake, None);
-        let read = of("--models /m --step-ms 10 --wake 0.03").unwrap().unwrap();
-        assert_eq!((read.step_ms, read.wake), (10, Some(0.03)));
+    fn wake_cascade_is_only_available_for_offline_comparisons() {
+        let live = of("--models /m --step-ms 10").unwrap().unwrap();
+        assert_eq!(live.step_ms, 10);
         assert_eq!(
-            of("--models /m --wake 0.03").unwrap_err(),
-            "--wake needs --step-ms under 80"
+            of("--models /m --step-ms 10 --wake 0.03").unwrap_err(),
+            "unknown option --wake"
         );
-        for bad in ["0", "0.6", "x"] {
-            assert_eq!(
-                of(&format!("--models /m --step-ms 10 --wake {bad}")).unwrap_err(),
-                "--wake is a score from 0.01 to 0.5"
-            );
-        }
         let words = |text: &str| {
             text.split_whitespace()
                 .map(str::to_owned)
                 .collect::<Vec<_>>()
         };
+        for bad in ["0", "0.6", "x"] {
+            assert!(check_options(&words(&format!("--wake {bad} --step-ms 10 a.wav"))).is_err());
+        }
         let given = words("--wake 0.05 --step-ms 20 a.wav");
         let read = check_options(&given).unwrap();
         assert_eq!(

@@ -21,7 +21,7 @@ of the lines addressed to a similar name.
 
 ## The process
 
-    lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]
+    lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--stop-least SCORE] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]
     lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] FILE...
 
 | Option | What it is | If left out |
@@ -30,7 +30,7 @@ of the lines addressed to a similar name.
 | `--microphone` | Whose sound to listen to: the topic `mic1/audio` or `mic2/audio` | `mic2` |
 | `--least` | The score from which the name counts as heard, from 0.5 to 1 | 0.9 |
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
-| `--wake` | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
+| `--wake` (offline `check` only) | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
 | `--stop-least` | A score from 0.5 to 1: also run `stop.onnx` (beside the others, its SHA-256 checked) on the same embeddings, and publish `stop/heard` at the step its score first reaches this, then nothing new for 1 s ([stop-word.md](stop-word.md), #1555). In `check`, a `FILE stop SECONDS SCORE` line per hearing | off: `stop.onnx` is not loaded |
 | `--near` | A score from 0.05 to under `--least`: also say each hearing that reaches this lower bar on `name/near`, when it is over, with its highest score; `name/heard` and `name/rising` are as without it. `LAMP_NAME_NEAR=on` in its environment, with no `--near`, is `--near 0.5` (the voice's second route reads it beside a line's first word, [second-voice.md](second-voice.md)) | off |
 | `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`LAMP_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
@@ -160,10 +160,18 @@ The 15 lines, each at the 8 places (hits at 0.9, of 40 a condition):
 At 10 the score no longer depends on where the word falls; the 8 misses
 left in each of the first two are one voice the model scores 0.65–0.80
 wherever it lies, whose clean file scores 0.84: its reach, not the step.
-Off (80) unless given; the product's unit gives `--step-ms 10`, woken
-(below).
+The product runs all eight grids with `--step-ms 10`. A weak score on
+the first grid cannot suppress the other seven. They score each 80 ms
+step without waiting for a threshold crossing. The standalone default
+remains one grid (80 ms).
 
-**Woken grids (`--wake`, #694).** On lamp-75c9, beside a voice turn, `--step-ms
+**Woken grids (historical comparison, #694).** Offline `lamp-name check`
+and the replay example still accept `--wake` to reproduce older scores.
+The live process does not accept it. The measurements below predate
+the change. On-device load and latency need checking under concurrent
+voice activity.
+
+On lamp-75c9, beside a voice turn, `--step-ms
 10` took 76% of a core against 9% at 80. Almost all of a step is the second
 model: on a laptop, 2.14 ms of it, against 63 µs for the first and 11 µs for
 the name's. So a shared first model saves nothing. With `--wake SCORE` the
@@ -243,11 +251,7 @@ Its cost, `check`'s whole run on a laptop:
 
 So about 1.2 times 80's work while no name is near, and 10's while one is.
 A real room wakes it more often than clean files do: 4ace's office heard
-the name at 0.9 or more 227 times in a day. Off unless given; the product's
-unit gives `--wake 0.03`.
-With `--wake`, the minute line also says `wakes=` (times the later grids
-woke that minute) and `woken_steps=` (the steps they were awake for), so a
-room's cost is read from the journal.
+the name at 0.9 or more 227 times in a day.
 
 A name that is said raises the score for several steps in a row. That is
 one hearing (`src/said.rs`): it is said once, when the score falls again
@@ -260,9 +264,8 @@ After sound was lost, or the microphone was closed for more than half a
 second, the models start afresh. Both are read from the blocks themselves:
 a skipped count, or half a second or more between two by the voice's own
 monotonic clock (the bus message's `at_us`), or a new publisher (the voice
-restarted). Not by when lamp-name got to them, since a woken grid's
-catch-up can keep blocks waiting, and not by a wall clock, which a lamp
-with no battery clock has set 30 to 70 s after boot (#2759). Then the models start afresh.
+restarted). Processing delays and wall-clock corrections at boot cannot
+create false gaps.
 
 **The silence before a start (#6114).** A score is of 2.03 s of sound, so
 from nothing the models gave no score for the first two seconds after a
