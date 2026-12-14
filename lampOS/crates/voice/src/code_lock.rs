@@ -195,6 +195,7 @@ fn limit() -> Option<(u64, u64)> {
 }
 
 /// `MemAvailable` of `/proc/meminfo`, in kB.
+#[cfg(target_os = "linux")]
 fn available_kb() -> Option<u64> {
     std::fs::read_to_string("/proc/meminfo")
         .ok()?
