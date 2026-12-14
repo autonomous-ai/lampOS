@@ -42,8 +42,7 @@ SetCredential=account:\n
 SetCredential=key:\n
 LoadCredential=account:/etc/lampOS/setup/backend.json
 LoadCredential=key:/etc/lampOS/voice/credential
-# The eyes' visits file (eyes-visits.env, read by lamp-eyes.service), kept with the switch on and
-# removed with it off.
+# The eyes' visits file (eyes-visits.env, read by lamp-eyes.service), kept at every start.
 ExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen
 # The owner's yes, /var/lib/lampOS/consent/seen-activity.json, only read here, as a member of lampos
 # (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root
