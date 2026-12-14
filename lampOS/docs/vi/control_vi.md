@@ -144,6 +144,11 @@ phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.soc
   (điều kiện của quyết định, có kiểm thử). Trước đây nó cũng có thể xin mọi
   khung hình từ socket của mắt bất cứ lúc nào; khi đó mắt ghi nhật ký từng
   bên đọc, còn việc đọc tệp này thì không được ghi nhật ký.
+- Trên các khung hình đã ghi (đo trên máy Mac, không phải trên đèn), khung
+  640x480 thu nhỏ có trung bình 32,0 và 50,4 kB, so với 104,3 và 135,9 kB
+  của khung 1280x960 gốc (5.956 trên 5.957 khung hình của hai bản ghi; xem
+  [kiểm chứng](../verification/control-camera-topic-20261214/README.md),
+  `half-bench.txt`).
 - Nơi lamp-control không thấy thư mục đó (ví dụ đèn mô phỏng), luồng gửi tệp
   ảnh nhìn 320 điểm ảnh của mắt như trước. `camera.snapshot` vẫn đọc tệp ảnh
   nhìn đó.
