@@ -22,6 +22,13 @@ use tokio::{
 
 pub const SOCKET: &str = "/run/lampos-tasks/think.sock";
 pub(crate) const ENDPOINT: &str = "http://127.0.0.1:7741/v1/deepseek/chat/completions";
+/// [`ENDPOINT`], or in a `sim-paths` build at the forwarder port lamp-sim chose.
+pub(crate) fn endpoint() -> String {
+    match crate::gateway::sim_port("LAMP_SIM_FORWARDER_PORT") {
+        Some(port) => ENDPOINT.replacen(":7741/", &format!(":{port}/"), 1),
+        None => ENDPOINT.into(),
+    }
+}
 pub const MAX_PROMPT_BYTES: usize = 8192;
 pub const MAX_SYSTEM_BYTES: usize = 4096;
 pub const MAX_LINE_BYTES: usize = 16 * 1024;
@@ -120,7 +127,7 @@ pub fn start_lamp(tasks_enabled: bool, stop: Arc<AtomicBool>) -> io::Result<Opti
         Settings {
             socket: SOCKET.into(),
             token: crate::hermes_config::TOKEN_PATH.into(),
-            endpoint: ENDPOINT.into(),
+            endpoint: endpoint(),
             model_wait: MODEL_WAIT,
             persona: PersonaFiles::product(),
         },
@@ -919,7 +926,7 @@ pub(crate) mod tests {
         let settings = || Settings {
             token: token.clone(),
             socket: socket.clone(),
-            endpoint: ENDPOINT.into(),
+            endpoint: endpoint(),
             model_wait: MODEL_WAIT,
             persona: PersonaFiles::under(dir.path()),
         };

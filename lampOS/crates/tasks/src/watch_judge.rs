@@ -157,7 +157,7 @@ pub fn holds(task: &str, answer: &str) -> Option<bool> {
     holds_with(
         (
             Path::new(crate::hermes_config::TOKEN_PATH),
-            crate::think::ENDPOINT,
+            &crate::think::endpoint(),
             MOST,
         ),
         task,
