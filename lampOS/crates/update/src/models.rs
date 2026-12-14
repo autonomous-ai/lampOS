@@ -42,13 +42,20 @@ pub fn file_on(bytes: &[u8]) -> bool {
 /// Whether the switch file's text turns the switch `switch` on, by the rule
 /// of [`file_on`]: the last `switch=` line exactly `on`, the file well formed.
 pub fn file_says_on(bytes: &[u8], switch: &str) -> bool {
+    file_says(bytes, switch, "on")
+}
+
+/// Whether the switch file's text gives the switch `switch` exactly
+/// `value`, by the rule of [`file_on`] with `value` for `on` (`tap` for
+/// Codex's and Claude Code's, #9646, #9647).
+pub fn file_says(bytes: &[u8], switch: &str, value: &str) -> bool {
     if bytes.len() > MOST_FILE_BYTES {
         return false;
     }
     let Ok(text) = std::str::from_utf8(bytes) else {
         return false;
     };
-    let mut value = None;
+    let mut found = None;
     for line in text.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -64,10 +71,10 @@ pub fn file_says_on(bytes: &[u8], switch: &str) -> bool {
             return false;
         }
         if name == switch {
-            value = Some(rest);
+            found = Some(rest);
         }
     }
-    value == Some("on")
+    found == Some(value)
 }
 
 /// The switch file on the lamp, under `root`: off when it is missing, not
@@ -80,6 +87,11 @@ pub fn lamp_file_on(root: &std::path::Path) -> bool {
 /// for the switch `switch`: off when it is missing, not a regular file,
 /// unreadable or garbled.
 pub fn lamp_file_says_on(root: &std::path::Path, file: &str, switch: &str) -> bool {
+    lamp_file_says(root, file, switch, "on")
+}
+
+/// [`lamp_file_says_on`] with `value` for `on` ([`file_says`]).
+pub fn lamp_file_says(root: &std::path::Path, file: &str, switch: &str, value: &str) -> bool {
     use std::io::Read;
     let path = root.join(file.trim_start_matches('/'));
     if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
@@ -92,7 +104,7 @@ pub fn lamp_file_says_on(root: &std::path::Path, file: &str, switch: &str) -> bo
                 .read_to_end(&mut bytes)
         })
         .is_ok()
-        && file_says_on(&bytes, switch)
+        && file_says(&bytes, switch, value)
 }
 
 /// A model's path as it was before a switch, to be put back.
