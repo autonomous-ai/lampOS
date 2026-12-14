@@ -1005,12 +1005,17 @@ impl Thread {
 
     /// A piece of what the lamp said in answer `request`.
     pub fn lamp(&mut self, request: u64, text: &str, now: Instant) {
+        self.lamp_reply(request, text, now, false);
+    }
+
+    /// An unscoped reply. Agent content is final prose, even when it quotes a tool.
+    pub(crate) fn lamp_reply(&mut self, request: u64, text: &str, now: Instant, agent: bool) {
         let scope = self
             .named
             .clone()
             .or_else(|| self.whose.clone())
             .or_else(|| self.opened_for.clone());
-        self.lamp_for(request, text, now, scope.as_deref());
+        self.record_lamp(request, text, now, scope.as_deref(), agent);
     }
 
     /// [`Self::lamp_for`], and a room's answer whose line was narrowed with
@@ -1028,7 +1033,20 @@ impl Thread {
         scope: Option<&str>,
         named: Option<&str>,
     ) {
-        self.lamp_for(request, text, now, scope);
+        self.lamp_reply_for_named(request, text, now, scope, named, false);
+    }
+
+    /// A reply in the admitted scope, including an explicitly unnamed room.
+    pub(crate) fn lamp_reply_for_named(
+        &mut self,
+        request: u64,
+        text: &str,
+        now: Instant,
+        scope: Option<&str>,
+        named: Option<&str>,
+        agent: bool,
+    ) {
+        self.record_lamp(request, text, now, scope, agent);
         let Some(person) = named.filter(|_| scope.is_none()) else {
             return;
         };
@@ -1045,6 +1063,17 @@ impl Thread {
 
     /// Attribute an answer to its admitted scope rather than a later face observation.
     pub fn lamp_for(&mut self, request: u64, text: &str, now: Instant, scope: Option<&str>) {
+        self.record_lamp(request, text, now, scope, false);
+    }
+
+    fn record_lamp(
+        &mut self,
+        request: u64,
+        text: &str,
+        now: Instant,
+        scope: Option<&str>,
+        agent: bool,
+    ) {
         let words = text;
         let text = &crate::sign_in::scrub(text);
         // The name of a function said where it should have been called is
@@ -1100,7 +1129,7 @@ impl Thread {
         });
         let opening =
             !goes_on_in_ask && self.exchanges.back().map(|last| last.request) != Some(request);
-        if opening && crate::not_speech::names_a_function(text) {
+        if !agent && opening && crate::not_speech::names_a_function(text) {
             self.unsaid = Some(request);
             // Nothing of this answer is kept: said so with
             // `LAMP_MEMORY_LOOKUP_DEBUG` on (#9674's no-answer rows).
@@ -1114,7 +1143,7 @@ impl Thread {
         }
         // A whole call later in an answer is left out, in however many
         // pieces it came, the rest kept.
-        if !self.calls.keeps(request, text) {
+        if !agent && !self.calls.keeps(request, text) {
             return;
         }
         if opening {
@@ -4226,6 +4255,18 @@ mod tests {
             told.contains("Yes?") && !told.contains("not_for_me"),
             "{told}"
         );
+    }
+
+    #[test]
+    fn agent_history_still_hides_private_replies() {
+        let now = Instant::now();
+        let mut thread = Thread::new();
+        thread.private_for(5);
+        thread.lamp_reply(5, "private_marker is a secret.", now, true);
+        thread.lamp_reply(6, "public_marker is an example.", now, true);
+        let saved = thread.save(now, SystemTime::now()).unwrap();
+        assert!(!saved.contains("private_marker"));
+        assert!(saved.contains("public_marker"));
     }
 
     #[test]

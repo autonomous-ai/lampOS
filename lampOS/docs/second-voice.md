@@ -10,6 +10,28 @@ lamp-52e6 with Gemini made unreachable (the last kept in
 second route answered eight of eight questions there. A switch mid-line and
 Gemini's return have run on the host only.
 
+## Local agent as the mind (#10529)
+
+Select `LAMP_SECOND_CHAT=agent` and set `LAMP_SECOND_AGENT_URL` to the adapter
+base, for example `http://127.0.0.1:18454/v1`. The only other accepted host
+is `[::1]`. An explicit nonzero port is required. A personal chat credential
+conflicts with this route. The product default remains unchanged.
+
+After the wake, echo, privacy and stop checks, the voice sends the final
+spoken line as one user message to `POST /v1/chat/completions` with model
+`lamp-mind` and streaming enabled. No preliminary transcript, tool list,
+camera frame, memory note or relay credential goes with it. A rejected or
+empty line cannot replay a previous action. An adapter error cannot send
+the request to a different mind. The speech services keep their own routes.
+
+The agent owns the answer. The voice preserves literal function names and
+does not infer a camera request from the reply. Conversation history still
+respects the current person's identity, forgetting and privacy rules. The
+regional support line remains separate and care turns stay out of memory.
+See the first 37 agent rows in the [rule audit](cleanup-1214/old-rules-audit.md)
+for the claim checks, memory prompts, picture handling and speech filters
+that the agent path bypasses.
+
 ## Why
 
 Step 11 of [brain-build.md](brain-build.md) is the second speech route:
