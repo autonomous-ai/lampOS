@@ -62,7 +62,7 @@ UMask=0077
 # camera/image's folder (/run/lampos-eyes-image) is not hidden here, as it is from every other part but the eyes and
 # lamp-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
-ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --faint-floor-db -28 --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
+ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
 # The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
 # back online, the voice service's line and the Wi-Fi helper's no-Wi-Fi line, placed by lamp-update install from
 # deploy/product/models.json (#1844). With no directory or no manifest every notice stays silent, and
@@ -207,7 +207,6 @@ Environment=LAMP_SECOND_SPEAKING_FACE=on
 Environment=LAMP_NAME_NOTE=on
 Environment=LAMP_NAME_NOTE_BUSY=face
 Environment=LAMP_EXPRESSION_OUT=on
-Environment=LAMP_FAINT_HOLD_MS=400
 Environment=LAMP_TOOLS=on
 Environment=LAMP_CLOCK=on
 # The time of another place, named, and the lamp's own beside it (#1547; lamp-4ace 18 Oct 19:41, 8 of 8 right).
