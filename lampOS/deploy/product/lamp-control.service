@@ -37,8 +37,6 @@ Nice=10
 # by the run's token, so service.read and service.write reach only what the yes named. The same line in
 # lamp-tasks, lamp-skills, lamp-skills-manage@ and lamp-voice. On in the product (owner, 13 Nov).
 Environment=LAMP_AGENT_SERVICES=on
-# A skill's task reaches the public web (80/443) with its owner's spoken yes (#7200).
-Environment=LAMP_TASK_NET=on
 # A skill's own writes (#6142): lamp-control loads a skill in its own process to read its grants before it mints a
 # run's token (task_yes.rs, lamp_skills::load_with), and that load refuses a write step with this off. The same line
 # as lamp-skills, so a skill lamp-skills runs isn't refused a token as "doesn't load".

@@ -47,10 +47,6 @@ Environment=LAMP_MADE_SKILL_SAID=on
 # the file kept whole and followed by Hermes in a fresh home, its grants read from it and said back. The same line
 # in lamp-cloud, lamp-voice, lamp-skills and lamp-skills-manage@.
 Environment=LAMP_UPLOAD_TO_AGENT=on
-# A skill's task reaches the public web (80/443) with its owner's spoken yes (#7200).
-Environment=LAMP_TASK_NET=on
-# On OpenClaw too (#7742): a made skill's own code granted net, said back and agreed to, is put on.
-Environment=LAMP_TASK_NET_GATEWAY=on
 User=root
 Group=root
 ExecStart=/opt/lampOS/skills/current/lamp-skills asked --dir /var/lib/lampOS/skills --key-file /etc/lampOS/skills/store-key.pub

@@ -1175,10 +1175,6 @@ fn a_drop_fails_the_run_and_the_queued_turns_with_the_try_again_words(engine: En
 /// session's path; and the crate's tests set no lamp session, so every
 /// seam leaves the Harness path untouched.
 fn other_engines_keep_the_harness_path(engine: Engine) {
-    assert!(!on(None));
-    assert!(!on(Some("1")));
-    assert!(!on(Some("ON")));
-    assert!(on(Some("on")));
     // The crate's tests never set the lamp's: every seam is skipped.
     assert!(LAMP.get().is_none());
     assert!(HERMES_LAMP.get().is_none());
@@ -3395,13 +3391,11 @@ pub(crate) const CODEX_STREAM: &str =
 pub(crate) const CLAUDE_STREAM: &str =
     include_str!("../../../agent-gateway/tests/fixtures/claude-2.1.293/tool-and-answer.jsonl");
 
-/// #9646, #9647: with its switch on, a spoken task for Codex or Claude Code
+/// #9646, #9647: a spoken task for Codex or Claude Code
 /// on the lamp is one run of its CLI, answered from its stream as a Hermes
-/// run is; both switches off unless set, as the others.
+/// run is.
 #[test]
 fn codex_and_claude_spoken_tasks_run_directly_and_answer() {
-    assert_eq!(CODEX_SWITCH, "LAMP_TASKS_CODEX_DIRECT");
-    assert_eq!(CLAUDE_SWITCH, "LAMP_TASKS_CLAUDE_DIRECT");
     assert!(CODEX_LAMP.get().is_none() && CLAUDE_LAMP.get().is_none());
     assert!(!takes_runs(EngineKind::Codex, true));
     assert!(!takes_runs(EngineKind::Claude, true));

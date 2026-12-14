@@ -2648,9 +2648,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     offered and the app can't make it the default (`engine_not_installed`),
     whatever Harness reports. Before a look has reported (or signed out,
     #6407), the lamp's engines are Hermes and OpenClaw, as before. Either
-    way, Codex and Claude Code with their direct switch on
-    (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`,
-    `LampSide::direct`, #9646, #9647) are among them while their wrapper
+    way, Codex and Claude Code
+     (`LampSide::direct`, #9646, #9647) are among them while their wrapper
     is there, even when Harness has not reported them yet, after the
     others: lamp-tasks runs them itself, so an agent the app's tap
     installed a moment ago can be made the default at once, not at
@@ -3739,8 +3738,8 @@ for each run, and is answered once the run ends
   docs/speaking-first.md). Nothing tracks whether the run's own script already spoke through
   lamp-control's `say`; the agent is asked to leave its answer empty (a
   dash, or an empty `answer.md`) when it did (Heron's P3 on #7591). On
-  lamp-9adf, 17 Nov (build 13929,
-  `LAMP_TASK_NET=on`), an uploaded `btc-price` granted `speak` and `net`
+  lamp-9adf, 17 Nov (build 13929),
+   an uploaded `btc-price` granted `speak` and `net`
   reached api.coinbase.com, kept its agent's 220-byte answer, and said
   nothing: `nothing: not a run that tells`. On lamp-9adf, 15 Nov (build 13135), a voice-made
   `morning-unread-mail` ran 19 Gmail reads and ended idle, and nothing was
@@ -4321,7 +4320,7 @@ runs its script itself: no agent, no Harness, no prompt
   `LAMP_MADE_CODE_ON_AT_ONCE` on (the product's lamp-control unit), for a
   skill made on the lamp (#8180, below). Without agreement the result is
   `no_token` (`skill_run::NO_NET_YES`), no token and no egress socket.
-  With `LAMP_TASK_NET` on, `DirectRunner::egress` makes the run's own egress
+  `DirectRunner::egress` makes the run's own egress
   socket `skill-<run id>` (`egress::Grant::lamp`: the public web on ports
   80 and 443 only), served until the run's bound, and puts an `O_PATH`
   descriptor of it on fd 5 of the fence. The fence is the gateway's net
@@ -4766,10 +4765,9 @@ made once and whole"); `lamp_tasks::make_try`.
 - **Its grants, as the run's** (#8180, the dev's ruling): every grant the
   draft declares is given to its try, with nothing asked. A draft granted
   `net` gets a run step's own egress socket, `make-try-<run id>`
-  (`make_try::FenceLaunch::egress`, `egress::Grant::lamp`, with
-  `LAMP_TASK_NET` on), opened before its token and served until the try's
+  (`make_try::FenceLaunch::egress`, `egress::Grant::lamp`), opened before its token and served until the try's
   bound, on fd 5 of its fence (`make_try::fence_main`), with no yes waited
-  for; with `LAMP_TASK_NET` off it is not tried (`not_tried`). Each script
+  for. Each script
   runs once, at most 30 s (`TRY_WITHIN`), then is killed; its output is
   kept up to 8 KiB.
 - **Judged** (`make_try::judged`): exit 0 in time; a `run` step's script
@@ -5021,12 +5019,11 @@ lamp-tasks, the hand-over socket also takes a made skill's fixed write
   `issue_7092_a_fixed_write_that_may_have_begun_is_never_asked_again`,
   `issue_7092_a_fixed_write_unmade_twice_or_unanswered_is_not_made`.
 
-### An agent skill's run and the `net` grant (`LAMP_UPLOAD_TO_AGENT` on, `LAMP_TASK_NET` on)
+### An agent skill's run and the `net` grant (`LAMP_UPLOAD_TO_AGENT` on)
 
 The first builder's yes at 19:44 (12 Nov). `LAMP_UPLOAD_TO_AGENT` is on in
 the product since 13 Nov (the owner's ruling: the upload flow goes via the
-agent; docs/skills.md, "Run by the lamp's agent"); `LAMP_TASK_NET` is on in
-the product too (#7200), in the six units below, so a run granted `net` with the
+agent; docs/skills.md, "Run by the lamp's agent"); `net` is always a grant (#7200), so a run granted `net` with the
 owner's spoken yes reaches the public web on ports 80 and 443, held like
 every run (the first builder's decision on #7200: never the lamp's
 networks or its local ports; the home router's public address isn't
@@ -5038,7 +5035,7 @@ be given its way out is refused `no_net` and the lamp says why aloud.
 Built on #6643's `skill_make` path, so it moves onto #6510 step 2's
 one runner (a fresh home per run, the token as a file) with no new rules:
 
-- **`net`** (`skill_task::NET_SWITCH`, `LAMP_TASK_NET=on` in lamp-tasks,
+- **`net`** (in lamp-tasks,
   lamp-skills and its manage helper, lamp-control, lamp-voice and
   lamp-cloud, whose skills page loads with lamp-skills' loader): a task
   grant beside lamp-control's own (`NET_GRANT`). A hand-over whose grants
@@ -5107,7 +5104,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - The yes to `net` is taken back only by removing the skill; a run already
     going keeps its way out to its end.
 - **A skill made by voice or in the app that needs the internet**
-  (lamp-voice with `LAMP_TASK_NET`, `LAMP_MADE_SCRIPTS`
+  (lamp-voice with `LAMP_MADE_SCRIPTS`
   and `LAMP_UPLOAD_TO_AGENT` on, `make_no_cannot::net_by_agent`): the
   make's prompt, which is also the rules file of an agent's make here
   (`skill_make`), tells the model to answer what only the internet tells
@@ -5119,7 +5116,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   17 Nov, a made agent task on it granted `net`, said back and waiting for
   the spoken yes, which lamp-control keeps with `net` in it. Its run at
   the trigger is checked as any `net` run: no kept yes naming `net`, no
-  egress socket (docs/skills.md, "With `LAMP_TASK_NET=on`, what only the
+  egress socket (docs/skills.md, "What only the
   internet tells is a task for the agent").
 - **A `net` run's way out** (`crate::egress`, the design note on #7200,
   Heron's answers): every run is held, `net` or not. A `net` run goes
@@ -5193,7 +5190,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   nothing per run of lamp-tasks' gets through it; the one run path's
   wrapper already finds the run's token file by the run's id, and now its
   egress socket and fresh home the same way:
-  - **lamp-tasks** (`HarnessRunner::way_out`, with `LAMP_TASK_NET=on`:
+  - **lamp-tasks** (`HarnessRunner::way_out`:
     `HarnessRunner::egress`) makes the run's fresh home
     `<work>/lamp/make-<run-id>/home` (`skill_make::fresh_home_for_run`)
     and its egress socket `/run/lampos-tasks/egress/skill-<run-id>.sock`
@@ -5218,14 +5215,10 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - **Checked before anything is made** (`skill_task::takes_net_runs`):
     the default agent's wrapper carries `ONE_PATH_EGRESS_LINES` and
     Hermes's make-home line, and the agent namespace the egress lines and
-    Hermes's make lines. Otherwise, a gateway default with
-    `LAMP_TASK_NET_GATEWAY` off (OpenClaw: its turns run in its gateway's
-    namespaces, shared by every turn, which no one run can be held in),
-    `LAMP_TASK_NET` off in lamp-tasks, or the lamp's Hermes not yet on the
+    Hermes's make lines. Otherwise, the lamp's Hermes not yet on the
     one run path's wrapper (#6898's round): refused in
     `skill_task::NET_REFUSED`'s words, nothing made, asked or started.
-  - **On OpenClaw** (#7742, `LAMP_TASK_NET_GATEWAY=on` in lamp-tasks, on
-    in the product; `skill_task::HarnessRunner::gateway_way_out`): the
+  - **On OpenClaw** (#7742; `skill_task::HarnessRunner::gateway_way_out`): the
     gateway's turns stay shared, but a skill's script runs only in the
     skill-start launcher's per-run fence (its own user, network, mount and
     PID namespaces), so the way out is given there, never to the agent's
@@ -6968,7 +6961,7 @@ same as OpenClaw's skills. What is Hermes's own:
   fence, and the answer is kept only when the fence said it started the script
   (`Live::ran`), as for OpenClaw. A run with keys is refused (its gateway's
   turns share one environment), and one granted `net` gets its way out only
-  at the fence, as a gateway agent's (`LAMP_TASK_NET_GATEWAY`). A voice make
+  at the fence, as a gateway agent's. A voice make
   goes into the kept session too (`skill_make::MakeGateway::of_direct`), with
   the guide's `lamp-skills pack` check as Hermes's own make has it.
   An agent skill's run and a run with keys or `net` through the
@@ -7009,11 +7002,9 @@ queue, stuck, drop, skill run, make; and adds Hermes's own:
 its context bounds and turns backstop, its launcher words, its wait for its own
 session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
-#### Codex and Claude Code run directly (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, on in the product)
+#### Codex and Claude Code run directly
 
-With `LAMP_TASKS_CODEX_DIRECT=on` (or `LAMP_TASKS_CLAUDE_DIRECT=on`) in
-lamp-tasks' own environment (`on` exactly; off unless set; on in the product's
-`lamp-tasks.service`, from the ROW #9646/#9647 kit-9646: A/AT/AQ/B on
+With no switch (from the ROW #9646/#9647 kit-9646: A/AT/AQ/B on
 lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938
 (13 Dec), [AR's ROW](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
 a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
@@ -7076,7 +7067,7 @@ without those lines (#9671's first, plain one, or any other) is refused, so a
 skill's run or a make on Codex or Claude Code is refused as before and nothing
 is started: the switch
 never puts an agent outside a namespace on a skill's run. A make the
-lamp-tasks of a Codex or Claude Code lamp takes none for (its direct switch
+lamp-tasks of a Codex or Claude Code lamp takes none for (its direct session
 off, or its wrapper not the namespaced one) is refused `not_taken`
 (`lamp_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
 it makes the skill with its own model, as before (docs/skills.md). So that the
@@ -7121,7 +7112,7 @@ The reply is the usual `ok` envelope with
 | `unresolved` | A direct task whose send may have reached the gateway, and no run of it is known to abort (Hermes, below) | Nothing was sent to the engine. The task stays at work (`working`), the session sends no other turn until it resolves or expires, and the same stop again answers `unresolved` at once |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
 | `remote` | Harness has it on another computer (a paired computer, or a dispatch to one still being created) | Nothing is sent: the lamp cannot stop it from here |
-| `cannot_stop` | The lamp's own agent with no direct session owning its work (its direct switch off, a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
+| `cannot_stop` | The lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
 | `not_running` | No such task, or it already ended (answered, failed, stopped, given on) | Nothing changes |
 
 A task being handed over right now (`attempting`, or a start being checked)

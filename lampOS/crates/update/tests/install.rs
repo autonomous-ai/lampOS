@@ -3252,54 +3252,6 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
                 "{unit} lacks {switch}"
             );
         }
-        let net = lamp_voice::skill_task_yes::NET_ENVIRONMENT;
-        assert_eq!(
-            lines
-                .iter()
-                .filter(|line| **line == format!("Environment={net}=on"))
-                .count(),
-            1,
-            "{unit} lacks {net}"
-        );
-    }
-}
-
-/// A skill's task reaches the public web on 80 and 443 with its owner's
-/// spoken yes (#7200, the first builder's three checks): `LAMP_TASK_NET=on`
-/// once in the six units whose part reads it, and no other product unit
-/// names it: `lamp-tasks` (the run's egress socket, `skill_task::NET_SWITCH`),
-/// `lamp-skills` and its manage helper (`net` loaded as a task grant and
-/// said back), `lamp-control` (`net` kept in the owner's yes, never in a
-/// token), `lamp-voice` (`skill_task_yes::NET_ENVIRONMENT`, said back and
-/// asked) and `lamp-cloud` (the skills page loads with lamp-skills' loader).
-#[test]
-fn the_product_lets_a_skills_task_reach_the_public_web() {
-    let name = lamp_voice::skill_task_yes::NET_ENVIRONMENT;
-    assert_eq!(name, "LAMP_TASK_NET");
-    let switch = format!("Environment={name}=on");
-    let readers = [
-        "lamp-tasks.service",
-        "lamp-skills.service",
-        "lamp-skills-manage@.service",
-        "lamp-control.service",
-        "lamp-voice.service",
-        "lamp-cloud.service",
-    ];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service.iter().filter(|line| **line == switch).count();
-        let mentioned = text
-            .lines()
-            .filter(|line| line.contains(&format!("{name}=")))
-            .count();
-        assert_eq!(on, usize::from(readers.contains(unit)), "{unit}");
-        assert_eq!(mentioned, on, "{unit} names {name}");
-    }
-    for reader in readers {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == reader),
-            "{reader} is not a product unit"
-        );
     }
 }
 
@@ -3337,39 +3289,6 @@ fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
             install::PRODUCT.iter().any(|(name, _)| *name == unit),
             "{unit} is not a product unit"
         );
-    }
-}
-
-/// A gateway agent's (OpenClaw's) run granted `net` (#7742): its own
-/// egress socket, relayed in its skill-start fence alone, with
-/// `LAMP_TASK_NET_GATEWAY=on` once in the three units whose part reads it,
-/// beside `LAMP_TASK_NET`, and in no other: `lamp-tasks` (the run's way
-/// out, `skill_task::GATEWAY_NET_SWITCH`), `lamp-voice` (a make on
-/// OpenClaw may write its own code granted `net`) and
-/// `lamp-skills-manage@` (that code put on after the owner's yes).
-#[test]
-fn the_product_lets_a_gateway_agents_task_reach_the_public_web() {
-    let name = lamp_voice::skill_task_yes::GATEWAY_NET_ENVIRONMENT;
-    assert_eq!(name, "LAMP_TASK_NET_GATEWAY");
-    let switch = format!("Environment={name}=on");
-    let net = format!(
-        "Environment={}=on",
-        lamp_voice::skill_task_yes::NET_ENVIRONMENT
-    );
-    let readers = [
-        "lamp-tasks.service",
-        "lamp-voice.service",
-        "lamp-skills-manage@.service",
-    ];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service.iter().filter(|line| **line == switch).count();
-        let mentioned = text.lines().filter(|line| line.contains(name)).count();
-        assert_eq!(on, usize::from(readers.contains(unit)), "{unit}");
-        assert_eq!(mentioned, on, "{unit} names {name}");
-        if on == 1 {
-            assert!(service.contains(&net.as_str()), "{unit} lacks {net}");
-        }
     }
 }
 
@@ -5760,32 +5679,6 @@ fn the_product_speaks_to_hermess_gateway_directly() {
                 !set.contains(lamp_update::hermes_gateway::KEY_DIR),
                 "lamp-tasks: {set}"
             );
-        }
-    }
-}
-
-/// #9646, #9647: the product's lamp-tasks runs Codex and Claude Code
-/// directly (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, `on`
-/// exactly), each once, in lamp-tasks alone: no other product unit names
-/// them.
-#[test]
-fn the_product_runs_codex_and_claude_code_directly() {
-    // lamp_tasks::direct::{CODEX_SWITCH, CLAUDE_SWITCH} (lamp-update does
-    // not depend on lamp-tasks).
-    for name in ["LAMP_TASKS_CODEX_DIRECT", "LAMP_TASKS_CLAUDE_DIRECT"] {
-        let line = format!("Environment={name}=on");
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(name))
-                .count();
-            let owner = *unit == "lamp-tasks.service";
-            assert_eq!(on, usize::from(owner), "{unit}: {line}");
-            assert_eq!(mentioned, on, "{unit}: {name}");
         }
     }
 }

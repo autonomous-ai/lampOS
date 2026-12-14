@@ -3399,11 +3399,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` in its namespace, and its
      onboarding marked done in `home/.claude.json` (written fresh into each
      run's home by the namespace, writable, gone when the run ends). A
-     Harness task on Codex or Claude Code (lamp-tasks'
-     `LAMP_TASKS_CODEX_DIRECT` / `LAMP_TASKS_CLAUDE_DIRECT` off) starts in
+     Harness task on Codex or Claude Code (not taken directly) starts in
      lamp-tasks' work folder, which the namespace shows read-only, so it can
-     write only its fresh home and `/tmp`: the tap's agents are meant to run
-     with their direct switch on, where each turn gets its own folder. The forwarder's `/v1/deepseek/responses` and
+     write only its fresh home and `/tmp`: the tap's agents are meant to run directly, where each turn gets its own folder. The forwarder's `/v1/deepseek/responses` and
      `/v1/deepseek/v1/messages` are part 1 of each issue.
    - **Measured on a lamp** (lamp-52e6 build 19938, 13 Dec, one install
      and one switch-off of each, n=1: the MEASURE lines of

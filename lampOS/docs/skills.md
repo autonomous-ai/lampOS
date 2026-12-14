@@ -1961,7 +1961,7 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   (`lamp_voice::skill_task_yes::GRANTS`: `body`, `light`, `speak`, `look`,
   `hear`, `sound`, `air`, `device`, `camera`, `microphone`, `notes`,
   `speech`), once each, never `skills` (a script never puts skills on the
-  lamp). With `LAMP_TASK_NET=on` (on in the product, #7200: in lamp-tasks, lamp-skills
+  lamp). There is (#7200: in lamp-tasks, lamp-skills
   and its manage helper, lamp-control, lamp-voice and lamp-cloud's skills page) one more, `net`
   ("reaches the public internet"): the run, held like every run, reaches the
   public web on ports 80 and 443 through its own egress socket (a proxy
@@ -2535,8 +2535,7 @@ run = "scripts/main.py"
   journal says why either way (`do.run: failed: run_failed: its script
   ended with status 1; nothing said, as a trigger started it`), never the
   script's output.
-- **`net`**: given by its grant alone, with nothing asked (#8180;
-  `LAMP_TASK_NET` on): the run's own egress socket, the public web on ports
+- **`net`**: given by its grant alone, with nothing asked (#8180): the run's own egress socket, the public web on ports
   80 and 443 only, through `HTTPS_PROXY` (`127.0.0.1:3128`) in its fence
   ([tasks.md](tasks.md), "A skill's `run` step").
 - **Not given**: keys (`secrets`): a skill that needs them uses a
@@ -7389,11 +7388,11 @@ the same code for both writers.
   lamp-9adf, 12 Nov 18:10, "every morning at eight, check the weather and
   tell me if I need an umbrella" was kept as DeepSeek's, a skill that only
   said "Check the weather now, please."
-- **With `LAMP_TASK_NET=on`, what only the internet tells is a task for the
+- **What only the internet tells is a task for the
   agent** (lamp-9adf, 17 Nov: "when I say bitcoin price, check the Bitcoin
   price on the web and tell me" was refused by DeepSeek and then by Hermes,
   65 s, as both were told a price is "anything from the internet" a skill
-  can't find out). With `LAMP_TASK_NET`, `LAMP_MADE_SCRIPTS`
+  can't find out). With `LAMP_MADE_SCRIPTS`
   and `LAMP_UPLOAD_TO_AGENT` on in lamp-voice
   (`make_no_cannot::net_by_agent`), the system prompt keeps `cannot:` for
   a summary of mail or calendar content no read gives, and says instead
@@ -7422,7 +7421,7 @@ the same code for both writers.
   internet", and waiting for the spoken yes. Its run gets its way out only
   with that kept yes, as any `net` run (docs/tasks.md). Off, the prompt is
   as before, byte for byte.
-- **On OpenClaw with `LAMP_TASK_NET_GATEWAY=on` too (#7742), a made
+- **On OpenClaw too (#7742), a made
   skill's own code may be granted `net`.** Such a run's script reaches the
   public web from its own skill-start fence, so an `internet:` make is
   handed to OpenClaw to write as code granted `net`
@@ -7434,8 +7433,7 @@ the same code for both writers.
   never held by #8079 as an `internet:` line for DeepSeek to remake
   (before, Claude Code was told `net_told`, printed the line, `the agent's
   (Claude Code) wasn't kept`, and DeepSeek remade it). Hermes stays as
-  before. Only with their direct switch on (`LAMP_TASKS_CODEX_DIRECT`,
-  `LAMP_TASKS_CLAUDE_DIRECT`, on in the product) and their namespaced
+  before. Only with their namespaced
   wrapper here: lamp-tasks' targets answer then says `"direct":true` for
   the lamp (`agent_tasks::lamp_direct_in`), and without it a Codex or
   Claude Code lamp's make is as before, never handed over
@@ -7444,9 +7442,7 @@ the same code for both writers.
   `a_codex_lamp_with_its_direct_path_off_makes_a_web_make_as_before`. By the owner's ruling of 18 Nov,
   `made_skill::code_held` and `put_on_scripts` then allow `net` beside a
   made skill's own code whoever wrote it, as it is kept and as lamp-skills'
-  manage helper puts it on after the person's yes; so
-  `LAMP_TASK_NET_GATEWAY=on` is set in `lamp-voice`, `lamp-tasks` and
-  `lamp-skills-manage@` (lamp-9adf, 18 Nov 21:37: the helper, without it,
+  manage helper puts it on after the person's yes (lamp-9adf, 18 Nov 21:37: the helper, without it,
   refused a kept bitcoin-price skill "a grant the lamp doesn't have: net").
   The switch off, `net` stays only beside the lamp's own `scripts/agent.py`.
   `code_held` keeps `net` beside any grant, `camera`, `look`, the
@@ -7485,11 +7481,11 @@ the same code for both writers.
   line heard; the read-back bounds this, because the owner agrees to
   exactly the words said back. Its
   grants are checked against the ones there are (`make_no_cannot::covered`):
-  `light` or `speak` (`make_no_cannot::FALLBACK_GRANTS`); `net` with
-  `LAMP_TASK_NET=on`, asked for or on a trigger (the owner's ruling of 17
+  `light` or `speak` (`make_no_cannot::FALLBACK_GRANTS`); `net`,
+  asked for or on a trigger (the owner's ruling of 17
   Nov), and only beside the lamp's own `scripts/agent.py`
   (`made_skill::code_held`, `put_on_scripts`), or beside a made skill's own
-  code with `LAMP_TASK_NET_GATEWAY=on` too (#7742, above); the camera only
+  code too (#7742, above); the camera only
   for a task asked for by its phrase, run right then, as a regular made
   skill may have it (`ASKED_CAMERA`; the first builder's ruling on #7261),
   never on a trigger (`WATCHING_GRANTS`: the camera and `look`); never the
@@ -7540,7 +7536,8 @@ the same code for both writers.
     voice tool whose note carries the words to say, one `do.task` that has
     the agent follow `scripts/SKILL.md` (the person's whole request, in the
     lamp's own words around it), its grants the same and the camera
-    (light, speak, camera, the internet with `LAMP_TASK_NET=on`, a
+    (light, speak, camera, the internet, a
+
     service's),
     its card marked `agent: asked`, so its read-back says it comes from
     "what you asked the lamp for" (lamp-skills' `task_asks`). It goes on,
@@ -7557,9 +7554,6 @@ the same code for both writers.
     is missing, and stops, never the bare "I couldn't make that one."
     (`Uncovered::line`). No line tells the person to do what they can't
     (the first builder on #7261). Each line, whole:
-    - `net` with `LAMP_TASK_NET` off (`net_off`): "I can't make that one
-      yet: it needs the internet, and skills on this lamp can't use the
-      internet yet."
     - A service with `LAMP_AGENT_SERVICES` off (`services_off`): "I can't
       make that one yet: it needs your linked services, and skills on this
       lamp can't use them yet."
@@ -7949,8 +7943,7 @@ the same code for both writers.
   line held as a watch by the #9798 judge, including #8079's asked task
   since #10238. On an OpenClaw
   lamp (or Codex or Claude Code, #9646, #9647) whose agent does write a web make
-  as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
-  on, as in the product), the watch rule did not hold before #9798
+  as code (`net_code_by`), the watch rule did not hold before #9798
   (Twelve's P3 on #8706). Since #9798 (always on; its ROW PASS on #9851,
   9 Dec) the rule holds there too: an answer held as a watch on
   the web (`needs_net_watch`, the same `web_watch` read as on Hermes) is
@@ -7996,7 +7989,7 @@ the same code for both writers.
   the internet's route to the middle form's watch (clock/local known,
   90 m, `net`, `tell = "once_while_holding"`), as m1 to m3 were made; but
   on a lamp whose agent writes a web make as code (`net_code_by`,
-  OpenClaw, Codex or Claude Code with `LAMP_TASK_NET_GATEWAY`), where such
+  OpenClaw, Codex or Claude Code), where such
   a skill is what it is told to write and is kept as before. m4's own comment says its script
   "only prints the line with the mark", so it likely never fetched: an
   agent's answer is also held when it hands its task back on the clock
@@ -8050,7 +8043,7 @@ the same code for both writers.
   said "Every 90 minutes, …"; it is said
   (and kept) only with the same switch, `LAMP_MAKE_NO_CANNOT`
   (`made_skill::watch_here` is `make_no_cannot::watch_taught`; on the
-  net-only path, `LAMP_TASK_NET` alone, a clock trigger every while is
+  net-only path, a clock trigger every while is
   refused as before), only for a task for the lamp's agent made here
   (`made_skill::clock_watch`), and only with `net` among its grants
   (`watch_said`): a DeepSeek draft polling on the clock, or a clock task
@@ -8072,8 +8065,8 @@ the same code for both writers.
   nothing looser, so the manage helper's check (`put_on_cap`,
   `put_on_scripts`) lets a package the voice kept before the update (to
   put on, or to put back) granted `net` on again on the net-only path
-  (`LAMP_TASK_NET` and what it needs on, `LAMP_MAKE_NO_CANNOT` and
-  `LAMP_TASK_NET_GATEWAY` off), never refusing it as the internet for code
+  (what it needs on, `LAMP_MAKE_NO_CANNOT`
+  off), never refusing it as the internet for code
   of its own (Reviewer-four's P2 on #8706); a script one byte off both is
   the model's code there, refused `net`
   (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
@@ -8153,7 +8146,7 @@ the same code for both writers.
   line alone, judged in N ms): held as its watch`, or `internet: line: the
   request is no watch on the web by its meaning`), `(#9798)` then followed
   by `(by WEB_WATCH_JUDGE: internet …, own …, mark …, #10046)`. (4) With
-  `LAMP_TASK_NET` on (`net`), on a lamp whose agent writes a web make as
+  `net`, on a lamp whose agent writes a web make as
   code, DeepSeek's skill that only says fixed words (`says_fixed_only`:
   each `[[do]]` step a fixed `say`, never a `say = { note }`, no script,
   no `net` grant), its first answer or a repair's, asks `WEB_WATCH_JUDGE`
@@ -9581,7 +9574,7 @@ The owner's ask (12 Nov: a `SKILL.md` uploaded from the app runs through
 the lamp's agent, as V1's did); the first builder's yes at 19:44. On in
 the product since 13 Nov (the owner's ruling: the upload flow goes via the
 agent), set in `lamp-voice`, `lamp-cloud`, `lamp-skills` and
-`lamp-skills-manage@`; with `LAMP_TASK_NET` on (on in the product, #7200), a file
+`lamp-skills-manage@`; (#7200) a file
 that reaches the internet is granted `net` (the public web on 80 and 443
 alone), asked the owner's spoken yes at its first run. With lamp-update's
 one run path on (`LAMP_SKILL_DEFAULT_AGENT`, on in the product) a run
@@ -9614,9 +9607,8 @@ bytes, as above):
   selfie) and `net` (an `http://` or `https://` link, a webhook, or a web
   API, URL or endpoint the file says to fetch, call, post, send, get or
   the like: a bare "API" or "URL" is not enough), never
-  more (`upload_agent::grants_read`). `net` needs `LAMP_TASK_NET=on` (on
-  in the product, #7200); off, such a file is refused ("it reaches the internet, which a skill's
-  task can't on this lamp"). `net` may sit beside any grant: the camera,
+  more (`upload_agent::grants_read`). `net` is
+  always a grant (#7200). `net` may sit beside any grant: the camera,
   the microphone, what the lamp says, its notes, `look` or a linked
   service's grant (#7901, the settled design: all of a skill's declared
   grants are on, nothing blocked), in a file and in a kept `skill.toml`
@@ -10408,7 +10400,7 @@ reset still ask. On (`crate::make_no_asks`):
   `LAMP_MADE_SCRIPTS=on` and only on the owner's own
   ask, held as its spoken yes was (`services::owners_yes_of`); anyone
   else's code make is kept and not on, said so with why. The cap, the pack
-  check, the grants, `LAMP_TASK_NET` and the run namespace are unchanged.
+  check, the grants and the run namespace are unchanged.
   The app's MAKE IT alike, the app's ask the owner's. A skill that sends (a
   write, or code that messages the phone) keeps its read-back and yes, as
   that yes is what `lamp-services` sends by. An agent skill
