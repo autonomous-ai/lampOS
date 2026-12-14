@@ -1148,10 +1148,8 @@ sau:
      lại, như mọi `do.task`. Một task không được giữ (tắt task, quyền không
      khớp với lời đã đọc, không tới được helper) để kỹ năng bật nhưng mã của
      nó không chạy ở đâu cả, và đèn nói vậy
-     (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`). Một lượt bị cắt trước khi
-     đọc lại thì nói `made_skill::cut_code_line` ("… so it isn't on."), và
-     không có gì chờ. Một kỹ năng có mã còn tắt chưa có đọc lại theo yêu
-     cầu.
+     (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`). A cut during the make leaves no spoken
+     read-back and clears that make's unheard approval request.
    - **Bật ngay, khi `LAMP_MADE_CODE_ON_AT_ONCE=on`** (chủ nhân yêu cầu
      trong chat: một kỹ năng tự tạo được bật ngay, và dù được hay không,
      đèn chỉ nói vậy, không cần xác nhận; chỉ `on`, tắt nếu không đặt;
@@ -1726,81 +1724,15 @@ sau:
    đa 30 giây một lần hỏi, với một lần thử lại sau lỗi; các lần sửa sau khi
    bị từ chối chỉ bắt đầu khi thêm một lần hỏi vẫn kết thúc trong
    `make_skill_local::MAKE_WITHIN`, 120 giây.
-10. **Bị cắt khi đang tạo** (lamp-9adf, staging 11625, 02:16 và 02:19 ngày
-    11/11: tiếng vọng của chính đèn cắt "I'll make it", kỹ năng đã được tạo
-    và bật, mà người dùng chỉ nghe "Um, excuse me, did anyone say
-    something?"). Một câu mới cắt lượt thì kết thúc vòng của mô hình lẽ ra
-    nói câu đó, nhưng không dừng việc tạo: nó chạy tiếp trong worker của
-    tuyến thứ hai đến hết (`worker::made_running`). Câu của nó, đúng những
-    chữ mô hình được đưa ("I made evening dim, and it's on." hoặc "I made
-    it but couldn't put it on: <lý do>.";
-    `make_skill_local::take_said_line`), khi đó được nói một lần qua dịch
-    vụ nói, như việc tạo từ ứng dụng (`app_make::say_line_at`: cùng note
-    theo ngôn ngữ của cuộc trò chuyện, tên skill `voice-make`, vào lúc thích
-    hợp trong vòng một giờ, hỏi lại một lần nếu bị bỏ). Kết quả của lần
-    tạo được đọc từ chính lần tạo (`make_skill_local::take_said_outcome`:
-    đã tạo, xung đột, hoặc thất bại), không bao giờ từ câu trả lời của
-    lượt, vì phạm vi đã hết hạn của một lượt bị cắt biến nó thành một
-    `error` dù lần tạo đã giữ được gì (ROW của #7554 ở 2e864a0, 17:39:32:
-    `dim-light-at-night` của request 86 bị xung đột và đã được hỏi, nhưng
-    journal ghi "kept nothing" và câu xung đột không bao giờ được nói).
-    Một xung đột luôn được nói sau khi bị cắt, bằng `made_clash::cut_line`,
-    và vẫn chờ, nên câu sau cũng được báo. Một lần tạo thất bại ("I
-    couldn't make that: <lý do>.") chỉ không nói gì sau khi bị cắt khi
-    người dùng đã sang chuyện khác bằng một câu của chính họ sau nó: một
-    câu nghe được có từ mà tuyến thứ hai trả lời
-    (`make_skill_local::person_went_on`, đánh dấu khi lượt của nó bắt đầu,
-    và khi một lệnh dừng nói ra được trả lời bằng câu dừng của đèn; chỉ
-    tuyến thứ hai chạy một lần tạo qua khỏi một lần cắt,
-    `worker::made_running`, nên câu do tuyến khác trả lời không bao giờ gặp
-    nó;
-    lamp-9adf, 18:10 ngày 17/11: một lần tạo bị lời nhờ sau cắt đã thất
-    bại 88 giây sau, và câu của nó được nói trong một lượt sau không liên
-    quan). Một âm thanh không có từ, hoặc một câu bị giữ lại vì không nói
-    với đèn, không phải là sang chuyện khác, và thất bại được nói (ROW của
-    #7554: request 6 và 17 nghe được 0 từ, request 57 bị giữ lại, và các
-    lần tạo chúng cắt đã thất bại mà không được báo). Journal ghi "its
-    turn was cut while make_skill ran, and it kept nothing; the person went
-    on with a line of their own: nothing is said", hoặc "…: its line is
-    said through the say service". Kiểm thử
-    `a_cut_make_that_kept_nothing_says_nothing`,
-    `a_cut_make_that_failed_is_told_when_the_person_did_not_go_on`,
-    `a_cut_make_that_clashes_tells_its_clash` và
-    `only_a_later_answered_line_is_going_on`. Lượt còn đang chờ
-    thì nhận câu trả lời như trước, và không có gì đi qua dịch vụ nói. Khi
-    dịch vụ nói tắt, câu không được nói. Một kỹ năng gửi hoặc ghi, đã tạo
-    và đã bật, không bao giờ được nói "it's on" ở đó (P2 của App Only trên
-    #6142): lượt đó chưa từng đưa mô hình câu đọc lại hay `approve_id` của
-    nó, nên không lời "có" nào sau đó được nhận, và câu của nó là
-    `made_skill::cut_write_line`, "I made leaving mail. It waits for you to
-    agree before it sends anything. I couldn't tell you just now what it
-    sends, so it sends nothing yet." (không có chữ nào để nhắc lại, không có
-    "yes"; kiểm thử
-    `a_write_made_in_a_cut_turn_is_said_to_wait_never_just_on`). Một kỹ
-    năng có mã riêng mà câu đọc lại được nói như vậy sẽ chờ như một lần tạo
-    từ ứng dụng có mã (`skill_write_yes::said_by_the_say_service`, #7245):
-    không vòng mô hình nào thấy câu trả lời của lần tạo, nên câu tiếp theo
-    của người dùng sau câu đọc lại đã nói trọn bị buộc trả lời việc chờ
-    (`skill_write_yes::approve_force`); trên c0a4 (17/11 19:43) một lần tạo
-    OpenClaw 116 s kéo dài quá lượt của nó và lời "yes" sau câu đọc lại
-    không gọi gì (kiểm thử
-    `a_voice_makes_yes_after_its_say_back_through_the_say_service_is_forced`).
-    Câu được nói ở đó là câu đọc lại của nó, nguyên văn, "I made fruit
-    notes. The lamp's model wrote its code, and that code may use … It waits
-    for you to agree before it runs any code." (một việc cho agent của đèn:
-    "I can have the lamp's agent do …" và câu đọc lại của nó), không bao giờ
-    là câu "ask me for it again" của lượt bị cắt, và dịch vụ nói bảo mô hình
-    nói nguyên văn như với lần tạo từ ứng dụng (`app_make::say_note`): trên
-    c0a4 (17/11 22:39) câu của lượt bị cắt đi dưới dạng note theo lời của
-    người dùng, được nói trong 136 ký tự, câu đọc lại chưa bao giờ được nghe
-    trọn, và lời "yes" sau đó được bảo nghe lại câu đọc lại, nên không gì bị
-    buộc hay được giữ (kiểm thử
-    `a_cut_code_makes_say_back_through_the_say_service_forces_the_next_yes`,
-    `a_cut_code_makes_say_back_goes_to_the_say_service_whole`,
-    `a_cut_voice_makes_say_back_is_told_word_for_word`). Các lần ghi của một
-    lần tạo, kể cả một lần tạo có mã mà cũng gửi, vẫn dùng
-    `made_skill::cut_write_line`: chỉ câu mã bị cắt
-    (`made_skill::cut_code_line`) được thay.
+10. **A cut while it is made** (#10573). Only the waiting voice turn receives
+    the result of `make_skill`. The bounded worker can finish and release its
+    slot after a cut, but it discards the result line. A success, clash,
+    change or failure cannot start speech again. The worker clears the
+    interrupted make's unheard approval request and keeps any newer wait.
+    A plain skill can therefore become active without a spoken announcement.
+    A clash can still be raised in a later conversation.
+    Explicitly queued work and separate remakes still use the say service
+    (`worker::run_queued_with`). They have no voice turn waiting for a result.
     Trong lúc
     đang tạo, hoặc câu của
     nó chưa được nói (`make_skill_local::Pending`), và tối đa 2 phút sau
@@ -1950,12 +1882,9 @@ sau:
     xét với `LAMP_MAKE_NO_ASKS`) nói lý do, "I couldn't make it with your
     change: …", bất kể người đó đã nói gì sau đó, như thất bại của một lần
     tạo đã xếp hàng; một lần bị bỏ bởi lời "không" sau đó của họ không nói
-    gì (`run_remade_with`). Một lần tạo bị thay đổi khi đang làm mà lượt của
-    nó sau đó bị cắt cũng nói câu của nó qua dịch vụ nói, kể cả khi thất bại,
-    bất kể người đó đã nói gì sau đó: chính câu thay đổi không phải là đi
-    tiếp khỏi nó (`make_skill_local::take_changed_here`; ROW của #7936 trên
-    lamp-9adf ở 09ede55c76, "make it seven thirty instead", thất bại của lần
-    tạo lại không bao giờ được nói). Một lần tạo đã xong và đã bật được báo rằng thay
+    gì (`run_remade_with`). A change to work still in the original
+    voice turn stays silent if that turn is interrupted.
+    Một lần tạo đã xong và đã bật được báo rằng thay
     đổi của nó là của `change_skill` (#8008, `made_change`): kỹ năng đó theo
     tên, thay đổi bằng lời của họ, đổi tại chỗ dưới tên của nó, không bao giờ
     là một lần tạo mới cả lời nhờ bên cạnh nó (`made_change_next`); bản ghi
@@ -1980,7 +1909,7 @@ sau:
     `a_face_only_line_never_changes_the_askers_make`,
     `a_change_after_a_waiting_yes_is_told_before_it_is_made_again`,
     `make_queue_runs::a_remake_that_fails_says_its_line`,
-    `made_line::a_change_mid_make_whose_remake_fails_is_said_after_the_cut`,
+    `made_line::a_failed_change_during_a_cut_make_releases_its_slot_silently`,
     `a_change_to_a_wait_of_no_make_reads_as_unclear`,
     `a_change_past_the_longest_ask_is_told_at_once`,
     `make_queue::tests::a_remake_after_a_waiting_yes_keeps_the_slot`,
@@ -2224,23 +2153,11 @@ sau:
     cầu mới nhất trong cùng mức ưu tiên (`ring_requests`), và lamp-skills
     chạy các lượt của một sự kiện theo thứ tự tên thư mục, mỗi lượt một
     luồng riêng, nên không có gì bảo đảm yêu cầu của cái mới đến sau cùng.
-    Lượt bị cắt trước đó thì nói "I made NAME, but didn't put it on: OTHER
-    starts at the same moment and uses the light. Ask me again to replace
-    it or to keep both.", khi nhiều hơn "I made NAME, but didn't put it
-    on: A, B and C start at the same moment and use the light. Ask me
-    again to replace them or to keep them all." (`made_clash::cut_line`).
-    Mỗi lúc chỉ một xung đột chờ: xung đột mới hơn bỏ xung đột cũ, không
-    bao giờ im lặng (ROW của #7554 ở 2e864a0, 17:39:44: xung đột của
-    `joke-on-pat-2` đã bỏ xung đột của `dim-light-at-night` 12 giây sau
-    khi nó được hỏi, mà không nói gì). Câu trả lời của xung đột mới mang
-    `dropped`, tên đọc của xung đột cũ, và `next` của nó yêu cầu trước hết
-    báo cho người dùng, trong vài từ, rằng skill đó chưa được bật và đã bị
-    bỏ (kiểm thử `a_clash_let_go_for_a_newer_one_is_told`). Một xung đột
-    mới được tạo trong một lượt bị cắt cũng nói điều đó trước qua dịch vụ
-    nói, "I didn't put on NAME, which I made earlier: it's dropped now, as
-    only one clash can wait at a time.", trước `cut_line` của chính nó
-    (`made_clash::dropped_line`; kiểm thử
-    `a_newer_clash_in_a_cut_turn_tells_the_older_one_dropped`). Câu trả lời quay lại là
+    An interrupted voice make stays silent. A queued make can use
+    `made_clash::cut_line` and `made_clash::dropped_line`. Only one clash
+    waits. A new clash can silently displace a previous one when the turn
+    is interrupted. A later turn sees the remaining clash through
+    `made_clash::waiting_note`. Câu trả lời quay lại là
     `make_skill` chỉ với `clash_id` và `choice` (`replace`, `keep` hoặc
     `cancel`), nên `request` không còn bắt buộc (`made_clash::chosen`);
     một `choice` không thuộc ba lựa chọn thì được hỏi lại như câu hỏi đã
@@ -2331,7 +2248,7 @@ thử: `action_claim::tests::a_skill_said_made_is_a_claim_only_a_make_backs`.
 Ngoại lệ duy nhất là ghi chú của chính đèn về một lần tạo đã xong: một lượt do
 đèn viết, không bao giờ là câu trích của add-on, mở đầu bằng
 `made_skill::ALREADY_DONE` (câu của MAKE IT trong ứng dụng, đã tạo hoặc có
-code và đang chờ lời đồng ý, và câu của một lần tạo bằng giọng nói bị cắt,
+code và đang chờ lời đồng ý,
 đều qua `app_make::say_note`) tính lần tạo đó là lời gọi `make_skill` của
 lượt (`second_provider::made_skill_said`, `made_skill::tells_made`), nên
 câu "I made …" được nói như nó đến. Chỉ ghi chú đã tạo mới được tính: ghi chú
@@ -3462,8 +3379,10 @@ các bước được liệt kê, ngoài ra là `cannot:`; khi tắt, không d�
 dịch vụ, việc ghi hay hai dịch vụ đều được soạn brief, không bị danh sách từ
 từ chối; và `the_read_steps_are_the_catalogues_readable_services`),
 `second_provider::worker::made_line`
-(`a_make_whose_turn_was_cut_still_says_its_line_once`,
-`a_make_whose_turn_waits_never_uses_the_say_service`),
+(`a_cut_make_finishes_silently_and_releases_its_slot`,
+`a_cut_make_never_leaves_an_unheard_yes_or_drops_a_newer_wait`,
+`a_failed_change_during_a_cut_make_releases_its_slot_silently`,
+`a_make_whose_turn_waits_gets_the_answer`),
 `second_provider::tests::made_line`
 (`a_wordless_cut_while_a_skill_is_made_never_asks_if_someone_spoke`,
 `past_the_makes_bound_a_wordless_cut_asks_again`, đối chứng
@@ -3928,13 +3847,8 @@ cả hai người viết.
     many open issues I have on Linear", Linear chưa liên kết, được tạo với
     `linear-read` và nhắc liên kết Linear; "a linear timer" được tạo chỉ
     với đèn.
-  - **Câu của lượt bị cắt cho kỹ năng có code không bao giờ là ngõ cụt**
-    (lamp-9adf, 16/11: "I couldn't tell you just now what its code may use,
-    so it isn't on."): `made_skill::cut_code_line` nói code được dùng gì
-    (hoặc agent làm gì), từng quyền bằng lời thường, rồi "It isn't on yet:
-    ask me for it again, and I'll read it back for your yes.", và từng dịch
-    vụ chưa liên kết: " Linear isn't linked yet; link it in the app."
-    (`made_skill::unlinked_said`).
+  - **Interrupted code makes** leave no spoken read-back. A separate
+    queued make can use the say service for its read-back.
   - **Hỏi lại cùng yêu cầu thì nói đúng trạng thái** (lamp-9adf, 16/11:
     nhật ký nói kỹ năng "is still on the lamp", trong khi nó đang tắt): hỏi
     lại trong `ONE_ASK_WITHIN`, kỹ năng có code đang tắt chờ đồng ý được đọc
@@ -4904,7 +4818,7 @@ cả hai người viết.
   `a_makes_bound_moves_on_only_for_a_new_make`,
   `a_second_worker_that_exits_mid_make_rests_at_once`,
   `a_hand_stop_ends_a_makes_thinking_with_no_turn`,
-  `a_cut_make_is_under_way_while_its_work_runs_not_while_its_line_is_said`,
+  `a_cut_make_finishes_silently_and_releases_its_slot`,
   `a_make_let_run_on_is_no_longer_under_way` và
   `the_second_worker_tells_the_makes_under_way_only_on_the_one_path`, cùng
   `a_long_thinking_wanders_around_its_deep_pose_and_a_short_one_never`,
@@ -5322,23 +5236,22 @@ lớp chặn cuối:
   another one yet. Ask me again once they're done."
   (`make_queue::QUEUE_FULL_LINE`, có bản tiếng Việt, Nhật, Trung và Hàn
   trong `language::FIXED_LINES`).
-- **Theo lượt:** lần tạo đang chạy giữ chỗ cho đến khi câu của nó đã được
-  đưa cho lượt của nó hoặc đã được nói, và lời đồng ý cho phần nói lại của
-  nó đã được trả lời, bị xóa hoặc quá `skill_write_yes::YES_WITHIN` (120
-  giây): nơi lưu đó chỉ giữ một lần chờ, và lần tạo thứ hai sẽ ghi đè lên.
-  Sau đó lần tạo đầu hàng chạy mà không có lượt
-  (`second_provider::worker::run_queued`), không nói câu chờ, và câu của nó
-  đi qua dịch vụ nói như của một lần tạo bị cắt, lời đồng ý cho phần nói lại
-  được ép như thường lệ (`skill_write_yes::said_by_the_say_service`). Lần
-  tạo xếp hàng mà thất bại luôn được nói, dù người dùng đã nói thêm sau đó
-  (thất bại của lần tạo bị cắt thì không, sau một câu của họ): họ đã được
-  báo là nó đến ngay sau. Lần tạo thất bại mà không có câu riêng (brief bị
-  từ chối, câu nhờ không rõ khi bật `LAMP_MAKE_NO_ASKS`, phần đó không
-  chạy) nói một câu từ lỗi trong câu trả lời, kèm nhãn: "I couldn't make the
-  gold one: …" (`make_queue::failed_line`). Lần tạo bật một kỹ năng lõi đã làm việc đó (#7763)
-  nói câu mà câu trả lời của nó đưa ra (`make_queue::line_to_say`). Các quy
-  tắc không-hỏi, xung đột và kỹ năng lõi áp dụng như với lần tạo chạy ngay:
-  nó đi qua cùng câu trả lời `make_skill`.
+- **In turn.** The active make releases its slot when it finishes. A
+  live turn receives the result. An interrupted turn stays silent and its
+  unheard approval is cleared. The next make waits for any remaining
+  approval to be answered, cleared or past `skill_write_yes::YES_WITHIN`
+  (120 s). The front make then runs without a turn
+  (`second_provider::worker::run_queued`). It skips the waiting line and
+  uses the say service for the result. Its read-back can require the next
+  line to answer (`skill_write_yes::said_by_the_say_service`). A queued
+  failure is announced even if the person spoke in the meantime.
+  One that failed with no line of its own (a brief refused,
+  an unclear ask with `LAMP_MAKE_NO_ASKS`, the part not running) says one
+  line from its answer's error, by its label: "I couldn't make the gold
+  one: …" (`make_queue::failed_line`). One that turned on a core skill already doing it (#7763) says
+  the line its answer gives (`make_queue::line_to_say`). The same
+  no-asks, clash and core rules apply as to an immediate make: it runs
+  through the same `make_skill` answer.
 - **Thôi khỏi:** `make_skill` nhận `label` (hai đến bốn từ của mô hình) và
   `cancel_waiting` (id của lần tạo đang chờ; không phải `cancel`, vì
   `choice` của một xung đột đã dùng từ đó). Khi còn lần chờ, ghi chú của mỗi
