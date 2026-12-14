@@ -1,6 +1,6 @@
 //! `lamp-control serve` with the door off (#6059, the first builder's (b)):
 //! the owner's side (`--admin-socket`) is served and nothing listens on the
-//! network; with `LAMP_CONTROL=on` the door listens too.
+//! network. The Connect SDK flag alone opens the listener.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -50,7 +50,6 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
         .arg("--run-socket")
         .arg(dir.join("admin/run.sock"))
         .args(["--listen", &format!("127.0.0.1:{port}")])
-        .env_remove("LAMP_CONTROL")
         .env_remove("LAMP_CONTROL_RUN_SOCKET_USER")
         .env_remove("LAMP_CONTROL_LOCAL_AGENT")
         .arg("--app-socket")
@@ -58,9 +57,23 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    let folder = dir.join("kit/on");
+    std::fs::create_dir_all(&folder).unwrap();
+    let flag = folder.join("developer.conf");
     if door {
-        command.env("LAMP_CONTROL", "on");
+        use std::os::unix::fs::PermissionsExt;
+        for p in [&folder, folder.parent().unwrap()] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::fs::write(&flag, lamp_msgs::kit::ON).unwrap();
+        std::fs::set_permissions(&flag, std::fs::Permissions::from_mode(0o644)).unwrap();
+    } else {
+        let _ = std::fs::remove_file(&flag);
     }
+    command
+        .arg("--kit-flag")
+        .arg(flag)
+        .env("LAMP_CONTROL", "on");
     command.spawn().unwrap()
 }
 
@@ -126,32 +139,10 @@ fn tasks_on_and_the_door_off_serves_the_owners_side_and_nothing_on_the_network()
 }
 
 #[test]
-fn the_door_on_listens_as_before() {
-    let dir = folder("door");
-    let port = free_port();
-    let child = serve(&dir, port, true);
-    let admin = dir.join("admin/admin.sock");
-    let up = wait_for(|| UnixStream::connect(&admin).is_ok());
-    let listening = wait_for(|| TcpStream::connect(("127.0.0.1", port)).is_ok());
-    stop(child);
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(up);
-    assert!(listening, "LAMP_CONTROL=on listens on --listen as before");
-}
-
-/// Developer access turned Off (#6401): the change helper removes the drop-in
-/// and RESTARTS lamp-control (it used to stop it). The restarted lamp-control
-/// is the same program without `LAMP_CONTROL=on`: no computer can reach the
-/// lamp (the network port refuses, a connection held before is gone with the
-/// old process, no pairing code is made), while the owner's side, the run
-/// socket and the apps' socket keep serving.
-#[test]
 fn restarted_with_developer_access_off_no_computer_reaches_the_lamp_and_the_owners_side_serves() {
     let dir = folder("restart-off");
     let port = free_port();
     let admin = dir.join("admin/admin.sock");
-    // Developer access on: the door listens, a code can be made, and a
-    // computer's connection is open.
     let on = serve(&dir, port, true);
     assert!(wait_for(|| UnixStream::connect(&admin).is_ok()));
     assert!(wait_for(|| TcpStream::connect(("127.0.0.1", port)).is_ok()));

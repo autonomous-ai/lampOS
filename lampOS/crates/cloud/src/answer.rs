@@ -172,12 +172,6 @@ pub trait Lamp {
         None
     }
 
-    /// lamp-skills' call socket, for guard mode from the owner's app
-    /// (`LAMP_GUARD_FROM_APP=on`, #2562, `crate::guard`).
-    fn guard(&self) -> Option<std::path::PathBuf> {
-        None
-    }
-
     /// lamp-tasks' app socket, for signing the lamp's Harness in from the
     /// owner's app (`LAMP_TASKS_SIGN_IN_APP=on`, #5198,
     /// `crate::harness_sign_in`).
@@ -441,7 +435,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 96] = [
+pub const KINDS: [(&str, Switch); 94] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -511,8 +505,6 @@ pub const KINDS: [(&str, Switch); 96] = [
     ("face.remove", |lamp| lamp.faces().is_some()),
     ("schedule.list", |lamp| lamp.schedule().is_some()),
     ("schedule.cancel", |lamp| lamp.schedule().is_some()),
-    ("guard.on", |lamp| lamp.guard().is_some()),
-    ("guard.off", |lamp| lamp.guard().is_some()),
     ("skills.make", MAKE_SKILL),
     ("skills.made", MAKE_SKILL),
     (crate::share::KINDS[0], SHARE),
@@ -982,13 +974,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
             crate::skills::seen_more(&places, data).map(Some)
         }
-        // Guard mode on or off from the owner's app (#2562), as
-        // `skills.remove` goes: handed to lamp-skills' call socket, which
-        // holds it to the watch's own rules, its mark among them.
-        "guard.on" | "guard.off" if on(lamp, kind) => {
-            let socket = lamp.guard().ok_or_else(|| not_here(kind))?;
-            crate::guard::turn(&socket, kind)
-        }
         // A skill typed in the owner's app (#2813): handed to lamp-voice,
         // which makes it as the voice's own; only a spoken yes at the lamp
         // puts it on, never anything from the app.
@@ -1240,7 +1225,6 @@ pub mod tests {
         pub photos: Option<crate::photos::Place>,
         pub faces: Option<crate::faces::Eyes>,
         pub schedule: Option<lamp_actions::schedule::Adapter>,
-        pub guard: Option<std::path::PathBuf>,
         pub harness_sign_in: Option<crate::harness_sign_in::Place>,
         /// lamp-tasks' app socket for the default agent (#6492); none is a
         /// path where nothing listens.
@@ -1375,9 +1359,6 @@ pub mod tests {
         }
         fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
             self.schedule.as_ref()
-        }
-        fn guard(&self) -> Option<std::path::PathBuf> {
-            self.guard.clone()
         }
         fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
             self.harness_sign_in.clone()
@@ -2475,7 +2456,6 @@ pub mod tests {
             "led.state.set",
             "system.reboot",
             "system.shutdown",
-            // Without LAMP_GUARD_FROM_APP=on (#2562).
             "guard.on",
             "guard.off",
             // Without LAMP_APP_MAKE_SKILL=on (#2813).
@@ -2742,11 +2722,6 @@ pub mod tests {
                     )
                 },
                 &["schedule.list", "schedule.cancel"],
-            ),
-            (
-                "guard",
-                |f| f.guard = Some(std::path::PathBuf::from("/nowhere/call.sock")),
-                &["guard.on", "guard.off"],
             ),
             (
                 // A made skill sent to the Store (fourteen-P13): its three

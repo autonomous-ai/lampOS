@@ -1,5 +1,5 @@
 //! One keeper for the lamp's two agent gateways: OpenClaw's
-//! ([`openclaw_install::UNIT`], with `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` on)
+//! ([`openclaw_install::UNIT`], with `LAMP_HERMES_GATEWAY` on)
 //! and Hermes's ([`hermes_gateway::UNIT`], with `LAMP_HERMES_GATEWAY` on).
 //!
 //! **The owner's rule: never both running, at any moment.** Each follows
@@ -39,7 +39,7 @@ use std::path::Path;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Kept {
     /// OpenClaw's gateway follows the default (OpenClaw on, and
-    /// `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` or `LAMP_HERMES_GATEWAY` on):
+    /// `LAMP_HERMES_GATEWAY` on):
     /// `Some` with the one run path (#6685), else `None`.
     pub openclaw: Option<bool>,
     /// Hermes's gateway kept (Hermes on and `LAMP_HERMES_GATEWAY` on).

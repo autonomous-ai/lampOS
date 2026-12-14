@@ -695,19 +695,11 @@ pub enum WatchEnd {
     /// `DISCONNECTED` …), else the adapter's (`watch_failed`, `timeout` …).
     Failed(String),
 }
-/// How long `harness machines engines` is given (`serve --engines-ready`):
-/// the computer's Harness reads the one engine in its login shell, 5 s at
-/// most there (openharness `engineProbe.ts`), over the machine link.
-pub const ENGINES_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 /// How long one look at a computer's engines may take (`serve
 /// --engines-from-machines`, #5199): Harness's own probe waits 30 s over
 /// the machine link (`engines_probe`), and the CLI a little more. Asked on
 /// a lane of its own, never the one hand-overs take.
 pub const ENGINES_LOOK_TIMEOUT: Duration = Duration::from_secs(35);
-/// How long one computer's answer for one engine is kept when it refuses
-/// nothing: a second hand-over within it asks nothing. A refusal is never
-/// kept: the person may sign in at once and ask again.
-pub const ENGINES_KEPT: Duration = Duration::from_secs(300);
 /// The longest session words a launch may carry (#5535): a name or a few
 /// words said for one, never a task.
 pub const MOST_SESSION_BYTES: usize = 128;
@@ -1161,14 +1153,6 @@ pub struct CliConfig {
     /// (`serve --folder-missing`, #2840). Off unless set: `uncertain` with
     /// `new_failed`, as any failed `new`.
     pub folder_missing: bool,
-    /// Before each hand-over, the computer is asked whether the named
-    /// engine is signed in and takes a first prompt (`harness machines
-    /// engines`, openharness#1788), an answer that refuses nothing kept
-    /// [`ENGINES_KEPT`]; a known no ends
-    /// the task `not_sent` with `engine_signed_out` or `engine_no_prompt`,
-    /// so the voice can say so (`serve --engines-ready`). Off unless set:
-    /// nothing is asked, and the hand-over goes as before.
-    pub engines_ready: bool,
     /// A task whose launch names a session (#5535) is typed into that
     /// session on the target's computer with `harness reply`, found among
     /// that computer's sessions by name or folder ([`Cli::reply_named`]);
@@ -1280,7 +1264,6 @@ impl CliConfig {
             cancel: None,
             as_person: false,
             folder_missing: false,
-            engines_ready: false,
             reply_named: false,
             resume_closed: false,
             restart_daemon: false,
@@ -1296,18 +1279,12 @@ impl CliConfig {
     }
 }
 
-/// Each computer's answers that refused nothing, by machine id and engine:
-/// when each was had.
-type Kept = BTreeMap<(String, &'static str), Instant>;
-
 pub struct Cli {
     config: CliConfig,
     caller_session: String,
     operation: Mutex<()>,
     poisoned: AtomicBool,
     executable: ExecutableIdentity,
-    /// Each computer's answer for each engine (`serve --engines-ready`).
-    ready: Mutex<Kept>,
     /// Folders seen on each computer.
     folders: Mutex<NewFolder>,
     /// Whether the installed Harness has `resume` (openharness#3606,
@@ -1468,7 +1445,6 @@ impl Cli {
             operation: Mutex::new(()),
             poisoned: AtomicBool::new(false),
             executable,
-            ready: Mutex::new(BTreeMap::new()),
             folders,
             resume: std::sync::OnceLock::new(),
         })
@@ -1551,12 +1527,6 @@ impl Cli {
         // asked about, nothing is routed, and nothing is started.
         if let Some(session) = &launch.session {
             return self.reply_named(launch, session, seen);
-        }
-        if self.config.engines_ready
-            && !here
-            && let Some(code) = self.engine_refusal(&launch.target, seen)
-        {
-            return not_sent(code);
         }
         self.start_new(launch, seen)
     }
@@ -3451,63 +3421,6 @@ impl Cli {
         }
     }
 
-    /// Whether `target`'s computer says its engine can't take this work
-    /// (`serve --engines-ready`), within [`ENGINES_PROBE_TIMEOUT`]. No
-    /// answer, an unknown one or an older Harness without the command is no
-    /// refusal, and is kept [`ENGINES_KEPT`] for that computer and engine,
-    /// so a computer that can't say costs one probe. A refusal is asked
-    /// again at the next hand-over: the person may have signed in meanwhile
-    /// (the Reviewer-lead's P2 on #4033). Called inside a launch, under its
-    /// operation lock: a read for another task waits for it, 8 s at most.
-    fn engine_refusal(&self, target: &Target, seen: &mut Seen) -> Option<&'static str> {
-        // Devin Cloud isn't one of Harness's engines (`ENGINES`): `--engine
-        // devin-cloud` is a usage error there, so it is never asked (Ten's
-        // P3 on #4033).
-        if target.engine == EngineKind::DevinCloud {
-            return None;
-        }
-        let engine = target.engine.argument();
-        let key = (target.machine_id.to_lowercase(), engine);
-        let mut kept = self.ready.lock().unwrap_or_else(|e| e.into_inner());
-        kept.retain(|_, at| at.elapsed() < ENGINES_KEPT);
-        if kept.contains_key(&key) {
-            return None;
-        }
-        let began = Instant::now();
-        let reply = self.run(
-            &[
-                "machines".into(),
-                "engines".into(),
-                target.machine_id.clone().into(),
-                "--engine".into(),
-                engine.into(),
-                "--json".into(),
-            ],
-            ENGINES_PROBE_TIMEOUT.min(self.config.read_timeout),
-        );
-        seen.took(&reply);
-        let refused = match &reply {
-            Ok(reply) if reply.success => engine_refused(&reply.stdout, &target.machine_id, engine),
-            _ => None,
-        };
-        // One line a probe, so its cost on a lamp can be read from the
-        // journal; never the computer's name.
-        eprintln!(
-            "tasks: asked the computer about {engine}: {}, {} ms",
-            match (&reply, refused) {
-                (_, Some(code)) => code,
-                (Ok(reply), None) if reply.success => "no refusal",
-                (Ok(_), None) => "it could not say",
-                (Err(error), None) => error.code,
-            },
-            began.elapsed().as_millis()
-        );
-        if refused.is_none() {
-            kept.insert(key, Instant::now());
-        }
-        refused
-    }
-
     /// Every engine on `machine`, as that computer says now (`harness
     /// machines engines <machine> --json`, openharness#1888; `serve
     /// --engines-from-machines`, #5199), within [`ENGINES_LOOK_TIMEOUT`].
@@ -4879,32 +4792,6 @@ struct CreatedAgent {
 /// `None` (by `default`).
 fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
     Value::deserialize(deserializer).map(Some)
-}
-
-/// What `harness machines engines --json` says of `engine` on `machine`
-/// (openharness#1888): `engine_no_prompt` for a known `firstPrompt: false`,
-/// `engine_signed_out` for a known `signedIn: false` (read for Claude Code
-/// and Codex only), and nothing for anything else: `null`, no row of that
-/// computer and engine, or a line that isn't one. An older Harness's
-/// `machines` list has no `machineId` row of an engine, so it refuses none.
-fn engine_refused(bytes: &[u8], machine: &str, engine: &str) -> Option<&'static str> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Row {
-        machine_id: String,
-        engine: String,
-        signed_in: Option<bool>,
-        first_prompt: Option<bool>,
-    }
-    let row = String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Row>(line).ok())
-        .find(|row| row.machine_id.eq_ignore_ascii_case(machine) && row.engine == engine)?;
-    match (row.first_prompt, row.signed_in) {
-        (Some(false), _) => Some("engine_no_prompt"),
-        (_, Some(false)) => Some("engine_signed_out"),
-        _ => None,
-    }
 }
 
 /// What one computer says of one engine (`harness machines engines --json`,

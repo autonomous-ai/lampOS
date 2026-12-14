@@ -10,8 +10,7 @@ lamp. It is in English only ([the docs rule](../AGENTS.md)).
 **Status, honestly.** Built: the package format and its reader (piece 1,
 `lamp_skills::app_package`, with tests) and the yes ops in lamp-control (piece
 3a, `app_yes.rs`) and the app socket with `phrases.set` (pieces 3b-1 and 3b-2a, `app_socket.rs`, [control.md](control.md)). The app socket's `app.trigger` and its 3 s hold are built too
-(piece 3b-2b, `app_triggers.rs`). `apps.remember` and the `remember` grant are built behind
-`LAMP_APP_REMEMBER` (C166, `app_remember.rs`; below), off in the product until the memory corpus gain (the lead, 5 Dec). Built too: lamp-cloud's `apps.*` kinds
+(piece 3b-2b, `app_triggers.rs`). Apps cannot write facts or supply live context. Built too are lamp-cloud's `apps.*` kinds
 (piece 4, `lamp_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`lamp-apps-manage`). Everything behind
 the one switch **`LAMP_STORE_APPS`** (the apps helper's and lamp-cloud's; lamp-control always serves apps), off unless set and `on` in the product's cloud and apps units (#7956). A lamp that has the
 format probe refuses an app package in words ("format 2 is not one this lamp
@@ -354,8 +353,8 @@ its grants allow, each refused `no_grant` without its grant, plus:
 | `app.answer` | `call`: the id of an `app.call`; and one of `result`, a JSON object, or `error`, one line of the app's own words (never one of the lamp's: `timeout`, `too_long`, `busy`, `private`, `stopped`, `unknown tool`, `not running`, each refused `bad_request`); no other field | `{"ok":true,"taken":true}` once, for this app's call in flight within 4.5 s (under the voice's 5 s, so a taken answer reaches it); `{"ok":true,"taken":false}` for a late, second or another call's answer, told to nobody. A result over 2,048 bytes or an error over 200 characters is taken and ends the call as `too_long`. Ten `app.answer` frames an app in any second (`app_yes::ANSWERS_A_SECOND`), a bad one counted too; the next is refused `rate` with its `retry_ms` |
 | `app.settings.get` | none; ten a second at most | `{"ok":true,"settings":{key: value,…}}`, every key with its current value; over the rate `{"ok":false,"error":{"code":"rate","why":"ten reads a second","retry_ms":N}}` |
 | `app.panel.set` | `title` 1 to 40, `lines` at most 6 of at most 80, no control characters; one a minute | `{"ok":true,"rev":N}`; over the rate `{"ok":false,"error":{"code":"rate","why":"one panel a minute","retry_ms":N}}`, and the minute holds across the app's reconnects |
-| `apps.remember` | `text`: one fact for the lamp's known person, at most 280 characters once tidied, no other field; needs `remember` and `LAMP_APP_REMEMBER`; never while private; three a minute | `{"ok":true,"kept":true}` once memory kept it; refusals and the voice's side below, "What an app tells Lamp's memory" |
-| `apps.context` | `line`: one live line for this session, at most 120 characters once tidied, with `for_ms` 1 to 600000 (10 minutes; the app renews it); `line` `""` alone (no `for_ms`) clears it; no other field; needs `remember` and `LAMP_APP_REMEMBER`; a line never while private; one a second (a clear always goes) | `{"ok":true}` once told to the voice; refusals below, "What an app tells Lamp's memory" |
+| `apps.remember` | Legacy fact write | Refused with `off` after hello |
+| `apps.context` | Legacy live context | Context writes are disabled |
 
 Events (`{"ev":…}`): `phrase.heard` `{phrase}` (never what was said),
 `app.trigger` `{trigger, phrase, turn}` (a manifest trigger; the words around
@@ -381,107 +380,10 @@ offered while 16 are already waiting is not sent. When the owner stops, updates 
 `SIGTERM` and the connection closes with a close frame that says why; no event
 comes first. Errors are the door's codes.
 
-### What an app tells Lamp's memory (`apps.remember` and `apps.context` built)
+### What an app tells Lamp's memory
 
-Agreed on #7415 (the first builder's yes of 19 Nov 16:45): an app with the
-`remember` grant keeps a fact for the lamp's known person, marked with the app
-as its source, and sets a live context line that is never kept. The memory's
-side is built ([memory-days.md](memory-days.md), "An app's facts and context
-lines"; `lamp_msgs::app_fact`). **`apps.remember` is built** (C166:
-lamp-control's `app_remember.rs`, the voice's `app_remember.rs`), behind its
-own switch `LAMP_APP_REMEMBER` (lamp-control; off in the product until the
-memory corpus gain, set in no product unit)
-on the app socket. **`apps.context` is built** too (lamp-control's
-`app_context.rs`, the voice's `app_context.rs`), behind the same switch
-and, at the voice, `LAMP_APP_MEMORY`.
+The app socket refuses new facts and live context even for apps with the old `remember` grant. Existing facts can still be forgotten.
 
-- **The grant.** `remember` is an app's own grant, beside the door's 14 and
-  never a computer's: a manifest may ask it (`lamp_skills::app_package::GRANTS`,
-  `REMEMBER_GRANT`; the apps helper's `APP_GRANTS`), and it is granted at
-  install with nothing more asked, as every grant is (the owner's 18 Nov rule).
-  `hello` lists it after the door's grants. A manifest without it reads as
-  before; a lamp built before it refuses a manifest that asks it, so such an
-  app sets `min_build` to a build that reads it.
-- **The op**, on the app socket only, after `hello`:
-  `{"id", "op": "apps.remember", "text"}`, no other field (the app never names
-  whose it is). Answered `{"ok":true,"kept":true}` once memory kept it.
-  Refused, in this order: `off` (`LAMP_APP_REMEMBER`
-  off: "remembering is off on this lamp"); `no_grant` ("apps.remember needs the
-  remember grant"); `bad_request` for another field, no text, or words that
-  `app_fact::tidy` refuses (links, markup and double quotes left out, runs of
-  space made one; nothing left, or over 280 characters: refused, never cut);
-  `private` while the privacy switch is on (or its lease lapsed, or lamp-control
-  has no reading of it); `unavailable` ("Lamp is still forgetting this app's
-  earlier facts") while a forget from the app's remove is still pending, so a
-  reinstall's new facts are never forgotten with the old; `rate` past three a
-  minute an app (`retry_ms`; the minute holds across the app's reconnects; only
-  a remove forgets it, and a refused ask is not counted). Then memory's own, as
-  `refused`: "Lamp did not keep it" for `not_known` and `forgotten` alike, so an
-  app learns nothing of the person's own forgets (the journals keep the exact
-  code), "at most 20 facts an app a day (too_many)", or `bad_time`;
-  `unavailable` when the voice or memory gave no word within 2.5 s (it may not
-  be kept). A publish that the bus reports trouble with (more than 64
-  subscribers, #8272) may still have reached the voice, so the door waits for
-  its word all the same; only a fact the bus refused before any send is
-  answered `unavailable` at once.
-- **Whose and how.** The door tells the voice on `apps/remember`
-  (`AppRemember`: the door's ask number, the app's checked name, its manifest's
-  title as `app_fact::name`, the tidied words, the wall time). The voice picks
-  the person from the owner's memory ids alone (each passed through
-  `app_fact::whose`): never another person and never the room; with none,
-  `not_known`. The owner may go by two ids (a typed "Minh Nguyen" whose face was
-  kept as "Minh"), so the face's (`known_faces::owner_now`) is tried first, as
-  the person's own memory is keyed by it, then each other in turn while memory
-  answers `not_known` (`app_remember::owners_face_first`, `keep`). It sends
-  memory's `remember_app_fact` with source `app:<name>` and says how it went on
-  `apps/remembered`, which is the app's answer. The journals say the
-  app and the outcome, never a word of the fact.
-- **A live context line (`apps.context`).** On the app socket only, after
-  `hello`: `{"id", "op": "apps.context", "line", "for_ms"}`, no other field.
-  `line` is one live line for the app's session ("set 2 of 3, 7 squats"),
-  told to the model beside the person's line until `for_ms` has passed (1 to
-  600000 ms; the app renews it by sending it again) and never kept. `{"id",
-  "op": "apps.context", "line": ""}` with no `for_ms` clears it. Answered
-  `{"ok":true}` once lamp-control published it to the voice (no memory round
-  trip: the line lives in the voice's RAM only), or `unavailable` ("Lamp's
-  voice can't be told now") when it could not. Refused, in `apps.remember`'s
-  order: `off` (`LAMP_APP_REMEMBER`); `no_grant`
-  ("apps.context needs the remember grant"); `bad_request` for another field,
-  no `line`, a `for_ms` missing, not a whole number or outside 1 to 600000, a
-  `for_ms` with a clear, or words `app_fact::tidy` refuses (nothing left, or
-  over 120 characters: refused, never cut); `private` ("the lamp is private:
-  nothing is told now") while the privacy switch is on (or unread); `rate`
-  ("one line a second", `retry_ms`) within 1 s of the app's last line told,
-  held across reconnects, forgotten by a remove. One a second because a
-  set's counter changes a few times a minute and a line is told only at the
-  person's next turn, so nothing an app means is lost while a loop can't flood
-  the bus. A clear is never refused for privacy or the rate, and is not
-  counted; a refused line or one not published is not counted either. The
-  door's pending forget of a removed app's facts does not hold a new live
-  line (the remove already cleared the old one); a person's own "forget what
-  <app> said" clears it at the voice, below.
-  - **To the voice in one hop.** The door publishes `AppContext` on
-    `apps/context` (`{"app", "name", "line", "for_ms"}`: the app's checked
-    name, its manifest title as `app_fact::name`, the tidied line; a clear is
-    `{"app", "name": "", "line": "", "for_ms": 0}`). The voice's writer
-    (subscriber `voice`, started once a process with `LAMP_APP_MEMORY` on)
-    calls `app_context::set` or `clear` with its own privacy reading (none yet
-    counts as private) and the journal says the app and what was done, never a
-    word. The line is told only on the owner's turn: any spoken turn in the
-    private room (`LAMP_PRIVATE_ROOM=on`, whoever speaks is the owner), and
-    outside it only when the known person in view is the owner, never a
-    guest's or the room's. App send to the voice holding the line is one bus hop: about 0.3 ms
-    in the door's bus test, under 100 ms asserted in the voice's.
-  - **Gone with the session.** When the app's last connection closes (it
-    stopped, was updated, crashed or was removed), lamp-control publishes the
-    clear for it, once; `app_forget` publishes it before closing the
-    connections. If that publish fails, or lamp-control restarts, the voice
-    drops the line at its own `for_ms`, 10 minutes at most. The voice also
-    clears every line when Lamp goes private and on a forget everything, and
-    one app's line on a heard `forget` whose `about` names that app holding
-    a line ("forget what Gym Coach said", by its title or id as whole words;
-    `app_context::forget_about`), unless the forget erred or forgot nothing
-    (`forgotten: false`). The app's next line is then a new one.
 - **What an app said aloud** (#8386's stopgap, the owner's finding on
   lamp-9adf, 23 Nov: Gym Coach asked "Trained before?", the person's reply
   matched none of its phrases, and Lamp's model, never having heard the
@@ -519,8 +421,7 @@ and, at the voice, `LAMP_APP_MEMORY`.
   only then is the mark let go (`app_facts_forget.rs`). The voice and the bus
   are no part of it, and a mark left by a restart is tried at the start. A
   memory with no Days store (`unknown_op`) keeps no app facts and counts as
-  done. Every fact of the app goes, with what was made from them, whatever
-  `LAMP_APP_REMEMBER` says now. The person's own forgets take them as any
+  done. Every fact of the app goes, with what was made from it. The person's own forgets take them as any
   kept thing. Words naming every word of an app's title take that app's
   facts together, so an app titled with one word ("Coach", "Notes") has all
   its facts taken by "forget my coach" or "forget my notes", by design: the

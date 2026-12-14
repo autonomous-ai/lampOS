@@ -1265,7 +1265,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     };
     // One agent gateway at a time (crate::gateway_keeper): OpenClaw's only
     // while OpenClaw is the lamp's default agent (#8105,
-    // LAMP_OPENCLAW_GATEWAY_BY_DEFAULT), Hermes's API gateway (Hermes direct,
+    // LAMP_HERMES_GATEWAY), Hermes's API gateway (Hermes direct,
     // LAMP_HERMES_GATEWAY) only while Hermes is; with Hermes's on, OpenClaw's
     // follows the default as well. One thread keeps both: every KEEP_EVERY
     // it asks lamp-tasks once, stops the unwanted gateway, then starts the
@@ -1278,8 +1278,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // file restarts lamp-update (switches::restart_for).
     let hermes_gateway_switch = switches.hermes_gateway;
     let hermes_gateway = matches!(hermes, Some((true, _))) && hermes_gateway_switch;
-    let gateway_by_default = matches!(openclaw, Some((true, _)))
-        && (switches.gateway_by_default || hermes_gateway_switch);
+    let gateway_by_default = matches!(openclaw, Some((true, _))) && hermes_gateway_switch;
     let tasks_app_socket = config
         .root
         .join(lamp_update::openclaw_install::TASKS_APP_SOCKET.trim_start_matches('/'));
@@ -1288,7 +1287,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         use lamp_update::{gateway_keeper, openclaw_install as openclaw};
         if gateway_by_default {
             say(
-                "OpenClaw's gateway runs only while OpenClaw is the lamp's agent (LAMP_OPENCLAW_GATEWAY_BY_DEFAULT)",
+                "OpenClaw's gateway runs only while OpenClaw is the lamp's agent (LAMP_HERMES_GATEWAY)",
             );
         }
         if hermes_gateway {
@@ -1388,39 +1387,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             ))
         });
     }
-    // One agent namespace for every engine Harness reports (#6510 Part 1,
-    // step 1): only with lamp-update's own LAMP_AGENT_NS=on (no product unit
-    // sets it), by a `serve` that acts, beside the look at Harness's engines
-    // (LAMP_APP_ENGINES=on) that says which; the namespace shows what
-    // Hermes's does (its skills and tasks switches).
-    let agent_ns = {
-        use lamp_update::agent_ns::rounds;
-        let wanted = config.apply
-            && command == "serve"
-            && rounds::on(std::env::var(rounds::SWITCH).ok().as_deref());
-        if wanted && engines.is_none() {
-            say(&format!(
-                "the agent namespace for every engine: off, as {} (the look at Harness's engines) is off",
-                lamp_update::engines::SWITCH
-            ));
-        }
-        if wanted && harness.is_none() {
-            say("the agent namespace for every engine: off, as Harness before the sign-in is off");
-        }
-        match (wanted, &engines, hermes) {
-            (true, Some(engines), Some((_, shown))) if harness.is_some() => {
-                Some((engines.harness.clone(), shown))
-            }
-            _ => None,
-        }
-    };
     // `update/status` (#2194): where each round is, and how the last ended,
     // only for a round that acts; Harness's record looked at often only
     // with its switch on.
     // Held in a cell: the round's phase and target both tell it (#5473).
-    // What the agent namespace's rounds last said, so a line that stays
-    // true is said once (#6510).
-    let mut agent_ns_said = lamp_update::agent_ns::rounds::Said::default();
     let telling = std::cell::RefCell::new(config.apply.then(|| {
         lamp_update::status::Telling::start(
             &bus_root,
@@ -1657,22 +1627,6 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 if let Some(engines) = &engines {
                     engines.settle_tap(&records, engine);
                 }
-            }
-            // Every other engine Harness says is installed, after Hermes's
-            // and OpenClaw's own installers (#6510): its wrapper, the
-            // namespace script and its home, written again when not there.
-            if let Some((look, shown)) = &agent_ns {
-                let look = look.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                lamp_update::agent_ns::rounds::after_round(
-                    &config.root,
-                    &look,
-                    *shown,
-                    &mut agent_ns_said,
-                    &mut lamp_update::agent_ns::rounds::lampos_ids,
-                    &mut lamp_update::agent_ns::wrapper::login_finds,
-                    &mut lamp_update::agent_ns::wrapper::login_programs,
-                    &mut say,
-                );
             }
         }
         if matches!(hermes, Some((false, _)))

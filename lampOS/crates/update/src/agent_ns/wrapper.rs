@@ -37,8 +37,6 @@
 //!
 //! Hermes and OpenClaw keep their own wrappers and namespace scripts with
 //! the one run path off ([`crate::hermes_install`], [`crate::openclaw_install`]).
-//! A round calls [`write_engine`] for every other engine Harness says is
-//! installed, with `LAMP_AGENT_NS=on` ([`super::rounds`]).
 //!
 //! **The one run path** (#6685, [`super::DEFAULT_AGENT_SWITCH`] on,
 //! [`Shown::one_path`]): every agent's wrapper is [`one_path_text`], one

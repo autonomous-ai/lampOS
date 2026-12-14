@@ -105,9 +105,6 @@ pub struct Real {
     /// Setup's change helper asked to turn the lamp off, with
     /// `LAMP_SHUTDOWN=on` (#3697, `system.shutdown`).
     pub shutdown: Option<Shutdown>,
-    /// lamp-skills' call socket, for guard mode from the owner's app, with
-    /// `LAMP_GUARD_FROM_APP=on` (#2562, `crate::guard`).
-    pub guard: Option<PathBuf>,
     /// lamp-tasks' app socket, for Harness signed in from the owner's app,
     /// and the backend the code is handed to over HTTPS, with
     /// `LAMP_TASKS_SIGN_IN_APP=on` (#5198, `crate::harness_sign_in`).
@@ -446,7 +443,6 @@ pub(crate) fn bare(places: Places, bus: Option<Bus>, build: &str) -> Real {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         harness_sign_in: None,
         make_skill: None,
         share: None,
@@ -992,10 +988,6 @@ impl Lamp for Real {
         self.shutdown.is_some()
     }
 
-    fn guard(&self) -> Option<PathBuf> {
-        self.guard.clone()
-    }
-
     fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
         self.harness_sign_in.clone()
     }
@@ -1408,7 +1400,6 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
             share: None,
@@ -1498,7 +1489,6 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
             share: None,
@@ -1597,7 +1587,6 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
             share: None,
@@ -1709,7 +1698,6 @@ mod tests {
             update_page: false,
             update_checks: Default::default(),
             restart: None,
-            guard: None,
             harness_sign_in: None,
             make_skill: None,
             share: None,

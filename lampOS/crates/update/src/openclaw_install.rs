@@ -829,7 +829,7 @@ struct Ask {
     /// ([`wrapper_text_for`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     one_path: bool,
-    /// [`BY_DEFAULT_SWITCH`] on in the round that asked: the one-shot then
+    /// gateway selection on in the round that asked: the one-shot then
     /// starts or restarts the gateway only while OpenClaw is the lamp's
     /// default agent, as lamp-tasks says it right before ([`steps`]). Off
     /// (an ask of an earlier build, the image's pre-install): always, as
@@ -1112,7 +1112,7 @@ pub fn after_round(
 /// #8105): wanted, it is enabled and started as before; not wanted, it is
 /// stopped and not started at boot, and agent `main`'s allow-list entry,
 /// which goes through the running gateway, waits for a round that wants
-/// it; unknown, it is left as it is. `by_default`: [`BY_DEFAULT_SWITCH`]
+/// it; unknown, it is left as it is. `by_default`: gateway selection
 /// on, handed to the one-shot in its ask ([`Ask::by_default`]), so it
 /// starts the gateway only while OpenClaw is the default. With the other
 /// engine's gateway on too, main stops the unwanted gateway before this
@@ -1343,12 +1343,6 @@ pub fn after_round_with(
         }
     }
 }
-
-/// The switch (#8105): `on` exactly, in lamp-update's environment or the
-/// carried `/etc/lampOS/update.env`. With it on, OpenClaw's gateway runs
-/// only while OpenClaw is the lamp's default agent, as lamp-tasks says it
-/// ([`said_default`]); off, it is always on with OpenClaw there, as before.
-pub const BY_DEFAULT_SWITCH: &str = "LAMP_OPENCLAW_GATEWAY_BY_DEFAULT";
 
 /// lamp-tasks' socket for the app's calls, where it says the lamp's default
 /// agent (`app_engine_default_state`, the line lamp-cloud asks for

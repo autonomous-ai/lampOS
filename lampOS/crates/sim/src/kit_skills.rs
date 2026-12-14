@@ -37,25 +37,34 @@ pub struct Push {
     pub bridge: [(&'static str, PathBuf); 4],
 }
 
+/// Give the virtual lamp its own validated Connect SDK flag.
+pub fn control_flag(dir: &Path) -> io::Result<PathBuf> {
+    let switch = dir.join("kit-switch");
+    let folder = switch.join("on");
+    let flag = folder.join("developer.conf");
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&folder)?;
+    for path in [&switch, &folder] {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+    }
+    fs::write(&flag, lamp_msgs::kit::ON)?;
+    fs::set_permissions(&flag, fs::Permissions::from_mode(0o644))?;
+    Ok(flag)
+}
+
 /// Makes the folders, the switch and the unit the push path reads, all inside `dir`.
 pub fn push(bin: &Path, dir: &Path) -> io::Result<Push> {
     let stage = dir.join("skills-kit");
     let units = dir.join("skills-units");
-    // lamp_msgs::kit takes the switch only as a 0644 file in a 0755 folder in a folder others may
-    // pass and not write: the modes a lamp's own has.
-    let switch = dir.join("kit-switch");
-    let flag = switch.join("on").join("developer.conf");
-    for folder in [&stage, &units, &dir.join("skills"), &switch.join("on")] {
+    let flag = control_flag(dir)?;
+    for folder in [&stage, &units, &dir.join("skills")] {
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(folder)?;
     }
-    for folder in [&switch, &switch.join("on")] {
-        fs::set_permissions(folder, fs::Permissions::from_mode(0o755))?;
-    }
-    fs::write(&flag, lamp_msgs::kit::ON)?;
-    fs::set_permissions(&flag, fs::Permissions::from_mode(0o644))?;
     let mut unit = String::from("[Service]\n");
     for switch in SWITCHES {
         unit.push_str(&format!("Environment={switch}\n"));
