@@ -633,17 +633,17 @@ fn a_hot_board_spaces_the_next_burst_and_ok_brings_it_back() {
     use lamp_msgs::HeatLevel;
     let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![]); 8])]);
     let mut activity = Activity::new(mock.endpoint(), pace());
-    activity.set_every_us(Pace::at(HeatLevel::Hot, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Hot).burst_every_us);
     assert!(activity.ready(0), "the first burst is due at once");
     burst(&mut activity, 0, 8);
     finish(&mut activity, 10 * S);
     assert!(!activity.ready(EVERY_US));
     assert!(!activity.ready(4 * EVERY_US - 1));
     assert!(activity.ready(4 * EVERY_US));
-    activity.set_every_us(Pace::at(HeatLevel::Warm, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Warm).burst_every_us);
     assert!(!activity.ready(2 * EVERY_US - 1));
     assert!(activity.ready(2 * EVERY_US));
-    activity.set_every_us(Pace::at(HeatLevel::Ok, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Ok).burst_every_us);
     assert!(activity.ready(EVERY_US));
 }
 
@@ -657,7 +657,7 @@ fn a_stop_still_aborts_the_burst_on_a_hot_board() {
         "drinking", 0.9,
     )])])]);
     let mut activity = Activity::new(mock.endpoint(), pace());
-    activity.set_every_us(Pace::at(HeatLevel::Hot, true).burst_every_us);
+    activity.set_every_us(Pace::at(HeatLevel::Hot).burst_every_us);
     burst(&mut activity, 0, 3);
     mock.wait("a frame", |seen| !seen.frames.is_empty());
     activity.stopped();

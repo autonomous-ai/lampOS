@@ -8411,7 +8411,7 @@ wellbeing; kỹ năng được đẩy lên không dùng chung; từ 27/11 các l
 wellbeing lõi cũng vậy, `group = "wellbeing"`, cùng hàm với nhóm `[budget]`
 cùng tên, xem "Một `[stop]` dùng chung gọi tên một loại"). Nhịp clip: mặc định
 một đợt mỗi phút. Đề nghị gửi nhanh hơn từ cloud không thay đổi nhịp này. Nhịp nhiệt
-(`LAMP_HEAT_BACKOFF`) nhân nhịp đang dùng (×2 khi ấm, ×4 khi nóng). Một ca
+nhân nhịp đang dùng (×2 khi ấm, ×4 khi nóng). Một ca
 ghi sẵn là điều kỹ năng làm khi bật, nên `lamp-skills test` phát lại nó đã
 bật và có sẵn lời đồng ý `seen_more` của chủ đèn; chỉ lần phát lại giả định
 điều đó: trên đèn, `humans/doing_more` vẫn chỉ tới kỹ năng khi có lời đồng
