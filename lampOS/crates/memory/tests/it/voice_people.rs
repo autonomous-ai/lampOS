@@ -309,8 +309,11 @@ fn days_two_known_people_and_the_room_are_never_answered_from_each_other() {
         json!([1]),
         "Sam's own kept thing, in Sam's numbering"
     );
+    // Asked through a client with no conversation going on, which a recall
+    // would leave out.
+    let later = DaysClient::new(fixture.socket.clone()).unwrap();
     let [to_minh, to_sam, to_room] =
-        recalls(|person| client.run_for(&call(RECALL, json!({"about":"coffee"})), BUDGET, person));
+        recalls(|person| later.run_for(&call(RECALL, json!({"about":"coffee"})), BUDGET, person));
     let minh_said = texts(&to_minh);
     let sam_said = texts(&to_sam);
     assert!(
@@ -340,7 +343,7 @@ fn days_two_known_people_and_the_room_are_never_answered_from_each_other() {
     let (told, ok) = client.run_for(&call(FORGET, json!({})), BUDGET, Some(&minh));
     assert!(ok && told["forgotten"] == true, "{told}");
     let [to_minh, to_sam, _] =
-        recalls(|person| client.run_for(&call(RECALL, json!({"about":"coffee"})), BUDGET, person));
+        recalls(|person| later.run_for(&call(RECALL, json!({"about":"coffee"})), BUDGET, person));
     assert!(!texts(&to_minh).contains(&"Minh takes coffee black".into()));
     assert!(texts(&to_sam).contains(&"Sam takes coffee with milk".into()));
 }
@@ -616,9 +619,10 @@ fn days_an_answer_under_a_rule_is_journalled_and_goes_when_the_rule_is_forgotten
         json!([1]),
         "Sam's own rule 1, in Sam's scope"
     );
-    // Recalled the next day.
+    // Recalled the next day, so with no conversation going on.
+    let later = DaysClient::new(fixture.socket.clone()).unwrap();
     let recall = |person: &str, about: &str| {
-        let (told, ok) = client.run_for(
+        let (told, ok) = later.run_for(
             &call(RECALL, json!({"about":about,"days_ago":1})),
             BUDGET,
             Some(person),

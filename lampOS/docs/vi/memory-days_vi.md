@@ -397,7 +397,7 @@ itself kept".
 
 ## Truy xuất theo khoảng ngày
 
-`LAMP_MEMORY_RECALL_V2=on` (#2176; tắt nếu không đặt, chỉ với client Days, cả
+recall's second version (#2176; tắt nếu không đặt, chỉ với client Days, cả
 hai đường voice) bật trong bản sản phẩm từ 4/11, sau lần kiểm tra trên
 lamp-06c1 (build 10012): chỉ "my" thì không tìm thấy gì, "last week" có câu
 trả lời theo khoảng ngày. Cùng ngày, `LAMP_MEMORY_REPLACES` (#2510, lời sửa
@@ -472,7 +472,7 @@ nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật ha
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
 
-Một lần `search` có thể kèm `also` (#9773, `LAMP_MEMORY_RECALL_ALSO` của giọng
+Một lần `search` có thể kèm `also` (#9773, the recall's other words của giọng
 nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
 câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
 hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
@@ -499,7 +499,7 @@ của giọng nói): một từ chỉ vai trong câu hỏi ("brother", "darts ma
 tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
 "my"/"our" hoặc trước "named"/"called", tối đa ba tên, đọc từ tối đa 400 dòng như
 vậy; `Days::alias_names`, `search::alias_names`). Một `search` có `alias` còn trả
-các tên đó trong `aliases` (#9674, `LAMP_MEMORY_TOLD_ALIAS` của giọng nói, mà các
+các tên đó trong `aliases` (#9674, the role-name alias của giọng nói, mà các
 dòng kể coi chúng là từ được hỏi): luôn có khi có `alias`, `[]` khi không có tên
 nào, chính là các tên đã dùng để mở rộng lần tìm: chỉ đọc một lần mỗi yêu cầu,
 không bao giờ đọc khi không có `alias`; `recall` không trả `aliases`. Không có `alias`
@@ -507,7 +507,7 @@ thì không mở rộng và không có `aliases`, như trước. Bản lamp-memo
 trường này (`bad_request`, `deny_unknown_fields`) và giọng nói hỏi lại một lần
 không có nó.
 
-Một `search` có thể kèm `follow_ms` và `changes` (#10404, `LAMP_MEMORY_TOLD_FOLLOW`
+Một `search` có thể kèm `follow_ms` và `changes` (#10404, the told next lines
 của giọng nói): chỉ với lần tìm của chính một người đã biết (lần tìm của căn phòng
 không nhận cái nào), mỗi lượt trao đổi tìm được (không bao giờ là điều được giữ hay
 quan sát) có thể kèm thêm hai bản ghi. Có `follow_ms` (ms) thì có `next`: lượt trao
@@ -2391,7 +2391,7 @@ chỉ giữ trong bộ nhớ của voice, số thứ tự và tổng cùng đặ
 động lại (`remember::HitsDay`, C4), để đo ngân sách tiết lộ (C9) từ nhật ký.
 Chỉ là số đếm và số thứ tự, không tên, id hay lời.
 
-Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, bật trong
+Với the room-not-asker note (tắt nếu không đặt, bật trong
 sản phẩm từ lần bật cả bộ ký ức, #9390; #8570), gợi ý của
 căn phòng kết thúc bằng chính quy tắc của `LAMP_MEMORY_ROOM_NOT_ASKER`
 (`remember::HITS_ROOM_NOT_ASKER_NOTE`): do ai đó ở đây lúc ấy nói, không nhất
@@ -2425,7 +2425,7 @@ phòng. Lưới
 vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
-Với `LAMP_MEMORY_TOLD_OWN_PRIVATE=on` (tắt nếu không đặt; bật trong
+Với the own-private telling (tắt nếu không đặt; bật trong
 `lamp-voice.service` của sản phẩm, chỉ có tác dụng khi công tắc trên cũng bật ở đó, mà công tắc ấy chưa bật ở đó) cùng công tắc trên,
 một dòng trong lần tìm của chính người hỏi mà danh sách riêng tư bỏ ra (sức
 khỏe, thuốc men, tiền bạc) vẫn được kể lại cho chính họ, được đánh dấu là
@@ -2476,7 +2476,7 @@ chữ số đứng một mình không có nhãn ("1200", "4419", "12345", "44 19
 nhóm ba đọc như số tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có
 nhãn hay "số" ngay trước ("không một hai ba")). Tắt, hoặc không có
 `LAMP_MEMORY_HITS_TOLD`, thì như cũ từng byte. Với
-`LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
+the ranked told lines (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
 chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
 nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
 đọc từng từ theo một luật (`remember::root_tokens`): từ đánh dấu của mỗi từ
@@ -2533,7 +2533,7 @@ không lấy "marked" cho "Mark", "resumed" cho "résumé", hay "talked" cho
 "talk-show";
 `remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`,
 `the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`). Khi bật
-`LAMP_MEMORY_RECALL_STEM`, bước so từ trước đó (`remember::same_root`) vẫn có
+the stemmed recall, bước so từ trước đó (`remember::same_root`) vẫn có
 thể kể "marked" cho "mark" hay "resumed" cho "résumé" trước khi tới ngưỡng: lỗ
 hổng đã biết của bước so từ ấy, theo dõi ở #10126.
 Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
@@ -2878,7 +2878,7 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   embed busy, none started` trước dòng cắt. Không có
   `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
 - **Câu hỏi theo nghĩa là cả câu nghe được (`meaning_query`, tức
-  `LAMP_MEMORY_HITS_MEANING_SENTENCE` của giọng nói).** Một `search` gộp có
+  the sentence meaning question của giọng nói).** Một `search` gộp có
   thể gửi `"meaning_query":"…"`: danh sách theo nghĩa được hỏi bằng chữ đó
   thay cho `query` (`Wider::meaning_query`, `Days::search_wider_more`); danh
   sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`)
@@ -2887,7 +2887,7 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   `deny_unknown_fields`); khi đó giọng nói gửi lại lần tìm một lần nữa không
   có nó.
 - **Dòng chỉ tìm thấy theo nghĩa, được đánh dấu (`meant`, tức
-  `LAMP_MEMORY_TOLD_MEANING` của giọng nói, #9388).** Một `search` gộp hỏi
+  the told lines by meaning của giọng nói, #9388).** Một `search` gộp hỏi
   thêm `"meant":true` thì mỗi mục mà danh sách gộp có nhờ nghĩa, không nhờ kết
   quả theo từ, mang `"meant":true` (giá trị thứ ba của
   `Days::search_wider_more`, theo thứ tự của danh sách gộp). Không gộp (của
