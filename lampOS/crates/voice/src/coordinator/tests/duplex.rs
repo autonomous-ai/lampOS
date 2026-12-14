@@ -9,11 +9,7 @@
 //! time are tested where they live: the decision budget in `admission`, the
 //! tail and the staleness of hearing in `turn_taking`.
 use super::*;
-use crate::{
-    activity::START_BLOCKS,
-    admission::Hold,
-    turn_taking::{FORGIVE_FRUITLESS_US, HEARING_STALE_US},
-};
+use crate::{activity::START_BLOCKS, admission::Hold, turn_taking::HEARING_STALE_US};
 use lamp_audio::{
     duplex::Confirmation,
     evidence::{EchoEvidence, EchoMatch, Level},
@@ -30,6 +26,9 @@ const ONSET_SEQUENCE: u64 = ONSET as u64;
 pub(super) const OWN: Option<(u8, u8)> = Some((97, 10));
 /// The render does not: someone is speaking over the lamp.
 pub(super) const OVER: Option<(u8, u8)> = Some((40, 0));
+/// The render matches half of the signal, and cancellation takes 20 dB.
+/// A yield can still pause playback, but the echo alone cannot commit.
+const MATCHED_ECHO: Option<(u8, u8)> = Some((50, 10));
 
 pub(super) fn evidence(render_quiet_blocks: u8, shares: Option<(u8, u8)>) -> EchoEvidence {
     let level = Level::from_tenths_of_db(-200);
@@ -178,11 +177,7 @@ impl Harness {
             owner,
             reply: Some(reply),
             mask: if duplex {
-                // The lamp's own sound has been found; see
-                // `the_lamps_own_first_word_...` for when it has not.
-                let mut mask = PlaybackMask::duplex();
-                mask.assume_matched();
-                mask
+                PlaybackMask::duplex()
             } else {
                 PlaybackMask::new(policy)
             },
@@ -516,7 +511,7 @@ fn the_lamps_own_voice_through_a_whole_reply_neither_yields_nor_becomes_a_turn()
     assert_eq!(h.old(), old);
     assert!(h.events("input_candidate").is_empty());
     assert!(h.events("duplex_yield").is_empty());
-    assert_eq!(h.mask.duplex_summary(), Some(((0, 0, 0), false)));
+    assert_eq!(h.mask.duplex_summary(), Some((0, 0, 0)));
     assert_eq!(h.mask.suppressed_blocks(), 0, "heard, not masked");
 }
 
@@ -838,7 +833,7 @@ fn a_person_over_the_lamp_stops_the_speaker_then_interrupts_with_their_opening_w
     ));
     // Nothing of the old reply can reach the speaker now.
     assert!(h.offer_speaker().is_none());
-    assert_eq!(h.mask.duplex_summary(), Some(((1, 1, 0), false)));
+    assert_eq!(h.mask.duplex_summary(), Some((1, 1, 0)));
     // The request is the start and every retained block. That is more than
     // the standing queue bound allows, which is why duplex widens it, and the
     // person's next words still fit behind it.
@@ -988,10 +983,8 @@ fn with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_na
         assert!(accepted.audio.windows(2).all(|pair| pair[1] == pair[0] + 1));
         assert_eq!(h.provider_queue.len(), 1 + accepted.audio.len());
         assert!(h.provider_queue.len() < provider_queue_bound(h.hold));
-        assert!(
-            h.events("duplex_yield").is_empty(),
-            "no yield: the name was taken for the lamp's own sound"
-        );
+        // The stale alignment after the last word now yields on all boards.
+        assert_eq!(h.events("duplex_yield").len(), 1);
         (accepted.audio.clone(), accepted.trigger_sequence)
     };
     let lead = crate::activity::REACH_LEAD_BLOCKS as u64;
@@ -1295,7 +1288,7 @@ impl crate::stop_words::Ears for Ears {
 /// How a short word over the lamp ends, as far as sound can tell.
 #[derive(Clone, Copy, Debug)]
 enum Word {
-    /// Over the lamp, not plainly, and then quiet: stillness resumes it.
+    /// Render-matched and attenuated by the canceller, then quiet.
     Over,
     /// Heard plainly, and then quiet: the quiet commits it.
     Plain,
@@ -1380,7 +1373,8 @@ fn a_short_word_heard_by(
     // "Stop.", 120 ms over the lamp.
     let shares = match word {
         Word::Plain => Some((10, 0)),
-        Word::Over | Word::Speech | Word::Long => OVER,
+        Word::Over => MATCHED_ECHO,
+        Word::Speech | Word::Long => OVER,
     };
     h.blocks(ONSET + 2, 0.9, Some(evidence(0, shares)));
     let yielded_at = h.events("duplex_yield")[0]["frame_sequence"]
@@ -2094,7 +2088,7 @@ struct OverTheReply {
 /// nor plain blocks), with `heard-always`, its words heard as `words`.
 fn said_over_a_reply_heard_always(words: &'static str) -> OverTheReply {
     over_a_reply_heard_always(words, |h| {
-        h.blocks(ONSET + 2, 0.9, Some(evidence(0, OVER)));
+        h.blocks(ONSET + 2, 0.9, Some(evidence(0, MATCHED_ECHO)));
         for quiet in 1..=29 {
             h.block(0.1, Some(evidence(quiet, None)));
         }
@@ -2189,10 +2183,10 @@ fn heard_always_hears_a_stop_that_makes_no_yield() {
 #[test]
 fn heard_always_hears_a_stop_in_a_late_yield_over_its_own_tail() {
     let over = over_a_reply_heard_always("Stop, Lamp.", |h| {
-        h.blocks(ONSET + 5, 0.9, Some(evidence(0, OVER)));
+        h.blocks(ONSET + 5, 0.9, Some(evidence(0, MATCHED_ECHO)));
         assert_eq!(h.events("duplex_yield").len(), 1);
         for quiet in 1..=25 {
-            h.block(0.9, Some(evidence(quiet, OVER)));
+            h.block(0.9, Some(evidence(quiet, MATCHED_ECHO)));
         }
         for quiet in 26..=29 {
             h.block(0.1, Some(evidence(quiet, None)));
@@ -2626,7 +2620,7 @@ fn with_backchannel_holds_a_yields_real_words_still_commit_a_turn() {
 }
 
 /// #2939: two backchannels the reply went on after are a person, not the
-/// lamp's own voice, and cost no fruitless yield: a third line 5 s after
+/// lamp's own voice. A third line 5 s after
 /// the second still makes the lamp yield, and commits once it is a
 /// sentence (700 ms of speech) though no words came for it.
 #[test]
@@ -2640,7 +2634,7 @@ fn with_backchannel_holds_two_backchannels_leave_the_reply_yielding() {
     })));
     h.mask.hold_backchannels();
     yields_over_a_story(&mut h, 2, &[(ONSET + 2, Some((10, 0)))], (0, 0.0, None), 5);
-    assert_eq!(h.mask.duplex_summary().unwrap(), ((2, 0, 2), false));
+    assert_eq!(h.mask.duplex_summary().unwrap(), (2, 0, 2));
     assert!(h.events("turn_finished").is_empty());
     assert!(
         a_line_over_the_story(&mut h, 200),
@@ -2779,12 +2773,12 @@ fn with_backchannel_holds_openers_and_stops_still_commit() {
 }
 
 #[test]
-fn a_brief_acknowledgment_costs_a_pause_and_none_of_the_reply() {
+fn a_cancelled_echo_costs_a_pause_and_none_of_the_reply() {
     let mut h = Harness::new(TurnTaking::Duplex, 400);
     let old = h.old();
     let mut ticks = h.blocks(20, 0.99, Some(evidence(0, OWN)));
-    // "Mm-hm", 120 ms over the lamp.
-    ticks.extend(h.blocks(ONSET + 2, 0.9, Some(evidence(0, OVER))));
+    // A matched echo, 120 ms over the lamp.
+    ticks.extend(h.blocks(ONSET + 2, 0.9, Some(evidence(0, MATCHED_ECHO))));
     let yielded_at = 20 + ONSET_SEQUENCE;
     assert_eq!(h.events("duplex_yield")[0]["frame_sequence"], yielded_at);
     // Then nobody speaks while the lamp's sound dies away, and after it.
@@ -2827,7 +2821,7 @@ fn a_brief_acknowledgment_costs_a_pause_and_none_of_the_reply() {
             .enumerate()
             .all(|(index, sample)| usize::try_from(*sample).unwrap() == index % 30_000)
     );
-    assert_eq!(h.mask.duplex_summary(), Some(((1, 0, 1), false)));
+    assert_eq!(h.mask.duplex_summary(), Some((1, 0, 1)));
 }
 
 #[test]
@@ -2889,8 +2883,7 @@ fn a_short_word_heard_plainly_stops_the_reply_though_nothing_follows_it() {
     assert_eq!(finished[0]["outcome"], "user_interrupted");
     assert_ne!(h.old(), old);
     assert!(h.offer_speaker().is_none());
-    // The same word with the lamp's voice half of every block is the
-    // acknowledgment it always was.
+    // Even mixed with playback, the word still interrupts.
     let mut h = Harness::new(TurnTaking::Duplex, 400);
     let old = h.old();
     h.blocks(20, 0.99, Some(evidence(0, OWN)));
@@ -2899,9 +2892,9 @@ fn a_short_word_heard_plainly_stops_the_reply_though_nothing_follows_it() {
         h.block(0.1, Some(evidence(quiet, None)));
     }
     h.blocks(40, 0.1, Some(evidence(40, None)));
-    assert_eq!(h.events("duplex_resume").len(), 1);
-    assert!(h.events("turn_finished").is_empty());
-    assert_eq!(h.old(), old);
+    assert_eq!(h.events("duplex_commit").len(), 1);
+    assert_eq!(h.events("turn_finished")[0]["outcome"], "user_interrupted");
+    assert_ne!(h.old(), old);
 }
 
 #[test]
@@ -3001,27 +2994,15 @@ fn a_stop_heard_by_the_listener_ends_the_reply_though_only_quiet_follows() {
 }
 
 #[test]
-fn the_lamps_own_first_word_does_not_stop_it_or_become_a_turn() {
-    // The start of a reply as lamp-4ace heard one: two blocks the render
-    // explains, then twenty-five it does not, all scored as speech.
+fn confirmed_playback_stays_quiet_and_overlap_is_heard_from_the_first_word() {
     let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.mask = PlaybackMask::duplex();
-    let old = h.old();
-    let mut ticks = h.blocks(2, 0.99, Some(evidence(0, OWN)));
-    ticks.extend(h.blocks(25, 0.95, Some(evidence(0, Some((0, 0))))));
-    ticks.extend(h.blocks(40, 0.99, Some(evidence(0, OWN))));
-    assert_eq!(
-        dispatched(&ticks),
-        ticks.len(),
-        "the speaker was kept waiting"
-    );
-    assert!(ticks.iter().all(|tick| tick.accepted.is_none()));
-    assert!(h.events("duplex_yield").is_empty());
+    let ticks = h.blocks(2, 0.99, Some(evidence(0, OWN)));
+    assert_eq!(dispatched(&ticks), ticks.len());
     assert!(h.events("input_candidate").is_empty());
-    assert_eq!(h.old(), old);
-    // With its sound found, the same blocks are a person over it.
-    h.blocks(ONSET, 0.95, Some(evidence(0, Some((0, 0)))));
+    h.blocks(ONSET, 0.95, Some(evidence(0, OVER)));
     assert_eq!(h.events("duplex_yield").len(), 1);
+    let ticks = h.blocks(40, 0.1, Some(evidence(40, None)));
+    assert_eq!(ticks.iter().filter(|t| t.accepted.is_some()).count(), 1);
 }
 
 #[test]
@@ -3079,26 +3060,17 @@ fn the_standard_hold_cannot_keep_a_candidate_through_a_yield() {
 }
 
 #[test]
-fn a_reply_that_twice_yields_to_nothing_masks_like_the_baseline_until_it_ends() {
+fn a_reply_that_twice_resumed_remains_interruptible() {
     let mut h = Harness::new(TurnTaking::Duplex, 600);
     let old = h.old();
     for _ in 0..2 {
-        h.blocks(ONSET + 2, 0.9, Some(evidence(0, OVER)));
-        for quiet in 1..=29 {
-            h.block(0.1, Some(evidence(quiet, None)));
-        }
-        h.blocks(40, 0.1, Some(evidence(40, None)));
-        h.blocks(20, 0.99, Some(evidence(0, OWN)));
+        h.blocks(ONSET, 0.9, Some(evidence(0, OVER)));
+        h.blocks(110, 0.1, Some(evidence(0, OWN)));
     }
-    assert_eq!(h.mask.duplex_summary(), Some(((2, 0, 2), true)));
-    // The same evidence a third time: the reply plays on and no one is let in.
-    let candidates = h.events("input_candidate").len();
-    let ticks = h.blocks(40, 0.9, Some(evidence(0, OVER)));
-    assert_eq!(dispatched(&ticks), 40);
-    assert!(ticks.iter().all(|tick| tick.accepted.is_none()));
-    assert_eq!(h.events("input_candidate").len(), candidates);
-    assert_eq!(h.events("duplex_yield").len(), 2);
-    assert_eq!(h.old(), old);
+    assert_eq!(h.mask.duplex_summary(), Some((2, 0, 2)));
+    assert!(a_line_over_the_story(&mut h, 200));
+    assert_ne!(h.old(), old);
+    assert_eq!(h.mask.duplex_summary(), Some((3, 1, 2)));
 }
 
 #[test]
@@ -3241,9 +3213,6 @@ fn corrected_prefix_after_duplex_hold(
         } else {
             (0.9, Some(evidence(30, None)))
         };
-        if sequence == 31 {
-            mask.assume_matched();
-        }
         let heard = mask
             .listen(sequence, probability, echo.as_ref(), sequence >= 31, at)
             .unwrap();
@@ -3414,7 +3383,11 @@ fn resume_and_commit_decisions_close_intervals_but_only_admission_replaces_owner
     for commit in [false, true] {
         let mut h = Harness::new(TurnTaking::Duplex, 400);
         let old = h.old();
-        h.blocks(ONSET, 0.9, Some(evidence(0, OVER)));
+        h.blocks(
+            ONSET,
+            0.9,
+            Some(evidence(0, if commit { OVER } else { MATCHED_ECHO })),
+        );
         for quiet in 1..=29 {
             h.block(if commit { 0.9 } else { 0.1 }, Some(evidence(quiet, None)));
         }
@@ -3683,24 +3656,8 @@ fn clearing_observation_storage_does_not_erase_the_open_yield_identity() {
     assert_eq!(h.old(), old);
 }
 
-/// Capture blocks a second on the scenario clock (2 ms a block), against
-/// which the fruitless yields are forgiven.
+/// Capture blocks per second on the scenario clock (2 ms per block).
 const BLOCKS_A_SECOND: usize = 500;
-
-/// A long story with two asides over it early on, each a yield the lamp
-/// went on after ("What was that?"), as on lamp-4ace on 20 October; then
-/// the story plays on to `gap_s` after the second aside began.
-fn story_after_two_asides(gap_s: usize) -> Harness {
-    let mut h = Harness::new(TurnTaking::Duplex, 40_000);
-    yields_over_a_story(&mut h, 2, &[(ONSET + 2, OVER)], (0, 0.0, None), gap_s);
-    let (counts, fallen_back) = h.mask.duplex_summary().unwrap();
-    assert_eq!(counts, (2, 0, 2));
-    assert_eq!(
-        fallen_back,
-        gap_s * 1_000_000 < FORGIVE_FRUITLESS_US as usize
-    );
-    h
-}
 
 /// `count` yields over a long story that the lamp went on after: each `over`'s
 /// runs of blocks heard over the lamp with their shares, then `after` (that
@@ -3759,110 +3716,4 @@ fn a_line_over_the_story(h: &mut Harness, blocks: usize) -> bool {
         }
     }
     false
-}
-
-/// Within 20 s of the second aside the third
-/// line makes no yield and no candidate, and the story plays on to the end
-/// of it; 21 s on, the forgiven yield lets it in.
-#[test]
-fn a_third_line_within_twenty_seconds_is_not_heard() {
-    for (gap_s, heard) in [(5, false), (19, false), (21, true)] {
-        let mut h = story_after_two_asides(gap_s);
-        let old = h.old();
-        let candidates = h.events("input_candidate").len();
-        assert_eq!(a_line_over_the_story(&mut h, 200), heard, "{gap_s} s after");
-        assert_eq!(h.old() != old, heard, "{gap_s} s after");
-        if !heard {
-            assert_eq!(h.events("duplex_yield").len(), 2, "{gap_s} s after");
-            assert_eq!(h.events("input_candidate").len(), candidates);
-        }
-    }
-}
-
-/// A person's short aside, heard mostly plainly: eight blocks the render
-/// explains a tenth of, then four it explains 40% of as the lamp's sound
-/// dies away. Fewer than ten plain blocks, so stillness resumes it
-/// (`Confirmation::plain_blocks`); a person outnumbers the lamp's own voice.
-const PLAIN_ASIDE: &[(usize, Option<(u8, u8)>)] = &[(8, Some((10, 0))), (4, OVER)];
-
-/// A story with two yields over it, with `LAMP_CUT_IN_COUNTS_REAL` as
-/// `counts_real` says; then a third line 5 s after the second, and whether
-/// it was let in.
-fn a_third_line_after(
-    counts_real: bool,
-    over: &[(usize, Option<(u8, u8)>)],
-    after: (usize, f32, Option<(u8, u8)>),
-) -> (bool, Harness) {
-    let mut h = Harness::new(TurnTaking::Duplex, 40_000);
-    if counts_real {
-        h.mask.count_real_cut_ins();
-    }
-    yields_over_a_story(&mut h, 2, over, after, 5);
-    assert_eq!(h.mask.duplex_summary().unwrap().0, (2, 0, 2));
-    let heard = a_line_over_the_story(&mut h, 200);
-    (heard, h)
-}
-
-/// #2602, "Cutting in" (Seventh's design, Third's 08:13): with
-/// `LAMP_CUT_IN_COUNTS_REAL=on`, two asides heard plainly over the story
-/// are a person, not the lamp's own voice, and cost no fruitless yield: a
-/// third line 5 s after the second commits and stops the story. Off, as
-/// today, it is not heard at all.
-#[test]
-fn with_counts_real_two_plain_asides_leave_a_third_line_heard() {
-    let (heard, h) = a_third_line_after(true, PLAIN_ASIDE, (0, 0.0, None));
-    assert!(heard, "on: the third line was not heard");
-    assert_eq!(h.events("duplex_yield").len(), 3);
-    assert_eq!(h.events("duplex_commit").len(), 1);
-    assert_eq!(h.events("turn_finished")[0]["outcome"], "user_interrupted");
-    drop(h);
-    let (heard, h) = a_third_line_after(false, PLAIN_ASIDE, (0, 0.0, None));
-    assert!(!heard, "off: the third line was heard");
-    assert_eq!(h.events("duplex_yield").len(), 2);
-    assert!(h.events("turn_finished").is_empty());
-}
-
-/// With the switch, the lamp's own voice twice still trips the cap: two
-/// yields whose windows the render mostly explains (an onset run 40%
-/// explained, then the lamp's own voice let through) count, and a third
-/// line within 20 s makes no yield and no candidate.
-#[test]
-fn with_counts_real_the_lamps_own_voice_twice_still_falls_back() {
-    let (heard, h) = a_third_line_after(true, &[(ONSET + 2, OVER)], (20, 0.99, OWN));
-    assert!(!heard);
-    assert_eq!(h.events("duplex_yield").len(), 2);
-    assert!(h.mask.duplex_summary().unwrap().1, "not fallen back");
-    assert!(h.events("turn_finished").is_empty());
-}
-
-/// With the switch, `Unknown` is no evidence of the lamp's own voice
-/// (Third on #2602): two yields whose onset runs were heard mostly plainly, and
-/// whose windows then held 60 blocks of speech with no alignment to judge
-/// by, more than all the rest, do not count, and a third line commits. The
-/// design note's first rule ("Own or Unknown dominated") would have counted
-/// them and left it unheard.
-#[test]
-fn with_counts_real_unknown_alone_is_not_the_lamps_own_voice() {
-    let (heard, h) = a_third_line_after(true, PLAIN_ASIDE, (60, 0.9, None));
-    assert!(heard, "the third line was not heard");
-    assert_eq!(h.events("duplex_commit").len(), 1);
-}
-
-/// With the switch, a sound that is never a line (a television's short
-/// bursts, heard mostly plainly, then voice with nothing to judge it by)
-/// is no fruitless yield of the lamp's own voice, but it has a bound of its
-/// own (`OTHER_FRUITLESS_YIELDS`, the Reviewer-lead's P2 on #2779): after
-/// three that resume, a fourth within 20 s makes no yield and no candidate.
-#[test]
-fn with_counts_real_a_sound_that_is_never_a_line_stops_pausing_after_three() {
-    let mut h = Harness::new(TurnTaking::Duplex, 40_000);
-    h.mask.count_real_cut_ins();
-    yields_over_a_story(&mut h, 3, PLAIN_ASIDE, (20, 0.9, None), 3);
-    assert_eq!(h.mask.duplex_summary().unwrap(), ((3, 0, 3), true));
-    let old = h.old();
-    let candidates = h.events("input_candidate").len();
-    assert!(!a_line_over_the_story(&mut h, 200));
-    assert_eq!(h.events("duplex_yield").len(), 3);
-    assert_eq!(h.events("input_candidate").len(), candidates);
-    assert_eq!(h.old(), old);
 }
