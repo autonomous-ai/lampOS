@@ -46,7 +46,6 @@ mod name_words_rule;
 mod needs_face_said;
 mod not_for_me_words;
 mod nudge_claim;
-mod opens_further;
 mod pause_chat;
 mod pause_join;
 mod person_scope_seen;
@@ -1795,8 +1794,6 @@ fn a_hand_over_asked_by_voice_reaches_the_tasks_part_through_this_route() {
         asked: false,
         needs: None,
         staff_note: true,
-        accounts: false,
-        machine_names: false,
         named_only: false,
         correct: false,
         questions: false,
@@ -1930,8 +1927,6 @@ fn a_new_request_right_after_the_news_is_told_the_note_and_handed_over() {
         asked: false,
         needs: None,
         staff_note: false,
-        accounts: false,
-        machine_names: false,
         named_only: false,
         correct: false,
         questions: false,
@@ -6832,24 +6827,15 @@ async fn a_checked_sound_with_a_word_right_after_the_lamps_question_is_answered(
     }
 }
 
-/// #1854's follow-up (lamp-75c9, 20 Oct 18:19): with
-/// `LAMP_SECOND_WRITTEN_WAIT=on` a turn the lamp wrote itself, such as task
-/// news, is said though its chat begins at 6.9 s, just under
-/// `WRITTEN_BEGIN_WITHIN` and past `BEGIN_WITHIN`, so its words are said
-/// after it (the reviewer's P3 3 on #2307); one that
-/// never begins ends unanswered at `WRITTEN_BEGIN_WITHIN`. A spoken line is
-/// bounded as before. Without the switch, the written turn ends at 3 s
-/// (`a_chat_not_begun_within_three_seconds_ends_the_turn_unanswered`).
 #[tokio::test(start_paused = true)]
-async fn with_its_switch_a_written_turn_waits_seven_seconds_to_begin() {
+async fn written_news_uses_the_regular_first_round_deadline() {
     async fn said(first_event_after: Duration, input: ProviderInput) -> (Vec<String>, Duration) {
         let script = Arc::new(Script {
             chats: Mutex::new([vec![text("Devin finished."), Ok(ChatEvent::Done)]].into()),
             first_event_after: Some(first_event_after),
             ..Script::default()
         });
-        let (engine, _, _) = scripted(script);
-        let mut engine = engine.waiting_for_written(true);
+        let (mut engine, _, _) = scripted(script);
         engine.submit(input);
         let begun = tokio::time::Instant::now();
         let mut said = Vec::new();
@@ -6867,12 +6853,12 @@ async fn with_its_switch_a_written_turn_waits_seven_seconds_to_begin() {
         }
     }
     let news = || written(1, "(Nobody has spoken. News from work you handed over.)");
-    let (slow, _) = said(WRITTEN_BEGIN_WITHIN - Duration::from_millis(100), news()).await;
+    let (slow, _) = said(BEGIN_WITHIN - Duration::from_millis(100), news()).await;
     assert_eq!(slow, ["Devin finished."]);
     let (never, after) = said(Duration::from_secs(60), news()).await;
     assert!(never.is_empty(), "{never:?}");
     assert!(
-        after >= WRITTEN_BEGIN_WITHIN && after < WRITTEN_BEGIN_WITHIN + Duration::from_millis(100),
+        after >= BEGIN_WITHIN && after < BEGIN_WITHIN + Duration::from_millis(100),
         "{after:?}"
     );
 }
@@ -8666,8 +8652,6 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
         asked: false,
         needs: None,
         staff_note: false,
-        accounts: false,
-        machine_names: false,
         named_only: false,
         correct: false,
         questions: false,
@@ -8819,218 +8803,6 @@ async fn a_spoken_request_is_told_the_air_and_a_written_turn_is_not() {
         "{:?}",
         heard_for.lock().unwrap()
     );
-}
-
-/// #1671 (`LAMP_SECOND_SEEMS`): a spoken request from a known person in view
-/// is told how they seem; a written turn, a line held only by the face's
-/// gap (no face to read), and one with no known face in view are not, and
-/// are never asked of the note.
-#[tokio::test]
-async fn a_known_person_speaking_is_told_how_they_seem_and_no_one_else_is() {
-    use crate::memory_scope::{FaceCache, GAP, ScopeLease};
-    let path = std::env::temp_dir().join(format!("seems-known-{}", std::process::id()));
-    std::fs::write(&path, "Maya").unwrap();
-    let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
-    let script = Arc::new(Script {
-        heard: Mutex::new(
-            [
-                Ok("How was my day?".to_owned()),
-                Ok("And now?".to_owned()),
-                Ok("And then?".to_owned()),
-            ]
-            .into(),
-        ),
-        chats: Mutex::new(
-            [
-                vec![text("Sounds full."), Ok(ChatEvent::Done)],
-                vec![text("Hello."), Ok(ChatEvent::Done)],
-                vec![text("Still here."), Ok(ChatEvent::Done)],
-                vec![text("Yes."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let runner: ScopedToolRunner =
-        Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
-    let asked_for = Arc::new(Mutex::new(Vec::new()));
-    let noted = asked_for.clone();
-    let heard_for = Arc::new(Mutex::new(Vec::new()));
-    let heard = heard_for.clone();
-    let mut engine = engine
-        .with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
-            cache.clone(),
-            runner,
-            None,
-        )
-        .noting_how_they_seem(
-            Arc::new(move |request| {
-                noted.lock().unwrap().push(request);
-                Some("SEEMS NOTE".to_owned())
-            }),
-            Arc::new(move |request| heard.lock().unwrap().push(request)),
-        );
-    engine.memory_camera(true, 1);
-    let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
-    cache.replace_seen(cache.begin_refresh(), Some(seen), Some(1));
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    engine.memory_answered(1, Instant::now());
-    engine.submit(written(2, "Say hello."));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    // No face in view, just after the answer: the person held only by the
-    // gap, whose face can't be read.
-    cache.replace_seen(cache.begin_refresh(), None, Some(0));
-    engine.submit(start(3));
-    assert!(engine.memory_lease().unwrap().scope().unwrap().held());
-    engine.submit(audio(3, 1));
-    engine.submit(end(3));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    // Two faces, none known: the room's scope.
-    cache.replace_seen(cache.begin_refresh(), None, Some(2));
-    engine.submit(start(4));
-    assert_eq!(
-        engine.memory_lease().unwrap().scope().unwrap().person(),
-        None
-    );
-    engine.submit(audio(4, 1));
-    engine.submit(end(4));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    std::fs::remove_file(&path).unwrap();
-    let told = |messages: &Vec<Message>| {
-        messages.iter().any(|message| {
-            message.role == "system"
-                && message
-                    .content
-                    .as_ref()
-                    .and_then(Value::as_str)
-                    .is_some_and(|note| note == "SEEMS NOTE")
-        })
-    };
-    let asked = script.asked.lock().unwrap();
-    assert_eq!(asked.len(), 4);
-    assert!(told(&asked[0]), "{:?}", asked[0]);
-    for unseen in &asked[1..] {
-        assert!(!told(unseen), "{unseen:?}");
-    }
-    assert_eq!(
-        *asked_for.lock().unwrap(),
-        [1],
-        "asked of the known person's spoken one only"
-    );
-    assert!(heard_for.lock().unwrap().contains(&1));
-}
-
-/// #6543 (`LAMP_SECOND_DOING`): a spoken request from a known person in view
-/// is told what they were last seen doing; a written turn, a line held only
-/// by the face's gap (no face to read) and one in the room's scope (two
-/// faces, none known) are not, and are never asked of the note (Heron's P3
-/// on #6661). Without the switch no note is ever asked.
-#[tokio::test]
-async fn a_known_person_speaking_is_told_what_they_were_seen_doing_and_no_one_else_is() {
-    use crate::memory_scope::{FaceCache, GAP, ScopeLease};
-    let path = std::env::temp_dir().join(format!("doing-known-{}", std::process::id()));
-    std::fs::write(&path, "Maya").unwrap();
-    for switched_on in [true, false] {
-        let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
-        let script = Arc::new(Script {
-            heard: Mutex::new(
-                [
-                    Ok("Should I have a coffee?".to_owned()),
-                    Ok("And now?".to_owned()),
-                    Ok("And then?".to_owned()),
-                ]
-                .into(),
-            ),
-            chats: Mutex::new(
-                [
-                    vec![text("Maybe later."), Ok(ChatEvent::Done)],
-                    vec![text("Hello."), Ok(ChatEvent::Done)],
-                    vec![text("Still here."), Ok(ChatEvent::Done)],
-                    vec![text("Yes."), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script.clone());
-        let runner: ScopedToolRunner =
-            Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
-        let asked_for = Arc::new(Mutex::new(Vec::new()));
-        let noted = asked_for.clone();
-        let heard_for = Arc::new(Mutex::new(Vec::new()));
-        let heard = heard_for.clone();
-        let mut engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
-            cache.clone(),
-            runner,
-            None,
-        );
-        if switched_on {
-            engine = engine.noting_what_they_did(
-                Arc::new(move |request| {
-                    noted.lock().unwrap().push(request);
-                    Some("DOING NOTE".to_owned())
-                }),
-                Arc::new(move |request| heard.lock().unwrap().push(request)),
-            );
-        }
-        engine.memory_camera(true, 1);
-        let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
-        cache.replace_seen(cache.begin_refresh(), Some(seen), Some(1));
-        engine.submit(start(1));
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-        engine.memory_answered(1, Instant::now());
-        engine.submit(written(2, "Say hello."));
-        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-        // No face in view, just after the answer: the person held only by
-        // the gap, whose face can't be read.
-        cache.replace_seen(cache.begin_refresh(), None, Some(0));
-        engine.submit(start(3));
-        assert!(engine.memory_lease().unwrap().scope().unwrap().held());
-        engine.submit(audio(3, 1));
-        engine.submit(end(3));
-        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-        // Two faces, none known: the room's scope.
-        cache.replace_seen(cache.begin_refresh(), None, Some(2));
-        engine.submit(start(4));
-        assert_eq!(
-            engine.memory_lease().unwrap().scope().unwrap().person(),
-            None
-        );
-        engine.submit(audio(4, 1));
-        engine.submit(end(4));
-        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-        let told = |messages: &Vec<Message>| {
-            messages.iter().any(|message| {
-                message.role == "system"
-                    && message
-                        .content
-                        .as_ref()
-                        .and_then(Value::as_str)
-                        .is_some_and(|note| note == "DOING NOTE")
-            })
-        };
-        let asked = script.asked.lock().unwrap();
-        assert_eq!(asked.len(), 4);
-        assert_eq!(told(&asked[0]), switched_on, "{:?}", asked[0]);
-        for untold in &asked[1..] {
-            assert!(!told(untold), "{untold:?}");
-        }
-        if switched_on {
-            assert_eq!(*asked_for.lock().unwrap(), [1], "the known person's only");
-            assert!(heard_for.lock().unwrap().contains(&1));
-        } else {
-            assert!(asked_for.lock().unwrap().is_empty(), "off: never asked");
-        }
-    }
-    std::fs::remove_file(&path).unwrap();
 }
 
 /// #1712: what the lamp did is told to the rule, as the Live worker tells its
@@ -11851,7 +11623,6 @@ fn every_function_that_grants_or_keeps_for_someone_is_withheld_from_a_held_line(
                 checked: true,
                 remember_speaker: false,
                 at_setup: false,
-                record: false,
                 rename_yes: false,
                 name_learn_fix: false,
                 face_no_ask: false,
@@ -20225,20 +19996,6 @@ async fn each_answer_asks_for_its_speech_socket_as_it_begins() {
     assert_eq!(*script.sockets_asked.lock().unwrap(), [1, 2]);
 }
 
-/// #1854's follow-up: with `LAMP_SECOND_WRITTEN_WAIT=on` a turn the
-/// lamp wrote itself may begin as late as 7 s; a spoken one, or any
-/// without the switch, as before.
-#[test]
-fn a_written_turn_waits_longer_only_with_its_switch() {
-    assert_eq!(
-        begin_within(false, true, BEGIN_WITHIN),
-        WRITTEN_BEGIN_WITHIN
-    );
-    assert_eq!(begin_within(true, true, BEGIN_WITHIN), BEGIN_WITHIN);
-    assert_eq!(begin_within(false, false, BEGIN_WITHIN), BEGIN_WITHIN);
-    assert!(WRITTEN_BEGIN_WITHIN > BEGIN_WITHIN && WRITTEN_BEGIN_WITHIN < Duration::from_secs(8));
-}
-
 /// #6414: the region file says `CN`, and a spoken turn's first round may
 /// begin as late as 5 s, 4 s after the wait's sound; empty, missing or
 /// unreadable, 3 s and 3 s as before.
@@ -20253,7 +20010,6 @@ fn a_lamp_in_china_waits_longer_for_the_first_round() {
     ] {
         assert_eq!(begin_limits(in_china(region)), limits, "{region:?}");
     }
-    assert_eq!(begin_within(true, true, CN_BEGIN_WITHIN), CN_BEGIN_WITHIN);
 }
 
 /// #10046: `LAMP_SECOND_CHAT_WAIT_LONGER` after [`Engine::in_china`] keeps
@@ -21134,8 +20890,6 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
                 who: false,
                 lead_in: false,
                 asked: false,
-                accounts: false,
-                machine_names: false,
                 needs: None,
                 staff_note: false,
                 named_only: false,

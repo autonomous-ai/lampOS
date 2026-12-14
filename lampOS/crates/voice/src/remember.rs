@@ -262,14 +262,10 @@ pub fn unknown_yes_told(name: &str) -> String {
     unknown_told(name, THAT_YES)
 }
 
-/// What a dropped answer is called in its note: a yes, or the spelling a
-/// face forget was held through (the P3 on #7490: a spelling is no yes).
+/// The dropped answer in a held forget note.
 pub const THAT_YES: &str = "that yes";
-/// See [`THAT_YES`].
-pub const THAT_SPELLING: &str = "that spelling";
 
-/// [`unknown_yes_told`] for the dropped answer `said` ([`THAT_YES`],
-/// [`THAT_SPELLING`]).
+/// [`unknown_yes_told`] for the dropped answer `said`.
 pub fn unknown_told(name: &str, said: &str) -> String {
     let (what, example) = forget_told_what(name);
     format!(

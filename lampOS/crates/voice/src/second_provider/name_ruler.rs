@@ -63,10 +63,6 @@ struct Kept {
     /// finishes on its own ([`Ruler::turn_dropped`]): a few at most, each
     /// for its read's 3 s.
     finishing: Mutex<Vec<u64>>,
-    /// Calls such lines made, for the line after them
-    /// ([`Ruler::take_dropped`]): when each line began, and its score. The
-    /// newest [`DROPPED_KEPT`].
-    dropped: Mutex<Vec<(u64, f32)>>,
     /// What the rule's own lines said, for a test to read.
     #[cfg(test)]
     said: Mutex<Vec<String>>,
@@ -81,11 +77,6 @@ struct Waiting {
     began_us: u64,
     line: Option<Opening>,
 }
-
-/// How many calls of lines given up while their rule waited are kept for
-/// the line after them: a line takes them at its judgement, so more than a
-/// few is lines no judgement read.
-const DROPPED_KEPT: usize = 8;
 
 /// `mutex`'s value, also after a panic elsewhere held it.
 fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -198,7 +189,6 @@ impl Ruler {
                 late: AtomicU8::new(0),
                 waiting: Mutex::new(None),
                 finishing: Mutex::new(Vec::new()),
-                dropped: Mutex::new(Vec::new()),
                 #[cfg(test)]
                 said: Mutex::new(Vec::new()),
             }),
@@ -351,8 +341,7 @@ impl Ruler {
     /// rule waited on its second read (#9697, the busy room's requests 103
     /// and 158 on 11 Dec: the next line began about a second into the wait,
     /// and the line was never ruled), its rule finishes here on its own,
-    /// bounded by the same wait, and a call it makes is kept for the line
-    /// after it ([`Self::take_dropped`]). Otherwise, as
+    /// bounded by the same wait, for the journal only. Otherwise, as
     /// [`Self::retire_for_a_newer_line`].
     pub fn turn_dropped(&self, request: u64) {
         let waiting = held(&self.kept.waiting).take_if(|waiting| waiting.request == request);
@@ -377,9 +366,7 @@ impl Ruler {
         }
     }
 
-    /// A dropped line's rule, finished: it waits as its turn would have,
-    /// rules, and keeps a call for the next line unless a stop, a mute or
-    /// a privacy change retired it meanwhile. Then its read ends.
+    /// Finish the diagnostic for a dropped line, then retire its read.
     async fn finish(&self, waiting: Waiting) {
         let Waiting {
             request,
@@ -399,22 +386,8 @@ impl Ruler {
         let call = ruling
             .and_then(|(score, ruling)| ruling.ok().map(|path| (score, path)))
             .filter(|_| still);
-        eprintln!("{}", given_up_ruled(request, call, still));
-        if let Some((score, _)) = call {
-            let mut dropped = held(&self.kept.dropped);
-            dropped.push((began_us, score));
-            let over = dropped.len().saturating_sub(DROPPED_KEPT);
-            dropped.drain(..over);
-        }
+        self.kept.say(given_up_ruled(request, call, still));
         self.end_through(request, &others);
-    }
-
-    /// Calls of lines given up while their rule waited, not yet taken:
-    /// when each line began, by this process's clock, and its score. The
-    /// next line's judgement places each as a call no line took
-    /// (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`).
-    pub fn take_dropped(&self) -> Vec<(u64, f32)> {
-        std::mem::take(&mut *held(&self.kept.dropped))
     }
 
     /// The turns through `through` but those in `keep` are retired: their
@@ -684,7 +657,7 @@ async fn second_read(listening: Listening, sound: Vec<i16>, live: &Mutex<bool>) 
 fn given_up_ruled(request: u64, call: Option<(f32, Path)>, still: bool) -> String {
     let ruled = match call {
         Some((score, path)) => format!(
-            "a call path={} score={score:.3}, kept for the line after it",
+            "a call path={} score={score:.3}, diagnostic only",
             path.as_str()
         ),
         None if still => "no call".to_owned(),
@@ -1208,12 +1181,20 @@ mod tests {
         }
     }
 
+    fn dropped_diagnostics(ruler: &Ruler) -> Vec<String> {
+        held(&ruler.kept.said)
+            .iter()
+            .filter(|line| line.contains("given up for a newer line while its rule waited:"))
+            .cloned()
+            .collect()
+    }
+
     /// #9697 (the busy room on 11 Dec, requests 103 and 158): a line whose
     /// rule waits on its segment's read, given up for a newer line about a
     /// second in, its turn dropped. Its rule finishes on its own when the
-    /// read is back, and its call is kept, once, for the line after it.
+    /// read is back and the result is logged once.
     #[tokio::test(start_paused = true)]
-    async fn a_line_given_up_while_its_rule_waits_is_ruled_and_its_call_kept_for_the_next() {
+    async fn a_line_given_up_while_its_rule_waits_is_reported_once() {
         let taken = Arc::new(Mutex::new(Vec::new()));
         let ruler = Arc::new(Ruler::unread(Bars::FROZEN));
         line(
@@ -1232,18 +1213,20 @@ mod tests {
         ruler.retire_for_a_newer_line(7);
         settling.abort();
         ruler.turn_dropped(7);
-        assert!(ruler.take_dropped().is_empty());
+        assert!(dropped_diagnostics(&ruler).is_empty());
         tokio::time::sleep(Duration::from_millis(1_000)).await;
-        assert_eq!(ruler.take_dropped(), vec![(10_000_000, 0.62)]);
-        assert!(ruler.take_dropped().is_empty());
+        assert_eq!(
+            dropped_diagnostics(&ruler),
+            [given_up_ruled(7, Some((0.62, Path::Segment)), true)]
+        );
         assert_eq!(ruler.missed(), (0, 0));
     }
 
     /// Two lines given up within the 3 s (Reviewer 1's P3 on #10288): the
     /// second's finish neither takes the first's place nor ends its read,
-    /// and each keeps its own call.
+    /// and each result is reported.
     #[tokio::test(start_paused = true)]
-    async fn two_lines_given_up_within_the_wait_each_keep_their_call() {
+    async fn two_lines_given_up_within_the_wait_each_report_their_result() {
         let taken = Arc::new(Mutex::new(Vec::new()));
         let ruler = Arc::new(Ruler::unread(Bars::FROZEN));
         let listen = fake(Some("Hey Lamp."), 1_000, &taken);
@@ -1271,8 +1254,8 @@ mod tests {
         ruler.turn_dropped(8);
         tokio::time::sleep(Duration::from_millis(1_500)).await;
         assert_eq!(
-            ruler.take_dropped(),
-            vec![(10_000_000, 0.62), (13_000_000, 0.62)]
+            dropped_diagnostics(&ruler),
+            [7, 8].map(|request| given_up_ruled(request, Some((0.62, Path::Segment)), true))
         );
         assert_eq!(ruler.missed(), (0, 0));
     }
@@ -1300,7 +1283,11 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(200)).await;
         ruler.retire(8);
         tokio::time::sleep(Duration::from_millis(1_000)).await;
-        assert!(ruler.take_dropped().is_empty());
+        assert!(
+            dropped_diagnostics(&ruler)
+                .iter()
+                .all(|line| !line.contains("a call path="))
+        );
     }
 
     /// A newer line's start keeps the read of a line whose rule waits: a
@@ -1327,7 +1314,7 @@ mod tests {
         assert_eq!(ruler.rule(7, 10_000_000), Some((0.62, Ok(Path::Segment))));
         ruler.turn_dropped(7);
         tokio::time::sleep(Duration::from_millis(3_000)).await;
-        assert!(ruler.take_dropped().is_empty());
+        assert!(dropped_diagnostics(&ruler).is_empty());
         assert_eq!(ruler.missed(), (0, 0));
     }
 
