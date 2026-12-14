@@ -1,3 +1,36 @@
+## 2026-12-14 - Second voice stop check (#10456) · 20508 INCOMPLETE
+
+[PM booking](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7686894059)
+after owner handback, [Reviewer 4 clearance](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7684784214)
+and [holder result](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7687011030).
+Separate from the 08:25 inventory on 20485. Verified the local manifests
+for inventory dd8a97f65135, player v3 ee3cb5eb405f and render 23e6101ef1b3.
+
+At 10:53 GMT+7 on lamp-dbda, build 20508, P01 reached setup only.
+The Mac played A once at volume 70. The final line matched the story
+request but contained no named opening. The detector scored 0.9188 at
+launch +1,007 ms, outside the 524 ms wake interval (6 ms clock round trip).
+The holder recorded a held verdict at +9,772 ms, zero positive playout
+events and no story narrative. The player correctly skipped B. The launch
+timestamp is a scheduling reference and cannot establish acoustic onset.
+
+| Group | Planned | Setup only | Entirely unplayed | Scorable |
+|---|---:|---|---|---:|
+| Story | 10 | P01 | P02–P10 | 0 |
+| Early skill stop | 5 | None | S01, S03, S05, S07, S09 | 0 |
+| Late skill stop | 5 | None | S02, S04, S06, S08, S10 | 0 |
+| Quiet negatives | 8 | None | N01–N08 | 0 |
+
+One setup miss and 27 untouched trials. No stop presented, no pass rate
+or failed stop, no evidence of a second-voice hold, overlap, acknowledgment,
+cut or first/repeat latency. Skill and negative trials were outside this
+booking. No additional output or retry reported.
+
+Before and after, 39 cards, one made, one installed, one enabled and zero
+qualifying tasks. IDs, voice instance, boot and environment matched. Taps
+closed, resting and unmuted verified. No speaker or skill change. Lock
+released at 10:53:56 GMT+7. The stop fix remains unverified on the lamp.
+
 ## 2026-12-14 - Second voice stop check (#10456) · INCOMPLETE
 
 The [holder’s inventory](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7684579392)
