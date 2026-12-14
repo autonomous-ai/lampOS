@@ -35679,7 +35679,8 @@ mod tests {
         );
         assert_eq!(read[1]["heard"], "How is the weather?");
         assert_eq!(read[1]["said"], "The forecast says sunny.");
-        assert_eq!(read[1]["source_ids"], json!([7]));
+        // The reply used nothing of the note, so no source is linked.
+        assert_eq!(read[1]["source_ids"], json!([]));
         assert_eq!(read[2]["source_ids"], json!([42]));
         assert_eq!(read[2]["submit"], true);
         assert_eq!(client.lost.load(Ordering::Relaxed), 0);
