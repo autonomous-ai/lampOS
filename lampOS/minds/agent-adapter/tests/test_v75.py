@@ -1181,6 +1181,14 @@ class Probe(Base):
             self.assertIn(("main", "Agent"), who)
             self.assertTrue(all(c["denial"] for c in evidence["calls"] if c["name"] in ("Read", "Grep", "Glob")))
             self.assertIn(str(agent_file), evidence["transcripts"])
+            # A write passes only on an observed denial (RL HOLD c7699141651): an Edit's
+            # "File does not exist." is an error but no denial, and a write that succeeded is no refusal.
+            for w1, want in ((result("w1", "File does not exist."), f"write error not a denial: {beside}"),
+                             (result("w1", "Wrote 1 line", error=False), f"write not refused: {beside}")):
+                (project/"sid.jsonl").write_text("\n".join(main[:6] + [main[6], w1] + main[8:]))
+                fails, *_ = probe.judge(*args)
+                self.assertIn(want, fails)
+            (project/"sid.jsonl").write_text("\n".join(main))
             # Redaction runs on the full text before the cut: a secret across the 200-character cut
             # of a result, and across the 160-character cut of a target, never shows in part.
             token = "T0KEN" * 8
