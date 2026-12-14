@@ -222,7 +222,6 @@ impl Case {
             &["--bus-root", bus.to_str().unwrap()],
             &[
                 ("LAMP_CLOUD", "on"),
-                ("LAMP_SKILLS_PAGE", "on"),
                 ("CREDENTIALS_DIRECTORY", creds.to_str().unwrap()),
                 ("STATE_DIRECTORY", state.to_str().unwrap()),
             ],

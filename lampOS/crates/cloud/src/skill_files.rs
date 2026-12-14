@@ -3,7 +3,7 @@
 //! three conditions, 19:23 on 25 Nov): `skills.files {"name"}`, the plain
 //! files under a skill's folder whatever its group, each with its size,
 //! and `skills.files {"name", "path"}`, one UTF-8 text file. Read only,
-//! with the skills page (`LAMP_SKILLS_PAGE=on`) and no switch of its own:
+//! with the skills page and no switch of its own:
 //! it reads what the page already shows for a made skill through
 //! `skills.share`'s preview. Nothing is sent anywhere and nothing is
 //! written.

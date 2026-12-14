@@ -443,9 +443,9 @@ mod tests {
             environment(npu).get("LAMP_EYES_NPU"),
             environment(eyes).get("LAMP_EYES_NPU")
         );
-        // On in the product: a made skill sent to the Store from the app.
+        // On in the product: a skill added from a file in the app.
         assert!(
-            found.iter().any(|name| name == "LAMP_SKILLS_SHARE"),
+            found.iter().any(|name| name == "LAMP_SKILL_UPLOAD"),
             "{found:?}"
         );
         // On in the product's voice: a skill made by the lamp's own model.

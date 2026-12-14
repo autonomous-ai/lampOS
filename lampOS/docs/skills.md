@@ -2573,7 +2573,7 @@ try to build everything as skills. core skills like core apple apps right
 always installed on the phone and then installable skills like installable
 apps". Earlier: an owner can make a private skill, and choose to publish it
 to a Skills Store for others. That last step is built as fourteen-P13
-(`LAMP_SKILLS_SHARE`, on in the product since 2 Nov, #4948): the app's Share sends a skill made on the lamp
+(on since 2 Nov, #4948): the app's Share sends a skill made on the lamp
 to the Store's owner upload, where a reviewer reads it before it is listed
 ([cloud.md](cloud.md), "A made skill sent to the Store").
 
@@ -4820,7 +4820,7 @@ gone ([switches.md](switches.md)). What happens:
    never a fixed English sentence); from the app, `needs_link: [{"code", "name"}]` in
    `skills.made`. With `lamp-services` not answering, neither, and the
    make stands ([services.md](services.md), "Not linked when it is made").
-   With `LAMP_SKILL_LINK_APP=on` in `lamp-cloud` (on in the product), the
+   The
    app is also sent `skills.needs_link` once a make, `why: "made"`, and
    every skill's `skills.list` row, an installed one's too, carries
    `needs_link` while a service it names isn't linked, so the app opens

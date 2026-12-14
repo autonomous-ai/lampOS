@@ -2,8 +2,8 @@
 //! 22 Oct 10:3x): `skills.make` hands the words to lamp-voice's app-make
 //! socket (`lamp_voice::app_make`), where the lamp's own model makes the
 //! skill from them as the voice's own brief; `skills.made` reads what became of the
-//! app's ask. On with the skills
-//! page (`LAMP_SKILLS_PAGE=on`); lamp-voice checks the same switch in its
+//! app's ask. The skills
+//! page is available through the cloud service. The voice runs in its
 //! own unit, so this is not the only gate.
 //!
 //! **The app's MAKE IT is the ask** (#5977; the owner, 10 Nov): a kept skill
