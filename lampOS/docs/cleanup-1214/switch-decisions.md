@@ -12,7 +12,7 @@
 - **lamp-control** — ON 0, REMOVE 6
 - **lamp-ears** — ON 0, REMOVE 1
 - **lamp-expression** — ON 0, REMOVE 2
-- **lamp-eyes** — ON 4, REMOVE 15
+- **lamp-eyes** — ON 5, REMOVE 14
 - **lamp-health** — ON 1, REMOVE 0
 - **lamp-memory** — ON 0, REMOVE 1
 - **lamp-mood** — ON 1, REMOVE 0
@@ -232,6 +232,7 @@ Environment=LAMP_FACES_PAGE=on
 
 ### lamp-eyes.service
 
+Environment=LAMP_FACE_KNOWN_UNSURE=on
 ```ini
 Environment=LAMP_EYES_SPEAKING_DROP_OUTLIER=on
 Environment=LAMP_EYES_SPEAKING_SKIP_JUMP=on
