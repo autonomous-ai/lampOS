@@ -1735,7 +1735,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (the voice's onboarding file, as the round's own walk hold reads it,
      `crates/update/src/walk.rs`) the round waits.
      Harness's own install is not held by it. **The app's tap** (#6240,
-     `LAMP_APP_ENGINES=on` in lamp-update's and lamp-cloud's units,
+     always on,
      `crates/update/src/engines.rs`; docs/cloud.md, "The lamp's agents"):
      the app shows Hermes's state (`off`, `not_installed`, `waiting`,
      `installing`, `frozen`, `installed`, `failed`) and, for one missing
@@ -3276,8 +3276,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    own, and no product lamp has them installed until that tap.
    - **Switches:** `LAMP_CODEX_ON_LAMP` and `LAMP_CLAUDE_ON_LAMP` in
      `lamp-update.service`'s environment or, not set there, its carried
-     switch file `/etc/lampOS/update.env` (`switches::update_switches`, as
-     `LAMP_APP_ENGINES` is but on `tap` exactly; no round rewrites the
+     switch file `/etc/lampOS/update.env` (`switches::update_switches`, as `LAMP_UPDATE_NOW` is but on `tap` exactly; no round rewrites the
      unit, so a lamp already in a home takes them from the file), `tap` in
      both in the product
      (ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS:
@@ -3627,7 +3626,7 @@ yet on a lamp.
 - **Written by a round** (`crates/update/src/agent_ns/rounds.rs`), only
   with `LAMP_AGENT_NS=on` exactly in lamp-update's own unit (no product
   unit sets it; any other value or none is off), by a `serve` with
-  `--apply on`, Harness's install on, and `LAMP_APP_ENGINES=on`, whose
+  `--apply on`, Harness's install on, whose
   look at Harness (`harness machines engines <machine> --json`, every five
   minutes, #6240) is the list of engines. Either missing is said once at
   start, and nothing is written. After each round that reached the

@@ -24,10 +24,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
 
-/// The voice's removed switch's name (always on since 11 Dec), kept as the
-/// label the log lines carry and the coordinator passes on; lamp-control
-/// and lamp-apps still read their own.
-pub const ENVIRONMENT: &str = "LAMP_APP_TOOLS";
 /// The app tools' lines in a turn's notes, in bytes (docs/app-tools.md,
 /// `APP_SECTION_MOST_BYTES`): 8 tools at the Store's caps fit whole.
 pub const SECTION_MOST_BYTES: usize = 1_536;
@@ -43,12 +39,6 @@ pub const RESULT_WORDS_MOST: usize = 200;
 
 /// What the model is told of a call it may not make now.
 pub const NOT_NOW: &str = "not now: nothing was done";
-
-/// Always on: the voice's switch was removed (it was on in the product).
-/// Kept for the second route's callers.
-pub fn on() -> bool {
-    true
-}
 
 #[cfg(test)]
 thread_local! {
@@ -522,14 +512,14 @@ pub fn declared(
         if lamps.contains(&function.name) || declared.iter().any(|tool| tool.name == function.name)
         {
             eprintln!(
-                "lamp-voice second: app tool {} not offered: the name is taken ({ENVIRONMENT})",
+                "lamp-voice second: app tool {} not offered: the name is taken",
                 function.name
             );
             continue;
         }
         if declared.len() >= most {
             eprintln!(
-                "lamp-voice second: app tool {} not offered: past the {most} functions ({ENVIRONMENT})",
+                "lamp-voice second: app tool {} not offered: past the {most} functions",
                 function.name
             );
             continue;
@@ -595,13 +585,13 @@ pub fn notes_for(
     }
     for app in &left_out {
         eprintln!(
-            "lamp-voice second: request {request}: the app {app}'s tools not offered: they don't fit beside the apps running longer ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: the app {app}'s tools not offered: they don't fit beside the apps running longer"
         );
     }
     for app in &told {
         // By name only: never the phrase, nor the line.
         eprintln!(
-            "lamp-voice second: request {request}: the app {app}'s tools not offered: the line was told to it as a phrase ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: the app {app}'s tools not offered: the line was told to it as a phrase"
         );
     }
     let offered: Vec<Offered> = offered
@@ -700,13 +690,13 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
         with_state(|state| state.declared.iter().any(|name| name == function)).unwrap_or(false);
     if blocked || !offered_here || narrowed_away || !declared_here {
         eprintln!(
-            "lamp-voice second: request {request}: app tool {function} refused: not the owner's turn, private, the care hold, an answer awaited, or narrowed to another app ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: app tool {function} refused: not the owner's turn, private, the care hold, an answer awaited, or narrowed to another app"
         );
         return not_now();
     }
     if let Err(why) = lamp_msgs::check_args(one.tool.parameters.as_ref(), args) {
         eprintln!(
-            "lamp-voice second: request {request}: app tool {function} refused: its arguments don't fit its schema ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: app tool {function} refused: its arguments don't fit its schema"
         );
         return json!({"error": format!("{why}; nothing was sent to the app"), "not_done": true});
     }
@@ -792,7 +782,7 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
         },
     };
     eprintln!(
-        "lamp-voice second: request {request}: app {} tool {}: {} in {} ms ({ENVIRONMENT})",
+        "lamp-voice second: request {request}: app {} tool {}: {} in {} ms",
         one.app,
         one.tool.name,
         outcome(&told),

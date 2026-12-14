@@ -5570,7 +5570,6 @@ fn a_round_writes_update_env_after_the_writer_refresh_and_the_switches_turn_on()
     assert_eq!(
         now,
         UpdateSwitches {
-            engines: true,
             one_path: true,
             now: true,
             cdn_feed: true,

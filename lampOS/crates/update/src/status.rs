@@ -79,7 +79,7 @@ pub fn refused(state: &crate::records::State) -> Option<lamp_msgs::UpdateRefused
 }
 
 /// [`status`], with the lamp's agents (#6240) when `engines` is given
-/// (lamp-update's `LAMP_APP_ENGINES=on`), else none.
+/// (as lamp-update says them), else none.
 pub fn status_with(
     records: &Path,
     now: &'static str,
@@ -167,14 +167,14 @@ pub struct Telling {
     asked_now: bool,
     /// The owner's Auto update took this round (#8769).
     asked_auto: bool,
-    /// The lamp's agents (#6240), with `LAMP_APP_ENGINES=on`.
+    /// The lamp's agents (#6240).
     engines: Option<Engines>,
 }
 
 impl Telling {
     /// `harness`: Harness's switch is on, so its record is looked at
     /// every [`HARNESS_LOOK`] (#5197); off, the thread wakes each `every`.
-    /// `engines` (#6240, `LAMP_APP_ENGINES=on`): the lamp's agents are said
+    /// `engines` (#6240): the lamp's agents are said
     /// too, and looked at every [`HARNESS_LOOK`] as well; none, `engines`
     /// is absent.
     pub fn start(
@@ -770,7 +770,7 @@ mod tests {
         assert_eq!((said.install.as_str(), said.revision), ("absent", 1));
     }
 
-    /// #6240: with `LAMP_APP_ENGINES` off there is no `engines`; on, Hermes
+    /// #6240: with none given there is no `engines`; with them, Hermes
     /// is said from its record at start, and a change of its record, its
     /// freeze or the app's tap is said within a few looks.
     #[test]

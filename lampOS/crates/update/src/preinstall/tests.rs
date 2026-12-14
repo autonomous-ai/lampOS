@@ -30,7 +30,6 @@ fn json(path: &Path) -> serde_json::Value {
 fn a_product_lamp_wants_all_three_by_the_builds_defaults() {
     for one_path in [false, true] {
         let switches = UpdateSwitches {
-            engines: true,
             one_path,
             now: false,
             cdn_feed: false,
@@ -90,7 +89,6 @@ fn an_image_with_none_asks_for_all_three_with_the_rounds_asks() {
     let root = folder("none");
     let records = root.join("records");
     let switches = UpdateSwitches {
-        engines: true,
         one_path: true,
         now: false,
         cdn_feed: false,
@@ -175,7 +173,6 @@ fn openclaw_s_gateway_unit_is_written_as_a_round_writes_it() {
     // An image's root has systemd's folder, as every lamp's does.
     fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
     let switches = UpdateSwitches {
-        engines: true,
         one_path: true,
         now: false,
         cdn_feed: false,

@@ -3146,7 +3146,7 @@ pub fn serve(
         None => spoken_declare,
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
-    // An installed app's tools (`LAMP_APP_TOOLS`, #8406), outermost: on the
+    // An installed app's tools (#8406), outermost: on the
     // turn after an app's result only that app's are declared.
     let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
         Some(_) => with_app_tools(spoken_declare),
@@ -11869,10 +11869,9 @@ impl Heeding {
                 })
                 .unwrap_or_default())
             .then_some(request);
-            if self.unasked.is_some() && crate::app_tools::on() {
+            if self.unasked.is_some() {
                 eprintln!(
-                    "lamp-voice second: request {request}: no app's tools offered: begun within 45 s of the lamp's words, which asked nothing, with no \"Hey Lamp\" ({})",
-                    crate::app_tools::ENVIRONMENT
+                    "lamp-voice second: request {request}: no app's tools offered: begun within 45 s of the lamp's words, which asked nothing, with no \"Hey Lamp\"",
                 );
             }
             // A line the one rule holds gets no reply of any kind: not the
@@ -26105,7 +26104,6 @@ mod tests {
             "bus_out::faces_in_view",
             "reads the eyes' faces from the bus, as the start's bus readers do; the tests run none",
         ),
-        ("app_tools::on", "picks a journal line only"),
         (
             "Heeding::opening_the_eyes",
             "reads the eyes' looks from the bus at the start; the tests give the eyes their looks, by SpeakingFaces::look, which still reads LAMP_FACES_AT_DESK_ONLY from the process (left on #9963)",

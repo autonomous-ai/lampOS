@@ -8,7 +8,7 @@
 //! and at most one a minute starts a round. Only a `serve` with `--apply on`
 //! subscribes; with nobody saying a check, it waits as before.
 //!
-//! With `LAMP_APP_ENGINES=on` (#6240, [`crate::engines`]) the same wait
+//! For the lamp's agents (#6240, [`crate::engines`]) the same wait
 //! also hears the app's tap to install a missing agent: one taken ends the
 //! wait as a check does, and the next round's Hermes step takes it up.
 //! One said while a round ran is kept as asked, without ending a wait.
@@ -91,7 +91,7 @@ impl AppCheck {
     }
 
     /// The same check, hearing the app's taps to install an agent too
-    /// (#6240, `LAMP_APP_ENGINES=on`).
+    /// (#6240).
     pub fn with_engines(mut self, asks: crate::engines::Asks) -> Self {
         self.engines = Some(asks);
         self

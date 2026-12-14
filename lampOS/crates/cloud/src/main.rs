@@ -302,14 +302,11 @@ fn main() -> ExitCode {
         schedule: lamp_cloud::schedule::from_environment(),
         // The lamp's software update for the app (#2194).
         update_page: true,
-        // The lamp's agents, a missing one installed from the app (#6240): only with
-        // LAMP_APP_ENGINES=on as well.
+        // The lamp's agents, a missing one installed from the app (#6240).
         // The owner's Update now (#7517): only with LAMP_UPDATE_NOW=on as well,
         // marked in this part's own state folder for lamp-update.
         update_checks: {
-            let checks = lamp_cloud::update::Checks::with_engines(
-                lamp_cloud::update::engines_from_environment(),
-            );
+            let checks = lamp_cloud::update::Checks::with_engines(true);
             if lamp_cloud::update::now_from_environment() {
                 checks.with_now(lamp_msgs::UPDATE_NOW_FILE.into())
             } else {
