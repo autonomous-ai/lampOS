@@ -91,7 +91,7 @@
 /run/lampos-skills-manage	own	a folder
 /run/lampos-skills-manage/manage.sock	keep	a root helper's socket (skills install)
 /run/lampos-skills-noted	own	a folder
-/run/lampos-skills/call.sock	move	calls
+/run/lampos-skills/call.sock	moved	calls
 /run/lampos-surround/operator.sock	own	one program's own (the surround tool's operator console)
 /run/lampos-tasks	own	a folder
 /run/lampos-tasks/app.sock	move	tasks
@@ -105,7 +105,7 @@
 /run/lampos-tasks/runs	own	one program's own
 /run/lampos-tasks/skill-make.sock	move	tasks
 /run/lampos-tasks/skill-task.sock	move	tasks
-/run/lampos-tasks/think.sock	move	tasks
+/run/lampos-tasks/think.sock	moved	tasks
 /run/lampos-tasks/voice.sock	move	tasks
 /run/lampos-update-apply	own	a folder
 /run/lampos-update-apply/lamp-cmedia-speaker.service	own	one program's own
