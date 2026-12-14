@@ -177,7 +177,7 @@ flowchart TB
 | lamp-body (+ body-port) | the servos: standing, turning, gestures and their limits; the lean check before a pose | [body.md](body.md), [lean.md](lean.md) |
 | lamp-expression | posture, glances, nods and the light's face, on one clock with the voice | [expression.md](expression.md) |
 | lamp-waking | the waking face on the ring, until the voice takes it | [ring-choreography.md](ring-choreography.md) |
-| lamp-play | plays a URL's sound | — |
+| lamp-play | exits immediately for installation compatibility | — |
 | lamp-schedule | reminders and timers: kept, made due, delivered | [schedule.md](schedule.md) |
 | lamp-skills (+ manage helper) | runs installed skills: their triggers, their asks to the Policy, their steps | [skills.md](skills.md), [skill-format.md](skill-format.md) |
 | lamp-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`lamp-app@<name>`) with its grants | [apps.md](apps.md) |

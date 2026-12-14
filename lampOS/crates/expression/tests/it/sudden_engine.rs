@@ -308,6 +308,11 @@ fn a_catalogues_own_sudden_clip_is_never_played() {
     lamp.sound(500_000, true);
     let (ran, lifted) = lamp.watch(500_000, 2_200_000);
     assert!(!ran && lifted.abs() < 1e-9);
+    // Old catalogues with a retired remark also load without adding a clip.
+    written["behaviours"][at]["trigger"] = "remarked".into();
+    let (legacy, unread) = Catalogue::from_json_naming(&written.to_string()).unwrap();
+    assert_eq!(legacy.behaviours.len(), at);
+    assert_eq!(unread.len(), 1);
     // And none of the lamp's catalogues carries one any more.
     for text in [
         include_str!("../../../../deploy/product/settings/expression.json"),

@@ -9,9 +9,8 @@
 //!     [--lamp-audio BIN] [--workspace DIR] BUNDLE[:PLAYS] ...
 //! ```
 //!
-//! - `MODELS_DIR` holds the three name models and `stop.onnx`, as on the
-//!   lamp (`/opt/lampOS/name/models`; `stop.onnx` is checked against its
-//!   pinned SHA-256 as `lamp-name --stop-least` checks it).
+//! - `MODELS_DIR` holds the three name models and `stop.onnx`, with `stop.onnx`
+//!   checked against its pinned SHA-256.
 //! - A `BUNDLE` is a `lamp-audio replay-aec … --linear-output` output (its
 //!   `operations.jsonl` and `segment-001-<source>.wav`), or a recording that
 //!   tool reads (`events.jsonl`, `capture-audio/`, `render-audio/`), as a
@@ -129,7 +128,7 @@ fn options(args: &[String]) -> Result<Options> {
     })
 }
 
-/// `--stop-least`'s bars: as `lamp-name` takes them, 0.5 to 1.
+/// `--stop-least`'s bars: 0.5 to 1.
 fn bars_of(value: &str) -> Result<Vec<f32>> {
     value
         .split(',')

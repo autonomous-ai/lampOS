@@ -32,10 +32,6 @@ pub const BACKEND: &str = "LAMP_MEMORY_SEMANTIC_BACKEND";
 /// `on` also finds a known person's exchanges by meaning: what they said
 /// (`heard`, never the lamp's reply), local backend only. Needs [`SWITCH`].
 pub const EXCHANGES: &str = "LAMP_MEMORY_SEMANTIC_EXCHANGES";
-/// `on` keeps recent questions' vectors ([`local::EMBED_CACHE_ENTRIES`] for
-/// [`local::EMBED_CACHE_TTL`]): the same words asked again, as a turn's hits
-/// search and its recall may, are not embedded again. Local backend only.
-pub const EMBED_CACHE: &str = "LAMP_MEMORY_EMBED_CACHE";
 /// The local model's directory: [`local::MODEL_FILE`] and
 /// [`local::TOKENIZER_FILE`].
 pub const MODEL: &str = "LAMP_MEMORY_SEMANTIC_MODEL";
@@ -104,11 +100,6 @@ pub fn from_env(
                 Some("on") => true,
                 Some(_) => return Err(format!("{EXCHANGES} is not on or off")),
             };
-            let cache = match get(EMBED_CACHE).as_deref() {
-                None | Some("" | "off") => None,
-                Some("on") => Some(local::EMBED_CACHE_TTL),
-                Some(_) => return Err(format!("{EMBED_CACHE} is not on or off")),
-            };
             let (Some(dir), Some(model), Some(tokenizer)) =
                 (get(MODEL), get(MODEL_SHA256), get(TOKENIZER_SHA256))
             else {
@@ -117,9 +108,7 @@ pub fn from_env(
                 ));
             };
             Ok(Some(Box::new(
-                local::Local::open(Path::new(&dir), &model, &tokenizer)?
-                    .with_exchanges(exchanges)
-                    .with_embed_cache(cache),
+                local::Local::open(Path::new(&dir), &model, &tokenizer)?.with_exchanges(exchanges),
             )))
         }
         Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
@@ -878,9 +867,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The embedding closure the cache tests count: [`fake`], and how often
-    /// it was called for any text, so a question embedded again under a
-    /// wrong cache key is counted too.
+    /// Count query embeddings separately from indexing by resetting after ready.
     fn counting() -> (Embed, Arc<Mutex<usize>>) {
         let asked = Arc::new(Mutex::new(0));
         let count = asked.clone();
@@ -891,110 +878,44 @@ mod tests {
         (embed, asked)
     }
 
-    /// `LAMP_MEMORY_EMBED_CACHE`: the same question again within the time,
-    /// in other case or spacing, is not embedded again and finds the same;
-    /// off, it is embedded every time.
     #[test]
-    fn a_repeated_question_is_embedded_once_with_the_cache() {
+    fn each_search_embeds_its_own_question() {
         const QUESTION: &str = "which dessert do I like?";
-        for cached in [true, false] {
-            let (mut store, dir) = open(&format!("cache-{cached}"));
-            let (embed, asked) = counting();
-            let ttl = cached.then_some(local::EMBED_CACHE_TTL);
+        let (mut store, dir) = open("repeat-query");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(Local::new("fake", embed)))
+            .unwrap();
+        let crumble = store
+            .remember(&olivia(), NOW, "I love apple crumble")
+            .unwrap();
+        ready(&mut store);
+        *asked.lock().unwrap() = 0;
+        let first = store.semantic_find(&olivia(), QUESTION, 1).unwrap();
+        let again = store
+            .semantic_find(&olivia(), "  WHICH dessert   do I like?", 1)
+            .unwrap();
+        assert_eq!(ids(first.clone()), [crumble]);
+        assert_eq!(first, again);
+        // The same query still searches only Minh's entries.
+        assert!(
             store
-                .enable_semantic(Box::new(Local::new("fake", embed).with_embed_cache(ttl)))
-                .unwrap();
-            let crumble = store
-                .remember(&olivia(), NOW, "I love apple crumble")
-                .unwrap();
-            ready(&mut store);
-            *asked.lock().unwrap() = 0;
-            let first = store.semantic_find(&olivia(), QUESTION, 1).unwrap();
-            let again = store
-                .semantic_find(&olivia(), "  WHICH dessert   do I like?", 1)
-                .unwrap();
-            assert_eq!(ids(first.clone()), [crumble]);
-            assert_eq!(first, again);
-            // Another person's find by the same words: the vector is the
-            // question's, the lines are still only Minh's.
-            assert!(
-                store
-                    .semantic_find(&minh(), QUESTION, 1)
-                    .unwrap()
-                    .is_empty()
-            );
-            assert_eq!(*asked.lock().unwrap(), if cached { 1 } else { 3 });
-            drop(store);
-            fs::remove_dir_all(dir).unwrap();
-        }
-    }
-
-    /// The cache key is the words lower-cased with their spacing collapsed:
-    /// other case, leading, trailing and inner spaces, tabs and newlines hit
-    /// (one embed); other words, or the same words in another order, miss.
-    #[test]
-    fn the_cache_key_ignores_case_and_spacing_only() {
-        let (mut store, dir) = open("cache-key");
-        let (embed, asked) = counting();
-        store
-            .enable_semantic(Box::new(
-                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
-            ))
-            .unwrap();
-        let mut find = |question: &str| {
-            store.semantic_find(&olivia(), question, 1).unwrap();
-            *asked.lock().unwrap()
-        };
-        assert_eq!(find("which dessert do I like?"), 1);
-        for same in [
-            "Which Dessert Do I Like?",
-            "WHICH DESSERT DO I LIKE?",
-            "  which dessert do I like?  ",
-            "which   dessert do  I like?",
-            "\twhich dessert\ndo I like?",
-        ] {
-            assert_eq!(find(same), 1, "{same:?} was embedded again");
-        }
-        assert_eq!(find("which pudding do I like?"), 2, "another question");
-        assert_eq!(find("which dessert do I like"), 3, "no question mark");
-        assert_eq!(find("dessert which do I like?"), 4, "another order");
-        assert_eq!(find("WHICH PUDDING do i like?"), 4, "the second one again");
+                .semantic_find(&minh(), QUESTION, 1)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(*asked.lock().unwrap(), 3);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// Past its time a question is embedded again; the product's time is
-    /// 120 s, as the docs say.
     #[test]
-    fn an_expired_question_is_embedded_again() {
-        assert_eq!(local::EMBED_CACHE_TTL, std::time::Duration::from_secs(120));
+    fn forgetting_drops_only_the_forgotten_lines_vector() {
         const QUESTION: &str = "what am I allergic to?";
-        let (mut store, dir) = open("cache-expired");
+        let (mut store, dir) = open("repeat-forget");
         let (embed, asked) = counting();
         store
-            .enable_semantic(Box::new(
-                Local::new("fake", embed).with_embed_cache(Some(std::time::Duration::ZERO)),
-            ))
-            .unwrap();
-        store.semantic_find(&olivia(), QUESTION, 1).unwrap();
-        store.semantic_find(&olivia(), QUESTION, 1).unwrap();
-        assert_eq!(*asked.lock().unwrap(), 2);
-        drop(store);
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    /// A forget with the cache on: the forgotten line's vector goes, every
-    /// other kept line's stays, and a cached question never finds the
-    /// forgotten line (the cache holds questions, never lines).
-    #[test]
-    fn a_forget_with_the_cache_keeps_the_other_lines_vectors() {
-        const QUESTION: &str = "what am I allergic to?";
-        let (mut store, dir) = open("cache-forget");
-        let (embed, asked) = counting();
-        store
-            .enable_semantic(Box::new(
-                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
-            ))
+            .enable_semantic(Box::new(Local::new("fake", embed)))
             .unwrap();
         let peanuts = store
             .remember(&olivia(), NOW, "Allergic to peanuts")
@@ -1018,7 +939,7 @@ mod tests {
         let after = ids(store.semantic_find(&olivia(), QUESTION, 5).unwrap());
         assert!(!after.contains(&peanuts), "{after:?}");
         assert!(after.contains(&nuts), "{after:?}");
-        assert_eq!(*asked.lock().unwrap(), 1, "the question's vector was kept");
+        assert_eq!(*asked.lock().unwrap(), 2);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -1082,7 +1003,6 @@ mod tests {
             "local needs its model"
         );
         assert!(from_env(env(&[(SWITCH, "on"), (BACKEND, "mem0")])).is_err());
-        assert!(from_env(env(&[(SWITCH, "on"), (EMBED_CACHE, "yes")])).is_err());
         let cloud = from_env(env(&[(SWITCH, "on"), (BACKEND, "cloud")]))
             .unwrap()
             .unwrap();

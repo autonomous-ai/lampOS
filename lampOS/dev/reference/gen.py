@@ -1404,15 +1404,7 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
 # What a source says that the code no longer does: per topic, the words in
 # its docs/msgs.md meaning, and what the code does in their place. Each is
 # checked to be there still, so a fixed doc stops the run until this goes.
-MEANING_FIXES: dict[str, tuple[str, str]] = {
-    # Ears tells body sounds on `ears/body` (crates/ears/src/body_sounds.rs),
-    # never in these scores (crates/msgs/src/sound_classes.rs).
-    "ears/classes": (
-        "with `LAMP_EARS_BODY_SOUNDS=on` the scores also carry `cough`, `throat_clear`, `sneeze`, `sniff` "
-        "and `wheeze` (#7685; left out of the message when 0, so off it is byte for byte as before)",
-        "with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)",
-    ),
-}
+MEANING_FIXES: dict[str, tuple[str, str]] = {}
 
 
 # A page says what a topic or a field is in plain words of its own, never by
@@ -1461,11 +1453,8 @@ def plainly(text: str) -> str:
 # on. Each switch is checked to be off in that product unit still (outside
 # its comments), so one turned on stops the run until it goes from here.
 OFF_ON_PRODUCT: dict[str, tuple[str, str | None, str]] = {
-    "ears/body": ("lamp-ears.service", "LAMP_EARS_BODY_SOUNDS=on",
-                  "on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing "
-                  "is told until a bar is measured (docs/switches.md)"),
-    "stop/heard": ("lamp-name.service", "--stop-least",
-                   "on with `lamp-name --stop-least` (docs/stop-word.md)"),
+    "ears/body": ("lamp-ears.service", None, "reserved without a body sound publisher"),
+    "stop/heard": ("lamp-name.service", None, "reserved without a stop model publisher"),
     "mic2/sleep_audio": ("lamp-voice.service", None,
                          "reserved for compatibility, with no sleep capture publisher"),
 }
@@ -1493,8 +1482,7 @@ TOPIC_NOTES: dict[str, str] = {
                    "program's `lamp.light()` doesn't show here, only in `light/drawn`.",
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
                    "program's `lamp.light()` included, which shows here only.",
-    "ears/body": "Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is "
-                 "told of this topic, even switched on. It is for the lamp's own skills.",
+    "ears/body": "The bridge excludes this reserved topic (#7685).",
     "lamp/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
                 "is told of this topic. It is for the lamp's own parts.",
     **{t: _UNPLUG_WARNING + " " + _UNPLUG_WARNING_MORE + " On in the product, but a part makes this topic's folder "

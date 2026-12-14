@@ -1,17 +1,11 @@
-//! #7685: what a person's body sounds say is theirs. `ears/body` and
-//! `BodySound` are read by the lamp's skills and the local door, and by
-//! nothing that leaves the lamp or lasts: not the cloud, not telemetry or the
-//! usage reports, not memory or the records, and not the voice (which never
-//! answers a cough as if spoken to). A part that should read them is added
-//! here on purpose, by the one who adds it, with the reason.
+//! No product publisher remains. Keep the privacy boundary for the reserved topic and type.
 use std::fs;
 use std::path::Path;
 
 /// Crates that may name the topic or the type, and why.
 const MAY_NAME_IT: &[(&str, &str)] = &[
-    ("ears", "publishes them, on the lamp"),
+    ("ears", "this privacy test"),
     ("msgs", "the type and its topic"),
-    ("sim", "its stimuli, no lamp"),
     (
         "voice-eval",
         "names the topic only to count a left-out message by it (BUS_TOPICS), never reads one",
