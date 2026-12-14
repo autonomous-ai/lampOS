@@ -865,7 +865,7 @@ fn someone_is_here_for_two_minutes_after_speech_and_the_wait_is_said_once() {
 }
 
 /// 29e7, 2 Nov: a late one waits for a pause in the talk, three minutes at
-/// most; one on time does not wait.
+/// most; one on time does not wait, but its repeat after a cut does.
 #[test]
 fn a_late_one_waits_for_a_pause_in_the_talk_and_no_longer_than_its_bound() {
     use super::{TALK_PAUSE_US, TALK_PAUSE_WAIT_US, TalkPause};
@@ -895,6 +895,22 @@ fn a_late_one_waits_for_a_pause_in_the_talk_and_no_longer_than_its_bound() {
     let mut on_time = offer();
     on_time.late_by_ms = Some(0);
     assert!(pause.may_begin(&on_time, Some(now), now));
+    // The repeat of one on time, cut by a line after some of its audio: it
+    // waits for a pause too, and no longer than the bound (#9784).
+    let mut repeat = offer();
+    repeat.late_by_ms = Some(0);
+    repeat.again = true;
+    assert!(!repeat.late_line());
+    let mut pause = TalkPause::default();
+    assert!(pause.may_begin(&repeat, None, now));
+    assert!(!pause.may_begin(&repeat, Some(now - 5_000_000), now));
+    assert!(pause.may_begin(&repeat, Some(now - TALK_PAUSE_US), now));
+    assert!(!pause.may_begin(&repeat, Some(now), now));
+    assert!(pause.may_begin(
+        &repeat,
+        Some(now + TALK_PAUSE_WAIT_US),
+        now + TALK_PAUSE_WAIT_US
+    ));
     let mut few = offer();
     few.late = true;
     few.late_by_ms = Some(4 * 60_000);
