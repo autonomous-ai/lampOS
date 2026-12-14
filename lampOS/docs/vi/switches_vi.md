@@ -56,6 +56,56 @@ thời gian (4,39 ms ở bản gốc, 4,41 ms ở bản này), lamp-eyes dùng �
 điểm của một lõi (40,6% còn 39,8%), Light-ASD đọc như nhau. Khi mặt ở gần,
 các hàng phía trên chỉ là phần nhỏ của khung hình, nên mức 17% đến 41% trên
 Mac không lặp lại trên đèn. Chi tiết: `docs/eyes.md`, mục "Each frame cut to its faces' rows".
+Từ #10543 (mục dưới), phần cắt này áp dụng cho các hàng mà ảnh cắt mặt đọc,
+khi khung hình được cắt mặt; khung hình mà libjpeg không đọc được phần đầu
+(header) vẫn được cắt theo vùng khuôn mặt ngay khi đến, như trên.
+
+## Light-ASD giải mã khung hình khi cắt mặt, chỉ các hàng ảnh cắt đọc (#10543)
+
+Không có công tắc. Trước đây luồng cắt mặt giải mã mỗi khung hình ngay khi
+nó đến: toàn bộ vùng khuôn mặt (ô vuông cắt mặt của mỗi khuôn mặt, thêm một
+phần tư ô vuông ở mỗi phía), vì hộp khuôn mặt dùng để cắt chỉ được chốt 5
+khung hình (0,2 giây) sau đó. Nhưng ảnh cắt mặt chỉ đọc nửa giữa các hàng
+của ô vuông (phép thu nhỏ về 224 chỉ giữ 112 điểm ở giữa), nên khoảng hai
+phần ba số hàng đã giải mã không bao giờ được đọc. Nay mỗi khung hình được
+giữ nguyên như camera tạo ra cho tới khi cắt mặt, rồi mới được giải mã: các
+cột như cũ (vùng khuôn mặt), nhưng chỉ các hàng mà ảnh cắt đọc
+(`asd::decode_rows_read`), khung hình trước hết được cắt tại các điểm khởi
+động lại theo các hàng đó (`asd::decode_region_cut`), nên các hàng phía
+trên không còn phải giải mã entropy, và không hàng nào phía dưới được đọc.
+Mỗi điểm ảnh mà ảnh cắt đọc giống hệt điểm nó đọc trên vùng khuôn mặt như
+trước (`asd::crop_rows` giữ mỗi hàng trong các hàng của vùng đó, như
+`asd::crop`), nên mọi ảnh cắt mặt giống từng byte: trên các khung hình đã
+ghi, 46.447/46.447 ảnh cắt của 43.403 khung hình có mặt giống hệt
+(`examples/asd_rows_read_check.rs`;
+`docs/verification/eyes-cpu-cut-20261214/`).
+
+Khung hình mà libjpeg không đọc được phần đầu vẫn được giải mã ngay khi đến
+như trước (`asd::decode_rows_for_faces`). Khung hình mà libjpeg không cho
+các hàng đó thì được giải mã khi cắt mặt theo toàn bộ vùng khuôn mặt, như
+khi nó đến, được đếm trong dòng mỗi phút (`N in their faces' whole region`,
+chỉ ghi khi lớn hơn 0) và mỗi lý do được ghi vào nhật ký một lần. Con số
+`ms a decode and crop` của dòng mỗi phút là thời gian của mỗi lần giải mã;
+khung hình bị bỏ khi đang chờ (khi xoá, khi hết một lượt nói) được đếm vào
+số khung hình nhưng không vào số lần giải mã. Bộ đệm của phần cắt thuộc
+luồng cắt mặt (`asd::Cropper`), được xoá về 0 sau mỗi lần giải mã và khi
+xoá. Khung hình đang chờ cắt mặt là cả khung hình JPEG màu của camera (không
+chỉ vùng xám quanh khuôn mặt), chỉ trong bộ nhớ, tối đa 5 khung hình, bị bỏ
+theo tuổi 2 giây như ảnh cắt mặt và ngay khi xoá, nên không khung hình nào
+được giữ quá khoảng 2,2 giây.
+
+Trên Mac (`docs/verification/eyes-cpu-cut-20261214/`, so với cách
+lamp-voice giải mã cả vùng khuôn mặt khi khung hình đến, trên cùng các khung
+hình): ghi hình 25 khung hình mỗi giây ngày 9/12 (640 x 480, 19.455 khung
+hình có mặt) từ 0,451 còn 0,107 ms mỗi khung hình (giảm 76%); khung hình
+của bảy phiên ghi giảm 63% đến 77%. Trong 43.362 lần giải mã khi cắt mặt,
+43.359 lần được cắt tại các điểm khởi động lại, 3 lần giải mã cả chiều
+rộng, 0 lần phải giải mã cả vùng khuôn mặt. Trên lamp-6baf, bản xếp chồng
+có cắt tại các điểm khởi động lại (`dde7cf56d6`, #10241 và #10543; ROW trên
+#10543, c7691036441), cặp 1 (cặp 2 không tính: khối gốc không có ai ở gần):
+mỗi lần giải mã từ 3,25 còn 1,30 ms, lamp-eyes từ 38,5% còn 32,4% của một
+lõi. Chi
+tiết: `docs/eyes.md`, mục "The frame" và "Only the rows the crops read".
 
 ## Các công tắc đã bỏ ngày 11/12/2026
 

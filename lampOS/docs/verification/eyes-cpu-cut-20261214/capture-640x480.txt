@@ -1,0 +1,2 @@
+data/attention-live-monitor-20261209/capture/run-20261209-002341/attn-mon-1796750634453/frames25.bin: 20692 frames, 19455 with one or two faces, 19455 kept as they came; newest crops compared after each frame: 19450 (face-frames), 0 frames where they differ; decode ms a frame: as it comes 0.451, at its crop in its crops' rows 0.107 and its header read as it came 0.001; at its crop 19450 decodes: 19450 cut at the restart markers to the crops' rows, 0 whole-width, 0 with nothing above them, 0 in the faces' whole region (fallback), 0 undecoded
+exit 0
