@@ -192,8 +192,7 @@ pub trait Lamp {
     }
 
     /// The file the app's `onboarding.done` acked is kept in
-    /// (`crate::onboarding_done`): there only with
-    /// A state folder.
+    /// (`crate::onboarding_done`): there only with a state folder.
     fn onboarding_done(&self) -> Option<std::path::PathBuf> {
         None
     }
@@ -270,15 +269,15 @@ pub trait Lamp {
         None
     }
 
-    /// The lamp's timers and reminders (where its socket is named, #2195,
-    /// `crate::schedule`): there only with the switch.
+    /// The lamp's timers and reminders (#2195, `crate::schedule`): none for
+    /// a socket path that can't be used.
     fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
         None
     }
 
     /// The owner's face expressions and room sounds yeses from the app
-    /// (#5500, `crate::consent`): there only with the
-    /// switch.
+    /// (#5500, `crate::consent`): there only with
+    /// `LAMP_CLOUD=on`.
     fn consent(&self) -> Option<crate::consent::Place> {
         None
     }
@@ -322,8 +321,7 @@ pub trait Lamp {
     }
 
     /// The file the app's `update.started` and `update.ended` are kept in
-    /// (#6284, `crate::update_events`): there only with
-    /// A state folder.
+    /// (#6284, `crate::update_events`): there only with a state folder.
     fn update_events(&self) -> Option<std::path::PathBuf> {
         None
     }
@@ -336,8 +334,7 @@ pub trait Lamp {
 
     /// Asks `lamp-update serve` for its next round now (`update.check`,
     /// #4153, `crate::update::Checks`), at `now`: at most once a minute, and
-    /// only when a running lamp-update reads it. Only with
-    /// The update page.
+    /// only when a running lamp-update reads it. Only with the update page.
     /// With `retry` set to a refused build's sequence (#6266): lamp-update
     /// drops that refusal before the round.
     fn check_update(
@@ -388,8 +385,8 @@ pub trait Lamp {
     }
 
     /// Asks setup's change helper to restart the lamp (`system.reboot`, #2193): its
-    /// answer, given before the lamp goes down, or why not. Only with
-    /// The helper's socket.
+    /// answer, given before the lamp goes down, or why not. Only with the
+    /// helper's socket.
     fn restart(&mut self) -> Result<Value, String> {
         Err(not_here("system.reboot"))
     }
@@ -421,7 +418,8 @@ pub trait Lamp {
     }
 
     /// The owner's dev monitor (#5883,
-    /// `crate::monitor`): there only with the switch.
+    /// `crate::monitor`): there only with `LAMP_CLOUD=on` and
+    /// `LAMP_SETTINGS_CHANGE=on`.
     fn monitor(&self) -> Option<crate::monitor::Place> {
         None
     }

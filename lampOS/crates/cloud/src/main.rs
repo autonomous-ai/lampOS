@@ -298,7 +298,7 @@ fn main() -> ExitCode {
         photos: lamp_cloud::photos::Place::from_environment(),
         // The faces it knows, and removing one (#2192): only with LAMP_FACES_PAGE=on.
         faces: lamp_cloud::faces::Eyes::from_environment(),
-        // The lamp's timers and reminders for the app (#2195), where its socket is named.
+        // The lamp's timers and reminders for the app (#2195).
         schedule: lamp_cloud::schedule::from_environment(),
         // The lamp's software update for the app (#2194).
         update_page: true,

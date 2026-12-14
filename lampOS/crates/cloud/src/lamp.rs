@@ -88,8 +88,8 @@ pub struct Real {
     /// The eyes asked for the faces they know and to forget one, with
     /// `LAMP_FACES_PAGE=on` (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
-    /// The lamp's timers and reminders for the app, with
-    /// its socket named (#2195, `crate::schedule`).
+    /// The lamp's timers and reminders for the app (#2195,
+    /// `crate::schedule`).
     pub schedule: Option<lamp_actions::schedule::Adapter>,
     /// The lamp's software update for the app
     /// (#2194, `crate::update`).
