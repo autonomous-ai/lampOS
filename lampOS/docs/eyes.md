@@ -2706,12 +2706,12 @@ off nothing is declared, written or said. Code:
   0640 are no bar to it. lamp-control (#10547, #10152) subscribes only
   while a computer's camera stream runs, and a `camera.snapshot` reads the
   one newest frame the bus keeps, with no subscription (control.md, "The
-  camera"). lamp-bridge's `camera/jpeg` reads `camera/image` too, each
-  frame as the camera made it (#10152). Every product unit that runs as a part hides that
-  folder (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303; as `lampos`
-  or `lampos-memory`) but the eyes', which write it, and lamp-seen's, the
-  voice's and lamp-control's, which read it (lamp-update's install test
-  holds it); root
+  camera"). lamp-bridge's `camera/jpeg` reads `camera/image` too and sends
+  each frame as the camera made it (#10152). Every product unit that runs as
+  a part hides that folder (`InaccessiblePaths=-/run/lampos-eyes-image`,
+  #10303; as `lampos` or `lampos-memory`) but the eyes', which write it, and
+  lamp-seen's, the voice's, lamp-control's and lamp-bridge's, which read it
+  (lamp-update's install test holds it); root
   helpers such as lamp-update and lamp-setup don't hide it. Under the hide
   the file is never there and a look has no picture, so the voice's unit
   does not hide it (a host test holds it). The privacy cost: the whole voice

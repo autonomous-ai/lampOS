@@ -154,7 +154,7 @@ at all, so nothing is encoded twice.
    scan, a byte splice, still no encode.
 5. The developer bridge reads the path from `camera/image` instead of
    `sight.jpg`: done with #10152, which retired the sight file (lamp-bridge's
-   `camera/jpeg` takes `camera/image`'s frame as the camera made it).
+   `camera/jpeg` sends `camera/image`'s frame as the camera made it).
 
 ## Risks on a real lamp
 

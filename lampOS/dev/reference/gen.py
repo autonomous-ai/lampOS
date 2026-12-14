@@ -1582,7 +1582,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         sources.setdefault(entry["topic"], []).append(entry["from"])
     seen = examples.get("topics", {})
     made = {
-        "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open",
+        "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152)",
                         "meaning": "The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:\"camera\", data:<base64 JPEG>, format:\"jpeg\"}`.",
                         "who": ("the bridge, from `lamp-eyes`' newest frame", "Mirror, Foxglove's Image panel, any client")},
         "think/slow/events": {"type": "json", "kind": "event", "rate": "as a job goes",
@@ -1718,7 +1718,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                 lines += ["", "| Field | Type | Unit | Meaning |", "|---|---|---|---|",
                           "| `timestamp` | object `{sec, nsec}` | s, ns since 1970 | When the frame was taken |",
                           "| `frame_id` | string | — | Always `camera` |",
-                          "| `data` | string | base64 | The JPEG, about 320 by 240 |",
+                          "| `data` | string | base64 | The JPEG, the camera's own frame (1280 by 960 on the product) |",
                           "| `format` | string | — | Always `jpeg` |"]
             # Sound comes from the bridge as its header under `audio` and its
             # samples in base64 (`dev/bridge/src/channels.rs`), never bare.
