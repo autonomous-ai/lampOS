@@ -161,6 +161,22 @@ tiến trình tuyến thứ hai được bỏ:
 - một câu cắt ngang câu trả lời của đèn ngay khi nó bắt đầu thì giữ các từ
   cuối là của người nói, không bị bỏ đi như tiếng vọng của chính đèn.
 
+## Các công tắc phát triển đã xoá ngày 13/12/2026
+
+Đợt dọn của PM yêu cầu mỗi công tắc đang chờ hoặc được phát hành, hoặc bị
+xoá. Các công tắc lamp-eyes dưới đây đều tắt trong sản phẩm, và Light-ASD
+(`LAMP_EYES_SPEAKING_ASD`) đã thay chúng trong phần chú ý đã phát hành, nên
+mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#9157):
+
+- `LAMP_EYES_ASD_LONG_SPAN`: lần đọc Light-ASD cuối của một dòng nói dài
+  bác một `yes` (lý do `asd_long_span_veto`).
+- `LAMP_EYES_SPEAKING_LIPS`: chỉ riêng môi quyết định một cửa sổ đã qua
+  mesh khi không nghe thấy dòng nói nào (lý do `few_fit_looks`). Cách đọc
+  môi vẫn giữ, do `LAMP_EYES_SPEAKING_HEARD` dùng khi đang nghe một dòng.
+- `LAMP_EYES_SPEAKING_ONE_FACE`: khuôn mặt duy nhất ở gần được coi là đang
+  nói chỉ dựa vào dòng nói mà giọng nghe thấy (lý do `one_face`,
+  `from: heard`), quy tắc cho phòng yên tĩnh.
+
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
 `LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,

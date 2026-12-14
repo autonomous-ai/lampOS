@@ -733,7 +733,7 @@ fn a_restarted_voice_starts_the_timing_over() {
     assert_eq!(spans.open_from_us.unwrap(), t1);
 }
 
-/// The speaking read with HEARD (and ONE_FACE) given the eyes' own spans:
+/// The speaking read with HEARD given the eyes' own spans:
 /// a talking face is speaking inside a span and not outside it.
 #[test]
 fn the_spans_reach_the_speaking_read() {
