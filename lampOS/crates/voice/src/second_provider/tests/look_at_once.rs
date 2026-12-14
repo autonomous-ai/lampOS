@@ -600,7 +600,7 @@ async fn refused(engine: &mut Engine, request: u64) -> Refused {
 }
 
 /// The independent review's P3: a usage limit, or a 4xx, on the forced
-/// round 1 after its phrase: the refusal's own line is said (the limit's,
+/// round 1 after its phrase: the refusal's own line is said (and
 /// told to the coordinator), and no look is asked for it: no `LookAsked`,
 /// and the ask kept as the phrase was said is taken back. A 5xx still ends
 /// in the look ([`a_round_that_fails_or_never_begins_ends_in_the_look`]).
@@ -653,22 +653,19 @@ async fn refused_twice(error: fn() -> net::Error) -> (Refused, Refused) {
     (first, refused(&mut engine, 2).await)
 }
 
-/// The second review's P2: a refusal after the phrase whose own line says
-/// nothing (the can't-answer line said to the line before, not due again):
-/// the lamp says "I couldn't get a good look.", never the phrase and then
-/// silence, and asks no look.
+/// A second refusal after the phrase gets its own notice and takes back
+/// the look without claiming a camera failure.
 #[tokio::test]
-async fn a_refusal_saying_nothing_after_the_phrase_says_it_could_not_look() {
+async fn a_repeated_refusal_after_the_phrase_still_says_the_refusal() {
     let (first, went) = refused_twice(|| net::Error::Status(401)).await;
-    assert!(first.said.is_empty() && first.failed, "{first:?}");
-    assert_eq!(
-        went.said,
-        [PHRASE.to_owned(), COULD_NOT_LOOK.to_owned()],
-        "{went:?}"
+    assert!(
+        first.down && first.said.is_empty() && first.failed,
+        "{first:?}"
     );
+    assert_eq!(went.said, [PHRASE], "{went:?}");
     assert_eq!(went.at_once, [false, true], "{went:?}");
     assert!(!went.looked);
-    assert!(!went.failed, "answered");
+    assert!(went.down && went.failed, "{went:?}");
 }
 
 /// The third review's P3: the usage limit known (its line said to the run's

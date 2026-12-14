@@ -290,9 +290,9 @@ internet, not the relay, and nothing in #830 depends on the relay.
 - **The service's own line (`LAMP_SERVICE_DOWN_LINE=on`, the first
   builder's (C), 17 Oct):** with the probe on and no second route answering,
   a relay outage is no longer silent. Speech is a local-only turn with the
-  offline breath and the service's recording once an outage, "I can't reach
-  my voice service right now", never the internet's words and never "back
-  online" after ([failure-notices.md](failure-notices.md), "Service down").
+  offline breath and a service cue on each admitted speech turn. The lamp
+  skips the recovery message because the internet stayed connected
+  ([failure notices](failure-notices.md)).
   Off unless set; silent until its recording is given.
 - **A long outage (#8235; always on since 11 Dec, with no switch):**
   every speech turn of the outage says the existing line of its
@@ -344,8 +344,8 @@ a switch: the voice always does this.
 
 - **Someone speaks while offline** (the link down 5 s or more): a local-only
   turn, never sent; the ring's listening face becomes the offline breath;
-  the first speech of the outage gets the recorded line, later tries and
-  sounds get none ([failure-notices.md](failure-notices.md), "Offline").
+  each admitted speech turn gets the recorded line, including retries.
+  Sounds alone get none ([failure-notices.md](failure-notices.md), "Offline").
 - **Idle while offline:** nothing changes.
 - **Back:** "I'm back online." once, when the link is ready again after an
   outage in which the line was said, when the lamp is free and the room
@@ -428,9 +428,8 @@ and its gate needs a ready session.
   clip (said, cancelled, edited, or its person forgotten) never stays. One
   folder read at each start, one journal line if any went, nothing rendered
   and no network. A factory reset still removes them all.
-- **No second line for a scrap:** a follow-up with under 400 ms of speech,
-  ending within 8 s of the outage's line, gets no line of its own
-  ([failure-notices.md](failure-notices.md)).
+- **Short retries** get the same outage notice as other admitted speech.
+  The reminder switch does not filter speech ([failure notices](failure-notices.md)).
 - **Each pass reads nothing it needn't (Twelve's P3 1 on #8687):** with no
   session seen yet, no clip is read; an item found waiting is not read again
   on later passes, and its wait is said once.

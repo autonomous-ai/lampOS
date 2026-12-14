@@ -7886,7 +7886,7 @@ async fn a_chat_refused_before_any_word_says_the_down_line_then_the_shorter_one(
         let script = Arc::new(Script {
             heard: Mutex::new(
                 std::iter::repeat_with(|| Ok("What time is it?".to_owned()))
-                    .take(5)
+                    .take(6)
                     .collect(),
             ),
             chats: Mutex::new(
@@ -7895,6 +7895,7 @@ async fn a_chat_refused_before_any_word_says_the_down_line_then_the_shorter_one(
                     refused(429),
                     refused(401),
                     refused(401),
+                    refused(403),
                     refused(503),
                 ]
                 .into(),
@@ -7909,7 +7910,8 @@ async fn a_chat_refused_before_any_word_says_the_down_line_then_the_shorter_one(
             (2, 1, true),
             (3, 1, false),
             (4, 1, true),
-            (5, 61, true),
+            (5, 1, true),
+            (6, 61, true),
         ] {
             tokio::time::sleep(Duration::from_secs(wait)).await;
             if spoken {
@@ -7938,7 +7940,11 @@ async fn a_chat_refused_before_any_word_says_the_down_line_then_the_shorter_one(
         on[3].contains(&cannot) && !on[3].contains(&line) && !on[3].contains(&again),
         "a 401 never promises a moment: {on:?}"
     );
-    assert!(on[4].contains(&line), "a 503 past the minute: {on:?}");
+    assert!(
+        on[4].contains(&cannot),
+        "another spoken refusal a second later still gets its notice: {on:?}"
+    );
+    assert!(on[5].contains(&line), "a 503 past the minute: {on:?}");
     let off = turns(false).await;
     assert!(
         off.iter()
@@ -8280,10 +8286,9 @@ fn the_usage_limit_line_has_each_language() {
     }
 }
 
-/// #4332 (lamp-e82d): a 503 that says the slow line tells the coordinator
+/// A 503 or 401 that says a failure line tells the coordinator
 /// so, after the line's audio and before the turn's failure, so it says no
-/// `turn_lost` over it; "I can't answer just now" and a silent failure (the
-/// line off) tell it nothing.
+/// `turn_lost` over it. A silent failure still needs the fallback.
 #[tokio::test(start_paused = true)]
 async fn a_refusal_that_says_the_down_line_tells_the_coordinator_before_it_fails() {
     async fn turn(on: bool, status: u16) -> Vec<String> {
@@ -8314,18 +8319,19 @@ async fn a_refusal_that_says_the_down_line_tells_the_coordinator_before_it_fails
             }
         }
     }
-    let line = format!("audio:{}", DOWN_LINE.len());
-    let slow = turn(true, 503).await;
-    let at = |event: &str| slow.iter().rposition(|sent| sent == event);
-    assert!(
-        at(&line) < at("down") && at("down") < at("failed") && at(&line).is_some(),
-        "{slow:?}"
-    );
-    for (on, status) in [(true, 401), (false, 503)] {
-        let other = turn(on, status).await;
+    for (status, words) in [(503, DOWN_LINE), (401, DOWN_LINE_CANNOT)] {
+        let line = format!("audio:{}", words.len());
+        let events = turn(true, status).await;
+        let at = |event: &str| events.iter().rposition(|sent| sent == event);
         assert!(
-            !other.iter().any(|sent| sent == "down") && other.last().is_some_and(|e| e == "failed"),
-            "{on} {status}: {other:?}"
+            at(&line) < at("down") && at("down") < at("failed") && at(&line).is_some(),
+            "{status}: {events:?}"
+        );
+        let silent = turn(false, status).await;
+        assert!(
+            !silent.iter().any(|sent| sent == "down")
+                && silent.last().is_some_and(|e| e == "failed"),
+            "{status}: {silent:?}"
         );
     }
 }
