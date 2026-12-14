@@ -188,8 +188,8 @@ sha256, no person data; the chosen voice is in the keys the reset wipes,
 Onboarding uses `/var/lib/lampOS/voice/onboarding/progress.json`; the privacy
 checkpoint and transient handoff files share its root-owned 0700 directory.
 The room sounds yes (#1722 item 1) is `/var/lib/lampOS/consent/room-sounds.json`,
-0640 root:lampos so lamp-ears can read it, and the face expressions yes
-(`LAMP_FACE_EXPRESSIONS_ASK`) is `/var/lib/lampOS/consent/face-expressions.json`
+0640 root:lampos so lamp-ears can read it, and the app or an earlier walk can have saved
+face expression consent at `/var/lib/lampOS/consent/face-expressions.json`
 beside it, and lamp-seen's opt-in (#6543, seen.md) is `seen-activity.json` there
 too, with the app's desk noticing mark beside it, `seen-activity-mark.json`
 (cloud.md, "Desk noticing from the app"); both reset plans wipe all four files.

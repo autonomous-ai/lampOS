@@ -10,7 +10,7 @@
 #                     already in $PLAYED_REMOTE is used before it
 #   PLAYED_TARGET     `auto` (the voice's LAMP_TASKS_TARGET, else office) or an alias: a targets file for the run,
 #                     that one alias on the fixture's machine with Claude Code, in place of the unit's --targets
-#   PLAYED_VOICE_ENV  more NAME=VALUE for the voice's drop-in, space-separated (calendar.sh: LAMP_TASKS_ACCOUNTS=on,
+#   PLAYED_VOICE_ENV  more NAME=VALUE for the voice's drop-in, space-separated (for example,
 #                     make-skill.sh: LAMP_MAKE_SKILL=on, which a product unit already sets since fourteen-P15)
 #   PLAYED_CLOUD_ENV  NAME=VALUE for a drop-in of lamp-cloud's own, space-separated, and lamp-cloud restarted with
 #                     the others (make-skill.sh with MAKE_FROM=app: LAMP_APP_MAKE_SKILL=on, which a product unit

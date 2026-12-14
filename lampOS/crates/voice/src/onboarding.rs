@@ -362,12 +362,7 @@ pub const ROOM_SOUNDS_PATH: &str = "/var/lib/lampOS/consent/room-sounds.json";
 pub const ROOM_SOUNDS_GROUP: &str = "lampos";
 /// The only value of `LAMP_PRIVACY_CONTROLS` that offers the step.
 pub const NO_SLIDE: &str = "no-slide";
-/// The face expressions step (#2872): asked only with
-/// [`FACE_EXPRESSIONS_ASK_ENVIRONMENT`] on, a lamp whose eyes read how a face
-/// seems, and only with a yes for this lamp, covering everyone it sees. Kept as the room sounds yes is: a
-/// yes (`done`) as [`FACE_EXPRESSIONS_PATH`] for lamp-eyes, beside
-/// [`ROOM_SOUNDS_PATH`] and readable by the same group; no or silence keeps
-/// only the step's outcome, so it is asked once and stays off.
+/// Retained for saved progress, consent storage and redo. New walks skip this step.
 pub const FACE_EXPRESSIONS: &str = "face_expressions";
 /// The file lamp-eyes reads (`lamp_eyes::seems::FACE_EXPRESSIONS_FILE`).
 pub const FACE_EXPRESSIONS_PATH: &str = "/var/lib/lampOS/consent/face-expressions.json";
@@ -395,8 +390,6 @@ pub(crate) fn consent_group() -> Option<u32> {
     }
     id
 }
-/// `on` offers the face expressions step; anything else passes it over.
-pub const FACE_EXPRESSIONS_ASK_ENVIRONMENT: &str = "LAMP_FACE_EXPRESSIONS_ASK";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1573,9 +1566,6 @@ pub struct Onboarding {
     /// A lamp with no privacy slide (`LAMP_PRIVACY_CONTROLS=no-slide`):
     /// only then is the room sounds step offered.
     no_slide: bool,
-    /// [`FACE_EXPRESSIONS_ASK_ENVIRONMENT`] on: only then is the face
-    /// expressions step offered.
-    face_ask: bool,
     /// A face `remember_my_face` saved while "who you are" was not asked
     /// (#3640): that step is done by it when it comes up, not asked. Only
     /// this flag is kept, in memory, never the name; a forget, a redo of
@@ -1999,7 +1989,6 @@ impl Onboarding {
                 .ok()
                 .as_deref(),
         );
-        walk.face_ask = std::env::var(FACE_EXPRESSIONS_ASK_ENVIRONMENT).as_deref() == Ok("on");
         if std::env::var(FIRST_UPDATE_ENVIRONMENT).as_deref() == Ok("on") {
             walk.first_update = Some(FirstUpdateHold::at(PathBuf::from(
                 lamp_msgs::FIRST_UPDATE_FILE,
@@ -2090,7 +2079,6 @@ impl Onboarding {
             giving: giving_way::GivingWayFlow::default(),
             unix_clock: unix_ms,
             no_slide: false,
-            face_ask: false,
             face_saved_unasked: false,
             face_saved_name: None,
             language: None,
@@ -2526,7 +2514,7 @@ impl Onboarding {
             Step::Privacy => self.privacy_available(),
             Step::HowYouSound => self.walk_v2 || self.near_available(),
             Step::RoomSounds => self.no_slide,
-            Step::FaceExpressions => self.face_ask,
+            Step::FaceExpressions => false,
             Step::GivingWay => self.giving_way_available(),
             Step::Touch => (self.available)(step) && self.touches.is_some(),
             Step::MakeSkill => (self.available)(step) && self.make_on,
@@ -3746,7 +3734,6 @@ impl Onboarding {
         };
         let told = told_name.as_deref().map(told_ids).unwrap_or_default();
         let mut ask_hello = false;
-        let mut face_answer = None;
         // With a face to keep, the lamp's read-back of the name (#5669):
         // only a yes to it confirms the name; any other answer leaves it
         // unconfirmed, and a no takes it back below. The lamp's words are
@@ -3919,24 +3906,6 @@ impl Onboarding {
                 }
                 heard.quiet_hours && heard.hello
             }
-            // "Face expressions": a plain yes or no after the walk's question
-            // ends the step here, its consent kept as the model's
-            // `setup_step` keeps it (`finish`). On lamp-52e6 (30 Oct 08:55,
-            // #3769) "Yes. That's fine." got the model's words but no call,
-            // and the step was asked 3 times and failed. A consent takes
-            // only the strict reading, `yes_or_no`: four words at most, and
-            // no "please", "okay" or "fine" as a yes, so "Okay, I'd rather
-            // you didn't." or "Say that again please." is no yes (Fourth's
-            // and Reviewer-three's P2s on #4469). A question or anything
-            // else is no answer here: the model leads it, as before.
-            Step::FaceExpressions => {
-                face_answer = match read.yes_or_no.filter(|_| !read.asks) {
-                    Some(true) => Some(Outcome::Done),
-                    Some(false) => Some(Outcome::Skipped),
-                    None => None,
-                };
-                false
-            }
             _ => false,
         };
         if ask_hello {
@@ -3963,18 +3932,6 @@ impl Onboarding {
                 .push(json!({"kind":"onboarding_heard","step":step.name(),
                     "name_kept":(step == Step::WhoYouAre).then_some(false),"at_us":now_us}));
             self.finish(step, Outcome::Done, None, now_us);
-        }
-        if let Some(outcome) = face_answer {
-            self.records
-                .push(json!({"kind":"onboarding_heard","step":FACE_EXPRESSIONS,
-                    "outcome":outcome,"at_us":now_us}));
-            self.finish(Step::FaceExpressions, outcome, None, now_us);
-            let line = if outcome == Outcome::Done {
-                skill::FACE_EXPRESSIONS_YES
-            } else {
-                skill::FACE_EXPRESSIONS_NO
-            };
-            self.owed = Some(own_line(line.to_owned()));
         }
     }
 
@@ -15530,19 +15487,8 @@ mod tests {
         face_expressions_beside(&room_sounds_file(room))
     }
 
-    /// A walk on a lamp whose eyes read faces, up to the face question.
-    fn asked_face_expressions(name: &str) -> Room {
-        let mut room = Room::new(name);
-        room.walk.face_ask = true;
-        assert_eq!(room.wait(8 * S, Some(NEAR_MIDDLE)), [SIT_NOTE, SIT_DONE]);
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [WHO_NOTE]);
-        report(&room.walk, "who_you_are", "done");
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [FACE_EXPRESSIONS_NOTE]);
-        room
-    }
-
     #[test]
-    fn face_expressions_is_offered_only_with_its_switch_and_kept_where_the_eyes_read() {
+    fn face_expressions_is_unavailable_and_new_walks_grant_no_consent() {
         assert_eq!(
             face_expressions_beside(Path::new(ROOM_SOUNDS_PATH)),
             Path::new(FACE_EXPRESSIONS_PATH)
@@ -15552,214 +15498,6 @@ mod tests {
             room.outcome(Step::FaceExpressions),
             Some(Outcome::NotAvailable)
         );
-        assert!(!face_expressions_file(&room).exists());
-        assert!(FACE_EXPRESSIONS_NOTE.contains(
-            "A yes covers everyone at this lamp. I never say it aloud and keep no pictures."
-        ));
-    }
-
-    #[test]
-    fn a_yes_to_face_expressions_is_kept_once_and_redo_wipes_it() {
-        let mut room = asked_face_expressions("face-expressions-yes");
-        report(&room.walk, "face_expressions", "done");
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [PREFERENCES_NOTE]);
-        let path = face_expressions_file(&room);
-        let at = room.walk.kept().steps["face_expressions"].at_unix_s;
-        // Exactly what lamp-eyes' `face_expressions_yes` reads as a yes.
-        let rev = lamp_msgs::consent::read(&path, "face_expressions")
-            .rev
-            .unwrap();
-        assert_eq!(
-            std::fs::read(&path).unwrap(),
-            format!(r#"{{"at_unix_s":{at},"by":"voice","face_expressions":"yes","rev":"{rev}","version":1}}"#)
-                .as_bytes()
-        );
-        assert!(!room_sounds_file(&room).exists());
-        report(&room.walk, "preferences", "done");
-        room.wait(4 * S, Some(NEAR_MIDDLE));
-        let mut again = Room {
-            walk: uncounted(Onboarding::at(room.walk.file.clone())),
-            at: 0,
-            said: 0,
-            still: true,
-            body_on_bus: false,
-        };
-        again.walk.face_ask = true;
-        assert_eq!(again.wait(60 * S, Some(NEAR_MIDDLE)), NONE);
-        assert!(path.exists());
-        let redo = ToolCall {
-            id: "c".into(),
-            name: REDO.into(),
-            args: json!({"step": "all"}),
-        };
-        assert!(run(&again.walk.file, &redo).1);
-        assert_eq!(again.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
-        assert!(!path.exists());
-    }
-
-    #[test]
-    fn no_or_silence_to_face_expressions_leaves_it_off_and_is_not_asked_again() {
-        let mut room = asked_face_expressions("face-expressions-no");
-        report(&room.walk, "face_expressions", "skipped");
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [PREFERENCES_NOTE]);
-        assert_eq!(room.outcome(Step::FaceExpressions), Some(Outcome::Skipped));
-        assert!(!face_expressions_file(&room).exists());
-        let mut room = asked_face_expressions("face-expressions-silence");
-        assert_eq!(
-            room.wait(95 * S, Some(NEAR_MIDDLE)),
-            [FACE_EXPRESSIONS_NOTE]
-        );
-        assert_eq!(
-            room.wait(95 * S, Some(NEAR_MIDDLE)),
-            [FACE_EXPRESSIONS_NOTE]
-        );
-        assert_eq!(room.wait(95 * S, Some(NEAR_MIDDLE)), [PREFERENCES_NOTE]);
-        assert_eq!(room.outcome(Step::FaceExpressions), Some(Outcome::Failed));
-        assert!(!face_expressions_file(&room).exists());
-        report(&room.walk, "preferences", "done");
-        room.wait(4 * S, Some(NEAR_MIDDLE));
-        let mut again = Room {
-            walk: uncounted(Onboarding::at(room.walk.file.clone())),
-            at: 0,
-            said: 0,
-            still: true,
-            body_on_bus: false,
-        };
-        again.walk.face_ask = true;
-        assert_eq!(again.wait(60 * S, Some(NEAR_MIDDLE)), NONE);
-        assert!(!face_expressions_file(&again).exists());
-    }
-
-    /// lamp-52e6 (30 Oct 08:55, #3769): "Yes. That's fine." to the face
-    /// question got the model's words but no `setup_step`, and the step was
-    /// asked 3 times and failed. The walk takes a plain yes itself: done,
-    /// the same consent file the model's report writes, and its own line.
-    #[test]
-    fn a_plain_yes_heard_ends_face_expressions_with_the_walks_line() {
-        let mut room = asked_face_expressions("face-expressions-heard-yes");
-        room.walk.heard("Yes. That's fine.", room.at);
-        assert_eq!(
-            room.wait(S, Some(NEAR_MIDDLE)),
-            [own_line(skill::FACE_EXPRESSIONS_YES.into())]
-        );
-        assert_eq!(room.outcome(Step::FaceExpressions), Some(Outcome::Done));
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [PREFERENCES_NOTE]);
-        // Exactly one worked line: the walk's. The model's note tells it to
-        // say nothing after a plain yes or no, and to say the worked line only
-        // after a `setup_step` of its own, so the lamp never says it twice.
-        let worked = "Got it, I'll notice how people look.";
-        assert!(skill::FACE_EXPRESSIONS_YES.contains(worked));
-        let (asked, model_path) = FACE_EXPRESSIONS_NOTE
-            .split_once("If they answer with a plain yes or no, say nothing and call nothing")
-            .expect("the note leaves a plain yes or no to the walk");
-        assert!(!asked.contains(worked));
-        let (_, after_call) = model_path
-            .split_once("For any other answer, call setup_step")
-            .expect("the model keeps the other answers");
-        assert!(after_call.contains(worked));
-        let at = room.walk.kept().steps["face_expressions"].at_unix_s;
-        let rev = lamp_msgs::consent::read(&face_expressions_file(&room), "face_expressions")
-            .rev
-            .unwrap();
-        assert_eq!(
-            std::fs::read(face_expressions_file(&room)).unwrap(),
-            format!(r#"{{"at_unix_s":{at},"by":"voice","face_expressions":"yes","rev":"{rev}","version":1}}"#)
-                .as_bytes()
-        );
-        // The model's late report changes nothing.
-        report(&room.walk, "face_expressions", "skipped");
-        room.wait(S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::FaceExpressions), Some(Outcome::Done));
-    }
-
-    #[test]
-    fn a_plain_no_heard_skips_face_expressions_with_no_consent() {
-        let mut room = asked_face_expressions("face-expressions-heard-no");
-        room.walk.heard("No.", room.at);
-        assert_eq!(
-            room.wait(S, Some(NEAR_MIDDLE)),
-            [own_line(skill::FACE_EXPRESSIONS_NO.into())]
-        );
-        assert_eq!(room.outcome(Step::FaceExpressions), Some(Outcome::Skipped));
-        assert!(!face_expressions_file(&room).exists());
-    }
-
-    /// A question, a sound, a polite refusal, a request to repeat or
-    /// explain, thinking aloud or a conditional yes is no strict yes or no:
-    /// the step stays the model's, and no consent is kept (Fourth's and
-    /// Reviewer-three's P2s on #4469).
-    #[test]
-    fn an_unclear_line_leaves_face_expressions_to_the_model() {
-        let mut room = asked_face_expressions("face-expressions-heard-unclear");
-        for line in [
-            "What do you mean?",
-            "Hmm.",
-            "Okay, I'd rather you didn't.",
-            "Fine, I'd prefer you wouldn't.",
-            "Right, I won't want that.",
-            "Say that again please.",
-            "Please explain what that means.",
-            "Okay, let me think about it.",
-            "Right, and what pictures do you keep.",
-            "Sure, but only when I'm home.",
-            "Correct me if I'm wrong, that means a camera.",
-        ] {
-            room.walk.heard(line, room.at);
-            assert!(room.wait(S, Some(NEAR_MIDDLE)).is_empty(), "{line}");
-            assert_eq!(room.outcome(Step::FaceExpressions), None, "{line}");
-        }
-        assert!(!face_expressions_file(&room).exists());
-    }
-
-    /// The read-back's yes phrases are no consent: "That's it, forget it."
-    /// means never mind, and "That's me." or "You did." answer no face
-    /// question (the first builder's P2 on #5677). A plain yes still is one.
-    #[test]
-    fn the_read_backs_yes_phrases_are_no_consent_to_face_expressions() {
-        let mut room = asked_face_expressions("face-expressions-read-back-phrases");
-        for line in [
-            "That's it, forget it.",
-            "That's me.",
-            "You did.",
-            "You got it.",
-        ] {
-            room.walk.heard(line, room.at);
-            assert!(room.wait(S, Some(NEAR_MIDDLE)).is_empty(), "{line}");
-            assert_eq!(room.outcome(Step::FaceExpressions), None, "{line}");
-        }
-        assert!(!face_expressions_file(&room).exists());
-        for (name, yes) in [
-            ("face-expressions-plain-yes", "Yes."),
-            ("face-expressions-plain-sure", "Sure."),
-        ] {
-            let mut room = asked_face_expressions(name);
-            room.walk.heard(yes, room.at);
-            assert_eq!(
-                room.wait(S, Some(NEAR_MIDDLE)),
-                [own_line(skill::FACE_EXPRESSIONS_YES.into())],
-                "{yes}"
-            );
-            assert_eq!(
-                room.outcome(Step::FaceExpressions),
-                Some(Outcome::Done),
-                "{yes}"
-            );
-        }
-    }
-
-    /// A yes heard before the face question was handed out is another
-    /// step's, never this one's.
-    #[test]
-    fn a_yes_before_the_face_question_is_not_taken() {
-        let mut room = Room::new("face-expressions-early-yes");
-        room.walk.face_ask = true;
-        assert_eq!(room.wait(8 * S, Some(NEAR_MIDDLE)), [SIT_NOTE, SIT_DONE]);
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [WHO_NOTE]);
-        report(&room.walk, "who_you_are", "done");
-        room.walk.heard("Yes. That's fine.", room.at);
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [FACE_EXPRESSIONS_NOTE]);
-        assert_eq!(room.outcome(Step::FaceExpressions), None);
-        assert!(room.wait(4 * S, Some(NEAR_MIDDLE)).is_empty());
         assert!(!face_expressions_file(&room).exists());
     }
 
@@ -15858,20 +15596,17 @@ mod tests {
     /// #4473 (b): in the owner's language, the walk says its fixed lines in
     /// it and reads the answers by the same rules as English: a question is
     /// no answer, a quiet-hours answer naming a time owes the hello, the
-    /// hello's yes closes the step with the walk's done line, and a plain
-    /// yes or no answers the face question.
+    /// hello's yes closes the step with the walk's done line.
     #[test]
     fn the_walk_hears_and_says_its_lines_in_the_owners_language() {
         use crate::language::Language;
-        for (language, question, quiet, put_off, hello_yes, yes, no) in [
+        for (language, question, quiet, put_off, hello_yes) in [
             (
                 Language::Vietnamese,
                 "Giờ yên lặng là gì?",
                 "Sau mười giờ tối.",
                 "Ừ, để mình nghĩ đã",
                 "Vâng ạ.",
-                "Có.",
-                "Không.",
             ),
             (
                 Language::Japanese,
@@ -15879,8 +15614,6 @@ mod tests {
                 "夜十時以降。",
                 "はい、ちょっと考えさせて",
                 "はい、お願いします。",
-                "はい。",
-                "いいえ。",
             ),
             (
                 Language::Chinese,
@@ -15888,8 +15621,6 @@ mod tests {
                 "晚上十点以后。",
                 "好吧，我想想",
                 "好的，谢谢。",
-                "好的。",
-                "不要。",
             ),
             (
                 Language::Korean,
@@ -15897,8 +15628,6 @@ mod tests {
                 "밤 열 시 이후요.",
                 "네, 잠깐만요",
                 "네, 부탁해요.",
-                "네.",
-                "아니요.",
             ),
             (
                 Language::French,
@@ -15906,8 +15635,6 @@ mod tests {
                 "Après dix heures du soir.",
                 "Oui, laissez-moi réfléchir",
                 "Oui, merci.",
-                "Oui.",
-                "Non.",
             ),
             (
                 Language::Danish,
@@ -15915,8 +15642,6 @@ mod tests {
                 "Efter klokken ti om aftenen.",
                 "Ja, lad mig tænke",
                 "Ja tak.",
-                "Ja.",
-                "Nej.",
             ),
             (
                 Language::Spanish,
@@ -15924,8 +15649,6 @@ mod tests {
                 "Después de las diez de la noche.",
                 "Sí, déjame pensar",
                 "Sí, gracias.",
-                "Sí.",
-                "No.",
             ),
         ] {
             let said = |note: &str| in_language::said(note.to_owned(), Some(language));
@@ -15965,33 +15688,6 @@ mod tests {
                 "{code}"
             );
             assert_eq!(room.outcome(Step::Preferences), Some(Outcome::Done));
-
-            for (answer, outcome, line) in [
-                (yes, Outcome::Done, skill::FACE_EXPRESSIONS_YES),
-                (no, Outcome::Skipped, skill::FACE_EXPRESSIONS_NO),
-            ] {
-                let mut room = Room::new(&format!("language-face-{code}-{outcome:?}"));
-                room.walk.language = Some(language);
-                room.walk.face_ask = true;
-                room.wait(8 * S, Some(NEAR_MIDDLE));
-                room.wait(4 * S, Some(NEAR_MIDDLE));
-                report(&room.walk, "who_you_are", "done");
-                assert_eq!(
-                    room.wait(4 * S, Some(NEAR_MIDDLE)),
-                    [said(FACE_EXPRESSIONS_NOTE)]
-                );
-                // A question is no answer: the model keeps the step.
-                room.walk.heard(question, room.at);
-                assert!(room.wait(S, Some(NEAR_MIDDLE)).is_empty(), "{code}");
-                assert_eq!(room.outcome(Step::FaceExpressions), None, "{code}");
-                room.walk.heard(answer, room.at);
-                assert_eq!(
-                    room.wait(S, Some(NEAR_MIDDLE)),
-                    [said(&own_line(line.into()))],
-                    "{code}"
-                );
-                assert_eq!(room.outcome(Step::FaceExpressions), Some(outcome));
-            }
         }
     }
 
