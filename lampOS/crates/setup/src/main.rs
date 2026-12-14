@@ -20,6 +20,10 @@ const NAME: &str = lamp_setup::SUBSCRIBER;
 
 const USAGE: &str = "\
 usage: lamp-setup COMMAND [OPTIONS]
+  wifi-status
+      Read only: prints wpa_supplicant's state for wlan0 ({\"wpa_state\": ...}, never
+      the network's name), asked from lamp-setup's own socket folder
+      (/run/lampos-setup-wpa). Changes nothing. Exits 1 when it gets no answer.
   recover --config FILE [--enable]
       With LAMP_WIFI_RECOVERY=on (#3020), on a set-up lamp: 90 s off every
       known network, and not joining one, opens setup's hotspot and page as
@@ -279,6 +283,16 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
         } else {
             shutdown_now(dry_run)
         };
+    }
+    if command == "wifi-status" {
+        if given.next().is_some() {
+            return Err("wifi-status takes no options".into());
+        }
+        // Read only: wpa_supplicant's state, asked from lamp-setup's own folder (`wifi::WPA_CLIENT_DIR`); never
+        // the network's name, and nothing changed.
+        let state = lamp_setup::wifi::Host::wpa_state(&mut lamp_setup::wifi::ImageHost::new());
+        println!("{}", serde_json::json!({ "wpa_state": state }));
+        return Ok(!state.is_empty());
     }
     if command == "wifi-restore" {
         let boot = match given.next().as_deref() {

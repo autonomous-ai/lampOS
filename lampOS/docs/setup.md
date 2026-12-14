@@ -482,8 +482,9 @@ lamp-setup reset-now`). That unit, in this order:
    `/run/lampos-apps` (the apps' socket folder), `/run/lampos-photos`,
    `/run/lampos-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/lampos-eyes-kept` (the eyes' sitting kept
-   across a restart, eyes.md) and `/run/lampos-eyes-image`
-   (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
+   across a restart, eyes.md), `/run/lampos-eyes-image`
+   (`camera/image`'s newest frame, a picture of the room, eyes.md),
+   `/run/lampos-setup-wpa` (lamp-setup's sockets to wpa_supplicant), and the voice's, the records',
    lamp-seen's, lamp-controls' and the eyes' own folders
    (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
    the eyes' visits file, the touch strip's device claim, and the eyes'
@@ -1059,8 +1060,12 @@ connection starting `lamp-setup-wifi@.service` as root, with the names'
 helper's sandbox (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`)
 less what the radio needs: the network (the broker's check), netlink, and
 writes to `/etc` (the Wi-Fi file and V1's `device-sta-mode`, which edits
-`/etc/dhcpcd.conf`), `/run` and the real `/tmp` (`wpa_cli`'s reply socket, so
-no `PrivateTmp`). The names' helper has `PrivateNetwork=yes` and could not.
+`/etc/dhcpcd.conf`) and `/run`, with a private `/tmp`: lamp-setup asks
+wpa_supplicant over its control socket from a socket of its own in
+`/run/lampos-setup-wpa` (root's, 0700; `wifi::client_socket`), never with
+`wpa_cli` and never in the shared `/tmp`, and a name already taken there is
+refused, not removed. The bridge unit lists this folder in `InaccessiblePaths`,
+alongside the other setup folders. The names' helper has `PrivateNetwork=yes` and could not.
 **Only `lamp-cloud` may ask, and so confirm:** a peer outside
 `lamp-cloud.service`'s cgroup is refused before its line is read, as for the
 change helper above. A change is kept only when its broker is reached on the
@@ -1333,7 +1338,9 @@ Wi-Fi without a put-back to V1:
 
 - **The units** (`deploy/units/`): `lamp-setup.service` and
   `lamp-setup-recover.service`, the product's twins with the same commands,
-  conditions and hardening; no reset unit (below). A test
+  conditions and hardening; no reset unit (below). Both recovery units use
+  `/run/lampos-setup-wpa` for their client sockets, with a private `/tmp`
+  and writes to `/etc` and `/run`. A test
   (`the_generic_package_sets_up_and_resets_as_the_product_does`,
   `crates/update/src/unit.rs`) holds them to the product's, and names
   setup's product units a moved lamp does not get yet (the app's Wi-Fi,

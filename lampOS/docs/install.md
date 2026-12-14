@@ -549,7 +549,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   `local_agent`). Both were found on lamp-06c1 on
   2026-10-16: with the locks 0775 the body never opened the servo port, and
   without the sessions folder the voice could not start.
-  It also makes `/run/lampos-photos` (`lampos`'s, 0700), the app's photos
+  It also makes `/run/lampos-setup-wpa` (root's, 0700), where lamp-setup binds
+  its own sockets to wpa_supplicant's control socket (setup.md), and
+  `/run/lampos-photos` (`lampos`'s, 0700), the app's photos
   for the eyes when `LAMP_PHOTO_FACES` is on (cloud.md),
   `/run/lampos-attachments` (`lampos`'s, 0700), a photo or a text from the
   app for the voice when `LAMP_ATTACHMENTS` is on (cloud.md), and

@@ -70,6 +70,7 @@ InaccessiblePaths=-/run/lampos-app-make -/run/lampos-locks -/run/lampos-controls
 # skills/push, list and remove ask it, and it takes from the bridge only the kit's three requests, while Connect SDK is
 # on (lampOS/docs/skills.md, "Skills pushed from the developer kit").
 InaccessiblePaths=-/run/lampos-keeper-restart -/run/lampos-setup-wifi -/run/lampos-setup-keys -/run/lampos-setup-change
+InaccessiblePaths=-/run/lampos-setup-wpa
 InaccessiblePaths=-/run/lampos-apps-manage
 # Limits for the bridge and all it runs, together: 1 GiB of the lamp's 6 GB (lamp-tasks is held at 2.1 GB, the
 # Store's apps at 256 MB), 512 tasks as lamp-tasks (the bridge's up to 256 topic threads and its apps), and two of the

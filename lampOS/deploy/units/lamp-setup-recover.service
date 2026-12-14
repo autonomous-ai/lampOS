@@ -25,12 +25,13 @@ StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=lamp-setup-recover
 # As the product's: /etc for the Wi-Fi file and V1's device-sta-mode and device-ap-mode, /run for
-# wpa_supplicant's socket, systemctl and its own runtime folder, the real /tmp for wpa_cli's reply socket.
+# wpa_supplicant's socket, lamp-setup's client socket in /run/lampos-setup-wpa, systemctl and its own
+# runtime folder. No wpa_cli runs here, so a private /tmp.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/etc /run /tmp
+ReadWritePaths=/etc /run
 ProtectHome=yes
-PrivateTmp=no
+PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]

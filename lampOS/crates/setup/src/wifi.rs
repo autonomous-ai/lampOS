@@ -671,6 +671,53 @@ pub fn within(
     }
 }
 
+/// The folder lamp-setup binds its own wpa_supplicant client sockets in:
+/// root's, 0700, made by the product's tmpfiles (`lampos.conf`) and, if it
+/// isn't there, by [`client_socket`] itself. Never the shared `/tmp`.
+pub const WPA_CLIENT_DIR: &str = "/run/lampos-setup-wpa";
+
+/// One request to wpa_supplicant and its reply ([`ImageHost::ask_wpa`]).
+type Ask<'a> = dyn FnMut(&str) -> std::io::Result<String> + 'a;
+
+/// A datagram socket bound at a name of its own in `dir`, for one exchange
+/// with wpa_supplicant, and its path. `dir` is made (0700) when it isn't
+/// there, and must be a folder, not a link, of this process's user with no
+/// access for anyone else; a name already there, anything at all, is
+/// refused, never removed or reused.
+pub fn client_socket(
+    dir: &std::path::Path,
+) -> std::io::Result<(std::os::unix::net::UnixDatagram, std::path::PathBuf)> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    match std::fs::DirBuilder::new().mode(0o700).create(dir) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error),
+        _ => {}
+    }
+    let meta = std::fs::symlink_metadata(dir)?;
+    if !meta.file_type().is_dir()
+        || meta.uid() != rustix::process::geteuid().as_raw()
+        || meta.mode() & 0o077 != 0
+    {
+        return Err(std::io::Error::other(format!(
+            "{} is not a folder of this user's own",
+            dir.display()
+        )));
+    }
+    let name = dir.join(format!(
+        "{}-{}.sock",
+        std::process::id(),
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    ));
+    match std::os::unix::net::UnixDatagram::bind(&name) {
+        Ok(socket) => Ok((socket, name)),
+        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => Err(std::io::Error::other(
+            format!("{} is there already: not reused", name.display()),
+        )),
+        Err(error) => Err(error),
+    }
+}
+
 /// The lamp as V1's image leaves it: wpa_supplicant on `wlan0`, its file in
 /// `/etc/wpa_supplicant`, and the image's two radio scripts.
 pub struct ImageHost {
@@ -678,6 +725,11 @@ pub struct ImageHost {
     pub station_script: std::path::PathBuf,
     pub hotspot_script: std::path::PathBuf,
     pub interface: String,
+    /// wpa_supplicant's control sockets, one per interface (`/run/wpa_supplicant`).
+    pub control_dir: std::path::PathBuf,
+    /// Where this process binds its own client socket to talk to them
+    /// ([`WPA_CLIENT_DIR`]).
+    pub client_dir: std::path::PathBuf,
     /// The backend setup was given ([`reach_address`]), reached over TLS
     /// when ping is blocked, as V1 does with its voice's service. The caller
     /// sets it from the setup request before the join.
@@ -693,6 +745,8 @@ impl ImageHost {
             station_script: "/usr/local/bin/device-sta-mode".into(),
             hotspot_script: "/usr/local/bin/device-ap-mode".into(),
             interface: "wlan0".into(),
+            control_dir: "/run/wpa_supplicant".into(),
+            client_dir: WPA_CLIENT_DIR.into(),
             reach: Reach::new(DEFAULT_REACH, REACH_TIMEOUT),
             started: std::time::Instant::now(),
             since_unix: std::time::SystemTime::now()
@@ -714,13 +768,12 @@ impl ImageHost {
         }
     }
 
-    /// `wpa_cli status`, as its key=value lines.
+    /// wpa_supplicant's `STATUS`, as its key=value lines (what `wpa_cli
+    /// status` prints), over its control socket ([`Self::ask_wpa`]).
     fn status(&self) -> Vec<(String, String)> {
-        let mut command = std::process::Command::new("wpa_cli");
-        command.args(["-i", &self.interface, "status"]);
-        within(&mut command, QUERY_TIMEOUT)
-            .map(|(_, stdout)| {
-                String::from_utf8_lossy(&stdout)
+        self.ask_wpa(&mut |ask| ask("STATUS"))
+            .map(|reply| {
+                reply
                     .lines()
                     .filter_map(|line| line.split_once('='))
                     .map(|(key, value)| (key.trim().to_owned(), value.trim().to_owned()))
@@ -729,18 +782,43 @@ impl ImageHost {
             .unwrap_or_default()
     }
 
-    /// `wpa_cli reconfigure`: wpa_supplicant reads its file again, so the
+    /// wpa_supplicant's `RECONFIGURE`: it reads its file again, so the
     /// network it runs is the file's even when the radio's script fails
     /// (#1959's P1).
     pub fn reconfigure(&self) -> std::io::Result<()> {
-        let mut command = std::process::Command::new("wpa_cli");
-        command.args(["-i", &self.interface, "reconfigure"]);
-        let (status, stdout) = within(&mut command, QUERY_TIMEOUT)?;
-        if status.success() && String::from_utf8_lossy(&stdout).trim_end().ends_with("OK") {
-            Ok(())
-        } else {
-            Err(std::io::Error::other("wpa_cli reconfigure was not taken"))
+        match self.ask_wpa(&mut |ask| ask("RECONFIGURE"))?.trim() {
+            "OK" => Ok(()),
+            _ => Err(std::io::Error::other(
+                "wpa_supplicant did not take reconfigure",
+            )),
         }
+    }
+
+    /// One exchange with wpa_supplicant's control socket for this interface:
+    /// `asks` sends requests through the `ask` it is given and returns what
+    /// it wants. This process's own socket is bound in [`Self::client_dir`]
+    /// ([`client_socket`]) and removed after; each request is bounded by
+    /// [`QUERY_TIMEOUT`].
+    fn ask_wpa<T>(
+        &self,
+        asks: &mut dyn FnMut(&mut Ask<'_>) -> std::io::Result<T>,
+    ) -> std::io::Result<T> {
+        let control = self.control_dir.join(&self.interface);
+        let (socket, mine) = client_socket(&self.client_dir)?;
+        let asked = (|| {
+            socket.connect(&control)?;
+            socket.set_read_timeout(Some(QUERY_TIMEOUT))?;
+            socket.set_write_timeout(Some(QUERY_TIMEOUT))?;
+            let mut ask = |request: &str| -> std::io::Result<String> {
+                socket.send(request.as_bytes())?;
+                let mut reply = [0u8; 4_096];
+                let read = socket.recv(&mut reply)?;
+                Ok(String::from_utf8_lossy(&reply[..read]).trim().to_owned())
+            };
+            asks(&mut ask)
+        })();
+        let _ = std::fs::remove_file(&mine);
+        asked
     }
 
     /// wpa_supplicant runs one network from its memory, given as its file's
@@ -749,39 +827,30 @@ impl ImageHost {
     /// its control socket itself, not `wpa_cli`, so the password is never
     /// in a command line; each request bounded by [`QUERY_TIMEOUT`].
     pub fn hold(&self, fields: &[(String, String)]) -> std::io::Result<()> {
-        let control = std::path::Path::new("/run/wpa_supplicant").join(&self.interface);
-        let mine = std::env::temp_dir().join(format!("lamp-setup-wpa-{}", std::process::id()));
-        let _ = std::fs::remove_file(&mine);
-        let socket = std::os::unix::net::UnixDatagram::bind(&mine)?;
-        let asked = (|| {
-            socket.connect(&control)?;
-            socket.set_read_timeout(Some(QUERY_TIMEOUT))?;
-            socket.set_write_timeout(Some(QUERY_TIMEOUT))?;
-            let ask = |request: &str| -> std::io::Result<String> {
-                socket.send(request.as_bytes())?;
-                let mut reply = [0u8; 4_096];
-                let read = socket.recv(&mut reply)?;
-                Ok(String::from_utf8_lossy(&reply[..read]).trim().to_owned())
-            };
-            let ok = |request: &str, what: &str| match ask(request)?.as_str() {
+        fn ok(ask: &mut Ask<'_>, request: &str, what: &str) -> std::io::Result<()> {
+            match ask(request)?.as_str() {
                 "OK" => Ok(()),
                 _ => Err(std::io::Error::other(format!(
                     "wpa_supplicant refused {what}"
                 ))),
-            };
-            ok("REMOVE_NETWORK all", "removing its networks")?;
+            }
+        }
+        self.ask_wpa(&mut |ask| {
+            ok(ask, "REMOVE_NETWORK all", "removing its networks")?;
             let id = ask("ADD_NETWORK")?;
             if id.parse::<u32>().is_err() {
                 return Err(std::io::Error::other("wpa_supplicant refused a network"));
             }
             for (key, value) in fields {
                 // The field's name only: its value may be the password.
-                ok(&format!("SET_NETWORK {id} {key} {value}"), key)?;
+                ok(ask, &format!("SET_NETWORK {id} {key} {value}"), key)?;
             }
-            ok(&format!("SELECT_NETWORK {id}"), "selecting the network")
-        })();
-        let _ = std::fs::remove_file(&mine);
-        asked
+            ok(
+                ask,
+                &format!("SELECT_NETWORK {id}"),
+                "selecting the network",
+            )
+        })
     }
 
     fn field(&self, key: &str) -> Option<String> {

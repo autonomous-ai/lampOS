@@ -8,3 +8,4 @@ c7652827270	/run/lampos-controls	own	lamp-controls' own runtime folder for the t
 c7672489157	/run/lampos-voice/look.jpg	own	the voice's still for a look, read only by its own worker; its life bounded by the code: removed after 15 s, when the keeper is dropped, and one left from before at start (the PM, 13 Dec 12:49Z)
 c7672489157	/run/lampos-voice/look.jpg.new	own	look.jpg's file written beside it at 0600 and renamed over it (the PM, 13 Dec 12:49Z)
 c7688637392	/run/lampos-npu/faces.sock	keep	a service, not a stream: lamp-npu's per-look ask for lamp-eyes alone (PM ruling #9075 c7688637392)
+c7651971163	/run/lampos-setup-wpa	own	lamp-setup's own folder for its sockets to wpa_supplicant (the PM, 12 Dec 19:56)
