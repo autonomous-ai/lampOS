@@ -39,7 +39,7 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
 - `src/main.rs` (Linux `run` only): the stream is made after `bus_out`; each
   frame read carries the permission's hold from its dequeue
   (`frame_dequeue_hold`, the same on both sides, as the required-face trial
-  does), and the newest is offered after the frame link's offer with that
+  does), and the newest is offered with that
   hold and `permit.held()` to ask; `closed()` sits beside each of the four
   `kept::forget_all` calls (not permitted, failed, full-size retry, fast
   reader's reopen); `alive(permit.held())` beside `bus.tick`. Usage text

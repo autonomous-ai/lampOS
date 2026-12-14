@@ -28,7 +28,7 @@ fn pose(mock: &Mock) -> Pose {
 /// A frame's meta at 320×240, the size sent as it came, so [`jpeg`]'s
 /// bytes need not decode.
 fn meta() -> Frame {
-    let mut meta = crate::frames::tests::meta(crate::frames::tests::grant(1));
+    let mut meta = crate::frames::tests::meta(crate::frames::tests::lineage(1));
     (meta.width, meta.height) = crate::scale::SENT;
     meta
 }
@@ -449,18 +449,11 @@ fn a_frame_not_the_cameras_own_jpeg_is_skipped_without_backing_off() {
         odd(|m| m.width = 160),
         odd(|m| m.height = 120),
         odd(|m| m.format = *b"YUYV"),
-        odd(|m| {
-            m.derived = Some(lamp_camera::frames::DerivedImage {
-                source_width: 640,
-                source_height: 480,
-                quality: 80,
-            })
-        }),
     ] {
         pose.frame(0, &frame, &jpeg());
         assert!(!pose.in_flight(), "never sent");
     }
-    assert_eq!(pose.counts().wrong_frame, 4);
+    assert_eq!(pose.counts().wrong_frame, 3);
     assert_eq!(pose.counts().sent, 0);
     assert!(!pose.warn(), "no backoff");
     assert_eq!(pose.paused_until(0), None);

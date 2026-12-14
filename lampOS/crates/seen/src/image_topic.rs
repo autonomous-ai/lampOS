@@ -1,10 +1,9 @@
 //! `camera/image` as this part's frame source (#10152, "everything over
-//! topics"): in place of the camera's private frame link, the frame is the
-//! file the eyes' newest `camera/image` message names
+//! topics"): the frame is the file the eyes' newest `camera/image` message names
 //! (`lamp_msgs::ImageRef`), in the eyes' folder for it
 //! (`/run/lampos-eyes-image`, which only the camera's readers see).
 //!
-//! The rules of the frame link ([`crate::frames`]) are kept:
+//! The camera's rules ([`crate::frames`]) are kept:
 //!
 //! - **One request at a time**, served only by a message that is still good
 //!   (its own `expires_ms`, 2 s from the eyes) and whose capture stamp is no
@@ -13,10 +12,10 @@
 //!   is open under its permission, and remove the file the moment it closes.
 //!   A frame is kept only if, after it is read, the file is still the same
 //!   file it was read from and the newest message is still good; otherwise
-//!   it is dropped and wiped, as a frame under a new grant is. The message's
+//!   it is dropped and wiped, as a frame under a new lineage is. The message's
 //!   topic boot is the frame's [`Lineage`]: the eyes begin again with a new
 //!   one, and the taker drops everything when it changes.
-//! - **A close drops everything at once**, as the link's close does: once a
+//! - **A close drops everything at once**: once a
 //!   frame has been handed in this session, every step checks the camera is
 //!   still open (a good message, the same publisher boot, the file there).
 //!   A gap is said as an error (`ConnectionAborted`), so the taker drops
@@ -386,14 +385,13 @@ impl Source for TopicImage {
         self.handed = Some(boot.clone());
         Ok(Some(Frame {
             request,
-            lineage: Lineage::Topic {
+            lineage: Lineage {
                 boot,
                 session: self.session,
             },
             format: if encoding == "jpeg" { *b"MJPG" } else { [0; 4] },
             width,
             height,
-            derived: None,
             dequeue_completed_at_us: now_us.saturating_sub(age_us),
         }))
     }
