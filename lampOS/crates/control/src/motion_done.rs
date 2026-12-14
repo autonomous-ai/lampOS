@@ -362,11 +362,7 @@ mod tests {
         let mut motions = Motions::default();
         motions.sent("c_4", None, 1, "control", 0);
         motions.marked("c_4", 1, "a".into());
-        assert!(
-            motions
-                .sent("c_4", None, 2, "control", S / 10)
-                .is_empty()
-        );
+        assert!(motions.sent("c_4", None, 2, "control", S / 10).is_empty());
         motions.marked("c_4", 2, "b".into());
         assert_eq!(
             motions.said(&refused("control", TOO_FAR, "b"), S / 5),
