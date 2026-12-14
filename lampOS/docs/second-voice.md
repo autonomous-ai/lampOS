@@ -5843,80 +5843,26 @@ after a take-over, but now for every turn:
     is not told it was heard (LAMP_NAME_SECOND_SIGN, #7891)`. "Lamp?",
     "Hey Lamp.", "Hey, Lynn.", "Lamp, put it back.", "Okay?", a longer
     line and a line in a conversation's window are weighed as before.
-  - **A second sign belongs to its hearing** (`LAMP_NAME_SIGN_TIED=on`,
-    on in the product's lamp-voice.service, #8092). On lamp-74ff on 20 Nov (build 14967), in a
-    meeting, request 4, a 21 s line of one word with 0 looks, out of the
-    window, was ruled `not the name (LAMP_NAME_NEAR)` (lamp-name near at
-    0.86 by its start, its first word, set off, not like the name), and the
-    same line then counted its hearing, begun 15194 ms in, by `the name
-    said close to it`: the room microphone's rise read anywhere in the
-    line. Request 5 did the same at its start, and the lamp's answers
-    opened a conversation that carried about 10 lines of meeting talk.
-    With the switch and `LAMP_NAME_SECOND_SIGN=on`: a line whose first word
-    `LAMP_NAME_NEAR` ruled not the name (a near hearing of 0.5 or more by
-    its start on a word it did not take: one that doesn't sound like the
-    name, or of the name's shape with no face turned) counts the hearing
-    for nothing, whatever its second sign, unless its words call the lamp
-    by its literal name (`attention::called_by_real_name`); the engine
-    tells the rule before the line is judged
-    (`Engine::telling_near_not_the_name`). The journal says `its name,
-    heard only in the room's sound (began N ms into the line), counts for
-    nothing: LAMP_NAME_NEAR ruled the line not the name, and that verdict
-    wins over every second sign; the model is not told it was heard
-    (LAMP_NAME_SIGN_TIED, #8092)`. And "the name said close to it" counts
-    only when the rise came while a hearing of `attention::NEAR_SCORE`
-    (0.95) or more that counts for the line was said, from 1.5 s before
-    the hearing began to 0.3 s after (`worker::near_at_a_hearing`). The
-    line is then judged as one with no name. A word taken as the name, the
-    name in its words, and a line with no near hearing are as before. A
-    greeting set off as the first word ("Hello? …",
-    `attention::is_greeting`) is no word in the name's place: nothing is
-    ruled, and the hearing is weighed by its signs (the P0 of 25 Nov:
-    lamp-74ff's speech to text wrote "Hey Lamp" so, lamp-name near at
-    1.00, and in a busy room the ruling held the call).
-    **A sure hearing at the start** (the first builder's rulings at 14:29
-    and 14:47 on #8092: "a pet answers a clear call even when it couldn't
-    spell the word"): the engine tells the rule the near score with the
-    ruling, and a near hearing of `attention::SURE_SCORE` (0.999) or more
-    by the line's start (`LAMP_NAME_NEAR`'s own window, 1.3 s) outlives
-    "not the name" when the room is not busy (the worker's verdict of the
-    room, `Room::Busy`; an unknown room is not busy) or a face is turned to
-    the lamp. The rule then weighs the hearing by its second signs as any
-    other, and the journal says `LAMP_NAME_NEAR ruled the line not the
-    name, but lamp-name heard it near by the line's start at the sure score
-    or more, and the room is not busy or a face is turned to the lamp: its
-    hearing is weighed by its second signs (LAMP_NAME_SIGN_TIED, #8092)`.
-    On lamp-52e6 at 13:55, request 16, a real call in a quiet room with no
-    look, near at 1.00 with its hearing 1250 ms in, had been ruled out and
-    was answered only because a conversation was open: now it is a call.
-    lamp-74ff's 10:55 request 5 has the same numbers in a busy meeting
-    room with no look, so it stays held; a hearing under the sure score
-    (request 4 at 0.86, a line at 0.998) stays held in any room. A one-word
-    line with no face turned is still ruling 1's, below.
-    **"Hey, Lynn. …" in a busy room** (`LAMP_NAME_GREETED_STAND_IN=on`, the
-    product owner's first rule of 25 Nov 2026: a clear "Hey Lamp" counts,
-    face or no face): a sure hearing outlives the ruling in a busy room too
-    when the line opens with a greeting and then a word shaped like the
-    lamp's name (`attention::GREETED_STAND_INS`: "lynn", "lyn", "lin",
-    "len", "lan", "lam"), set off (`attention::greeted_stand_in`: "Hey,
-    Lynn. What time is it?", "Hi, Lan, …"), the shape speech to text gives
-    "Hey Lamp, …" (#1712). A stand-in with no greeting ("Lynn, pass me
-    that"), one running on ("Hey lynn what's up"), another person's name
-    ("Hey, Lance."), a word said to a person or a name of its own though
-    written for the lamp's name elsewhere ("Hey, man.", "Hi, Mom.", "Hey,
-    Helen!": the Reviewer-lead's and Twelve's P3s on #8672) and a hearing
-    under the sure score stay ruled. A busy-office call under the sure score
-    (the owner's 0.94 at 18:15) is not this switch's. On
-    lamp-74ff on 25 Nov at 19:49, request 34, "Hey, Lynn. What is 24 times
-    three?" at 1.00 was kept only because the room was quiet.
-    The first builder's rulings at 12:45 on #8092 ("the bar is a pet's: it
-    looks up when it's called, and lets the room's talk go by") add two more
-    under the same switch. **One word:** a line of one word, `?` or not,
-    with no face turned to the lamp, counts the room's hearing only when its
-    word sounds like the name (`second_provider::sounds_like_the_name`, or
-    one written for it, or words calling it): "Yeah?" and "Okay?" stay said
-    to nobody, "Lamp?" and "Lump?" are weighed as before; the journal line
-    above says so. **The window:** with `LAMP_SAID_TO_ME=on` and eyes, a
+  - **A second sign belongs to its hearing** (`LAMP_NAME_SIGN_TIED`, #8092).
+    When checking proximity, `worker::near_at_a_hearing` looks for a hearing
+    that belongs to the line and scores at least `attention::NEAR_SCORE`
+    (0.95). The microphone rise must meet the configured threshold from
+    1.5 s before through 0.3 s after that hearing. A rise elsewhere in a
+    long line does not establish proximity.
+
+    The engine no longer replaces the opening word or sends a near-name
+    veto. For example, a 0.86 near score on a different word cannot cancel
+    another sign. It also falls below the proximity threshold. There is no
+    veto to override at 0.999. The explicit greeting and detector paths
+    for `LAMP_SIMPLE_CALL` are separate from this proximity check.
+
+    **Historical trace.** On 20 Nov, build 14967 recorded a 0.86 near score
+    and a later hearing in a 21 s line. The former `LAMP_NAME_NEAR` verdict,
+    its sure-score and greeted-stand-in exceptions, and tests injecting that
+    verdict directly into `Attention` describe the retired path. They do
+    not predict a current production verdict.
+
+    **The window:** with `LAMP_SAID_TO_ME=on` and eyes, a
     line in the conversation's window with no look (no face turned to the
     lamp and the speaker's pose unread; `PoseUnread` counts as no look) is
     held, `held: no look in a conversation` (`said_to_me::Held::NoLook`).
@@ -5981,7 +5927,7 @@ after a take-over, but now for every turn:
       write as the name, with no face turned, is not answered; a false
       hearing of 0.95 to 0.998 at a line's start, or with a tied rise,
       counts again.
-    - **A dropped hearing still told** (a regression from #8093, gate 1111
+    - **A dropped hearing still told** (historical trace from #8093, gate 1111
       on lamp-52e6, build 15164, request 19: "Hey Lamp, make the light
       blue." heard at 1.00 by the line's start, its first word written as
       one unlike the name, ruled `not the name (LAMP_NAME_NEAR)`, played as
