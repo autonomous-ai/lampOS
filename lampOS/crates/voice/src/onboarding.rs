@@ -6326,6 +6326,9 @@ impl Onboarding {
                 }
             }
             app_leads::Command::Over { walk_id } => {
+                // Start over: no name check of before stays (Mobile on
+                // #9839, 14 Dec).
+                name_offer::reset();
                 self.app.by_app = true;
                 self.apply_mailbox("{\"redo\":true}", now_us);
                 self.app.by_app = false;
@@ -6344,6 +6347,11 @@ impl Onboarding {
                 }
                 if self.app_running().is_some_and(|running| running != step) {
                     return;
+                }
+                // "Who you are" begun (again) by the app: its name check
+                // starts anew, never one already settled.
+                if step == Step::WhoYouAre && self.app_running() != Some(step) {
+                    name_offer::reset();
                 }
                 lead_back(&mut self.app);
                 if self.desired.steps.contains_key(step.name()) {
@@ -6950,6 +6958,9 @@ impl Onboarding {
         self.storage_failed = false;
         // The step redone is told asked again once its ask plays.
         self.asked_told = None;
+        if step == Step::WhoYouAre {
+            name_offer::reset();
+        }
         if step == Step::WhereYouSit {
             // Photos still running from before end first, their angles let go.
             if self.sit_photos == SitPhotos::Running {

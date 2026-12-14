@@ -520,6 +520,10 @@ pub struct RedoAsked {
 /// the app, from the offer on: the face photos' wait. With no answer from
 /// the app or by voice within it, the name is kept (`by` `timeout`).
 pub const NAME_DECIDE_MS: u64 = crate::face_angles::DECIDE_MS;
+/// How long the lamp waits while the owner edits the name on the phone
+/// (`answer` `editing`, Mobile on #9839, 14 Dec): the 10 s stops, and with
+/// no answer within it the heard name is kept (`by` `timeout`).
+pub const NAME_EDIT_MS: u64 = 60_000;
 /// The most offers' events a heartbeat carries.
 pub const MOST_NAME_TOLD: usize = 8;
 /// The longest name the app may type, in characters, once trimmed.
@@ -557,6 +561,11 @@ pub enum NameAnswer {
     Wrong,
     /// The owner typed the name: `name` holds it.
     Typed,
+    /// The owner began editing the name: the wait is [`NAME_EDIT_MS`] from
+    /// now, nothing settled.
+    Editing,
+    /// The owner left the edit: the 10 s begin again from now.
+    EditingCancelled,
 }
 
 /// What lamp-cloud hands the voice of an offered name, one JSON line on
@@ -625,5 +634,10 @@ mod name_tests {
         assert_eq!(typed_name(&"a".repeat(64)).map(|n| n.len()), Some(64));
         assert_eq!(typed_name("La\nn"), None);
         assert_eq!(NAME_DECIDE_MS, 10_000);
+        assert_eq!(
+            serde_json::from_str::<NameAnswer>(r#""editing_cancelled""#).unwrap(),
+            NameAnswer::EditingCancelled
+        );
+        assert_eq!(serde_json::to_value(NameAnswer::Editing).unwrap(), "editing");
     }
 }

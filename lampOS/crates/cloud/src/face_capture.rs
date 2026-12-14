@@ -518,6 +518,8 @@ impl Photos {
                             "url": format!("https://{}:{}{NAME_PATH}{}", local.address, local.port, offered.offer_id),
                             "token": token,
                             "at": offered.at,
+                            // The lamp takes `editing` (Mobile on #9839, 14 Dec).
+                            "hold": true,
                         }),
                     ));
                 }
@@ -1024,6 +1026,33 @@ pub fn respond_name(
                 }
                 _ => None,
             };
+            // Editing holds the wait, settling nothing: no claim.
+            let holding = matches!(answer, NameAnswer::Editing | NameAnswer::EditingCancelled);
+            if holding {
+                if !lock()
+                    .name
+                    .live
+                    .as_ref()
+                    .is_some_and(|live| live.id == id && !live.answered)
+                {
+                    return Response::empty(409);
+                }
+                let said = NameApp::NameAnswer {
+                    offer_id: id.clone(),
+                    answer,
+                    name: None,
+                };
+                return match ask(&said) {
+                    Ok(told) => match told.get("state").and_then(Value::as_str) {
+                        Some(state) => Response::json(
+                            200,
+                            &json!({"state": state, "decide_in_ms": told.get("decide_in_ms")}),
+                        ),
+                        None => Response::empty(409),
+                    },
+                    Err(_) => Response::empty(503),
+                };
+            }
             // Claimed before the voice is asked: one answer per offer.
             {
                 let mut state = lock();
@@ -1998,7 +2027,7 @@ mod tests {
         assert_eq!(
             ready[0].1,
             json!({"state": "ready", "url": format!("https://192.168.1.23:8443/name/{ID}"),
-                "token": token, "at": 7})
+                "token": token, "at": 7, "hold": true})
         );
         assert_eq!(fake.0.lock().unwrap().0, 1);
         assert!(photos.serving());
@@ -2034,6 +2063,43 @@ mod tests {
     }
 
     const NEXT_ID: &str = "0123456789abcdef";
+
+    /// `editing` and `editing_cancelled` hold the wait without claiming the
+    /// offer: answered 200 with the voice's state and wait, and the
+    /// owner's answer after them is still taken.
+    #[test]
+    fn editing_holds_the_offer_and_claims_nothing() {
+        let (photos, _) = photos();
+        let ready = photos.look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
+        let token = ready[0].1["token"].as_str().unwrap().to_owned();
+        let mut asked = Vec::new();
+        let mut ask = |said: &NameApp| -> Result<Value, String> {
+            asked.push(said.clone());
+            Ok(match said {
+                NameApp::NameAnswer { answer: NameAnswer::Editing, .. } => {
+                    json!({"state": "editing", "decide_in_ms": 60_000})
+                }
+                NameApp::NameAnswer { answer: NameAnswer::EditingCancelled, .. } => {
+                    json!({"state": "ready", "decide_in_ms": 10_000})
+                }
+                _ => json!({"state": "confirmed"}),
+            })
+        };
+        let shared = &photos.shared;
+        let mut at = |body: &str| {
+            respond_name(shared, &name_request("POST", ID, Some(&token), body), body.as_bytes(), &mut ask)
+        };
+        let editing = at(r#"{"answer":"editing"}"#);
+        assert_eq!(editing.status, 200);
+        assert_eq!(editing.body, br#"{"decide_in_ms":60000,"state":"editing"}"#);
+        let left = at(r#"{"answer":"editing_cancelled"}"#);
+        assert_eq!(left.body, br#"{"decide_in_ms":10000,"state":"ready"}"#);
+        at(r#"{"answer":"editing"}"#);
+        let typed = at(r#"{"answer":"typed","name":"Lan"}"#);
+        assert_eq!(typed.body, br#"{"state":"confirmed"}"#);
+        assert_eq!(at(r#"{"answer":"editing"}"#).status, 409);
+        assert_eq!(asked.len(), 4);
+    }
 
     /// The name fetched and answered over the local link by the offer's
     /// token alone: 200 to its own token, 401 to another, 404 to an id

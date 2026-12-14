@@ -21,7 +21,8 @@
 use super::who_words::{self, Answer, Turns};
 use crate::language::Language;
 use lamp_msgs::{
-    MOST_NAME_TOLD, NAME_DECIDE_MS, NameAnswer, NameApp, NameOffered, NameState, typed_name,
+    MOST_NAME_TOLD, NAME_DECIDE_MS, NAME_EDIT_MS, NameAnswer, NameApp, NameOffered, NameState,
+    typed_name,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -44,6 +45,30 @@ struct Open {
     id: String,
     name: String,
     at: u64,
+    /// Since when the owner edits the name on the phone: the wait is
+    /// [`NAME_EDIT_MS`] from then, and no new hearing replaces the offer.
+    #[serde(default)]
+    editing: Option<u64>,
+}
+
+impl Open {
+    /// When the wait runs out with no answer.
+    fn due(&self) -> u64 {
+        self.editing.map_or(self.at.saturating_add(NAME_DECIDE_MS), |since| {
+            since.saturating_add(NAME_EDIT_MS)
+        })
+    }
+}
+
+/// What the app's answer took.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taken {
+    /// Settled to this state.
+    Settled(NameState),
+    /// The edit began: the wait is [`NAME_EDIT_MS`].
+    Editing,
+    /// The edit left: the 10 s again.
+    Ready,
 }
 
 /// What the voice's own process says and notes for an offer the app or
@@ -88,9 +113,28 @@ pub struct Who {
     confirmed: bool,
     #[serde(default)]
     ended_at: Option<u64>,
+    /// The walk these lines and offers are of: another walk's line starts
+    /// them anew (Mobile on #9839, 14 Dec: an old `confirmed` was pushed
+    /// into the next walk, and its name check never offered).
+    #[serde(default)]
+    walk: Option<u64>,
 }
 
 impl Who {
+    /// "Who you are" begun anew (a new walk, the app's start over, its
+    /// `go who_you_are` or a redo): the open offer voided, the lines and
+    /// every offer's event let go, so nothing old is pushed again. The
+    /// app's reach and effects not yet done stay.
+    pub fn reset(&mut self) {
+        self.void();
+        *self = Who {
+            reach: self.reach,
+            effects: std::mem::take(&mut self.effects),
+            walk: self.walk,
+            ..Who::default()
+        };
+    }
+
     /// The app's reach for `walk_id`; unreachable voids an open offer (the
     /// walk goes on by voice alone).
     pub fn set_reach(&mut self, walk_id: u64, reachable: bool) {
@@ -122,6 +166,10 @@ impl Who {
             self.end(now_ms);
             return None;
         }
+        if walk_id.is_some() && walk_id != self.walk {
+            self.reset();
+            self.walk = walk_id;
+        }
         if self.confirmed {
             return None;
         }
@@ -134,6 +182,17 @@ impl Who {
                 }
             }
             Answer::ReadBack(name) => {
+                // One offer stays until it is answered or its wait runs
+                // out (Mobile on #9839, 14 Dec: replaced every 5.5 s): the
+                // same name heard again, or any while the owner edits it,
+                // keeps it and its wait.
+                if !no
+                    && self.open.as_ref().is_some_and(|open| {
+                        open.editing.is_some() || same_name(&open.name, name)
+                    })
+                {
+                    return Some(answer);
+                }
                 if had && no {
                     self.settle(NameState::AskingAgain, "voice", now_ms);
                 } else {
@@ -164,6 +223,7 @@ impl Who {
             id: id.clone(),
             name: name.to_owned(),
             at: now_ms,
+            editing: None,
         });
         self.tell(NameOffered {
             offer_id: id,
@@ -229,11 +289,33 @@ impl Who {
         answer: NameAnswer,
         typed: Option<&str>,
         now_ms: u64,
-    ) -> Result<NameState, Refused> {
-        if self.name_of(id).is_none() {
+    ) -> Result<Taken, Refused> {
+        let Some(open) = self.open.as_mut().filter(|open| open.id == id) else {
             return Err(Refused::Stale);
-        }
+        };
         match answer {
+            NameAnswer::Editing => {
+                open.editing = Some(now_ms);
+                return Ok(Taken::Editing);
+            }
+            NameAnswer::EditingCancelled => {
+                open.editing = None;
+                open.at = now_ms;
+                return Ok(Taken::Ready);
+            }
+            _ => {}
+        }
+        self.settle_app(answer, typed, now_ms)
+    }
+
+    fn settle_app(
+        &mut self,
+        answer: NameAnswer,
+        typed: Option<&str>,
+        now_ms: u64,
+    ) -> Result<Taken, Refused> {
+        match answer {
+            NameAnswer::Editing | NameAnswer::EditingCancelled => Err(Refused::Stale),
             NameAnswer::Correct | NameAnswer::Typed => {
                 let typed = match answer {
                     NameAnswer::Typed => Some(typed.and_then(typed_name).ok_or(Refused::BadName)?),
@@ -243,7 +325,7 @@ impl Who {
                     .settle(NameState::Confirmed, "app", now_ms)
                     .ok_or(Refused::Stale)?;
                 self.kept(typed.unwrap_or(open.name));
-                Ok(NameState::Confirmed)
+                Ok(Taken::Settled(NameState::Confirmed))
             }
             NameAnswer::Wrong => {
                 self.settle(NameState::AskingAgain, "app", now_ms);
@@ -251,7 +333,7 @@ impl Who {
                     Answer::Later => Effect::Later,
                     _ => Effect::Again,
                 });
-                Ok(NameState::AskingAgain)
+                Ok(Taken::Settled(NameState::AskingAgain))
             }
         }
     }
@@ -265,10 +347,7 @@ impl Who {
     /// The wait at `now_ms`: an offer open [`NAME_DECIDE_MS`] with no
     /// answer keeps its name (`timeout`).
     pub fn tick(&mut self, now_ms: u64) {
-        let due = self
-            .open
-            .as_ref()
-            .is_some_and(|open| now_ms >= open.at.saturating_add(NAME_DECIDE_MS));
+        let due = self.open.as_ref().is_some_and(|open| now_ms >= open.due());
         if due && let Some(open) = self.settle(NameState::Confirmed, "timeout", now_ms) {
             self.kept(open.name);
         }
@@ -308,11 +387,20 @@ pub fn answer_line(who: &mut Who, said: &NameApp, now_ms: u64) -> Value {
             answer,
             name,
         } => match who.app(offer_id, *answer, name.as_deref(), now_ms) {
-            Ok(state) => json!({"state": state}),
+            Ok(Taken::Settled(state)) => json!({"state": state}),
+            Ok(Taken::Editing) => json!({"state": "editing", "decide_in_ms": NAME_EDIT_MS}),
+            Ok(Taken::Ready) => json!({"state": "ready", "decide_in_ms": NAME_DECIDE_MS}),
             Err(Refused::Stale) => json!({"error": "stale"}),
             Err(Refused::BadName) => json!({"error": "bad_name"}),
         },
     }
+}
+
+/// Whether two heard names are the same name: alike but for case and
+/// spacing.
+fn same_name(one: &str, other: &str) -> bool {
+    let fold = |name: &str| name.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    fold(one) == fold(other)
 }
 
 /// The shared state's file beside the walk's: `<file>.who`.
@@ -471,6 +559,13 @@ pub fn app_line(said: &NameApp) -> Value {
     answer
 }
 
+/// "Who you are" begun anew ([`Who::reset`]).
+pub fn reset() {
+    if on() {
+        with(Who::reset);
+    }
+}
+
 /// The step stopped from the app: the open offer voided.
 pub fn stopped() {
     if on() {
@@ -600,7 +695,7 @@ mod tests {
         assert_eq!(who.name_of(NEXT), None);
         assert_eq!(
             who.app(ID, NameAnswer::Correct, None, 3_000),
-            Ok(NameState::Confirmed)
+            Ok(Taken::Settled(NameState::Confirmed))
         );
         assert_eq!(who.take_effects(), [Effect::Nice("Walter".into())]);
         assert_eq!(
@@ -631,7 +726,7 @@ mod tests {
         );
         assert_eq!(
             who.app(ID, NameAnswer::Typed, Some("  Thomas Nguyen "), 1_000),
-            Ok(NameState::Confirmed)
+            Ok(Taken::Settled(NameState::Confirmed))
         );
         assert_eq!(who.take_effects(), [Effect::Nice("Thomas Nguyen".into())]);
         assert_eq!(
@@ -648,7 +743,7 @@ mod tests {
         line(&mut who, "Tom", (false, false), ID, 0);
         assert_eq!(
             who.app(ID, NameAnswer::Wrong, None, 1_000),
-            Ok(NameState::AskingAgain)
+            Ok(Taken::Settled(NameState::AskingAgain))
         );
         assert_eq!(who.take_effects(), [Effect::Again]);
         assert_eq!(who.name_of(ID), None);
@@ -665,7 +760,7 @@ mod tests {
         // The third try ends it later.
         assert_eq!(
             who.app(NEXT, NameAnswer::Wrong, None, 3_000),
-            Ok(NameState::AskingAgain)
+            Ok(Taken::Settled(NameState::AskingAgain))
         );
         assert_eq!(who.take_effects(), [Effect::Later]);
         let told = states(&who);
@@ -841,6 +936,90 @@ mod tests {
             json!({"error": "stale"})
         );
         assert_eq!(answer_line(&mut who, &get, 5), json!({"error": "stale"}));
+    }
+
+    /// Editing holds the wait a minute and keeps the offer through new
+    /// hearings; leaving the edit gives the 10 s again from then.
+    #[test]
+    fn editing_holds_the_wait_and_the_offer() {
+        let mut who = reached();
+        line(&mut who, "Lan", (false, false), ID, 0);
+        assert_eq!(who.app(ID, NameAnswer::Editing, None, 2_000), Ok(Taken::Editing));
+        who.tick(2_000 + NAME_DECIDE_MS);
+        assert!(who.offering());
+        // Another name heard meanwhile: the offer stays.
+        line(&mut who, "Long", (false, false), NEXT, 5_000);
+        assert_eq!(who.name_of(ID), Some("Lan"));
+        who.tick(2_000 + NAME_EDIT_MS - 1);
+        assert!(who.offering());
+        who.tick(2_000 + NAME_EDIT_MS);
+        assert_eq!(who.take_effects(), [Effect::Nice("Lan".into())]);
+        // Leaving the edit: 10 s from then.
+        let mut who = reached();
+        line(&mut who, "Lan", (false, false), ID, 0);
+        who.app(ID, NameAnswer::Editing, None, 1_000).unwrap();
+        assert_eq!(
+            who.app(ID, NameAnswer::EditingCancelled, None, 30_000),
+            Ok(Taken::Ready)
+        );
+        who.tick(30_000 + NAME_DECIDE_MS - 1);
+        assert!(who.offering());
+        who.tick(30_000 + NAME_DECIDE_MS);
+        assert!(!who.offering());
+        // Editing a typed name then saving it settles it.
+        let mut who = reached();
+        line(&mut who, "Lan", (false, false), ID, 0);
+        who.app(ID, NameAnswer::Editing, None, 1_000).unwrap();
+        assert_eq!(
+            who.app(ID, NameAnswer::Typed, Some("Lân"), 20_000),
+            Ok(Taken::Settled(NameState::Confirmed))
+        );
+        assert_eq!(who.take_effects(), [Effect::Nice("Lân".into())]);
+    }
+
+    /// The same name heard again keeps the open offer and its wait.
+    #[test]
+    fn the_same_name_heard_again_keeps_the_offer() {
+        let mut who = reached();
+        line(&mut who, "Lan", (false, false), ID, 0);
+        line(&mut who, " lan ", (false, false), NEXT, 5_500);
+        assert_eq!(who.name_of(ID), Some("Lan"));
+        assert_eq!(states(&who), [(ID.into(), NameState::Ready, None)]);
+        who.tick(NAME_DECIDE_MS);
+        assert_eq!(who.take_effects(), [Effect::Nice("Lan".into())]);
+    }
+
+    /// Begun anew (a redo, or another walk's line): nothing old stays on
+    /// the heartbeat, and the name is offered again.
+    #[test]
+    fn a_redo_or_a_new_walk_offers_again_with_nothing_old() {
+        let mut who = reached();
+        line(&mut who, "Lan", (false, false), ID, 0);
+        who.app(ID, NameAnswer::Correct, None, 1_000).unwrap();
+        who.take_effects();
+        assert_eq!(line(&mut who, "Lan", (false, false), NEXT, 2_000), None);
+        who.reset();
+        assert!(who.heartbeat(2_000).is_empty());
+        assert_eq!(
+            line(&mut who, "Lan", (false, false), NEXT, 3_000),
+            Some(Answer::ReadBack("Lan".into()))
+        );
+        assert_eq!(states(&who), [(NEXT.into(), NameState::Ready, None)]);
+        // Another walk's line: the old offers go.
+        who.app(NEXT, NameAnswer::Correct, None, 4_000).unwrap();
+        who.set_reach(WALK + 1, true);
+        let answer = who.spoken(
+            true,
+            "Lan",
+            None,
+            (false, false),
+            Some(WALK + 1),
+            true,
+            || ID.into(),
+            5_000,
+        );
+        assert_eq!(answer, Some(Answer::ReadBack("Lan".into())));
+        assert_eq!(states(&who), [(ID.into(), NameState::Ready, None)]);
     }
 
     /// The shared state round-trips whole through its file's JSON.
