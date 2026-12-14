@@ -57,6 +57,7 @@ pub mod hands;
 pub mod hands_look;
 pub mod identity;
 pub mod kept;
+pub mod known_now;
 pub mod latest;
 pub mod look_decode;
 pub mod mesh;
