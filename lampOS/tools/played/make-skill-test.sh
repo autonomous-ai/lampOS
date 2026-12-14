@@ -333,9 +333,8 @@ PY
 CLOUD=$T/fixture MAKE_FROM=app run app both 0 "PASS asked by the app" "PASS handed over" "PASS the app told it kept, the same SHA-256" \
   "PASS installed after the yes, the kept SHA-256" "PASS the app told it on" "PASS removed" "PASS nothing installed" \
   "PASS the app told it still off" "0 failed" "put back"
-grep -q "LAMP_APP_MAKE_SKILL=on" "$T/d/setup" || { echo "FAIL app: the app's switch was not given to the voice"; fail=1; }
-# The running lamp-cloud gets it too, so the owner's app shows "Make a skill" (fourteen-P11 on #2814).
-grep -q "PLAYED_CLOUD_ENV=LAMP_APP_MAKE_SKILL=on" "$T/d/setup" || { echo "FAIL app: the app's switch was not given to lamp-cloud"; fail=1; }
+grep -q 'PLAYED_VOICE_ENV=LAMP_MAKE_SKILL=on' "$T/d/setup" || { echo "FAIL app: the switch was not given to the voice"; fail=1; }
+grep -q 'PLAYED_CLOUD_ENV' "$T/d/setup" && { echo "FAIL app: lamp-cloud was given a setting"; fail=1; }
 grep -q "^Hey Lamp, make me a skill" "$T/d/played" && { echo "FAIL app: the request was spoken"; fail=1; }
 grep -q "python3" "$T/d/calls" && { echo "FAIL app: Python was run on the lamp"; fail=1; }
 grep -q "sudo -n -u lampos .*lamp-cloud make-skill make" "$T/d/calls" || { echo "FAIL app: not asked as lampos"; fail=1; }
@@ -350,7 +349,7 @@ grep -qx "Hey Lamp, I'm back at my desk." "$T/d/played" && { echo "FAIL app-face
 # No lamp-cloud given: nothing changed, nothing played.
 MAKE_FROM=app run app-no-cloud yes 2 "needs CLOUD=PATH"
 [[ ! -e $T/d/played ]] || { echo "FAIL app-no-cloud: something was played"; fail=1; }
-FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_TASKS_DIR=/run/lampos-tasks LAMP_APP_MAKE_SKILL=off" CLOUD=$T/fixture MAKE_FROM=app run app-set yes 3 "and not to on"
+FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_TASKS_DIR=/run/lampos-tasks LAMP_APP_MAKE_SKILL=off" CLOUD=$T/fixture MAKE_FROM=app run app-stale yes 0 "PASS asked by the app" "0 failed"
 
 # The lamp's own confirm before the hand-over: answered, then the hand-over's yes.
 FAKE_CONFIRM=1 run confirm yes 0 "PASS asked to confirm: the lamp's answer played" "PASS handed over" "0 failed"
@@ -390,8 +389,8 @@ grep -q 'rm -rf /usr/local/lib/played-stand-in' "$T/d/calls" || { echo "FAIL pla
 FAKE_SETUP_FAILS=1 run setup-fails yes 9 "the stand-in's setup failed; nothing was played" "put back"
 [[ ! -e $T/d/played ]] || { echo "FAIL setup-fails: something was played"; fail=1; }
 
-# The product unit's switches, both on (fourteen-P15): taken as they are, and the arm plays.
-FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_TASKS_DIR=/run/lampos-tasks LAMP_MAKE_SKILL=on LAMP_APP_MAKE_SKILL=on" run product yes 0 "PASS asked to put it on" "0 failed"
+# The product unit's switch, on (fourteen-P15): taken as they are, and the arm plays.
+FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_TASKS_DIR=/run/lampos-tasks LAMP_MAKE_SKILL=on" run product yes 0 "PASS asked to put it on" "0 failed"
 # A switch set to something other than on, or no tasks part: nothing changed, nothing played.
 FAKE_ENV="LAMP_TASKS_DIR=/run/lampos-tasks LAMP_MAKE_SKILL=off" run already yes 3 "and not to on"
 [[ ! -e $T/d/fixture ]] || { echo "FAIL already: the stand-in was sent"; fail=1; }
