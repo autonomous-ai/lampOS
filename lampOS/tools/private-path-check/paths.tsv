@@ -111,7 +111,7 @@
 /run/lampos-update-apply	own	a folder
 /run/lampos-update-apply/lamp-cmedia-speaker.service	own	one program's own
 /run/lampos-voice	own	a folder
-/run/lampos-voice-eyes/mfcc.sock	moved	gone from the code: the eyes always make Light-ASD's MFCCs from mic2/audio, and LAMP_EYES_ASD_MFCC is deleted (this pull request)
+/run/lampos-voice-eyes/mfcc.sock	moved	gone from the code: the eyes always make Light-ASD's MFCCs from mic2/audio, and LAMP_EYES_ASD_MFCC is deleted (#10539)
 /run/lampos-voice/code-yes-awaited.json	own	one program's own
 /run/lampos-voice/day-used.json	own	one program's own
 /run/lampos-voice/make-queue.json	own	one program's own
