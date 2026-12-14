@@ -582,8 +582,8 @@ with no slide has no switch to close, so a head tap looks up as on a lamp
 without the route, muted by software or not. The unknown lease, with the
 Controls word stale, still counts as closed.
 
-**Classes stay off without a yes.** lamp-ears' room sound classes (#1923,
-`LAMP_EARS_CLASSES=on`) start on `on`, a lamp with a slide, as built. With
+**Classes stay off without a yes.** lamp-ears' room sound classes (#1923)
+start on `on`, a lamp with a slide, as built. With
 `no-slide` they start only with the person's stored yes from setup, or
 from the app (#5500) (the
 lead's decision, #1711, 07:33 on #1722): `classes::start` reads

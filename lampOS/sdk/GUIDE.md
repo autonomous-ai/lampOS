@@ -503,7 +503,7 @@ with `Z` (`2026-10-27T08:40:01Z`): convert it to local time yourself. `welcome`,
   `sound`. Each class is told when its score rises past 0.5, once per rise, and again after a dip
   under 0.5 (a knock scores into `door`: there is no `knock` class). Works today for `music`
   (13 Nov 2026, lamp-75c9 on stable 12728, installed binaries, nothing staged; the product's
-  `lamp-ears` with `LAMP_EARS_CLASSES=on` and the model's two files, checked against their
+  `lamp-ears` with the model's two files, checked against their
   hashes): a synthetic 10 s clip (a plucked arpeggio, no voice, nobody at the lamp), played from
   the laptop's speaker at 60 % stream volume (`paplay --volume=39000`, 21:52:04 UTC+7, as are
   the other times here), gave `sound.heard` music 0.80 1.2 s after it began, then 0.71, 0.57 and

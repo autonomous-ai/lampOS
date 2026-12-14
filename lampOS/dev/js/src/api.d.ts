@@ -79,7 +79,7 @@ export declare const topics: {
   readonly chat_out: Topic<"chat/out", ChatOut>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   readonly controls_gesture: Topic<"controls/gesture", ControlGesture>;
-  /** A pet on the head (#3997), only with `LAMP_HEAD_PET=on` */
+  /** A pet on the head (#3997) */
   readonly controls_pet: Topic<"controls/pet", HeadPet>;
   /** Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) */
   readonly controls_state: Topic<"controls/state", ControlsState>;

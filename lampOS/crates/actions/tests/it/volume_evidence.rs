@@ -71,7 +71,6 @@ fi
             .env("MIXER_LOG", root.path().join("log"))
             .env("SET_STARTED", root.path().join("set-started"))
             .env("SLOW_PROBE", "off")
-            .env("LAMP_VOLUME_KEPT", "on")
             .env("LAMP_OUTPUT_CAPS", "off")
             .env("LAMP_REQUESTED_AUDIO", "off")
             .env("LAMP_SCHEDULE_TOOLS", "off")

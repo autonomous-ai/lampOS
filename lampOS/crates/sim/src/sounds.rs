@@ -75,7 +75,6 @@ pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
         ],
         env: [
             ("LAMP_PRIVACY_CONTROLS", "no-slide".to_owned()),
-            ("LAMP_EARS_CLASSES", "on".to_owned()),
             (
                 "LAMP_EARS_CLASSES_MODEL",
                 folder.join(YAMNET[0]).display().to_string(),
@@ -228,7 +227,6 @@ mod tests {
                 .map(|(_, value)| value.as_str())
         };
         assert_eq!(env("LAMP_PRIVACY_CONTROLS"), Some("no-slide"));
-        assert_eq!(env("LAMP_EARS_CLASSES"), Some("on"));
         assert_eq!(env("LAMP_EARS_CLASSES_MODEL"), Some("/m/yamnet.onnx"));
         assert_eq!(
             env("LAMP_EARS_ROOM_SOUNDS_FILE"),

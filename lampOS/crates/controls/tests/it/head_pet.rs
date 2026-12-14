@@ -1,5 +1,5 @@
 //! A pet on the head (#3997, Part of #4133): the pads taking turns alone,
-//! said on `controls/pet` with `LAMP_HEAD_PET` on, and nothing else changed.
+//! said on `controls/pet` where the lamp has head pads, and nothing else changed.
 //! The timeline is lamp-06c1's (28 Oct, 18:4x, read-only): `head-3` and
 //! `head-4`, its two head pads, as `controls/touch_state` said them, each
 //! level held until the next row.
@@ -453,21 +453,4 @@ fn a_pets_intensity_follows_the_hand() {
         rate(&fast),
         rate(&slow)
     );
-}
-
-/// `LAMP_HEAD_PET` is on only when it says exactly `on`.
-#[test]
-fn the_switch_is_on_only_when_it_says_on() {
-    assert_eq!(head_pet(Some("on")), Some(HEAD_PET_HOLD));
-    for value in [
-        None,
-        Some(""),
-        Some("off"),
-        Some("ON"),
-        Some("1"),
-        Some("detect"),
-    ] {
-        assert_eq!(head_pet(value), None, "{value:?}");
-    }
-    assert_eq!(HEAD_PET_ENV, "LAMP_HEAD_PET");
 }

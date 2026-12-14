@@ -50,14 +50,6 @@ fn block(signal: &[i16], index: usize, stamp: CaptureStamp) -> Block {
 }
 
 #[test]
-fn the_switch_is_exact_on_only() {
-    for value in [None, Some(""), Some("off"), Some("ON"), Some("yes")] {
-        assert!(!enabled(value));
-    }
-    assert!(enabled(Some("on")));
-}
-
-#[test]
 fn bounds_include_future_fft_samples_and_never_pad_an_incomplete_tail() {
     assert_eq!(
         bounds(0),
@@ -609,28 +601,12 @@ fn the_classifier_starts_with_a_slide_or_on_no_slide_with_a_yes() {
             answer
         }
     };
-    assert_eq!(start(Some("on"), Some("on"), yes(false)), Start::Start);
-    assert_eq!(start(Some("on"), Some("no-slide"), yes(true)), Start::Start);
-    assert_eq!(
-        start(Some("on"), Some("no-slide"), yes(false)),
-        Start::NoYes
-    );
+    assert_eq!(start(Some("on"), yes(false)), Start::Start);
+    assert_eq!(start(Some("no-slide"), yes(true)), Start::Start);
+    assert_eq!(start(Some("no-slide"), yes(false)), Start::NoYes);
     assert_eq!(asked.get(), 2, "the yes is read only on no-slide");
     for route in [None, Some(""), Some("off"), Some("ON"), Some("NO-SLIDE")] {
-        assert_eq!(
-            start(Some("on"), route, yes(true)),
-            Start::NotOnThisRoute,
-            "{route:?}"
-        );
-    }
-    for classes in [None, Some(""), Some("off"), Some("ON")] {
-        for route in [Some("on"), Some("no-slide"), None] {
-            assert_eq!(
-                start(classes, route, yes(true)),
-                Start::Off,
-                "{classes:?} {route:?}"
-            );
-        }
+        assert_eq!(start(route, yes(true)), Start::NotOnThisRoute, "{route:?}");
     }
     assert_eq!(asked.get(), 2, "nor with the switch off");
 }

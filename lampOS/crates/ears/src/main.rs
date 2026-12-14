@@ -22,7 +22,7 @@ While the voice says it is speaking, and half a second after, nothing is sudden.
 By default it keeps no sound and writes none down; only metadata leaves it.
 LAMP_BUS_AUDIO=on exports raw mic1/audio (16 kHz mono S16LE), only with
 LAMP_PRIVACY_CONTROLS=on or no-slide. Missing privacy enablement refuses startup.
-LAMP_EARS_CLASSES=on scores speech, music and laughter on ears/classes with the
+Speech, music and laughter are scored on ears/classes with the
 pinned YAMNet at LAMP_EARS_CLASSES_MODEL (yamnet.onnx, yamnet.data beside it),
 only with LAMP_PRIVACY_CONTROLS=on (a lamp with a slide); without it, and with
 no-slide, no classifier runs.
@@ -211,9 +211,7 @@ mod serve {
                 "--device bus:mic1 needs LAMP_PRIVACY_CONTROLS=on or no-slide (the lamp's own privacy owner reads it)",
             ));
         }
-        if lamp_ears::classes::enabled(std::env::var("LAMP_EARS_CLASSES").ok().as_deref()) {
-            log("LAMP_EARS_CLASSES=on needs LAMP_PRIVACY_CONTROLS=on; no classifier runs");
-        }
+        log("the sound classes need LAMP_PRIVACY_CONTROLS=on; no classifier runs");
         if let Some(value) = privacy.filter(|value| !value.is_empty() && value != "off") {
             eprintln!(
                 "lamp-ears: LAMP_PRIVACY_CONTROLS={value:?} is not \"on\" or \"no-slide\"; the room microphone ignores the privacy switch"

@@ -7,9 +7,8 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
 - **Goes with Head pat**, which says the line (at most once in 10 s). Its own
   skill because a skill's `[[while]]` conditions hold for all its triggers:
   the line waits for a quiet voice, the wiggle does not.
-- **Needs** `LAMP_HEAD_PET=on` in `lamp-controls` (docs/controls.md, "A
-  pet"), on in the product: without it `controls/pet` is never said and this
-  skill never runs.
+- **Needs** head pads: `lamp-controls` says `controls/pet` (docs/controls.md,
+  "A pet") only on a lamp that has them.
 - **Core, in the product** (`install::PRODUCT_SKILLS`) with Head pat since
   #4133's design owner's yes (29 Oct).
 - **When:** two triggers. `pet_ended`, the pet's `ended` message (the hand
