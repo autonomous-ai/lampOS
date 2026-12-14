@@ -3493,6 +3493,34 @@ pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script:
     std::fs::write(lib.join(format!("{name}-ns")), script).unwrap();
 }
 
+/// RL P2 on #9947 16b63a103f: the lamp's Codex and Claude Code sessions
+/// are built with [`fence_gate`] as their process gate
+/// ([`process_config`], [`lamp_session`]): no wrapper or #9671's first,
+/// plain one is refused, lamp-update's namespaced one is let through.
+#[test]
+fn the_lamps_codex_and_claude_sessions_are_gated_on_the_namespaced_wrapper() {
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let root = tempfile::tempdir().unwrap();
+        set_test_root(Some(root.path().to_path_buf()));
+        let gate = process_config(engine)
+            .and_then(|cfg| cfg.gate)
+            .expect("a gate");
+        assert!(gate().is_err(), "{engine:?}: no wrapper");
+        put_fenced(
+            root.path(),
+            engine,
+            &PLAIN_TAP_CODEX.replace("codex", engine.argument()),
+            FENCED_SCRIPT,
+        );
+        assert!(gate().is_err(), "{engine:?}: the plain wrapper");
+        put_fenced(root.path(), engine, &fenced_wrapper(engine), FENCED_SCRIPT);
+        assert_eq!(gate(), Ok(()), "{engine:?}: the namespaced wrapper");
+        assert!(lamp_session(engine).is_some(), "{engine:?}");
+        set_test_root(None);
+    }
+    assert!(process_config(EngineKind::Hermes).is_none());
+}
+
 /// #9646, #9647: Codex and Claude Code take a skill's run or a make only
 /// with their direct session on AND their program lamp-update's namespaced
 /// one: #9671's first, plain tap wrapper, a wrapper with anything after its

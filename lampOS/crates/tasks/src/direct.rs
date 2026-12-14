@@ -362,20 +362,28 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
         // Every turn, a spoken one too, only while the agent's program is
         // lamp-update's namespaced one ([`fenced_here`]): never ready
         // otherwise, so nothing is handed to an agent outside it.
-        EngineKind::Codex => Some(Box::new(lamp_agent_gateway::codex::session(
-            lamp_agent_gateway::process::Config {
-                gate: Some(|| fence_gate(EngineKind::Codex)),
-                ..lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::codex::NAME)
-            },
-        ))),
-        EngineKind::Claude => Some(Box::new(lamp_agent_gateway::claude::session(
-            lamp_agent_gateway::process::Config {
-                gate: Some(|| fence_gate(EngineKind::Claude)),
-                ..lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::claude::NAME)
-            },
-        ))),
+        EngineKind::Codex => process_config(engine)
+            .map(|cfg| Box::new(lamp_agent_gateway::codex::session(cfg)) as Box<dyn DirectSession>),
+        EngineKind::Claude => process_config(engine)
+            .map(|cfg| Box::new(lamp_agent_gateway::claude::session(cfg)) as Box<dyn DirectSession>),
         _ => None,
     }
+}
+
+/// The lamp's Codex or Claude Code session's process config
+/// ([`lamp_session`]): its `gate` is [`fence_gate`], so every turn waits
+/// until the agent's program is lamp-update's namespaced one. Other
+/// engines have none.
+pub fn process_config(engine: EngineKind) -> Option<lamp_agent_gateway::process::Config> {
+    let (name, gate): (_, fn() -> Result<(), String>) = match engine {
+        EngineKind::Codex => (lamp_agent_gateway::codex::NAME, || fence_gate(EngineKind::Codex)),
+        EngineKind::Claude => (lamp_agent_gateway::claude::NAME, || fence_gate(EngineKind::Claude)),
+        _ => return None,
+    };
+    Some(lamp_agent_gateway::process::Config {
+        gate: Some(gate),
+        ..lamp_agent_gateway::process::Config::lamp(name)
+    })
 }
 
 /// Not ready this long while something waits, the getting-ready hook is
