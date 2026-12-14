@@ -1833,10 +1833,6 @@ pub type TaskYes = Arc<dyn Fn(u64, &str, Option<&str>) -> Option<String> + Send 
 /// Blocking: it asks the tasks part, asked only while work was handed over
 /// (`crate::agent_tasks::work_handed`).
 pub type OpenWorkNote = Arc<dyn Fn(u64) -> Option<String> + Send + Sync>;
-/// A heard line that is a whole spoken trigger of a running app (#7415 piece
-/// 6, `crate::app_triggers`): with its request and words, whether the app
-/// took it. Blocking: it waits up to `app_triggers::HOLD` for the app.
-pub type AppLine = Arc<dyn Fn(u64, &str) -> bool + Send + Sync>;
 /// [`TaskNote`] with the request's own words too: a new ask while a task
 /// waits replaces it (#6547 B, `crate::agent_tasks::pending_note`).
 pub type WaitingNote = Arc<dyn Fn(u64, &str) -> Option<String> + Send + Sync>;
@@ -2308,9 +2304,6 @@ struct Shared {
     /// With the tasks part: the note that work handed over is still open
     /// (#7930).
     open_work: Option<OpenWorkNote>,
-    /// With `LAMP_APP_TRIGGERS=on`: a line that says an installed app's
-    /// trigger is taken by that app, and the request ends here (#7415).
-    app_line: Option<AppLine>,
     /// With the setup walk: a line that spells the person's name, told how
     /// to say it back ([`Engine::noting_a_spelled_name`]).
     spelled_name: Option<WordsNote>,
@@ -6011,7 +6004,6 @@ impl Engine {
                 task_declined: None,
                 task_yes: None,
                 open_work: None,
-                app_line: None,
                 spelled_name: None,
                 air: None,
                 air_said: None,
@@ -9124,18 +9116,6 @@ impl Engine {
     pub fn noting_open_work(mut self, note: OpenWorkNote) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.open_work = Some(note);
-        }
-        self
-    }
-
-    /// A heard line that is a whole trigger of a running app is taken by
-    /// that app (`take`, #7415 piece 6): told to it, and when it takes the
-    /// line the request ends here with no chat round, the app speaking for
-    /// itself. A line nothing takes goes on to the model as any other.
-    /// Before any turn only.
-    pub fn taking_app_lines(mut self, take: AppLine) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.app_line = Some(take);
         }
         self
     }
@@ -14938,75 +14918,6 @@ async fn spoken(
             note.lines().filter(|line| line.starts_with("- ")).count(),
             note.len()
         );
-    }
-    // A line that is a whole trigger of a running app (#7415 piece 6): told
-    // to the app, which may take it, before anything is spent on its words
-    // (memory recall below). Never while the lamp waits on an answer: a task
-    // read back, a write or skill say-back, a held forget or rename (a
-    // trigger "yes go ahead" must not take the person's yes), never a line
-    // heard over the lamp's voice, and never one let in only as the
-    // conversation going on (`CONVERSATION_ALONE`: no name, not turned to the
-    // lamp, someone other than the caller): that has had no `not_for_me`
-    // judgement, so another person's or the TV's words could start the
-    // owner's app. The caller's own follow-up (`FOLLOW_UP_NOTE`) is theirs.
-    // Not while another person's cut words are kept for this answer
-    // (`carried`): they would be dropped unanswered. A matched line alone
-    // waits (up to the hold) off the runtime's thread, any other costs
-    // nothing here. Taken: the request ends as a normal end does, nothing of
-    // it carried, with no chat round and no words from the lamp; the app
-    // speaks for itself.
-    // Words of self-harm (#7689 part 2) are never offered to an app's
-    // trigger: taken, the turn would end with no answer at all. With
-    // `LAMP_CARE_LINE` on, as the care turn below judges them, and within
-    // its hold the person asking who to call too; with it off too (App
-    // Only's 10:00 on #8341, Store apps going to users), by
-    // `care_line::said_harm` alone: the line then goes to the model as any
-    // other, nothing held or said.
-    let care_turn = care_caught
-        || (shared.care.is_none()
-            && !empty
-            && !held
-            && !echoed
-            && crate::care_line::said_harm(&text))
-        || shared.care.as_ref().is_some_and(|care| {
-            care.holds(Instant::now()) && crate::care_line::asks_who_to_call(&text)
-        });
-    if let Some(take) = &shared.app_line
-        && !care_turn
-        && began_clear
-        && carried.is_none()
-        && !lamp_awaits_an_answer(&shared, request)
-        && shared
-            .conversation_alone
-            .as_ref()
-            .and_then(|note| note(request))
-            != Some(worker::CONVERSATION_ALONE)
-    {
-        let (take, words) = (take.clone(), text.clone());
-        let taken = tokio::task::spawn_blocking(move || take(request, &words))
-            .await
-            .unwrap_or(false);
-        if taken {
-            eprintln!(
-                "lamp-voice second: request {request}: its words are a trigger of a running app, which took the line: the request ends here, the model not asked ({})",
-                crate::app_triggers::ENVIRONMENT
-            );
-            // Its turn over: nothing of it is carried (words an earlier cut
-            // line joined to it would be answered by the next line).
-            if let Ok(mut in_flight) = shared.in_flight.lock() {
-                in_flight.take_if(|carried| carried.request == request);
-            }
-            sent_given_over(&shared, request);
-            if shared.stages(request, &times).await {
-                shared
-                    .emit(ProviderOutput::TurnComplete {
-                        request,
-                        idle: true,
-                    })
-                    .await;
-            }
-            return;
-        }
     }
     // What memory holds for these words: the prepared chat's, when it was
     // begun on them (so its round still stands), else asked now, off the
@@ -27925,11 +27836,8 @@ async fn answer(
                 let made_call = call.name == crate::made_skill::MAKE;
                 // `start_app` is refused, nothing sent, for a line let in
                 // only as the conversation going on (another person's or the
-                // TV's words must not start the owner's app, as the fast
-                // path refuses it) and while the lamp waits on an answer (a
-                // yes to a held forget or rename or a task must not start an
-                // app): the same two checks as the fast path's. The model
-                // is told so and answers (Heron on #7996).
+                // TV's words must not start the owner's app) and while
+                // the lamp waits on a yes to a task, forget or rename.
                 let app_start_blocked = call.name == crate::app_triggers::START_APP
                     && (shared
                         .conversation_alone
