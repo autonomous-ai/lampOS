@@ -13,9 +13,6 @@ StartLimitBurst=5
 # All-on candidate. See docs/switches.md for the checks still owed.
 Environment=LAMP_EYES_SPEAKING_DROP_OUTLIER=on
 Environment=LAMP_EYES_SPEAKING_SKIP_JUMP=on
-Environment=LAMP_EYES_SPEAKING_LIPS=on
-Environment=LAMP_EYES_ASD_LONG_SPAN=on
-Environment=LAMP_EYES_SPEAKING_ONE_FACE=on
 Environment=LAMP_EYES_ASD_LOG=on
 Environment=LAMP_TURN_TO_ANSWERED=on
 Environment=LAMP_SEEMS_BROW_LOW=on
