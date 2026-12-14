@@ -1915,7 +1915,7 @@ pub(crate) const SIMPLE_NOTE: &str =
 
 /// Why a line is let out with `LAMP_SIMPLE_CALL`: it called the lamp.
 pub(crate) const SIMPLE_CALLED: &str =
-    "lamp-name heard \"Hey Lamp\" at its start, or a tap or a computer's turn called it";
+    "a detector wake, direct greeting, tap or computer turn called the lamp";
 
 /// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 20 s of the
 /// end of the lamp's last words.
@@ -5800,7 +5800,7 @@ pub fn serve(
         // (`LAMP_NAME_NOT_ANOTHERS=on`, #8114).
         if crate::second_provider::not_anothers_on() {
             eprintln!(
-                "lamp-voice second: a line whose call word is another person's name (\"Hey, Lance.\", \"Dan, are you done?\") is never the lamp's call by its sound, and LAMP_NAME_NEAR never puts the lamp's name in its place, unless a face is turned to the lamp (LAMP_NAME_NOT_ANOTHERS)"
+                "lamp-voice second: a line whose call word is another person's name (\"Hey, Lance.\", \"Dan, are you done?\") is never the lamp's call by its sound, unless a face is turned to the lamp (LAMP_NAME_NOT_ANOTHERS)"
             );
         }
         // "One," at a line's start is the lamp's name, "Wang," and "Lung,"
@@ -6219,54 +6219,6 @@ pub fn serve(
                     heeding.line_heard(request, window);
                 }
             }));
-        }
-        // A line's first word, set off and sounding like the lamp's name, is
-        // the name when lamp-name heard it near at the line's start
-        // (`LAMP_NAME_NEAR`): both signs, never one. After `--addressed`'s
-        // own looks are set up, so one reader of the eyes keeps them for
-        // both (Sixth's P3 on c0890e8db).
-        if std::env::var(lamp_msgs::NameHeard::NEAR_ENVIRONMENT).is_ok_and(|value| value == "on") {
-            if heeding
-                .lock()
-                .is_ok_and(|mut heeding| heeding.hearing_near())
-            {
-                eprintln!(
-                    "lamp-voice second: a line's first word, set off and sounding like the lamp's name, is the name when lamp-name heard it near (0.5 or more) within 1.3 s of the line's start (LAMP_NAME_NEAR)"
-                );
-                // Whose face is turned is read from the eyes' speaking faces
-                // when they read speaking (`LAMP_EYES_SPEAKING`).
-                if let Ok(mut heeding) = heeding.lock() {
-                    heeding.opening_the_eyes(files.bus_root.as_deref());
-                    heeding.turned_near_speaking(crate::speaking_faces::eyes_from_environment());
-                    if let Some(root) = files.bus_root.as_deref() {
-                        heeding.looking_for_near(root);
-                    }
-                }
-                let near = heeding.clone();
-                engine = engine.hearing_the_name_near(Arc::new(move |window: (u64, u64)| {
-                    near.lock().map_or((None, false), |mut heeding| {
-                        (
-                            heeding.near_name(window.0),
-                            heeding.turned_to_the_lamp(window),
-                        )
-                    })
-                }));
-                // Its "not the name" is told to the rule, which with
-                // `LAMP_NAME_SIGN_TIED=on` counts no second sign for it.
-                let ruled = heeding.clone();
-                engine = engine.telling_near_not_the_name(Arc::new(move |request, score| {
-                    if let Ok(mut heeding) = ruled.lock() {
-                        heeding.attention.near_not_the_name(request, score);
-                    }
-                }));
-                // A first word said as a sentence of its own is the name by
-                // the near hearing alone (#5277).
-                engine = engine.taking_the_name_as_a_sentence(true);
-            } else {
-                eprintln!(
-                    "lamp-voice second: a first word like the lamp's name is never taken as it: no bus to read lamp-name's near hearings from (LAMP_NAME_NEAR)"
-                );
-            }
         }
         // lamp-name's hearings, read on a subscriber of their own: a short
         // sound heard as the name at its bar is judged as a line (#7891).
@@ -8160,18 +8112,11 @@ pub(crate) struct Heeding {
     /// words join when their piece called the lamp ([`Self::same_speaker`],
     /// #8555).
     called_lately: std::collections::VecDeque<u64>,
-    /// With `LAMP_NAME_NEAR=on` ([`Self::hearing_near`]): lamp-name's near
+    /// With `LAMP_NAME_WORDS_SHADOW=on` ([`Self::hearing_near`]): lamp-name's near
     /// hearings (`name/near`), and those read so far, when each reached its
     /// bar by this process's clock and its score, the last
     /// [`NEAR_KEPT_US`].
     near: Option<(lamp_bus::Subscriber, std::collections::VecDeque<(u64, f32)>)>,
-    /// With it and `LAMP_EYES_SPEAKING`: the face turned to the lamp for a
-    /// first word must be seen speaking the line ([`Self::turned_to_the_lamp`]).
-    turned_near_speaks: bool,
-    /// With it, the eyes' looks of the last 30 s, for whether a close face
-    /// was turned to the lamp over a line ([`Self::looking_for_near`]):
-    /// `--addressed`'s own when it runs, else read here.
-    near_looks: Option<Looked>,
     /// With `LAMP_JOIN_CUT_WORDS` ([`Self::keeping_line_rooms`]): how the
     /// room was as each of the last lines was judged, newest last, at most
     /// [`SPOKE_KEPT`]; none without it.
@@ -8558,9 +8503,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
         short_line: false,
         read_looks: on(crate::speaking_faces::READ_LOOKS_ENVIRONMENT),
     };
-    if on(crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT) {
-        heeding.attention.leave_mom_out_of_the_name(true);
-    }
     heeding.always_answering_named();
     if on(crate::remark_about_it::ENVIRONMENT) {
         heeding.holding_remarks_about_it();
@@ -9358,9 +9300,9 @@ fn quiet_calls_read(
 
 /// Hearings of the name read in one turn's judgement; more wait for the next.
 const NAMES_READ: usize = 64;
-/// `LAMP_NAME_NEAR`: a near hearing counts for a line's first word from
+/// `LAMP_NAME_WORDS_SHADOW`: a near hearing counts for a line's first word from
 /// this long before the line's first sound, which holds the sound read
-/// before the line was taken ([`Heeding::near_name`]).
+/// before the line was taken ([`Heeding::near_name_within`]).
 const NEAR_BEFORE_US: u64 = 300_000;
 /// `LAMP_NAME_SIGN_TIED` ([`near_at_a_hearing`]): the room microphone's rise
 /// counts for a hearing of the name from this long before the hearing
@@ -9558,8 +9500,6 @@ impl Heeding {
             spoke: std::collections::VecDeque::new(),
             called_lately: std::collections::VecDeque::new(),
             near: None,
-            turned_near_speaks: false,
-            near_looks: None,
             rooms: None,
             in_view: None,
             another_person: None,
@@ -9823,14 +9763,8 @@ impl Heeding {
         self.said_to_me = true;
     }
 
-    /// `LAMP_SIMPLE_CALL=on` (the product owner, 27 Nov 2026: "we just start
-    /// with a simple 'hey lamp' + 20s renewing. then we'll slowly add one
-    /// thing at a time and always make sure the quality is good."): one rule
-    /// decides whether a line is the lamp's ([`Self::simple_verdict`]), and
-    /// no camera, voice print, room or words rule holds or lets out a line.
-    /// A call is lamp-name's own wake for the line, its hearing of "Hey Lamp"
-    /// at the line's start ([`crate::attention::Attention::simple_called`]);
-    /// the words, only for understanding the request, decide nothing.
+    /// The detector and an explicit opening greeting are independent
+    /// ways to start a call. A face alone cannot start one.
     pub(crate) fn taking_simple_calls(&mut self) {
         self.simple_call = true;
         self.attention.only_hey_lamp(true);
@@ -9904,7 +9838,7 @@ impl Heeding {
 
     /// With [`Self::taking_simple_calls`], the verdict on a line begun at
     /// `began_us`: let out when it calls the lamp (lamp-name heard the name
-    /// at its start, a head tap, or a turn a computer opened within 8 s of its
+    /// at its start, explicit greeting, tap, or a computer turn within 8 s of its
     /// `turn.start`), is the lamp's own turn, or begins within
     /// [`crate::follows_on::WITHIN_US`]
     /// (20 s) of the end of the lamp's last words, measured to its start, as
@@ -9930,7 +9864,7 @@ impl Heeding {
         let after_the_call = Self::after_the_call(called_at, began_us);
         if attention.judged_own() {
             Verdict::Play("the lamp began this turn itself")
-        } else if attention.simple_called() {
+        } else if attention.simple_called(heard) {
             Verdict::Play(SIMPLE_CALLED)
         } else if !heard.chars().any(char::is_alphanumeric) {
             Verdict::Hold(crate::second_provider::SIMPLE_NO_WORDS)
@@ -9959,6 +9893,7 @@ impl Heeding {
         // As [`Self::simple_verdict`] judges a line, a call first.
         self.attention
             .simple_called_over(request, began_us, ended_us)
+            || crate::attention::explicit_greeting(heard)
             || (heard.chars().any(char::is_alphanumeric)
                 && (crate::follows_on::due(true, false, self.said_until_us, began_us)
                     || Self::after_the_call(self.called_at, began_us)))
@@ -10420,8 +10355,8 @@ impl Heeding {
         self.keep_spoken(request, &speakers, (room, true), false, likeness);
     }
 
-    /// `LAMP_NAME_NEAR=on`: lamp-name's near hearings (`name/near`) are read
-    /// for a line's first word ([`Self::near_name`]). Whether they can be.
+    /// `LAMP_NAME_WORDS_SHADOW=on`: lamp-name's near hearings (`name/near`) are read
+    /// for a line's first word ([`Self::near_name_within`]). Whether they can be.
     pub(crate) fn hearing_near(&mut self) -> bool {
         if self.near.is_some() {
             return true;
@@ -10440,87 +10375,11 @@ impl Heeding {
             }
             Err(why) => {
                 eprintln!(
-                    "lamp-voice second: lamp-name's near hearings cannot be taken from the bus: {why} (LAMP_NAME_NEAR)"
+                    "lamp-voice second: lamp-name's near hearings cannot be taken from the bus: {why} (LAMP_NAME_WORDS_SHADOW)"
                 );
                 false
             }
         }
-    }
-
-    /// `LAMP_NAME_NEAR` with the eyes reading speaking (`LAMP_EYES_SPEAKING`):
-    /// a face turned to the lamp counts for a first word only when it was
-    /// seen speaking the line ([`Self::turned_to_the_lamp`]).
-    pub(crate) fn turned_near_speaking(&mut self, on: bool) {
-        self.turned_near_speaks = on;
-    }
-
-    /// `LAMP_NAME_NEAR`: the eyes' looks are kept for each line's window
-    /// ([`Self::turned_to_the_lamp`]): `--addressed`'s own when it was set
-    /// up first ([`Self::judging_addressed`], as `serve` does), so one
-    /// reader keeps them; else read here from the bus at `root` every
-    /// [`LEVEL_EVERY`] on a thread of its own, which ends with this rule.
-    pub(crate) fn looking_for_near(&mut self, root: &Path) {
-        if self.near_looks.is_some() {
-            return;
-        }
-        if let Some((looks, _)) = &self.addressed {
-            self.near_looks = Some(looks.clone());
-            return;
-        }
-        let Ok(bus) = lamp_bus::Bus::new(root) else {
-            return;
-        };
-        let looks = Looked::default();
-        let kept = Arc::downgrade(&looks);
-        let started = std::thread::Builder::new()
-            .name("second-near-looks".into())
-            .spawn(move || {
-                loop {
-                    std::thread::sleep(LEVEL_EVERY);
-                    let Some(looks) = kept.upgrade() else { return };
-                    if let Ok(Some(message)) = bus.latest(lamp_msgs::Faces::TOPIC)
-                        && let Ok(mut looks) = looks.lock()
-                    {
-                        looks.read(&message, monotonic_us());
-                    }
-                }
-            });
-        if started.is_ok() {
-            self.near_looks = Some(looks);
-        }
-    }
-
-    /// Whether a face turned to the lamp said the line in
-    /// `began_us..=ended_us`, for a first word of the lamp's name's shape
-    /// (`LAMP_NAME_NEAR`), judged over the line's own window as
-    /// `--addressed` judges a close face turned to the lamp
-    /// ([`crate::addressed::Looks::between`], Sixth's P2s on 1600b0a69):
-    /// from 1.5 s before the line to its end, at least two looks, a close
-    /// face ([`crate::addressed::CLOSE_FACE_HEIGHT`]) turned to the lamp in
-    /// [`crate::addressed::FACING_SHARE`] of them, never a face turning to
-    /// it after the line, nor one far off. Then
-    /// with speaking faces read ([`Self::turned_near_speaking`]), one must
-    /// be seen speaking the line too ([`speakers_between`]), so the
-    /// listener's face never carries a colleague's "Leon, can you…"
-    /// (reviewer-three's P3 on 1600b0a69). No looks kept: no.
-    pub(crate) fn turned_to_the_lamp(&self, (began_us, ended_us): (u64, u64)) -> bool {
-        let facing = self
-            .near_looks
-            .as_ref()
-            .and_then(|looks| {
-                looks
-                    .lock()
-                    .ok()
-                    .map(|looks| looks.between(began_us, ended_us))
-            })
-            .and_then(|seen| seen.share)
-            .is_some_and(|share| share >= crate::addressed::FACING_SHARE);
-        let speaking = !self.turned_near_speaks || {
-            let (_, turned_speakers) =
-                speakers_between(self.eyes.as_ref(), self.looks_read, began_us, ended_us);
-            !turned_speakers.is_empty()
-        };
-        facing && speaking
     }
 
     /// The best score of lamp-name's near hearings (`name/near`) that
@@ -10529,11 +10388,12 @@ impl Heeding {
     /// (1.3 s) after it: none without [`Self::hearing_near`] or any such.
     /// Hearings are kept [`NEAR_KEPT_US`], so a line asks of its own start
     /// whatever came since.
-    pub(crate) fn near_name(&mut self, began_us: u64) -> Option<f32> {
+    #[cfg(test)]
+    fn near_name(&mut self, began_us: u64) -> Option<f32> {
         self.near_name_within(began_us, crate::attention::NAME_AT_THE_START_US)
     }
 
-    /// [`Self::near_name`], to `after_us` after `began_us`.
+    /// [`Self::near_name_within`], to `after_us` after `began_us`.
     fn near_name_within(&mut self, began_us: u64, after_us: u64) -> Option<f32> {
         let (near, kept) = self.near.as_mut()?;
         let now_us = monotonic_us();
@@ -11781,7 +11641,7 @@ impl Heeding {
             self.second_voice_at = Some(said.1);
         }
         let going_on = signs.going_on;
-        let decision = crate::said_to_me::judge_with(line, self.attention.mom_left_out());
+        let decision = crate::said_to_me::judge(line);
         if going_on && over_held {
             let tie = if cut_in_tied {
                 "its words tie it to the conversation, so with no look it may still be let out"
@@ -11847,9 +11707,7 @@ impl Heeding {
             );
             // A short line standing in the window: which input let it
             // (#7698), for a row or a replay to tell a reply from a remark.
-            if let Some(input) =
-                crate::said_to_me::short_stood_by_with(line, self.attention.mom_left_out())
-            {
+            if let Some(input) = crate::said_to_me::short_stood_by(line) {
                 eprintln!(
                     "lamp-voice second: request {request}: said to me: a short line stands in the window by {input} (LAMP_SAID_TO_ME)"
                 );
@@ -12358,7 +12216,7 @@ impl Heeding {
                 );
             } else if self.attention.name_dropped_by_near() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: LAMP_NAME_NEAR ruled the line not the name, or its one word, with no face turned, doesn't sound like the name, and that verdict wins over every second sign; the model is not told it was heard (LAMP_NAME_SIGN_TIED, #8092)",
+                    "lamp-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: the opening was ruled out, or its one word, with no face turned, doesn't sound like the name, and that verdict wins over every second sign; the model is not told it was heard (LAMP_NAME_SIGN_TIED, #8092)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else if self.attention.name_dropped_as_anothers() {
@@ -12401,7 +12259,7 @@ impl Heeding {
             // a "Ma'am, …" line let out with nothing saying why).
             if self.attention.name_kept_as_sure() {
                 eprintln!(
-                    "lamp-voice second: request {request}: LAMP_NAME_NEAR ruled the line not the name, but lamp-name heard it near by the line's start at the sure score or more, and the room is not busy or a face is turned to the lamp: its hearing is weighed by its second signs (LAMP_NAME_SIGN_TIED, #8092)"
+                    "lamp-voice second: request {request}: the opening was ruled out, but lamp-name heard it near by the line's start at the sure score or more, and the room is not busy or a face is turned to the lamp: its hearing is weighed by its second signs (LAMP_NAME_SIGN_TIED, #8092)"
                 );
             }
             let signs = self.attention.second_signs();
@@ -12888,7 +12746,7 @@ impl Heeding {
                 )
             {
                 // The line's own words as written, not the rule's, which may
-                // hold a name mended by this very hearing (`LAMP_NAME_NEAR`).
+                // hold a name mended by this very hearing (`LAMP_NAME_WORDS_SHADOW`).
                 let began = crate::second_provider::name_words::raw_began(request)
                     .unwrap_or_else(|| crate::second_provider::name_words::began_with(&seen.heard));
                 let answered = matches!(own, crate::attention::Verdict::Play(_));
@@ -12953,7 +12811,7 @@ impl Heeding {
         }
         // A face alone is no call with `LAMP_NAME_OR_FOLLOW_UP`.
         let called = if simple {
-            played && attention.simple_called()
+            played && attention.simple_called(&seen.heard)
         } else {
             played
                 && !opens_nothing
@@ -13039,7 +12897,7 @@ impl Heeding {
         // Its words or the name heard called the lamp, not a face alone.
         self.by_name =
             (played && (attention.called_for_itself() || seen.named_faced)).then_some(request);
-        // A stand-in `LAMP_NAME_NEAR` ruled not the name did not call it.
+        // A stand-in `LAMP_NAME_WORDS_SHADOW` ruled not the name did not call it.
         if attention.called_for_itself() && !attention.ruled_not_the_name() {
             self.called(request);
         }
@@ -25535,7 +25393,7 @@ mod tests {
     /// Through `judge`, with `LAMP_NAME_SIGN_TIED=on`: closeness counts for
     /// the hearing only when the rise came while it was said (from 1.5 s
     /// before its hearing began to 0.3 s after) and the hearing reached
-    /// `attention::NEAR_SCORE`; and a line `LAMP_NAME_NEAR` ruled not the
+    /// `attention::NEAR_SCORE`; and a line `LAMP_NAME_WORDS_SHADOW` ruled not the
     /// name counts the hearing by no sign. Off, as on 14967.
     #[test]
     fn with_the_sign_tied_closeness_counts_only_at_a_sure_hearing() {
@@ -25570,7 +25428,7 @@ mod tests {
     /// request 19, the clip "Hey Lamp, make the light blue."; the journal's
     /// fixed lines, no words kept): 6 words in the window, 0 looks,
     /// lamp-name near at 1.00 by the line's start, its first word, set off,
-    /// written as one that doesn't sound like the name, so `LAMP_NAME_NEAR`
+    /// written as one that doesn't sound like the name, so `LAMP_NAME_WORDS_SHADOW`
     /// ruled the line not the name and `LAMP_NAME_SIGN_TIED` dropped its
     /// hearing; the line was played as "the text shows it was called", but
     /// the model was not told the lamp's name was heard and called
@@ -27151,14 +27009,6 @@ mod tests {
             ("judging_addressed", "reads the eyes' looks from the bus"),
             ("hear_levels", "reads the ears' levels from the bus"),
             (
-                "looking_for_near",
-                "reads lamp-name's near hearings from the bus",
-            ),
-            (
-                "turned_near_speaking",
-                "with lamp-name's near hearings from the bus",
-            ),
-            (
                 "ruling_by_name_words",
                 "reads lamp-name's steps from the bus",
             ),
@@ -27166,9 +27016,6 @@ mod tests {
                 "reading_the_policy",
                 "reads the policy's verdicts from the bus",
             ),
-            ("near_name", "asked of each line"),
-            ("turned_to_the_lamp", "asked of each line"),
-            ("near_not_the_name", "told of each line"),
             ("words_back", "told of each line"),
             ("line_heard", "told of each line"),
             ("line_voiced", "told of each line"),
@@ -28152,7 +27999,7 @@ mod tests {
             Joined::Not("two voices (cosine 0.25)".to_owned()),
             "under 0.30, never"
         );
-        // A first word `LAMP_NAME_NEAR` ruled not the name ("Hey Man," a
+        // A first word `LAMP_NAME_WORDS_SHADOW` ruled not the name ("Hey Man," a
         // stand-in the text alone takes for the lamp's) did not call the
         // lamp: no join by the band rule.
         let stand_in = "Hey Man, compare the prices of three new laptops in five shops,";
@@ -28300,7 +28147,7 @@ mod tests {
     }
 
     /// [`judged_lines`], each line heard as its `words`; `ruled`, the line
-    /// `LAMP_NAME_NEAR` ruled not the name before it was judged.
+    /// `LAMP_NAME_WORDS_SHADOW` ruled not the name before it was judged.
     fn judged_saying(
         name: &str,
         in_view: &[Option<usize>],
@@ -28569,76 +28416,6 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAME_NEAR` with speaking faces read (reviewer-three's P3 on
-    /// 1600b0a69): the face that counts for a first word of the name's shape
-    /// is one turned to the lamp and seen speaking the line. The listener
-    /// turned to it while a colleague, turned away, speaks is no one; the
-    /// speaker turned to it and speaking is. Without speaking faces read,
-    /// the newest look as before.
-    #[test]
-    fn a_turned_face_counts_for_a_first_word_only_when_it_speaks_the_line() {
-        use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
-        let turned_said = |speaker_turned: bool| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let (now, now_us) = (Instant::now(), monotonic_us());
-            let face = |id: &str, facing: bool, state: SpeakingState| Face {
-                pitch: None,
-                looking: None,
-                id: id.into(),
-                xmin: 0.4,
-                ymin: 0.3,
-                xmax: 0.5,
-                ymax: 0.45,
-                confidence: 1.0,
-                yaw: Some(0.1),
-                facing: Some(facing),
-                speaking: Some(Speaking {
-                    state,
-                    score: 0.0,
-                    from: None,
-                }),
-                follows: None,
-            };
-            for look in 0..5u64 {
-                let faces = Faces {
-                    faces: vec![
-                        // The listener, turned to the lamp, quiet.
-                        face("f1", true, SpeakingState::No),
-                        // The one speaking.
-                        face("f2", speaker_turned, SpeakingState::Yes),
-                    ],
-                };
-                eyes.look(
-                    now + Duration::from_millis(200 + look * 400),
-                    Some((("b", look), &faces)),
-                );
-            }
-            let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.seeing_speaking_faces(eyes, None);
-            heeding.turned_near_speaking(true);
-            // The close face turned to the lamp over the line, whoever's
-            // (`addressed::Looks`, Sixth's P2s on 1600b0a69).
-            let looks = Looked::default();
-            if let Ok(mut looks) = looks.lock() {
-                let mut close = face("f1", true, SpeakingState::No);
-                close.ymax = 0.7;
-                let seen = Faces { faces: vec![close] };
-                for look in 0..4u64 {
-                    looks.look(now_us + 200_000 + look * 400_000, &seen, now_us);
-                }
-            }
-            heeding.near_looks = Some(looks);
-            heeding.turned_to_the_lamp((now_us, now_us + 2_200_000))
-        };
-        assert!(!turned_said(false), "only the listener is turned");
-        assert!(turned_said(true), "the speaker turned to it, speaking");
-        let unread = super::Heeding::new(true, false, None, None);
-        assert!(
-            !unread.turned_to_the_lamp((0, 1)),
-            "no speaking faces read and no bus: no face"
-        );
-    }
-
     /// The reviewer-lead's P3 on #3801: with `--addressed` and
     /// `LAMP_FIRST_SECONDS_QUIET` both on, the levels' thread reads the eyes
     /// beside the levels, whichever started it first: the first seconds'
@@ -28699,98 +28476,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Sixth's P3 on c0890e8db: with `--addressed` set up first, as `serve`
-    /// does, `LAMP_NAME_NEAR` keeps its looks, one reader of the eyes for
-    /// both; without it, its own.
-    #[test]
-    fn the_near_check_reads_the_eyes_through_addressed_when_it_runs() {
-        let root = std::path::PathBuf::from(format!("/tmp/lna-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let mut heeding = Heeding::new(true, true, Some(&root), None);
-        heeding.judging_addressed(&root);
-        heeding.looking_for_near(&root);
-        let (addressed, _) = heeding.addressed.as_ref().unwrap();
-        assert!(Arc::ptr_eq(addressed, heeding.near_looks.as_ref().unwrap()));
-        let mut alone = Heeding::new(true, true, Some(&root), None);
-        alone.looking_for_near(&root);
-        assert!(alone.near_looks.is_some() && alone.addressed.is_none());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Sixth's P2s and P3 on 1600b0a69, through the eyes' wiring
-    /// ([`Heeding::looking_for_near`] reading `humans/faces/tracked` off a
-    /// bus): a face counts for a first word of the name's shape only when a
-    /// close one was turned to the lamp over the line, as `--addressed`
-    /// judges it. A far face turned while the close speaker faces away is
-    /// nobody; a face turned to it only after the line is nobody; a close
-    /// face turned to it over the line is someone.
-    #[test]
-    fn a_close_face_turned_over_the_line_counts_for_a_first_word_through_the_eyes() {
-        use lamp_msgs::{Face, Faces};
-        let run = |name: &str, during: &[(f32, bool)], after: &[(f32, bool)]| {
-            let root = std::path::PathBuf::from(format!("/tmp/lnl{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
-            std::fs::create_dir_all(&root).unwrap();
-            let bus = lamp_bus::Bus::new(&root).unwrap();
-            let mut eyes = bus
-                .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-                .unwrap();
-            let mut heeding = Heeding::new(true, true, Some(&root), None);
-            heeding.looking_for_near(&root);
-            let faces = |set: &[(f32, bool)]| Faces {
-                faces: set
-                    .iter()
-                    .enumerate()
-                    .map(|(n, (height, facing))| Face {
-                        pitch: None,
-                        looking: None,
-                        id: format!("f{n}"),
-                        xmin: 0.4,
-                        ymin: 0.2,
-                        xmax: 0.6,
-                        ymax: 0.2 + height,
-                        confidence: 1.0,
-                        yaw: Some(0.1),
-                        facing: Some(*facing),
-                        speaking: None,
-                        follows: None,
-                    })
-                    .collect(),
-            };
-            std::thread::sleep(Duration::from_millis(150));
-            let began = monotonic_us();
-            for _ in 0..4 {
-                eyes.publish_json(monotonic_us(), &faces(during)).unwrap();
-                std::thread::sleep(Duration::from_millis(150));
-            }
-            let ended = monotonic_us();
-            for _ in 0..4 {
-                eyes.publish_json(monotonic_us(), &faces(after)).unwrap();
-                std::thread::sleep(Duration::from_millis(150));
-            }
-            let turned = heeding.turned_to_the_lamp((began, ended));
-            let _ = std::fs::remove_dir_all(&root);
-            turned
-        };
-        let close_away = (0.4, false);
-        let far_turned = (0.08, true);
-        let close_turned = (0.4, true);
-        assert!(
-            !run("a", &[close_away, far_turned], &[close_away, far_turned],),
-            "a far face turned while the close speaker faces away"
-        );
-        assert!(
-            !run("b", &[close_away], &[close_turned]),
-            "turned to the lamp only after the line"
-        );
-        assert!(
-            run("c", &[close_turned], &[close_turned]),
-            "a close face turned to it over the line"
-        );
-    }
-
-    /// `LAMP_NAME_NEAR`: lamp-name's near hearings on the bus count for a
+    /// `LAMP_NAME_WORDS_SHADOW`: lamp-name's near hearings on the bus count for a
     /// line's first word from 0.3 s before its first sound to 1.3 s after,
     /// the best of them; none outside that, or without the reader.
     #[test]

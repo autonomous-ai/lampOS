@@ -32,7 +32,7 @@ of the lines addressed to a similar name.
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
 | `--wake` | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
 | `--stop-least` | A score from 0.5 to 1: also run `stop.onnx` (beside the others, its SHA-256 checked) on the same embeddings, and publish `stop/heard` at the step its score first reaches this, then nothing new for 1 s ([stop-word.md](stop-word.md), #1555). In `check`, a `FILE stop SECONDS SCORE` line per hearing | off: `stop.onnx` is not loaded |
-| `--near` | A score from 0.05 to under `--least`: also say each hearing that reaches this lower bar on `name/near`, when it is over, with its highest score; `name/heard` and `name/rising` are as without it. `LAMP_NAME_NEAR=on` in its environment, with no `--near`, is `--near 0.5` (the voice's second route reads it beside a line's first word, [second-voice.md](second-voice.md)) | off |
+| `--near` | Publish scores from a lower threshold (0.05 to below `--least`) on `name/near` for diagnostics. This does not change transcripts or wake the lamp. | off |
 | `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`LAMP_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
 | `--moving-least` | A score over `--least`, to 1: a hearing that began while the body played a gesture (`body/gesture` said `began`, and not yet `over` or `dropped`), or within 0.8 s before or after, is said on `name/heard`, `name/rising` and `name/near` only at this bar; the journal says "passed over a hearing that began while the body moved", and the minute line counts them (`passed_over_moving_in_all`). The body's own shifts at rest (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`) and its `scanning` leave the bar as it is. A `began` whose end is never heard stops counting 17 s after it (longer than any clip plays at any energy level, `dance_hype` at level 5 about 16 s). **What it costs:** a person who calls the lamp while it plays a gesture is still heard at this bar, but a usual call, scoring 0.95 to 0.98, is not heard as calling it for as long as the gesture plays (up to about 16 s, `dance_hype` at level 5), and 0.99 is not measured yet against a real "Lamp" said during a dance. `LAMP_NAME_MOVING_LEAST=on` in its environment, with no `--moving-least`, is `--moving-least 0.99` (#4208: on lamp-a0ae, with nobody in the room, its name was heard at 0.945 to 0.978 in its own gestures' motor noise) | off: a hearing goes out at `--least` whatever the body does |
 | `--bus-root` | The bus's directory | `LAMP_BUS_ROOT`, or `/run/lampos-bus` |
@@ -187,11 +187,8 @@ as its arrival less `ago_ms`, finds a "Lamp" at a line's start inside its
 start window, even when only a woken grid's score a second later reached
 the bar (lamp-52e6, #6078: the first grid gave 0.27–0.79 at the start, and
 the 0.89–0.94 that came 2.0–2.7 s in were of that same "Lamp"). A late score
-of sound inside the hold-off after a hearing is passed over, so one call is
-still one hearing. The hold-off counts from the sound that ended the
-hearing, not from when its scores came (#6114): in a woken grid's batch, a
-stray hearing early in the batch no longer passes over a call 1.5 s later
-in the same batch. `check` dates its lines the same way.
+of sound already covered by a closed run is ignored. A new rise after a
+fall can start a second call even in the same batch.
 
 The later grids run on a thread of their own (`hear::Woken`), so the first
 grid's steps, and its own hearing, never wait for them: a wake's catch-up
@@ -251,10 +248,10 @@ room's cost is read from the journal.
 
 A name that is said raises the score for several steps in a row. That is
 one hearing (`src/said.rs`): it is said once, when the score falls again
-or after 0.8 s, with the highest score it reached and how long ago it
-began. For a second after it, scores are passed over, so the same call
-is not heard twice. The score said is never over 1, whatever the models
-gave (one over 1 fails the message's own check and would not be sent).
+or when scores stop arriving for 500 ms. It reports the maximum and the age
+of the first high score. A fresh rise can start immediately. Only stop words
+have a one-second cooldown. The score is capped at 1 even if the model
+returns more.
 
 After sound was lost, or the microphone was closed for more than half a
 second, the models start afresh. Both are read from the blocks themselves:

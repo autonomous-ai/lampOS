@@ -6,7 +6,7 @@ use lamp_name::{
     hear::Hearer,
     moving::{self, DEFAULT_MOVING_LEAST, Moving},
     quiet::{self, Loudness, Quiet},
-    said::{Hearings, Stops},
+    said::{GAP, Hearings, Stops},
 };
 use std::{
     io::{self, Write},
@@ -32,7 +32,6 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
                 then nothing new for 1 s (#828, docs/stop-word.md). Off unless set
   --near        also say each hearing that reaches this lower bar, 0.05 to under --least,
                 on name/near when it is over, with its highest score; nothing else changes.
-                LAMP_NAME_NEAR=on is --near 0.5. Off unless set
   --steps       also say every step's score at this or over, 0.05 to under 1, on name/step
                 as it comes, with the time of its sound: what the voice's words rule reads
                 (LAMP_NAME_WORDS, #9697). While the body moves, only at --moving-least.
@@ -54,24 +53,15 @@ long a step took: for trying the models where they are installed. It touches no 
 /// The name it publishes under, and reports as.
 const NAME: &str = "name";
 const DEFAULT_LEAST: f32 = 0.9;
-/// `--near` when `LAMP_NAME_NEAR=on` gives none: a call misheard at a
-/// line's start scored 0.97 to 0.99 in its clean file and was not heard
-/// on lamp-4ace at 0.9 (22 Oct); a line with no name scored 0.5 or more
-/// in 1 of 24.
+#[cfg(test)]
 const DEFAULT_NEAR: f32 = 0.5;
-/// Sound that stops coming for this long is a gap: what the models held
-/// is forgotten, and a hearing that was going on is said.
-const GAP: Duration = Duration::from_millis(500);
 /// The floor of a run of scores that stayed under both bars and is still
 /// worth a journal line (#3923): a "Lamp" misheard as "Ma'am" or "Blake"
 /// is lost under the near bar, and the line tells about 0.3 from about 0.
 /// A quiet room on lamp-c0a4 scored runs of 0.06 to 0.18 every 2 s with no
 /// one talking (#3923), so a line is only written from 0.2.
 const UNDER_BARS_LEAST: f32 = 0.2;
-/// At most this many "under its bars" lines a minute. `HOLD_OFF` alone
-/// lets one through about every 1.1 s, so a room that talks all day (a
-/// television) would write some 3,000 an hour; ten a minute still shows
-/// what a person's test call scored.
+/// Cap under-bar diagnostics even during continuous room speech.
 const UNDER_BARS_A_MINUTE: u32 = 10;
 
 #[derive(Debug, PartialEq)]
@@ -200,12 +190,6 @@ fn moving_from(given: Option<f32>, switch: Option<&str>, least: f32) -> Option<f
 
 /// The switch for the bar while the body moves (#4208), off unless `on`.
 const MOVING_ENVIRONMENT: &str = "LAMP_NAME_MOVING_LEAST";
-
-/// The near bar: `--near` as given, else [`DEFAULT_NEAR`] when the switch
-/// (`LAMP_NAME_NEAR`, `switch`) is `on` and under `least`, else none.
-fn near_from(given: Option<f32>, switch: Option<&str>, least: f32) -> Option<f32> {
-    given.or_else(|| (switch == Some("on") && DEFAULT_NEAR < least).then_some(DEFAULT_NEAR))
-}
 
 /// `--step-ms`'s step: one of `hear::STEPS_MS`.
 fn step_of(value: &str) -> Result<usize, String> {
@@ -506,8 +490,16 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 _ => {}
             }
         }
-        let mut name_said = None;
-        let mut near_said = None;
+        // A late batch can contain more than one call. Save the near
+        // run at each fall, before the next call can change it.
+        let mut finished = Vec::new();
+        let mut record =
+            |name: Option<NameHeard>, near: Option<NameHeard>, open: Option<Instant>| {
+                if name.is_some() || near.is_some() {
+                    let began = near.as_ref().map(|n| began_of(n, now)).or(open);
+                    finished.push((name, near, began));
+                }
+            };
         // This pass's steps at `--steps` or over: each sound's time and score.
         let mut steps_said: Vec<(Instant, f32)> = Vec::new();
         if let Some(message) = message
@@ -532,8 +524,11 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
-                        name_said = hearings.cut(now);
-                        near_said = nears.as_mut().and_then(|nears| nears.cut(now));
+                        record(
+                            hearings.cut(now),
+                            nears.as_mut().and_then(|nears| nears.cut(now)),
+                            None,
+                        );
                         if let Some(line) = under_bars.cut(now) {
                             log(&line);
                         }
@@ -575,10 +570,13 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 if arguments.steps.is_some_and(|least| judged >= least) {
                                     steps_said.push((of, judged));
                                 }
-                                name_said = name_said.or(hearings.score_of(judged, of, now));
-                                if let Some(nears) = nears.as_mut() {
-                                    near_said = near_said.or(nears.score_of(judged, of, now));
-                                }
+                                record(
+                                    hearings.score_of(judged, of, now),
+                                    nears
+                                        .as_mut()
+                                        .and_then(|near| near.score_of(judged, of, now)),
+                                    nears.as_ref().and_then(Hearings::began),
+                                );
                                 if let Some(line) = under_bars.score(judged, now) {
                                     log(&line);
                                 }
@@ -605,50 +603,47 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 _ => counted.lost += 1,
             }
         }
-        let name_said = name_said.or_else(|| hearings.tick(now));
+        record(
+            hearings.tick(now),
+            nears.as_mut().and_then(|near| near.tick(now)),
+            nears.as_ref().and_then(Hearings::began),
+        );
         if let Some(line) = under_bars.tick(now) {
             log(&line);
         }
-        // A hearing that reached the lower bar, said as it is over.
-        let near_said = near_said.or_else(|| nears.as_mut().and_then(|nears| nears.tick(now)));
-        // When this pass's near hearing began, said now or still going on:
-        // the name's call is judged from it ([`not_self::call_began`]).
-        let near_began = near_said
-            .as_ref()
-            .map(|near| began_of(near, now))
-            .or_else(|| nears.as_ref().and_then(Hearings::began));
-        if let (Some(near), Some(publisher)) = (near_said, near_heard.as_mut())
-            && lets_through(&near, None)
-        {
-            let _ = publisher.publish_json(at_us(now), &near);
-            log(&format!(
-                "near its name: score={:.3} began_ms_ago={}",
-                near.score, near.ago_ms
-            ));
-        }
-        if let Some(name) = name_said
-            && !lets_through(
+        for (name_said, near_said, near_began) in finished {
+            if let (Some(near), Some(publisher)) = (near_said, near_heard.as_mut())
+                && lets_through(&near, None)
+            {
+                let _ = publisher.publish_json(at_us(now), &near);
+                log(&format!(
+                    "near its name: score={:.3} began_ms_ago={}",
+                    near.score, near.ago_ms
+                ));
+            }
+            let Some(name) = name_said else { continue };
+            if !lets_through(
                 &name,
                 Some(lamp_name::not_self::call_began(
                     began_of(&name, now),
                     near_began,
                 )),
-            )
-        {
-            log(&format!(
-                "passed over a hearing that began while the body moved: score={:.3} began_ms_ago={} under moving_least={}",
-                name.score,
-                name.ago_ms,
-                arguments.moving_least.unwrap_or(1.0)
-            ));
-        } else if let Some(name) = name_said {
-            total_heard += 1;
-            counted.heard += 1;
-            let _ = heard.publish_json(at_us(now), &name);
-            log(&format!(
-                "heard its name: score={:.3} began_ms_ago={}",
-                name.score, name.ago_ms,
-            ));
+            ) {
+                log(&format!(
+                    "passed over a hearing that began while the body moved: score={:.3} began_ms_ago={} under moving_least={}",
+                    name.score,
+                    name.ago_ms,
+                    arguments.moving_least.unwrap_or(1.0)
+                ));
+            } else {
+                total_heard += 1;
+                counted.heard += 1;
+                let _ = heard.publish_json(at_us(now), &name);
+                log(&format!(
+                    "heard its name: score={:.3} began_ms_ago={}",
+                    name.score, name.ago_ms,
+                ));
+            }
         }
         if let Some(publisher) = step_heard.as_mut() {
             for (of, score) in steps_said {
@@ -980,11 +975,6 @@ fn main() -> ExitCode {
     }
     let arguments = match parse(given.into_iter()) {
         Ok(Some(arguments)) => Arguments {
-            near: near_from(
-                arguments.near,
-                std::env::var(NameHeard::NEAR_ENVIRONMENT).ok().as_deref(),
-                arguments.least,
-            ),
             moving_least: moving_from(
                 arguments.moving_least,
                 std::env::var(MOVING_ENVIRONMENT).ok().as_deref(),
@@ -1068,10 +1058,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `--near` (`LAMP_NAME_NEAR`): a lower bar under `--least`, from the
-    /// flag or, with the switch `on` and no flag, 0.5; off otherwise. A run
-    /// of scores that reaches it and not the bar is a near hearing only:
-    /// `name/heard` and `name/rising` are as without it.
     /// `--steps` (#9697): off unless set, a score from 0.05 to under 1, once.
     /// A step while the body moves requires `--moving-least`.
     #[test]
@@ -1119,13 +1105,6 @@ mod tests {
         ] {
             assert!(of(refused).is_err(), "{refused}");
         }
-        assert_eq!(near_from(None, Some("on"), 0.9), Some(DEFAULT_NEAR));
-        assert_eq!(near_from(Some(0.6), Some("on"), 0.9), Some(0.6));
-        assert_eq!(near_from(Some(0.6), None, 0.9), Some(0.6));
-        for off in [None, Some("off"), Some("ON"), Some("1")] {
-            assert_eq!(near_from(None, off, 0.9), None, "{off:?}");
-        }
-        assert_eq!(near_from(None, Some("on"), 0.5), None, "never at the bar");
         // One run of scores up to 0.62: near, and not the name.
         let start = Instant::now();
         let (mut name, mut nears) = (Hearings::new(0.9), Hearings::new(DEFAULT_NEAR));

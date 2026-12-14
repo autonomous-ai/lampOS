@@ -4,8 +4,7 @@
 //! strictly 'Hey Lamp'. reason: false positive. someone may say Lamp or a
 //! word similar to it."
 //!
-//! With the switch a call is only a line whose words open with "Hey Lamp"
-//! (or a tap), and a hearing of the name alone never is, at any score. A line
+//! Either the detector or an opening "Hey Lamp" calls the lamp. A line
 //! begun within 20 s of the end of the lamp's last words is answered whatever
 //! the camera, the room, the voices or its length, and every answer renews
 //! the window. Any other line is held. Without the switch, as before: on
@@ -199,14 +198,7 @@ fn simple_call_holds_a_facing_question_out_of_the_window() {
     );
 }
 
-/// The call is lamp-name's own wake for the line (the product owner, 27
-/// Nov 2026, rejecting a call read from the transcript): a hearing of the
-/// name for the line's own sound, begun within its start
-/// (`HEY_AT_THE_START_US`), whatever the words, at the detector's own
-/// decision with no score bar of the rule's. "Hey, Lynn." heard at its start
-/// calls, at 0.98 and at 0.7; "Hey Lamp, what time is it?" with no hearing is
-/// held; a hearing 3 s into the line, past the start, is held; a line with
-/// neither a hearing nor a window is held.
+/// Explicit address and the detector are independent routes into a turn.
 #[test]
 fn simple_call_the_detectors_start_hearing_is_the_call() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -238,9 +230,20 @@ fn simple_call_the_detectors_start_hearing_is_the_call() {
     );
     assert_eq!(
         call("Hey Lamp, what time is it?", None),
-        held,
-        "words, no hearing"
+        None,
+        "direct greeting despite a missing detector score"
     );
+    assert_eq!(call("HEY, lamp!", None), None);
+    for unrelated in [
+        "I said hey Lamp",
+        "Hey Lynn",
+        "Hey, Mom",
+        "Hey lamps",
+        "The lamp is on",
+        "Lamp",
+    ] {
+        assert_eq!(call(unrelated, None), held, "{unrelated}");
+    }
     assert_eq!(
         call("Hey, Lynn.", Some((3_000_000, 0.98))),
         held,
@@ -494,7 +497,7 @@ fn simple_call_a_computers_turn_and_a_tap_are_calls() {
 
 /// #9641: the product's second route takes the head's taps from the bus
 /// (`--head-touch`, [`Heeding::hearing_taps`]), as the Live worker does: a
-/// line begun 1 s after a tap is let in; one begun 3 s after it is held.
+/// line begun 1 s after a tap is let in; one begun 3 s after it is also admitted.
 /// A tap during a line's sound calls that line; one after its end does
 /// not, and is kept for the line after it.
 #[test]
@@ -557,7 +560,7 @@ fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
     };
     let held = Some(crate::second_provider::SIMPLE_HELD);
     assert_eq!(line(&mut soon, 10, released + S), None);
-    assert_eq!(line(&mut late, 10, released + 3 * S), held);
+    assert_eq!(line(&mut late, 10, released + 3 * S), None);
     // Said from 1 s before the tap for 2.2 s: the tap is in its sound.
     assert_eq!(line(&mut during, 10, released - S), None);
     // Ended 0.8 s before the tap: not this line's, but the next one's.
@@ -567,7 +570,7 @@ fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
 }
 
 /// #9641 (the lead): a short press of the primary button is a tap. A line
-/// begun 1 s after it is let in with no "Hey Lamp"; one begun 3 s after it
+/// begun 1 s after it is let in with no "Hey Lamp"; one begun 9 s after it
 /// is held; a line 1 s after a 2.5 s hold (the mute) is held too.
 #[test]
 fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
@@ -614,7 +617,7 @@ fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
     };
     let held = Some(crate::second_provider::SIMPLE_HELD);
     assert_eq!(line(&mut soon, 10, released + S), None);
-    assert_eq!(line(&mut late, 10, released + 3 * S), held);
+    assert_eq!(line(&mut late, 10, released + 9 * S), held);
     // A hold, on a bus of its own (so the press above is not read): never
     // taken, and the line after it is held.
     let hold_root = root.join("hold");
@@ -1496,7 +1499,7 @@ fn simple_call_the_words_shadow_counts_a_start_hearing_and_changes_no_verdict() 
             None,
             Some((9, (Band::Bar, 0.91), Began::OkLamp, true)),
         ),
-        ("Hey Lamp, what time is it?", None, held, None),
+        ("Hey Lamp, what time is it?", None, None, None),
         ("Hey, Lynn.", Some((3_000_000, 0.98)), held, None),
     ] {
         assert_eq!(
@@ -1512,19 +1515,13 @@ fn simple_call_the_words_shadow_counts_a_start_hearing_and_changes_no_verdict() 
     }
 }
 
-/// `LAMP_NAME_WORDS_SHADOW` with `LAMP_NAME_NEAR` (Reviewer 1 on #9714): the
-/// speech to text wrote "Hey Light, what time is it?", lamp-name heard near
-/// at 0.62, and the first word was made the name before the rule
-/// (`named_near`), so the rule's words are "Hey Lamp, …". The shadow counts
-/// what the line's own words began with, another name: a word mended by the
-/// hearing is no second sign beside it. With nothing noted for the request,
-/// it counts the rule's words.
+/// A near score is diagnostic. A similar opening stays unchanged.
 #[test]
-fn simple_call_the_words_shadow_counts_the_words_as_written_not_as_mended() {
+fn simple_call_the_words_shadow_never_mends_the_words() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
     use crate::second_provider::name_words::{self, Band, Began};
-    let counted = |request: u64| {
+    let counted = |request: u64, heard: &str| {
         let mut heeding = heeding(true, None);
         assert!(!heeding.shadowing_name_words());
         heeding.name_words_near = Some(0.62);
@@ -1533,7 +1530,7 @@ fn simple_call_the_words_shadow_counts_the_words_as_written_not_as_mended() {
             &mut heeding,
             request,
             now,
-            "Hey Lamp, what time is it?",
+            heard,
             signs(None, Room::Unknown, Vec::new()),
         );
         (verdict, heeding.name_words_last)
@@ -1542,7 +1539,7 @@ fn simple_call_the_words_shadow_counts_the_words_as_written_not_as_mended() {
     name_words::raw(41, "Hey Light, what time is it?");
     assert_eq!(name_words::raw_began(41), Some(Began::GreetingAnotherName));
     assert_eq!(
-        counted(41),
+        counted(41, "Hey Light, what time is it?"),
         (
             held,
             Some((41, (Band::Near, 0.62), Began::GreetingAnotherName, false))
@@ -1551,10 +1548,10 @@ fn simple_call_the_words_shadow_counts_the_words_as_written_not_as_mended() {
     // Another request's note is not this one's.
     assert_eq!(name_words::raw_began(42), None);
     assert_eq!(
-        counted(42),
+        counted(42, "Hey Lamp, what time is it?"),
         (
-            held,
-            Some((42, (Band::Near, 0.62), Began::GreetingLamp, false))
+            None,
+            Some((42, (Band::Near, 0.62), Began::GreetingLamp, true))
         )
     );
 }
@@ -1659,7 +1656,7 @@ fn simple_call_the_words_rule_opens_a_call_by_each_of_its_paths() {
 /// `LAMP_NAME_WORDS` (#9697), every refusal: a hearing at lamp-name's own
 /// bar, a call today, is none when no path holds; "OK Lamp" in the line's
 /// own read is never one, nor in the second read where that read decides;
-/// and words alone, with no step of lamp-name's, open nothing.
+/// an explicit greeting still calls without a step.
 #[test]
 fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -1694,7 +1691,7 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
             Some("Okay Lamp"),
         ),
         // Under every bar.
-        (0.09, None, "Hey Lamp, what time is it?", None),
+        (0.09, None, "Hi Lam, what time is it?", None),
     ] {
         assert_eq!(
             ruled_by_the_words(&rise(top), said, heard, segment),
@@ -1702,16 +1699,13 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
             "{top} {heard:?} {segment:?}"
         );
     }
-    // No step of lamp-name's at all: the words open nothing, and a hearing
-    // lamp-name said with no step read (run without --steps) is no call.
-    assert_eq!(
-        ruled_by_the_words(&[], None, "Hey Lamp, what time is it?", None),
-        held
-    );
-    assert_eq!(
-        ruled_by_the_words(&[], Some(0.97), "Hey Lamp, what time is it?", None),
-        held
-    );
+    // Explicit address still works when the detector misses.
+    for score in [None, Some(0.97)] {
+        assert_eq!(
+            ruled_by_the_words(&[], score, "Hey Lamp, what time is it?", None),
+            None
+        );
+    }
     // A step outside the line's window (0.3 s before it to 2.5 s after its
     // start) is not its hearing.
     assert_eq!(
@@ -1721,8 +1715,7 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
 }
 
 /// The switch off: today's verdicts, the same lines as above. lamp-name's
-/// own hearing is the call whatever the words, and words with no hearing
-/// are none.
+/// own hearing and an explicit greeting independently call.
 #[test]
 fn simple_call_without_the_words_rule_the_verdicts_are_todays() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -1747,7 +1740,7 @@ fn simple_call_without_the_words_rule_the_verdicts_are_todays() {
         (Some(0.998), "Hey Lynn, are you coming?", None),
         (Some(0.95), "OK Lamp, turn the light on.", None),
         (Some(0.9995), "OK Lamp, turn the light on.", None),
-        (None, "Hey Lamp, what time is it?", held),
+        (None, "Hey Lamp, what time is it?", None),
         (None, "A lamp, what time is it?", held),
     ] {
         assert_eq!(today(said, heard), verdict, "{said:?} {heard:?}");

@@ -1649,10 +1649,6 @@ pub type Heed =
 /// (`ProviderInput::TurnOpened`, `crate::control_turn`): its line is a call,
 /// as a tap's (`crate::attention::Attention::turn_opened`).
 pub type Opened = Arc<dyn Fn(u64) + Send + Sync>;
-/// The rule is told the request whose line `LAMP_NAME_NEAR` ruled not the
-/// name, with lamp-name's near score by its start
-/// ([`Engine::telling_near_not_the_name`], #8092).
-pub type RuledNotTheName = Arc<dyn Fn(u64, f32) + Send + Sync>;
 /// Whether the same person said a line cut short and the line that cut it
 /// ([`Engine::joining_cut_words`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -2438,15 +2434,9 @@ struct Shared {
     /// Whether one person said the name and the line after it, and where
     /// a line not judged yet is kept for that ([`Engine::telling_one_speaker`]).
     one_speaker: Option<(SameSpeaker, LineKept)>,
-    /// lamp-name's near hearings, for a line's first word
-    /// ([`Engine::hearing_the_name_near`]).
-    name_near: Option<NameNear>,
     /// The words rule's running parts ([`Engine::ruling_by_name_words`],
     /// `LAMP_NAME_WORDS`, #9697).
     name_rule: Option<Arc<name_ruler::Ruler>>,
-    /// Told the request whose line `name_near` ruled not the name
-    /// ([`Engine::telling_near_not_the_name`], #8092).
-    near_not_the_name: Option<RuledNotTheName>,
     /// A line marked as only the name whose words came back empty is judged
     /// by its own (empty) words, not by the call word put in for it
     /// ([`Engine::judging_a_wordless_call_by_its_words`], #8114; always on in
@@ -2455,14 +2445,6 @@ struct Shared {
     /// lamp-name's best hearing in a line, for a short sound heard in it
     /// at its bar ([`Engine::knowing_the_name_in_a_line`], #7891).
     name_in_line: Option<wordless_call::BestHeard>,
-    /// With `name_near`, a first word said as a sentence of its own is the
-    /// name by its near hearing alone ([`Engine::taking_the_name_as_a_sentence`]).
-    name_as_a_sentence: bool,
-    /// With `name_near`, the owner's language is French: what French speech
-    /// to text writes for "Hey Lamp," at a line's start
-    /// ([`FRENCH_HEARD_FOR_THE_NAME`]) is read as [`named_near`] reads a
-    /// first word (#8381; [`Engine::hearing_french_calls`]).
-    french_calls: bool,
     /// A line of nothing but the lamp's own words heard back is held, and
     /// its own words at a line's start or end are taken out
     /// ([`Engine::holding_own_echo`]).
@@ -3243,18 +3225,6 @@ struct SaidBy {
     heard: String,
 }
 
-/// lamp-name's best near hearing (`name/near`, `LAMP_NAME_NEAR`) around a
-/// line's start, by the line's window (its first and last sound's read
-/// times; `worker::Heeding::near_name`), and whether a face turned to the
-/// lamp said it (`worker::Heeding::turned_to_the_lamp`).
-pub type NameNear = Arc<dyn Fn((u64, u64)) -> (Option<f32>, bool) + Send + Sync>;
-
-/// The least near score that, beside a first word set off and sounding
-/// like the name, makes it the name (`LAMP_NAME_NEAR`): lamp-name's own
-/// near bar. In the clean files of 22 Oct's played lines, a line with no
-/// name reached it in 1 of 24, mid-line.
-pub const NAME_NEAR_LEAST: f32 = 0.5;
-
 /// Words the speech to text wrote for "Lamp" at a line's start on
 /// lamp-4ace in 22 Oct's played rounds that the shape in
 /// [`sounds_like_the_name`] misses (`LAMP_NAME_NEAR`).
@@ -3338,40 +3308,6 @@ pub(crate) fn sounds_like_the_name(word: &str) -> bool {
     like_the_name(word) != LikeTheName::Not
 }
 
-/// What French speech to text (Deepgram, `language=fr`) writes for "Hey
-/// Lamp," at a line's start, with how it counts in [`named_near`] (#8381).
-/// The call in French is "Hey Lamp", as in English (the owner, 23 Nov):
-/// "lampe" is never the name. On lamp-e82d on 23 Nov (#8387's check, build
-/// 15677) "Hey Lamp, quelle heure est-il ?" came back as "Et non, …", so no
-/// call sign was written. "Et non", "Hé non" and "Eh non" are everyday
-/// French ("Et non, je ne viens pas."): like a name's shape, they count only
-/// with a face turned to the lamp as well as lamp-name's near hearing.
-pub(crate) const FRENCH_HEARD_FOR_THE_NAME: [(&str, LikeTheName); 3] = [
-    ("et non", LikeTheName::Shape),
-    ("hé non", LikeTheName::Shape),
-    ("eh non", LikeTheName::Shape),
-];
-
-/// Where a line's opening on [`FRENCH_HEARD_FOR_THE_NAME`] lies, with how
-/// it counts: at the very start, any case, followed straight by a comma
-/// ("Et non, quelle heure est-il ?"). Never mid-line, never with no comma
-/// ("Et non je reste"), never one word longer ("Et nonante, …").
-pub(crate) fn french_call_set_off(text: &str) -> Option<(usize, usize, LikeTheName)> {
-    let start = text.len() - text.trim_start().len();
-    FRENCH_HEARD_FOR_THE_NAME.iter().find_map(|(heard, like)| {
-        let chars = heard.chars().count();
-        let end = text[start..]
-            .char_indices()
-            .nth(chars)
-            .map_or(text.len(), |(at, _)| start + at);
-        let opening = unicode_normalization::UnicodeNormalization::nfc(&text[start..end])
-            .collect::<String>()
-            .to_lowercase();
-        (opening == *heard && text[end..].trim_start().starts_with(','))
-            .then_some((start, end, *like))
-    })
-}
-
 /// Where a line's first word lies, when it is set off as a name is: past
 /// a greeting at most ("Hey"), followed by a comma or a stop, or the whole
 /// line, its own piece. Its byte range in `text`.
@@ -3392,156 +3328,6 @@ pub(crate) fn first_word_set_off(text: &str) -> Option<(usize, usize)> {
     }
     let after = text[end..].trim_start();
     (after.is_empty() || after.starts_with([',', '.', '!', '?', ';', ':'])).then_some((start, end))
-}
-
-/// `LAMP_NAME_NEAR`: `text`'s first word, set off and sounding like the
-/// lamp's name, is the name when lamp-name heard it near
-/// ([`NAME_NEAR_LEAST`] or more) within 1.3 s of the line's first sound
-/// (the first of `window`), and, when only its shape is the name's
-/// ([`LikeTheName::Shape`]: "Leon, pass me that" is a colleague called),
-/// a face turned to the lamp said it (reviewer-three's P2 on 194accd24;
-/// with speaking faces read, one seen speaking, the P3 on 1600b0a69). It is
-/// put in the word's place, so the rule and the model read the call. Any
-/// sign missing changes nothing, and the journal says which held, counts
-/// only.
-///
-/// With `as_a_sentence` (`LAMP_NAME_AS_A_SENTENCE=on`, #5277), a first word
-/// that doesn't sound like the name is the name too when it is said as a
-/// sentence of its own, with more said after it ([`a_sentence_of_its_own`]),
-/// and lamp-name heard it near by the line's start.
-///
-/// With `french` (the owner's language is French, #8381), a line that opens
-/// with what French speech to text writes for "Hey Lamp," set off by a
-/// comma ([`french_call_set_off`]) is read the same way, the whole opening
-/// as the first word.
-fn named_near(
-    request: u64,
-    text: String,
-    window: (u64, u64),
-    near: &NameNear,
-    as_a_sentence: bool,
-    french: bool,
-) -> (String, Option<f32>) {
-    let french_call = french.then(|| french_call_set_off(&text)).flatten();
-    let Some((start, end)) = french_call
-        .map(|(start, end, _)| (start, end))
-        .or_else(|| first_word_set_off(&text))
-    else {
-        return (text, None);
-    };
-    let word = &text[start..end];
-    // A greeting set off ("Hello? …", how speech to text wrote "Hey Lamp"
-    // on lamp-74ff, the P0 of 25 Nov) is no word in the name's place:
-    // nothing is ruled, and the hearing is weighed by its signs.
-    if word.eq_ignore_ascii_case(net::key_terms::NAME)
-        || word.eq_ignore_ascii_case("lamb")
-        || crate::attention::is_greeting(word)
-    {
-        return (text, None);
-    }
-    // `LAMP_NAME_NOT_ANOTHERS` (#8114): another person's name stays theirs,
-    // whatever lamp-name heard; a face turned keeps the shape's own rule.
-    let (heard_near, turned_near) = near(window);
-    if not_anothers_on() && !turned_near && crate::attention::called_by_another_name(&text) {
-        if heard_near.is_some_and(|score| score >= NAME_NEAR_LEAST) {
-            eprintln!(
-                "lamp-voice second: request {request}: its first word, set off, is another person's name, and no face is turned to the lamp: not the lamp's name, however near lamp-name heard it (LAMP_NAME_NOT_ANOTHERS, #8114)"
-            );
-        }
-        return (text, heard_near.filter(|score| *score >= NAME_NEAR_LEAST));
-    }
-    let like = french_call.map_or_else(|| like_the_name(word), |(_, _, like)| like);
-    let (heard, turned) = (heard_near, turned_near);
-    let near_enough = heard.filter(|score| *score >= NAME_NEAR_LEAST);
-    let named = match (like, near_enough) {
-        (LikeTheName::AsHeard, Some(score)) => Some(format!(
-            "its first word, set off, is one written for the lamp's name, and lamp-name heard it near, at {score:.2}, by the line's start"
-        )),
-        (LikeTheName::Shape, Some(score)) if turned => Some(format!(
-            "its first word, set off, has the lamp's name's shape, lamp-name heard it near, at {score:.2}, by the line's start, and a face is turned to the lamp"
-        )),
-        (LikeTheName::Shape, Some(score)) => {
-            eprintln!(
-                "lamp-voice second: request {request}: its first word, set off, has the lamp's name's shape, and lamp-name heard it near, at {score:.2}, but no face is turned to the lamp: not the name (LAMP_NAME_NEAR)"
-            );
-            None
-        }
-        (LikeTheName::AsHeard | LikeTheName::Shape, None) => {
-            eprintln!(
-                "lamp-voice second: request {request}: its first word, set off, sounds like the lamp's name, but lamp-name heard it near by the line's start {}: not the name (LAMP_NAME_NEAR)",
-                heard.map_or("not at all".to_owned(), |score| format!(
-                    "only at {score:.2}"
-                ))
-            );
-            None
-        }
-        (LikeTheName::Not, Some(score))
-            if as_a_sentence && a_sentence_of_its_own(&text, start, end) =>
-        {
-            Some(format!(
-                "its first word is a sentence of its own, more is said after it, and lamp-name heard it near, at {score:.2}, by the line's start (LAMP_NAME_AS_A_SENTENCE)"
-            ))
-        }
-        (LikeTheName::Not, Some(score)) => {
-            eprintln!(
-                "lamp-voice second: request {request}: lamp-name heard the name near, at {score:.2}, by the line's start, but its first word, set off, doesn't sound like it: not the name (LAMP_NAME_NEAR)"
-            );
-            None
-        }
-        (LikeTheName::Not, None) => None,
-    };
-    // Heard near by the line's start and not taken: ruled not the name,
-    // with the score it was heard at.
-    let not_the_name = near_enough.filter(|_| named.is_none());
-    match named {
-        Some(signs) => {
-            eprintln!(
-                "lamp-voice second: request {request}: {signs}: it is the name (LAMP_NAME_NEAR)"
-            );
-            (
-                format!("{}{}{}", &text[..start], net::key_terms::NAME, &text[end..]),
-                None,
-            )
-        }
-        None => (text, not_the_name),
-    }
-}
-
-/// `LAMP_NAME_AS_A_SENTENCE` (#5277): whether `text`'s first word, at
-/// `start..end` ([`first_word_set_off`]), is said as a sentence of its own,
-/// as the lamp's name is called before what is asked of it ("Lamp. I'm
-/// going out later. Do I need an umbrella?", lamp-52e6, 4 Nov): a full
-/// stop, a question mark or an exclamation mark right after it, more words
-/// after that, and a word of letters only that is no word said to a person
-/// ([`crate::attention::SAID_TO_A_PERSON`]: "Ma'am. Could you …" stays
-/// #3945's), no person's name of the name's shape ([`NAMES_OF_ITS_SHAPE`]),
-/// no greeting, and none of the words a line opens with that are said
-/// ([`OPENS_SET_OFF`], [`NOT_A_NAME`]: "Thanks. …", "Tomorrow. …"). A word
-/// set off by a comma only ("Daniel, …") is not one: there a person is
-/// called as often as the lamp.
-fn a_sentence_of_its_own(text: &str, start: usize, end: usize) -> bool {
-    let word = &text[start..end];
-    if word.is_empty() || !word.chars().all(char::is_alphabetic) {
-        return false;
-    }
-    let Some(rest) = text[end..].trim_start().strip_prefix(['.', '?', '!']) else {
-        return false;
-    };
-    if !rest.chars().any(char::is_alphanumeric) {
-        return false;
-    }
-    let lower = unicode_normalization::UnicodeNormalization::nfc(word)
-        .collect::<String>()
-        .to_lowercase();
-    let spoken = spoken_form(&lower);
-    !(crate::attention::SAID_TO_A_PERSON.contains(&lower.as_str())
-        || NAMES_OF_ITS_SHAPE
-            .iter()
-            .any(|name| spoken_form(name) == spoken)
-        || GREETINGS.contains(&lower.as_str())
-        || crate::attention::is_greeting(&lower)
-        || OPENS_SET_OFF.contains(&lower.as_str())
-        || NOT_A_NAME.contains(&lower.as_str()))
 }
 
 /// Words a line often opens with, set off, that are said, not a wake heard
@@ -6045,14 +5831,9 @@ impl Engine {
                 held_call: Mutex::new(None),
                 name_refused: Mutex::new(None),
                 one_speaker: None,
-                name_near: None,
                 name_rule: None,
-                near_not_the_name: None,
                 wordless_by_own_words: false,
                 name_in_line: None,
-                name_as_a_sentence: false,
-                french_calls: crate::language::at_start()
-                    == Some(crate::language::Language::French),
                 own_echo: false,
                 care: None,
                 spare: Mutex::new(None),
@@ -7563,42 +7344,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_NAME_NEAR=on`: a spoken line's first word, set off and
-    /// sounding like the lamp's name, is the name when `near` says
-    /// lamp-name heard it near, [`NAME_NEAR_LEAST`] or more, within 1.3 s
-    /// of the line's start ([`named_near`]). Without it, as before. Before
-    /// any turn only.
-    pub fn hearing_the_name_near(mut self, near: NameNear) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.name_near = Some(near);
-        }
-        self
-    }
-
-    /// With [`Self::hearing_the_name_near`]: whether the owner's language
-    /// is French, so what French speech to text writes for "Hey Lamp," at a
-    /// line's start is read as the name's first word ([`named_near`],
-    /// #8381). Set from the owner's language at start; for tests. Before
-    /// any turn only.
-    pub fn hearing_french_calls(mut self, french: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.french_calls = french;
-        }
-        self
-    }
-
-    /// With [`Self::hearing_the_name_near`]: `told` is given the request
-    /// whose line [`named_near`] ruled not the name, lamp-name's near
-    /// hearing at its start on a first word, set off, that is not the name,
-    /// with that hearing's score, before its words are judged; the rule then counts no second sign for
-    /// that hearing (`LAMP_NAME_SIGN_TIED`, #8092). Before any turn only.
-    pub fn telling_near_not_the_name(mut self, told: RuledNotTheName) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.near_not_the_name = Some(told);
-        }
-        self
-    }
-
     /// A line that was only the lamp's name, with no words back, is judged
     /// by the rule with its own empty words, so the call word put in for it
     /// never counts as "its words calling it" (#8114; the worker always
@@ -7618,18 +7363,6 @@ impl Engine {
     pub fn knowing_the_name_in_a_line(mut self, best: wordless_call::BestHeard) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_in_line = Some(best);
-        }
-        self
-    }
-
-    /// `LAMP_NAME_AS_A_SENTENCE=on`, with [`Self::hearing_the_name_near`]:
-    /// a line's first word said as a sentence of its own, more said after
-    /// it, is the name when lamp-name heard it near at the line's start,
-    /// even when it doesn't sound like the name ([`a_sentence_of_its_own`],
-    /// #5277). Without it, as before. Before any turn only.
-    pub fn taking_the_name_as_a_sentence(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.name_as_a_sentence = on;
         }
         self
     }
@@ -13268,32 +13001,6 @@ async fn spoken(
         CALLED_WORDS.to_owned()
     } else {
         text
-    };
-    // A first word set off and sounding like the lamp's name, which
-    // lamp-name heard near at the line's start, is the name
-    // (`LAMP_NAME_NEAR`): both signs, never one. Not when the line begins
-    // with an earlier piece's words, whose start is not this line's
-    // (reviewer-three's P3 on 194accd24).
-    let text = match &shared.name_near {
-        Some(near) if !went_on => {
-            let (text, not_the_name) = named_near(
-                request,
-                text,
-                said.lock().map_or((0, 0), |said| *said),
-                near,
-                shared.name_as_a_sentence,
-                shared.french_calls,
-            );
-            // The rule counts no second sign for that hearing
-            // (`LAMP_NAME_SIGN_TIED`, #8092).
-            if let Some(score) = not_the_name
-                && let Some(told) = &shared.near_not_the_name
-            {
-                told(request, score);
-            }
-            text
-        }
-        _ => text,
     };
     // Said by the lamp's name just before, whose request this line dropped
     // (`LAMP_SECOND_NAME_CARRIES`), when one person said both: the name's

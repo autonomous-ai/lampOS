@@ -34,9 +34,7 @@ use std::sync::{
 };
 
 /// How long after a computer's turn opens a line the person starts is
-/// answered as spoken to the lamp. Longer than the tap's
-/// ([`crate::attention::TAPPED_BEFORE_US`]): the person was not the one who
-/// asked, and may need a moment to notice. The design's 8 s, not measured.
+/// answered as spoken to the lamp. A tap uses this same window.
 pub const OPEN_FOR_US: u64 = 8_000_000;
 /// Why a turn whose window passed unused is dropped.
 pub const NOBODY_SPOKE: &str = "nobody spoke";

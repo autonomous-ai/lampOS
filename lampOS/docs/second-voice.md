@@ -205,7 +205,7 @@ For `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`:
 | Speech to text | Nova-3 uses the language code over `stt_language` | `SecondConfig::with_environment` |
 | The character | "Always speak English" becomes "Always speak Vietnamese", "Japanese", "Mandarin Chinese, in simplified characters" or "Korean"; a character without the rule gets it at its end. The call name stays "Lamp" | `ProviderConfig::instruction` |
 | The voice (ElevenLabs only) | vi, ja, zh: `eleven_flash_v2_5`, over `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), with V1's first voice for the language (`system/domain/device.go`): Ngan (vi), Shizuka (ja), Amy (zh). Speech tags are then off, as for any model that does not read them. ko: English's model, `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), kept (only where the unit names it: without the variable Korean keeps the configured `tts_model`, and with neither falls to `eleven_flash_v2_5`; every unit in `deploy/` that runs the second route names v4), so the speech tags stay on as in English, in Kanna's voice (`5I7B1di44aCL15NkP0jn`). V1 had no Korean voice; Kanna and v4 are a Korean native speaker's picks from a listening test ([#4473](https://github.com/autonomous-ai/lampOS/issues/4473#issuecomment-6535649111)): `eleven_flash_v2_5` drops the pitch at the end of a Korean sentence | `SecondConfig::with_environment`, `Language::voice`, `Language::speech_model` |
-| French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in English's default voice, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. With `LAMP_NAME_NEAR`, a French line opening "Et non,", "Hé non," or "Eh non," (everyday French: "Et non, je ne viens pas.") is the name only with lamp-name's near hearing (0.5 or more) and a face turned to the lamp, as a word of the name's shape is. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `second_provider::french_call_set_off`, `language::FRENCH_TIME` |
+| French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in English's default voice, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `language::FRENCH_TIME` |
 | Danish (#9703) | `da`: Nova-3 hears it; the character says "Always speak Danish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Danish, in the voice French has, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Danish voice, and none is the default until a Danish speaker's listening test. The owner can choose one of 40 Danish voices from ElevenLabs' Voice Library in the app (`lamp_msgs::chosen_voice::ELEVENLABS_VOICES`, #9703). Latin script, as Vietnamese and French: a turn heard in another script is asked again; no stop words. The name: the Danish call is "Hey Lamp", as in English and French, read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hej lampe, …", "Lampen er i stykker." and a bare "Lampe." are none). Deepgram `da` may write the English "Hey" as "Hej": "Hej Lamp, …" opens a line as "Hey Lamp, …" does, "Lamp" a whole word. What else `da` writes for the call is not seen on a lamp yet, so there are no stand-ins and no near-hearing reading as French's "Et non,". Danish is told after the character how to say a time (`DANISH_TIME`): the English "half past three" turned word by word is « halv tre », which is 2:30 in Danish; 3:30 is « halv fire » | `Language::voice`, `Language::speech_model`, `attention::written`, `language::DANISH_TIME` |
 | Spanish (#10520) | `es`: Nova-3 hears it (Latin American Spanish, the first owner in Argentina); the character says "Always speak Spanish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Spanish, in the voice French and Danish have, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Spanish voice, and none is the default until a Spanish speaker's listening test. Spanish voices from ElevenLabs' Voice Library for the app's chooser are #10549's (Mobile and the backend, as Danish's were #9789's). Latin script, as Vietnamese, French and Danish: a turn heard in another script is asked again; no stop words. The name: the Spanish call is "Hey Lamp", as in English, French and Danish, read as English reads it; "lámpara", the everyday word for a lamp, is never the name, nor "lampara" written without its accent ("Ey lámpara, …", "La lámpara está rota." and a bare "Lámpara." are none). Deepgram `es` may write the English "Hey" as "Ey", "Hei" or "Hay": each opens a line as "Hey Lamp, …" does, "Lamp" a whole word; a bare "Hay" ("there is") is never a call. What else `es` writes for the call is not seen on a lamp yet, so there are no stand-ins. No time rule as French's and Danish's: the English clock's words turned word by word come out right in Spanish ("half past three" is « las tres y media ») | `Language::voice`, `Language::speech_model`, `attention::written` |
 | English-only gates | #926: a cut-in with no English word is no fragment in any of them; Vietnamese, written in the Latin script, still asks again for a turn heard in another script, while Japanese, Chinese and Korean have no `--ask-unclear` (their script is the conversation's own). The stop-word stream: Vietnamese keeps it, hearing in Vietnamese with #2939's Vietnamese backchannels; Japanese, Chinese and Korean, which it has no words for, have none | `not_speech::unclear_arguments_from_environment`, `not_speech::unclear_in_conversation`, `stop_words::listen`, the coordinator's stop stream |
@@ -1987,8 +1987,7 @@ order is kept. A written turn is the same from the chat on.
     no other voice since: kept as said in a quiet room for a join
     (LAMP_FIRST_SECONDS_QUIET)`. Its levels' thread is started after
     `--addressed`'s looks, and reads them beside the levels whichever
-    started first (`Heeding::levels_looks`), so `--addressed` and
-    `LAMP_NAME_NEAR`'s face check keep their looks with it on. With no rule (`Engine::telling_one_speaker`
+    started first (`Heeding::levels_looks`), so `--addressed` keeps its looks with it on. With no rule (`Engine::telling_one_speaker`
     unset), nothing carries. Carried, the line is never held as a short
     sound, and the rule is given its words with the name line's words before them when
     those begin with the name ("Lamp. So I have a meeting at three…"), or
@@ -2079,97 +2078,9 @@ order is kept. A written turn is the same from the chat on.
     "Lamp,", heard right and misheard, lone calls, and a colleague's line
     within 2.5 s of a call, in a quiet and a busy room: no request lost,
     lone calls answered, nothing carried to another person.
-- **With `LAMP_NAME_NEAR=on`, a first word like the name, heard near, is
-  the name** (off unless set; branch `first/name-carries`, 22 Oct). In
-  that night's played rounds on lamp-4ace, 24 of 132 lines that began with
-  the name had it written as another word (Louvre 7, Month 4, Length 2,
-  Life, Light, Lane, Lynn and others; Swedish and British voices most), and
-  lamp-name said nothing at its bar of 0.9 for lines whose clean files
-  scored 0.97 to 1.00. With the switch, in both halves:
-  - **lamp-name says its near hearings** (`--near`, 0.5 with the switch)
-    on `name/near`, when each is over, with its highest score; nothing it
-    says elsewhere changes ([name.md](name.md)).
-  - **The second route takes a first word as the name only with both
-    signs** (`named_near`): it is set off (past a greeting at most, then a
-    comma or a stop, or it is the whole piece, `first_word_set_off`) and
-    sounds like the name (`sounds_like_the_name`: one syllable from an L
-    to an M, P or N, never a person's name of that shape a colleague may
-    call at a desk, `NAMES_OF_ITS_SHAPE` ("Lynn, pass me that"), or one of
-    the words written for "Lamp" on lamp-4ace, `HEARD_FOR_THE_NAME`); and lamp-name's near hearing reached 0.5
-    (`NAME_NEAR_LEAST`) from 0.3 s before the line's first sound to 1.3 s
-    after (`Heeding::near_name`). A word of the shape alone
-    (`LikeTheName::Shape`) also needs a close face turned to the lamp
-    over the line (`Heeding::turned_to_the_lamp`), judged as
-    `--addressed` judges one (`addressed::Looks::between`, Sixth's P2s on
-    1600b0a69): the eyes' looks from 1.5 s before the line to its end,
-    kept by `Heeding::looking_for_near`, at least two, a face of
-    `CLOSE_FACE_HEIGHT` or more turned to it in `FACING_SHARE` (0.4) of
-    them, so neither a far face nor one turning to it after the line
-    counts. With the eyes
-    reading speaking (`LAMP_EYES_SPEAKING`), one turned to it must be seen
-    speaking the line too, so the listener's face never carries a
-    colleague's "Leon, can you…" (reviewer-three's P3). Without speaking
-    faces read, the face turned to the lamp may be another's than the
-    speaker's: a close listener facing the lamp while a close colleague,
-    turned away, says "Leon, pass that" lets the name carry. It is the
-    same limit `--addressed` has, and only `LAMP_EYES_SPEAKING` closes it
-    (Sixth's P3 on c0890e8db). People's names
-    have the shape ("Leon", "Lynne", "Laine", "Lon", "Lem"), and a list of
-    them always trails (reviewer-three's P2 on 194accd24); the words
-    written for "Lamp" need the near hearing alone. "Louvre" set off as a
-    name calls the lamp by its text too, near hearing or not
-    (`attention::STAND_ALONE_INS`, 25 Oct, [attention.md](attention.md)). A line that begins
-    with an earlier piece's words (`before`) is never rewritten: its start
-    is not that word's (the P3). Then "Lamp" takes the word's place, so
-    the rule and the model read the call, and a lone one waits for the line
-    after it as a name does (`LAMP_SECOND_NAME_CARRIES`). Either sign
-    alone changes nothing: "Thanks," with a near hearing, or "Right, …"
-    with none.
-  - **The journal** says which signs held and the near score, never the
-    words.
-  - **What it costs:** offline, the played lines with no name reached 0.5
-    in 1 of 24 (mid-line); on AMI the bare-name model is heard at 0.5 43
-    times an hour against 10 at 0.9 ([bare-name.md](bare-name.md)), before
-    the word's sign. To be counted on lamp-4ace against d01–d12 and the
-    AMI side talk before the voice's half is turned on.
-  - **Tests:** `second_provider::tests::name_near`,
-    `worker::tests::a_near_hearing_counts_only_around_the_lines_start`,
-    and lamp-name's
-    `a_near_bar_says_hearings_under_the_bar_and_changes_nothing_else`.
-- **With `LAMP_NAME_AS_A_SENTENCE=on` beside `LAMP_NAME_NEAR=on`, a first
-  word said as a sentence of its own, heard near, is the name** (off unless
-  set, on in the product since 10 Nov, #6078; #5277). On lamp-52e6 on 4 Nov (sw5008f, request 24, the product's
-  switches and no other) the owner's "Lamp. I'm going out later. Do I need
-  an umbrella?", the relay's speech to text writing the name a sentence of
-  its own 3 times of 3, went unanswered: lamp-name heard the name near at
-  0.67 by the line's start, but the lamp's own transcript wrote its first
-  word as one that doesn't sound like the name, so `named_near` left it,
-  `LAMP_NAME_SECOND_SIGN` dropped the room's hearing ("its words not
-  calling it"), and the model declined. Off, as before, byte for byte.
-  With it, `named_near` also takes a first word that doesn't sound like
-  the name (`LikeTheName::Not`) when it is said as a sentence of its own
-  (`a_sentence_of_its_own`): a full stop, a question mark or an
-  exclamation mark right after it, more words after that, letters only,
-  and lamp-name's near hearing at 0.5 or more by the line's start, with no
-  face asked. "Lamp" takes its place, as above, so the rule and the model
-  read the call. Never a word said to a person
-  (`attention::SAID_TO_A_PERSON`: "Ma'am. Could you …", "Sir. …", "Dad? …"
-  stay #3945's), a person's name of the name's shape
-  (`NAMES_OF_ITS_SHAPE`), a greeting, or a word a line opens with that is
-  said (`OPENS_SET_OFF`, `NOT_A_NAME`: "Thanks. …", "Tomorrow. …"). A word
-  set off by a comma only ("Daniel, …") is unchanged: a person is called
-  so as often as the lamp. A word of the name's shape still needs a face
-  ("Leon. Pass me that."). The journal names the switch with the near
-  score, never the word. Written "Lamp." the line already calls by its
-  text, switch or not.
-  - **What it costs:** a person called by another name as a sentence of
-    its own ("Anna. Can you …") with lamp-name's near hearing at 0.5 by the
-    line's start is taken as the lamp called. Not yet counted on a lamp.
-  - **Lamp check:** the owner set on lamp-52e6 (sw5008 lines) with the
-    switch on: the umbrella line answered, the desk lines held as before.
-  - **Tests:** `second_provider::tests::name_near::the_umbrella_line_with_the_name_said_as_a_sentence_is_asked_as_the_name`,
-    `with_the_name_as_a_sentence_a_line_said_to_a_person_is_still_held` and
-    `a_first_word_is_a_sentence_of_its_own_only_before_a_stop_and_more_words`.
+- Near scores are for diagnostics. The recognizer’s opening word reaches
+  the model unchanged, including names and family terms.
+
 - **With `LAMP_SECOND_QUIET_HELD=on` the quiet after a pause isn't sent**
   (off unless set; needs `LAMP_SECOND_EARLY_FINALIZE=on`; the backend on
   #2135 and the first builder on #1722, 21 Oct 13:1x). Deepgram bills each
@@ -5456,8 +5367,7 @@ after a take-over, but now for every turn:
     (#8555, the first builder's call on 25 Nov), a line let out joins the
     piece it cut short when that piece called the lamp (its name heard, a
     tap or words calling it, or `LAMP_SAID_TO_ME` letting it through as
-    said to the lamp; a stand-in such as "Hey Man," that `LAMP_NAME_NEAR`
-    ruled not the name does not count) and no other voice or two faces were seen speaking
+    said to the lamp) and no other voice or two faces were seen speaking
     in the conversation, in any room: `... cut short D ms before it began:
     the first piece called the lamp, cosine 0.49, no face in view; ...`
     (`Heeding::called_in_the_band`, as `Joined::NoSecond`). Someone who has
@@ -5876,11 +5786,7 @@ after a take-over, but now for every turn:
     (LAMP_NAME_SAID_TO_A_PERSON)`, counts and the list's word only. Never
     on the list: the lamp's name, "lamb", `STAND_INS`, `STAND_ALONE_INS`,
     `HEARD_FOR_THE_NAME`, `NAMES_OF_ITS_SHAPE`, a word that isn't
-    alphabetic. Known costs: "man" and "mom" stay stand-ins (the text
-    calls them before the hearing matters; with `LAMP_MOM_NOT_THE_NAME=on`,
-    on in the product since 26 Nov 2026, "mom" no longer is: none of 196
-    played calls came back as it on lamp-74ff that night, and "Mom, can I
-    have a snack?" was answered by it), and a "Lamp, …" written
+    alphabetic. "Mom" is never a stand-in. A "Lamp, …" written
     "Ma'am, …" (#3923) needs a face, a conversation or closeness. Lamp
     check on c0a4 (28 Oct): a person's "Ma'am, …" heard as the name at
     1.00 was held, two "Lamp, …" calls were answered
@@ -6125,29 +6031,12 @@ after a take-over, but now for every turn:
     `with_hey_only_a_call_is_hey_lamp_at_the_lines_start` (with the
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
-  - **One simple rule, with `LAMP_SIMPLE_CALL=on`** (on in the product's
-    lamp-voice.service; the product owner, 27 Nov 2026: "we just start with
-    a simple 'hey lamp' + 20s renewing. then we'll slowly add one thing at a
-    time and always make sure the quality is good."; and of a call read from
-    the transcript, "this is a really dumb solution… you just make it worse":
-    the wake word is the detector's, as in every voice assistant). It decides
-    alone whether a line is the lamp's, after every older rule has run and
-    with none of their verdicts kept (`Heeding::simple_verdict`, in
-    `judged_verdict`):
-    - **The call is the "Hey Lamp" detector alone**: lamp-name's own wake for
-      the line, its hearing of the name for the line's own sound
-      (`hearing_counts_for_line`) begun within `HEY_AT_THE_START_US` (2.5 s)
-      of its start, as `LAMP_NAME_HEY_ONLY` bounds a start hearing, at the
-      detector's own decision with no score bar of this rule's
-      (`Attention::simple_called`). The words, only for understanding the
-      request, decide nothing: "Hey, Lynn." heard at its start is a call,
-      "Hey Lamp" written with no hearing is none, and a hearing past the
-      start is none. Its known false wakes are measured on lamp-dbda (27 Nov:
-      "OK Lamp" at 1.000, "lamp" mid-sentence at 0.999) and fixed in the
-      detector, by retraining it with them as not-calls (#8844), never by a
-      rule here. A head tap is a call, and so is a turn a computer opened
-      within 8 s of its `turn.start` (`control_turn`, `docs/control.md`). A
-      line going on from a call is the call's, and so is a line begun within
+  - **One simple rule, with `LAMP_SIMPLE_CALL=on`** (on in the product).
+    - A detector wake at the start and an explicit “Hey Lamp” at the start of
+      the transcript independently count as calls. A later mention, “Mom”,
+      or a similar word cannot start a turn by text. A tap also opens an
+      eight-second window to start speaking, as does a computer turn.
+      A line going on from a call is the call's, and so is a line begun within
       `CALL_CARRIES_FOR` (15 s) of a call (`called_at`, which an answer
       doesn't clear).
     - **The window**: a line begun within `follows_on::WITHIN_US` (20 s) of
@@ -6300,11 +6189,11 @@ after a take-over, but now for every turn:
       beginning (`name/rising`, lamp-name's first sign of every hearing)
       from 15 s before it (`CALL_CARRIES_FOR`) to 2.5 s into it
       (`attention::HEY_AT_THE_START_US`), the lamp's words ended within
-      20 s of it (`follows_on::WITHIN_US`), a head tap within 2 s before it
+      20 s of it (`follows_on::WITHIN_US`), a head tap within 8 s before it
       (`attention::TAPPED_BEFORE_US`), a turn a computer opened, or a
       call so shown within 15 s before it (the rule's `after_the_call`). Words
-      alone are no sign, as under the rule: room talk with no call stays
-      resting. Until a sign it is said resting (`coordinator::quiet_line`);
+      alone are unavailable at this stage. Until a sign it is said resting
+      (`coordinator::quiet_line`);
       once said, it stays said. The journal says `request N: a line with no
       call yet: not said on voice/state (LAMP_SIMPLE_CALL, #8875)` once a
       line, and `… a call came M ms into the line: said on voice/state` if
@@ -9847,7 +9736,7 @@ Reported by the builders:
   taps from `controls/touch` every 20 ms (`bus_out::TapsIn`, fresh for
   2 s, none that stopped the lamp's speech), and each verdict is given the
   taps taken since the last (`Heeding::hearing_taps`). A tap let go within
-  2 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
+  8 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
   sound, calls it, with `LAMP_SIMPLE_CALL` too. A short press of the
   primary button (Controls' button `Tap`, under 2 s) is such a tap on both
   routes (`bus_out::is_tap`, #9641); its 2 s and 5 s holds are not. Like

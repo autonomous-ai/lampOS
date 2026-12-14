@@ -318,6 +318,17 @@ cần công tắc, nhưng bản cũ hơn sẽ từ chối `also`. Tắt thì cô
 cầu y hệt như trước. Chi tiết: [danh mục tiếng Anh](../switches.md),
 [memory.md](../memory.md).
 
+## Mở lượt nói với `LAMP_SIMPLE_CALL` (#10573)
+
+Đèn nhận lời gọi khi bộ nhận diện nghe tên ở đầu câu hoặc khi bản chép
+lời bắt đầu bằng hai từ “Hey Lamp”, không phân biệt hoa thường và dấu câu.
+Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
+từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi
+chạm đầu hoặc nhấn nhanh nút chính, người dùng có 8 giây để bắt đầu nói.
+Mỗi lần điểm nhận diện vượt ngưỡng sau khi xuống dưới ngưỡng là một lời
+gọi mới. Một chuỗi điểm cao liên tục chỉ tính một lần. Nếu không có điểm
+mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian chờ 1 giây.
+
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
