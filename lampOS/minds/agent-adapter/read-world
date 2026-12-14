@@ -1,0 +1,18 @@
+#!/bin/sh
+# The lamp's state for its mind: the kept value of each state topic, exactly as the bus
+# tool prints it (a header object, one space, the payload object), one line a topic.
+# Read-only, one sudo for the whole read (measured on the test lamp: 27 topics in 0.10 s).
+# The topics are those of Core Loop's state map (issue #10454); the adapter picks the
+# fields and passes nothing else on.
+BUS=/var/tmp/lamp-bus-lv
+ROOT=/run/lampos-bus
+exec sudo -n /bin/sh -c 'bus=$0; root=$1; shift; for t in "$@"; do "$bus" --root "$root" latest "$t" 2>/dev/null; done; exit 0' \
+  "$BUS" "$ROOT" \
+  body/joint_states body/limits expression/state light/state \
+  room/presence room/state room/activity \
+  humans/faces/tracked humans/familiar humans/doing \
+  ears/level ears/classes air/state \
+  controls/state controls/touch_state \
+  voice/state voice/link voice/activity voice/mute voice/privacy \
+  speaker/state character/energy board/state board/heat lamp/health \
+  tasks/status schedule/due world/state

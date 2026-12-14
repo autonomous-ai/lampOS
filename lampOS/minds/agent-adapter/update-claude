@@ -1,0 +1,30 @@
+#!/bin/sh
+# update-claude: bring Claude Code in this account up to date before a Claude Code window starts.
+# The owner, 14 Dec 2026: the lamp follows new versions by itself and nobody is asked about a version.
+# A headless run does not check for updates by itself (measured 14 Dec), so the window's start calls this.
+# Every wait is bounded (Reviewer 1's finding, 14 Dec): each version probe (PROBE s, default 10), the
+# update (LIMIT s, default 120), and the whole step with its output collection (LIMIT + 2*PROBE + 5 s).
+# It always exits 0: on an error or at a limit the window starts on the version it has, and the
+# window's own check of the binary follows this step.
+# Usage: update-claude [LIMIT seconds for the update, default 120]
+LIMIT="${1:-120}"
+case "$LIMIT" in ''|*[!0-9]*) LIMIT=120 ;; esac
+PROBE="${UPDATE_CLAUDE_PROBE:-10}"
+case "$PROBE" in ''|*[!0-9]*) PROBE=10 ;; esac
+if [ "${UPDATE_CLAUDE_INNER:-}" != 1 ]; then
+  UPDATE_CLAUDE_INNER=1 timeout -k 3 "$((LIMIT + 2 * PROBE + 5))" "$0" "$LIMIT" < /dev/null
+  code=$?
+  [ "$code" = 0 ] || printf 'claude code: update step stopped with code %s, starting on the version it has\n' "$code"
+  exit 0
+fi
+LOG="$HOME/mind/claude-update.log"
+BIN="$HOME/.local/bin/claude"
+export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/mind/claude-home}"
+before=$(timeout -k 2 "$PROBE" "$BIN" --version < /dev/null 2>/dev/null | head -n 1)
+t0=$(date +%s)
+result=$(timeout -k 5 "$LIMIT" "$BIN" update < /dev/null 2>&1 | tr -d '\033' | grep -i -E 'up to date|to version|updated|error|failed' | head -n 3 | tr '\n' ' ')
+t1=$(date +%s)
+after=$(timeout -k 2 "$PROBE" "$BIN" --version < /dev/null 2>/dev/null | head -n 1)
+printf '%s\tbefore=%s\tafter=%s\tseconds=%s\tresult=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${before:-none}" "${after:-none}" "$((t1 - t0))" "${result:-none}" >> "$LOG"
+printf 'claude code: %s -> %s in %s s\n' "${before:-none}" "${after:-none}" "$((t1 - t0))"
+exit 0
