@@ -9,30 +9,60 @@ pub(super) fn handles(services: &dyn Services, asked: Asker) -> bool {
 /// A quoted say has already passed the say service's admission checks.
 /// Its framing is for local models only. Never forward it as a user request.
 pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
-    let reason = if let Some(words) = crate::say::quoted_words(turn) {
-        match play_words(
-            shared,
-            (request, Instant::now()),
-            (words, None, crate::say::tts_cache::MOST_FRAMES as usize),
-            "quoted say",
-            false,
-        )
-        .await
-        {
-            None => return,
-            Some((0, _)) => Fault::StalledResponse,
-            Some(_) => return complete_fixed(shared, request).await,
-        }
-    } else {
-        Fault::Protocol
+    let Some(words) = crate::say::quoted_words(turn) else {
+        shared
+            .emit(ProviderOutput::TurnFailed {
+                request,
+                stage: FailedStage::AwaitingResponse,
+                reason: Fault::Protocol,
+            })
+            .await;
+        return;
     };
+    if deliver(shared, request, words, None).await {
+        complete_fixed(shared, request).await;
+    }
+}
+
+/// A quote or one item of a reminder group. Only a complete, nonempty
+/// synthesis may advance the group or produce a completion event.
+pub(super) async fn deliver(
+    shared: &Shared,
+    request: u64,
+    words: &str,
+    reminder_index: Option<usize>,
+) -> bool {
+    let reminder = reminder_index.is_some();
+    let Some((played, whole)) = play_words(
+        shared,
+        (request, Instant::now()),
+        (words, None, crate::say::tts_cache::MOST_FRAMES as usize),
+        if reminder {
+            "local reminder"
+        } else {
+            "quoted say"
+        },
+        reminder,
+    )
+    .await
+    else {
+        return false;
+    };
+    if played > 0 && whole.is_some() {
+        return true;
+    }
     shared
         .emit(ProviderOutput::TurnFailed {
             request,
-            stage: FailedStage::AwaitingResponse,
-            reason,
+            stage: if played > 0 || reminder_index.is_some_and(|i| i > 0) {
+                FailedStage::Responding
+            } else {
+                FailedStage::AwaitingResponse
+            },
+            reason: Fault::StalledResponse,
         })
         .await;
+    false
 }
 
 pub(super) async fn answer(
