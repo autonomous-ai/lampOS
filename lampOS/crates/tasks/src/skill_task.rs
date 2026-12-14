@@ -9278,8 +9278,8 @@ mod tests {
     /// #9646, #9647: the folders a per-turn agent's namespace (#9671)
     /// binds writable for its turn, exactly as lamp-tasks makes them on the
     /// lamp (`lampos`'s home /var/lib/lampos-tasks, the product unit's): a
-    /// skill run's `skill-<run id>` right in the project, a make's or live
-    /// ask's `make-...` right in the make work folder, a spoken turn's fresh
+    /// skill run's `skill-<run id>` right in the project, a make's
+    /// `make-...` right in the make work folder, a spoken turn's fresh
     /// folder right in `/var/lib/lampos-<engine>/work`; no deeper path.
     #[test]
     fn a_per_turn_agents_turn_folders_are_the_namespaces_writable_ones() {

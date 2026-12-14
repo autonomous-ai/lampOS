@@ -6725,9 +6725,7 @@ With a session built:
   <N> s; its agent: started (the lamp's default agent)`. A skill's answer is kept only when the launcher claimed the start
   and the fence said the script started (`Live::ran`); otherwise the run fails
   closed, as before. A make's answer is its folder's `answer.md`, else its chat
-  (`make_answer`); a per-turn Codex or Claude Code live ask's, its
-  `answer.md`, else any chat answer (`voice_ask::run_answer`), as on
-  Harness's path; OpenClaw's asks as before (`make_answer`). A cancelled run or one past its deadline is aborted on the
+  (`make_answer`). A cancelled run or one past its deadline is aborted on the
   gateway (`chat.abort`).
 - **One turn at a time.** Turns go in one at a time, spoken tasks ahead of
   skill runs and makes, then the oldest first. Each turn's text is the one
@@ -7136,8 +7134,8 @@ home: a spoken turn in a fresh folder of its own,
 `/var/lib/lampos-<engine>/work/<run id>` (0700, made at its start and removed
 once its process ended, answered, failed or stopped; the session is not
 ready without the work root), a skill run's turn in its run folder
-(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), a make's or
-live ask's in its make folder (`.../lamp-tasks/lamp/make-...`): the only
+(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), a make's in
+its make folder (`.../lamp-tasks/lamp/make-...`): the only
 folder the namespace binds writable for that turn, so nothing a turn writes
 becomes config a later turn reads. Its JSON lines are read as a
 Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
@@ -7163,16 +7161,12 @@ reads such an agent signed out (its login lives only in its namespace), so a
 spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
 while its direct session takes runs (above, "Refused at `prepare`").
 
-A skill's `do.task`, a make and a live ask on Codex or Claude Code, the
-lamp's default, take the same path as a skill run or make on Hermes's direct
-session (a live ask as a gateway agent's, with no linked service, which is
-refused `no_services` as on OpenClaw)
+A skill's `do.task` and a make on Codex or Claude Code, the lamp's default,
+take the same path as a skill run or make on Hermes's direct session
 (`skill_turn`: the run's skill-start grant, its prompt naming the launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, the answer kept only when the
-launcher claimed the start and the fence said the script started; a live
-ask's, its `answer.md`, else the agent's final chat answer, as on Harness's
-path, so an ask answered only in chat is told, while a make's plain chat is
-still dropped), but only
+launcher claimed the start and the fence said the script started; a make's
+answer as above, `make_answer`), but only
 while the agent's program is lamp-update's namespaced one
 (`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` with
 `#!/bin/sh`, then `# lampOS: <engine> in its own namespace for lamp-tasks'

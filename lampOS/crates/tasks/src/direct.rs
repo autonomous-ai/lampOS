@@ -14,7 +14,7 @@
 //! ([`lamp_agent_gateway::process`]) and is ready only once lamp-update
 //! installed the agent, and every turn only while that program is
 //! lamp-update's namespaced wrapper ([`fence_gate`]): spoken tasks, a
-//! skill's run, a make and a live ask alike ([`takes_runs`]).
+//! skill's run and a make alike ([`takes_runs`]).
 //!
 //! # The plan
 //!
@@ -2759,18 +2759,9 @@ pub fn skill_turn(
         Some(End::Answered(answer)) if makes => {
             eprintln!("{line}");
             // As the Harness path: a make's answer is its folder's
-            // `answer.md`, else a make's answer in its chat (`make_answer`);
-            // a per-turn Codex or Claude Code live spoken ask's, any chat
-            // answer (`voice_ask::run_answer`), as an ask's answer is plain
-            // sentences (#9646, #9647); OpenClaw's asks are as they were.
+            // `answer.md`, else a make's answer in its chat (`make_answer`).
             let chat = Some((answer.as_str(), false));
-            let taken = if run.skill == crate::voice_ask::SKILL
-                && matches!(direct.engine, EngineKind::Codex | EngineKind::Claude)
-            {
-                crate::voice_ask::run_answer(folder, chat)
-            } else {
-                crate::skill_make::make_answer(folder, chat)
-            };
+            let taken = crate::skill_make::make_answer(folder, chat);
             if let Some((text, _)) = taken {
                 let _ = run.answer.set(text);
             }

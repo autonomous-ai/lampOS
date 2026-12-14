@@ -3346,10 +3346,7 @@ Khi đã có phiên:
   năng chỉ được giữ khi launcher đã nhận lần khởi động và hàng rào báo script
   đã chạy (`Live::ran`); nếu không, lượt chạy thất bại đóng, như trước. Câu trả
   lời của make là `answer.md` trong thư mục của nó, nếu không có thì lấy từ
-  chat (`make_answer`); của câu hỏi trực tiếp của Codex hoặc Claude Code là
-  `answer.md`, nếu không có thì bất kỳ câu trả lời chat nào
-  (`voice_ask::run_answer`), như trên đường Harness; câu hỏi của OpenClaw như
-  trước (`make_answer`). Lượt bị hủy hoặc quá hạn được dừng trên gateway
+  chat (`make_answer`). Lượt bị hủy hoặc quá hạn được dừng trên gateway
   (`chat.abort`).
 - **Mỗi lần một lượt.** Các lượt vào lần lượt từng cái: việc nói ra trước lượt
   kỹ năng và make, rồi cũ nhất trước. Văn bản của mỗi lượt giống của một phiên:
@@ -3767,8 +3764,8 @@ thư mục cấu hình của agent: việc nói trong một thư mục mới ri�
 `/var/lib/lampos-<engine>/work/<run id>` (0700, tạo khi bắt đầu và xóa khi
 tiến trình kết thúc, dù trả lời, hỏng hay bị dừng; thiếu thư mục gốc work thì
 phiên không sẵn sàng), skill run trong thư mục run của nó
-(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), make hay câu
-hỏi trực tiếp trong thư mục make của nó (`.../lamp-tasks/lamp/make-...`):
+(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), make trong thư
+mục make của nó (`.../lamp-tasks/lamp/make-...`):
 thư mục duy nhất namespace cho ghi trong lượt đó, nên không gì một lượt ghi
 trở thành cấu hình mà lượt sau đọc. Dòng JSON của nó được đọc như sự kiện của một run Hermes;
 tiến trình kết thúc mà không có kết thúc thì hỏng với lỗi cuối nó nói. Người
@@ -3793,15 +3790,12 @@ phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nh�
 chạy. Test:
 `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
 
-`do.task` của một skill, một make và một câu hỏi trực tiếp trên Codex hoặc
-Claude Code, agent mặc định của đèn, đi cùng đường như skill run hay make trên
-phiên trực tiếp của Hermes (câu hỏi trực tiếp như của một gateway agent,
-không có dịch vụ liên kết, bị từ chối `no_services` như trên OpenClaw) (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
+`do.task` của một skill và một make trên Codex hoặc Claude Code, agent mặc
+định của đèn, đi cùng đường như skill run hay make trên phiên trực tiếp của
+Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, câu trả lời chỉ được giữ khi
-launcher đã nhận lần chạy và fence báo script đã chạy; của câu hỏi trực tiếp
-là `answer.md`, nếu không có thì câu trả lời chat cuối của agent, như trên
-đường Harness, nên câu hỏi chỉ trả lời trong chat vẫn được nói, còn chat
-thường của make vẫn bị bỏ), nhưng chỉ khi chương
+launcher đã nhận lần chạy và fence báo script đã chạy; câu trả lời của make
+như trên, `make_answer`), nhưng chỉ khi chương
 trình của agent là bản có namespace của lamp-update
 (`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` có
 `#!/bin/sh`, rồi `# lampOS: <engine> in its own namespace for lamp-tasks'

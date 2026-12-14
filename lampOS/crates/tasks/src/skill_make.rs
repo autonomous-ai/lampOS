@@ -1568,8 +1568,7 @@ impl MakeGateway {
 
     /// [`Self::of`], with the lamp's Hermes picked as a gateway agent while
     /// its direct session is on (`crate::direct::takes_runs`): a make goes
-    /// into its kept session. A live ask keeps [`Self::of`]: on Hermes it
-    /// is not on the direct path; on Codex or Claude Code both are.
+    /// into its kept session.
     pub fn of_direct(runner: Arc<crate::skill_task::HarnessRunner>) -> Self {
         Self::picking(runner, true)
     }
@@ -1584,8 +1583,8 @@ impl MakeGateway {
                 {
                     Ok(MakeAgent::Gateway(engine))
                 }
-                // Codex and Claude Code (#9646, #9647): a make and a live
-                // ask alike, only on their direct path, only while their
+                // Codex and Claude Code (#9646, #9647): a make only on
+                // their direct path, only while their
                 // program is lamp-update's namespaced one
                 // (`crate::direct::takes_runs`).
                 Some((
