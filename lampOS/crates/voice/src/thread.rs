@@ -83,6 +83,13 @@ pub(crate) const REMEMBERED_FOR: Duration = Duration::from_secs(600);
 /// the last of the five answered nine times in two minutes
 /// (`docs/conversation-thread.md`).
 pub const GOING_ON_FOR: Duration = Duration::from_secs(45);
+
+/// Use the conversation duration for both live and queued speech. Count
+/// from the actual last words so a long answer costs no reply time.
+pub(crate) fn continuing_call(end: Option<u64>, began_us: u64) -> bool {
+    end.is_some_and(|us| Duration::from_micros(began_us.saturating_sub(us)) <= GOING_ON_FOR)
+}
+
 /// A known person's session becomes the room's, once nobody known is at the
 /// lamp, only after this long with no exchange (first builder on #775:
 /// lamp-4ace stands sideways and seldom sees a face, so a person talking

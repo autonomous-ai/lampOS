@@ -2574,7 +2574,7 @@ order is kept. A written turn is the same from the chat on.
     plays, so the rest follows the line's clip with no wait. The rest's
     packets move the end of the lamp's words on as the answer's own do
     (`Shared::answer_words_sent`: `said_through`, then `Did::Said`), so with
-    `LAMP_SIMPLE_CALL` the 20 s conversation window runs from where the lamp
+    `LAMP_SIMPLE_CALL` the 45 s conversation window runs from where the lamp
     really stops, not from its bridge line. Told only up to the bridge, the
     window ran from the bridge, so a follow-up said 11 to 15 s after a rest
     longer than about 5 to 9 s fell past it and was held: a candidate cause
@@ -6150,23 +6150,20 @@ after a take-over, but now for every turn:
       line going on from a call is the call's, and so is a line begun within
       `CALL_CARRIES_FOR` (15 s) of a call (`called_at`, which an answer
       doesn't clear).
-    - **The window**: a line begun within `follows_on::WITHIN_US` (20 s) of
+    - **The window**: a line begun within `thread::GOING_ON_FOR` (45 s) of
       the end of the lamp's last words, measured to the line's start
       (`said_until_us`), is answered, whatever the camera, the room, the
       voices or its length. Every answer's words move that end on, the lamp's
       own news's too, and so do the route's fixed lines (a stop's "Okay,
       I'll stop there.", told to the rule as an answer's words are): every
-      time the lamp speaks, the window renews. A stop keeps the window (the
-      product owner, 27 Nov 2026: "any conversation has a 20s window so
-      reminder, proactive, chatting, etc."; on Fifth's gate on lamp-52e6 "So
-      which one is bigger?" after "Okay, I'll stop there." was held): the
+      time the lamp speaks, the window renews. After a stop, the
       lamp's words end where the stop cut them, by the time it is told at the
       latest, so words sent ahead and never played count for nothing, and
       anything it says after moves the end on. A hand or head stop ends the
       lamp's words when it is delivered, as the authority with no owner
       (`Engine::stop_through`), in the route (`Shared::said_until_us`) and
       in the rule (`Did::WentQuiet`), so a later line, told of the stop
-      (`after_stop`) or not, never starts a fresh 20 s, though
+      (`after_stop`) or not, never starts a fresh 45 s, though
       the stop told keeps the stop for 120 s (Reviewer-three's P2 on
       #8892). A stop said aloud ("never mind", "stop", "enough") is told to
       the rule at the stop, before its own line (`Shared::stop_said`), and
@@ -6180,7 +6177,7 @@ after a take-over, but now for every turn:
       the lamp spoke. A line with no
       words in it (a sound, a cough, room noise) is never answered, but as a
       call: `no words heard in it (LAMP_SIMPLE_CALL)`. A
-      checked short sound with a word in it, not a filler, is the rule's to
+      checked short sound with a word in it, including a hesitation, is the rule's to
       judge (`simple_judges` in the route), never the thread's 45 s
       (`sound_carries`), which a long answer or a late transcript outlasts
       (#8892, Reviewer-three's P2).
@@ -6245,7 +6242,7 @@ after a take-over, but now for every turn:
     - **Follow-ups under the simple rule.** Admitted lines keep the simple call note. The model cannot decline a follow-up, a cut-in or a carried line with `not_for_me`.
       - **Caller similarity is diagnostic only** (#10529). A line admitted by
         `SIMPLE_GOING_ON` stays admitted regardless of its CAM++ cosine to
-        the conversation's first caller. The 20 s window still expires
+        the conversation's first caller. The 45 s window still expires
         normally and a reply can renew it. A nearby TV can also continue
         the conversation. The worker logs the score against the historical
         0.30 reference, or the reason it is missing, and ends the counts
@@ -6300,7 +6297,7 @@ after a take-over, but now for every turn:
       beginning (`name/rising`, lamp-name's first sign of every hearing)
       from 15 s before it (`CALL_CARRIES_FOR`) to 2.5 s into it
       (`attention::HEY_AT_THE_START_US`), the lamp's words ended within
-      20 s of it (`follows_on::WITHIN_US`), a head tap within 2 s before it
+      45 s of it (`thread::GOING_ON_FOR`), a head tap within 2 s before it
       (`attention::TAPPED_BEFORE_US`), a turn a computer opened, or a
       call so shown within 15 s before it (the rule's `after_the_call`). Words
       alone are no sign, as under the rule: room talk with no call stays
@@ -6355,7 +6352,7 @@ after a take-over, but now for every turn:
     Journal at start: `a conversation opens only with "Hey Lamp" at a line's
     start, a tap or the lamp's own turn; …(LAMP_SIMPLE_CALL)`. A line let out
     says `its answer is played: "Hey Lamp", or a tap, called it` or `begun
-    within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)`.
+    within 45 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)`.
     Latency: none. Tests: `second_provider/worker/simple_call_tests.rs`.
   - **One reply window, with `LAMP_ONE_REPLY_WINDOW=on`** (on in the
     product's lamp-voice.service; the product owner's ruling of 26 Nov 2026:
@@ -6387,8 +6384,8 @@ after a take-over, but now for every turn:
     its own hook, so an empty answer is asked again only after the lamp's
     question, as before): a played "Two." after "Ready when you are!" was
     held as a short sound, and each held number let the 20 s lapse. Only
-    within 20 s of the lamp's words (`follows_on::WITHIN_US`), and never a
-    filler ("Uh.", `filler_only`; the Reviewer-lead's P2s on #8781). The
+    within 20 s of the lamp's words (`follows_on::WITHIN_US`), including a
+    hesitation such as "Uh." (#10573). The
     known cost, by the owner's rule that no sensor holds a line until
     measured: another voice's short line in the window can be answered. The cost: a mishearing of one or
     two words in the window is answered (#1712's "Surprise"). Journal at

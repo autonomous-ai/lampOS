@@ -138,7 +138,7 @@ Environment=LAMP_FIRST_SECONDS_QUIET=on
 Environment=LAMP_NAME_NEAR=on
 # Off until each sensor is 95%+ on the body (owner, 26 Nov): LAMP_ROOM_HELD_TALK, LAMP_EYES_SPEAKING.
 # LAMP_SIMPLE_CALL: the product owner, 27 Nov 2026 ("we just start with a simple 'hey lamp' + 20s renewing", "keep it
-# strictly 'Hey Lamp'"): a call is "Hey Lamp" in a line's words, a line within 20 s of the lamp's last words is answered,
+# strictly 'Hey Lamp'"): a call is "Hey Lamp" in a line's words, a line within 45 s of the lamp's last words is answered,
 # and no sensor or other rule holds or lets out a line. Its rules are its row in docs/switches.md.
 Environment=LAMP_SIMPLE_CALL=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the

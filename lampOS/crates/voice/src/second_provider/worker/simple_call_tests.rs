@@ -6,7 +6,7 @@
 //!
 //! With the switch a call is only a line whose words open with "Hey Lamp"
 //! (or a tap), and a hearing of the name alone never is, at any score. A line
-//! begun within 20 s of the end of the lamp's last words is answered whatever
+//! begun within 45 s of the end of the lamp's last words is answered whatever
 //! the camera, the room, the voices or its length, and every answer renews
 //! the window. Any other line is held. Without the switch, as before: on
 //! lamp-dbda (stable 16443) 21 lines were answered as "someone is turned to
@@ -290,12 +290,12 @@ fn simple_call_answers_every_line_in_the_window() {
     );
 }
 
-/// 25 s after the lamp's last words, no "Hey Lamp": held, face or none.
+/// 46 s after the lamp's last words, no "Hey Lamp": held, face or none.
 #[test]
 fn simple_call_holds_a_line_past_the_window() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
-    let mut heeding = heeding(true, Some(25));
+    let mut heeding = heeding(true, Some(46));
     let now = monotonic_us();
     assert_eq!(
         judged(
@@ -311,7 +311,7 @@ fn simple_call_holds_a_line_past_the_window() {
 
 /// Every answer renews the window: a follow-up 15 s after the lamp's words,
 /// its answer, then a follow-up 15 s after that answer (35 s after the
-/// first words) are answered; a line 30 s after the last answer is held.
+/// first words) are answered; a line 46 s after the last answer is held.
 #[test]
 fn simple_call_renews_the_window_with_every_answer() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -327,7 +327,7 @@ fn simple_call_renews_the_window_with_every_answer() {
         None
     );
     assert_eq!(
-        judged(&mut heeding, 11, now + 50 * S, "And the day after?", none()),
+        judged(&mut heeding, 11, now + 51 * S, "And the day after?", none()),
         Some(crate::second_provider::SIMPLE_HELD)
     );
 }
@@ -354,7 +354,7 @@ fn simple_call_answers_a_reply_to_the_lamps_news() {
     );
 }
 
-/// A bare "Hey Lamp." is a call, and its next line within 20 s is answered:
+/// A bare "Hey Lamp." is a call, and its next line within 45 s is answered:
 /// after the lamp's "Yes?", and as the line going on from the call before
 /// the lamp said anything (`continues_from`).
 #[test]
@@ -640,12 +640,9 @@ fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The audit's #28 and #29: no other window keeps a line past 20 s. Said
-/// 30 s after the lamp's words, a "Yes." to its question with every other
-/// window's sign on (the thread's, a skill's yes, the caller's renewal:
-/// `going_on`, `lamp_asked`) is held.
+/// A natural pause past the old cutoff still belongs to this conversation.
 #[test]
-fn simple_call_no_other_window_keeps_a_line_past_20_s() {
+fn simple_call_allows_a_reply_after_a_thirty_second_pause() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
     let mut heeding = heeding(true, Some(30));
@@ -655,20 +652,16 @@ fn simple_call_no_other_window_keeps_a_line_past_20_s() {
         lamp_asked: true,
         ..signs(None, Room::Quiet, vec![])
     };
-    assert_eq!(
-        judged(&mut heeding, 9, now, "Yes.", every_window),
-        Some(crate::second_provider::SIMPLE_HELD)
-    );
+    assert_eq!(judged(&mut heeding, 9, now, "Yes.", every_window), None);
 }
 
-/// A stop keeps the window (the product owner, 27 Nov 2026: "any
-/// conversation has a 20s window so reminder, proactive, chatting, etc."):
+/// A stop keeps the conversation open for its ordinary duration:
 /// it runs from the end of the lamp's last words, where the stop cut its
 /// answer or what it said after (its "Okay, I'll stop there."). On Fifth's
 /// gate on lamp-52e6, after "Okay, okay, never mind." and the lamp's "Okay,
 /// I'll stop there.", "So which one is bigger?" was held. After a
 /// stop, a line begun 5 s after the lamp's last words, the cut or its
-/// acknowledgment, is answered as the conversation going on; one begun 25 s
+/// acknowledgment, is answered as the conversation going on; one begun 46 s
 /// after is held, and so is one with no words; "Hey Lamp" still calls.
 #[test]
 fn simple_call_a_stop_keeps_the_window_from_the_lamps_last_words() {
@@ -710,12 +703,12 @@ fn simple_call_a_stop_keeps_the_window_from_the_lamps_last_words() {
             Verdict::Play(SIMPLE_GOING_ON),
             "5 s after, acknowledged {acknowledged}"
         );
-        let mut heeding = stopped(25, acknowledged);
+        let mut heeding = stopped(46, acknowledged);
         let now = monotonic_us();
         assert_eq!(
             judged(&mut heeding, 9, now, heard, none()),
             Some(crate::second_provider::SIMPLE_HELD),
-            "25 s after, acknowledged {acknowledged}"
+            "46 s after, acknowledged {acknowledged}"
         );
         let mut heeding = stopped(5, acknowledged);
         let now = monotonic_us();
@@ -724,7 +717,7 @@ fn simple_call_a_stop_keeps_the_window_from_the_lamps_last_words() {
             Some(crate::second_provider::SIMPLE_NO_WORDS),
             "no words, acknowledged {acknowledged}"
         );
-        let mut heeding = stopped(25, acknowledged);
+        let mut heeding = stopped(46, acknowledged);
         let now = monotonic_us();
         assert_eq!(
             judged(
@@ -745,12 +738,12 @@ fn simple_call_a_stop_keeps_the_window_from_the_lamps_last_words() {
 /// the product tells it. A hand's Stop is told as the next line begins
 /// (`after_stop`): an answer begun 10 s ago and sent 40 s ahead, stopped by
 /// a hand 5 s in; the next line, now, is answered as the conversation going
-/// on, and one 25 s later is held. A stop said aloud is told at the stop,
+/// on, and one 46 s later is held. A stop said aloud is told at the stop,
 /// before its own line, whose words the route counts from the stop: an
 /// answer begun 5 s ago and sent 40 s ahead, stopped aloud now, then "Okay,
-/// I'll stop there." for 1.5 s; a line 5 s after it is answered, and one 25 s
-/// after it is held. Every held line began before the words sent would have
-/// ended.
+/// I'll stop there." for 1.5 s; a line 5 s after it is answered, and one 46 s
+/// after it is held. Counting the unplayed tail would have admitted each
+/// held line.
 #[test]
 fn simple_call_a_stop_ends_the_lamps_words_where_it_cut_them() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -769,9 +762,9 @@ fn simple_call_a_stop_ends_the_lamps_words_where_it_cut_them() {
         "the line after a hand's stop"
     );
     assert_eq!(
-        judged(&mut heeding, 10, now + 25 * S, "And the other one?", none()),
+        judged(&mut heeding, 10, now + 46 * S, "And the other one?", none()),
         held,
-        "25 s after it"
+        "46 s after it"
     );
     // A stop said aloud, told at the stop, then its own line's words.
     let mut heeding = self::heeding(true, None);
@@ -795,12 +788,12 @@ fn simple_call_a_stop_ends_the_lamps_words_where_it_cut_them() {
         judged(
             &mut heeding,
             11,
-            line_until + 25 * S,
+            line_until + 46 * S,
             "And then we went to the market.",
             none()
         ),
         held,
-        "25 s after the stop's line"
+        "46 s after the stop's line"
     );
 }
 
@@ -809,8 +802,8 @@ fn simple_call_a_stop_ends_the_lamps_words_where_it_cut_them() {
 /// there: what was sent ahead and never played counts for nothing. A long
 /// answer begun 5 s ago and sent 40 s ahead is cut now by talk-over with no
 /// words in it, which is not answered. A line 5 s after the cut is answered
-/// as the conversation going on, and a room line 25 s after it is held,
-/// though it began before the words sent would have ended.
+/// as the conversation going on, and a room line 46 s after it is held,
+/// even though counting the unplayed tail would have admitted it.
 #[test]
 fn simple_call_a_cut_in_ends_the_lamps_words_where_it_cut_them() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -847,12 +840,12 @@ fn simple_call_a_cut_in_ends_the_lamps_words_where_it_cut_them() {
         judged(
             &mut heeding,
             4,
-            now + 25 * S,
+            now + 46 * S,
             "And then we went to the market.",
             none()
         ),
         Some(crate::second_provider::SIMPLE_HELD),
-        "25 s after the cut"
+        "46 s after the cut"
     );
 }
 
@@ -863,7 +856,7 @@ fn simple_call_a_cut_in_ends_the_lamps_words_where_it_cut_them() {
 /// line's place, and played clips chained in through the window it opened.
 /// "Lamp." with no hearing and no window is not let out; with lamp-name's
 /// hearing at its start it is, and one 3 s in, past the start, is not;
-/// begun within 20 s of the lamp's words it is; a line with no words and no
+/// begun within 45 s of the lamp's words it is; a line with no words and no
 /// hearing is not. Without the switch: always, as before.
 #[test]
 fn simple_call_a_kept_line_is_let_out_only_as_the_rule_lets_a_line_out() {
@@ -888,7 +881,7 @@ fn simple_call_a_kept_line_is_let_out_only_as_the_rule_lets_a_line_out() {
     );
     assert!(
         heeding(true, Some(5)).simple_lets_out(1, line, "Lamp."),
-        "within 20 s of the lamp's words"
+        "within 45 s of the lamp's words"
     );
     assert!(
         !heeding(true, Some(5)).simple_lets_out(1, line, ""),
@@ -967,9 +960,9 @@ fn simple_call_turns_the_switches_read_through_it_off() {
 }
 
 /// The window's edges (the Reviewer-lead's P3): a line begun 19 s after the
-/// end of the lamp's last words is answered, one begun 21 s after is held.
+/// end of the lamp's last words is answered, one begun 46 s after is held.
 #[test]
-fn simple_call_the_windows_edges_are_19_and_21_s() {
+fn simple_call_uses_the_thread_duration_from_the_end_of_speech() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
     let line = |ended_ago_s: u64| {
@@ -984,7 +977,10 @@ fn simple_call_the_windows_edges_are_19_and_21_s() {
         )
     };
     assert_eq!(line(19), None, "19 s");
-    assert_eq!(line(21), Some(crate::second_provider::SIMPLE_HELD), "21 s");
+    assert_eq!(line(21), None);
+    assert!(crate::thread::continuing_call(Some(S), 46 * S));
+    assert!(!crate::thread::continuing_call(Some(S), 46 * S + 1));
+    assert_eq!(line(46), Some(crate::second_provider::SIMPLE_HELD));
 }
 
 /// A spoken "Stop." in the window is judged as a line, as any line is: let
@@ -1411,7 +1407,7 @@ fn simple_call_a_line_let_go_from_memory_never_revives_its_hearing() {
 
 /// An unnamed follow-up is offered an app's tools only in answer to the
 /// lamp's own question (the First builder on #7570, 7 Dec 12:52: "a stray
-/// 'forty five minutes' changing a plan is real harm"). In the 20 s window,
+/// 'forty five minutes' changing a plan is real harm"). In the 45 s window,
 /// "Forty five minutes." after "Your plan is set." is answered but marked
 /// unasked; after "How long should each workout be?" it is not; a "Hey Lamp"
 /// line is never marked.
@@ -2328,7 +2324,7 @@ fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_agai
     let now = monotonic_us();
     let said = (now.saturating_sub(2 * S), now.saturating_sub(S));
     for (request, heard) in [(1, "नमस्ते, आप कैसे हैं?"), (2, "47")] {
-        // No answer of the lamp's within 20 s: the one rule holds the line.
+        // No answer of the lamp's within 45 s: the one rule holds the line.
         let mut heeding = heeding(true, None);
         heeding.asking_again(false);
         assert_eq!(
