@@ -6988,81 +6988,59 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
 /// alone, a line whose words end before a name ("Hey Lamp, my name is"), its
 /// answer held, and speech again as soon as its End is sent. The new line
 /// goes on from it: its Start says so (`continues_cut_off`), so the route
-/// asks the two as one, and its record says why. With
-/// `LAMP_WAIT_KEEPS_ANSWER=on` too, as on lamp-4ace, the name goes on at
-/// once, never waiting as a sound while the answer is awaited
-/// (`answer_waits`; before #2135 it was let go there).
+/// asks the two as one, and its record says why.
 #[test]
 fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
     let _one = super::pilot_faults::one_session();
-    for waits in [false, true] {
-        TEST_WAIT_KEEPS_ANSWER.with(|wait| wait.set(waits));
-        let run = run(Script {
-            second: false,
-            only: true,
-            open_name: true,
-            second_hears: Some("Hey Lamp, my name is"),
-            second_waits_first: true,
-            speak_again: Some(When::Ended(1)),
-            turns: 2,
-            turn_taking: TurnTaking::VadOnly,
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_WAIT_KEEPS_ANSWER.with(|wait| wait.set(false));
-        run.assert_clean();
-        assert!(
-            run.events("answer_waits").is_empty(),
-            "waits {waits}: {}",
-            run.summary()
-        );
-        let continues: Vec<(u64, bool)> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Start {
-                    request,
-                    continues_cut_off,
-                    ..
-                } => Some((*request, *continues_cut_off)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            continues,
-            [(1, false), (2, true)],
-            "waits {waits}: {}",
-            run.summary()
-        );
-        assert_eq!(run.events("open_name").len(), 1, "waits {waits}");
-        let went_on = run
-            .events("input_admitted")
-            .into_iter()
-            .filter(|admitted| admitted["goes_on_from_its_name"] == true)
-            .count();
-        assert_eq!(went_on, 1, "waits {waits}: {}", run.summary());
-        assert_eq!(
-            run.finished(1)["outcome"],
-            "user_interrupted",
-            "waits {waits}"
-        );
-    }
+    let run = run(Script {
+        second: false,
+        only: true,
+        open_name: true,
+        second_hears: Some("Hey Lamp, my name is"),
+        second_waits_first: true,
+        speak_again: Some(When::Ended(1)),
+        turns: 2,
+        turn_taking: TurnTaking::VadOnly,
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    assert!(run.events("answer_waits").is_empty(), "{}", run.summary());
+    let continues: Vec<(u64, bool)> = run
+        .seen
+        .second
+        .iter()
+        .filter_map(|input| match input {
+            ProviderInput::Start {
+                request,
+                continues_cut_off,
+                ..
+            } => Some((*request, *continues_cut_off)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(continues, [(1, false), (2, true)], "{}", run.summary());
+    assert_eq!(run.events("open_name").len(), 1);
+    let went_on = run
+        .events("input_admitted")
+        .into_iter()
+        .filter(|admitted| admitted["goes_on_from_its_name"] == true)
+        .count();
+    assert_eq!(went_on, 1, "{}", run.summary());
+    assert_eq!(
+        run.finished(1)["outcome"],
+        "user_interrupted",
+        "name continuation"
+    );
 }
 
 /// The call taking the next line (24 Oct): with the second route alone, a line
 /// that is only the lamp's name ("Lamp."), its answer held as the name's
-/// carry holds it, and speech again as soon as its End is sent. With
-/// `LAMP_WAIT_KEEPS_ANSWER=on`, as in the product, that speech waits as a
-/// sound while the answer is awaited (`answer_waits`; on lamp-4ace a short
-/// "tell me a joke" was let go so). With the switch it takes the turn at
-/// once, never waiting, and its Start is not marked as going on from the
-/// name's line: the second route joins the two itself. Without the answer
-/// wait it is decided at once either way.
+/// carry holds it, and speech again as soon as its End is sent. The new line
+/// takes the turn immediately. The second route joins the two itself.
 #[test]
 fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
     let _one = super::pilot_faults::one_session();
-    for (on, waits) in [(false, true), (true, true), (false, false), (true, false)] {
-        TEST_WAIT_KEEPS_ANSWER.with(|wait| wait.set(waits));
+    for on in [false, true] {
         let run = run(Script {
             second: false,
             only: true,
@@ -7074,12 +7052,10 @@ fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
             turn_taking: TurnTaking::VadOnly,
             ..Script::question(Live::Answer(12))
         });
-        TEST_WAIT_KEEPS_ANSWER.with(|wait| wait.set(false));
         run.assert_clean();
-        assert_eq!(
+        assert!(
             run.events("answer_waits").is_empty(),
-            !waits || on,
-            "on {on}, waits {waits}: {}",
+            "on {on}: {}",
             run.summary()
         );
         assert_eq!(
@@ -7104,7 +7080,7 @@ fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
         assert_eq!(
             continues,
             [(1, false), (2, false)],
-            "on {on}, waits {waits}: {}",
+            "on {on}: {}",
             run.summary()
         );
         assert_eq!(run.finished(1)["outcome"], "user_interrupted", "on {on}");

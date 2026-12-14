@@ -389,9 +389,7 @@ const JOIN_POLL: Duration = Duration::from_millis(25);
 /// on 22 Oct (19:04-19:08), request 36 began about 2.6 s after request 35,
 /// which it cut short, ended (at least 2.14 s by the journal; 35's wait
 /// sound came 1.79 s after its end and was cut 0.81 s in), and the
-/// others 1.45 to 2.45 s after; the gap counts the coordinator's hold of a
-/// sound said while an answer is awaited (`LAMP_WAIT_KEEPS_ANSWER`, up to
-/// 1 s), not only the person's pause.
+/// others 1.45 to 2.45 s after.
 pub const JOIN_WITHIN: Duration = Duration::from_millis(3_000);
 /// The most words a chain of lines cut short is asked with, its newest
 /// line's own among them ([`Engine::joining_cut_words`]): the oldest pieces
@@ -2145,12 +2143,6 @@ struct Shared {
     /// When [`crate::cut_in_wordless::LINE`] was said last, by the engine's
     /// clock: not again within [`crate::cut_in_wordless::AGAIN_AFTER`].
     wordless_asked_at: Mutex<Option<Instant>>,
-    /// Such a cut in a busy room, or another soon after one, picks the cut
-    /// answer up again ([`crate::cut_in_wordless::Cuts`],
-    /// `LAMP_CUT_IN_WORDLESS_RESUMES`).
-    wordless_resumes: bool,
-    /// The run of wordless cuts, by the engine's clock (`LAMP_CUT_IN_WORDLESS_RESUMES`).
-    wordless_cuts: Mutex<crate::cut_in_wordless::Cuts>,
     /// Each chat request of a cut-in's turn writes its prompt's journal
     /// block ([`crate::cut_in_prompt_log`], `LAMP_CUT_IN_PROMPT_LOG`).
     prompt_log: bool,
@@ -2169,21 +2161,6 @@ struct Shared {
     /// wordless cut of a later line is never asked
     /// [`crate::cut_in_wordless::LINE`] ([`Shared::quiet_for_a_make`]).
     made_by: Mutex<Option<(u64, Instant)>>,
-    /// The newest line's request and how much of the answer it cut was
-    /// played (`Start`'s `heard_of_cut`, `LAMP_SAID_AS_HEARD`).
-    /// With when that line began, by the engine's clock: a tail of the
-    /// sound that cut is told from a new cut by it ([`WordlessSaid`]).
-    heard_of_cut: Mutex<Option<(u64, crate::said_as_heard::HeardOfCut, Instant)>>,
-    /// The fixed line the newest wordless cut was answered with
-    /// (`LAMP_CUT_IN_WORDLESS_RESUMES`, [`WordlessSaid`]).
-    wordless_said: Mutex<Option<WordlessSaid>>,
-    /// The request whose answer was last sent whole: all its pieces are in
-    /// [`Shared::said`], so its unplayed rest can be said again.
-    said_whole: Mutex<Option<u64>>,
-    /// The newest answer's pieces as written for the voice, and whether the
-    /// model's answer was written whole (`LAMP_CUT_IN_WORDLESS_RESUMES`,
-    /// [`Written`]).
-    written: Mutex<Written>,
     /// The fixed answers' clips, rendered ahead ([`FixedClips`]).
     fixed_clips: Arc<FixedClips>,
     /// A turn after a quiet spell opens with [`ANNOUNCEMENT`]: not when
@@ -4661,25 +4638,6 @@ async fn play_words(
     Some((played, whole))
 }
 
-/// The newest answer's pieces as written for the voice, in order
-/// (`LAMP_CUT_IN_WORDLESS_RESUMES`): a long story is written whole long
-/// before its last piece goes to the voice (06c1's FAIL on #5491, bug 2:
-/// request 28's piece 14 went at 31.6 s, the cut came at 38.8 s), so a cut
-/// in it keeps the pieces not yet taken too, never asks the model.
-#[derive(Debug, Default)]
-struct Written {
-    /// Whose answer.
-    request: u64,
-    /// Each piece of its words handed to the saying half, as said.
-    pieces: Vec<String>,
-    /// How many of them the saying half has taken (each is then in
-    /// [`Shared::said`]).
-    taken: usize,
-    /// The model's answer ended (the writing half's end): all its pieces
-    /// are here.
-    whole: bool,
-}
-
 impl Shared {
     /// The note for a parked look's picture, let go with it: only the note
     /// kept when it was parked, never one a newer look set since.
@@ -4887,102 +4845,6 @@ impl Shared {
             thread.look_let_go(ask.request);
         }
     }
-
-    /// A piece of `request`'s answer handed to the saying half; the first of
-    /// a newer request's starts the record afresh.
-    fn wrote_piece(&self, request: u64, words: &str) {
-        if !self.wordless_resumes {
-            return;
-        }
-        if let Ok(mut written) = self.written.lock() {
-            if written.request != request {
-                *written = Written {
-                    request,
-                    ..Written::default()
-                };
-            }
-            written.pieces.push(words.to_owned());
-        }
-    }
-
-    /// A piece of `request`'s answer taken by the saying half.
-    fn took_piece(&self, request: u64) {
-        if let Ok(mut written) = self.written.lock()
-            && written.request == request
-        {
-            written.taken += 1;
-        }
-    }
-
-    /// `request`'s answer written whole: the model's stream ended, or the
-    /// rest said again is all known before it plays (`pieces`).
-    fn wrote_whole(&self, request: u64, pieces: Option<Vec<String>>) {
-        if !self.wordless_resumes {
-            return;
-        }
-        if let Ok(mut written) = self.written.lock() {
-            if let Some(pieces) = pieces {
-                *written = Written {
-                    request,
-                    pieces,
-                    ..Written::default()
-                };
-            } else if written.request != request {
-                *written = Written {
-                    request,
-                    ..Written::default()
-                };
-            }
-            written.whole = true;
-        }
-    }
-
-    /// The pieces of `request`'s answer, written whole, not yet taken by the
-    /// saying half: `None` when it was not written whole.
-    fn untaken(&self, request: u64) -> Option<Vec<String>> {
-        let written = self.written.lock().ok()?;
-        (written.request == request && written.whole).then(|| {
-            written
-                .pieces
-                .get(written.taken..)
-                .unwrap_or_default()
-                .to_vec()
-        })
-    }
-}
-
-/// What is left of the answer a wordless cut ended, to go on with
-/// (`LAMP_CUT_IN_WORDLESS_RESUMES`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum CutRest {
-    /// None: no answer of the lamp's own was cut (one of its fixed lines
-    /// was, or nothing), or all of it was played.
-    Nothing,
-    /// Its unplayed pieces, from the sentence that was cut.
-    Rest(Vec<String>),
-    /// Neither sent nor written whole, or not told how much was played:
-    /// the model goes on.
-    Model,
-}
-
-/// A wordless cut's fixed line, as it was chosen (`LAMP_CUT_IN_WORDLESS_RESUMES`):
-/// a wordless line that cuts it, begun within
-/// [`crate::cut_in_wordless::TAIL_WITHIN`] of its start, is the same sound's
-/// tail (06c1's FAIL on #5491: the cough still going, or the lamp's own
-/// line heard back, cut "Oops, cut off again." 40 ms in, and the lamp fell
-/// silent). That line is said again, once, not counted as a new cut.
-#[derive(Clone, Debug)]
-struct WordlessSaid {
-    /// The wordless line it answered, whose answer a tail cuts.
-    request: u64,
-    /// When it began, by the engine's clock.
-    at: Instant,
-    /// The line, and whether the rest follows it.
-    line: (&'static str, bool),
-    /// What it went on with.
-    rest: CutRest,
-    /// Itself said again for a tail: a tail of it is not said a third time.
-    again: bool,
 }
 
 impl Shared {
@@ -5029,296 +4891,6 @@ impl Shared {
         }
         quiet
     }
-
-    /// The fixed line `request`, a wordless line, cut as the same sound's
-    /// tail, begun within [`crate::cut_in_wordless::TAIL_WITHIN`] of that
-    /// line's start ([`WordlessSaid`]), and how long after.
-    fn cut_tail(&self, request: u64) -> Option<(WordlessSaid, Duration)> {
-        let (cut, began) = self
-            .heard_of_cut
-            .lock()
-            .ok()?
-            .filter(|(of, ..)| *of == request)
-            .map(|(_, cut, began)| (cut, began))?;
-        let said = self.wordless_said.lock().ok()?.clone()?;
-        let after = began.saturating_duration_since(said.at);
-        (said.request == cut.request && !said.again && after < crate::cut_in_wordless::TAIL_WITHIN)
-            .then_some((said, after))
-    }
-
-    /// What is left of the answer `request`, a wordless line, cut.
-    fn cut_rest(&self, request: u64) -> CutRest {
-        let cut = self.heard_of_cut.lock().ok().and_then(|kept| {
-            kept.filter(|(of, ..)| *of == request)
-                .map(|(_, cut, _)| cut)
-        });
-        let Ok(said) = self.said.lock() else {
-            return CutRest::Nothing;
-        };
-        let words: Vec<&str> = said
-            .1
-            .iter()
-            .filter_map(|piece| piece.words.as_deref())
-            .map(str::trim)
-            .filter(|words| !words.is_empty())
-            .collect();
-        if said.0 == request || words.is_empty() {
-            return CutRest::Nothing;
-        }
-        let joined = words.join(" ");
-        if [
-            crate::cut_in_wordless::LINE,
-            crate::cut_in_wordless::PAUSE,
-            crate::spoken_stop::LINE,
-        ]
-        .into_iter()
-        .any(|line| joined == self.fixed(line))
-        {
-            return CutRest::Nothing;
-        }
-        let whole = self
-            .said_whole
-            .lock()
-            .is_ok_and(|whole| *whole == Some(said.0));
-        // Written whole though not all sent: the pieces not yet taken follow
-        // the unheard part of those taken (bug 2 of #5491).
-        let untaken = self.untaken(said.0);
-        match cut {
-            Some(cut) if cut.request == said.0 && (whole || untaken.is_some()) => {
-                let mut rest = crate::said_as_heard::unheard(&said.1, cut.samples);
-                if let Some(untaken) = untaken.filter(|_| !whole) {
-                    eprintln!(
-                        "lamp-voice second: request {request}: request {}'s answer was written whole before it was all sent: {} pieces from the cut sentence, {} not yet taken for the voice (LAMP_CUT_IN_WORDLESS_RESUMES)",
-                        said.0,
-                        rest.len() + untaken.len(),
-                        untaken.len()
-                    );
-                    rest.extend(untaken);
-                }
-                if rest.is_empty() {
-                    CutRest::Nothing
-                } else {
-                    CutRest::Rest(rest)
-                }
-            }
-            _ => CutRest::Model,
-        }
-    }
-}
-
-/// A cut-in with no words that ended the lamp's answer, with
-/// `LAMP_CUT_IN_WORDLESS_RESUMES` ([`crate::cut_in_wordless::Cuts`]): asked
-/// in a quiet room the first time (with `LAMP_CUT_IN_WORDLESS_ASKS`), else
-/// picked up again from the sentence that was cut, its rest said as it was
-/// sent, or the model asked to go on after the bridge when the rest is not
-/// kept; a third soon after pauses, and any more leave the lamp quiet. A
-/// resume with nothing left to go on with leaves it quiet too.
-async fn wordless_cut(
-    shared: &Shared,
-    request: u64,
-    scope: Option<crate::memory_scope::ScopeLease>,
-    times: Arc<Mutex<Times>>,
-) {
-    const WHY: &str = "LAMP_CUT_IN_WORDLESS_RESUMES";
-    let now = (shared.clock)();
-    // The same sound's tail cut the fixed line just begun: that line again,
-    // once, not counted ([`WordlessSaid`]).
-    if let Some((said, after)) = shared.cut_tail(request) {
-        eprintln!(
-            "lamp-voice second: request {request}: a cut-in with no words began {} ms after request {}'s line \"{}\": the same sound's tail, so that line is said again, not counted ({WHY})",
-            after.as_millis(),
-            said.request,
-            shared.fixed(said.line.0)
-        );
-        if let Ok(mut kept) = shared.wordless_said.lock() {
-            *kept = Some(WordlessSaid {
-                request,
-                at: now,
-                again: true,
-                ..said.clone()
-            });
-        }
-        say_wordless(shared, request, scope, times, Some(said.line), said.rest).await;
-        return;
-    }
-    let busy = shared.busy(request);
-    // Nothing of the lamp's own answer to go on with (one of its fixed lines
-    // was cut, or all was played): quiet, and not counted in the run.
-    let rest = shared.cut_rest(request);
-    let chosen = if rest == CutRest::Nothing {
-        crate::cut_in_wordless::Answer::Quiet
-    } else {
-        shared
-            .wordless_cuts
-            .lock()
-            .map_or(crate::cut_in_wordless::Answer::Quiet, |mut cuts| {
-                cuts.next(now, busy)
-            })
-    };
-    let line = match chosen.line() {
-        Some((crate::cut_in_wordless::LINE, _)) if !shared.wordless_asks => None,
-        Some((crate::cut_in_wordless::LINE, _)) if shared.quiet_for_a_make(request) => None,
-        line => line,
-    };
-    eprintln!(
-        "lamp-voice second: request {request}: a cut-in with no words ended the lamp's answer, {} room: {chosen:?}, {}, the rest {} ({WHY})",
-        if busy { "a busy" } else { "a quiet" },
-        line.map_or("left quiet".to_owned(), |(line, _)| format!(
-            "answered \"{}\"",
-            shared.fixed(line)
-        )),
-        match &rest {
-            CutRest::Nothing => "none".to_owned(),
-            CutRest::Rest(pieces) => format!("kept, {} pieces", pieces.len()),
-            CutRest::Model => "not kept: the model goes on".to_owned(),
-        }
-    );
-    if let Ok(mut kept) = shared.wordless_said.lock() {
-        *kept = line.map(|line| WordlessSaid {
-            request,
-            at: now,
-            line,
-            rest: rest.clone(),
-            again: false,
-        });
-    }
-    say_wordless(shared, request, scope, times, line, rest).await;
-}
-
-/// A wordless cut's answer ([`wordless_cut`]): `line`, then `rest` when it
-/// follows, or the lamp quiet with no line.
-async fn say_wordless(
-    shared: &Shared,
-    request: u64,
-    scope: Option<crate::memory_scope::ScopeLease>,
-    times: Arc<Mutex<Times>>,
-    line: Option<(&'static str, bool)>,
-    rest: CutRest,
-) {
-    const WHY: &str = "LAMP_CUT_IN_WORDLESS_RESUMES";
-    match (line, rest) {
-        (None, _) => {
-            if shared.stages(request, &times).await {
-                shared
-                    .emit(ProviderOutput::TurnComplete {
-                        request,
-                        idle: true,
-                    })
-                    .await;
-            }
-        }
-        (Some((line, false)), _) => say_fixed(shared, request, line, WHY).await,
-        (Some((line, true)), CutRest::Rest(rest)) => say_resumed(shared, request, line, rest).await,
-        (Some((line, true)), _) => {
-            if !play_fixed(shared, (request, Instant::now()), line, WHY, false).await {
-                return;
-            }
-            // A note beside the thread, never anyone's words (the
-            // Reviewer-lead's P3 on #5430): no person's line is asked.
-            let ask = crate::cut_in_wordless::resume_ask(shared.fixed(line));
-            answer(
-                shared,
-                (request, scope),
-                String::new(),
-                Asker::Written {
-                    looking: false,
-                    search: false,
-                    quoted: false,
-                },
-                None,
-                None,
-                vec![ask],
-                times,
-                None,
-                None,
-            )
-            .await;
-        }
-    }
-}
-
-/// A wordless cut's line (`english`, [`crate::cut_in_wordless::BRIDGE`] or
-/// [`crate::cut_in_wordless::AGAIN`]), then `rest`, the cut answer's
-/// unplayed pieces as they were sent, the model not asked
-/// (`LAMP_CUT_IN_WORDLESS_RESUMES`). The first piece's speech begins before
-/// the line plays, from its clip rendered ahead, so the rest follows it with
-/// no wait; each next piece's begins as the one before it is sent. The
-/// journal says when the line's and the rest's first audio went.
-async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest: Vec<String>) {
-    const WHY: &str = "LAMP_CUT_IN_WORDLESS_RESUMES";
-    let heard_at = Instant::now();
-    // All of it known before it plays: a cut in it keeps what it has not
-    // taken yet, as for the model's answer written whole.
-    shared.wrote_whole(request, Some(rest.clone()));
-    let turn = net::Turn { request, heard_at };
-    let mut speech = JoinSet::new();
-    let mut pieces = rest.into_iter();
-    let begin = |speech: &mut JoinSet<()>, piece: Option<String>| {
-        piece.map(|piece| {
-            let packets = start_speech(shared, speech, piece.clone(), turn);
-            (piece, packets)
-        })
-    };
-    let mut next = begin(&mut speech, pieces.next());
-    if !play_fixed(shared, (request, heard_at), english, WHY, false).await {
-        return;
-    }
-    let mut first = true;
-    while let Some((piece, mut packets)) = next.take() {
-        next = begin(&mut speech, pieces.next());
-        if !shared
-            .emit(ProviderOutput::Transcript {
-                request: Some(request),
-                text: format!(" {piece}"),
-                finished: false,
-            })
-            .await
-        {
-            return;
-        }
-        shared.said_piece(request, Some(piece.as_str()));
-        shared.took_piece(request);
-        while let Some(packet) = packets.recv().await {
-            let Ok(packet) = packet else {
-                eprintln!(
-                    "lamp-voice second: request {request}: a piece of the answer said again could not be said ({WHY})"
-                );
-                break;
-            };
-            for part in packet.chunks(PACKET_SAMPLES) {
-                if std::mem::replace(&mut first, false) {
-                    eprintln!(
-                        "lamp-voice second: request {request}: the cut answer's rest, its first audio {} ms after the words were heard ({WHY})",
-                        heard_at.elapsed().as_millis()
-                    );
-                }
-                let audio = ProviderOutput::Audio {
-                    spoken: true,
-                    request,
-                    sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
-                    provider_event_at_us: monotonic_us(),
-                    source_frames: part.len(),
-                    source_offset: 0,
-                    samples: part.to_vec(),
-                };
-                if !shared.emit(audio).await {
-                    return;
-                }
-                shared.said_samples(request, part.len());
-                // The rest is the answer's own words, played on: it moves the
-                // end of the lamp's words on as the answer's packets do, so
-                // the 20 s window runs from where the lamp really stops, not
-                // from its bridge line: a candidate cause of #9697's
-                // follow-ups held at 11 to 15 s (lamp-dbda, 11 Dec);
-                // unconfirmed.
-                shared.answer_words_sent(request, part.len());
-            }
-        }
-    }
-    if let Ok(mut whole) = shared.said_whole.lock() {
-        *whole = Some(request);
-    }
-    complete_fixed(shared, request).await;
 }
 
 /// `text` said by the route's voice into one clip, at most
@@ -5948,17 +5520,11 @@ impl Engine {
                 wordless_asks: false,
                 wordless_eyes: None,
                 wordless_asked_at: Mutex::new(None),
-                wordless_resumes: false,
-                wordless_cuts: Mutex::default(),
                 prompt_log: false,
                 begun_over: Mutex::default(),
                 private_now: AtomicBool::new(true),
                 setup_authority: Mutex::new(None),
                 made_by: Mutex::new(None),
-                heard_of_cut: Mutex::new(None),
-                wordless_said: Mutex::new(None),
-                said_whole: Mutex::new(None),
-                written: Mutex::new(Written::default()),
                 fixed_clips: Arc::default(),
                 announce: true,
                 heard_last: Mutex::new(None),
@@ -8459,17 +8025,6 @@ impl Engine {
         self
     }
 
-    /// A cut-in that ended the lamp's answer with no words, in a busy room
-    /// or soon after another, picks the answer up again, and a third soon
-    /// after pauses ([`crate::cut_in_wordless::Cuts`],
-    /// `LAMP_CUT_IN_WORDLESS_RESUMES`). Before any turn only.
-    pub fn resuming_after_wordless_cut_ins(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.wordless_resumes = on;
-        }
-        self
-    }
-
     pub fn asking_again(mut self, cut_in: CutIn, ask: AskAgain) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.ask_again = Some((cut_in, ask));
@@ -9391,9 +8946,6 @@ impl Engine {
                 crate::make_skill_local::WONT_MAKE_LINE,
             ),
             (shared.wordless_asks, crate::cut_in_wordless::LINE),
-            (shared.wordless_resumes, crate::cut_in_wordless::BRIDGE),
-            (shared.wordless_resumes, crate::cut_in_wordless::AGAIN),
-            (shared.wordless_resumes, crate::cut_in_wordless::PAUSE),
             // The one-face forget's "Okay, I'll keep it." (#8185), the same
             // way: in the owner's language only from its clip.
             (
@@ -9489,12 +9041,6 @@ impl Engine {
                 // now, and the rule is told (#9697, 494 on gd, 12 Dec).
                 if let Some(cut) = heard_of_cut.as_ref().filter(|cut| cut.samples == 0) {
                     self.shared.unheard(cut.request);
-                }
-                if self.shared.wordless_resumes
-                    && let Ok(mut kept) = self.shared.heard_of_cut.lock()
-                {
-                    let began = (self.shared.clock)();
-                    *kept = heard_of_cut.map(|cut| (request, cut, began));
                 }
                 let previous = self.begun_last;
                 // Begun over nothing of the lamp's but the last request's
@@ -11788,21 +11334,6 @@ impl Shared {
         }
     }
 
-    /// `samples` more of `request`'s answer's words sent: as each of the
-    /// answer's packets is, when they will have been played after those sent
-    /// before them ([`Self::said_through`]), told to the rule
-    /// ([`Did::Said`]); kept for the echo's tail and a stop said just after,
-    /// as the answer's are. For the rest of an answer said again after a
-    /// wordless cut ([`say_resumed`]).
-    fn answer_words_sent(&self, request: u64, samples: usize) {
-        if self.did.is_none() && !self.own_echo && !self.spoken_stop_ends {
-            return;
-        }
-        let until = self.said_through(samples, monotonic_us());
-        if let Some(did) = &self.did {
-            did(Did::Said(request, until));
-        }
-    }
     /// With `LAMP_SIMPLE_CALL` ([`Engine::taking_simple_calls`]), `samples`
     /// more of a fixed line's words sent for `request` ([`play_words`]: a
     /// stop's "Okay, I'll stop there.", the care line): told to the rule as
@@ -12044,15 +11575,13 @@ async fn spoken(
     // Whether the words so far end unfinished, told to the coordinator as
     // it changes, while the line is heard (`LAMP_SECOND_UNFINISHED_WAIT`).
     // Also taken for a cut-in's words on the way (`interim`), with
-    // `LAMP_CUT_IN_WORDLESS_ASKS` or `LAMP_SPOKEN_STOP_ENDS`.
-    let mut words_said = if shared.unfinished_words
-        || (marks.over_the_lamps_voice
-            && (shared.wordless_asks || shared.wordless_resumes || shared.spoken_stop_ends))
-    {
-        listener.said()
-    } else {
-        None
-    };
+    // `LAMP_SPOKEN_STOP_ENDS`.
+    let mut words_said =
+        if shared.unfinished_words || (marks.over_the_lamps_voice && shared.spoken_stop_ends) {
+            listener.said()
+        } else {
+            None
+        };
     let mut told_unfinished = None;
     // The last words speech to text had for this line, interim or final,
     // none empty: a cut-in whose final words come back empty may still have
@@ -12317,8 +11846,7 @@ async fn spoken(
     // lamp-06c1 on 3 Nov at 02:34: "Stop Lamp." over a story committed with
     // 760 ms of speech, and its final words were none, so it was answered
     // as a cough). A stop among them is the stop it was
-    // (`LAMP_SPOKEN_STOP_ENDS`); any other words keep it from being taken
-    // for a wordless sound (`LAMP_CUT_IN_WORDLESS_ASKS`).
+    // (`LAMP_SPOKEN_STOP_ENDS`). Other partial words allow a repeat question.
     let on_the_way = words_on_the_way(&text, interim.clone(), marks.over_the_lamps_voice);
     let text = match on_the_way.as_deref() {
         Some(words) if shared.spoken_stop_ends && crate::spoken_stop::is_stop_request(words) => {
@@ -12352,7 +11880,6 @@ async fn spoken(
         }
         _ => text,
     };
-    let words_were_on_the_way = on_the_way.is_some() && text.trim().is_empty();
     // A line in the clear whose final words came back empty, though speech
     // to text had a plain yes or no on the way, while a read-back awaits its
     // answer (#6840, lamp-9adf on 13 Nov: the owner's "Yes." to a calendar
@@ -14510,35 +14037,10 @@ async fn spoken(
         // the yield committed and ended it, or it began in a gap of the
         // answer's sound (lamp-06c1 on 3 Nov at 02:13); a yield that resumed
         // sends none. Never in a busy room, where a wordless yield is the
-        // room's (`LAMP_CUT_IN_OVER_BED`), and never when speech to text had
-        // words for it on the way: those were words, not a cough (#4938).
+        // room's. Partial words alone do not suppress a repeat question.
         if empty
-            && (shared.wordless_asks || shared.wordless_resumes)
-            && marks.over_the_lamps_voice
-            && words_were_on_the_way
-        {
-            eprintln!(
-                "lamp-voice second: request {request}: a cut-in whose final words came back empty had words on the way: not asked if someone spoke (LAMP_CUT_IN_WORDLESS_ASKS)"
-            );
-        }
-        // With `LAMP_CUT_IN_WORDLESS_RESUMES`, in any room: a busy room's
-        // first picks the answer up again, another soon after says it was
-        // cut again and goes on, a third pauses ([`wordless_cut`]).
-        if empty
-            && shared.wordless_resumes
-            && marks.over_the_lamps_voice
-            && !words_were_on_the_way
-            && !echoed
-            && heeded.is_none()
-        {
-            wordless_cut(&shared, request, scope, times).await;
-            return;
-        }
-        if empty
-            && !shared.wordless_resumes
             && shared.wordless_asks
             && marks.over_the_lamps_voice
-            && !words_were_on_the_way
             && !echoed
             && heeded.is_none()
             && !shared.busy(request)
@@ -14623,14 +14125,6 @@ async fn spoken(
         {
             return;
         }
-    }
-    // The person spoke, with words, and is answered: a run of wordless cuts
-    // starts again (`LAMP_CUT_IN_WORDLESS_RESUMES`; the Reviewer-lead's P2 on
-    // #5430: "Lamp, go on" after the pause, then a cough, was left quiet).
-    if shared.wordless_resumes
-        && let Ok(mut cuts) = shared.wordless_cuts.lock()
-    {
-        cuts.spoke();
     }
     // `LAMP_SIMPLE_CALL`: let out by the rule, so its words may be answered
     // in a held line's place should one cut them short.
@@ -23340,8 +22834,7 @@ async fn answer(
                 && carried.is_none()
         })
         .map(|prepared| (prepared, said.clone()));
-    // Only a note for the model, no one's words (a wordless cut's ask to go
-    // on, `LAMP_CUT_IN_WORDLESS_RESUMES`): no message of the person's.
+    // An empty line with context notes has no user message.
     let only_notes = said.trim().is_empty() && !notes.is_empty();
     // Whether the line is only a yes: a reply to it that says back in its
     // first sentence that it is kept ("Your goldfish's name, Pip, is
@@ -28745,7 +28238,6 @@ async fn answer(
                 (answering && !crate::make_skill_agent::is_opening(&text)).then_some(text.as_str()),
             );
             if answering {
-                shared.took_piece(request);
                 words_out.fetch_add(text.split_whitespace().count(), Ordering::Relaxed);
                 whole.push(' ');
                 whole.push_str(&text);
@@ -28970,15 +28462,6 @@ async fn answer(
         }
         Ok(whole)
     };
-    // The model's answer ended: all its pieces are handed on, though not all
-    // are said yet (`LAMP_CUT_IN_WORDLESS_RESUMES`, [`Written`]).
-    let writing = async move {
-        let wrote = writing.await;
-        if wrote.is_ok() {
-            shared.wrote_whole(request, None);
-        }
-        wrote
-    };
     let ended = tokio::try_join!(writing, saying);
     // A stop said over a parked look ended it as the line took it (above);
     // any other line that played nothing puts it back before its turn's end
@@ -29176,11 +28659,6 @@ async fn answer(
     let gave_up = matches!(ended, Err(Stop::GaveUp));
     let last = match ended {
         Ok(_) => {
-            // Sent whole: its unplayed rest can be said again after a
-            // wordless cut (`LAMP_CUT_IN_WORDLESS_RESUMES`).
-            if let Ok(mut whole) = shared.said_whole.lock() {
-                *whole = Some(request);
-            }
             if !shared
                 .emit(ProviderOutput::GenerationComplete { request })
                 .await
@@ -29522,11 +29000,6 @@ impl Queue<'_> {
         }
         self.started = true;
         self.pieces += 1;
-        // As the saying half tells its pieces: the announcement's text is
-        // never one of them.
-        if text != ANNOUNCEMENT {
-            self.shared.wrote_piece(self.request, &text);
-        }
         if let Ok(mut said) = self.shared.lamp_said.lock() {
             if said.0 != self.request {
                 *said = (self.request, String::new());

@@ -3567,12 +3567,6 @@ fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
         service.contains(&"Environment=LAMP_CUT_IN_WORDLESS_ASKS=on"),
         "the voice lacks LAMP_CUT_IN_WORDLESS_ASKS"
     );
-    // On in the product (#7413): a busy room's wordless cut goes on from the
-    // sentence it cut.
-    assert!(
-        service.contains(&"Environment=LAMP_CUT_IN_WORDLESS_RESUMES=on"),
-        "the voice lacks LAMP_CUT_IN_WORDLESS_RESUMES"
-    );
 }
 
 /// A skill asked about by voice is answered from the lamp's own records

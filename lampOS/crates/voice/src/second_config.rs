@@ -406,7 +406,7 @@ fn place_if_missing(
 }
 
 /// The second route's file as the coordinator's own listeners take it (the
-/// stop words', the wait words'), with the unit's key terms
+/// stop words'), with the unit's key terms
 /// ([`KEY_TERMS_ENV`]) over the file's, as the worker reads them. Without
 /// them those streams asked with the lamp's name alone (#2602: the relay's
 /// 1-term sessions beside the worker's 10-term ones). A bad

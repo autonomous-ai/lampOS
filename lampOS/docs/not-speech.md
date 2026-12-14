@@ -37,25 +37,9 @@ treated so:
 - one that began within four seconds of the lamp's own last sound: "Yes."
   and "No." answer what the lamp just asked. (This was ten seconds at
   first. On the lamp each sound it answered then excused the next one,
-  eight seconds later.) But not in the 4 s after a hand or the lamp's head
-  stopped it (`AFTER_STOP_US`, `hand_stop` or `head_stop`), while it has
-  not spoken again: its words then were cut, not answered. Then a short
-  utterance is a sound, and is not sent as a request, even with
-  `LAMP_SHORT_SOUNDS` and even said close to the lamp (a hand on the head
-  is close by nature; `not_speech::dropped`). Once the lamp has answered
-  again ("Want another?"), a short "Yes." is taken as always. On lamp-4ace on 16 October from
-  16:32:16 to 16:32:34 the owner tapped the head to stop a story six
-  times. Each time, within 1 to 3 s, the tap's own sound was heard
-  ("¿Quién?", "un", "¿Qué?"), excused, sent to the model, and the story
-  began again (the first builder, #829, 16:33). The record's `not_speech`
-  then says `after_stop`, and the journal "a short sound just after the
-  lamp was stopped is not taken as a request". Real words, 30 blocks or
-  more, are taken as always. A real short word in those 4 s goes too, in
-  every mode, `quiet-room-checked` among them: someone who stops the lamp
-  by mistake and says "Go on." gets nothing, and says it again after the
-  4 s or at more length. `not_speech.after_stop` in the record counts what
-  that costs. A Stop pressed while the lamp was not speaking opens no 4 s
-  (Second on #1107). The first request after such a Stop (always on,
+  eight seconds later.) A hand or head stop leaves this rule and the close
+  and quiet-room checks in force, so a quick correction can get through.
+  The first request after a stop that cut speech (always on,
   #1332), on the session of the
   answer it cut and within two minutes (`TELL_STOP_WITHIN_US`), says so in
   its Start (`after_stop`, and in its `input_admitted` record). The model
@@ -289,10 +273,8 @@ call speech, while the lamp was not speaking. Such an utterance is a sound
 only with fewer than 16 speech and loud blocks together
 (`CLOSE_SCRAP_BLOCKS`), not the usual 30. Everything after the gate still
 judges it: attention, the name, the Policy. Without the bus it is never
-close, and the gate is as before. In the 4 s after a hand or the head
-stopped the lamp, it is not counted close: the tap's own thump is said
-close by nature, and with its loud blocks counted it was kept (the
-reviewer on #1107). The utterance's record says so: `said_close`
+close, and the gate is as before. A stop does not change the close
+count. The utterance’s record reports `said_close`
 in `not_speech` and in `speech_level` is its loud blocks when it was close,
 `null` when it was not.
 
@@ -695,24 +677,19 @@ one is chosen) and kept in the thread as the lamp's:
   lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
   the question can answer the lamp's own voice; a later echo fix from
   duplex makes those asks fewer.
-  With `LAMP_CUT_IN_WORDLESS_RESUMES=on` too (on in the product, #7413), a busy room's first such cut says "Anyway," and
-  goes on from the sentence it cut, another within a minute says "Oops,
-  cut off again. Anyway," and goes on, and a third says "It's a bit noisy
-  here, so I'll pause. Just say 'Lamp' when you want me to go on."
-  (second-voice.md, "A wordless cut-in picked up again").
+  A wordless interruption never automatically restarts the cut answer.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did
   someone say something?"). For a
-  line begun over the lamp's answer, with `LAMP_CUT_IN_WORDLESS_ASKS` or
-  `LAMP_SPOKEN_STOP_ENDS` on, the provider now keeps the last words speech
+  line begun over the lamp’s answer, with `LAMP_SPOKEN_STOP_ENDS` on,
+  the provider checks the latest interim words
   to text had on the way (`listener.said()`, fillers stripped,
   `second_provider::words_on_the_way`). When the final is empty: a stop among
   them is taken as said and gets the stop line (the journal: "its final
   words came back empty, but its N words on the way were a stop: taken as
-  said"); any other words get neither line ("… had words on the way: not
-  asked if someone spoke"), and the model is not asked words that never came
-  final; with nothing on the way (a cough, a knock) the question is asked.
+  said"). Other interim words allow the usual repeat question. The model
+  never receives them as a completed request.
 - **A yes on the way, in the clear** (#6840, lamp-9adf, 13 Nov): the
   owner's "Yes." to a calendar move's read-back came back from speech to
   text with no words, opened nothing, and the waiting write was dropped at

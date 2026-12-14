@@ -315,25 +315,13 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
   touched.
 - **Speech in the grace.** Speech set off up to 1.4 s after the line's
   speech ended (the grace less `DECIDE_REACH_US`, 100 ms, for the Start to
-  reach the worker), the line's answer still unheard, is heard as any
-  sound while an answer waits (`LAMP_WAIT_KEEPS_ANSWER`). A cough that
-  ends or goes quiet is let go, and the kept answer goes on. It is decided by
-  the grace's decision point (`pause_join::decide_by`, the line's speech
-  end plus 1.4 s) or the wait's own 1 s, whichever comes first
-  (`coordinator::in_the_grace`): quiet for 300 ms by then, it is let go;
-  still talking, it takes the turn (a `pause_join_taken` trace). It then
+  reach the worker), the line’s answer still unheard, enters ordinary
+  admission immediately. An admitted follow-up (`pause_join_taken`)
   cuts the first line short before any of its answer was heard, so
   `LAMP_JOIN_CUT_WORDS` asks the two as one line when one person said both
   (its own same-person guards; nothing new is joined by this switch),
   drops the first chat, and takes its unplayed answer out of the thread.
   The first piece's answer never plays and its calls never run.
-  A sound set off late in the grace (after about 1.1 s) cannot show 300 ms
-  of quiet by the decision point, so a cough there takes the turn: the
-  first line is then answered in the empty line's place, by a new chat,
-  about 1.6 to 1.8 s later than its kept answer would have played. This is
-  accepted, not fixed: deciding later would pass the worker's hold, which
-  the coordinator cannot lengthen (Seventh's P3 on #4916), so the lamp
-  check counts these late coughs.
 - **Another person in the grace.** Not joined, the first line is still
   answered: the second line is asked with a note giving the first line's
   words, to be answered first (`pause_join::EARLIER_LINE`), so the asker
@@ -352,9 +340,7 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
 - **A line said in three pieces (#9070).** On lamp-c0a4 on 30 Nov "Hey
   Lamp, make a skill: / when I say desk check / say all good here" came
   with two pauses of about 1 s, each closed by a confident verdict (p 0.95
-  and 0.91). Off, the 0.56 s tail, set off about 1 s after the second
-  piece's speech ended, waited its 1 s for the unheard answer
-  (`LAMP_WAIT_KEEPS_ANSWER`), went quiet and was let go as `policy`; the
+  and 0.91). On an earlier build, a short tail was discarded and the
   lamp asked what desk check should do. With the switch the tail is still
   talking at the grace's decision point, takes the turn and cuts the
   second piece, and the chain asks the three as one line carrying "make a

@@ -235,7 +235,6 @@ each line plays exactly as before.
 | The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (always on); the look's said as the turn's text (`LAMP_SECOND_LOOK`, on), and the holding line once at 5 s with `LAMP_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
 | The second route's answer to a stop said over it, or within 3 s after it, or said to it while it is quiet with a skill run under way (#8475) | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`LAMP_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (always, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`LAMP_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
-| The second route's lines when a wordless cut-in is picked up again | `cut_in_wordless::BRIDGE` ("Anyway,"), `AGAIN` ("Oops, cut off again. Anyway,"), `PAUSE` ("It's a bit noisy here, so I'll pause. Just say 'Lamp' when you want me to go on.") | rendered ahead as the stop line; the first two then the cut answer's rest (`LAMP_CUT_IN_WORDLESS_RESUMES`, the memory owner's call, 5 Nov; on in the product, #7413) | the owner's words, rendered ahead (`language::fixed_in`); the rest in the answer's own words |
 | The second route's line when a line by name gets no words twice | `second_provider::NO_WORDS_LINE` ("Sorry, I lost my words there. Could you ask me again?") | said as the turn's text (`LAMP_NO_WORDS_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (the action-claim check, always on, #5215) | the owner's words (`language::fixed_in`) |
 | The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
@@ -305,7 +304,7 @@ above. Tests: `language::tests`,
 `stt::tests::the_owners_language_is_the_streams`,
 `not_speech::tests::the_owners_language_is_its_own_not_another`,
 `stop_words::tests::the_stop_words_listen_only_in_a_language_they_have_words_for`.
-The coordinator's own streams, the stop words' and the wait words', hear the
+The coordinator's own streams, the stop words', hear the
 language through one helper (`language::hearing_config_from_env`).
 
 ## What each client speaks
@@ -1636,7 +1635,7 @@ order is kept. A written turn is the same from the chat on.
     44 held ends were `joining` and none `filler`. A
     request's line asks for them (`filler_words=true`,
     `SttStream::connect_hearing_fillers` from `Net::listen`); the stop
-    words' and the wait words' streams do not. The fillers are only for this judgement: the line's final
+    words’ streams do not. The fillers are only for this judgement: the line's final
     words, and its early words for a prepared chat, have them taken out
     (`unfinished_words::without_fillers`, in the worker as the words come
     back), so the join, the not-for-me words, the name checks, the thread
@@ -1845,7 +1844,7 @@ order is kept. A written turn is the same from the chat on.
     `second_provider::tests::a_line_ending_before_its_name_waits_for_it`,
     `coordinator::open_name::tests` and, through the session,
     `coordinator::tests::second_route::a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it`
-    (always on, with and without `LAMP_WAIT_KEEPS_ANSWER=on`), and
+    (always on), and
     `in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before`
     (the busy-room hold kept, through a loop test's busy room,
     `TEST_ROOM_BUSY`). The body's motors' skip is not driven by a test: the
@@ -2030,24 +2029,15 @@ order is kept. A written turn is the same from the chat on.
   - **What it costs:** a lone call, or a short line begun with the name
     that isn't whole ("Lamp, can"), is answered up to 2.5 s later than
     before; every other line is as it was.
-  - **What it doesn't do:** the coordinator isn't told of the wait, so its
-    answer wait (`LAMP_WAIT_KEEPS_ANSWER`) and the body's motors judge a
-    sound begun in it as they judge any sound while an answer is awaited:
-    a short one may be let go, and a line admitted after the 2.5 s is not
-    carried. A short line that doesn't begin with the name ("So I") waits
-    only with `Called`.
+  - A line admitted after 2.5 s is not carried. A short line without
+    the name ("So I") waits only with `Called`.
   - **The next line taken at once** (the coordinator; the first builder,
     24 Oct; always on since 11 Dec, with no switch, needing only
     `LAMP_SECOND_NAME_CARRIES`): once the second route's final
     words for the turn in hand are only the name
     (`attention::only_the_name`: "Lamp.", "Hey Lamp,", "Lamb."), its
     answer unheard, a sound begun within 2.5 s of its end is decided at
-    once (`open_name::called`). The answer wait, with its words, and the
-    body's motors don't let it go. It isn't marked as going on from the
-    name's line, because the second route joins the two itself. On lamp-4ace on 24
-    October "Lamp, {2 s} tell me a joke." was let go so ("quiet") in 2 of
-    10 pause lines with `LAMP_WAIT_KEEPS_ANSWER=on`, and the name answered
-    as a call ("Yes?"); with `words`, 1 of 10, its words not back in time.
+    once (`open_name::called`). The second route joins the two itself.
     A short line begun with the name ("Lamp, can") is still not known to
     the coordinator. The journal says `request N: only the lamp's name: a
     sound begun within 2.5 s of its end takes the turn at once`, and `request M: the line after the bare
@@ -2527,87 +2517,19 @@ order is kept. A written turn is the same from the chat on.
     line is still to be said, for at most `make_skill_local::longest_make`
     (2 minutes; 12 minutes 30 s with the lamp's agent's make,
     `LAMP_MAKE_SKILL_AGENT`) after its call (`Shared::quiet_for_a_make`, lamp-9adf, 11
-    Nov; skills.md, "A cut while it is made"): then the lamp stays quiet,
-    with `LAMP_CUT_IN_WORDLESS_RESUMES` too. With `LAMP_SAID_TO_ME` the
+    Nov; skills.md, "A cut while it is made"). Then the lamp stays quiet.
+    With `LAMP_SAID_TO_ME` the
     question is asked only when a face was seen speaking through the cut;
     otherwise the lamp stays quiet and the cut is not counted against its
     once a minute (`Shared::wordless_unseen`, #7442: a lip smack over the
     answer on lamp-74ff). A cut-in whose
     final words came back empty but had words on the way is taken as that
-    stop when they are one, and otherwise is neither (#4938). Neither is asked
+    stop when they are one. Other partial words permit a repeat question. Neither is asked
     of the model; both are rendered ahead (`FixedClips`) and played at once
     as the lamp's words, the journal saying "a stop said over (just after)
     the lamp's answer: answered …" or "a cut-in with no words ended the
     lamp's answer: answered …", then "first answer audio … its fixed
     line".
-  - **A wordless cut-in picked up again** (`LAMP_CUT_IN_WORDLESS_RESUMES`,
-    the memory owner's call on 5 Nov; on in the product, #7413): the same cut-in, counted
-    in a run, each within `cut_in_wordless::AGAIN_AFTER` (60 s) of the last
-    (`cut_in_wordless::Cuts`). The first in a quiet room still asks
-    `cut_in_wordless::LINE`; the first in a busy room says `BRIDGE`
-    ("Anyway,") and goes on; the second says `AGAIN` ("Oops, cut off
-    again. Anyway,") and goes on, in any room; the third says `PAUSE`
-    ("It's a bit noisy here, so I'll pause. Just say 'Lamp' when you want
-    me to go on."); any more stay quiet, so it never loops. A line of the
-    person's words that is answered starts the run again
-    (`Cuts::spoke`), so a cut after "Lamp, go on" picks the answer up;
-    the one line right after the question is not a new start but what the
-    question asked for, said again, so it keeps the run: a quiet room's
-    cough asks, the person asks for the story again, and a cough over that
-    answer within the minute says `AGAIN` and goes on, a third pauses
-    (06c1's lamp check on #5430: request 13 was asked twice). A cut with
-    nothing left to go on with is quiet and not counted. On the product's
-    switches (`LAMP_SPOKEN_TO` on, `LAMP_NAME_OR_FOLLOW_UP` off) desk chatter held as said to nobody is not
-    talk (`room_told::RoomTold::held`), and chatter let out is answered, so
-    a busy room comes only from lines the model leaves unanswered; the
-    busy-room path waits on that (`room_told.rs`). It goes on
-    with the cut answer's unplayed pieces as they were sent, from the start
-    of the sentence playing at the cut (`said_as_heard::unheard`, with the
-    line's `heard_of_cut`), the model not asked, when that answer was sent
-    whole or written whole: the model's stream ended (the writing half's
-    end), so all its pieces are known though not all are said
-    (`second_provider::Written`). Then the rest is the unheard part of the
-    pieces the saying half took (a piece taken whose speech has not begun,
-    at the end of what played, included) and every piece not yet taken; a
-    resumed rest is written whole as it starts, so a cut in it keeps what
-    it has not said too. The first piece's speech begins before the line
-    plays, so the rest follows the line's clip with no wait. The rest's
-    packets move the end of the lamp's words on as the answer's own do
-    (`Shared::answer_words_sent`: `said_through`, then `Did::Said`), so with
-    `LAMP_SIMPLE_CALL` the 20 s conversation window runs from where the lamp
-    really stops, not from its bridge line. Told only up to the bridge, the
-    window ran from the bridge, so a follow-up said 11 to 15 s after a rest
-    longer than about 5 to 9 s fell past it and was held: a candidate cause
-    of #9697's held follow-ups, unconfirmed. The rest also moves the route's
-    own end of the lamp's words on (`said_until_us`) as the answer's packets
-    do, so the echo's tail and a stop said just after it cover the rest too.
-    Test: `a_resumed_rest_moves_the_end_of_the_lamps_words_on`. Otherwise (cut
-    before the model's stream ended) the line is played and the
-    model asked, as a written turn whose only message is that note (no
-    person's words), to go on from the cut, not from the start, with no
-    apology (`cut_in_wordless::resume_ask`). A cut of one
-    of its own fixed lines (the question, the pause, the stop line), or of
-    an answer played whole, has nothing to go on with and stays quiet. A
-    wordless line that cuts one of these fixed lines within
-    `cut_in_wordless::TAIL_WITHIN` (1.5 s) of its start is the same
-    sound's tail (the cough still going, or the line heard back), never a
-    new cut: the line is said again with its rest, once, and not counted;
-    a tail of the line said again stays quiet, so it never loops (06c1's
-    FAIL on #5491: a tail 40 ms in, 2 of 5 fixed lines, left the lamp
-    silent). The journal says "a cut-in with no words began N ms after
-    request M's line …: the same sound's tail, so that line is said again,
-    not counted". On 06c1 the rest was never kept before the written-whole
-    rule (bug 2 of #5491): a long story's pieces go to the voice as it plays
-    (piece 14 of request 28 at 31.6 s, cut at 38.8 s), and the answer was
-    marked sent whole only when its last piece was sent, so a cut mid-story
-    always asked the model, and once it gave 100 characters and stopped.
-    The journal then says "request M's answer was written whole before it
-    was all sent: N pieces from the cut sentence, K not yet taken for the
-    voice". The
-    journal says "a cut-in with no words ended the lamp's answer, a busy
-    (quiet) room: Resume, answered …, the rest kept, N pieces", then the
-    line's "first answer audio … its fixed line" and "the cut answer's
-    rest, its first audio … ms after the words were heard".
   - The journal says each: "it began over the lamp's answer, and the
     model is told so (NOTE)" (or "(ASKED_MORE)": the cut-in note sent,
     #7285), "the model is told it may follow on from what the
@@ -5555,10 +5477,8 @@ after a take-over, but now for every turn:
     not joined on it: it was held as perhaps not said to the lamp, and the
     cut words are answered in its place alone, as before; only the voices
     or one face join its words. The gap the engine measures (the cut
-    line's End to the new line's Start) includes the coordinator's hold of
-    a sound said while an answer is awaited (`LAMP_WAIT_KEEPS_ANSWER`, up
-    to 1 s after its trigger), so it is about the person's pause less the
-    silence that ended the line (0.6 s by default), plus that hold. The owner's lost
+    line’s End to the new line’s Start) is roughly the person’s pause less
+    the silence that ended the line (0.6 s by default). The owner’s lost
     lines, from the journal's times (it has no clock, so each is a bound):
     24 to 25 began 1.45-2.45 s after the first's end, 37 to 38
     1.59-2.13 s, 42 to 43 1.66-1.96 s; 35 to 36 at least 2.14 s, near
@@ -6344,8 +6264,7 @@ after a take-over, but now for every turn:
       language, and talk over the lamp's own line; in code, the decline in
       words, the cut ask, the cut-word joins, the first seconds' quiet, and
       the busy room's floor hold. Every short utterance goes to the worker in
-      any room for the rule to judge. `LAMP_WAIT_KEEPS_ANSWER` stays: it keeps
-      a waiting answer from a short noise and decides no line. The
+      any room for the rule to judge. The
       coordinator reads the switch on either route (the floor hold, short
       sounds, talk over the lamp's own line); the rule itself is the second
       route's.

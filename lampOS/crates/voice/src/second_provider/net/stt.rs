@@ -2242,11 +2242,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// #3068's P3: the wait words' stream (`RelayEars::for_waits`, which
-    /// connects with the coordinator's read as it is) asks with the unit's
-    /// key terms after the lamp's name.
+    /// #3068's P3: the coordinator’s speech config adds the unit’s key
+    /// terms after the lamp’s name.
     #[test]
-    fn the_wait_words_stream_asks_with_the_units_key_terms() {
+    fn the_coordinators_config_asks_with_the_units_key_terms() {
         let directory =
             std::env::temp_dir().join(format!("lamp-voice-wait-key-terms-{}", std::process::id()));
         let config = proxy_second_json(&directory);
@@ -2261,7 +2260,7 @@ mod tests {
 
     /// #3068's P3: a `LAMP_SECOND_KEY_TERMS` the checker refuses (too many
     /// terms, an empty one) does not fail the coordinator's read: the stop
-    /// and wait words stay heard, asking with the file's key terms alone.
+    /// words stay heard, asking with the file's key terms alone.
     #[test]
     fn a_refused_units_key_terms_keeps_the_files() {
         let directory =

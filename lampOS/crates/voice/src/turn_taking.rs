@@ -34,12 +34,8 @@ const MAX_HEARD: usize = 128;
 /// The same with a yield's first words kept (#828): 1.6 s before the
 /// onset, the duplex hold's 1.2 s after it, and room to spare.
 const FIRST_WORDS_HEARD: usize = 320;
-/// The same for a sound that waits while an answer is still to come
-/// (#1123): its pre-roll (`activity::PRE_ROLL_BLOCKS`, 30), the duplex
-/// hold's 1.2 s (120), and room to spare. At its decision, 1 s after its
-/// trigger, it holds about 130 blocks, which [`MAX_HEARD`] would not (the
-/// reviewer and the first builder on #1130).
-const WAITED_HEARD: usize = 192;
+/// The backchannel hold retains the pre-roll and the entire 1.1 s yield.
+const BACKCHANNEL_HEARD: usize = 192;
 /// Yields in one reply that came to nothing before the mask stops yielding
 /// for the rest of that reply and masks as the conservative baseline does,
 /// until one is forgiven ([`FORGIVE_FRUITLESS_US`]).
@@ -160,38 +156,6 @@ pub fn over_bed_switch(
 /// product).
 pub fn cut_in_late_yield() -> bool {
     true
-}
-
-/// Whether a person heard `Unknown` past a reply's start counts toward the
-/// run that makes the lamp yield ([`Interruption::count_unknown_onsets`],
-/// #7413): always, its switch removed (on in the product).
-pub fn cut_in_stale_onset() -> bool {
-    true
-}
-
-/// Where the image says which board it is (`scripts/imager`'s
-/// `apply-overrides.py`, as lamp-update reads it: `update::image::PROFILE`).
-pub const HARDWARE_PROFILE: &str = "/etc/autonomous/hardware-profile";
-
-/// The HAT v2 board's profile, with the ReSpeaker Lite.
-pub const RESPEAKER_PROFILE: &str = "pro-respeaker-lite";
-
-/// Whether stale onsets count ([`cut_in_stale_onset`]), by the
-/// rule (`switched`, always on) and the board (`profile`, [`HARDWARE_PROFILE`]'s
-/// text): never on the ReSpeaker's board (#9865, the PM's decision of 12 Dec):
-/// there the lamp heard its own voice as a person starting and stopped inside
-/// its own answers, on lamp-c08a 5 times in a run and on lamp-9e5f at least 12
-/// in 4 answers, and none with it off, a person's cut-in still working. Set by
-/// the board, so a lamp of another board keeps it as before.
-pub fn stale_onset_counts(switched: bool, profile: Option<&str>) -> bool {
-    switched && profile.map(str::trim) != Some(RESPEAKER_PROFILE)
-}
-
-/// [`HARDWARE_PROFILE`]'s text, read once: none when it can't be read.
-pub fn hardware_profile() -> Option<&'static str> {
-    static READ: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    READ.get_or_init(|| std::fs::read_to_string(HARDWARE_PROFILE).ok())
-        .as_deref()
 }
 
 /// What one yield's evidence window held, with [`PlaybackMask::count_real_cut_ins`].
@@ -642,14 +606,6 @@ impl PlaybackMask {
             duplex.max_heard = duplex.max_heard.max(FIRST_WORDS_HEARD);
         }
     }
-    /// Remember enough hearing for a sound that waits while an answer is
-    /// still to come (#1123, [`WAITED_HEARD`]); never less than is kept
-    /// already.
-    pub fn keep_waited_sound(&mut self) {
-        if let Some(duplex) = self.duplex.as_mut() {
-            duplex.max_heard = duplex.max_heard.max(WAITED_HEARD);
-        }
-    }
     /// The yield in force waits for the words said in it, with
     /// `LAMP_STOP_WORDS=heard` (#828): see `Interruption::await_words`.
     pub fn await_words(&mut self) {
@@ -692,15 +648,14 @@ impl PlaybackMask {
     /// its words, and a backchannel resumes the reply. See
     /// `Interruption::hold_backchannels`. Only with ears. A commit held to
     /// the yield's deadline (1.1 s) keeps its pre-roll and onset with it,
-    /// more than [`MAX_HEARD`] remembers: as much is kept as for a waited
-    /// sound ([`WAITED_HEARD`]).
+    /// more than [`MAX_HEARD`] remembers.
     /// The words are asked for after `crate::stop_words::FINALIZE_AFTER_STILL_BLOCKS`.
     pub fn hold_backchannels(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex
                 .interruption
                 .hold_backchannels(crate::stop_words::FINALIZE_AFTER_STILL_BLOCKS);
-            duplex.max_heard = duplex.max_heard.max(WAITED_HEARD);
+            duplex.max_heard = duplex.max_heard.max(BACKCHANNEL_HEARD);
         }
     }
     /// Whether backchannels are held ([`Self::hold_backchannels`]).
@@ -1588,26 +1543,32 @@ fn invalid(message: &'static str) -> io::Error {
 
 #[cfg(test)]
 mod tests {
-    /// #9865: stale onsets count with the switch on, but never on the
-    /// ReSpeaker's board, whatever space the profile file carries; another
-    /// board, or none known, keeps the switch.
-    #[test]
-    fn stale_onsets_never_count_on_the_respeakers_board() {
-        assert!(super::stale_onset_counts(true, None));
-        assert!(super::stale_onset_counts(true, Some("pro")));
-        assert!(super::stale_onset_counts(true, Some("pro-xvf3800\n")));
-        assert!(super::stale_onset_counts(true, Some("standard")));
-        assert!(!super::stale_onset_counts(true, Some("pro-respeaker-lite")));
-        assert!(!super::stale_onset_counts(
-            true,
-            Some("pro-respeaker-lite\n")
-        ));
-        assert!(!super::stale_onset_counts(false, Some("pro")));
-        assert!(!super::stale_onset_counts(false, None));
-    }
-
     use super::*;
     use crate::stop_words::Listen;
+
+    #[test]
+    fn duplex_unknown_onsets_count_only_after_the_start_of_the_reply() {
+        let mut mask = PlaybackMask::duplex();
+        mask.cut_in_stale_onset();
+        let interruption = &mut mask.duplex.as_mut().unwrap().interruption;
+        for _ in 0..Confirmation::EVALUATED.early_blocks {
+            assert_eq!(
+                interruption.observe(Heard::Unknown, false, true),
+                Step::Carry
+            );
+        }
+        for _ in 1..Confirmation::EVALUATED.onset_blocks {
+            assert_eq!(
+                interruption.observe(Heard::Unknown, false, true),
+                Step::Carry
+            );
+        }
+        assert_eq!(
+            interruption.observe(Heard::Unknown, false, true),
+            Step::Yield
+        );
+    }
+
     /// A tie is not the lamp's own voice, and `Clear` is a person
     /// (the Reviewer-lead's minor on #2779).
     /// #5536: masked speech is told once per utterance, not per block.

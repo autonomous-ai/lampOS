@@ -172,13 +172,6 @@ const HELD_TURN_LEASE_MARGIN_US: u64 = 40_000;
 /// room while its answer has not begun. Answers begin 1.0 to 1.5 s after the
 /// question ends.
 const HOLD_FLOOR_US: u64 = 1_800_000;
-/// `LAMP_WAIT_KEEPS_ANSWER=on` (#1123): while an answer is awaited and has
-/// not sounded yet, a new sound takes the turn only once it has gone on, not
-/// as soon as it begins. On lamp-52e6 on 2026-10-16 (the sixth's 16:5x)
-/// short sounds with no words, 0.6 to 1.4 s long, admitted 1.4 to 2.6 s
-/// after a question, ended 4 of 10 waiting answers as `user_interrupted`;
-/// the owner's session on lamp-4ace had dozens. Off unless set.
-pub const WAIT_KEEPS_ANSWER_ENVIRONMENT: &str = "LAMP_WAIT_KEEPS_ANSWER";
 
 /// The start horizon, in ms, of a reply the second route answers, in place
 /// of the unit's `--playout-start-ms` (350 on the lamps; #2135, the first
@@ -202,12 +195,7 @@ fn playout_for(unit: PlayoutStart, second: Option<PlayoutStart>, role: &str) -> 
         _ => unit,
     }
 }
-/// How long after its trigger a new sound waits, with the switch, before it
-/// may take the turn; and how long before its own decision deadline it is
-/// decided at the latest, so that a real follow-up is never let go for
-/// lateness (the duplex hold gives 1.2 s; the standard one 200 ms, which
-/// leaves nearly nothing to wait).
-const WAIT_KEEPS_FOR_US: u64 = 1_000_000;
+/// How much margin to leave before the own-line decision deadline.
 const WAIT_DECIDES_BEFORE_US: u64 = 100_000;
 /// How long after its trigger talk over a busy room's own line stays
 /// pending for the lamp's name before it is let go (`busy_room`):
@@ -218,18 +206,6 @@ const OWN_LINE_NAME_LAG_US: u64 = 600_000;
 /// A sound quiet this long when its wait is over has ended: it is let go.
 /// In the detector's blocks of 10 ms, as its pause is counted.
 const WAIT_QUIET_BLOCKS: u16 = 30;
-/// An answer awaited longer than this after the person stopped may not come
-/// at all, and a short "hello?" then is said to a silent lamp: a new sound
-/// is decided as before (the reviewer on #1130). The backup voice gives up a
-/// turn that has not begun in 3 s (`second_provider::BEGIN_WITHIN`); the
-/// sounds that cut answers on lamp-52e6 came 1.4 to 2.6 s after a question.
-const WAIT_KEEPS_WITHIN_US: u64 = 3_000_000;
-/// A sound that begins this soon after one let go had stopped is decided as
-/// before, at once: two in a row are more likely talk than a cough, and a
-/// follow-up with a pause in it (0.7 s, 0.4 s of quiet, 0.6 s) then loses
-/// only its first piece, not all of it (the reviewer on #1130). Two sounds
-/// further apart than this are each let go.
-const AFTER_LET_GO_US: u64 = 1_000_000;
 
 /// `LAMP_OWN_LINE_KEEPS=on` (#2220, El on lamp-06c1, 20 Oct): a line the
 /// lamp starts on its own (a skill's say, a reminder, a line of the setup
@@ -330,8 +306,7 @@ impl LetGoSound {
 enum WhileOwnLineWaits {
     /// Not such a line, it has sounded, or the switch is off: as before.
     AsBefore,
-    /// The lamp's name was heard in it, or with `LAMP_WAIT_KEEPS_ANSWER=words`
-    /// its words ask something: decided as before, at once.
+    /// The lamp's name was heard in it.
     Decide,
     /// The eyes saw a face speaking through it, turned to the lamp: the
     /// person the line is for, not the room (#2287's follow-up). Decided as
@@ -348,10 +323,6 @@ enum WhileOwnLineWaits {
     /// a sound let go before going on ([`LetGoSound`]): let go as
     /// the room's, and the line goes on.
     LetGo(&'static str),
-    /// With `LAMP_WAIT_KEEPS_ANSWER=words`, its words only told the lamp to
-    /// stop: let go, never asked of the model, and the line is stopped, as a
-    /// stop said before an answer stops it (#2287's follow-up).
-    Stop,
 }
 
 /// A line the lamp started on its own, with no person's words it answers: a
@@ -426,7 +397,7 @@ struct OwnLineWait {
     /// The candidate has already waited.
     waited: bool,
     /// This block was heard by the mask with echo evidence, or the mask has
-    /// no ears, as for the answer's wait ([`AnswerWait::heard`]): a block
+    /// no ears: a block
     /// without is kept only among the mask's last reads, so a sound held
     /// longer could not be held whole (the reviewer on #2242, P3 1).
     heard: bool,
@@ -449,15 +420,6 @@ struct OwnLineWait {
     /// candidate's onset was heard with none of it over the lamp
     /// ([`crate::turn_taking::PlaybackMask::plain_onset`], #4868).
     over_bed: bool,
-}
-
-/// Whether `current` is a line the lamp started on its own that hasn't
-/// sounded, with `on`: a sound may wait for it, so a stream for a waited
-/// sound's words is kept ready (`LAMP_WAIT_KEEPS_ANSWER=words`).
-fn own_line_awaited(current: Option<&Reply>, on: bool, lamp_began: Option<u64>) -> bool {
-    current.is_some_and(|current| {
-        on && own_line(current, lamp_began) && !current.had_audio && current.playback.is_none()
-    })
 }
 
 /// [`WhileOwnLineWaits`] for `candidate` at `at_us` (`LAMP_OWN_LINE_KEEPS`):
@@ -578,144 +540,6 @@ fn while_own_line_waits(
     WhileOwnLineWaits::Wait
 }
 
-/// `own`, [`while_own_line_waits`] for `candidate`, with its words
-/// (`LAMP_WAIT_KEEPS_ANSWER=words`) as the answer's wait hears them
-/// ([`with_waited_words`]): a sound that waits or is let go is judged by
-/// them too. A lone stop, or in a room not `busy` a lone put-off ("Not
-/// now.", "Later.", [`crate::wait_words::only_a_put_off`]), stops the line,
-/// never asked of the model. In a busy room a put-off is as usual between
-/// colleagues ("No thanks.", "In a minute.") as to the lamp, so it is the
-/// room's, as other words are: in a busy office two colleagues' talk has
-/// words too (the reviewer's P2 on #2308 and P3 on #2322). A face turned to
-/// the lamp and speaking is decided before this ([`WhileOwnLineWaits::Theirs`]).
-/// Any other `own` is as it is.
-#[allow(clippy::too_many_arguments)]
-fn own_line_with_words(
-    words: &mut crate::wait_words::WaitWords,
-    own: WhileOwnLineWaits,
-    candidate: &crate::admission::Candidate,
-    audio: &[ObservedAudio],
-    ended: bool,
-    pause_blocks: u16,
-    last_speech_us: u64,
-    busy: bool,
-    at_us: u64,
-) -> (WhileOwnLineWaits, Option<WordsTold>) {
-    let as_answer = match own {
-        WhileOwnLineWaits::Wait => WhileAnswerWaits::Wait,
-        WhileOwnLineWaits::LetGo(why) => WhileAnswerWaits::LetGo(why),
-        _ => return (own, None),
-    };
-    let (then, told) = with_waited_words(
-        words,
-        as_answer,
-        candidate,
-        audio,
-        ended,
-        pause_blocks,
-        last_speech_us,
-        false,
-        at_us,
-    );
-    let (own, told) = match then {
-        // Words that ask something: a put-off stops the line as a stop does;
-        // anything else is the room's, and the sound is as it was.
-        WhileAnswerWaits::Decide if !busy && words.put_off(candidate.id) => (
-            WhileOwnLineWaits::Stop,
-            told.map(|told| WordsTold {
-                took: false,
-                stop: true,
-                ..told
-            }),
-        ),
-        WhileAnswerWaits::Decide => (
-            own,
-            told.map(|told| WordsTold {
-                took: false,
-                ..told
-            }),
-        ),
-        WhileAnswerWaits::Wait => (WhileOwnLineWaits::Wait, told),
-        WhileAnswerWaits::LetGo(why) => (WhileOwnLineWaits::LetGo(why), told),
-        WhileAnswerWaits::Stop => (WhileOwnLineWaits::Stop, told),
-    };
-    (own, told)
-}
-
-/// Whether `value`, the voice's `LAMP_WAIT_KEEPS_ANSWER`, turns the wait on:
-/// `on`, or `words`, and nothing else.
-fn wait_keeps_answer(value: Option<&str>) -> bool {
-    value == Some("on") || wait_hears_words(value)
-}
-
-/// Whether `value` has the wait judge a waited sound by its words too
-/// (`words`, #1123 step 2, [`crate::wait_words`]).
-fn wait_hears_words(value: Option<&str>) -> bool {
-    value == Some(crate::wait_words::VALUE)
-}
-
-/// Whether the voice's environment turns the wait on, and whether with the
-/// words.
-fn wait_keeps_answer_from_environment() -> (bool, bool) {
-    let value = std::env::var(WAIT_KEEPS_ANSWER_ENVIRONMENT).ok();
-    (
-        wait_keeps_answer(value.as_deref()),
-        wait_hears_words(value.as_deref()),
-    )
-}
-
-/// What a new sound does while an answer is awaited and has not sounded
-/// yet ([`WAIT_KEEPS_ANSWER_ENVIRONMENT`], #1123).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum WhileAnswerWaits {
-    /// Decided as before: no answer to someone waits unheard, the switch is
-    /// off, the lamp's name was heard in it, or the sound has gone on long
-    /// enough.
-    Decide,
-    /// Not yet: it stays pending, its audio kept from its start.
-    Wait,
-    /// It ended, or went quiet, before it could take the turn: let go, and
-    /// the answer goes on.
-    LetGo(&'static str),
-    /// Its words only told the lamp to stop (`LAMP_WAIT_KEEPS_ANSWER=words`,
-    /// [`crate::wait_words::only_a_stop`]): let go, never asked of the
-    /// model, and the answer it waits for is stopped, as a stop said over
-    /// the lamp's speech stops it (the reviewer's P3 on #1277).
-    Stop,
-}
-
-/// What the wait knows besides the candidate and the reply.
-#[derive(Clone, Copy, Debug, Default)]
-struct AnswerWait {
-    /// [`WAIT_KEEPS_ANSWER_ENVIRONMENT`].
-    on: bool,
-    /// The candidate has already waited: it keeps the wait's rules until
-    /// its decision once the answer's audio has arrived, for a cough is no
-    /// less a cough then (the first builder on #1130), as far as they can
-    /// still be judged (`sounding`).
-    waited: bool,
-    /// The lamp's answer is sounding as the mask hears this block
-    /// ([`reply_sounding`]): a person's speech now scores 0.0 until the mask
-    /// has matched the lamp's sound, so the pause counted from here on means
-    /// nothing (the first builder's re-check on #1130).
-    sounding: bool,
-    /// The candidate was decided once the answer sounded: it stays decided.
-    decided: bool,
-    /// This block was heard by the mask with echo evidence, or the mask has
-    /// no ears. A block without is kept only among the last reads (80, and
-    /// 0.6 s), so a waited sound could not be held (the first builder's
-    /// re-check on #1130).
-    heard: bool,
-    /// When the person's request, the one answered, ended.
-    asked_until_us: Option<u64>,
-    /// When the lamp's name was last heard beginning (`name/rising` or
-    /// `name/heard`).
-    name_began_us: Option<u64>,
-    /// When the sound last let go had stopped: the last block the detector
-    /// heard as speech before it was let go.
-    let_go_ended_us: Option<u64>,
-}
-
 /// Whether the lamp has something to yield, as the duplex mask hears a
 /// block: reply audio waiting to be handed over, or the lamp's sound still
 /// accepted, queued or within its tail. While it has, the mask scores a
@@ -725,117 +549,6 @@ fn reply_sounding(mask: &PlaybackMask, reply: &Option<Reply>, at_us: u64) -> boo
         || reply.as_ref().is_some_and(|current| {
             current.cloud.started && current.local_input_ended && !current.pcm.is_empty()
         })
-}
-
-/// Whether a waited sound that `on` decided may still be held for its
-/// words: `on` decided it because the answer began to sound, and the mask
-/// heard this block with echo evidence. A block without is kept only among
-/// the mask's last reads, so a sound held then loses its first reads and
-/// the decision fails (the reviewer's P1 on #1352).
-fn may_hold_once_decided(wait: AnswerWait) -> bool {
-    wait.waited && wait.sounding && wait.heard
-}
-
-/// `LAMP_ENDPOINT_PAUSE_JOIN` (#4449, Sixth's P3 on #4916): `waits`, as
-/// [`while_answer_waits`] judged a sound set off in the grace after a line
-/// whose speech ended at `speech_end_us`, decided by the grace's end
-/// ([`crate::pause_join::decide_by`]) while that line's answer is still
-/// kept back: a sound still waiting then is let go when it has gone quiet
-/// for 300 ms (a cough), else it takes the turn and the second route joins
-/// it to the line. Before then, and any other verdict, as judged: a sound
-/// that ended is let go and the answer goes on.
-///
-/// A sound set off after about 1.1 s in the grace cannot show 300 ms of
-/// quiet by `decide_by`, so a late cough takes the turn and the line is
-/// answered in the empty line's place, by a new chat. Accepted and counted
-/// in the lamp check (Seventh's P3 on #4916): deciding later, at the
-/// trigger plus 300 ms, would pass the second worker's hold (`kept_ms`,
-/// the grace's end), which nothing here can lengthen, so the Start would
-/// reach it after the answer went on.
-fn in_the_grace(
-    waits: WhileAnswerWaits,
-    speech_end_us: u64,
-    pause_blocks: u16,
-    at_us: u64,
-) -> WhileAnswerWaits {
-    if waits != WhileAnswerWaits::Wait || at_us < crate::pause_join::decide_by(speech_end_us) {
-        waits
-    } else if pause_blocks >= WAIT_QUIET_BLOCKS {
-        WhileAnswerWaits::LetGo("quiet")
-    } else {
-        WhileAnswerWaits::Decide
-    }
-}
-
-/// [`WhileAnswerWaits`] for `candidate` at `at_us`: `ended` if its sound is
-/// over, and the detector's pause in blocks.
-fn while_answer_waits(
-    wait: AnswerWait,
-    reply: Option<&Reply>,
-    candidate: &crate::admission::Candidate,
-    ended: bool,
-    pause_blocks: u16,
-    at_us: u64,
-) -> WhileAnswerWaits {
-    // Only an answer to someone heard: not a skill's hello, the lamp's look,
-    // reminder, news or "hm?", which a short "hi" or "not now" may answer
-    // (the first builder on #1130). A written turn has no input.
-    let Some(current) = reply.filter(|current| current.input_sequence > 0) else {
-        return WhileAnswerWaits::Decide;
-    };
-    if !wait.on || !(answer_unheard(current) || wait.waited) || !wait.heard {
-        return WhileAnswerWaits::Decide;
-    }
-    // Once the answer sounds, the sound is judged by its pause as it stood
-    // then: one that had ended or gone quiet for 300 ms is let go, the
-    // answer goes on; one still going is decided at once, by the duplex
-    // rules for speech over the lamp, and stays decided. Its pause from
-    // here on is the mask's silence, not the person's (the first builder's
-    // re-check on #1130).
-    if wait.waited && (wait.sounding || wait.decided) {
-        return if !wait.decided && (ended || pause_blocks >= WAIT_QUIET_BLOCKS) {
-            WhileAnswerWaits::LetGo("quiet")
-        } else {
-            WhileAnswerWaits::Decide
-        };
-    }
-    if !wait.waited {
-        let long_awaited = wait
-            .asked_until_us
-            .is_none_or(|until| at_us.saturating_sub(until) > WAIT_KEEPS_WITHIN_US);
-        let after_let_go = wait.let_go_ended_us.is_some_and(|stopped| {
-            candidate.trigger_read_at_us.saturating_sub(stopped) < AFTER_LET_GO_US
-        });
-        if long_awaited || after_let_go {
-            return WhileAnswerWaits::Decide;
-        }
-    }
-    // The lamp's name, from the sound's start on (a hearing may begin up to
-    // `CALL_BEFORE_US` before the detector is sure): "Lamp, … stop" with its
-    // pause at the 1 s mark is someone talking to it (the reviewer on #1130).
-    if wait.name_began_us.is_some_and(|began| {
-        began.saturating_add(crate::activity::CALL_BEFORE_US) >= candidate.trigger_read_at_us
-    }) {
-        return WhileAnswerWaits::Decide;
-    }
-    if ended {
-        return WhileAnswerWaits::LetGo("ended");
-    }
-    let decide_at = candidate
-        .trigger_read_at_us
-        .saturating_add(WAIT_KEEPS_FOR_US)
-        .min(
-            candidate
-                .decision_deadline_us
-                .saturating_sub(WAIT_DECIDES_BEFORE_US),
-        );
-    if at_us < decide_at {
-        WhileAnswerWaits::Wait
-    } else if pause_blocks >= WAIT_QUIET_BLOCKS {
-        WhileAnswerWaits::LetGo("quiet")
-    } else {
-        WhileAnswerWaits::Decide
-    }
 }
 
 /// Whether a block is heard with the lamp silent, for a soft start
@@ -866,115 +579,6 @@ fn answer_unheard(current: &Reply) -> bool {
 }
 
 /// Whether a new sound may still wait for `current`'s answer at `now_us`,
-/// so a stream for its words is kept ready: the answer is unheard
-/// ([`answer_unheard`]) and the request it answers ended no more than
-/// [`WAIT_KEEPS_WITHIN_US`] ago (`asked_until_us`): past that, or with no
-/// known end, a new sound is decided as before ([`while_answer_waits`]).
-/// A long answer (an agent's, tens of seconds) keeps no idle stream open
-/// to the relay (the seventh's P3 on #1277).
-fn words_awaited(current: Option<&Reply>, asked_until_us: Option<u64>, now_us: u64) -> bool {
-    current.is_some_and(answer_unheard)
-        && asked_until_us.is_some_and(|until| now_us.saturating_sub(until) <= WAIT_KEEPS_WITHIN_US)
-}
-
-/// What a waited sound's words did, for the record (#1123, step 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct WordsTold {
-    /// Its words that ask something, or none back in time.
-    words: Option<usize>,
-    /// It was decided at once for them.
-    took: bool,
-    /// They only told the lamp to stop.
-    stop: bool,
-    asked_at_us: u64,
-}
-
-/// `waits`, [`while_answer_waits`] for `candidate`, with its words
-/// (`LAMP_WAIT_KEEPS_ANSWER=words`, [`crate::wait_words`]): `audio` its
-/// kept audio, `ended` if its sound is over, and the detector's pause in
-/// blocks. Its audio goes to the stream while it waits, and its words are
-/// asked for once it has been quiet for
-/// [`crate::wait_words::ASK_AFTER_QUIET_BLOCKS`], well before its
-/// endpoint. What they did is told once a sound. `last_speech_us` is when
-/// the last block heard as speech was captured: a stop counts only when
-/// none came after its words were asked for. `answer_sounding` is whether
-/// `on` decided a sound that waited because the answer began to sound, on a
-/// block the mask heard with echo evidence (`AnswerWait::waited`,
-/// `sounding` and `heard`, [`may_hold_once_decided`]).
-#[allow(clippy::too_many_arguments)]
-fn with_waited_words(
-    words: &mut crate::wait_words::WaitWords,
-    waits: WhileAnswerWaits,
-    candidate: &crate::admission::Candidate,
-    audio: &[ObservedAudio],
-    ended: bool,
-    pause_blocks: u16,
-    last_speech_us: u64,
-    answer_sounding: bool,
-    at_us: u64,
-) -> (WhileAnswerWaits, Option<WordsTold>) {
-    use crate::wait_words::{Then, Verdict};
-    // Whether its words were asked for and no new speech has begun since:
-    // speech after the ask is the person going on (the reviewer's P2 on
-    // #1352).
-    let quiet_since_asked = |words: &crate::wait_words::WaitWords| {
-        words.holds() == Some(candidate.id)
-            && words
-                .asked_through_us()
-                .is_some_and(|through| last_speech_us <= through)
-    };
-    let decided = waits == WhileAnswerWaits::Decide;
-    let lets_go = matches!(waits, WhileAnswerWaits::LetGo(_));
-    if decided {
-        // `on` has decided (the answer began to sound inside its 300 ms of
-        // quiet, or its 1 s mark came). A sound whose words were asked for
-        // and that has been quiet since is still judged by them, so a stop
-        // just before the answer sounds is never asked of the model (the
-        // seventh's P2 on #1352). Any other is as `on` decided.
-        if !quiet_since_asked(words) {
-            return (waits, None);
-        }
-    } else if lets_go || ended || pause_blocks >= crate::wait_words::ASK_AFTER_QUIET_BLOCKS {
-        words.ask(candidate.id, audio, at_us);
-    } else {
-        words.hear(candidate.id, audio);
-    }
-    let mut verdict = words.verdict(candidate.id);
-    // A stop counts only if no new speech has begun since its words were
-    // asked for. "Wait, … what about tomorrow?" with a comma's pause is
-    // asked for at the pause and comes back "Wait.": the person went on, so
-    // it takes the turn from its start, as any word does.
-    if let Verdict::Stop(count) = verdict
-        && !quiet_since_asked(words)
-    {
-        verdict = Verdict::Words(count);
-    }
-    let deadline_us = candidate
-        .decision_deadline_us
-        .saturating_sub(WAIT_DECIDES_BEFORE_US);
-    let then = if decided {
-        crate::wait_words::then_once_decided(verdict, answer_sounding, ended, at_us, deadline_us)
-    } else {
-        crate::wait_words::then(lets_go, verdict, ended, at_us, deadline_us)
-    };
-    let waits = match then {
-        Then::AsBefore => return (waits, None),
-        Then::Wait => return (WhileAnswerWaits::Wait, None),
-        Then::Take(_) => WhileAnswerWaits::Decide,
-        Then::Stop => WhileAnswerWaits::Stop,
-        Then::LetGo => waits,
-    };
-    let told = words.tell().then(|| WordsTold {
-        words: match verdict {
-            Verdict::Words(count) | Verdict::Stop(count) => Some(count),
-            Verdict::Pending => None,
-        },
-        took: matches!(then, Then::Take(_)),
-        stop: then == Then::Stop,
-        asked_at_us: words.asked_at_us().unwrap_or(at_us),
-    });
-    (waits, told)
-}
 /// One capture block.
 const BLOCK_US: u64 = 10_000;
 /// A candidate the asker-first rule keeps waiting is judged on what has
@@ -6362,9 +5966,6 @@ thread_local! {
     static TEST_EYES: std::cell::RefCell<Option<crate::body_link::EyesLink>> =
         const { std::cell::RefCell::new(None) };
     static TEST_CAMERA_FOLLOWS_EYES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_WAIT_KEEPS_ANSWER=on` (#1123), as
-    /// `TEST_CAMERA_FOLLOWS_EYES`.
-    static TEST_WAIT_KEEPS_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_SIMPLE_CALL=on` (#9697), as
     /// `TEST_CAMERA_FOLLOWS_EYES`: the process's environment is shared.
     static TEST_SIMPLE_CALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -6804,14 +6405,6 @@ fn conversation_with_gate_inner(
     // The same caller (#9697 goal 2): with the one simple rule, each line's
     // speech goes to the second route before its End ([`voiced_note`]).
     let same_caller = simple_call;
-    // A new sound waits while an answer is awaited unheard
-    // (`LAMP_WAIT_KEEPS_ANSWER=on`, #1123), and the candidate it was last
-    // recorded for, so that the record says so once. With `words`, its
-    // words are heard too.
-    let (wait_keeps_answer, wait_hears_words) = wait_keeps_answer_from_environment();
-    #[cfg(test)]
-    let wait_keeps_answer = wait_keeps_answer || TEST_WAIT_KEEPS_ANSWER.with(std::cell::Cell::get);
-    let mut answer_kept_for: Option<crate::admission::CandidateId> = None;
     // A new sound waits while the lamp's own line has not sounded
     // (`LAMP_OWN_LINE_KEEPS=on`, #2220), and the candidate it was last
     // recorded for.
@@ -6850,9 +6443,6 @@ fn conversation_with_gate_inner(
     // When the lamp's name was last heard beginning, and when the sound
     // last let go had stopped, for the wait.
     let mut name_began_us: Option<u64> = None;
-    let mut let_go_ended_us: Option<u64> = None;
-    // The candidate decided at once when the answer began to sound.
-    let mut answer_sounded_for: Option<crate::admission::CandidateId> = None;
     // The turn whose speech last ended and when, and the turn for which the
     // floor was last held, so that the record says so once.
     let mut speech_ended: Option<(u64, u64)> = None;
@@ -6907,9 +6497,6 @@ fn conversation_with_gate_inner(
     let mut last_answer_spoke_us: Option<u64> = None;
     // The last held line told it gets no `turn_lost`, so it is told once.
     let mut held_lost_told: Option<u64> = None;
-    // When a hand or the head last stopped the lamp's speech: a short sound
-    // just after is the tap's own, not an answer (#829, 16:33).
-    let mut stopped_at_us: Option<u64> = None;
     // A Stop the model has not been told of yet: the next request on the
     // session it cut tells it (`LAMP_STOP_TOLD=on`, on in the product, #1332).
     let stop_told = crate::not_speech::stop_told_from_environment();
@@ -7599,27 +7186,8 @@ fn conversation_with_gate_inner(
             lamp_audio::duplex::LATE_YIELD_WINDOW_BLOCKS,
         );
     }
-    // A person heard Unknown past a reply's start counts toward the yield's
-    // onset run (`LAMP_CUT_IN_STALE_ONSET=on`, #7413): a cut-in in a pause
-    // of the lamp's story, its alignment stale or its render silent, was
-    // never 7 Over in a row (lamp-52e6, 20-21 Nov). And an answer going on
-    // after a pause has begun again for the onset, as after a resume: its
-    // own voice after a pause made a yield on 7 plain Over. Off unless set.
-    // Never on the ReSpeaker's board (#9865): there it stopped the lamp inside
-    // its own answers.
-    let profile = crate::turn_taking::hardware_profile();
-    let stale_onset = duplex
-        && crate::turn_taking::stale_onset_counts(
-            crate::turn_taking::cut_in_stale_onset(),
-            profile,
-        );
-    if duplex && crate::turn_taking::cut_in_stale_onset() && !stale_onset {
-        eprintln!(
-            "lamp-voice: stale onsets don't count on this board ({}): the lamp heard its own voice as a person starting and stopped inside its answers (#9865)",
-            crate::turn_taking::RESPEAKER_PROFILE
-        );
-    }
-    if stale_onset {
+    // Unknown blocks count toward a duplex yield on every board.
+    if duplex {
         eprintln!(
             "lamp-voice: stale onsets: a block heard unknown past an answer's first {} blocks counts toward the {} that make the lamp stop for a person; {} for {} blocks after a pause in the answer",
             lamp_audio::duplex::Confirmation::EVALUATED.early_blocks,
@@ -7717,52 +7285,9 @@ fn conversation_with_gate_inner(
         })
         .flatten();
     leases.keep(rig, owner, &mut stalls)?;
-    // A waited sound's words (`LAMP_WAIT_KEEPS_ANSWER=words`, #1123 step
-    // 2), from a stream of their own through the second voice's
-    // speech-to-text. Without its configuration the wait is `on`'s alone.
-    // A waited sound whose words only said to stop stops the answer it
-    // waited for on the next pass, as a spoken stop does.
     // A cut-in's End kept back while its commit waits for its yield's
     // words (`LAMP_STOP_WORDS_COMMIT_WAITS`, [`hold_cut_in_end`]).
     let mut held_cut_in_end: Option<ProviderInput> = None;
-    let mut waited_stop = false;
-    let mut wait_words = wait_hears_words
-        // Heard in the owner's language when set (#4473), as the stop stream.
-        .then(|| match crate::language::hearing_config_from_env() {
-            Ok(Some(config)) => {
-                eprintln!(
-                    "lamp-voice: wait words: a sound while an answer waits is judged by its words, through the second voice's speech-to-text at {}",
-                    crate::stop_words::where_heard(&config)
-                );
-                crate::stop_words::RelayEars::for_waits(config)
-                    .map(|ears| crate::wait_words::WaitWords::new(Box::new(ears)))
-                    .map_err(|error| {
-                        eprintln!("lamp-voice: wait words are not heard: {error}");
-                    })
-                    .ok()
-            }
-            Ok(None) => {
-                eprintln!(
-                    "lamp-voice: LAMP_WAIT_KEEPS_ANSWER=words has no speech-to-text without the second voice's configuration: the wait is on, without words"
-                );
-                None
-            }
-            Err(error) => {
-                eprintln!("lamp-voice: wait words are not heard: {error}");
-                None
-            }
-        })
-        .flatten();
-    if wait_keeps_answer {
-        record(
-            trace,
-            json!({"kind":"wait_keeps_answer","at_us":monotonic_us(),
-                "words":wait_words.is_some(),
-                "keeps_for_us":WAIT_KEEPS_FOR_US,
-                "quiet_blocks":WAIT_QUIET_BLOCKS,
-                "words_asked_after_quiet_blocks":wait_words.is_some().then_some(crate::wait_words::ASK_AFTER_QUIET_BLOCKS)}),
-        )?;
-    }
     // Over a room busy as the answer began, sound alone ends no answer
     // (#4868, `LAMP_CUT_IN_OVER_BED=on`): a stop word, a forced yield, the
     // lamp's name, a tap or the button do. Off unless set.
@@ -7856,17 +7381,9 @@ fn conversation_with_gate_inner(
         if late_yield {
             mask.cut_in_late_yield();
         }
-        if stale_onset {
-            mask.cut_in_stale_onset();
-        }
+        mask.cut_in_stale_onset();
         if backchannel_holds {
             mask.hold_backchannels();
-        }
-        // A sound that waits holds its pre-roll and up to the hold's 1.2 s:
-        // more than the mask's usual memory, which would reject it as
-        // evicted (the reviewer and the first builder on #1130).
-        if wait_keeps_answer {
-            mask.keep_waited_sound();
         }
         mask
     } else {
@@ -8511,21 +8028,17 @@ fn conversation_with_gate_inner(
         }
         let head_stop = speaking && head_touch_at_us.is_some() || cue_let_go;
         // A stop phrase said over the lamp and heard while it speaks
-        // (#828, `LAMP_STOP_WORDS=heard-always`) stops it as the hand does,
-        // and so does one said before its answer began, heard as a waited
-        // sound's words (`LAMP_WAIT_KEEPS_ANSWER=words`, the reviewer's P3
-        // on #1277).
+        // (#828, `LAMP_STOP_WORDS=heard-always`) stops it as the hand does.
         // Both taken on every pass, so that one heard on the same pass as
         // the other does not leave it to cancel again on the next (the
         // reviewer's P3 on #1352).
-        let waited = std::mem::take(&mut waited_stop);
         let heard_over = stop_words.as_mut().is_some_and(|words| words.spoken_stop()) && speaking;
         // A stop heard by `lamp-name` whose forced yield committed
         // (`LAMP_STOP_HEARD`, #828): it stops the reply as the hand does,
         // though nothing said in the yield was admitted (the reviewer on
         // #1555).
         let stop_heard = playback_mask.take_stop_committed() && speaking;
-        let spoken_stop = waited || heard_over || stop_heard;
+        let spoken_stop = heard_over || stop_heard;
         // A push on the body ends a skill's search for the voice too, as
         // lamp-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -8710,10 +8223,6 @@ fn conversation_with_gate_inner(
                 if let Some(words) = stop_words.as_mut() {
                     words.close();
                 }
-                // So is what a waited sound heard (#1123).
-                if let Some(words) = wait_words.as_mut() {
-                    words.close();
-                }
                 if gap_cut
                     && !stop
                     && !head_stop
@@ -8777,7 +8286,6 @@ fn conversation_with_gate_inner(
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
                 // #1107).
                 if (head_stop || stop && speaking) && !muted {
-                    stopped_at_us = Some(observed_at_us);
                     if stop_told && let Some(session) = stopped_session {
                         stop_untold.stopped(observed_at_us, session);
                     }
@@ -10821,23 +10329,6 @@ fn conversation_with_gate_inner(
                     trace,
                 )?;
             }
-            // A stream for a waited sound's words is kept ready while a
-            // sound may still wait and the microphone is allowed, and what a
-            // sound no longer pending heard is dropped (#1123 step 2).
-            if let Some(words) = wait_words.as_mut() {
-                let still_pending = words
-                    .holds()
-                    .is_some_and(|candidate| admission.pending_audio(candidate).is_some());
-                let asked_until_us = speech_ended
-                    .filter(|(turn, _)| {
-                        reply.as_ref().map(|current| current.owner.turn()) == Some(*turn)
-                    })
-                    .map(|(_, at)| at);
-                let awaited = snapshot.microphone_permission() == Permission::Allowed
-                    && (words_awaited(reply.as_ref(), asked_until_us, monotonic_us())
-                        || own_line_awaited(reply.as_ref(), own_line_keeps, lamp_began));
-                words.follow(awaited, still_pending);
-            }
             let step = match update.step {
                 AdmissionStep::None => admission
                     .pending_evidence(monotonic_us(), AcceptanceBasis::DirectedSessionVadOnly)
@@ -11018,12 +10509,8 @@ fn conversation_with_gate_inner(
                                     })
                                 }
                         });
-                    // A sound begun just after a line that ended before its
-                    // name goes on from it (`#2135`): the
-                    // answer wait doesn't let it go. The
-                    // keeper's pause, the busy-room hold and asker-first,
-                    // which keep the room's next voice off an awaited answer,
-                    // still do (the reviewer's P3 on #2355).
+                    // A line ending before a name can carry its continuation
+                    // through normal admission, including the busy-room checks.
                     let goes_on_from_name = open_name::goes_on(
                         open_name_turn,
                         reply
@@ -11041,22 +10528,14 @@ fn conversation_with_gate_inner(
                             .map(|current| (current.owner.turn(), answer_unheard(current))),
                         candidate.first_read_at_us,
                     );
-                    // Speech set off in the grace after a line a confident
-                    // verdict ended, none of its answer heard
-                    // (`LAMP_ENDPOINT_PAUSE_JOIN`): heard as any sound while
-                    // an answer waits, a cough let go
-                    // as before (Sixth's P3 on #4916), but decided by the
-                    // grace's end, while the answer is still kept back, so
-                    // the second route joins the two ([`in_the_grace`]).
+                    // A follow-up inside the pause grace can join the first line.
                     let after_the_pause = crate::pause_join::goes_on(
                         pause_turn,
                         reply
                             .as_ref()
                             .map(|current| (current.owner.turn(), answer_unheard(current))),
                         candidate.trigger_read_at_us,
-                    )
-                    .then(|| pause_turn.map(|(_, speech_end_us)| speech_end_us))
-                    .flatten();
+                    );
                     if paused {
                         // Paused by the keeper: a new sound takes no turn,
                         // whether or not one is under way; that one goes on.
@@ -11140,35 +10619,6 @@ fn conversation_with_gate_inner(
                         ),
                     };
                     let own = while_own_line_waits(own_wait, reply.as_ref(), &candidate, at_us);
-                    // With `words`, its words too, as the answer's wait
-                    // hears them (#2287's follow-up).
-                    let own = match wait_words.as_mut() {
-                        Some(words) => {
-                            let (own, told) = own_line_with_words(
-                                words,
-                                own,
-                                &candidate,
-                                admission.pending_audio(candidate.id).unwrap_or_default(),
-                                admission.pending_ended(),
-                                detector.pause_blocks(),
-                                last_speech_us,
-                                room.busy(),
-                                at_us,
-                            );
-                            if let Some(told) = told {
-                                // The count of its words only, never the words.
-                                record(
-                                    trace,
-                                    json!({"kind":"wait_words","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                        "candidate":candidate.id,"words":told.words,"took":told.took,
-                                        "stop":told.stop,"asked_at_us":told.asked_at_us,"at_us":at_us,
-                                        "for":"own_line"}),
-                                )?;
-                            }
-                            own
-                        }
-                        None => own,
-                    };
                     match own {
                         WhileOwnLineWaits::AsBefore | WhileOwnLineWaits::Decide => {}
                         WhileOwnLineWaits::Theirs => {
@@ -11183,25 +10633,6 @@ fn conversation_with_gate_inner(
                                         "candidate":candidate.id,"at_us":at_us}),
                                 )?;
                             }
-                        }
-                        WhileOwnLineWaits::Stop => {
-                            // Only a stop, said before the line sounded:
-                            // never asked of the model, and the line is
-                            // stopped on the next pass, as a stop said before
-                            // an answer is.
-                            if let Some(rejection) = admission.release_prospective(monotonic_us())?
-                            {
-                                record_input_rejection(trace, rejection)?;
-                            }
-                            detector.clear_prospective();
-                            own_kept_for = None;
-                            waited_stop = true;
-                            record(
-                                trace,
-                                json!({"kind":"input_let_go_own_line","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                    "candidate":candidate.id,"why":"stop_said","at_us":at_us}),
-                            )?;
-                            continue;
                         }
                         // Pending for the name, the line playing on: not
                         // `own_kept_for`, which would let it go as `sounded`.
@@ -11266,122 +10697,6 @@ fn conversation_with_gate_inner(
                                 } else {
                                     "a sound while a line the lamp started on its own had not sounded: the room's"
                                 }}),
-                            )?;
-                            continue;
-                        }
-                    }
-                    // #1123: while an answer is awaited and has not
-                    // sounded, a new sound takes the turn only once it has
-                    // gone on; one that ends or goes quiet first is let go,
-                    // and the answer goes on.
-                    let wait = AnswerWait {
-                        on: wait_keeps_answer,
-                        waited: answer_kept_for == Some(candidate.id),
-                        asked_until_us: speech_ended
-                            .filter(|(turn, _)| {
-                                reply.as_ref().map(|current| current.owner.turn()) == Some(*turn)
-                            })
-                            .map(|(_, at)| at),
-                        name_began_us,
-                        let_go_ended_us,
-                        sounding: reply_sounding(&playback_mask, reply, at_us),
-                        decided: answer_sounded_for == Some(candidate.id),
-                        heard: !playback_mask.is_duplex() || frame.echo.is_some(),
-                    };
-                    let mut waits = if goes_on_from_name || after_the_call {
-                        WhileAnswerWaits::Decide
-                    } else {
-                        let waits = while_answer_waits(
-                            wait,
-                            reply.as_ref(),
-                            &candidate,
-                            admission.pending_ended(),
-                            detector.pause_blocks(),
-                            at_us,
-                        );
-                        match after_the_pause {
-                            Some(speech_end_us) => {
-                                in_the_grace(waits, speech_end_us, detector.pause_blocks(), at_us)
-                            }
-                            None => waits,
-                        }
-                    };
-                    // With `words`, its words too (step 2).
-                    if let Some(words) = wait_words
-                        .as_mut()
-                        .filter(|_| !goes_on_from_name && !after_the_call)
-                    {
-                        let told;
-                        (waits, told) = with_waited_words(
-                            words,
-                            waits,
-                            &candidate,
-                            admission.pending_audio(candidate.id).unwrap_or_default(),
-                            admission.pending_ended(),
-                            detector.pause_blocks(),
-                            last_speech_us,
-                            may_hold_once_decided(wait),
-                            at_us,
-                        );
-                        if let Some(told) = told {
-                            // The count of its words only, never the words.
-                            record(
-                                trace,
-                                json!({"kind":"wait_words","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                    "candidate":candidate.id,"words":told.words,"took":told.took,
-                                    "stop":told.stop,"asked_at_us":told.asked_at_us,"at_us":at_us}),
-                            )?;
-                        }
-                    }
-                    match waits {
-                        WhileAnswerWaits::Decide => {
-                            if wait.waited && wait.sounding {
-                                answer_sounded_for = Some(candidate.id);
-                            }
-                        }
-                        WhileAnswerWaits::Wait => {
-                            if answer_kept_for != Some(candidate.id) {
-                                answer_kept_for = Some(candidate.id);
-                                record(
-                                    trace,
-                                    json!({"kind":"answer_waits","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                        "candidate":candidate.id,"at_us":at_us}),
-                                )?;
-                            }
-                            continue;
-                        }
-                        WhileAnswerWaits::LetGo(why) => {
-                            if let Some(rejection) = admission.release_prospective(monotonic_us())?
-                            {
-                                record_input_rejection(trace, rejection)?;
-                            }
-                            // The last block the detector heard as speech:
-                            // when the sound let go stopped.
-                            let_go_ended_us = Some(last_speech_us);
-                            detector.clear_prospective();
-                            record(
-                                trace,
-                                json!({"kind":"input_let_go_answer_waits","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                    "candidate":candidate.id,"why":why,"at_us":at_us}),
-                            )?;
-                            continue;
-                        }
-                        WhileAnswerWaits::Stop => {
-                            // "Stop." said before the answer began: never
-                            // asked of the model, and the answer it waits
-                            // for is stopped on the next pass, as a stop
-                            // said over the lamp's speech stops it (the
-                            // reviewer's P3 on #1277).
-                            if let Some(rejection) = admission.release_prospective(monotonic_us())?
-                            {
-                                record_input_rejection(trace, rejection)?;
-                            }
-                            detector.clear_prospective();
-                            waited_stop = true;
-                            record(
-                                trace,
-                                json!({"kind":"input_let_go_answer_waits","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                    "candidate":candidate.id,"why":"stop_said","at_us":at_us}),
                             )?;
                             continue;
                         }
@@ -11790,7 +11105,7 @@ fn conversation_with_gate_inner(
                             reply.as_ref().map_or(0, |current| current.owner.turn())
                         );
                     }
-                    if after_the_pause.is_some() {
+                    if after_the_pause {
                         pause_turn = None;
                         eprintln!(
                             "lamp-voice: request {}: set off in the grace after a line a confident verdict ended, taken at once (LAMP_ENDPOINT_PAUSE_JOIN)",
@@ -11879,11 +11194,7 @@ fn conversation_with_gate_inner(
                             && !crate::not_speech::was_a_sound(
                                 speech_levels.len(),
                                 took_over_turn == Some(turn),
-                                crate::not_speech::own_words_ago(
-                                    last_spoke_us,
-                                    stopped_at_us,
-                                    monotonic_us(),
-                                ),
+                                last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
                             )
                         {
                             let sent_at = monotonic_us();
@@ -12061,19 +11372,10 @@ fn conversation_with_gate_inner(
                             || crate::not_speech::dropped(
                                 speech_levels.len(),
                                 took_over_turn == Some(current.owner.turn()),
-                                crate::not_speech::own_words_ago(
-                                    last_spoke_us,
-                                    stopped_at_us,
-                                    monotonic_us(),
-                                ),
+                                last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
                                 said_close(&speech_levels, &loud_blocks, &rise),
                                 short_sounds || simple_call,
                                 room.busy() && !simple_call,
-                                crate::not_speech::just_stopped(
-                                    stopped_at_us,
-                                    last_spoke_us,
-                                    monotonic_us(),
-                                ),
                             )
                     }) =>
                 {
@@ -12097,18 +11399,6 @@ fn conversation_with_gate_inner(
                             endpoint_record["not_speech"] = json!({"speech_blocks":speech_levels.len(),"fewer_than":crate::not_speech::SCRAP_BLOCKS,
                                 "said_close":said_close(&speech_levels, &loud_blocks, &rise),
                                 "last_blocks":last_blocks(&judged_blocks)});
-                        }
-                        if !near_call
-                            && crate::not_speech::just_stopped(
-                                stopped_at_us,
-                                last_spoke_us,
-                                monotonic_us(),
-                            )
-                        {
-                            endpoint_record["not_speech"]["after_stop"] = json!(true);
-                            eprintln!(
-                                "lamp-voice: a short sound just after the lamp was stopped is not taken as a request"
-                            );
                         }
                         // Its end went early, while it was not yet a sound
                         // (the lamp's own words were still near); its
@@ -12231,11 +11521,7 @@ fn conversation_with_gate_inner(
                         } else if crate::not_speech::was_a_sound(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            crate::not_speech::own_words_ago(
-                                last_spoke_us,
-                                stopped_at_us,
-                                monotonic_us(),
-                            ),
+                            last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
                         ) {
                             // Let through only for the model to judge
                             // (`LAMP_SHORT_SOUNDS`): unanswered, it is no one
@@ -13204,12 +12490,6 @@ fn conversation_with_gate_inner(
         // A yield's words are never heard without the microphone (#828).
         if snapshot.microphone_permission() != Permission::Allowed
             && let Some(words) = stop_words.as_mut()
-        {
-            words.close();
-        }
-        // Nor a waited sound's (#1123).
-        if snapshot.microphone_permission() != Permission::Allowed
-            && let Some(words) = wait_words.as_mut()
         {
             words.close();
         }

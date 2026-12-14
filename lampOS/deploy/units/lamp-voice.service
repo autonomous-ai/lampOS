@@ -90,8 +90,6 @@ Environment=LAMP_CUT_KEEPS_NAME=on
 Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
 # Speech trailing under the faint floor (the voice options' --faint-floor-db) is heard 400 ms more.
 Environment=LAMP_FAINT_HOLD_MS=400
-# A short sound before the awaited answer has sounded does not cut it off (#1123).
-Environment=LAMP_WAIT_KEEPS_ANSWER=on
 # The product's clock and opening context. These read the system clock,
 # /etc/localtime and /usr/share/zoneinfo; no product-only configuration is needed.
 # An unsynchronised clock is reported as unset rather than guessed.

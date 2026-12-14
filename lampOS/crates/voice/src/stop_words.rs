@@ -1624,7 +1624,7 @@ const FAST_CLOSE: Duration = Duration::from_secs(3);
 /// for the next (lamp-52e6, 24 Oct 13:40: a yield began 0.6 s after the
 /// one before took the ready stream, the next connected 666 ms later,
 /// and its words came after the hold ran out). Listening to everything,
-/// and for a waited sound's words, one.
+/// one stream is enough.
 const MOST_READY_IN_YIELDS: usize = 2;
 /// The most audio kept while no stream is ready: 3 s of 10 ms blocks.
 const MOST_WAITING: usize = 300;
@@ -1737,20 +1737,6 @@ impl RelayEars {
             let config = config.clone();
             async move {
                 SttStream::connect_for_stops(&config)
-                    .await
-                    .map_err(|error| error.to_string())
-            }
-        })
-    }
-
-    /// The speech-to-text `config` names, from a thread of its own, for a
-    /// waited sound's words (`crate::wait_words`, #1123): its journal lines
-    /// say `wait words`, and nothing it hears is kept or counted.
-    pub fn for_waits(config: SecondConfig) -> io::Result<Self> {
-        Self::named("wait words", false, 1, None, move || {
-            let config = config.clone();
-            async move {
-                SttStream::connect(&config)
                     .await
                     .map_err(|error| error.to_string())
             }
