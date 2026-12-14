@@ -270,14 +270,14 @@ lamp-cloud.service|LAMP_REPORTS=on"
     nudges)
       # #1957 (on lamp-voice): rest-your-eyes, the shortest of the four,
       # whose trigger is a near face (height at least 0.14 of the picture)
-      # there 45 minutes. The trial's copy waits 30 s and has no [active]
+      # there 30 minutes. The trial's copy waits 30 s and has no [active]
       # and [quiet] hours, so it can be tried now; its line: lamp-skills
       # main.rs, the skill's Done.
       ABOUT="the wellbeing nudges: rest-your-eyes tilts the head after a sitting (#1957)"
       NOTE="a build with #1957, the voice resting, and nobody at the lamp: the trial says a face near the lamp itself. The head tilts once (3 s) and the light dims a shade; keep the arm clear"
       SETASIDE="copy @SKILLS_DIR@/rest-your-eyes"
       SETUP="rm -rf @SKILLS_DIR@/rest-your-eyes && cp -a @SRC@/rest-your-eyes @SKILLS_DIR@/rest-your-eyes
-sed -e 's/^for = \"45m\"/for = \"30s\"/' -e '/^\[active\]/,/^to = /d' -e '/^\[quiet\]/,/^to = /d' @SRC@/rest-your-eyes/skill.toml >@SKILLS_DIR@/rest-your-eyes/skill.toml
+sed -e 's/^for = \"30m\"/for = \"30s\"/' -e '/^\[active\]/,/^to = /d' -e '/^\[quiet\]/,/^to = /d' @SRC@/rest-your-eyes/skill.toml >@SKILLS_DIR@/rest-your-eyes/skill.toml
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/rest-your-eyes"
       SWITCHES="lamp-skills.service|+--zone system"
       CAUSE='keep humans/faces/tracked latest {"faces":[{"id":"trial","xmin":0.35,"ymin":0.2,"xmax":0.65,"ymax":0.6,"confidence":0.9}]} lamp_msgs/Faces'

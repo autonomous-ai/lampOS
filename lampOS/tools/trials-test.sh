@@ -476,7 +476,7 @@ TRIALS_WAIT=2 "$SCRIPT" nudges >"$T/out" 2>&1
 wait
 if [[ -e $T/nudge.toml ]]; then
   has "nudges: the trial's copy waits 30 s" "$T/nudge.toml" 'for = "30s"'
-  hasnt "nudges: no 45 minutes" "$T/nudge.toml" 'for = "45m"'
+  hasnt "nudges: no 30 minutes" "$T/nudge.toml" 'for = "30m"'
   hasnt "nudges: no [active] hours" "$T/nudge.toml" "[active]"
   hasnt "nudges: no [quiet] hours" "$T/nudge.toml" "[quiet]"
   has "nudges: its trigger kept" "$T/nudge.toml" 'topic = "humans/faces/tracked"'
