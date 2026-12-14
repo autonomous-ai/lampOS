@@ -246,6 +246,15 @@ the cue at once, as a head touch cuts speech (`head_stop`), and no sleep
 follows. Letting go after the Hold changes nothing: the sleep is decided.
 A tap or new speech while it is owed doesn't cancel it either: it still
 lands when the cue's turn ends, which the tap's own stop may end early.
+
+With a persistent mute record, hand controls save a pending sleep beside
+that record as `<record>.owed-sleep` (#9998). The note contains the boot
+clock identifier and timing, without speech. A voice restart during the
+same boot can complete the sleep even after the original button event
+expires. Saving the sleep or dropping the request removes the note.
+A new boot discards the old note. Without a mute record the request
+lives only in memory.
+
 The owed sleep is asked with the time the hand arrived, so a hand that woke
 the lamp (a kept hand's wake at the stroke) and stays past 3 s still cannot
 send it back. **Privacy:** with the switch on, the mute and the microphones

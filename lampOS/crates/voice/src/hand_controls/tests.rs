@@ -4826,13 +4826,11 @@ fn owed_note_path(directory: &Directory) -> PathBuf {
     directory.0.join(format!("mute.json{OWED_NOTE_SUFFIX}"))
 }
 
-/// An owner with `LAMP_SLEEP_LINE=on`, the restart guard marked and armed,
-/// and `LAMP_OWED_SLEEP_NOTE` as `noted`.
-fn armed_owner(options: ControlsOptions, noted: bool) -> (HandControls, SyncSender<Queued>) {
+/// An owner with `LAMP_SLEEP_LINE=on`, the restart guard marked and armed.
+fn armed_owner(options: ControlsOptions) -> (HandControls, SyncSender<Queued>) {
     let (mut owner, sender) = fixture(options);
     owner.set_sleep_line(true);
     owner.mark_guard = true;
-    owner.owed_note = noted;
     owner.arm_active().unwrap();
     (owner, sender)
 }
@@ -4845,7 +4843,6 @@ fn restart_same_boot(
     mut owner: HandControls,
     how: Restart,
     options: ControlsOptions,
-    noted: bool,
     now_us: u64,
 ) -> (HandControls, SyncSender<Queued>, bool) {
     if let Restart::Stop = how {
@@ -4862,11 +4859,10 @@ fn restart_same_boot(
     restored.record.save(&path).unwrap();
     assert!(!released_after_power_cut(&path, true, &mut restored).unwrap());
     assert!(!ended_by_power_cut(&path, &mut restored).unwrap());
-    let landed = land_owed_note(&path, noted, &mut restored).unwrap();
+    let landed = land_owed_note(&path, &mut restored).unwrap();
     let stored = restored.stored.clone();
     let (mut restarted, sender) = from_record(options, restored.record, now_us);
     restarted.mark_guard = true;
-    restarted.owed_note = noted;
     restarted.restore_guard_marker(stored);
     (restarted, sender, landed)
 }
@@ -4916,7 +4912,7 @@ fn owe_a_head_hold(owner: &mut HandControls, sender: &SyncSender<Queued>) -> u64
 fn an_owed_head_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
     for how in [Restart::Stop, Restart::Crash] {
         let directory = Directory::new();
-        let (mut owner, sender) = armed_owner(head_options(Some(&directory)), true);
+        let (mut owner, sender) = armed_owner(head_options(Some(&directory)));
         let hold_at = owe_a_head_hold(&mut owner, &sender);
         assert!(owed_note_path(&directory).is_file(), "{how:?}: noted");
         let (restarted, _sender, landed) = restart_same_boot(
@@ -4924,7 +4920,6 @@ fn an_owed_head_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
             owner,
             how,
             head_options(Some(&directory)),
-            true,
             hold_at + 4_000_000,
         );
         assert!(landed, "{how:?}");
@@ -4938,7 +4933,7 @@ fn an_owed_head_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
 fn an_owed_sleep_asked_aloud_lands_at_the_next_start_after_a_stop_or_a_crash() {
     for how in [Restart::Stop, Restart::Crash] {
         let directory = Directory::new();
-        let (mut owner, _sender) = armed_owner(head_options(Some(&directory)), true);
+        let (mut owner, _sender) = armed_owner(head_options(Some(&directory)));
         let asked_at = START + 1_000_000;
         owner.owe_sleep(asked_at);
         owner.sleep_cue_sounding(asked_at + 100_000);
@@ -4950,7 +4945,6 @@ fn an_owed_sleep_asked_aloud_lands_at_the_next_start_after_a_stop_or_a_crash() {
             owner,
             how,
             head_options(Some(&directory)),
-            true,
             asked_at + 4_000_000,
         );
         assert!(landed, "{how:?}");
@@ -4965,7 +4959,7 @@ fn an_owed_sleep_asked_aloud_lands_at_the_next_start_after_a_stop_or_a_crash() {
 fn an_owed_button_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
     for how in [Restart::Stop, Restart::Crash] {
         let directory = Directory::new();
-        let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())), true);
+        let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())));
         let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
         owner.may_say_hold_line();
         let asked = observe(
@@ -4993,7 +4987,6 @@ fn an_owed_button_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() 
             owner,
             how,
             options(false, Some(&directory.file())),
-            true,
             8_000_000,
         );
         assert!(landed, "{how:?}");
@@ -5007,57 +5000,46 @@ fn an_owed_button_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() 
 /// retained hold then changes nothing.
 #[test]
 fn a_buttons_hold_4_s_before_a_restart_is_in_force_by_its_note() {
-    for (noted, asleep) in [(true, true), (false, false)] {
-        let directory = Directory::new();
-        let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())), noted);
-        let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
-        owner.may_say_hold_line();
-        observe(
-            &mut owner,
-            &sender,
-            state(1, 4_000_000, Some(hold.clone())),
-            4_000_000,
-        );
-        owner.hold_line_said(true, 4_000_000);
-        owner.sleep_cue_sounding(4_100_000);
-        assert!(!owner.poll_at(4_100_000).unwrap().muted);
-        let (mut restarted, sender, landed) = restart_same_boot(
-            &directory,
-            owner,
-            Restart::Stop,
-            options(false, Some(&directory.file())),
-            noted,
-            8_000_000,
-        );
-        assert_eq!(landed, noted);
-        let seen = observe(
-            &mut restarted,
-            &sender,
-            state(2, 8_000_000, Some(hold)),
-            8_000_000,
-        );
-        assert_eq!((seen.muted, seen.asleep), (asleep, asleep), "noted {noted}");
-        assert!(!seen.mute_changed, "the retained hold asks nothing 4 s on");
-    }
-}
-
-/// #9998 (a): with `LAMP_OWED_SLEEP_NOTE` off nothing is written beside the
-/// record, and a note left there is not landed.
-#[test]
-fn without_the_switch_no_owed_note_is_written_or_landed() {
     let directory = Directory::new();
-    let (mut owner, sender) = armed_owner(head_options(Some(&directory)), false);
-    owe_a_head_hold(&mut owner, &sender);
-    assert!(!owed_note_path(&directory).exists());
-    let (restarted, _sender, landed) = restart_same_boot(
+    let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())));
+    let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+    owner.may_say_hold_line();
+    observe(
+        &mut owner,
+        &sender,
+        state(1, 4_000_000, Some(hold.clone())),
+        4_000_000,
+    );
+    owner.hold_line_said(true, 4_000_000);
+    owner.sleep_cue_sounding(4_100_000);
+    assert!(!owner.poll_at(4_100_000).unwrap().muted);
+    let (mut restarted, sender, landed) = restart_same_boot(
         &directory,
         owner,
         Restart::Stop,
-        head_options(Some(&directory)),
-        false,
-        START + 9_000_000,
+        options(false, Some(&directory.file())),
+        8_000_000,
     );
-    assert!(!landed && !restarted.muted());
+    assert!(landed);
+    let seen = observe(
+        &mut restarted,
+        &sender,
+        state(2, 8_000_000, Some(hold)),
+        8_000_000,
+    );
+    assert!(seen.muted && seen.asleep);
+    assert!(!seen.mute_changed, "the retained hold asks nothing 4 s on");
+}
+
+#[test]
+fn without_a_mute_record_a_pending_sleep_stays_in_memory() {
+    let (mut owner, _sender) = fixture(options(false, None));
+    owner.set_sleep_line(true);
+    owner.owe_sleep(START + 1_000_000);
+    owner.sleep_cue_sounding(START + 1_100_000);
+    owner.poll_at(START + 1_100_000).unwrap();
+    assert!(owner.hold_owed.is_some());
+    assert!(owner.noted.is_none());
 }
 
 /// #9998 (a): a note of an earlier boot is a power cut's, which ends a sleep
@@ -5065,7 +5047,7 @@ fn without_the_switch_no_owed_note_is_written_or_landed() {
 #[test]
 fn an_owed_note_of_an_earlier_boot_is_removed_unlanded() {
     let directory = Directory::new();
-    let (mut owner, sender) = armed_owner(head_options(Some(&directory)), true);
+    let (mut owner, sender) = armed_owner(head_options(Some(&directory)));
     owe_a_head_hold(&mut owner, &sender);
     owner.disarm_after_clean_stop().unwrap();
     drop(owner);
@@ -5079,7 +5061,7 @@ fn an_owed_note_of_an_earlier_boot_is_removed_unlanded() {
     restored.record.save(&path).unwrap();
     released_after_power_cut(&path, true, &mut restored).unwrap();
     ended_by_power_cut(&path, &mut restored).unwrap();
-    assert!(!land_owed_note(&path, true, &mut restored).unwrap());
+    assert!(!land_owed_note(&path, &mut restored).unwrap());
     assert!(!restored.record.muted);
     assert!(!owed_note_path(&directory).exists());
 }
@@ -5089,7 +5071,7 @@ fn an_owed_note_of_an_earlier_boot_is_removed_unlanded() {
 #[test]
 fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
     let directory = Directory::new();
-    let (mut owner, sender) = armed_owner(head_options(Some(&directory)), true);
+    let (mut owner, sender) = armed_owner(head_options(Some(&directory)));
     let hold_at = owe_a_head_hold(&mut owner, &sender);
     assert!(owed_note_path(&directory).is_file());
     let landed = owner.poll_at(hold_at + 200_000).unwrap();
@@ -5098,7 +5080,7 @@ fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
     assert!(!owed_note_path(&directory).exists(), "landed: no note");
 
     let directory = Directory::new();
-    let (mut owner, _sender) = armed_owner(head_options(Some(&directory)), true);
+    let (mut owner, _sender) = armed_owner(head_options(Some(&directory)));
     owner.owe_sleep(START + 1_000_000);
     owner.sleep_cue_sounding(START + 1_100_000);
     owner.poll_at(START + 1_100_000).unwrap();
