@@ -1,0 +1,30 @@
+# Speech from the agent
+
+For a conversational turn on the agent route, the second voice provider sends
+the admitted words to the adapter once. The adapter owns the answer and tool
+calls. Local chat still handles its own rounds on other routes. Add-on quotes
+and due reminders remain data with no authority to use tools.
+
+The boundary is in `second_provider::answer`. The agent path goes directly
+to `second_provider/agent_reply.rs` before the local chat prepares a round.
+This separates the answer rules in the [14 December audit](cleanup-1214/old-rules-audit.md)
+from playback. In the order of the OFF-ON-THE-AGENT-PATH entries:
+
+- 38–45. No tool-word retry, continuation after a holding phrase, short answer,
+  early end, local round cap, wait extension or checking line.
+- 46–51. Local save and recall checks, timer prompts and forced schedule or
+  reminder calls do not replace the answer.
+- 52–65. Skill selection, creation, retries, waiting lines and cancellation
+  belong to the agent.
+- 66–74. Agent handovers, app results, setup scripts, interrupted questions,
+  skill looks and speech tags do not change the reply at this boundary.
+
+The first complete sentence can play before the stream ends. A configured
+first-word cut can start it sooner. The splitter keeps punctuation, brackets
+and list markers. A final fragment goes to speech on Done. The speech queue,
+audio order, turn cancellation, stage timings and monitor privacy checks are
+shared with local chat. Tool events, a missing Done or an unsplit piece over
+64 KiB fail the turn. The voice never retries the agent's work.
+
+Run `cargo test --locked -p lamp-voice --lib agent_reply` from `lampOS` for
+the host tests. They exercise the service boundary with a scripted adapter.

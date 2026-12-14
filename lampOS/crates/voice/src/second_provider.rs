@@ -62,6 +62,7 @@ use tokio::{
 };
 
 mod after_forget;
+mod agent_reply;
 
 /// Tests: the status a turn keeps of a `make_skill` call answered as queued
 /// (`LAMP_MAKE_QUEUE`, #7679), as `after_forget::status` keeps it.
@@ -22908,6 +22909,11 @@ async fn answer(
     prepared: Option<Prepared>,
     memory_write_owner: Option<WriteOwner>,
 ) {
+    // Only a conversational request may reach a tool-capable agent. Quoted
+    // add-on data and due reminders retain their no-tools delivery contract.
+    if agent_reply::handles(shared.services.as_ref(), asked) {
+        return agent_reply::answer(shared, context, said, asked, times).await;
+    }
     let (request, scope) = context;
     // A refused forget's drop an earlier turn's early end left waiting
     // (a newer line cut it, a stale lease, a failed turn): taken before
@@ -23065,7 +23071,7 @@ async fn answer(
             net::Turn { request, heard_at },
         )
     });
-    let (sentences, mut queued) = mpsc::channel(SENTENCES_AHEAD);
+    let (sentences, queued) = mpsc::channel(SENTENCES_AHEAD);
     let spoke = AtomicBool::new(false);
     // The answer's own first audio went (not the announcement's).
     let answered = AtomicBool::new(false);
@@ -23543,7 +23549,7 @@ async fn answer(
     // Whether a further chat round was asked after a lead-in, for the gap's
     // wait sound ([`GAP_CUE_AFTER`]): it is timed by the next audio, not by
     // the round's words (row-8646: words in time, audio 1.3 s late).
-    let (round_out, mut round_waited) = tokio::sync::watch::channel(false);
+    let (round_out, round_waited) = tokio::sync::watch::channel(false);
     // The scope and write owner a call held for a yes by their face runs
     // in at the turn's end, its answer asking nothing ([`run_held_call`]).
     let scope_at_end = scope.clone();
@@ -28804,7 +28810,158 @@ async fn answer(
         }
         Ok(())
     };
-    let saying = async {
+    let playback = Playback {
+        shared,
+        request,
+        asked,
+        heard_at,
+        began,
+        times: &times,
+        spoke: &spoke,
+        answered: &answered,
+        words_out,
+        first_reply_ms: &first_reply_ms,
+        carrying: carrying.as_ref(),
+        agent: false,
+    };
+    let saying = playback.say(queued, round_waited);
+    // The model's answer ended: all its pieces are handed on, though not all
+    // are said yet (`LAMP_CUT_IN_WORDLESS_RESUMES`, [`Written`]).
+    let writing = async move {
+        let wrote = writing.await;
+        if wrote.is_ok() {
+            shared.wrote_whole(request, None);
+        }
+        wrote
+    };
+    let ended = tokio::try_join!(writing, saying);
+    // A stop said over a parked look ended it as the line took it (above);
+    // any other line that played nothing puts it back before its turn's end
+    // is told (below).
+    // A request with a make refused for the person's own words for its
+    // start (#8469): what the lamp said after it, for a lamp row to show
+    // what the person heard.
+    if let Some(given) = their_ask_said.lock().ok().and_then(|at| *at) {
+        let after = shared
+            .lamp_said
+            .lock()
+            .ok()
+            .filter(|said| said.0 == request)
+            .and_then(|said| said.1.get(given..).map(|words| words.trim().to_owned()))
+            .unwrap_or_default();
+        shared.their_ask_after_said(format!(
+            "lamp-voice second: request {request}: a make was refused for the person's own words for its start; said after it: {after:?}"
+        ));
+    }
+    report_reply(&playback, &ended, &ran, &turn_tools).await;
+    // A forget held in this turn stands only on its answer said whole; one
+    // held for a yes by their face whose answer asked nothing runs anyway
+    // (the memory owner's call Q1 of 1 Dec on #8654), through the held
+    // yes's own guards, never a `forget_everything` or `forget_my_face`
+    // ([`runs_anyway`]). The model does not hear its result in this turn.
+    if let Some((call, line)) = settle_held_forget(
+        shared,
+        request,
+        ended.as_ref().ok().map(|(_, whole)| whole.as_str()),
+    ) {
+        let outcome = run_held_call(
+            shared,
+            (request, heard),
+            (&call, line.as_deref(), true),
+            scope_at_end.as_ref(),
+            write_owner_at_end.as_ref(),
+            (&ran, &acted),
+        )
+        .await;
+        eprintln!(
+            "lamp-voice second: request {request}: face-hold: {} ({}) (LAMP_ONE_FACE_FORGETS_ON_YES)",
+            match outcome {
+                HeldRun::Ran(_) => "ran: no_ask",
+                HeldRun::LineHeld { .. } => "dropped: no_ask_line_held",
+                HeldRun::WriteTaken => "dropped: no_ask_write_taken",
+                HeldRun::Gone => "dropped: no_ask_gone",
+            },
+            call.name
+        );
+    }
+    // Only declined, nothing said, run or done, with words it cut short
+    // waiting on it (`LAMP_CUT_ASK_ANSWERED`, #5961): the turn is not over,
+    // those words are answered in its place ([`answered_if_declined`]).
+    // Else they are let go there.
+    let in_its_place = matches!(ended, Err(Stop::Declined))
+        && !ran.load(Ordering::Relaxed)
+        && !answered.load(Ordering::Relaxed)
+        && !acted.load(Ordering::Relaxed);
+    let answered_in_place = shared.declined_in_place.lock().is_ok_and(|mut declined| {
+        *declined == Some(request) && {
+            if !in_its_place {
+                *declined = None;
+            }
+            in_its_place
+        }
+    });
+    if answered_in_place {
+        // Its answer played nothing: a carried look goes back as parked
+        // before the words in its place are answered (the re-review's P3 on
+        // #9756), so the look goes on with its ask. Put back with the
+        // `declined_in_place` lock released, so no other lock is ever taken
+        // under it here.
+        // Its put-back is told at the end of the answer in its place, only if
+        // that plays nothing.
+        if let Some(carrying) = carrying.as_ref() {
+            carrying.put_back("its answer played nothing");
+        }
+        return;
+    }
+    // Only asking the person to wait ("One moment."), or ending with a
+    // promise to check ("Let me look."), with nothing called:
+    // the coordinator asks this route to go on, as it asks Gemini
+    // (`LAMP_HOLDING_ANSWER`, `crate::holding_answer`; the first builder's
+    // 22:54 on #1722). Only for someone who spoke.
+    let holding = shared.holding_answer
+        && asked == Asker::Spoken
+        && !called.load(Ordering::Relaxed)
+        && matches!(&ended, Ok((_, whole)) if crate::holding_answer::holding_only(whole));
+    finish_reply(&playback, ended, &ran, &acted, holding).await;
+}
+
+/// Both answer sources use the same bounded audio queue, delivery accounting,
+/// privacy-aware monitoring and end-of-turn events.
+struct Playback<'a> {
+    agent: bool,
+    shared: &'a Shared,
+    request: u64,
+    asked: Asker,
+    heard_at: Instant,
+    began: Instant,
+    times: &'a Mutex<Times>,
+    spoke: &'a AtomicBool,
+    answered: &'a AtomicBool,
+    words_out: &'a AtomicUsize,
+    first_reply_ms: &'a Mutex<Option<u32>>,
+    carrying: Option<&'a Carrying<'a>>,
+}
+
+impl Playback<'_> {
+    async fn say(
+        &self,
+        mut queued: mpsc::Receiver<(String, Packets, bool)>,
+        mut round_waited: tokio::sync::watch::Receiver<bool>,
+    ) -> Result<String, Stop> {
+        let Self {
+            shared,
+            request,
+            asked,
+            heard_at,
+            began,
+            times,
+            spoke,
+            answered,
+            words_out,
+            first_reply_ms,
+            carrying,
+            agent,
+        } = *self;
         let mut after = false;
         // The answer's words, for a holding answer's check.
         let mut whole = String::new();
@@ -28814,7 +28971,10 @@ async fn answer(
         let mut carried: Option<String> = None;
         // When the answer's audio given so far ends, for the gap's wait
         // sound ([`GAP_CUE_AFTER`]); spent once it sounded, once a reply.
-        let gap_cues = shared.cues.as_deref().filter(|_| heard);
+        let gap_cues = shared
+            .cues
+            .as_deref()
+            .filter(|_| asked == Asker::Spoken && !agent);
         let mut audio_end: Option<tokio::time::Instant> = None;
         let mut gap_spent = false;
         // The answer's pieces handed to the speaker, for their journal line.
@@ -28851,22 +29011,25 @@ async fn answer(
             // lamp-52e6: "My voice sounds… Let me look." took no look).
             // Sentences come trimmed: each after the first is said after a
             // space, so the lamp's words read "just now. Hmm," (#1014).
-            let answering = text != ANNOUNCEMENT;
+            let answering = agent || text != ANNOUNCEMENT;
             // The announcement's time counts in what was heard, its words
             // don't: they are never kept as the lamp's. Nor are the make's
             // opening's (#7554, [`crate::make_skill_agent::is_opening`]).
             shared.said_piece(
                 request,
-                (answering && !crate::make_skill_agent::is_opening(&text)).then_some(text.as_str()),
+                (answering && (agent || !crate::make_skill_agent::is_opening(&text)))
+                    .then_some(text.as_str()),
             );
             if answering {
                 shared.took_piece(request);
                 words_out.fetch_add(text.split_whitespace().count(), Ordering::Relaxed);
-                whole.push(' ');
+                if !agent {
+                    whole.push(' ');
+                }
                 whole.push_str(&text);
                 let words = ProviderOutput::Transcript {
                     request: Some(request),
-                    text: if std::mem::replace(&mut after, true) {
+                    text: if std::mem::replace(&mut after, true) && !agent {
                         format!(" {text}")
                     } else {
                         text
@@ -28883,7 +29046,11 @@ async fn answer(
             // (`LAMP_SECOND_SPEECH_TAGS`) the pieces were given apart.
             let (piece, mut packets) = match carried.take().filter(|_| answering) {
                 Some(unsaid) => {
-                    let joined = format!("{unsaid} {own}");
+                    let joined = if agent {
+                        format!("{unsaid}{own}")
+                    } else {
+                        format!("{unsaid} {own}")
+                    };
                     eprintln!(
                         "lamp-voice second: request {request}: the piece not said goes with the next one, as one piece ({} words)",
                         joined.split_whitespace().count()
@@ -28969,7 +29136,7 @@ async fn answer(
                     // answer's first audio (`LAMP_LOOK_CARRIES_STILL`).
                     if answering
                         && !answered.load(Ordering::Relaxed)
-                        && let Some(carrying) = carrying.as_ref()
+                        && let Some(carrying) = carrying
                     {
                         carrying.ended();
                     }
@@ -29011,7 +29178,7 @@ async fn answer(
                         {
                             did(Did::Spoke(monotonic_us()));
                         }
-                        reached(&times, |times| &mut times.audio);
+                        reached(times, |times| &mut times.audio);
                         let first_ms = began.elapsed().as_millis();
                         eprintln!(
                             "lamp-voice second: request {request} first answer audio {first_ms} ms after the words were heard"
@@ -29084,35 +29251,23 @@ async fn answer(
             }
         }
         Ok(whole)
-    };
-    // The model's answer ended: all its pieces are handed on, though not all
-    // are said yet (`LAMP_CUT_IN_WORDLESS_RESUMES`, [`Written`]).
-    let writing = async move {
-        let wrote = writing.await;
-        if wrote.is_ok() {
-            shared.wrote_whole(request, None);
-        }
-        wrote
-    };
-    let ended = tokio::try_join!(writing, saying);
-    // A stop said over a parked look ended it as the line took it (above);
-    // any other line that played nothing puts it back before its turn's end
-    // is told (below).
-    // A request with a make refused for the person's own words for its
-    // start (#8469): what the lamp said after it, for a lamp row to show
-    // what the person heard.
-    if let Some(given) = their_ask_said.lock().ok().and_then(|at| *at) {
-        let after = shared
-            .lamp_said
-            .lock()
-            .ok()
-            .filter(|said| said.0 == request)
-            .and_then(|said| said.1.get(given..).map(|words| words.trim().to_owned()))
-            .unwrap_or_default();
-        shared.their_ask_after_said(format!(
-            "lamp-voice second: request {request}: a make was refused for the person's own words for its start; said after it: {after:?}"
-        ));
     }
+}
+
+async fn report_reply(
+    playback: &Playback<'_>,
+    ended: &Result<((), String), Stop>,
+    ran: &AtomicBool,
+    turn_tools: &Mutex<TurnTools>,
+) {
+    let Playback {
+        shared,
+        request,
+        heard_at,
+        times,
+        first_reply_ms,
+        ..
+    } = *playback;
     if !matches!(ended, Err(Stop::Gone)) {
         say_owed_care_line(shared, request, heard_at).await;
     }
@@ -29130,7 +29285,7 @@ async fn answer(
     if let Some(told) = shared.decisions.as_ref() {
         let answered_here =
             ended.is_ok() || (matches!(ended, Err(Stop::Declined)) && ran.load(Ordering::Relaxed));
-        let decision = match &ended {
+        let decision = match ended {
             Err(Stop::Failed(fault)) => Some(lamp_msgs::VoiceDecision::failed(
                 request,
                 &fault_code(fault),
@@ -29174,74 +29329,25 @@ async fn answer(
             told(noted.exchange(request, reply, stages), answered_here);
         }
     }
-    // A forget held in this turn stands only on its answer said whole; one
-    // held for a yes by their face whose answer asked nothing runs anyway
-    // (the memory owner's call Q1 of 1 Dec on #8654), through the held
-    // yes's own guards, never a `forget_everything` or `forget_my_face`
-    // ([`runs_anyway`]). The model does not hear its result in this turn.
-    if let Some((call, line)) = settle_held_forget(
+}
+
+async fn finish_reply(
+    playback: &Playback<'_>,
+    ended: Result<((), String), Stop>,
+    ran: &AtomicBool,
+    acted: &AtomicBool,
+    holding: bool,
+) {
+    let Playback {
         shared,
         request,
-        ended.as_ref().ok().map(|(_, whole)| whole.as_str()),
-    ) {
-        let outcome = run_held_call(
-            shared,
-            (request, heard),
-            (&call, line.as_deref(), true),
-            scope_at_end.as_ref(),
-            write_owner_at_end.as_ref(),
-            (&ran, &acted),
-        )
-        .await;
-        eprintln!(
-            "lamp-voice second: request {request}: face-hold: {} ({}) (LAMP_ONE_FACE_FORGETS_ON_YES)",
-            match outcome {
-                HeldRun::Ran(_) => "ran: no_ask",
-                HeldRun::LineHeld { .. } => "dropped: no_ask_line_held",
-                HeldRun::WriteTaken => "dropped: no_ask_write_taken",
-                HeldRun::Gone => "dropped: no_ask_gone",
-            },
-            call.name
-        );
-    }
-    // Only declined, nothing said, run or done, with words it cut short
-    // waiting on it (`LAMP_CUT_ASK_ANSWERED`, #5961): the turn is not over,
-    // those words are answered in its place ([`answered_if_declined`]).
-    // Else they are let go there.
-    let in_its_place = matches!(ended, Err(Stop::Declined))
-        && !ran.load(Ordering::Relaxed)
-        && !answered.load(Ordering::Relaxed)
-        && !acted.load(Ordering::Relaxed);
-    let answered_in_place = shared.declined_in_place.lock().is_ok_and(|mut declined| {
-        *declined == Some(request) && {
-            if !in_its_place {
-                *declined = None;
-            }
-            in_its_place
-        }
-    });
-    if answered_in_place {
-        // Its answer played nothing: a carried look goes back as parked
-        // before the words in its place are answered (the re-review's P3 on
-        // #9756), so the look goes on with its ask. Put back with the
-        // `declined_in_place` lock released, so no other lock is ever taken
-        // under it here.
-        // Its put-back is told at the end of the answer in its place, only if
-        // that plays nothing.
-        if let Some(carrying) = carrying.as_ref() {
-            carrying.put_back("its answer played nothing");
-        }
-        return;
-    }
-    // Only asking the person to wait ("One moment."), or ending with a
-    // promise to check ("Let me look."), with nothing called:
-    // the coordinator asks this route to go on, as it asks Gemini
-    // (`LAMP_HOLDING_ANSWER`, `crate::holding_answer`; the first builder's
-    // 22:54 on #1722). Only for someone who spoke.
-    let holding = shared.holding_answer
-        && asked == Asker::Spoken
-        && !called.load(Ordering::Relaxed)
-        && matches!(&ended, Ok((_, whole)) if crate::holding_answer::holding_only(whole));
+        asked,
+        times,
+        spoke,
+        answered,
+        carrying,
+        ..
+    } = *playback;
     // The voice's line on the turn's pieces (#1712).
     shared.services.spoken(request);
     let gave_up = matches!(ended, Err(Stop::GaveUp));
@@ -29305,7 +29411,7 @@ async fn answer(
     // A carried look the line did not answer goes back as parked before the
     // turn's end is told, so the coordinator finds it there when it sends
     // the look on (the re-review's P3 on #9756).
-    if let Some(carrying) = carrying.as_ref() {
+    if let Some(carrying) = carrying {
         carrying.put_back("its answer played nothing");
     }
     if answered.load(Ordering::Relaxed) {
@@ -29346,7 +29452,7 @@ async fn answer(
             room.unanswered(request, monotonic_us());
         });
     }
-    if !shared.stages(request, &times).await {
+    if !shared.stages(request, times).await {
         return;
     }
     let session = shared
@@ -29379,7 +29485,6 @@ async fn answer(
         down.render(&shared.services, shared.language);
     }
 }
-
 type Packets = mpsc::Receiver<net::Result<Vec<i16>>>;
 
 /// Speech of `text` downloading into its own queue, in the turn's set so
