@@ -232,11 +232,11 @@ Environment=LAMP_FACES_PAGE=on
 
 ### lamp-eyes.service
 
-Environment=LAMP_FACE_KNOWN_UNSURE=on
 ```ini
 Environment=LAMP_EYES_SPEAKING_DROP_OUTLIER=on
 Environment=LAMP_EYES_SPEAKING_SKIP_JUMP=on
 Environment=LAMP_TURN_TO_ANSWERED=on
+Environment=LAMP_FACE_KNOWN_UNSURE=on
 ```
 
 ### lamp-health.service
@@ -271,7 +271,6 @@ Environment=LAMP_HEAT_BACKOFF=on
 
 ### lamp-voice.service
 
-Environment=LAMP_VOICE_WORLD_CONTEXT=on
 ```ini
 Environment=LAMP_NAME_OPENS_FLOOR_MS=3000
 Environment=LAMP_REACH_PROBE=on
@@ -303,6 +302,7 @@ Environment=LAMP_TASKS_ACCOUNTS=on
 Environment=LAMP_TASKS_MACHINE_NAMES=on
 Environment=LAMP_TASK_NEWS_RETELL=on
 Environment=LAMP_WEATHER_BACKUP=on
+Environment=LAMP_VOICE_WORLD_CONTEXT=on
 ```
 
 ### Existing visits wiring in lamp-seen.service and lamp-eyes.service
