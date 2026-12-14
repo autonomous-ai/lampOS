@@ -703,7 +703,9 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   does, so no `turn_lost`, limit line or other line follows it, and it is
   still a refused turn to the coordinator. Any other line, or an ask its
   function refuses (run once, never again after the chat), hears the limit
-  as above. During the local minute of backoff, a directed request that
+  as above. A spent daily allowance can advance the notice to the first
+  plain 429 without permitting a local action on the next request.
+  During the local minute of backoff, a directed request that
   local actions cannot answer always gets the cached limit line (#10573).
   Conversation alone cannot trigger this repeat. No chat or speech render
   is needed. Only the relay's own word keys it (its `usage_limit` 429,
