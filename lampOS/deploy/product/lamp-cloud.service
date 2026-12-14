@@ -31,11 +31,6 @@ Environment=LAMP_SKILL_NEEDS=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on
-# Each connection leaves the broker a will saying the lamp `offline` on its own channel, 30 s
-# after the connection is lost (WILL_DELAY_S; the session is kept 60 s, longer, so the delay
-# holds): the lamp's record shows it gone about 30 s after a stop and within about 2 min of a
-# power cut, not 5 to 8 min later (#2636, docs/cloud.md).
-Environment=LAMP_CLOUD_OFFLINE_WILL=on
 # The eyes' known file: beside it, their `tellable`, read just before guard mode's named text
 # goes to the broker, so a yes taken back while it waited names nobody (#2562). Read only, as
 # lampos, under ProtectSystem=strict (/run/lampos-eyes is 0755, `tellable` the eyes' 0600 file
@@ -53,7 +48,6 @@ Environment=LAMP_SETTINGS_CHANGE=on
 # 16 Nov (the backend's timezone.set answered and acked over 8883).
 Environment=LAMP_CLOUD_TLS=on
 Environment=LAMP_SETTINGS_WIFI=on
-Environment=LAMP_SKILLS_PAGE=on
 # So the skills page loads skills as lamp-skills does: its list loads each skill in this process
 # (lamp_skills::load_each), and these four of lamp-skills' switches change what loads. A connector's
 # grants (`gmail-read`, LAMP_AGENT_SERVICES, task::grants_of), a made skill's own code (LAMP_MADE_SCRIPTS,
@@ -82,9 +76,6 @@ Environment=LAMP_REPORTS=on
 # Store key is required too, and without it an install is still refused. On since the backend listed four approved, signed skills (2 Nov, #4710), shown on lamp-9adf (31 Oct).
 Environment=LAMP_SKILLS_STORE=on
 EnvironmentFile=-/etc/lampOS/skills/store.env
-# A skill made on this lamp sent to the Skills Store (fourteen-P13): only on the owner's Share in the app,
-# packed unsigned from its own files and sent with the lamp's key; a reviewer reads it before it is listed.
-Environment=LAMP_SKILLS_SHARE=on
 # Guard mode's texts, an installable skill from the Store (#5752, #1685): only lamp-skills' lines on messages/out
 # go up as unasked news (visit times and lengths, never a name, picture or sound; kept 90 days for the owner).
 Environment=LAMP_SKILL_MESSAGES=on
@@ -109,10 +100,6 @@ Environment=LAMP_APP_ENGINES=on
 # The app's connectors (Queue #4710): a link set or removed through lamp-services' admin socket. Reads, and
 # sends; the same line in lamp-services.service and lamp-voice.service.
 Environment=LAMP_SERVICES=on
-# A skill that needs a connector not linked, told to the app so it opens that Connect (#6059, the owner's ask):
-# skills.list rows carry needs_link, from lamp-services' admin list, and an install or an app make that lands one
-# sends skills.needs_link on the account channel, codes and names only.
-Environment=LAMP_SKILL_LINK_APP=on
 # On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
 Environment=LAMP_SHUTDOWN=on
 # The app's Lamp 2 page lists and cancels the timers and reminders; its why and rules are its row
@@ -150,9 +137,6 @@ Environment=LAMP_OWN_KEYS=on
 # LAMP_PRIVACY_LIGHT: #8696, led.privacy.get/set through root's change helper (with LAMP_SETTINGS_CHANGE, on a lamp
 # with a slide); on in the product by the lead's call (c7207644723, 27 Nov). The same line in lamp-voice.service.
 Environment=LAMP_PRIVACY_LIGHT=on
-# LAMP_BEAT_ENGINES: the 15 s heartbeat also carries the OpenClaw, Hermes and Harness versions and installed state,
-# versions only, from lamp-update's kept update/status. Its why and rules are its row in docs/switches.md (#8881).
-Environment=LAMP_BEAT_ENGINES=on
 # `+`: as root, past the sandbox below; `-`: a lamp with no os-server (every product lamp) goes on.
 ExecStartPre=-+/usr/bin/systemctl stop os-server.service
 User=lampos

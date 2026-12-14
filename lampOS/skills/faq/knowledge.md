@@ -98,9 +98,9 @@ Make one by voice: "Lamp, make me a skill that dims the light at 10 pm." I make 
 Or type it in the app: Skills, then Make a skill. Skills you make can use my light and how I move.
 <!-- A skill typed in the app: always on in the voice and lamp-cloud; LAMP_SKILL_UPLOAD: on in the product -->
 Proud of one? Tap Share on it in the app, if it's on for your lamp; the team reviews it before it appears in the Store.
-<!-- LAMP_SKILLS_SHARE: on in the product -->
+<!-- Sharing: always on with the skills page -->
 In the app's skills page each skill has a switch to turn it off or on.
-<!-- LAMP_SKILLS_PAGE: on in the product -->
+<!-- The skills page: always on -->
 Ask me to remove a skill you made and I ask first: only your yes removes it. One that came with me or from the Store I don't remove by voice.
 <!-- LAMP_MAKE_SKILL: on in the product -->
 

@@ -109,7 +109,7 @@ pub async fn once(
 /// neither is part of the account, so neither moves the broker. With
 /// `LAMP_SERVICES=on`, `login` is told what each
 /// ping's answer says of the login. `engines`, the lamp's bus with
-/// `LAMP_BEAT_ENGINES=on` only (#8881), is where each ping reads
+/// (#8881), is where each ping reads
 /// lamp-update's kept `update/status` for OpenClaw's and Hermes's install
 /// states and Harness's version ([`Payload::with_engines`]), the last
 /// said kept for a stale status; lamp-tasks is asked for the default's
@@ -139,7 +139,7 @@ pub async fn pings(
     let tls = crate::online::tls_on();
     // The ping's last state, said only when it changes.
     let mut failing: Option<String> = None;
-    // The heartbeat's engines part last said, with LAMP_BEAT_ENGINES=on
+    // The heartbeat's engines part last said, (#8881)
     // (#8881): said at the first ping and again only when it changes.
     let mut parts_said: Option<String> = None;
     // The agents last said fresh (#9210): sent again, marked stale, while
@@ -437,7 +437,7 @@ mod tests {
         assert_eq!(said("a ping was accepted"), 1, "{lines:?}");
     }
 
-    /// #8881: with the lamp's bus handed in (`LAMP_BEAT_ENGINES=on`), each
+    /// #8881: with the lamp's bus handed in (#8881), each
     /// ping reads lamp-update's kept `update/status` and its body says the
     /// versions; without it, the body has none.
     #[tokio::test]
