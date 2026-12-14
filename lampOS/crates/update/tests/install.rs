@@ -3898,12 +3898,15 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
-/// own change. Three do: lamp-seen (#10152); the voice, whose take a look
+/// own change. Four do: lamp-seen (#10152); the voice, whose take a look
 /// takes its picture from the frame `camera/image` names (#10242; root, so
 /// its whole unit can read every frame while the camera is open, and it
-/// subscribes only while a look waits); and lamp-control, whose fast camera
+/// subscribes only while a look waits); lamp-control, whose fast camera
 /// stream is that frame (#10547, the PM's c7688637392; it subscribes and
-/// reads only while a computer's stream runs). A reader's unit names the folder in
+/// reads only while a computer's stream runs); and the developer bridge,
+/// whose `camera/jpeg` is that frame (#10152, the PM's c7719145864, ruling
+/// 2; it reads only while a client subscribes, the kit is on, the lamp is
+/// not private and the ring shows its mark). A reader's unit names the folder in
 /// no `InaccessiblePaths=` line, however written. The eyes' unit empties it
 /// after every stop and before a start.
 #[test]
@@ -4022,11 +4025,15 @@ fn only_the_eyes_see_camera_images_folder() {
         let runs_as_a_part = user == "lampos" || user == "lampos-memory";
         if matches!(
             *unit,
-            "lamp-seen.service" | "lamp-voice.service" | "lamp-control.service"
+            "lamp-seen.service"
+                | "lamp-voice.service"
+                | "lamp-control.service"
+                | "lamp-bridge.service"
         ) {
             // The readers of camera/image: lamp-seen (#10152), the voice's
-            // take a look (#10242) and lamp-control's fast camera stream
-            // (#10547).
+            // take a look (#10242), lamp-control's fast camera stream
+            // (#10547) and the developer bridge's camera/jpeg (#10152,
+            // c7719145864 ruling 2).
             assert!(!hides(text), "{unit} reads camera/image's file");
             readers.push(*unit);
         } else if *unit == "lamp-eyes.service" {
@@ -4049,6 +4056,7 @@ fn only_the_eyes_see_camera_images_folder() {
     assert_eq!(
         readers,
         [
+            "lamp-bridge.service",
             "lamp-control.service",
             "lamp-seen.service",
             "lamp-voice.service"

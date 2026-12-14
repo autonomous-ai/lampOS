@@ -289,6 +289,10 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         ("/run/lampos-body", "body/mood and body/gaze"),
         ("/run/lampos-eyes", "eyes/who"),
         (
+            "/run/lampos-eyes-image",
+            "camera/jpeg: the eyes' newest camera/image frame, read while a client subscribes, the kit is on, the lamp is not private and the ring shows its mark (#10152, c7719145864 ruling 2)",
+        ),
+        (
             "/etc/systemd/system",
             "the units, any user's to read: its condition reads the Connect SDK setting there",
         ),
