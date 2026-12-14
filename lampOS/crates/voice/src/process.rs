@@ -1641,6 +1641,7 @@ fn worker_command(
         ))
         .envs(crate::stalls::passed_on())
         .envs(crate::code_lock::passed_on())
+        .envs(crate::sim_state::passed_on())
         .envs(memory_days_worker_environment(
             role,
             var("LAMP_MEMORY_DAYS").as_deref(),

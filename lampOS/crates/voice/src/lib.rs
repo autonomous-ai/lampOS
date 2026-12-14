@@ -249,6 +249,7 @@ pub mod session_person;
 pub mod session_tools;
 pub mod short_turns;
 pub mod sight;
+pub mod sim_state;
 pub mod skill_about;
 pub mod skill_named;
 pub mod skill_recurring;
