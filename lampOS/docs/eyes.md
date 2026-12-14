@@ -163,7 +163,7 @@ frame link. Joining the two is still to do.
 ### The runtime folder (#10243)
 
 `/run/lampos-eyes` holds what the eyes write while they run: `permit.sock`,
-`who.sock`, `frames.sock`, the sight file (`sight.jpg`), the full look
+`who.sock` (no `frames.sock` since #10547), the sight file (`sight.jpg`), the full look
 (`look.jpg`), `known` and `tellable`. lamp-seen and lamp-npu
 run as the same user (`lampos`) and must not read it, so they hide it
 (`InaccessiblePaths=-/run/lampos-eyes`); lamp-cloud and lamp-skills read
