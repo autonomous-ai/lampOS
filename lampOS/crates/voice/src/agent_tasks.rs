@@ -620,7 +620,7 @@ static LAMP_ENGINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The lamp's engines, the default first: as last read; a test sets its
 /// own, on its own thread.
-fn lamp_engines() -> Vec<String> {
+pub(crate) fn lamp_engines() -> Vec<String> {
     #[cfg(test)]
     if let Some(engines) = tests::LAMP_ENGINES_HERE.with(|here| here.borrow().clone()) {
         return engines;
@@ -1861,6 +1861,18 @@ pub(crate) fn lamp_target_in(answer: &Value) -> Option<&'static str> {
     lamp_engines_in(answer)?
         .first()
         .map(|engine| display_name(engine))
+}
+
+/// Whether the targets answer says the lamp's own target takes a make on
+/// its direct path (`"direct":true`, lamp-tasks' Codex or Claude Code with
+/// its direct switch on and its namespaced wrapper here, #9646, #9647).
+pub(crate) fn lamp_direct_in(answer: &Value) -> bool {
+    answer.get("ok") == Some(&json!(true))
+        && answer["targets"].as_array().is_some_and(|targets| {
+            targets
+                .iter()
+                .any(|target| target["alias"] == LAMP_TARGET && target["direct"] == json!(true))
+        })
 }
 
 /// One of the staff: a target of the tasks part, and its kind.

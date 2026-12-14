@@ -3736,26 +3736,91 @@ ngưỡng ngữ cảnh và ngưỡng dự phòng theo lượt, lời giao launch
 phiên của chính nó sẵn sàng. Chưa chạy trên đèn: toàn bộ đường này (chưa có
 hàng kiểm tra trên đèn Hermes).
 
-#### Codex và Claude Code chạy trực tiếp (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, tắt)
+#### Codex và Claude Code chạy trực tiếp (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, bật trong sản phẩm)
 
 Khi môi trường của lamp-tasks có `LAMP_TASKS_CODEX_DIRECT=on` (hoặc
-`LAMP_TASKS_CLAUDE_DIRECT=on`; đúng `on`, chưa có trong unit nào của sản
-phẩm), một việc nói cho Codex (#9646) hoặc Claude Code (#9647), agent mặc định
+`LAMP_TASKS_CLAUDE_DIRECT=on`; đúng `on`, bật trong `lamp-tasks.service` của
+sản phẩm, theo ROW #9646/#9647 kit-9646: A/AT/AQ/B trên lamp-b028 + lamp-9adf
+build 19145 (11-12/12), AR trên lamp-52e6 build 19938 (13/12),
+[ROW của AR](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
+một việc nói cho Codex (#9646) hoặc Claude Code (#9647), agent mặc định
 của đèn, đi đường trực tiếp ở trên mà không có gateway: mỗi lượt là một tiến
 trình CLI của agent (`lamp_agent_gateway::process`), `codex exec --json
 --skip-git-repo-check <lời>` hoặc `claude -p --output-format stream-json
 --verbose <lời>`, chạy qua chương trình lamp-update cài khi bấm cài
-(`/usr/local/bin/<engine>`, wrapper của agent namespace) trong thư mục nhà của
-agent (`/var/lib/lampos-agents/<engine>`), dưới user của lamp-tasks, trong một
-process group riêng. Dòng JSON của nó được đọc như sự kiện của một run Hermes;
+(`/usr/local/bin/<engine>`, chỉ chạy agent bên trong namespace riêng của nó,
+`/usr/local/lib/lampos/<engine>-ns`, dựng như namespace của gateway Hermes: chỉ
+thấy thư mục của nó, thư mục làm việc của lamp-tasks và các skill, launcher
+skill-start trên `PATH`, socket của lamp-skills và lamp-control theo cùng công
+tắc như gateway Hermes; docs/install.md, "Codex and Claude Code on the lamp")
+dưới user của lamp-tasks, trong một process group riêng, không bao giờ trong
+thư mục cấu hình của agent: việc nói trong một thư mục mới riêng của lượt,
+`/var/lib/lampos-<engine>/work/<run id>` (0700, tạo khi bắt đầu và xóa khi
+tiến trình kết thúc, dù trả lời, hỏng hay bị dừng; thiếu thư mục gốc work thì
+phiên không sẵn sàng), skill run trong thư mục run của nó
+(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), make trong thư
+mục make của nó (`.../lamp-tasks/lamp/make-...`):
+thư mục duy nhất namespace cho ghi trong lượt đó, nên không gì một lượt ghi
+trở thành cấu hình mà lượt sau đọc. Dòng JSON của nó được đọc như sự kiện của một run Hermes;
 tiến trình kết thúc mà không có kết thúc thì hỏng với lỗi cuối nó nói. Người
 dùng dừng (dưới đây) gửi SIGTERM cho process group, SIGKILL sau 3 s, và lượt
 kết thúc `stopped` khi tiến trình đã hết, như `cancelled` của Hermes. Tối đa
 hai run cùng lúc. Không có hội thoại giữ lại nên reset không làm gì. Phiên
-không sẵn sàng khi agent chưa được cài, và mặc định của đèn không bao giờ là
-engine chưa cài, nên công tắc không đổi gì trên đèn không có agent. Skill run
-và make không đi đường này. Cần phần 1 (đường model) và phần 2 (cài đặt) để
-chạy thật.
+không sẵn sàng khi agent chưa được cài, hoặc khi chương trình của nó không
+phải wrapper có namespace của lamp-update (dưới đây;
+`lamp_tasks::direct::fence_gate`), nên không lượt nào, kể cả việc nói, chạy
+ngoài namespace; và mặc định của đèn không bao giờ là engine chưa cài, nên
+công tắc không đổi gì trên đèn không có agent. Khi công tắc bật, agent là một
+engine của đèn (app có thể đặt nó làm mặc định) ngay khi wrapper có namespace
+của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay không, cả
+khi Harness chưa báo gì (chưa có lần xem nào về, hoặc CLI của Harness không
+trả lời), và
+không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu tiên của
+#9671 (#9646, #9647). Lần xem của Harness trên đèn đọc agent như vậy là chưa
+đăng nhập (đăng nhập của nó chỉ nằm trong namespace), nên `prepare` của một
+việc nói cho đèn không bao giờ từ chối nó `engine_not_signed_in` khi phiên
+trực tiếp của nó nhận run (`lamp_tasks::direct::takes_runs`); cổng fence của
+phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nhập chỉ lộ ra lúc
+chạy. Test:
+`the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
+
+`do.task` của một skill và một make trên Codex hoặc Claude Code, agent mặc
+định của đèn, đi cùng đường như skill run hay make trên phiên trực tiếp của
+Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
+`/usr/local/lib/lampos/skill-start <run-id>`, câu trả lời chỉ được giữ khi
+launcher đã nhận lần chạy và fence báo script đã chạy; câu trả lời của make
+như trên, `make_answer`), nhưng chỉ khi chương
+trình của agent là bản có namespace của lamp-update
+(`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` có
+`#!/bin/sh`, rồi `# lampOS: <engine> in its own namespace for lamp-tasks'
+direct runs (#9646 #9647). Written by lamp-update.`, dòng `unset
+LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, và dòng cuối
+`exec /usr/bin/unshare ... /usr/local/lib/lampos/<engine>-ns "$@"`, với script
+namespace cho thấy thư mục skill-start (`Q=/run/lampos-skill-start`). Wrapper
+không có những dòng đó (bản thường đầu tiên của #9671, hay bất kỳ bản nào
+khác) bị từ chối, nên với nó skill run hay make
+trên Codex hoặc Claude Code bị từ chối như trước và không gì được chạy: công
+tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một make mà
+lamp-tasks của đèn Codex hay Claude Code không nhận (công tắc trực tiếp tắt,
+hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
+(`lamp_tasks::skill_make::NOT_TAKEN`), lamp-voice coi như không có make run:
+nó tự làm skill bằng model riêng, như trước (docs/skills.md). Để giọng nói
+không giao make nào cho đèn như vậy, target `lamp` trong câu trả lời targets
+chỉ có `"direct":true` khi Codex hoặc Claude Code của nó nhận make ở đó
+(`crate::direct::takes_runs`, đúng như socket make chọn), không có trên mọi
+đèn khác; lamp-voice chỉ giao make cho Codex hoặc Claude Code khi có trường
+này (`make_skill_agent::Agent::takes`), nên khi công tắc tắt lần tạo vẫn như
+trước (test:
+`the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Tham số mỗi
+lượt theo loại của nó: skill run của Claude Code chỉ được chạy launcher
+(`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, như allow-list
+exec của OpenClaw), make của nó sửa file và chạy shell
+(`--permission-mode acceptEdits --allowedTools Bash`); skill run và make của
+Codex chạy với sandbox riêng của Codex tắt
+(`--dangerously-bypass-approvals-and-sandbox`), vì fence của launcher và bước
+kiểm tra của make cần namespace riêng, được namespace của agent giữ lại. Cả
+hai được dặn chạy launcher ở foreground và chờ nó kết thúc. Tham số của việc
+nói như trên. Cần phần 1 (đường model) và phần 2 (cài đặt) để chạy thật.
 
 #### Người dùng dừng một việc đang chạy (`stop`)
 
@@ -4108,7 +4173,10 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   được tạo (việc make của chính lamp) không bao giờ được giao như việc của
   người dùng, nên nó không có dòng nào. Sau lệnh "quên hết" của owner cũng
   không có dòng nào ("Bản ghi công việc", bên dưới).
-  Engine riêng của đèn không bao giờ được nói tên với người dùng (#7930,
+  Việc được coi là làm trên đèn khi engine là Hermes, OpenClaw, hoặc một
+  engine khác của chính đèn theo lần phần tasks báo gần nhất (Codex, Claude
+  Code chạy trực tiếp, #9646, #9647; nên một máy tính ai đó đặt tên `lamp`
+  vẫn là máy tính). Engine riêng của đèn không bao giờ được nói tên với người dùng (#7930,
   chủ đèn): lời đọc lại, `where` và lời giao việc nói "the lamp", tin báo
   nói "the lamp" và thêm "Never tell the person which agent runs their
   work; say what is being done or what was found." (`NO_AGENT_NAME`, nghiêm
@@ -4701,10 +4769,19 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   wrapper chạy engine trong namespace riêng, tách khỏi các dịch vụ của đèn và
   đồ của người dùng. Chương trình đặt ở đó theo cách khác (một `claude` cài
   tay) thì không được đưa ra và app không đặt nó làm mặc định được
-  (`engine_not_installed`), dù Harness báo gì. Trước khi một lần xem báo về (hoặc khi
-  đăng xuất, #6407), các engine của đèn là những engine đang bật, như
-  trước. Engine mặc định đứng đầu, rồi mọi engine khác theo thứ tự của
-  Harness (`lamp_order`): lựa chọn của chủ trong app khi nó nằm trong số
+  (`engine_not_installed`), dù Harness báo gì. Trước khi một lần xem báo về
+  (hoặc khi đăng xuất, #6407), các engine của đèn là những engine đang bật,
+  như trước. Dù thế nào, Codex và Claude Code có công tắc trực tiếp đang bật
+  (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`,
+  `LampSide::direct`, #9646, #9647) nằm trong số đó khi wrapper của chúng có
+  ở đó, kể cả khi Harness chưa báo, sau các engine kia: lamp-tasks tự
+  chạy chúng, nên agent vừa được cài bằng nút bấm trong app có thể đặt làm
+  mặc định ngay, không phải chờ lần xem sau của Harness (khoảng 5 phút; Finn,
+  7/12: `engine_not_installed` 41 s sau `installed`), và cả khi Harness chưa
+  báo gì (chưa có lần xem nào về, hoặc CLI của Harness không trả lời; Kai,
+  13/12: mọi lệnh `harness` đều `executable_changed`). Engine mặc định đứng
+  đầu, rồi mọi engine khác theo thứ tự của Harness (`lamp_order`): lựa chọn
+  của chủ trong app khi nó nằm trong số
   đó, nếu không thì của `LAMP_LAMP_ENGINE` (tên bất kỳ engine nào), nếu
   không thì của bản build (engine đầu tiên đang bật của `lamp_engines`),
   nếu không thì engine đầu tiên trong số đó. Engine mặc định vẫn như vậy
@@ -4716,7 +4793,9 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   app, nếu không thì của `LAMP_LAMP_ENGINE`) là một engine ngoài thứ tự
   đang bật, như một engine thứ ba Harness báo trên đèn: điều đó không kiểm
   tra được trước một lần xem, nên engine của file targets, do lần xem trước
-  ghi từ lựa chọn đó, được giữ (P2 của Reviewer-lead trên #7036; có trong
+  ghi từ lựa chọn đó, được giữ, trừ một engine trực tiếp (`LampSide::direct`)
+  có wrapper ở đây, vốn được kiểm tra mà không cần lần xem (P2 của
+  Reviewer-lead trên #7036; có trong
   `engine::tests::before_a_look_an_app_choice_of_a_third_engine_keeps_the_targets_files_engine`). Mục `lamp` trong câu trả lời
   `targets` báo engine mặc định là `engine` của nó và liệt kê tất cả, mặc
   định đứng đầu:
