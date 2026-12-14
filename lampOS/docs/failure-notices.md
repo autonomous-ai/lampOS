@@ -468,7 +468,7 @@ send is not retried. No worker or cue queue is added.
 One failure line a turn (#4332). The second route can play its slow
 line or its usage-limit line. During local backoff a direct request that
 local actions cannot answer gets the cached limit line again (#10573).
-This includes a refused local action. With `LAMP_LIMIT_LOCAL_ASKS`, a
+This includes a refused local action. In English, a
 successful light or volume ask gets its own short line and the lamp reads
 the time from its clock. The route sends `DownLineSaid` after the audio
 and before `TurnFailed`, so the coordinator skips `turn_lost`. It also
@@ -480,8 +480,7 @@ the key, not whether the turn had audio: a turn that played part of its
 answer and then failed mid-sentence still says `turn_lost`, since nothing
 told the person it broke, and so does a turn with nothing played. The route's
 "Sorry, I can't answer just now." (`DOWN_LINE_CANNOT`) sends no
-`DownLineSaid`. A due timer or reminder rung at the usage limit with
-`LAMP_LIMIT_LOCAL_ASKS` ("Your timer is done.", "You have a reminder.",
+`DownLineSaid`. A due timer or reminder rung at the usage limit in English ("Your timer is done.", "You have a reminder.",
 #7642) is no failure: its turn ends answered, so no notice is selected.
 
 `failure_notice_selected`, `failure_notice_attempted`,
