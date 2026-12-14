@@ -219,11 +219,18 @@ the app (lamp-cloud's `faces.rs`) and one asked by voice
   memory doesn't make), and each protocol's
   `only_a_forget_all_that_was_done_says_whose`.
 
-## Forgets reach the account's history (`LAMP_HISTORY_FORGET`)
+## Local forgets and account history
 
-With `LAMP_HISTORY_FORGET=on` (off unless set, in no unit; #7771), what a
-forget removes on the lamp is deleted from the conversation history the
-account keeps too (the lamp's cloud API, `POST …/history/turns/delete`).
+Voice no longer uploads exchanges or sends account deletion requests.
+Old settings for either operation have no effect, even when both are set.
+Forgetting on the lamp removes local data. It does not delete any copies
+previously uploaded by an older build.
+
+### Historical protocol (#7771)
+
+The following describes the older account integration for interpreting
+existing files and tests. The current voice worker starts neither service.
+
 - **What memory says:** with `--memory-days`, the answer to `forget`,
   `forget_last`, `forget_all`, `forget_said` and `exchanges_forget` names the
   exchanges it removed, by scope, each by its turn id on the account:
@@ -252,7 +259,7 @@ account keeps too (the lamp's cloud API, `POST …/history/turns/delete`).
   it deleted). What a wipe removed is told under the old epoch.
   `{"op":"history_epoch"}` answers `{"ok":true,"epoch":…}`, for the turn's
   save to make the same id.
-- **For the save** (`LAMP_HISTORY_SEND`, [memory-days.md](memory-days.md)):
+- **For the save** ([memory-days.md](memory-days.md)):
   `{"op":"history_issued"}` answers the epoch and each scope's last id given,
   `{"ok":true,"epoch":…,"issued":{"<scope>":<id>}}`, never a word;
   `{"op":"exchanges_after","person":…,"after":N,"limit":L}` answers that

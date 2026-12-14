@@ -91,8 +91,6 @@ use std::{
 
 /// The room's memory scope; its person on the server is `""`.
 pub const ROOM_SCOPE: &str = "everyone";
-/// `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_HISTORY_SEND";
 /// The store's save call, below the lamp's cloud API base (`…/api/v1/ai`).
 pub const PATH: &str = "/history/turns";
 /// The marks per scope, in the voice's state folder: ids only.
@@ -124,7 +122,7 @@ const MEMORY_WITHIN: Duration = Duration::from_secs(2);
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    on_from(std::env::var(ENVIRONMENT).ok().as_deref())
+    false
 }
 
 /// Exactly `on`.
@@ -509,7 +507,7 @@ fn held_by_forget(queue: &mut Queue, now: Instant) -> bool {
             let scope = std::mem::take(&mut queue.paused_scope);
             queue.wait_unnamed(&[&scope, ROOM_SCOPE]);
             eprintln!(
-                "lamp-voice history: a forget gave no answer in time; the turns waiting go at the next start ({ENVIRONMENT})"
+                "lamp-voice history: a forget gave no answer in time; the turns waiting go at the next start"
             );
             false
         }
@@ -761,7 +759,7 @@ fn keep_marks(shared: &Shared, path: Option<&Path>, scopes: &BTreeSet<String>, f
         && let Some(path) = path
         && write_marks(path, &store, &marks, &offered).is_err()
     {
-        eprintln!("lamp-voice history: the marks could not be written ({ENVIRONMENT})");
+        eprintln!("lamp-voice history: the marks could not be written");
     }
 }
 
@@ -822,7 +820,7 @@ fn catch_up(shared: &Shared, post: &mut Post, ask: &mut Ask, marks: Option<&Path
             }
             let Some(page) = ask(&line).filter(|page| page["ok"] == true) else {
                 eprintln!(
-                    "lamp-voice history: the memory did not give what was unsent; it goes at the next start ({ENVIRONMENT})"
+                    "lamp-voice history: the memory did not give what was unsent; it goes at the next start"
                 );
                 return;
             };
@@ -860,7 +858,7 @@ fn catch_up(shared: &Shared, post: &mut Post, ask: &mut Ask, marks: Option<&Path
             keep_marks(shared, marks, &BTreeSet::from([scope.clone()]), false);
             if ended == Ended::Waits {
                 eprintln!(
-                    "lamp-voice history: the store did not take what was unsent; it goes at the next start ({ENVIRONMENT})"
+                    "lamp-voice history: the store did not take what was unsent; it goes at the next start"
                 );
                 return;
             }
@@ -879,9 +877,7 @@ fn catch_up(shared: &Shared, post: &mut Post, ask: &mut Ask, marks: Option<&Path
     }
     keep_marks(shared, marks, &BTreeSet::new(), true);
     if sent > 0 {
-        eprintln!(
-            "lamp-voice history: {sent} turns unsent before the start were sent ({ENVIRONMENT})"
-        );
+        eprintln!("lamp-voice history: {sent} turns unsent before the start were sent");
     }
 }
 
@@ -940,12 +936,12 @@ fn reread_epoch(shared: &Shared, ask: &mut Ask, marks: Option<&Path>, waits: Wai
     queue.store = Some(epoch.clone());
     drop(queue);
     eprintln!(
-        "lamp-voice history: the memory's epoch changed; {waiting} turns not sent go at the next start ({ENVIRONMENT})"
+        "lamp-voice history: the memory's epoch changed; {waiting} turns not sent go at the next start"
     );
     if let Some(path) = marks
         && write_marks(path, &epoch, &BTreeMap::new(), &BTreeMap::new()).is_err()
     {
-        eprintln!("lamp-voice history: the marks could not be written ({ENVIRONMENT})");
+        eprintln!("lamp-voice history: the marks could not be written");
     }
 }
 
@@ -981,7 +977,7 @@ fn send_all(shared: &Shared, mut post: Post, mut ask: Ask, marks: Option<PathBuf
         if now_saving.is_some() && saving != now_saving {
             saving = now_saving;
             eprintln!(
-                "lamp-voice history: the account's history store is {} ({ENVIRONMENT})",
+                "lamp-voice history: the account's history store is {}",
                 match ended {
                     Ended::Answered(Answer::Saved) => "saving turns",
                     Ended::Answered(Answer::Off) => "off on the server: nothing is kept there",
@@ -997,10 +993,7 @@ fn send_all(shared: &Shared, mut post: Post, mut ask: Ask, marks: Option<PathBuf
             _ => None,
         };
         if let Some(why) = why {
-            eprintln!(
-                "lamp-voice history: {} turns not saved: {why} ({ENVIRONMENT})",
-                batch.len()
-            );
+            eprintln!("lamp-voice history: {} turns not saved: {why}", batch.len());
         }
     }
 }
@@ -1426,7 +1419,7 @@ fn start_guarded(
         return None;
     }
     let refused = |why: &str| {
-        eprintln!("lamp-voice history: no turn is sent to the account: {why} ({ENVIRONMENT})");
+        eprintln!("lamp-voice history: no turn is sent to the account: {why}");
         None
     };
     let Some(url) = url else {
@@ -1448,26 +1441,8 @@ fn start_guarded(
     if sender.spawn(post, ask, marks, Waits::default()).is_err() {
         return refused("no thread to send from");
     }
-    eprintln!(
-        "lamp-voice history: each turn the memory keeps is sent to the account's history ({ENVIRONMENT})"
-    );
+    eprintln!("lamp-voice history: each turn the memory keeps is sent to the account's history");
     Some(sender)
-}
-
-/// [`start_from`] with this process's switch and [`MARKS_FILE`], once.
-pub fn start_from_environment(llm_base_url: &str, key: &str, memory: &Path) {
-    if SENDER.get().is_some() {
-        return;
-    }
-    if let Some(sender) = start_from(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        llm_base_url,
-        key,
-        memory,
-        Path::new(MARKS_FILE),
-    ) {
-        let _ = SENDER.set(sender);
-    }
 }
 
 /// The save call over HTTPS (plain only in this crate's tests), on a
