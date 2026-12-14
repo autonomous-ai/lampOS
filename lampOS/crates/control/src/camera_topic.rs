@@ -23,6 +23,13 @@
 //! against 7.0% passed through (#10547's lamp check, 15 Dec); a smaller
 //! picture is for the camera's own mode to make (lamp-vision-evals
 //! `data/next-npu-topic-20261212/design-640x480.md`).
+//!
+//! A snapshot, and a stream with no binary frames (a server that never gave
+//! the stream its sink), take the same frame, with the same checks, as the
+//! camera made it too: since the eyes' sight file went (#10152) a snapshot
+//! is the camera's own frame, 1280 by 960 on the product, where it was 320
+//! across. A snapshot reads the topic's kept frame ([`Topic::latest`]),
+//! with no subscription.
 use std::io::{self, Read as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
@@ -61,7 +68,8 @@ pub const MOST_SIDE: u32 = 4_096;
 pub struct Topic {
     bus: Bus,
     file: PathBuf,
-    /// The frames' files opened through this topic so far, by every stream:
+    /// The frames' files opened through this topic so far, by every
+    /// snapshot and stream: one for a snapshot whose blink the ring drew,
     /// none while no stream runs (the PM's condition on c7688637392).
     reads: Arc<AtomicU64>,
 }
@@ -70,8 +78,8 @@ impl Topic {
     /// The stream's source on `bus`, reading `folder`'s [`FILE`]: none
     /// when `folder` is not a folder this process can see, as on a lamp
     /// whose unit hides it (`InaccessiblePaths=`) or a computer with no
-    /// eyes (lamp-sim's desk lamp): a stream then takes the eyes' sight
-    /// file, as it did without their frames socket.
+    /// eyes: lamp-control then has no camera (#10152; it took the eyes'
+    /// sight file before that file went).
     pub fn at(bus: Bus, folder: &Path) -> Option<Self> {
         let folder = folder.to_str().filter(|_| folder.is_absolute())?;
         std::fs::read_dir(folder).ok()?;
@@ -83,7 +91,7 @@ impl Topic {
     }
 
     /// How many times a frame's file was opened through this topic, by
-    /// every stream since it was made.
+    /// every snapshot and stream since it was made.
     pub fn reads(&self) -> u64 {
         self.reads.load(Ordering::Relaxed)
     }
@@ -102,6 +110,32 @@ impl Topic {
             file: self.file.clone(),
             reads: self.reads.clone(),
         })
+    }
+
+    /// The newest frame said, as the bus keeps it, for a snapshot: no
+    /// subscription. None when none was said, or it has expired (the eyes'
+    /// 2 s), as when the camera is closed.
+    pub fn latest(&self) -> io::Result<Option<Said>> {
+        let Some(message) = self.bus.latest(ImageRef::TOPIC)? else {
+            return Ok(None);
+        };
+        if message.expired {
+            return Ok(None);
+        }
+        Ok(message.parse::<ImageRef>().ok().map(|image| Said {
+            image,
+            source: message.header.source.clone(),
+            at_us: message.header.at_us,
+            at_unix_ms: message.header.at_unix_ms,
+        }))
+    }
+
+    /// The frame `said` names, handled at `now_us` (monotonic), if its
+    /// message and its file are what a stream takes ([`read`]); counted in
+    /// [`Topic::reads`].
+    pub fn read(&self, said: &Said, now_us: u64) -> Result<Vec<u8>, &'static str> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        read(&self.file, said, now_us)
     }
 }
 

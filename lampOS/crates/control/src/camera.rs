@@ -1,24 +1,23 @@
 //! The camera through the door: `camera.snapshot` and `camera.stream`
 //! (the `camera` grant, docs/control.md, "The camera").
 //!
-//! The door never opens the camera. The eyes own it, and with
-//! `--sight-file` they keep their newest frame in one file (a 320-across
-//! JPEG, about six a second) while the camera is open, and remove it when
-//! it closes (`lamp-eyes`). The door reads that file: a snapshot is the
-//! newest frame if it is fresh ([`FRESH`]), and a stream sends each new one
-//! as a `camera.frame` event, [`FPS_MOST`] a second at most. So the eyes and
-//! the voice go on as before, and nothing here holds the device.
-//!
-//! The fast stream takes every frame the camera makes from `camera/image`
-//! instead, the eyes' topic for any program on the lamp
-//! ([`crate::camera_topic`], #10152), subscribed only while it runs.
+//! The door never opens the camera. The eyes own it, and say each frame the
+//! camera makes on `camera/image`, the eyes' topic for any program on the
+//! lamp, while it is open (`lamp-eyes`, #10152). The door takes its pictures
+//! from that topic and no other way ([`crate::camera_topic`]), each frame as
+//! the camera made it (1280 by 960 on the product; nothing here decodes or
+//! encodes a picture): a snapshot is the newest frame the bus keeps, if it
+//! is fresh; a stream subscribes only while it runs and sends each new
+//! frame as a binary frame (the fast stream), or, with no binary sink, as a
+//! `camera.frame` event, [`FPS_MOST`] a second at most. So nothing here
+//! holds the device. The eyes' sight file it read before (`lamp-eyes
+//! --sight-file`, 320 across) is gone.
 //!
 //! Never while the lamp is private: the privacy switch ends every stream at
 //! once with a `camera.ended` event and refuses a snapshot, whatever the
-//! file holds. The voice stops the eyes' camera then too, so the file goes,
-//! but the door doesn't wait on that.
+//! topic holds. The voice stops the eyes' camera then too, so the frames
+//! stop, but the door doesn't wait on that.
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
@@ -29,14 +28,10 @@ use serde_json::{Value, json};
 use crate::parts::Events;
 use crate::protocol::{Error, ErrorCode};
 
-/// A frame older than this is not the camera's now: the camera has closed
-/// or stalled.
-pub const FRESH: Duration = Duration::from_secs(2);
-/// The largest frame sent; the eyes' sight frame is about 20 KiB.
-pub const FRAME_MAX: u64 = 256 * 1024;
-/// A stream's most frames a second, and its default. The eyes give about one
-/// or two new frames a second today, so a stream sends each new one as it
-/// comes, never one twice, up to the rate asked.
+/// A stream's most frames a second, and its default. The eyes say every
+/// frame the camera makes on `camera/image` (25 a second on the product), so
+/// a stream sends each new one as it comes, never one twice, up to the rate
+/// asked.
 pub const FPS_MOST: u8 = 30;
 pub const FPS_DEFAULT: u8 = 2;
 /// A stream with no fresh frame this long ends, saying so.
@@ -250,12 +245,12 @@ pub fn mark_on(
     })
 }
 
-/// The newest frame: its JPEG and how old it is.
+/// The newest frame: its JPEG, how old it is, and when it was captured.
 #[derive(Debug)]
 pub struct Frame {
     pub jpeg: Vec<u8>,
     pub age: Duration,
-    pub modified: SystemTime,
+    pub captured: SystemTime,
 }
 
 impl Frame {
@@ -269,35 +264,60 @@ impl Frame {
     }
 }
 
-/// The newest frame in `path` if it is fresh at `now`, or why not.
-pub fn newest(path: &Path, now: SystemTime) -> Result<Frame, String> {
-    let meta = std::fs::metadata(path).map_err(|_| "the camera is closed".to_owned())?;
-    if meta.len() > FRAME_MAX {
-        return Err(format!("the frame is over {FRAME_MAX} bytes"));
-    }
-    let modified = meta
-        .modified()
-        .map_err(|_| "the frame has no time".to_owned())?;
-    let age = now.duration_since(modified).unwrap_or(Duration::ZERO);
-    if age > FRESH {
-        return Err("the camera is closed".to_owned());
-    }
-    let jpeg = std::fs::read(path).map_err(|_| "the camera is closed".to_owned())?;
-    // A frame caught mid-write by the eyes is not whole.
-    if !(jpeg.starts_with(&[0xff, 0xd8]) && jpeg.ends_with(&[0xff, 0xd9])) {
-        return Err("the frame was being written; ask again".to_owned());
-    }
+/// Why a frame was not taken, as the door says it: the camera closed (no
+/// frame said, or none fresh), or the one said was replaced or not whole
+/// as it was read.
+const BEING_WRITTEN: &str = "the frame was being written; ask again";
+
+/// The frame `said` names, read now from `topic` ([`crate::camera_topic::read`]'s
+/// checks: at most [`CAMERA_FRAME_MAX`]), as the camera made it, or why not,
+/// in the door's words.
+pub fn frame_of(
+    topic: &crate::camera_topic::Topic,
+    said: &crate::camera_topic::Said,
+) -> Result<Frame, &'static str> {
+    let now_us = lamp_ipc::monotonic_us();
+    let jpeg = topic.read(said, now_us).map_err(|why| match why {
+        "replaced" | "not whole" => BEING_WRITTEN,
+        _ => CAMERA_CLOSED,
+    })?;
     Ok(Frame {
         jpeg,
-        age,
-        modified,
+        age: Duration::from_micros(now_us.saturating_sub(said.captured_us())),
+        captured: said.stamp(),
     })
 }
 
-/// The camera as the door reads it: the eyes' sight file, whether the lamp
-/// is private, and each client's stream.
+/// The newest frame the bus keeps on `camera/image`, if it is fresh
+/// ([`frame_of`]); or why not.
+pub fn newest(topic: &crate::camera_topic::Topic) -> Result<Frame, &'static str> {
+    match topic.latest() {
+        Ok(Some(said)) => frame_of(topic, &said),
+        _ => Err(CAMERA_CLOSED),
+    }
+}
+
+/// Whether the bus keeps a frame of the eyes' now that is still fresh, its
+/// file not opened: what a snapshot asks before the ring's blink, so a
+/// snapshot whose blink is never drawn reads nothing.
+fn open_now(topic: &crate::camera_topic::Topic) -> Result<(), &'static str> {
+    let said = topic.latest().ok().flatten().ok_or(CAMERA_CLOSED)?;
+    let fresh = lamp_ipc::monotonic_us().saturating_sub(said.captured_us())
+        <= crate::camera_topic::FRESH.as_micros() as u64;
+    (said.source == crate::camera_topic::EYES_SOURCE && fresh)
+        .then_some(())
+        .ok_or(CAMERA_CLOSED)
+}
+
+/// How long a snapshot tries again for a frame caught as the eyes put the
+/// next one in place ([`BEING_WRITTEN`]): at the camera's 25 a second, a
+/// read can fall between a rename and its message.
+const WRITTEN_AGAIN_WITHIN: Duration = Duration::from_millis(100);
+
+/// The camera as the door reads it: `camera/image`, whether the lamp is
+/// private, and each client's stream.
 pub struct Camera {
-    sight: PathBuf,
+    topic: crate::camera_topic::Topic,
     private: Private,
     /// Each client's stream: its turn, and whether it runs. Each `on` is a
     /// new turn, so a frame made by a stream that ended is never taken for
@@ -308,19 +328,20 @@ pub struct Camera {
     /// all (it is never seen unmarked).
     mark: Option<(Mark, Drawn)>,
     rate: Arc<Rate>,
-    /// `camera/image` and where its frames go: the fast stream.
-    fast: Option<(crate::camera_topic::Topic, Sink)>,
+    /// Where the fast stream's binary frames go.
+    fast: Option<Sink>,
     /// A camera that opens when asked (a desktop's, `--camera-opens-on-demand`):
-    /// the ring's mark is asked before the sight file is read, and a closed
+    /// the ring's mark is asked before a frame is looked for, and a closed
     /// camera has [`OPENS_WITHIN`] to give its first frame. Off, as the eyes'
     /// camera is: a closed camera is told at once, with no mark.
     on_demand: bool,
 }
 
 impl Camera {
-    pub fn new(sight: PathBuf, private: Private) -> Self {
+    /// The camera from `camera/image` (`topic`).
+    pub fn new(topic: crate::camera_topic::Topic, private: Private) -> Self {
         Self {
-            sight,
+            topic,
             private,
             streams: HashMap::new(),
             turns: 0,
@@ -337,11 +358,17 @@ impl Camera {
         self
     }
 
-    /// The fast stream: every frame the camera makes, from `camera/image`
-    /// (`topic`), as binary frames through `sink`.
-    pub fn fast(mut self, topic: crate::camera_topic::Topic, sink: Sink) -> Self {
-        self.fast = Some((topic, sink));
+    /// The fast stream: every frame the camera makes, from `camera/image`,
+    /// as binary frames through `sink`.
+    pub fn fast(mut self, sink: Sink) -> Self {
+        self.fast = Some(sink);
         self
+    }
+
+    /// The frames' files opened so far, for every snapshot and stream
+    /// ([`crate::camera_topic::Topic::reads`]).
+    pub fn reads(&self) -> u64 {
+        self.topic.reads()
     }
 
     /// The ring's mark while it is seen through, and its word that it drew
@@ -366,15 +393,11 @@ impl Camera {
             return Err(Error::new(ErrorCode::Private, "the lamp is private"));
         }
         let (mark, drawn) = self.mark()?;
-        // Off, a closed camera is told at once, before any mark.
-        let first = if self.on_demand {
-            None
-        } else {
-            Some(
-                newest(&self.sight, SystemTime::now())
-                    .map_err(|why| Error::new(ErrorCode::Refused, why))?,
-            )
-        };
+        // Off, a closed camera is told at once, before any mark, and no
+        // frame's file is opened before the ring draws the blink.
+        if !self.on_demand {
+            open_now(&self.topic).map_err(|why| Error::new(ErrorCode::Refused, why))?;
+        }
         // The blink asked, the picture goes once the ring says it drew it,
         // and not at all if it doesn't within a second. A camera that opens on
         // demand has up to [`OPENS_WITHIN`] after the ask to give its first
@@ -387,19 +410,18 @@ impl Camera {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let frame = match first {
-            Some(frame) => frame,
-            None => loop {
-                match newest(&self.sight, SystemTime::now()) {
-                    Ok(frame) => break frame,
-                    // Only a closed camera is waited for; a frame caught
-                    // mid-write or too big is told at once, as before.
-                    Err(why) if why != CAMERA_CLOSED || asked.elapsed() >= OPENS_WITHIN => {
-                        return Err(Error::new(ErrorCode::Refused, why));
-                    }
-                    Err(_) => std::thread::sleep(Duration::from_millis(20)),
-                }
-            },
+        // The frame read now, the blink drawn. A frame caught as the eyes
+        // put the next in place is tried again for a moment; a closed camera
+        // is waited for only when it opens on demand.
+        let drew = std::time::Instant::now();
+        let frame = loop {
+            match newest(&self.topic) {
+                Ok(frame) => break frame,
+                Err(BEING_WRITTEN) if drew.elapsed() < WRITTEN_AGAIN_WITHIN => {}
+                Err(CAMERA_CLOSED) if self.on_demand && asked.elapsed() < OPENS_WITHIN => {}
+                Err(why) => return Err(Error::new(ErrorCode::Refused, why)),
+            }
+            std::thread::sleep(Duration::from_millis(20));
         };
         if (self.private)() {
             return Err(Error::new(ErrorCode::Private, "the lamp is private"));
@@ -425,25 +447,28 @@ impl Camera {
             return Err(Error::new(ErrorCode::Private, "the lamp is private"));
         }
         let (mark, drawn) = self.mark()?.clone();
+        // `camera/image`, subscribed only while this stream runs: the
+        // subscription goes with it.
+        let reading = self
+            .topic
+            .subscribe()
+            .map_err(|_| Error::new(ErrorCode::Refused, CAMERA_CLOSED))?;
         let fps = fps.unwrap_or(FPS_DEFAULT).clamp(1, FPS_MOST);
         let running = Arc::new(AtomicBool::new(true));
         self.turns += 1;
         let turn = self.turns;
         self.streams
             .insert(client.to_owned(), (turn, running.clone()));
-        let (sight, private, client) =
-            (self.sight.clone(), self.private.clone(), client.to_owned());
+        let (topic, private, client) =
+            (self.topic.clone(), self.private.clone(), client.to_owned());
         let rate = self.rate.clone();
         let on_demand = self.on_demand;
-        // The fast stream where `camera/image` is read: every frame the
-        // camera makes, as it made it, subscribed only while this stream
-        // runs. Else the eyes' newest frame.
+        // The fast stream once the server has given its sink: every frame
+        // the camera makes, as it made it. Else each new frame as an event.
         let asked = size.unwrap_or(SIZES[0]);
-        let fast = self.fast.as_ref().and_then(|(topic, sink)| {
-            let sink = sink.get()?.clone();
+        let fast = self.fast.as_ref().and_then(|sink| {
             size_of(asked)?;
-            let reading = topic.subscribe().ok()?;
-            Some((reading, sink))
+            Some(sink.get()?.clone())
         });
         let fast_size = fast.as_ref().map(|_| asked.to_owned());
         std::thread::spawn(move || {
@@ -456,13 +481,14 @@ impl Camera {
                 shown(&drawn, &client, started)
             };
             match fast {
-                Some((reading, sink)) => {
+                Some(sink) => {
                     let send = |frame: &[u8]| {
                         sink(&client, crate::parts::Media::Camera, Some(turn), frame);
                     };
                     run_fast(
                         reading,
                         fps,
+                        on_demand,
                         &running,
                         &private,
                         &marked,
@@ -472,7 +498,8 @@ impl Camera {
                     );
                 }
                 None => run(
-                    &sight,
+                    reading,
+                    &topic,
                     fps,
                     on_demand,
                     &running,
@@ -515,11 +542,17 @@ impl Camera {
     }
 }
 
-/// One stream, on its own thread, until `running` is cleared, the lamp is
-/// private or the camera has been gone [`GONE_AFTER`].
+/// One stream with no binary sink, on its own thread: each new
+/// `camera/image` frame as it comes, at most `fps` a second, read as the
+/// camera made it ([`frame_of`]) and told as a `camera.frame` event,
+/// the mark asked before each. A frame the pace passes over is never read.
+/// Ends when `running` is cleared, the lamp turns private, or no frame
+/// comes for [`GONE_AFTER`] (the camera closed); the subscription goes with
+/// it.
 #[allow(clippy::too_many_arguments)]
 fn run(
-    sight: &Path,
+    mut reading: crate::camera_topic::Reading,
+    topic: &crate::camera_topic::Topic,
     fps: u8,
     on_demand: bool,
     running: &AtomicBool,
@@ -529,62 +562,75 @@ fn run(
     tell: &dyn Fn(Value),
 ) {
     // At most `fps` a second: a new frame before it is due waits for the
-    // next look.
+    // next one.
     let mut pace = Pace::new(fps);
     let mut last: Option<SystemTime> = None;
     let mut fresh_at = std::time::Instant::now();
     let mut marked_at = None;
+    let ended = |why: &str| {
+        running.store(false, Ordering::SeqCst);
+        tell(json!({"ev": "camera.ended", "why": why}));
+    };
     while running.load(Ordering::SeqCst) {
         if private() {
-            running.store(false, Ordering::SeqCst);
-            tell(json!({"ev": "camera.ended", "why": "the lamp is private"}));
-            return;
+            return ended("the lamp is private");
         }
-        match newest(sight, SystemTime::now()) {
-            Ok(frame) => {
-                let now = std::time::Instant::now();
-                // Every new frame of the eyes counts toward their rate,
-                // sent here or not.
-                rate.saw(frame.modified, now);
-                // The mark is on the ring before the picture leaves, as the
-                // ring says: not drawn, no picture.
-                let shown = marked(&mut marked_at);
-                fresh_at = now;
-                if shown == Shown::Never {
-                    running.store(false, Ordering::SeqCst);
-                    tell(json!({"ev": "camera.ended", "why": MARK_NOT_SHOWN}));
-                    return;
+        // Every frame said counts toward the camera's rate, sent or not.
+        let newest = reading.newest(LOOK_EVERY, &mut |said| {
+            rate.saw(said.stamp(), std::time::Instant::now());
+        });
+        let said = match newest {
+            Ok(Some(said)) => said,
+            Ok(None) => {
+                if fresh_at.elapsed() >= GONE_AFTER {
+                    return ended(CAMERA_CLOSED);
                 }
-                if shown == Shown::Yes && last != Some(frame.modified) && pace.ready(now) {
-                    last = Some(frame.modified);
-                    pace.sent(now);
-                    let mut event = frame.json();
-                    event["ev"] = json!("camera.frame");
-                    event["fps_now"] = json!(rate.now());
-                    // Private again since the look began: not this one
-                    // either (Thirteen's P3 on #4521).
-                    if private() {
-                        running.store(false, Ordering::SeqCst);
-                        tell(json!({"ev": "camera.ended", "why": "the lamp is private"}));
-                        return;
-                    }
-                    tell(event);
-                }
-            }
-            Err(_) if fresh_at.elapsed() >= GONE_AFTER => {
-                running.store(false, Ordering::SeqCst);
-                tell(json!({"ev": "camera.ended", "why": "the camera is closed"}));
-                return;
-            }
-            // No frame yet: ask the ring for the mark all the same, so that a
-            // camera which opens on demand (a desktop's) has been asked to.
-            Err(_) => {
+                // No frame yet: ask the ring for the mark all the same, so
+                // that a camera which opens on demand (a desktop's) has been
+                // asked to.
                 if on_demand {
                     let _ = marked(&mut marked_at);
                 }
+                continue;
             }
+            Err(_) => return ended(CAMERA_CLOSED),
+        };
+        let now = std::time::Instant::now();
+        fresh_at = now;
+        // The mark is on the ring before the picture leaves, as the ring
+        // says: not drawn, no picture. It is asked with every frame said, so
+        // it is renewed whatever the pace (at `fps: 1` too).
+        let shown = marked(&mut marked_at);
+        if shown == Shown::Never {
+            return ended(MARK_NOT_SHOWN);
         }
-        std::thread::sleep(LOOK_EVERY);
+        if shown == Shown::NotYet || last == Some(said.stamp()) || !pace.ready(now) {
+            continue;
+        }
+        // Private since the wait began: not this frame either (Thirteen's
+        // P3 on #4521).
+        if private() {
+            return ended("the lamp is private");
+        }
+        if !running.load(Ordering::SeqCst) {
+            return;
+        }
+        let Ok(frame) = frame_of(topic, &said) else {
+            continue;
+        };
+        // Private or ended while it was read.
+        if private() {
+            return ended("the lamp is private");
+        }
+        if !running.load(Ordering::SeqCst) {
+            return;
+        }
+        pace.sent(now);
+        last = Some(said.stamp());
+        let mut event = frame.json();
+        event["ev"] = json!("camera.frame");
+        event["fps_now"] = json!(rate.now());
+        tell(event);
     }
 }
 
@@ -593,11 +639,13 @@ fn run(
 /// as a binary frame through `send`, the mark asked before each. A frame the pace passes over is never
 /// read. Ends when `running` is cleared, the lamp turns private, or no frame
 /// comes for [`GONE_AFTER`] (the camera closed); the subscription goes with
-/// it.
+/// it. A camera that opens on demand is asked for, by the mark, while no
+/// frame has come.
 #[allow(clippy::too_many_arguments)]
 fn run_fast(
     mut reading: crate::camera_topic::Reading,
     fps: u8,
+    on_demand: bool,
     running: &AtomicBool,
     private: &Private,
     marked: &dyn Fn(&mut Option<std::time::Instant>) -> Shown,
@@ -627,21 +675,25 @@ fn run_fast(
                 if fresh_at.elapsed() >= GONE_AFTER {
                     return ended("the camera is closed");
                 }
+                // No frame yet: a camera that opens on demand is asked for.
+                if on_demand {
+                    let _ = marked(&mut marked_at);
+                }
                 continue;
             }
             Err(_) => return ended("the camera is closed"),
         };
         let now = std::time::Instant::now();
         fresh_at = now;
-        if last == Some(said.stamp()) || !pace.ready(now) {
-            continue;
-        }
         // The mark is on the ring before the picture leaves, as the ring
-        // says: not drawn, no picture.
-        match marked(&mut marked_at) {
-            Shown::Yes => {}
-            Shown::NotYet => continue,
-            Shown::Never => return ended(MARK_NOT_SHOWN),
+        // says: not drawn, no picture. It is asked with every frame said, so
+        // it is renewed whatever the pace (at `fps: 1` too).
+        let shown = marked(&mut marked_at);
+        if shown == Shown::Never {
+            return ended(MARK_NOT_SHOWN);
+        }
+        if shown == Shown::NotYet || last == Some(said.stamp()) || !pace.ready(now) {
+            continue;
         }
         // Private since the wait began (it waits up to `FAST_WAIT`): not
         // this frame either (Thirteen's P3 on #4521).
@@ -702,89 +754,209 @@ fn with_turn(mut event: Value, turn: u64) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use std::sync::Mutex;
-
-    const JPEG: &[u8] = &[0xff, 0xd8, 1, 2, 3, 0xff, 0xd9];
 
     /// A ring that always says it drew the mark, as one that shows it does.
     fn drawn_now() -> Drawn {
         Arc::new(|_| Some(std::time::Instant::now()))
     }
 
-    fn dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "lamp-control-camera-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    /// The eyes' side of `camera/image` for a test: a bus and the eyes'
+    /// folder of its own, its frames written beside the file and renamed
+    /// over it, then said, as `lamp_eyes::camera_image` says them.
+    struct Eyes {
+        folder: PathBuf,
+        bus: lamp_bus::Bus,
+        topic: crate::camera_topic::Topic,
+        publisher: lamp_bus::Publisher,
     }
 
+    impl Eyes {
+        fn new() -> Self {
+            // Short: a bus's socket path is at most 103 bytes.
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let folder = std::env::temp_dir().join(format!(
+                "lce-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+            let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
+            let mut publisher = bus
+                .publisher_declared(
+                    lamp_msgs::ImageRef::TOPIC,
+                    &lamp_msgs::ImageRef::declaration(),
+                    crate::camera_topic::EYES_SOURCE,
+                )
+                .unwrap();
+            publisher.expires_after(Some(Duration::from_secs(2)));
+            Self {
+                folder,
+                bus,
+                topic,
+                publisher,
+            }
+        }
+
+        /// A camera reading these eyes, private as `private` says.
+        fn camera(&self, private: Private) -> Camera {
+            Camera::new(self.topic.clone(), private)
+        }
+
+        /// `frame` put in place and said, captured `ago` before now.
+        fn say_aged(&mut self, frame: &[u8], ago: Duration) {
+            let beside = self.folder.join("camera.jpg.new");
+            std::fs::write(&beside, frame).unwrap();
+            std::fs::rename(&beside, self.topic.file()).unwrap();
+            let size = crate::camera_topic::jpeg_size(frame).unwrap_or((1, 1));
+            let stamp = (SystemTime::now() - ago)
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_secs_f64();
+            self.publisher
+                .publish_json(
+                    lamp_ipc::monotonic_us(),
+                    &lamp_msgs::ImageRef {
+                        path: self.topic.file().to_str().unwrap().to_owned(),
+                        width: size.0,
+                        height: size.1,
+                        encoding: "jpeg".to_owned(),
+                        stamp,
+                    },
+                )
+                .unwrap();
+        }
+
+        /// `frame` put in place and said now.
+        fn say(&mut self, frame: &[u8]) {
+            self.say_aged(frame, Duration::ZERO);
+        }
+
+        /// `count` frames said, `gap` apart.
+        fn say_each(&mut self, frame: &[u8], count: u32, gap: Duration) {
+            for _ in 0..count {
+                self.say(frame);
+                std::thread::sleep(gap);
+            }
+        }
+    }
+
+    /// The product's camera frame, 1280 by 960: made once, since a debug
+    /// build takes a while to make one.
+    fn frame() -> Vec<u8> {
+        static FRAME: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        FRAME
+            .get_or_init(|| crate::camera_topic::synthetic(1_280, 960))
+            .clone()
+    }
+
+    /// A reply's or an event's picture, and its size.
+    fn picture(value: &Value) -> (Vec<u8>, Option<(u32, u32)>) {
+        let jpeg = base64::engine::general_purpose::STANDARD
+            .decode(value["jpeg"].as_str().unwrap())
+            .unwrap();
+        let size = crate::camera_topic::jpeg_size(&jpeg);
+        (jpeg, size)
+    }
+
+    /// A snapshot is `camera/image`'s newest frame, fresh and whole, as the
+    /// camera made it (1280 by 960): nothing said is the camera closed, a
+    /// frame replaced or broken since its message is "ask again", and one
+    /// captured over a second ago is the camera closed. A frame of another
+    /// size goes as it is too.
     #[test]
-    fn a_snapshot_is_the_newest_whole_fresh_frame() {
-        let sight = dir().join("sight.jpg");
-        let camera = Camera::new(sight.clone(), Arc::new(|| false))
+    fn a_snapshot_is_the_newest_whole_fresh_frame_as_the_camera_made_it() {
+        let mut eyes = Eyes::new();
+        let camera = eyes
+            .camera(Arc::new(|| false))
             .marking(Arc::new(|_, _| {}), drawn_now());
         assert_eq!(
             camera.snapshot("c_1").unwrap_err().why,
             "the camera is closed"
         );
-        std::fs::write(&sight, JPEG).unwrap();
+        let whole = frame();
+        eyes.say(&whole);
         let reply = camera.snapshot("c_1").unwrap();
-        assert_eq!(reply["bytes"], 7);
-        assert_eq!(
-            base64::engine::general_purpose::STANDARD
-                .decode(reply["jpeg"].as_str().unwrap())
-                .unwrap(),
-            JPEG
-        );
-        // Caught mid-write.
-        std::fs::write(&sight, &JPEG[..4]).unwrap();
-        assert!(
-            camera
-                .snapshot("c_1")
-                .unwrap_err()
-                .why
-                .contains("ask again")
-        );
+        let (jpeg, size) = picture(&reply);
+        assert_eq!(size, Some((1_280, 960)));
+        assert_eq!(jpeg, whole);
+        assert_eq!(reply["bytes"], jpeg.len());
+        assert!(reply["age_ms"].as_u64().is_some_and(|age| age < 1_000));
+        // Caught mid-write: the file's frame is not whole.
+        eyes.say(&whole);
+        std::fs::write(eyes.topic.file(), &whole[..whole.len() / 2]).unwrap();
+        let why = camera.snapshot("c_1").unwrap_err().why;
+        assert!(why.contains("ask again"), "{why}");
         // Old: the camera has closed.
-        let later = SystemTime::now() + FRESH + Duration::from_secs(1);
-        std::fs::write(&sight, JPEG).unwrap();
-        assert_eq!(newest(&sight, later).unwrap_err(), "the camera is closed");
+        eyes.say_aged(&whole, Duration::from_secs(2));
+        assert_eq!(
+            camera.snapshot("c_1").unwrap_err().why,
+            "the camera is closed"
+        );
+        // The eyes' 320 by 240, after a failed full-size open: as it is too.
+        let small = crate::camera_topic::synthetic(320, 240);
+        eyes.say(&small);
+        assert_eq!(picture(&camera.snapshot("c_1").unwrap()).0, small);
+        // Not the eyes' (another publisher): no camera.
+        let mut other = eyes
+            .bus
+            .publisher_declared(
+                lamp_msgs::ImageRef::TOPIC,
+                &lamp_msgs::ImageRef::declaration(),
+                "someone",
+            )
+            .unwrap();
+        other
+            .publish_json(
+                lamp_ipc::monotonic_us(),
+                &lamp_msgs::ImageRef {
+                    path: eyes.topic.file().to_str().unwrap().to_owned(),
+                    width: 320,
+                    height: 240,
+                    encoding: "jpeg".to_owned(),
+                    stamp: SystemTime::now()
+                        .duration_since(SystemTime::UNIX_EPOCH)
+                        .unwrap()
+                        .as_secs_f64(),
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            camera.snapshot("c_1").unwrap_err().why,
+            "the camera is closed"
+        );
     }
 
     #[test]
     fn a_snapshot_waits_for_a_camera_that_opens_on_demand() {
-        let sight = dir().join("sight.jpg");
-        let camera = Camera::new(sight.clone(), Arc::new(|| false))
+        let mut eyes = Eyes::new();
+        let camera = eyes
+            .camera(Arc::new(|| false))
             .marking(Arc::new(|_, _| {}), drawn_now())
             .on_demand(true);
-        let late = sight.clone();
         let opening = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(400));
-            // Written beside and renamed into place, as the eyes keep their
-            // sight file (`lamp_eyes::kept`): a plain write could be read
-            // half written, which is told at once as "ask again" (#9674:
-            // ARM64 run 48463996028, 10 Dec, on a voice-only change).
-            let writing = late.with_extension("jpg.writing");
-            std::fs::write(&writing, JPEG).unwrap();
-            std::fs::rename(&writing, &late).unwrap();
+            // Written beside and renamed into place, then said, as the eyes
+            // say each frame: a plain write could be read half written,
+            // which is told at once as "ask again" (#9674: ARM64 run
+            // 48463996028, 10 Dec, on a voice-only change).
+            eyes.say(&frame());
+            eyes
         });
         let reply = camera.snapshot("c_1").unwrap();
-        assert_eq!(reply["bytes"], 7);
-        opening.join().unwrap();
+        assert_eq!(picture(&reply).1, Some((1_280, 960)));
+        drop(opening.join().unwrap());
     }
 
     #[test]
     fn by_default_a_closed_camera_is_told_at_once_and_no_mark_is_asked() {
-        let sight = dir().join("sight.jpg");
+        let eyes = Eyes::new();
         let asked: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
         let into = asked.clone();
-        let camera = Camera::new(sight, Arc::new(|| false)).marking(
+        let camera = eyes.camera(Arc::new(|| false)).marking(
             Arc::new(move |client, blink| into.lock().unwrap().push((client.to_owned(), blink))),
             drawn_now(),
         );
@@ -799,11 +971,11 @@ mod tests {
 
     #[test]
     fn the_ring_marks_every_picture_and_with_no_mark_there_is_no_camera() {
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
+        let mut eyes = Eyes::new();
+        eyes.say(&frame());
         let asked: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
         let into = asked.clone();
-        let mut camera = Camera::new(sight.clone(), Arc::new(|| false)).marking(
+        let mut camera = eyes.camera(Arc::new(|| false)).marking(
             Arc::new(move |client: &str, blink| {
                 into.lock().unwrap().push((client.to_owned(), blink))
             }),
@@ -813,14 +985,14 @@ mod tests {
         assert_eq!(*asked.lock().unwrap(), [("c_1".to_owned(), true)]);
         let events: Events = Arc::new(|_, _| {});
         camera.stream("c_2", true, Some(5), None, events).unwrap();
-        std::thread::sleep(Duration::from_millis(300));
+        eyes.say_each(&frame(), 8, Duration::from_millis(40));
         assert!(
             asked.lock().unwrap().contains(&("c_2".to_owned(), false)),
             "held while it streams"
         );
         camera.end("c_2");
         // A camera nobody can see on the ring is no camera.
-        let unmarked = Camera::new(sight, Arc::new(|| false));
+        let unmarked = eyes.camera(Arc::new(|| false));
         assert!(
             unmarked
                 .snapshot("c_1")
@@ -934,9 +1106,9 @@ mod tests {
 
     #[test]
     fn fps_now_is_the_eyes_rate_whoever_streams_and_however_slowly() {
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
-        let mut camera = Camera::new(sight.clone(), Arc::new(|| false))
+        let mut eyes = Eyes::new();
+        let mut camera = eyes
+            .camera(Arc::new(|| false))
             .marking(Arc::new(|_, _| {}), drawn_now());
         let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
         let into = seen.clone();
@@ -952,12 +1124,11 @@ mod tests {
         camera
             .stream("c_2", true, Some(1), None, events.clone())
             .unwrap();
-        // The eyes write a new frame every 100 ms for 1.5 s: 10 a second.
+        // The eyes say a new frame every 100 ms for 1.5 s: 10 a second.
+        let small = crate::camera_topic::synthetic(320, 240);
         for _ in 0..15 {
             std::thread::sleep(Duration::from_millis(100));
-            let next = sight.with_extension("new");
-            std::fs::write(&next, JPEG).unwrap();
-            std::fs::rename(&next, &sight).unwrap();
+            eyes.say(&small);
         }
         // 10 a second written. Neither doubled by two streams nor halved by
         // the slow one: under 15 and over 5. Both bounds are wide, since a
@@ -991,8 +1162,6 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
         let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
-        let sight = folder.join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
         let got: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
         let into = got.clone();
         let sink: Sink = Arc::default();
@@ -1004,9 +1173,9 @@ mod tests {
                 true
             },
         ));
-        let mut camera = Camera::new(sight, Arc::new(|| false))
+        let mut camera = Camera::new(topic.clone(), Arc::new(|| false))
             .marking(Arc::new(|_, _| {}), drawn_now())
-            .fast(topic.clone(), sink);
+            .fast(sink);
         let events: Events = Arc::new(|_, _| {});
         let answer = camera.stream("c_1", true, Some(30), size, events).unwrap();
         let mut eyes = bus
@@ -1096,13 +1265,15 @@ mod tests {
 
     /// The PM's condition on lifting lamp-control's hide of the eyes'
     /// folder (Queue c7688637392, ruling 1): `camera/image` is subscribed
-    /// to, and a frame's file read, only while a stream runs (a stream the
-    /// session lets in only with the `camera` grant,
+    /// to only while a stream runs, and a frame's file read only while a
+    /// stream runs or for a snapshot, one frame (each the session lets in
+    /// only with the `camera` grant,
     /// `session::tests::a_camera_stream_without_the_camera_grant_never_reaches_the_camera`).
-    /// With the eyes saying frames all along: nothing before the stream,
-    /// reads while it runs, and none once it ends.
+    /// With the eyes saying frames all along: nothing before, one read for
+    /// a snapshot and no subscription, reads while a stream runs, and none
+    /// once it ends.
     #[test]
-    fn camera_image_is_subscribed_and_read_only_while_a_stream_runs() {
+    fn camera_image_is_read_only_for_a_snapshot_or_while_a_stream_runs() {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let folder = std::env::temp_dir().join(format!(
             "lcr-{}-{}",
@@ -1113,13 +1284,11 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
         let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
-        let sight = folder.join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
         let sink: Sink = Arc::default();
         let _ = sink.set(Arc::new(|_: &str, _, _: Option<u64>, _: &[u8]| true));
-        let mut camera = Camera::new(sight, Arc::new(|| false))
+        let mut camera = Camera::new(topic.clone(), Arc::new(|| false))
             .marking(Arc::new(|_, _| {}), drawn_now())
-            .fast(topic.clone(), sink);
+            .fast(sink);
         let mut eyes = bus
             .publisher_declared(
                 lamp_msgs::ImageRef::TOPIC,
@@ -1156,9 +1325,14 @@ mod tests {
         // No stream: no subscriber, no file opened.
         say(&mut eyes, 10);
         assert_eq!((listeners(), topic.reads()), (0, 0));
-        // A snapshot reads the sight file, never camera/image.
+        // A snapshot reads the one frame it sends, the newest the bus
+        // keeps: no subscription.
+        say(&mut eyes, 1);
         camera.snapshot("c_1").unwrap();
-        assert_eq!((listeners(), topic.reads()), (0, 0));
+        assert_eq!((listeners(), topic.reads()), (0, 1));
+        assert_eq!(camera.reads(), 1);
+        say(&mut eyes, 10);
+        assert_eq!((listeners(), topic.reads()), (0, 1));
         // A stream: subscribed, and its frames read.
         let events: Events = Arc::new(|_, _| {});
         let answer = camera.stream("c_1", true, Some(25), None, events).unwrap();
@@ -1193,8 +1367,6 @@ mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
             let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
-            let sight = folder.join("sight.jpg");
-            std::fs::write(&sight, JPEG).unwrap();
             let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
             let counted = sent.clone();
             let sink: Sink = Arc::default();
@@ -1209,9 +1381,12 @@ mod tests {
             } else {
                 drawn_now()
             };
-            let mut camera = Camera::new(sight, Arc::new(move || watching.load(Ordering::SeqCst)))
-                .marking(Arc::new(|_, _| {}), drawn)
-                .fast(topic.clone(), sink);
+            let mut camera = Camera::new(
+                topic.clone(),
+                Arc::new(move || watching.load(Ordering::SeqCst)),
+            )
+            .marking(Arc::new(|_, _| {}), drawn)
+            .fast(sink);
             let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
             let into = seen.clone();
             let events: Events = Arc::new(move |_, event| into.lock().unwrap().push(event));
@@ -1287,20 +1462,40 @@ mod tests {
         }
     }
 
+    /// Without the eyes' folder (a unit that hides it) there is no camera
+    /// at all: no topic, so nothing to read. With it and no binary sink, a
+    /// stream tells each new frame as a `camera.frame` event, as the camera
+    /// made it, with its age and the camera's rate.
     #[test]
-    fn without_the_eyes_folder_a_stream_takes_the_sight_file() {
-        let folder = dir();
-        let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
-        assert!(crate::camera_topic::Topic::at(bus, &folder.join("hidden")).is_none());
-        // And a camera with no fast source answers as the sight file's.
-        let sight = folder.join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
-        let mut camera =
-            Camera::new(sight, Arc::new(|| false)).marking(Arc::new(|_, _| {}), drawn_now());
-        let events: Events = Arc::new(|_, _| {});
+    fn without_the_eyes_folder_no_camera_and_without_a_sink_events_of_each_frame() {
+        let mut eyes = Eyes::new();
+        assert!(
+            crate::camera_topic::Topic::at(eyes.bus.clone(), &eyes.folder.join("hidden")).is_none()
+        );
+        let mut camera = eyes
+            .camera(Arc::new(|| false))
+            .marking(Arc::new(|_, _| {}), drawn_now());
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let into = seen.clone();
+        let events: Events = Arc::new(move |_, event| into.lock().unwrap().push(event));
         let answer = camera.stream("c_1", true, Some(5), None, events).unwrap();
         assert!(answer.get("fast").is_none(), "{answer}");
+        eyes.say_each(&frame(), 20, Duration::from_millis(40));
         camera.end("c_1");
+        let seen = seen.lock().unwrap();
+        let frames: Vec<&Value> = seen
+            .iter()
+            .filter(|event| event["ev"] == "camera.frame")
+            .collect();
+        // 0.8 s at `fps: 5`: about 4, and never more than `fps` and one in
+        // a second.
+        assert!((3..=6).contains(&frames.len()), "{}", frames.len());
+        for event in frames {
+            let (jpeg, size) = picture(event);
+            assert_eq!(size, Some((1_280, 960)));
+            assert_eq!(event["bytes"], jpeg.len());
+            assert!(event["age_ms"].as_u64().is_some_and(|age| age < 1_000));
+        }
     }
 
     #[test]
@@ -1308,10 +1503,10 @@ mod tests {
         // banana, 9 Nov: a frame the first stream queued must not go through
         // a stream started after it, before that one's mark is drawn. Each
         // `on` is a turn of its own, and the writer asks for that turn.
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
-        let mut camera =
-            Camera::new(sight, Arc::new(|| false)).marking(Arc::new(|_, _| {}), drawn_now());
+        let eyes = Eyes::new();
+        let mut camera = eyes
+            .camera(Arc::new(|| false))
+            .marking(Arc::new(|_, _| {}), drawn_now());
         let events: Events = Arc::new(|_, _| {});
         camera
             .stream("c_1", true, None, None, events.clone())
@@ -1362,10 +1557,10 @@ mod tests {
         // second's turn is the client's newest; the first's end is older and
         // is dropped, while the second's own end, even once it stopped
         // itself, still goes.
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
-        let mut camera =
-            Camera::new(sight, Arc::new(|| false)).marking(Arc::new(|_, _| {}), drawn_now());
+        let eyes = Eyes::new();
+        let mut camera = eyes
+            .camera(Arc::new(|| false))
+            .marking(Arc::new(|_, _| {}), drawn_now());
         let events: Events = Arc::new(|_, _| {});
         assert_eq!(camera.turn("c_1"), None);
         camera
@@ -1399,12 +1594,16 @@ mod tests {
         assert_eq!(camera.turn("c_2"), None);
     }
 
+    /// The PM's condition on a snapshot's one read (#10669's c7719145864,
+    /// ruling 1): while the lamp is private nothing is seen, and no frame's
+    /// file is opened, though the eyes go on saying frames.
     #[test]
     fn nothing_is_seen_while_private() {
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
-        let mut camera =
-            Camera::new(sight, Arc::new(|| true)).marking(Arc::new(|_, _| {}), drawn_now());
+        let mut eyes = Eyes::new();
+        eyes.say(&frame());
+        let mut camera = eyes
+            .camera(Arc::new(|| true))
+            .marking(Arc::new(|_, _| {}), drawn_now());
         assert_eq!(camera.snapshot("c_1").unwrap_err().code, ErrorCode::Private);
         let events: Events = Arc::new(|_, _| {});
         assert_eq!(
@@ -1414,19 +1613,18 @@ mod tests {
                 .code,
             ErrorCode::Private
         );
+        eyes.say_each(&frame(), 5, Duration::from_millis(40));
+        assert_eq!(camera.reads(), 0);
     }
 
     #[test]
     fn a_stream_sends_each_new_frame_once_and_ends_when_private() {
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
+        let mut eyes = Eyes::new();
         let private = Arc::new(AtomicBool::new(false));
         let watching = private.clone();
-        let mut camera = Camera::new(
-            sight.clone(),
-            Arc::new(move || watching.load(Ordering::SeqCst)),
-        )
-        .marking(Arc::new(|_, _| {}), drawn_now());
+        let mut camera = eyes
+            .camera(Arc::new(move || watching.load(Ordering::SeqCst)))
+            .marking(Arc::new(|_, _| {}), drawn_now());
         let seen: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
         let into = seen.clone();
         let events: Events = Arc::new(move |client, event| {
@@ -1436,6 +1634,8 @@ mod tests {
             camera.stream("c_1", true, Some(5), None, events).unwrap(),
             json!({"stream": "on", "fps": 5, "fps_now": null})
         );
+        // One frame said: one frame sent, not five.
+        eyes.say(&frame());
         std::thread::sleep(Duration::from_millis(500));
         let frames = |seen: &Mutex<Vec<(String, Value)>>| {
             seen.lock()
@@ -1444,7 +1644,6 @@ mod tests {
                 .filter(|(_, event)| event["ev"] == "camera.frame")
                 .count()
         };
-        // The same file, unchanged: one frame, not five.
         assert_eq!(frames(&seen), 1);
         private.store(true, Ordering::SeqCst);
         std::thread::sleep(Duration::from_millis(500));
@@ -1462,31 +1661,30 @@ mod tests {
     /// says it drew the mark, pictures go.
     #[test]
     fn a_mark_the_ring_never_draws_gives_no_picture() {
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
+        let mut eyes = Eyes::new();
+        eyes.say(&frame());
         let drew: Arc<Mutex<Option<std::time::Instant>>> = Arc::default();
         let told = drew.clone();
         let drawn: Drawn = Arc::new(move |_| *told.lock().unwrap());
-        let mut camera =
-            Camera::new(sight.clone(), Arc::new(|| false)).marking(Arc::new(|_, _| {}), drawn);
+        let mut camera = eyes
+            .camera(Arc::new(|| false))
+            .marking(Arc::new(|_, _| {}), drawn);
         let refused = camera.snapshot("c_1").unwrap_err();
         assert_eq!(refused.why, MARK_NOT_SHOWN);
+        // No frame's file was opened for it: the frame is read only once the
+        // ring has drawn the blink.
+        assert_eq!(camera.reads(), 0);
         let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
         let into = seen.clone();
         let events: Events = Arc::new(move |_, event| into.lock().unwrap().push(event));
-        // Fresh, as the eyes keep it: the snapshot's wait aged the first.
-        let keep_fresh = {
-            let sight = sight.clone();
-            std::thread::spawn(move || {
-                for _ in 0..20 {
-                    std::fs::write(&sight, JPEG).unwrap();
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            })
-        };
+        // Frames said all along, as the eyes say them.
         camera.stream("c_1", true, Some(5), None, events).unwrap();
+        let keep_fresh = std::thread::spawn(move || {
+            eyes.say_each(&frame(), 16, Duration::from_millis(100));
+            eyes
+        });
         std::thread::sleep(MARK_SHOWN_WITHIN + Duration::from_millis(600));
-        keep_fresh.join().unwrap();
+        let mut eyes = keep_fresh.join().unwrap();
         {
             let seen = seen.lock().unwrap();
             assert!(
@@ -1498,7 +1696,7 @@ mod tests {
             assert_eq!(last["why"], MARK_NOT_SHOWN);
         }
         // The ring draws it now: a snapshot goes.
-        std::fs::write(&sight, JPEG).unwrap();
+        eyes.say(&frame());
         let drawing = drew.clone();
         let ring = std::thread::spawn(move || {
             for _ in 0..40 {
@@ -1512,9 +1710,9 @@ mod tests {
 
     #[test]
     fn off_and_stop_end_a_stream_with_no_more_frames() {
-        let sight = dir().join("sight.jpg");
-        std::fs::write(&sight, JPEG).unwrap();
-        let mut camera = Camera::new(sight.clone(), Arc::new(|| false))
+        let mut eyes = Eyes::new();
+        let mut camera = eyes
+            .camera(Arc::new(|| false))
             .marking(Arc::new(|_, _| {}), drawn_now());
         let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
         let into = seen.clone();
@@ -1522,7 +1720,7 @@ mod tests {
         camera
             .stream("c_1", true, Some(5), None, events.clone())
             .unwrap();
-        std::thread::sleep(Duration::from_millis(300));
+        eyes.say_each(&frame(), 8, Duration::from_millis(40));
         assert_eq!(
             camera.stream("c_1", false, None, None, events).unwrap(),
             json!({"stream": "off"})
@@ -1530,8 +1728,8 @@ mod tests {
         let before = seen.lock().unwrap().len();
         // A new frame after off is never sent.
         std::thread::sleep(Duration::from_millis(50));
-        std::fs::write(&sight, JPEG).unwrap();
-        std::thread::sleep(Duration::from_millis(500));
+        eyes.say_each(&frame(), 8, Duration::from_millis(40));
+        std::thread::sleep(Duration::from_millis(200));
         assert_eq!(seen.lock().unwrap().len(), before);
     }
 }

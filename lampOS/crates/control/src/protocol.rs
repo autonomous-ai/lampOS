@@ -801,7 +801,8 @@ pub enum Op {
     /// One of the client's own pushed apps, removed.
     #[serde(rename = "app.remove")]
     AppRemove { name: String },
-    /// The camera's newest picture, once: a JPEG, as the eyes keep it.
+    /// The camera's newest picture, once: `camera/image`'s newest frame, a
+    /// JPEG as the camera made it (#10152).
     #[serde(rename = "camera.snapshot")]
     CameraSnapshot {},
     /// The camera's pictures as `camera.frame` events, `fps` a second at

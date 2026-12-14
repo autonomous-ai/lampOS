@@ -220,3 +220,27 @@ fn a_progressive_or_oversized_file_is_never_read() {
         Err("not a camera frame")
     );
 }
+
+/// A snapshot reads the topic's kept frame, with no subscription: none
+/// before one is said, the eyes' once said, and none once it has expired.
+#[test]
+fn latest_is_the_frame_the_bus_keeps_until_it_expires() {
+    let place = folder();
+    let bus = Bus::new(place.join("bus")).unwrap();
+    let topic = Topic::at(bus.clone(), &place).unwrap();
+    assert!(topic.latest().unwrap().is_none());
+    let mut eyes = bus
+        .publisher_declared(ImageRef::TOPIC, &ImageRef::declaration(), EYES_SOURCE)
+        .unwrap();
+    eyes.expires_after(Some(Duration::from_millis(300)));
+    let frame = synthetic(640, 480);
+    std::fs::write(topic.file(), &frame).unwrap();
+    let image = said(topic.file(), (640, 480), 0).image;
+    eyes.publish_json(lamp_ipc::monotonic_us(), &image).unwrap();
+    let kept = topic.latest().unwrap().expect("kept");
+    assert_eq!((kept.source.as_str(), &kept.image), (EYES_SOURCE, &image));
+    assert_eq!(topic.read(&kept, lamp_ipc::monotonic_us()), Ok(frame));
+    assert_eq!(topic.reads(), 1);
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(topic.latest().unwrap().is_none());
+}

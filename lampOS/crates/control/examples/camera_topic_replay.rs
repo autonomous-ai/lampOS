@@ -149,10 +149,9 @@ fn main() {
             true
         },
     ));
-    let sight = folder.join("sight.jpg");
-    let mut camera = Camera::new(sight, Arc::new(|| false))
+    let mut camera = Camera::new(topic.clone(), Arc::new(|| false))
         .marking(Arc::new(|_, _| {}), Arc::new(|_| Some(Instant::now())))
-        .fast(topic.clone(), sink);
+        .fast(sink);
     let stop = Arc::new(AtomicBool::new(false));
     let running = {
         let (bus, file, frames, stop) = (

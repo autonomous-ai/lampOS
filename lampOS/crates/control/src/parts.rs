@@ -229,8 +229,8 @@ pub struct Lamp {
     /// lamp-actions' call socket (`--actions-socket`), where the speaker's
     /// volume is the person's own: the same as the voice and the app set.
     actions: Option<PathBuf>,
-    /// The camera, read from the eyes' newest frame (`--sight-file`); none
-    /// without one.
+    /// The camera, read from `camera/image` (`--camera-image-folder`); none
+    /// without it.
     camera: Option<crate::camera::Camera>,
     /// The lamp's NPU service, for `pose` (`crate::npu`);
     /// none, and `pose` is told it is off.
@@ -485,18 +485,10 @@ impl Lamp {
         self
     }
 
-    /// `camera.snapshot` and `camera.stream` from the eyes' sight file,
-    /// never while `watch` says the lamp is private: after [`Self::watching`],
-    /// whose watch it reads. Without a watch nothing tells the door the lamp
-    /// is private, so the camera is refused.
-    /// The camera's fast stream from `camera/image` (`topic`), its frames
-    /// sent through `sink` once the server has set it.
-    pub fn fast_frames(
-        mut self,
-        topic: crate::camera_topic::Topic,
-        sink: crate::camera::Sink,
-    ) -> Self {
-        self.camera = self.camera.map(|camera| camera.fast(topic, sink));
+    /// The camera's fast stream, its frames sent through `sink` once the
+    /// server has set it.
+    pub fn fast_frames(mut self, sink: crate::camera::Sink) -> Self {
+        self.camera = self.camera.map(|camera| camera.fast(sink));
         self
     }
 
@@ -506,9 +498,13 @@ impl Lamp {
         self
     }
 
+    /// `camera.snapshot` and `camera.stream` from `camera/image` (`topic`),
+    /// never while `watch` says the lamp is private: after [`Self::watching`],
+    /// whose watch it reads. Without a watch nothing tells the door the lamp
+    /// is private, so the camera is refused.
     pub fn seeing(
         mut self,
-        sight: PathBuf,
+        topic: crate::camera_topic::Topic,
         (mark, drawn): (crate::camera::Mark, crate::camera::Drawn),
     ) -> Self {
         let watch = self.watch.clone();
@@ -517,7 +513,7 @@ impl Lamp {
                 .as_ref()
                 .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.private()))
         });
-        self.camera = Some(crate::camera::Camera::new(sight, private).marking(mark, drawn));
+        self.camera = Some(crate::camera::Camera::new(topic, private).marking(mark, drawn));
         self
     }
 

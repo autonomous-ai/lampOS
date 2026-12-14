@@ -3012,28 +3012,38 @@ mod tests {
         assert!(!later.close);
     }
 
-    /// The PM's condition on lamp-control seeing `camera/image`'s folder
-    /// (Queue c7688637392, ruling 1): a `camera.stream` without the
-    /// `camera` grant is refused before it reaches the camera, so nothing
-    /// subscribes to the topic or reads a frame for it
-    /// (`camera::tests::camera_image_is_subscribed_and_read_only_while_a_stream_runs`);
-    /// with the grant it reaches the camera.
+    /// The PM's conditions on lamp-control seeing `camera/image`'s folder
+    /// (Queue c7688637392, ruling 1, and #10669's c7719145864, ruling 1: a
+    /// snapshot is a stream of one frame): a `camera.stream` or a
+    /// `camera.snapshot` without the `camera` grant is refused before it
+    /// reaches the camera, so nothing subscribes to the topic or reads a
+    /// frame for it
+    /// (`camera::tests::camera_image_is_read_only_for_a_snapshot_or_while_a_stream_runs`;
+    /// none while private, `camera::tests::nothing_is_seen_while_private`);
+    /// with the grant each reaches the camera.
     #[test]
     fn a_camera_stream_without_the_camera_grant_never_reaches_the_camera() {
-        let stream = r#"{"id":3,"op":"camera.stream","on":true,"fps":25}"#;
         let computer = Computer::new(1);
-        let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Light]);
-        let refused = door.handle(&mut session, stream, &mut fake, 2 * S, 1);
-        assert_eq!(code_of(&refused), Some("no_grant"));
-        assert!(
-            fake.did.iter().all(|did| !did.ends_with("camera.stream")),
-            "{:?}",
-            fake.did
-        );
-        let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Camera]);
-        let taken = door.handle(&mut session, stream, &mut fake, 2 * S, 1);
-        assert_eq!(code_of(&taken), None, "{taken:?}");
-        assert!(fake.did.iter().any(|did| did.ends_with("camera.stream")));
+        for (op, ask) in [
+            (
+                "camera.stream",
+                r#"{"id":3,"op":"camera.stream","on":true,"fps":25}"#,
+            ),
+            ("camera.snapshot", r#"{"id":3,"op":"camera.snapshot"}"#),
+        ] {
+            let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Light]);
+            let refused = door.handle(&mut session, ask, &mut fake, 2 * S, 1);
+            assert_eq!(code_of(&refused), Some("no_grant"), "{op}");
+            assert!(
+                fake.did.iter().all(|did| !did.ends_with(op)),
+                "{op}: {:?}",
+                fake.did
+            );
+            let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Camera]);
+            let taken = door.handle(&mut session, ask, &mut fake, 2 * S, 1);
+            assert_eq!(code_of(&taken), None, "{op}: {taken:?}");
+            assert!(fake.did.iter().any(|did| did.ends_with(op)), "{op}");
+        }
     }
 
     /// A refusal for `camera` or `microphone` says the app doesn't grant it yet (only a code made on the lamp does); the others keep
