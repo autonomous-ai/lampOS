@@ -1,9 +1,10 @@
-//! Light-ASD's sound made inside the eyes (`LAMP_EYES_ASD_MFCC=own`, #9157):
-//! the MFCCs `lamp-eyes-mfcc-standin` served every measured run with
+//! Light-ASD's sound, made inside the eyes (#9157), always: the MFCCs
+//! `lamp-eyes-mfcc-standin` served every measured run with
 //! `LAMP_MFCC_STANDIN_ALWAYS=on`, made here from the `mic2/audio` blocks the
 //! eyes' own speech detector already reads ([`crate::own_speech`]), on that
 //! detector's thread, into the read's [`Sound`] as the stand-in's socket
-//! records went ([`Filler`]). Nothing after the ring changes.
+//! records went ([`Filler`]). Nothing after the ring changes. The read has
+//! no other source of sound.
 //!
 //! - **What:** 13 MFCCs per 10 ms of 16 kHz mono, 25 ms windows, as
 //!   `python_speech_features.mfcc(audio, 16000, numcep=13, winlen=0.025,
@@ -34,8 +35,8 @@
 //!   the last 2 s (`RING_US`, the read's one-second window and as much
 //!   again). All are kept in buffers that reach their size in the first
 //!   seconds; after that a block allocates nothing.
-//! - **Privacy:** in memory only, as the socket's MFCCs were: never written,
-//!   logged, sent or said on the bus. Each goes from the ring 2 s after it
+//! - **Privacy:** in memory only: never written, logged, sent or said on the
+//!   bus. Each goes from the ring 2 s after it
 //!   was heard (by its own age, on the read's crop thread), and all at once
 //!   when the read clears (the camera closed, failed or seeing not
 //!   permitted): the clear shuts the ring first, and [`Filler::block`]
@@ -54,10 +55,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// `own` exactly: Light-ASD's MFCCs are the eyes' own, with
-/// `LAMP_EYES_SPEECH_OWN` in force; off (unset or anything else), the
-/// voice's socket as before.
-pub const ENVIRONMENT: &str = "LAMP_EYES_ASD_MFCC";
 /// The sound's rate: `mic2/audio`'s.
 pub const RATE: u32 = 16_000;
 /// A frame's window: 25 ms.
@@ -77,11 +74,6 @@ const SAMPLES_ROOM: usize = WINDOW + 4 * 320;
 const BLOCKS_ROOM: usize = 8;
 /// Room for one block's frames.
 const FRAMES_ROOM: usize = 16;
-
-/// [`ENVIRONMENT`] read from its value: on for `own` exactly.
-pub fn own_for(value: Option<&str>) -> bool {
-    value == Some("own")
-}
 
 fn hz_to_mel(hz: f64) -> f64 {
     2595.0 * (1.0 + hz / 700.0).log10()
@@ -407,9 +399,8 @@ impl Feed {
 }
 
 /// Where the frames go: the read's ring ([`super::Asd::sound`]) and its
-/// counts, as the socket's reader fills them, and whether the ring takes
-/// them now: the camera open with seeing permitted (`Asd::seeing` to
-/// `Asd::clear`).
+/// counts, and whether the ring takes them now: the camera open with seeing
+/// permitted (`Asd::seeing` to `Asd::clear`).
 #[derive(Clone, Debug)]
 pub struct Target {
     pub sound: Arc<Mutex<Sound>>,
@@ -425,10 +416,11 @@ impl Target {
 }
 
 /// The detector's thread's part: each block's frames into the [`Target`],
-/// each as a record of one frame (so each keeps its own time, as the socket's
-/// records of consecutive frames did) and counted as one of the read's MFCC
-/// records (so 100 a second, where the socket's records carried up to 10
-/// frames each); and what that cost, for the journal's minute line.
+/// each as a record of one frame (so each keeps its own time, as the
+/// stand-in's records of consecutive frames did) and counted as one of the
+/// read's MFCC records (so 100 a second, where the stand-in's records
+/// carried up to 10 frames each); and what that cost, for the journal's
+/// minute line.
 pub struct Filler {
     feed: Feed,
     frames: Vec<(u64, [f32; MFCC])>,
@@ -544,21 +536,6 @@ mod tests {
             sound: Arc::new(Mutex::new(Sound::default())),
             counts: Arc::new(Mutex::new(Counts::default())),
             open: Arc::new(AtomicBool::new(true)),
-        }
-    }
-
-    #[test]
-    fn the_switch_is_on_only_as_own() {
-        assert!(own_for(Some("own")));
-        for value in [
-            None,
-            Some(""),
-            Some("on"),
-            Some("OWN"),
-            Some("own "),
-            Some("voice"),
-        ] {
-            assert!(!own_for(value), "{value:?}");
         }
     }
 
