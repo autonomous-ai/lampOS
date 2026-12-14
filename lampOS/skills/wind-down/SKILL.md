@@ -37,8 +37,7 @@ What it says and when:
 
 It keeps nothing about you: only, in memory, when it last went; off is one line with its name.
 
-A core skill: it comes with the lamp, on, and can be turned off by voice
-or in the app.
+An optional skill. Once installed, it can be turned off by voice or in the app.
 
 If asked about it, the lamp says something like: "Late in the evening, if
 you're still at the desk, I get a little sleepy, dim myself and say the

@@ -965,7 +965,10 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
             "speak, light, body, camera"
         ]
     );
-    assert_eq!(&columns(lines[2])[..3], ["stuffy-air", "core", "1.0.0"]);
+    assert_eq!(
+        &columns(lines[2])[..3],
+        ["stuffy-air", "installable", "1.0.0"]
+    );
     assert!(
         columns(lines[2])[3]
             .starts_with("not loaded: not permitted: body.gesture needs body = true"),

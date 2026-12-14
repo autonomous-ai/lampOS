@@ -3,9 +3,7 @@
 # invitation, never a lecture"). Written to lamp-skills' schema
 # (docs/skills.md, "The schema, as lamp-skills reads it", #938).
 needs = ["eyes", "body", "voice"]
-# Comes with the lamp and is always there (docs/skills.md, "Core and
-# installable skills"): eyes, body and one short line from the voice.
-kind = "core"
+kind = "installable"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: the faces, the voice's state,

@@ -479,11 +479,48 @@ fn head_pats_response_is_chosen_in_its_file() {
     }
 }
 
-/// The owner, 19 Oct: core skills are always on the lamp, as a phone's own
-/// apps; the rest are installed. Desk tutor and its marks wait for the full
-/// look in the product. The four wellbeing nudges are core since 25 Oct
-/// (the owner: "do all of them"), Sit back since #5208, and the FAQ since
-/// #5790. Every one says its version.
+#[test]
+fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
+    let root = tempfile::tempdir().unwrap();
+    let names = [
+        "comfort-break",
+        "dusty-air",
+        "rest-your-eyes",
+        "sip-of-water",
+        "stand-up",
+        "stretch-break",
+        "stuffy-air",
+        "wind-down",
+    ];
+    for name in names {
+        copy(&skills_root().join(name), &root.path().join(name));
+    }
+    let (installed, errors) = lamp_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(installed.len(), names.len());
+    for name in names {
+        let path = root.path().join(name).join("skill.toml");
+        let spec = fs::read_to_string(&path).unwrap();
+        fs::write(
+            path,
+            spec.replace(r#"kind = "installable""#, r#"kind = "core""#),
+        )
+        .unwrap();
+    }
+    copy(
+        &skills_root().join("sit-back"),
+        &root.path().join("sit-back"),
+    );
+    let (live, errors) = lamp_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(
+        live.iter()
+            .map(|skill| skill.name.as_str())
+            .collect::<Vec<_>>(),
+        ["sit-back"]
+    );
+}
+
 #[test]
 fn every_skill_folder_says_its_kind_and_version() {
     let skills: Vec<_> = lamp_skills::load_each(&skills_root())
@@ -501,9 +538,7 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Core),
         [
             "bedtime-morning",
-            "comfort-break",
             "dance",
-            "dusty-air",
             "faq",
             "feelings",
             "head-pat",
@@ -521,39 +556,41 @@ fn every_skill_folder_says_its_kind_and_version() {
             "posture",
             "prepare-unplug",
             "reminders",
-            "rest-your-eyes",
             "room-humidity",
             "room-temperature",
             "seen-celebrate",
             "seen-drink",
             "seen-eat",
             "seen-tired",
-            "sip-of-water",
             "sit-back",
             "smoky-air",
-            "stand-up",
             "startle",
-            "stretch-break",
-            "stuffy-air",
             "task-news",
             "watch-you-leave",
-            "welcome-back",
-            "wind-down"
+            "welcome-back"
         ]
     );
     assert_eq!(
         named(SkillKind::Installable),
         [
+            "comfort-break",
             "desk-tutor",
             "desk-tutor-marks",
+            "dusty-air",
             "guard-mode",
             "look-for-things",
             "meal-check",
             "morning-agenda",
             "morning-mail",
             "quiet-focus",
+            "rest-your-eyes",
+            "sip-of-water",
+            "stand-up",
+            "stretch-break",
+            "stuffy-air",
             "tomorrows-plan",
-            "who-was-here"
+            "who-was-here",
+            "wind-down"
         ]
     );
     // Meal check is 1.0.1 for its `[present.budget]` (#5207), and 1.1.0 for
@@ -3682,7 +3719,7 @@ fn a_comfort_break_never_names_the_bathroom() {
             );
         }
     }
-    assert_eq!(skill.kind, SkillKind::Core);
+    assert_eq!(skill.kind, SkillKind::Installable);
 }
 
 /// A meal check (#3504) asks one open question: it names no food or dish
@@ -11801,7 +11838,8 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
     let meal = load(&skills_root().join("meal-check")).unwrap();
     let sip = load(&skills_root().join("sip-of-water")).unwrap();
     let unplug = load(&skills_root().join("prepare-unplug")).unwrap();
-    let tools = tools_file(&[installable, meal, sip, unplug]);
+    let sit = load(&skills_root().join("sit-back")).unwrap();
+    let tools = tools_file(&[installable, meal, sip, sit, unplug]);
     assert_eq!(
         tools["core"],
         serde_json::json!(["prepare_to_unplug", "stay_plugged_in", "wellbeing_nudges"]),
