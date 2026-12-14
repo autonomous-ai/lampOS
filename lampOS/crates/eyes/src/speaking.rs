@@ -27,11 +27,6 @@ use std::collections::{HashMap, VecDeque};
 /// Where the eyes read whether to judge speaking. `on` only; with
 /// `LAMP_BUS=on`, since it is published there.
 pub const ENVIRONMENT: &str = "LAMP_EYES_SPEAKING";
-/// With `LAMP_EYES_SPEAKING=on` too, `on` drops from a face's window the one
-/// look whose eye distance is off its window's median by more than
-/// [`OUTLIER_SHARE`] (a landmark misread, as one look at 14 px among 28 to
-/// 33 px on lamp-52e6), instead of letting it void the window. Off: as before.
-pub const OUTLIER_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_DROP_OUTLIER";
 /// A look whose eye distance is this share or more off the window's median
 /// is an outlier.
 pub const OUTLIER_SHARE: f32 = 0.3;
@@ -61,15 +56,6 @@ pub const LEAST_MESHED_EYES_PX: f32 = 16.0;
 /// still large face varies about 1.2% look to look, and a face walking closer
 /// less than 2%, so 5% leaves both in.
 pub const MOST_EYES_STEP: f32 = 0.05;
-/// With [`STEADY_ENVIRONMENT`] too, `on` skips a single still look whose eye
-/// distance jumps past [`MOST_EYES_STEP`] from both its neighbours, they
-/// agreeing within it, and pairs those two across it, instead of leaving
-/// out both its pairs. A talking face at the desk steps its eye distance
-/// past 5% on 61 to 71% of steps (lamp-52e6, 2 Nov, 17 to 28 px), mostly
-/// one look at a time, so its window read `unknown` (`few_steady_pairs`,
-/// 84 of 117 unread looks at about 19 px, #5522). A box that flips for one
-/// look on a still face then pairs its fit with itself (#4585). Off: as before.
-pub const SKIP_JUMP_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_SKIP_JUMP";
 /// With [`STEADY_ENVIRONMENT`], the steady pairs a window with any pair left
 /// out still needs to be judged; fewer and it is `unknown`. A talking face's
 /// own landmarks step its eye distance past [`MOST_EYES_STEP`] on about 53% of
@@ -234,9 +220,7 @@ const FORGET_US: u64 = 3_000_000;
 /// Whether the environment asks for it.
 pub fn from_environment() -> Option<Mouths> {
     (std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(|| Mouths {
-        drop_outliers: std::env::var(OUTLIER_ENVIRONMENT).ok().as_deref() == Some("on"),
         steady: std::env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
-        skip_jump: std::env::var(SKIP_JUMP_ENVIRONMENT).ok().as_deref() == Some("on"),
         heard: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
         span: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
             && std::env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
@@ -416,14 +400,10 @@ struct Mouth {
 #[derive(Debug, Default)]
 pub struct Mouths {
     faces: HashMap<u32, Mouth>,
-    /// [`OUTLIER_ENVIRONMENT`].
-    drop_outliers: bool,
     /// [`Mouths::set_mesh_scale`]; `None` is 1.
     mesh_scale: Option<f32>,
     /// [`STEADY_ENVIRONMENT`].
     steady: bool,
-    /// [`SKIP_JUMP_ENVIRONMENT`], read only with `steady`.
-    skip_jump: bool,
     /// [`HEARD_ENVIRONMENT`].
     heard: bool,
     /// [`Mouths::set_line_heard`]: whether the voice hears a line at this look.
@@ -480,8 +460,7 @@ pub enum Reason {
     TurnUnavailable,
     Turned,
     Small,
-    /// More looks off the window's median eye distance than it may drop
-    /// (`LAMP_EYES_SPEAKING_DROP_OUTLIER`).
+    /// Too many looks outside the allowed range around the median eye distance.
     Outliers,
     TooFewLooks,
     Jitter,
@@ -861,24 +840,18 @@ impl Mouths {
         {
             mouth.looks.pop_front();
         }
-        // With the switch, a look whose eye distance is off the window's
-        // median by OUTLIER_SHARE or more is left out; off, none is.
-        let median = self.drop_outliers.then(|| {
+        let median = {
             let mut eyes: Vec<f32> = mouth.looks.iter().map(|look| look.2).collect();
             eyes.sort_by(f32::total_cmp);
             eyes[eyes.len() / 2]
-        });
+        };
         // In window order, a dropped look left as a gap: movement is only
         // measured between looks that were next to each other, never joined
         // across a dropped one as if 500 ms were one 250 ms step.
         let kept: Vec<_> = mouth
             .looks
             .iter()
-            .map(|&look| {
-                median
-                    .is_none_or(|m| (look.2 - m).abs() < OUTLIER_SHARE * m)
-                    .then_some(look)
-            })
+            .map(|&look| ((look.2 - median).abs() < OUTLIER_SHARE * median).then_some(look))
             .collect();
         let looks: Vec<_> = kept.iter().flatten().copied().collect();
         let outliers = mouth.looks.len() - looks.len();
@@ -993,7 +966,7 @@ impl Mouths {
             // mouth as well as a still window does; only too few of them
             // leave nothing to judge (#4585: counting such a pair as a gap
             // read a talking face `unknown` for 2 s after every head move).
-            // With SKIP_JUMP too, a still look whose eye distance jumps
+            // In steady mode a still look whose eye distance jumps
             // away from both its neighbours, they agreeing with each other,
             // is skipped and its neighbours are paired across it: a talking
             // face's own landmark jitter at the desk then costs one pair,
@@ -1005,12 +978,7 @@ impl Mouths {
             while at + 1 < kept.len() {
                 let next = match kept.get(at..at + 3) {
                     Some([Some(a), Some(b), Some(c)])
-                        if self.steady
-                            && self.skip_jump
-                            && !b.6
-                            && !jumped(a, c)
-                            && jumped(a, b)
-                            && jumped(b, c) =>
+                        if self.steady && !b.6 && !jumped(a, c) && jumped(a, b) && jumped(b, c) =>
                     {
                         at + 2
                     }
@@ -1678,11 +1646,8 @@ mod outlier_tests {
 
     /// The last verdict over `looks` looks 250 ms apart, the misread ones at
     /// `bad`; the mesh's gap opens and shuts when `talking`.
-    fn last(drop_outliers: bool, talking: bool, looks: u64, bad: &[u64]) -> Speaking {
-        let mut mouths = Mouths {
-            drop_outliers,
-            ..Mouths::default()
-        };
+    fn last(talking: bool, looks: u64, bad: &[u64]) -> Speaking {
+        let mut mouths = Mouths::default();
         let mut said = UNKNOWN;
         for look in 0..looks {
             let seen = if bad.contains(&look) {
@@ -1701,32 +1666,26 @@ mod outlier_tests {
     }
 
     #[test]
-    fn one_outlier_is_dropped_only_with_the_switch() {
-        assert_eq!(last(true, true, 9, &[6]).state, SpeakingState::Yes);
-        assert_eq!(last(false, true, 9, &[6]).state, SpeakingState::Unknown);
+    fn one_outlier_is_dropped_by_default() {
+        assert_eq!(last(true, 9, &[6]).state, SpeakingState::Yes);
     }
 
     #[test]
     fn two_outliers_or_too_few_good_looks_stay_unknown() {
-        assert_eq!(last(true, true, 9, &[3, 6]).state, SpeakingState::Unknown);
-        assert_eq!(last(true, true, 5, &[3]).state, SpeakingState::Unknown);
+        assert_eq!(last(true, 9, &[3, 6]).state, SpeakingState::Unknown);
+        assert_eq!(last(true, 5, &[3]).state, SpeakingState::Unknown);
     }
 
     #[test]
     fn a_still_face_with_one_outlier_is_not_speaking() {
-        assert_eq!(last(true, false, 9, &[6]).state, SpeakingState::No);
+        assert_eq!(last(false, 9, &[6]).state, SpeakingState::No);
     }
 
     #[test]
-    fn without_an_outlier_the_switch_changes_nothing() {
-        for talking in [false, true] {
-            for looks in 1..12 {
-                assert_eq!(
-                    last(true, talking, looks, &[]),
-                    last(false, talking, looks, &[])
-                );
-            }
-        }
+    fn clean_windows_keep_the_minimum_look_count() {
+        assert_eq!(last(true, 4, &[]).state, SpeakingState::Unknown);
+        assert_eq!(last(true, 9, &[]).state, SpeakingState::Yes);
+        assert_eq!(last(false, 9, &[]).state, SpeakingState::No);
     }
 }
 
@@ -1745,13 +1704,9 @@ mod third_review_outlier {
     }
 
     fn run(
-        drop_outliers: bool,
         looks: impl IntoIterator<Item = (f32, f32, f32, Option<f32>)>,
     ) -> Vec<(Speaking, MouthDiagnostic)> {
-        let mut mouths = Mouths {
-            drop_outliers,
-            ..Mouths::default()
-        };
+        let mut mouths = Mouths::default();
         looks
             .into_iter()
             .enumerate()
@@ -1779,11 +1734,9 @@ mod third_review_outlier {
                             (eyes, angle, 0.8 + change, mesh.then_some(0.02 + change))
                         })
                         .collect();
-                    let on = run(true, input.clone());
-                    let off = run(false, input);
-                    assert_eq!(off.last().unwrap().1.reason, Reason::Jitter);
+                    let answers = run(input);
                     assert_eq!(
-                        on.last().unwrap().0.state,
+                        answers.last().unwrap().0.state,
                         if talking {
                             SpeakingState::Yes
                         } else {
@@ -1791,7 +1744,7 @@ mod third_review_outlier {
                         }
                     );
                     assert_eq!(
-                        on.last().unwrap().1.reason,
+                        answers.last().unwrap().1.reason,
                         if mesh { Reason::Mesh } else { Reason::Corners }
                     );
                 }
@@ -1807,25 +1760,12 @@ mod third_review_outlier {
                 let open = if i % 2 == 0 { 0.04 } else { 0.08 };
                 (eyes, 0.0, 0.8, (!(missing_mesh && i == 4)).then_some(open))
             });
-            let answers = run(false, input);
+            let answers = run(input);
             let (answer, diagnostic) = answers.last().unwrap();
             assert_eq!(diagnostic.jitter_rad, Some(0.0));
-            assert_eq!(
-                answer.state,
-                if missing_mesh {
-                    SpeakingState::No
-                } else {
-                    SpeakingState::Yes
-                }
-            );
-            assert_eq!(
-                diagnostic.reason,
-                if missing_mesh {
-                    Reason::Corners
-                } else {
-                    Reason::Mesh
-                }
-            );
+            assert_eq!(answer.state, SpeakingState::Yes);
+            assert_eq!(diagnostic.reason, Reason::Mesh);
+            assert_eq!(diagnostic.mesh_window_looks, Some(8));
         }
     }
 
@@ -1839,7 +1779,7 @@ mod third_review_outlier {
                 Some(if i % 2 == 0 { 0.04 } else { 0.08 }),
             )
         });
-        let answers = run(true, input);
+        let answers = run(input);
         assert_eq!(answers.last().unwrap().0.state, SpeakingState::Unknown);
         assert_eq!(answers.last().unwrap().1.reason, Reason::Jitter);
     }
@@ -1854,7 +1794,7 @@ mod third_review_outlier {
                 Some(0.002),
             )
         });
-        let answers = run(true, input);
+        let answers = run(input);
         let (answer, diagnostic) = answers.last().unwrap();
         assert_eq!(answer.state, SpeakingState::Unknown);
         assert_eq!(diagnostic.reason, Reason::Outliers);
@@ -1873,7 +1813,7 @@ mod third_review_outlier {
                     mesh.then_some(0.002),
                 )
             });
-            let answers = run(true, input);
+            let answers = run(input);
             assert!(
                 answers
                     .iter()
@@ -1895,7 +1835,7 @@ mod third_review_outlier {
                 Some(0.002),
             )
         });
-        let answers = run(true, input);
+        let answers = run(input);
         let (answer, diagnostic) = answers.last().unwrap();
         assert_eq!(answer.state, SpeakingState::Unknown);
         assert_eq!(diagnostic.reason, Reason::Small);
@@ -1915,17 +1855,13 @@ mod third_review_outlier {
                 )
             })
             .collect();
-        let off = run(false, input.clone());
-        let on = run(true, input);
-        let off = off.last().unwrap();
-        let on = on.last().unwrap();
-        eprintln!("third_review mesh: off={:?} on={:?}", off.0, on.0);
-        assert_eq!(off.0.state, SpeakingState::No);
+        let answers = run(input);
+        let answer = answers.last().unwrap();
         assert_eq!(
-            on.0.state,
+            answer.0.state,
             SpeakingState::No,
             "dropping a middle sample must not treat a 500 ms change as one 250 ms step: {:?}",
-            on.0
+            answer.0
         );
     }
 
@@ -1943,17 +1879,13 @@ mod third_review_outlier {
                 )
             })
             .collect();
-        let off = run(false, input.clone());
-        let on = run(true, input);
-        let off = off.last().unwrap();
-        let on = on.last().unwrap();
-        eprintln!("third_review corners: off={:?} on={:?}", off.0, on.0);
-        assert_eq!(off.0.state, SpeakingState::No);
+        let answers = run(input);
+        let answer = answers.last().unwrap();
         assert_eq!(
-            on.0.state,
+            answer.0.state,
             SpeakingState::No,
             "dropping a middle sample must not treat a 500 ms change as one 250 ms step: {:?}",
-            on.0
+            answer.0
         );
     }
 }
@@ -2100,17 +2032,9 @@ mod steady_tests {
     fn a_still_face_whose_box_flips_is_not_speaking() {
         let (eyes, open) = flipping();
         let said = each(true, &eyes, &open);
-        // Its two steady pairs, once the window holds them, read `no`.
-        assert!(
-            said[4..7]
-                .iter()
-                .all(|state| *state == SpeakingState::Unknown),
-            "{said:?}"
-        );
-        assert!(
-            said[7..].iter().all(|state| *state == SpeakingState::No),
-            "{said:?}"
-        );
+        // Skipping the single bad fits leaves two steady pairs by look five.
+        assert!(said[..4].iter().all(|s| *s == SpeakingState::Unknown));
+        assert!(said[4..].iter().all(|state| *state == SpeakingState::No),);
     }
 
     #[test]
@@ -2150,7 +2074,7 @@ mod steady_tests {
 
     #[test]
     fn a_talking_face_whose_eyes_jitter_past_the_step_is_speaking() {
-        // Windows 0..8 and 1..9 keep two and three steady pairs.
+        // The isolated jumps can be bridged between matching fits.
         let said = jittering(&[20.0, 21.5, 20.0, 20.0, 21.5, 20.0, 20.0, 21.5, 20.0, 20.0]);
         assert!(
             said[8..].iter().all(|state| *state == SpeakingState::Yes),
@@ -2160,17 +2084,16 @@ mod steady_tests {
 
     #[test]
     fn a_window_with_one_steady_pair_left_is_unknown() {
-        let said = jittering(&[20.0, 21.5, 20.0, 21.5, 20.0, 20.0, 21.5, 20.0, 21.5, 20.0]);
+        // A three-step cycle has no isolated jump between matching fits.
+        let said = jittering(&[20.0, 21.5, 23.0, 20.0, 21.5, 21.5, 23.0, 20.0, 21.5, 23.0]);
         assert_eq!(said[9], SpeakingState::Unknown, "{said:?}");
     }
 
     /// Every verdict over meshed looks of one face, the head still and the
-    /// face turned 7 degrees, with `LAMP_EYES_SPEAKING_SKIP_JUMP` as
-    /// `skip_jump`: (ms since the first look, eye distance, `mouth_open`).
-    fn timed(skip_jump: bool, looks: &[(u64, f32, f32)]) -> Vec<SpeakingState> {
+    /// face turned 7 degrees (ms since the first look, eye distance, `mouth_open`).
+    fn timed(looks: &[(u64, f32, f32)]) -> Vec<SpeakingState> {
         let mut mouths = Mouths {
             steady: true,
-            skip_jump,
             ..Mouths::default()
         };
         looks
@@ -2201,14 +2124,12 @@ mod steady_tests {
     ];
 
     #[test]
-    fn a_talking_face_at_the_desk_whose_eyes_jump_one_look_at_a_time_is_speaking_with_skip_jump() {
-        assert_eq!(timed(true, &DESK_TALK)[7], SpeakingState::Yes);
-        // Without it, as on the lamp: unread.
-        assert_eq!(timed(false, &DESK_TALK)[7], SpeakingState::Unknown);
+    fn a_talking_face_at_the_desk_whose_eyes_jump_one_look_at_a_time_is_speaking() {
+        assert_eq!(timed(&DESK_TALK)[7], SpeakingState::Yes);
     }
 
     #[test]
-    fn a_still_face_whose_box_flips_for_one_look_is_never_speaking_with_skip_jump() {
+    fn a_still_face_whose_box_flips_for_one_look_is_never_speaking() {
         // The smaller still face of #4585 (lamp-52e6, 2 Nov 09:15, row both):
         // its eye distance from its box's width at the looks around the three
         // it read `yes` without the step check, the mouth crop's `mouth_open`
@@ -2239,21 +2160,19 @@ mod steady_tests {
             )
         })
         .collect();
-        for skip_jump in [false, true] {
-            let said = timed(skip_jump, &looks);
-            assert!(!said.contains(&SpeakingState::Yes), "{skip_jump}: {said:?}");
-        }
+        let said = timed(&looks);
+        assert!(!said.contains(&SpeakingState::Yes), "{said:?}");
         // The flipping box of #4585, ten looks 250 ms apart.
         let (eyes, open) = flipping();
         let looks: Vec<_> = (0..eyes.len())
             .map(|look| (look as u64 * 250, eyes[look], open[look]))
             .collect();
-        let said = timed(true, &looks);
+        let said = timed(&looks);
         assert!(!said.contains(&SpeakingState::Yes), "{said:?}");
     }
 
     #[test]
-    fn a_still_face_at_the_desk_is_never_speaking_with_skip_jump() {
+    fn a_still_face_at_the_desk_is_never_speaking() {
         // DESK_TALK's own eye distances, the mouth shut (the mesh's own
         // jitter, about 0.002), over two windows.
         let looks: Vec<_> = DESK_TALK
@@ -2265,7 +2184,7 @@ mod steady_tests {
                 (look as u64 * 250, eyes, open)
             })
             .collect();
-        let said = timed(true, &looks);
+        let said = timed(&looks);
         assert!(!said.contains(&SpeakingState::Yes), "{said:?}");
     }
 
@@ -2714,9 +2633,7 @@ mod lips_tests {
     fn a_talking_face_whose_eyes_step_is_speaking_only_on_the_lips() {
         let without = states(&each(false, &talking()));
         assert!(
-            without[4..]
-                .iter()
-                .all(|state| *state == SpeakingState::Unknown),
+            without[4..].iter().all(|state| *state == SpeakingState::No),
             "{without:?}"
         );
         let with = states(&each(true, &talking()));
@@ -2912,7 +2829,7 @@ mod lips_tests {
         assert!(
             said[4..]
                 .iter()
-                .all(|(state, _)| *state == SpeakingState::Unknown),
+                .all(|(state, reason)| *state == SpeakingState::No && *reason == Reason::Mesh),
             "{said:?}"
         );
         // A face leaning away: its eyes at 15 px of the window's 20 read the
