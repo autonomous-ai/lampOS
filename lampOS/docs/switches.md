@@ -1315,9 +1315,18 @@ owner's rule of 11 Dec: features ship on), together, because each needs the
 other: both are set only under `LAMP_SIMPLE_CALL` with `LAMP_SECOND_NAME_CARRIES`. Their environment variables are gone, so their rows are gone too.
 Their journal lines keep their old tags, which the experience kit counts.
 
-- **The look** (was `LAMP_NAME_ALONE_LOOKS`, #9784, #9941): by day as at
-  night, a line that is only the lamp's name gets a look and no "Yes?", and
-  a line begun within 5 s (`NIGHT_NAME_CARRIES_FOR`) is said by the name.
+- **The look** (formerly `LAMP_NAME_ALONE_LOOKS`, #9784, #9941).
+  The lamp turns and waits 5 s (`NIGHT_NAME_CARRIES_FOR`) after a bare name.
+  On the M2 measurement build (#10460), an awake lamp whose active
+  `LAMP_NAME_WORDS` rule accepted that request says one fixed, localized
+  “Yes?” when the wait expires. There is no chat round. Night rest,
+  a missing or refused decision, and an inserted name stay silent.
+  The acknowledgment clears that name’s held carry. A question that
+  takes the wait gets its own turn instead. Under the active words rule
+  the join consumes that name’s separate carry. Confirmed joins and
+  the ordinary missing-evidence join still work. A conflicting, unknown
+  or still pending speaker result cannot transfer the name to either
+  the current or the next line. Each can still qualify on its own.
   Why: on Finn the reply to the name at 2.5 s landed on the question said
   after a pause, 10 of B-9820's 102 known bad moments in 2.792 scene-hours
   (3.58 an hour, #9784 c7537861290). By day a called name held with the
@@ -1346,6 +1355,16 @@ Their journal lines keep their old tags, which the experience kit counts.
   with a sign of two people, at night, or after a name that is not a call. Why: the look alone held the questions begun in its wait
   (Alex, 10 Dec: scene B answered 5 of 40 against 26 without the look,
   20 of 22 held questions begun in the wait).
+
+With `LAMP_NAME_WORDS` active, the joined-name look cannot reverse `SIMPLE_HELD`: the words rule judges the carried name's original transcript followed by the successor's original transcript, and inserted call words never become evidence. An accepted joined call still opens normally. For an unjoined question, the held-call window keeps the original name's request and first-sound time. It overrides `SIMPLE_HELD` only if that original request's retained words-rule evidence accepts it; the coordinator's `Called` flag alone is insufficient. Missing, pending, refused, no-step, retired or private evidence cannot authorize this carry. The existing 15 s window from the wait's end, first-sound boundary, daytime restriction and stop clearing are unchanged; a question begun inside the wait can qualify. With the words rule off, the existing detector-based look behavior is unchanged.
+
+Kept-line admission uses that request's own rule metadata, not a newer line's classification or a rendered name. At most eight classifications and settled results are retained; retirement, stop and privacy clear them. Missing metadata, a pending read and a no-step ruling do not authorize a kept line under the active words rule, matching the normal path's existing no-step refusal. Taps, computer-opened turns and valid reply/call windows remain independent. The separate `kept name rule: decision=... source=...` diagnostic is a lookup result, not a final answer or a second main-rule row.
+
+The admission path adds bounded local lookups and the diagnostic through the existing journal sink, with no provider request, asynchronous wait or new task. The target is less than 1 ms added local admission work; target-device and acoustic latency remain unverified.
+
+With `LAMP_HEARD_CALL_TAKES_NEXT_LINE` and the words rule active, a refused bare call may leave one question waiting: its real rule result must be `NoPath` with raw score at least 0.9, its retained original-word classification (never callback-inserted words) must have one or two words and be neither `OkLamp` nor `GreetingAnotherName`, and no earlier line with words may have ended in the preceding 20 s. Discarded history ending within that interval is not proof of quiet. The bare line must itself remain held: a reply-window admission or a question already admitted by an earlier heard call creates no new bare-call carry. No-step or missing classification evidence does not qualify.
+
+The first subsequent line with words consumes the carry, and is eligible only when it begins within 15 s of the bare call's start. A wordless sound does not consume it. Stop and privacy clear the permission; a late old event cannot restore it. The numeric keep and question-use diagnostics describe separate events, not an acoustic reply count. The question-use row is emitted only where the carry actually overrides `SIMPLE_HELD`; an independently admitted question consumes the pending permission without earning carry credit. The older same-row estimate of 6/8 recovered calls and zero off-loop talk opens is not a measurement of this assembled candidate; its call recovery, talk cost and target latency remain unverified.
 
 Tests: `name_carries::looking_and_joining_a_called_name_takes_the_question_after_it_without_a_reply`
 (a question 2 s or 3.5 s after "Hey Lamp.", one ask, no reply to the name)

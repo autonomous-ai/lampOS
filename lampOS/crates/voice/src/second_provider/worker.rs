@@ -8940,6 +8940,17 @@ struct JudgedLine {
     ok_lamp: bool,
 }
 
+/// [`HeardCalls::keep_a_refused_bare_call`]'s least hearing: lamp-name's
+/// own bar (`--least 0.9`).
+const BARE_CALL_CARRIES_FROM: f32 = 0.9;
+/// A bare call carries only after this long with no line of words ending
+/// (#9697, the counts helper's c7649304115): every bare call the fresh 100
+/// lost came 24.4 s or more after the last line with words, and the three
+/// room remarks on talk that would have opened came 1.7 to 13.8 s after
+/// one. The gap alone separated those rows; the full rule retained 6/8.
+/// This selected-row comparison is not independent validation.
+const BARE_CALL_QUIET_BEFORE_US: u64 = 20_000_000;
+
 /// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`
 /// ([`Heeding::taking_the_line_after_a_heard_call`]): which line, if any, is
 /// the question of a call lamp-name heard that no line took. Every hearing is
@@ -8960,6 +8971,9 @@ pub(crate) struct HeardCalls {
     /// The end of the newest line let go from `judged`: a hearing begun by
     /// then may have been that line's, or spent by it, so it is no call.
     forgotten_us: Option<u64>,
+    /// The call waiting, when it is a refused bare call's
+    /// ([`Self::keep_a_refused_bare_call`]), so its question is said as one.
+    bare: Option<u64>,
 }
 
 impl HeardCalls {
@@ -9074,6 +9088,58 @@ impl HeardCalls {
             .iter()
             .any(|line| line.words && line.began_us > from_us))
         .then_some(at)
+    }
+
+    /// A bare call the words rule refused (#9697, the fresh 100): a hearing
+    /// begun at `at`, from [`BARE_CALL_CARRIES_FROM`], on a line of one or
+    /// two words that open neither with "OK Lamp" nor with a greeting and
+    /// another name. The line itself is not answered, as the rule ruled,
+    /// but the hearing waits as a call no line took, so the next line with
+    /// words begun within [`CALL_CARRIES_FOR`] is its question: "Hey Lamp",
+    /// a pause, then the question, when the speech to text wrote the call as
+    /// something else. Only after a quiet ([`BARE_CALL_QUIET_BEFORE_US`] with
+    /// no line of words ending, [`Self::quiet_before`]): a room's short
+    /// remark follows its talk.
+    fn keep_a_refused_bare_call(&mut self, at: u64) {
+        if self.cleared_us.is_none_or(|cleared| at > cleared) {
+            self.pending = Some(self.pending.map_or(at, |before| before.max(at)));
+            self.bare = Some(at);
+        }
+    }
+
+    /// Whether the call begun at `at` was kept as a refused bare call's.
+    fn was_a_bare_call(&self, at: u64) -> bool {
+        self.bare == Some(at)
+    }
+
+    /// How long before the line begun at `began_us` the last line with words
+    /// judged before it ended, if one is kept: the gap
+    /// [`Self::quiet_before`] judges, for the journal.
+    fn since_last_words(&self, began_us: u64) -> Option<u64> {
+        self.judged
+            .iter()
+            .filter(|line| line.words && line.began_us < began_us)
+            .map(|line| began_us.saturating_sub(line.ended_us))
+            .min()
+    }
+
+    /// Whether no line with words judged before the one begun at `began_us`
+    /// ended within `quiet_us` before it: someone who calls and waits begins
+    /// after a gap, where a remark often follows another line closely
+    /// (#9697, a candidate shape for [`Self::keep_a_refused_bare_call`]).
+    /// History let go within that time is no proof of quiet, so it is not.
+    fn quiet_before(&self, began_us: u64, quiet_us: u64) -> bool {
+        if self
+            .forgotten_us
+            .is_some_and(|forgotten| forgotten.saturating_add(quiet_us) > began_us)
+        {
+            return false;
+        }
+        !self.judged.iter().any(|line| {
+            line.words
+                && line.began_us < began_us
+                && line.ended_us.saturating_add(quiet_us) > began_us
+        })
     }
 
     /// A stop or a privacy change, at `now_us`: no call carries across it.
@@ -9932,11 +9998,16 @@ impl Heeding {
             return true;
         }
         // As [`Self::simple_verdict`] judges a line, a call first.
-        self.attention
-            .simple_called_over(request, began_us, ended_us)
-            || (heard.chars().any(char::is_alphanumeric)
-                && (crate::follows_on::due(true, false, self.said_until_us, began_us)
-                    || Self::after_the_call(self.called_at, began_us)))
+        self.attention.simple_called_over_with_name(
+            request,
+            began_us,
+            ended_us,
+            self.name_rule
+                .as_ref()
+                .map(|rule| rule.kept_call(request, began_us).unwrap_or(false)),
+        ) || (heard.chars().any(char::is_alphanumeric)
+            && (crate::follows_on::due(true, false, self.said_until_us, began_us)
+                || Self::after_the_call(self.called_at, began_us)))
     }
 
     /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
@@ -12796,7 +12867,56 @@ impl Heeding {
             if let Some(rule) = self.name_rule.clone() {
                 match rule.rule(request, seen.began_us) {
                     Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
-                    Some((_, Err(_))) => attention.name_turned_down_by_the_words_rule(),
+                    Some((score, Err(refused))) => {
+                        attention.name_turned_down_by_the_words_rule();
+                        // A bare call refused on its few words still waits
+                        // for its question (`keep_a_refused_bare_call`).
+                        if self.heard_call_takes_next
+                            && refused == crate::second_provider::name_rule::Refused::NoPath
+                            && score >= BARE_CALL_CARRIES_FROM
+                            && let Some(opening) = rule.opening_of(request)
+                            && (1..=2).contains(&opening.words)
+                            && !matches!(
+                                opening.class,
+                                crate::second_provider::name_rule::Class::OkLamp
+                                    | crate::second_provider::name_rule::Class::GreetingAnotherName
+                            )
+                            // Said after a quiet: a remark follows talk.
+                            && self
+                                .heard_calls
+                                .quiet_before(seen.began_us, BARE_CALL_QUIET_BEFORE_US)
+                            // Its own line held by the one rule: one the window
+                            // lets out is answered, and its next line with it
+                            // (Hear's c7651339360).
+                            // An earlier heard call already admits this
+                            // request through the override below.
+                            && self.heard_call_for.is_none_or(|(of, _)| of != request)
+                            && Self::simple_verdict(
+                                attention,
+                                self.said_until_us,
+                                self.called_at,
+                                seen.began_us,
+                                &seen.heard,
+                            ) == crate::attention::Verdict::Hold(
+                                crate::second_provider::SIMPLE_HELD,
+                            )
+                        {
+                            self.heard_calls.keep_a_refused_bare_call(seen.began_us);
+                            let gap = self
+                                .heard_calls
+                                .since_last_words(seen.began_us)
+                                .map_or_else(
+                                    || "no line with words before it kept".to_owned(),
+                                    |gap| {
+                                        format!("{} ms since the last line with words", gap / 1_000)
+                                    },
+                                );
+                            eprintln!(
+                                "lamp-voice second: request {request}: name words: a bare call refused on its {} word(s) at {score:.3}, {gap}: not answered, kept as a call no line took; the next line with words within 15 s is its question (#9697)",
+                                opening.words
+                            );
+                        }
+                    }
                     None => {
                         if attention.heard_at_the_start().is_some() {
                             eprintln!(
@@ -12826,6 +12946,15 @@ impl Heeding {
                     "lamp-voice second: request {request}: begun {} ms after a call lamp-name heard that no line took, the first line with words since: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)",
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
+                // Only the applied override earns this path's use row.
+                // An independently called question spends the pending
+                // permission too, but does not use it for admission.
+                if self.heard_calls.was_a_bare_call(call_us) {
+                    eprintln!(
+                        "lamp-voice second: request {request}: the question of a refused bare call, begun {} ms after it (#9697)",
+                        seen.began_us.saturating_sub(call_us) / 1_000
+                    );
+                }
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
             }
             // The same caller (#9697 goal 2): a going-on line in another

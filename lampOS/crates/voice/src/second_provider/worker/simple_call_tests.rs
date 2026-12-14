@@ -900,6 +900,175 @@ fn simple_call_a_kept_line_is_let_out_only_as_the_rule_lets_a_line_out() {
     );
 }
 
+/// #9697: kept names use the words rule too, without losing admission by
+/// a tap, a computer's turn, or a conversation window.
+mod kept_words_rule {
+    use super::*;
+    use crate::second_provider::name_rule::{Bars, Path, Refused};
+    use crate::second_provider::name_ruler::Ruler;
+
+    fn kept(words: &str, step: Option<f32>, raw: bool) -> (Heeding, Arc<Ruler>, (u64, u64)) {
+        let now = monotonic_us();
+        let line = (now, now + 600_000);
+        let rule = Arc::new(Ruler::unread(Bars::DEFAULT));
+        if let Some(score) = step {
+            rule.step(now + 100_000, score);
+        }
+        rule.words(1, words);
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        if raw {
+            heeding.attention.name_heard_scored(now + 100_000, 0.95);
+        }
+        (heeding, rule, line)
+    }
+
+    fn refused_kept_name(replace_line: bool) {
+        let (heeding, rule, line) = kept("OK Lamp.", Some(0.95), true);
+        assert_eq!(rule.rule(1, line.0), Some((0.95, Err(Refused::OkLamp))));
+        assert!(heeding.attention.simple_called_over(1, line.0, line.1));
+        assert!(heeding.said_until_us.is_none());
+        assert!(heeding.called_at.is_none());
+        if replace_line {
+            // The next transcript replaces Ruler's latest-line slot. Its
+            // opening must not erase request 1's explicit refusal.
+            rule.words(2, "Hey Lamp.");
+        }
+        // The callback can receive a rendered name rather than the raw
+        // transcript: its text must not become new name-rule evidence.
+        assert!(
+            !heeding.simple_lets_out(1, line, "Lamp."),
+            "a raw start hearing cannot bypass Refused::OkLamp"
+        );
+    }
+
+    #[test]
+    fn a_kept_name_cannot_bypass_an_explicit_words_rule_refusal() {
+        let _one = crate::provider_worker::tests::one_thread();
+        refused_kept_name(false);
+    }
+
+    #[test]
+    fn a_kept_names_refusal_survives_the_next_lines_words() {
+        let _one = crate::provider_worker::tests::one_thread();
+        refused_kept_name(true);
+    }
+
+    #[test]
+    fn an_accepted_words_rule_can_admit_a_kept_name_without_a_raw_wake() {
+        let _one = crate::provider_worker::tests::one_thread();
+        // Below the detector's own bar, but accepted by the line path.
+        for replace_line in [false, true] {
+            let (heeding, rule, line) = kept("Hey Lamp.", Some(0.62), false);
+            assert_eq!(rule.rule(1, line.0), Some((0.62, Ok(Path::Line))));
+            assert!(!heeding.attention.simple_called_over(1, line.0, line.1));
+            if replace_line {
+                rule.words(2, "OK Lamp.");
+            }
+            assert!(heeding.simple_lets_out(1, line, "Lamp."));
+        }
+    }
+
+    #[test]
+    fn no_steps_cannot_admit_a_kept_name_by_raw_hearing() {
+        let _one = crate::provider_worker::tests::one_thread();
+        for into_us in [None, Some(100_000), Some(3_000_000)] {
+            let (mut heeding, rule, mut line) = kept("Hey Lamp.", None, false);
+            line.1 = line.0 + 3_500_000;
+            if let Some(into_us) = into_us {
+                heeding.attention.name_heard_scored(line.0 + into_us, 0.95);
+            }
+            assert_eq!(rule.rule(1, line.0), None);
+            for replace_line in [false, true] {
+                if replace_line {
+                    rule.words(2, "OK Lamp.");
+                }
+                assert!(
+                    !heeding.simple_lets_out(1, line, "Lamp."),
+                    "hearing {into_us:?}, replaced {replace_line}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_kept_names_refusal_preserves_independent_admission() {
+        let _one = crate::provider_worker::tests::one_thread();
+        // No raw hearing: each admission must stand on its own evidence.
+        for admission in ["tap", "control", "window", "carry"] {
+            let (mut heeding, rule, line) = kept("OK Lamp.", Some(0.95), false);
+            assert_eq!(rule.rule(1, line.0), Some((0.95, Err(Refused::OkLamp))));
+            match admission {
+                "tap" => heeding
+                    .attention
+                    .head_tapped(line.0.saturating_sub(100_000)),
+                "control" => heeding.attention.turn_opened(1),
+                "window" => heeding.said_until_us = Some(line.0.saturating_sub(S)),
+                "carry" => heeding.called_at = Some(Instant::now()),
+                _ => unreachable!(),
+            }
+            for replace_line in [false, true] {
+                if replace_line {
+                    rule.words(2, "Hey Lamp.");
+                }
+                assert!(
+                    heeding.simple_lets_out(1, line, "Lamp."),
+                    "{admission}, replaced {replace_line}"
+                );
+                if matches!(admission, "window" | "carry") {
+                    assert!(!heeding.simple_lets_out(1, line, ""));
+                }
+            }
+        }
+        let (mut stale_tap, _, line) = kept("OK Lamp.", Some(0.95), false);
+        stale_tap
+            .attention
+            .head_tapped(line.0.saturating_sub(3 * S));
+        assert!(!stale_tap.simple_lets_out(1, line, "Lamp."));
+        let (mut other_control, _, line) = kept("OK Lamp.", Some(0.95), false);
+        other_control.attention.turn_opened(2);
+        assert!(!other_control.simple_lets_out(1, line, "Lamp."));
+    }
+
+    /// Local admission timing only; run explicitly with --ignored --nocapture.
+    /// The baseline is the unchanged raw-name admission used before this repair.
+    #[test]
+    #[ignore = "local timing measurement; not target-device or acoustic latency"]
+    fn kept_call_admission_latency() {
+        let _one = crate::provider_worker::tests::one_thread();
+        fn elapsed_ns(mut call: impl FnMut() -> bool, count: u32) -> u128 {
+            let start = std::time::Instant::now();
+            for _ in 0..count {
+                assert!(std::hint::black_box(call()));
+            }
+            start.elapsed().as_nanos()
+        }
+        for settled in [false, true] {
+            let (heeding, rule, line) = kept("Hey Lamp.", Some(0.95), true);
+            if settled {
+                assert!(rule.rule(1, line.0).unwrap().1.is_ok());
+            }
+            let baseline = || heeding.attention.simple_called_over(1, line.0, line.1);
+            let repaired = || heeding.simple_lets_out(1, line, "Lamp.");
+            let cold_before = elapsed_ns(baseline, 1);
+            let cold_after = elapsed_ns(repaired, 1);
+            let mut before = Vec::new();
+            let mut after = Vec::new();
+            for _ in 0..31 {
+                before.push(elapsed_ns(baseline, 100));
+                after.push(elapsed_ns(repaired, 100));
+            }
+            before.sort_unstable();
+            after.sort_unstable();
+            eprintln!(
+                "ADMISSION_TIMING settled={settled} cold_before_ns={cold_before} cold_after_ns={cold_after} warm_before_ns={} warm_after_ns={} rounds=31 calls_per_round=100",
+                before[15] / 100,
+                after[15] / 100
+            );
+        }
+    }
+}
+
 /// A stop ends the call's carry (kept): "Hey Lamp, …", stopped before the
 /// lamp said anything, and a line 5 s after it is held. The carry covers
 /// only a line said right after the call, before the lamp spoke.
@@ -2353,6 +2522,391 @@ fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_agai
         assert!(
             inside.unclear(request).is_some(),
             "{heard:?}: a line let out keeps its unclear record, as before"
+        );
+    }
+}
+
+/// #9697, the fresh 100 (c7648706993): a bare call ("Hey Lamp", a pause,
+/// then the question) whose own line the speech to text wrote as one or two
+/// other words is refused by the words rule even heard at 0.9 or more, so no
+/// call is let out and the question after the pause is held. With
+/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, the refused bare call is kept as a
+/// call no line took: the line itself is still not answered, but the next
+/// line with words within 15 s is its question. Under lamp-name's 0.9, on a
+/// line of another name, on one of three words or more, for a question begun
+/// past 15 s, and for a bare call said within 20 s of the end of a line of
+/// words (a room's remark follows its talk), nothing carries.
+#[test]
+fn simple_call_a_bare_call_refused_on_its_words_still_carries_its_question() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    use crate::second_provider::name_ruler::Ruler;
+    let base = monotonic_us().saturating_sub(120 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let none = || signs(None, Room::Quiet, vec![]);
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (score, bare, question_at, talk_before, carries) in [
+        (0.92, "Hey.", 3_800, None, true),
+        (0.9, "Hey.", 3_800, None, true),
+        (0.8999, "Hey.", 3_800, None, false),
+        (0.963, "Okay then.", 3_800, None, true),
+        (0.92, "Hey.", 3_800, Some(25_000), true),
+        (0.85, "Hey.", 3_800, None, false),
+        (0.943, "Hey Robert.", 3_800, None, false),
+        (0.95, "So what time is", 3_800, None, false),
+        (0.95, "A short remark", 3_800, None, false),
+        (0.92, "Hey.", 17_000, None, false),
+        // Within 20 s of a line of words: a room's remark.
+        (0.92, "Hey.", 3_800, Some(13_800), false),
+        (0.951, "Okay then.", 3_800, Some(1_700), false),
+    ] {
+        let rule = Arc::new(Ruler::unread(
+            Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9")).unwrap(),
+        ));
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        heeding.taking_the_line_after_a_heard_call();
+        // The room's line before it, ended `talk_before` ms before the bare
+        // call began, held as talk.
+        if let Some(ago) = talk_before {
+            let ended = 60_000 - ago;
+            rule.words(8, "We should move the review");
+            assert_eq!(
+                judged_over(
+                    &mut heeding,
+                    8,
+                    (at(ended - 2_000), at(ended)),
+                    "We should move the review",
+                    none(),
+                ),
+                held
+            );
+        }
+        rule.step(at(60_500), score);
+        // Its second read came back as the line's own few words, as on the
+        // fresh 100: no read missing, so nothing is kept `unread`.
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], at(62_700));
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1, "one segment to read");
+            ruled.back(
+                due[0].0,
+                crate::second_provider::name_rule::Read::Back(
+                    crate::second_provider::name_rule::opening(bare),
+                ),
+            );
+        });
+        rule.words(9, bare);
+        let call = judged_over(
+            &mut heeding,
+            9,
+            (at(60_000), at(60_800)),
+            bare,
+            signs(None, Room::Quiet, vec![(at(60_500), score)]),
+        );
+        rule.words(10, "What time is it?");
+        let question = judged_over(
+            &mut heeding,
+            10,
+            (at(60_000 + question_at), at(60_000 + question_at + 1_200)),
+            "What time is it?",
+            none(),
+        );
+        let case =
+            format!("{score} {bare:?} question at {question_at} ms, talk before {talk_before:?}");
+        assert_eq!(call, held, "the bare call itself is not answered: {case}");
+        assert_eq!(question, if carries { None } else { held }, "{case}");
+    }
+}
+
+/// #9697 (Hear's c7651339360): a bare call is kept for its question only
+/// when its own line is held. Said within 20 s of the end of the lamp's
+/// words, the window lets the line out as the conversation going on and
+/// answers it, and its next line is inside the window too: kept as well, it
+/// changed no answer, but it printed a keep the counts read as the carry's.
+/// Fails before the fix: the keep came before the one rule's verdict.
+#[test]
+fn simple_call_a_bare_call_the_window_lets_out_is_not_kept() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    use crate::second_provider::name_ruler::Ruler;
+    let base = monotonic_us().saturating_sub(120 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    // (the lamp's words ended this long before the bare call, kept?)
+    for (lamp_ago_s, kept) in [(5, false), (25, true)] {
+        let rule = Arc::new(Ruler::unread(
+            Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9")).unwrap(),
+        ));
+        // `heeding`'s words end is counted back from now; the call is 60 s ago.
+        let mut heeding = heeding(true, Some(60 + lamp_ago_s));
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        heeding.taking_the_line_after_a_heard_call();
+        rule.step(at(60_500), 0.92);
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], at(62_700));
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1, "one segment to read");
+            ruled.back(
+                due[0].0,
+                crate::second_provider::name_rule::Read::Back(
+                    crate::second_provider::name_rule::opening("Hey."),
+                ),
+            );
+        });
+        rule.words(9, "Hey.");
+        let call = judged_over(
+            &mut heeding,
+            9,
+            (at(60_000), at(60_800)),
+            "Hey.",
+            signs(None, Room::Quiet, vec![(at(60_500), 0.92)]),
+        );
+        let answered = call.is_none();
+        assert_eq!(
+            answered, !kept,
+            "the window answers it only when the lamp spoke within 20 s"
+        );
+        assert_eq!(
+            heeding.heard_calls.was_a_bare_call(at(60_000)),
+            kept,
+            "lamp's words {lamp_ago_s} s before: kept only when the line is held"
+        );
+    }
+}
+
+/// An existing call already admits this line: it must not create another carry.
+#[test]
+fn simple_call_a_bare_call_admitted_by_an_earlier_call_is_not_kept() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let (mut heeding, _rule, line) = bare_control_ready(true);
+    // A valid earlier hearing with no worded line of its own.
+    assert_eq!(
+        heeding.heard_calls.question_of(
+            (line.0 - 400_000, line.0 - 200_000),
+            "",
+            &[(line.0 - 2 * S, 0.92)]
+        ),
+        None
+    );
+    assert_eq!(heeding.heard_calls.pending, Some(line.0 - 2 * S));
+    assert_eq!(
+        judged_over(
+            &mut heeding,
+            9,
+            line,
+            "Hey.",
+            signs(None, Room::Quiet, vec![(line.0 + 500_000, 0.92)])
+        ),
+        None,
+        "the earlier heard call admits this line as its question"
+    );
+    assert!(
+        !heeding.heard_calls.was_a_bare_call(line.0),
+        "an admitted line must not create a second carry"
+    );
+}
+
+fn bare_control_ready(
+    carries: bool,
+) -> (
+    Heeding,
+    Arc<crate::second_provider::name_ruler::Ruler>,
+    (u64, u64),
+) {
+    use crate::second_provider::name_rule::{Bars, Read, opening};
+    use crate::second_provider::name_ruler::Ruler;
+    let began = monotonic_us().saturating_sub(60 * S);
+    let rule = Arc::new(Ruler::unread(
+        Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9")).unwrap(),
+    ));
+    rule.step(began + 500_000, 0.92);
+    rule.with_ruled(|ruled, bars| {
+        ruled.sound(9, &vec![1; 16_000 * 3], began + 2_700_000);
+        let due = ruled.due(bars, std::time::Instant::now());
+        assert_eq!(due.len(), 1);
+        ruled.back(due[0].0, Read::Back(opening("Hey.")));
+    });
+    rule.words(9, "Hey.");
+    let mut heeding = heeding(true, None);
+    heeding.ruling_by_name_words(Arc::clone(&rule));
+    if carries {
+        heeding.taking_the_line_after_a_heard_call();
+    }
+    (heeding, rule, (began, began + 800_000))
+}
+
+#[test]
+fn simple_call_bare_permission_is_single_use_and_cleared_by_stop_or_privacy() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    for reset in ["none", "stop", "privacy", "off"] {
+        let (mut heeding, rule, line) = bare_control_ready(reset != "off");
+        assert_eq!(
+            judged_over(
+                &mut heeding,
+                9,
+                line,
+                "Hey.",
+                signs(None, Room::Quiet, vec![(line.0 + 500_000, 0.92)])
+            ),
+            Some(crate::second_provider::SIMPLE_HELD)
+        );
+        assert_eq!(heeding.heard_calls.was_a_bare_call(line.0), reset != "off");
+        match reset {
+            "stop" => heeding.lamp_did(crate::second_provider::Did::Stopped),
+            "privacy" => heeding.privacy_changed(),
+            _ => {}
+        }
+        // A sound without words leaves the permission for the question.
+        assert_eq!(
+            heeding
+                .heard_calls
+                .question_of((line.0 + S, line.0 + 2 * S), "", &[]),
+            None
+        );
+        rule.words(10, "What time is it?");
+        let answer = judged_over(
+            &mut heeding,
+            10,
+            (line.0 + 3_800_000, line.0 + 4_600_000),
+            "What time is it?",
+            signs(None, Room::Quiet, vec![]),
+        );
+        assert_eq!(
+            answer,
+            if reset == "none" {
+                None
+            } else {
+                Some(crate::second_provider::SIMPLE_HELD)
+            },
+            "{reset}"
+        );
+        assert!(heeding.heard_calls.pending.is_none(), "{reset}");
+        assert_eq!(
+            heeding.heard_calls.question_of(
+                (line.0 + 6 * S, line.0 + 7 * S),
+                "Another question.",
+                &[]
+            ),
+            None
+        );
+    }
+}
+
+#[test]
+fn simple_call_bare_quiet_boundary_requires_known_history() {
+    for (gap, quiet) in [(19_999_999, false), (20_000_000, true), (20_000_001, true)] {
+        let began = 30 * S;
+        let end = began - gap;
+        let mut calls = HeardCalls::default();
+        calls.question_of((end - S, end), "Room words.", &[]);
+        assert_eq!(calls.quiet_before(began, BARE_CALL_QUIET_BEFORE_US), quiet);
+        let forgotten = HeardCalls {
+            forgotten_us: Some(end),
+            ..HeardCalls::default()
+        };
+        assert_eq!(
+            forgotten.quiet_before(began, BARE_CALL_QUIET_BEFORE_US),
+            quiet
+        );
+    }
+    let mut calls = HeardCalls::default();
+    calls.clear(30 * S);
+    calls.keep_a_refused_bare_call(29 * S);
+    assert!(
+        calls.pending.is_none(),
+        "a late old call cannot cross the clear"
+    );
+}
+
+/// This fixture also checks the real journal under --nocapture: neither
+/// case may emit the bare-carry-use line, since the question calls itself.
+#[test]
+fn simple_call_bare_independent_question_uses_its_own_call() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    for carries in [false, true] {
+        let (mut heeding, rule, line) = bare_control_ready(carries);
+        assert_eq!(
+            judged_over(
+                &mut heeding,
+                9,
+                line,
+                "Hey.",
+                signs(None, Room::Quiet, vec![(line.0 + 500_000, 0.92)])
+            ),
+            Some(crate::second_provider::SIMPLE_HELD)
+        );
+        let began = line.0 + 3_800_000;
+        rule.step(began + 100_000, 0.95);
+        rule.words(10, "Hey Lamp, what time is it?");
+        assert_eq!(
+            judged_over(
+                &mut heeding,
+                10,
+                (began, began + S),
+                "Hey Lamp, what time is it?",
+                signs(None, Room::Quiet, vec![(began + 100_000, 0.95)])
+            ),
+            None
+        );
+        assert!(heeding.attention.simple_called_over(10, began, began + S));
+        assert!(heeding.heard_calls.pending.is_none());
+    }
+}
+
+#[test]
+fn simple_call_bare_eligibility_uses_original_request_words() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let mut outcomes = Vec::new();
+    for (original, expected) in [("", false), ("A longer room remark", false), ("Hey.", true)] {
+        let (mut heeding, rule, line) = bare_control_ready(true);
+        rule.words(9, original);
+        // The callback can carry rendered words; they are not evidence
+        // that the original request was a one- or two-word bare call.
+        assert_eq!(
+            judged_over(
+                &mut heeding,
+                9,
+                line,
+                "Hey.",
+                signs(None, Room::Quiet, vec![(line.0 + 500_000, 0.92)])
+            ),
+            Some(crate::second_provider::SIMPLE_HELD)
+        );
+        outcomes.push((heeding.heard_calls.was_a_bare_call(line.0), expected));
+    }
+    assert!(
+        outcomes.iter().all(|(kept, expected)| kept == expected),
+        "{outcomes:?}"
+    );
+}
+
+#[test]
+#[ignore = "local admission timing; not target-device or acoustic latency"]
+fn simple_call_bare_admission_latency() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    for carries in [false, true] {
+        let mut times = Vec::new();
+        for _ in 0..101 {
+            let (mut heeding, _rule, line) = bare_control_ready(carries);
+            let signs = signs(None, Room::Quiet, vec![(line.0 + 500_000, 0.92)]);
+            let start = std::time::Instant::now();
+            let result = judged_over(&mut heeding, 9, line, "Hey.", signs);
+            times.push(start.elapsed().as_nanos());
+            assert_eq!(result, Some(crate::second_provider::SIMPLE_HELD));
+            assert_eq!(heeding.heard_calls.was_a_bare_call(line.0), carries);
+        }
+        let first = times.remove(0);
+        times.sort_unstable();
+        eprintln!(
+            "BARE_ADMISSION_TIMING carries={carries} first_ns={first} median_ns={} repeated_requests=100 setup_excluded=true",
+            times[50]
         );
     }
 }

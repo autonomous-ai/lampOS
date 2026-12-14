@@ -72,6 +72,7 @@ fn tenth(value: Option<f32>) -> char {
 }
 #[derive(Default)]
 pub(crate) struct SessionState {
+    pub(crate) m2: Option<crate::coordinator::m2_receipts::Feed>,
     pub(crate) action_evidence: Option<crate::action_evidence::Evidence>,
     #[cfg(test)]
     pub(crate) onboarding_test_polls: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
@@ -142,6 +143,7 @@ impl SessionState {
             events: Vec::with_capacity(MAX_BATCH_EVENTS),
             continuous: true,
             writer: writer.ok(),
+            m2: crate::coordinator::m2_receipts::Feed::start(),
             ..Self::default()
         }
     }

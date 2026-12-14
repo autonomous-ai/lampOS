@@ -2428,7 +2428,7 @@ struct Shared {
     /// name held with the look ended its wait. The line after it within the
     /// call's carry (`worker::CALL_CARRIES_FOR`) is the call's, as it would
     /// be had the name been answered and let out as a call.
-    held_call: Mutex<Option<(tokio::time::Instant, u64)>>,
+    held_call: Mutex<Option<HeldNameCall>>,
     /// The name whose words wait as words cut short because the line after
     /// it was not shown to be its person's ([`said_by_the_name`]): they are
     /// never joined to that line ([`name_refused`]).
@@ -3171,6 +3171,16 @@ enum NameWords {
     /// the next line began: its words come here once they are back
     /// ([`Marks::words_back`]), none if it failed.
     Coming(tokio::sync::oneshot::Receiver<Option<NameSaid>>),
+}
+
+/// A held name's carry window and the original request that may authorize it.
+/// The words rule, when installed, checks that request before the carry is used.
+#[derive(Clone, Copy)]
+struct HeldNameCall {
+    at: tokio::time::Instant,
+    wait_end_us: u64,
+    request: u64,
+    began_us: u64,
 }
 
 /// A line that is the lamp's name, while its answer waits for the line
@@ -11047,6 +11057,15 @@ impl Engine {
                 wait.request
             );
         }
+        // Take the carry at Start, before recognition or a speaker check
+        // can be interrupted. Only this join can use the pending admission.
+        // A refusal cannot fall through to the general 15 s carry.
+        if carries
+            && self.shared.name_rule.is_some()
+            && let Ok(mut call) = self.shared.held_call.lock()
+        {
+            call.take_if(|call| call.request == wait.request);
+        }
         carries.then_some(wait)
     }
 
@@ -13264,6 +13283,7 @@ async fn spoken(
         && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
+    let mut waited_by_day = false;
     if name_waits {
         // Only the name, asleep for the night, resting through sounds
         // (#4285): held back, the lamp only stirs, so the wait is the
@@ -13272,8 +13292,8 @@ async fn spoken(
         let held = (called || name_alone(&text))
             .then(|| name_alone_held(&shared))
             .flatten();
-        let night = held.is_some();
-        let carries_for = if night {
+        waited_by_day = held == Some(NAME_LOOKS_HELD);
+        let carries_for = if held.is_some() {
             NIGHT_NAME_CARRIES_FOR
         } else {
             NAME_CARRIES_FOR
@@ -13347,7 +13367,12 @@ async fn spoken(
             && held == Some(NAME_LOOKS_HELD)
             && let Ok(mut held_call) = shared.held_call.lock()
         {
-            *held_call = Some((tokio::time::Instant::now() + left, wait_end_us));
+            *held_call = Some(HeldNameCall {
+                at: tokio::time::Instant::now() + left,
+                wait_end_us,
+                request,
+                began_us: window.0,
+            });
         }
         tokio::time::sleep(left).await;
         // Nothing began in it: the wait, and the name's carry, are over.
@@ -13684,7 +13709,11 @@ async fn spoken(
     // starts, and the question would be held as no call (Finn, 10 Dec,
     // scene B: 30 of 40 calls not answered against 13 without the switch,
     // #9941 + #10037 on 19145).
+    // With the words rule, this line has already been judged with the
+    // carried name's raw words. A coordinator Called cannot reverse that
+    // verdict; accepted names and independent calls already passed it.
     if heeded == Some(SIMPLE_HELD)
+        && shared.name_rule.is_none()
         && shared.name_alone_looks
         && name_of.as_ref().is_some_and(|name| name.called)
         && name_alone_held(&shared).is_some()
@@ -13708,21 +13737,29 @@ async fn spoken(
             .lock()
             .ok()
             .and_then(|at| *at)
-            .is_some_and(|(at, wait_end_us)| {
+            .is_some_and(|call| {
                 // From the line's first sound, as the rule's carry after a
                 // call (`after_the_call`), since its Start comes 0.3-3 s
                 // later; from its Start only when no sound is known.
                 let first = said.lock().map_or(0, |said| said.0);
-                if first != 0 && wait_end_us != u64::MAX {
-                    first.saturating_sub(wait_end_us)
+                let in_window = if first != 0 && call.wait_end_us != u64::MAX {
+                    first.saturating_sub(call.wait_end_us)
                         <= u64::try_from(
                             crate::second_provider::worker::CALL_CARRIES_FOR.as_micros(),
                         )
                         .unwrap_or(u64::MAX)
                 } else {
-                    begun_at.saturating_duration_since(at)
+                    begun_at.saturating_duration_since(call.at)
                         <= crate::second_provider::worker::CALL_CARRIES_FOR
-                }
+                };
+                // A coordinator Called is insufficient with the words rule.
+                // Use the held name's own retained admission, never this
+                // question's words or an inserted/rendered name. Unknown,
+                // pending, no-step and retired evidence cannot authorize it.
+                in_window
+                    && shared.name_rule.as_ref().is_none_or(|rule| {
+                        rule.kept_call(call.request, call.began_us) == Some(true)
+                    })
             })
     {
         eprintln!(
@@ -14016,6 +14053,10 @@ async fn spoken(
     // #4285): held back, so the name only stirs it, and a TV's "Lamp." or a
     // name with nobody going on never wakes it. A line that goes on from
     // the name is said by it and answered as before, and wakes it.
+    // M2 (#10460): only an expired daytime wait on an actual bare name.
+    // Never speak for a shadow, a fabricated prefix, or the name carried
+    // into another request. Night rest wins even if it began during the wait.
+    let mut acknowledge_name = false;
     if heeded.is_none()
         && !echoed
         && !held
@@ -14023,7 +14064,20 @@ async fn spoken(
         && (called || name_alone(&text))
         && let Some(why) = name_alone_held(&shared)
     {
-        heeded = Some(why);
+        acknowledge_name = why == NAME_LOOKS_HELD
+            && waited_by_day
+            && shared.simple_call
+            && heed_ran
+            && name_of.is_none()
+            && !went_on
+            && !heard_own.trim().is_empty()
+            && shared.name_rule.as_ref().is_some_and(|rule| {
+                let began = said.lock().ok().map(|window| window.0);
+                began.is_some_and(|at| rule.accepted_at(request, at))
+            });
+        if !acknowledge_name {
+            heeded = Some(why);
+        }
     }
     // `LAMP_VOICE_DAY_SHED` (#7664): near the end of the lamp's day, a line
     // let out only as the conversation going on, by someone other than the
@@ -14140,6 +14194,22 @@ async fn spoken(
         } else if shared.heed.is_some() || marked {
             told(request, lamp_msgs::TurnVerdict::Answered);
         }
+    }
+    if acknowledge_name && heeded.is_none() {
+        // The worker already admitted this turn. Use its ordinary follow-up
+        // window, not an additional carry for a name that stayed silent.
+        if let Ok(mut call) = shared.held_call.lock() {
+            call.take_if(|call| call.request == request);
+        }
+        let line = shared.language.map_or(
+            crate::language::WOKEN_BY_NAME_LINE,
+            crate::language::Language::woken_by_name,
+        );
+        eprintln!(
+            "lamp-voice second: request {request}: daytime name acknowledged after wait (#10460)"
+        );
+        say_fixed(&shared, request, line, "#10460").await;
+        return;
     }
     if empty || held || heeded.is_some() {
         if let Ok(mut last) = shared.held_last.lock() {
@@ -16208,7 +16278,7 @@ async fn settled(
     let mut said: Vec<((u64, u64), Joined)> = known.into_iter().collect();
     for pair in pairs {
         if said.iter().all(|(judged, _)| *judged != pair) {
-            said.push((pair, said_by_one(same, pair, bound).await));
+            said.push((pair, said_by_one(same, pair, bound, false).await));
         }
     }
     let refused = said.iter().find_map(|((earlier, later), joined)| {
@@ -16242,10 +16312,14 @@ async fn said_by_one(
     same: &SameSpeaker,
     (before, request): (u64, u64),
     bound: tokio::time::Instant,
+    require_settled: bool,
 ) -> Joined {
     loop {
         match same(before, request) {
             Joined::Coming(without) if tokio::time::Instant::now() >= bound => {
+                if require_settled {
+                    break Joined::Coming(without);
+                }
                 break match *without {
                     Joined::Not(why) => Joined::Not(format!(
                         "a voice print did not come in {} ms; {why}",
@@ -16357,6 +16431,7 @@ async fn said_by_the_name(
                 same,
                 (name.request, request),
                 tokio::time::Instant::now() + JOIN_WAIT,
+                shared.name_rule.is_some(),
             )
             .await
         }
@@ -16395,6 +16470,14 @@ async fn said_by_the_name(
                 "lamp-voice second: request {request} is not said by the name of request {}: {why}; it is judged as its own (LAMP_SECOND_NAME_CARRIES)",
                 name.request
             );
+            // The only permitted fallback under the active rule is
+            // the ordinary missing-evidence join. Never substitute the
+            // name for another speaker, an unknown reason or a timeout.
+            if shared.name_rule.is_some()
+                && !(shared.called_name_joins && shared.simple_call && no_sign)
+            {
+                return None;
+            }
             // Asleep for the night, resting through sounds (#4285): the
             // name is not answered in the held line's place either, as the
             // name alone is not: that answer would wake the lamp for a line
@@ -16616,7 +16699,7 @@ async fn joined_with_cut(
         ));
         return (text, Some(carried), vec![own]);
     }
-    let said = said_by_one(same, (carried.request, request), bound).await;
+    let said = said_by_one(same, (carried.request, request), bound, false).await;
     if said.told_apart()
         && let Ok(mut apart) = shared.cut_told_apart.lock()
     {

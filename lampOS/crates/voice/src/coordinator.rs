@@ -78,6 +78,7 @@ mod holding;
 mod key_refusals;
 mod line_speech;
 mod look_note;
+pub(crate) mod m2_receipts;
 mod model_refusing;
 mod notices;
 mod open_name;
@@ -4199,6 +4200,12 @@ fn service_speaker_control_inner(
                     .accepted(written_owner, sequence, accepted_frames, end_sample)?;
                 if accepted_frames > 0
                     && reply.as_ref().is_none_or(|r| r.owner != written_owner)
+                    && let Some(feed) = &mut trace.m2
+                {
+                    feed.invalidate("stale");
+                }
+                if accepted_frames > 0
+                    && reply.as_ref().is_none_or(|r| r.owner != written_owner)
                     && let Some(evidence) = &mut trace.action_evidence
                 {
                     evidence.invalidate();
@@ -4285,6 +4292,43 @@ fn service_speaker_control_inner(
                             );
                         }
                     }
+                    if let Some(feed) = &mut trace.m2 {
+                        if current.owner != written_owner
+                            || pending.permit.owner() != written_owner
+                            || first_sample.epoch != end_sample.epoch
+                            || observed_at_us < pending.permit.issued_at().as_micros()
+                            || observed_at_us > pending.permit.expires_at().as_micros()
+                        {
+                            feed.invalidate("mismatch");
+                        } else {
+                            // The ring level belongs to all 240 frames, even
+                            // if ALSA took them in several writes. Require
+                            // the entire chunk to be past any waiting sound.
+                            feed.accepted(
+                                observed_at_us,
+                                m2_receipts::Slice {
+                                    session: current.cloud.session,
+                                    request: turn,
+                                    sequence,
+                                    epoch: first_sample.epoch,
+                                    first_sample: first_sample.frame,
+                                    end_sample: end_sample.frame,
+                                    accepted_frames,
+                                    chunk_accepted: pending.accepted,
+                                    queued_frames,
+                                    queue_observed_at_us,
+                                    level: current.voice_level,
+                                    answer: pending.origin == SpeechOrigin::Provider
+                                        && current.media.spoken_audio
+                                        && (current.unspoken_lead == 0
+                                            || current
+                                                .handed
+                                                .saturating_sub(current.unspoken_lead)
+                                                >= 240),
+                                },
+                            );
+                        }
+                    }
                     if pending.accepted == 240 {
                         if pending.final_chunk {
                             if pending.origin.local() {
@@ -4301,6 +4345,9 @@ fn service_speaker_control_inner(
                 next_epoch,
                 observed_at_us,
             } => {
+                if let Some(feed) = &mut trace.m2 {
+                    feed.invalidate("reset");
+                }
                 if let Some(evidence) = &mut trace.action_evidence {
                     evidence.invalidate();
                 }
@@ -4399,6 +4446,9 @@ fn service_speaker_control_inner(
                 observed_at_us,
                 ..
             } => {
+                if let Some(feed) = &mut trace.m2 {
+                    feed.invalidate("cancel");
+                }
                 if let Some(evidence) = &mut trace.action_evidence {
                     evidence.invalidate();
                 }
@@ -4406,6 +4456,9 @@ fn service_speaker_control_inner(
                 handle_cancelled_tail_retirement(reply, trace, event, monotonic_us())?;
             }
             event @ WorkerEvent::PlaybackGap { gap, .. } => {
+                if let Some(feed) = &mut trace.m2 {
+                    feed.invalidate("gap");
+                }
                 // Zeros the lamp holds on purpose at a sentence end (#828)
                 // are no delivery gap, unless they ran on past the hold.
                 let listening = playback_mask.listen_gap_covers(gap.owner, gap.started_at_us);
@@ -4429,6 +4482,9 @@ fn service_speaker_control_inner(
                 reason,
                 lapsed: refused_on_lapse,
             } => {
+                if let Some(feed) = &mut trace.m2 {
+                    feed.invalidate("reject");
+                }
                 if let Some(evidence) = &mut trace.action_evidence {
                     evidence.invalidate();
                 }
@@ -4460,6 +4516,9 @@ fn service_speaker_control_inner(
                 observed_at_us,
                 ..
             } => {
+                if let Some(feed) = &mut trace.m2 {
+                    feed.invalidate("discard");
+                }
                 if let Some(evidence) = &mut trace.action_evidence {
                     evidence.invalidate();
                 }
@@ -13110,6 +13169,9 @@ fn conversation_with_gate_inner(
         }
         if let Some(mic) = mic_out.as_mut() {
             mic.tick(clock);
+        }
+        if let Some(feed) = &mut trace.m2 {
+            feed.beat(clock);
         }
         let taken = playback_mask.take_taken();
         if let Some(out) = expression_out.as_mut() {

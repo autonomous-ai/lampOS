@@ -44,6 +44,10 @@ use lamp_msgs::persona::ENGLISH_RULE;
 /// The words said when the lamp goes back to English.
 pub const ENGLISH_CHANGED: &str = "Okay, I'll speak English from now on.";
 
+/// Fixed daytime acknowledgment after the M2 name wait.
+pub const WOKEN_BY_NAME_LINE: &str = "Yes?";
+const WOKEN_BY_NAME_WORDS: [&str; 6] = ["Dạ?", "はい？", "嗯？", "네?", "Oui ?", "Ja?"];
+
 /// A language other than English.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
@@ -1048,6 +1052,11 @@ impl Language {
             .iter()
             .find(|(line, _)| *line == english)
             .map(|(_, words)| words[self.column()])
+    }
+
+    /// The M2 name acknowledgment in this language.
+    pub fn woken_by_name(self) -> &'static str {
+        WOKEN_BY_NAME_WORDS[self.column()]
     }
 
     /// Every fixed line in this language, for the speech cache to warm.
