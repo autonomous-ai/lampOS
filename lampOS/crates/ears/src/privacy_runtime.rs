@@ -804,8 +804,7 @@ mod tests {
             (None, yes.clone()),
             (Some("off"), yes),
         ] {
-            let (handoff, receiver) =
-                start_classes(route, &file, None, &shared).unwrap();
+            let (handoff, receiver) = start_classes(route, &file, None, &shared).unwrap();
             assert!(
                 handoff.is_none() && receiver.is_none(),
                 "{route:?} {file:?}"
