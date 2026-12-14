@@ -336,7 +336,7 @@ pub struct Settings {
     /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
-    /// ([`crate::seen_yes`], `LAMP_SEEN_ACTIVITY=on`, #6543).
+    /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
     /// With it, posture too: the offer names it (`LAMP_SEEN_POSTURE=on`).
     pub seen_posture: bool,
@@ -435,7 +435,6 @@ pub fn arguments_from_environment() -> Vec<String> {
         std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
     flags.extend(crate::seen_yes::arguments_or(
-        std::env::var(crate::seen_yes::ENVIRONMENT).ok().as_deref(),
         std::env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
             .ok()
             .as_deref(),
@@ -4727,7 +4726,7 @@ mod tests {
         };
         let skill = crate::use_skill::translate(&sent, std::slice::from_ref(&remarks)).unwrap();
         assert_eq!(skill.name, crate::seen_yes::REMARKS);
-        let (on, _) = take(&crate::seen_yes::arguments(Some("on"), Some("on"), None)).unwrap();
+        let (on, _) = take(&crate::seen_yes::arguments(Some("on"), None)).unwrap();
         let off = Settings::default();
         for (heard, desk) in [
             ("Stop noticing what I'm doing.", true),
@@ -7232,18 +7231,14 @@ mod tests {
         assert!(!walking.sleep);
     }
 
-    /// #6543: the seen activity functions are declared and routed only
-    /// with `LAMP_SEEN_ACTIVITY=on`, their flags taken after the shutdown's,
+    /// #6543: the seen activity functions are declared and routed with their
+    /// flags, taken after the shutdown's,
     /// and a yes with no offer just before keeps nothing.
     #[test]
     fn the_seen_activity_yes_is_the_voices_own_and_only_the_owners() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         let mut flags = crate::without_a_tool::arguments(Some("on"));
-        flags.extend(crate::seen_yes::arguments(
-            Some("on"),
-            Some("on"),
-            Some("on"),
-        ));
+        flags.extend(crate::seen_yes::arguments(Some("on"), Some("on")));
         flags.extend(untouched.clone());
         let (on, rest) = take(&flags).unwrap();
         assert!(on.seen_activity && on.seen_posture && on.seen_voice_offer && on.shutdown_from_app);
@@ -7282,14 +7277,14 @@ mod tests {
         );
     }
 
-    /// The first builder on #7506: with `LAMP_SEEN_ACTIVITY=on` and the
+    /// The first builder on #7506: with the
     /// voice's own offer off (`LAMP_SEEN_VOICE_OFFER` unset, as in the
     /// product), no request is offered `offer_desk_noticing` and a call of
     /// it is nobody's, while the start (anyone's spoken ask, the owner's
     /// call on #7767) and "stop looking" are declared and routed as ever.
     #[test]
     fn with_the_voice_offer_off_no_request_is_offered_the_desk_offer() {
-        let flags = crate::seen_yes::arguments(Some("on"), Some("on"), None);
+        let flags = crate::seen_yes::arguments(Some("on"), None);
         let (settings, rest) = take(&flags).unwrap();
         assert!(rest.is_empty());
         assert!(settings.seen_activity && !settings.seen_voice_offer);

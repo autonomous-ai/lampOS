@@ -131,8 +131,7 @@ pub struct Real {
     /// The owner's face expressions and room sounds yeses from the app,
     /// with `LAMP_APP_CONSENT=on` (#5500, `crate::consent`).
     pub consent: Option<crate::consent::Place>,
-    /// The owner's desk noticing switch from the app, with
-    /// `LAMP_SEEN_ACTIVITY=on` (#6543, `crate::consent::DESK_KINDS`).
+    /// The owner's desk noticing switch from the app (#6543, `crate::consent::DESK_KINDS`).
     pub desk_noticing: Option<crate::consent::Place>,
     /// The privacy light's look from the app, with
     /// `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide (#8696,

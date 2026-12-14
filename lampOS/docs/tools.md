@@ -744,8 +744,8 @@ voice's own 34 with these two among them (and `desk_time` since
 `LAMP_SERVICES` is on in the product, `set_role` and `end_role`
 since `LAMP_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
 since `LAMP_SLEEP_ASKED` is on in the product, #6853, and seen activity's
-`look_at_my_desk` and `stop_looking_at_my_desk` since `LAMP_SEEN_ACTIVITY` is
-on in the product, #6543; its `offer_desk_noticing` only with
+`look_at_my_desk` and `stop_looking_at_my_desk`
+(#6543); its `offer_desk_noticing` only with
 `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
 17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
 (#4135, #2826), Light show's `light_show` (#5745), and Light scenes'

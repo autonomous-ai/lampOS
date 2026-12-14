@@ -11,8 +11,7 @@ It is one process with one owner. It asks the camera for a frame only when
 the rules below allow, sends it encrypted, and puts **labels** on the bus.
 No frame and no voice ever reaches a skill, the bus or the model.
 
-It is behind `LAMP_SEEN_ACTIVITY` ([switches.md](switches.md)), off unless
-set. Its product unit is installed on every lamp and sets it on, with
+Its product unit is installed on every lamp, with
 the held sitting and the stand-up break (#6543's switch-on; [The product
 unit](#the-product-unit)); posture and the more doings are off there
 since 30 Nov, so the held sitting does nothing in the product until
@@ -707,8 +706,7 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
 
 ## Phase 3: posture
 
-`src/pose.rs` and `src/pose/`. Off unless `LAMP_SEEN_POSTURE=on` beside
-`LAMP_SEEN_ACTIVITY=on`, with the camera (`--camera-image`, `camera/image`) and activity's account
+`src/pose.rs` and `src/pose/`. Off unless `LAMP_SEEN_POSTURE=on`, with the camera (`--camera-image`, `camera/image`) and activity's account
 (`--account`, `--key`, `--public-key-file`, read and checked by
 `endpoint.rs`): posture uses the same base, key and host rule, on the pose
 path. Without the switch or the account it sends nothing and says nothing.
@@ -997,8 +995,7 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   same for `the sitting's timers`. The ids are the eyes' passing ids, gone
   with the face, never a name; the boxes are not written.
 
-No new switch: it is in memory only, sends nothing, and runs only with
-`LAMP_SEEN_ACTIVITY=on`.
+No new switch: it is in memory only and sends nothing.
 
 ## The held sitting
 
@@ -1184,17 +1181,14 @@ read on these sockets.
 `deploy/product/lamp-seen.service`, installed and enabled on every lamp by
 `lamp-update install` and carried by each build (`install::PRODUCT`; the
 binary is in `optional` in `deploy/package-binaries.json`, beside the
-other parts with a unit). It sets `LAMP_SEEN_ACTIVITY`,
+other parts with a unit). It sets
 `LAMP_SEEN_HOLDS_SITTING` and `LAMP_SEEN_BREAK_IS_STANDING` on (#6543's
-switch-on; the voice's unit and lamp-cloud's set the first, for the
-owner's yes); `LAMP_SEEN_POSTURE` is in no product unit since 30 Nov (the
+switch-on); `LAMP_SEEN_POSTURE` is in no product unit since 30 Nov (the
 product owner's call, 30 Nov: "take it off until we solve it"), so no frame goes to the pose model, `humans/posture`
 is not said, and the held sitting does nothing (no pose answer shows a
 close person; it comes back with posture, #9080); `LAMP_SEEN_MORE_DOINGS` is in no product unit since 30 Nov (the owner and
 the boss: the four seen reactions made the lamp chatty, with false
-eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit. With
-`LAMP_SEEN_ACTIVITY` unset (a drop-in, or another unit), it idles and
-touches nothing, and the eyes serve no link.
+eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit.
 
 - **Under the keeper.** In `lampos.target` (`PartOf=`, `WantedBy=`),
   `Restart=on-failure` after 5 s, at most 5 starts in 10 min, as every

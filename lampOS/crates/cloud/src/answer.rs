@@ -278,8 +278,7 @@ pub trait Lamp {
     }
 
     /// The owner's desk noticing switch in the app (#6543,
-    /// `crate::consent::DESK_KINDS`): there only with `LAMP_SEEN_ACTIVITY=on`
-    /// in `lamp-cloud`'s own unit.
+    /// `crate::consent::DESK_KINDS`).
     fn desk_noticing(&self) -> Option<crate::consent::Place> {
         None
     }
@@ -459,7 +458,7 @@ pub const KINDS: [(&str, Switch); 94] = [
     (crate::consent::KINDS[0], CONSENT),
     (crate::consent::KINDS[1], CONSENT),
     // The owner's desk noticing switch (#6543), as mute's row: named only
-    // while lamp-seen is switched on (`LAMP_SEEN_ACTIVITY=on`).
+    // while this lamp has its place.
     (crate::consent::DESK_KINDS[0], DESK),
     (crate::consent::DESK_KINDS[1], DESK),
     ("skills.list", |lamp| lamp.skills().is_some()),
@@ -1677,7 +1676,8 @@ pub mod tests {
         // Before any root writer kept the revisions: `unknown`, stale.
         assert_eq!(
             get(&mut slide),
-            json!({"face_expressions": false, "rev": {"face_expressions": "unknown"}})
+            json!({"face_expressions": false, "seen_activity": false,
+                   "rev": {"face_expressions": "unknown", "seen_activity": "unknown"}})
         );
         // As the voice's start keeps them on a lamp.
         lamp_msgs::consent::hold(&folder).unwrap().revs().unwrap();
@@ -1705,7 +1705,9 @@ pub mod tests {
         assert_eq!(
             set(&mut slide, json!({"face_expressions": true, "if": t0})),
             Ok(Some(
-                json!({"face_expressions": true, "rev": {"face_expressions": r1}, "stale": true})
+                json!({"face_expressions": true, "seen_activity": false,
+                "rev": {"face_expressions": r1, "seen_activity": on["rev"]["seen_activity"]},
+                "stale": true})
             ))
         );
         assert!(
@@ -1739,8 +1741,9 @@ pub mod tests {
         };
         assert_eq!(
             get(&mut no_slide),
-            json!({"face_expressions": false, "room_sounds": false,
-                   "rev": {"face_expressions": gone, "room_sounds": room0}})
+            json!({"face_expressions": false, "room_sounds": false, "seen_activity": false,
+                   "rev": {"face_expressions": gone, "room_sounds": room0,
+                           "seen_activity": off["rev"]["seen_activity"]}})
         );
         let room = set(&mut no_slide, json!({"room_sounds": true, "if": room0}))
             .unwrap()
@@ -1825,7 +1828,7 @@ pub mod tests {
     }
 
     /// #6543: the owner's desk noticing switch in the app. Off (no
-    /// `LAMP_SEEN_ACTIVITY=on`): neither kind in `can`, `can` and
+    /// place): neither kind in `can`, `can` and
     /// `system.info` byte for byte as before, each "not on this lamp". On:
     /// a yes kept through the helper as seen activity's with `"by":"app"`,
     /// the app's `request_id` handed on, read back with who gave it and

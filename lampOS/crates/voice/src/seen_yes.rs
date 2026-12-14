@@ -2,8 +2,7 @@
 //! "Seen activity"): lamp-seen may look now and then at whether they are
 //! eating, drinking or taking a break, and so sends pictures from the camera
 //! to the lamp's server to be labelled. Three system functions the model
-//! calls, declared only with `LAMP_SEEN_ACTIVITY=on`, lamp-seen's own
-//! switch; never a skill.
+//! calls; never a skill.
 //!
 //! The yes is informed (the Reviewer-lead's P2 on #6912): the model first
 //! calls `offer_desk_noticing`, which gives it the disclosure to say word
@@ -53,9 +52,6 @@ use std::{
     sync::Mutex,
 };
 
-/// lamp-seen's switch: `on` for the functions to be declared. Anything
-/// else: never.
-pub const ENVIRONMENT: &str = "LAMP_SEEN_ACTIVITY";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--seen-activity";
 /// Posture too (`on` only, with [`ENVIRONMENT`]): the disclosure names it.
@@ -117,31 +113,22 @@ pub const LOOKING_FACES: &str = "Done: say in a few words that you are looking a
 pub const NOT_LOOKING: &str =
     "It was not on: say in a few words that you are not looking at their desk.";
 
-/// The provider worker's flags: [`FLAG`] with the switch `on`, then
-/// [`POSTURE_FLAG`] with posture `on` too and [`OFFER_FLAG`] with the
-/// voice's offer `on` too.
-pub fn arguments(value: Option<&str>, posture: Option<&str>, offer: Option<&str>) -> Vec<String> {
-    arguments_or(value, posture, offer, false)
+/// The provider worker's flags: [`FLAG`], then [`POSTURE_FLAG`] with posture
+/// `on` and [`OFFER_FLAG`] with the voice's offer `on` too.
+pub fn arguments(posture: Option<&str>, offer: Option<&str>) -> Vec<String> {
+    arguments_or(posture, offer, false)
 }
 
 /// [`arguments`] with `LAMP_NOTICING_BY_DEFAULT` given (#7767, slice 6):
 /// with it on, [`OFFER_FLAG`] is never passed, so the offer is never
 /// declared while noticing is on by default.
-pub fn arguments_or(
-    value: Option<&str>,
-    posture: Option<&str>,
-    offer: Option<&str>,
-    by_default: bool,
-) -> Vec<String> {
-    let mut flags = Vec::new();
-    if value == Some("on") {
-        flags.push(FLAG.to_owned());
-        if posture == Some("on") {
-            flags.push(POSTURE_FLAG.to_owned());
-        }
-        if offer == Some("on") && !by_default {
-            flags.push(OFFER_FLAG.to_owned());
-        }
+pub fn arguments_or(posture: Option<&str>, offer: Option<&str>, by_default: bool) -> Vec<String> {
+    let mut flags = vec![FLAG.to_owned()];
+    if posture == Some("on") {
+        flags.push(POSTURE_FLAG.to_owned());
+    }
+    if offer == Some("on") && !by_default {
+        flags.push(OFFER_FLAG.to_owned());
     }
     flags
 }
@@ -1552,36 +1539,30 @@ mod tests {
     }
 
     #[test]
-    fn declared_only_with_the_switch_on_exactly() {
-        assert_eq!(arguments(Some("on"), None, None), [FLAG]);
+    fn posture_and_offer_are_declared_only_with_their_own_switch_on() {
+        assert_eq!(arguments(None, None), [FLAG]);
+        assert_eq!(arguments(Some("on"), None), [FLAG, POSTURE_FLAG]);
         assert_eq!(
-            arguments(Some("on"), Some("on"), None),
-            [FLAG, POSTURE_FLAG]
-        );
-        assert_eq!(
-            arguments(Some("on"), Some("on"), Some("on")),
+            arguments(Some("on"), Some("on")),
             [FLAG, POSTURE_FLAG, OFFER_FLAG]
         );
-        assert_eq!(arguments(Some("on"), None, Some("on")), [FLAG, OFFER_FLAG]);
-        assert!(arguments(None, Some("on"), Some("on")).is_empty());
-        for value in [None, Some("yes"), Some("ON"), Some("")] {
-            assert!(arguments(value, None, None).is_empty(), "{value:?}");
-            assert_eq!(arguments(Some("on"), None, value), [FLAG], "{value:?}");
+        assert_eq!(arguments(None, Some("on")), [FLAG, OFFER_FLAG]);
+        for value in [Some("yes"), Some("ON"), Some("")] {
+            assert_eq!(arguments(value, value), [FLAG], "{value:?}");
         }
         assert!(is_tool(OFFER) && is_tool(LOOK) && is_tool(STOP) && !is_tool("look"));
         // #7767, slice 6 (the first builder's 13:55 on #7767): with
         // LAMP_NOTICING_BY_DEFAULT on, the offer is never declared, so the
         // lamp never asks to send pictures while it already sends them.
         assert_eq!(
-            arguments_or(Some("on"), Some("on"), Some("on"), true),
+            arguments_or(Some("on"), Some("on"), true),
             [FLAG, POSTURE_FLAG]
         );
-        assert_eq!(arguments_or(Some("on"), None, Some("on"), true), [FLAG]);
+        assert_eq!(arguments_or(None, Some("on"), true), [FLAG]);
         assert_eq!(
-            arguments_or(Some("on"), None, Some("on"), false),
-            arguments(Some("on"), None, Some("on"))
+            arguments_or(None, Some("on"), false),
+            arguments(None, Some("on"))
         );
-        assert!(arguments_or(None, Some("on"), Some("on"), true).is_empty());
         assert_eq!(
             path(),
             Path::new(lamp_msgs::consent::FOLDER).join("seen-activity.json")

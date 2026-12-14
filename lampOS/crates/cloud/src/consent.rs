@@ -22,9 +22,7 @@
 //! Controls', Voice's and Ears' on such a lamp; anything but `no-slide`
 //! exactly (the product's slide lamps leave it unset) is a slide lamp.
 //!
-//! Seen activity (#6543) is said, and taken, the same way: only where
-//! lamp-seen looks, a lamp whose `lamp-cloud` has `LAMP_SEEN_ACTIVITY=on`
-//! exactly, as lamp-seen's own unit has.
+//! Seen activity (#6543) is said, and taken, on every lamp.
 use lamp_msgs::consent::{FACE_EXPRESSIONS, ROOM_SOUNDS, SEEN_ACTIVITY};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -44,10 +42,6 @@ pub const PRIVACY_ENVIRONMENT: &str = "LAMP_PRIVACY_CONTROLS";
 /// The privacy route on a lamp with no slide: room sounds applies.
 pub const NO_SLIDE: &str = "no-slide";
 
-/// lamp-seen's switch, read here only to know whether seen activity
-/// applies: `on` exactly.
-pub const SEEN_ENVIRONMENT: &str = "LAMP_SEEN_ACTIVITY";
-
 /// How long the helper is waited on: it writes or removes one small file
 /// and answers before any restart, and the broker's loop waits on it
 /// (`crate::lamp::RESTART_WAIT`).
@@ -64,7 +58,6 @@ pub struct Place {
     /// Room sounds applies: the lamp has no slide.
     pub room_sounds: bool,
     /// Seen activity applies: lamp-seen is switched on.
-    pub seen_activity: bool,
     /// Posture too (`LAMP_SEEN_POSTURE=on` in `lamp-cloud`'s own unit,
     /// #6543): said in the desk noticing reply, so the app shows the
     /// disclosure that names posture.
@@ -95,7 +88,6 @@ impl Place {
             socket: crate::settings::SOCKET.into(),
             wait: WAIT,
             room_sounds: var(PRIVACY_ENVIRONMENT).as_deref() == Some(NO_SLIDE),
-            seen_activity: var(SEEN_ENVIRONMENT).as_deref() == Some("on"),
             posture: false,
             by_default: lamp_msgs::consent::by_default_on(
                 var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
@@ -110,9 +102,7 @@ impl Place {
         if self.room_sounds {
             keys.push(ROOM_SOUNDS);
         }
-        if self.seen_activity {
-            keys.push(SEEN_ACTIVITY);
-        }
+        keys.push(SEEN_ACTIVITY);
         keys
     }
 }
@@ -156,9 +146,6 @@ pub fn line(place: &Place, data: &Value) -> Result<String, String> {
     }
     if key == ROOM_SOUNDS && !place.room_sounds {
         return Err("room sounds is not on this lamp: it has a privacy slide".into());
-    }
-    if key == SEEN_ACTIVITY && !place.seen_activity {
-        return Err("seen activity is not on this lamp".into());
     }
     if !place.keys().contains(&key.as_str()) {
         return Err(why());
@@ -213,9 +200,8 @@ pub fn get(place: &Place) -> Value {
 /// c6946201674, "like muted sound"): `desk_noticing.get` (`{}`) and
 /// `desk_noticing.set` (`{"allow": bool, "request_id": N}`, N the app's
 /// send time in Unix ms, so the helper refuses a yes resent or sent before
-/// the lamp's last change). Taken with lamp-seen switched
-/// on alone (`LAMP_SEEN_ACTIVITY=on` in `lamp-cloud`'s own unit, with
-/// `LAMP_CLOUD=on`), not behind [`ENVIRONMENT`]: it is the same yes as
+/// the lamp's last change). Taken with `LAMP_CLOUD=on`
+/// alone, not behind [`ENVIRONMENT`]: it is the same yes as
 /// `consent.set`'s `seen_activity`, the same file, made by the same helper
 /// with `"by":"app"`, so a yes from the app and one spoken at the lamp are
 /// one yes. Off is what the voice's stop does: the file removed (a no kept
@@ -224,18 +210,14 @@ pub fn get(place: &Place) -> Value {
 pub const DESK_KINDS: [&str; 2] = ["desk_noticing.get", "desk_noticing.set"];
 
 /// The desk noticing switch's place, as the environment says: none unless
-/// `LAMP_CLOUD=on` and [`SEEN_ENVIRONMENT`]`=on`, exactly.
+/// `LAMP_CLOUD=on`, exactly.
 pub fn desk_from_environment() -> Option<Place> {
     desk_from(|name| std::env::var(name).ok())
 }
 
 /// [`desk_from_environment`] with `var` as the environment.
 pub fn desk_from(var: impl Fn(&str) -> Option<String>) -> Option<Place> {
-    desk_gates(
-        var("LAMP_CLOUD").as_deref(),
-        var(SEEN_ENVIRONMENT).as_deref(),
-    )
-    .then(|| Place {
+    (var("LAMP_CLOUD").as_deref() == Some("on")).then(|| Place {
         posture: var(POSTURE_ENVIRONMENT).as_deref() == Some("on"),
         by_default: lamp_msgs::consent::by_default_on(
             var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
@@ -245,12 +227,6 @@ pub fn desk_from(var: impl Fn(&str) -> Option<String>) -> Option<Place> {
             Path::new(crate::settings::SOCKET),
         )
     })
-}
-
-/// Whether the desk noticing kinds are taken: `LAMP_CLOUD=on` and
-/// `LAMP_SEEN_ACTIVITY=on`.
-pub fn desk_gates(cloud: Option<&str>, seen: Option<&str>) -> bool {
-    cloud == Some("on") && seen == Some("on")
 }
 
 /// The desk noticing switch's place in `folder`, the helper at `socket`.
@@ -316,7 +292,6 @@ pub fn place_in(folder: &Path, socket: &Path, room_sounds: bool) -> Place {
         socket: socket.into(),
         wait: WAIT,
         room_sounds,
-        seen_activity: false,
         posture: false,
         by_default: false,
     }
@@ -348,26 +323,15 @@ mod tests {
         }
     }
 
-    /// #6543 (Twelve's P2 on #7551): desk noticing is taken only with both
-    /// switches `on` exactly.
+    /// #6543: desk noticing is taken only with the cloud `on` exactly.
     #[test]
-    fn desk_noticing_needs_the_cloud_and_lamp_seen_on_exactly() {
-        assert!(desk_gates(Some("on"), Some("on")));
-        for (cloud, seen) in [
-            (Some("on"), None),
-            (Some("on"), Some("1")),
-            (Some("on"), Some("ON")),
-            (None, Some("on")),
-            (Some("on "), Some("on")),
-            (Some("off"), Some("on")),
-        ] {
-            assert!(!desk_gates(cloud, seen), "{cloud:?} {seen:?}");
+    fn desk_noticing_needs_the_cloud_on_exactly() {
+        for cloud in [None, Some("on "), Some("off")] {
             let var = |name: &str| match name {
                 "LAMP_CLOUD" => cloud.map(str::to_owned),
-                SEEN_ENVIRONMENT => seen.map(str::to_owned),
                 _ => Some("on".to_owned()),
             };
-            assert_eq!(desk_from(var), None, "{cloud:?} {seen:?}");
+            assert_eq!(desk_from(var), None, "{cloud:?}");
         }
         // On: the product's folder and helper, posture said only with its
         // own switch `on` exactly.
@@ -448,15 +412,8 @@ mod tests {
                 .unwrap_err()
                 .contains("privacy slide")
         );
-        // Seen activity only where lamp-seen is on (#6543).
-        assert_eq!(
-            line(&slide, &json!({"seen_activity": true, "if": "t"})).unwrap_err(),
-            "seen activity is not on this lamp"
-        );
-        let seen = Place {
-            seen_activity: true,
-            ..place(false)
-        };
+        // Seen activity on every lamp (#6543).
+        let seen = place(false);
         assert_eq!(seen.keys(), [FACE_EXPRESSIONS, SEEN_ACTIVITY]);
         assert_eq!(
             line(&seen, &json!({"seen_activity": true, "if": "t"})).unwrap(),
@@ -482,7 +439,7 @@ mod tests {
             let why = line(&no_slide, &data).unwrap_err();
             assert_eq!(
                 why,
-                "consent.set takes exactly one of face_expressions, room_sounds, true or false",
+                "consent.set takes exactly one of face_expressions, room_sounds, seen_activity, true or false",
                 "{data}"
             );
         }
@@ -553,12 +510,14 @@ mod tests {
         let no_slide = place_in(&folder, Path::new("/nowhere.sock"), true);
         assert_eq!(
             get(&slide),
-            json!({"face_expressions": false, "rev": {"face_expressions": "unknown"}})
+            json!({"face_expressions": false, "seen_activity": false,
+                   "rev": {"face_expressions": "unknown", "seen_activity": "unknown"}})
         );
         assert_eq!(
             get(&no_slide),
-            json!({"face_expressions": false, "room_sounds": false,
-                   "rev": {"face_expressions": "unknown", "room_sounds": "unknown"}})
+            json!({"face_expressions": false, "room_sounds": false, "seen_activity": false,
+                   "rev": {"face_expressions": "unknown", "room_sounds": "unknown",
+                           "seen_activity": "unknown"}})
         );
         std::fs::write(
             folder.join("face-expressions.json"),
@@ -573,9 +532,9 @@ mod tests {
         // A slide lamp never says room sounds, even with a file there.
         assert_eq!(
             get(&slide),
-            json!({"face_expressions": true, "rev": {"face_expressions": "r1"}})
+            json!({"face_expressions": true, "seen_activity": false,
+                   "rev": {"face_expressions": "r1", "seen_activity": "unknown"}})
         );
-        // Nor a lamp with lamp-seen off seen activity (#6543).
         std::fs::write(
             folder.join("seen-activity.json"),
             lamp_msgs::consent::bytes(SEEN_ACTIVITY, 5, lamp_msgs::consent::BY_VOICE),
@@ -583,21 +542,14 @@ mod tests {
         .unwrap();
         assert_eq!(
             get(&slide),
-            json!({"face_expressions": true, "rev": {"face_expressions": "r1"}})
-        );
-        let seen = Place {
-            seen_activity: true,
-            ..slide.clone()
-        };
-        assert_eq!(
-            get(&seen),
             json!({"face_expressions": true, "seen_activity": true,
                    "rev": {"face_expressions": "r1", "seen_activity": "yes-5"}})
         );
         assert_eq!(
             get(&no_slide),
-            json!({"face_expressions": true, "room_sounds": true,
-                   "rev": {"face_expressions": "r1", "room_sounds": "yes-5"}})
+            json!({"face_expressions": true, "room_sounds": true, "seen_activity": true,
+                   "rev": {"face_expressions": "r1", "room_sounds": "yes-5",
+                           "seen_activity": "yes-5"}})
         );
         // Taken back after the helper's r2; then a state that can't be
         // read: `unknown`, which the helper never matches.
@@ -607,9 +559,9 @@ mod tests {
             r#"{"version":1,"revs":{"face_expressions":{"wrote":"r2"}}}"#,
         )
         .unwrap();
-        assert_eq!(get(&slide)["rev"], json!({"face_expressions": "gone-r2"}));
+        assert_eq!(get(&slide)["rev"]["face_expressions"], "gone-r2");
         std::fs::write(folder.join(lamp_msgs::consent::STATE_FILE), "{").unwrap();
-        assert_eq!(get(&slide)["rev"], json!({"face_expressions": "unknown"}));
+        assert_eq!(get(&slide)["rev"]["face_expressions"], "unknown");
         assert_eq!(get(&no_slide)["rev"]["room_sounds"], "yes-5");
         let _ = std::fs::remove_dir_all(folder);
     }
@@ -625,7 +577,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let on = Place {
-            seen_activity: true,
             by_default: true,
             ..place_in(&folder, Path::new("/nowhere.sock"), true)
         };
