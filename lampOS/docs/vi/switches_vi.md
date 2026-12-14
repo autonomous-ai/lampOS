@@ -1262,12 +1262,11 @@ một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi động; m�
 tác dụng với ảnh tĩnh của mắt; unit nào còn đặt nó thì không thay đổi gì.
 Cũng đã bỏ khỏi giọng nói (#10152): `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`,
 ảnh từ tệp sight của mắt gửi kèm khi người bắt đầu nói, không unit nào đặt);
-unit nào còn đặt nó thì không thay đổi gì. Vẫn giữ, để làm tiếp theo quy tắc
-topic: tệp sight của mắt
-(`/run/lampos-eyes/sight.jpg`, còn phần khác đọc) cùng
-`tools/played/full-look-row.sh`, công cụ đo chi phí `--sight-from-look` của
-tệp đó; `look = { side = N }` của skill (không được làm, nhật ký ghi rằng có
-hỏi một cạnh).
+unit nào còn đặt nó thì không thay đổi gì. Cũng đã bỏ khỏi mắt (#10152): chính
+tệp sight (`--sight-file`, `--sight-from-look`), vì những phần cuối cùng đọc nó
+nay lấy `camera/image`, cùng `tools/played/full-look-row.sh`, công cụ đo chi
+phí của tệp đó. Vẫn giữ: `look = { side = N }` của skill (không được làm, nhật
+ký ghi rằng có hỏi một cạnh).
 
 Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
 (`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` chỉ
