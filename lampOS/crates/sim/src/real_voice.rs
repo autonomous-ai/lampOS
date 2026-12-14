@@ -549,6 +549,10 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
 /// A test below reads the unit and fails when one of these differs from it.
 const MEMORY_SWITCHES: &[(&str, &str)] = &[
+    ("LAMP_MEMORY_LINK_USED", "on"),
+    ("LAMP_MEMORY_NOTE_HABITS", "on"),
+    ("LAMP_MEMORY_ROOM_AFTER_FORGET", "on"),
+    ("LAMP_MEMORY_ROOM_SPEAKER", "on"),
     ("LAMP_SECOND_MEMORY_HITS", "on"),
     ("LAMP_MEMORY_RULES", "on"),
     ("LAMP_MEMORY_DAYS", "on"),
@@ -727,6 +731,7 @@ pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
 /// has (its behaviour always on) is not set. They matter only when lamp-name says `name/heard`, `name/rising` and `name/near` on the bus, which the virtual lamp
 /// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
 const NAME_SWITCHES: &[&str] = &[
+    "LAMP_NAME_OPENS_FLOOR_MS",
     "LAMP_SECOND_NAME_CARRIES",
     "LAMP_CALL_TAKES_NEXT_LINE",
     "LAMP_CALL_WORDS_OVER_WAIT",
@@ -750,6 +755,7 @@ const NAME_SWITCHES: &[&str] = &[
 /// of the unit is in [`NAME_SWITCHES`], and a test fails when the unit gains one in neither list.
 #[cfg(test)]
 const NAME_NOT_A_CALL: &[&str] = &[
+    "LAMP_NAMES_RECORD_TOLD",
     "LAMP_NAMES",
     "LAMP_NAMES_RENAME_ASKED",
     "LAMP_NAMES_RENAME_YES",

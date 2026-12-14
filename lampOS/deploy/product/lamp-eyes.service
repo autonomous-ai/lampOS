@@ -10,6 +10,10 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# Product defaults from the 14 December switch review (#10573).
+Environment=LAMP_EYES_SPEAKING_DROP_OUTLIER=on
+Environment=LAMP_EYES_SPEAKING_SKIP_JUMP=on
+Environment=LAMP_TURN_TO_ANSWERED=on
 Type=exec
 User=lampos
 Group=lampos
@@ -85,6 +89,8 @@ Environment=LAMP_EYES_NPU=on,mesh,print,asd
 # each miss removed the known file with their face still in view, the voice went cold and named nobody, and
 # their line went to the room (#5522: lamp-29e7, 122 cold lines in 1.5 days).
 Environment=LAMP_FACE_KNOWN_HOLD=on
+# Hide the identity until a fresh print resolves an uncertain hold (#5738).
+Environment=LAMP_FACE_KNOWN_UNSURE=on
 # A face turned away and back, on a new passing id, recognised at its first look, not up to 2 s later (#4486), and
 # with the hold above a new id beside the held one's said on humans/faces/tracked as following it (#4885, #5081):
 # the memory owner's call (C65). The name moves to the new id only by a print read as theirs (who::Held::printed).
