@@ -56,7 +56,7 @@ No wording or voice has been approved.
 
 | Field | Rule |
 |---|---|
-| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830, `LAMP_SERVICE_DOWN_LINE`), `signed_out` (accepted in the manifest only), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `lamp-setup recover`, `setup.md`, "When the saved network is gone") |
+| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830), `signed_out` (accepted in the manifest only), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `lamp-setup recover`, `setup.md`, "When the saved network is gone") |
 | `language` | A BCP 47 tag, matched exactly. `en` does not satisfy `en-US` |
 | `transcript` | The words in the recording, 1 to 240 bytes, no control characters. Kept for records and review; never sent anywhere to be spoken |
 | `voice`, `voice_revision` | What produced the recording, 1 to 64 bytes each |
@@ -199,7 +199,7 @@ call on #8235, 22 November). No time limit is added and no words are new:
 | Cause | Line | From |
 |---|---|---|
 | No internet (`provider_unavailable`) | "Sorry, I can't reach the internet right now. I'll be back soon." | the release's file, as before |
-| The internet up, the service alone down (`voice_service_unreachable`, `LAMP_SERVICE_DOWN_LINE`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
+| The internet up, the service alone down (`voice_service_unreachable`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
 
 A turn still says one failure line at most (#4332). A sound let through still
 gets nothing.
@@ -289,8 +289,7 @@ product, until 11 Dec; now it is always on and the unit sets nothing.
 
 ## Service down: the internet answers, the voice service doesn't (#830)
 
-With `LAMP_SERVICE_DOWN_LINE=on` and `LAMP_REACH_PROBE=on` (the offline
-voice is always on since 11 Dec), a link down past its 5 s grace while
+A link down past its grace period while
 `lamp-health --reach-probe on` finds the internet answering (a relay outage),
 and nothing else able to answer (no second route answering), is its own
 outage (`service_down_now`). Speech heard then is admitted as a local-only
@@ -302,7 +301,7 @@ alone. No "back online" follows it: the internet never left
 (`Outage::service`). Proposed words, for the owner to approve: "Sorry, I
 can't reach my voice service right now. I'll be back soon." With no
 recording the turn is `Skipped` and silent. Reported in
-`failure_notice_capability` as `service_down`. Off unless set.
+`failure_notice_capability` as `service_down`.
 
 **Ship the recording only with a voice that knows the kind.** The manifest
 is read whole: a `lamp-voice` from before this kind, given a manifest that

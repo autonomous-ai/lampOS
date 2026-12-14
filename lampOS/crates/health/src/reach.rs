@@ -1,12 +1,11 @@
-//! Whether the internet answers while the voice's link is down
+//! Whether the internet answers between conversations and during outages
 //! (`lamp-health serve --reach-probe on`, #830).
 //!
 //! `lamp/online` follows the voice's link to its speech service. On a
 //! product lamp that link goes through the company's relay, so a relay
 //! outage (17 Oct, 02:29) would read as no internet, and the lamp would say
-//! so with the internet fine. While the link is down, and only then, this
-//! asks the internet itself: a TCP connection to any of [`TARGETS`], at
-//! most every [`PROBE_EVERY`], each attempt bounded
+//! so with the internet fine. Health checks connectivity using a TCP
+//! connection to any of [`TARGETS`]. Each attempt is bounded
 //! by [`PROBE_WITHIN`]. Nothing is sent on a connection made; it is closed
 //! at once. The probe runs on its own thread, so the loop never waits.
 use std::{
@@ -24,13 +23,13 @@ use std::{
 /// mainland China, where the other two may be blocked or slow, still finds
 /// the internet (#6414). IPv4 only.
 pub const TARGETS: [&str; 3] = ["223.5.5.5:443", "1.1.1.1:443", "8.8.8.8:443"];
-/// How often the internet is asked while the link is down.
+/// How often to check while the internet answers.
 pub const PROBE_EVERY: Duration = Duration::from_secs(30);
 /// How long one probe may take, for all targets at once: 4 s, so a
 /// connection that takes 3 s across a slow border (#6414) still counts.
 /// Only a failing probe waits this long; one answering ends at once.
 pub const PROBE_WITHIN: Duration = Duration::from_secs(4);
-/// With the idle probe (`--reach-idle on`, #1844), how often the internet
+/// How often the internet
 /// is asked once a probe found it not answering, so its coming back is
 /// seen in seconds: on lamp-06c1 the Wi-Fi was back 38 s before the lamp
 /// knew (20 Oct 16:15).
@@ -53,8 +52,6 @@ pub struct Reach {
     last: Option<(Instant, bool)>,
     /// A probe under way, and when it began.
     running: Option<(Instant, Receiver<bool>)>,
-    /// Also asked with the link up ([`Reach::idle`]).
-    idle: bool,
     /// Whether the link was down at the last report time.
     link_was_down: bool,
 }
@@ -71,27 +68,12 @@ impl Reach {
             within,
             last: None,
             running: None,
-            idle: false,
             link_was_down: false,
         }
     }
 
-    /// Asked with the link up too (`--reach-idle on`, #1844): on the second
-    /// route as the only voice the link is said down only once a turn fails
-    /// on the network, so with nobody speaking the lamp would say online
-    /// through a whole outage (lamp-06c1, 20 Oct: 38 s and 13 s). Every
-    /// [`PROBE_EVERY`] while the internet answers, every
-    /// [`PROBE_EVERY_DOWN`] once it doesn't.
-    pub fn idle(mut self) -> Self {
-        self.idle = true;
-        self
-    }
-
-    /// Each report time: takes a probe that has ended, and while the link is
-    /// down starts one when the last is [`PROBE_EVERY`] old. With the link
-    /// up, what was found is forgotten, so the next outage asks at once;
-    /// idle ([`Reach::idle`]), it is kept and asked again with the link up,
-    /// and forgotten only as the link comes back.
+    /// Probe between conversations too. An unanswered probe shortens the
+    /// interval. A link transition invalidates the previous verdict.
     pub fn tend(&mut self, link_down: bool, now: Instant) {
         // The link back: a probe of the outage still running is dropped too,
         // or its "no" would be taken after the reset (the reviewer-lead on
@@ -123,19 +105,11 @@ impl Reach {
         let went_down = link_down && !self.link_was_down;
         let came_up = !link_down && self.link_was_down;
         self.link_was_down = link_down;
-        if !link_down && !self.idle {
-            self.last = None;
-            return;
-        }
-        // A new outage asks at once, idle or not; and idle, the link coming
-        // back forgets the outage's verdict, so `lamp/online` is the link's
-        // again at once, not offline from `reach` until the next probe (the
-        // reviewer-lead on #2261).
         if went_down || came_up {
             self.last = None;
         }
         let due = self.last.is_none_or(|(at, answered)| {
-            let every = if self.idle && !answered {
+            let every = if !answered {
                 PROBE_EVERY_DOWN.min(self.every)
             } else {
                 self.every
@@ -220,9 +194,6 @@ mod tests {
     fn the_internet_answering_while_the_link_is_down_is_found_and_forgotten_when_it_is_up() {
         let open = TcpListener::bind("127.0.0.1:0").unwrap();
         let mut reach = Reach::new(vec![closed(), open.local_addr().unwrap()]);
-        // The link up: nothing is asked.
-        reach.tend(false, Instant::now());
-        assert!(reach.running.is_none() && reach.verdict().is_none());
         // Down: one probe, and either target answering is enough.
         reach.tend(true, Instant::now());
         assert!(reach.running.is_some());
@@ -258,7 +229,7 @@ mod tests {
     #[test]
     fn idle_the_internet_is_asked_with_the_link_up_and_sooner_once_it_does_not_answer() {
         let every = Duration::from_millis(400);
-        let mut reach = Reach::with_times(vec![closed()], every, PROBE_WITHIN).idle();
+        let mut reach = Reach::with_times(vec![closed()], every, PROBE_WITHIN);
         let start = Instant::now();
         reach.tend(false, start);
         assert!(reach.running.is_some(), "asked with the link up");
@@ -274,18 +245,13 @@ mod tests {
         settle(&mut reach, false);
         // Answering: asked at `every`.
         let open = TcpListener::bind("127.0.0.1:0").unwrap();
-        let mut up =
-            Reach::with_times(vec![open.local_addr().unwrap()], every, PROBE_WITHIN).idle();
+        let mut up = Reach::with_times(vec![open.local_addr().unwrap()], every, PROBE_WITHIN);
         up.tend(false, Instant::now());
         settle(&mut up, false);
         assert_eq!(up.verdict(), Some(true), "kept with the link up");
         let ended = up.last.unwrap().0;
         up.tend(false, ended + every / 2);
         assert!(up.running.is_none());
-        // Not idle: nothing with the link up, as before.
-        let mut plain = Reach::with_times(vec![closed()], every, PROBE_WITHIN);
-        plain.tend(false, Instant::now());
-        assert!(plain.running.is_none() && plain.verdict().is_none());
     }
 
     /// The reviewer-lead on #2261: idle and not answering, asked again at
@@ -294,7 +260,7 @@ mod tests {
     #[test]
     fn idle_not_answering_is_asked_at_five_seconds_and_forgotten_when_the_link_comes_up() {
         let every = Duration::from_secs(60);
-        let mut reach = Reach::with_times(vec![closed()], every, PROBE_WITHIN).idle();
+        let mut reach = Reach::with_times(vec![closed()], every, PROBE_WITHIN);
         reach.tend(false, Instant::now());
         settle(&mut reach, false);
         assert_eq!(reach.verdict(), Some(false));
@@ -314,7 +280,7 @@ mod tests {
         // dropped: the one running after is begun then, not the outage's.
         // The outage's probe never answers (its sender is held here), so
         // this holds on any host (the reviewer-lead on #2261).
-        let mut slow = Reach::with_times(vec![closed()], every, PROBE_WITHIN).idle();
+        let mut slow = Reach::with_times(vec![closed()], every, PROBE_WITHIN);
         let (_never, outage_probe) = mpsc::sync_channel::<bool>(1);
         let down_at = Instant::now();
         slow.link_was_down = true;
