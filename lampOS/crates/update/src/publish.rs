@@ -214,7 +214,10 @@ pub fn make_with(
                 .max(manifest::ORDER_UPDATER)
                 // A lamp with the factory's acceleration drop-in climbs to
                 // an updater that admits it (#7946).
-                .max(manifest::ACCELERATION_UPDATER),
+                .max(manifest::ACCELERATION_UPDATER)
+                // A HAT v2 lamp with the kit's privacy drop-in climbs to an
+                // updater that admits it (#9865).
+                .max(manifest::HATV2_DEV_PRIVACY_UPDATER),
         );
     }
     // The Store's switch file among the settings: an older updater refuses
@@ -311,7 +314,8 @@ mod tests {
             Vec::new(),
         )
         .unwrap();
-        assert_eq!(made.min_updater, Some(manifest::DEVELOPER_KIT_UPDATER));
+        // The kit's floor, under the HAT v2 privacy drop-in's (#9865).
+        assert_eq!(made.min_updater, Some(manifest::HATV2_DEV_PRIVACY_UPDATER));
         assert!(made.files.iter().any(|file| file.name == "lamp-bridge"));
         assert!(
             made.units
@@ -321,7 +325,7 @@ mod tests {
         let bytes = serde_json::to_vec(&made).unwrap();
         assert_eq!(
             manifest::too_old(&bytes, 13).unwrap().needed,
-            manifest::DEVELOPER_KIT_UPDATER
+            manifest::HATV2_DEV_PRIVACY_UPDATER
         );
     }
 
@@ -375,13 +379,18 @@ mod tests {
             Vec::new(),
         )
         .unwrap();
-        assert_eq!(made.min_updater, Some(manifest::ACCELERATION_UPDATER));
+        assert_eq!(made.min_updater, Some(manifest::HATV2_DEV_PRIVACY_UPDATER));
         // An updater of level 8, which restarts lamp-controls before the
         // voice, reads the build as too new for it and takes only the
         // lamp-update it carries (second-P1); this updater reads it whole.
         let bytes = serde_json::to_vec(&made).unwrap();
         let too_old = manifest::too_old(&bytes, manifest::ADDS_UPDATER).unwrap();
-        assert_eq!(too_old.needed, manifest::ACCELERATION_UPDATER);
+        assert_eq!(too_old.needed, manifest::HATV2_DEV_PRIVACY_UPDATER);
+        assert_eq!(too_old.carried.unwrap().name, "lamp-update");
+        // A level-14 updater, which refuses the HAT v2 kit's privacy
+        // drop-in, takes only the lamp-update too, one that admits it (#9865).
+        let too_old = manifest::too_old(&bytes, manifest::DEVELOPER_KIT_UPDATER).unwrap();
+        assert_eq!(too_old.needed, manifest::HATV2_DEV_PRIVACY_UPDATER);
         assert_eq!(too_old.carried.unwrap().name, "lamp-update");
         assert!(manifest::too_old(&bytes, manifest::UPDATER).is_none());
         assert_eq!(made.units.len(), 3);
@@ -481,7 +490,7 @@ mod tests {
             Vec::new(),
         )
         .unwrap();
-        assert_eq!(made.min_updater, Some(manifest::ACCELERATION_UPDATER));
+        assert_eq!(made.min_updater, Some(manifest::HATV2_DEV_PRIVACY_UPDATER));
         let units: Vec<String> = made.units.iter().map(Unit::file_name).collect();
         assert_eq!(
             units,
