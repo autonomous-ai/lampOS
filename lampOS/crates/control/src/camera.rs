@@ -9,13 +9,15 @@
 //! as a `camera.frame` event, [`FPS_MOST`] a second at most. So the eyes and
 //! the voice go on as before, and nothing here holds the device.
 //!
+//! The fast stream takes every frame the camera makes from `camera/image`
+//! instead, the eyes' topic for any program on the lamp
+//! ([`crate::camera_topic`], #10152), subscribed only while it runs.
+//!
 //! Never while the lamp is private: the privacy switch ends every stream at
 //! once with a `camera.ended` event and refuses a snapshot, whatever the
 //! file holds. The voice stops the eyes' camera then too, so the file goes,
 //! but the door doesn't wait on that.
 use std::collections::HashMap;
-use std::io::{Read as _, Write as _};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -142,15 +144,19 @@ pub type Private = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Where the fast stream's binary frames go, once the server has given it.
 pub type Sink = Arc<std::sync::OnceLock<crate::parts::Binary>>;
-/// The fast stream's sizes: the camera's own 25 fps MJPEG modes, as the eyes
-/// serve them (`lamp_eyes::tap`). The first is the default: a quarter of
-/// the bytes, for a link over a tunnel.
+/// The fast stream's sizes. The camera runs at one size whoever reads it
+/// (1280 by 960 on the product, #10152): `640x480`, the default, is each
+/// frame halved ([`crate::camera_topic::half`]), about a third of the
+/// bytes, for a link over a tunnel; `1280x720` is each frame as the camera made
+/// it, 1280 by 960. Each frame's header says its own size.
 pub const SIZES: [&str; 2] = ["640x480", "1280x720"];
-/// A camera frame larger than this is not sent.
+/// A camera frame larger than this is not read or sent.
 pub const CAMERA_FRAME_MAX: usize = 512 * 1024;
-/// How long the fast stream waits to connect to the eyes, and for a frame
-/// before it looks again.
-const FAST_WAIT: Duration = Duration::from_millis(500);
+/// How long the fast stream waits for a frame before it looks at the rest
+/// again: the lamp turning private ends a stream within it, as the slow
+/// path's look ([`LOOK_EVERY`]) does, though the camera stops saying frames
+/// then.
+const FAST_WAIT: Duration = LOOK_EVERY;
 
 /// A size asked for, if it's one of [`SIZES`], as width and height.
 pub fn size_of(size: &str) -> Option<(u32, u32)> {
@@ -163,7 +169,7 @@ pub fn size_of(size: &str) -> Option<(u32, u32)> {
 
 /// One fast frame as it goes on the WebSocket, binary: the header's length
 /// (4 bytes, big-endian), the header (JSON: `ev` `camera.frame`, `bytes`,
-/// `width`, `height`, `fps_now`), then the JPEG.
+/// `width`, `height`, `fps_now`, `age_ms`), then the JPEG.
 pub fn binary_frame(header: &Value, jpeg: &[u8]) -> Vec<u8> {
     let header = header.to_string().into_bytes();
     let length = u32::try_from(header.len())
@@ -302,8 +308,8 @@ pub struct Camera {
     /// all (it is never seen unmarked).
     mark: Option<(Mark, Drawn)>,
     rate: Arc<Rate>,
-    /// The eyes' frames socket and where its frames go: the fast stream.
-    fast: Option<(PathBuf, Sink)>,
+    /// `camera/image` and where its frames go: the fast stream.
+    fast: Option<(crate::camera_topic::Topic, Sink)>,
     /// A camera that opens when asked (a desktop's, `--camera-opens-on-demand`):
     /// the ring's mark is asked before the sight file is read, and a closed
     /// camera has [`OPENS_WITHIN`] to give its first frame. Off, as the eyes'
@@ -331,10 +337,10 @@ impl Camera {
         self
     }
 
-    /// The fast stream: every frame the camera makes, from the eyes' frames
-    /// socket, as binary frames through `sink`.
-    pub fn fast(mut self, socket: PathBuf, sink: Sink) -> Self {
-        self.fast = Some((socket, sink));
+    /// The fast stream: every frame the camera makes, from `camera/image`
+    /// (`topic`), as binary frames through `sink`.
+    pub fn fast(mut self, topic: crate::camera_topic::Topic, sink: Sink) -> Self {
+        self.fast = Some((topic, sink));
         self
     }
 
@@ -429,18 +435,15 @@ impl Camera {
             (self.sight.clone(), self.private.clone(), client.to_owned());
         let rate = self.rate.clone();
         let on_demand = self.on_demand;
-        // The fast stream when the eyes serve their frames: every frame the
-        // camera makes, at the size asked. Else the eyes' newest frame.
+        // The fast stream where `camera/image` is read: every frame the
+        // camera makes, at the size asked, subscribed only while this stream
+        // runs. Else the eyes' newest frame.
         let asked = size.unwrap_or(SIZES[0]);
-        let fast = self.fast.as_ref().and_then(|(socket, sink)| {
+        let fast = self.fast.as_ref().and_then(|(topic, sink)| {
             let sink = sink.get()?.clone();
             let size = size_of(asked)?;
-            let mut reader = UnixStream::connect(socket).ok()?;
-            reader.set_write_timeout(Some(FAST_WAIT)).ok()?;
-            reader
-                .write_all(format!("{}x{}\n", size.0, size.1).as_bytes())
-                .ok()?;
-            Some((reader, sink, size))
+            let reading = topic.subscribe().ok()?;
+            Some((reading, sink, size))
         });
         let fast_size = fast.as_ref().map(|(_, _, _)| asked.to_owned());
         std::thread::spawn(move || {
@@ -453,12 +456,12 @@ impl Camera {
                 shown(&drawn, &client, started)
             };
             match fast {
-                Some((reader, sink, size)) => {
+                Some((reading, sink, size)) => {
                     let send = |frame: &[u8]| {
                         sink(&client, crate::parts::Media::Camera, Some(turn), frame);
                     };
                     run_fast(
-                        reader,
+                        reading,
                         size,
                         fps,
                         &running,
@@ -586,14 +589,17 @@ fn run(
     }
 }
 
-/// One fast stream, on its own thread: each frame the eyes pass on, at most
-/// `fps` a second, as a binary frame through `send`, the mark asked before
-/// each. Ends when `running` is cleared, the lamp turns private, the eyes
-/// let it go (the camera closed), or no frame comes for [`GONE_AFTER`].
+/// One fast stream, on its own thread: the newest `camera/image` frame as
+/// it comes, at most `fps` a second, read, made the size asked
+/// ([`crate::camera_topic::for_size`]) and sent as a binary frame through
+/// `send`, the mark asked before each. A frame the pace passes over is never
+/// read. Ends when `running` is cleared, the lamp turns private, or no frame
+/// comes for [`GONE_AFTER`] (the camera closed); the subscription goes with
+/// it.
 #[allow(clippy::too_many_arguments)]
 fn run_fast(
-    mut reader: UnixStream,
-    (width, height): (u32, u32),
+    mut reading: crate::camera_topic::Reading,
+    asked: (u32, u32),
     fps: u8,
     running: &AtomicBool,
     private: &Private,
@@ -602,10 +608,10 @@ fn run_fast(
     send: &dyn Fn(&[u8]),
     tell: &dyn Fn(Value),
 ) {
-    let _ = reader.set_read_timeout(Some(FAST_WAIT));
     let mut pace = Pace::new(fps);
     let mut marked_at = None;
     let mut fresh_at = std::time::Instant::now();
+    let mut last: Option<SystemTime> = None;
     let ended = |why: &str| {
         running.store(false, Ordering::SeqCst);
         tell(json!({"ev": "camera.ended", "why": why}));
@@ -614,31 +620,23 @@ fn run_fast(
         if private() {
             return ended("the lamp is private");
         }
-        let mut length = [0u8; 4];
-        match reader.read_exact(&mut length) {
-            Ok(()) => {}
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) =>
-            {
+        // Every frame said counts toward the camera's rate, sent or not.
+        let newest = reading.newest(FAST_WAIT, &mut |said| {
+            rate.saw(said.stamp(), std::time::Instant::now());
+        });
+        let said = match newest {
+            Ok(Some(said)) => said,
+            Ok(None) => {
                 if fresh_at.elapsed() >= GONE_AFTER {
                     return ended("the camera is closed");
                 }
                 continue;
             }
             Err(_) => return ended("the camera is closed"),
-        }
-        let length = u32::from_be_bytes(length) as usize;
-        let mut jpeg = vec![0u8; length];
-        if reader.read_exact(&mut jpeg).is_err() {
-            return ended("the camera is closed");
-        }
+        };
         let now = std::time::Instant::now();
         fresh_at = now;
-        rate.saw(SystemTime::now(), now);
-        if length > CAMERA_FRAME_MAX || !pace.ready(now) {
+        if last == Some(said.stamp()) || !pace.ready(now) {
             continue;
         }
         // The mark is on the ring before the picture leaves, as the ring
@@ -648,7 +646,7 @@ fn run_fast(
             Shown::NotYet => continue,
             Shown::Never => return ended(MARK_NOT_SHOWN),
         }
-        // Private since the read began (it may wait up to `FAST_WAIT`): not
+        // Private since the wait began (it waits up to `FAST_WAIT`): not
         // this frame either (Thirteen's P3 on #4521).
         if private() {
             return ended("the lamp is private");
@@ -657,10 +655,30 @@ fn run_fast(
         if !running.load(Ordering::SeqCst) {
             return;
         }
+        let Ok(jpeg) = reading.read(&said, lamp_ipc::monotonic_us()) else {
+            continue;
+        };
+        let Ok((jpeg, (width, height))) =
+            crate::camera_topic::for_size(jpeg, (said.image.width, said.image.height), asked)
+        else {
+            continue;
+        };
+        if jpeg.len() > CAMERA_FRAME_MAX {
+            continue;
+        }
+        // Private or ended while it was read and made the size asked.
+        if private() {
+            return ended("the lamp is private");
+        }
+        if !running.load(Ordering::SeqCst) {
+            return;
+        }
         pace.sent(now);
+        last = Some(said.stamp());
+        let age_ms = lamp_ipc::monotonic_us().saturating_sub(said.captured_us()) / 1_000;
         let header = json!({
-            "ev": "camera.frame", "bytes": length, "width": width, "height": height,
-            "fps_now": rate.now(),
+            "ev": "camera.frame", "bytes": jpeg.len(), "width": width, "height": height,
+            "fps_now": rate.now(), "age_ms": age_ms,
         });
         send(&binary_frame(&header, &jpeg));
     }
@@ -967,26 +985,24 @@ mod tests {
         camera.end("c_2");
     }
 
-    #[test]
-    fn the_fast_stream_sends_each_eyes_frame_as_a_binary_frame_at_the_size_asked() {
-        let folder = dir();
-        let (sight, socket) = (folder.join("sight.jpg"), folder.join("frames.sock"));
+    /// A fast stream of `size` from a `camera/image` of the test's: the
+    /// eyes' side writes `frame` beside its file and renames it over it,
+    /// then says it, 20 times 40 ms apart. The stream's answer, and what
+    /// went through its sink.
+    fn fast_stream(size: Option<&str>, frame: &[u8]) -> (Value, Vec<Vec<u8>>) {
+        // Short: a bus's socket path is at most 103 bytes.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "lcf-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+        let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
+        let sight = folder.join("sight.jpg");
         std::fs::write(&sight, JPEG).unwrap();
-        // The eyes' side: says nothing back, writes 10 frames 20 ms apart.
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let eyes = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut asked = [0u8; 8];
-            stream.read_exact(&mut asked).unwrap();
-            for _ in 0..10 {
-                stream
-                    .write_all(&(JPEG.len() as u32).to_be_bytes())
-                    .unwrap();
-                stream.write_all(JPEG).unwrap();
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            String::from_utf8(asked.to_vec()).unwrap()
-        });
         let got: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
         let into = got.clone();
         let sink: Sink = Arc::default();
@@ -1000,27 +1016,299 @@ mod tests {
         ));
         let mut camera = Camera::new(sight, Arc::new(|| false))
             .marking(Arc::new(|_, _| {}), drawn_now())
-            .fast(socket, sink);
+            .fast(topic.clone(), sink);
         let events: Events = Arc::new(|_, _| {});
-        let answer = camera.stream("c_1", true, Some(30), None, events).unwrap();
+        let answer = camera.stream("c_1", true, Some(30), size, events).unwrap();
+        let mut eyes = bus
+            .publisher_declared(
+                lamp_msgs::ImageRef::TOPIC,
+                &lamp_msgs::ImageRef::declaration(),
+                crate::camera_topic::EYES_SOURCE,
+            )
+            .unwrap();
+        eyes.expires_after(Some(Duration::from_secs(2)));
+        let size = crate::camera_topic::jpeg_size(frame).unwrap();
+        for _ in 0..20 {
+            let beside = folder.join("camera.jpg.new");
+            std::fs::write(&beside, frame).unwrap();
+            std::fs::rename(&beside, topic.file()).unwrap();
+            let stamp = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_secs_f64();
+            eyes.publish_json(
+                lamp_ipc::monotonic_us(),
+                &lamp_msgs::ImageRef {
+                    path: topic.file().to_str().unwrap().to_owned(),
+                    width: size.0,
+                    height: size.1,
+                    encoding: "jpeg".to_owned(),
+                    stamp,
+                },
+            )
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        camera.end("c_1");
+        let got = got.lock().unwrap().clone();
+        (answer, got)
+    }
+
+    /// Each binary frame's header and its JPEG.
+    fn parts(frame: &[u8]) -> (Value, &[u8]) {
+        let length = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+        (
+            serde_json::from_slice(&frame[4..4 + length]).unwrap(),
+            &frame[4 + length..],
+        )
+    }
+
+    #[test]
+    fn the_fast_stream_sends_each_camera_image_frame_halved_at_640x480() {
+        let camera = crate::camera_topic::synthetic(1_280, 960);
+        let (answer, got) = fast_stream(None, &camera);
         assert_eq!(
             (answer["fast"].as_bool(), answer["size"].as_str()),
             (Some(true), Some("640x480"))
         );
-        assert_eq!(eyes.join().unwrap(), "640x480\n");
-        std::thread::sleep(Duration::from_millis(200));
-        camera.end("c_1");
-        let got = got.lock().unwrap();
-        assert!(got.len() >= 5, "{}", got.len());
-        // Each: the header's length, the header, the JPEG.
-        let frame = &got[0];
-        let length = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
-        let header: Value = serde_json::from_slice(&frame[4..4 + length]).unwrap();
+        assert!(got.len() >= 3, "{}", got.len());
+        for frame in &got {
+            let (header, jpeg) = parts(frame);
+            assert_eq!(
+                (
+                    header["ev"].as_str(),
+                    header["width"].as_u64(),
+                    header["height"].as_u64()
+                ),
+                (Some("camera.frame"), Some(640), Some(480))
+            );
+            assert_eq!(header["bytes"].as_u64(), Some(jpeg.len() as u64));
+            assert!(header["age_ms"].as_u64().is_some_and(|age| age < 1_000));
+            assert_eq!(crate::camera_topic::jpeg_size(jpeg), Some((640, 480)));
+        }
+    }
+
+    #[test]
+    fn at_1280x720_the_fast_stream_sends_the_cameras_own_frame_as_it_is() {
+        let camera = crate::camera_topic::synthetic(1_280, 960);
+        let (answer, got) = fast_stream(Some("1280x720"), &camera);
+        assert_eq!(answer["size"].as_str(), Some("1280x720"));
+        assert!(got.len() >= 3, "{}", got.len());
+        let (header, jpeg) = parts(&got[0]);
         assert_eq!(
-            (header["ev"].as_str(), header["width"].as_u64()),
-            (Some("camera.frame"), Some(640))
+            (header["width"].as_u64(), header["height"].as_u64()),
+            (Some(1_280), Some(960))
         );
-        assert_eq!(&frame[4 + length..], JPEG);
+        assert_eq!(jpeg, camera);
+    }
+
+    /// The PM's condition on lifting lamp-control's hide of the eyes'
+    /// folder (Queue c7688637392, ruling 1): `camera/image` is subscribed
+    /// to, and a frame's file read, only while a stream runs (a stream the
+    /// session lets in only with the `camera` grant,
+    /// `session::tests::a_camera_stream_without_the_camera_grant_never_reaches_the_camera`).
+    /// With the eyes saying frames all along: nothing before the stream,
+    /// reads while it runs, and none once it ends.
+    #[test]
+    fn camera_image_is_subscribed_and_read_only_while_a_stream_runs() {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "lcr-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+        let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
+        let sight = folder.join("sight.jpg");
+        std::fs::write(&sight, JPEG).unwrap();
+        let sink: Sink = Arc::default();
+        let _ = sink.set(Arc::new(|_: &str, _, _: Option<u64>, _: &[u8]| true));
+        let mut camera = Camera::new(sight, Arc::new(|| false))
+            .marking(Arc::new(|_, _| {}), drawn_now())
+            .fast(topic.clone(), sink);
+        let mut eyes = bus
+            .publisher_declared(
+                lamp_msgs::ImageRef::TOPIC,
+                &lamp_msgs::ImageRef::declaration(),
+                crate::camera_topic::EYES_SOURCE,
+            )
+            .unwrap();
+        eyes.expires_after(Some(Duration::from_secs(2)));
+        let frame = crate::camera_topic::synthetic(640, 480);
+        let say = |eyes: &mut lamp_bus::Publisher, count: u32| {
+            for _ in 0..count {
+                let beside = folder.join("camera.jpg.new");
+                std::fs::write(&beside, &frame).unwrap();
+                std::fs::rename(&beside, topic.file()).unwrap();
+                let stamp = SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs_f64();
+                eyes.publish_json(
+                    lamp_ipc::monotonic_us(),
+                    &lamp_msgs::ImageRef {
+                        path: topic.file().to_str().unwrap().to_owned(),
+                        width: 640,
+                        height: 480,
+                        encoding: "jpeg".to_owned(),
+                        stamp,
+                    },
+                )
+                .unwrap();
+                std::thread::sleep(Duration::from_millis(40));
+            }
+        };
+        let listeners = || bus.subscribers(lamp_msgs::ImageRef::TOPIC).unwrap().len();
+        // No stream: no subscriber, no file opened.
+        say(&mut eyes, 10);
+        assert_eq!((listeners(), topic.reads()), (0, 0));
+        // A snapshot reads the sight file, never camera/image.
+        camera.snapshot("c_1").unwrap();
+        assert_eq!((listeners(), topic.reads()), (0, 0));
+        // A stream: subscribed, and its frames read.
+        let events: Events = Arc::new(|_, _| {});
+        let answer = camera.stream("c_1", true, Some(25), None, events).unwrap();
+        assert_eq!(answer["fast"], true);
+        assert_eq!(listeners(), 1);
+        say(&mut eyes, 10);
+        assert!(topic.reads() > 0);
+        // Ended: the subscription goes with it (within one wait), and no
+        // file is opened after.
+        camera.end("c_1");
+        std::thread::sleep(FAST_WAIT + Duration::from_millis(500));
+        assert_eq!(listeners(), 0);
+        let read = topic.reads();
+        say(&mut eyes, 10);
+        assert_eq!(topic.reads(), read);
+    }
+
+    /// The fast path's own privacy and mark (the review of this change): a
+    /// stream ends at once when the lamp turns private, though the eyes go
+    /// on saying frames, and one whose mark the ring never draws sends
+    /// nothing, opens no frame's file, and ends.
+    #[test]
+    fn a_fast_stream_ends_at_once_when_private_and_reads_nothing_unmarked() {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        for unmarked in [false, true] {
+            let folder = std::env::temp_dir().join(format!(
+                "lcp-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+            let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
+            let sight = folder.join("sight.jpg");
+            std::fs::write(&sight, JPEG).unwrap();
+            let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let counted = sent.clone();
+            let sink: Sink = Arc::default();
+            let _ = sink.set(Arc::new(move |_: &str, _, _: Option<u64>, _: &[u8]| {
+                counted.fetch_add(1, Ordering::SeqCst);
+                true
+            }));
+            let private = Arc::new(AtomicBool::new(false));
+            let watching = private.clone();
+            let drawn: Drawn = if unmarked {
+                Arc::new(|_| None)
+            } else {
+                drawn_now()
+            };
+            let mut camera = Camera::new(sight, Arc::new(move || watching.load(Ordering::SeqCst)))
+                .marking(Arc::new(|_, _| {}), drawn)
+                .fast(topic.clone(), sink);
+            let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+            let into = seen.clone();
+            let events: Events = Arc::new(move |_, event| into.lock().unwrap().push(event));
+            camera.stream("c_1", true, Some(25), None, events).unwrap();
+            let mut eyes = bus
+                .publisher_declared(
+                    lamp_msgs::ImageRef::TOPIC,
+                    &lamp_msgs::ImageRef::declaration(),
+                    crate::camera_topic::EYES_SOURCE,
+                )
+                .unwrap();
+            eyes.expires_after(Some(Duration::from_secs(2)));
+            let frame = crate::camera_topic::synthetic(640, 480);
+            let mut say = |count: u32| {
+                for _ in 0..count {
+                    let beside = folder.join("camera.jpg.new");
+                    std::fs::write(&beside, &frame).unwrap();
+                    std::fs::rename(&beside, topic.file()).unwrap();
+                    let stamp = SystemTime::now()
+                        .duration_since(SystemTime::UNIX_EPOCH)
+                        .unwrap()
+                        .as_secs_f64();
+                    eyes.publish_json(
+                        lamp_ipc::monotonic_us(),
+                        &lamp_msgs::ImageRef {
+                            path: topic.file().to_str().unwrap().to_owned(),
+                            width: 640,
+                            height: 480,
+                            encoding: "jpeg".to_owned(),
+                            stamp,
+                        },
+                    )
+                    .unwrap();
+                    std::thread::sleep(Duration::from_millis(40));
+                }
+            };
+            let ended = |seen: &Mutex<Vec<Value>>| {
+                seen.lock()
+                    .unwrap()
+                    .iter()
+                    .find(|event| event["ev"] == "camera.ended")
+                    .map(|event| event["why"].as_str().unwrap_or_default().to_owned())
+            };
+            if unmarked {
+                // Frames said for longer than the mark's second: none sent, no
+                // file opened, and the stream ends saying why.
+                say(40);
+                assert_eq!(sent.load(Ordering::SeqCst), 0);
+                assert_eq!(topic.reads(), 0);
+                assert_eq!(ended(&seen).as_deref(), Some(MARK_NOT_SHOWN));
+            } else {
+                say(10);
+                assert!(topic.reads() > 0);
+                // Private, the eyes still saying frames: ended within a few
+                // looks, and nothing read or sent after.
+                private.store(true, Ordering::SeqCst);
+                let turned = std::time::Instant::now();
+                while ended(&seen).is_none() && turned.elapsed() < Duration::from_secs(2) {
+                    say(1);
+                }
+                assert_eq!(ended(&seen).as_deref(), Some("the lamp is private"));
+                assert!(
+                    turned.elapsed() < Duration::from_millis(500),
+                    "{:?}",
+                    turned.elapsed()
+                );
+                std::thread::sleep(FAST_WAIT * 5);
+                let (read, went) = (topic.reads(), sent.load(Ordering::SeqCst));
+                say(10);
+                assert_eq!((topic.reads(), sent.load(Ordering::SeqCst)), (read, went));
+            }
+            camera.end("c_1");
+        }
+    }
+
+    #[test]
+    fn without_the_eyes_folder_a_stream_takes_the_sight_file() {
+        let folder = dir();
+        let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+        assert!(crate::camera_topic::Topic::at(bus, &folder.join("hidden")).is_none());
+        // And a camera with no fast source answers as the sight file's.
+        let sight = folder.join("sight.jpg");
+        std::fs::write(&sight, JPEG).unwrap();
+        let mut camera =
+            Camera::new(sight, Arc::new(|| false)).marking(Arc::new(|_, _| {}), drawn_now());
+        let events: Events = Arc::new(|_, _| {});
+        let answer = camera.stream("c_1", true, Some(5), None, events).unwrap();
+        assert!(answer.get("fast").is_none(), "{answer}");
+        camera.end("c_1");
     }
 
     #[test]

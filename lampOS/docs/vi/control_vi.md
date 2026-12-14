@@ -51,8 +51,9 @@ và thoát với mã 0.
 - **Quyền:** `body`, `light`, `speak`, `look`, `hear`, `sound`; và `volume`
   (#8610): chỉ âm lượng loa (thao tác `volume`, trạng thái `volume`,
   `volume.changed`), không bao giờ phát tiếng; `speak` cũng bao gồm nó.
-- **Không bao giờ qua cửa này:** khung hình camera, âm thanh, bản ghi lời
-  nói, dấu khuôn mặt hay tên.
+- **Không bao giờ qua cửa này:** khung hình camera (trừ với quyền `camera`,
+  xem "Camera: luồng nhanh" bên dưới), âm thanh, bản ghi lời nói, dấu khuôn
+  mặt hay tên.
 
 ## Đường truyền
 
@@ -114,6 +115,28 @@ owner hasn't said yes to this skill's task", như trước. Test:
 `a_fixed_writes_run_is_minted_its_one_write_grant`,
 `a_fixed_writes_run_names_its_run_to_lamp_services`,
 `a_fixed_writes_contentless_call_is_given_the_skills_write`.
+
+## Camera: luồng nhanh (`camera.stream`, #10152)
+
+Với quyền `camera`, `camera.stream` gửi mọi khung hình camera tạo ra dưới
+dạng tin nhắn WebSocket nhị phân (câu trả lời có `fast: true`). Khung hình lấy
+từ topic `camera/image` của mắt trên bus (tệp
+`/run/lampos-eyes-image/camera.jpg`, 25 khung hình một giây, 1280x960 trên sản
+phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.sock`. Socket
+đó, phần "tap" của mắt và công tắc `LAMP_EYES_FAST_STREAM` đã bị bỏ.
+
+- lamp-control chỉ đăng ký `camera/image`, và chỉ đọc tệp, khi một luồng đang
+  chạy; khung hình bị bỏ qua theo `fps` thì không bao giờ được đọc.
+- Mỗi khung hình được kiểm như ảnh "nhìn" của voice: do mắt nói (`eyes`),
+  đúng tệp đó, chụp không quá 1 s trước, mở không theo liên kết, là tệp thường
+  tối đa 512 KiB, một JPEG trọn vẹn có kích thước đúng như tin nhắn.
+- Camera chạy ở một kích thước cho mọi bên đọc. `size` `640x480` (mặc định):
+  mỗi khung hình được thu nhỏ một nửa bằng libjpeg-turbo; `1280x720`: khung
+  hình gốc của camera, 1280x960. Phần đầu mỗi khung hình cho biết `width`,
+  `height` thật và `age_ms` (từ lúc chụp đến lúc gửi).
+- Nơi lamp-control không thấy thư mục đó (ví dụ đèn mô phỏng), luồng gửi tệp
+  ảnh nhìn 320 điểm ảnh của mắt như trước. `camera.snapshot` vẫn đọc tệp ảnh
+  nhìn đó.
 
 ## Ai thắng
 

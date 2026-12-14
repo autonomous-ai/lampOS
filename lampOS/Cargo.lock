@@ -2414,6 +2414,7 @@ dependencies = [
  "lamp-skills",
  "lamp-voice",
  "libc",
+ "mozjpeg-sys",
  "rcgen",
  "ring",
  "rustix",

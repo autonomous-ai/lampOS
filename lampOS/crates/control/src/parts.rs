@@ -489,10 +489,14 @@ impl Lamp {
     /// never while `watch` says the lamp is private: after [`Self::watching`],
     /// whose watch it reads. Without a watch nothing tells the door the lamp
     /// is private, so the camera is refused.
-    /// The camera's fast stream from the eyes' frames socket, its frames
+    /// The camera's fast stream from `camera/image` (`topic`), its frames
     /// sent through `sink` once the server has set it.
-    pub fn fast_frames(mut self, socket: PathBuf, sink: crate::camera::Sink) -> Self {
-        self.camera = self.camera.map(|camera| camera.fast(socket, sink));
+    pub fn fast_frames(
+        mut self,
+        topic: crate::camera_topic::Topic,
+        sink: crate::camera::Sink,
+    ) -> Self {
+        self.camera = self.camera.map(|camera| camera.fast(topic, sink));
         self
     }
 

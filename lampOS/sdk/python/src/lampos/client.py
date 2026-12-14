@@ -1468,9 +1468,11 @@ class Lamp:
     async def camera_stream(self, on: bool = True, fps: int | None = None, size: str | None = None) -> dict:
         """Pictures as `camera.frame` events (`lamp.on("camera.frame", ...)`), at
         most `fps` a second (1 to 30), until `camera_stream(False)`, `stop`, or
-        a `camera.ended` event. Where the eyes serve every frame (the answer's
-        `fast: true`), each comes as the camera made it, `size` `640x480` (the
-        default) or `1280x720`, with the JPEG as `data` (bytes); otherwise the
+        a `camera.ended` event. Where lamp-control reads `camera/image` (the
+        answer's `fast: true`), each frame the camera makes comes with the JPEG
+        as `data` (bytes): at `size` `640x480` (the default) the camera's frame
+        halved, at `1280x720` the camera's own frame (1280x960 on the product),
+        its header giving its own `width`, `height` and `age_ms`; otherwise the
         eyes' newest frame, about 1 to 2 a second, with `jpeg` in base64. Each
         frame and the answer carry `fps_now`."""
         fields: dict[str, Any] = {"on": on}
