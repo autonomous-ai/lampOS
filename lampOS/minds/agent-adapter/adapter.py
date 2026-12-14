@@ -11,6 +11,7 @@ import queue
 import select
 import signal
 import socket
+import sys
 import subprocess
 import threading
 import time
@@ -65,6 +66,7 @@ set_timer set_reminder repeat_reminder list_reminders cancel_reminder snooze_rem
 take_a_look look_at_my_desk stop_looking_at_my_desk weather the_time use_skill
 """.split())
 SKILLS = ()
+DROPPED = set()  # --skills names already reported as not declared by the voice
 # Compaction may extend a wait, but never by more than this in total (HOLD P2-4); stop() then kills.
 # LAMP_MIND_COMPACTION_CAP shortens it for the offline tests.
 COMPACTION_CAP = float(os.environ.get("LAMP_MIND_COMPACTION_CAP") or 60)
@@ -551,21 +553,32 @@ def offered(f):
         return None
     if f["name"] != "use_skill":
         return f
-    if not SKILLS:
-        return None
     given = (f.get("inputSchema") or {}).get("properties") or {}
+    declared = (given.get("skill") or {}).get("enum")
+    declared = declared if isinstance(declared, list) else []
+    # Only names the voice itself declares, exactly as it spells them.
+    names = [n for n in SKILLS if n in declared]
+    for n in sorted(set(SKILLS) - set(names) - DROPPED):
+        DROPPED.add(n)
+        print(f"lamp-mind: --skills {n}: not a skill the voice declares, dropped", file=sys.stderr, flush=True)
+    if not names:
+        return None
     properties = {k: given[k] for k in ("choice", "flag", "kind") if isinstance(given.get(k), dict)}
-    properties["skill"] = dict(type="string", enum=list(SKILLS), description="The skill's name.")
-    return dict(f, description="Run one of these lamp skills by name: " + ", ".join(SKILLS) + ".",
+    properties["skill"] = dict(type="string", enum=names, description="The skill's name.")
+    return dict(f, description="Run one of these lamp skills by name: " + ", ".join(names) + ".",
                 inputSchema=dict(type="object", properties=properties, required=["skill"]))
 
 
-def permitted(params):
-    """Whether an MCP tools/call may reach the lamp: an allowed function, and for use_skill a named skill."""
+def permitted(params, tools):
+    """Whether an MCP tools/call may reach the lamp: a function offered to this session, and for
+    use_skill one of the skills its offered declaration names."""
     name, arguments = params.get("name"), params.get("arguments")
-    if name not in ALLOWED:
+    if name not in ALLOWED or name not in tools:
         return False
-    return name != "use_skill" or (isinstance(arguments, dict) and arguments.get("skill") in SKILLS)
+    if name != "use_skill":
+        return True
+    skills = tools[name]["inputSchema"]["properties"]["skill"]["enum"]
+    return isinstance(arguments, dict) and arguments.get("skill") in skills
 
 
 def kept_functions():
@@ -1518,7 +1531,7 @@ class Handler(BaseHTTPRequestHandler):
             result = dict(tools=list(engine.tools.values()))
         elif method == "ping":
             result = {}
-        elif method == "tools/call" and permitted(params) and params.get("name") in engine.tools:
+        elif method == "tools/call" and permitted(params, engine.tools):
             with engine.turn_lock:
                 stale = generation != engine.generation
                 declared = params["name"] in engine.current

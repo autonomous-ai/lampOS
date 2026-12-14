@@ -95,7 +95,8 @@ handles the credentials.
   `use_skill` runs only the skills named with `--skills NAME[,NAME]`: the kit passes the sealed
   set's two (the dance skill and one other installed skill), checked on the lamp beforehand.
   The agent sees only those names; a call naming any other skill is refused (MCP error) and
-  never queued. Without `--skills`, `use_skill` is not offered at all.
+  never queued. Without `--skills`, `use_skill` is not offered at all. A name the voice's own
+  `use_skill` does not declare, exactly as spelled, is dropped with a stderr line.
 - **Tools**: `--tools Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent` plus the lamp MCP; no
   shell. `--permission-mode dontAsk` denies anything not pre-approved. The `--settings` JSON
   sets, with Claude Code's documented keys and rule syntax
@@ -221,7 +222,7 @@ As root: `uninstall MIND_DIR CLAUDE_CONFIG_DIR` (exactly `/var/lib/lampos-agents
 `functions.json`, `adapter.log`, `run/` and its session pointers, and `claude-update.log`), and
 everything Claude Code wrote in `CLAUDE_CONFIG_DIR` (transcripts, auto memory, todos, logs) except
 the sign-in (`.credentials.json`, `.claude.json`), which is the account holder's to remove, and the
-confinement smoke's `/tmp/confine-probe-*` and `/tmp/outside-probe-*`. It
+confinement smoke's `/tmp/confine-probe-*` and `/tmp/outside-probe-*` owned by the mind's account. It
 prints `uninstall: done` or the first path still present. The Claude Code binary was installed
 before the window and stays. The kit then restores the product voice: the product build, and
 `LAMP_SECOND_DEEPSEEK_BASE_URL` and `LAMP_VOICE_LOOPBACK_SERVICES` unset.

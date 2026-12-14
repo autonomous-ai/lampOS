@@ -2,6 +2,7 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 import http.client
+import io
 import json
 from pathlib import Path
 import shutil
@@ -162,6 +163,15 @@ volume_unmute volume_up weather
 remember recall forget forget_everything keep_rule list_rules forget_rule
 start_agent_task check_agent_task confirm_agent_task stop_agent_task web_search fetch_page
 """.split()
+SKILL_SCHEMA = {"type": "object", "properties": {"skill": {"type": "string", "enum": ["dance", "fun_fact", "send_email"]}}}
+
+
+def voice_57():
+    """The 57 as the voice declares them, use_skill with its skill list."""
+    return [dict(type="function", function=dict(name=n, parameters=SKILL_SCHEMA) if n == "use_skill" else dict(name=n))
+            for n in VOICE_57]
+
+
 ALLOWED = set("""
 light_on light_off light_colour light_brighter light_dimmer light_warmer light_cooler
 volume_up volume_down volume_mute volume_unmute
@@ -599,11 +609,12 @@ raise SystemExit(1)
     def test_allowlist(self):
         """Given every function the voice declares (#10528, 14 Dec: 57 on the test lamp), the agent
         is offered exactly the allowlist, also from a seeded functions.json."""
-        everything = dict(tools=[dict(type="function", function=dict(name=n)) for n in VOICE_57])
+        everything = dict(tools=voice_57())
         self.assertEqual(a.ALLOWED, ALLOWED)
         self.assertEqual(a.functions(dict(tools=[dict(type="function", function=dict(name="some_new_function"))])), {})
         seeded = self.root/"functions.json"
-        seeded.write_text(json.dumps({n: dict(name=n) for n in VOICE_57 + ["some_new_function"]}))
+        seeded.write_text(json.dumps({**{n: dict(name=n) for n in VOICE_57 + ["some_new_function"]},
+                                      "use_skill": dict(name="use_skill", inputSchema=SKILL_SCHEMA)}))
         # Without --skills, use_skill is never offered.
         with patch.object(a, "SKILLS", ()), patch.object(a, "FUNCTIONS", seeded):
             self.assertEqual(set(a.functions(everything)), ALLOWED - {"use_skill"})
@@ -620,12 +631,29 @@ raise SystemExit(1)
         def call(skill):
             return dict(name="use_skill", arguments=dict(skill=skill))
         with patch.object(a, "SKILLS", ("dance", "fun_fact")):
-            self.assertTrue(a.permitted(call("dance")))
-            self.assertFalse(a.permitted(call("send_email")))
-            self.assertFalse(a.permitted(dict(name="use_skill", arguments=dict(about="dance"))))
-            self.assertTrue(a.permitted(dict(name="light_on", arguments={})))
+            tools = a.functions(dict(tools=voice_57()))
+            self.assertTrue(a.permitted(call("dance"), tools))
+            self.assertFalse(a.permitted(call("send_email"), tools))
+            self.assertFalse(a.permitted(dict(name="use_skill", arguments=dict(about="dance")), tools))
+            self.assertTrue(a.permitted(dict(name="light_on", arguments={}), tools))
+            self.assertFalse(a.permitted(dict(name="light_on", arguments={}), {}))
         with patch.object(a, "SKILLS", ()):
-            self.assertFalse(a.permitted(call("dance")))
+            tools = a.functions(dict(tools=voice_57()))
+            self.assertNotIn("use_skill", tools)
+            self.assertFalse(a.permitted(call("dance"), tools))
+
+    def test_skill_spelled_differently(self):
+        """`Dance` against the voice's `dance` is dropped with a stderr line and refused."""
+        with patch.object(a, "SKILLS", ("Dance", "fun_fact")), patch.object(a, "DROPPED", set()), \
+                patch("sys.stderr", new_callable=io.StringIO) as err:
+            tools = a.functions(dict(tools=voice_57()))
+        self.assertEqual(tools["use_skill"]["inputSchema"]["properties"]["skill"]["enum"], ["fun_fact"])
+        self.assertIn("--skills Dance: not a skill the voice declares, dropped", err.getvalue())
+        self.assertFalse(a.permitted(dict(name="use_skill", arguments=dict(skill="Dance")), tools))
+        self.assertFalse(a.permitted(dict(name="use_skill", arguments=dict(skill="dance")), tools))
+        with patch.object(a, "SKILLS", ("Dance",)), patch.object(a, "DROPPED", set()), \
+                patch("sys.stderr", new_callable=io.StringIO):
+            self.assertNotIn("use_skill", a.functions(dict(tools=voice_57())))
 
 
 class HTTP(Base):
@@ -1107,7 +1135,7 @@ class Uninstall(unittest.TestCase):
     """uninstall's folder checks, run by sh without the root check or any removal."""
     def test_guard(self):
         text = (a.ROOT/"uninstall").read_text()
-        guard = text[text.index("# The two folders"):text.index("rm -f /etc/sudoers.d")]
+        guard = text[text.index("# The two folders"):text.index("owner=$(stat")]
         base = "/var/lib/lampos-agents/"
         cases = [
             (base + "claude-brain/mind", base + "claude-brain/config", True),
@@ -1250,7 +1278,7 @@ class Turns(Base):
         by the MCP server and never becomes a call the lamp sees."""
         e = self.engine
         self.enterContext(patch.object(a, "SKILLS", ("dance",)))
-        everything = [dict(type="function", function=dict(name=n)) for n in VOICE_57]
+        everything = voice_57()
         e.tools = a.functions(dict(tools=everything))
         c = self.begin("held", everything)
         self.assertEqual(e.current, ALLOWED)

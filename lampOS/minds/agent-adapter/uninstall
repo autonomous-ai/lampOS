@@ -8,7 +8,8 @@
 #   words and pictures, auto memory, todos, logs. Only the sign-in (.credentials.json, .claude.json)
 #   stays; removing that is the account holder's choice, not this script's. CLAUDE_CONFIG_DIR must
 #   be /var/lib/lampos-agents/<account>/config (the A/B's is /var/lib/lampos-agents/claude-brain/config);
-# - the confinement smoke's leftovers, /tmp/confine-probe-* and /tmp/outside-probe-*.
+# - the confinement smoke's leftovers in /tmp (confine-probe-*, outside-probe-*), only those owned by
+#   the account that owns MIND_DIR (or the config folder).
 # The Claude Code binary was installed before the window and stays. Restoring the product voice
 # (its build and environment) is the kit's put-back step; README "Removal" lists it.
 set -u
@@ -23,10 +24,13 @@ case "$account" in ''|*/*|.*) echo "uninstall: CLAUDE_CONFIG_DIR must be /var/li
 for p in "$1" "$2"; do
   [ -L "$p" ] && { echo "uninstall: refusing link $p"; exit 2; }
 done
+owner=$(stat -c %U "$1" 2>/dev/null || stat -c %U "$2" 2>/dev/null)
+probes() { [ -n "$owner" ] && find /tmp -maxdepth 1 -user "$owner" \( -name 'confine-probe-*' -o -name 'outside-probe-*' \) "$@"; }
+probes -exec rm -rf {} +
 rm -f /etc/sudoers.d/lamp-mind /etc/sudoers.d/lamp-mind.new
-rm -rf /usr/local/lib/lamp-mind "$1" /tmp/confine-probe-* /tmp/outside-probe-*
+rm -rf /usr/local/lib/lamp-mind "$1"
 if [ -d "$2" ]; then
   find "$2" -mindepth 1 -maxdepth 1 ! -name .credentials.json ! -name .claude.json -exec rm -rf {} +
 fi
-left=$(find /etc/sudoers.d/lamp-mind /usr/local/lib/lamp-mind "$1" "$2/projects" /tmp/confine-probe-* 2>/dev/null | head -n 1)
+left=$({ find /etc/sudoers.d/lamp-mind /usr/local/lib/lamp-mind "$1" "$2/projects"; probes -print; } 2>/dev/null | head -n 1)
 [ -z "$left" ] && echo "uninstall: done" || { echo "uninstall: still present: $left"; exit 1; }
