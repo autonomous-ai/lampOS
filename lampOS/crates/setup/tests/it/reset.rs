@@ -3013,8 +3013,9 @@ fn run_not_emptied_reboots_instead_of_starting_in_place() {
 /// past its stop, and only those: each `/run/lampos-*` folder the product's
 /// tmpfiles make (but the locks and the local agent's socket folder, which
 /// hold no one's words), and each
-/// product unit's `RuntimeDirectory=` with `RuntimeDirectoryPreserve=yes`.
-/// A unit that starts keeping its folder fails this until it is named.
+/// product unit's `RuntimeDirectory=` with `RuntimeDirectoryPreserve=yes`,
+/// each once (the eyes' folder is both, #10243). A unit that starts keeping
+/// its folder fails this until it is named.
 #[test]
 fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
@@ -3052,6 +3053,7 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
         }
     }
     kept.sort();
+    kept.dedup();
     let mut named: Vec<String> = reset::VOLATILE
         .iter()
         .map(|folder| (*folder).to_owned())

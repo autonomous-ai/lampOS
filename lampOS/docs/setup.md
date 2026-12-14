@@ -483,11 +483,15 @@ lamp-setup reset-now`). That unit, in this order:
    `/run/lampos-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/lampos-eyes-kept` (the eyes' sitting kept
    across a restart, eyes.md), `/run/lampos-eyes-frames` (the frame
-   link's socket for lamp-seen) and `/run/lampos-eyes-image`
+   link's folder, where no product unit serves a link since lamp-seen
+   reads `camera/image`, #10152) and `/run/lampos-eyes-image`
    (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
-   lamp-seen's and lamp-controls' own folders (`RuntimeDirectoryPreserve=yes`:
-   the thread's set-aside words, the room, the frame link's boots, the touch
-   strip's device claim).
+   lamp-seen's, lamp-controls' and the eyes' own folders
+   (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
+   the eyes' visits file, the touch strip's device claim, and the eyes'
+   frames, full look, known name and sockets; `/run/lampos-eyes` is made at
+   boot too and kept across the eyes' stop so lamp-seen's and lamp-npu's
+   hides hold, eyes.md, "The runtime folder", #10243).
    Every other part's `RuntimeDirectory=` goes as its unit stops. If they
    can't be emptied it reboots instead. Then, best effort, it forgets what
    else a reboot dropped from memory (`reset::FORGET`): `wpa_cli -i wlan0
