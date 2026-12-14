@@ -35,12 +35,9 @@ Environment=LAMP_REACH_PROBE=on
 Environment=LAMP_SERVICE_DOWN_LINE=on
 Environment=LAMP_OWED_SLEEP_NOTE=on
 Environment=LAMP_PRIVACY_LATE_TOLD=on
-Environment=LAMP_GUARD_SIGN=on
-Environment=LAMP_NIGHT_ASLEEP_FACE=on
 Environment=LAMP_LIMIT_LOCAL_ASKS=on
 Environment=LAMP_SECOND_SPEECH_WARM_SOON=on
 Environment=LAMP_VOICE_YOUNG_BOOT_GRACE=on
-Environment=LAMP_LIGHT_WHILE_MUTED=on
 Environment=LAMP_MEMORY_LINK_USED=on
 Environment=LAMP_KEEP_DATES=on
 Environment=LAMP_MEMORY_NOTE_HABITS=on

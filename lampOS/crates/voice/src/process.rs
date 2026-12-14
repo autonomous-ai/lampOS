@@ -2012,10 +2012,6 @@ fn worker_command(
             role,
             var(lamp_msgs::SETUP_PRESS_SWITCH).as_deref(),
         ))
-        .envs(night_worker_environment(
-            role,
-            var(crate::ring_night::ENVIRONMENT).as_deref(),
-        ))
         .envs(ring_update_worker_environment(
             role,
             var(crate::ring_update::ENVIRONMENT).as_deref(),
@@ -3845,16 +3841,6 @@ fn setup_press_worker_environment(
         .then_some((lamp_msgs::SETUP_PRESS_SWITCH, "on"))
 }
 
-// The night's asleep face (#3748), the same narrow way: the exact `on`, to
-// the ring only, which eases its resting face into it.
-fn night_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::ring_night::ENVIRONMENT, "on"))
-}
-
 // An update on the ring (#7516), the same narrow way: the exact `on`, to
 // the ring only, which shapes its resting face while a build comes.
 fn ring_update_worker_environment(
@@ -5412,7 +5398,6 @@ mod tests {
                     lamp_body::unplug::ENVIRONMENT,
                     lamp_msgs::SHUTDOWN_SWITCH,
                     lamp_msgs::SETUP_PRESS_SWITCH,
-                    crate::ring_night::ENVIRONMENT,
                     crate::ring_update::ENVIRONMENT,
                     crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
                     crate::person::OWNER_ONLY_ENVIRONMENT,
@@ -5990,7 +5975,6 @@ mod tests {
             (
                 "ring",
                 vec![
-                    "LAMP_NIGHT_ASLEEP_FACE=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RESET_OPENS_SETUP=on",
                     "LAMP_RING_UPDATE=on",
