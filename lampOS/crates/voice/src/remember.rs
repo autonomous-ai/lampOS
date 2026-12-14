@@ -2847,17 +2847,10 @@ fn semantic_ids(
         .collect()
 }
 
-/// Only the exact value `on` (#9681): lamp-memory ranks a known person's
-/// own `search` by keyword, meaning and names together, so a recall does
-/// not ask `semantic` again after the word results ([`DaysClient::meant`]),
-/// which would cost a second meaning query. Off,
-/// the recall is as before. Turn it on for the voice and the memory
-/// together.
-pub const RECALL_FUSED_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_FUSED";
 static RECALL_FUSED: OnceLock<bool> = OnceLock::new();
 
 /// Whether the memory ranks a recall's meaning search in its `search`
-/// ([`RECALL_FUSED_ENVIRONMENT`]).
+/// (on whenever the Days memory is in use).
 pub fn recall_fused_on() -> bool {
     RECALL_FUSED.get() == Some(&true)
 }
@@ -8035,9 +8028,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     // And the Tiers-ideas fields (3 Nov plan).
     switch_strength(days && std::env::var(STRENGTH_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_semantic(days && std::env::var(SEMANTIC_ENVIRONMENT).ok().as_deref() == Some("on"));
-    switch_recall_fused(
-        days && std::env::var(RECALL_FUSED_ENVIRONMENT).ok().as_deref() == Some("on"),
-    );
+    switch_recall_fused(days);
     switch_day_lines_no_word(
         days && std::env::var(DAY_LINES_NO_WORD_ENVIRONMENT).ok().as_deref() == Some("on"),
     );
@@ -10780,11 +10771,10 @@ fn hits_within_from(value: Option<&str>) -> Duration {
 }
 /// Only the exact value `on` (#9771): a turn's own search (the journal's
 /// or told lines', [`hits_with_journal`]) asks the memory's fused ranking
-/// (`"fused":true`, as a recall's with `LAMP_MEMORY_RECALL_FUSED`), its
+/// (`"fused":true`, as a recall's is), its
 /// meaning search waited on at most [`hits_meaning_within`]
 /// (`meaning_within_ms`); later, the memory answers the keyword hits alone.
-/// The memory fuses only with its own `LAMP_MEMORY_RECALL_FUSED` and
-/// `LAMP_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
+/// The memory fuses only with its `LAMP_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
 /// Read once.
 pub const HITS_MEANING_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING";
 static HITS_MEANING_SWITCH: OnceLock<bool> = OnceLock::new();
@@ -11456,8 +11446,7 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// places (10 stemmed) in 4,096 bytes would hold ([`hits_first_places`]).
 /// So no line told without the switch, theirs or the room's, is pushed
 /// out, as long as three things hold: the memory ranks the same first
-/// places in the wider answer; with lamp-memory's
-/// `LAMP_MEMORY_CORRECTION_PULL` (on in the product) its scan for later
+/// places in the wider answer; lamp-memory's correction pull's scan for later
 /// corrections, which starts at the answer's oldest line and reads at most
 /// 200 exchanges, still reaches the changes the narrower scan reached, and
 /// puts no pulled change in the first places that the narrower answer did
@@ -11560,7 +11549,7 @@ pub(crate) fn set_told_follow_for_test(on: bool) {
 /// answer (an entry's heard, said and text bytes; the first that does not
 /// fit ends it, `Days::search`). So an 8- or 10-place answer its bytes cut
 /// short has the same first places here (#10087 pre-review P2), unless
-/// `LAMP_MEMORY_CORRECTION_PULL` put a short pulled change among them (before
+/// the correction pull put a short pulled change among them (before
 /// or after the line it changes): pulled lines are not marked, so one can
 /// be counted here as a first place (see [`HITS_PLACES_20_ENVIRONMENT`]).
 fn hits_first_places(entries: &[Value]) -> usize {

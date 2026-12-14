@@ -252,11 +252,8 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             now_unix_ms(),
         )
         .map_err(io::Error::other)?;
-        // #9762: word searches rank by match count, off unless exactly `on`.
-        if std::env::var(lamp_memory::days::RANK_MATCH_FIRST_SWITCH).as_deref() == Ok("on") {
-            store.enable_rank_match_first();
-            log("rank_match_first=on");
-        }
+        // #9762: word searches rank by match count.
+        store.enable_rank_match_first();
         // #9388: about_me answers up to 24 lines, off unless exactly `on`.
         if lamp_memory::summaries::about_me_more_set(
             std::env::var(lamp_memory::summaries::ABOUT_ME_MORE_SWITCH)
@@ -289,22 +286,12 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             }
             Err(why) => log(&format!("semantic search is off: {why}")),
         }
-        // Keyword, meaning and names ranked together (#9681), off unless
-        // the exact `on`.
-        if std::env::var(lamp_memory::days::RECALL_FUSED_ENVIRONMENT).as_deref() == Ok("on") {
-            store.enable_recall_fused();
-            log("recall fused=on");
-        }
-        // The 2nd and 4th places of a fused search for lines only meaning found, off unless exactly `on`.
-        if std::env::var(lamp_memory::days::FUSED_INTERLEAVE_SWITCH).as_deref() == Ok("on") {
-            store.enable_fused_interleave();
-            log("fused_interleave=on");
-        }
-        // A found line's later change joins the answer, off unless exactly `on`.
-        if std::env::var(lamp_memory::days::CORRECTION_PULL_SWITCH).as_deref() == Ok("on") {
-            store.enable_correction_pull();
-            log("correction_pull=on");
-        }
+        // Keyword, meaning and names ranked together (#9681).
+        store.enable_recall_fused();
+        // The 2nd and 4th places of a fused search go to lines only meaning found.
+        store.enable_fused_interleave();
+        // A found line's later change joins the answer.
+        store.enable_correction_pull();
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

@@ -75,7 +75,7 @@ pub struct Local {
     dropped: u64,
     /// Rows queued and not yet back: a find never queues one twice.
     pending: std::collections::HashSet<i64>,
-    /// `LAMP_MEMORY_SEMANTIC_EXCHANGES`: exchanges' `heard` are indexed and
+    /// Exchanges' `heard` are indexed and
     /// found too, not only kept things.
     exchanges: bool,
     /// With `exchanges`, vectors made and not yet written: a find reads

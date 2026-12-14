@@ -222,7 +222,7 @@ pub(crate) fn newer_first(corrected_by: &[Option<usize>]) -> Vec<usize> {
     order
 }
 
-/// `LAMP_MEMORY_CORRECTION_PULL`: whether the later line `newer` may change
+/// The correction pull: whether the later line `newer` may change
 /// what `older` said: it carries a [`CORRECTION_CUES`] phrase (or "not …
 /// anymore") and shares at least one of `older`'s [`topic_words`], a name
 /// often ("Reg says Saturday instead" after "Wednesday dinner at the Fox

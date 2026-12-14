@@ -166,9 +166,7 @@ not sent and every answer is byte for byte as before
 (`off_is_byte_identical`). Needs a lamp-memory from the same build: an
 older memory refuses the field.
 
-With `LAMP_MEMORY_CORRECTION_PULL=on` in lamp-memory's own environment
-(off unless exactly `on`; on in the product's `lamp-memory.service`, #9813;
-`correction_pull=on` in its journal; the voice passes nothing), a known person's `search` and `recall` also give a found
+lamp-memory pulls later changes in (#9813): a known person's `search` and `recall` also give a found
 line's later change that the words alone missed: for each line found, up
 to 2 of the person's own later exchanges within 30 days of it that carry a
 correction cue (the list above) and share at least one distinctive word,
@@ -179,7 +177,7 @@ below that line moves up to the same place, and one ranked above it stays
 (`days::tests::correction_pull_moves_a_found_change_up_to_its_old_line`);
 a recall still answers in time order. The
 limit and bytes are the same: the tail is cut, and `more` says so. It runs
-after a fused search's ranking (`LAMP_MEMORY_FUSED_INTERLEAVE`'s 2nd and 4th
+after a fused search's ranking (the interleave's 2nd and 4th
 places included): lines after a pulled change move down by the pulled
 count, and the tail is cut back to the limit
 (`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`). Never
@@ -1918,7 +1916,7 @@ message. A refusal leaves the connection usable.
 
 | Request | Successful response and rules |
 |---|---|
-| `search {query, day?, day_from?, day_to?, recall_v2?, newer_first?, limit?, max_bytes?, history?, also?}` | `{ok:true, entries:[Record...]}` in relevance order. Searches raw records, kept items and current observations; `history` defaults false. `day` restricts to journal exchanges on that local day; `day_from` with `day_to` (#2176) to those from the one through the other, both ends counted. Defaults: 8 results, 4,096 text bytes; maxima 50 and 16,384. Empty or tokenless queries return no records, unless `also` gives a searchable word (below). `recall_v2` (default false): common words are left out of the query first (below), and a day or span also returns kept items kept on those days. A kept item or observation with an `event_days` row also carries optional `on:"YYYY-MM-DD"`, the day the event is about; older readers ignore it. With `history:true` (#2510), a replaced version also carries `until_unix_ms`: the `at_unix_ms` of the version that replaced it, through `replacements`; a current one, and every record without `history`, carries no such field. A record's own `at_unix_ms` is when it began to hold (the voice's `since`). For a span it says `more` as `recall` does (below). With `newer_first:true` (default false), a found record that a later found one of the person's corrects goes after it and carries `earlier:true`; the set and `more` are unchanged (above). Ignored with no person (the room's). With `day_lines:true` (default false, the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`; `recall` takes it too), a day or span whose records share no word with the query gives the span's records as the same request with no query would, the same person's only; a query of only common words with `recall_v2` does too, instead of no records. With `also` (#9773, the voice's `LAMP_MEMORY_RECALL_ALSO`, on in the product): other words for the query, the first 3 non-empty ones trimmed (no byte cap here; the voice sends none over 60 bytes), each keyword-searched as the query is (the same person, scope, day or span, kinds and rules) and merged with it into one list: each record at the best rank any of them gave it, a tie to one the query itself found, then to the newer id; then the same `limit` and `max_bytes`. With lamp-memory's `LAMP_MEMORY_RANK_MATCH_FIRST` (on in the product) that merged pool is then ranked by match count, the other words' matches counted as the query's, one per day first within a count (`rank_match_first`), so the tie to the query's own hit holds only within a count. A known person's search with `fused` (#9681) fuses that merged list, `also` hits in it, with meaning and names lists that read the query alone, and fusion's order replaces the match-count order. Absent or empty, the answer is as before. With `also`, no records only when neither the query nor any of its other words has a searchable word and no day is asked with `day_lines` (`Days::search_wider_more`); with `day_lines` and a day, a query of only common words gives the day's records when none of its other words finds one there, as without `also`. Otherwise a tokenless query finds nothing itself and only its other words are searched (`Days::find_more`); an empty query takes the no-word listing (the scope's newest records, as a `recall` with no query) as its own hits and merges the other words' with them. The voice never sends that: a recall with no words is a `recall`, never a `search` with `also`. An older memory refuses the field, and the voice asks once more without it (`remember::send_with_stem`). A search with `also` journals one line of counts only, never a word: `lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`. |
+| `search {query, day?, day_from?, day_to?, recall_v2?, newer_first?, limit?, max_bytes?, history?, also?}` | `{ok:true, entries:[Record...]}` in relevance order. Searches raw records, kept items and current observations; `history` defaults false. `day` restricts to journal exchanges on that local day; `day_from` with `day_to` (#2176) to those from the one through the other, both ends counted. Defaults: 8 results, 4,096 text bytes; maxima 50 and 16,384. Empty or tokenless queries return no records, unless `also` gives a searchable word (below). `recall_v2` (default false): common words are left out of the query first (below), and a day or span also returns kept items kept on those days. A kept item or observation with an `event_days` row also carries optional `on:"YYYY-MM-DD"`, the day the event is about; older readers ignore it. With `history:true` (#2510), a replaced version also carries `until_unix_ms`: the `at_unix_ms` of the version that replaced it, through `replacements`; a current one, and every record without `history`, carries no such field. A record's own `at_unix_ms` is when it began to hold (the voice's `since`). For a span it says `more` as `recall` does (below). With `newer_first:true` (default false), a found record that a later found one of the person's corrects goes after it and carries `earlier:true`; the set and `more` are unchanged (above). Ignored with no person (the room's). With `day_lines:true` (default false, the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`; `recall` takes it too), a day or span whose records share no word with the query gives the span's records as the same request with no query would, the same person's only; a query of only common words with `recall_v2` does too, instead of no records. With `also` (#9773, the voice's `LAMP_MEMORY_RECALL_ALSO`, on in the product): other words for the query, the first 3 non-empty ones trimmed (no byte cap here; the voice sends none over 60 bytes), each keyword-searched as the query is (the same person, scope, day or span, kinds and rules) and merged with it into one list: each record at the best rank any of them gave it, a tie to one the query itself found, then to the newer id; then the same `limit` and `max_bytes`. With lamp-memory's match-count ranking that merged pool is then ranked by match count, the other words' matches counted as the query's, one per day first within a count (`rank_match_first`), so the tie to the query's own hit holds only within a count. A known person's search with `fused` (#9681) fuses that merged list, `also` hits in it, with meaning and names lists that read the query alone, and fusion's order replaces the match-count order. Absent or empty, the answer is as before. With `also`, no records only when neither the query nor any of its other words has a searchable word and no day is asked with `day_lines` (`Days::search_wider_more`); with `day_lines` and a day, a query of only common words gives the day's records when none of its other words finds one there, as without `also`. Otherwise a tokenless query finds nothing itself and only its other words are searched (`Days::find_more`); an empty query takes the no-word listing (the scope's newest records, as a `recall` with no query) as its own hits and merges the other words' with them. The voice never sends that: a recall with no words is a `recall`, never a `search` with `also`. An older memory refuses the field, and the voice asks once more without it (`remember::send_with_stem`). A search with `also` journals one line of counts only, never a word: `lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`. |
 | `recall {…, day_from?, day_to?, recall_v2?, newer_first?}` | The legacy `recall` (memory.md), with #2176's fields and `newer_first` (in time order still, with `earlier:true` on a corrected one). With any of them it is parsed as a new operation (unknown fields refused); without them it is the legacy request, answered as before. Same span and `recall_v2` rules as `search`; no query lists the span's exchanges and, with `recall_v2`, the kept items kept on those days too. Within a `recall_v2` day/span, current kept items take the bounded slots before newer exchanges, so a busy current day does not hide every older kept fact. Entries still arrive in chronological order. For a span (`day_from`), the answer also says `more` (#3627): `true` when one more record matched past `limit`, or `max_bytes` left one out; an older reader ignores it, and answers without a span have no `more` field. Voice tells a span's answer partial when theirs or the room's says `more`, or, from an older memory with no `more`, when their entries and the room's together fill the six-entry limit; a room's part never asked, because theirs used the whole budget, is partial too. A kept entry with an `event_days` row carries `on:"YYYY-MM-DD"`, with or without the span fields, as `kept` and `search` do (#3987). |
 | `append_linked {at_unix_ms, heard?, said?, source_ids, rule_ids?}` | `{ok:true,id}`. Like append, with at most 64 distinct existing source IDs in the same person's store. Sources can be raw records, kept facts or observations. `rule_ids` (#813), at most 64, are kept entries of the person's own rules scope (`r-<hex>` beside `p-<hex>`, `r-everyone` beside `everyone`); forgetting one removes this exchange. |
 | `forget {id, selective?}` | `{ok:true,removed:N}` after transitive deletion and verification; missing ID gives zero. With `selective:true`, a kept thing or observation takes the targeted rule below; without it (an older voice, or a voice that links what its turn used, where a link says the turn used the fact), everything linked to it goes, as before. An older memory refuses the field as `bad_request`, and the voice sends the forget again once without it (`remember::send_with_selective`). |
@@ -1973,8 +1971,7 @@ ORed. A question of common words only searches nothing and returns no
 records, so "what is my drink order" no longer finds an exchange that
 shares only "my" with it.
 
-With `LAMP_MEMORY_RANK_MATCH_FIRST=on` in lamp-memory's environment (#9762,
-off unless set; the product unit sets it, the Lead's call of 9 Dec), a search or recall with words reads up to 200 of the
+lamp-memory ranks by match count (#9762): a search or recall with words reads up to 200 of the
 index's matches (`days::RANK_POOL`) and orders them by how many of the
 question's distinct content words each entry holds (`search::content_words`),
 most first. Entries with an equal count keep the index's order (score, then
@@ -1989,16 +1986,13 @@ questions: `content_words` drops words under 3 characters, so most Vietnamese
 words count 0 and the order falls back to the old score then newest; a
 Vietnamese-aware word count is a follow-up before switch-on.
 
-With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set, on in the
-product's lamp-memory unit; read at start, `fused_interleave=on` in the journal), a known person's fused search
-(`LAMP_MEMORY_RECALL_FUSED`, with meaning search on) whose fused list holds a
+A known person's fused search
+(with meaning search on) whose fused list holds a
 line only meaning search found (not in the keyword list) is ranked by match
 count over the whole fused list, and its 2 best such lines (by fused rank) are
 moved up to the 2nd and 4th places, never down (`days::meaning_in`): the 1st
 is the line holding most of the asked words (with none, fusion's order) and
-the rest keep the match-count order. The product's units set
-`LAMP_MEMORY_RECALL_FUSED` and `LAMP_MEMORY_RANK_MATCH_FIRST` (#9771), so this
-is live with this switch's unit line. A line only meaning
+the rest keep the match-count order. A line only meaning
 search found holds none of the question's words, so by match count alone it
 went behind every line sharing one, and ten of those filled the answer
 (BOUNDS-AUDIT-1208 item 3); the switch's first rule, the last 3 of each 10
@@ -2153,7 +2147,7 @@ words).
   (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
   never does, nor, since #9972, an overall ask's `recall`
   (`LAMP_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
-  `LAMP_MEMORY_RECALL_FUSED` on here too, the search ranks keyword, meaning
+  recall fused here too, the search ranks keyword, meaning
   and names together (memory.md, "Recall fused"), but waits on the
   question's embedding at most N ms (`Semantic::find_within`; the local
   backend embeds it on its own thread). Later, the keyword hits alone, as
@@ -2194,9 +2188,8 @@ words).
   product's `lamp-memory.service` names that folder and both SHA-256s, and
   sets the switch on (#9920): a lamp that has not fetched them yet says so
   and searches by words. Every lamp fetches the 90 MB once and keeps it.
-- **What a person said (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, on in the product).** With
-  `on` (only `on`; anything else but empty or `off` is said and meaning
-  search stays off), and `LAMP_MEMORY_SEMANTIC=on` with the local backend, a
+- **What a person said.** With
+  `LAMP_MEMORY_SEMANTIC=on` and the local backend, a
   known person's exchanges are indexed and found too, by their `heard` (the
   person's own words, never the lamp's `said`; an empty `heard` is never
   indexed): "what do I eat for breakfast" finds "I have porridge every
@@ -2210,10 +2203,10 @@ words).
   turn's first search; a made vector is held in memory, read by
   finds, and written by the next keep or exchange in its own transaction.
   In a recall fused search
-  (`LAMP_MEMORY_RECALL_FUSED`) the meaning list then holds the person's
+  (fused recall) the meaning list then holds the person's
   lines as well, filtered by the keyword search's own rules as before. Only
   there: `{"op":"semantic"}` (`Days::semantic_find`), which the voice's
-  recall asks without `LAMP_MEMORY_RECALL_FUSED` and reads for kept things
+  recall asks outside a fused recall and reads for kept things
   only, still answers kept things only, so an exchange never takes a kept
   thing's place; without a fused recall the switch changes no answer. Off:
   exchanges are never indexed, and a vector made while it was on is never

@@ -96,7 +96,7 @@ enum Extra {
         #[serde(default)]
         day_lines: bool,
         /// #9681: a recall's search, ranked by keyword, meaning and names
-        /// together when `LAMP_MEMORY_RECALL_FUSED` is on (`Wider::fused`).
+        /// together when the memory fuses recall (`Wider::fused`).
         /// A turn's hits send it only with the voice's
         /// `LAMP_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
         /// Absent, as before.
