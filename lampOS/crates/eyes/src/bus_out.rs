@@ -676,10 +676,15 @@ impl BusOut {
         }
     }
 
+    /// Gaze can follow an answer only when this bus reads speaking faces.
+    pub fn reads_speaking(&self) -> bool {
+        self.ids.mouths.is_some()
+    }
+
     /// Diagnostics observe an already enabled judge; they never enable inference
     /// or speaking publication. The existing nonblocking log relay owns output.
     pub fn enable_mouth_diagnostics(&mut self) -> Result<(), &'static str> {
-        if self.ids.mouths.is_none() {
+        if !self.reads_speaking() {
             return Err("--mouth-diagnostics needs LAMP_EYES_SPEAKING=on");
         }
         self.mouth_diagnostics = true;

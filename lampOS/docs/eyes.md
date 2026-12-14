@@ -3566,7 +3566,7 @@ with the known face's id the eyes keep beside the known file
     `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. That `yes` is
     a guess from the voice, never counted as a face seen talking by the eyes
     (`bus_out.rs`), so it never anchors
-    `LAMP_TURN_TO_ANSWERED`, unlike Light-ASD's own `yes` (below). The
+    the gaze during an answer, unlike Light-ASD's own `yes` (below). The
     voice's readers of `speaking` take any `yes` whatever its `from`
     (`speaking_faces` checks `from` only for a still face): there it is a
     face seen speaking, so a TV's line heard while the owner sits alone at
@@ -4162,7 +4162,7 @@ with the known face's id the eyes keep beside the known file
     half its frames over it is `yes` (reason `asd`), else `no`, and stands
     1.5 s. Its `yes` is a read of the lips against the sound (`from` none),
     so it counts as a face seen talking: it can anchor
-    `LAMP_TURN_TO_ANSWERED`, as a mesh `yes`
+    the gaze during an answer, as a mesh `yes`
     can. It comes 0.2 s after the frames it judges. Without a verdict
     (outside lines, no sound for it, too few frames, lamp-npu failing,
     each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading decides.
@@ -4496,13 +4496,11 @@ and capture-to-decision latency remain unmeasured.
 mesh is done: up to 85 ms on a big core and 290 ms on a small one under
 tract, 33 and 154 under ONNX Runtime.
 
-### Turning to the one it answers (`LAMP_TURN_TO_ANSWERED=on`, #1810)
+### Turning to the one it answers (#1810)
 
-Off unless `LAMP_TURN_TO_ANSWERED=on` is in the eyes' unit beside
-`LAMP_BUS=on` and `LAMP_EYES_SPEAKING=on`; off, the body is sent the largest
-near face as before. With the bus off, the journal says it is on without the
-bus and nothing changes; with `LAMP_EYES_SPEAKING` off, the journal says no
-face reads speaking, so the lamp turns to nobody. On ([`answered.rs`](../crates/eyes/src/answered.rs)):
+With the bus and speaking judge available, [the eyes](../crates/eyes/src/answered.rs)
+select a gaze target from the speaking faces when `voice/state` announces
+an answer. Without these inputs the body gets the usual largest near face.
 
 - **Who:** each look, the passing ids whose `speaking` read `yes` are kept
   for 10 s, in memory only, and none while an answer is under way; each
