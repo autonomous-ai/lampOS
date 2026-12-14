@@ -88,21 +88,14 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "sit-back",
-        fire: "someone has leaned in toward the desk a while, or sat back after the lamp's word",
+        fire: "someone has leaned in toward the desk a while",
         says: THIS_TASKS_LINE,
-        tasks: &[
-            Task {
-                on: Some("leaned_in"),
-                task: "One short, kind line, the way a friend would, that it might be a good \
+        tasks: &[Task {
+            on: Some("leaned_in"),
+            task: "One short, kind line, the way a friend would, that it might be a good \
                        moment to sit back for a bit; nothing about their body, back, neck or \
                        looks, and nothing about health.",
-            },
-            Task {
-                on: Some("sat_well"),
-                task: "They sat back after the lamp's word: a warm thanks or that's better, in \
-                       two or three words; nothing about their body or looks.",
-            },
-        ],
+        }],
     },
     Pilot {
         name: "posture",

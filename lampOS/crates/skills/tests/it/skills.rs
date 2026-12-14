@@ -3832,7 +3832,8 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
     let steps = toml["do"].as_array().unwrap();
-    assert_eq!(steps.len(), 2);
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0]["on"].as_str(), Some("leaned_in"));
     let mut told = vec![markdown];
     for step in steps {
         let say = step["say"].as_str().unwrap();
@@ -11409,8 +11410,7 @@ fn a_shared_budget_gives_its_group_its_runs_an_hour_between_them() {
 /// Quiet focus's shape: a trigger no step names makes nothing, so it takes
 /// none of its group's hour and is not held back by it; the word that
 /// `follows` it is the nudge, counted and held back as one. A word after a
-/// trigger that has steps (Sit back's warm word) is still not counted
-/// (`sit-back`'s cases).
+/// trigger that has steps is covered by `skill_with_test_follow_up`.
 #[test]
 fn a_silent_trigger_spends_no_hour_and_the_word_after_it_is_the_nudge() {
     let dir = tempfile::tempdir().unwrap();
@@ -14389,6 +14389,35 @@ fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
     }
 }
 
+// Exercise generic follows accounting independently of product nudges.
+fn skill_with_test_follow_up() -> lamp_skills::Skill {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("sit-back");
+    fs::create_dir(&folder).unwrap();
+    let source = skills_root().join("sit-back");
+    fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+    let mut spec = fs::read_to_string(source.join("skill.toml")).unwrap();
+    spec.push_str(
+        r#"
+[[trigger]]
+name = "sat_well"
+topic = "room/activity"
+field = "state"
+equals = "at_desk"
+for = "1m"
+gap = "10s"
+rearm = "leaves"
+follows = { trigger = "leaned_in", within = "15m" }
+
+[[do]]
+on = "sat_well"
+say = "Test follow-up."
+"#,
+    );
+    fs::write(folder.join("skill.toml"), spec).unwrap();
+    lamp_skills::load_with(&folder, true).unwrap()
+}
+
 /// Thirteen's P2-1 on #9062: Sit back's warm word (a `follows` word, never
 /// counted) never heard does not free Sit back from the wellbeing lines'
 /// hour. Its nudge at 3 minutes heard; sat back at 12, its thanks at 13
@@ -14396,7 +14425,7 @@ fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
 /// 30-minute cooldown: no line until the hour from 3 is over, at 63.
 #[test]
 fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
-    let skill = lamp_skills::load_with(&skills_root().join("sit-back"), true).unwrap();
+    let skill = skill_with_test_follow_up();
     let mut engine = Engine::new(vec![skill], true);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
@@ -14446,7 +14475,7 @@ fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
 /// back; a tool's run clears it too.
 #[test]
 fn with_the_switch_an_unsaid_word_after_a_heard_nudge_gives_nothing_back() {
-    let skill = lamp_skills::load_with(&skills_root().join("sit-back"), true).unwrap();
+    let skill = skill_with_test_follow_up();
     let mut engine = Engine::new(vec![skill], true);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
