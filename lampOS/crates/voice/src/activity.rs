@@ -85,8 +85,8 @@ pub const REACH_LEAD_BLOCKS: usize = 20;
 /// never later than the usual start.
 ///
 /// Why: a line starts on [`START_BLOCKS`] blocks scored [`START_PROBABILITY`]
-/// and over the faint floor, and keeps 300 ms before that. A first word that
-/// takes longer to reach both leaves the line's sound beginning at it, or
+/// and keeps 300 ms before that. A slow onset can leave the recording
+/// beginning at the first word, or
 /// in it, and speech to text then drops the word. On lamp-4ace on 24 October
 /// "Lamp, what did I just ask you?" (the name, 1.5 s, the question) was heard
 /// as "Did I just ask you?" with the question's sound beginning 12 ms before

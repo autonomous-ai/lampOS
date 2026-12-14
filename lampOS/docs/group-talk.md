@@ -34,16 +34,11 @@ after cancellation that morning, either way).
 
 ## What is done about it
 
-**Voices that are too faint are not speech** (`--faint-floor-db`, see
-[serve-runtime.md](serve-runtime.md), "How loud an utterance was"). At
--40 dBFS this removed the phantom utterances from across the office. It
-does nothing for people at the lamp.
-
-**The speech floor is fixed** (`crates/voice/src/room_floor.rs`).
-The detector uses `--faint-floor-db` throughout the session. In a working
-office, speech from nearby desks measured a median of -27 to -35 dBFS.
-At -40 dBFS the lamp answered about thirty times in fifty minutes. Set
-to -28 by hand, it heard a third as much and answered none of it.
+**Speech level is diagnostic.** Quiet speech retains its activity score
+without waiting for a name or a louder first syllable. The previous
+−28 dBFS threshold could lose an entire quiet call. Removing it may also
+admit more distant voices. Room levels are recorded only with the legacy
+`--faint-floor-db` option.
 
 The coordinator records the configured floor as `dbfs` in each
 `room_floor` record. It also records `room_alone_dbfs`, the unbounded
@@ -54,30 +49,6 @@ It is `null` when fewer than about three seconds of weighted speech
 remain. The coordinator writes a record at the start, when the estimate
 appears or disappears, and when it changes by about a decibel or more.
 The estimate never adjusts the detector. See `room_floor::tests`.
-
-**A call under the floor is said in the journal** (#5540,
-`crates/voice/src/faint_named.rs`). A call said just under the floor opens
-no line, since the line comes from the voice's own detector, not from the
-name. When `lamp-name` hears the name (`name/heard`, read on its own
-subscriber `voice_faint`, with the floor and the bus on) and the floor
-turned away blocks the detector scored as speech from 0.3 s before the name
-began until it was heard, the voice logs one line for that hearing, and
-none for another hearing begun within it:
-`lamp-voice: the lamp's name was heard (score 0.94) but the faint floor
-turned the line away: 0 of 40 speech blocks were over it and 40 under, the
-call's loudest at -29.2 dBFS (level 141) and the loudest under it at -29.2
-dBFS (level 141) against a floor of -28.0 dBFS (level 150); the longest run
-over it was 0 blocks (a line needs 6), 40 without it`. The call's loudest is
-over all its speech blocks, not only those under the floor. Whether a line
-opened is not known there, so the line says whether the floor could have
-kept one from opening, by the rule a line opens on (6 blocks in a row scored
-0.80 or more after the floor, `activity::START_BLOCKS`): `turned the line
-away` only when such a run is there without the floor and not with it; `the
-faint floor left a line free to open` when a run over the floor is there
-(lamp-74ff, 26 Nov 12:24:13: 20 of 22 blocks over the floor, said as turned
-away before #8728); `no line could open, floor or not` when neither is. It is
-only said: nothing is heard that was not before. Host tests
-(`faint_named::tests`).
 
 **A question put to the lamp stays its own** (the character file,
 [character.md](character.md)): "you will often be asked something and then
