@@ -8,8 +8,7 @@
   "runtime_env": {
     "LAMP_VOICE_SECOND_CONFIG": "/etc/lampOS/voice/second.json",
     "LAMP_SECOND_CHAT": "deepseek",
-    "LAMP_SECOND_SEARCH": "deepseek",
-    "LAMP_SECOND_SPEECH": "elevenlabs"
+    "LAMP_SECOND_SEARCH": "deepseek"
   },
   "noise_suppression": "off",
   "turn_taking": "duplex",
