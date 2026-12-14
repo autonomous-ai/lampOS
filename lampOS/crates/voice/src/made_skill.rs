@@ -4877,7 +4877,7 @@ fn entries_of(line: &str, key: &str) -> Vec<(usize, usize)> {
 
 /// A made skill's `skill.toml` with a notes grant written under another
 /// name taken as the one grant there is, `notes`, with
-/// [`NOTES_ENVIRONMENT`] on (#7245, lamp-c0a4, 18 Nov 01:00: OpenClaw's
+/// skill notes on (#7245, lamp-c0a4, 18 Nov 01:00: OpenClaw's
 /// "fruit notes" skill asked for `notes-write`, refused as a grant the lamp
 /// doesn't have, and no repair was left in time). Only a name of notes
 /// itself is taken (`note`, or `notes` or `note` then `-` or `_` and a
@@ -6577,28 +6577,19 @@ pub const SCRIPT_SDK: &str = "import asyncio; from lampos import Lamp; async def
      light step's colour, level 1-5, for_ms in ms; light), await lamp.say(text) (speak; never \
      on a trigger: print instead), await lamp.gesture(name) (body), await lamp.close(); last, asyncio.run(main())";
 
-/// The switch for a made skill's notes (#7245): `on` exactly, off unless
-/// set. On, the making model is told the lamp's notes calls
-/// ([`SCRIPT_NOTES_SDK`], grant `notes`): a small note the skill keeps in
-/// lamp-control's notes store and its next run reads back, never a file the
-/// person opens; and a say that claims a file or a note with no
-/// `lamp.notes.set` in its code is refused ([`claims_a_file`]). Off, the
-/// prompt and the check are as before, byte for byte.
-pub const NOTES_ENVIRONMENT: &str = "LAMP_MADE_NOTES";
-
 #[cfg(test)]
 thread_local! {
-    /// [`NOTES_ENVIRONMENT`] as a test of this thread sets it.
+    /// skill notes as a test of this thread sets it.
     static NOTES_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// Whether a made skill may keep notes in this process ([`NOTES_ENVIRONMENT`]).
+/// Whether a made skill may keep notes in this process.
 pub fn notes_on() -> bool {
     #[cfg(test)]
     if let Some(on) = NOTES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(NOTES_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// [`notes_on`] for this test's thread alone.
@@ -6607,7 +6598,7 @@ pub(crate) fn set_notes_here(on: Option<bool>) {
     NOTES_HERE.with(|here| here.set(on));
 }
 
-/// The notes calls added to [`SCRIPT_SDK`] with [`NOTES_ENVIRONMENT`] on:
+/// The notes calls added to [`SCRIPT_SDK`] with skill notes on:
 /// lamp-control's notes store as it bounds it (control/src/notes.rs).
 pub const SCRIPT_NOTES_SDK: &str = "await lamp.notes.set(key, value) (keeps a small note on the \
      lamp, not a file the person opens: key 1-64 of A-Z a-z 0-9 . _ : -, value any JSON at most \

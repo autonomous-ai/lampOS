@@ -16,7 +16,7 @@
 //! no memory scope: its uses are their own switches (#9373, #9374, #9375).
 //! Off, nothing is fed or held.
 //!
-//! With [`OWNER_AWAY_ENVIRONMENT`] too (#9374), [`owner_away`] names the
+//! With owner-away detection too (#9374), [`owner_away`] names the
 //! owner when they were named within [`DESK_HOLD`] and no other face, known
 //! or not, was seen since: a faceless line's keep is then theirs
 //! (`memory_scope::ScopeLease::keep_for_owner_away`). Only a fresh match
@@ -31,10 +31,6 @@ use std::{
 /// Only the exact value `on`.
 pub const ENVIRONMENT: &str = "LAMP_DESK_OWNER_HOLD";
 
-/// Only the exact value `on`, with [`ENVIRONMENT`] on too: a line with no
-/// face named is kept for the owner away ([`owner_away`], #9374).
-pub const OWNER_AWAY_ENVIRONMENT: &str = "LAMP_OWNER_AWAY_KEEP";
-
 /// How long a person stays at the desk after their face was last named
 /// (the lead's 5 min, #9372).
 pub const DESK_HOLD: Duration = Duration::from_secs(300);
@@ -47,7 +43,6 @@ pub const STRANGER_FRESH: Duration = crate::known_faces::GONE_AFTER;
 const PEOPLE: usize = 20;
 
 static ON: OnceLock<bool> = OnceLock::new();
-static OWNER_AWAY_ON: OnceLock<bool> = OnceLock::new();
 static DESK: Mutex<Desk> = Mutex::new(Desk::new());
 
 #[cfg(test)]
@@ -56,7 +51,7 @@ thread_local! {
     static OWNER_AWAY_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether the switch is on in this process, read once.
+/// Whether the switch is enabled for this test.
 pub fn on() -> bool {
     #[cfg(test)]
     if ON_FOR_TEST.with(std::cell::Cell::get) {
@@ -75,23 +70,22 @@ pub(crate) fn set_on_for_test(on: bool) {
     ON_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Whether [`OWNER_AWAY_ENVIRONMENT`] is on in this process, read once.
+/// Whether owner-away detection is enabled for this test.
 fn owner_away_on() -> bool {
     #[cfg(test)]
     if OWNER_AWAY_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *OWNER_AWAY_ON
-        .get_or_init(|| std::env::var(OWNER_AWAY_ENVIRONMENT).ok().as_deref() == Some("on"))
+    false
 }
 
-/// Whether [`OWNER_AWAY_ENVIRONMENT`] and [`ENVIRONMENT`] are both on: the
+/// Whether owner-away detection and [`ENVIRONMENT`] are both on: the
 /// switches alone, never the desk ([`owner_away`]).
 pub fn owner_away_switched() -> bool {
     owner_away_on() && on()
 }
 
-/// [`OWNER_AWAY_ENVIRONMENT`] on or off for the calling test's thread alone.
+/// owner-away detection on or off for the calling test's thread alone.
 #[cfg(test)]
 pub(crate) fn set_owner_away_for_test(on: bool) {
     OWNER_AWAY_FOR_TEST.with(|cell| cell.set(on));
@@ -248,7 +242,7 @@ pub fn now() -> AtDesk {
 }
 
 /// The owner's memory id when a line with no face named is theirs now
-/// ([`Desk::owner_away`]); `None` with [`OWNER_AWAY_ENVIRONMENT`] or
+/// ([`Desk::owner_away`]); `None` with owner-away detection or
 /// [`ENVIRONMENT`] off, or with no owner.
 pub fn owner_away() -> Option<String> {
     if !owner_away_on() || !on() {

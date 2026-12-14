@@ -104,29 +104,19 @@ pub(crate) fn set_done_already_for_test(done: Option<super::MemoryDone>) {
     DONE_ALREADY_FOR_TEST.with(|cell| cell.set(done));
 }
 
-/// Only the exact value `on` (#8570, S8 req 144). A done write whose
-/// request's answer was cut, its words answered in a later request's place
-/// (`second_provider`: "request N is held, so request M's words, cut short
-/// by it, are answered in its place"), stays "your last turn"'s for a yes
-/// after that answer ([`done_last_turn`]): the turn between answered the
-/// done write's own line, so it is the same turn. Off, as before.
-pub const DONE_IN_PLACE_ENVIRONMENT: &str = "LAMP_MEMORY_DONE_IN_PLACE";
-static DONE_IN_PLACE: OnceLock<bool> = OnceLock::new();
-
 #[cfg(test)]
 thread_local! {
-    /// [`DONE_IN_PLACE_ENVIRONMENT`] for one test's own thread.
+    /// in-place completion for one test's own thread.
     static DONE_IN_PLACE_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether [`DONE_IN_PLACE_ENVIRONMENT`] is on in this process, read once.
+/// Whether in-place completion is on in this process, read once.
 pub fn done_in_place_on() -> bool {
     #[cfg(test)]
     if DONE_IN_PLACE_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *DONE_IN_PLACE
-        .get_or_init(|| std::env::var(DONE_IN_PLACE_ENVIRONMENT).ok().as_deref() == Some("on"))
+    false
 }
 
 /// [`done_in_place_on`] on or off for the calling test's thread alone.
@@ -690,7 +680,7 @@ fn done_last_turn(
     // only a yes to this write keeps it the last turn's: no memory call was
     // sent in it, as one empties the done write (#8570, S13 reqs 453-454:
     // "Yes, please keep that." said again was told nothing was kept).
-    // With [`DONE_IN_PLACE_ENVIRONMENT`], a turn between that answered the
+    // With in-place completion, a turn between that answered the
     // done write's own line in its place, its answer cut, is that write's
     // turn too (#8570, S8 reqs 141-144: "Lily visits on Saturday after
     // all." changed in 141, answered by 142, then "Yes. Please keep that."
@@ -981,10 +971,6 @@ mod tests {
     /// leaks (the lead, 5 Dec).
     #[test]
     fn done_in_place_unset_is_off() {
-        assert!(
-            std::env::var_os(DONE_IN_PLACE_ENVIRONMENT).is_none(),
-            "the test run sets LAMP_MEMORY_DONE_IN_PLACE"
-        );
         assert!(!done_in_place_on());
     }
 

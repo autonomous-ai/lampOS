@@ -44,8 +44,6 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-/// The switch: exactly `on`; anything else, today's refusal.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_QUEUE";
 /// How many makes may wait behind the one being made.
 pub const MOST_WAITING: usize = 2;
 /// How long a make may wait for its turn before it is told as not made.
@@ -87,14 +85,9 @@ pub const QUEUE_DROPPED_LINE: &str = "I didn't get to make what you asked for wh
 /// turn that asked for it is over).
 pub(crate) type Work = Box<dyn FnOnce() -> crate::tools::ToolAnswer + Send>;
 
-/// Whether the switch is on: [`ENVIRONMENT`] exactly `on`.
+/// Live requests do not queue.
 pub fn on() -> bool {
-    on_with(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-/// Whether `value` turns the switch on: `on`, and nothing else.
-fn on_with(value: Option<&str>) -> bool {
-    value == Some("on")
+    false
 }
 
 /// A make waiting its turn.
@@ -730,7 +723,7 @@ pub fn start(run: fn(Entry), say: fn(String)) {
         return;
     }
     eprintln!(
-        "lamp-voice: a make asked while another is made waits its turn ({ENVIRONMENT}=on, at most {MOST_WAITING})"
+        "lamp-voice: a make asked while another is made waits its turn (at most {MOST_WAITING})"
     );
     let started = std::thread::Builder::new()
         .name("lamp-voice-make-queue".into())
@@ -1339,17 +1332,7 @@ mod tests {
     /// and nothing waits or is noted with it off.
     #[test]
     fn off_unless_set() {
-        assert!(on_with(Some("on")));
-        for value in [
-            None,
-            Some(""),
-            Some("off"),
-            Some("ON"),
-            Some("on "),
-            Some("1"),
-        ] {
-            assert!(!on_with(value), "{value:?}");
-        }
+        assert!(!on());
         clear_for_test();
         assert!(note().is_none());
         // Only a new make with words waits its turn.
