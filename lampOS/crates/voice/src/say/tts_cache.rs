@@ -1780,7 +1780,13 @@ pub fn built_from_environment() -> Option<TtsCache> {
                 render_with(&config, text, &|_| {})
             }) as RenderIn
         });
-    let cache = voiced(own, phonon, Path::new(DIR), Renderers::services(), &settled);
+    let cache = voiced(
+        own,
+        phonon,
+        &crate::sim_state::folder(DIR),
+        Renderers::services(),
+        &settled,
+    );
     let cache = match render_in {
         Some(render_in) => cache.speaking_in(render_in),
         None => cache,

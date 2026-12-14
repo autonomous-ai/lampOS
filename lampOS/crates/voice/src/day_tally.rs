@@ -264,7 +264,7 @@ pub fn start_from_environment() {
     if cfg!(test) {
         return;
     }
-    start(Path::new(DIRECTORY));
+    start(&crate::sim_state::folder(DIRECTORY));
 }
 
 /// Counting begins into `directory`, with the flush on a thread of its
@@ -279,6 +279,7 @@ pub fn start(directory: &Path) {
     }
     COUNTING.store(true, Ordering::Relaxed);
     let directory = directory.to_path_buf();
+    let shown = directory.clone();
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-day-tally".into())
         .spawn(move || {
@@ -302,7 +303,8 @@ pub fn start(directory: &Path) {
         });
     match spawned {
         Ok(_) => eprintln!(
-            "lamp-voice: the day's thinking, listening and speaking are counted, numbers only, in {DIRECTORY}/{FILE}"
+            "lamp-voice: the day's thinking, listening and speaking are counted, numbers only, in {}",
+            shown.join(FILE).display()
         ),
         Err(error) => {
             eprintln!("lamp-voice: the day's tally not begun: {error}");

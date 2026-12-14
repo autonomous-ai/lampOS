@@ -707,13 +707,15 @@ const THROUGH_HELPERS: &[(&str, &str)] = &[
 
 /// Whether `worker_command` gives the switch to some role with some value.
 /// The stall switches it gives from the voice's own environment
-/// (`stalls::passed_on`), and the code lock's (`code_lock::passed_on`),
+/// (`stalls::passed_on`), the code lock's (`code_lock::passed_on`) and the
+/// simulator's state folder (`sim_state::passed_on`, `sim-paths` only),
 /// which the census's `var` cannot set.
 fn passed(name: &str) -> bool {
     if [
         crate::stalls::ENVIRONMENT,
         crate::stalls::DIR_ENVIRONMENT,
         crate::code_lock::ENVIRONMENT,
+        crate::sim_state::ENVIRONMENT,
     ]
     .contains(&name)
     {
