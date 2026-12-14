@@ -4182,14 +4182,8 @@ with the known face's id the eyes keep beside the known file
     none landing, from the first failed second to the last 30 s apart
     (`asd::READS_LOST_AFTER_US`, counted across lines), a failure being
     lamp-npu refusing or failing a read (`asd_visual` or `asd_audio` not
-    loaded, its breaker open) or a due second with no sound for it, unless
-    the voice's MFCC socket is connected (it sends heard lines' sound only,
-    so a second with none is silence between lines) or closed at most 5 s
-    before (`asd::SOCKET_GONE_GRACE_US`: the voice closes it on privacy,
-    mute, sleep or a mic break and the reader connects again a second
-    later, so that gap is no failure; a design bound, not measured); with
-    `LAMP_EYES_ASD_MFCC=own` the sound is made whatever the line, so one
-    with none counts. Each
+    loaded, its breaker open) or a due second with no sound for it: the
+    eyes make the sound whatever the line, so one with none counts. Each
     change is said once, each look read so counted on Light-ASD's minute
     line (`looks without SPAN for no read`), and SPAN reads again from the
     next read that lands. Host tests:
@@ -4198,9 +4192,7 @@ with the known face's id the eyes keep beside the known file
     `a_read_landing_again_brings_span_back`,
     `the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands`,
     `due_seconds_with_no_sound_for_half_a_minute_lose_the_reads`,
-    `with_the_voices_socket_connected_seconds_with_no_sound_lose_nothing`,
-    `a_reconnect_gap_of_the_voices_socket_loses_no_reads`,
-    `a_face_through_a_minute_of_quiet_has_span_from_the_next_lines_first_look`.
+    `a_face_through_a_minute_with_no_sound_reads_the_next_line_without_span`.
     With `LAMP_EYES_SPEECH_OWN` too, the line is the union of the voice's
     line and the eyes' own span at each look (`Heard::own_span`), neither
     overwriting the other, and it began at the earlier of the two starts
@@ -4606,7 +4598,8 @@ with the known face's id the eyes keep beside the known file
       `data/next-npu-topic-20261212/scripts/10240/`), for lamp-eyes' CPU,
       the detector's minute lines and the attention read's own.
 - **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
-  set, only with `LAMP_EYES_SPEAKING_HEARD`; on in the product since #9157's
+  set, only with `LAMP_EYES_SPEAKING_HEARD` and `LAMP_EYES_SPEECH_OWN` in
+  force, whose thread makes its sound; on in the product since #9157's
   switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
   model: whether a face's lips move in time with the sound heard. With it on,
   the camera opens at 25 frames a second with 4 buffers (`tap::FAST_FPS`,
@@ -4665,16 +4658,14 @@ with the known face's id the eyes keep beside the known file
     frame to the next slot. A slot with no frame of its own takes the mean of
     its neighbours (`Ring::second_filled`), at most `MOST_MISSING_FRAMES` (10)
     of 25. The lamp's offset between the camera's capture time and the
-    voice's MFCC time is not measured.
+    MFCCs' time (`mic2/audio`'s stamps) is not measured.
   - **The read:** each near face once a second (`HOP_US`), on a fixed grid
     from its first crop: a read brought by a late frame (dropped ones before
     it, or its timestamp's jitter) never pushes the later ones later. A face's
     last second of crops goes to lamp-npu's `asd_visual`, the same second's
-    100 MFCC frames, which the voice sends the eyes alone on
-    `/run/lampos-voice-eyes/mfcc.sock` (`LAMP_VOICE_MFCC_FOR_EYES`; with
-    `LAMP_EYES_ASD_MFCC=own`, made here instead, below), to
-    `asd_audio` (asked once for two faces' same second: two faces cropped
-    together fall due on the same frame), and the two 25 x 128 embeddings to
+    100 MFCC frames, made here (below), to `asd_audio` (asked once for two
+    faces' same second: two faces cropped together fall due on the same
+    frame), and the two 25 x 128 embeddings to
     Light-ASD's two GRUs and classifier here on the CPU (`asd::Head`, its
     weights `asd_head_f32.bin`, pinned by SHA-256 to the fine-tune whose
     encoders lamp-npu pins, #9821: `asd::HEAD_SHA256`; any other head is
@@ -4684,13 +4675,14 @@ with the known face's id the eyes keep beside the known file
     lone face every half second was measured (the table) and not kept: no
     better at the frames that arrive, twice the NPU's time, and lamp-npu takes
     one `asd_audio` a second.
-  - **The sound made here (`LAMP_EYES_ASD_MFCC=own`; off unless set, only
-    with `LAMP_EYES_SPEECH_OWN` in force; `own` in the product since #9157's
-    switch-on).** The MFCCs are made
-    inside lamp-eyes (`asd::mfcc`) and the voice's socket is not opened:
-    the product voice serves none yet, and #9838 would serve only the lines
-    the voice hears, not the eyes' own spans. The speech detector's thread
-    (above) already takes every `mic2/audio` block. While the camera is
+  - **The sound made here (always; its switch, `LAMP_EYES_ASD_MFCC=own`,
+    on in the product since #9157's switch-on, was removed on 14 Dec with
+    the voice's MFCC socket it chose against, which no product part served,
+    for the topic rule, #10152).** The MFCCs are made inside lamp-eyes
+    (`asd::mfcc`), and the read has no other source of sound: so Light-ASD
+    needs `LAMP_EYES_SPEECH_OWN` in force, and without it is said once at
+    start and not started. The speech detector's thread (above) already
+    takes every `mic2/audio` block. While the camera is
     open with seeing permitted (from `Asd::seeing`, at each open, to
     `Asd::clear`, at every close, failure or end of permission) and a look
     has been made within 5 s, each block it takes, the lamp speaking too,
@@ -4728,10 +4720,9 @@ with the known face's id the eyes keep beside the known file
     the ring, all grown in the first seconds, after which a block allocates
     nothing (`tests/asd_mfcc_alloc.rs` counts every allocation over 10 s of
     blocks: none). In memory only, never written, logged or said on the
-    bus; the detector's minute line says the blocks, the frames, the mean
-    and longest time a block took, and the holes. Without the detector in
-    force the switch is said once at start and the socket is read as
-    without it; without Light-ASD's read, said once, and nothing changes.
+    bus; the detector's minute line (`the eyes' own MFCCs, last minute:`,
+    `LAMP_EYES_ASD_MFCC=own, last minute:` before 14 Dec) says the blocks,
+    the frames, the mean and longest time a block took, and the holes.
     **Equivalence:** python_speech_features' own MFCCs of a made-up 0.5 s
     (a triangle chirp, two tones in noise, silence, a triangle clipped at
     full scale, loud noise; `tests/fixtures/asd_mfcc/`, numbers only, with
@@ -4775,7 +4766,7 @@ with the known face's id the eyes keep beside the known file
     so it counts as a face seen talking: it can anchor
     `LAMP_REMEMBER_SPEAKER` and `LAMP_TURN_TO_ANSWERED`, as a mesh `yes`
     can. It comes 0.2 s after the frames it judges. Without a verdict
-    (outside lines, no sound from the voice, too few frames, lamp-npu failing,
+    (outside lines, no sound for it, too few frames, lamp-npu failing,
     each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading decides.
   - **Two threads, neither waited for:** the look loop hands each frame to
     the crop thread (`asd`), a frame it has no room for dropped and counted;
@@ -4881,7 +4872,8 @@ with the known face's id the eyes keep beside the known file
 
   **Measured on lamp-6baf** (10 Dec, 22:30, the quiet monitor run behind
   #10098's first ROW, with that switch-on's set: this switch with
-  `LAMP_EYES_SPEAKING_SPAN`, `LAMP_EYES_SPEECH_OWN`, `LAMP_EYES_ASD_MFCC=own`,
+  `LAMP_EYES_SPEAKING_SPAN`, `LAMP_EYES_SPEECH_OWN`, `LAMP_EYES_ASD_MFCC=own`
+  (its switch since removed, its sound always made here),
   `LAMP_EYES_ASD_CARRY` and `LAMP_EYES_ASD_LOOK_WAITS`; lamp-eyes' CPU time
   sampled every 2 s): 41.1% of a core while a person's close-up played in
   front of the lamp, talking or silent (278 samples; p90 47.3%), 43.2% while
