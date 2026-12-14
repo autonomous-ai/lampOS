@@ -22,14 +22,12 @@
 //!   one (the body resends every 2 s, `lamp_body::bus_out::WAITING_RESEND`),
 //!   so a body started again and let go again is said again.
 //!
-//! Off unless [`ENVIRONMENT`] is `on`, with `LAMP_SAY=on` and `LAMP_BUS=on`.
+//! Requires `LAMP_SAY=on` and `LAMP_BUS=on`.
 use crate::say::{Answer, OwnAsks};
 use lamp_bus::Bus;
 use lamp_msgs::{Diagnostic, NameHeard};
 use std::{thread, time::Duration};
 
-/// The switch, in the voice's environment. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_BODY_ASK";
 /// The ask's skill name, for the say service's journal.
 const SKILL: &str = "body";
 /// A body that needs a hand comes before an ordinary say: 1 s of quiet.
@@ -118,13 +116,8 @@ impl BodyAsk {
     }
 }
 
-/// Start the reader on a thread of its own, if [`ENVIRONMENT`] is `on`
-/// and the bus is; one that cannot start is said once, and the voice goes
-/// on without.
+/// Start the reader when the bus is on. The voice can continue without it.
 pub fn start_from_environment(asks: OwnAsks) {
-    if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
-        return;
-    }
     if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
         eprintln!("lamp-voice: the body's ask is not said: the bus is off");
         return;
@@ -329,12 +322,19 @@ mod tests {
     #[test]
     fn the_ask_reaches_the_say_service_as_written_text() {
         let mut says = crate::say::Says::idle_for_test();
-        let _answered = says.own_asks().text(SKILL, ASK, PRIORITY, EXPIRES_MS);
+        let mut ask = BodyAsk::default();
+        let report = asking(ASK);
+        for at in [0, 2_000_000] {
+            if let Some(line) = ask.read(&report, at) {
+                say(&says.own_asks(), &line);
+            }
+        }
         let now = lamp_ipc::monotonic_us();
         says.poll(now);
         let (turn, priority, ticket, quoted) = says.take(now).unwrap();
         assert_eq!(turn, format!("{} {ASK}", crate::say::AS_WRITTEN));
         assert_eq!((priority, ticket.skill(), quoted), (8, "body", false));
+        assert!(says.take(now).is_none());
     }
 
     #[test]

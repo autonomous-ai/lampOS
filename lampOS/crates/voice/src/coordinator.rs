@@ -6717,7 +6717,7 @@ fn conversation_with_gate_inner(
     // answered `ran`, unless the lamp spoke first or it was stopped (#8475).
     let mut run_name_line: Option<crate::made_run::NameLine> = None;
     // The body's ask when it lets go for its pose, said through the say
-    // service from a thread of its own (#2938, `LAMP_BODY_ASK=on`).
+    // service from a thread of its own (#2938).
     #[cfg(not(test))]
     if let Some(says) = says.as_ref() {
         crate::body_ask::start_from_environment(says.own_asks());
