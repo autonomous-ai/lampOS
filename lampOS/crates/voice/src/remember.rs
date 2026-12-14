@@ -21022,37 +21022,19 @@ fn chapters_found(answer: &Value) -> Vec<(Value, u64)> {
         .collect()
 }
 
-/// Only the exact value `on`; off unless set, and off in the product until
-/// the merged all-on memory corpus shows a gain with 0 privacy leaks (the
-/// lead, 5 Dec). Two changes of #8570's S8, off byte for byte as before:
-/// (1) a number the model wrote as digits counts as heard when the heard
-/// line says it in number words ([`heard::heard_instead`], so also
-/// `keep_quietly`'s check: "441" is heard in "four four one", S8 req 147);
-/// (2) a recall's talk notes are told only while they fit the 4,096-byte
-/// tool answer, its partial span's note counted ([`talk_fitting`],
-/// [`told_bytes`]; S8 req 146: 6 entries and 2 notes past it were told as
-/// the memory not answering). Read once.
-pub const NUMBERS_RECALL_FIT_ENVIRONMENT: &str = "LAMP_MEMORY_NUMBERS_RECALL_FIT";
-static NUMBERS_RECALL_FIT: OnceLock<bool> = OnceLock::new();
-
 #[cfg(test)]
 thread_local! {
-    /// [`NUMBERS_RECALL_FIT_ENVIRONMENT`] for one test's own thread.
+    /// number-aware recall fitting for one test's own thread.
     static NUMBERS_RECALL_FIT_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether [`NUMBERS_RECALL_FIT_ENVIRONMENT`] is on in this process.
+/// Whether number-aware recall fitting is on in this process.
 pub(crate) fn numbers_recall_fit_on() -> bool {
     #[cfg(test)]
     if NUMBERS_RECALL_FIT_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *NUMBERS_RECALL_FIT.get_or_init(|| {
-        std::env::var(NUMBERS_RECALL_FIT_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-    })
+    false
 }
 
 /// [`numbers_recall_fit_on`] on or off for the calling test's thread alone.
@@ -21064,7 +21046,7 @@ pub(crate) fn set_numbers_recall_fit_for_test(on: bool) {
 /// How many bytes `told` is once told, with [`mark_partial_span`]'s
 /// `partial` and note when `partial`: what a recall's talk notes and
 /// records are sized against, since the span is marked after them. Without
-/// [`NUMBERS_RECALL_FIT_ENVIRONMENT`], `told` alone, as before.
+/// number-aware recall fitting, `told` alone, as before.
 fn told_bytes(told: &Value, partial: bool) -> usize {
     if !partial || !numbers_recall_fit_on() {
         return told.to_string().len();
@@ -21082,7 +21064,7 @@ fn told_bytes(told: &Value, partial: bool) -> usize {
 /// so the notes told stay in the order asked; the journal counts them, and
 /// whether any was left out is given back. A recall's own entries are
 /// never left out. All of them when they fit, as before, and always without
-/// [`NUMBERS_RECALL_FIT_ENVIRONMENT`].
+/// number-aware recall fitting.
 fn talk_fitting(notes: Vec<(Value, u64)>, taken: usize) -> (Vec<(Value, u64)>, bool) {
     if !numbers_recall_fit_on() {
         return (notes, false);
@@ -51523,10 +51505,6 @@ mod tests {
     /// memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec).
     #[test]
     fn numbers_recall_fit_unset_is_off() {
-        assert!(
-            std::env::var_os(NUMBERS_RECALL_FIT_ENVIRONMENT).is_none(),
-            "the test run sets LAMP_MEMORY_NUMBERS_RECALL_FIT"
-        );
         assert!(!numbers_recall_fit_on());
         let notes: Vec<(Value, u64)> = (0..2)
             .map(|n| (json!({"talk_summary":"n".repeat(600)}), 6291 - n))
@@ -51568,7 +51546,6 @@ mod tests {
                 ])
                 .env(TALK_FIT_CHILD, "1")
                 .env(crate::conversation_summary::ENVIRONMENT, "on")
-                .env(super::NUMBERS_RECALL_FIT_ENVIRONMENT, "on")
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -51579,6 +51556,7 @@ mod tests {
             );
             return;
         }
+        set_numbers_recall_fit_for_test(true);
         const MAI: &str = "p-0123456789abcdef";
         // Six kept things of 400 bytes (the recall's 2,400), and two talk
         // notes of 600 bytes, as the snapshot's 261 to 610.
@@ -51660,7 +51638,6 @@ mod tests {
                 ])
                 .env(TALK_PARTIAL_CHILD, "1")
                 .env(crate::conversation_summary::ENVIRONMENT, "on")
-                .env(super::NUMBERS_RECALL_FIT_ENVIRONMENT, "on")
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -51671,6 +51648,7 @@ mod tests {
             );
             return;
         }
+        set_numbers_recall_fit_for_test(true);
         const MAI: &str = "p-0123456789abcdef";
         fn note(text: usize) -> Value {
             json!({"id":6291,"day":"2026-11-26","text":"n".repeat(text)})
@@ -51764,7 +51742,6 @@ mod tests {
                 ])
                 .env(TALK_UNDER_CHILD, "1")
                 .env(crate::conversation_summary::ENVIRONMENT, "on")
-                .env(super::NUMBERS_RECALL_FIT_ENVIRONMENT, "on")
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -51775,6 +51752,7 @@ mod tests {
             );
             return;
         }
+        set_numbers_recall_fit_for_test(true);
         const MAI: &str = "p-0123456789abcdef";
         fn notes() -> Value {
             let notes: Vec<Value> = (0..2)

@@ -29,13 +29,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Only the exact value `on`, with the Days memory.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_EARLY_WORDS";
 static ON: OnceLock<bool> = OnceLock::new();
 
 /// Whether the room's early words may follow a lone face once known.
 pub fn on() -> bool {
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    switch(false)
 }
 
 /// Set it once for this process; the first setting stands. For a caller

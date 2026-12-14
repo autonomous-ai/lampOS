@@ -25,9 +25,6 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_NEVER_KEPT";
-
 /// How long a refused keep's words are held: about one conversation.
 pub const WITHIN: Duration = Duration::from_secs(10 * 60);
 
@@ -62,11 +59,10 @@ pub fn on() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
-/// This thread's [`ENVIRONMENT`], for a test; `None` reads the environment
-/// again.
+/// Test override for this thread. `None` restores the default.
 #[cfg(test)]
 pub(crate) fn set_on_for_test(on: Option<bool>) {
     ON_FOR_TEST.with(|cell| cell.set(on));
