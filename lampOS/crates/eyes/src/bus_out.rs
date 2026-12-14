@@ -290,7 +290,7 @@ pub struct MouthObservation {
 
 /// The id of the one face near enough to be someone at the lamp
 /// (`who::NEAR_ENOUGH` of the picture's `height` tall), or `None` when there
-/// is none or more than one (`LAMP_EYES_SPEAKING_ONE_FACE`).
+/// is none or more than one (`LAMP_EYES_SPEAKING_SPAN`, Light-ASD's veto).
 fn alone_near(found: &[faces::Face], ids: &[u32], height: f32) -> Option<u32> {
     let mut near = found
         .iter()
@@ -321,8 +321,8 @@ fn message_observed(
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
-    // LAMP_EYES_SPEAKING_ONE_FACE: the one face near enough to be someone at
-    // the lamp, if exactly one is.
+    // LAMP_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
+    // to be someone at the lamp, if exactly one is.
     if let Some(mouths) = ids.mouths.as_mut() {
         mouths.set_alone(alone_near(found, &numbers, height));
     }
@@ -360,7 +360,7 @@ fn message_observed(
                     mouths.judge(id, &face.marks, turn, open, now_us)
                 }
             });
-            // A face seen talking. ONE_FACE's guess from the voice
+            // A face seen talking. SPAN's guess from the voice
             // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
             // counts as seen talking: it would let `LAMP_REMEMBER_SPEAKER`
             // anchor a silent face while a TV says "remember me".
@@ -753,7 +753,7 @@ impl BusOut {
         }
     }
 
-    /// `LAMP_EYES_SPEAKING_HEARD` (and `ONE_FACE` with it) dropped: the
+    /// `LAMP_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
     /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
     pub fn drop_speaking_heard(&mut self) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
@@ -1962,11 +1962,11 @@ mod tests {
         }
     }
 
-    /// #9157: `set_alone` reaches ONE_FACE through `message`, and its guess
+    /// #9157: `set_alone` reaches SPAN through `message`, and its guess
     /// is said as `heard` but never counted as a face seen talking, so
     /// `LAMP_REMEMBER_SPEAKER` cannot anchor it.
     #[test]
-    fn one_faces_guess_is_said_from_heard_and_never_seen_talking() {
+    fn spans_guess_is_said_from_heard_and_never_seen_talking() {
         let mut ids = Ids {
             mouths: Some(speaking::Mouths::heard_for_tests(true)),
             ..Ids::default()
@@ -1975,6 +1975,7 @@ mod tests {
         let mut last = None;
         for look in 0..16u64 {
             ids.mouths.as_mut().unwrap().set_line_heard(true);
+            ids.mouths.as_mut().unwrap().set_span(Some(0));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             last = Some(message(
                 &looks,
@@ -1996,6 +1997,7 @@ mod tests {
         let both = [looks[0], face(20.0, 120.0, 160.0, 200.0, 0.0)];
         for look in 0..16u64 {
             two.mouths.as_mut().unwrap().set_line_heard(true);
+            two.mouths.as_mut().unwrap().set_span(Some(0));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             let seen = message(
                 &both,
