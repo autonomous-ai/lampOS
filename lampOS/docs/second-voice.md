@@ -7487,11 +7487,18 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`head_settle::GIVE_UP_US`, as the eyes do). The camera's permission is
   the eyes' (`EyesLink::permit`): a no (a mute, a privacy close, a ridden
   gap, the voice's end) drops the look waiting and removes the still at
-  once, before the eyes hear it, so no picture is taken while muted; the
-  still is also removed 15 s after it
-  was kept, as the voice starts (whether or not the bus can be read) and
-  at its end, and the product unit removes it after any stop, a kill
-  included (`ExecStopPost=`; the runtime folder is kept across stops).
+  once, before the eyes hear it, so no picture is taken while muted.
+  **The still's life is bounded by the voice's own code**, each of three
+  removals under test (the PM's ruling, c7672489157): 15 s after it was
+  kept
+  (`look_topic::tests::a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time`);
+  when the keeper is dropped, at the voice's end; and a still left from
+  before (a voice killed: the runtime folder is kept across stops) as the
+  voice starts, whether or not the bus can be read (both
+  `look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`).
+  The product unit's `ExecStopPost=` also removes it after any stop, a
+  kill included, but the bound does not rest on that line: a unit without
+  it keeps the same three removals.
   **The product unit sees the eyes' image folder.** Every product unit that
   runs as a part hides `/run/lampos-eyes-image` (`InaccessiblePaths=`,
   #10303) but the eyes', which write it, lamp-seen's and, since #10242, the
@@ -7529,12 +7536,16 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   #10314, 66–100 ms before it; the head is read with each frame, so it is
   seen settled at most a frame after the body says so, and the still is
   captured at most a frame after that: about 80 ms in all, unless the eyes
-  read their frames late), with no decode or encode for one that fits, one
+  read their frames late; **an estimate worked out from the code, not yet
+  measured on a lamp**), with no decode or encode for one that fits, one
   file read and one write of about 136 KB in memory.
-  The subscription is made at the ask, so the first frame comes within
-  about 200 ms of it (the eyes find a new subscriber at their next rescan;
-  the subscription reads the topic's kept frame meanwhile), well within
-  the "Let me look." said meanwhile; a frame too large adds a decode and
+  The subscription is made at the ask, so the first frame should come
+  within about 200 ms of it (**also an estimate from the code, not yet
+  measured on a lamp**: the eyes find a new subscriber at their next
+  rescan; the subscription reads the topic's kept frame meanwhile), well
+  within the "Let me look." said meanwhile. Both stand as estimates until
+  the lamp check below measures them (the ask to the still's capture, from
+  the journal line, and the look answer's first sound). A frame too large adds a decode and
   at most four encodes at the size it fits at (quality 50 first, then 85,
   75 and 65 until one fits), plus one at 50 for each quarter it is shrunk
   first (not measured on a lamp). The picture sent is the
@@ -7549,9 +7560,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   over for the next, a cut file and a replaced one included; a frame too
   large shrunk to fit and kept; a no or a newer ask while a frame is taken
   keeping nothing; a no dropping the look and its still; given up at
-  2.5 s, and removed after 15 s; a still left from before removed; the
-  product unit removing it after any stop and not hiding the eyes' image
-  folder; and a real bus root, the thread
+  2.5 s, and removed after 15 s; a still left from before removed and
+  none outliving the keeper; the product unit also removing it after any
+  stop and not hiding the eyes' image folder; and a real bus root, the thread
   listening only while a look waits and keeping the frame said after the
   ask; `body_link::tests::a_look_from_the_topic_never_asks_the_eyes_and_the_keeper_hears_the_camera`;
   and `full_look::tests::a_look_listens_by_its_name_on_a_live_socket_only`

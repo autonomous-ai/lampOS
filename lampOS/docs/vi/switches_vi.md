@@ -1507,9 +1507,18 @@ bộ điều phối chờ ảnh tĩnh có đúng id tối đa 2,6 s, không có 
 đi với ghi chú "mắt đã nhắm" (không bao giờ "Let me look." rồi im lặng), không
 có ảnh khi đang tắt tiếng, worker chỉ nhận ảnh trong 15 s từ lúc chụp, tối đa
 184 KiB, và vẫn chờ đầu đứng yên. Khi camera bị từ chối (tắt tiếng, đóng riêng
-tư, giọng nói dừng), lần nhìn đang chờ bị bỏ và ảnh tĩnh bị xóa ngay; ảnh tĩnh
-cũng bị xóa 15 s sau khi lưu, và unit xóa nó sau mỗi lần dừng, kể cả khi bị
-kill (`ExecStopPost=`).
+tư, giọng nói dừng), lần nhìn đang chờ bị bỏ và ảnh tĩnh bị xóa ngay.
+
+Thời gian sống của ảnh tĩnh do chính mã của giọng nói giới hạn, với ba lần
+xóa đều có kiểm thử (phán quyết của PM, c7672489157): 15 s sau khi lưu
+(`look_topic::tests::a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time`);
+khi bộ giữ ảnh bị hủy, lúc giọng nói dừng; và ảnh tĩnh còn sót từ trước (giọng
+nói bị kill: thư mục runtime được giữ qua các lần dừng) bị xóa khi giọng nói
+khởi động, dù đọc được bus hay không (cả hai trong
+`look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`).
+`ExecStopPost=` của unit sản phẩm cũng xóa nó sau mỗi lần dừng, kể cả khi bị
+kill, nhưng giới hạn này không dựa vào dòng đó: một unit không có dòng ấy vẫn
+có đủ ba lần xóa trên.
 
 Unit sản phẩm: `lamp-voice.service` không còn ẩn thư mục ảnh của mắt
 (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303, được bỏ; lớp ẩn
@@ -1522,8 +1531,12 @@ kể cả các worker) có thể đọc mọi khung hình trong lúc camera mở
 
 Thời gian (quy tắc 7 của CLAUDE.md): ảnh là khung kế tiếp được chụp sau lần
 đọc thấy đầu đã đứng yên (các khung cách nhau 40 ms), không giải mã hay mã hóa
-với khung vừa giới hạn; khung đầu tiên đến trong khoảng 200 ms sau lần hỏi,
-trong lúc đèn đang nói "Let me look.". Ảnh gửi đi gấp khoảng hai lần số byte
+với khung vừa giới hạn; khung đầu tiên được ước tính đến trong khoảng 200 ms
+sau lần hỏi, trong lúc đèn đang nói "Let me look.". Con số 200 ms này, cũng như
+khoảng 80 ms từ lúc đầu đứng yên đến khung được chụp ở second-voice.md, là
+**ước tính tính từ mã, chưa đo trên đèn**; chúng vẫn là ước tính cho đến
+khi lần kiểm tra trên đèn bên dưới đo được (từ lần hỏi đến lúc chụp ảnh, theo dòng nhật ký, và
+âm thanh đầu tiên của câu trả lời). Ảnh gửi đi gấp khoảng hai lần số byte
 so với ảnh tĩnh cũ của mắt; chi phí thêm cho việc tải lên của chat chưa được
 đo. Trước khi gộp: một lần kiểm tra trực tiếp trên bản build thử của nhánh
 (`scripts/10242/live.sh` trong lamp-vision-evals, trên lamp-6baf), chủ sản
