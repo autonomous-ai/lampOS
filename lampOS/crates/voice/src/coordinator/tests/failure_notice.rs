@@ -874,6 +874,7 @@ fn offline_reply(speech: bool) -> (Controller, Option<Reply>) {
         speech,
         back: false,
         service: false,
+        refused: false,
     });
     (owner, Some(current))
 }
@@ -897,6 +898,7 @@ fn back_online_is_its_own_recording_and_does_not_count_as_the_outages_line() {
         speech: true,
         back: true,
         service: false,
+        refused: false,
     });
     select_failure_notice_in(&catalog, &mut back, &None, &mut outage, false, &mut trace).unwrap();
     assert!(selected(&back, lamp_audio::notice::NoticeKind::BackOnline));
@@ -907,6 +909,7 @@ fn back_online_is_its_own_recording_and_does_not_count_as_the_outages_line() {
         speech: true,
         back: true,
         service: false,
+        refused: false,
     });
     select_failure_notice_in(
         &FailureNotices::synthetic(),
@@ -950,6 +953,7 @@ fn offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise
             speech: true,
             back,
             service,
+            refused: false,
         });
         let mut trace = SessionState::default();
         select_failure_notice_in(
@@ -1429,6 +1433,7 @@ fn long_outage(catalog: &FailureNotices, service: bool) -> Vec<Heard> {
                 speech: true,
                 back: false,
                 service,
+                refused: false,
             });
             select_failure_notice_in(catalog, &mut reply, &None, &mut outage, false, &mut trace)
                 .unwrap();
@@ -1637,6 +1642,7 @@ fn the_outages_line_is_followed_to_the_last_pass_it_played() {
         speech: true,
         back: true,
         service: false,
+        refused: false,
     });
     let mut after = Outage::default();
     select_failure_notice_in(&catalog, &mut back, &None, &mut after, false, &mut trace).unwrap();

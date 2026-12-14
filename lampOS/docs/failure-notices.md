@@ -260,9 +260,11 @@ key refusal at once, any other on the second refused turn in a row, and never
 a turn cut while its answer was already playing. Until the model answers a
 turn again (its generation completes; an onboarding line's own words, said on
 a failed chat, #4263, are no answer), speech is admitted as
-a local-only turn, as in a service-down outage below: the
-`voice_service_unreachable` recording once a refusal, the offline breath,
-nothing sent. A minute after the last refused turn, the lines are sent
+a local-only turn during the retry interval. Each directed speech turn
+gets the local `voice_service_unreachable` recording (#10573), including
+repeat requests in the same minute. The normal fallback applies if the
+recording is missing. Unaddressed lines, sounds and short echoes still
+follow the offline filters. No speech is saved for retry. A minute after the last refused turn, the lines are sent
 again to find the service back, until one's chat is refused and holds the
 turns for another minute. A line sent then that asks the model nothing (its
 speech to text heard no words, or it was no speech) is no try: on
@@ -463,17 +465,15 @@ another playback occurrence under the same owner, never another model request.
 Its attempted latch is set before transport dispatch. A failed or ambiguous
 send is not retried. No worker or cue queue is added.
 
-One failure line a turn (#4332). When the second route has already said its
-down line for the failed request ("Sorry, my thoughts are slow just now. Ask
-me again in a moment.", the shorter "Still slow, sorry.", or "I've hit my
-usage limit." for a usage-limit 429, second-voice.md; and a later ask in
-the same usage-limit run, which hears nothing since the limit was said once;
-or, with `LAMP_LIMIT_LOCAL_ASKS`, a light or volume ask done at the limit
-with no model, which says its own short line instead, or the time asked
-there, said from the lamp's clock),
-it tells the coordinator so with `DownLineSaid`, after the line's audio and
-before the turn's `TurnFailed`, and `select_failure_notice_in` selects no
-`turn_lost` for that turn: the person was already told it broke. Before, on
+One failure line a turn (#4332). The second route can play its slow
+line or its usage-limit line. During local backoff a direct request that
+local actions cannot answer gets the cached limit line again (#10573).
+This includes a refused local action. With `LAMP_LIMIT_LOCAL_ASKS`, a
+successful light or volume ask gets its own short line and the lamp reads
+the time from its clock. The route sends `DownLineSaid` after the audio
+and before `TurnFailed`, so the coordinator skips `turn_lost`. It also
+sends this signal for suppressed repeats such as room conversation.
+Before, on
 lamp-e82d, a 503 said the slow line and, 1.83 s after `provider_turn_failed`
 and right after `speech_queue_drained`, `turn_lost` too. Only that line is
 the key, not whether the turn had audio: a turn that played part of its

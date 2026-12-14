@@ -5,7 +5,7 @@
 //! the switch, a turn that fails because a service refused it or could not
 //! be reached starts a refusal: the turns after it are listened to and never
 //! sent, as while only the voice service is down (#830), so the lamp says
-//! the recorded `voice_service_unreachable` line once and breathes its calm
+//! the recorded `voice_service_unreachable` line for each directed request and breathes its calm
 //! offline light; [`TRY_AGAIN_EVERY_US`] after the last refused turn, the
 //! lines are sent again to find the service back, until one's chat is
 //! refused again (a line heard as no words asks nothing, so it is no try:
