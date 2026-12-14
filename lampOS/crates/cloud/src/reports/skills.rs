@@ -288,7 +288,7 @@ fn off_names(path: &Path) -> BTreeSet<String> {
 }
 
 /// The voice's `counts`, within [`VOICE_WITHIN`]; nothing when it is not
-/// there (its app-make socket runs only with `LAMP_APP_MAKE_SKILL=on`) or
+/// there (its app-make socket needs `LAMP_MAKE_SKILL=on`) or
 /// does not answer. Said nowhere: an absent socket is the usual case.
 fn ask_voice(socket: &Path) -> Option<Value> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;

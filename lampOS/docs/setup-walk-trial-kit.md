@@ -74,7 +74,7 @@ this is not a measured device latency result and changes no runtime default.
 The existing product setup must be
 complete (`/var/lib/lampos-setup/done`). Voice must already have its usual
 onboarding and camera-permission gates. Cloud needs its existing
-`LAMP_CLOUD=on`, `LAMP_APP_ONBOARDING_DONE=on` and `StateDirectory=lampos-cloud`.
+`LAMP_CLOUD=on` and `StateDirectory=lampos-cloud`.
 The updated Cloud adapter advertises the six steps and forwards their asked and
 ended events; retaining an old Cloud binary would omit that part of the walk.
 Models, camera configuration, service

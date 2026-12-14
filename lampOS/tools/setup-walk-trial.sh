@@ -182,8 +182,7 @@ start_unit() {
         if [[ $unit == lamp-cloud.service ]]; then
           tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'LAMP_CLOUD=on' >/dev/null \
             || fail 'cloud gate absent in running Cloud'
-          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'LAMP_APP_ONBOARDING_DONE=on' >/dev/null \
-            || fail 'app onboarding gate absent in running Cloud'
+          
           tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'STATE_DIRECTORY=/var/lib/lampos-cloud' >/dev/null \
             || fail 'unexpected running Cloud state directory'
         else
@@ -371,7 +370,7 @@ if [[ $ACTION == apply ]]; then
       [[ -z $files || $files == '/run/lampos-seen/eyes-visits.env (ignore_errors=yes)' ]] \
         || fail 'Eyes EnvironmentFile needs separate review'
     else
-      [[ " $env " == *' LAMP_CLOUD=on '* && " $env " == *' LAMP_APP_ONBOARDING_DONE=on '* \
+      [[ " $env " == *' LAMP_CLOUD=on '* \
         && $(show "$unit" StateDirectory) == lampos-cloud ]] || fail 'unreviewed Cloud state/gates'
       files=$(show "$unit" EnvironmentFiles)
       [[ -z $files || $files == '/etc/lampOS/skills/store.env (ignore_errors=yes)' ]] \

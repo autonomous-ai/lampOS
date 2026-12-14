@@ -3635,7 +3635,7 @@ fn run_source(
         crate::say::Says::start(notices.recordings());
     }
     // A skill typed in the app, handed over and told aloud as the voice's
-    // own (#2813, `LAMP_APP_MAKE_SKILL=on`): a socket for lamp-cloud, made
+    // own (#2813): a socket for lamp-cloud, made
     // by the lamp's own model (#4914). Bound once here, before the wait,
     // as the say service is (#3697): making a skill needs no microphone,
     // so it answers whatever the privacy switch reads, closed, unreadable
@@ -7148,7 +7148,7 @@ fn conversation_with_gate_inner(
         // A language changed since the last start, said once (#4473).
         crate::language::announce(says.own_asks());
     }
-    // A skill typed in the app (`LAMP_APP_MAKE_SKILL=on`) is answered by
+    // A skill typed in the app is answered by
     // a socket bound once at the voice's start, before the privacy wait
     // (`run_source`), not here.
     #[cfg(not(test))]

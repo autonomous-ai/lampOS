@@ -585,7 +585,7 @@ Controls word stale, still counts as closed.
 **Classes stay off without a yes.** lamp-ears' room sound classes (#1923,
 `LAMP_EARS_CLASSES=on`) start on `on`, a lamp with a slide, as built. With
 `no-slide` they start only with the person's stored yes from setup, or
-from the app with `LAMP_APP_CONSENT=on` (#5500) (the
+from the app (#5500) (the
 lead's decision, #1711, 07:33 on #1722): `classes::start` reads
 `/var/lib/lampOS/consent/room-sounds.json` (Seventh's #2110, `root:lampos`
 0640) as lamp-ears starts, and only a JSON object whose `room_sounds` is
@@ -619,7 +619,7 @@ The lamp's own parts, such as the voice deciding whether a line was said
 to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
 expression question. The lamp still reads the choice saved by an earlier
 walk or the app. The setting covers everyone at that lamp.
-With `LAMP_APP_CONSENT=on` on `lamp-cloud`, the owner can change this choice
+The owner can change this choice
 in the app through `consent.set` ([cloud.md](cloud.md), "The two yeses from
 the app"). Existing revocation and reset paths still apply.
 
@@ -652,7 +652,7 @@ who declined face expressions, room sounds or seen activity never reads as
 on afterwards (the first builder's c7002724376 and c7003588081;
 [onboarding.md](onboarding.md), "Room sounds"). The reset still removes
 both files, a no too. The app's `consent.set` off keeps a no too, `"by":"app"`
-(slice 6 of #7767, behind `LAMP_APP_CONSENT`), with the switch on and,
+(slice 6 of #7767), with the switch on and,
 once the old nos are kept, with it off, as the app's desk noticing off
 does; `consent.get` says a missing file as `true`, and `system.info`'s
 `can` carries `defaults_on` only with both switches on

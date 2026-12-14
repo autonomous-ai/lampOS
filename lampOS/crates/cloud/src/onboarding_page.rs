@@ -30,7 +30,7 @@
 //! for an English owner; as a note in the person's language otherwise,
 //! these lines having no translation (`crate::say` in lamp-voice: said only
 //! once nobody is talking and the lamp's own line has ended). Behind
-//! `onboarding.done`'s switch (`LAMP_APP_ONBOARDING_DONE`), with
+//! `onboarding.done`'s state folder, with
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
 use lamp_msgs::{Light, SkillEvent, SkillStage};

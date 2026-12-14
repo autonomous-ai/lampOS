@@ -72,7 +72,7 @@ Ask out loud: "set a timer for ten minutes", "remind me to call Mom at six", or 
 Ask "what reminders do I have?" to hear them, and ask me to cancel or snooze one.
 When one is due I look at you and say it once (`reminders`); if I couldn't say it on time, I say it's late.
 The app's page for me lists your timers and reminders too, and you can cancel one there; you set them by voice.
-<!-- LAMP_APP_SCHEDULE: on in the product -->
+<!-- the app's reminder list: lamp-cloud's schedule.list and schedule.cancel, always answered -->
 
 ## nudges
 After a long sitting I give short nudges, each when its time comes, at any hour:
@@ -96,7 +96,7 @@ Add a skill: in the app, Skills, then Store, and tap Add. No Add button yet? I'm
 Make one by voice: "Lamp, make me a skill that dims the light at 10 pm." I make it and ask "Shall I turn it on?": only your spoken yes at the lamp turns it on.
 <!-- LAMP_MAKE_SKILL: on in the product -->
 Or type it in the app: Skills, then Make a skill. Skills you make can use my light and how I move.
-<!-- A skill typed in the app: always on in the voice; LAMP_APP_MAKE_SKILL (lamp-cloud), LAMP_SKILL_UPLOAD: on in the product -->
+<!-- A skill typed in the app: always on in the voice and lamp-cloud; LAMP_SKILL_UPLOAD: on in the product -->
 Proud of one? Tap Share on it in the app, if it's on for your lamp; the team reviews it before it appears in the Store.
 <!-- LAMP_SKILLS_SHARE: on in the product -->
 In the app's skills page each skill has a switch to turn it off or on.
@@ -108,7 +108,7 @@ Ask me to remove a skill you made and I ask first: only your yes removes it. One
 I update myself: you don't need to do anything. I check about every 15 minutes and switch only at a quiet moment, when nobody has talked to me for a while, so never mid-conversation.
 If something isn't right after an update, I go back to the build before by myself.
 In the app, Check for update starts a check now.
-<!-- LAMP_APP_UPDATE: on in the product -->
+<!-- Check for update: lamp-cloud's update.check, always answered -->
 
 ## unplug
 Turn me off before you unplug me: tap the off button in the app, or hold my button five to fifteen seconds and let go. I say "Going to sleep now. Unplug me when my light turns green."
