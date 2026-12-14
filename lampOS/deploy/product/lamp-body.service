@@ -62,10 +62,6 @@ Environment=LAMP_BODY_ENERGY=on
 # Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its
 # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).
 Environment=LAMP_BODY_PRESENCE=on
-# A name hearing turns the lamp only once the voice opens a line for it, so a wake followed by no words (another
-# lamp's call, the lamp's own voice) no longer turns it to no one (#9820, docs/switches.md). Finn, 6 A/B pairs 8-9 Dec:
-# stray body turns 22 to 0 (https://github.com/autonomous-ai/lampOS/pull/9820#issuecomment-7537627734).
-Environment=LAMP_BODY_CALL_NEEDS_LINE=on
 # A lamp with no --gaze of its own (every product lamp until it is measured with a face) looks with the product
 # camera's 760,555 instead of running with gaze off, so it turns to a face that calls it from a side desk (#8344, body.md).
 Environment=LAMP_BODY_GAZE_DEFAULT=on
