@@ -253,12 +253,30 @@ pub struct Wider<'a> {
     /// alone, as without `fused`, and journals the cut. None: as a recall,
     /// waited on whole.
     pub meaning_within: Option<std::time::Duration>,
+    /// With `fused`, the meaning search's question in place of the ask's
+    /// query (`meaning_query`, the voice's
+    /// `LAMP_MEMORY_HITS_MEANING_SENTENCE`): the whole line heard embeds
+    /// closer to a line said in other words than its few focus words do.
+    /// The keyword and names lists still read the query. None or blank: the
+    /// query, as before.
+    pub meaning_query: Option<&'a str>,
     /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
     /// is a role the person named someone by ("my brother Soren", "our
     /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
     /// ([`search::alias_names`]), and "pet" for their one pet's. The same
     /// request: the person's lines are read once more inside it.
     pub alias: bool,
+    /// With `alias`, the names the ask's query stands for, read once by the
+    /// caller ([`Days::alias_names`]) that also answers them; None: read
+    /// here.
+    pub aliases: Option<&'a [String]>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times [`Days::alias_names`] read the store on this test's
+    /// thread.
+    pub(crate) static ALIAS_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The switch lamp-memory reads from its own environment: a found line's
@@ -1496,7 +1514,10 @@ impl Days {
         } else {
             // ponytail: any likeness counts; a floor score if a corpus shows
             // far-off lines crowding the answer.
-            let query = ask.query.unwrap_or_default();
+            let query = wider
+                .meaning_query
+                .filter(|asked| !asked.trim().is_empty())
+                .unwrap_or_else(|| ask.query.unwrap_or_default());
             match self.semantic_find_within(
                 person,
                 query,
@@ -1628,11 +1649,92 @@ impl Days {
         )?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+    /// `person`'s next active exchange after their exchange `id` (said at
+    /// `at_unix_ms`), when it was said at most `within_ms` after it: the
+    /// line that goes on from it ("my dog Biscuit is a beagle", then "he's
+    /// terrified of thunder"). The next of theirs by id (a person's ids
+    /// count up in the order their lines are added, as they are said); none
+    /// when that one is later or none follows.
+    /// A search's `follow_ms` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`).
+    pub(crate) fn next_said(
+        &self,
+        person: &Person,
+        id: u64,
+        at_unix_ms: u64,
+        within_ms: u64,
+    ) -> Result<Option<Record>> {
+        let next: Option<(u64, u64)> = self
+            .db
+            .query_row(
+                "SELECT id,at_unix_ms FROM entries WHERE person=?1 AND kind='exchange' AND id>?2 AND active=1 ORDER BY id LIMIT 1",
+                params![person.as_str(), id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        match next {
+            Some((next, at)) if at >= at_unix_ms && at - at_unix_ms <= within_ms => {
+                self.record(person, next)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `person`'s newest exchange that changes their exchange `id` (said
+    /// at `at_unix_ms`, `heard`) by the correction pull's own rule or a
+    /// "scratch the" / "change of plans" cue opening the line or a clause
+    /// ([`search::changes_what`]),
+    /// said at most [`PULL_WITHIN_MS`] after it,
+    /// read from the [`PULL_SCAN_MOST`] exchanges added after it: "scratch
+    /// the hurdy gurdy, they want synthwave" for "I'm planning to pitch them
+    /// a folk score with a hurdy gurdy". Each found line's own scan, so a
+    /// change the pull's one scan from the answer's oldest line does not
+    /// reach is still found. A search's `changes` (the voice's
+    /// `LAMP_MEMORY_TOLD_FOLLOW`).
+    pub(crate) fn changed_by(
+        &self,
+        person: &Person,
+        id: u64,
+        at_unix_ms: u64,
+        heard: &str,
+    ) -> Result<Option<Record>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT id,at_unix_ms,heard FROM entries WHERE person=?1 AND kind='exchange' AND id>?2 AND active=1 ORDER BY id LIMIT ?3",
+        )?;
+        // Lines are added in the order they are said: the scan ends at the
+        // first one past the bound, and the last change found is the newest.
+        let mut newest = None;
+        let rows =
+            statement.query_map(params![person.as_str(), id, PULL_SCAN_MOST as i64], |row| {
+                Ok((
+                    row.get::<_, u64>(0)?,
+                    row.get::<_, u64>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?;
+        for row in rows {
+            let (newer, at, said) = row?;
+            if at > at_unix_ms.saturating_add(PULL_WITHIN_MS) {
+                break;
+            }
+            if at > at_unix_ms && search::changes_what(heard, &said) {
+                newest = Some(newer);
+            }
+        }
+        match newest {
+            Some(newer) => self.record(person, newer),
+            None => Ok(None),
+        }
+    }
+
     /// The names `query`'s role words stand for in `person`'s own lines
     /// ([`search::alias_names`]), from their lines saying "my", "our",
     /// "named" or "called". ponytail: reads up to 400 such lines per
     /// request; an alias table kept at write time if a store grows past it.
-    fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
+    /// A `search` with `alias` also answers them (`aliases`, the voice's
+    /// `LAMP_MEMORY_TOLD_ALIAS`).
+    pub(crate) fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
+        #[cfg(test)]
+        ALIAS_READS.with(|reads| reads.set(reads.get() + 1));
         let mut statement = self.db.prepare_cached(
             "SELECT e.heard FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH '\"my\" OR \"our\" OR \"named\" OR \"called\"' AND e.person=?1 AND e.kind='exchange' AND e.active=1 ORDER BY e.at_unix_ms DESC LIMIT 400",
         )?;
@@ -1683,12 +1785,18 @@ impl Days {
         meant: Option<&[u64]>,
     ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
         // A query's words as searched, and its expression.
-        let words = |query: Option<&str>| -> Result<(Option<String>, Option<String>)> {
+        // `read`: the names given for it (`Wider::aliases`), or none read yet.
+        let words = |query: Option<&str>,
+                     read: Option<&[String]>|
+         -> Result<(Option<String>, Option<String>)> {
             let query = query.filter(|q| !q.trim().is_empty());
             // `alias`: the names a role in the query stands for, as more words.
             let widened = match query {
                 Some(query) if wider.alias => {
-                    let names = self.alias_names(person, query)?;
+                    let names = match read {
+                        Some(names) => names.to_vec(),
+                        None => self.alias_names(person, query)?,
+                    };
                     (!names.is_empty()).then(|| format!("{query} {}", names.join(" ")))
                 }
                 _ => None,
@@ -1703,12 +1811,12 @@ impl Days {
             });
             Ok((query, expression))
         };
-        let (query, expression) = words(ask.query)?;
+        let (query, expression) = words(ask.query, wider.aliases)?;
         let query = query.as_deref();
         // #9773: the other words, each the same way.
         let others = also
             .iter()
-            .map(|word| words(Some(word)))
+            .map(|word| words(Some(word), None))
             .collect::<Result<Vec<_>>>()?;
         let any_expression = expression.is_some() || others.iter().any(|(_, e)| e.is_some());
         // All common words: nothing, except a day asked with `day_lines`,
@@ -5758,6 +5866,149 @@ mod tests {
             drop(reopened);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// `next_said` and `changed_by` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`,
+    /// #10404 pre-review P3-1): the asker's own active lines only, though
+    /// another person said more lines in between and after, and a change
+    /// is read only up to 30 days after the line.
+    #[test]
+    fn a_next_line_and_a_change_are_the_askers_own_active_lines() {
+        let dir = std::env::temp_dir().join(format!("lamp-days-follow-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let now = 1_791_892_800_000;
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 60,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let asker = Person::new("mai").unwrap();
+        let other = Person::new("reg").unwrap();
+        const MINUTE: u64 = 60_000;
+        let start = now - 50 * DAY_MS;
+        let curry = store
+            .append(
+                &asker,
+                start,
+                "I'm planning to cook her a mango curry",
+                "Yum.",
+                &[],
+            )
+            .unwrap();
+        // Their own line just after it, no longer active.
+        let gone = store
+            .append(
+                &asker,
+                start + MINUTE,
+                "the curry needs coconut",
+                "Ok.",
+                &[],
+            )
+            .unwrap();
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), gone],
+            )
+            .unwrap();
+        // Another person says more lines meanwhile, ids of their own.
+        for n in 1..=3 {
+            store
+                .append(
+                    &other,
+                    start + n * MINUTE,
+                    &format!("the kettle broke again {n}"),
+                    "Oh.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let next = store
+            .append(
+                &asker,
+                start + 4 * MINUTE,
+                "she loves anything with mango",
+                "Nice.",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .next_said(&asker, curry, start, 5 * MINUTE)
+                .unwrap()
+                .map(|r| r.id),
+            Some(next)
+        );
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), next],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .next_said(&asker, curry, start, 5 * MINUTE)
+                .unwrap()
+                .map(|r| r.id),
+            None
+        );
+        let change = store
+            .append(
+                &asker,
+                start + 2 * DAY_MS,
+                "scratch the curry, I've booked a pottery class instead",
+                "Fun.",
+                &[],
+            )
+            .unwrap();
+        for n in 1..=4 {
+            store
+                .append(
+                    &other,
+                    start + 3 * DAY_MS + n * MINUTE,
+                    &format!("scratch the curry, the mango was off {n}"),
+                    "Oh.",
+                    &[],
+                )
+                .unwrap();
+        }
+        // Said 31 days after the line: past the 30 the scan reads.
+        store
+            .append(
+                &asker,
+                start + 31 * DAY_MS,
+                "scratch the curry, we're eating out instead",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let heard = "I'm planning to cook her a mango curry";
+        assert_eq!(
+            store
+                .changed_by(&asker, curry, start, heard)
+                .unwrap()
+                .map(|r| r.id),
+            Some(change)
+        );
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), change],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .changed_by(&asker, curry, start, heard)
+                .unwrap()
+                .map(|r| r.id),
+            None
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// #2176: a kept thing no longer active (replaced) is not what `once`
