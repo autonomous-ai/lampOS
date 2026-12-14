@@ -11958,6 +11958,55 @@ impl Shared {
     }
 }
 
+async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
+    // `LAMP_CARE_LINE` (#7689): the care line owed, after whatever the
+    // model said or failed to say: this care turn's, or one an earlier
+    // turn owed when a cut, a stop or a newer line ended it (the P1s on
+    // #7752). Not when a newer line took this turn: its answer says it.
+    // Never the model's words: the line for the lamp's region and language,
+    // from its clip rendered ahead when there is one.
+    if let Some(care) = &shared.care
+        && let Some(line) = care.owed_line(Instant::now())
+        && {
+            // The answer it follows is held from memory and the summary
+            // too: the line says what the talk was about (the safety read's
+            // P2 on #7752).
+            crate::remember::keep_out(request);
+            crate::care_line::hold_from_summary(request);
+            true
+        }
+        && let Some((played, whole)) = play_words(
+            shared,
+            (request, heard_at),
+            (&line, care.clip(&line), crate::care_line::MOST_SAMPLES),
+            "the care line, LAMP_CARE_LINE",
+            true,
+        )
+        .await
+    {
+        if let Some(clip) = whole {
+            care.keep_clip(&line, clip);
+        }
+        if played == 0 {
+            eprintln!(
+                "lamp-voice second: request {request}: the care line could not be said: still owed to the next answer"
+            );
+        } else {
+            care.said(&line, Instant::now());
+            eprintln!("lamp-voice second: request {request}: the care line followed its answer");
+            // Its words are over again, as the answer's were: what reads
+            // the lamp's words line by line ends this one too.
+            let _ = shared
+                .emit(ProviderOutput::Transcript {
+                    request: Some(request),
+                    text: String::new(),
+                    finished: true,
+                })
+                .await;
+        }
+    }
+}
+
 /// A spoken turn: listen until the queue closes, then answer the words.
 /// With `checked` (the sound mark, when sounds are checked), a short sound
 /// not heard as a short word is not answered; with a [`Heed`], words it
@@ -12035,7 +12084,10 @@ async fn spoken(
         keep_a_listener(&shared, marks.privacy);
     }
     // The words before they are final, for a chat begun on them.
-    let mut early = if shared.prepare {
+    // An agent can act as soon as it sees a request. A speculative
+    // request cannot be taken back when the final transcript changes.
+    let agent = shared.services.agent_route();
+    let mut early = if shared.prepare && !agent {
         listener.early()
     } else {
         None
@@ -12307,6 +12359,9 @@ async fn spoken(
                 .await;
         }
     };
+    // Admission still sees the usual evidence, including wake and echo
+    // checks. Only this turn's final words can reach the agent.
+    let agent_words = agent.then(|| text.clone());
     let setup_words = (setup_capture_valid
         && !text.trim().is_empty()
         && text.len() <= 4_096
@@ -14259,7 +14314,13 @@ async fn spoken(
             told(request, lamp_msgs::TurnVerdict::Answered);
         }
     }
-    if empty || held || heeded.is_some() {
+    if empty
+        || held
+        || heeded.is_some()
+        || agent_words
+            .as_ref()
+            .is_some_and(|words| words.trim().is_empty())
+    {
         if let Ok(mut last) = shared.held_last.lock() {
             *last = Some(request);
         }
@@ -14271,6 +14332,19 @@ async fn spoken(
             }
             room.unanswered(request, monotonic_us());
         });
+        // A held agent turn neither runs a local tool nor replays a
+        // previous request. Replaying could perform the same action twice.
+        if agent {
+            if shared.stages(request, &times).await {
+                shared
+                    .emit(ProviderOutput::TurnComplete {
+                        request,
+                        idle: true,
+                    })
+                    .await;
+            }
+            return;
+        }
         // Done before the turn is over, since an over turn's task is
         // stopped; beside the words carried, so their answer never waits.
         let though_held = async {
@@ -14623,6 +14697,38 @@ async fn spoken(
         {
             return;
         }
+    }
+    if let Some(words) = agent_words {
+        // Care and the exclusion from memory apply to every mind.
+        // The regional line is delivered separately from the reply.
+        if let Some(care) = &shared.care {
+            let now = Instant::now();
+            let asks = care.holds(now) && crate::care_line::asks_who_to_call(&words);
+            if care_caught || asks {
+                care.mark(now, asks);
+                care.turn(request);
+                crate::remember::keep_out(request);
+                crate::care_line::hold_from_summary(request);
+            }
+        }
+        shared.let_out_by_the_rule(request);
+        if let Some(heard) = &shared.words_heard {
+            heard(request, &words);
+        }
+        answer(
+            &shared,
+            (request, scope),
+            words,
+            Asker::Spoken,
+            Some(turn),
+            None,
+            Vec::new(),
+            times,
+            None,
+            None,
+        )
+        .await;
+        return;
     }
     // The person spoke, with words, and is answered: a run of wordless cuts
     // starts again (`LAMP_CUT_IN_WORDLESS_RESUMES`; the Reviewer-lead's P2 on
@@ -19592,6 +19698,15 @@ fn forgotten_notes_let_go(mut messages: Vec<Message>) -> Vec<Message> {
 struct LettingGo(Arc<dyn Services>);
 
 impl Services for LettingGo {
+    fn agent_route(&self) -> bool {
+        self.0.agent_route()
+    }
+    fn agent_chat(
+        &self,
+        words: String,
+    ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
+        self.0.agent_chat(words)
+    }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()
     }
@@ -28998,52 +29113,8 @@ async fn answer(
             "lamp-voice second: request {request}: a make was refused for the person's own words for its start; said after it: {after:?}"
         ));
     }
-    // `LAMP_CARE_LINE` (#7689): the care line owed, after whatever the
-    // model said or failed to say: this care turn's, or one an earlier
-    // turn owed when a cut, a stop or a newer line ended it (the P1s on
-    // #7752). Not when a newer line took this turn: its answer says it.
-    // Never the model's words: the line for the lamp's region and language,
-    // from its clip rendered ahead when there is one.
-    if let Some(care) = &shared.care
-        && !matches!(ended, Err(Stop::Gone))
-        && let Some(line) = care.owed_line(Instant::now())
-        && {
-            // The answer it follows is held from memory and the summary
-            // too: the line says what the talk was about (the safety read's
-            // P2 on #7752).
-            crate::remember::keep_out(request);
-            crate::care_line::hold_from_summary(request);
-            true
-        }
-        && let Some((played, whole)) = play_words(
-            shared,
-            (request, heard_at),
-            (&line, care.clip(&line), crate::care_line::MOST_SAMPLES),
-            "the care line, LAMP_CARE_LINE",
-            true,
-        )
-        .await
-    {
-        if let Some(clip) = whole {
-            care.keep_clip(&line, clip);
-        }
-        if played == 0 {
-            eprintln!(
-                "lamp-voice second: request {request}: the care line could not be said: still owed to the next answer"
-            );
-        } else {
-            care.said(&line, Instant::now());
-            eprintln!("lamp-voice second: request {request}: the care line followed its answer");
-            // Its words are over again, as the answer's were: what reads
-            // the lamp's words line by line ends this one too.
-            let _ = shared
-                .emit(ProviderOutput::Transcript {
-                    request: Some(request),
-                    text: String::new(),
-                    finished: true,
-                })
-                .await;
-        }
+    if !matches!(ended, Err(Stop::Gone)) {
+        say_owed_care_line(shared, request, heard_at).await;
     }
     if shared.note_tools
         && let Ok(noted) = turn_tools.lock()

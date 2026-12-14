@@ -1217,6 +1217,8 @@ pub struct BusOut {
     /// Whether the owner was alone in view for every piece of `replying`
     /// ([`crate::said_scope`]).
     reply_alone: bool,
+    /// Keep the agent’s exact spacing on the assembled line.
+    reply_verbatim: bool,
     /// When the latest input began, for the owner scope: the owner's face
     /// must have been seen speaking since ([`crate::said_scope`]).
     input_at: Option<(u64, std::time::Instant)>,
@@ -1306,6 +1308,7 @@ impl BusOut {
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
             replying: None,
             reply_alone: false,
+            reply_verbatim: false,
             input_at: None,
             owner_alone: crate::said_scope::owner_alone_now,
             health: bus.publisher_declared(
@@ -1531,16 +1534,31 @@ impl BusOut {
     /// (`not_for_me{}`) is left out wherever it comes (lamp-4ace,
     /// 2026-10-16 17:12).
     pub fn said(&mut self, request: u64, text: &str, finished: bool, now_us: u64) {
-        if self.unsaid == Some(request) {
-            return;
-        }
-        let opening = self.said_in != Some(request);
-        if opening && crate::not_speech::names_a_function(text) {
-            self.unsaid = Some(request);
-            return;
-        }
-        if !self.calls.keeps(request, text) {
-            return;
+        self.said_from(request, text, finished, now_us, false);
+    }
+
+    /// Agent words are authoritative, including literal function names.
+    /// Privacy still applies to every piece.
+    pub(crate) fn said_from(
+        &mut self,
+        request: u64,
+        text: &str,
+        finished: bool,
+        now_us: u64,
+        from_agent: bool,
+    ) {
+        if !from_agent {
+            if self.unsaid == Some(request) {
+                return;
+            }
+            let opening = self.said_in != Some(request);
+            if opening && crate::not_speech::names_a_function(text) {
+                self.unsaid = Some(request);
+                return;
+            }
+            if !self.calls.keeps(request, text) {
+                return;
+            }
         }
         self.said_in = Some(request);
         let _ = self
@@ -1560,6 +1578,7 @@ impl BusOut {
         let alone = (self.owner_alone)(self.input_for(request));
         let opening_line = self.replying.is_none();
         self.reply_alone = alone && (opening_line || self.reply_alone);
+        self.reply_verbatim = from_agent;
         let held = self
             .replying
             .get_or_insert_with(|| (request, String::new(), now_us));
@@ -1599,7 +1618,11 @@ impl BusOut {
         let Some((request, words, _)) = self.replying.take() else {
             return;
         };
-        let words = words.trim();
+        let words = if self.reply_verbatim {
+            words.as_str()
+        } else {
+            words.trim()
+        };
         if words.is_empty() {
             return;
         }
@@ -2884,6 +2907,40 @@ mod tests {
             texts,
             [(Some(2), "Yes?".to_owned()), (Some(2), " Noon.".to_owned())]
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn agent_words_keep_literal_function_names_in_pieces_and_in_the_line() {
+        let (bus, root) = bus("agent-calls");
+        let mut out = BusOut::on(&bus).unwrap();
+        let mut said = bus
+            .subscribe_typed("voice/said", "s", Speech::TYPE)
+            .unwrap();
+        let mut lines = bus
+            .subscribe_typed("voice/line", "l", lamp_msgs::SaidLine::TYPE)
+            .unwrap();
+        let pieces = [" snake_case is valid.", " not_for_me{}", " Done. "];
+        for (i, piece) in pieces.iter().enumerate() {
+            out.said_from(1, piece, i + 1 == pieces.len(), i as u64 + 1, true);
+        }
+        out.reply_ended(1, false, 4);
+        for piece in pieces {
+            let msg: Speech = said
+                .recv(Duration::from_millis(100))
+                .unwrap()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(msg.text, piece);
+        }
+        let line: lamp_msgs::SaidLine = lines
+            .recv(Duration::from_millis(100))
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(line.text, pieces.concat());
         std::fs::remove_dir_all(root).unwrap();
     }
 
