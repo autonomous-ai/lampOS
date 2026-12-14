@@ -4332,13 +4332,18 @@ fn forget_asks_described(mut tools: Vec<Tool>) -> Vec<Tool> {
 }
 
 /// `remember` with `on`, the day a kept fact is about (#1693,
-/// [`EVENTS_ENVIRONMENT`], [`on`]); off, every function as it is.
+/// [`EVENTS_ENVIRONMENT`], [`on`]), and with `LAMP_NEXT_WEEKDAY_NEXT_WEEK`
+/// how "next <weekday>" is read ([`on::NEXT_WEEK_DESCRIBED`]); off, every
+/// function as it is.
 fn dated(mut tools: Vec<Tool>, events: bool) -> Vec<Tool> {
     if !events {
         return tools;
     }
     for tool in tools.iter_mut().filter(|tool| tool.name == REMEMBER) {
         tool.description.push_str(on::DESCRIBED);
+        if dates::next_week_on() {
+            tool.description.push_str(on::NEXT_WEEK_DESCRIBED);
+        }
         if let Some(parameters) = tool.parameters.as_mut() {
             parameters["properties"]["on"] =
                 json!({"type": "string", "description": on::PARAMETER});
@@ -7856,6 +7861,7 @@ pub(crate) fn answer_for(
             },
             _ => {
                 let today = local_day(now_unix_ms, zone);
+                let mut dated = false;
                 let found: Vec<Value> = answer
                     .get("entries")?
                     .as_array()?
@@ -7864,7 +7870,11 @@ pub(crate) fn answer_for(
                         let when = when_said(today, local_day(said_last(entry)?, zone));
                         let mut item = match entry.get("kind")?.as_str()? {
                             "kept" => json!({"when": when, "asked_to_remember": entry.get("text")?}),
-                            _ => json!({"when": when, "heard": told_dated(entry, "heard", zone)?, "you_said": told_dated(entry, "said", zone)?}),
+                            _ => {
+                                let item = json!({"when": when, "heard": told_dated(entry, "heard", zone)?, "you_said": told_dated(entry, "said", zone)?});
+                                dated |= item_dated(&item, entry);
+                                item
+                            }
                         };
                         if entry["theirs"] == true {
                             item["theirs"] = json!(true);
@@ -7875,7 +7885,9 @@ pub(crate) fn answer_for(
                 if found.is_empty() {
                     json!({"found": [], "note": "Nothing about that in what I remember."})
                 } else {
-                    json!({"found": found})
+                    let mut told = json!({"found": found});
+                    recall_dates_note(&mut told, dated);
+                    told
                 }
             }
         };
@@ -10929,6 +10941,87 @@ pub(crate) fn set_told_meaning_for_test(on: bool) {
     TOLD_MEANING_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with [`TOLD_MEANING_ENVIRONMENT`]: the told
+/// places still free once the asker's own lines are placed as without it
+/// (the lines sharing a word, then at most [`TOLD_MEANING_MOST`] lines only
+/// meaning found, then the extra places' lines) take their next lines only
+/// meaning found, in the answer's order, up to the cap. Each comes after
+/// every line told without the switch, so none of those is left out or
+/// moved, theirs or the room's. On the fill bench (fill/FA*, FB*) on the Mac Studio, not lamp
+/// hardware (memory-builder `bench-offline`, model-free), owner asks had
+/// the asked line in their own search, places left free and it not told:
+/// past the first two lines only meaning found. With the switch the asked
+/// line is told in 204 -> 208 of n = 276 owner asks (night 1211's 13
+/// owners) and 236 -> 242 of n = 317 (1208m's 16 owners;
+/// `bench-offline/fill/scores-1213.txt`), none lost, at about 0.8 more
+/// lines and 44 / 46 more bytes a turn (n = 302 / 350 turns). Off, byte
+/// for byte as before. Read once.
+pub const TOLD_MEANING_FILL_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_MEANING_FILL";
+static TOLD_MEANING_FILL_SWITCH: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_MEANING_FILL_ENVIRONMENT`] for one test's own thread.
+    static TOLD_MEANING_FILL_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_MEANING_FILL_ENVIRONMENT`] is on in this process.
+pub fn told_meaning_fill_on() -> bool {
+    #[cfg(test)]
+    if TOLD_MEANING_FILL_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_MEANING_FILL_SWITCH
+        .get_or_init(|| std::env::var(TOLD_MEANING_FILL_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_meaning_fill_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_meaning_fill_for_test(on: bool) {
+    TOLD_MEANING_FILL_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// Only the exact value `on`, with [`HITS_MEANING_ENVIRONMENT`]: a known
+/// person's own fused search of a turn's hits also sends the line heard,
+/// past the lamp's name (`second_provider::past_the_name_heard_as`), as
+/// `"meaning_query"`, and lamp-memory asks its meaning search with it in
+/// place of the focus words (`query`); the keyword and names lists still
+/// read `query`. Still one question embedded a turn, within the same
+/// `meaning_within_ms` bound. A memory that refuses the field
+/// (`bad_request`) is asked again without it ([`send_with_stem`]). The
+/// room's search and an overall ask's recall are never fused, so never
+/// carry it. The name is taken off only for "Lamp" or "Lamb" set off by a
+/// comma or a stop, after one greeting at most; any other line is sent
+/// whole. Off, byte for byte as before. Read once.
+pub const HITS_MEANING_SENTENCE_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING_SENTENCE";
+static HITS_MEANING_SENTENCE_SWITCH: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`HITS_MEANING_SENTENCE_ENVIRONMENT`] for one test's own thread.
+    static HITS_MEANING_SENTENCE_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`HITS_MEANING_SENTENCE_ENVIRONMENT`] is on in this process.
+pub fn hits_meaning_sentence_on() -> bool {
+    #[cfg(test)]
+    if HITS_MEANING_SENTENCE_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *HITS_MEANING_SENTENCE_SWITCH.get_or_init(|| {
+        std::env::var(HITS_MEANING_SENTENCE_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+    })
+}
+
+/// [`hits_meaning_sentence_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_hits_meaning_sentence_for_test(on: bool) {
+    HITS_MEANING_SENTENCE_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
 pub const HITS: usize = 3;
 pub const HIT_CHARS: usize = 160;
@@ -11210,6 +11303,9 @@ pub struct HitsCount {
     /// a fast failure, a refused connect or a bad answer, is not one):
     /// journal lines only.
     pub cut: usize,
+    /// Of `told`, the lines only [`TOLD_FOLLOW_ENVIRONMENT`] added (a next
+    /// line or a change): they take no place the room's lines would get.
+    pub linked: usize,
 }
 
 /// [`hits_note`], with what it told counted ([`HitsCount`]).
@@ -11244,6 +11340,9 @@ fn hits_note_ids(
 pub struct ToldIds {
     pub journal: Vec<u64>,
     pub kept: Vec<u64>,
+    /// Their own search's entries the told lines left out, each with the
+    /// rule that left it out ([`journal_told_traced`]).
+    pub dropped: Vec<(u64, &'static str)>,
 }
 
 /// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the line naming the ids a turn's
@@ -11252,6 +11351,46 @@ pub struct ToldIds {
 pub fn told_ids_line(request: impl std::fmt::Display, ids: &ToldIds) -> Option<String> {
     (std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on"))
         .then(|| told_ids_text(request, ids))
+}
+
+/// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, one line per entry the turn's
+/// search found and its told lines left out, naming the rule that left it
+/// out: ids and rule names only, never an entry's text.
+pub fn told_drop_lines(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String> {
+    if std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() != Some("on") {
+        return vec![];
+    }
+    told_drop_texts(request, ids)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// [`told_trace_on`] for one test's own thread.
+    static TOLD_TRACE_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the told lines record what they leave out
+/// ([`journal_told_traced`]): only with [`LOOKUP_DEBUG_ENVIRONMENT`] on,
+/// so with it off they cost nothing.
+fn told_trace_on() -> bool {
+    #[cfg(test)]
+    if TOLD_TRACE_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// [`told_trace_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_trace_for_test(on: bool) {
+    TOLD_TRACE_FOR_TEST.with(|cell| cell.set(on));
+}
+
+fn told_drop_texts(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String> {
+    ids.dropped
+        .iter()
+        .map(|(id, rule)| format!("request {request}: told drop id={id} rule={rule}"))
+        .collect()
 }
 
 fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
@@ -11412,6 +11551,62 @@ pub fn hits_places_20_on() -> bool {
 #[cfg(test)]
 pub(crate) fn set_hits_places_20_for_test(on: bool) {
     HITS_PLACES_20_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// Only the exact value `on` (#9674, night 1211's ON misses: mara-a09,
+/// priscilla-a55, thaddeus-a55, linus-a09): with [`HITS_TOLD_ENVIRONMENT`],
+/// a placed person's own told search asks lamp-memory for each found
+/// exchange's next one of theirs said within [`FOLLOW_WITHIN_MS`]
+/// (`follow_ms`, its `next`), and [`journal_told_up_to`] tells that next
+/// line right after a told line sharing a word with the ask, at most
+/// [`FOLLOW_MOST`] of them, each cut to [`HIT_CHARS`] and only while all
+/// told lines' text stays within the cap's own bound (`most` lines of
+/// [`HIT_CHARS`] characters: 3 lines, 6 with `LAMP_MEMORY_LOOKUP_FOCUS`,
+/// fewer when the room's lines take places; the lines
+/// [`TOLD_MEANING_FILL_ENVIRONMENT`] filled are left out of that count, so
+/// with both on the told text can pass `most` x [`HIT_CHARS`] by up to
+/// [`FOLLOW_MOST`] x [`HIT_CHARS`], 2 x 160), added after the lines
+/// [`journal_told_up_to`] tells without the switch, never in their place. "what
+/// is Biscuit scared of?" tells "my dog Biscuit is a beagle" and now also
+/// "he's terrified of thunder", said two minutes after it. Their own side
+/// only, by the same window, conversation-going-on, privacy and secret
+/// rules as a found line; never the room's search, never an overall ask's
+/// recall. Also (U2: linus-a11, oswin-a11): the search asks
+/// `changes`, lamp-memory says each found exchange's newest later change
+/// (`changed_by`, `Days::changed_by`: its correction-pull rule, or a
+/// "scratch the" / "change of plan(s)" cue opening the line or a clause
+/// and sharing a topic word), and a
+/// told line's change is told just before it, a cap-cut line's (one
+/// sharing a word) after the told lines, each marked as what holds now
+/// ([`TOLD_CURRENT_MARK`]); a cap-cut line's change is chosen before any
+/// next line, within the same [`FOLLOW_MOST`] and bound. Off, the request and the told lines
+/// byte for byte as before. Read once.
+pub const TOLD_FOLLOW_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_FOLLOW";
+static TOLD_FOLLOW_SWITCH: OnceLock<bool> = OnceLock::new();
+/// A next line follows a told one when said at most this long after it.
+pub const FOLLOW_WITHIN_MS: u64 = 5 * 60_000;
+/// The most lines (next lines and changes) one turn's own told lines gain.
+pub const FOLLOW_MOST: usize = 2;
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_FOLLOW_ENVIRONMENT`] for one test's own thread.
+    static TOLD_FOLLOW_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_FOLLOW_ENVIRONMENT`] is on in this process.
+pub fn told_follow_on() -> bool {
+    #[cfg(test)]
+    if TOLD_FOLLOW_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_FOLLOW_SWITCH
+        .get_or_init(|| std::env::var(TOLD_FOLLOW_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_follow_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_follow_for_test(on: bool) {
+    TOLD_FOLLOW_FOR_TEST.with(|cell| cell.set(on));
 }
 
 /// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`],
@@ -11781,10 +11976,127 @@ pub(crate) fn set_told_later_holds_for_test(on: bool) {
     TOLD_LATER_HOLDS_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on` (#9674, night 1211's ON misses): with
+/// [`LOOKUP_FOCUS_ENVIRONMENT`] and [`HITS_TOLD_ENVIRONMENT`], a placed
+/// person's own told search also sends `alias`, so a role word asked
+/// ("my darts mate", "my brother") also asks for the name they gave it
+/// ("my mate Lorcan", "my brother Kojo"; the memory's `alias_names`), and
+/// the memory answers those names (`aliases`), which [`journal_told`] then
+/// reads as words asked: "Lorcan's done his elbow in" shares "Lorcan" with
+/// "what was that thing with my darts mate?" and is told. Never the room's
+/// search, never an overall ask's recall. Off, the request and the told
+/// lines byte for byte as before on the voice's side (lamp-memory answers
+/// `aliases` to any search with `alias`; [`days_answer`] reads past it).
+/// Read once.
+pub const TOLD_ALIAS_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_ALIAS";
+static TOLD_ALIAS_SWITCH: OnceLock<bool> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_ALIAS_ENVIRONMENT`] for one test's own thread.
+    static TOLD_ALIAS_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_ALIAS_ENVIRONMENT`] is on in this process.
+pub fn told_alias_on() -> bool {
+    #[cfg(test)]
+    if TOLD_ALIAS_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_ALIAS_SWITCH
+        .get_or_init(|| std::env::var(TOLD_ALIAS_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_alias_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_alias_for_test(on: bool) {
+    TOLD_ALIAS_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// Only the exact value `on`, with `LAMP_TOLD_DATES` ([`dates::told_on`]):
+/// the said-day notes' rule for a time in a told line
+/// ([`TOLD_SAID_DAY_TIME`], with [`TOLD_SAID_DAY_ENVIRONMENT`]) reads
+/// [`TOLD_DATED_DAY_TIME`] instead, and a recall answer that dated a time
+/// word carries [`TOLD_DATED_RECALL_NOTE`] ([`recall_dates_note`]): the
+/// day in brackets after a time word is the day it meant, counted from
+/// the day it was said, not to be counted again. With `LAMP_TOLD_DATES`, a
+/// told "yesterday" already reads "yesterday (Fri 4 Dec)", and the old
+/// rule had the model count it from the day it was said once more.
+///
+/// Night 11-12 Dec's ON arm (art te1211c): the 10 owner "when" asks the
+/// night's missclass put in RETRIEVED-NOT-TOLD
+/// (~/lamp-rows/memory-builder/score-v2/night1211-miss-on.json) had the
+/// ref line told: 9 in the turn's told lines, june-a43.p2 only through
+/// recall (its request 72). missclass gates derived_strict's told check
+/// on the word verdict, so the two disagree on every ask whose words
+/// failed. Each ref held a dated time word: linus-a43.p1 and june-a43.p2
+/// answered "Thursday the third" for "yesterday (Fri 4 Dec)" said on
+/// Saturday 5 December, wren-a43.p1 gave the day it was said, and
+/// beatrix-a43.p1 answered "Yesterday, on the seafront — Saturday the
+/// fifth." (answers: memory-builder `kit-corpus17f/out-rowbatch-2002289216`,
+/// `2002294352`, `2238289216` and `0413549216`, each `answers.tsv`).
+/// eamon-a42.p1 and oswin-a42.p1 were told a wrong bracket
+/// ("next W" 8 to 14 days on; `dates::next_weekday_ahead`), so this note
+/// can reach at most 8 of the 10: 7 on the told lines, june-a43.p2
+/// through recall. A bracket is only as right as `LAMP_TOLD_DATES`'s rule
+/// (#9959: week phrases), so the note says the day meant, a span as a
+/// span, and today or tomorrow as such ([`FACT_DAY_RULE`] stays). A note
+/// only: which lines are told, their text and order are unchanged. Off,
+/// or without `LAMP_TOLD_DATES`, every note and answer byte for byte as
+/// before. Read once.
+pub const TOLD_DATED_DAY_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_DATED_DAY";
+static TOLD_DATED_DAY_SWITCH: OnceLock<bool> = OnceLock::new();
+/// The said-day notes' rule for a time in a told line, as each of the
+/// three says it.
+const TOLD_SAID_DAY_TIME: &str =
+    "a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today.";
+/// [`TOLD_SAID_DAY_TIME`] with [`TOLD_DATED_DAY_ENVIRONMENT`] on.
+pub const TOLD_DATED_DAY_TIME: &str = "a time in it (yesterday, tomorrow, next Friday) may be followed in brackets by the day it meant, counted from the day it was said: that is the day meant, not the line's own time word, and it is not counted again (a span in brackets is that span; if it is today or tomorrow, say so); a time with no day after it counts from the day it was said, not today.";
+/// Beside a recall answer whose `heard` or `you_said` had a time word
+/// dated ([`recall_dates_note`]), with [`TOLD_DATED_DAY_ENVIRONMENT`] on.
+pub const TOLD_DATED_RECALL_NOTE: &str = "A day in brackets after a time word in heard or you_said (yesterday, tomorrow, next Friday) is the day it meant, counted from when it was said: that is the day meant, not the time word, and it is not counted again (a span in brackets is that span; if it is today or tomorrow, say so).";
+
+/// A recall answer `told` with [`TOLD_DATED_RECALL_NOTE`] as its `dates`
+/// when `dated` (a `heard` or `you_said` read back with a date put in),
+/// [`told_dated_day_on`] and `LAMP_TOLD_DATES` ([`dates::told_on`]); else
+/// as it is.
+fn recall_dates_note(told: &mut Value, dated: bool) {
+    if dated && told_dated_day_on() && dates::told_on() {
+        told["dates"] = json!(TOLD_DATED_RECALL_NOTE);
+    }
+}
+
+/// Whether recall's item for an exchange read `heard` or `you_said` back
+/// with a date put in ([`told_dated`]).
+fn item_dated(item: &Value, entry: &Value) -> bool {
+    item["heard"] != entry["heard"] || item["you_said"] != entry["said"]
+}
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_DATED_DAY_ENVIRONMENT`] for one test's own thread.
+    static TOLD_DATED_DAY_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_DATED_DAY_ENVIRONMENT`] is on in this process.
+pub fn told_dated_day_on() -> bool {
+    #[cfg(test)]
+    if TOLD_DATED_DAY_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_DATED_DAY_SWITCH
+        .get_or_init(|| std::env::var(TOLD_DATED_DAY_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_dated_day_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_dated_day_for_test(on: bool) {
+    TOLD_DATED_DAY_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// The note said before the told lines: the told window's (`focus`: with
 /// [`LOOKUP_FOCUS_ENVIRONMENT`]) or the week's, with the said-day words
-/// when [`told_said_day_on`], and the later line holding when
-/// [`told_later_holds_on`].
+/// when [`told_said_day_on`] (their time rule [`TOLD_DATED_DAY_TIME`]
+/// when [`told_dated_day_on`] and told lines are dated), and the later
+/// line holding when [`told_later_holds_on`].
 fn told_lines_note(told_on: bool, focus: bool) -> String {
     let note = match (told_on, focus, told_said_day_on()) {
         (true, true, false) => HITS_TOLD_FOCUS_NOTE,
@@ -11794,8 +12106,13 @@ fn told_lines_note(told_on: bool, focus: bool) -> String {
         (false, _, false) => HITS_JOURNAL_NOTE,
         (false, _, true) => HITS_JOURNAL_SAID_DAY_NOTE,
     };
+    let note = if told_dated_day_on() && dates::told_on() {
+        note.replace(TOLD_SAID_DAY_TIME, TOLD_DATED_DAY_TIME)
+    } else {
+        note.to_owned()
+    };
     if !told_later_holds_on() {
-        return note.to_owned();
+        return note;
     }
     // Just before the closing words: [`TOLD_NOTE_END`], or the focus
     // notes' [`TOLD_FOCUS_NOTE_END`] (art 1208m: the product's turns have
@@ -12343,8 +12660,8 @@ fn recall_entries() -> usize {
 }
 
 /// `line` sent ([`without_current`]); an older memory's `bad_request` to
-/// its `stem`, `not_ids`, `alias` or `meant` sends it once more without
-/// them, as before the switch ([`send_with_selective`]'s way).
+/// its `stem`, `not_ids`, `alias`, `meant`, `also`, `follow_ms`, `changes` or `meaning_query` sends it once
+/// more without them, as before the switch ([`send_with_selective`]'s way).
 fn send_with_stem(
     line: &Value,
     current: &Current,
@@ -12366,7 +12683,11 @@ fn send_with_stem(
     let meant = fields.remove("meant").is_some();
     // #9773: an older memory refuses `also` too (RL's P3 on #9923).
     let also = fields.remove("also").is_some();
-    if !(stem || not_ids || alias || meant || also) {
+    // And `follow_ms` and `changes` ([`TOLD_FOLLOW_ENVIRONMENT`]).
+    let follow = fields.remove("follow_ms").is_some() | fields.remove("changes").is_some();
+    // And `meaning_query` ([`HITS_MEANING_SENTENCE_ENVIRONMENT`]).
+    let meaning_query = fields.remove("meaning_query").is_some();
+    if !(stem || not_ids || alias || meant || also || follow || meaning_query) {
         return answer;
     }
     eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
@@ -12473,6 +12794,7 @@ fn turn_hits_searched(
         let ids = ToldIds {
             journal: vec![],
             kept,
+            dropped: vec![],
         };
         return (Some((note, count)), None, ids);
     }
@@ -12662,6 +12984,7 @@ fn about_me_and_searched(
                 told: a.told + s.told,
                 bytes: a.bytes + s.bytes,
                 cut: a.cut + s.cut,
+                linked: a.linked + s.linked,
             },
         )),
         (about, searched) => about.or(searched),
@@ -12673,6 +12996,8 @@ fn about_me_and_searched(
         }
     }
     ids.kept = kept;
+    // A line the about-me note told is no drop of the search's.
+    ids.dropped.retain(|(id, _)| !ids.kept.contains(id));
     (note, journal, ids)
 }
 
@@ -12728,6 +13053,7 @@ fn about_me_told(
         ToldIds {
             journal: vec![],
             kept,
+            dropped: vec![],
         },
     )
 }
@@ -12903,7 +13229,9 @@ fn hits_with_journal_told(
     if focus {
         // No `alias` here: `journal_told` tells a line only by a word it
         // shares with the ask, so a name the store added could never be
-        // told (the Reviewer-lead's P2 on #9633); `recall` alone sends it.
+        // told (the Reviewer-lead's P2 on #9633); `recall` alone sends it,
+        // and their own search below with [`TOLD_ALIAS_ENVIRONMENT`],
+        // whose answer says the names added (`aliases`).
         search["recall_v2"] = json!(true);
         if let Some((from, to)) = span {
             search["day_from"] = json!(day_name(from));
@@ -12975,12 +13303,30 @@ fn hits_with_journal_told(
         } else {
             hits_meaning_fields(for_person(search.clone(), person))
         };
+        // [`HITS_MEANING_SENTENCE_ENVIRONMENT`]: the line heard for the
+        // fused search's meaning question.
+        if own["fused"] == true && hits_meaning_sentence_on() {
+            own["meaning_query"] = json!(
+                crate::second_provider::past_the_name_heard_as(heard, false).unwrap_or(heard)
+            );
+        }
         // [`HITS_PLACES_20_ENVIRONMENT`]: theirs only (the room's below asks
         // `search` as it is), and never an overall ask's recall, which has
         // its own [`OVERALL_ASKED`] (art 1208m).
         if places_20 {
             own["limit"] = json!(HITS_PLACES_ASKED);
             own["max_bytes"] = json!(HITS_PLACES_BYTES);
+        }
+        // [`TOLD_ALIAS_ENVIRONMENT`]: the names their role words stand for,
+        // theirs only (the room's below asks `search` as it is).
+        if focus && told_alias_on() && overall.is_none() {
+            own["alias"] = json!(true);
+        }
+        // [`TOLD_FOLLOW_ENVIRONMENT`]: each found line's next one of theirs,
+        // theirs only (the room's below asks `search` as it is).
+        if told_on && told_follow_on() && overall.is_none() {
+            own["follow_ms"] = json!(FOLLOW_WITHIN_MS);
+            own["changes"] = json!(true);
         }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
@@ -13001,6 +13347,7 @@ fn hits_with_journal_told(
     let mut ids = ToldIds {
         journal: vec![],
         kept: kept_ids,
+        dropped: vec![],
     };
     // [`HITS_PLACES_20_ENVIRONMENT`]: their answer's first places alone,
     // which decide the room's places as without the switch.
@@ -13012,9 +13359,14 @@ fn hits_with_journal_told(
         }
         answer
     });
+    // What the last pass over their answer left out, and why: the last
+    // pass is the one whose lines are told.
+    let own_dropped = std::cell::RefCell::new(vec![]);
     let own_told_in = |journal: Option<&Value>, most, meant| {
         journal.and_then(|answer| {
-            journal_told_up_to(
+            let mut dropped = own_dropped.borrow_mut();
+            dropped.clear();
+            journal_told_traced(
                 answer,
                 heard,
                 person,
@@ -13025,6 +13377,7 @@ fn hits_with_journal_told(
                 most,
                 overall.is_some(),
                 meant,
+                &mut dropped,
             )
         })
     };
@@ -13035,7 +13388,12 @@ fn hits_with_journal_told(
     // extra places fill only what the room's leave (below), so a room's
     // line told without the switch is still told.
     let mut lines = own_told_in(first_places.as_ref().or(journal.as_ref()), most, 0);
-    let own = lines.as_ref().map_or(0, |(_, count, _)| count.told);
+    // Their lines' ids, and the places they take: never the lines only
+    // [`TOLD_FOLLOW_ENVIRONMENT`] added, so the room's lines keep theirs.
+    let own_ids = lines.as_ref().map_or(0, |(_, count, _)| count.told);
+    let own = lines
+        .as_ref()
+        .map_or(0, |(_, count, _)| count.told - count.linked);
     if let Some((_, _, told)) = &lines {
         ids.journal.extend(told);
     }
@@ -13089,10 +13447,15 @@ fn hits_with_journal_told(
             0
         };
         lines = own_told(most.saturating_sub(room_told), meant);
-        let room_ids = ids.journal.split_off(own);
+        let room_ids = ids.journal.split_off(own_ids);
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
     }
+    // Theirs only: the room's answer is told as before, untraced. One
+    // told after all (by the room's lines) is no drop.
+    ids.dropped = own_dropped.take();
+    ids.dropped
+        .retain(|(id, _)| !ids.journal.contains(id) && !ids.kept.contains(id));
     let mut journal_count = lines
         .as_ref()
         .map(|(_, count, _)| *count)
@@ -13179,7 +13542,8 @@ fn journal_told(
 
 /// [`journal_told`], telling at most `meant` of a `person`'s lines marked
 /// found only by meaning, in places the lines sharing a word leave free
-/// under `most`.
+/// under `most`; with [`TOLD_MEANING_FILL_ENVIRONMENT`], more of them in
+/// the places still free after all of that.
 #[allow(clippy::too_many_arguments)]
 fn journal_told_up_to(
     answer: &Value,
@@ -13193,9 +13557,51 @@ fn journal_told_up_to(
     every: bool,
     meant: usize,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
+    journal_told_traced(
+        answer,
+        heard,
+        person,
+        today,
+        zone,
+        thread,
+        kept,
+        most,
+        every,
+        meant,
+        &mut vec![],
+    )
+}
+
+/// [`journal_told_up_to`], with each entry of the answer it leaves out
+/// pushed to `dropped` with the rule that left it out ([`told_drop_lines`]):
+/// "kind" (not an exchange, nor a noticed promise, thread or preference),
+/// "noticed-no-word", "noticed-private", "conversation-going-on",
+/// "keep-window", "overall-question-or-secret", "private", "kept-told" (it
+/// says a kept thing told above), "no-shared-word", "empty", "per-day"
+/// (an overall ask's day full), "meant-no-free-place" and "cap" (past
+/// `most`). An entry with no id or time is left out unnamed, and with
+/// [`HITS_PLACES_20_ENVIRONMENT`] on a pass over only the first places
+/// ([`hits_first_places`]) names none of the places past them. Nothing is
+/// pushed unless [`told_trace_on`]; an id this pass tells after all is
+/// never left in `dropped`.
+#[allow(clippy::too_many_arguments)]
+fn journal_told_traced(
+    answer: &Value,
+    heard: &str,
+    person: Option<&str>,
+    today: i64,
+    zone: Option<&LocalTime>,
+    thread: &[u64],
+    kept: &[String],
+    most: usize,
+    every: bool,
+    meant: usize,
+    dropped: &mut Vec<(u64, &'static str)>,
+) -> Option<(String, HitsCount, Vec<u64>)> {
     if answer.get("ok") != Some(&json!(true)) {
         return None;
     }
+    let trace = told_trace_on();
     let told_on = hits_told_on();
     let stem_on = recall_stem_on();
     let window = if told_on {
@@ -13207,7 +13613,22 @@ fn journal_told_up_to(
     let focused = focus
         .then(|| focus_words(heard, focus_span(heard, today).is_some()).join(" "))
         .filter(|words| !words.is_empty());
-    let wanted = hit_words(focused.as_deref().unwrap_or(heard));
+    let mut wanted = hit_words(focused.as_deref().unwrap_or(heard));
+    // [`TOLD_ALIAS_ENVIRONMENT`]: the names their own search asked for a
+    // role word ("Lorcan" for "my darts mate") count as asked. Only their
+    // own search sends `alias`, so only its answer says `aliases`.
+    if told_alias_on()
+        && person.is_some()
+        && let Some(names) = answer.get("aliases").and_then(Value::as_array)
+    {
+        for name in names.iter().filter_map(Value::as_str) {
+            for word in hit_words(name) {
+                if !wanted.contains(&word) {
+                    wanted.push(word);
+                }
+            }
+        }
+    }
     // [`TOLD_RANKED_ENVIRONMENT`]'s floor reads the focus words as heard, a
     // name still capitalised and a word still accented ([`root_tokens`]):
     // folded, "What did Mark say about the exam?" asked "exam mark", and
@@ -13232,6 +13653,16 @@ fn journal_told_up_to(
     // The tuple ends with the found line's place in the answer, first
     // place 0 (`LAMP_MEMORY_HITS_PLACES_20`).
     type Found<'a> = (bool, u64, String, &'a str, i64, bool, bool, usize);
+    // [`TOLD_FOLLOW_ENVIRONMENT`]: every entry, for a change's older line
+    // and a told line's next.
+    let follow_on = told_follow_on();
+    let all = answer["entries"].as_array().map_or(&[][..], Vec::as_slice);
+    // Each change the answer says (`changed_by`): the change and the older
+    // line it changes.
+    let changes: Vec<(u64, u64)> = all
+        .iter()
+        .filter_map(|entry| Some((entry["changed_by"]["id"].as_u64()?, entry["id"].as_u64()?)))
+        .collect();
     let mut found: Vec<Found<'_>> = answer
         .get("entries")?
         .as_array()?
@@ -13241,6 +13672,15 @@ fn journal_told_up_to(
             let id = entry.get("id")?.as_u64()?;
             let at = entry.get("at_unix_ms")?.as_u64()?;
             let day = local_day(at, zone);
+            // Left out, named for [`told_drop_lines`].
+            macro_rules! drop_as {
+                ($rule:expr) => {{
+                    if trace {
+                        dropped.push((id, $rule));
+                    }
+                    return None;
+                }};
+            }
             // `LAMP_MEMORY_LOOKUP_FOCUS`: a preference, promise or thread
             // noticed, as `recall` tells one ([`days_answer`]).
             if focus
@@ -13261,28 +13701,38 @@ fn journal_told_up_to(
                 } else {
                     "noticed here"
                 };
-                return (shared && !private_line(text)).then(|| {
-                    (
-                        true,
-                        id,
-                        text.chars().take(HIT_CHARS).collect(),
-                        who,
-                        day,
-                        false,
-                        true,
-                        place,
-                    )
-                });
+                if !shared {
+                    drop_as!("noticed-no-word");
+                }
+                if private_line(text) {
+                    drop_as!("noticed-private");
+                }
+                return Some((
+                    true,
+                    id,
+                    text.chars().take(HIT_CHARS).collect(),
+                    who,
+                    day,
+                    false,
+                    true,
+                    place,
+                ));
             }
-            if entry["kind"] != "exchange" || thread.contains(&id) || today - day >= window {
-                return None;
+            if entry["kind"] != "exchange" {
+                drop_as!("kind");
+            }
+            if thread.contains(&id) {
+                drop_as!("conversation-going-on");
+            }
+            if today - day >= window {
+                drop_as!("keep-window");
             }
             let sides = ["heard", "said"].map(|side| entry[side].as_str().unwrap_or("").trim());
             // `every`: the person's questions (a line ending in "?") tell
             // nothing, nor a line holding a secret ([`secret_line`]), private
             // or not: an overall ask names none.
             if every && (sides[0].ends_with('?') || sides.iter().any(|side| secret_line(side))) {
-                return None;
+                drop_as!("overall-question-or-secret");
             }
             // Only with the switch: off, the week's lines as before. With
             // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], the asker's own line is
@@ -13293,7 +13743,7 @@ fn journal_told_up_to(
                     && told_own_private_on()
                     && !sides.iter().any(|side| secret_line(side)))
             {
-                return None;
+                drop_as!("private");
             }
             let mut words = sides.map(hit_words);
             // `LAMP_MEMORY_LOOKUP_FOCUS`: said the day before, its "tomorrow"
@@ -13305,19 +13755,8 @@ fn journal_told_up_to(
                     }
                 }
             }
-            let no = sides.map(says_no);
-            if kept.iter().any(|(thing, its_no)| {
-                thing
-                    .iter()
-                    .all(|word| words.iter().any(|side| side.contains(word)))
-                    // A side with a no the kept thing lacks corrects it
-                    // (the Reviewer-lead's P3 on #9393).
-                    && !(0..2).any(|at| {
-                        thing.iter().any(|word| words[at].contains(word))
-                            && no[at].iter().any(|word| !its_no.contains(word))
-                    })
-            }) {
-                return None;
+            if repeats_kept(&kept, &words, &sides.map(says_no)) {
+                drop_as!("kept-told");
             }
             let shared = words.each_ref().map(|side| {
                 side.iter()
@@ -13348,7 +13787,7 @@ fn journal_told_up_to(
                 } else if meant_on && entry["meant"] == true {
                     (false, false)
                 } else {
-                    return None;
+                    drop_as!("no-shared-word");
                 }
             };
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
@@ -13364,7 +13803,7 @@ fn journal_told_up_to(
                 (false, None) => "someone here said",
             };
             if !shares && text.is_empty() {
-                return None;
+                drop_as!("empty");
             }
             Some((false, id, text, who, day, private, shares, place))
         })
@@ -13382,12 +13821,22 @@ fn journal_told_up_to(
         // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`),
         // whether it shares a word (`TOLD_MEANING`) and its place
         // (`HITS_PLACES_20`): the day is before them.
-        found.retain(|(.., day, _, _, _)| {
+        found.retain(|(_, id, .., day, _, _, _)| {
             let told = days.iter().filter(|told| *told == day).count();
             days.push(*day);
+            if trace && told >= OVERALL_PER_DAY {
+                dropped.push((*id, "per-day"));
+            }
             told < OVERALL_PER_DAY
         });
     }
+    // [`TOLD_FOLLOW_ENVIRONMENT`]: their lines sharing a word, told or cut
+    // by the cap below, whose change may still be told.
+    let sharing: Vec<u64> = found
+        .iter()
+        .filter(|line| line.6 && !line.0)
+        .map(|line| line.1)
+        .collect();
     // [`TOLD_MEANING_ENVIRONMENT`]: a meant line only in a place the lines
     // sharing a word leave free under `most`; noticed things count as
     // sharing, and an overall ask's lines all share, so none is dropped.
@@ -13408,8 +13857,22 @@ fn journal_told_up_to(
     // own [`OVERALL_ASKED`] places): the first places' lines are told
     // first, free places and all, exactly as without the switch; the extra
     // places' lines, by the same rule, only in what that leaves.
+    // Each line found, and whether it shares a word, for what the places
+    // below leave out.
+    let placing: Vec<(u64, bool)> = if trace {
+        found.iter().map(|line| (line.1, line.6)).collect()
+    } else {
+        vec![]
+    };
     let first = (hits_places_20_on() && !every)
         .then(|| hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice)));
+    // [`TOLD_MEANING_FILL_ENVIRONMENT`]: the lines only meaning found, in
+    // the answer's order, for the places left free below.
+    let unshared: Vec<Found<'_>> = if told_meaning_fill_on() {
+        found.iter().filter(|line| !line.6).cloned().collect()
+    } else {
+        vec![]
+    };
     let (found, extra): (Vec<_>, Vec<_>) = found
         .into_iter()
         .partition(|line| first.is_none_or(|first| line.7 < first));
@@ -13420,8 +13883,155 @@ fn journal_told_up_to(
         most.saturating_sub(found.len()),
         meant.saturating_sub(meant_told),
     ));
+    // [`TOLD_MEANING_FILL_ENVIRONMENT`]: after every line told without it,
+    // the places still free under `most` take the next of them.
+    let left = most.saturating_sub(found.len());
+    let more: Vec<Found<'_>> = unshared
+        .into_iter()
+        .filter(|line| !found.iter().any(|told| told.1 == line.1))
+        .take(left)
+        .collect();
+    // Their ids: [`TOLD_FOLLOW_ENVIRONMENT`] below never moves one nor
+    // counts its bytes, so a line the fill told is told as with the fill
+    // alone.
+    let filled: Vec<u64> = more.iter().map(|line| line.1).collect();
+    found.extend(more);
+    for (id, shares) in placing {
+        if !found.iter().any(|line| line.1 == id) {
+            dropped.push((id, if shares { "cap" } else { "meant-no-free-place" }));
+        }
+    }
     if in_rank {
         found.sort_by_key(|(noticed, ..)| !noticed);
+    }
+    // [`TOLD_FOLLOW_ENVIRONMENT`], never an overall ask's: a told line of
+    // theirs sharing a word brings its newest change (`changed_by`) just
+    // before it, marked as what holds now ([`TOLD_CURRENT_MARK`]; a change
+    // already told below it moves up), and its `next` (their line said just
+    // after it) right after it; at most [`FOLLOW_MOST`] lines added, each
+    // only while the told lines' text stays within `most` lines of
+    // [`HIT_CHARS`] characters; it is added after the lines told without
+    // the switch, never in place of one. A line
+    // [`TOLD_MEANING_FILL_ENVIRONMENT`] told is never moved and its characters
+    // are not counted: it is told as with the fill alone.
+    let mut current: Vec<u64> = vec![];
+    // The lines added there, counted apart (`HitsCount::linked`).
+    let mut added_ids: Vec<u64> = vec![];
+    // A focus span asked, as the search asked it.
+    let span = focus.then(|| focus_span(heard, today)).flatten();
+    if follow_on && person.is_some() && !every {
+        let entry_of = |id: u64| all.iter().find(|entry| entry["id"].as_u64() == Some(id));
+        // A linked line as a told one of theirs, by a found line's rules.
+        let link_line = |line: &Value, told: &[u64]| -> Option<(u64, String, i64, bool)> {
+            let id = line["id"].as_u64()?;
+            let at = line["at_unix_ms"].as_u64()?;
+            let day = local_day(at, zone);
+            // The search's own bounds: the window, and a focus span asked
+            // ("yesterday") as the search asked it.
+            if line["kind"] != "exchange"
+                || told.contains(&id)
+                || thread.contains(&id)
+                || today - day >= window
+                || span.is_some_and(|(from, to)| day < from || day > to)
+            {
+                return None;
+            }
+            let sides = ["heard", "said"].map(|side| line[side].as_str().unwrap_or("").trim());
+            // Never a kept thing told above said again, as a found line.
+            if repeats_kept(&kept, &sides.map(hit_words), &sides.map(says_no)) {
+                return None;
+            }
+            // Never a secret (not asked about, so stricter than a found
+            // line), and an own private line only with
+            // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], as a found line.
+            let private = told_on && sides.iter().any(|side| private_line(side));
+            if sides.iter().any(|side| secret_line(side)) || (private && !told_own_private_on()) {
+                return None;
+            }
+            let text: String = sides[0].chars().take(HIT_CHARS).collect();
+            let text = dates::told_text(&text, dates::told_on(), at, zone).into_owned();
+            (!text.is_empty()).then_some((id, text, day, private))
+        };
+        // A change already told after its older line moves just before it;
+        // never a line the fill told, either side, nor is a filled change
+        // marked: it is told as with the fill alone.
+        for (newer, older) in &changes {
+            let (Some(at_newer), Some(at_older)) = (
+                found.iter().position(|line| line.1 == *newer),
+                found.iter().position(|line| line.1 == *older),
+            ) else {
+                continue;
+            };
+            if at_newer > at_older && !filled.contains(newer) && !filled.contains(older) {
+                let line = found.remove(at_newer);
+                found.insert(at_older, line);
+            }
+            if !filled.contains(newer) {
+                current.push(*newer);
+            }
+        }
+        // Characters, as `HIT_CHARS` counts them: a line in Vietnamese
+        // takes no more of the bound than one in English.
+        let room = most * HIT_CHARS;
+        let mut chars: usize = found
+            .iter()
+            .filter(|line| !filled.contains(&line.1))
+            .map(|line| line.2.chars().count())
+            .sum();
+        let mut told: Vec<u64> = found.iter().map(|line| line.1).collect();
+        let mut added = 0;
+        // A change of a line sharing a word that the cap cut goes after
+        // the told lines; chosen first, so next lines never crowd it out.
+        let mut cut: Vec<Found<'_>> = vec![];
+        for (_, older) in &changes {
+            if added >= FOLLOW_MOST || !sharing.contains(older) || told.contains(older) {
+                continue;
+            }
+            let Some(place) = all
+                .iter()
+                .position(|entry| entry["id"].as_u64() == Some(*older))
+            else {
+                continue;
+            };
+            let Some((id, text, day, private)) = link_line(&all[place]["changed_by"], &told) else {
+                continue;
+            };
+            let length = text.chars().count();
+            if chars + length > room {
+                continue;
+            }
+            added += 1;
+            chars += length;
+            told.push(id);
+            current.push(id);
+            added_ids.push(id);
+            cut.push((false, id, text, "they said", day, private, true, place));
+        }
+        let mut with: Vec<Found<'_>> = Vec::with_capacity(found.len() + FOLLOW_MOST);
+        for line in found {
+            let entry = (line.6 && !line.0).then(|| entry_of(line.1)).flatten();
+            let mut take = |link: &str, told: &mut Vec<u64>, chars: &mut usize| {
+                let (id, text, day, private) = link_line(&entry?[link], told)?;
+                let length = text.chars().count();
+                (added < FOLLOW_MOST && *chars + length <= room).then(|| {
+                    added += 1;
+                    *chars += length;
+                    told.push(id);
+                    (false, id, text, "they said", day, private, true, line.7)
+                })
+            };
+            if let Some(change) = take("changed_by", &mut told, &mut chars) {
+                current.push(change.1);
+                added_ids.push(change.1);
+                with.push(change);
+            }
+            let next = take("next", &mut told, &mut chars);
+            added_ids.extend(next.as_ref().map(|line| line.1));
+            with.push(line);
+            with.extend(next);
+        }
+        with.extend(cut);
+        found = with;
     }
     let lines: Vec<String> = found
         .into_iter()
@@ -13429,17 +14039,52 @@ fn journal_told_up_to(
             ids.push(id);
             count.told += 1;
             count.bytes += text.len();
+            count.linked += usize::from(added_ids.contains(&id));
             if told_on {
                 // Only an own private line told back is private here.
                 let mark = if private { TOLD_OWN_PRIVATE_MARK } else { "" };
-                format!("- {text} ({who} earlier on {}){mark}", said_on(today, day))
+                let now = if current.contains(&id) {
+                    TOLD_CURRENT_MARK
+                } else {
+                    ""
+                };
+                format!(
+                    "- {text} ({who} earlier on {}){mark}{now}",
+                    said_on(today, day)
+                )
             } else {
                 format!("- {text} ({who} {})", when_said(today, day))
             }
         })
         .collect();
+    dropped.retain(|(id, _)| !ids.contains(id));
     (!lines.is_empty()).then(|| (lines.join("\n"), count, ids))
 }
+
+/// Whether a line's two sides (`words`, each [`hit_words`]; `no`, each
+/// [`says_no`]) hold every word of a kept thing told above (`kept`: its
+/// words and its no), so it would say that thing again; not when a side
+/// holding its words has a no the kept thing lacks: a correction (the
+/// Reviewer-lead's P3 on #9393).
+fn repeats_kept(
+    kept: &[(Vec<String>, Vec<String>)],
+    words: &[Vec<String>; 2],
+    no: &[Vec<String>; 2],
+) -> bool {
+    kept.iter().any(|(thing, its_no)| {
+        thing
+            .iter()
+            .all(|word| words.iter().any(|side| side.contains(word)))
+            && !(0..2).any(|at| {
+                thing.iter().any(|word| words[at].contains(word))
+                    && no[at].iter().any(|word| !its_no.contains(word))
+            })
+    })
+}
+
+/// Marks a told change of an earlier line, told just before that line
+/// when it is told too ([`TOLD_FOLLOW_ENVIRONMENT`]).
+const TOLD_CURRENT_MARK: &str = " [a change of an earlier line: this one holds now]";
 
 /// Marks a line told back through [`TOLD_OWN_PRIVATE_ENVIRONMENT`]: theirs
 /// and private, to be used discreetly (RL P3 on #9921).
@@ -13481,7 +14126,12 @@ fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
                     || form
                         .as_deref()
                         .zip(its_form.as_deref())
-                        .is_some_and(|(form, its)| inflected(its, form) || inflected(form, its))
+                        .is_some_and(|(form, its)| {
+                            inflected(its, form)
+                                || inflected(form, its)
+                                || one_root(form, its)
+                                || one_root(its, form)
+                        })
                     || form
                         .as_deref()
                         .zip(*verb)
@@ -13557,8 +14207,8 @@ fn root_words(text: &str) -> Vec<String> {
 /// "shed", "shedding"; "fine", "fined"; "long", "longing"; "kid",
 /// "kidding"; "bar", "barring"; "wick", "wicked"; "last", "lasted";
 /// "found", "founded"; "past", "pasted"; "new", "news"), and an irregular form
-/// never does ("buy", "bought"), nor two forms of one root ("comes",
-/// "coming"; "lives", "living"); a word list if the corpus shows one.
+/// never does ("buy", "bought"). Two forms of one root ("comes", "coming";
+/// "lives", "living") are [`one_root`]'s.
 fn inflected(root: &str, word: &str) -> bool {
     let chars: Vec<char> = root.chars().collect();
     let &[.., third, second, last] = chars.as_slice() else {
@@ -13603,6 +14253,44 @@ fn inflected(root: &str, word: &str) -> bool {
     } else {
         after(root).is_some_and(ending)
     }
+}
+
+/// Whether `one` and `other` are both forms of one root ([`inflected`]),
+/// neither of them the root itself: "lives" and "living" of "live",
+/// "comes" and "coming" of "come", "studied" and "studies" of "study". The
+/// roots tried are `one` with an -ing, -ed, -es or -s off, that with an `e`
+/// back, a doubled last letter single, an `i` as `y` or a `y` as `ie`;
+/// [`inflected`] decides each, by spelling (mara-a26, 12 Dec: "how does
+/// Wynn earn a living?" never told "my sister Wynn lives up north, she's a
+/// ferry pilot", which the search ranked 2nd of the 10 ids it answered:
+/// kit-corpus17f/out-rowbatch-0454424352/follow.journal, request 49).
+///
+/// ponytail: spelling, not a dictionary, as [`inflected`]: two words that
+/// are a root's forms by spelling only still match ("dogged", "dogs" of
+/// "dog"; "tired", "tires" of "tire"), and an irregular form never does
+/// ("bred", "breeding"; "fled", "fleeing").
+fn one_root(one: &str, other: &str) -> bool {
+    ["ing", "ed", "es", "s"]
+        .iter()
+        .filter_map(|end| one.strip_suffix(end))
+        .flat_map(|stem| {
+            let mut roots = vec![stem.to_owned()];
+            // An `e` back only on a stem with a vowel: "us" is "use", but
+            // "br" is no "bre" ("bred", "bring").
+            if stem.contains(['a', 'e', 'i', 'o', 'u']) {
+                roots.push(format!("{stem}e"));
+            }
+            roots.extend(stem.strip_suffix('i').map(|cut| format!("{cut}y")));
+            roots.extend(stem.strip_suffix('y').map(|cut| format!("{cut}ie")));
+            let bytes = stem.as_bytes();
+            if let [.., second, last] = bytes
+                && second == last
+            {
+                roots.push(stem[..stem.len() - 1].to_owned());
+            }
+            roots
+        })
+        .any(|root| inflected(&root, one) && inflected(&root, other))
 }
 
 /// Small words that count in [`shares_a_root`] on the line's side, its
@@ -14284,6 +14972,7 @@ static HITS_DAY: Mutex<HitsDay> = Mutex::new(HitsDay {
         told: 0,
         bytes: 0,
         cut: 0,
+        linked: 0,
     },
 });
 
@@ -19611,6 +20300,7 @@ fn days_answer(
     }
     let mut found = vec![];
     let mut sources = vec![];
+    let mut dated_words = false;
     for entry in entries {
         let id = entry
             .get("id")?
@@ -19658,7 +20348,9 @@ fn days_answer(
             "exchange" => {
                 entry.get("heard")?.as_str()?;
                 entry.get("said")?.as_str()?;
-                json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?})
+                let item = json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?});
+                dated_words |= item_dated(&item, entry);
+                item
             }
             "observation" => {
                 let category = category?;
@@ -19706,6 +20398,7 @@ fn days_answer(
     if sources.is_empty() {
         told["note"] = json!("Nothing about that in what I remember.");
     }
+    recall_dates_note(&mut told, dated_words);
     Some((told, sources))
 }
 
@@ -35623,6 +36316,93 @@ mod tests {
         }
     }
 
+    /// `LAMP_MEMORY_TOLD_DATED_DAY` (night 11-12 Dec: "yesterday (Fri 4
+    /// Dec)" told, said on Saturday 5 December, answered "Thursday the
+    /// third"): off, or on without `LAMP_TOLD_DATES`, all six told lines'
+    /// notes byte for byte as before; on with it, each of the three
+    /// said-day notes has its time rule say the bracketed day is the day
+    /// meant, the rest of it unchanged, and the three notes without the
+    /// said day are as before.
+    #[test]
+    fn the_said_day_notes_take_a_bracketed_day_as_meant_only_with_the_switch_and_told_dates() {
+        let notes = || {
+            let mut notes = vec![];
+            for said_day in [false, true] {
+                set_told_said_day_for_test(said_day);
+                for (told_on, focus) in [(true, false), (false, false), (true, true)] {
+                    notes.push(told_lines_note(told_on, focus));
+                }
+            }
+            set_told_said_day_for_test(false);
+            notes
+        };
+        let before = notes();
+        dates::set_told_for_test(true);
+        let dates_only = notes();
+        dates::set_told_for_test(false);
+        set_told_dated_day_for_test(true);
+        let switch_only = notes();
+        dates::set_told_for_test(true);
+        let on = notes();
+        dates::set_told_for_test(false);
+        set_told_dated_day_for_test(false);
+        assert_eq!(dates_only, before);
+        assert_eq!(switch_only, before);
+        let said_day: Vec<_> = before
+            .iter()
+            .filter(|note| note.contains(TOLD_SAID_DAY_TIME))
+            .collect();
+        assert_eq!(said_day.len(), 3, "{before:?}");
+        for (before, on) in before.iter().zip(&on) {
+            if before.contains(TOLD_SAID_DAY_TIME) {
+                assert_eq!(*on, before.replace(TOLD_SAID_DAY_TIME, TOLD_DATED_DAY_TIME));
+                assert!(
+                    on.contains("followed in brackets by the day it meant"),
+                    "{on}"
+                );
+                assert!(!on.contains(TOLD_SAID_DAY_TIME), "{on}");
+            } else {
+                assert_eq!(on, before);
+            }
+        }
+    }
+
+    /// `LAMP_MEMORY_TOLD_DATED_DAY` on recall (june-a43.p2, night 11-12
+    /// Dec: its ref came only through recall): an answer whose `heard` or
+    /// `you_said` had a time word dated carries the dates note, on both
+    /// recall paths (`answer_for`, `days_answer`), only with the switch and
+    /// `LAMP_TOLD_DATES` both on; an answer with nothing dated never does.
+    #[test]
+    fn a_recall_answer_says_a_dated_day_is_meant_only_with_both_switches() {
+        let zone = Some(&LocalTime::Offset(7 * 60));
+        let day = crate::local_time::day_of("2026-12-05").unwrap() as u64;
+        let at = (day * 86_400 + 3 * 3_600) * 1_000;
+        let now = at + 6 * 86_400 * 1_000;
+        let answer = |heard: &str| json!({"ok": true, "entries": [{"id": 7, "kind": "exchange", "heard": heard, "said": "Nice.", "at_unix_ms": at}]});
+        let notes = |heard: &str| {
+            let old = answer_for("recall", &answer(heard), now, zone, Some("p-1")).unwrap();
+            let days = days_answer(&answer(heard), now, zone, None).unwrap().0;
+            [old["dates"].clone(), days["dates"].clone()]
+        };
+        let dated = "I bumped into Tess at the market yesterday.";
+        for (told_dates, switch) in [(false, false), (true, false), (false, true), (true, true)] {
+            dates::set_told_for_test(told_dates);
+            set_told_dated_day_for_test(switch);
+            let want = if told_dates && switch {
+                json!(TOLD_DATED_RECALL_NOTE)
+            } else {
+                Value::Null
+            };
+            assert_eq!(notes(dated), [want.clone(), want], "{told_dates} {switch}");
+            assert_eq!(
+                notes("I bumped into Tess at the market."),
+                [Value::Null, Value::Null]
+            );
+        }
+        dates::set_told_for_test(false);
+        set_told_dated_day_for_test(false);
+    }
+
     /// #9390: with `LAMP_MEMORY_HITS_JOURNAL`, the kept things come first
     /// with their own slots, then at most three journal lines in the
     /// memory's order, each with who said it and when. A line of the
@@ -35740,6 +36520,50 @@ mod tests {
         );
     }
 
+    /// The told lines' drops ([`told_drop_lines`]): none recorded with
+    /// the debug switch off; with it, a line their own search left out
+    /// (here the conversation going on) but the room's lines then told is
+    /// no drop.
+    #[test]
+    fn a_line_told_after_all_is_never_named_dropped() {
+        const NOW: u64 = 1_792_000_000_000;
+        let told = |trace: bool| {
+            let (socket, served) =
+                memory(&format!("told-drop-{trace}"), 3, |request| {
+                    match request["op"].as_str() {
+                        Some("kept") => json!({"ok":true,"entries":[]}),
+                        _ => json!({"ok":true,"entries":[
+                            {"id":12,"kind":"exchange","at_unix_ms":NOW,
+                                "heard":"The wedding cake was lemon.","said":"Okay."},
+                            {"id":15,"kind":"exchange","at_unix_ms":NOW,
+                                "heard":"It rained all day.","said":"Okay."}
+                        ]}),
+                    }
+                });
+            set_hits_told_for_test(true);
+            set_told_trace_for_test(trace);
+            let (_, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "the wedding cake",
+                NOW,
+                None,
+                &[12],
+                Some(&[]),
+            );
+            set_told_trace_for_test(false);
+            set_hits_told_for_test(false);
+            served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            ids
+        };
+        let ids = told(true);
+        // 12 is theirs in the conversation going on, then the room's.
+        assert_eq!(ids.journal, vec![12]);
+        assert_eq!(ids.dropped, vec![(15, "no-shared-word")]);
+        assert!(told(false).dropped.is_empty());
+    }
+
     #[test]
     fn a_turns_hits_tell_the_weeks_journal_after_the_kept_things() {
         const NOW: u64 = 1_792_000_000_000;
@@ -35768,21 +36592,41 @@ mod tests {
             ]}),
         });
         let heard = "what did we say about the wedding?";
+        set_told_trace_for_test(true);
         let (note, journal, ids) =
             hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], None);
+        set_told_trace_for_test(false);
         let (note, count) = note.unwrap();
         // The ids told, journal lines in told order, never any text.
         assert_eq!(
             ids,
             ToldIds {
                 journal: vec![12, 13, 16],
-                kept: vec![1]
+                kept: vec![1],
+                // Each entry found and left out, with its rule: the kept
+                // thing's own exchange, the conversation going on, a line
+                // past the week, one sharing no word, and one past the cap.
+                dropped: vec![
+                    (10, "kept-told"),
+                    (11, "conversation-going-on"),
+                    (14, "keep-window"),
+                    (15, "no-shared-word"),
+                    (17, "cap"),
+                ],
             }
         );
         assert_eq!(
             told_ids_text(7, &ids),
             "request 7: told ids journal=[12,13,16] kept=[1]"
         );
+        assert_eq!(
+            told_drop_texts(7, &ids)[..2],
+            [
+                "request 7: told drop id=10 rule=kept-told",
+                "request 7: told drop id=11 rule=conversation-going-on",
+            ]
+        );
+        assert!(told_drop_texts(8, &ToldIds::default()).is_empty());
         assert_eq!(
             told_ids_text(8, &ToldIds::default()),
             "request 8: told ids journal=[] kept=[]"
@@ -35813,7 +36657,8 @@ mod tests {
             HitsCount {
                 told: 1,
                 bytes: 33,
-                cut: 0
+                cut: 0,
+                linked: 0,
             }
         );
         assert_eq!(
@@ -35822,6 +36667,7 @@ mod tests {
                 told: 3,
                 bytes: 27 + 36 + 28,
                 cut: 0,
+                linked: 0,
             }
         );
         assert_eq!(
@@ -35875,6 +36721,7 @@ mod tests {
                 told: 1,
                 bytes: HIT_CHARS,
                 cut: 0,
+                linked: 0,
             }
         );
         assert!(lines.contains("(they said 6 days ago, "), "{lines}");
@@ -36624,6 +37471,7 @@ mod tests {
                 told: 2,
                 bytes: 30 + 26,
                 cut: 0,
+                linked: 0,
             }
         );
         let asked = served.join().unwrap();
@@ -36701,6 +37549,72 @@ mod tests {
             json!({"op":"search","query":heard,"limit":HITS_JOURNAL_ASKED,
                 "max_bytes":HITS_JOURNAL_BYTES})
         );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// `LAMP_MEMORY_HITS_MEANING_SENTENCE`: only beside the fused hits, the
+    /// person's own search sends the line heard past the lamp's name as
+    /// `meaning_query`; the room's search is as before; without
+    /// `LAMP_MEMORY_HITS_MEANING`, or off, nothing is added. A memory that
+    /// refuses the field is asked again without it, and their line is
+    /// still told.
+    #[test]
+    fn meaning_sentence_asks_meaning_with_the_line_heard_on_their_fused_search_only() {
+        const NOW: u64 = 1_792_000_000_000;
+        let heard = "Hey Lamp, what did I say about the wedding?";
+        let served = |name: &str, hits_meaning: bool| {
+            let (socket, served) = memory(name, 3, |_| json!({"ok":true,"entries":[]}));
+            set_hits_told_for_test(true);
+            set_hits_meaning_for_test(hits_meaning);
+            set_hits_meaning_sentence_for_test(true);
+            let _ = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+            set_hits_meaning_sentence_for_test(false);
+            set_hits_meaning_for_test(false);
+            set_hits_told_for_test(false);
+            let asked = served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            asked
+        };
+        let asked = served("meaning-sentence-asks", true);
+        assert_eq!(asked[1]["fused"], true);
+        assert_eq!(
+            asked[1]["meaning_query"], "what did I say about the wedding?",
+            "{}",
+            asked[1]
+        );
+        assert!(asked[2].get("meaning_query").is_none(), "{}", asked[2]);
+        let asked = served("meaning-sentence-unfused", false);
+        assert!(
+            asked.iter().all(|line| line.get("meaning_query").is_none()),
+            "{asked:?}"
+        );
+        // An older memory refuses the field: asked again without it.
+        let (socket, served) = memory_within("meaning-sentence-older", 4, |request| {
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                (_, true) if request.get("meaning_query").is_some() => {
+                    json!({"ok":false,"error":"bad_request"})
+                }
+                (_, true) => json!({"ok":true,"entries":[
+                    {"id":1,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"The wedding is in June","said":"Okay."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        });
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        set_hits_meaning_sentence_for_test(true);
+        let (_, _, ids) =
+            hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+        set_hits_meaning_sentence_for_test(false);
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        let asked = served.join().unwrap();
+        assert_eq!(ids.journal, [1]);
+        assert_eq!(asked.len(), 4, "{asked:?}");
+        assert!(asked[1].get("meaning_query").is_some(), "{}", asked[1]);
+        assert!(asked[2].get("meaning_query").is_none(), "{}", asked[2]);
         let _ = std::fs::remove_file(&socket);
     }
 
@@ -36793,6 +37707,241 @@ mod tests {
             Some(vec![2, 1, 10, 11]),
             "one free place, one marked told"
         );
+        set_told_meaning_for_test(false);
+        set_hits_told_for_test(false);
+    }
+
+    /// Every told switch on together (told-batch: alias, follow, the
+    /// meaning fill, places 20, noticed in rank, dated day, the drop trace):
+    /// each line the fill or the follow tells alone is still told, in the
+    /// same order, with both on. The follow's byte room never counts a
+    /// filled line's bytes (here 5 lines of 150 bytes and a 150-byte next
+    /// line fit 6 lines of `HIT_CHARS` only without the filled line's), a
+    /// filled line is never moved, and no told line is traced as dropped.
+    /// Made-up names only.
+    #[test]
+    fn every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let heard = "what did I say about the wedding?";
+        // 150 bytes each, sharing no word with the ask past `text`'s own.
+        let line = |id: u64, text: &str| {
+            let mut heard = format!("{text} ");
+            while heard.len() < 150 {
+                heard.push('z');
+            }
+            json!({"id":id,"kind":"exchange","at_unix_ms":NOW-DAY,"heard":heard,"said":"Okay."})
+        };
+        let mut entries = vec![
+            line(1, "The wedding is in June"),
+            line(2, "Lorcan will give the toast"),
+            line(3, "The wedding cake is chocolate"),
+        ];
+        entries[0]["next"] = line(20, "We picked lilies for the tables");
+        entries[2]["changed_by"] = line(21, "Scratch the chocolate cake, lemon it is");
+        for (id, text) in [
+            (4, "We booked the old mill by the river"),
+            (5, "Aunt Rose is flying in"),
+            (6, "The band plays folk songs"),
+            (7, "The florist is called Bloom"),
+            (8, "Dinner is at seven"),
+        ] {
+            let mut entry = line(id, text);
+            entry["meant"] = json!(true);
+            entries.push(entry);
+        }
+        let answer = json!({"ok":true,"aliases":["Lorcan"],"entries":entries});
+        let told = |fill: bool, follow: bool| {
+            set_told_meaning_fill_for_test(fill);
+            set_told_follow_for_test(follow);
+            let mut dropped = vec![];
+            let ids = journal_told_traced(
+                &answer,
+                heard,
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                6,
+                false,
+                TOLD_MEANING_MOST,
+                &mut dropped,
+            )
+            .map(|(_, _, ids)| ids)
+            .unwrap();
+            set_told_follow_for_test(false);
+            set_told_meaning_fill_for_test(false);
+            (ids, dropped)
+        };
+        let ons: [fn(bool); 8] = [
+            set_hits_told_for_test,
+            set_told_meaning_for_test,
+            set_told_alias_for_test,
+            set_hits_places_20_for_test,
+            set_noticed_in_rank_for_test,
+            set_told_dated_day_for_test,
+            set_told_trace_for_test,
+            dates::set_told_for_test,
+        ];
+        ons.iter().for_each(|on| on(true));
+        let (fill, _) = told(true, false);
+        let (follow, _) = told(false, true);
+        let (both, dropped) = told(true, true);
+        ons.iter().for_each(|on| on(false));
+        assert_eq!(fill, vec![1, 2, 3, 4, 5, 6]);
+        assert_eq!(follow, vec![1, 20, 2, 3, 4, 5]);
+        assert_eq!(both, vec![1, 20, 2, 3, 4, 5, 6]);
+        for alone in [&fill, &follow] {
+            let kept: Vec<u64> = both
+                .iter()
+                .copied()
+                .filter(|id| alone.contains(id))
+                .collect();
+            assert_eq!(&kept, alone, "left out or moved");
+        }
+        let dropped: Vec<u64> = dropped.iter().map(|(id, _)| *id).collect();
+        assert_eq!(dropped, vec![7, 8]);
+        assert!(dropped.iter().all(|id| !both.contains(id)));
+    }
+
+    /// A change the meaning fill told (`changed_by` of a line sharing a
+    /// word, itself a line only meaning found, past `TOLD_MEANING_MOST`)
+    /// with `LAMP_MEMORY_TOLD_FOLLOW` on: never moved before the line it
+    /// changes, nor marked as what holds now; told as with the fill alone.
+    /// Made-up names only.
+    #[test]
+    fn a_change_the_meaning_fill_told_is_neither_moved_nor_marked() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let heard = "what did I say about the wedding?";
+        let line = |id: u64, heard: &str| json!({"id":id,"kind":"exchange","at_unix_ms":NOW-DAY,"heard":heard,"said":"Okay."});
+        let change = line(21, "Scratch the chocolate cake, lemon it is");
+        let mut older = line(1, "The wedding cake is chocolate");
+        older["changed_by"] = change.clone();
+        let mut entries = vec![older];
+        for mut entry in [
+            line(4, "Aunt Rose is flying in"),
+            line(5, "The band plays folk songs"),
+            change,
+        ] {
+            entry["meant"] = json!(true);
+            entries.push(entry);
+        }
+        let answer = json!({"ok":true,"entries":entries});
+        let told = |follow: bool| {
+            set_told_follow_for_test(follow);
+            let told = journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 6, false)
+                .map(|(note, _, ids)| (note, ids))
+                .unwrap();
+            set_told_follow_for_test(false);
+            told
+        };
+        set_hits_told_for_test(true);
+        set_told_meaning_for_test(true);
+        set_told_meaning_fill_for_test(true);
+        let (_, fill) = told(false);
+        let (note, both) = told(true);
+        set_told_meaning_fill_for_test(false);
+        set_told_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        assert_eq!(fill, vec![1, 4, 5, 21], "21 is the filled line");
+        assert_eq!(both, fill, "the filled change is not moved");
+        assert!(!note.contains(TOLD_CURRENT_MARK), "{note}");
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_NARROW`'s note and their search together: a
+    /// line the about-me note told is no drop of the search's, every other
+    /// drop stays.
+    #[test]
+    fn a_line_the_about_me_note_told_is_no_drop_of_the_search() {
+        let about = ToldIds {
+            kept: vec![7],
+            ..ToldIds::default()
+        };
+        let searched = ToldIds {
+            journal: vec![3],
+            dropped: vec![(7, "cap"), (8, "cap")],
+            ..ToldIds::default()
+        };
+        let (_, _, ids) = about_me_and_searched((None, None, about), (None, None, searched));
+        assert_eq!(ids.kept, vec![7]);
+        assert_eq!(ids.dropped, vec![(8, "cap")]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_MEANING_FILL`: with `LAMP_MEMORY_TOLD_MEANING`,
+    /// the places still free after every line told without it take the next
+    /// lines only meaning found, in the answer's order, after those lines;
+    /// a line sharing a word at an extra place (`LAMP_MEMORY_HITS_PLACES_20`)
+    /// keeps its place; the room's lines and a full cap are as before; off,
+    /// or without `LAMP_MEMORY_TOLD_MEANING`, byte for byte as before.
+    #[test]
+    fn told_meaning_fill_tells_more_marked_lines_only_in_places_left() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let heard = "what did I say about the wedding?";
+        let line = |id: u64, heard: &str, meant: bool| {
+            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW-DAY,
+                "heard":heard,"said":"Lovely."});
+            if meant {
+                entry["meant"] = json!(true);
+            }
+            entry
+        };
+        let marked = json!({"ok":true,"entries":[
+            line(2, "We booked the old mill by the river", true),
+            line(1, "The wedding is in June", false),
+            line(3, "Aunt Rose is flying in for it", true),
+            line(4, "The cake is lemon", true),
+            line(5, "The band plays folk songs", true)
+        ]});
+        let told = |answer: &Value, person: Option<&str>, most: usize| {
+            journal_told(answer, heard, person, today, None, &[], &[], most, false)
+                .map(|(_, _, ids)| ids)
+        };
+        set_hits_told_for_test(true);
+        set_told_meaning_fill_for_test(true);
+        let without_meaning = told(&marked, Some("p-1"), FOCUS_JOURNAL);
+        assert_eq!(without_meaning, Some(vec![1]), "needs TOLD_MEANING");
+        set_told_meaning_for_test(true);
+        set_told_meaning_fill_for_test(false);
+        let off = told(&marked, Some("p-1"), FOCUS_JOURNAL);
+        assert_eq!(off, Some(vec![2, 1, 3]));
+        let off_full = told(&marked, Some("p-1"), 3);
+        let room_off = told(&marked, None, FOCUS_JOURNAL);
+        set_told_meaning_fill_for_test(true);
+        assert_eq!(
+            told(&marked, Some("p-1"), FOCUS_JOURNAL),
+            Some(vec![2, 1, 3, 4, 5]),
+            "the free places take the rest, after the lines told off"
+        );
+        assert_eq!(
+            told(&marked, Some("p-1"), 4),
+            Some(vec![2, 1, 3, 4]),
+            "never past the cap"
+        );
+        assert_eq!(told(&marked, Some("p-1"), 3), off_full, "a full cap");
+        assert_eq!(told(&marked, None, FOCUS_JOURNAL), room_off, "the room's");
+        // An extra place's line sharing a word is told before them.
+        set_hits_places_20_for_test(true);
+        let mut wide = json!({"ok":true,"entries":[
+            line(2, "We booked the old mill by the river", true),
+            line(3, "Aunt Rose is flying in for it", true),
+            line(4, "The cake is lemon", true)
+        ]});
+        let entries = wide["entries"].as_array_mut().unwrap();
+        for id in 10..15 {
+            entries.push(line(id, "Nothing here at all", false));
+        }
+        entries.push(line(1, "The wedding is in June", false));
+        assert_eq!(told(&wide, Some("p-1"), 3), Some(vec![2, 3, 1]));
+        assert_eq!(told(&wide, Some("p-1"), 4), Some(vec![2, 3, 1, 4]));
+        set_told_meaning_fill_for_test(false);
+        assert_eq!(told(&wide, Some("p-1"), 4), Some(vec![2, 3, 1]));
+        set_hits_places_20_for_test(false);
         set_told_meaning_for_test(false);
         set_hits_told_for_test(false);
     }
@@ -37158,6 +38307,69 @@ mod tests {
             "one place left: the marked line"
         );
         assert_eq!(three, Some(vec![1, 2, 4]), "the root lines hold all three");
+    }
+
+    /// `LAMP_MEMORY_TOLD_MEANING_FILL` across scopes
+    /// (`hits_with_journal_told`): the room's line keeps its place, and the
+    /// fill takes only the places their own lines and the room's leave, after
+    /// both; with no room line it takes the free place.
+    #[test]
+    fn told_meaning_fill_keeps_the_rooms_places() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = |request: &Value| {
+            let line = |id: u64, heard: &str, meant: bool| {
+                let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW,
+                    "heard":heard,"said":"Okay."});
+                if meant {
+                    entry["meant"] = json!(true);
+                }
+                entry
+            };
+            let asks = |end: &str| request["query"].as_str().is_some_and(|q| q.ends_with(end));
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                // Theirs: three lines only meaning found, none sharing a word.
+                (_, true) => json!({"ok":true,"entries":[
+                    line(2, "We booked the old mill by the river", true),
+                    line(3, "Aunt Rose is flying in for it", true),
+                    line(4, "The cake is lemon", true)
+                ]}),
+                // The room's: one line sharing a word for a "day" ask, none else.
+                _ if asks("day?") => {
+                    json!({"ok":true,"entries":[line(40, "Our wedding toast is ready", false)]})
+                }
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        };
+        let told = |name: &str, heard: &str, fill: bool| {
+            let (socket, served) = memory(name, 3, answer);
+            set_hits_told_for_test(true);
+            set_told_meaning_for_test(true);
+            set_told_meaning_fill_for_test(fill);
+            let (_, journal, ids) =
+                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+            set_told_meaning_fill_for_test(false);
+            set_told_meaning_for_test(false);
+            set_hits_told_for_test(false);
+            served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            assert_eq!(journal.told, ids.journal.len(), "{heard}");
+            ids.journal
+        };
+        let day = "what did I say about the wedding day?";
+        let night = "what did I say about the wedding night?";
+        assert_eq!(told("told-fill-room-day-off", day, false), [2, 3, 40]);
+        assert_eq!(
+            told("told-fill-room-day", day, true),
+            [2, 3, 40],
+            "the room's line keeps its place"
+        );
+        assert_eq!(told("told-fill-room-night-off", night, false), [2, 3]);
+        assert_eq!(
+            told("told-fill-room-night", night, true),
+            [2, 3, 4],
+            "no room line: the free place is filled"
+        );
     }
 
     /// #9388's `LAMP_MEMORY_TOLD_MEANING` across scopes: the room's lines
@@ -38535,6 +39747,818 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
+    /// `LAMP_MEMORY_TOLD_ALIAS` (night 1211, eamon-a19): with lookup focus,
+    /// their own told search sends `alias`, and a line naming only the
+    /// name the memory answers for the role asked (`aliases`) is told; off,
+    /// the request has no `alias` and the line is not told. Made-up names
+    /// only.
+    #[test]
+    fn a_line_naming_the_name_a_role_stands_for_is_told_only_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let told = |alias: bool| {
+            let (socket, served) = memory(
+                if alias {
+                    "told-alias-on"
+                } else {
+                    "told-alias-off"
+                },
+                2,
+                |request| match request["op"].as_str() {
+                    Some("kept") => json!({"ok":true,"entries":[]}),
+                    _ => {
+                        let mut answer = json!({"ok":true,"entries":[
+                            {"id":30,"kind":"exchange","at_unix_ms":NOW-2*DAY,
+                                "heard":"Lorcan's done his elbow in, so we're out of the semi final.",
+                                "said":"Oh no."}
+                        ]});
+                        if request["alias"] == true {
+                            answer["aliases"] = json!(["Lorcan"]);
+                        }
+                        answer
+                    }
+                },
+            );
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_alias_for_test(alias);
+            let (note, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "Hey Lamp, what was that thing with my darts mate?",
+                NOW,
+                None,
+                &[],
+                None,
+            );
+            set_told_alias_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            let asked = served.join().unwrap().remove(1);
+            (note.map(|(note, _)| note), ids.journal, asked)
+        };
+        let (note, ids, asked) = told(false);
+        assert!(!note.unwrap_or_default().contains("elbow"));
+        assert!(ids.is_empty(), "{ids:?}");
+        assert_eq!(asked.get("alias"), None, "{asked}");
+        let (note, ids, asked) = told(true);
+        let note = note.unwrap();
+        assert!(note.contains("Lorcan's done his elbow in"), "{note}");
+        assert_eq!(ids, vec![30]);
+        assert_eq!(asked["alias"], true, "{asked}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_ALIAS` with the room's search (pre-review P3): the
+    /// room's request never carries `alias`, and an `aliases` in the room's
+    /// answer is not read, so a room line naming only that name is not
+    /// told. Made-up names only.
+    #[test]
+    fn the_told_alias_switch_never_reaches_the_rooms_search() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        fn answer(request: &Value) -> Value {
+            match (request["op"].as_str(), request.get("person")) {
+                (Some("kept"), _) | (_, Some(_)) => json!({"ok":true,"entries":[]}),
+                _ => json!({"ok":true,"aliases":["Lorcan"],"entries":[
+                    {"id":40,"kind":"exchange","at_unix_ms":NOW-2*DAY,
+                        "heard":"Lorcan's done his elbow in, so we're out of the semi final.",
+                        "said":"Oh no."}
+                ]}),
+            }
+        }
+        let (socket, served) = memory("told-alias-room", 3, answer);
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_told_alias_for_test(true);
+        let (_, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "Hey Lamp, what was that thing with my darts mate?",
+            NOW,
+            None,
+            &[],
+            Some(&[30]),
+        );
+        set_told_alias_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let asked = served.join().unwrap();
+        assert_eq!(asked.len(), 3, "kept, theirs, the room's: {asked:?}");
+        assert_eq!(asked[1]["alias"], true, "{}", asked[1]);
+        assert_eq!(asked[2].get("person"), None, "{}", asked[2]);
+        assert_eq!(asked[2].get("alias"), None, "{}", asked[2]);
+        assert!(ids.journal.is_empty(), "{:?}", ids.journal);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (night 1211, mara-a09): their own told
+    /// search asks `follow_ms`, and a told line sharing a word brings its
+    /// `next` right after it, within the cap's bytes and pushing no line
+    /// out, never a secret one; off, no `follow_ms` and the lines as
+    /// before. Made-up names only.
+    #[test]
+    fn a_told_lines_next_line_is_told_after_it_only_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let told = |follow: bool| {
+            let (socket, served) = memory(
+                if follow {
+                    "told-follow-on"
+                } else {
+                    "told-follow-off"
+                },
+                2,
+                |request| match request["op"].as_str() {
+                    Some("kept") => json!({"ok":true,"entries":[]}),
+                    _ => {
+                        let at = NOW - 2 * DAY;
+                        let mut entries = vec![json!({"id":71,"kind":"exchange","at_unix_ms":at,
+                            "heard":"my dog Biscuit is a beagle, he turns six next month.","said":"Lovely."})];
+                        for id in 73..=77 {
+                            entries.push(json!({"id":id,"kind":"exchange","at_unix_ms":at - id * 60_000,
+                                "heard":format!("Biscuit went to the park, trip {id}."),"said":"Nice."}));
+                        }
+                        if request.get("follow_ms").is_some() {
+                            entries[0]["next"] = json!({"id":72,"kind":"exchange","at_unix_ms":at + 120_000,
+                                "heard":"he's terrified of thunder, so he hides under the bed.","said":"Poor thing."});
+                            entries[1]["next"] = json!({"id":78,"kind":"exchange","at_unix_ms":at,
+                                "heard":"the door code is 4419 by the way.","said":"Okay."});
+                        }
+                        json!({"ok":true,"entries":entries})
+                    }
+                },
+            );
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_follow_for_test(follow);
+            let (note, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "Hey Lamp, what is Biscuit scared of?",
+                NOW,
+                None,
+                &[],
+                None,
+            );
+            set_told_follow_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            let asked = served.join().unwrap().remove(1);
+            (
+                note.map(|(note, _)| note).unwrap_or_default(),
+                ids.journal,
+                asked,
+            )
+        };
+        let (note, ids, asked) = told(false);
+        assert_eq!(ids, vec![71, 73, 74, 75, 76, 77]);
+        assert!(!note.contains("thunder"), "{note}");
+        assert_eq!(asked.get("follow_ms"), None, "{asked}");
+        let (note, ids, asked) = told(true);
+        assert_eq!(ids, vec![71, 72, 73, 74, 75, 76, 77]);
+        assert!(note.contains("he's terrified of thunder"), "{note}");
+        assert!(!note.contains("4419"), "{note}");
+        assert_eq!(asked["follow_ms"], FOLLOW_WITHIN_MS, "{asked}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW`, U2 (night 1211, oswin-a11): a change of
+    /// an earlier found line (`changes`) borrows its words, so it is told
+    /// though it shares none with the ask, just before the older line and
+    /// marked as what holds now; off, it is not told. Made-up names only.
+    #[test]
+    fn a_change_of_a_told_line_is_told_before_it_only_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        // `found`: the change is in the answer too (below its older line),
+        // or only as the older line's `changed_by`.
+        let told = |follow: bool, found: bool| {
+            let (socket, served) = memory(
+                match (follow, found) {
+                    (false, _) => "told-change-off",
+                    (true, true) => "told-change-found",
+                    (true, false) => "told-change-reached",
+                },
+                2,
+                if found {
+                    |request: &Value| changed_answer(request, true)
+                } else {
+                    |request: &Value| changed_answer(request, false)
+                },
+            );
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_follow_for_test(follow);
+            let (note, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "Hey Lamp, what's the birthday plan for Isadora now?",
+                NOW,
+                None,
+                &[],
+                None,
+            );
+            set_told_follow_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            let asked = served.join().unwrap().remove(1);
+            (
+                note.map(|(note, _)| note).unwrap_or_default(),
+                ids.journal,
+                asked,
+            )
+        };
+        fn changed_answer(request: &Value, found: bool) -> Value {
+            if request["op"] == "kept" {
+                return json!({"ok":true,"entries":[]});
+            }
+            let change = json!({"id":48,"kind":"exchange","at_unix_ms":NOW - 3 * DAY,
+                "heard":"scratch the curry, I've booked us a pottery class instead.","said":"Fun."});
+            let mut older = json!({"id":47,"kind":"exchange","at_unix_ms":NOW - 9 * DAY,
+                "heard":"I'm cooking her a mango curry for her birthday.","said":"Yum."});
+            if request["changes"] == true {
+                older["changed_by"] = change.clone();
+            }
+            let entries = if found {
+                vec![older, change]
+            } else {
+                vec![older]
+            };
+            json!({"ok":true,"entries":entries})
+        }
+        let (note, ids, asked) = told(false, true);
+        assert_eq!(ids, vec![47]);
+        assert!(!note.contains("pottery"), "{note}");
+        assert_eq!(asked.get("changes"), None, "{asked}");
+        for found in [true, false] {
+            let (note, ids, asked) = told(true, found);
+            assert_eq!(ids, vec![48, 47], "found {found}");
+            assert!(
+                note.contains("pottery class instead. (they said earlier on"),
+                "{note}"
+            );
+            assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
+            assert!(
+                note.find("pottery").unwrap() < note.find("mango").unwrap(),
+                "{note}"
+            );
+            assert_eq!(asked["changes"], true, "{asked}");
+        }
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW`, U2 (night 1211, linus-a11): the line a
+    /// change changes shares a word but the cap cuts it; its change is told
+    /// after the six lines, marked, and none of them gives way.
+    #[test]
+    fn a_change_of_a_line_the_cap_cut_is_told_after_the_cap_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let (socket, _served) = memory("told-change-cut", 2, |request| {
+            if request["op"] == "kept" {
+                return json!({"ok":true,"entries":[]});
+            }
+            let mut entries: Vec<Value> = (1..=6)
+                .map(|id| {
+                    json!({"id":id,"kind":"exchange","at_unix_ms":NOW - id * DAY,
+                        "heard":format!("the pitch notes, take {id}."),"said":"Okay."})
+                })
+                .collect();
+            entries.push(json!({"id":20,"kind":"exchange","at_unix_ms":NOW - 9 * DAY,
+                "heard":"I'm planning to pitch them a folk score.","said":"Nice.",
+                "changed_by":{"id":21,"kind":"exchange","at_unix_ms":NOW - 3 * DAY,
+                    "heard":"scratch the folk score, they want synthwave.","said":"Okay."}}));
+            json!({"ok":true,"entries":entries})
+        });
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_told_follow_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "Hey Lamp, what pitch am I doing now?",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_told_follow_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let note = note.unwrap().0;
+        assert_eq!(ids.journal, vec![1, 2, 3, 4, 5, 6, 21]);
+        assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
+        assert!(
+            note.contains("they want synthwave. (they said earlier on"),
+            "{note}"
+        );
+    }
+
+    /// The told time the `LAMP_MEMORY_TOLD_FOLLOW` guard tests ask at.
+    const FOLLOW_NOW: u64 = 1_792_000_000_000;
+
+    /// A line of theirs said `ago` minutes before a day before
+    /// [`FOLLOW_NOW`].
+    fn follow_line(id: u64, ago: u64, heard: &str) -> Value {
+        json!({"id":id,"kind":"exchange","at_unix_ms":FOLLOW_NOW - 86_400_000 - ago * 60_000,
+            "heard":heard,"said":"Okay."})
+    }
+
+    /// [`journal_told_up_to`] with the told, focus and follow switches on:
+    /// the ids told and the note.
+    fn follow_told(
+        answer: &Value,
+        heard: &str,
+        person: Option<&str>,
+        thread: &[u64],
+        kept: &[String],
+        most: usize,
+        every: bool,
+    ) -> (Vec<u64>, String) {
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_told_follow_for_test(true);
+        let today = local_day(FOLLOW_NOW, None);
+        let told = journal_told_up_to(
+            answer, heard, person, today, None, thread, kept, most, every, 0,
+        );
+        set_told_follow_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        told.map(|(note, _, ids)| (ids, note)).unwrap_or_default()
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): at most
+    /// `FOLLOW_MOST` lines are added a turn, and none past the told lines'
+    /// bound (`most` lines of `HIT_CHARS`).
+    #[test]
+    fn follow_lines_stop_at_follow_most_and_at_the_byte_bound() {
+        let entries: Vec<Value> = (1..=3)
+            .map(|id| {
+                let mut line = follow_line(id, 10 * id, &format!("the kayak trip number {id}"));
+                line["next"] =
+                    follow_line(10 + id, 10 * id - 2, &format!("it rained all day {id}"));
+                line
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        assert_eq!(ids, vec![1, 11, 2, 12, 3]);
+        // Three lines of 157 bytes under three places' 480: a next line of
+        // 28 bytes does not fit.
+        let entries: Vec<Value> = (1..=3)
+            .map(|id| {
+                let heard = format!("the kayak trip {id} {}", "x".repeat(140));
+                let mut line = follow_line(id, 10 * id, &heard);
+                line["next"] = follow_line(10 + id, 10 * id - 2, "it rained a lot all day long");
+                line
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 3, false);
+        assert_eq!(ids, vec![1, 2, 3]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): the change of a
+    /// line the cap cut is told only within the told lines' bound.
+    #[test]
+    fn a_cut_lines_change_is_told_only_within_the_byte_bound() {
+        let answer = |first: &str| {
+            let mut cut = follow_line(2, 30, "the kayak plan for the lake");
+            cut["changed_by"] = follow_line(22, 5, "scratch the lake, we go to the river instead");
+            json!({"ok":true,"entries":[follow_line(1, 10, first), cut]})
+        };
+        let (ids, _) = follow_told(
+            &answer("the kayak trip"),
+            "kayak",
+            Some("p-1"),
+            &[],
+            &[],
+            1,
+            false,
+        );
+        assert_eq!(ids, vec![1, 22]);
+        let long = format!("the kayak trip {}", "x".repeat(140));
+        let (ids, _) = follow_told(&answer(&long), "kayak", Some("p-1"), &[], &[], 1, false);
+        assert_eq!(ids, vec![1]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1, P3-6): a linked
+    /// line keeps a found line's rules: not one of the conversation going
+    /// on, not past the window, not outside a focus span asked, not a kept
+    /// thing told above said again, and an own private line only with
+    /// `LAMP_MEMORY_TOLD_OWN_PRIVATE`.
+    #[test]
+    fn a_linked_line_keeps_a_found_lines_rules() {
+        let with_next = |next: Value| {
+            let mut line = follow_line(1, 10, "the kayak trip");
+            line["next"] = next;
+            json!({"ok":true,"entries":[line]})
+        };
+        let rained = with_next(follow_line(11, 8, "it rained the whole time"));
+        assert_eq!(
+            follow_told(&rained, "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1, 11]
+        );
+        // The conversation going on.
+        assert_eq!(
+            follow_told(&rained, "kayak", Some("p-1"), &[11], &[], 6, false).0,
+            vec![1]
+        );
+        // A kept thing told above.
+        let kept = vec!["It rained the whole time.".to_owned()];
+        assert_eq!(
+            follow_told(&rained, "kayak", Some("p-1"), &[], &kept, 6, false).0,
+            vec![1]
+        );
+        // Past the told window.
+        let mut old = follow_line(11, 8, "it rained the whole time");
+        old["at_unix_ms"] = json!(FOLLOW_NOW - (HITS_TOLD_DAYS as u64 + 5) * 86_400_000);
+        assert_eq!(
+            follow_told(&with_next(old), "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1]
+        );
+        // Outside the span asked ("yesterday"): said today.
+        let mut today = follow_line(11, 8, "it rained the whole time");
+        today["at_unix_ms"] = json!(FOLLOW_NOW - 60_000);
+        let yesterday = "what did I say about the kayak yesterday?";
+        assert_eq!(
+            follow_told(
+                &with_next(today),
+                yesterday,
+                Some("p-1"),
+                &[],
+                &[],
+                6,
+                false
+            )
+            .0,
+            vec![1]
+        );
+        // An own private line.
+        let private = with_next(follow_line(11, 8, "my insulin dose went up after it"));
+        assert_eq!(
+            follow_told(&private, "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1]
+        );
+        set_told_own_private_for_test(true);
+        let (ids, note) = follow_told(&private, "kayak", Some("p-1"), &[], &[], 6, false);
+        set_told_own_private_for_test(false);
+        assert_eq!(ids, vec![1, 11]);
+        assert!(note.contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): never for the
+    /// room's lines (nobody's own) nor an overall ask's.
+    #[test]
+    fn follow_lines_are_theirs_only_never_the_rooms_or_an_overall_asks() {
+        let mut line = follow_line(1, 10, "the kayak trip");
+        line["next"] = follow_line(11, 8, "it rained the whole time");
+        let answer = json!({"ok":true,"entries":[line]});
+        assert_eq!(
+            follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1, 11]
+        );
+        assert_eq!(
+            follow_told(&answer, "kayak", None, &[], &[], 6, false).0,
+            vec![1]
+        );
+        assert_eq!(
+            follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, true).0,
+            vec![1]
+        );
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): the request asks
+    /// `follow_ms` and `changes` only with `LAMP_MEMORY_HITS_TOLD` on and
+    /// never for an overall ask's recall.
+    #[test]
+    fn the_follow_request_needs_the_told_switch_and_no_overall_ask() {
+        let asked = |told: bool, heard: &str| {
+            let (socket, served) = memory(
+                if told {
+                    "follow-ask-told"
+                } else {
+                    "follow-ask-untold"
+                },
+                2,
+                |_| json!({"ok":true,"entries":[]}),
+            );
+            set_hits_told_for_test(told);
+            set_lookup_focus_for_test(true);
+            set_overall_span_for_test(true);
+            set_told_follow_for_test(true);
+            let _ =
+                hits_with_journal_told(&socket, Some("p-1"), heard, FOLLOW_NOW, None, &[], None);
+            set_told_follow_for_test(false);
+            set_overall_span_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            served.join().unwrap().remove(1)
+        };
+        let plain = asked(true, "what did I say about the kayak?");
+        assert_eq!(plain["follow_ms"], FOLLOW_WITHIN_MS, "{plain}");
+        assert_eq!(plain["changes"], true, "{plain}");
+        let untold = asked(false, "what did I say about the kayak?");
+        assert_eq!(untold.get("follow_ms"), None, "{untold}");
+        assert_eq!(untold.get("changes"), None, "{untold}");
+        let overall = asked(true, "how has my week been?");
+        assert_eq!(overall["op"], "recall", "{overall}");
+        assert_eq!(overall.get("follow_ms"), None, "{overall}");
+        assert_eq!(overall.get("changes"), None, "{overall}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): an older memory
+    /// that refuses `follow_ms` and `changes` is asked again without them.
+    #[test]
+    fn a_search_with_follow_an_older_memory_refuses_is_asked_again_without_it() {
+        let sent = std::cell::RefCell::new(vec![]);
+        let line = json!({"op":"search","query":"kayak","person":"p-1",
+            "follow_ms":FOLLOW_WITHIN_MS,"changes":true});
+        let answer = send_with_stem(&line, &(None, vec![]), |line| {
+            sent.borrow_mut().push(line.clone());
+            Some(
+                if line.get("follow_ms").is_some() || line.get("changes").is_some() {
+                    json!({"ok":false,"error":"bad_request"})
+                } else {
+                    json!({"ok":true,"entries":[]})
+                },
+            )
+        });
+        assert_eq!(answer, Some(json!({"ok":true,"entries":[]})));
+        assert_eq!(
+            sent.into_inner(),
+            [line, json!({"op":"search","query":"kayak","person":"p-1"})]
+        );
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P2-1): the lines it adds
+    /// take no place of the room's: with their own two lines, one of them
+    /// bringing a next line, the room's line is still told in the third
+    /// place, as without the switch.
+    #[test]
+    fn follow_lines_take_no_place_of_the_rooms_lines() {
+        let told = |follow: bool| {
+            let (socket, _served) = memory(
+                if follow {
+                    "follow-room-on"
+                } else {
+                    "follow-room-off"
+                },
+                3,
+                |request| {
+                    if request["op"] == "kept" {
+                        return json!({"ok":true,"entries":[]});
+                    }
+                    if request.get("person").is_some() {
+                        let mut first = follow_line(1, 10, "the kayak trip");
+                        first["next"] = follow_line(11, 8, "it rained the whole time");
+                        json!({"ok":true,"entries":[first, follow_line(2, 30, "the kayak is red")]})
+                    } else {
+                        json!({"ok":true,"entries":[follow_line(31, 20, "the kayak club meets on Friday")]})
+                    }
+                },
+            );
+            set_hits_told_for_test(true);
+            set_told_follow_for_test(follow);
+            let (_, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "kayak",
+                FOLLOW_NOW,
+                None,
+                &[],
+                Some(&[]),
+            );
+            set_told_follow_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            ids.journal
+        };
+        assert_eq!(told(false), vec![1, 2, 31]);
+        assert_eq!(told(true), vec![1, 11, 2, 31]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` with `LAMP_MEMORY_TOLD_MEANING` (P3-5 on
+    /// the told-batch): the second pass over their answer replaces their
+    /// lines' ids, the linked next line's too, and the room's stay after
+    /// them, each once.
+    #[test]
+    fn a_second_pass_keeps_the_rooms_ids_apart_from_their_linked_lines() {
+        let (socket, _served) = memory("follow-room-meant", 3, |request| {
+            if request["op"] == "kept" {
+                return json!({"ok":true,"entries":[]});
+            }
+            if request.get("person").is_some() {
+                let mut first = follow_line(1, 10, "the kayak trip");
+                first["next"] = follow_line(11, 8, "it rained the whole time");
+                json!({"ok":true,"entries":[first, follow_line(2, 30, "the kayak is red")]})
+            } else {
+                json!({"ok":true,"entries":[follow_line(31, 20, "the kayak club meets on Friday")]})
+            }
+        });
+        set_hits_told_for_test(true);
+        set_told_meaning_for_test(true);
+        set_told_follow_for_test(true);
+        let (_, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "kayak",
+            FOLLOW_NOW,
+            None,
+            &[],
+            Some(&[]),
+        );
+        set_told_follow_for_test(false);
+        set_told_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(ids.journal, vec![1, 11, 2, 31]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (P3-5 on the told-batch): the change of a
+    /// line sharing no word asked, cut by the cap, is never told after it.
+    #[test]
+    fn a_change_of_a_cut_line_sharing_no_word_is_never_told() {
+        let mut plan = follow_line(2, 30, "the plan for the lake");
+        plan["meant"] = json!(true);
+        plan["changed_by"] = follow_line(22, 5, "scratch the lake, we go to the river instead");
+        let answer = json!({"ok":true,"entries":[follow_line(1, 10, "the kayak trip"), plan]});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        assert_eq!(ids, vec![1]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (P3-7 on the told-batch): the bound is
+    /// `most` lines of `HIT_CHARS` characters, so lines in Vietnamese,
+    /// two bytes a letter here, leave a next line the same room as
+    /// lines in English.
+    #[test]
+    fn the_follow_bound_counts_characters_not_bytes() {
+        let entries: Vec<Value> = (1..=3)
+            .map(|id| {
+                let heard = format!("the kayak trip {id} {}", "ă".repeat(140));
+                let mut line = follow_line(id, 10 * id, &heard);
+                if id == 1 {
+                    line["next"] = follow_line(11, 8, "trời mưa");
+                }
+                line
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        // 3 x 157 characters and 8 more fit under 3 x 160; in bytes,
+        // 3 x 297 would not.
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 3, false);
+        assert_eq!(ids, vec![1, 11, 2, 3]);
+        // A cut line's change: 150 characters and 9 more fit under one
+        // line's 160; in bytes, 285 and 15 would not.
+        let mut cut = follow_line(2, 30, "the kayak plan for the lake");
+        cut["changed_by"] = follow_line(22, 5, "đổi ý rồi");
+        let first = format!("the kayak trip {}", "ă".repeat(135));
+        let answer = json!({"ok":true,"entries":[follow_line(1, 10, &first), cut]});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 1, false);
+        assert_eq!(ids, vec![1, 22]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (pre-review round 3 on the told-batch):
+    /// the changes of lines the cap cut stop at `FOLLOW_MOST` too, though
+    /// a third would fit the bound.
+    #[test]
+    fn the_changes_of_cut_lines_stop_at_follow_most() {
+        let mut entries = vec![follow_line(1, 10, "the kayak trip")];
+        for id in 2..=4 {
+            let mut cut = follow_line(id, 10 * id, &format!("the kayak plan {id}"));
+            cut["changed_by"] = follow_line(20 + id, 5, &format!("scratch that, plan {id} is off"));
+            entries.push(cut);
+        }
+        let answer = json!({"ok":true,"entries":entries});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 1, false);
+        assert_eq!(ids, vec![1, 22, 23]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (pre-review round 3 on the told-batch): a
+    /// change the search already placed above its older line stays there;
+    /// only one placed below it moves up.
+    #[test]
+    fn a_change_told_above_its_line_stays_above_it() {
+        let mut older = follow_line(2, 30, "the kayak plan for the lake");
+        older["changed_by"] = follow_line(22, 5, "scratch the kayak lake, the river instead");
+        let answer = json!({"ok":true,"entries":[
+            follow_line(22, 5, "scratch the kayak lake, the river instead"), older]});
+        let (ids, note) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        assert_eq!(ids, vec![22, 2]);
+        assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` with `LAMP_MEMORY_TOLD_MEANING`
+    /// (pre-review round 3 on the told-batch): a line told only because
+    /// the memory found it by meaning brings neither its next line nor its
+    /// change.
+    #[test]
+    fn a_line_only_meaning_found_brings_no_next_line_nor_change() {
+        let mut meant = follow_line(2, 30, "the plan for the lake");
+        meant["meant"] = json!(true);
+        meant["next"] = follow_line(12, 28, "it rained the whole time");
+        meant["changed_by"] = follow_line(22, 5, "scratch the lake, the river instead");
+        let answer = json!({"ok":true,"entries":[follow_line(1, 10, "the kayak trip"), meant]});
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_told_meaning_for_test(true);
+        set_told_follow_for_test(true);
+        let told = journal_told_up_to(
+            &answer,
+            "kayak",
+            Some("p-1"),
+            local_day(FOLLOW_NOW, None),
+            None,
+            &[],
+            &[],
+            6,
+            false,
+            TOLD_MEANING_MOST,
+        );
+        set_told_follow_for_test(false);
+        set_told_meaning_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        assert_eq!(told.map(|(_, _, ids)| ids), Some(vec![1, 2]));
+    }
+
+    /// `LAMP_MEMORY_HITS_MEANING_SENTENCE` (pre-review round 3 on the
+    /// told-batch): a search whose only new field is `meaning_query`, which
+    /// an older memory refuses, is asked again without it.
+    #[test]
+    fn a_search_with_only_meaning_query_an_older_memory_refuses_is_asked_again_without_it() {
+        let sent = std::cell::RefCell::new(vec![]);
+        let line = json!({"op":"search","query":"wedding","person":"p-1",
+            "meaning_query":"what did I say about the wedding?"});
+        let answer = send_with_stem(&line, &(None, vec![]), |line| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("meaning_query").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        });
+        assert_eq!(answer, Some(json!({"ok":true,"entries":[]})));
+        assert_eq!(
+            sent.into_inner(),
+            [
+                line,
+                json!({"op":"search","query":"wedding","person":"p-1"})
+            ]
+        );
+    }
+
+    /// `LAMP_MEMORY_TOLD_DATED_DAY` (P3-5 on the told-batch): a recall
+    /// answer with a date put in carries the dates note only with
+    /// `LAMP_TOLD_DATES` on too.
+    #[test]
+    fn the_recall_dates_note_needs_told_dates_on() {
+        set_told_dated_day_for_test(true);
+        let note = |told_dates: bool| {
+            dates::set_told_for_test(told_dates);
+            let mut told = json!({"found": []});
+            recall_dates_note(&mut told, true);
+            dates::set_told_for_test(false);
+            told.get("dates").cloned()
+        };
+        let (off, on) = (note(false), note(true));
+        set_told_dated_day_for_test(false);
+        assert_eq!(off, None);
+        assert_eq!(on, Some(json!(TOLD_DATED_RECALL_NOTE)));
+    }
+
+    /// `LAMP_MEMORY_TOLD_ALIAS` (P3-5 on the told-batch): their told search
+    /// asks `alias` with the switch and lookup focus; an overall ask's
+    /// recall never does.
+    #[test]
+    fn the_alias_request_is_never_an_overall_asks() {
+        let asked = |heard: &str| {
+            let (socket, served) =
+                memory("alias-overall-ask", 2, |_| json!({"ok":true,"entries":[]}));
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_overall_span_for_test(true);
+            set_told_alias_for_test(true);
+            let _ =
+                hits_with_journal_told(&socket, Some("p-1"), heard, FOLLOW_NOW, None, &[], None);
+            set_told_alias_for_test(false);
+            set_overall_span_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            served.join().unwrap().remove(1)
+        };
+        let plain = asked("what did I say about my darts mate?");
+        assert_eq!(plain["alias"], true, "{plain}");
+        let overall = asked("how has my week been?");
+        assert_eq!(overall["op"], "recall", "{overall}");
+        assert_eq!(overall.get("alias"), None, "{overall}");
+    }
+
     /// #9390 lookup focus (the Reviewer-lead's P2s on #9633): the told
     /// search's request. Off, byte for byte as before: the heard line, no
     /// `recall_v2`, no span. On, the focus words, `recall_v2`, a past
@@ -39589,6 +41613,51 @@ mod tests {
         assert_eq!(told(false, true), Some(vec![58]));
     }
 
+    /// mara-a26, 12 Dec (te1211c ON, Alex): "so how does Wynn earn a
+    /// living?" was heard as "wind" (its salted terms: earn, living, wind);
+    /// the search ranked "my sister Wynn lives up north, she's a ferry
+    /// pilot." 2nd of 10, after "windy" (kit-corpus17f/out-rowbatch-
+    /// 0454424352/follow.journal, request 49), and the told lines left it out: "lives"
+    /// and "living" are two forms of "live" ([`one_root`]). Told now, in its
+    /// rank.
+    #[test]
+    fn a_ranked_line_with_another_form_of_an_asked_word_is_told() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("ranked-one-root", 2, |request| {
+            match request["op"].as_str() {
+                Some("kept") => json!({"ok":true,"entries":[]}),
+                _ => json!({"ok":true,"entries":[
+                    {"id":60,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"is it going to be windy today?","said":"Okay."},
+                    {"id":59,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"my sister Wynn lives up north, she's a ferry pilot.","said":"Okay."},
+                    {"id":44,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"I'm thinking of getting him a record player.","said":"Okay."}
+                ]}),
+            }
+        });
+        set_hits_told_for_test(true);
+        set_told_ranked_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_recall_stem_for_test(true);
+        let (_, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "so how does wind earn a living?",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_recall_stem_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_told_ranked_for_test(false);
+        set_hits_told_for_test(false);
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(ids.journal, vec![60, 59]);
+    }
+
     /// `LAMP_MEMORY_TOLD_RANKED` with `LAMP_MEMORY_LOOKUP_FOCUS` (the
     /// pre-review on #9921): the floor reads the focus words as heard, so
     /// "Mark" asked capitalised is no root of "marked", nor "résumé"
@@ -39878,9 +41947,23 @@ mod tests {
             ("Fields", "fielding"),
             ("Gates", "gated"),
             ("Mars", "marred"),
-            ("burns", "burned"),
-            ("waters", "watered"),
-            ("banks", "banking"),
+            // [`one_root`] never joins a short word to a longer one that
+            // is no form of a shared root.
+            ("bus", "busy"),
+            ("car", "care"),
+            ("win", "wine"),
+            ("rose", "rosy"),
+            ("ring", "rang"),
+            ("bred", "bring"),
+            ("fled", "fling"),
+            ("sled", "sling"),
+            ("rings", "rang"),
+            ("rats", "rated"),
+            ("hops", "hoping"),
+            ("planes", "planned"),
+            ("seed", "seeing"),
+            ("bits", "biting"),
+            ("cars", "caring"),
             ("Rob", "robbed"),
             ("Mark", "marked"),
             ("Sue", "sued"),
@@ -39910,6 +41993,22 @@ mod tests {
             assert!(!matches(asked, line), "{asked} / {line}");
         }
         for (line, asked) in [
+            // Two forms of one root ([`one_root`]), neither the root.
+            (
+                "my sister Wynn lives up north, she's a ferry pilot.",
+                "living",
+            ),
+            ("comes", "coming"),
+            ("lives", "lived"),
+            ("studies", "studied"),
+            ("runs", "running"),
+            ("dies", "dying"),
+            ("used", "using"),
+            ("aged", "aging"),
+            ("tied", "tying"),
+            ("burns", "burned"),
+            ("waters", "watered"),
+            ("banks", "banking"),
             ("kid", "kids"),
             ("dog", "dogs"),
             ("run", "running"),
@@ -40746,6 +42845,7 @@ mod tests {
             told: 2,
             bytes: 40,
             cut: 0,
+            linked: 0,
         });
         let before = hits_journal_line(1, None, 1, HitsPath::Face, None, 0, None);
         assert!(before.contains("hits_path=face"), "{before}");
@@ -40789,11 +42889,13 @@ mod tests {
             told: 2,
             bytes: 40,
             cut: 0,
+            linked: 0,
         });
         let one = Some(HitsCount {
             told: 1,
             bytes: 15,
             cut: 0,
+            linked: 0,
         });
         let slot = |n: &str, told, bytes| {
             (
@@ -40802,6 +42904,7 @@ mod tests {
                     told,
                     bytes,
                     cut: 0,
+                    linked: 0,
                 },
             )
         };
@@ -40842,6 +42945,7 @@ mod tests {
             told: 1,
             bytes: 10,
             cut: 0,
+            linked: 0,
         });
         let line = |day: &mut HitsDay, d: i64, who: &str| {
             let (whose, today) = day.add(d, Some(who), told);
@@ -40905,11 +43009,13 @@ mod tests {
             told: 2,
             bytes: 40,
             cut: 0,
+            linked: 0,
         });
         let count = |told, bytes| HitsCount {
             told,
             bytes,
             cut: 0,
+            linked: 0,
         };
         assert_eq!(day.add(before_day, Some(&a), told).1, count(2, 40));
         assert_eq!(day.add(before_day, None, told).1, count(2, 40));
@@ -40942,6 +43048,7 @@ mod tests {
                 told: 1,
                 bytes: "Màu yêu thích là xanh.".len(),
                 cut: 0,
+                linked: 0,
             }
         );
         // Whose: a slot for the day, never the name or the person id (C4,
@@ -42185,6 +44292,43 @@ mod tests {
             assert_eq!(
                 on[0].description,
                 format!("{}{}", off[0].description, on::DESCRIBED)
+            );
+        }
+    }
+
+    /// `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (pre-review P2 on the next-weekday
+    /// branch): `remember`'s description says how "next <weekday>" is read
+    /// only with the switch, after the events day, so a model `on` and
+    /// `on::names_the_day` agree; with `replaces` too, within the second
+    /// route's bound, the only route the switch reaches
+    /// (`process::next_weekday_worker_environment`).
+    #[test]
+    fn remember_says_how_next_weekday_is_read_only_with_the_switch() {
+        for rules in [false, true] {
+            let off = tools_for(rules, forget_all_on(), forget_about_on());
+            let before = dated(off.clone(), true);
+            assert!(!before[0].description.contains(on::NEXT_WEEK_DESCRIBED));
+            dates::set_next_week_for_test(true);
+            let on = dated(off.clone(), true);
+            let both = dated(replaces_described(tools_with(rules)), true);
+            assert_eq!(dated(off.clone(), false), off);
+            dates::set_next_week_for_test(false);
+            assert_eq!(
+                on[0].description,
+                format!("{}{}", before[0].description, on::NEXT_WEEK_DESCRIBED)
+            );
+            assert_eq!(on[1..], before[1..]);
+            assert!(
+                on[0]
+                    .description
+                    .contains("that weekday in the coming calendar week"),
+                "{}",
+                on[0].description
+            );
+            assert!(
+                both[0]
+                    .validate_within(crate::second_provider::MOST_DESCRIPTION_BYTES)
+                    .is_ok()
             );
         }
     }

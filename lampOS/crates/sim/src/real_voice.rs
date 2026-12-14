@@ -543,7 +543,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 /// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
 /// `LAMP_SECOND_MEMORY_HITS`, `LAMP_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
 /// `LAMP_NIGHTLY_RETRY_ONCE`, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` and
-/// `LAMP_TOLD_DATES`), the same values, for a virtual lamp that runs the product's own lamp-memory
+/// `LAMP_TOLD_DATES`, with `LAMP_NEXT_WEEKDAY_NEXT_WEEK`), the same values, for a virtual lamp that runs the product's own lamp-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
 /// A test below reads the unit and fails when one of these differs from it.
 const MEMORY_SWITCHES: &[(&str, &str)] = &[
@@ -597,6 +597,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_DONE_YES_AGAIN", "on"),
     ("LAMP_MEMORY_HITS_ROOM_NOT_ASKER", "on"),
     ("LAMP_TOLD_DATES", "on"),
+    ("LAMP_NEXT_WEEKDAY_NEXT_WEEK", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
     ("LAMP_MEMORY_HITS_JOURNAL", "on"),
     ("LAMP_MEMORY_HITS_TOLD", "on"),
@@ -611,10 +612,15 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
     ("LAMP_MEMORY_OVERALL_SPAN", "on"),
     ("LAMP_MEMORY_HITS_MEANING", "on"),
+    ("LAMP_MEMORY_HITS_MEANING_SENTENCE", "on"),
     ("LAMP_MEMORY_TOLD_MEANING", "on"),
+    ("LAMP_MEMORY_TOLD_MEANING_FILL", "on"),
     ("LAMP_MEMORY_NOTICED_IN_RANK", "on"),
     ("LAMP_MEMORY_TOLD_LATER_HOLDS", "on"),
+    ("LAMP_MEMORY_TOLD_ALIAS", "on"),
+    ("LAMP_MEMORY_TOLD_DATED_DAY", "on"),
     ("LAMP_MEMORY_HITS_PLACES_20", "on"),
+    ("LAMP_MEMORY_TOLD_FOLLOW", "on"),
 ];
 
 /// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.
@@ -3766,6 +3772,7 @@ mod tests {
                         "LAMP_NIGHTLY_RETRY_ONCE",
                         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
                         "LAMP_TOLD_DATES",
+                        "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
                         "LAMP_NIGHTLY_ANY_QUIET",
                     ]
                     .contains(name)

@@ -41,7 +41,11 @@
 //! The weekday rules, with W the weekday named:
 //! - "this W": the W today or within 6 days on (0 to 6).
 //! - "next W": 8 to 14 days on; said on a Friday, "next Friday" is 14
-//!   days on, as `on::names_the_day` reads a kept fact's `on`.
+//!   days on, as `on::names_the_day` reads a kept fact's `on`. With
+//!   `LAMP_NEXT_WEEKDAY_NEXT_WEEK` on ([`next_weekday_ahead`]), both read
+//!   it as the W of next week (Monday to Sunday), 1 to 13 days on, as
+//!   "thứ W tuần sau" is read: said on a Thursday, "next Wednesday" is 6
+//!   days on, "next Friday" 8.
 //! - "on W" and "vào <thứ>": 1 to 7 days on.
 //!
 //! A week is Monday to Sunday.
@@ -83,6 +87,59 @@ pub fn told_on() -> bool {
 #[cfg(test)]
 pub(crate) fn set_told_for_test(on: bool) {
     TOLD_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// "next W" read as the W of next week, Monday to Sunday
+/// ([`next_weekday_ahead`]): only the exact value `on`; off, 8 to 14 days
+/// on. Reaches the second voice route alone (the product's); read once.
+/// Night 11-12 Dec's ON arm
+/// (art te1211c): "my hearing test is booked for next Wednesday" said on
+/// Thursday 3 December was told as "(Wed 16 Dec)" and answered "Next
+/// Wednesday, the 16th, at two." (oswin-a42.p1); "next Friday" said on
+/// Friday 4 December as "(Fri 18 Dec)", answered "Wednesday the
+/// eighteenth" (eamon-a42.p1; answers: memory-builder
+/// `kit-corpus17f/out-rowbatch-2247001536/answers.tsv` and
+/// `out-rowbatch-0250551536/answers.tsv`). Both meant next week's, 6 and 7 days on, as
+/// the Vietnamese "thứ W tuần sau" is already read; the corpus's own
+/// tobias-w01 says "next Wednesday afternoon at two, so six days from
+/// now". It differs from off only when W is the day said or earlier in its
+/// week; there a kept event's `on`, and its follow-up rows, come a week
+/// earlier.
+pub const NEXT_WEEK_ENVIRONMENT: &str = "LAMP_NEXT_WEEKDAY_NEXT_WEEK";
+static NEXT_WEEK_ON: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`NEXT_WEEK_ENVIRONMENT`] for one test's own thread.
+    static NEXT_WEEK_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether "next W" is the W of next week ([`NEXT_WEEK_ENVIRONMENT`]).
+pub fn next_week_on() -> bool {
+    #[cfg(test)]
+    if NEXT_WEEK_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *NEXT_WEEK_ON.get_or_init(|| std::env::var(NEXT_WEEK_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`next_week_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_next_week_for_test(on: bool) {
+    NEXT_WEEK_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// Days from a day of weekday `today` to its "next W", W `day` (both days
+/// after Monday): with [`next_week_on`], the W of next week, 1 to 13 days
+/// on; off, 8 to 14. The one rule of a told or kept line's date
+/// ([`told_text`], [`keep_text`]) and a kept fact's `on`
+/// (`on::names_the_day`).
+pub fn next_weekday_ahead(today: i64, day: i64) -> i64 {
+    if next_week_on() {
+        7 - today + day
+    } else {
+        (day - today - 1).rem_euclid(7) + 8
+    }
 }
 
 /// Set it once for this process, as `remember::start` does from the
@@ -323,7 +380,7 @@ fn read(
             }
             ("next", ..) => {
                 let day = english(at + 1)?;
-                (at + 1, ahead((day - weekday - 1).rem_euclid(7) + 8), false)
+                (at + 1, ahead(next_weekday_ahead(weekday, day)), false)
             }
             ("this", ..) if !past => {
                 let day = english(at + 1)?;
@@ -1420,6 +1477,51 @@ mod tests {
             told_text(said, false, said_on("2026-11-26"), Some(&zone)),
             Cow::Borrowed(read) if read == said
         ));
+    }
+
+    /// `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (night 11-12 Dec: oswin-a42.p1's
+    /// "next Wednesday" said on a Thursday read 13 days on, eamon-a42.p1's
+    /// "next Friday" said on a Friday 14): for each day of one week said
+    /// on (Monday 30 November to Sunday 6 December 2026) and each W, "next
+    /// W" is dated 8 to 14 days on with the switch off and the W of next
+    /// week (7 to 13 December) with it on, in a told line and a keep by
+    /// either rules alike, and a kept fact's `on` (`on::names_the_day`)
+    /// agrees with that one day of the 15 from the day said.
+    #[test]
+    fn next_weekday_is_the_one_of_next_week_only_with_the_switch() {
+        let zone = zone();
+        let monday = crate::local_time::day_of("2026-11-30").unwrap();
+        for on in [false, true] {
+            set_next_week_for_test(on);
+            for said in 0..7 {
+                let day = monday + said;
+                let at = (day as u64 * 86_400 + 3 * 3_600) * 1_000;
+                for (named, name) in (0..).zip(WEEKDAYS) {
+                    let want = if on {
+                        monday + 7 + named
+                    } else {
+                        day + (named - said - 1).rem_euclid(7) + 8
+                    };
+                    let days = if on { 1..=13 } else { 8..=14 };
+                    assert!(days.contains(&(want - day)), "{said} {name} {on}");
+                    assert_eq!((want + 3).rem_euclid(7), named);
+                    let line = format!("my test is next {name}");
+                    let dated = format!("{line} ({})", day_told(want, false));
+                    assert_eq!(told_text(&line, true, at, Some(&zone)), dated, "{on}");
+                    for rules in [Rules::Keep, Rules::Told] {
+                        assert_eq!(keep_text(&line, true, at, Some(&zone), rules), dated);
+                    }
+                    for other in day..=day + 14 {
+                        assert_eq!(
+                            super::super::on::names_the_day(&line, other, day),
+                            other == want,
+                            "{line} said {said}, on {other}, switch {on}"
+                        );
+                    }
+                }
+            }
+        }
+        set_next_week_for_test(false);
     }
 
     /// The day is the lamp's local one: 20:00 UTC on 2 December is already

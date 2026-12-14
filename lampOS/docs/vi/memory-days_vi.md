@@ -502,6 +502,37 @@ lamp-memory cũ từ chối trường này và giọng nói hỏi lại một l�
 lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
 `lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
 
+Một lần `search` hay `recall` có thể kèm `alias` (#9390, `LAMP_MEMORY_LOOKUP_FOCUS`
+của giọng nói): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
+tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
+"my"/"our" hoặc trước "named"/"called", tối đa ba tên, đọc từ tối đa 400 dòng như
+vậy; `Days::alias_names`, `search::alias_names`). Một `search` có `alias` còn trả
+các tên đó trong `aliases` (#9674, `LAMP_MEMORY_TOLD_ALIAS` của giọng nói, mà các
+dòng kể coi chúng là từ được hỏi): luôn có khi có `alias`, `[]` khi không có tên
+nào, chính là các tên đã dùng để mở rộng lần tìm: chỉ đọc một lần mỗi yêu cầu,
+không bao giờ đọc khi không có `alias`; `recall` không trả `aliases`. Không có `alias`
+thì không mở rộng và không có `aliases`, như trước. Bản lamp-memory cũ hơn từ chối
+trường này (`bad_request`, `deny_unknown_fields`) và giọng nói hỏi lại một lần
+không có nó.
+
+Một `search` có thể kèm `follow_ms` và `changes` (#10404, `LAMP_MEMORY_TOLD_FOLLOW`
+của giọng nói): chỉ với lần tìm của chính một người đã biết (lần tìm của căn phòng
+không nhận cái nào), mỗi lượt trao đổi tìm được (không bao giờ là điều được giữ hay
+quan sát) có thể kèm thêm hai bản ghi. Có `follow_ms` (ms) thì có `next`: lượt trao
+đổi còn hiệu lực kế tiếp theo id của chính người đó, khi nó được nói không quá
+`follow_ms` sau lượt tìm được (`Days::next_said`; giọng nói gửi 300.000). Có
+`changes:true` thì có `changed_by`: lượt trao đổi sau mới nhất của người đó đổi lượt
+tìm được theo luật của correction pull hoặc một câu hay một vế câu mở đầu bằng
+"scratch the" / "change of plans" (không tính khi chỉ nhắc tới: "the cat tried to
+scratch the sofa"), nói không quá 30 ngày sau nó (`PULL_WITHIN_MS`), đọc từ 200 lượt trao
+đổi thêm sau nó (`PULL_SCAN_MOST`; `Days::changed_by`, `search::changes_what`). Cả
+hai tính chung vào `max_bytes` với các bản ghi: mỗi dòng lấy byte từ phần các bản
+ghi tìm được còn chừa, theo thứ tự câu trả lời, lời đổi ý trước dòng kế tiếp; dòng
+không vừa thì bị bỏ, nên câu trả lời vẫn bị chặn như khi không có chúng. Không có
+hai trường này thì y như trước, từng byte. Bản lamp-memory cũ hơn từ chối trường
+nào trong hai (`bad_request`, `deny_unknown_fields`); giọng nói gửi lại lần tìm một
+lần không có cả hai (`remember::send_with_stem`).
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn
@@ -2491,8 +2522,20 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 "even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
 "long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
 "found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
-tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
-("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
+tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
+nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
+"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, ngày 12/12:
+"how does Wynn earn a living?" nghe thành "wind", không bao giờ được kể "my sister
+Wynn lives up north, she's a ferry pilot", dù nó đứng thứ 2 trong 10 id lần tìm trả
+về (~/lamp-rows/memory-builder/kit-corpus17f/out-rowbatch-0454424352/follow.journal,
+request 49); bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các
+dòng trên cả 302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của
+1208m): 0 dòng mất và 0 dòng nối thêm; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại
+base cũng khớp cả 302 lượt (U) và 350 lượt (V), nhiễu 0;
+runs/TF0u, TF1u, TF0v, TF1v và runs/tf-result.txt trong
+~/lamp-rows/memory-builder/bench-offline; bench dùng chữ của corpus, không qua STT,
+nên không đo được phần được thêm).
+Bên nào khớp thì kể bên đó ("you said"
 cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
 cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
 dạng đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng ngưỡng
@@ -2858,6 +2901,15 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
   embed busy, none started` trước dòng cắt. Không có
   `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
+- **Câu hỏi theo nghĩa là cả câu nghe được (`meaning_query`, tức
+  `LAMP_MEMORY_HITS_MEANING_SENTENCE` của giọng nói).** Một `search` gộp có
+  thể gửi `"meaning_query":"…"`: danh sách theo nghĩa được hỏi bằng chữ đó
+  thay cho `query` (`Wider::meaning_query`, `Days::search_wider_more`); danh
+  sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`)
+  giữ nguyên. Không có, để trống hoặc không gộp thì dùng `query` như trước.
+  Một trí nhớ cũ hơn từ chối trường này (`bad_request`,
+  `deny_unknown_fields`); khi đó giọng nói gửi lại lần tìm một lần nữa không
+  có nó.
 - **Dòng chỉ tìm thấy theo nghĩa, được đánh dấu (`meant`, tức
   `LAMP_MEMORY_TOLD_MEANING` của giọng nói, #9388).** Một `search` gộp hỏi
   thêm `"meant":true` thì mỗi mục mà danh sách gộp có nhờ nghĩa, không nhờ kết

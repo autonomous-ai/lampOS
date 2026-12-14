@@ -507,6 +507,8 @@ Environment=LAMP_MEMORY_DONE_YES_AGAIN=on
 Environment=LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on
 # LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_TOLD_DATES=on
+# LAMP_NEXT_WEEKDAY_NEXT_WEEK: its why and rules are its row in docs/switches.md (#9674).
+Environment=LAMP_NEXT_WEEKDAY_NEXT_WEEK=on
 # A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build lamp-memory.
 Environment=LAMP_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on lamp-voice, as the corpus ON arms ran them
@@ -536,13 +538,23 @@ Environment=LAMP_MEMORY_OVERALL_SPAN=on
 # HITS_MEANING, TOLD_MEANING (#9388, docs/switches.md): act with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
 # (#9933) and a same-build lamp-memory.
 Environment=LAMP_MEMORY_HITS_MEANING=on
+# LAMP_MEMORY_HITS_MEANING_SENTENCE: its row in docs/switches.md.
+Environment=LAMP_MEMORY_HITS_MEANING_SENTENCE=on
 Environment=LAMP_MEMORY_TOLD_MEANING=on
+# LAMP_MEMORY_TOLD_MEANING_FILL: its row in docs/switches.md.
+Environment=LAMP_MEMORY_TOLD_MEANING_FILL=on
 # LAMP_MEMORY_NOTICED_IN_RANK: its row in docs/switches.md (#9674).
 Environment=LAMP_MEMORY_NOTICED_IN_RANK=on
 # LAMP_MEMORY_TOLD_LATER_HOLDS: its row in docs/switches.md (#9759).
 Environment=LAMP_MEMORY_TOLD_LATER_HOLDS=on
+# LAMP_MEMORY_TOLD_ALIAS: its row in docs/switches.md (#9674).
+Environment=LAMP_MEMORY_TOLD_ALIAS=on
+# LAMP_MEMORY_TOLD_DATED_DAY: its row in docs/switches.md (#9674).
+Environment=LAMP_MEMORY_TOLD_DATED_DAY=on
 # LAMP_MEMORY_HITS_PLACES_20: its row in docs/switches.md (#9388).
 Environment=LAMP_MEMORY_HITS_PLACES_20=on
+# LAMP_MEMORY_TOLD_FOLLOW: its row in docs/switches.md (#10404).
+Environment=LAMP_MEMORY_TOLD_FOLLOW=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).
