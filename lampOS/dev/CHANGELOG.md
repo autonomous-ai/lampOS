@@ -26,7 +26,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.105 · not released
+## 0.1.104 · not released
 
 - A move sent to the simulated lamp's `body/mood` no longer takes `queue`: the real lamp's move queue is gone.
 
