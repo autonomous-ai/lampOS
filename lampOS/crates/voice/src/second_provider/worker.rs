@@ -19542,7 +19542,7 @@ mod tests {
                 "{mode}"
             );
             let mut expected = serde_json::json!({
-                "op":"call","name":"play_relaxing_music","args":{},
+                "op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
             });
             if authorized {
                 expected["requested_audio_context"] = serde_json::json!(context);

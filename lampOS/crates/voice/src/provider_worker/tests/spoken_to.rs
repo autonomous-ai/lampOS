@@ -271,7 +271,7 @@ async fn a_turn_nobody_said_to_the_lamp_never_changes_the_lamp() {
         let (_, asked) = acted(false, NOT_TO_THE_LAMP[0], action).await;
         assert_eq!(
             asked,
-            Some(json!({"op":"call","name":action,"args":{"colour":"blue"}})),
+            Some(json!({"op":"call","spoken_ask":false,"name":action,"args":{"colour":"blue"}})),
             "{action}"
         );
     }
@@ -291,7 +291,7 @@ async fn the_same_turn_with_the_lamps_name_changes_the_lamp() {
         );
         assert_eq!(
             asked,
-            Some(json!({"op":"call","name":action,"args":{"colour":"blue"}})),
+            Some(json!({"op":"call","spoken_ask":false,"name":action,"args":{"colour":"blue"}})),
             "{action}"
         );
     }

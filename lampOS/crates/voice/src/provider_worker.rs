@@ -12166,7 +12166,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             skill.join().unwrap(),
-            json!({"op":"call","name":"check_my_work","args":{}})
+            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{}})
         );
         let asked = loop {
             match rig.output().await {
@@ -12267,7 +12267,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             executive.join().unwrap(),
-            json!({"op":"call","name":"light_colour","args":{"colour":"blue"}})
+            json!({"op":"call","spoken_ask":false,"name":"light_colour","args":{"colour":"blue"}})
         );
         // The answer the model then speaks is the same request's, aloud.
         dial.service.send(provider_audio(5, 480)).await;

@@ -21062,7 +21062,7 @@ async fn requested_music_through_the_installed_runner_keeps_its_offer_private() 
         assert_eq!(offer.context.call_id, "music-original");
         assert_eq!(
             seen[0],
-            json!({"op":"call","name":"play_relaxing_music","args":{},"requested_audio_context":offer.context})
+            json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},"requested_audio_context":offer.context})
         );
         assert_eq!(
             *offer,

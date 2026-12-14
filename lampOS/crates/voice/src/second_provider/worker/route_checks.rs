@@ -121,7 +121,7 @@ async fn dance_is_declared_from_the_skills_tools_file_and_reaches_their_socket()
     );
     assert_eq!(
         served.join().unwrap(),
-        json!({"op":"call","name":"dance","args":{"style":"jazz"}})
+        json!({"op":"call","spoken_ask":false,"name":"dance","args":{"style":"jazz"}})
     );
 
     // Through `use_skill`: the one function names it, and its call dances.
@@ -160,7 +160,7 @@ async fn dance_is_declared_from_the_skills_tools_file_and_reaches_their_socket()
     );
     assert_eq!(
         served.join().unwrap(),
-        json!({"op":"call","name":"dance","args":{}})
+        json!({"op":"call","spoken_ask":false,"name":"dance","args":{}})
     );
     std::fs::remove_dir_all(skills).unwrap();
 }

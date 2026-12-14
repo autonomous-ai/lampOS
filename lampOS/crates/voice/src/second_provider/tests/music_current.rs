@@ -125,8 +125,10 @@ async fn a_music_call_followed_by_one_moment_is_not_a_holding_answer() {
     let offer = one_offer(&outputs, boot, 47, "music-before-holding");
     assert_eq!(
         seen,
-        [json!({"op":"call","name":"play_relaxing_music","args":{},
-            "requested_audio_context":offer.context})]
+        [
+            json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
+            "requested_audio_context":offer.context})
+        ]
     );
     assert!(
         !outputs
@@ -203,7 +205,7 @@ async fn the_written_holding_continuation_has_no_music_capability() {
         .expect("the Music peer must finish normally");
     assert_eq!(
         seen,
-        [json!({"op":"call","name":"play_relaxing_music","args":{}})]
+        [json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{}})]
     );
     assert!(
         !outputs.iter().any(|event| matches!(
@@ -466,8 +468,10 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
     let offer = one_offer(&outputs, boot, 50, "music-before-loss");
     assert_eq!(
         seen,
-        [json!({"op":"call","name":"play_relaxing_music","args":{},
-            "requested_audio_context":offer.context})]
+        [
+            json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
+            "requested_audio_context":offer.context})
+        ]
     );
     assert!(
         matches!(
