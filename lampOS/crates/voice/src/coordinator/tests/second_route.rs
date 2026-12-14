@@ -329,6 +329,8 @@ struct Script {
     heard_as_call_late: bool,
     /// The end sent early (`--early-end-ms`), in 10 ms blocks of quiet.
     early_end_blocks: Option<u16>,
+    /// Legacy diagnostic reference for a quiet opening.
+    faint_level: Option<u8>,
     /// Capture frames of speech in the person's first utterance, from frame
     /// 20 (60: 0.6 s, as long as a call).
     speech_frames: u64,
@@ -413,6 +415,7 @@ impl Script {
             near_opens_ms: None,
             heard_as_call_late: false,
             early_end_blocks: None,
+            faint_level: None,
             speech_frames: 60,
             speech_from: 20,
             echo_evidence: false,
@@ -2019,7 +2022,7 @@ fn run(script: Script) -> Run {
         open_name: script.open_name,
         call_takes_next: script.call_takes_next,
         unfinished_wait: false,
-        faint_level: None,
+        faint_level: script.faint_level,
         speaker: spawn("speaker"),
         capture: spawn("capture"),
         provider: spawn(workers.role),
@@ -7820,6 +7823,25 @@ fn a_says_fixed_words_are_said_while_refused_and_end_no_refusal() {
         "{answered:?}"
     );
     assert_eq!(held_lines(&run), 1, "{}", run.summary());
+}
+
+/// The fixture speaks at -24 dBFS, quieter than a -20 dBFS reference.
+#[test]
+fn a_quiet_opening_is_admitted_with_or_without_a_diagnostic_level() {
+    let _one = super::pilot_faults::one_session();
+    for faint_level in [Some(210), None] {
+        let run = run(Script {
+            only: true,
+            second: false,
+            turn_taking: TurnTaking::VadOnly,
+            faint_level,
+            ..Script::question(Live::Answer(12))
+        });
+        run.assert_clean();
+        assert_eq!(run.events("input_admitted").len(), 1, "{}", run.summary());
+        assert_eq!(run.events("local_endpoint").len(), 1, "{}", run.summary());
+        assert_eq!(run.events("turn_finished").len(), 1, "{}", run.summary());
+    }
 }
 
 /// A note the model must word waits while turns are held, as a spoken line
