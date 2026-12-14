@@ -4339,7 +4339,7 @@ with the known face's id the eyes keep beside the known file
   - **Each Light-ASD read in the journal (`LAMP_EYES_ASD_LOG=on`;
     development only, #9157).** Each read says its face, the end of its
     second, its mean score and its share over the bar, and the crop thread
-    says each new frame size with the faces' region: numbers only. On 9 Dec
+    says each new frame size, from the frames' headers: numbers only. On 9 Dec
     it showed the read at the product's 1280x960 as good as at 640x480 (39
     reads, 7 yes, median mean score −2.45, against 38, 6, −2.54, the same
     clip played with sound).
@@ -4353,9 +4353,12 @@ with the known face's id the eyes keep beside the known file
     10 Dec's 1,613 at 1280 x 960 and 9 Dec's 20,692 at 640 x 480 were taken
     at 25 a second, the camera's one rate since #10152), and an interval
     decodes with none before it. So the crop thread cuts each frame at its
-    RST markers to the rows from the interval at or above the region's top
-    to the one holding its bottom (`asd::decode_rows_for_faces`,
-    `asd::rows::cut`): the frame's own header with its height changed, those
+    RST markers to the rows from the interval at or above the top of the
+    rows it decodes to the one holding their bottom (`asd::rows::cut`): at
+    its crop, the rows its crops read (`asd::decode_region_cut`, "The
+    frame", below); as it comes, for a frame whose header libjpeg can't
+    read, the faces' region (`asd::decode_rows_for_faces`). The cut is the
+    frame's own header with its height changed, those
     intervals' bytes, their markers numbered from RST0 again as they are
     copied, in a buffer that keeps its room from frame to frame and
     allocates nothing more. It takes room for the whole frame before it
@@ -4385,8 +4388,10 @@ with the known face's id the eyes keep beside the known file
     and a broken frame's line never hides another reason. The minute line
     counts the frames cut to their rows (`N by their faces' rows`) and the
     frames decoded whole-width (`N whole-width`), each said only when there
-    were some; a frame whose region begins in the first interval row is in
-    neither (`asd::ByRows`). `lamp-eyes-replay --asd` decodes the same way.
+    were some; a frame whose rows begin in the first interval row is in
+    neither (`asd::ByRows`). The cut's room is the crop thread's
+    (`asd::Cropper`), zeroed after every decode and at a line's end.
+    `lamp-eyes-replay --asd` decodes as it comes, cut the same way.
     **On lamp-6baf** (14 Dec, base against this build, 5-minute blocks in
     turn, a face at the desk): 87.9% of frames cut to their rows and 0.03%
     decoded whole-width. A decode and crop took the same time, 4.39 ms on base
@@ -4685,18 +4690,40 @@ with the known face's id the eyes keep beside the known file
   Columbia_test cuts it (`asd::crop`: padded with 110, a square of 2.8 half
   sizes, OpenCV's bilinear to 224, the middle 112), kept in memory and never
   written (`asd::Ring`).
-  - **The frame:** libjpeg-turbo (`mozjpeg-sys`) decodes only the faces'
-    region, grey: each face's crop region widened by a quarter on each side
-    (`asd::faces_region`, `REGION_MARGIN`), cut to whole blocks across and
-    skipped rows down (`jpeg_crop_scanline`, `jpeg_skip_scanlines`), from
-    the frame first cut at its restart markers to the region's rows, so the
-    rows above it are never decoded (`asd::decode_rows_for_faces`; "Each
-    frame cut to its faces' rows", above). The looks' boxes come as shares
-    of their picture and are scaled to the frame decoded (`asd::to_pixels`).
-    A crop's pixel outside the frame is 110; one inside the frame but
-    outside the region decoded takes the region's nearest edge. zune-jpeg's
-    whole decode is the fallback if libjpeg fails; libjpeg's errors are
-    caught as panics, never its exit.
+  - **The frame:** kept as the camera made it until it is cropped (the
+    box below, 0.2 s later), then decoded by libjpeg-turbo (`mozjpeg-sys`),
+    grey, only where its crops read it (`asd::decode_rows_read`). Across,
+    the faces' region: each face's crop region widened by a quarter on each
+    side (`asd::faces_region`, `REGION_MARGIN`), cut to whole blocks
+    (`jpeg_crop_scanline`). Down, only the rows the crops read: the middle
+    half of each crop's square, since the resize to 224 keeps its middle
+    112 (`asd::rows_read`). The frame is first cut at its restart markers to
+    those rows ("Each frame cut to its faces' rows", above;
+    `asd::decode_region_cut`), so the rows above them are never
+    entropy-decoded, and none is read below. The looks' boxes come as
+    shares of their picture and are scaled to the frame's size by its
+    header (`asd::header_size`, `asd::to_pixels`). A crop's pixel outside
+    the frame is 110; one inside the frame but outside the faces' region
+    takes the region's nearest edge (`asd::crop_rows` holds each row read
+    to the region's rows, as the whole region's decode would). So every
+    crop is the same bytes as one cut from the faces' whole region decoded
+    as the frame came (`asd::decode_for_faces`): on recorded frames, 46,447
+    of 46,447 crops of 43,403 frames with a face the same
+    (`examples/asd_rows_read_check.rs`;
+    [verification/eyes-cpu-cut-20261214](verification/eyes-cpu-cut-20261214/README.md)).
+    Decoding the region as it
+    came had to cover where the box settles 0.2 s later, so it decoded a
+    quarter of a square more on each side and the square's outer half,
+    about three times the rows the crop reads. A frame whose header libjpeg
+    can't read is decoded as it comes, as before
+    (`asd::decode_rows_for_faces`). One whose crops' rows libjpeg won't give
+    is decoded at its crop as it would have been as it came, in its faces'
+    whole region, counted in the minute line (`N in their faces' whole
+    region`) and its reason said once; zune-jpeg's whole decode is the
+    fallback if libjpeg fails there too; libjpeg's errors are caught as
+    panics, never its exit. The minute line's `ms a decode and crop` is the
+    decode's time per decode, the frames dropped while they waited (a clear,
+    a line's end) not among them.
   - **The box:** a frame is cropped 5 frames (0.2 s) after it came
     (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before
     and after it, and a box held between two looks moves on the straight line
@@ -4844,7 +4871,11 @@ with the known face's id the eyes keep beside the known file
     answers, at most its 1.2 s wait (`npu::asd::WAIT`) past the last check,
     so a crop at lamp-npu is held at most about 3.2 s, none waiting more than
     about 2.2 s.
-  - **What it keeps:** crops and MFCCs, in memory only. Each goes by its own
+  - **What it keeps:** crops and MFCCs, in memory only, and the frames
+    waiting for their crop: each a whole camera frame as the camera made it
+    (its JPEG, colour; not the faces' grey region), at most the lookahead's
+    5, the same 2 s age and clears as a crop, so none is held more than
+    about 2.2 s. Each crop and MFCC goes by its own
     age once 2 s have passed since it was captured (`RING_US`), whatever came
     after it: the crop thread checks on every frame and every 200 ms when
     none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s
@@ -4899,6 +4930,27 @@ with the known face's id the eyes keep beside the known file
   Without `LAMP_EYES_SPEAKING_SPAN`, nothing is decoded for it while no line
   is heard; the camera's 25 frames a second are only taken. With SPAN on,
   every frame of a near face is decoded and cropped, line or not.
+
+  **Only the rows the crops read** (`asd::decode_rows_read`, 14 Dec, #10543).
+  Cutting the rows above the faces' region at the restart markers alone saved
+  no decode time on lamp-6baf (4.39 against 4.41 ms, "Each frame cut to its
+  faces' rows", above): a face near the lamp sits high and fills much of the
+  picture, so its region began near the top, and its rows below the face
+  (the margin, and the outer half of the crop's square) were most of the
+  work. Decoding at the crop, in the rows the crops read, the frame cut at
+  the markers to those rows, leaves out both. On the Mac
+  ([verification/eyes-cpu-cut-20261214](verification/eyes-cpu-cut-20261214/README.md):
+  `asd_rows_read_check` at `dde7cf56d6`, lamp-voice's decode as the frame
+  comes against this one on the same frames, the Mac busy, so the ratio is
+  the figure): 9 Dec's 25-a-second capture (640 x 480), 0.451 to 0.107 ms a
+  frame (76% less); the look frames of seven recordings, 63% to 77% less;
+  46,447 of 46,447 crops the same over 43,403 frames with a face; of 43,362
+  decodes at a crop, 43,359 cut at the markers, 3 whole-width, none in the
+  faces' whole region. Reading a frame's header as it comes: 1 to 6 us. On
+  lamp-6baf, the kit's run on the head before the stacking (`728b9bd156`,
+  without the markers' cut; the lamp ROW on #10543, c7691036441): a decode
+  3.25 to 1.30 ms, lamp-eyes 38.5% to 32.4% of a core in the comparable
+  pair.
 
   **Measured on lamp-6baf** (10 Dec, 22:30, the quiet monitor run behind
   #10098's first ROW, with that switch-on's set: this switch with
