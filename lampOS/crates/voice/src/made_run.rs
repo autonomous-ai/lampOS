@@ -614,7 +614,7 @@ pub fn asked(
     owner_hears: impl FnOnce() -> bool,
     task_agreed: impl FnOnce(&str) -> Result<Option<bool>, String>,
     writes_approved: impl FnOnce(&Asks) -> Option<(bool, bool)>,
-    run: impl FnMut(&str) -> Result<bool, String>,
+    mut run: impl FnMut(&str) -> Result<bool, String>,
 ) -> Value {
     asked_turning(
         ask,
@@ -622,20 +622,22 @@ pub fn asked(
         owner_hears,
         task_agreed,
         writes_approved,
-        run,
+        |skill, _| run(skill),
         None,
     )
 }
 
 /// [`asked`], with `turns`: a skill turned off is turned on for the ask
-/// ([`TurnsOn`]) once its other bounds hold, then run.
+/// ([`TurnsOn`]) once its other bounds hold, then run; `run` is told
+/// whether it was turned on for this ask (#10046: then it was off when
+/// asked, and a stray call is never named by the make, `ran_named`).
 pub fn asked_turning(
     ask: Ask<'_>,
     keeping: &Keeping,
     owner_hears: impl FnOnce() -> bool,
     task_agreed: impl FnOnce(&str) -> Result<Option<bool>, String>,
     writes_approved: impl FnOnce(&Asks) -> Option<(bool, bool)>,
-    mut run: impl FnMut(&str) -> Result<bool, String>,
+    mut run: impl FnMut(&str, bool) -> Result<bool, String>,
     turns: Option<TurnsOn<'_>>,
 ) -> Value {
     let Ask {
@@ -754,7 +756,7 @@ pub fn asked_turning(
         );
         turned_on = true;
     }
-    let mut ran = run(&made);
+    let mut ran = run(&made, turned_on);
     if let Some(turns) = turns.filter(|_| turned_on) {
         for _ in 0..crate::made_turn::RERUNS {
             if !matches!(&ran, Err(why) if why == STOPPED) {
@@ -764,7 +766,7 @@ pub fn asked_turning(
             eprintln!(
                 "lamp-voice: request {request}: a made skill still off just after its turn on: run again"
             );
-            ran = run(&made);
+            ran = run(&made, turned_on);
         }
         if matches!(&ran, Err(why) if why == STOPPED) {
             return crate::made_turn::turned_on_for_ask(&spoken, &crate::made_turn::just_on());
@@ -911,11 +913,22 @@ pub fn two_skills(on: &str, run: &str) -> Value {
 /// (`spoken_ask`, [`crate::tools::spoken_ask_here`]), the line says whether
 /// the owner named the skill ([`crate::tools::SPOKEN_ASK`]): lamp-skills
 /// runs a made skill's task now only then (#8475, the first builder's P2
-/// on #8550); off, the line is as before.
-pub fn ran_by(folder: &Path, name: &str, spoken_ask: Option<bool>) -> Result<bool, String> {
+/// on #8550); off, the line is as before. `just_made`: the owner's newest
+/// make here, taken as named ([`crate::just_made::run_named_here`],
+/// #10046), said by its name as [`crate::tools::JUST_MADE`]: it runs,
+/// never as asked aloud.
+pub fn ran_by(
+    folder: &Path,
+    name: &str,
+    spoken_ask: Option<bool>,
+    just_made: Option<&str>,
+) -> Result<bool, String> {
     let mut line = json!({ "op": OP, "skill": name });
     if let Some(spoken_ask) = spoken_ask {
         line[crate::tools::SPOKEN_ASK] = json!(spoken_ask);
+    }
+    if let Some(made) = just_made {
+        line[crate::tools::JUST_MADE] = json!(made);
     }
     let answer = crate::tools::exchange(
         &folder.join(crate::tools::CALL_SOCKET),
@@ -931,6 +944,27 @@ pub fn ran_by(folder: &Path, name: &str, spoken_ask: Option<bool>) -> Result<boo
             .unwrap_or(NOT_ANSWERED)
             .to_owned()),
     }
+}
+
+/// [`ran_by`], with the owner's newest make in this conversation taken as
+/// named too, for a model's run of it on the owner's heard line within the
+/// window ([`crate::just_made::run_named_here`], #10046), for every caller
+/// of [`asked_here`]; never a skill that was off when asked (`was_off`:
+/// turned on for the ask, [`asked_turning`], it is on by now, so a stray
+/// call is not named by it and is turned off again).
+fn ran_named(
+    folder: &Path,
+    name: &str,
+    spoken_ask: Option<bool>,
+    request: u64,
+    heard: bool,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    was_off: bool,
+) -> Result<bool, String> {
+    let just_made = (!was_off)
+        .then(|| crate::just_made::run_named_here(spoken_ask, name, false, request, heard, lease))
+        .flatten();
+    ran_by(folder, name, spoken_ask, just_made.as_deref())
 }
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
@@ -1000,7 +1034,7 @@ pub fn asked_here(
             .map(|asks| asks.map(|asks| asks.approved))
         },
         |asks| crate::services::skill_writes_approved(Path::new(crate::services::FOLDER), asks),
-        |skill| ran_by(skills, skill, spoken_ask),
+        |skill, was_off| ran_named(skills, skill, spoken_ask, request, heard, lease, was_off),
         turns,
     )
 }
@@ -1152,7 +1186,7 @@ mod tests {
                 .unwrap();
                 serde_json::from_str::<Value>(&line).unwrap()
             });
-            assert_eq!(ran_by(&dir, "mail-made", spoken_ask), Ok(false));
+            assert_eq!(ran_by(&dir, "mail-made", spoken_ask, None), Ok(false));
             let line = served.join().unwrap();
             assert_eq!(line["op"], OP);
             assert_eq!(line["skill"], "mail-made");
@@ -1163,6 +1197,68 @@ mod tests {
             );
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    /// #10046 (gap U2): `asked_here`'s run (`ran_named`) of the skill the
+    /// owner just made says `just_made`, with `spoken_ask` still false, so
+    /// lamp-skills runs it but never as asked aloud (the pre-review's P1 on
+    /// 7d286cf7dc); with the private room off a line with no owner (a
+    /// guest's) keeps nothing, so it is not named; nor is a line not heard,
+    /// nor a skill off when asked (turned on for the ask, P2 of the same
+    /// pre-review). Fails with `ran_named`'s `run_named_here` taken out,
+    /// its word sent as `spoken_ask`, or its `was_off` ignored.
+    #[test]
+    fn a_run_now_of_the_skill_just_made_says_just_made_only_on_the_owners_heard_line() {
+        use std::io::{BufRead as _, Write as _};
+        let word = |tag: &str, heard: bool, was_off: bool| {
+            // A short path keeps the socket within macOS's 103 bytes.
+            let dir = PathBuf::from(format!("/tmp/lv-jm-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let listener =
+                std::os::unix::net::UnixListener::bind(dir.join(crate::tools::CALL_SOCKET))
+                    .unwrap();
+            let served = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                writeln!(
+                    stream,
+                    "{}",
+                    json!({"ok": true, "result": {"ran": "mail-made"}})
+                )
+                .unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            });
+            let ran = ran_named(&dir, "mail-made", Some(false), 9, heard, None, was_off);
+            assert_eq!(ran, Ok(false));
+            let line = served.join().unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+            (
+                line[crate::tools::SPOKEN_ASK].as_bool(),
+                line.get(crate::tools::JUST_MADE)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            )
+        };
+        crate::person::set_private_room_for_test(Some(true));
+        // Nothing made yet: as before.
+        assert_eq!(word("none", true, false), (Some(false), None));
+        crate::just_made::made_for_test("mail-made");
+        assert_eq!(
+            word("made", true, false),
+            (Some(false), Some("mail-made".to_owned()))
+        );
+        // Off when asked, so turned on for the ask: a stray call is not
+        // named by it, and is turned off again when refused.
+        assert_eq!(word("off", true, true), (Some(false), None));
+        // Not heard in the room (an app's text, the lamp's own turn).
+        assert_eq!(word("unheard", false, false), (Some(false), None));
+        crate::person::set_private_room_for_test(Some(false));
+        assert_eq!(word("guest", true, false), (Some(false), None));
+        crate::person::set_private_room_for_test(None);
     }
 
     #[test]
@@ -1408,7 +1504,7 @@ mod tests {
             owner,
             no_task,
             approved,
-            |skill| lamp.run(skill),
+            |skill, _| lamp.run(skill),
             turns,
         )
     }
@@ -1442,6 +1538,46 @@ mod tests {
         assert!(next.contains("running now"), "{next}");
         assert!(!next.contains("didn't run"), "{next}");
         assert!(!next.contains('?'), "nothing asked: {next}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #10046 (the pre-review of 3ac5be4583): `run` is told whether the
+    /// skill was turned on for this ask, on its first try and on a try
+    /// again, as `asked_here` hands it to `ran_named` (`was_off`), so a
+    /// stray call of a make off when asked is never named by it. Fails with
+    /// `asked_turning` telling `run` a constant.
+    #[test]
+    fn the_run_is_told_whether_the_skill_was_turned_on_for_the_ask() {
+        let (root, keeping) = space_lamp("run-told-off");
+        for off in [true, false] {
+            // Off: still off once just after its turn on, so tried again.
+            let lamp = Lamp::new(usize::from(off));
+            lamp.on.set(!off);
+            let told_off = std::cell::RefCell::new(Vec::new());
+            let is_off = move |_: &str| off;
+            let turn_on = |skill: &str| lamp.turn_on(skill);
+            let turn_off = |skill: &str| lamp.turn_off(skill);
+            let told = asked_turning(
+                ask("space facts"),
+                &keeping,
+                owner,
+                no_task,
+                approved,
+                |skill, was_off| {
+                    told_off.borrow_mut().push(was_off);
+                    lamp.run(skill)
+                },
+                Some(TurnsOn {
+                    is_off: &is_off,
+                    turn_on: &turn_on,
+                    turn_off: &turn_off,
+                    wait: std::time::Duration::from_millis(1),
+                }),
+            );
+            assert_eq!(told["ran"], true, "{told}");
+            let expected: &[bool] = if off { &[true, true] } else { &[false] };
+            assert_eq!(*told_off.borrow(), expected, "{told}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1512,7 +1648,7 @@ mod tests {
             owner,
             no_task,
             approved,
-            never,
+            |skill, _| never(skill),
             turns,
         );
         let why = told["error"].as_str().unwrap();
@@ -1526,7 +1662,7 @@ mod tests {
             owner,
             |_| Ok(Some(false)),
             approved,
-            never,
+            |skill, _| never(skill),
             Some(TurnsOn {
                 is_off: &is_off,
                 turn_on: &lamp_on,

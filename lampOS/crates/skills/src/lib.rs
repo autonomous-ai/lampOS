@@ -3997,14 +3997,70 @@ pub fn set_task_no_yes_here(on: Option<bool>) {
 /// answer in words.
 pub const NOT_NAMED: &str = "Nothing ran: the person didn't name this skill, and a skill's task runs only when they ask for it by its name. Say what you heard and ask them to say the skill's name if they want it run.";
 
+/// The voice's word on its call of a skill (#8475, #10046), read from the
+/// call line from the voice's peer alone, never from the call's `args`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Named {
+    /// Neither: a half match, or a model's call nobody named.
+    #[default]
+    Not,
+    /// The owner named it aloud (`lamp_voice::tools::SPOKEN_ASK`): it runs,
+    /// its hand-over marked asked aloud ([`task_call_asked_aloud`]).
+    Aloud,
+    /// The owner's newest make, by its name, taken as named for a model's
+    /// run of it on a heard line within the window
+    /// (`lamp_voice::tools::JUST_MADE`, #10046): it runs, but is never
+    /// handed over as asked aloud, so each of its sends keeps its own yes
+    /// even when the voice's record names the skill from an earlier named
+    /// ask (the pre-review's P1 on 7d286cf7dc). A word for that skill
+    /// alone ([`Named::for_skill`]).
+    JustMade(String),
+}
+
+impl Named {
+    /// The word of a line saying `spoken_ask` (`true`) and `just_made` (a
+    /// made skill's name), each only from the voice's peer; a named ask
+    /// wins.
+    pub fn of(spoken_ask: bool, just_made: Option<&str>) -> Self {
+        match (spoken_ask, just_made) {
+            (true, _) => Self::Aloud,
+            (false, Some(made)) => Self::JustMade(made.to_owned()),
+            (false, None) => Self::Not,
+        }
+    }
+
+    /// The word for a run of `skill`: a just-made word for another skill is
+    /// none, so a call whose function lamp-skills gives to a skill other
+    /// than the make (one that took the same tool first, so the make's own
+    /// copy was never loaded) runs nothing nobody named (the pre-review of
+    /// e4091148f5 on #10328).
+    pub fn for_skill(self, skill: &str) -> Self {
+        match self {
+            Self::JustMade(made) if made != skill => Self::Not,
+            word => word,
+        }
+    }
+
+    /// Whether a run with a task goes ([`task_call_refused`]).
+    pub fn runs(&self) -> bool {
+        *self != Self::Not
+    }
+
+    /// Whether its hand-over is the named ask's ([`task_call_asked_aloud`]).
+    pub fn aloud(&self) -> bool {
+        *self == Self::Aloud
+    }
+}
+
 /// Why the voice's call of a skill whose run would hand a task over is
 /// refused (#8475), or none: with [`task_no_yes_on`] (`no_yes`), a call
 /// from the voice (`voice`: the model's call of its tool, or a run now of a
 /// made skill, `lamp_voice::made_run`) of a run with a task (`task`) runs
 /// only when the voice says the owner named the skill (`spoken_ask`: the
 /// heard words' own call, or its record of the owner's spoken asks naming
-/// it within five minutes, `lamp_voice::tools::spoken_ask`). A half match
-/// runs nothing. A trigger's or a schedule's run never comes here. A call
+/// it within five minutes, `lamp_voice::tools::spoken_ask`), or that it is
+/// the owner's newest make ([`Named::runs`], #10046). A half match runs
+/// nothing. A trigger's or a schedule's run never comes here. A call
 /// that isn't the voice's (the lamp's own Hermes or OpenClaw through
 /// `lamp-tasks skill call`) is not refused here: it runs on its declared
 /// grants, unmarked ([`task_call_asked_aloud`]), so each of its sends keeps
@@ -4023,7 +4079,8 @@ pub fn task_call_refused(
 /// yes once lamp-services reads the voice's own record naming the skill:
 /// the switch on (`no_yes`), the voice's call (`voice`) of a run with a
 /// task (`task`) the voice says the owner named (`spoken_ask`). Any other
-/// call's run (another asker's, or with the switch off) is not, and
+/// call's run (another asker's, a run of the owner's newest make taken as
+/// named, [`Named::aloud`], or with the switch off) is not, and
 /// lamp-skills' word can only hold a send, never free one.
 pub fn task_call_asked_aloud(no_yes: bool, voice: bool, task: bool, spoken_ask: bool) -> bool {
     no_yes && voice && task && spoken_ask
@@ -13561,6 +13618,21 @@ not a name!
         assert_eq!(task_call_refused(true, false, true, false), None);
         assert_eq!(task_call_refused(false, true, true, false), None);
         assert!(task_call_asked_aloud(true, true, true, true));
+        // #10046: the owner's newest make runs, never as asked aloud; a
+        // named ask wins.
+        assert_eq!(Named::of(false, None), Named::Not);
+        assert_eq!(Named::of(true, Some("pear-made")), Named::Aloud);
+        let just_made = Named::of(false, Some("pear-made")).for_skill("pear-made");
+        assert_eq!(just_made, Named::JustMade("pear-made".into()));
+        // A word for another skill is none.
+        assert_eq!(
+            Named::of(false, Some("pear-made")).for_skill("pear-probe"),
+            Named::Not
+        );
+        assert_eq!(Named::Aloud.for_skill("pear-probe"), Named::Aloud);
+        assert_eq!(task_call_refused(true, true, true, just_made.runs()), None);
+        assert!(!task_call_asked_aloud(true, true, true, just_made.aloud()));
+        assert!(!Named::Not.runs() && Named::Aloud.runs() && Named::Aloud.aloud());
         for (no_yes, voice, task, spoken_ask) in [
             (false, true, true, true),
             (true, false, true, true),

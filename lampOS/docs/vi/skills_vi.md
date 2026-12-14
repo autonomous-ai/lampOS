@@ -3235,6 +3235,56 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   didn't run now, and why: …", không bao giờ nói nó đang chạy. lamp-skills
   không trả lời thì là "my skills didn't answer, so it may not have
   started".
+- **Kỹ năng vừa tạo** (#10046, gap U2; không có công tắc riêng, chủ sản
+  phẩm đồng ý trên #9961, c7607426481). Ngay sau khi tạo, "Run that new
+  skill now" không gọi tên kỹ năng nào nên bị từ chối `NOT_NAMED` (#8475).
+  Khi `LAMP_TASK_NO_YES` bật (chỉ khi đó lời của giọng nói mới được gửi)
+  và `LAMP_MADE_SKILL_OFF_SAID` bật (chỉ khi đó lần tạo mới được giữ lại),
+  cả hai đều bật trong sản phẩm, lần chạy kỹ năng tự tạo (trên tuyến thứ
+  hai của sản phẩm; cả trên tuyến Live, trừ lời gọi hàm riêng của kỹ năng
+  khi worker đó không có thiết lập cho lời gọi nói, `answered_scoped` của
+  `provider_worker`, lời gọi này không mang lời và bị từ chối như trước)
+  (chạy ngay qua `run` của `make_skill`, hay gọi hàm riêng của kỹ năng
+  hoặc `use_skill`, `tools::ask_with_context`), trên câu nghe được trong
+  phòng (không bao giờ là tin nhắn từ app hay lượt tự nói của đèn), vẫn
+  được chạy khi kỹ năng là lần tạo mới nhất (kỹ năng được sửa bằng giọng
+  nói cũng tính là một lần tạo, như bộ nhớ cuộc trò chuyện giữ nó, #7660)
+  của chủ đèn trong cuộc trò
+  chuyện này, trong 10 phút (`just_made::run_named_here`, một quy tắc
+  chung). Chạy ngay phải gọi đúng tên thư mục của lần tạo; lời gọi hàm
+  phải gọi đúng `tool` mà `skill.toml` đã cài của chính lần tạo đó khai
+  báo (đọc tối đa 64 KiB), vì lamp-skills chạy lời gọi như kỹ năng khai
+  báo hàm đó. Một hàm chỉ viết giống tên lần tạo (`dim_now` cho `dim-now`)
+  có thể là `tool` của kỹ năng khác nên không bao giờ được tính, và lần
+  tạo không khai báo `tool` chỉ được gọi tên qua chạy ngay (P2-1 của
+  Reviewer-lead trên #10328). Chỉ lời gọi tới thư mục kỹ năng mới được
+  xét, không bao giờ công cụ riêng của executive như đèn. Không có từ ngữ
+  nào được so khớp: trong khoảng thời gian đó, mọi lần model chạy lần tạo
+  mới nhất trên câu nghe được của chủ đèn đều được tính. Dòng gửi lamp-skills ghi
+  `just_made: "<tên lần tạo>"` và giữ `spoken_ask: false`. lamp-skills chỉ
+  nhận lời đó cho lần chạy của đúng kỹ năng ấy (`Named::for_skill`): khi
+  hàm chạy một kỹ năng khác, như kỹ năng đã chiếm cùng `tool` trước nên bản
+  của lần tạo không được nạp, thì coi như không có lời và lời gọi bị từ
+  chối `NOT_NAMED`. lamp-skills chạy nó
+  (`lamp_skills::Named::JustMade`) nhưng không bao giờ đánh dấu là chủ đèn
+  đã nói tên, nên mỗi lần gửi của lần chạy đó vẫn chờ lời đồng ý riêng,
+  kể cả khi bản ghi lời hỏi của giọng nói đã có tên kỹ năng từ một lần
+  gọi tên trước đó (lamp-services chỉ gửi ngay cho lần chạy được đánh
+  dấu). Không được coi là gọi tên: trong chính lượt yêu cầu tạo kỹ năng
+  (`Event::request`), khi kỹ năng đã bị tắt (danh sách tắt của
+  lamp-skills, bằng giọng nói hay trong app: một lời gọi lạc không được
+  tính là gọi tên; nếu nó được bật cho lời gọi đó thì bị tắt lại khi từ chối), khi nó không còn trong danh mục kỹ năng tự tạo, quá 10 phút,
+  khi nó đã được tắt hay bật bằng giọng nói kể từ lần tạo (một lời bật lạc
+  cho kỹ năng đã tắt trong app thì làm nó rời danh sách tắt,
+  `just_made::named_make`), hay khi đã có kỹ năng khác tạo sau nó.
+  Khoảng 10 phút tính theo từng
+  worker: bộ nhớ cuộc trò chuyện chỉ nằm trong tiến trình đó (`just_made`,
+  cùng giới hạn như #7660), nên lần tạo trên route này hay trước khi
+  `lamp-voice` khởi động lại không gọi tên gì trên route khác. Câu của
+  người khác chỉ bị từ chối khi `LAMP_PRIVATE_ROOM` tắt; khi bật (như
+  trong sản phẩm), ai nói trong phòng cũng là chủ đèn, nên khách cũng chạy
+  được (theo lập trường phòng riêng). Journal ghi `a run of the skill the
+  owner just made, taken as named, never as asked aloud (#10046)`.
 - **Được gọi tên một lần, trừ khi nó nói trước** (#8475). Mỗi lần chạy mà
   coordinator được báo (`MadeRunNow`: một lần chạy ngay, hay một tool call
   của kỹ năng đã đánh dấu lần chạy task của nó) nợ một câu gọi tên
