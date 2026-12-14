@@ -42,3 +42,9 @@ or made skill's quoted text directly. Only the words inside the original
 say envelope reach speech. They grant no authority to call tools, enter
 neither chat nor memory, and cannot resume after a cut. A malformed frame
 fails before speech. If synthesis returns no audio twice, the turn fails.
+
+For both quotes and reminders, delivery requires a nonempty stream ending
+cleanly within 20 seconds of audio per item. At the exact sample limit the
+next stream event distinguishes completion from overflow. No excess sample
+plays. An error after playback starts or an overlong stream fails the turn
+without repeating the item, starting the next one or reporting completion.
