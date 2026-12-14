@@ -320,6 +320,11 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: no new boolean feature flags in product code
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: |
+          python3 -B -I lampOS/tools/feature-flag-check/check-test.py
+          python3 -B -I lampOS/tools/feature-flag-check/check.py HEAD^1 HEAD
       - name: waiting switches can only disappear
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: |
