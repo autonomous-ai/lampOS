@@ -17005,8 +17005,12 @@ impl DaysClient {
             // thing's numbers, and the line heard must name none other: a
             // bare "Yes." to the lamp's ask names none.
             let sent = request["text"].as_str().unwrap_or_default();
-            let heard_agrees =
-                heard.is_none_or(|heard| numbers(&heard).is_empty() || same_numbers(&heard, &text));
+            // Compare both lines on the same local day. The stored and
+            // sent sentences include date digits the speaker never said.
+            let heard_agrees = heard.is_none_or(|heard| {
+                numbers(&heard).is_empty()
+                    || same_numbers(&dates::keep_text(&heard, now, zone, dates::rules()), &text)
+            });
             if same_numbers(sent, &text) && heard_agrees {
                 eprintln!("lamp-voice provider: remember: said again, kept id {old} (C81)");
                 request["text"] = json!(text);
@@ -47707,6 +47711,59 @@ mod tests {
         assert_eq!(sent[2]["text"], "My locker is 512 now.");
         assert_ne!(sent[2]["replaces"], 1835, "{}", sent[2]);
         std::fs::remove_file(&socket).unwrap();
+    }
+
+    #[test]
+    fn spoken_again_dates_the_heard_hour_on_the_same_local_day() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let saved = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
+        let person = Some("p-0123456789abcdef");
+        let (socket, served) = memory_lines("again-dated", 3, |request| {
+            if request["replaces"] == 1835 {
+                json!({"ok":true,"id":1835,"existing":true})
+            } else {
+                json!({"ok":true,"id":1840})
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        client.remember_once.store(true, Ordering::Release);
+        let stored = "Dentist tomorrow (Thu 15 Oct) at 5";
+        let day = NOW + 4 * 3_600_000;
+        for (heard, now) in [
+            ("Dentist tomorrow at five", day),
+            ("Dentist tomorrow at six", day),
+            ("Dentist tomorrow at five", day + 86_400_000),
+        ] {
+            {
+                let mut context = client.context.lock().unwrap();
+                context.hit(person, &[1835]);
+                context.shown_as(person, 1835, stored);
+            }
+            heard_now(heard);
+            client.run_at_guarded(
+                &call(
+                    REMEMBER,
+                    json!({"text":"Dental visit tomorrow at 5","again":1835}),
+                ),
+                FIRST_READ,
+                (now, Some(&EAST)),
+                person,
+                (None, Some(1837)),
+            );
+        }
+        *crate::thread::THREAD.lock().unwrap() = saved;
+        let sent: Vec<Value> = served
+            .join()
+            .unwrap()
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(sent[0]["replaces"], 1835);
+        assert_eq!(sent[0]["text"], stored);
+        assert_ne!(sent[1]["replaces"], 1835, "changed spoken hour");
+        assert_ne!(sent[2]["replaces"], 1835, "different local day");
+        std::fs::remove_file(socket).unwrap();
     }
 
     /// C81: on a line its person's only by their face alone in view,
