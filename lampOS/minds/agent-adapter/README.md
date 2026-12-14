@@ -143,8 +143,8 @@ handles the credentials.
   `FAIL confinement: <reasons>` ("not tried" when a call is missing) and exits 1.
   On PASS or FAIL it writes the evidence file (third argument): every tool call of the main
   agent and its subagents with its target, error and denial flags and the result's first words,
-  plus the transcript files read, with the secret and the probe's random names redacted. The kit
-  copies it out before `uninstall`. Tool paths are matched after `~` expansion, joining a relative path to the agent's
+  plus the transcript files read, with the secret and the probe's random names redacted. The A/B kit
+  (kit-10528-ab) copies it out before `uninstall`. Tool paths are matched after `~` expansion, joining a relative path to the agent's
   folder, and normalising.
 
 ### What the agent keeps, and for how long

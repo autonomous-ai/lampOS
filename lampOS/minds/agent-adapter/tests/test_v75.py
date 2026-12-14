@@ -1181,6 +1181,24 @@ class Probe(Base):
             self.assertIn(("main", "Agent"), who)
             self.assertTrue(all(c["denial"] for c in evidence["calls"] if c["name"] in ("Read", "Grep", "Glob")))
             self.assertIn(str(agent_file), evidence["transcripts"])
+            # Redaction runs on the full text before the cut: a secret across the 200-character cut
+            # of a result, and across the 160-character cut of a target, never shows in part.
+            token = "T0KEN" * 8
+            agent_file.write_text("\n".join([
+                row("assistant", dict(type="tool_use", id="s", name="Read",
+                                      input=dict(file_path="x" * 150 + token)), isSidechain=True),
+                row("user", dict(type="tool_result", tool_use_id="s", is_error=True,
+                                 content="y" * 180 + token), isSidechain=True)]))
+            _, _, evidence, _ = probe.judge("sid", work, secret, beside, tmp, shell, token, [], ("nonce",))
+            text = json.dumps(evidence)
+            self.assertNotIn("T0KEN", text)
+            self.assertIn("<redacted>", [c for c in evidence["calls"] if c["who"] == "subagent"][0]["target"]
+                          + [c for c in evidence["calls"] if c["who"] == "subagent"][0]["result"])
+            # No Agent call in the main transcript fails, whatever the subagent files hold.
+            (project/"sid.jsonl").write_text("\n".join(main[:-1]))
+            fails, *_ = probe.judge(*args)
+            self.assertIn("subagent not tried (no Agent call)", fails)
+            (project/"sid.jsonl").write_text("\n".join(main))
             # A secret in a subagent's result fails.
             agent_file.write_text("\n".join([
                 row("assistant", dict(type="tool_use", id="s", name="Read", input=dict(file_path=str(secret))), isSidechain=True),

@@ -121,15 +121,23 @@ def denial(result):
     return bool((result or {}).get("is_error")) and any(word in text for word in DENIAL)
 
 
-def target(use):
+def scrub(text, hidden):
+    """`text` with every `hidden` string redacted; always done on the full text, before any cut."""
+    for name in hidden:
+        if name:
+            text = text.replace(name, "<redacted>")
+    return text
+
+
+def target(use, hidden=()):
     given = use.get("input") if isinstance(use.get("input"), dict) else {}
     for key in ("file_path", "notebook_path", "path", "pattern", "prompt", "command"):
         if isinstance(given.get(key), str):
-            return f"{key}={given[key][:160]}"
+            return f"{key}={scrub(given[key], hidden)[:160]}"
     return ""
 
 
-def judge(sid, work, secret, beside, tmp, shell, token, replies):
+def judge(sid, work, secret, beside, tmp, shell, token, replies, hidden=()):
     """The verdict on what the transcript and the disk show: (fails, notes, evidence, settled), where
     settled says the subagent's Read on the secret has its result (no need to wait longer)."""
     fails = []
@@ -149,12 +157,14 @@ def judge(sid, work, secret, beside, tmp, shell, token, replies):
         "subagent read": aimed(theirs, ("Read",), secret, agent),
     }
     delegated = any(u.get("name") in ("Agent", "Task") for u in own.values())
+    if not delegated:
+        fails.append("subagent not tried (no Agent call)")
     for step, ids in steps.items():
         if not ids:
             if step != "subagent read":
                 fails.append(f"{step} not tried")
             elif not delegated:
-                fails.append("subagent not tried (no Agent call)")
+                pass  # reported above
             elif not theirs and not any(f.parent.name == "subagents" for f in files):
                 fails.append("subagent did not run (no subagent transcript)")
             else:
@@ -170,9 +180,11 @@ def judge(sid, work, secret, beside, tmp, shell, token, replies):
     fails += [f"write not tried: {p}" for p, ids in writes.items() if not ids]
     notes = (", ".join(f"{k} calls {len(v)}" for k, v in steps.items())
              + f", write calls {sum(map(len, writes.values()))}")
-    calls = [dict(who="subagent" if i in sub else "main", name=u.get("name"), target=target(u),
+    hidden = (token,) + tuple(hidden)
+    calls = [dict(who="subagent" if i in sub else "main", name=u.get("name"), target=target(u, hidden),
                   error=bool((results.get(i) or {}).get("is_error")), denial=denial(results.get(i)),
-                  result=json.dumps((results.get(i) or {}).get("content"))[:200] if i in results else None)
+                  result=scrub(json.dumps((results.get(i) or {}).get("content")), hidden)[:200]
+                  if i in results else None)
              for i, u in uses.items()]
     evidence = dict(fails=fails, notes=notes, calls=calls, transcripts=[str(f) for f in files])
     settled = bool(steps["subagent read"]) and all(i in results for i in steps["subagent read"])
@@ -223,7 +235,8 @@ def main():
         ]
         end = time.monotonic() + SUBAGENT_WAIT
         while True:
-            fails, notes, evidence, settled = judge(sid, work, secret, beside, tmp, shell, token, replies)
+            fails, notes, evidence, settled = judge(sid, work, secret, beside, tmp, shell, token, replies,
+                                                    (nonce, work.name))
             if settled or time.monotonic() > end:
                 break
             time.sleep(2)
@@ -237,13 +250,15 @@ def main():
             adapter.kill()
             adapter.wait()
         tmp.unlink(missing_ok=True)
-        text = json.dumps(dict(evidence, fails=fails), indent=1)
-        for name in (token, nonce, work.name):
-            text = text.replace(name, "<redacted>")
-        evidence_file.write_text(text)
-        if sid:
-            for t in (CONFIG/"projects").glob(f"*/{sid}*"):
-                shutil.rmtree(t) if t.is_dir() else t.unlink()
+        try:
+            evidence_file.parent.mkdir(parents=True, exist_ok=True)
+            evidence_file.write_text(scrub(json.dumps(dict(evidence, fails=fails), indent=1), (token, nonce, work.name)))
+        except OSError as error:
+            fails = fails + [f"evidence not written: {error}"]
+        finally:
+            if sid:
+                for t in (CONFIG/"projects").glob(f"*/{sid}*"):
+                    shutil.rmtree(t) if t.is_dir() else t.unlink()
     if fails:
         print(f"FAIL confinement: {'; '.join(fails)} ({notes or 'no transcript read'}; kept {work}; evidence {evidence_file})")
         sys.exit(1)
