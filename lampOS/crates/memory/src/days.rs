@@ -399,7 +399,7 @@ pub struct Days {
     /// [`Self::enable_about_me_more`].
     pub(crate) about_me_more: bool,
     /// `LAMP_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
-    /// thread lines. Off unless [`Self::enable_about_me_threads`].
+    /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
@@ -708,7 +708,8 @@ impl Days {
     }
 
     /// Switches `LAMP_MEMORY_ABOUT_ME_THREADS` on (#9774): `about_me` also
-    /// answers up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
+    /// answers up to [`crate::summaries::ABOUT_ME_FACT_LINES`] fact lines,
+    /// then up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
     pub fn enable_about_me_threads(&mut self) {
         self.about_me_threads = true;
     }

@@ -1575,10 +1575,15 @@ I", "sum me up", "what do you know about me", "describe me", "bạn biết gì v
 tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
 họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
 tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
-`LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 12
+`LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 24 dòng fact và 12
 dòng thread với `LAMP_MEMORY_ABOUT_ME_THREADS` của lamp-memory, bật trong sản phẩm
-(mới nhất trước, bị cắt trước), trong 4.096
-byte, từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
+(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact), trong 4.096
+byte, dưới lời dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ
+thể: công việc, gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm
+tắt mơ hồ hay đọc danh sách; 357 byte, trước là 216: với lời dẫn cũ "use what
+fits, never list them", mô hình bỏ qua điều được hỏi ở cả hai câu của ROW
+te1211e: của priscilla không nói nghề, cũng không nói con mèo Clementine dù ghi
+chú có; của rafael kể gia đình mà không nói môn hoá, nữ hộ sinh hay bass), từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
 byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
 khác; lượt không ai được nhận ra thì như trước (với
 `LAMP_MEMORY_UNPLACED_SOLE_OWNER`, tắt trong sản phẩm, worker của tuyến thứ hai
@@ -1623,29 +1628,78 @@ nói kể các dòng còn vừa 4.096 byte (`remember::ABOUT_ME_BYTES`), nên ch
 gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k một người có 11
 tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
-15/16. Chỗ 3.735 byte của ghi chú chứa khoảng 18 dòng 160 ký tự kèm lúc nói, và
+15/16. Chỗ 3.594 byte của ghi chú (3.735 trước khi lời dẫn hỏi tên từng điều cụ
+thể) chứa khoảng 17 dòng 160 ký tự kèm lúc nói, và
 khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
 1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
 khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
 
-## Cả các dòng chuyện đang diễn ra (#9774, `LAMP_MEMORY_ABOUT_ME_THREADS`)
+## Cả các dòng fact và chuyện đang diễn ra (#9774, `LAMP_MEMORY_ABOUT_ME_THREADS`)
 
 Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`), chỉ
 được kể khi `LAMP_MEMORY_ABOUT_ME_TOLD` của giọng nói bật (ở đó đang bật);
 lamp-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_threads=on`
-trong journal), giọng nói không chuyển gì. `about_me` trả thêm tối đa 12
+trong journal), giọng nói không chuyển gì. `about_me` trả thêm tối đa 24
+(`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu lực
+mà chính người đó đã nói và không có ngày hết hạn (strength `said`, không có
+`expires`, và chính lời của fact cũng đọc ra là `said` theo
+`strength::Strength::of`, như mọi đường đọc gắn nhãn một dòng, kiểm trước
+giới hạn 24, nên một fact ban đêm xếp `said` mà đọc ra "might move to Hue" hay
+"will start piano" cũng bị bỏ; không bao giờ là `plan`, `maybe` hay fact chỉ
+đúng tới một ngày;
+kind `fact`, giọng nói kể không kèm lúc nói), rồi tối đa 12
 (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
-chính người đó, mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
-giọng nói cắt chúng trước; không bao giờ là đích của một lời sửa (chỉ điều đã
+họ, mỗi loại mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
+giọng nói cắt các dòng thread trước, rồi tới các dòng fact; không bao giờ là đích của một lời sửa (chỉ điều đã
 giữ được tính là đã cho xem). Ban đêm xếp nhiều điều người ta kể về mình (nghề,
 con vật nuôi, việc làm thêm) vào `thread`, không vào `profile`, nên trước đây
 `about_me` không bao giờ kể được: trên 13 câu hỏi về chính mình của các hàng ON
 đêm 1208m (bản dump id), 17 trong 41 dòng được hỏi chỉ tới được một dòng
-`thread` và không dòng nào nằm sau 24; thêm tối đa 12 dòng thread sau 24 dòng
-thì 33 trong 41 nằm trong câu trả lời (31 bên cạnh một bản tóm tắt 1.500 byte;
-các lượt đó không có bản tóm tắt nào), và đủ mọi dòng của câu hỏi ở 7 trong 13
-câu (2 khi tắt; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`). Tắt thì
-như trước, từng byte.
+`thread` và không dòng nào nằm sau 24; thêm tối đa 12 dòng thread ngay sau 24
+dòng (chỉ thread, trước khi có fact) thì 33 trong 41 nằm trong câu trả lời, và
+đủ mọi dòng của câu hỏi ở 7 trong 13 câu (2 khi tắt; memory-builder
+`score-v2/aboutme14/sim2.py`, `why.py`); bên cạnh một bản tóm tắt 1.500 byte
+(các lượt đó không có bản tóm tắt nào) thì 25 trong 41 và 5 trong 13, khi tính
+lúc nói đúng như đèn viết (`sim3b.py`; sim2 tính phẳng 22 byte mỗi dòng nên ra
+31). Với fact đứng trước (tính mọi fact, trường hợp xấu nhất cho thread vì bản
+dump không có strength; lúc nói tính theo mô hình đã kiểm của
+`aboutme-facts/sim.py`): 30 trong 41 và 6 trong 13 câu với 3.594 byte chỗ trống
+(33 và 7 khi thread đứng ngay sau 24 dòng), và 22 trong 41 và 2 trong 13 bên
+cạnh một bản tóm tắt 1.500 byte (2.094 byte chỗ trống; 25 và 5 khi thread đứng
+ngay sau; memory-builder `score-v2/aboutme14/sim3b.py`, `sim3b.txt`): fact
+chiếm chỗ của thread, nhiều hơn khi có bản tóm tắt hằng đêm. Bản tóm tắt hằng
+đêm hiện chưa bật trong sản phẩm.
+
+Các dòng fact đến từ ROW về chính mình te1211e trên Alex (art 6618e66b9f,
+kit-corpus17f out-rowbatch-1332594352 priscilla và out-rowbatch-1522414352
+rafael, hàng ON, 2 trong 2 câu): ghi chú kể 24 và 34 dòng, dùng 2.406 và 3.138
+byte chỗ dành cho các dòng (trong đó 1.408 và 1.727 byte chữ của dòng, tức
+`bytes_told` trong journal), nhưng không dòng nào trong 31 và 28 fact còn hiệu
+lực của họ; các dòng được hỏi
+về nghề, gia đình, ban nhạc (kế toán, con trai học kiến trúc; giáo viên hoá, vợ
+là nữ hộ sinh, chơi bass) chỉ nằm trong fact hoặc trong thread ngoài 12 dòng mới
+nhất, và cả hai câu trả lời bỏ qua điều được hỏi: của priscilla nói "a little
+firm on Calder Street" mà không nói nghề, của rafael kể gia đình (Mateo, Sofi,
+Lena) mà không nói môn hoá, nữ hộ sinh hay bass.
+Chạy lại trên hai bản dump đó với số byte của từng dòng (không lưu chữ; lần chạy
+lại cho đúng id và số byte đèn đã kể), ghi chú tới được các lần nói được hỏi 6
+trên 6 khi có fact, so với 5 trên 6 khi không có (priscilla 2/3 → 3/3, rafael
+3/3 → 3/3, tính theo lần nói: khi không có fact, 4 lần chỉ tới qua một dòng hồ
+sơ từ cùng lần nói đó, và không dòng fact được hỏi nào được kể; khi có fact,
+các dòng fact đó và thread mới nhất, tên con mèo) trong 46 và 47 dòng, dùng 3.587 và 3.503 trên 3.594 byte chỗ dành cho các
+dòng; thread ngoài 12 dòng mới nhất vẫn không được kể (memory-builder `score-v2/aboutme-facts/sim.py`, `priscilla.txt`,
+`rafael.txt`, hàng `A0/24`). Lần chạy lại tính mọi fact: bản dump không có
+strength hay ngày hết hạn nên không loại được `plan` hay `maybe`. Bớt fact đi
+không làm mất dòng cần kể nào còn lại: khi tính mọi fact và không giới hạn 24
+(hàng `A0`) chúng vẫn vừa hết, và các dòng kể khi ít fact hơn là một dãy con
+của các dòng đó, nên mỗi dòng không kết thúc muộn hơn. Các fact cần kể là lời chính
+người đó nói về mình ("I'm an accountant", "I teach chemistry"), mà ban đêm
+xếp là `said` (`voice::nightly_prompt`: A "plan" or "maybe" is not done or
+booked.); chưa đo. Kiểm thử trong
+`summaries::tests::about_me_threads_adds_the_persons_newest_thread_lines_after_the_others`,
+`about_me_threads_adds_the_persons_newest_fact_lines_before_the_threads` và
+`remember::tests::an_about_me_fact_line_is_told_without_when_it_was_said`. Tắt
+thì như trước, từng byte.
 
 ## "next <thứ>" là thứ đó của tuần sau (#9674, `LAMP_NEXT_WEEKDAY_NEXT_WEEK`)
 
