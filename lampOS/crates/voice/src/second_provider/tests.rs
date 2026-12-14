@@ -262,6 +262,12 @@ impl Listener for ScriptListener {
 }
 
 impl Services for Script {
+    fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+        assert!(self.agent_route);
+        self.asked.lock().unwrap().push(vec![Message::user(words)]);
+        stream::iter(self.chats.lock().unwrap().pop_front().unwrap()).boxed()
+    }
+
     fn agent_route(&self) -> bool {
         self.agent_route
     }
@@ -27662,5 +27668,43 @@ async fn agent_held_turn_never_prepares_a_chat_or_acts_on_early_words() {
         [(1, lamp_msgs::TurnVerdict::HeldBack)]
     );
     assert!(script.asked.lock().unwrap().is_empty());
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn agent_reply_admitted_speech_and_written_words_each_reach_the_adapter_once() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok("Set a timer.".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![text("One moment."), Ok(ChatEvent::Done)],
+                vec![text("[soft] Checking."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.holding_answers(true).speaking_tags(Some(true));
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let spoken = turn(&mut engine).await;
+    assert!(spoken.iter().any(|s| s == "said:One moment."), "{spoken:?}");
+    assert!(!spoken.iter().any(|s| s.starts_with("holding:")));
+    engine.submit(written(2, "List reminders."));
+    let written_reply = turn(&mut engine).await;
+    assert!(
+        written_reply.iter().any(|s| s == "said:[soft] Checking."),
+        "{written_reply:?}"
+    );
+    assert_eq!(
+        *script.asked.lock().unwrap(),
+        [
+            vec![Message::user("Set a timer.".to_owned())],
+            vec![Message::user("List reminders.".to_owned())],
+        ]
+    );
     assert!(calls.lock().unwrap().is_empty());
 }

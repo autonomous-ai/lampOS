@@ -30,7 +30,8 @@ respects the current person's identity, forgetting and privacy rules. The
 regional support line remains separate and care turns stay out of memory.
 See the first 37 agent rows in the [rule audit](cleanup-1214/old-rules-audit.md)
 for the claim checks, memory prompts, picture handling and speech filters
-that the agent path bypasses.
+that the agent path bypasses. See [speech from the agent](agent-reply.md)
+for rows 38–74, stream handling and playback tests.
 
 ## Why
 
