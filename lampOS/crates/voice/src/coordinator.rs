@@ -33,7 +33,7 @@ use crate::{
     session_state::{SessionState, YieldInterval},
     termination::Termination,
     transport::{Channel, WorkerChannels},
-    turn_taking::{Disposition, FRUITLESS_YIELDS, PlaybackMask, RetainedHistoryLoss},
+    turn_taking::{Disposition, PlaybackMask, RetainedHistoryLoss},
     visual_context::Source as VisualSource,
     wire::{
         Control, MicrophoneFrame, PlaybackDiscardReason, PlaybackGapPhase, SpeakerChunk,
@@ -7520,10 +7520,6 @@ fn conversation_with_gate_inner(
     // The reply lowered from the first block heard over it until the yield
     // is decided (#5076, `LAMP_ONSET_FADE=on`). Off unless set.
     let onset_fade = duplex && crate::turn_taking::onset_fade();
-    // A resume counts as fruitless only when its yield's evidence window
-    // points at the lamp's own voice (#2602, `LAMP_CUT_IN_COUNTS_REAL=on`).
-    // Off unless set.
-    let counts_real = duplex && crate::turn_taking::cut_in_counts_real();
     // Talk in the clear in a yield commits only when near the level of the
     // person being answered (#3967, `LAMP_CUT_IN_NEAR_ASKER=on`): the room
     // behind them resumes the answer. Off unless set; needs the asker's
@@ -7538,47 +7534,6 @@ fn conversation_with_gate_inner(
             } else {
                 "; LAMP_ASKER_FIRST is off, so no asker's level is known and nothing changes"
             }
-        );
-    }
-    // A yield made late in a person's speech over the lamp commits on
-    // stillness instead of resuming (`LAMP_CUT_IN_LATE_YIELD=on`): a
-    // question mostly heard as under the lamp yields only as it ends
-    // (lamp-c0a4, 31 Oct). Off unless set.
-    let late_yield = duplex && crate::turn_taking::cut_in_late_yield();
-    if late_yield {
-        eprintln!(
-            "lamp-voice: late yields commit: a yield with {} blocks heard plainly over the lamp in the {} before it commits on stillness instead of resuming the answer",
-            lamp_audio::duplex::LATE_YIELD_OVER_BLOCKS,
-            lamp_audio::duplex::LATE_YIELD_WINDOW_BLOCKS,
-        );
-    }
-    // A person heard Unknown past a reply's start counts toward the yield's
-    // onset run (`LAMP_CUT_IN_STALE_ONSET=on`, #7413): a cut-in in a pause
-    // of the lamp's story, its alignment stale or its render silent, was
-    // never 7 Over in a row (lamp-52e6, 20-21 Nov). And an answer going on
-    // after a pause has begun again for the onset, as after a resume: its
-    // own voice after a pause made a yield on 7 plain Over. Off unless set.
-    // Never on the ReSpeaker's board (#9865): there it stopped the lamp inside
-    // its own answers.
-    let profile = crate::turn_taking::hardware_profile();
-    let stale_onset = duplex
-        && crate::turn_taking::stale_onset_counts(
-            crate::turn_taking::cut_in_stale_onset(),
-            profile,
-        );
-    if duplex && crate::turn_taking::cut_in_stale_onset() && !stale_onset {
-        eprintln!(
-            "lamp-voice: stale onsets don't count on this board ({}): the lamp heard its own voice as a person starting and stopped inside its answers (#9865)",
-            crate::turn_taking::RESPEAKER_PROFILE
-        );
-    }
-    if stale_onset {
-        eprintln!(
-            "lamp-voice: stale onsets: a block heard unknown past an answer's first {} blocks counts toward the {} that make the lamp stop for a person; {} for {} blocks after a pause in the answer",
-            lamp_audio::duplex::Confirmation::EVALUATED.early_blocks,
-            lamp_audio::duplex::Confirmation::EVALUATED.onset_blocks,
-            lamp_audio::duplex::Confirmation::EVALUATED.early_onset_blocks,
-            lamp_audio::duplex::Confirmation::EVALUATED.early_blocks,
         );
     }
     detector.keep_first_words(first_words);
@@ -7763,15 +7718,11 @@ fn conversation_with_gate_inner(
             "clear_after_blocks":Hearing::EVALUATED.clear_after_blocks,
             "yield_after_blocks":Confirmation::EVALUATED.onset_blocks,
             "commit_after_clear_blocks":Confirmation::EVALUATED.speech_blocks,
-            "resume_after_still_blocks":Confirmation::EVALUATED.silence_blocks,
+            "decide_after_still_blocks":Confirmation::EVALUATED.silence_blocks,
             "resume_deadline_blocks":Confirmation::EVALUATED.deadline_blocks,
             "plain_percent":Hearing::EVALUATED.plain_percent,
-            "commit_on_stillness_after_plain_blocks":Confirmation::EVALUATED.plain_blocks,
-            "fruitless_yields_before_fallback":FRUITLESS_YIELDS,
-            "fruitless_yield_forgiven_after_ms":crate::turn_taking::FORGIVE_FRUITLESS_US / 1_000,
             "onset_fade":onset_fade.then_some(json!({"floor_db":-12,"rise_ms":u64::from(crate::turn_taking::ONSET_FADE_RISE_CHUNKS) * 10})),
             "keeps_listening":null,
-            "fruitless_counts_own_voice_only":counts_real.then_some(json!({"window":"onset run through the settling block","own":"own, or over not plain","person":"plain over, or clear"})),
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
             "reply_end_reach_within_blocks":reply_end_reach.then_some(lamp_audio::evidence::QUIET_BLOCKS_CEILING),
@@ -7782,7 +7733,7 @@ fn conversation_with_gate_inner(
             "provider_queue_bound":provider_queue_bound(hold),
             "provider_total_queue_bound":provider_queue_bound(hold) + 1,
             "provider_terminal_allowance":1,
-            "fallback":"v1-baseline mask for a block without echo evidence and for the rest of a reply after its fruitless yields",
+            "fallback":"v1-baseline mask for a block without echo evidence",
             "basis":"echo evidence with the detector score; not level or score alone",
             "addressee_inference":false}),
         )?;
@@ -7796,17 +7747,8 @@ fn conversation_with_gate_inner(
         if onset_fade {
             mask.fade_at_onset();
         }
-        if counts_real {
-            mask.count_real_cut_ins();
-        }
         if near_asker {
             mask.cut_in_near_asker();
-        }
-        if late_yield {
-            mask.cut_in_late_yield();
-        }
-        if stale_onset {
-            mask.cut_in_stale_onset();
         }
         if backchannel_holds {
             mask.hold_backchannels();
@@ -10211,12 +10153,10 @@ fn conversation_with_gate_inner(
                 trace,
                 json!({"kind":"turn_taking_summary","at_us":monotonic_us(),"policy":rig.turn_taking,"suppressed_blocks":playback_mask.suppressed_blocks(),"tail_us":crate::turn_taking::TAIL_US,"acoustic_tail_measured":false}),
             )?;
-            if let Some(((yields, commits, resumes), fallen_back)) = playback_mask.duplex_summary()
-            {
+            if let Some((yields, commits, resumes)) = playback_mask.duplex_summary() {
                 record(
                     trace,
                     json!({"kind":"duplex_summary","at_us":monotonic_us(),"yields":yields,"commits":commits,"resumes":resumes,
-                    "fallen_back_at_end":fallen_back,"fruitless_forgiven":playback_mask.fruitless_forgiven(),
                     "hearing_margin_db":playback_mask.hearing_margin_db(),
                     "margin_scope":"person in the clear against own voice, both before cancellation; not addressee evidence"}),
                 )?;
@@ -15522,13 +15462,6 @@ fn hear_capture_block(
         mask.hearing_levels_db(),
         at_us,
     )?;
-    if listened.forgiven {
-        record(
-            trace,
-            json!({"kind":"duplex_fruitless_forgiven","at_us":at_us,"frame_sequence":sequence,
-            "forgiven_so_far":mask.fruitless_forgiven(),"forgiven_after_ms":crate::turn_taking::FORGIVE_FRUITLESS_US / 1_000}),
-        )?;
-    }
     if let Some(interval) = trace.yield_interval.as_mut() {
         interval.last_frame_sequence = sequence;
         if echo.is_none() && interval.missing_evidence_since.is_none() {
@@ -15599,11 +15532,6 @@ fn hear_capture_block(
         }
         event["held_ms"] = json!(held_ms);
         event["backchannel"] = json!(backchannel);
-    }
-    // Whether the yield was made late in a person's speech over the lamp
-    // (`LAMP_CUT_IN_LATE_YIELD`), with the switch or without it.
-    if listened.step == DuplexStep::Commit {
-        event["late_yield"] = json!(mask.yield_was_late());
     }
     record(trace, event)?;
     match listened.step {
