@@ -1260,8 +1260,10 @@ một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi động; m�
 `camera/image`, tức ảnh của cái nhìn. Bỏ khỏi giọng nói cùng lúc:
 `LAMP_LOOK_FULL_SIDE`, công tắc đặt cạnh ảnh tĩnh của mọi cái nhìn và chỉ có
 tác dụng với ảnh tĩnh của mắt; unit nào còn đặt nó thì không thay đổi gì.
-Vẫn giữ, để làm tiếp theo quy tắc topic: `LAMP_EYES_SIGHT_FILE` (ảnh gửi kèm
-khi người bắt đầu nói, sản phẩm không bật), và tệp sight của mắt
+Cũng đã bỏ khỏi giọng nói (#10152): `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`,
+ảnh từ tệp sight của mắt gửi kèm khi người bắt đầu nói, không unit nào đặt);
+unit nào còn đặt nó thì không thay đổi gì. Vẫn giữ, để làm tiếp theo quy tắc
+topic: tệp sight của mắt
 (`/run/lampos-eyes/sight.jpg`, còn phần khác đọc) cùng
 `tools/played/full-look-row.sh`, công cụ đo chi phí `--sight-from-look` của
 tệp đó; `look = { side = N }` của skill (không được làm, nhật ký ghi rằng có

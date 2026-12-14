@@ -7104,9 +7104,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   product's) alone sets the camera's size: `camera/image`'s frame, so the
   look's picture. Gone from the voice with it: `LAMP_LOOK_FULL_SIDE`, which
   set every look's still side and only shaped the eyes' still; a unit that
-  still sets it changes nothing. Kept, each a follow-up of the topic rule:
+  still sets it changes nothing. Gone from the voice too (#10152):
   `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the eyes' sight file offered as
-  someone begins to speak, off in the product), and the sight file
+  someone begins to speak, which no unit set); a unit that still sets it
+  changes nothing. Kept, each a follow-up of the topic rule: the sight file
   (`/run/lampos-eyes/sight.jpg`, which other parts read) with
   `tools/played/full-look-row.sh`, which measures its `--sight-from-look`
   cost; and a skill's `look = { side = N }` (#941), which is not made: the
