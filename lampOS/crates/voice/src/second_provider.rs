@@ -10478,6 +10478,44 @@ impl Engine {
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let task = tokio::spawn(async move {
+                    // Untrusted reminder data must never be a prompt for a
+                    // tool-capable agent. The agent route has no legacy chat.
+                    if shared.services.agent_route() {
+                        let earlier =
+                            !crate::provider_worker::reminder_plain(&also, late, late_by_ms, false);
+                        let mut prefix = String::new();
+                        if again {
+                            prefix.push_str(crate::language::reminder_cue(shared.language, true));
+                            prefix.push(' ');
+                        }
+                        prefix.push_str(if earlier {
+                            crate::language::reminder_cue(shared.language, false)
+                        } else {
+                            crate::language::ring_words(shared.language, timer)
+                        });
+                        // Each validated item has its own bounded render.
+                        // A long first item cannot consume the next item's budget.
+                        for (index, item) in std::iter::once(&text).chain(&also).enumerate() {
+                            let line = if index == 0 {
+                                format!("{prefix} {}", item.trim())
+                            } else {
+                                format!(" {}", item.trim())
+                            };
+                            if play_words(
+                                &shared,
+                                (request, Instant::now()),
+                                (&line, None, crate::say::tts_cache::MOST_FRAMES as usize),
+                                "local reminder",
+                                true,
+                            )
+                            .await
+                            .is_none()
+                            {
+                                return;
+                            }
+                        }
+                        return complete_fixed(&shared, request).await;
+                    }
                     if let Some(line) = fixed {
                         return say_reminder_fixed(&shared, request, line).await;
                     }

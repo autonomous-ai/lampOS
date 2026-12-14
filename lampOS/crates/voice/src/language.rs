@@ -280,6 +280,38 @@ pub fn ring_words(language: Option<Language>, timer: bool) -> &'static str {
     }
 }
 
+/// Short cues for a validated due item when no chat model phrases it.
+pub(crate) fn reminder_cue(language: Option<Language>, again: bool) -> &'static str {
+    let (english, localized) = if again {
+        (
+            "Again.",
+            [
+                "Mình nhắc lại nhé.",
+                "もう一度。",
+                "再提醒一次。",
+                "다시 알려드릴게요.",
+                "Je répète.",
+                "Jeg gentager.",
+                "Repito.",
+            ],
+        )
+    } else {
+        (
+            "From earlier.",
+            [
+                "Lời nhắc từ trước.",
+                "先ほどのリマインダーです。",
+                "这是之前的提醒。",
+                "이전 알림이에요.",
+                "Un rappel de tout à l’heure.",
+                "En påmindelse fra tidligere.",
+                "Un recordatorio de antes.",
+            ],
+        )
+    };
+    language.map_or(english, |l| localized[l.column()])
+}
+
 /// The lamp's fixed lines (#4473 (c)), by their English words, in
 /// Vietnamese, Japanese, Chinese, Korean, French, Danish and Spanish, in that order: said from the
 /// speech cache in the owner's language, English where a line is not kept.
