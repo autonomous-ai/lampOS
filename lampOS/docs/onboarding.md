@@ -1490,10 +1490,10 @@ no words.
 
 The walk follows the language setting the voice reads at start
 (`LAMP_LANGUAGE_FILE`, [second-voice.md](second-voice.md), "The owner's
-language"): `en`, `vi`, `ja`, `zh`, `ko`, `fr` (#8381) or `da` (#9703). A
-missing file, `en` or an unknown value is English, and English is exactly as
-above: the same words, rules and lines, byte for byte. The new paths run only
-for `vi`, `ja`, `zh`, `ko`, `fr` and `da`
+language"): `en`, `vi`, `ja`, `zh`, `ko`, `fr` (#8381), `da` (#9703) or `es`
+(#10520). A missing file, `en` or an unknown value is English, and English is
+exactly as above: the same words, rules and lines, byte for byte. The new
+paths run only for `vi`, `ja`, `zh`, `ko`, `fr`, `da` and `es`
 (`crates/voice/src/onboarding/in_language.rs`).
 
 **French (#8381).** Read as Vietnamese is, by whole words, on the line as
@@ -1521,6 +1521,25 @@ opens "Hej! Jeg er din lampe. Lad os lære hinanden at kende. Fire hurtige
 trin, bare et par minutter." and ends "Så er vi færdige!" ("Så er vi
 færdige, {Name}!"). The lines say "du" to the person. Not checked by a
 Danish speaker, and not walked on a lamp yet.
+
+**Spanish (#10520).** Neutral Latin American Spanish (the first owner is in
+Argentina): no Spain-only words and no "vosotros". Read as French and Danish
+are, by whole words. A strict yes or no is at most five words, "dale" and
+"de una" among the yeses. "no" is a no word, as "pas" and "ikke" are; the yes
+phrases that hold it ("no hay problema", "por qué no", "cómo no", "no pasa
+nada") and "no está mal" are taken out first. "pero", "quizás", "tal vez",
+"más tarde", "espera", "eh" and "no sé" put an answer off; "por favor" and
+"gracias" go with a bare yes. A name is heard after "me llamo", "mi nombre
+es", "llámame" (the voseo's "llamame" too), "me dicen" or "soy" ("Llámame
+Camila", as #8516's "Appelez-moi Camille"); "Ey", "Hei" and "Hay", what
+Deepgram `es` may write for the English "Hey", are never a name. The step
+words are "Paso uno: " … "Último paso: " ("Paso 2 de 7: " … "Paso 7 de 7, el
+último: " in the walk Lamp leads by voice), the walk opens "¡Hola! Soy tu
+lámpara. Vamos a conocernos. Cuatro pasos rápidos, solo unos minutos." and
+ends "¡Terminamos!" ("¡Terminamos, {Name}!"); the walk Lamp leads by voice
+ends "¡Todo listo!". The lines say "tú" to the person, and the lamp speaks of
+itself in the feminine, as "la lámpara" and its voice. Not checked by a
+Spanish speaker, and not walked on a lamp yet.
 
 **Its fixed lines.** Every note keeps its English instruction to the model
 ("Say only this, …", "Ask exactly this: …"), and each quoted line in it is

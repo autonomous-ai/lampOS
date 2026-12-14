@@ -45,7 +45,7 @@ pub const KINDS: [&str; 8] = [
     "timezone.set",
     "person.name.set",
     "device.rename",
-    // The owner's language (#4473, fr #8381, da #9703): `{"language": "en"|"vi"|"ja"|"zh"|"ko"|"fr"|"da"}`,
+    // The owner's language (#4473, fr #8381, da #9703, es #10520): `{"language": "en"|"vi"|"ja"|"zh"|"ko"|"fr"|"da"|"es"}`,
     // checked by the helper, which restarts the voice once it rests.
     "language.set",
     CONTROL_KIND,
@@ -1552,7 +1552,7 @@ impl Changes {
 }
 
 /// The languages the voice speaks (#4473), as setup writes them.
-pub const LANGUAGES: [&str; 7] = ["en", "vi", "ja", "zh", "ko", "fr", "da"];
+pub const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// `system.info`'s `host.language` from `text` (setup's file): its code,
 /// else `en`, the voice's own reading of no file or one it doesn't know.

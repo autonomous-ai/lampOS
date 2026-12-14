@@ -2531,6 +2531,8 @@ mod tests {
             ("fr", "Rachel", "eleven_flash_v2_5"),
             // Danish (#9703): the same, until a Danish speaker picks one.
             ("da", "Rachel", "eleven_flash_v2_5"),
+            // Spanish (#10520): the same, until a Spanish speaker picks one.
+            ("es", "Rachel", "eleven_flash_v2_5"),
         ] {
             fs::write(&file, format!("{code}\n")).unwrap();
             let spoken = route().with_environment(product).unwrap();

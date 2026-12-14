@@ -183,6 +183,7 @@ fn status_and_impatience_never_speak_counts_or_promised_durations() {
         Some(Language::Korean),
         Some(Language::French),
         Some(Language::Danish),
+        Some(Language::Spanish),
     ] {
         let lines = state_lines(Step::Touch, 4, 7, language);
         for line in [&lines.which, &lines.how_many, &lines.done] {

@@ -169,6 +169,29 @@ pub(crate) fn line_at(
             };
             format!("Jeg har nået min forbrugsgrænse. Den er tilbage {when}.")
         }
+        // Spanish (#10520): the 24-hour clock, "a las 7", "a las 19:30",
+        // "a la 1" for one o'clock.
+        Some(Language::Spanish) => {
+            let when = if a_day_or_more {
+                let day = [
+                    "domingo",
+                    "lunes",
+                    "martes",
+                    "miércoles",
+                    "jueves",
+                    "viernes",
+                    "sábado",
+                ][weekday];
+                format!("el {day}")
+            } else {
+                let at = if hour == 1 { "a la" } else { "a las" };
+                match minute {
+                    0 => format!("{at} {hour}"),
+                    _ => format!("{at} {hour}:{minute:02}"),
+                }
+            };
+            format!("Llegué a mi límite de uso. Vuelve {when}.")
+        }
     })
 }
 
@@ -241,6 +264,20 @@ mod tests {
             .as_deref(),
             Some("Jeg har nået min forbrugsgrænse. Den er tilbage klokken 19.30.")
         );
+        assert_eq!(
+            line_at(Some(Language::Spanish), RESET, now, HCM).as_deref(),
+            Some("Llegué a mi límite de uso. Vuelve el martes.")
+        );
+        assert_eq!(
+            line_at(
+                Some(Language::Spanish),
+                RESET + 12 * 3_600 + 30 * 60,
+                RESET - 3_600,
+                HCM
+            )
+            .as_deref(),
+            Some("Llegué a mi límite de uso. Vuelve a las 19:30.")
+        );
         assert_eq!(line_at(None, RESET, RESET, HCM), None);
         assert_eq!(line_at(None, RESET, RESET + 60, HCM), None);
     }
@@ -254,6 +291,7 @@ mod tests {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ] {
             let line = line_at(Some(language), RESET, now, HCM).unwrap_or_default();
             assert!(line.contains('7'), "{language:?}: {line}");
