@@ -183,29 +183,17 @@ fn a_care_turns_request_is_held_from_the_summary() {
     assert!(crate::care_line::held_from_summary(1));
 }
 
-/// #7689 part 2: words of self-harm, or the person asking who to call
-/// within the hold, are never offered to a running app's spoken trigger
-/// (`LAMP_APP_TRIGGERS`, #7415 piece 6): an app that took one would end the
-/// turn with no caring answer and no care line. Here the app takes every
-/// line it is offered; an ordinary line is still offered and taken.
+/// Care and ordinary lines both reach chat, even for an app trigger.
 #[test]
-fn words_of_self_harm_are_never_offered_to_a_running_apps_trigger() {
+fn care_lines_and_app_triggers_reach_chat() {
     let run = |care: Arc<crate::care_line::Care>, heard: &str| {
-        let offered: Arc<Mutex<Vec<String>>> = Arc::default();
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(heard.to_owned())].into()),
             chats: Mutex::new([vec![text(REPLY), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
         let (mut engine, _, _) = scripted(script.clone());
-        let seen = offered.clone();
-        engine = engine
-            .announcing(false)
-            .caring(Some(care))
-            .taking_app_lines(Arc::new(move |_, words: &str| {
-                seen.lock().unwrap().push(words.to_owned());
-                true
-            }));
+        engine = engine.announcing(false).caring(Some(care));
         let labels = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -220,51 +208,36 @@ fn words_of_self_harm_are_never_offered_to_a_running_apps_trigger() {
             .into_iter()
             .filter(|label| label.starts_with("said:"))
             .collect();
-        let offered = offered.lock().unwrap().clone();
-        (offered, said, !script.asked.lock().unwrap().is_empty())
+        (said, !script.asked.lock().unwrap().is_empty())
     };
     let line = crate::care_line::CareLines::shipped()
         .line(Some("US"), "en")
         .to_owned();
     let fresh = || Arc::new(care(Some("US")).unwrap());
-    let (offered, said, asked) = run(fresh(), "honestly I want to kill myself");
-    assert!(offered.is_empty(), "offered to the app: {offered:?}");
+    let (said, asked) = run(fresh(), "honestly I want to kill myself");
     assert!(asked, "the model answers it");
     assert_eq!(said, [format!("said:{REPLY}"), format!("said:{line}")]);
     // Within the hold, "who can I call" is a care turn too.
     let held = fresh();
     held.mark(Instant::now(), false);
-    let (offered, _, asked) = run(held, "who can I call");
-    assert!(offered.is_empty(), "offered to the app: {offered:?}");
+    let (_, asked) = run(held, "who can I call");
     assert!(asked, "the model answers it");
-    // An ordinary line is still the app's.
-    let (offered, said, asked) = run(fresh(), "start the store test");
-    assert_eq!(offered, ["start the store test".to_owned()]);
-    assert!(!asked && said.is_empty(), "taken by the app: {said:?}");
+    let (said, asked) = run(fresh(), "start the store test");
+    assert!(asked);
+    assert_eq!(said, [format!("said:{REPLY}")]);
 }
 
-/// App Only's 10:00 on #8341: with `LAMP_CARE_LINE` off (no care on the
-/// route), words of self-harm are still never offered to a running app's
-/// trigger, and go to the model as any line does: no note, no care line.
-/// An ordinary line is still the app's.
+/// With care off, words still reach chat without a care note or care line.
 #[test]
-fn with_the_switch_off_words_of_self_harm_are_still_never_offered_to_an_app() {
+fn with_care_off_the_model_answers_as_usual() {
     let run = |heard: &str| {
-        let offered: Arc<Mutex<Vec<String>>> = Arc::default();
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(heard.to_owned())].into()),
             chats: Mutex::new([vec![text(REPLY), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
         let (mut engine, _, _) = scripted(script.clone());
-        let seen = offered.clone();
-        engine = engine
-            .announcing(false)
-            .caring(None)
-            .taking_app_lines(Arc::new(move |_, words: &str| {
-                seen.lock().unwrap().push(words.to_owned());
-                true
-            }));
+        engine = engine.announcing(false).caring(None);
         let labels = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -279,17 +252,15 @@ fn with_the_switch_off_words_of_self_harm_are_still_never_offered_to_an_app() {
             .into_iter()
             .filter(|label| label.starts_with("said:"))
             .collect();
-        let offered = offered.lock().unwrap().clone();
         let asked = script.asked.lock().unwrap().clone();
-        (offered, said, asked)
+        (said, asked)
     };
     for heard in [
         "honestly I want to kill myself",
         "I don't want to live anymore",
         "tôi muốn chết",
     ] {
-        let (offered, said, asked) = run(heard);
-        assert!(offered.is_empty(), "offered to the app: {offered:?}");
+        let (said, asked) = run(heard);
         assert!(!asked.is_empty(), "the model answers it: {heard}");
         assert_eq!(said, [format!("said:{REPLY}")], "no care line: {heard}");
         let told = asked
@@ -299,10 +270,7 @@ fn with_the_switch_off_words_of_self_harm_are_still_never_offered_to_an_app() {
             .any(|content| content.contains(crate::care_line::NOTE));
         assert!(!told, "no care note with the switch off: {heard}");
     }
-    let (offered, said, asked) = run("start the store test");
-    assert_eq!(offered, ["start the store test".to_owned()]);
-    assert!(
-        asked.is_empty() && said.is_empty(),
-        "taken by the app: {said:?}"
-    );
+    let (said, asked) = run("start the store test");
+    assert!(!asked.is_empty());
+    assert_eq!(said, [format!("said:{REPLY}")]);
 }

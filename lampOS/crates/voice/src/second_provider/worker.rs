@@ -3251,7 +3251,7 @@ pub fn serve(
     let spoken_declare = with_held_forgets(spoken_declare);
     // The apps running offer their triggers to the model as one function
     // (`LAMP_APP_TRIGGERS`, #7415): the model judges whether a line means
-    // one, in any language; a bare trigger never reaches it.
+    // one, in any language, even for an exact trigger.
     let app_taker = crate::app_triggers::on()
         .then(|| {
             files
@@ -5059,27 +5059,6 @@ pub fn serve(
                 "lamp-voice second: there is no bus to read the apps' help on, so app_help is not offered ({})",
                 crate::app_help::ENVIRONMENT
             );
-        }
-    }
-    // A line that is a whole trigger of a running app is taken by that app
-    // (#7415 piece 6, LAMP_APP_TRIGGERS, on in the product).
-    if crate::app_triggers::on() {
-        match app_taker
-            .clone()
-            .map(|taker| -> crate::second_provider::AppLine {
-                Arc::new(move |request, line| taker.take_line(request, line))
-            }) {
-            Some(take) => {
-                eprintln!(
-                    "lamp-voice second: a final line that is a running app's trigger is told to it and ends there when it takes it ({})",
-                    crate::app_triggers::ENVIRONMENT
-                );
-                engine = engine.taking_app_lines(take);
-            }
-            None => eprintln!(
-                "lamp-voice second: there is no bus to tell an app its trigger on, so none is ({})",
-                crate::app_triggers::ENVIRONMENT
-            ),
         }
     }
     if let Some(place) = named_agent {
