@@ -47,7 +47,12 @@
 //! frame that fails any of these is passed over and the
 //! next one tried, until [`head_settle::GIVE_UP_US`] after the ask: then
 //! there is no still, and the look says the eye was shut, never "Let me
-//! look." and then silence. A frame is never refused for its size alone.
+//! look." and then silence. That time is looked at before a frame is taken
+//! and again under the keeper's lock just before the still is written
+//! ([`Keeper::take`], [`Keeper::keep`]), not only at the thread's turn: a
+//! frame handled after it, or one taken before it and shrunk past it,
+//! writes nothing, so no still comes for a look given up while the
+//! coordinator still waits. A frame is never refused for its size alone.
 //!
 //! The camera's permission is the eyes' (`EyesLink::permit`): the moment the
 //! voice tells the eyes no (a mute, a privacy close, a ridden gap), any
@@ -449,7 +454,8 @@ struct Asked {
 /// What became of a frame offered to [`Keeper::frame`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Offered {
-    /// No look is waiting, or the camera is not permitted.
+    /// No look is waiting (none asked, its still kept, or given up at
+    /// [`head_settle::GIVE_UP_US`]), or the camera is not permitted.
     NotWanted,
     /// Captured before the head settled, the ask, or the permission.
     Early,
@@ -584,8 +590,12 @@ impl Keeper {
     }
 
     /// The frame `said` names, read, if it is the one the look waiting
-    /// takes; or what became of it.
+    /// takes; or what became of it. A look past its time is given up first
+    /// ([`Self::given_up`]): no frame is taken for it.
     pub fn take(&mut self, said: &Said, now_us: u64) -> Result<Taken, Offered> {
+        if self.given_up(now_us) {
+            return Err(Offered::NotWanted);
+        }
         let Some(allowed_since) = self.allowed_since_us else {
             return Err(Offered::NotWanted);
         };
@@ -627,9 +637,12 @@ impl Keeper {
     }
 
     /// The taken frame kept as the look's still, if the same look still
-    /// waits under the same permission.
+    /// waits under the same permission and within its time: `now_us` is
+    /// read under the keeper's lock, so a frame shrunk past
+    /// [`head_settle::GIVE_UP_US`] gives the look up and writes nothing.
     pub fn keep(&mut self, taken: Taken, now_us: u64, now_unix_us: u64) -> Offered {
-        if self.generation != taken.generation
+        if self.given_up(now_us)
+            || self.generation != taken.generation
             || self.allowed_since_us.is_none()
             || self.asked.as_ref().is_none_or(|asked| asked.id != taken.id)
         {
@@ -758,9 +771,21 @@ impl Keeper {
         remove(&self.still);
     }
 
-    /// At every turn: a look whose frame has not come in time is given up,
-    /// and a still kept [`KEPT`] ago is removed.
+    /// At every turn: a look whose frame has not come in time is given up
+    /// ([`Self::given_up`]), and a still kept [`KEPT`] ago is removed.
     pub fn tick(&mut self, now_us: u64) {
+        self.given_up(now_us);
+        if self.kept_at.is_some_and(|at| at.elapsed() >= KEPT) {
+            self.kept_at = None;
+            self.remove();
+        }
+    }
+
+    /// The look waiting given up, said once, when its frame has not been
+    /// kept within [`head_settle::GIVE_UP_US`] of its ask at `now_us`
+    /// (monotonic): looked at at every turn, before a frame is taken and
+    /// just before the still is written. Whether it was.
+    fn given_up(&mut self, now_us: u64) -> bool {
         if let Some(asked) = self.asked.as_ref()
             && asked.wanted.given_up(now_us)
         {
@@ -780,11 +805,9 @@ impl Keeper {
                 },
             );
             self.asked = None;
+            return true;
         }
-        if self.kept_at.is_some_and(|at| at.elapsed() >= KEPT) {
-            self.kept_at = None;
-            self.remove();
-        }
+        false
     }
 }
 
@@ -825,15 +848,24 @@ impl TopicLook {
     /// [`STILL_FILE`] from the eyes' [`EYES_IMAGE`] ([`still_file`] and
     /// [`eyes_image`]). None, said once, when the bus can't be used: a look
     /// then has no still and says the eye was shut. A still left by a voice
-    /// before is removed either way. A [`SIM_RUN_ENVIRONMENT`] not taken is
-    /// said once first ([`say_sim_run`]).
+    /// before is removed either way ([`Self::started`]). A
+    /// [`SIM_RUN_ENVIRONMENT`] not taken is said once first ([`say_sim_run`]).
     pub fn from_environment() -> Option<Self> {
         say_sim_run();
-        let still = still_file();
+        Self::started(Bus::from_environment, still_file(), eyes_image())
+    }
+
+    /// [`Self::from_environment`]'s start: any still left at `still` removed
+    /// before the bus is opened (`bus`), so whether or not it can be; then
+    /// the keeper's thread on it, keeping the still at `still` from frames
+    /// that name `image`, or none, said once, when the bus can't be used.
+    fn started(
+        bus: impl FnOnce() -> io::Result<Bus>,
+        still: PathBuf,
+        image: PathBuf,
+    ) -> Option<Self> {
         remove(&still);
-        let started =
-            Bus::from_environment().and_then(|bus| Self::start(bus, still.clone(), eyes_image()));
-        match started {
+        match bus().and_then(|bus| Self::start(bus, still.clone(), image)) {
             Ok(look) => {
                 eprintln!(
                     "lamp-voice: a look's picture is the first {} frame after the head settles, kept in {}",

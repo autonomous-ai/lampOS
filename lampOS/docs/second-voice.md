@@ -7484,7 +7484,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   goes with the no-look note ("the eye was shut", never "Let me look."
   and then silence), and the worker reads it with a full look's bounds (15 s from its capture,
   184 KiB). The keeper gives a look up 2.5 s after its ask
-  (`head_settle::GIVE_UP_US`, as the eyes do). The camera's permission is
+  (`head_settle::GIVE_UP_US`, as the eyes do), and looks at that time
+  before a frame is taken and again under its lock just before the still
+  is written, not only at its thread's turn: a frame handled after it, or
+  one taken before it and shrunk past it, writes nothing, so no still
+  comes for a look given up while the coordinator still waits. The camera's permission is
   the eyes' (`EyesLink::permit`): a no (a mute, a privacy close, a ridden
   gap, the voice's end) drops the look waiting and removes the still at
   once, before the eyes hear it, so no picture is taken while muted.
@@ -7492,10 +7496,14 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   removals under test (the PM's ruling, c7672489157): 15 s after it was
   kept
   (`look_topic::tests::a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time`);
-  when the keeper is dropped, at the voice's end; and a still left from
-  before (a voice killed: the runtime folder is kept across stops) as the
-  voice starts, whether or not the bus can be read (both
-  `look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`).
+  when the keeper is dropped, at the voice's end
+  (`look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`);
+  and a still left from before (a voice killed: the runtime folder is
+  kept across stops) as the voice starts, before its bus is opened, so
+  whether or not it can be
+  (`look_topic::tests::a_still_left_from_before_is_removed_as_the_voice_starts_with_or_without_a_bus`,
+  through `TopicLook::started`, the start `TopicLook::from_environment`
+  runs on the lamp's bus and paths).
   The product unit's `ExecStopPost=` also removes it after any stop, a
   kill included, but the bound does not rest on that line: a unit without
   it keeps the same three removals.
@@ -7560,8 +7568,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   over for the next, a cut file and a replaced one included; a frame too
   large shrunk to fit and kept; a no or a newer ask while a frame is taken
   keeping nothing; a no dropping the look and its still; given up at
-  2.5 s, and removed after 15 s; a still left from before removed and
-  none outliving the keeper; the product unit also removing it after any
+  2.5 s, a frame handled just past it (the last tick just before it) or
+  one shrunk past it writing nothing, and removed after 15 s; a still
+  left from before removed as the keeper starts and as the voice starts,
+  with a bus or with none, and none outliving the keeper; the product unit also removing it after any
   stop and not hiding the eyes' image folder; and a real bus root, the thread
   listening only while a look waits and keeping the frame said after the
   ask; `body_link::tests::a_look_from_the_topic_never_asks_the_eyes_and_the_keeper_hears_the_camera`;

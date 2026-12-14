@@ -1506,16 +1506,25 @@ thử. Trong lúc một lần nhìn chờ, mắt thấy người đăng ký `voi
 bộ điều phối chờ ảnh tĩnh có đúng id tối đa 2,6 s, không có ảnh thì cái nhìn
 đi với ghi chú "mắt đã nhắm" (không bao giờ "Let me look." rồi im lặng), không
 có ảnh khi đang tắt tiếng, worker chỉ nhận ảnh trong 15 s từ lúc chụp, tối đa
-184 KiB, và vẫn chờ đầu đứng yên. Khi camera bị từ chối (tắt tiếng, đóng riêng
+184 KiB, và vẫn chờ đầu đứng yên. Bộ giữ ảnh bỏ một lần nhìn 2,5 s sau lần hỏi
+(`head_settle::GIVE_UP_US`, như mắt), và xét thời hạn đó trước khi lấy một
+khung và xét lại dưới khóa của nó ngay trước khi ghi ảnh tĩnh, không chỉ ở
+mỗi vòng của luồng: một khung được xử lý sau thời hạn, hay một khung lấy trước
+đó nhưng thu nhỏ xong sau đó, không ghi gì, nên không có ảnh tĩnh nào đến cho
+một lần nhìn đã bị bỏ trong lúc bộ điều phối còn chờ. Khi camera bị từ chối (tắt tiếng, đóng riêng
 tư, giọng nói dừng), lần nhìn đang chờ bị bỏ và ảnh tĩnh bị xóa ngay.
 
 Thời gian sống của ảnh tĩnh do chính mã của giọng nói giới hạn, với ba lần
 xóa đều có kiểm thử (phán quyết của PM, c7672489157): 15 s sau khi lưu
 (`look_topic::tests::a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time`);
-khi bộ giữ ảnh bị hủy, lúc giọng nói dừng; và ảnh tĩnh còn sót từ trước (giọng
-nói bị kill: thư mục runtime được giữ qua các lần dừng) bị xóa khi giọng nói
-khởi động, dù đọc được bus hay không (cả hai trong
-`look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`).
+khi bộ giữ ảnh bị hủy, lúc giọng nói dừng
+(`look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`);
+và ảnh tĩnh còn sót từ trước (giọng nói bị kill: thư mục runtime được giữ qua
+các lần dừng) bị xóa khi giọng nói khởi động, trước khi mở bus, nên dù mở được
+bus hay không
+(`look_topic::tests::a_still_left_from_before_is_removed_as_the_voice_starts_with_or_without_a_bus`,
+qua `TopicLook::started`, phần khởi động mà `TopicLook::from_environment`
+chạy với bus và các đường dẫn của đèn).
 `ExecStopPost=` của unit sản phẩm cũng xóa nó sau mỗi lần dừng, kể cả khi bị
 kill, nhưng giới hạn này không dựa vào dòng đó: một unit không có dòng ấy vẫn
 có đủ ba lần xóa trên.

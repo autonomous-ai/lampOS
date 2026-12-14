@@ -508,8 +508,12 @@ fn a_step_of_the_wall_clock_moves_no_frames_checks() {
 }
 
 /// No frame in time: the look is given up 2.5 s after its ask, as the eyes
-/// give it up, and the coordinator's wait then says the eye was shut. A
-/// still kept is removed after as long as the worker takes it for.
+/// give it up, and the coordinator's wait (2.6 s) then says the eye was
+/// shut. A still kept is removed after as long as the worker takes it for.
+/// The time is looked at before a frame is taken and again just before the
+/// still is written, not only at a tick: a frame handled just past it, with
+/// the last tick just before it, and a frame taken in time but shrunk past
+/// it each write nothing.
 #[test]
 fn a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time() {
     let at = Place::new("lt-time");
@@ -531,11 +535,61 @@ fn a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time() {
     keeper.kept_at = Instant::now().checked_sub(KEPT);
     keeper.tick(MONO + 4 * SECOND);
     assert!(!at.still.exists());
+    // A settled head and a tick 10 ms before the give-up; then a fresh
+    // frame, captured after it settled and handled 10 ms after the give-up,
+    // before the next tick: not taken, and the look is given up.
+    let asked = MONO + 10 * SECOND;
+    keeper.ask(25, asked);
+    keeper.body(Head::Absent, asked);
+    keeper.tick(asked + head_settle::GIVE_UP_US - 10 * MS);
+    assert!(keeper.waiting());
+    let late = at.frame(
+        &jpeg(1280, 960, 10),
+        asked + head_settle::GIVE_UP_US + 2 * MS,
+        asked + head_settle::GIVE_UP_US + 7 * MS,
+    );
+    assert_eq!(
+        offer(
+            &mut keeper,
+            &late,
+            asked + head_settle::GIVE_UP_US + 10 * MS
+        ),
+        Offered::NotWanted
+    );
+    assert!(!keeper.waiting());
+    assert!(!at.still.exists());
+    // A frame taken 100 ms before the give-up, whose fitting returns at the
+    // give-up or after: not kept, and the look is given up. Returned a
+    // microsecond before it, the same frame is kept.
+    for (id, fitted_after, offered) in [
+        (26, head_settle::GIVE_UP_US, Offered::NotWanted),
+        (27, head_settle::GIVE_UP_US + 300 * MS, Offered::NotWanted),
+        (28, head_settle::GIVE_UP_US - 1, Offered::Kept),
+    ] {
+        let asked = MONO + id * SECOND;
+        keeper.ask(id, asked);
+        keeper.body(Head::Absent, asked);
+        let (image, told) = at.frame(&jpeg(1280, 960, 10), asked + 2_390 * MS, asked + 2_395 * MS);
+        let taken = keeper
+            .take(&said(&image, told, EYES_SOURCE), asked + 2_400 * MS)
+            .unwrap()
+            .fitted()
+            .unwrap();
+        let fitted = asked + fitted_after;
+        assert_eq!(keeper.keep(taken, fitted, wall(fitted)), offered, "{id}");
+        assert!(!keeper.waiting(), "{id}");
+        assert_eq!(
+            at.still_id(),
+            (offered == Offered::Kept).then_some(id),
+            "{id}"
+        );
+    }
 }
 
-/// A still left by a voice before this one (killed) is removed as it
-/// starts, with anything half written beside it, and this one's goes with it
-/// at the end.
+/// A still left by a voice before this one (killed) is removed as the
+/// keeper starts, with anything half written beside it, and this one's goes
+/// with it at the end. (As the voice starts, with or without a bus: the
+/// test after this.)
 #[test]
 fn a_still_left_from_before_is_removed_and_none_outlives_the_keeper() {
     let at = Place::new("lt-left");
@@ -551,10 +605,37 @@ fn a_still_left_from_before_is_removed_and_none_outlives_the_keeper() {
     assert_eq!(offer(&mut keeper, &frame, MONO + 20 * MS), Offered::Kept);
     drop(keeper);
     assert!(!at.still.exists());
-    // And with no keeper at all (the bus can't be read), at the voice's start.
-    fs::write(&at.still, b"left").unwrap();
-    remove(&at.still);
-    assert!(!at.still.exists());
+}
+
+/// As the voice starts (`TopicLook::from_environment`, which is
+/// `TopicLook::started` on the lamp's bus and paths), a still left from
+/// before and anything beside it are removed before the bus is opened: so
+/// also when it can't be, and the voice then has no keeper, no look's
+/// picture and nothing of the last one. With a bus, the keeper starts.
+#[test]
+fn a_still_left_from_before_is_removed_as_the_voice_starts_with_or_without_a_bus() {
+    let at = Place::new("lt-start");
+    let half = beside(&at.still);
+    for bus_opens in [false, true] {
+        fs::write(&at.still, tagged(&jpeg(1280, 960, 10), 1)).unwrap();
+        fs::write(&half, b"half").unwrap();
+        let look = TopicLook::started(
+            || {
+                assert!(!at.still.exists(), "removed before the bus is opened");
+                assert!(!half.exists(), "and what was beside it");
+                if bus_opens {
+                    Bus::new(at.root.join("bus"))
+                } else {
+                    Err(io::Error::other("no bus here"))
+                }
+            },
+            at.still.clone(),
+            at.image.clone(),
+        );
+        assert_eq!(look.is_some(), bus_opens);
+        assert!(!at.still.exists() && !half.exists(), "{bus_opens}");
+        drop(look);
+    }
 }
 
 /// A still that can't be written is passed over as a frame that fails a
