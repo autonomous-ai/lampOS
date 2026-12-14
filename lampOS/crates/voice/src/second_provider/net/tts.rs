@@ -629,9 +629,9 @@ pub struct Tts {
     warming: AtomicBool,
     tally: Arc<Mutex<Tally>>,
     /// The speech socket opened ahead for a request
-    /// (`LAMP_SECOND_SPEECH_SOCKET=on`, [`Tts::open_ahead`]).
+    /// (the speech socket, [`Tts::open_ahead`]).
     ahead: Mutex<Option<Ahead>>,
-    /// The speech socket's own model (`LAMP_SECOND_SPEECH_SOCKET_MODEL`);
+    /// The speech socket's own model (the socket model);
     /// absent, [`ELEVENLABS_MODEL`]: `stream-input` refuses
     /// `eleven_v4_turbo`, which HTTP serves (53 of 53 refused on lamp-4ace
     /// on 21 Oct, the backend on #2135), and which the dialogue endpoint
@@ -694,11 +694,7 @@ impl Tts {
         let at = |base_url: &str, key: &str, voice: Option<&str>| -> Result<Self> {
             Ok(Self {
                 model: config.tts_model.clone(),
-                socket_model: std::env::var(
-                    crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT,
-                )
-                .ok()
-                .filter(|model| !model.trim().is_empty()),
+                socket_model: None,
                 ..Self::with(config.tts_provider, base_url, key, voice)?
             })
         };
@@ -864,7 +860,7 @@ impl Tts {
         }
     }
 
-    /// With `LAMP_SECOND_SPEECH_SOCKET=on`, a speech socket opened now for
+    /// With the speech socket, a speech socket opened now for
     /// `request`'s answer, its voice's settings sent, for the first of its
     /// pieces that finds it open ([`Self::speak_for`]). ElevenLabs only; one
     /// opened before, for an older request, is closed. Nothing on failure:
@@ -2127,7 +2123,7 @@ mod tests {
         assert!(tts.paused_until.lock().unwrap().is_none(), "not paused");
     }
 
-    /// `LAMP_SECOND_SPEECH_SOCKET` (#2135's row): the socket opened ahead
+    /// the speech socket (#2135's row): the socket opened ahead
     /// for a request is taken by its first piece that finds it open. Its
     /// audio comes as packets, as loud as over HTTP, and it is used once. A
     /// piece of another request finds nothing.
@@ -2586,7 +2582,7 @@ mod tests {
             piece.told(690),
             "request 2 ElevenLabs piece 1: 42 chars, sent 2185 ms after the words were heard on a reused connection; its first audio byte 690 ms after it went"
         );
-        // On the speech socket opened ahead (`LAMP_SECOND_SPEECH_SOCKET`).
+        // On the speech socket opened ahead (the speech socket).
         let on_socket = Piece {
             ahead_ms: Some(820),
             ..piece

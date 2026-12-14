@@ -109,7 +109,7 @@ pub trait Services: Send + Sync + 'static {
     }
     /// `request`'s answer begins: nothing, unless its voice opens a speech
     /// socket for it ahead of its first piece ([`Tts::open_ahead`],
-    /// `LAMP_SECOND_SPEECH_SOCKET=on`).
+    /// the speech socket).
     fn open_speech_ahead(&self, request: u64) {
         let _ = request;
     }
@@ -216,7 +216,7 @@ pub struct Net {
     /// The configured voice's connection is opened as a line begins
     /// ([`Tts::warm`]): always on a lamp.
     warm_speech: bool,
-    /// `LAMP_SECOND_SPEECH_SOCKET=on`: a speech socket is opened as each
+    /// the speech socket: a speech socket is opened as each
     /// answer begins, for its first piece ([`Tts::open_ahead`]).
     speech_socket: bool,
     /// With the person's own DeepSeek key (`LAMP_OWN_KEYS`, #2094): the
@@ -511,15 +511,6 @@ pub const SPEECH_WARM_SOON_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_WARM_SOON";
 pub(crate) fn speech_warm_soon() -> bool {
     std::env::var(SPEECH_WARM_SOON_ENVIRONMENT).ok().as_deref() == Some("on")
 }
-/// Where the worker reads whether a speech socket is opened as each answer
-/// begins (#2135's row): `on`, and nothing else.
-pub const SPEECH_SOCKET_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_SOCKET";
-/// Where the voice reads the speech socket's own model (#2135, the backend at
-/// 17:5x on 21 Oct): a model ElevenLabs' `stream-input` serves, or
-/// `eleven_v4_turbo`, which takes its dialogue socket (#2602); absent,
-/// `eleven_flash_v2_5`. Every piece of an answer whose socket opened is
-/// said in it, those over HTTP too.
-pub const SPEECH_SOCKET_MODEL_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_SOCKET_MODEL";
 
 /// Gemini's API as the route calls it: where, with which key and model.
 pub struct GeminiCall<'a> {
@@ -592,7 +583,7 @@ impl Net {
 
     /// A speech socket is opened as each answer begins, while its chat
     /// thinks, and the first of its pieces that finds it open speaks on it
-    /// ([`Tts::open_ahead`], `LAMP_SECOND_SPEECH_SOCKET=on`, #2135's row).
+    /// ([`Tts::open_ahead`], the speech socket, #2135's row).
     /// Only the configured voice, and only ElevenLabs.
     pub fn speaking_on_a_socket(mut self, on: bool) -> Self {
         self.speech_socket = on;

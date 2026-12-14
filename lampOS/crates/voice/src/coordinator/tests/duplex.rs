@@ -574,7 +574,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_leaves_no_playback_gap() {
     assert_eq!(h.events("duplex_yield").len(), 1);
 }
 
-/// #4868, the night of 2 Nov (`LAMP_CUT_IN_OVER_BED=on`, a busy room): a
+/// #4868, the night of 2 Nov (the busy-room rule, a busy room): a
 /// sound over a sounding answer whose onset blocks held none over the lamp
 /// (Under, Unknown, Clear, Still) never yields, so the yield rules never
 /// held it; the mask passed it and it ended the answer `user_interrupted`.
@@ -706,7 +706,7 @@ fn over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go(
     assert!(!h.mask.plain_onset(&over));
 }
 
-/// #5076 (`LAMP_ONSET_FADE=on`): a run heard over the lamp lowers the reply
+/// #5076 (onset fade): a run heard over the lamp lowers the reply
 /// from its first block, before any yield, and the reply comes back to full
 /// level over `ONSET_FADE_RISE_CHUNKS` once the run comes to nothing. On
 /// lamp-52e6 on 5 Nov a played "Stop" was lost under the lamp's voice at
@@ -1729,7 +1729,7 @@ fn with_backchannel_holds_and_heard_always_a_backchannel_resumes_the_reply() {
 }
 
 /// lamp-52e6 on 25 Oct (#2939): "Hmm, interesting.", an aside said over a
-/// story, committed and stopped it 4 of 4 times. With `LAMP_ASIDES_HOLD=on`
+/// story, committed and stopped it 4 of 4 times. With the aside rule
 /// as well as backchannel holds it resumes the reply on both rules; without
 /// it, it commits as before; a longer line still cuts in.
 #[test]
@@ -2201,7 +2201,7 @@ fn heard_always_hears_a_stop_in_a_late_yield_over_its_own_tail() {
 /// a note, which only a request is given; the trace holds none of its
 /// words. And the product unit keeps no words or audio of the stop words
 /// anywhere (`LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS`,
-/// `LAMP_BACKCHANNEL_DEBUG` unset).
+/// backchannel logging unset).
 #[test]
 fn heard_always_uses_a_lines_words_only_to_judge_a_stop() {
     // A made-up line with a secret in it.
@@ -2228,7 +2228,6 @@ fn heard_always_uses_a_lines_words_only_to_judge_a_stop() {
     for kept in [
         crate::stop_words::AUDIO_ENVIRONMENT,
         crate::stop_words::COUNTS_ENVIRONMENT,
-        crate::stop_words::BACKCHANNEL_DEBUG_ENVIRONMENT,
     ] {
         assert!(!PRODUCT_UNIT.contains(kept), "the product sets {kept}");
     }

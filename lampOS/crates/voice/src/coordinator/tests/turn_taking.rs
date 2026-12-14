@@ -1335,7 +1335,7 @@ fn the_first_request_after_a_stop_says_so_in_its_start() {
 
 /// A request begun soon after the lamp's words finished says so in its
 /// Start, for the model to be told it may follow on, and in its record
-/// (`LAMP_FOLLOWS_ON=on`, #829, the first builder at 09:01); any other
+/// (follows on, #829, the first builder at 09:01); any other
 /// says nothing. Nor does the first request after a Stop, which is told the
 /// lamp's words are over (the reviewer on #1278).
 #[test]
@@ -2236,7 +2236,7 @@ fn a_line_the_lamp_starts_waits_out_the_rooms_sound_until_it_sounds() {
 /// room. Whether the room was busy as a reply began was taken before the
 /// room counted the turn the request displaced. Now it is taken after: two
 /// unanswered turns and a third displaced by the request make the answer's
-/// room busy, so `LAMP_CUT_IN_OVER_BED` is in force for it.
+/// room busy, so the busy-room rule is in force for it.
 #[test]
 fn the_turn_a_request_displaces_counts_toward_the_room_its_answer_began_in() {
     let mut room = crate::body_link::Attention::default();

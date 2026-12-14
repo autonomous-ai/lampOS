@@ -1,5 +1,5 @@
 //! A line begun soon after the lamp's own words finished may follow on
-//! from them (`LAMP_FOLLOWS_ON=on`, #829, the first builder at 09:01 on
+//! from them (follows on, #829, the first builder at 09:01 on
 //! 17 October 2026). Off unless set.
 //!
 //! Why: on lamp-4ace at 08:58, in a quiet room with one person, "Hey Lamp,
@@ -19,9 +19,6 @@
 //! lamp did, in the file's own words: whether the line follows on is still
 //! the model's to judge, so talk that doesn't stays unanswered.
 
-/// Where the coordinator reads the switch. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_FOLLOWS_ON";
-
 /// How soon after the lamp's words finished playing a line may follow on
 /// from them: the first builder's "at least 20 s" (#829, 09:01). The
 /// conversation itself is going on for 45 s from the answer's start
@@ -30,15 +27,6 @@ pub const WITHIN_US: u64 = 20_000_000;
 
 /// What the model is told beside such a line.
 pub const NOTE: &str = "(For you to know, not to answer: you said something a moment ago, so what you hear now may follow on from it.)";
-
-/// Whether the switch is on in this process's environment.
-pub fn on() -> bool {
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn on_for(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// Whether a line whose speech began at `began_us` may follow on from the
 /// lamp's words, which last finished playing at `ended_us`: with the
@@ -83,13 +71,5 @@ mod tests {
         assert!(due(true, over(false, false), ended, 112 * S));
         assert!(!due(true, over(true, false), ended, 112 * S));
         assert!(!due(true, over(false, true), ended, 112 * S));
-    }
-
-    #[test]
-    fn the_switch_is_on_only() {
-        assert!(on_for(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("yes")] {
-            assert!(!on_for(value), "{value:?}");
-        }
     }
 }

@@ -1907,14 +1907,6 @@ fn worker_command(
             role,
             var(crate::local_time::KERNEL_CLOCK_ENVIRONMENT).as_deref(),
         ))
-        .envs(near_calibrated_worker_environment(
-            role,
-            var(crate::attention::NEAR_CALIBRATED_ENVIRONMENT).as_deref(),
-        ))
-        .envs(face_gap_worker_environment(
-            role,
-            var(crate::memory_scope::GAP_ENVIRONMENT).as_deref(),
-        ))
         .envs(desk_owner_hold_worker_environment(
             role,
             var(crate::at_desk::ENVIRONMENT).as_deref(),
@@ -3117,26 +3109,6 @@ fn kernel_clock_worker_environment(
         .then_some((crate::local_time::KERNEL_CLOCK_ENVIRONMENT, "on"))
 }
 
-// This home's near bar (#753), to the two routes' workers, which judge a
-// call with it: the exact `on`.
-fn near_calibrated_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::attention::NEAR_CALIBRATED_ENVIRONMENT, "on"))
-}
-
-// A known face's held gap (#2176 row 5b), to the one route whose memory
-// scope holds it: the second's, the exact `on`.
-fn face_gap_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::memory_scope::GAP_ENVIRONMENT, "on"))
-}
-
 // Who is at the desk (#9372), to the one route whose face cache feeds it
 // (`at_desk::saw`, from `FaceCache::replace_marked`): the exact `on`.
 fn desk_owner_hold_worker_environment(
@@ -3470,8 +3442,6 @@ fn second_route_worker_environment(
         crate::day_tally::SWITCH,
         crate::second_provider::STAGE_CLOCKS_ENVIRONMENT,
         crate::second_provider::SPEECH_WARM_SOON_ENVIRONMENT,
-        crate::second_provider::SPEECH_SOCKET_ENVIRONMENT,
-        crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT,
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
@@ -4266,30 +4236,6 @@ mod tests {
         }
     }
 
-    /// #753: this home's near bar reaches the two routes' workers, which
-    /// judge a call with it, and only as the exact `on`.
-    #[test]
-    fn the_near_bars_switch_reaches_the_two_routes_only() {
-        let on = Some(std::ffi::OsStr::new("on"));
-        for role in ["provider", "second"] {
-            assert_eq!(
-                near_calibrated_worker_environment(role, on),
-                Some((crate::attention::NEAR_CALIBRATED_ENVIRONMENT, "on")),
-                "{role}"
-            );
-        }
-        for role in ["capture", "speaker"] {
-            assert_eq!(near_calibrated_worker_environment(role, on), None, "{role}");
-        }
-        for off in [
-            None,
-            Some(std::ffi::OsStr::new("ON")),
-            Some(std::ffi::OsStr::new("")),
-        ] {
-            assert_eq!(near_calibrated_worker_environment("provider", off), None);
-        }
-    }
-
     /// #7767: `LAMP_NOTICING_BY_DEFAULT` reaches the Live and second routes'
     /// workers, only as the exact `on`: their desk-noticing functions read it
     /// in their own process (lamp-06c1, 26 Nov: the second worker lacked it).
@@ -5062,8 +5008,6 @@ mod tests {
                     crate::policy_goals::ENVIRONMENT,
                     crate::history_forget::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
-                    crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
-                    crate::memory_scope::GAP_ENVIRONMENT,
                     crate::at_desk::ENVIRONMENT,
                     crate::at_desk::OWNER_AWAY_ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
@@ -5121,8 +5065,6 @@ mod tests {
                     "on"
                 } else if name == crate::second_config::SPEECH_MODEL_ENV {
                     "gemini-3.8-flash-lite-tts"
-                } else if name == crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT {
-                    "eleven_flash_v2_5"
                 } else if name == crate::second_config::KEY_TERMS_ENV {
                     "Hanoi"
                 } else if name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
@@ -5141,7 +5083,6 @@ mod tests {
                     || name == crate::day_tally::SWITCH
                     || name == crate::second_provider::STAGE_CLOCKS_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_WARM_SOON_ENVIRONMENT
-                    || name == crate::second_provider::SPEECH_SOCKET_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
@@ -5311,7 +5252,6 @@ mod tests {
             (
                 "provider",
                 vec![
-                    "LAMP_ATTENTION_NEAR_CALIBRATED=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
                     "LAMP_FACE_STICKY=on",
                     "LAMP_KEEP_DATES=on",
@@ -5366,7 +5306,6 @@ mod tests {
                     "LAMP_APP_TOOLS=on",
                     "LAMP_APP_TRIGGERS=on",
                     "LAMP_ATTACHMENTS=on",
-                    "LAMP_ATTENTION_NEAR_CALIBRATED=on",
                     "LAMP_CARE_LINE=on",
                     "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",
                     "LAMP_CARE_REGION=VN",
@@ -5380,7 +5319,6 @@ mod tests {
                     "LAMP_DESK_OWNER_HOLD=on",
                     "LAMP_EYES_SPEAKING=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
-                    "LAMP_FACE_GAP_HOLD=on",
                     "LAMP_FACE_NO_FACE_HOLD=on",
                     "LAMP_FACE_QUESTION_NOT_ASK=on",
                     "LAMP_FACE_SAVE_KNOWN_ONLY=on",
@@ -5562,8 +5500,6 @@ mod tests {
                     "LAMP_SECOND_SPEAKING_FACE=on",
                     "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
-                    "LAMP_SECOND_SPEECH_SOCKET=on",
-                    "LAMP_SECOND_SPEECH_SOCKET_MODEL=eleven_flash_v2_5",
                     "LAMP_SECOND_SPEECH_WARM_SOON=on",
                     "LAMP_SECOND_STAGE_CLOCKS=on",
                     "LAMP_SECOND_STT_SEARCH=on",
