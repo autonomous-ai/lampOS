@@ -364,8 +364,9 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
         // otherwise, so nothing is handed to an agent outside it.
         EngineKind::Codex => process_config(engine)
             .map(|cfg| Box::new(lamp_agent_gateway::codex::session(cfg)) as Box<dyn DirectSession>),
-        EngineKind::Claude => process_config(engine)
-            .map(|cfg| Box::new(lamp_agent_gateway::claude::session(cfg)) as Box<dyn DirectSession>),
+        EngineKind::Claude => process_config(engine).map(|cfg| {
+            Box::new(lamp_agent_gateway::claude::session(cfg)) as Box<dyn DirectSession>
+        }),
         _ => None,
     }
 }
@@ -376,8 +377,12 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
 /// engines have none.
 pub fn process_config(engine: EngineKind) -> Option<lamp_agent_gateway::process::Config> {
     let (name, gate): (_, fn() -> Result<(), String>) = match engine {
-        EngineKind::Codex => (lamp_agent_gateway::codex::NAME, || fence_gate(EngineKind::Codex)),
-        EngineKind::Claude => (lamp_agent_gateway::claude::NAME, || fence_gate(EngineKind::Claude)),
+        EngineKind::Codex => (lamp_agent_gateway::codex::NAME, || {
+            fence_gate(EngineKind::Codex)
+        }),
+        EngineKind::Claude => (lamp_agent_gateway::claude::NAME, || {
+            fence_gate(EngineKind::Claude)
+        }),
         _ => return None,
     };
     Some(lamp_agent_gateway::process::Config {
