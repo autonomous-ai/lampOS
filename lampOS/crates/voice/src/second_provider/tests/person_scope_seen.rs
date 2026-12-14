@@ -10876,6 +10876,26 @@ async fn a_name_held_sticky_beside_a_speaking_face_marks_no_guest() {
     );
 }
 
+/// Both desk overrides are thread-local. The blocking worker must see the
+/// same switches as the turn so keeps_for waits for the late look when
+/// keeper_within reaches its deadline first. Clear them before worker reuse.
+struct OwnerAwaySwitches;
+
+impl OwnerAwaySwitches {
+    fn set(away: bool) -> Self {
+        crate::at_desk::set_on_for_test(true);
+        crate::at_desk::set_owner_away_for_test(away);
+        Self
+    }
+}
+
+impl Drop for OwnerAwaySwitches {
+    fn drop(&mut self) {
+        crate::at_desk::set_owner_away_for_test(false);
+        crate::at_desk::set_on_for_test(false);
+    }
+}
+
 /// One "remember" line under `LAMP_DESK_OWNER_HOLD`, with
 /// `LAMP_OWNER_AWAY_KEEP` as `away` (#9374): the owner, A, named at the
 /// desk before it and the cache cold, so the line is admitted as the room's
@@ -10892,8 +10912,7 @@ async fn owner_away_line(
     in_view: Vec<(&'static str, bool)>,
 ) -> Vec<Option<String>> {
     let a = crate::remember::person_id("A");
-    crate::at_desk::set_on_for_test(true);
-    crate::at_desk::set_owner_away_for_test(away);
+    let _switches = OwnerAwaySwitches::set(away);
     crate::known_faces::owner_for_test(Some(Some("A".into())));
     let eyes = Arc::new(SpeakingFaces::default());
     let path = known_file(what, &eyes);
@@ -10923,6 +10942,7 @@ async fn owner_away_line(
         let kept = kept.clone();
         Box::pin(async move {
             let keeps = tokio::task::spawn_blocking(move || {
+                let _switches = OwnerAwaySwitches::set(away);
                 let _ = lease.keeper_within(KEEPER_WAIT);
                 lease.keeps_for(crate::remember::REMEMBER)
             })
@@ -10973,8 +10993,6 @@ async fn owner_away_line(
     clean(&path);
     crate::at_desk::forget();
     crate::known_faces::owner_for_test(None);
-    crate::at_desk::set_owner_away_for_test(false);
-    crate::at_desk::set_on_for_test(false);
     keeps.lock().unwrap().clone()
 }
 
