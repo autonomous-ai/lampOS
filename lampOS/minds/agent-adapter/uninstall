@@ -17,7 +17,10 @@ set -u
 [ $# = 2 ] || { echo "usage: uninstall MIND_DIR CLAUDE_CONFIG_DIR"; exit 2; }
 case "$1" in /?*/mind) ;; *) echo "uninstall: MIND_DIR must end in /mind: $1"; exit 2 ;; esac
 case "$2" in /var/lib/lampos-agents/?*/config) ;; *) echo "uninstall: CLAUDE_CONFIG_DIR must be /var/lib/lampos-agents/<account>/config: $2"; exit 2 ;; esac
+case "${2#/var/lib/lampos-agents/}" in */*/*) echo "uninstall: CLAUDE_CONFIG_DIR must be /var/lib/lampos-agents/<account>/config: $2"; exit 2 ;; esac
 [ "$2" != "${1%/mind}" ] || { echo "uninstall: CLAUDE_CONFIG_DIR is the account's home: $2"; exit 2; }
+case "$1/" in "$2/"*) echo "uninstall: MIND_DIR is CLAUDE_CONFIG_DIR or inside it"; exit 2 ;; esac
+case "$2/" in "$1/"*) echo "uninstall: CLAUDE_CONFIG_DIR is MIND_DIR or inside it"; exit 2 ;; esac
 for p in "$1" "$2"; do
   case "$p" in *..*|*//*|*/) echo "uninstall: refusing path $p"; exit 2 ;; esac
   [ -L "$p" ] && { echo "uninstall: refusing link $p"; exit 2; }

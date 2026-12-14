@@ -99,8 +99,11 @@ handles the credentials.
   ([permissions](https://code.claude.com/docs/en/permissions),
   [settings reference](https://code.claude.com/docs/en/settings-reference)):
   `permissions.blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`
-  `true` (file tools refuse paths outside the working folder in every mode; Claude Code 2.1.257
-  and 2.1.314 or later), `disableBypassPermissionsMode: "disable"`, `allow` =
+  `true` (file tools refuse paths outside the working folder in every mode; the versions are from
+  [settings](https://code.claude.com/docs/en/settings), "Exceptions to managed settings precedence":
+  `permissions.blockReadsOutsideWorkingDirectories` needs v2.1.257 or later and
+  `permissions.blockWritesOutsideWorkingDirectories` v2.1.314 or later; the lamp has 2.1.346),
+  `disableBypassPermissionsMode: "disable"`, `allow` =
   `Read(//<folder>/**)`, `Edit(//<folder>/**)`, `Write(//<folder>/**)` (`//` is an absolute
   path), `WebSearch`, `WebFetch`, `Agent`, `mcp__lamp`, and `deny` = `Bash` (a bare deny
   removes the tool) and `Read`/`Edit` of `<CLAUDE_CONFIG_DIR>/.credentials.json`. No bare file
@@ -124,11 +127,13 @@ handles the credentials.
 Claude Code writes a transcript of every turn, with the words and any camera picture, to
 `$CLAUDE_CONFIG_DIR/projects/<folder>/<session>.jsonl`, and its auto memory notes beside it;
 the adapter's own `run/claude/` holds any notes the agent writes. The adapter resumes that one
-session, so the transcript lives for the window. Retention is bounded: `cleanupPeriodDays: 1`
-deletes idle sessions' transcripts after a day, `fileCheckpointingEnabled: false` keeps no copies
-of edited files, and `uninstall` deletes all of it at put-back. `adapter.log` holds timings and
-counts only, never words. The instruction tells the person the conversation and pictures are
-kept until the test ends.
+session, so the transcript lives for the window. Every turn, with its words and pictures, also
+goes to the signed-in Claude account. `cleanupPeriodDays: 1` deletes idle sessions' transcripts,
+but only in a sweep when Claude Code starts, and it does not cover auto memory; so on the lamp
+the retention is bounded by `uninstall`, which deletes all of it at put-back.
+`fileCheckpointingEnabled: false` keeps no copies of edited files. `adapter.log` holds timings
+and counts only, never words. The instruction tells the person that the conversation and
+pictures go to this mind's Claude account and stay on the lamp until the test ends.
 
 The adapter caches the allowed function declarations from voice requests in `functions.json`
 beside the script. It can learn them even on pass-through turns. For a first
