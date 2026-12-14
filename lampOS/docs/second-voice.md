@@ -4102,8 +4102,8 @@ after a take-over, but now for every turn:
   light's setters, so the model guessed. The worker's journal says once at
   start that each turn is told the light. Off, or with no bus, the system
   message is as before, byte for byte.
-- **What the lamp knows of the room** (`LAMP_VOICE_WORLD_CONTEXT=on`, off
-  unless set; `world_told`, the core loop's step 2, #9152): each turn's
+- **What the lamp knows of the room** (`world_told`, the
+  core loop's step 2, #9152): each turn's
   system message carries, after the light's line, one line made from
   `lamp-world`'s kept `world/state` (#9154): "What you know of the room
   now: 1 person is in view, known to you, facing you; you last spoke 8 s
@@ -4123,7 +4123,7 @@ after a take-over, but now for every turn:
   (`FRESH_FOR_MS`), or none at all tells nothing. The line is 31 words (142
   bytes) for one known person at the desk and 44 (211 bytes) for two
   people talking to each other after a reminder: about 40 to 60 tokens more
-  in each turn's request. Off, or with no bus, the message is as before,
+  in each turn's request. With no bus the message is as before,
   byte for byte.
 - **Goals set by voice** (`LAMP_VOICE_GOALS=on`, off unless set;
   `policy_goals`, the core loop's step 6, #9152): the model gets one
