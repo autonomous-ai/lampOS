@@ -694,7 +694,7 @@ held it with no end. Whose speech it is is not known where news waits: the
 voice keeps only when anyone was heard (`last_speech_us`), and the
 asker-first rule only the asker's level inside one reply.
 
-A settled agent's news (not progress, not news told once more) that has
+A settled agent's news (excluding progress) that has
 waited `task_news::WAITS_AT_MOST` since the voice had it is now told at the
 next pause of a second in anyone's speech (`PAUSE_US`), never over the
 lamp's own words (`AFTER_LAMP_US`, no reply under way); a busy room no
@@ -885,7 +885,7 @@ on lamp-75c9 on 22 October, when a new target's folder was missing from the
 laptop. **`serve --folder-missing`** (#2840, off unless set): such a task
 ends `not_sent` with `folder_missing`, and the voice tells it with Task
 news' `failed_folder` words: the work didn't start, as the folder it works
-in isn't on their computer (by its name with `LAMP_TASKS_MACHINE_NAMES`),
+in isn't on their computer,
 and has to be made there first. A `new` Harness refuses as no daemon runs
 on this computer ("Harness is not running here. Start it with `harness
 start`.", Harness CLI's `NOT_RUNNING`, on stderr or stdout) ends `not_sent`
@@ -1198,9 +1198,8 @@ started once its answer is told:
       gaps (`audio_written_with_playback_gaps_unscored`, "was not heard
       whole: its harness stays open" at 21:21:53). Its harness was closed
       only at 21:22:37, 71 s after idle. Now `told` is sent as its news
-      begins, and the close (a read, then `harness close`) follows it. Heard whole still decides alone whether the news is
-      told once more (`LAMP_TASK_NEWS_RETELL`, #4342), which reads the answer
-      kept in the store, so needs no open session. The journal says "was
+      begins, and the close (a read, then `harness close`) follows it.
+      The journal says "was
       not heard whole (…): begun, so its harness closes" or "was cut short
       (…): begun, so its harness closes".
     - **Only a finished task closes:** `close_due` closes only an agent
@@ -1209,7 +1208,7 @@ started once its answer is told:
     - **Test:** `news_not_heard_whole_is_never_handed_on`,
       `news_cut_short_is_never_handed_on`,
       `news_heard_whole_is_handed_on_as_the_turn_ends` (coordinator) and
-      `news_begun_closes_its_harness_at_once_and_is_still_told_once_more`
+      `news_begun_closes_its_harness_at_once_without_repeating`
       (`task_news`).
     - **Sent off the coordinator's loop,** on a thread of the news's own.
       If the tasks part can't be reached (restarting, say), it's sent again
@@ -1751,26 +1750,15 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     The journal says how many, never which.
   - **Told:** `{"op":"targets"}` gives `name` beside `alias` and `engine`
     for a target that has one.
-  - **Said, with `LAMP_TASKS_MACHINE_NAMES=on`** (off unless set): the
-    voice reads the targets (as for who gets the work) and keeps the names
-    by alias. The read-back's `where` names the computer the work was
-    prepared for, "Claude Code on your MacBook Air", and a single task's
-    news says the rest of its answer, or that its agent waits, is "on
-    their MacBook Air". With no name for that target, or without the
-    switch, both read as today ("the office computer", "their computer").
-    The descriptions and the session note are not changed: the longest
-    description is at 1,014 of the service's 1,024 bytes, and the computer
-    there isn't yet chosen. Nor are news of several tasks at once, which
-    may be on several computers, and `check_agent_task`'s.
+  - **Spoken wording.** Voice selects computers by alias. A hand-over
+    says "the office computer" and its news says "their computer".
+    Neither uses the target's device name.
   - **Tests:** `runtime::tests::names_from_machines_are_clean_labels_by_alias`,
     `runtime::tests::the_names_file_is_read_strictly`,
     `runtime::tests::names_are_written_beside_the_parts_own_targets`,
     `tests/runtime.rs`: `targets_from_machines_are_written_and_used_while_signed_in`
     (the names told, and a rename), the voice's
-    `agent_tasks::tests::with_machine_names_each_computer_is_said_by_its_own_name`
-    (two computers, one with none, the switch off; a read-back that
-    ignores the names fails it) and
-    `agent_tasks::tests::the_machine_names_switch_is_taken_on_its_own`.
+    `agent_tasks::tests::read_back_and_task_news_use_generic_computer_wording`.
 - **Which agents each computer has** (`--engines-from-machines`, only with
   `--targets-from-machines`; off unless set, #5199). Without it every
   target written from the machines gets `ENGINE`, and a hand-over to an
@@ -1845,12 +1833,10 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     Devin's cloud, is never refused. A refusal has the machines and their
     engines looked at again at once (at most once in 30 s), so a computer
     woken or an agent signed in since is known by the next ask.
-  - **Said:** the voice tells the model one plain line a code, naming the
-    agent and the computer as the read-back does ("your MacBook" with
-    `LAMP_TASKS_MACHINE_NAMES`, else "the office computer"): "Codex wasn't
-    found on your MacBook.", "Your MacBook seems to be asleep or offline.",
-    "Claude Code isn't signed in on your MacBook.", each with "Nothing was
-    handed over." and what would let it go, never "just now".
+  - **Spoken errors.** The model gets a plain line naming the agent and
+    the office computer, for example "Codex wasn't found on the office
+    computer." The line explains that nothing was handed over and what
+    would let the task proceed.
   - **The staff:** `{"op":"targets"}` gives `installed: false` beside a
     target whose engine is said not installed on that computer (the
     explicit `installed: false` above; never an unknown, #8283), and the
@@ -8150,41 +8136,11 @@ used only to say it.
   (`LAMP_TASKS_TOLD`), read again on each pass. With `--close-told`,
   once its telling begins (#6530), a task's observation is also marked
   `told` in the tasks part, so that its harness can be [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
-- **Told once more when not heard** (#4342, off unless
-  `LAMP_TASK_NEWS_RETELL=on`). News is kept as told the moment it is taken
-  to tell (`TaskNews::tell`) or answered (`check_agent_task`), before
-  anyone hears it. On lamp-c0a4 on 3 November a task's done news rode on a
-  `check_agent_task` answer ("request 109 was answered the news (…); it
-  rides on the turn"), the person cut the answer short ("was cut short
-  (user_interrupted): its harness stays open"), the Task news skill's ask
-  expired, the tasks part's `told` stayed null, and the news was never said
-  again. With the switch, settled news (done, failed, stopped, or an agent
-  waiting for the person, and a hand-over that failed) whose turn was cut
-  short or ended not heard whole is told once more. That includes news
-  played through with gaps (#4035): on lamp-c0a4
-  on 3 November such a news, played under someone's words that made no
-  request (`audio_written_with_playback_gaps_unscored`), was otherwise
-  neither told again nor closed. It is told once more
-  (`TaskNews::not_heard`): the reader offers it again though it is kept as
-  told, with the note's words worked out afresh, and the voice tells it
-  itself, alone, at the next quiet pause: someone there and nothing said by
-  or to the lamp for 15 s (`QUIET_US`), whatever `LAMP_TASK_NEWS_AT_PAUSE`
-  says, so the person speaking always wins; it never waits for a skill's
-  ask, which is long gone. Only within 30 minutes of the work settling
-  (`RETELL_WITHIN_MS`, the note's `until`). Taken the second time
-  (`task_news` record `retold: true`), it is never told again unasked: not
-  heard whole again, it is let go, two tries in all, the first one
-  included. Heard whole in the meantime (asked and answered), it is not
-  told again. Its harness doesn't wait for it: the tasks part was told when
-  its first telling began, heard whole or not, so its `told` is set and the
-  harness closed (#6530); the retelling reads the answer kept in the store. Progress and a sign-in's question are never told again
-  this way (progress is the Policy's to time; a sign-in asks again its own
-  way). Off, news not heard whole stays as before: kept as told, said only
-  when asked.
-  A task waiting for the person (`needs-input`, as the push wait ends it) is
-  already told once by its own words above ("Claude Code is waiting for
-  you on your computer"), the same question never twice; the switch only
-  gives it its one more try when that telling was cut short.
+- **Interrupted news.** Once the voice takes settled news to tell, it stays
+  recorded as told even if the person interrupts or playback has gaps.
+  The voice can still answer a direct question about the task. The
+  `task_news` record keeps `retold: false` for compatibility. An interrupted
+  sign-in question follows its separate retry rule (#5198).
 - **Asked** (`check_agent_task`). "How's it going?" or "what did Claude Code
   say?" is answered at once from what was last seen, with no new read; a
   finished answer heard this way is kept as told, so it is not told again
@@ -8859,35 +8815,13 @@ for the link left those sessions without any function).
 What a prepared or handed-over task is, and what reaches the tasks part, is
 unchanged.
 
-### The person's own accounts, asked of their computer (#1676, off unless `LAMP_TASKS_ACCOUNTS=on`)
+### Personal accounts and hand-overs
 
-With the tasks part (the voice's `--tasks-accounts`, right after
-`--tasks-asked`, which is always passed). The lamp keeps no calendar, email or other account of the
-person's: their computer's agent has those connectors, so the lamp hands such
-an ask over (the owner, 19 Oct 07:1x, "via hand-overs").
+A calendar or email question alone does not instruct the lamp to delegate
+to a computer. For a hand-over, the person can explicitly ask the agent
+on the computer. The ordinary read-back and confirmation rules apply.
+See `the_session_note_does_not_delegate_personal_accounts_by_default`.
 
-- **The session note** (`agent_tasks::session_note`) says the person's own
-  calendar, meetings, email and other accounts are on their computer, not
-  with the lamp, and that the lamp's timers and reminders are not their
-  calendar. An ask about them ("what's on my calendar today", "any email
-  from …", "when is my next meeting") is handed over with
-  `start_agent_task`, in the person's words, and its answer told when it
-  comes, never answered from what the model knows or from `list_reminders`.
-- **No office:** the descriptions, the note and the read-back's `where` say
-  "the person's computer", not their office computer, since a home has no
-  office. Nothing else in the descriptions changes, so each fits its 1,024
-  bytes as before (`every_description_fits_the_service_whatever_the_switches`
-  covers the switch).
-- **No new function:** the session's 32 functions are nearly all used, so
-  this is wording only. The read-back and the person's yes come first, as
-  for any hand-over: the ask leaves the lamp for their computer.
-- **Not yet shown:** an ask answered end to end on a lamp. It needs the
-  computer's agent to have calendar and mail connectors in a session Harness
-  starts, which is the owner's to set up (#1676); until then it's shown with
-  an ask that needs none.
-
-Tests: `agent_tasks::tests::with_accounts_the_persons_calendar_and_email_are_handed_over_and_no_office_is_named`,
-`agent_tasks::tests::the_accounts_switch_is_on_only_with_asked_and_taken_after_it`.
 
 ### A question for one of the staff is theirs (off unless `LAMP_TASKS_QUESTIONS=on`)
 
@@ -9088,8 +9022,8 @@ finish?" for any recent piece of work.
   are the tasks part's own memory and store: no Harness call, so the answer
   comes at once. It needs `lamp-tasks serve --progress`.
 - **What the model is given**, for each task, newest first: `who` (the
-  agent's name, as the news says it), `where` ("their computer", or the
-  computer's own name with `LAMP_TASKS_MACHINE_NAMES`), `asked` (the task's
+  agent's name, as the news says it), `where` ("their computer" for
+  computer work), `asked` (the task's
   words, or a question task's question, at most 120 characters), `state` in
   plain words ("still working on it", "finished", "waiting for the person
   to answer it on their computer", "stopped without finishing", "handed
@@ -9098,8 +9032,7 @@ finish?" for any recent piece of work.
   a working agent was last active 3 or more minutes ago, `last_step` as
   `{"untrusted": "…"}` (at most 160 characters, quoted), and, for settled
   work, `told`: its news **began** to be told, heard whole or not (#6530,
-  the first builder's 23:14 on #6059); whether it was heard whole decides
-  only a retell (`LAMP_TASK_NEWS_RETELL`). `not_listed` counts what the record left out. No task
+  the first builder's 23:14 on #6059). `not_listed` counts omitted tasks. No task
   number, store or machine id. Every word of `asked` and `last_step` that
   looks like a path (it holds `/` or `\`, or starts with `~`) is given as
   "a file", so a folder or a username never reaches the model
@@ -9702,7 +9635,7 @@ the model also has `harness_status`. It answers "is Harness signed in?",
   - `computers`: each computer once, in the targets' order (targets with
     the same own name are one computer), with the agents it has by name.
     It is always called by its first alias (`office`), never by its own
-    name, `LAMP_TASKS_MACHINE_NAMES` or not, since a device name often holds
+    name, since a device name often holds
     a person's name (Thirteen's P2 on #6222; the first builder, 11 Nov). A target
     whose engine wasn't found there (`installed: false`, #5199), one whose
     alias isn't an alias's shape, and an engine the voice doesn't know are
@@ -9730,7 +9663,7 @@ the model also has `harness_status`. It answers "is Harness signed in?",
 - **Tests** (`agent_tasks`):
   - `harness_status_is_declared_and_run_only_with_its_switch`;
   - `harness_status_says_the_sign_in_the_computers_and_the_work_as_counts`
-    (each `signed_in`, grouping, aliases only, names on or off, the cap, no task words, within
+    (each `signed_in`, grouping, aliases only, the cap, no task words, within
     500 ms of a local tasks part);
   - `harness_status_refused_says_it_lightly`;
   - `harness_status_signed_out_with_the_lamps_own_target_says_computers_need_the_sign_in`
@@ -9951,7 +9884,7 @@ never have asked or taken an answer on a lamp).
 - **A question talked over is asked at the next pause** (#5198): when the
   question's turn ends not heard whole, cancelled (the person talks over
   it: `cancel_reply`) or finished with its audio cut or unheard
-  (`heard_news`), the coordinator hands its news to `TaskNews::not_heard`.
+  (`heard_news`), the coordinator calls `NotHeard::not_heard` for that turn.
   A sign-in's question among it is offered again at once
   (`AskAgain::cut`), not 30 s later, so it is told at the next pause. It
   still counts toward `ASKED_MOST`: one talked over on its last telling is

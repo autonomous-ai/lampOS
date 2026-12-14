@@ -5201,8 +5201,6 @@ fn provider_arguments(
     arguments.extend(crate::session_fact::arguments_from_environment());
     arguments.extend(crate::room_told::arguments_from_environment());
     arguments.extend(crate::air_told::arguments_from_environment());
-    arguments.extend(crate::seems_told::arguments_from_environment());
-    arguments.extend(crate::doing_told::arguments_from_environment());
     arguments.extend(crate::health_told::arguments_from_environment());
     arguments.extend(crate::day_shed::arguments_from_environment());
     if keep_link {
@@ -7633,10 +7631,6 @@ fn conversation_with_gate_inner(
     // an ordinary start, the lamp silent, may begin at it. Off unless set;
     // only with first words kept.
     detector.keep_soft_starts(first_words && crate::activity::soft_start());
-    // A line that ends leaves its trailing quiet as the next line's
-    // pre-roll (`LAMP_END_KEEPS_REACH_BACK=on`, #7095): a request said
-    // straight after a bare "Hey Lamp," keeps its first word. Off unless set.
-    detector.keep_end_leads(crate::activity::end_keeps_reach_back());
     let hold = match (duplex, first_words) {
         (true, true) => Hold::DUPLEX.keeping_first_words(),
         (true, false) => Hold::DUPLEX,
@@ -10527,13 +10521,6 @@ fn conversation_with_gate_inner(
             }
             let under_floor = faint
                 .is_some_and(|faint| !near.hears(heard_level, faint, frame.read_completed_at_us));
-            if near.opened_by_name() {
-                eprintln!(
-                    "lamp-voice: a heard name held the faint floor open: a block at level {heard_level} under the floor {} was heard ({})",
-                    faint.unwrap_or_default(),
-                    crate::room_floor::NAME_OPENS_ENVIRONMENT
-                );
-            }
             if judged_blocks.len() == 200 {
                 judged_blocks.pop_front();
             }
@@ -12840,28 +12827,12 @@ fn conversation_with_gate_inner(
                 }
             }
             long_make_finish.clear();
-            let told_news = current.news.clone();
+            // Interrupted sign-in questions use the turn's own notification (#5198).
             let heard = current.heard_news(&speaker_pending, snapshot);
-            // Not heard whole, played through with gaps included (#4035):
-            // told once more at the next quiet pause, with
-            // `LAMP_TASK_NEWS_RETELL=on` (#4342). Its harness is closed all
-            // the same once its telling began (#6530). On lamp-c0a4 on 3 Nov a news
-            // played through with gaps under someone's words was otherwise
-            // neither told again nor closed.
-            let unheard = heard.is_empty();
-            if let Some(news) = task_news.as_mut() {
-                if !heard.is_empty() {
-                    news.heard(turn, heard);
-                } else if unheard && !told_news.is_empty() {
-                    // A sign-in's question went by the turn's own
-                    // `news_not_heard` in `heard_news` already (#5198).
-                    news.not_heard(
-                        told_news
-                            .into_iter()
-                            .filter(|key| crate::sign_in::asked_of(key).is_none())
-                            .collect(),
-                    );
-                }
+            if !heard.is_empty()
+                && let Some(news) = task_news.as_mut()
+            {
+                news.heard(turn, heard);
             }
             record(
                 trace,
@@ -13621,21 +13592,16 @@ fn conversation_with_gate_inner(
             stop_began_us = stop_began_us.max(Some(began));
         }
         // The name heard in a line the faint floor turned away: one log
-        // line a hearing (#5540). With `LAMP_NAME_OPENS_FLOOR_MS` a sure
-        // hearing, not in the lamp's own voice, also holds the floor open
-        // for the question after it (#8728).
+        // line a hearing (#5540).
         if reply_sounding(&playback_mask, reply, clock) {
-            near.sounding(clock);
             // `LAMP_NAME_QUIET`: nor is it a quiet call (`name_bright`).
             crate::name_bright::sounding(clock);
         }
         if let Some(names) = faint_names_in.as_mut()
             && let Some((began, score)) = names.newest_scored(clock)
+            && let Some(line) = faint_named.named(began, clock, score)
         {
-            near.named(began, clock, score);
-            if let Some(line) = faint_named.named(began, clock, score) {
-                eprintln!("{line}");
-            }
+            eprintln!("{line}");
         }
         if let Some(names) = name_in.as_mut()
             && let Some((began, score)) = names.newest_scored(clock)
@@ -15264,15 +15230,6 @@ fn conversation_with_gate_inner(
                 .map(|(current, key)| (current.owner.turn(), key.to_owned()));
             last_publish = monotonic_us();
         }
-        // News whose turn was cut short since the last tick: with
-        // `LAMP_TASK_NEWS_RETELL=on`, told once more at the next quiet
-        // pause (#4342).
-        let cut = crate::task_news::take_cut_short();
-        if !cut.is_empty()
-            && let Some(news) = task_news.as_mut()
-        {
-            news.not_heard(cut);
-        }
         // News whose telling began since the last tick: the tasks part is
         // told so, so its finished task's harness closes (#6530).
         let begun = crate::task_news::take_begun();
@@ -15336,7 +15293,7 @@ fn conversation_with_gate_inner(
                         crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
                     } else {
                         crate::task_news::quiet_for_news(
-                            (news.sign_in_waits() || news_at_pause) && !news.retelling_first(),
+                            news.sign_in_waits() || news_at_pause,
                             clock,
                             last_turn_us,
                             last_spoke_us,
@@ -15434,9 +15391,6 @@ fn conversation_with_gate_inner(
             last_publish = monotonic_us();
             news.short_told(clock);
         }
-        // News told once more waits for no conversation going on (15 s with
-        // nothing said by or to the lamp), whatever the pause switch says:
-        // the person speaking always wins (#4342).
         if let Some(news) = task_news.as_mut()
             && overdue_short.is_none()
             && !reminder_waiting
@@ -15455,7 +15409,7 @@ fn conversation_with_gate_inner(
                     crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
                 } else {
                     crate::task_news::quiet_for_news(
-                        at_pause && !news.retelling_first(),
+                        at_pause,
                         clock,
                         last_turn_us,
                         last_spoke_us,
@@ -15492,7 +15446,6 @@ fn conversation_with_gate_inner(
             && let Some(told) = if news_at_pause
                 && !news_by_skill
                 && ticket.is_none()
-                && !news.retelling_first()
                 && !says.as_ref().is_some_and(|says| {
                     says.asks_for(crate::say::Source::Tasks, monotonic_us())
                 }) {
@@ -15513,7 +15466,7 @@ fn conversation_with_gate_inner(
             record(
                 trace,
                 json!({"kind":"task_news","at_us":clock,"key":told.key,"also":told.also,"provider_session":provider_session,
-                    "retold":news.retold(&told.key),
+                    "retold":false,
                     "at_pause":news_at_pause || crate::sign_in::is_news(&told.key),"since_turn_ms":clock.saturating_sub(last_turn_us) / 1_000}),
             )?;
             snapshot = commit_written_turn(
@@ -17027,9 +16980,6 @@ fn news_for_skill(
     let (key, progress, task) = news
         .waiting()
         .map(|front| (front.key.clone(), front.progress.is_some(), front.task()))?;
-    // News told once more is the voice's own: its skill's ask is long gone
-    // (#4342; on lamp-c0a4 it expired while the news rode on an answer).
-    let retelling = news.retelling_first();
     let now_us = monotonic_us();
     let found_us = news.found_at(&key).map(|found| {
         now_us.saturating_sub(u64::try_from(found.elapsed().as_micros()).unwrap_or(u64::MAX))
@@ -17038,7 +16988,7 @@ fn news_for_skill(
     for_skill(
         says,
         crate::say::Source::Tasks,
-        by_skill && !progress && !retelling,
+        by_skill && !progress,
         &key,
         task,
         held,
@@ -20084,16 +20034,6 @@ fn record_cancelled_reply(
                 "its harness stays open"
             }
         );
-        // Told once more at the next quiet pause, with
-        // `LAMP_TASK_NEWS_RETELL=on` (#4342). A sign-in's question goes by
-        // the turn's own `news_not_heard` below, once (#5198).
-        let retold: Vec<String> = current
-            .news
-            .iter()
-            .filter(|key| crate::sign_in::asked_of(key).is_none())
-            .cloned()
-            .collect();
-        crate::task_news::cut_short(&retold);
         // A privacy mute, a privacy gap or the service stopping is no
         // talk-over: its question is not asked again at the next pause
         // (Jarvis's P3 on #5579).
@@ -22629,22 +22569,6 @@ mod tests {
         assert!(told(&["s1:2:4"], 480).is_empty());
         // Most of it lost to gaps: not heard.
         assert!(told(&["sign-in-7-asking"], 48_000).is_empty());
-    }
-
-    /// #4342 (b), lamp-c0a4: a turn telling news, cut short by the person
-    /// (`user_interrupted`), hands its news on to be told once more at the
-    /// next quiet pause (`LAMP_TASK_NEWS_RETELL=on`): the coordinator's
-    /// next tick takes it, once.
-    #[test]
-    fn news_a_turn_was_telling_when_cut_short_is_handed_on_once() {
-        let _ = crate::task_news::take_cut_short();
-        let (mut owner, mut current, _permit) = active_reply();
-        current.news = vec!["s1:2:4".into()];
-        let mut reply = Some(current);
-        let mut trace = SessionState::default();
-        cancel_reply(&mut owner, &mut reply, &mut trace, "user_interrupted").unwrap();
-        assert_eq!(crate::task_news::take_cut_short(), ["s1:2:4"]);
-        assert!(crate::task_news::take_cut_short().is_empty());
     }
 
     #[test]

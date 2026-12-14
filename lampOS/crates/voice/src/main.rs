@@ -313,7 +313,7 @@ fn run() -> Result<()> {
             // The functions and their answers as with the lead-in (#799) and with work asked of the staff handed over every time (#854), as always.
             // LAMP_TASKS_QUESTIONS=on: a question for the staff is theirs, as a question task.
             let questions=std::env::var(lamp_voice::agent_tasks::QUESTIONS_ENVIRONMENT).as_deref()==Ok("on");
-            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,accounts:false,machine_names:false,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
+            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
             // With the switch, each session is told after the persona what a lamp's would be (#854).
             let note=lamp_voice::agent_tasks::session_note(&place).unwrap_or_default();
             // The lamp's own light functions, as the actions part declares them, so a step warmer is told apart from the colour warm (#6456).

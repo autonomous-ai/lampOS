@@ -4432,6 +4432,11 @@ việc được cho máy tính và trợ lý nào, dù lamp-tasks biết cả ha
 cho mô hình thêm hàm `harness_status`. Hàm này trả lời "Harness đăng nhập chưa?",
 "đèn có những máy tính nào?" và "đèn giao việc được cho ai?".
 
+Khi đọc lại yêu cầu giao việc, đèn gọi máy là "the office computer".
+Khi báo kết quả, đèn dùng "their computer". Câu hỏi về lịch hoặc email
+không tự động chuyển cho trợ lý trên máy. Người dùng có thể yêu cầu rõ
+trợ lý nào thực hiện và xác nhận việc giao như bình thường.
+
 - **Đọc ở đâu.** Ba yêu cầu trên socket của phần tasks: `status` (lấy
   `signed_in`), `targets` (bí danh, tên riêng và engine của từng máy) và
   `tasks_now` (đếm số việc đang làm). Cả ba đều là bộ nhớ riêng của phần tasks,
@@ -4439,7 +4444,7 @@ cho mô hình thêm hàm `harness_status`. Hàm này trả lời "Harness đăng
 - **Mô hình nhận được.** `signed_in` (`yes`, `offline`, `no` hoặc `unknown`);
   `computers`: mỗi máy một lần (các target cùng tên riêng là một máy), luôn
   gọi bằng bí danh đầu tiên của máy (`office`), không bao giờ bằng tên riêng,
-  dù có `LAMP_TASKS_MACHINE_NAMES` hay không, kèm các trợ lý máy đó có (bỏ engine
+  kèm các trợ lý máy đó có (bỏ engine
   `installed: false`), tối đa ba máy, phần còn lại đếm trong
   `more_computers`; `working`: số việc đang làm, không có lời của việc nào,
   và bỏ trống khi `tasks_now` bị từ chối; `next`: chỉ trả lời điều được hỏi,
@@ -6219,7 +6224,7 @@ chờ không biết lời nói là của ai: giọng nói chỉ giữ lúc nghe 
 (`last_speech_us`), và luật người-hỏi-trước chỉ giữ mức âm của người hỏi
 trong một câu trả lời.
 
-Tin của một agent đã xong (không phải tiến độ, không phải tin kể lại) đã chờ
+Tin của một agent đã xong (không tính tiến độ) đã chờ
 `task_news::WAITS_AT_MOST` kể từ khi giọng nói có nó nay được kể ở quãng
 ngừng một giây kế tiếp trong lời nói của bất kỳ ai (`PAUSE_US`), không bao
 giờ đè lên lời của chính đèn (`AFTER_LAMP_US`, không có câu trả lời đang
@@ -6475,17 +6480,16 @@ lời nào (không có âm thanh, hoặc chỉ có thông báo lỗi) thì khôn
 harness để mở.
 
 Trong `tasks_now`, `told` của một việc đã xong nghĩa là tin của nó **đã bắt
-đầu** được kể, nghe trọn hay không (first builder, 23:14 trên #6059); việc
-nghe trọn chỉ quyết định có kể lại hay không (`LAMP_TASK_NEWS_RETELL`).
+đầu** được kể, dù người dùng có nghe trọn hay không. Nếu bị ngắt,
+đèn chỉ kể lại tin đó khi người dùng hỏi. Câu hỏi đăng nhập vẫn có
+quy tắc riêng để hỏi lại khi bị ngắt (#5198).
 
 - **Nghe trọn không còn quyết định việc đóng:** trên một đèn ngày 12/11, việc
   18 idle lúc 21:21:26, tin phát 21:21:32 đến 35 có khoảng trống
   (`audio_written_with_playback_gaps_unscored`, "was not heard whole: its
   harness stays open" lúc 21:21:53). Harness chỉ được đóng lúc 21:22:37,
   71 s sau khi idle. Giờ `told` được gửi khi tin bắt đầu, và việc đóng (đọc
-  lại, rồi `harness close`) theo sau. Nghe trọn chỉ còn quyết định tin có
-  được kể lại hay không (`LAMP_TASK_NEWS_RETELL`, #4342); việc kể lại đọc
-  câu trả lời đã giữ trong store, nên không cần phiên còn mở. Journal ghi
+  lại, rồi `harness close`) theo sau. Journal ghi
   "was not heard whole (…): begun, so its harness closes" hoặc "was cut
   short (…): begun, so its harness closes".
 - **Chỉ việc đã xong mới đóng:** `close_due` chỉ đóng agent `idle` có câu
@@ -6493,7 +6497,7 @@ nghe trọn chỉ quyết định có kể lại hay không (`LAMP_TASK_NEWS_RET
 - **Test:** `news_not_heard_whole_is_never_handed_on`,
   `news_cut_short_is_never_handed_on`,
   `news_heard_whole_is_handed_on_as_the_turn_ends` (coordinator) và
-  `news_begun_closes_its_harness_at_once_and_is_still_told_once_more`
+  `news_begun_closes_its_harness_at_once_without_repeating`
   (`task_news`).
 
 **Giữ lại khi đèn đang tắt mic hoặc đang nghe** (lamp-c0a4, 16/11 15:35):

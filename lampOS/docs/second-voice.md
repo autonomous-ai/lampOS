@@ -6199,49 +6199,9 @@ after a take-over, but now for every turn:
       line out (LAMP_SIMPLE_CALL)`. "Lamp," cut at a pause still carries
       into its question, since its own line is a call. Without
       `LAMP_SIMPLE_CALL`, the carry is as before.
-    - **A call heard that no line took, with
-      `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`** (off unless set; only with
-      `LAMP_SIMPLE_CALL`): the first line with words begun within 15 s
-      (`CALL_CARRIES_FOR`) of such a call is that call's question. It is let
-      out where the rule would hold it, with
-      `lamp-name heard "Hey Lamp" just before it, with no line of its own:
-      the call's question` (`HeardCalls`). Such a call is a
-      hearing that counts for no line's start. Either it began more than
-      1.5 s (`attention::NAME_BEFORE_US`) before a line or after its end, so
-      it had no line of its own, or it began past a line's first 2.5 s and
-      within 2.5 s of that line's end (`CALL_ENDS_ITS_LINE_US`). "OK Lamp"
-      ending that line opens nothing (`ok_lamp_last`), and a name said
-      further from a line's end calls nothing. A line with words begun after
-      the call spends it, taken or not; a sound with no words does not. A
-      hearing whose event comes late is placed against the line it belongs
-      to, among the last 8 judged, so it never revives a call a judged line
-      used or ruled out. One begun by the end of a line let go from those 8
-      is no call: lost history is no proof it had no line (Reviewer-three
-      on #9166). A stop or a privacy change clears all of it, as it ends the
-      call's own carry (Reviewer-four's P2s on #9166).
-      - Why: in the experience eval on lamp-dbda (build 16977, 30 Nov
-        23:04–23:40), "Hey Lamp", a pause of about 2 s and a question was
-        answered 7 times in 10. In 2 of the 3 misses lamp-name heard the call
-        and the question was held by this rule. B4's "Hey Lamp." opened no
-        line, and its question began 3.25 s after the hearing, past the
-        1.5 s a hearing may lead a line by (`hearing_counts_for_line`).
-        B6's "Hi Lamp." ended a line that began with the scene's last
-        question, 4.4 s into it, past `HEY_AT_THE_START_US`, and its own
-        question began 2.7 s after the hearing.
-      - Why no other rule took it: the rule's carry, `after_the_call`, starts
-        only from a call some line was let out by. Taking the next line at once
-        and `LAMP_SECOND_NAME_CARRIES` need a line of the bare name. The ring
-        had shown both questions as listening: `coordinator::quiet_line` takes
-        a rising up to 15 s before a line as its sign.
-      - The journal says `request N: begun M ms after a call lamp-name heard
-        that no line took, the first line with words since: the call's
-        question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)`.
-      - Tests: `simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause`
-        (the eval's timing, on against off),
-        `simple_call_a_heard_call_carries_to_the_first_line_with_words_within_fifteen_seconds`,
-        `simple_call_a_stop_or_a_privacy_change_ends_a_heard_calls_carry`,
-        `simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used`
-        and `simple_call_a_line_let_go_from_memory_never_revives_its_hearing`.
+    - **A name outside a line** cannot admit the next line. A name heard
+      late in a sentence also gives no authority to the next sentence.
+      An admitted call still carries its ordinary 15 s window.
     - **Follow-ups under the simple rule.** Admitted lines keep the simple call note. The model cannot decline a follow-up, a cut-in or a carried line with `not_for_me`.
       - **Caller similarity is diagnostic only** (#10529). A line admitted by
         `SIMPLE_GOING_ON` stays admitted regardless of its CAM++ cosine to
@@ -8193,57 +8153,6 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   fine, with no numbers; "can't feel the air right now" when no reading is
   fresher than 15 s; "this lamp has no air sensor" when `lamp/health`'s air
   item says not fitted. Temperature and humidity are left out.
-- **How a known person seems (`LAMP_SECOND_SEEMS=on`, #1671):** off, and
-  stays off until the reads' measure passes (#2733's labelled session).
-  With `LAMP_BUS=on`, `humans/seems` is read every second
-  (`worker::seems_task`, `crate::seems_told`), a read fresh within the
-  message's 5 s. Two `positive` reads in a row by Blendshape V2, the
-  product's reader (distinct messages by their bus time, 0.6 or over,
-  `SURE_FROM`), as Mood's own run (#2716); an `unsure`, a `negative`, a
-  FER+ read or none breaks the run. The eyes read the **nearest face**,
-  not necessarily the one talking, so a read counts only while exactly one
-  face is in view (`humans/faces`, `known_faces::faces_in_view`): no face,
-  two faces, or an unknown count break the run too. Then a spoken request whose scope is a
-  known person in view, not the room's and not one held only by a gap (so
-  never while the camera is closed to memory), is told, beside its words,
-  that they seem in good spirits from their face just now, with the rule
-  never to mention it, their face or their mood, only to let it shape the
-  tone, and to ignore it if it doesn't fit their words
-  (`Engine::noting_how_they_seem`, `worker::seems_noting`). Not in a busy
-  room, never a written turn. Spent as the air's note is, once an answer
-  given it begins to be heard, then not again for ten minutes. `negative`
-  is left out: brows drawn down while concentrating read as low
-  (`LAMP_SEEMS_BROW_LOW`); it waits for the labelled session's at-the-desk
-  count (#2733). Nothing of the read is kept past the note: no person, no
-  picture. The journal, at that first audio: `request N is told how the
-  person seems`.
-- **What a known person was last seen doing (`LAMP_SECOND_DOING=on`,
-  #6543):** off. With `LAMP_BUS=on`, `humans/doing` is read every 2 s
-  (`worker::doing_task`, `crate::doing_told`), a value fresh within the
-  message's 90 s (`HumanDoing::LASTS`) and not expired as the bus has it
-  (a stamp from another boot or ahead of now never counts, even with the
-  wall clock stepped back), with `last` not `none` and a
-  `confidence` of 0.5 or over (`SURE_FROM`: a drink told that wasn't
-  costs more than one missed), and only while exactly one face is in view
-  (`humans/faces`), since with two it may be the other's. Only the last
-  thing seen is told, as a kind (drinking, eating, stretching) and a
-  rounded time ("just now", "about 5 minutes ago", "about an hour ago"),
-  never the raw label, a count or a name. The note is context only: the
-  model is told not to mention it unless the person brings it up, never to
-  say it saw it, never to comment on it or on their body, and to use it
-  only so a reply fits. The lamp never volunteers it, so it never says
-  "enjoy your lunch" (the PM's calls on #6543: no reaction to a seen drink
-  or meal, no per-person history, never speak of the body). It goes to a
-  spoken request whose scope is a known person in view, as for how they
-  seem (`Engine::noting_what_they_did`, `worker::doing_noting`); not in a
-  busy room, never a written turn. Spent once an answer given it begins to
-  be heard, and each sighting is told once (a sighting is its kind and the
-  time it was seen, within 60 s). Each request keeps the sighting it was
-  given (up to 4 in flight), so an answer heard spends only that one: a
-  newer sighting given to a request still in flight is still told.
-  Nothing of it is kept past the note. The
-  journal, at that first audio: `request N is told what the person was
-  last seen doing`.
 - **How long the person at the desk has sat there (`LAMP_DESK_TIME=on`,
   #7694; [`desk_time`](../crates/voice/src/desk_time.rs)):** off
   unless set; on in the product's `lamp-voice` and `lamp-skills` (#7694's
@@ -8275,67 +8184,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
     lamp-52e6: asked again 9 minutes later in the same thread, it called 0
     times and repeated "about six minutes").
 
-  Privacy, squared with `doing_told`'s "never volunteers" (its header says
-  both): only the current sitting, which the eyes begin again when someone
+  For privacy, only the current sitting, which the eyes begin again when someone
   else sits down and end when the chair empties; only for a line heard at
   the lamp (a written turn, such as the nudge's own, or a typed one is told
   `desk_time::ASKED_ONLY` and reads nothing), so it is never volunteered
   outside the nudge's own line; only with exactly one face in view, so
   never about another person; never the state label. Nothing of it goes to
   a report or telemetry.
-- **An answer may leave a soft door** (`LAMP_OPENS_FURTHER=on`, #5194;
-  [`opens_further`](../crates/voice/src/opens_further.rs)). The lead's
-  testers, 4 Nov: "whatever you ask the lamp, it only answers that; it never
-  opens the conversation further." The character
-  ([`deploy/character/lamp.txt`](../deploy/character/lamp.txt)) tells it not
-  to end by offering more ("When you have said the thing, stop.") and to ask
-  back only when curious, as V1's Gemini realtime prompt forbade "extra
-  offers/follow-up questions". V1's own persona had the rule wanted here
-  (`robots/lamp/SOUL.md`, "Leave a soft door, not a questionnaire"; the PM
-  on #5194). With the switch, a spoken line the gates let through is told
-  `opens_further::NOTE` beside it: that rule, easing the character's "stop"
-  for that answer only. If a feeling, or something of the person's own day
-  or plans, sits under their words, the answer may end with one short line:
-  a small noticing, a quiet offer of something the lamp can do itself right
-  now, or a gentle thread back to what they said. Never an interview
-  question, never "want me to do that?" or "tell me more!" tacked onto a
-  complete answer, and none for a plain fact, after a request it carried
-  out, or when the answer already fills its two sentences. The character
-  file is unchanged. The gates are in code (`opens_further::note`): no note
-  for a command (a doing word first past a greeting, the name and "could
-  you", but not remember, play or light(s) followed by "when", "is",
-  "look" and the like: "Remember when…", "Lights look nice tonight" are
-  talk; or a short line naming a timer, alarm, reminder, the volume or the
-  light with on, off, up or down), a stop (`says_stop`, or the first line
-  after a hand's stop), a busy room (the rule's or the room's as it is now),
-  a person leaving, busy, on a call or only closing ("Okay, thanks.", also
-  past a greeting and the lamp's name: "Hey Lamp, okay, thanks."; busy, a
-  meeting, a call or leaving only of the speaker, "I'm busy", "I'm on a
-  call", or as the whole short line, "In a meeting.", so "I have a meeting
-  tomorrow and I'm nervous" still opens), a
-  conversation with two or more people in it (the known people with an
-  exchange in it, the person the line itself was admitted for, and anyone
-  known with a line admitted in the last 45 s; beside a known person, the
-  room's exchanges count as one more, since two known people taking turns
-  are answered in the room's scope), a line let out only
-  as the conversation going on (the ambient case), a line told something
-  else first (a cut-in, the name alone, a misheard line, a task waiting for
-  a yes, a search pushed), right after an answer that ended with a question
-  or an offer (at most one, then it waits), and after two in one
-  conversation (`Thread::conversation_so_far`: exchanges each within the
-  thread's 45 s of the next). A question back or an offer already made in
-  the conversation is told as made, so the next is of another kind. Written
-  turns (sensing, news, reminders) are never told it. The door is the
-  reply's own last sentence: no second request, and the first sentence
-  streams as before, so it adds 0 ms to the first sound (the note adds about
-  200 tokens to the request); a chat begun on the early words
-  (`LAMP_SECOND_PREPARED`) is begun with the same note, so it still fits the
-  final words. The journal says, for each spoken line, `may end with one
-  short opening` or `no opening further: <why>`. Without the switch nothing
-  is told. Tests (`opens_further.rs`, `second_provider/tests/opens_further.rs`);
-  off until the issue's played before/after on lamp-06c1: 20 everyday lines,
-  at least 8 with a fitting door, none on the command, stop and busy-room
-  lines.
 - **`voice/link`** is this route's link, Ready from its
   start. As a standby it stays Ready: an outage shows only as failed turns.
   As the only voice it goes down and back with the network (below, "The
@@ -9999,13 +9854,8 @@ read, and if its turn is dropped then, its rule finishes on its own, within
 the same 3.0 s (`Ruler::turn_dropped`, #9697). In a busy room the next line
 began about a second into the wait and the line was never ruled (lamp-dbda,
 11 Dec, the busy-room replay's requests 103 and 158, calls at 0.942 and
-0.993). A call it makes, by the sure path or its read, goes to the next
-line's judgement as a call no line took, so with
-`LAMP_HEARD_CALL_TAKES_NEXT_LINE` the first line with words begun within
-15 s is its question. A stop, a mute or a privacy change still ends it, and
-then no call is kept. Each says
-`lamp-voice second: request 103: name words: given up for a newer line while its rule waited: a call path=segment score=0.942, kept for the line after it (LAMP_NAME_WORDS)`,
-or `no call`, or `retired meanwhile, no call kept`: codes and a score
+0.993). The result goes to the journal only. A stop, mute or privacy
+change still retires the line. Each result contains codes and a score
 only. While the microphone or the camera is not allowed, no sound is
 kept for a second read at all. The three openings "Hey Lamp",
 "Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
@@ -10129,91 +9979,5 @@ hearing counts as in a line when a line the voice took holds any of its
 steps, from 0.3 s before the line's first sound to its end, and to 2.5 s
 after its first sound at the least.
 
-**The quiet path** (`LAMP_NAME_QUIET=on`, off unless set; only with
-`LAMP_NAME_WORDS=on`, and set without it it does nothing and says so once at
-start. The second route acts on its calls only with `LAMP_SIMPLE_CALL=on`
-and `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`: without either, the coordinator
-rules no call, writes the shadow's line alone, and says so once at start). Some calls are too quiet for the voice to open a line for them, and
-the words rule opens no call without a line. With this switch a hearing in
-no line is a call when:
-
-| The hearing in no line | Ruling | Journal |
-|---|---|---|
-| begun in the lamp's own voice, or within 1.5 s after it | closed, at any score | `quiet=closed_own_voice` |
-| top score 0.999 or over | a call, whatever its sound | `quiet=call_sure` |
-| 0.9 or over, its steps too late for its own frames (`late_ms`) | closed | `quiet=closed_late` |
-| 0.9 or over, its own window not whole | closed | `quiet=closed_short_window` |
-| 0.9 or over, measurable, `bright_db` -5.0 or over | a call | `quiet=call_bright` |
-| 0.9 or over, measurable, duller than -5.0 dB | closed | `quiet=closed_dull` |
-| 0.9 or over, not measurable | closed | `quiet=closed_not_measurable` |
-| under 0.9 | closed | `quiet=closed_under_the_bar` |
-
-The ruling is the coordinator's, made when the hearing is over (no step for
-1 s) from the shadow measure above and nothing else: no sound is kept or
-sent for it, and what is held stays the three numbers a 10 ms frame, for
-3.2 s, in memory. It is added to that hearing's journal line:
-
-`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 quiet=call_bright (path=no_line)`
-
-A call is said on the bus (`name/quiet`, a `NameHeard` with the hearing's
-top score, dated from its first step at 0.5). The second route reads it and
-treats it exactly as it treats lamp-name's own hearing at 0.9 in no line
-without the words rule (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`): the first line
-with words begun within 15 s is that call's question. There are no words to
-answer before that line. The lamp's turn to the name and its light are the
-body's and Expression's reading of `name/heard`, which this switch does not
-touch. A hearing inside a line is ruled by the words rule as before.
-
-What never opens a call:
-
-- **The lamp's own voice.** A hearing begun while the lamp's reply sounds,
-  or within 1.5 s after it, is closed at any score: the same window the
-  floor hold uses (#9343), fed at the same place in the coordinator. It is
-  judged by the lamp's last sound when the hearing is ruled, so a name
-  heard just before the lamp began to speak is closed too.
-- **Another sound's brightness.** The bright tier rules only on the
-  hearing's own whole, unbroken window: 297 frames ending 0.2 s after its
-  top step. When lamp-name's steps came too late for those frames the line
-  keeps the newest frames' numbers as a diagnostic, with `late_ms`, and the
-  ruling is closed; when the sound began or broke inside the window it is
-  closed. Sure needs no window.
-- **Anything from before a break.** A break in the microphone's blocks
-  (over 50 ms) or a privacy change drops the numbers, the hearing in hand
-  with its measure already taken, bright or sure, and every step that
-  comes later for sound from before it.
-- **Asleep or muted.** The voice takes no sound then and cuts no line: no
-  hearing is measured or ruled, and there is no line to be a question.
-  When sound comes back that is a break, as above.
-
-A stop or a privacy change after a call was said spends it. The path has no
-cooldown of its own: each hearing is ruled by itself, as the words rule's
-sure path is, so a voice on a television that keeps saying the name can
-open a call each time it passes a tier. The lamp run counts opened calls an
-hour with the switch on and off, with a played "Lamp" inside talk. Unset, nothing is ruled,
-`name/quiet` is never declared, and the journal line is the shadow's own.
-
-The path's three bars can be set (`LAMP_NAME_QUIET_BARS=<sure>,<bright>,<bright_db>`,
-read only with `LAMP_NAME_QUIET=on`): each a number or `off`, the two scores
-from 0.5 to 1 and the brightness from -20 to 20 dB. Unset or empty they are
-`0.999,0.9,-5.0`, the table above. `off` shuts a tier, and the bright tier
-is off with either of its two bars off. A value that does not parse is
-refused in the journal once at start, and the default bars stand. So is one
-whose sure bar is under its bright score (`0.8,0.9,-5`), which would open
-every hearing from the sure bar with no measure asked. The line
-at start names the bars in force, as `quiet=sure=0.999,bright=0.9,bright_db=-5`.
-Nothing else moves with them: the lamp's own voice, a break, a late or
-short window, the two consumer switches, asleep and muted are as above. They
-are there so that a lamp run can try the bright tier from 0.8: on the first
-builder's offline replay of lamp-dbda's recording of 8 Dec (one lamp, not a
-lamp result) that opens three more calls of 400, no non-call play and
-nothing in the played meeting's 0.99 h; from 0.6 it would open a bare "Lamp"
-at 0.764, so 0.8 is the lowest to be tried.
-
-The ruling comes 1 s after the name's last step, so the question's
-line is judged with the call in hand when it ends later than that; a
-question that began and ended sooner was judged without it. The numbers
-behind the two bars are the first builder's offline replay of lamp-dbda's
-recording of 8 Dec, not a live run: 344 of 400 played calls against 326
-with the words rule alone, 24 non-call plays opened against 22, and the
-played meeting's two hearings at 0.9 in no line, at -11.5 and -18.7 dB,
-stay closed.
+The brightness measurement is diagnostic only. No event from a hearing
+outside a line is published as a call or used to authorize a later line.

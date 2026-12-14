@@ -3487,8 +3487,6 @@ fn second_route_worker_environment(
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-        // A call heard that no line took: the next line is its question.
-        crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
         // The words beside the hearing at a line's start, counted (#9697).
         crate::second_provider::name_rule::ENVIRONMENT,
         crate::second_provider::name_rule::BARS_ENVIRONMENT,
@@ -3696,7 +3694,6 @@ fn second_route_worker_environment(
         // A remark about the lamp held in a busy room (#4175).
         crate::remark_about_it::ENVIRONMENT,
         // An answer that may open the talk further (#5194).
-        crate::opens_further::ENVIRONMENT,
         crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
         crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
         crate::second_provider::CARRY_LONG_ENVIRONMENT,
@@ -3719,7 +3716,6 @@ fn second_route_worker_environment(
         // Read by the second worker for the reply's owner-by-default (#3884).
         crate::person::BY_DEFAULT_ENVIRONMENT,
         crate::remember::FORGET_ASKED_ENVIRONMENT,
-        crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
         crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
         // A look is told what was asked and told of it, and kept with its
         // question in the asker's scope.
@@ -3764,7 +3760,6 @@ fn second_route_worker_environment(
         crate::agent_tasks::BEHIND_ENVIRONMENT,
         // A refused face request is told the face record as it stands, and a
         // held face forget lasts through a spelling question (#5141).
-        crate::known_faces::RECORD_TOLD_ENVIRONMENT,
         // A known face giving another name calls remember_my_face, which
         // asks before renaming (#5485).
         crate::known_faces::RENAME_ASKED_ENVIRONMENT,
@@ -4061,7 +4056,6 @@ mod tests {
     fn the_known_names_switch_reaches_only_the_second_route() {
         for name in [
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-            crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::name_rule::ENVIRONMENT,
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
             crate::second_provider::name_rule::LATE_ENVIRONMENT,
@@ -4115,13 +4109,11 @@ mod tests {
             crate::make_core_offer::ENVIRONMENT,
             crate::skill_recurring::STANDING_ENVIRONMENT,
             crate::remark_about_it::ENVIRONMENT,
-            crate::opens_further::ENVIRONMENT,
             crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
             crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::second_provider::CARRY_LONG_ENVIRONMENT,
             crate::unfinished_words::ENVIRONMENT,
             crate::same_voice::CALLER_ONLY_ENVIRONMENT,
-            crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
             crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
             crate::pause_join::ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
@@ -4193,7 +4185,6 @@ mod tests {
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
-            crate::known_faces::RECORD_TOLD_ENVIRONMENT,
             crate::known_faces::RENAME_ASKED_ENVIRONMENT,
             crate::known_faces::RENAME_YES_ENVIRONMENT,
             crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
@@ -5477,7 +5468,6 @@ mod tests {
                 } else if name == crate::second_provider::net::DOH_ENVIRONMENT
                     || name == crate::second_provider::net::weather::met::ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
-                    || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::second_provider::name_rule::LATE_ENVIRONMENT
@@ -5540,13 +5530,11 @@ mod tests {
                     || name == crate::make_core_offer::ENVIRONMENT
                     || name == crate::skill_recurring::STANDING_ENVIRONMENT
                     || name == crate::remark_about_it::ENVIRONMENT
-                    || name == crate::opens_further::ENVIRONMENT
                     || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
                     || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::second_provider::CARRY_LONG_ENVIRONMENT
                     || name == crate::unfinished_words::ENVIRONMENT
                     || name == crate::same_voice::CALLER_ONLY_ENVIRONMENT
-                    || name == crate::second_provider::WRITTEN_WAIT_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT
                     || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
@@ -5616,7 +5604,6 @@ mod tests {
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
-                    || name == crate::known_faces::RECORD_TOLD_ENVIRONMENT
                     || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
                     || name == crate::known_faces::RENAME_YES_ENVIRONMENT
                     || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
@@ -5763,7 +5750,6 @@ mod tests {
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_FORGET_ASKED=off",
-                    "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HISTORY_FORGET=on",
                     "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
@@ -5885,7 +5871,6 @@ mod tests {
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
                     "LAMP_MOM_NOT_THE_NAME=on",
                     "LAMP_NAMED_AGENT_TAKES_LINE=on",
-                    "LAMP_NAMES_RECORD_TOLD=on",
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
                     "LAMP_NAME_ALONE_GREETED=on",
@@ -5906,7 +5891,6 @@ mod tests {
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_FORGETS_ON_YES=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
-                    "LAMP_OPENS_FURTHER=on",
                     "LAMP_OWNER_AWAY_KEEP=on",
                     "LAMP_OWNER_LINK=on",
                     "LAMP_OWNER_PLACE=on",
@@ -5954,7 +5938,6 @@ mod tests {
                     "LAMP_SECOND_STAGE_CLOCKS=on",
                     "LAMP_SECOND_STT_SEARCH=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
-                    "LAMP_SECOND_WRITTEN_WAIT=on",
                     "LAMP_SERVICES_TOLD=on",
                     "LAMP_SERVICE_CONTACTS=on",
                     "LAMP_SERVICE_READ_IDS_KEPT=on",

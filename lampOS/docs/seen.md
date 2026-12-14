@@ -683,8 +683,7 @@ break is a stand-up:
 - **What the readers see.** Stretch break (`break_s_ago` above 1799) and
   Stand up (above 4199, the owner's 70 minutes of 27 Nov) hold for that long after a stand-up, not after a
   stretch: a stretch at the desk no longer silences them (case
-  `quiet-after-a-stand-up`). The second voice's note (`doing_told.rs`) is
-  never "seen stretching", since `last` is never `break`.
+  `quiet-after-a-stand-up`).
 
 Off, `humans/doing` and `humans/doing_seen` are byte for byte as before.
 Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
@@ -927,8 +926,7 @@ the owner onto someone who takes the seat:
   `the_owner_leaving_and_a_guest_sitting_within_1_5_s_ends_at_the_10_min_re_check`
   shows.
 - **The effect** is a wrong count or timing, never a name: nothing is said
-  or kept with a name, and the voice's `doing_told` still speaks only to
-  a known person alone.
+  or kept with a name.
 
 ## A short closing keeps the sitting
 
