@@ -1,16 +1,12 @@
-# Peek: a read-only page on an office lamp
+# Peek on the owner's local network
 
 `lamp-peek` (`crates/peek`, #2141) is a page for builders and testers to see
 what an office lamp sees and is doing. It came out of `where_you_sit` failing
 twice on lamp-52e6 on 20 Oct 2026. The cause was a person sitting to the side,
 and only a Mac's camera pointed at the lamp showed it.
 
-It is **off unless `LAMP_PEEK=on`**. The office page (`on`) is **never on a
-person's lamp**: putting it there would loosen privacy, which is the owner's
-call. Monitor mode (`LAMP_PEEK=monitor`, [below](#monitor-mode-lamp_peekmonitor-5883-first-piece))
-is the way the owner's own lamp offers it: `deploy/product/lamp-peek.service`
-is on every lamp with neither set, and only the owner's switch in the app
-writes `monitor` (#5883).
+The page stays closed until the owner enables monitor mode in the app.
+Only `LAMP_PEEK=monitor` opens it. Legacy developer settings leave it closed.
 
 ## The one page
 
@@ -268,8 +264,7 @@ id, the snapshot strip and the memory badge. None of them is on the bus.
 **Words, in monitor mode only.** `main.rs` makes the timeline with words
 only for `LAMP_PEEK=monitor`. Then it keeps the finished words heard and
 said, each cut to 300 characters (`timeline::WORD_CHARS`), and the page
-shows them escaped. With `LAMP_PEEK=on` the words are never kept, so the
-office page shows the steps and times only. They are everyone's words in
+shows them escaped. They are everyone's words in
 the room, not only the owner's (the first builder on #5883, 10 Nov), as
 the line on top of the page says. In monitor mode the words of the turns
 the lamp answered, or began itself, are kept on the lamp with their turn
@@ -374,7 +369,7 @@ removals, each of `turns.jsonl` and a `turns.jsonl.new` left over:
    ...'` removes them unless the drop-in's `LAMP_PEEK=monitor` is there, so
    a start after the Off removes them even if lamp-peek then fails to
    start. The `-`: a failed removal never blocks the start.
-3. **lamp-peek's own start:** with `LAMP_PEEK=on`, or the switch off, it
+3. **lamp-peek's own start** outside monitor mode
    removes them before anything else (`history::forget`) and writes none.
 
 The reset plan wipes `/var/lib/lampos-peek` (setup.md).
@@ -601,8 +596,7 @@ stay in whole minutes, so the section does not change every second.
   say `closed` (the privacy switch, a mute), `not opening` or `failed`, or say
   nothing, the frame shows just that, with no box, point or presence. The
   faces kept on the bus are not even read.
-- **No words, except monitor mode's timeline.** On `/bus`, and anywhere with
-  `LAMP_PEEK=on`, of `voice/heard` and `voice/said` it keeps only whether the
+- **No words on `/bus`.** For `voice/heard` and `voice/said` it keeps only whether the
   piece is finished, the request number and the locale, never `text`. In
   monitor mode the Timeline shows the finished words heard and said
   ([above](#the-timeline-from-the-bus-5883-second-piece)), and nowhere else. Of a
@@ -632,82 +626,6 @@ stay in whole minutes, so the section does not change every second.
   `/var/lib/lampos-peek`. Its one file of its own is monitor mode's kept
   turns ([above](#kept-turns-7-days-across-a-restart-9211)).
 
-## Turning it on (office lamps)
-
-The unit is a template beside the crate, `crates/peek/lamp-peek.service`. It is
-filled in as `deploy/units/README.md` says, and is not part of
-`lampos.target`. A drop-in switches it on:
-
-```ini
-# /etc/systemd/system/lamp-peek.service.d/on.conf
-[Service]
-Environment=LAMP_PEEK=on
-```
-
-It answers on `127.0.0.1:8077`. **Reach it through ssh:**
-`ssh -L 8077:127.0.0.1:8077 <lamp>`, then open `http://127.0.0.1:8077/`.
-
-### One address on an office lamp: `http://lamp-xxxx.local/`
-
-On an office lamp the drop-in can put it on port 80, as V1's monitor was,
-with the token (below):
-
-```ini
-# /etc/systemd/system/lamp-peek.service.d/on.conf
-[Service]
-Environment=LAMP_PEEK=on
-Environment=LAMP_PEEK_LISTEN=0.0.0.0:80
-LoadCredential=peek-token:/etc/lampOS/peek/token
-```
-
-avahi already announces the lamp's name (`lamp-xxxx`, `docs/setup.md`). The
-unit takes port 80 with one capability, `CAP_NET_BIND_SERVICE`, and no
-other (`AmbientCapabilities=` and `CapabilityBoundingSet=`). It never runs
-beside setup, whose hotspot page and nginx have port 80:
-`ConditionPathExists=/var/lib/lampos-setup/done` keeps it off a lamp not
-set up, and a reset that reboots leaves it off with that marker gone. A
-reset started in place (#4500, setup.md) stops it with the lamp: it is not
-part of `lampos.target`, so it is among the reset's `WRITERS` (`reset.rs`),
-and it is not started again, since on port 80 it would keep the port from
-setup, which ends serving at once on a port still held (`serve.rs`). It
-comes back at the lamp's next boot once setup is done. Before this, an
-in-place reset on such a lamp left setup with no page on the hotspot
-(#4536). The product's unit (`deploy/product/lamp-peek.service`, monitor mode only) sits outside `lampos.target` for the same reasons. It has no `Conflicts=`
-with `lamp-setup.service`: both are wanted by `multi-user.target`, and at
-boot after a reset systemd would keep this unit's start and drop setup's,
-and then this unit's condition fails and nothing listens (the reviewer on
-#2259). A lamp set up while it was off starts it at the next boot, or by
-hand.
-
-Before the drop-in, check nothing else holds port 80 on that lamp: an
-office lamp that still has V1's nginx enabled keeps it, and the page then
-fails to bind until its start limit (`StartLimitBurst=5`).
-
-Without a token it answers only when `Host` is `127.0.0.1`, `localhost` or
-`[::1]` (403 otherwise). Then no other page in the same browser can reach it
-under a name of its own pointed at `127.0.0.1` (DNS rebinding).
-
-### Beyond the lamp: the token
-
-**The page is plain HTTP.** On the network, the token in the form, and then
-the cookie, cross it in clear with every request. Anyone on that network can
-read the token and open the page. The ssh tunnel above is the way to reach
-it. A token is only for a network the office trusts.
-
-To answer on the network (`LAMP_PEEK_LISTEN=0.0.0.0:8077`) it needs a token,
-passed by `LoadCredential=peek-token:/etc/lampOS/peek/token`. The token is 16
-characters at least, made of letters, digits, `-`, `_` and `.`. Without a
-token, or with one too short, it refuses to start (exit 2).
-
-- **The token is never in the address.** An address lands in a browser's
-  history and a proxy's log, so `?token=` is refused (400) even when it is the
-  right one. The page asks for the token in a form (POST `/token`), then keeps
-  it in a cookie (`HttpOnly`, `SameSite=Strict`). A script may send
-  `Authorization: Bearer <token>` instead.
-- Without the token, a request gets only the form: nothing of the lamp.
-- Every answer is `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
-  `X-Frame-Options: DENY`.
-
 ## Monitor mode: `LAMP_PEEK=monitor` (#5883, first piece)
 
 A developer who owns the lamp opens the same page from a computer or phone
@@ -720,7 +638,7 @@ the drop-in below and restart it, or stop it and remove the drop-in, and
 [timeline](#the-timeline-from-the-bus-5883-second-piece), shows the words
 heard and said in this mode only, and keeps its turns 7 days across a
 restart ([above](#kept-turns-7-days-across-a-restart-9211)); camera frames
-are a later piece of #5883's plan. **Off by default:** with `LAMP_PEEK` unset, or anything but `on` or
+are outside this page. With `LAMP_PEEK` unset or anything except
 `monitor` exactly, the binary ends at once, nothing listens and no admin
 socket is made.
 
@@ -883,9 +801,7 @@ own, and asks for it over HTTP:
 - `units::tests::a_unit_running_another_build_than_its_release_shows_both`:
   a unit running another build than its release is the one red row, and an
   error line of `<script>…` is shown escaped, never as markup.
-- `beyond_this_machine_without_a_token_it_does_not_start`: the binary exits 2
-  for the network with no token or a short one, and 0, saying it is off,
-  without `LAMP_PEEK=on`.
+- `monitor_mode_is_off_by_default_and_nothing_listens` checks the listener and admin socket, including a stale developer setting.
 - `the_one_page_streams_each_section_and_never_a_word`: on a real bus and a
   session folder of its own, the stream carries all seven sections:
   - a turn's steps with their own times and the slowest marked;
@@ -940,7 +856,7 @@ own, and asks for it over HTTP:
   while the rows have run out make one read.
 - Monitor mode (#5883):
   - `monitor_mode_is_off_by_default_and_nothing_listens`: `LAMP_PEEK`
-    unset, `off`, `MONITOR` or `monitor ` ends the binary at 0; nothing
+    unset, `off`, `on`, `MONITOR` or `monitor ` ends the binary at 0; nothing
     answers on the port and no admin socket is made; monitor mode said on
     and left there is said off, and no words socket is made (#9211).
   - `monitor_mode_says_it_and_says_it_off_when_stopped` (#9211, #10152):
@@ -1060,8 +976,7 @@ own, and asks for it over HTTP:
     escaped, the older and newer links; outside monitor mode none);
     `monitor_mode_keeps_a_turn_across_a_restart_and_no_other_mode_keeps_any`
     (the binary: a turn said is in `turns.jsonl`, 0600, and on `/history`
-    after a restart; `LAMP_PEEK=on` and off remove it at start, and on
-    writes none);
+    after a restart. Any start outside monitor mode clears it).
     `tests::the_units_remove_the_kept_turns_before_any_start_but_monitor_modes`
     (both units' `ExecStartPre=` run by `/bin/sh` as systemd runs it: the
     file and its `.new` removed with the switch unset, `on` or `monitor `,

@@ -184,7 +184,7 @@ fn stand_in(
 
 #[test]
 fn the_faces_line_says_when_the_next_look_is_due_only_when_told() {
-    // `next_ms` (#9157, LAMP_NPU_LOOKS_FIRST): a field the line had not,
+    // `next_ms` (legacy scheduling, #9157): a field the line had not,
     // which any lamp-npu reads past (`check_ask` names the fields it
     // checks); unsaid, the line is exactly as before.
     assert_eq!(ask_line_next(None), ask_line());
@@ -291,11 +291,9 @@ fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first
     next.answered(true);
     assert!(!may_look(Some(&next), t0 + ms(100)));
     assert!(may_look(Some(&next), t0 + ms(500)));
-    // The due the loop says: its cadence while one face sits still, at
-    // most four a second otherwise.
-    assert_eq!(next_due_in(ms(500), true, ms(250)), ms(500));
-    assert_eq!(next_due_in(ms(250), false, ms(250)), ms(250));
-    assert_eq!(next_due_in(ms(600), false, ms(250)), ms(250));
+    // A slower look must not delay tracking when a person arrives.
+    assert_eq!(next_due_in(ms(250), ms(250)), ms(250));
+    assert_eq!(next_due_in(ms(600), ms(250)), ms(250));
     // Through the socket: the asker says the due, and keeps it as the
     // answer says.
     let dir = tempfile_dir();
@@ -1208,19 +1206,12 @@ fn print_on_falls_back_to_the_cpu_for_a_check_on_any_failure() {
 
 #[test]
 fn a_print_that_may_be_kept_is_never_asked_of_the_npu() {
-    assert!(print::may_ask(false, false, false));
-    assert!(
-        !print::may_ask(true, false, false),
-        "a face being remembered"
-    );
-    assert!(
-        !print::may_ask(false, true, false),
-        "LAMP_REMEMBER_SPEAKER's anchors"
-    );
+    assert!(print::may_ask(false, false));
+    assert!(!print::may_ask(true, false), "a face being remembered");
     // The Reviewer-lead's P2 on #9622: a check's print that matches a face
     // from a photo is kept with it on its person's yes.
     assert!(
-        !print::may_ask(false, false, true),
+        !print::may_ask(false, true),
         "a face from a photo waiting for its yes"
     );
     let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), Instant::now());
@@ -1860,8 +1851,7 @@ fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
         people.likeness_to("Lan", &unit_print(0, 0.20))
     );
     // Remembering is the CPU's: no print that may be kept is asked of the NPU.
-    assert!(!print::may_ask(true, false, false));
-    assert!(!print::may_ask(false, true, false));
-    assert!(!print::may_ask(false, false, true));
+    assert!(!print::may_ask(true, false));
+    assert!(!print::may_ask(false, true));
     let _ = std::fs::remove_dir_all(&dir);
 }

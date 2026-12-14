@@ -42,34 +42,6 @@ pub const SCORES: usize = 52;
 const MOUTH_FROWN: [usize; 2] = [30, 31];
 const MOUTH_SMILE: [usize; 2] = [44, 45];
 const NOSE_SNEER: [usize; 2] = [50, 51];
-const BROW_DOWN: [usize; 2] = [1, 2];
-/// Where the eyes look, each eye's left and right (#7442): `eyeLookDown`,
-/// `eyeLookIn` and `eyeLookOut`, in MediaPipe's order of the 52 (ARKit's
-/// names, not its alphabetical order): `kBlendshapeNames` in
-/// `mediapipe/tasks/cc/vision/face_landmarker/face_blendshapes_graph.cc`,
-/// 9-10 `eyeBlink`, 11-12 `eyeLookDown`, 13-14 `eyeLookIn`, 15-16
-/// `eyeLookOut`, 17-18 `eyeLookUp` (not read: a face looking up at the
-/// lamp from below still looks at it). The frowns, smiles, sneers and
-/// brows above are read at the same order's places.
-const EYE_LOOK_DOWN: [usize; 2] = [11, 12];
-const EYE_LOOK_IN: [usize; 2] = [13, 14];
-const EYE_LOOK_OUT: [usize; 2] = [15, 16];
-/// Either eye looking down, in or out at or over this is not looking at
-/// the lamp ([`looking`]). Authored (#7442's design), to be set on the row.
-pub const LOOK_DOWN_FROM: f32 = 0.5;
-pub const LOOK_IN_FROM: f32 = 0.5;
-pub const LOOK_OUT_FROM: f32 = 0.5;
-/// With `LAMP_SEEMS_BROW_LOW=on`, a face is also `negative` with the brows
-/// drawn down at or over [`BROW_LOW_FROM`] and the smiles under
-/// [`BROW_LOW_SMILE_UNDER`], its confidence the brows' (#2132). The frowns
-/// never rise on a long face here: on the screen man's long-face clips they
-/// scored 0.03 at most, while the brows held 0.84–0.94 against 0.63–0.72 on
-/// his smiles, and this line named 33 of 70 long-face frames and none of 50
-/// others (Ten on #2602, 22 Oct 02:1x). Authored, for the measure to set.
-pub const BROW_LOW_FROM: f32 = 0.80;
-pub const BROW_LOW_SMILE_UNDER: f32 = 0.3;
-/// The switch for the brows' long face: `on` only, off unless set.
-pub const BROW_LOW_ENVIRONMENT: &str = "LAMP_SEEMS_BROW_LOW";
 /// A kind is named only at or over this; under it, the read is `unsure`.
 /// Authored, to be set from the week's measure (#1671).
 pub const NAMED_FROM: f32 = 0.5;
@@ -100,24 +72,12 @@ pub fn points(landmarks: &[f32], eye_line: (f32, f32)) -> Option<Vec<f32>> {
 /// the two. Each movement is its left and right's mean. `None` for scores
 /// that aren't 52 numbers.
 pub fn judge(scores: &[f32]) -> Option<HumanSeems> {
-    judge_with(scores, false)
-}
-
-/// [`judge`], and with `brow_low` (`LAMP_SEEMS_BROW_LOW=on`) the brows'
-/// long face counts as `negative` too ([`BROW_LOW_FROM`]).
-pub fn judge_with(scores: &[f32], brow_low: bool) -> Option<HumanSeems> {
     if scores.len() != SCORES || scores.iter().any(|score| !score.is_finite()) {
         return None;
     }
     let both = |pair: [usize; 2]| (scores[pair[0]] + scores[pair[1]]) / 2.0;
     let positive = both(MOUTH_SMILE);
-    let brows = both(BROW_DOWN);
-    let long_face = if brow_low && brows >= BROW_LOW_FROM && positive < BROW_LOW_SMILE_UNDER {
-        brows
-    } else {
-        0.0
-    };
-    let negative = both(MOUTH_FROWN).max(both(NOSE_SNEER)).max(long_face);
+    let negative = both(MOUTH_FROWN).max(both(NOSE_SNEER)).max(0.0);
     let (kind, confidence) = if positive >= NAMED_FROM && positive >= negative {
         (SeemsKind::Positive, positive)
     } else if negative >= NAMED_FROM {
@@ -132,25 +92,8 @@ pub fn judge_with(scores: &[f32], brow_low: bool) -> Option<HumanSeems> {
     })
 }
 
-/// Whether the eyes look toward the lamp (#7442): not when either eye looks
-/// down, in or out at or over its line, the left and right eye each on its
-/// own (one eye's `In` is the other's `Out` for a glance to one side, so
-/// the rule holds mirrored). `None` for scores that aren't 52 numbers.
-pub fn looking(scores: &[f32]) -> Option<bool> {
-    if scores.len() != SCORES || scores.iter().any(|score| !score.is_finite()) {
-        return None;
-    }
-    let away = |pair: [usize; 2], from: f32| pair.iter().any(|&at| scores[at] >= from);
-    Some(
-        !(away(EYE_LOOK_DOWN, LOOK_DOWN_FROM)
-            || away(EYE_LOOK_IN, LOOK_IN_FROM)
-            || away(EYE_LOOK_OUT, LOOK_OUT_FROM)),
-    )
-}
-
 pub struct Reader {
     plan: Arc<TypedRunnableModel>,
-    brow_low: bool,
 }
 
 impl Reader {
@@ -177,17 +120,7 @@ impl Reader {
             .with_input_fact(0, f32::fact([1, POINTS.len(), 2]).into())?
             .into_optimized()?
             .into_runnable()?;
-        Ok(Self {
-            plan,
-            brow_low: false,
-        })
-    }
-
-    /// The brows' long face counts as `negative` too
-    /// (`LAMP_SEEMS_BROW_LOW=on`, [`judge_with`]).
-    pub fn with_brow_low(mut self, on: bool) -> Self {
-        self.brow_low = on;
-        self
+        Ok(Self { plan })
     }
 
     /// The 52 scores for one face's [`points`].
@@ -205,43 +138,8 @@ impl Reader {
 
     /// How the face whose [`points`] these are seems.
     pub fn read(&self, points: &[f32]) -> Result<HumanSeems> {
-        self.read_looking(points, false)?
-            .0
-            .ok_or_else(|| "the model gave no 52 scores".into())
+        judge(&self.scores(points)?).ok_or_else(|| "the model gave no 52 scores".into())
     }
-
-    /// [`Self::read`], and from the same scores whether the eyes look
-    /// toward the lamp ([`looking`], #7442); with `gaze_only`, only that
-    /// ([`from_scores`]).
-    pub fn read_looking(
-        &self,
-        points: &[f32],
-        gaze_only: bool,
-    ) -> Result<(Option<HumanSeems>, Option<bool>)> {
-        Ok(from_scores(
-            &self.scores(points)?,
-            self.brow_low,
-            gaze_only,
-        )?)
-    }
-}
-
-/// One seems read's outcome from the model's 52 scores: how the face seems
-/// and whether its eyes look toward the lamp ([`looking`]). With
-/// `gaze_only` (`LAMP_EYES_PITCH_GAZE=on` with no face-expressions yes,
-/// #7442) only the eye-look scores are read, for `looking`: no kind, and
-/// the scores, every other one with them, are dropped by the caller at
-/// once, never said, journaled, logged or counted toward a yawn.
-pub fn from_scores(
-    scores: &[f32],
-    brow_low: bool,
-    gaze_only: bool,
-) -> std::result::Result<(Option<HumanSeems>, Option<bool>), &'static str> {
-    if gaze_only {
-        return Ok((None, looking(scores)));
-    }
-    let read = judge_with(scores, brow_low).ok_or("the model gave no 52 scores")?;
-    Ok((Some(read), looking(scores)))
 }
 
 /// What the `eyes-seems` thread reads the near face from: the mesh's
@@ -278,79 +176,14 @@ mod tests {
         out
     }
 
-    /// #7442: eyes looking down, in or out at the line, either eye, are
-    /// not looking at the lamp; under it, or looking up, they are.
     #[test]
-    fn eyes_looking_down_or_aside_are_not_looking_at_the_lamp() {
-        assert_eq!(looking(&scores(&[])), Some(true));
-        assert_eq!(looking(&scores(&[(11, 0.49), (12, 0.49)])), Some(true));
-        assert_eq!(looking(&scores(&[(17, 0.9), (18, 0.9)])), Some(true));
-        // Blinking is not looking away.
-        assert_eq!(looking(&scores(&[(9, 1.0), (10, 1.0)])), Some(true));
-        for at in [11, 12, 13, 14, 15, 16] {
-            assert_eq!(looking(&scores(&[(at, 0.5)])), Some(false), "{at}");
+    fn lowered_brows_do_not_change_the_expression() {
+        for smile in [0.0, 0.1, 0.95] {
+            assert_eq!(
+                judge(&scores(&[(1, 0.95), (2, 0.95), (44, smile), (45, smile)])),
+                judge(&scores(&[(44, smile), (45, smile)]))
+            );
         }
-        // A glance to one side: one eye in, the other out.
-        assert_eq!(looking(&scores(&[(13, 0.6), (16, 0.6)])), Some(false));
-        assert_eq!(looking(&[0.0; 51]), None);
-        assert_eq!(looking(&scores(&[(11, f32::NAN)])), None);
-    }
-
-    /// #7442, with no face-expressions yes: a gaze-only read gives
-    /// `looking` and no kind, even from a broad smile; with the yes, the
-    /// kind and `looking` as before.
-    #[test]
-    fn a_gaze_only_read_gives_looking_and_no_kind() {
-        let smiling_aside = scores(&[(44, 0.95), (45, 0.95), (15, 0.7)]);
-        assert_eq!(
-            from_scores(&smiling_aside, false, true),
-            Ok((None, Some(false)))
-        );
-        assert_eq!(
-            from_scores(&scores(&[(44, 0.95), (45, 0.95)]), false, true),
-            Ok((None, Some(true)))
-        );
-        let (read, gaze) = from_scores(&smiling_aside, false, false).unwrap();
-        assert_eq!(read, judge(&smiling_aside));
-        assert!(read.is_some());
-        assert_eq!(gaze, Some(false));
-    }
-
-    /// #2132: with the switch, the brows drawn down with no smile are a long
-    /// face, at the line and not under it, and not with a smile; without
-    /// it, as before. Its confidence is the brows'.
-    #[test]
-    fn with_the_switch_the_brows_drawn_down_with_no_smile_seem_negative() {
-        let brows =
-            |down: f32, smile: f32| scores(&[(1, down), (2, down), (44, smile), (45, smile)]);
-        let long_face = judge_with(&brows(0.85, 0.1), true).unwrap();
-        assert_eq!(long_face.kind, SeemsKind::Negative);
-        assert!((long_face.confidence - 0.85).abs() < 1e-6);
-        assert_eq!(
-            judge_with(&brows(BROW_LOW_FROM, 0.0), true).unwrap().kind,
-            SeemsKind::Negative
-        );
-        assert_eq!(
-            judge_with(&brows(0.79, 0.0), true).unwrap().kind,
-            SeemsKind::Unsure
-        );
-        assert_eq!(
-            judge_with(&brows(0.95, BROW_LOW_SMILE_UNDER), true)
-                .unwrap()
-                .kind,
-            SeemsKind::Unsure
-        );
-        // A smile with the brows down stays a smile.
-        assert_eq!(
-            judge_with(&brows(0.84, 0.95), true).unwrap().kind,
-            SeemsKind::Positive
-        );
-        // Off: the brows say nothing, as before.
-        assert_eq!(
-            judge_with(&brows(0.95, 0.0), false).unwrap().kind,
-            SeemsKind::Unsure
-        );
-        assert_eq!(judge(&brows(0.95, 0.0)).unwrap().kind, SeemsKind::Unsure);
     }
 
     #[test]

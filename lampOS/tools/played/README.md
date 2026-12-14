@@ -148,9 +148,9 @@ These you can run on their own:
 
 - `full-look-row.sh LABEL`, about 35 minutes (#2998, the product's full look): on a lamp on the
   product units with #2998, the eyes' cost of `--sight-from-look` off and on (a `/run` drop-in runs
-  the unit's own line with `--look-on-change on` for the 10 s line's stage times, 4 minutes each,
+  the unit's own line for four minutes each,
   removed on exit and checked removed), then ten "Hey Lamp, what do you see?" asks as installed,
-  each a scene of its own. It prints the medians of "ms a look", "sight file" and "decode", and per
+  each a scene of its own. It prints median milliseconds per look and per
   ask the first and second times the lamp starts speaking after the end of speech was decided (for
   a look, normally "Let me look." and its answer), with what the lamp said. Before each change to
   the eyes and each ask it waits for 45 s of quiet (`quiet_gate.sh`, up to `QUIET_MAX`, 900 s).

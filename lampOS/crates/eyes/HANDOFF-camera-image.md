@@ -95,8 +95,7 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
 
 `--sight-file /run/lampos-eyes/sight.jpg` (product unit) is written by the
 look (`main.rs`, the `kept.keep` calls in the look), mode 0600, at most
-64 KiB: every 250 ms with a face in view, 500 ms while one sits still
-(`--steady-rate on`), 600 ms with nobody there. In the product it is a
+64 KiB: every 250 ms with a face in view, 600 ms with nobody there. In the product it is a
 320-across JPEG encoded from the look's own picture (`--sight-from-look on`
 with `--full-look 1280x960`); without a full look it is the camera's own
 320 by 240 frame; with a full look and without that flag, `full_look::working`

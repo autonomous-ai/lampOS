@@ -77,9 +77,6 @@ Environment=LAMP_EYES_ASD_CARRY=on
 Environment=LAMP_EYES_ASD_LOOK_WAITS=on
 Environment=LAMP_EYES_CAMERA_READ_RT=21
 LimitRTPRIO=21
-# LAMP_EYES_PITCH_GAZE (head pitch from YuNet's marks, and gaze) is off until measured on the body with real people,
-# 95% or more (the product owner, 26 Nov 2026: gaze is not used, and no sensor holds a line until then). Its row in
-# docs/switches.md.
 # LAMP_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of lamp-npu's
 # /run/lampos-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in
 # lamp-npu.service, which fetches the models from the Store. Soak B on lamp-6baf: 38 h, 0 looks back on the CPU.
@@ -152,8 +149,7 @@ EnvironmentFile=-/run/lampos-seen/eyes-visits.env
 # A face from the app's photo (#5750, cloud.md and eyes.md, "A face from a photo"): --photo-dir reads the photo
 # lamp-cloud put in /run/lampos-photos (made at boot by lampos.conf) once, removes it, and keeps its one face's print
 # unconfirmed in people.json.from-photos, never named or greeted, until that person says yes at the lamp; no, no
-# answer in that meeting, a forget or 30 days deletes it. LAMP_PHOTO_SPEAKER stays off: the voice's yes carries no
-# face id yet (#2856).
+# answer in that meeting, a forget or 30 days deletes it.
 # camera/image's frame never outlives the eyes (#10152): its folder is tmpfiles', not this unit's runtime folder,
 # so it is emptied after every stop, a crash or a kill included, and again before a start. As lampos, its owner.
 ExecStartPre=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new

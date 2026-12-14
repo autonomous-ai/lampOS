@@ -38,7 +38,5 @@ manual steps. Run it with `--dry-run` first to see every command.
 INTERVAL seconds it prints lamp-eyes' CPU (% of one core, from
 `/proc/<pid>/stat`), the core it last ran on, the hottest thermal zone and the
 mesh's runs (the journal's `lamp-eyes: mouth open` lines, written only with
-`--mouth-diagnostics on`), then a summary. It
-is for #720's mesh switches (`--mouth-on-heard`, `--mouth-runtime`): run it
-once with them off and once with them on, in the same empty room. It can be
+`--mouth-diagnostics on`), then a summary. It can be
 run without copying it to the lamp: `ssh LAMP 'sh -s 1200 10' < eyes-cost.sh`.

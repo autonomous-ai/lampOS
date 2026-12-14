@@ -235,10 +235,8 @@ pub struct Reply {
     #[serde(default, deserialize_with = "text")]
     pub mqtt_ws_url: String,
     /// The burst period the cloud asks of lamp-seen (#7401), kept whole as
-    /// [`SEEN_CLIP_FILE`] for lamp-seen to read, as `region` is. Anything not
-    /// whole seconds of exactly `every_s` and `until_unix_s` reads as none,
-    /// so a strange value never loses the rest of the reply. lamp-seen holds
-    /// it to its own range and the switch (`lamp_seen::clip`).
+    /// [`SEEN_CLIP_FILE`] for compatibility. Only whole seconds are accepted.
+    /// Current lamp-seen keeps its own one-minute minimum regardless of the request.
     #[serde(default, deserialize_with = "seen_clip")]
     pub seen_clip: Option<SeenClip>,
 }

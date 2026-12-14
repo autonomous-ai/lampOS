@@ -1,8 +1,7 @@
 //! How open a face's mouth is, from Face Mesh V2's inner-lip points, for
 //! #720: YuNet's corners alone can't tell a talking face from a still one
 //! at desk distance (`speaking.rs`). With `--mouth-model`, the largest face
-//! is read once a look (or, with `--mouth-on-heard on`, only while the voice
-//! hears a line, [`Heard`]); the result goes to the journal, and with
+//! is read once a look. The result goes to the journal, and with
 //! `LAMP_EYES_SPEAKING=on` to that face's speaking judge.
 use crate::{
     faces::Face,
@@ -160,9 +159,7 @@ pub fn largest_face(heights: &[f32]) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
-/// With `--mouth-on-heard on`: the mesh runs only while the voice hears a
-/// line (`voice/heard`), from its first words until [`AFTER_LINE_US`] after
-/// it is finished, so a quiet room costs it nothing (#705's heat). A line
+/// A voice line is heard until [`AFTER_LINE_US`] past its end. A line
 /// whose end never comes is let go [`LINE_MOST_US`] after its last words.
 /// With `LAMP_EYES_SPEAKING_HEARD` the speaking read asks [`Heard::speech`],
 /// which is stricter: a line still coming is heard only
@@ -187,8 +184,7 @@ pub struct Heard {
     finished: std::collections::VecDeque<(u64, u64)>,
 }
 
-/// How long after a line is finished the mouth is still read: the speaking
-/// judge's window, so the line's last looks are judged on mesh looks.
+/// How long the audio and video reader keeps a finished line active.
 pub const AFTER_LINE_US: u64 = crate::speaking::WINDOW_US;
 /// A line still coming, with no word for this long, is taken as over.
 pub const LINE_MOST_US: u64 = 15_000_000;
@@ -221,7 +217,7 @@ impl Heard {
     /// from the next line's own. So every piece is heard, never dropped by
     /// its number, and the next line is never swallowed (#9796's HOLD
     /// P2-1): a late piece keeps the speaking read's line only
-    /// [`SPEECH_AFTER_PIECE_US`] (the mesh gate, as any piece,
+    /// [`SPEECH_AFTER_PIECE_US`] (the ASD gate, as any piece,
     /// [`LINE_MOST_US`]). The product voice says a line on `voice/heard` only
     /// once it is finished, so it sends no piece to come late.
     pub fn words(&mut self, finished: bool, request: Option<u64>, now_us: u64) {
@@ -231,17 +227,17 @@ impl Heard {
             }
             self.finished.push_back((request, now_us));
         }
-        let (mesh, speech) = if finished {
+        let (asd, speech) = if finished {
             (AFTER_LINE_US, AFTER_LINE_US)
         } else {
             (LINE_MOST_US, SPEECH_AFTER_PIECE_US)
         };
-        self.until_us = Some(now_us + mesh);
+        self.until_us = Some(now_us + asd);
         self.speech_until_us = Some(now_us + speech);
     }
 
     /// The voice's own detector (`voice/activity`, [`HEARD_ACTIVITY_ENVIRONMENT`]):
-    /// a `speaking` mark opens the line, for the speaking read and the mesh
+    /// a `speaking` mark opens the line, for the speaking read and the ASD
     /// gate alike, until [`SPEECH_AFTER_PIECE_US`] past the last mark (never
     /// shortening a longer tail already given), or [`AFTER_LINE_US`] past its
     /// finish on `voice/heard`. A pause mark changes nothing, nor does a mark
@@ -304,7 +300,7 @@ impl Heard {
         self.finished.clear();
     }
 
-    /// Whether the mouth is to be read now (`--mouth-on-heard`).
+    /// Whether a voice line is active for the audio and video reader.
     pub fn hears(&self, now_us: u64) -> bool {
         self.until_us.is_some_and(|until| now_us <= until)
     }
@@ -317,7 +313,7 @@ impl Heard {
 
     /// With `LAMP_EYES_SPEECH_OWN` (`own_speech::feed_heard`), at each look:
     /// the eyes' own spans say whether a line is heard at it. Heard, the
-    /// speaking read has a line now and the mesh runs [`AFTER_LINE_US`] more,
+    /// speaking read has a line now and the ASD gate stays open [`AFTER_LINE_US`] more,
     /// as after a finished line; not heard, the speaking read has none.
     pub fn own_line(&mut self, heard: bool, now_us: u64) {
         if heard {
@@ -337,20 +333,8 @@ impl Heard {
     }
 }
 
-/// What runs the mesh: tract, as YuNet runs, or ONNX Runtime, the pinned
-/// library the voice's turn-end worker loads (`--mouth-runtime`): 33 ms a
-/// face on lamp-52e6's big core against tract's 85 (#720, 10:3x).
-enum Engine {
-    Tract(Arc<TypedRunnableModel>),
-    // Field order is drop order: the session goes before its environment.
-    Ort {
-        session: ort::session::Session,
-        _environment: ort::environment::Environment,
-    },
-}
-
 pub struct Mesh {
-    engine: Engine,
+    plan: Arc<TypedRunnableModel>,
 }
 
 impl Mesh {
@@ -363,43 +347,7 @@ impl Mesh {
             .with_input_fact(0, f32::fact([1, SIDE, SIDE, 3]).into())?
             .into_optimized()?
             .into_runnable()?;
-        Ok(Self {
-            engine: Engine::Tract(plan),
-        })
-    }
-
-    /// Under ONNX Runtime from `runtime`, checked against the voice's pin
-    /// (`lamp_turn_end::ONNX_RUNTIME`) before it is loaded, on one thread.
-    /// ONNX Runtime is loaded once a process.
-    pub fn load_with_runtime(path: &Path, runtime: &Path) -> Result<Self> {
-        let library =
-            lamp_turn_end::ONNX_RUNTIME.ok_or("no ONNX Runtime is pinned for this target")?;
-        lamp_turn_end::fast::verify_runtime(runtime, &library)
-            .map_err(|error| format!("ONNX Runtime library: {error}"))?;
-        let bytes = read_pinned(path)?;
-        let environment = ort::init_from(runtime)
-            .map_err(|error| format!("ONNX Runtime {}: {error}", runtime.display()))?
-            .with_name("lamp-eyes-mouth")
-            .with_telemetry(false)
-            .build()
-            .map_err(|error| error.to_string())?;
-        environment.set_log_level(ort::logging::LogLevel::Error);
-        let session = ort::session::Session::builder(&environment)
-            .and_then(|builder| Ok(builder.with_log_level(ort::logging::LogLevel::Error)?))
-            .and_then(|builder| {
-                Ok(builder
-                    .with_optimization_level(ort::session::builder::GraphOptimizationLevel::All)?)
-            })
-            .and_then(|builder| Ok(builder.with_intra_threads(1)?))
-            .and_then(|builder| Ok(builder.with_inter_threads(1)?))
-            .and_then(|mut builder| builder.commit_from_memory(&bytes))
-            .map_err(|error| format!("ONNX Runtime session: {error}"))?;
-        Ok(Self {
-            engine: Engine::Ort {
-                session,
-                _environment: environment,
-            },
-        })
+        Ok(Self { plan })
     }
 
     /// How open this face's mouth is in this picture.
@@ -421,34 +369,17 @@ impl Mesh {
     /// The landmarks for one [`crop`], so the crop can be cut on the look
     /// and the mesh run elsewhere (the seems worker, [`crate::latest`]).
     pub fn landmarks_of(&mut self, input: Vec<f32>) -> Result<Vec<f32>> {
-        let landmarks = match &mut self.engine {
-            Engine::Tract(plan) => {
-                let input = Tensor::from_shape(&[1, SIDE, SIDE, 3], &input)?;
-                let outputs = plan.run(tvec!(input.into()))?;
-                // The largest output is the landmarks; the others are scores.
-                outputs
-                    .iter()
-                    .max_by_key(|output| output.len())
-                    .ok_or("the model gave no output")?
-                    .to_plain_array_view::<f32>()?
-                    .iter()
-                    .copied()
-                    .collect::<Vec<f32>>()
-            }
-            Engine::Ort { session, .. } => {
-                let input = ort::value::Tensor::from_array(([1usize, SIDE, SIDE, 3], input))?;
-                let outputs = session.run(ort::inputs![input])?;
-                let mut landmarks = Vec::new();
-                for (_, output) in outputs.iter() {
-                    let (_, values) = output.try_extract_tensor::<f32>()?;
-                    if values.len() > landmarks.len() {
-                        landmarks = values.to_vec();
-                    }
-                }
-                landmarks
-            }
-        };
-        Ok(landmarks)
+        let input = Tensor::from_shape(&[1, SIDE, SIDE, 3], &input)?;
+        let outputs = self.plan.run(tvec!(input.into()))?;
+        // The largest output is the landmarks; the others are scores.
+        Ok(outputs
+            .iter()
+            .max_by_key(|output| output.len())
+            .ok_or("the model gave no output")?
+            .to_plain_array_view::<f32>()?
+            .iter()
+            .copied()
+            .collect::<Vec<f32>>())
     }
 }
 
@@ -619,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn the_mouth_is_read_from_a_lines_first_words_until_two_seconds_after_it_ends() {
+    fn asd_hears_the_first_words_until_two_seconds_after_the_line_ends() {
         let mut heard = Heard::default();
         assert!(!heard.hears(0));
         heard.words(false, Some(1), 1_000_000);
@@ -639,7 +570,7 @@ mod tests {
         heard.words(false, Some(1), 1_000_000);
         assert!(heard.speech(1_000_000 + SPEECH_AFTER_PIECE_US));
         assert!(!heard.speech(1_000_001 + SPEECH_AFTER_PIECE_US));
-        // The mesh gate keeps its fifteen seconds.
+        // The ASD gate keeps its fifteen seconds.
         assert!(heard.hears(1_000_000 + LINE_MOST_US));
         // Each piece renews it; the finished piece gives the window's tail.
         heard.words(false, Some(1), 3_000_000);
@@ -735,7 +666,7 @@ mod tests {
         assert!(heard.speech(5_000_000 + AFTER_LINE_US));
         heard.activity(true, 3, 4_900_000);
         assert!(!heard.speech(5_000_001 + AFTER_LINE_US));
-        // The mesh gate, too, ends a speech mark's tail at 3 s, not 15.
+        // The ASD gate, too, ends a speech mark's tail at 3 s, not 15.
         assert!(!heard.hears(5_000_001 + AFTER_LINE_US));
         // The next request is a new line, and a mark after a finish counts.
         heard.activity(true, 4, 9_000_000);
@@ -866,36 +797,5 @@ mod tests {
         let mut mesh = Mesh::load(&path).unwrap();
         let face = face(128.0, 88.0, 64.0, [(144.0, 110.0), (176.0, 110.0)]);
         mesh.mouth_open(&picture((0, 0), (0, 0)), &face).unwrap();
-    }
-
-    /// With the model and ONNX Runtime 1.30.0 for this machine in
-    /// `LAMP_ONNX_RUNTIME` (checked against the voice's pin): the same
-    /// crop gives the same `mouth_open` under both engines.
-    #[test]
-    #[ignore = "needs face_mesh_v2.onnx and LAMP_ONNX_RUNTIME"]
-    fn onnx_runtime_reads_the_mouth_as_tract_does() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.cache/mouth")
-            .join(MODEL_FILE);
-        let runtime = std::env::var_os("LAMP_ONNX_RUNTIME").expect("LAMP_ONNX_RUNTIME");
-        let mut tract = Mesh::load(&path).unwrap();
-        let mut ort = Mesh::load_with_runtime(&path, Path::new(&runtime)).unwrap();
-        // A frame with something in it: colour rising across and down.
-        let rgb: Vec<u8> = (0..240usize)
-            .flat_map(|y| {
-                (0..320usize)
-                    .flat_map(move |x| [(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
-            })
-            .collect();
-        let frame = Picture::from_rgb(&rgb, 320, 240).unwrap();
-        let face = face(128.0, 88.0, 64.0, [(144.0, 110.0), (176.0, 110.0)]);
-        let (a, b) = (
-            tract.mouth_open(&frame, &face).unwrap(),
-            ort.mouth_open(&frame, &face).unwrap(),
-        );
-        assert_eq!(a.is_some(), b.is_some(), "{a:?} {b:?}");
-        if let (Some(a), Some(b)) = (a, b) {
-            assert!((a - b).abs() < 1e-3, "tract {a}, onnx runtime {b}");
-        }
     }
 }

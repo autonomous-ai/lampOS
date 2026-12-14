@@ -141,7 +141,7 @@ fn on_the_line_is_the_eyes_own_spans_at_the_frame() {
     assert!(line(8_200_000, 8_300_000));
     assert!(shared.looking(8_300_000));
     assert!(!shared.looking(8_300_000 + LOOKS_GONE_US));
-    // The mesh runs on after a heard look, as after a finished line.
+    // The ASD gate stays open after a heard look, as after a finished line.
     assert!(heard.hears(8_300_000 + crate::mesh::AFTER_LINE_US));
 }
 
