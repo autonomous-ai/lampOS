@@ -71,8 +71,8 @@ Ask out loud: "set a timer for ten minutes", "remind me to call Mom at six", or 
 <!-- LAMP_SCHEDULE_TOOLS: on in the product -->
 Ask "what reminders do I have?" to hear them, and ask me to cancel or snooze one.
 When one is due I look at you and say it once (`reminders`); if I couldn't say it on time, I say it's late.
-Reminders aren't in the app yet: you set them by voice.
-<!-- LAMP_APP_SCHEDULE: off -->
+The app's page for me lists your timers and reminders too, and you can cancel one there; you set them by voice.
+<!-- LAMP_APP_SCHEDULE: on in the product -->
 
 ## nudges
 After a long sitting I give short nudges, each when its time comes, at any hour:
