@@ -36,12 +36,9 @@
 use lamp_gemini::{Tool, ToolCall};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
-/// The switch: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_FACE_LEARN_LATER";
 
 /// The one line asked, as the walk's own.
 pub(crate) const ASK: &str =
@@ -71,21 +68,6 @@ pub const LINE_SEEN_US: u64 = 6_000_000;
 
 /// A line this soon after the ask is its answer.
 pub const ANSWER_WITHIN_US: u64 = 30_000_000;
-
-/// How often the eyes are asked how many people they know.
-pub const KNOWN_EVERY: Duration = Duration::from_secs(30);
-
-/// Whether the feature acts: its own switch `on`, with `LAMP_FACE_NO_ASK`
-/// (`face_no_ask`, the walk's own reading) and `LAMP_REMEMBER_SPEAKER` on.
-pub fn switched(
-    learn_later: Option<&str>,
-    face_no_ask: bool,
-    remember_speaker: Option<&str>,
-) -> bool {
-    learn_later == Some("on")
-        && face_no_ask
-        && crate::remember_speaker::switched_on(remember_speaker)
-}
 
 /// The function the model calls when the person, just asked, makes clear
 /// they would rather not say or not be asked.
@@ -126,13 +108,9 @@ fn take_answering() -> bool {
     answering
 }
 
-/// Whether the second route declares [`DECLINED`]: the switch on, with
-/// names checked, `LAMP_FACE_NO_ASK` and `LAMP_REMEMBER_SPEAKER`.
-pub fn worker_on(names_checked: bool, remember_speaker: bool) -> bool {
-    std::env::var(ENVIRONMENT).as_deref() == Ok("on")
-        && names_checked
-        && remember_speaker
-        && crate::known_faces::face_no_ask_on()
+/// Legacy onboarding never declares the deferred face tool.
+pub fn worker_on(_names_checked: bool, _remember_speaker: bool) -> bool {
+    false
 }
 
 /// [`DECLINED`], for the model.
@@ -373,55 +351,11 @@ fn said_forget_my_face(words: &[String]) -> bool {
 /// `None` until the eyes answer.
 pub(crate) type Known = Arc<Mutex<Option<usize>>>;
 
-/// Starts the read of how many people the eyes know (`{"list":true}` on
-/// their socket, `known_faces::names_reached`), every [`KNOWN_EVERY`], off
-/// every reply's path, until the walk lets it go.
-pub(crate) fn start(socket: PathBuf) -> Option<Known> {
-    let known: Known = Arc::new(Mutex::new(None));
-    let weak: Weak<Mutex<Option<usize>>> = Arc::downgrade(&known);
-    let spawned = std::thread::Builder::new()
-        .name("learn-later-known".into())
-        .spawn(move || {
-            loop {
-                let count = crate::known_faces::names_reached(&socket)
-                    .flatten()
-                    .map(|names| names.len());
-                let Some(known) = weak.upgrade() else {
-                    return;
-                };
-                if let Ok(mut kept) = known.lock() {
-                    *kept = count;
-                }
-                drop(known);
-                std::thread::sleep(KNOWN_EVERY);
-            }
-        });
-    match spawned {
-        Ok(_) => Some(known),
-        Err(error) => {
-            eprintln!(
-                "lamp-voice: onboarding: how many people the eyes know not read: {error} (LAMP_FACE_LEARN_LATER)"
-            );
-            None
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const S: u64 = 1_000_000;
-
-    #[test]
-    fn the_three_switches_go_on_together() {
-        assert!(switched(Some("on"), true, Some("on")));
-        assert!(!switched(None, true, Some("on")));
-        assert!(!switched(Some("yes"), true, Some("on")));
-        assert!(!switched(Some("on"), false, Some("on")));
-        assert!(!switched(Some("on"), true, None));
-        assert!(!switched(Some("on"), true, Some("off")));
-    }
 
     #[test]
     fn the_ask_is_the_walks_own_line() {

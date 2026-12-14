@@ -104,10 +104,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's, given as an argument",
     ),
     ("LAMP_NAMES", "the coordinator's, given as an argument"),
-    (
-        "LAMP_REMEMBER_SPEAKER",
-        "the coordinator's, given as --remember-speaker",
-    ),
     ("LAMP_ONBOARDING", "the coordinator's, given as an argument"),
     (
         "LAMP_ONBOARDING_FILE",
@@ -779,11 +775,6 @@ fn remember_speaker_arguments_survive_both_workers_cleared_environments() {
         let (settings, rest) = crate::tools::take(&args[at..]).unwrap();
         assert!(settings.remember_speaker && settings.names_checked);
         assert!(rest.is_empty());
-        assert!(
-            !command
-                .get_envs()
-                .any(|(key, _)| key == crate::remember_speaker::ENVIRONMENT)
-        );
     }
 }
 

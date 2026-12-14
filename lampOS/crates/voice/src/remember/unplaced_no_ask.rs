@@ -15,9 +15,6 @@
 //! and asks nothing. The guard itself, when it applies and its journal line,
 //! is unchanged. Off, the note is as before.
 
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_UNPLACED_NO_ASK";
-
 /// What the unplaced asker's recall is told with the switch on.
 pub const NOTE: &str = "You can't tell who is asking, so nothing kept is told as theirs. Say in a few words that you don't have that to tell them, and ask nothing: never their name, and never to see their face. Never tell anything said in this room, or anyone else's, as the asker's.";
 
@@ -32,11 +29,10 @@ pub fn on() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
-/// This thread's [`ENVIRONMENT`], for a test; `None` reads the environment
-/// again.
+/// Test override for this thread. `None` restores the default.
 #[cfg(test)]
 pub(crate) fn set_on_for_test(on: Option<bool>) {
     ON_FOR_TEST.with(|cell| cell.set(on));

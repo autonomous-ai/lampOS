@@ -52,7 +52,7 @@ pub struct FaceSwitches {
     pub name_learn_fix: bool,
     /// With names checked, a new face is kept with nothing asked, past
     /// setup and at setup's first save, only on speaking-face proof
-    /// ([`FACE_NO_ASK_ENVIRONMENT`]).
+    /// (immediate face saving).
     pub face_no_ask: bool,
     /// With names checked, a new face's save sent past the face question
     /// only because the eyes' known file named a face is kept only for a
@@ -92,25 +92,9 @@ pub fn name_learn_fix_on() -> bool {
     std::env::var(NAME_LEARN_FIX_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Faces kept with nothing asked of the person (the first builder 18:50,
-/// from the product owner): past setup, only with speaking-face proof
-/// ([`run_speaker`], `LAMP_REMEMBER_SPEAKER`), a speaker naming themselves
-/// keeps their face at once and the lamp says only "I'll know you next
-/// time." ([`KEPT_NO_ASK`]); a face the eyes could not see alone keeps
-/// nothing and asks nothing ([`NOT_SEEN_NO_ASK`]). Without that proof
-/// (Thirteen's and Heron's HOLDs on #7787) no face is kept and nothing is
-/// asked either, only a plain reason said to their own ask for their face
-/// ([`no_ask_unkept`], the first builder 21:13). At the setup walk's first save (`at_setup`) the
-/// same proof keeps the face with no face question and no read-back's yes
-/// ([`setup_no_ask_told`], [`SETUP_KEPT_NO_ASK`]); without it nothing is
-/// kept and nothing asked, and the step ends with the name only
-/// ([`SETUP_NOT_KEPT_NO_ASK`], the first builder's ruling on #7810). Only
-/// with names checked; `on` only, off unless set.
-pub const FACE_NO_ASK_ENVIRONMENT: &str = "LAMP_FACE_NO_ASK";
-
-/// Whether [`FACE_NO_ASK_ENVIRONMENT`] is exactly `on`.
+/// Live face saves still require confirmation.
 pub fn face_no_ask_on() -> bool {
-    std::env::var(FACE_NO_ASK_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// With `LAMP_NAME_LEARN_FIX`, a new face's save skips the face question

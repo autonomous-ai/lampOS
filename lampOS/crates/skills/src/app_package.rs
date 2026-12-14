@@ -60,8 +60,6 @@ pub const TURNS_GRANT: &str = "turns";
 pub const REPORT_GRANT: &str = "report";
 /// The two of them.
 pub const DOCTOR_GRANTS: [&str; 2] = [TURNS_GRANT, REPORT_GRANT];
-/// Only an explicit `on` enables the turns grant.
-pub const TURNS_ENVIRONMENT: &str = "LAMP_DOCTOR_TURNS";
 
 thread_local! {
     static SEAM: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
@@ -79,9 +77,7 @@ pub fn with_doctor_turns<R>(turns: bool, f: impl FnOnce() -> R) -> R {
 /// An app may request turns only when enabled. Report remains unavailable.
 pub fn doctor_on(grant: &str) -> bool {
     match grant {
-        TURNS_GRANT => SEAM
-            .with(std::cell::Cell::get)
-            .unwrap_or_else(|| std::env::var(TURNS_ENVIRONMENT).ok().as_deref() == Some("on")),
+        TURNS_GRANT => SEAM.with(std::cell::Cell::get).unwrap_or(false),
         REPORT_GRANT => false,
         _ => true,
     }

@@ -93,7 +93,6 @@ pub(crate) const FACE_SAVE_HELD_US: u64 = 45_000_000;
 /// 10441, #5139); the bar is 20 s.
 const LET_GO_CLOSE_US: u64 = 20_000_000;
 
-pub const NUDGE_ENVIRONMENT: &str = "LAMP_ONBOARDING_NUDGE";
 /// The provider worker's flag: the onboarding file, whose mailbox it writes.
 pub const FLAG: &str = "--onboarding-file";
 pub const STEP: &str = "setup_step";
@@ -1438,7 +1437,7 @@ pub struct Onboarding {
     available: fn(Step) -> bool,
     /// The move asked of the body for a step just done, until taken.
     gesture: Option<&'static str>,
-    /// [`NUDGE_ENVIRONMENT`].
+    /// the onboarding nudge.
     nudge: bool,
     /// The walk Lamp leads by voice ([`walk_v2`], `LAMP_ONBOARDING_WALK_V2`,
     /// #8871): try and make a skill after how you sound, Wi-Fi counted as
@@ -1518,13 +1517,10 @@ pub struct Onboarding {
     /// with nothing asked ([`skill::WHO_YOU_ARE_NO_ASK`]); the walk never
     /// asks the face question itself, nor once more after the walk.
     face_no_ask: bool,
-    /// [`Self::face_no_ask`] with `LAMP_FACE_LEARN_LATER` and
-    /// `LAMP_REMEMBER_SPEAKER` on ([`learn_later::switched`], #7876): with
-    /// the eyes knowing nobody, "What should I call you?" once after a
-    /// conversation's greeting.
+    /// Tests can exercise the delayed name prompt after a greeting.
     learn_later: bool,
     /// How many people the eyes know, read by its own thread, only with
-    /// [`Self::learn_later`] ([`learn_later::start`]).
+    /// [`Self::learn_later`].
     learn_known: Option<learn_later::Known>,
     /// The conversation as heard, for [`Self::learn_later`]'s moment.
     moment: learn_later::Moment,
@@ -1930,37 +1926,13 @@ impl Onboarding {
         )?;
         let mut walk = Self::with_definition(file, client, definition);
         walk.eyes = lamp_bus::Bus::from_environment().ok();
-        walk.nudge = std::env::var(NUDGE_ENVIRONMENT).as_deref() == Ok("on");
         walk.make_on = std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
         if walk_v2::on() {
             walk.set_walk_v2();
             walk.start_gate = WalkStartGate::probe();
         }
-        walk.harness_line = std::env::var(harness_line::ENVIRONMENT).as_deref() == Ok("on");
-        if walk.harness_line {
-            walk.harness_socket = harness_line::socket_from_environment();
-        }
         walk.face_kept =
             std::env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
-        // As the second route's face save reads it: names checked too.
-        walk.face_no_ask = !walk.walk_v2
-            && walk.face_kept
-            && crate::known_faces::face_no_ask_on()
-            && std::env::var(crate::known_faces::NAMES_ENVIRONMENT).as_deref() == Ok("checked");
-        walk.learn_later = !walk.walk_v2
-            && learn_later::switched(
-                std::env::var(learn_later::ENVIRONMENT).ok().as_deref(),
-                walk.face_no_ask,
-                std::env::var(crate::remember_speaker::ENVIRONMENT)
-                    .ok()
-                    .as_deref(),
-            );
-        if walk.learn_later {
-            walk.learn_known = std::env::var(crate::known_faces::ENVIRONMENT)
-                .ok()
-                .map(PathBuf::from)
-                .and_then(learn_later::start);
-        }
         // The head pads' touches, from `--touch` Controls, only with the
         // voice's bus on.
         if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on") {
@@ -7462,12 +7434,9 @@ pub(crate) fn spelled_name_note(
 /// file (`LAMP_ONBOARDING`, `LAMP_ONBOARDING_FILE`), its nudge (`LAMP_ONBOARDING_NUDGE`) and
 /// the owner's language, for the second route's per-line notes.
 pub(crate) fn spelled_name_note_now(text: &str) -> Option<String> {
-    spelled_name_note(
-        text,
-        std::env::var(NUDGE_ENVIRONMENT).as_deref() == Ok("on"),
-        crate::language::at_start(),
-        || file_from_environment().is_some_and(|file| who_you_are_asked(&file, installed_order())),
-    )
+    spelled_name_note(text, false, crate::language::at_start(), || {
+        file_from_environment().is_some_and(|file| who_you_are_asked(&file, installed_order()))
+    })
 }
 
 /// A name spelled, alone or after the name said ("J-A-N-E.", "Jane, J A
@@ -8388,7 +8357,7 @@ mod tests {
         }
 
         /// Ticks every quarter second for `for_us`, returning the notes begun.
-        /// A room with [`NUDGE_ENVIRONMENT`] on.
+        /// A room with the onboarding nudge on.
         fn nudged(name: &str) -> Self {
             let mut room = Self::new(name);
             room.walk.nudge = true;
@@ -10682,20 +10651,12 @@ mod tests {
         }
     }
 
-    /// Any of the three switches off (`learn_later::switched`): never asked.
     #[test]
     fn learn_later_off_is_never_asked() {
         let mut room = learning_later("learn-later-off");
         room.walk.learn_later = false;
         assert_eq!(greeted(&mut room, "Hi lamp.", true), NONE);
         assert_eq!(room.walk.kept().learn_later, learn_later::Kept::default());
-        for (learn, no_ask, speaker) in [
-            (None, true, Some("on")),
-            (Some("on"), false, Some("on")),
-            (Some("on"), true, None),
-        ] {
-            assert!(!learn_later::switched(learn, no_ask, speaker));
-        }
     }
 
     /// Every fixed line the walk begins ("Say only this: ...") is its own
