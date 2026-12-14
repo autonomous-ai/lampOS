@@ -1,3 +1,31 @@
+## 2026-12-14 - Second voice stop check (#10456) · INCOMPLETE
+
+The [holder’s inventory](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7684579392)
+started at 08:25:00 GMT+7 under lock on lamp-dbda. Build 20485
+(2943c98d6f, voice 4cf99d78) was on the second route. The release contains
+63989aa70c, the landed equivalent of the reviewed fix d6972ebc20.
+The [PM limited this run to playback](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7683969949).
+[Player v2 approval](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7684716785)
+for 156052e686b3 came after the 08:33 cutoff. No late playback or retry.
+
+| Group | Played / planned | Unplayed IDs | Reason |
+|---|---:|---|---|
+| Story interruption | 0/10 | P01–P10 | Player review outstanding at cutoff |
+| Early skill stop | 0/5 | S01, S03, S05, S07, S09 | Deferred by PM |
+| Late skill stop | 0/5 | S02, S04, S06, S08, S10 | Deferred by PM |
+| Quiet negatives | 0/8 | N01–N08 | Deferred by PM |
+
+All 28 unplayed. Zero attempts, so no success rate, failures or invalid
+attempts to score. No evidence for B reception, overlap, caller hold,
+stop recognition, acknowledgment, resumption, cancellation or natural
+completion. First and repeat latencies are unavailable. The check caused
+no audio, unwanted output or intervention. No lamp behavior claim follows.
+
+Before and after, 39 cards, one made, one installed and enabled, zero task
+or run steps. The holder verified matching private ID sets, counts, boot
+and voice instance. No skill or schedule changes. The updater remained
+inactive under the PM’s 20485 hold for the 08:50 probes.
+
 ## 2026-12-14 - Voice switch replacements after train 1513 (#9075)
 
 Train #10509 merged #10210 and #10267 at 48723602cf. Their ARM64 runs
