@@ -228,7 +228,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
     assert_eq!(offered.context.call_id, expected_call);
     assert_eq!(
         asked,
-        json!({"op":"call","name":"play_relaxing_music","args":{},
+        json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
             "requested_audio_context":offered.context}),
     );
     let before_reply = 1 + usize::from(narrowed);

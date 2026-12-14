@@ -3357,7 +3357,8 @@ fn run_call_routed(
 /// returns what to tell the model; the second value says whether the
 /// executive answered.
 ///
-/// One line out, `{"op":"call","name":...,"args":{...}}`, and one line
+/// One line out, `{"op":"call","spoken_ask":false,"name":...,"args":{...}}`
+/// for a model call (true only for the named call in [`spoken_ask`]), and one line
 /// back: `{"ok":true,"result":{...}}`, whose result goes to the model as it
 /// is, or `{"ok":false,"error":"..."}`, whose words do.
 pub fn ask(directory: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
@@ -5624,7 +5625,7 @@ mod tests {
                 }
                 assert_eq!(
                     served.join().unwrap(),
-                    json!({"op":"call","name":"play_relaxing_music","args":{},
+                    json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
                         "requested_audio_context":context}),
                     "translation must retain the original call id, request and time bound"
                 );
@@ -5953,7 +5954,7 @@ mod tests {
             assert!(!note.contains("relaxing.wav"));
             assert_eq!(
                 server.join().unwrap(),
-                json!({"op":"call","name":"play_relaxing_music",
+                json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music",
                 "args":{},"requested_audio_context":context})
             );
             std::fs::remove_dir_all(dir).unwrap();
@@ -7457,7 +7458,7 @@ mod tests {
         );
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"dance","args":{"style":"jazz","long":true}})
+            json!({"op":"call","spoken_ask":false,"name":"dance","args":{"style":"jazz","long":true}})
         );
         std::fs::remove_file(skills.join(CALL_SOCKET)).unwrap();
         let served = executive(&skills, b"{\"ok\":true,\"result\":{}}\n", Duration::ZERO);
@@ -7470,7 +7471,7 @@ mod tests {
         assert!(answered);
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"check_my_work","args":{}})
+            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{}})
         );
         std::fs::remove_file(skills.join(CALL_SOCKET)).unwrap();
         // No skill of that name: told, and no socket is asked.
@@ -7589,7 +7590,7 @@ mod tests {
         assert!(told.get(crate::use_skill::RAN).is_none(), "{told}");
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"look_for","args":{"place":"desk"}})
+            json!({"op":"call","spoken_ask":false,"name":"look_for","args":{"place":"desk"}})
         );
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
         // The second, to the left, in the same request: it runs, no note.
@@ -7600,7 +7601,7 @@ mod tests {
         assert!(told.get(crate::use_skill::RAN).is_none(), "{told}");
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"look_for","args":{"place":"left"}})
+            json!({"op":"call","spoken_ask":false,"name":"look_for","args":{"place":"left"}})
         );
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
         // Dance has no search: still told it ran.
@@ -7827,7 +7828,7 @@ mod tests {
         assert_eq!(answer(&settings, &call, 7, true)["next"], "Dance.");
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"dance","args":{}})
+            json!({"op":"call","spoken_ask":false,"name":"dance","args":{}})
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -7931,7 +7932,7 @@ mod tests {
         assert!(answered);
         assert_eq!(
             served.join().unwrap(),
-            json!({"op":"call","name":"light_colour","args":{"colour":"blue"}})
+            json!({"op":"call","spoken_ask":false,"name":"light_colour","args":{"colour":"blue"}})
         );
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
 
