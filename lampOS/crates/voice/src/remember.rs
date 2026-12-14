@@ -9858,8 +9858,6 @@ pub struct DaysClient {
     replaces: AtomicBool,
     /// [`ROOM_NOT_ASKER_ENVIRONMENT`], read when the client is made (#2176).
     room_not_asker: AtomicBool,
-    /// [`FORGOT_MOST`]'s rule, read when the client is made.
-    room_after_forget: AtomicBool,
     /// Who said "forget everything", on which local day and by what name
     /// the eyes knew them then, with [`FORGOT_MOST`]'s rule: at
     /// most [`FORGOT_MOST`] people, in this process only.
@@ -15871,7 +15869,6 @@ impl DaysClient {
             room_not_asker: AtomicBool::new(
                 std::env::var(ROOM_NOT_ASKER_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
-            room_after_forget: AtomicBool::new(true),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
             room_sounds: crate::onboarding::ROOM_SOUNDS_PATH.into(),
@@ -16249,9 +16246,6 @@ impl DaysClient {
     /// held. With [`FORGOT_MOST`] people held, those of an earlier day go
     /// first, then the earliest.
     fn forgot_everything_on(&self, person: &str, now: u64, zone: Option<&LocalTime>) -> bool {
-        if !self.room_after_forget.load(Ordering::Acquire) {
-            return false;
-        }
         let today = local_day(now, zone);
         // Read before the map is held: a small file, never under the lock.
         let name = self.known_name_of(person);
@@ -16283,7 +16277,7 @@ impl DaysClient {
         now: u64,
         zone: Option<&LocalTime>,
     ) -> Option<Option<String>> {
-        let person = person.filter(|_| self.room_after_forget.load(Ordering::Acquire))?;
+        let person = person?;
         let forgot = self.forgot_everything.lock().ok()?;
         let (day, name) = forgot.get(person)?;
         (*day == local_day(now, zone)).then(|| name.clone())
@@ -27439,7 +27433,7 @@ mod tests {
     /// the eyes knowing the face at the lamp as Mai, the room's lines that
     /// name her ("Mai likes green tea", "Mai is in Hanoi") reach neither
     /// her recall nor her note that day; "The meeting is at four" and
-    /// "Maine is far" do, and Lan gets all four. Off, or with the face at
+    /// "Maine is far" do, and Lan gets all four. With the face at
     /// the lamp another's when she forgot, the lines naming her reach her
     /// as before.
     #[test]
@@ -27456,11 +27450,10 @@ mod tests {
             std::fs::write(&known, format!("{name}\n")).unwrap();
             known
         };
-        let client_for = |label: &str, requests, on: bool, name: &str| {
+        let client_for = |label: &str, requests, name: &str| {
             let (socket, served) = memory(label, requests, room_naming);
             let client = DaysClient::new(socket.clone()).unwrap();
             client.forget_all.store(true, Ordering::Release);
-            client.room_after_forget.store(on, Ordering::Release);
             let known = known_as(label, name);
             *client.known.lock().unwrap() = Some(known.clone());
             (client, socket, served, known)
@@ -27498,7 +27491,7 @@ mod tests {
             .all(|line| told.contains(line))
         };
 
-        let (client, socket, served, known) = client_for("raf-name", 7, true, "Mai");
+        let (client, socket, served, known) = client_for("raf-name", 7, "Mai");
         forget(&client);
         for told in [
             recall(&client, &mai),
@@ -27516,11 +27509,8 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
         std::fs::remove_file(&known).unwrap();
 
-        for (label, on, name) in [
-            ("raf-name-off", false, "Mai"),
-            ("raf-name-lan", true, "Lan"),
-        ] {
-            let (client, socket, served, known) = client_for(label, 3, on, name);
+        for (label, name) in [("raf-name-lan", "Lan")] {
+            let (client, socket, served, known) = client_for(label, 3, name);
             forget(&client);
             let told = recall(&client, &mai);
             assert!(all_four(&told), "{label}: {told}");
@@ -27568,7 +27558,6 @@ mod tests {
         let (socket, served) = memory("room-after-forget", 7, room_about_colour);
         let client = DaysClient::new(socket.clone()).unwrap();
         client.forget_all.store(true, Ordering::Release);
-        client.room_after_forget.store(true, Ordering::Release);
         let run = |name, args, now, person| {
             client
                 .run_at(
@@ -27597,23 +27586,6 @@ mod tests {
         assert_eq!(served.join().unwrap().len(), 7);
         drop(client);
         std::fs::remove_file(&socket).unwrap();
-
-        // Off: Mai's forget everything leaves the room's as they were.
-        let (socket, served) = memory("room-after-forget-off", 3, room_about_colour);
-        let client = DaysClient::new(socket.clone()).unwrap();
-        client.forget_all.store(true, Ordering::Release);
-        assert!(!client.room_after_forget.load(Ordering::Acquire));
-        let run = |name, args| {
-            client
-                .run_at(&call(name, args), FIRST_READ, NOW, Some(&EAST), Some(MAI))
-                .0
-        };
-        assert_eq!(run(FORGET_EVERYTHING, json!({}))["forgotten"], true);
-        let told = run(RECALL, json!({"about":"favourite colour"})).to_string();
-        assert_eq!(told.matches("green").count(), 2, "{told}");
-        assert_eq!(served.join().unwrap().len(), 3);
-        drop(client);
-        std::fs::remove_file(&socket).unwrap();
     }
 
     /// The same for a session's note: after Mai's "forget everything" the
@@ -27629,7 +27601,6 @@ mod tests {
         let (socket, served) = memory("room-after-forget-note", 3, room_about_colour);
         let client = DaysClient::new(socket.clone()).unwrap();
         client.forget_all.store(true, Ordering::Release);
-        client.room_after_forget.store(true, Ordering::Release);
         let (told, _) = client.run_at(
             &call(FORGET_EVERYTHING, json!({})),
             FIRST_READ,
@@ -27655,7 +27626,6 @@ mod tests {
         ] {
             let (socket, served) = memory(name, 2, room_about_colour);
             let client = DaysClient::new(socket.clone()).unwrap();
-            client.room_after_forget.store(true, Ordering::Release);
             client.forgot_everything_on(MAI, now - days_ago * DAY, zone);
             let note = client.told_for_session_within(1, Some(person), false, deadline);
             assert_eq!(note.matches("green").count(), 2, "{person}: {note}");
@@ -27671,16 +27641,15 @@ mod tests {
     /// was sent, holds the room's lines about a person unfiltered; once the
     /// forget is answered it is not current and is never taken, whatever
     /// the store removed. With no read overlapping, the read after is
-    /// filtered and taken. Off, the overlapping read is taken as before.
+    /// filtered and taken.
     /// The forget's answer is held until the read is done: no timing is
     /// assumed.
     #[test]
     fn a_note_read_during_a_forget_everything_is_fenced_by_the_room_filter() {
-        for (label, on, removed, overlapping) in [
-            ("none-removed", true, 0, true),
-            ("removed", true, 2, true),
-            ("after", true, 0, false),
-            ("off", false, 0, true),
+        for (label, removed, overlapping) in [
+            ("none-removed", 0, true),
+            ("removed", 2, true),
+            ("after", 0, false),
         ] {
             let socket = std::env::temp_dir().join(format!(
                 "lamp-remember-raf-fence-{label}-{}.sock",
@@ -27726,7 +27695,6 @@ mod tests {
             });
             let client = Arc::new(resumes_test_client(socket.clone(), false));
             client.forget_all.store(true, Ordering::Release);
-            client.room_after_forget.store(on, Ordering::Release);
             let read = || {
                 client.read_note_within(1, Some(MAI), false, Duration::from_secs(2), (true, false))
             };
@@ -27756,7 +27724,7 @@ mod tests {
             let told = forget.join().unwrap();
             assert_eq!(told["forgotten"], removed > 0, "{label}: {told}");
             let read = during.unwrap_or_else(read);
-            let fenced = on && overlapping;
+            let fenced = overlapping;
             assert_eq!(read.current(), !fenced, "{label}");
             if !overlapping {
                 assert!(!read.text.contains("green"), "{label}: {}", read.text);
@@ -27801,7 +27769,6 @@ mod tests {
         }
         let (socket, _) = memory("room-after-forget-most", 0, room_about_colour);
         let client = DaysClient::new(socket.clone()).unwrap();
-        client.room_after_forget.store(true, Ordering::Release);
         client.forgot_everything_on("yesterday", NOW - DAY, Some(&EAST));
         for n in 0..FORGOT_MOST {
             client.forgot_everything_on(&format!("p-{n}"), NOW, Some(&EAST));
@@ -32382,7 +32349,6 @@ mod tests {
             threads: AtomicBool::new(true),
             events: AtomicBool::new(true),
             room_not_asker: AtomicBool::new(false),
-            room_after_forget: AtomicBool::new(false),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
             forget_all: AtomicBool::new(false),
@@ -45807,7 +45773,6 @@ mod tests {
             threads: AtomicBool::new(false),
             events: AtomicBool::new(false),
             room_not_asker: AtomicBool::new(false),
-            room_after_forget: AtomicBool::new(false),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
             forget_all: AtomicBool::new(false),
@@ -46243,7 +46208,6 @@ mod tests {
             threads: AtomicBool::new(false),
             events: AtomicBool::new(false),
             room_not_asker: AtomicBool::new(false),
-            room_after_forget: AtomicBool::new(false),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
             room_sounds: PathBuf::from("/unused-no-io"),
@@ -46728,7 +46692,6 @@ mod tests {
             threads: AtomicBool::new(false),
             events: AtomicBool::new(false),
             room_not_asker: AtomicBool::new(false),
-            room_after_forget: AtomicBool::new(false),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
             room_sounds: PathBuf::from("/unused-no-io"),
