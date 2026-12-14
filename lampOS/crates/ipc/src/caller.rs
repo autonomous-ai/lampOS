@@ -11,9 +11,10 @@
 //!   names no unit there.
 //! - A datagram socket is told to pass credentials ([`pass_credentials`],
 //!   `SO_PASSCRED`) and each datagram is received with its sender's
-//!   ([`recv_with_caller`], `SCM_CREDENTIALS`): `mood.sock`, `gaze.sock`,
-//!   and a bus subscriber, since the bus is a socket per subscriber with no
-//!   process in the middle (`docs/bus.md`).
+//!   ([`recv_with_caller`], `SCM_CREDENTIALS`): the eyes' `permit.sock`
+//!   (bound so from before its bind, [`bind_passing_credentials`]),
+//!   `mood.sock`, `gaze.sock`, and a bus subscriber, since the bus is a
+//!   socket per subscriber with no process in the middle (`docs/bus.md`).
 //! - The unit is the system service the pid's cgroup names ([`unit_of`]):
 //!   only one under `/system.slice/` or `/lampos.slice/`, as `lamp-skills`'
 //!   manage helper anchors its paths (`crates/skills/src/package.rs`), so a
@@ -190,6 +191,18 @@ pub fn pass_credentials(socket: &UnixDatagram) -> io::Result<()> {
     #[cfg(not(target_os = "linux"))]
     let _ = socket;
     Ok(())
+}
+
+/// A datagram socket bound at `path` that passes credentials
+/// ([`pass_credentials`]) from before its bind, so no datagram is ever
+/// queued on it without its sender's: one queued before `SO_PASSCRED` is set
+/// would come with pid 0 and uid 0, which name no sender and must never be
+/// read as root. The path must be free (a stale socket removed first).
+pub fn bind_passing_credentials(path: &std::path::Path) -> io::Result<UnixDatagram> {
+    let socket = UnixDatagram::unbound()?;
+    pass_credentials(&socket)?;
+    rustix::net::bind(&socket, &rustix::net::SocketAddrUnix::new(path)?)?;
+    Ok(socket)
 }
 
 /// Receive one datagram into `buffer`: its length, and its sender as the
@@ -398,6 +411,32 @@ mod tests {
         let (length, caller) = recv_with_caller(&receiver, &mut buffer).unwrap();
         assert_eq!(&buffer[..length], b"{\"gesture\":\"nod\"}");
         let caller = caller.expect("the sender, from the kernel");
+        assert_eq!((caller.pid, caller.uid), me());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// A socket bound passing credentials names the sender of its very first
+    /// datagram, and only that sender.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_socket_bound_passing_credentials_names_its_first_sender() {
+        let directory = std::env::temp_dir().join(format!("lamp-ipc-bound-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("in.sock");
+        let receiver = bind_passing_credentials(&path).unwrap();
+        assert!(
+            bind_passing_credentials(&path).is_err(),
+            "the path is taken"
+        );
+        UnixDatagram::unbound()
+            .unwrap()
+            .send_to(br#"{"camera":true}"#, &path)
+            .unwrap();
+        let mut buffer = [0u8; 64];
+        let (length, caller) = recv_with_caller(&receiver, &mut buffer).unwrap();
+        assert_eq!(&buffer[..length], br#"{"camera":true}"#);
+        let caller = caller.expect("the first datagram's sender, from the kernel");
         assert_eq!((caller.pid, caller.uid), me());
         let _ = std::fs::remove_dir_all(&directory);
     }
