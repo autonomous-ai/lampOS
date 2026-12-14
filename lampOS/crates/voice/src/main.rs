@@ -699,13 +699,13 @@ fn run() -> Result<()> {
             channels.connect(Path::new(dir), role, true)?;
             lamp_voice::fixture_provider::run(channels, parent, Path::new(wav), sha256, !timed.is_empty())?;
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         [command, config, output, flags @ ..] if command == "serve" => {
             let options = lamp_voice::options::SessionOptions::parse(flags)?;
             options.validate_serve()?;
             lamp_voice::coordinator::run_serve(Path::new(config), Path::new(output), options)?;
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         [command, config, seconds, output, flags @ ..] if command == "directed" => {
             let options = lamp_voice::options::SessionOptions::parse(flags)?;
             lamp_voice::coordinator::run_directed_session(Path::new(config), seconds.parse()?, Path::new(output), options)?;
