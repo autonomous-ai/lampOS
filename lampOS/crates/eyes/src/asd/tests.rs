@@ -1028,6 +1028,29 @@ fn shares_of(faces: &[(u32, FaceBox)], width: f32, height: f32) -> Vec<(u32, Fac
         .collect()
 }
 
+/// A noisy colour frame `k` as the camera makes them: 4:2:2 (Y sampled 2 x
+/// 1), a restart marker on every MCU row, a different picture for each `k`.
+fn camera_jpeg(width: u16, height: u16, k: u32) -> Vec<u8> {
+    let mut rgb = Vec::with_capacity(usize::from(width) * usize::from(height) * 3);
+    let mut seed = 12345u32.wrapping_add(k.wrapping_mul(7919));
+    for y in 0..usize::from(height) {
+        for x in 0..usize::from(width) {
+            seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+            let noise = (seed >> 24) as usize % 40;
+            let v = (x / 7 + y / 5 + noise + k as usize * 3) % 256;
+            rgb.extend([v as u8, ((v * 3) % 256) as u8, (255 - v) as u8]);
+        }
+    }
+    let mut jpeg = Vec::new();
+    let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 85);
+    encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_2_1);
+    encoder.set_restart_interval(width.div_ceil(16));
+    encoder
+        .encode(&rgb, width, height, jpeg_encoder::ColorType::Rgb)
+        .expect("encodes");
+    jpeg
+}
+
 /// A noisy grey test frame as a camera-like JPEG.
 fn noisy_jpeg(width: u16, height: u16) -> (Vec<u8>, Vec<u8>) {
     let mut grey = Vec::with_capacity(usize::from(width) * usize::from(height));
@@ -2349,13 +2372,16 @@ fn a_reconnect_gap_of_the_voices_socket_loses_no_reads() {
     assert!(verdicts.reads_lost());
 }
 
-/// The minute line says the frames cut to their faces' rows and the frames
-/// decoded whole-width only when there were some: a minute of frames none
-/// needed a cut reads as before.
+/// The minute line says the frames cut to their faces' rows, the frames
+/// decoded whole-width and those decoded in their faces' whole region only
+/// when there were some: a minute of frames none needed a cut reads as
+/// before. Its ms are a decode's: frames counted that were never decoded
+/// (dropped while they waited) take none of it.
 #[test]
 fn the_minute_line_counts_the_frames_by_their_rows_when_there_are_some() {
     let counts = Counts {
-        frames: 20,
+        frames: 25,
+        decodes: 20,
         decode_us: 30_000,
         by_rows: 17,
         whole_width: 2,
@@ -2389,6 +2415,17 @@ fn the_minute_line_counts_the_frames_by_their_rows_when_there_are_some() {
             .contains("(0 dropped, 0 undecoded, 1.5 ms a decode and crop),"),
         "{}",
         before.line()
+    );
+    let fell_back = Counts {
+        whole_region: 1,
+        ..counts
+    };
+    assert!(
+        fell_back.line().contains(
+            "1.5 ms a decode and crop, 17 by their faces' rows, 2 whole-width, 1 in their faces' whole region),"
+        ),
+        "{}",
+        fell_back.line()
     );
 }
 
@@ -2426,4 +2463,332 @@ fn a_crop_thread_that_cannot_start_lets_the_npu_thread_end() {
     let open = AskQueue::default();
     assert!(closed_if_not_started(Ok(()), &open).is_ok());
     assert!(!open.closed.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+/// A crop cut two ways: on the faces' region, and on the crops' rows.
+type TwoCrops = (Option<Vec<u8>>, Option<Vec<u8>>);
+
+/// The crop [`crop`] cuts at `c` on [`decode_for_faces`]'s region for
+/// `faces` (in pixels of a 640 x 480 frame), and the one [`crop_rows`] cuts
+/// on the frame decoded in the rows its crops read.
+fn both_crops(jpeg: &[u8], faces: &[(u32, FaceBox)], centres: &[Centre]) -> Vec<TwoCrops> {
+    let region = decode_for_faces(jpeg, &shares_of(faces, 640.0, 480.0)).expect("region");
+    let rows = decode_rows_read(jpeg, (640, 480), faces, centres, &mut Vec::new())
+        .expect("rows")
+        .map(|(rows, _)| rows);
+    if let Some(rows) = &rows {
+        // Never more rows than the region's.
+        assert!(rows.decoded.height <= region.height);
+        assert_eq!(
+            rows.region_rows,
+            (region.origin.1, region.origin.1 + region.height)
+        );
+        assert_eq!(
+            (rows.decoded.origin.0, rows.decoded.width),
+            (region.origin.0, region.width)
+        );
+    }
+    centres
+        .iter()
+        .map(|&c| {
+            let grey = Grey {
+                width: region.width,
+                height: region.height,
+                bytes: &region.bytes,
+            };
+            (
+                crop(&grey, region.origin, region.frame, c),
+                crop_rows(rows.as_ref(), (640, 480), c),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_crop_from_its_crops_rows_alone_is_the_crop_from_the_faces_region() {
+    let (jpeg, _) = noisy_jpeg(640, 480);
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 250.0,
+            y1: 150.0,
+            x2: 370.0,
+            y2: 270.0,
+        },
+    )];
+    // The look's own box, the box moved a little, moved past the region's
+    // margin (read at the region's edge), and half out of the frame.
+    let centres = [
+        Centre {
+            s: 60.0,
+            y: 210.0,
+            x: 310.0,
+        },
+        Centre {
+            s: 64.0,
+            y: 220.5,
+            x: 300.25,
+        },
+        Centre {
+            s: 60.0,
+            y: 330.0,
+            x: 470.0,
+        },
+        Centre {
+            s: 60.0,
+            y: 90.0,
+            x: 150.0,
+        },
+        Centre {
+            s: 90.0,
+            y: 30.0,
+            x: 20.0,
+        },
+        Centre {
+            s: 50.0,
+            y: 460.0,
+            x: 620.0,
+        },
+    ];
+    for (k, &c) in centres.iter().enumerate() {
+        let crops = both_crops(&jpeg, &faces, &[c]);
+        assert_eq!(crops[0].0, crops[0].1, "centre {k}");
+        assert!(crops[0].0.is_some(), "centre {k}");
+    }
+    // Two faces' crops from one decode of both their rows.
+    let two = [
+        faces[0],
+        (
+            2u32,
+            FaceBox {
+                x1: 60.0,
+                y1: 260.0,
+                x2: 150.0,
+                y2: 350.0,
+            },
+        ),
+    ];
+    let pair = [
+        Centre {
+            s: 60.0,
+            y: 210.0,
+            x: 310.0,
+        },
+        Centre {
+            s: 45.0,
+            y: 305.0,
+            x: 105.0,
+        },
+    ];
+    for (from_region, from_rows) in both_crops(&jpeg, &two, &pair) {
+        assert!(from_region.is_some());
+        assert_eq!(from_region, from_rows);
+    }
+    // The camera's own layout: 4:2:2 with a restart marker on every row.
+    let camera = camera_jpeg(640, 480, 3);
+    for (k, &c) in centres.iter().enumerate() {
+        let crops = both_crops(&camera, &faces, &[c]);
+        assert_eq!(crops[0].0, crops[0].1, "4:2:2, centre {k}");
+    }
+    for (from_region, from_rows) in both_crops(&camera, &two, &pair) {
+        assert_eq!(from_region, from_rows, "4:2:2, two faces");
+    }
+}
+
+#[test]
+fn the_rows_decoded_are_the_middle_half_of_the_crops_square_not_the_regions() {
+    let (jpeg, _) = noisy_jpeg(640, 480);
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 250.0,
+            y1: 150.0,
+            x2: 370.0,
+            y2: 270.0,
+        },
+    )];
+    let c = Centre {
+        s: 60.0,
+        y: 210.0,
+        x: 310.0,
+    };
+    let region = decode_for_faces(&jpeg, &shares_of(&faces, 640.0, 480.0)).expect("region");
+    let (rows, how) = decode_rows_read(&jpeg, (640, 480), &faces, &[c], &mut Vec::new())
+        .expect("rows")
+        .expect("read");
+    // A test frame without restart markers: decoded whole-width.
+    assert!(matches!(how, ByRows::Whole(_)), "{how:?}");
+    // The square is 2.8 half sizes (168 rows); the crop reads its middle
+    // half and a row; the region is the square with a quarter more on each
+    // side, clamped to the frame.
+    let (first, last) = rows_read((640, 480), c).expect("rows");
+    // The square's rows 168 from 150 (its top, s above the centre).
+    assert!(
+        first >= 150 + 168 / 4 - 1 && last <= 150 + 3 * 168 / 4 + 1,
+        "{first}..={last}"
+    );
+    assert_eq!(
+        (rows.decoded.origin.1, rows.decoded.height),
+        (first, last + 1 - first)
+    );
+    assert!(
+        region.height > 2 * rows.decoded.height,
+        "{} rows against {}",
+        region.height,
+        rows.decoded.height
+    );
+    // No crop reads the frame (all padding): nothing decoded.
+    let away = Centre {
+        s: 10.0,
+        y: -500.0,
+        x: -500.0,
+    };
+    assert_eq!(rows_read((640, 480), away), None);
+    assert!(
+        decode_rows_read(&jpeg, (640, 480), &faces, &[away], &mut Vec::new())
+            .expect("none")
+            .is_none()
+    );
+    // The camera's frame (a restart marker on every MCU row) is cut at the
+    // markers to the crops' rows, and gives the whole frame's bytes there.
+    let camera = camera_jpeg(640, 480, 1);
+    let mut cut = Vec::new();
+    let (cut_rows, how) = decode_rows_read(&camera, (640, 480), &faces, &[c], &mut cut)
+        .expect("rows")
+        .expect("read");
+    assert_eq!(how, ByRows::Cut);
+    let whole = decode_region(&camera, |_, _| None).expect("whole");
+    let d = &cut_rows.decoded;
+    assert_eq!((d.origin.1, d.height), (first, last + 1 - first));
+    for y in 0..d.height {
+        for x in 0..d.width {
+            assert_eq!(
+                d.bytes[y * d.width + x],
+                whole.bytes[(d.origin.1 + y) * whole.width + d.origin.0 + x],
+                "pixel {x},{y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_frame_kept_as_it_came_is_cropped_as_one_decoded_as_it_came() {
+    // Frames of a face moving across, a look every third frame and its box
+    // held between: the two croppers' newest crops agree after every frame.
+    let counts = || Arc::new(Mutex::new(Counts::default()));
+    let (mut decoded_first, mut kept) = (Cropper::new(counts()), Cropper::new(counts()));
+    let kept_counts = counts();
+    kept.counts = kept_counts.clone();
+    let sound = Sound::default();
+    let mut box_held = FaceBox {
+        x1: 0.30,
+        y1: 0.25,
+        x2: 0.50,
+        y2: 0.55,
+    };
+    let mut look_us = 0;
+    for k in 0..24u64 {
+        // A different picture each frame, as the camera makes them.
+        let jpeg = camera_jpeg(640, 480, k as u32);
+        let at_us = 1_000_000 + k * FRAME_US;
+        let look = k % 3 == 0;
+        if look {
+            let dx = 0.01 * k as f32;
+            box_held = FaceBox {
+                x1: 0.30 + dx,
+                y1: 0.25 + dx / 2.0,
+                x2: 0.50 + dx,
+                y2: 0.55 + dx / 2.0,
+            };
+            look_us = at_us;
+        }
+        let shares = [(7u32, box_held)];
+        let region = decode_for_faces(&jpeg, &shares).expect("region");
+        decoded_first.frame(
+            at_us,
+            &Grey {
+                width: region.width,
+                height: region.height,
+                bytes: &region.bytes,
+            },
+            region.origin,
+            region.frame,
+            &to_pixels(&shares, 640, 480),
+            look,
+            look_us,
+            &sound,
+        );
+        let size = header_size(&jpeg).expect("a header");
+        assert_eq!(size, (640, 480));
+        kept.frame_jpeg(at_us, jpeg, size, &shares, look, look_us, &sound);
+        assert_eq!(
+            decoded_first.newest_crops(),
+            kept.newest_crops(),
+            "frame {k}"
+        );
+        assert_eq!(decoded_first.held(), kept.held());
+    }
+    // Cropped five frames after each came, each decoded then.
+    assert!(!kept.newest_crops().is_empty());
+    let counts = kept_counts.lock().expect("counts");
+    assert_eq!((counts.undecoded, counts.whole_region), (0, 0));
+    // One decode a frame cropped, each cut at the markers to its rows (or
+    // with nothing above them).
+    assert_eq!(counts.decodes, 24 - LOOKAHEAD_FRAMES as u64);
+    assert!(counts.by_rows > 0 && counts.whole_width == 0 && counts.decode_us > 0);
+}
+
+#[test]
+fn a_frame_libjpeg_cannot_read_is_never_kept_to_decode_later() {
+    assert!(header_size(b"not a jpeg").is_err());
+    let (jpeg, _) = noisy_jpeg(64, 48);
+    assert!(header_size(&jpeg[..20]).is_err());
+    assert_eq!(header_size(&jpeg).expect("a header"), (64, 48));
+    // A frame whose rows libjpeg will not give is decoded at its crop as it
+    // would have been as it came, never lost for that.
+    let mut kept = Cropper::new(Arc::new(Mutex::new(Counts::default())));
+    let shares = [(
+        1u32,
+        FaceBox {
+            x1: 0.2,
+            y1: 0.2,
+            x2: 0.6,
+            y2: 0.7,
+        },
+    )];
+    let sound = Sound::default();
+    for k in 0..=LOOKAHEAD_FRAMES as u64 {
+        let (jpeg, _) = noisy_jpeg(64, 48);
+        kept.frame_jpeg(
+            1_000_000 + k * FRAME_US,
+            jpeg,
+            (64, 48),
+            &shares,
+            true,
+            0,
+            &sound,
+        );
+    }
+    assert_eq!(kept.newest_crops().len(), 1);
+    // One whose rows libjpeg won't give (its size not the one its faces were
+    // placed in) goes to the decode as it came, which won't give it either:
+    // counted undecoded, not cropped, nothing lost or invented.
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut odd = Cropper::new(counts.clone());
+    for k in 0..=LOOKAHEAD_FRAMES as u64 {
+        let (jpeg, _) = noisy_jpeg(64, 48);
+        odd.frame_jpeg(
+            1_000_000 + k * FRAME_US,
+            jpeg,
+            (128, 96),
+            &shares,
+            true,
+            0,
+            &sound,
+        );
+    }
+    assert!(odd.newest_crops().is_empty());
+    let counts = counts.lock().expect("counts");
+    // Its rows' decode fell back to the faces' whole region, counted.
+    assert_eq!((counts.whole_region, counts.undecoded), (1, 1));
 }
