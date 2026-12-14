@@ -40,7 +40,12 @@ Per arm, over its valid blocks:
 - the exact one-sided 95% Poisson upper bound on the rate, shown, not judged;
 - leans_on_repeat: a MET that would not be one without the repeated minutes
   (fresh hours < 1.5), or a reply in a repeat, is said.
-The goal is MET only when every arm is.
+The goal is MET only when all three required arms (d, p, m) are present
+and MET. Partial tables still show each observed arm, with missing arms
+named in the goal line. Empty or malformed tables exit 2 before printing
+any verdict; duplicate (arm, source, block) rows are refused.
+Run separately for each verified build/profile: this table has no build
+provenance, and the scorer cannot establish it from block numbers.
 """
 
 import csv
@@ -49,6 +54,62 @@ import sys
 
 FLOOR_H = 1.5
 TARGET = 1.0
+REQUIRED_ARMS = {"d", "p", "m"}
+REQUIRED_COLUMNS = {
+    "arm", "block", "minutes", "replies", "status", "repeat_minutes",
+    "replies_in_repeat",
+}
+
+
+def read_rows(path):
+    """Validate the entire export before printing any partial results."""
+    arms, seen = {}, set()
+    with open(path, newline="") as f:
+        reader = csv.DictReader(f, delimiter="\t")
+        fields = reader.fieldnames or []
+        if not REQUIRED_COLUMNS.issubset(fields) or len(fields) != len(set(fields)):
+            raise ValueError("missing or duplicate columns")
+        for row in reader:
+            where = f"row {reader.line_num}"
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"{where}: wrong column count")
+            if row["arm"] not in REQUIRED_ARMS or not row["block"].strip():
+                raise ValueError(f"{where}: invalid arm or missing block")
+            # Keep identity, printed codes and is_sat on the same values.
+            if any(row.get(key, "") != row.get(key, "").strip() for key in ("block", "source")):
+                raise ValueError(f"{where}: whitespace around block or source")
+            status = row["status"]
+            if status != "valid" and not (status.startswith("void:") and status[5:].strip()):
+                raise ValueError(f"{where}: invalid status")
+            values = {}
+            for key in ("minutes", "repeat_minutes", "replies", "replies_in_repeat",
+                        "held_back", "held_simple", "ours"):
+                value = row.get(key)
+                if key not in REQUIRED_COLUMNS and value in (None, ""):
+                    values[key] = 0
+                    continue
+                try:
+                    number = float(value) if key in ("minutes", "repeat_minutes") else int(value)
+                    valid = math.isfinite(number) and number >= 0
+                except (ValueError, OverflowError):
+                    valid = False
+                if not valid:
+                    raise ValueError(f"{where}: invalid {key}")
+                values[key] = number
+            if status == "valid" and values["minutes"] == 0:
+                raise ValueError(f"{where}: valid block has no exposure")
+            if values["repeat_minutes"] > values["minutes"]:
+                raise ValueError(f"{where}: repeat exposure exceeds block")
+            if values["replies_in_repeat"] > values["replies"] + values["held_back"]:
+                raise ValueError(f"{where}: repeat replies exceed block replies")
+            key = (row["arm"], row.get("source") or "sat", row["block"])
+            if key in seen:
+                raise ValueError(f"{where}: duplicate block within arm and source")
+            seen.add(key)
+            arms.setdefault(row["arm"], []).append(row)
+    if not arms:
+        raise ValueError("no block rows")
+    return arms
 
 
 def poisson_cdf(k, mu):
@@ -102,11 +163,14 @@ def is_sat(r):
 def main(argv):
     if len(argv) != 2:
         raise SystemExit(__doc__)
-    arms = {}
-    with open(argv[1], newline="") as f:
-        for row in csv.DictReader(f, delimiter="\t"):
-            arms.setdefault(row["arm"], []).append(row)
-    all_met = True
+    try:
+        arms = read_rows(argv[1])
+    except (ValueError, csv.Error):
+        # Do not echo a malformed cell: exports must stay word-free.
+        sys.stderr.write("INVALID INPUT: check table schema, counts, exposure and duplicate blocks\n")
+        return 2
+    missing = sorted(REQUIRED_ARMS - arms.keys())
+    all_met = not missing
     for arm in sorted(arms):
         rows = arms[arm]
         valid = [r for r in rows if r["status"] == "valid"]
@@ -150,8 +214,10 @@ def main(argv):
             a_up = f"{upper95(a_n, a_h):.2f}" if a_h else "-"
             print(f"  SAT-ALONE {arm} hours={a_h:.3f} replies={a_n} an_hour={a_rate} "
                   f"upper95={a_up} (beside, not judged)")
-    print(f"GOAL {'MET' if all_met else 'NOT MET'} (every arm MET on one profile)")
+    print(f"GOAL {'MET' if all_met else 'NOT MET'} (every arm MET on one profile)"
+          + (f" missing_arms={','.join(missing)}" if missing else ""))
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    sys.exit(main(sys.argv))
