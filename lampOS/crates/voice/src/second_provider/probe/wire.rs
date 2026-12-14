@@ -336,6 +336,9 @@ pub struct Answer {
     pub second_event: Option<u64>,
     /// The first event with words or a call.
     pub words: Option<u64>,
+    /// First nonblank content and first tool delta, independently (#9658).
+    pub text: Option<u64>,
+    pub call: Option<u64>,
     pub done: u64,
     /// `data:` events before `[DONE]`.
     pub events: u32,
@@ -379,13 +382,15 @@ impl Times {
         match reading {
             Reading::Events => format!(
                 "{steps} first_event_ms={} second_event_ms={} gap_ms={} words_ms={} done_ms={} \
-                 events={}",
+                 events={} text_ms={} call_ms={}",
                 shown(a.first_event),
                 shown(a.second_event),
                 shown(a.gap()),
                 shown(a.words),
                 a.done,
-                a.events
+                a.events,
+                shown(a.text),
+                shown(a.call)
             ),
             Reading::Audio => format!(
                 "{steps} first_audio_ms={} done_ms={} audio_bytes={}",
@@ -459,8 +464,11 @@ impl Chunked {
 /// One `data:` line of the stream.
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
-    /// An event; whether it has words or a call.
-    Data(bool),
+    Data {
+        content: bool,
+        text: bool,
+        call: bool,
+    },
     Done,
 }
 
@@ -493,13 +501,14 @@ impl Events {
                     .ok()
                     .map(|chunk| chunk["choices"][0]["delta"].clone())
                     .unwrap_or_default();
-                let words = delta["content"]
-                    .as_str()
-                    .is_some_and(|text| !text.is_empty())
-                    || delta["tool_calls"]
+                let content = delta["content"].as_str().unwrap_or_default();
+                events.push(Event::Data {
+                    content: !content.is_empty(),
+                    text: !content.trim().is_empty(),
+                    call: delta["tool_calls"]
                         .as_array()
-                        .is_some_and(|calls| !calls.is_empty());
-                events.push(Event::Data(words));
+                        .is_some_and(|calls| !calls.is_empty()),
+                });
             }
         }
         events
@@ -593,14 +602,24 @@ pub fn read_answer<R: Read + ?Sized>(
                 }
                 match event {
                     Event::Done => finished = Some(at),
-                    Event::Data(words) => {
+                    Event::Data {
+                        content,
+                        text,
+                        call,
+                    } => {
                         answer.events += 1;
                         match answer.events {
                             1 => answer.first_event = Some(at),
                             2 => answer.second_event = Some(at),
                             _ => {}
                         }
-                        if words {
+                        if text {
+                            answer.text.get_or_insert(at);
+                        }
+                        if call {
+                            answer.call.get_or_insert(at);
+                        }
+                        if content || call {
                             answer.words.get_or_insert(at);
                         }
                     }
@@ -1849,9 +1868,41 @@ mod tests {
         // The second event came whole only with the third read after it.
         assert!(second >= first + 45, "{answer:?}");
         assert_eq!(answer.words, Some(second));
+        assert_eq!(answer.text, Some(second));
+        assert_eq!(answer.call, None);
         assert_eq!(answer.gap(), Some(second - first));
         assert!(reader.parts.is_empty(), "read to the body's end");
         assert!(answer.kept, "chunked, read whole, not told to close");
+    }
+
+    #[test]
+    fn a_call_or_a_space_is_not_the_first_text() {
+        let call = r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}"#;
+        let space = r#"data: {"choices":[{"delta":{"content":" "}}]}"#;
+        for (last, has_text) in [(space, false), (WORDS, true)] {
+            let mut reader = Parts {
+                parts: chunked(&[call, last, "data: [DONE]"]).into(),
+                pause: Duration::ZERO,
+            };
+            let answer = read_answer(&mut reader, Instant::now(), Reading::Events).unwrap();
+            assert_eq!(answer.events, 2);
+            assert_eq!(answer.call, answer.first_event);
+            assert_eq!(answer.words, answer.call);
+            assert_eq!(
+                answer.text,
+                if has_text { answer.second_event } else { None }
+            );
+            let line = Times {
+                answer,
+                ..Times::default()
+            }
+            .shown(42, Reading::Events);
+            assert!(line.ends_with(&format!(
+                "text_ms={} call_ms={}",
+                shown(answer.text),
+                shown(answer.call)
+            )));
+        }
     }
 
     /// `--kept`: a chunked body ends with the empty line after its last

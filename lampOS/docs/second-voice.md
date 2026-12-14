@@ -8726,6 +8726,14 @@ of `lamp` and `small` (`Size::SIZES`):
   (`half`: at the last line break before its middle, else the last space,
   else the middle).
 
+For each chat request, `text_ms` measures the first nonblank content
+delta and `call_ms` the first nonempty tool-call delta, both from the last
+request byte. Either may be `none`. The existing `words_ms` and summaries
+count either nonempty content (including whitespace) or a call. For a
+first-text comparison, pair successful rows by target and run, report
+missing text and tool calls separately, and use the individual text times.
+These are model timings. Audible words need a separate speaker measurement.
+
 After each size's medians come `wire target=… few-less-lamp …` and
 `wire target=… half-less-lamp …`: each step's median less the lamp's
 (negative is sooner). Its 10 runs ask 30 requests on each target. As for
