@@ -26115,8 +26115,7 @@ mod tests {
     /// Switches the judge reads from the process that the product unit
     /// does not set: off on the lamp as in the tests. Each is checked
     /// absent from the unit.
-    const NOT_IN_THE_UNIT: &[(&str, &str)] = &[
-    ];
+    const NOT_IN_THE_UNIT: &[(&str, &str)] = &[];
 
     /// A function in the crate's source outside its tests: `Type::name` for
     /// a method, `file::name` for a free function.

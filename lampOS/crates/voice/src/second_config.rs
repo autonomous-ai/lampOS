@@ -327,7 +327,7 @@ pub struct SecondConfig {
     pub stt: Stt,
     pub stt_language: Option<String>,
     /// Words speech to text is told to expect beside the lamp's name
-    /// ([`KEY_TERMS_ENV`]); none unless set.
+    /// from the configuration file.
     pub stt_key_terms: Vec<String>,
     pub tts_base_url: String,
     pub tts_key: Key,
@@ -428,14 +428,7 @@ fn place_if_missing(
     Ok(true)
 }
 
-/// The second route's file as the coordinator's own listeners take it (the
-/// stop words', the wait words'), with the unit's key terms
-/// ([`KEY_TERMS_ENV`]) over the file's, as the worker reads them. Without
-/// them those streams asked with the lamp's name alone (#2602: the relay's
-/// 1-term sessions beside the worker's 10-term ones). A bad
-/// [`KEY_TERMS_ENV`] is refused in the journal and the file's key terms are
-/// kept: these listeners do not go unheard over it (the worker, reading it
-/// through [`SecondConfig::with_environment`], still fails on it).
+/// The coordinator uses the speech terms in the second route's file.
 pub fn load_from_env() -> io::Result<Option<SecondConfig>> {
     from_setting(std::env::var_os(SECOND_CONFIG_ENV), |name| {
         std::env::var_os(name)
@@ -1004,9 +997,9 @@ fn gemini_model(name: String) -> io::Result<String> {
 }
 
 impl SecondConfig {
-    /// With [`GEMINI_BASE_URL_ENV`], [`DEEPSEEK_BASE_URL_ENV`],
-    /// [`SPEECH_BASE_URL_ENV`], [`LISTENING_BASE_URL_ENV`], [`SPEECH_MODEL_ENV`] and
-    /// [`KEY_TERMS_ENV`] as `var` gives them, over the file's; unset or
+    /// With [`AGENT_URL_ENV`],
+    /// [`SPEECH_BASE_URL_ENV`], [`LISTENING_BASE_URL_ENV`], and [`SPEECH_MODEL_ENV`]
+    /// as `var` gives them, over the file's; unset or
     /// empty, the file's stay. Refused as the file's fields are, naming the
     /// variable.
     pub fn with_environment(mut self, var: impl Fn(&str) -> Option<OsString>) -> io::Result<Self> {
@@ -1072,7 +1065,6 @@ impl SecondConfig {
         Ok(self)
     }
 }
-
 
 /// The desktop-only switch that lets the speech-to-text and text-to-speech
 /// base URLs be plain `http://127.0.0.1:PORT` or `http://[::1]:PORT` (a local

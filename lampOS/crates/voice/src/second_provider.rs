@@ -955,7 +955,6 @@ impl Told {
     }
 }
 
-
 /// Where the worker reads whether a turn whose every call is a light or
 /// volume change lamp-actions answered short is answered with the calls'
 /// own line when the round after them adds nothing
@@ -1048,7 +1047,6 @@ pub(crate) fn unless_simple(value: Option<String>) -> Option<String> {
 pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<String> {
     value.filter(|_| !simple)
 }
-
 
 /// Where the worker reads whether a reply to a line told
 /// `worker::CONVERSATION_ALONE` that opens with the words "not for me" is

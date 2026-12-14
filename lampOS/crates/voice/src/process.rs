@@ -2130,7 +2130,6 @@ fn rides_stall_worker_environment(
         .then_some((crate::privacy_gap::STALL_SWITCH, "on"))
 }
 
-
 // A made skill's reads (#5288, #5303), passed the same narrow way: the
 // exact `on`, to the two routes whose `make_skill` briefs and checks the
 // skill (`made_skill::reads_on`). Without it the routes' cleared environment

@@ -2748,9 +2748,8 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
             .1
     };
     let cloud = section(unit("lamp-cloud.service"), "Service");
-    for line in [
-        "Environment=LAMP_SKILL_UPLOAD=on",
-    ] {
+    {
+        let line = "Environment=LAMP_SKILL_UPLOAD=on";
         assert_eq!(
             cloud.iter().filter(|set| **set == line).count(),
             1,
