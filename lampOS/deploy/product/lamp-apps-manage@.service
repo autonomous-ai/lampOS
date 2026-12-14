@@ -15,6 +15,9 @@ ConditionPathIsDirectory=/var/lib/lampos-apps-state
 After=lamp-apps-folders.service
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_DOCTOR_TURNS=on
+
 Type=simple
 User=root
 Group=root

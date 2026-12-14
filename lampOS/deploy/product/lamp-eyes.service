@@ -10,6 +10,19 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_EYES_SPEAKING_DROP_OUTLIER=on
+Environment=LAMP_EYES_SPEAKING_SKIP_JUMP=on
+Environment=LAMP_EYES_SPEAKING_LIPS=on
+Environment=LAMP_EYES_ASD_LONG_SPAN=on
+Environment=LAMP_EYES_SPEAKING_ONE_FACE=on
+Environment=LAMP_EYES_ASD_LOG=on
+Environment=LAMP_TURN_TO_ANSWERED=on
+Environment=LAMP_SEEMS_BROW_LOW=on
+Environment=LAMP_FACE_KNOWN_UNSURE=on
+Environment=LAMP_PRESENCE_FAR=moving
+Environment=LAMP_EYES_YAWN=on
+
 Type=exec
 User=lampos
 Group=lampos
@@ -148,7 +161,7 @@ EnvironmentFile=-/run/lampos-seen/eyes-visits.env
 # so it is emptied after every stop, a crash or a kill included, and again before a start. As lampos, its owner.
 ExecStartPre=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
 ExecStopPost=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
-ExecStart=/opt/lampOS/eyes/current/lamp-eyes --lock-directory /run/lampos-locks/camera --usb 01da:5875 --model /opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock --sight-file /run/lampos-eyes/sight.jpg --people /var/lib/lampos-eyes/people.json --who-socket /run/lampos-eyes/who.sock --known-file /run/lampos-eyes/known --mouth-model /opt/lampOS/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/lampOS/eyes/models/face_blendshapes.onnx --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on --camera-helper /run/lampos-eyes-camera/camera.sock --photo-dir /run/lampos-photos $LAMP_EYES_VISITS
+ExecStart=/opt/lampOS/eyes/current/lamp-eyes --lock-directory /run/lampos-locks/camera --usb 01da:5875 --model /opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock --sight-file /run/lampos-eyes/sight.jpg --people /var/lib/lampos-eyes/people.json --who-socket /run/lampos-eyes/who.sock --known-file /run/lampos-eyes/known --mouth-model /opt/lampOS/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/lampOS/eyes/models/face_blendshapes.onnx --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on --camera-helper /run/lampos-eyes-camera/camera.sock --photo-dir /run/lampos-photos $LAMP_EYES_VISITS --steady-rate on --look-on-change on --leave-still-faces on --mouth-on-heard on --mouth-runtime /opt/lampOS/voice/current/libonnxruntime.so.1.30.0
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

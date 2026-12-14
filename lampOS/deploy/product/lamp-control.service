@@ -28,6 +28,12 @@ Wants=lamp-apps-manage.socket lamp-apps-folders.service
 After=lamp-apps-manage.socket
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_MADE_NOTES=on
+Environment=LAMP_DOCTOR_TURNS=on
+Environment=LAMP_ACTIONS_DONE=on
+Environment=LAMP_CONTROL_MUTE_REHOLD=on
+
 Type=simple
 User=lampos
 Group=lampos

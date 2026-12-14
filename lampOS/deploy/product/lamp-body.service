@@ -16,6 +16,11 @@ StartLimitIntervalSec=600
 StartLimitBurst=3
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_ACTIONS_DONE=on
+Environment=LAMP_BODY_OWN_RANGES=on
+Environment=LAMP_BODY_CALL_NEEDS_LINE=on
+
 Type=notify
 NotifyAccess=main
 WatchdogSec=5

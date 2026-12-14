@@ -1,10 +1,7 @@
 # lampOS mood: the lamp's one inner state, awake, energy and warmth, said on the bus as
 # mood/state for every behaviour to read (lampOS/docs/mood.md, #1670). It reads metadata only:
 # no words, no faces kept, no actuator, microphone or speaker of its own.
-# The product unit (lampOS/docs/install.md). Off unless set: a drop-in turns it on,
-#   [Service]
-#   Environment=LAMP_MOOD=on
-# Off, it exits at once with nothing touched, and stays inactive.
+# Enabled for the all-on candidate.
 [Unit]
 Description=lampOS mood (lamp-mood)
 PartOf=lampos.target
@@ -15,6 +12,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_MOOD=on
+
 Type=simple
 User=lampos
 Group=lampos

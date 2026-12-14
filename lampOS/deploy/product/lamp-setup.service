@@ -13,6 +13,9 @@ ConditionPathExists=/etc/lampOS/setup/reset-plan.json
 After=local-fs.target
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_REPORT_COUNTERS=on
+
 # The first update after setup (#6284, docs/setup.md "The first update after setup"): the first-update file written
 # just before the marker. With lamp-update's and the voice's.
 Environment=LAMP_FIRST_UPDATE=on

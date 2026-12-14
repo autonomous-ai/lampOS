@@ -30,6 +30,85 @@ StartLimitIntervalSec=600
 StartLimitBurst=10
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_ONSET_FADE=on
+Environment=LAMP_CUT_IN_NEAR_ASKER=on
+Environment=LAMP_FACE_GAP_HOLD=on
+Environment=LAMP_NAME_OPENS_FLOOR_MS=3000
+Environment=LAMP_REACH_PROBE=on
+Environment=LAMP_END_KEEPS_REACH_BACK=on
+Environment=LAMP_SERVICE_DOWN_LINE=on
+Environment=LAMP_OWED_SLEEP_NOTE=on
+Environment=LAMP_PRIVACY_LATE_TOLD=on
+Environment=LAMP_GUARD_SIGN=on
+Environment=LAMP_NIGHT_ASLEEP_FACE=on
+Environment=LAMP_BODY_ASK=on
+Environment=LAMP_VOICE_DAY_SHED=on
+Environment=LAMP_LIMIT_LOCAL_ASKS=on
+Environment=LAMP_SECOND_SPEECH=elevenlabs
+Environment=LAMP_SECOND_KEY_TERMS=Hanoi
+Environment=LAMP_SECOND_SPEECH_WARM_SOON=on
+Environment=LAMP_SECOND_LINE_KEY_TERMS=plain
+Environment=LAMP_NAME_ALONE_GREETED=on
+Environment=LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on
+Environment=LAMP_HEARD_CALL_TAKES_NEXT_LINE=on
+Environment=LAMP_NAME_WORDS=on
+Environment=LAMP_NAME_WORDS_LATE=on
+Environment=LAMP_NAME_QUIET=on
+Environment=LAMP_SECOND_CHECKING_LINE=on
+Environment=LAMP_OPENS_FURTHER=on
+Environment=LAMP_SECOND_STAGE_CLOCKS=on
+Environment=LAMP_SECOND_WRITTEN_WAIT=on
+Environment=LAMP_SECOND_KNOWN_NAMES=on
+Environment=LAMP_VOICE_SHORT_LINE_SPEAKER=on
+Environment=LAMP_SKILL_YES_CARRY=on
+Environment=LAMP_VOICE_LOCK_CODE=on
+Environment=LAMP_VOICE_YOUNG_BOOT_GRACE=on
+Environment=LAMP_ENDPOINT_PAUSE_SHADOW=on
+Environment=LAMP_WORKER_SCHEDULING=on
+Environment=LAMP_OWN_LINE_KEEPS=on
+Environment=LAMP_SPEAKER_STREAM=on
+Environment=LAMP_NO_WORDS_AGAIN=on
+Environment=LAMP_VOICE_WORLD_CONTEXT=on
+Environment=LAMP_SECOND_SEEMS=on
+Environment=LAMP_SECOND_DOING=on
+Environment=LAMP_OWNER_AWAY_KEEP=on
+Environment=LAMP_LIGHT_WHILE_MUTED=on
+Environment=LAMP_LOOK_FULL_SIDE=3264
+Environment=LAMP_MADE_NOTES=on
+Environment=LAMP_MEMORY_EARLY_WORDS=on
+Environment=LAMP_HISTORY_FORGET=on
+Environment=LAMP_MEMORY_FORGET_NEVER_KEPT=on
+Environment=LAMP_MEMORY_LINK_USED=on
+Environment=LAMP_KEEP_DATES=on
+Environment=LAMP_MEMORY_NOTE_HABITS=on
+Environment=LAMP_MEMORY_ROOM_AFTER_FORGET=on
+Environment=LAMP_MEMORY_DONE_IN_PLACE=on
+Environment=LAMP_MEMORY_NUMBERS_RECALL_FIT=on
+Environment=LAMP_MEMORY_UNPLACED_SOLE_OWNER=on
+Environment=LAMP_MEMORY_UNPLACED_NO_ASK=on
+Environment=LAMP_MEMORY_ROOM_SPEAKER=on
+Environment=LAMP_STANDING_MAKE_ASKED=on
+Environment=LAMP_NAMED_AGENT_TAKES_LINE=on
+Environment=LAMP_CARRY_UNANSWERED_SOUND=on
+Environment=LAMP_DOCTOR_TURNS=on
+Environment=LAMP_APP_HELP=on
+Environment=LAMP_NAMES_RECORD_TOLD=on
+Environment=LAMP_RENAME_SHORT_YES=on
+Environment=LAMP_OWNER_LINK=on
+Environment=LAMP_ONBOARDING_NUDGE=on
+Environment=LAMP_ONBOARDING_HARNESS_LINE=on
+Environment=LAMP_FACE_EXPRESSIONS_ASK=on
+Environment=LAMP_REMINDER_SAID_FIXED=on
+Environment=LAMP_TASKS_ACCOUNTS=on
+Environment=LAMP_TASKS_QUESTIONS=on
+Environment=LAMP_TASKS_MACHINE_NAMES=on
+Environment=LAMP_TASK_NEWS_RETELL=on
+Environment=LAMP_WEATHER_BACKUP=on
+Environment=LAMP_WEATHER_DOH=on
+Environment=LAMP_ACTIONS_DONE=on
+Environment=LAMP_REPORT_COUNTERS=on
+
 Type=exec
 User=root
 Group=root
@@ -51,7 +130,7 @@ ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.
 # Microphone and speaker threads may not wait behind other work (lamp-4ace, 2026-10-13).
 CPUSchedulingPolicy=rr
 CPUSchedulingPriority=20
-# With LAMP_VOICE_LOCK_CODE=on (off here) the voice and each worker lock their code's file pages, the executable's
+# With LAMP_VOICE_LOCK_CODE=on the voice and each worker lock their code's file pages, the executable's
 # and its shared libraries' text, so an SD log flush can't evict them (#5611, serve-runtime.md). As root, CAP_IPC_LOCK
 # already lifts the limit, so this changes nothing today; it is there for a future non-root unit, or one without that
 # capability. Not a bound: the limit counts each process's locked bytes, the same shared text again in each, and no
@@ -297,8 +376,7 @@ Environment=LAMP_SAY_GROUP=lampos
 # docs/switches.md LAMP_SKILL_SAY_WAITS); a reminder and priority 8 are not held.
 Environment=LAMP_SKILL_SAY_WAITS=on
 # A body let go for its pose says its ask through the say service, once, and when called by name (#2938).
-# Off until its lamp-52e6 row is run (switches.md).
-# Environment=LAMP_BODY_ASK=on
+# Enabled for the candidate. The lamp check is still owed.
 Environment=LAMP_ACTIONS_DIR=/run/lampos-actions
 # The skills' functions, in lamp-skills' own folder; the old one inside the actions part's is still
 # read after it for one release.
@@ -515,7 +593,7 @@ Environment=LAMP_MEMORY_ROLE=on
 # (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the 1211 night ON arm (sets these
 # 9 via env) decides whether they stay on.
 # LAMP_MEMORY_NIGHTLY_SETTLE stays off until Reviewer-three's two post-merge P2s on #9772 are fixed.
-# LAMP_OWNER_AWAY_KEEP (#9374) is not here: it turns on with #9565 (owner-away fail-closed) after that PR's own row.
+# LAMP_OWNER_AWAY_KEEP includes the fail-closed change from #9565. Its lamp check is still owed.
 Environment=LAMP_MEMORY_HITS_JOURNAL=on
 Environment=LAMP_MEMORY_HITS_TOLD=on
 Environment=LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on

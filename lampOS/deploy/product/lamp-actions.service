@@ -10,6 +10,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_ACTIONS_DONE=on
+
 Type=simple
 User=lampos
 Group=lampos

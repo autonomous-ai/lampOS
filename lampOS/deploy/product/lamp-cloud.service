@@ -23,6 +23,11 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_ENERGY_FROM_MODEL=on
+Environment=LAMP_FACES_PAGE=on
+Environment=LAMP_REPORT_COUNTERS=on
+
 Type=simple
 Environment=LAMP_CLOUD=on
 # A skill whose `needs` names a part lamp/health says is not fitted is not loaded, and the app lists it "needs <part>" (#9668,

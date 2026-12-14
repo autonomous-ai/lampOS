@@ -15,6 +15,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_NPU_LOOKS_FIRST=on
+
 Type=simple
 # LAMP_NPU: #7415, poses on the lamp's NPU; on in the product by the first builder's DEFAULT-ON of 20 Nov; its why
 # and rules are its row in docs/switches.md.

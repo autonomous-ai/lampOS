@@ -10,6 +10,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
+# All-on candidate. See docs/switches.md for the checks still owed.
+Environment=LAMP_NAME_MOVING_LEAST=on
+
 Type=simple
 User=lampos
 Group=lampos
@@ -18,7 +21,7 @@ CPUAffinity=6 7
 Nice=5
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/lampos-eyes-image
-ExecStart=/opt/lampOS/name/current/lamp-name --models /opt/lampOS/name/models --microphone mic2 --least 0.9 --step-ms 10 --wake 0.03 --near 0.5 --bus-root /run/lampos-bus
+ExecStart=/opt/lampOS/name/current/lamp-name --models /opt/lampOS/name/models --microphone mic2 --least 0.9 --step-ms 10 --wake 0.03 --near 0.5 --bus-root /run/lampos-bus --steps 0.1
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
