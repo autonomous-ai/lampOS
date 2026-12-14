@@ -83,7 +83,7 @@ fn a_frame_said_by_a_good_message_is_handed_under_the_topics_lineage() {
         (frame.width, frame.height, frame.format),
         (640, 480, *b"MJPG")
     );
-    assert!(matches!(frame.lineage, Lineage::Topic { .. }));
+    assert_eq!(frame.lineage.session, 0);
     assert_eq!(source.outstanding(), None);
 }
 

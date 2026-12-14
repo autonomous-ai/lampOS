@@ -10,12 +10,12 @@
 //!   and the opt-in. No frame is even asked for unless it is open.
 //! - [`opt_in`]: the owner's opt-in, off unless a kept yes says otherwise,
 //!   read every 2 s and never written, and off again after a forget.
-//! - [`link`]: the frame link's two boots, made once and shared by the
-//!   eyes' and this part's units in the product.
-//! - [`frames`]: a client of the camera's frame link
-//!   (`lamp_camera::frames`), following its rules: one request at a time,
-//!   copy before anything else, the frame's grant kept and checked, and
-//!   everything dropped on a privacy close. Each copy goes to a
+//! - [`visits`]: the eyes' visits file, kept by the unit's start step with
+//!   the switch on and removed with it off.
+//! - [`frames`]: the camera's end as this part takes it, by these rules:
+//!   one request at a time, copy before anything else, the frame's privacy
+//!   lineage kept and checked, and everything dropped on a privacy close.
+//!   [`image_topic`] serves it from `camera/image` (#10152). Each copy goes to a
 //!   [`frames::Sink`], the one place a frame would go to the server:
 //!   [`activity::Activity`] when an account is given, else
 //!   [`frames::Discard`].
@@ -65,7 +65,6 @@ pub mod heat;
 pub mod hold;
 pub mod image_topic;
 pub mod keep;
-pub mod link;
 pub mod mark;
 pub mod opt_in;
 pub mod outlet;
@@ -75,11 +74,12 @@ pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
 pub mod sitting;
+pub mod visits;
 pub mod watch;
 pub mod wire;
 
-/// The switch: `on` exactly runs the gate and, given a frame socket, the
-/// frame client; anything else and the process idles, touching nothing.
+/// The switch: `on` exactly runs the gate and, given the camera's folder,
+/// the frames; anything else and the process idles, touching nothing.
 pub const ENVIRONMENT: &str = "LAMP_SEEN_ACTIVITY";
 
 /// Whether the switch's value turns it on: `on` exactly.

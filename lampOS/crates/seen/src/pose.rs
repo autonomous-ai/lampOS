@@ -13,7 +13,7 @@
 //!   ([`crate::said_back::POSTURE_ON_LINE`]) has begun for the kept yes.
 //!   Activity's line alone opens activity's gate, not posture's.
 //! - **Only the camera's own JPEG** ([`crate::activity`]'s rule: MJPG, at
-//!   least 320×240, not derived), **sent at 320×240** ([`crate::scale`]:
+//!   least 320×240), **sent at 320×240** ([`crate::scale`]:
 //!   a larger frame is decoded, scaled down and encoded again, every
 //!   buffer wiped). Another frame, or one that does not decode at its
 //!   size, is skipped, counted `wrong_frame`, with no request and no

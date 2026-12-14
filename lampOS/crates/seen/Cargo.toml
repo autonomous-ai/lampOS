@@ -17,7 +17,6 @@ path = "src/main.rs"
 lamp-bus = { path = "../bus" }
 lamp-camera = { path = "../camera" }
 lamp-msgs = { path = "../msgs" }
-lamp-turn-owner = { path = "../turn-owner" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

@@ -122,7 +122,7 @@ Environment=LAMP_EYES_FAST_STREAM=on
 # read: lamp-eyes 47% to 17% of a core with the owner side-on at the desk (lamp-6baf, 8 Dec, the same sitting). Its
 # why and rules are its row in docs/switches.md.
 Environment=LAMP_EYES_MESH_SMALL_SKIP=on
-# lamp-seen reads the camera from camera/image (#10152), so no frame link is served for it. Its unit keeps
+# lamp-seen reads the camera from camera/image (#10152). Its unit keeps
 # eyes-visits.env (`lamp-seen visits`), which sets LAMP_EYES_VISITS=--visits on while LAMP_SEEN_ACTIVITY is on:
 # humans/familiar, the level of the one at the lamp with no name, face or picture (LAMP_BUS=on above; the first
 # builder's yes on #6543). "-": no file, no visits.
