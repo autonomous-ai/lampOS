@@ -292,7 +292,7 @@ mod tests {
     /// lamp moved from V1 answers only when spoken to (Migrate on #2602,
     /// 22 Oct). Not `LAMP_NAMES`: it needs the eyes' who socket, which the
     /// generic eyes unit does not serve.
-    const WHO_IT_ANSWERS: [&str; 12] = [
+    const WHO_IT_ANSWERS: [&str; 11] = [
         "LAMP_BUS",
         "LAMP_BUS_AUDIO",
         "LAMP_ATTENTION",

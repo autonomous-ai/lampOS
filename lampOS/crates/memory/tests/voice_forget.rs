@@ -440,7 +440,7 @@ fn forget_my_favourite_colour_leaves_the_wedding_kept_in_the_same_conversation()
     let (_, said) = fixture.next("append_linked");
     let said = said["id"].as_u64().unwrap();
     std::thread::sleep(Duration::from_millis(200));
-    let wedding = "synthetic: sister's wedding is on Saturday";
+    let wedding = "synthetic: sister's wedding is in Paris";
     let (told, ok) = client.run_for(&call(REMEMBER, json!({"text":wedding})), BUDGET, Some(MAI));
     assert!(ok && told["remembered"] == true, "{told}");
     let (keep, _) = fixture.next("remember");
