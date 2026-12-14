@@ -12,8 +12,9 @@
 //! breath around the whole ring, nor as the lamp's own mood. It goes
 //! when every claim has lapsed, so an asker that stops can't leave it lit.
 //! Never over the shutdown's warning. After each frame shown with it, the
-//! ring says so on `light/mark_drawn` ([`Marks::drew`]): pai-control sends
-//! no picture without that word.
+//! ring says so on `light/mark_drawn` ([`Marks::drew`]), and on while that
+//! frame is still the one on the strip (a turn the ring doesn't show paints
+//! none over it): pai-control sends no picture without that word.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{RingMark, RingMarkDrawn};
 use pai_ring::{PIXEL_COUNT, Rgb};
@@ -67,8 +68,9 @@ impl Marks {
         })
     }
 
-    /// The ring showed a frame with the mark at `now_us`: each asker whose
-    /// mark it was is told (`light/mark_drawn`), at most every
+    /// The ring shows a frame with the mark at `now_us`, one just written or
+    /// the one written last and still on the strip: each asker whose mark
+    /// is held is told (`light/mark_drawn`), at most every
     /// [`RingMarkDrawn::EVERY_US`] each. Only after a frame is shown: a mark
     /// asked but never drawn is never said, so the asker stops (pai-control
     /// sends no picture without it; Thirteen's P2 on #4521).
