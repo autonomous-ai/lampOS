@@ -50,8 +50,8 @@ Environment=LAMP_PRESENCE_VOICE=addressed
 Environment=LAMP_EYES_SPEAKING_STEADY=on
 # Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio
 # joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is
-# open (SPAN), unless Light-ASD says its lips don't match the sound (SPEAKING_ASD, its MFCCs made here from
-# mic2/audio, ASD_MFCC=own; its last veto carried to a new line, ASD_CARRY); a due look waits for Light-ASD's NPU
+# open (SPAN), unless Light-ASD says its lips don't match the sound (SPEAKING_ASD, its MFCCs always made here from
+# mic2/audio; its last veto carried to a new line, ASD_CARRY); a due look waits for Light-ASD's NPU
 # read (ASD_LOOK_WAITS) and each camera read runs at real-time priority 21, under LimitRTPRIO (CAMERA_READ_RT).
 # Their rows in docs/switches.md. lamp-eyes' mean share of a core on lamp-6baf, 10 Dec: 41.1% with one person
 # on screen (278 samples of 2 s), 43.2% with the TV (98) and 16.5% with no face (14), in
@@ -64,7 +64,6 @@ Environment=LAMP_EYES_SPEECH_OWN=on
 Environment=LAMP_EYES_SPEECH_OWN_MODEL=/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx
 Environment=LAMP_EYES_SPEAKING_SPAN=on
 Environment=LAMP_EYES_SPEAKING_ASD=on
-Environment=LAMP_EYES_ASD_MFCC=own
 Environment=LAMP_EYES_ASD_HEAD=/opt/lampOS/eyes/models/asd_head_f32.bin
 Environment=LAMP_EYES_ASD_CARRY=on
 Environment=LAMP_EYES_ASD_LOOK_WAITS=on

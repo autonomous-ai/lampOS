@@ -51,18 +51,17 @@
 //!   [`Spans::span_at`]: the eyes' own span joined with the voice's line by
 //!   its speech marks, kept here since the look's thread reads no
 //!   `voice/activity` with this switch on.
-//! - **Light-ASD's sound** (`LAMP_EYES_ASD_MFCC=own`, given by
-//!   [`Shared::send_mfcc_to`] once the read has started): while the camera
-//!   is open with seeing permitted and looks are made
-//!   ([`Shared::mfcc_target`]), every block taken, the lamp speaking too,
-//!   also makes the read's MFCCs ([`crate::asd::mfcc`]), as the stand-in
-//!   served them all the time, in place of the voice's socket; before the
-//!   hold is asked, the voice's restart before the block is split.
+//! - **Light-ASD's sound** (given by [`Shared::send_mfcc_to`] once the read
+//!   has started): while the camera is open with seeing permitted and looks
+//!   are made ([`Shared::mfcc_target`]), every block taken, the lamp
+//!   speaking too, also makes the read's MFCCs ([`crate::asd::mfcc`]), as
+//!   the stand-in served them all the time; before the hold is asked, the
+//!   voice's restart before the block is split.
 //! - **Privacy:** the sound is in memory only, a window at a time (576
 //!   samples and the model's 256 numbers of state), and never written,
 //!   logged, sent or said on the bus. What is kept is the spans' times of
-//!   the last [`KEPT_US`] (and with `LAMP_EYES_ASD_MFCC=own` the read's
-//!   MFCCs of the last 2 s, in its ring). The journal says counts once a
+//!   the last [`KEPT_US`] (and with Light-ASD's read the MFCCs of the last
+//!   2 s, in its ring). The journal says counts once a
 //!   minute.
 //!
 //! Off unless `LAMP_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
@@ -600,7 +599,7 @@ impl Spans {
 
 /// The spans as the detector's thread keeps them, for the looks, when the
 /// last look was made, and where Light-ASD's MFCCs go once the read is
-/// given them (`LAMP_EYES_ASD_MFCC=own`, [`Shared::send_mfcc_to`]).
+/// given them ([`Shared::send_mfcc_to`]).
 #[derive(Clone, Debug, Default)]
 pub struct Shared(
     Arc<Mutex<Spans>>,
@@ -609,10 +608,10 @@ pub struct Shared(
 );
 
 impl Shared {
-    /// With `LAMP_EYES_ASD_MFCC=own`: from the next block on, the detector's
-    /// thread makes Light-ASD's MFCCs of the blocks it takes into `target`
-    /// while it is open and looks are made ([`Shared::mfcc_target`],
-    /// [`crate::asd::mfcc`]). Once; whether this call gave it.
+    /// From the next block on, the detector's thread makes Light-ASD's MFCCs
+    /// of the blocks it takes into `target` while it is open and looks are
+    /// made ([`Shared::mfcc_target`], [`crate::asd::mfcc`]). Once; whether
+    /// this call gave it.
     pub fn send_mfcc_to(&self, target: crate::asd::mfcc::Target) -> bool {
         self.2.set(target).is_ok()
     }
@@ -895,7 +894,7 @@ enum Took {
 }
 
 /// The detector's thread's work on one message at `now_us`. First
-/// Light-ASD's sound (`LAMP_EYES_ASD_MFCC=own`), before anything asks
+/// Light-ASD's sound ([`crate::asd::mfcc`]), before anything asks
 /// whether the detector is held: while the read's ring is open (the camera
 /// open, seeing permitted) and looks are made ([`Shared::mfcc_target`]),
 /// a voice that restarted starts its timing over, whether or not its block
@@ -992,8 +991,8 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
             let mut last_mark_us = 0u64;
             let mut said = Instant::now();
             let (mut blocks, mut refused, mut unread, mut held) = (0u64, 0u64, 0u64, 0u64);
-            // Light-ASD's sound (`LAMP_EYES_ASD_MFCC=own`): made once the
-            // read is given ([`Shared::send_mfcc_to`]), none before.
+            // Light-ASD's sound: made once the read is given
+            // ([`Shared::send_mfcc_to`]), none before.
             let mut mfcc: Option<crate::asd::mfcc::Filler> = None;
             loop {
                 let received = audio.recv(Duration::from_millis(50));
@@ -1092,8 +1091,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                         };
                         let holes = filler.take_holes();
                         eprintln!(
-                            "lamp-eyes: {}=own, last minute: {} blocks made {} MFCC frames for Light-ASD, {mean_us:.1} us a block, {} us at most, {} holes",
-                            crate::asd::mfcc::ENVIRONMENT,
+                            "lamp-eyes: the eyes' own MFCCs, last minute: {} blocks made {} MFCC frames for Light-ASD, {mean_us:.1} us a block, {} us at most, {} holes",
                             filler.blocks,
                             filler.made,
                             filler.most.as_micros(),

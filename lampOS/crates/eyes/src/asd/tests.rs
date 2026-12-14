@@ -365,44 +365,6 @@ fn a_read_is_stopped_by_a_clear_or_once_its_oldest_crop_is_past_two_seconds() {
     assert_eq!(may_ask(&ask, 3, oldest + RING_US + 1), Err(Stop::Aged));
 }
 
-fn record_bytes(at_us: u64, line: u32, frames: &[[f32; MFCC]]) -> Vec<u8> {
-    let mut bytes = at_us.to_le_bytes().to_vec();
-    bytes.extend_from_slice(&line.to_le_bytes());
-    bytes.extend_from_slice(&(frames.len() as u16).to_le_bytes());
-    for frame in frames {
-        for value in frame {
-            bytes.extend_from_slice(&value.to_le_bytes());
-        }
-    }
-    bytes
-}
-
-#[test]
-fn records_are_taken_whole_and_a_part_waits_for_its_rest() {
-    let frames: Vec<[f32; MFCC]> = (0..10).map(|i| [i as f32; MFCC]).collect();
-    let one = record_bytes(5_000_000, 7, &frames);
-    let two = record_bytes(5_100_000, 7, &frames[..3]);
-    let mut buffer = [one.clone(), two.clone()].concat();
-    let half = buffer.split_off(one.len() + two.len() / 2);
-    let got = take_records(&mut buffer).unwrap();
-    assert_eq!(got.len(), 1);
-    assert_eq!(
-        got[0],
-        MfccRecord {
-            at_us: 5_000_000,
-            line: 7,
-            frames: frames.clone()
-        }
-    );
-    buffer.extend_from_slice(&half);
-    let got = take_records(&mut buffer).unwrap();
-    assert_eq!(got.len(), 1);
-    assert_eq!(got[0].frames.len(), 3);
-    assert!(buffer.is_empty());
-    let mut bad = record_bytes(1, 1, &[]);
-    assert!(take_records(&mut bad).is_err(), "a record of no frames");
-}
-
 #[test]
 fn a_second_of_sound_is_13_by_100_cepstrum_major() {
     let mut sound = Sound::default();
@@ -743,15 +705,10 @@ fn a_line_over_drops_every_crop_so_the_next_second_starts_afresh() {
 }
 
 #[test]
-fn with_no_npu_and_no_voice_the_read_never_blocks_the_eyes_and_says_nothing_yes() {
+fn with_no_npu_and_no_sound_the_read_never_blocks_the_eyes_and_says_nothing_yes() {
     let folder = std::env::temp_dir().join(format!("lamp-eyes-asd-none-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let asd = Asd::start(
-        see_through_head(),
-        folder.join("faces.sock"),
-        folder.join("mfcc.sock"),
-    )
-    .unwrap();
+    let asd = Asd::start(see_through_head(), folder.join("faces.sock")).unwrap();
     let began = Instant::now();
     for frame in 0..200u64 {
         asd.offer(Job {
@@ -779,7 +736,7 @@ fn with_no_npu_and_no_voice_the_read_never_blocks_the_eyes_and_says_nothing_yes(
     assert_eq!(
         std::fs::read_dir(&folder).unwrap().count(),
         0,
-        "nothing written beside the sockets"
+        "nothing written beside the socket"
     );
 }
 
@@ -847,7 +804,7 @@ fn read_frames_arriving(
     let mut fed = start - 200_000;
     let mut read = Vec::new();
     for frame in 0..frames {
-        // The voice's MFCCs as they come, a block of 100 ms at a time.
+        // The MFCCs as they come, a block of 100 ms at a time.
         while fed <= start + frame * FRAME_US + 100_000 {
             sound.push(&MfccRecord {
                 at_us: fed,
@@ -1178,7 +1135,7 @@ impl Encoders for Slow {
 }
 
 /// `frames` camera frames offered at 25 a second from now, a face in each
-/// (as shares), the voice's MFCCs pushed as they come; `generation` the
+/// (as shares), the MFCCs pushed as they come; `generation` the
 /// one to offer with (`None`: the read's own at each offer). How many
 /// offers were taken.
 fn offer_live(asd: &Asd, frames: u64, generation: Option<u64>) -> u64 {
@@ -1721,9 +1678,8 @@ fn the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands(
     assert!(!verdicts.reads_lost());
 }
 
-/// No sound for the reads (the MFCCs' source missing: the voice's socket
-/// not connected): a due second with none is a failed read, so a lamp
-/// without them loses its reads too.
+/// No sound for the reads (the MFCCs' source missing): a due second with
+/// none is a failed read, so a lamp without them loses its reads too.
 #[test]
 fn due_seconds_with_no_sound_for_half_a_minute_lose_the_reads() {
     let (width, height, bytes) = synthetic();
@@ -1774,146 +1730,6 @@ fn due_seconds_with_no_sound_for_half_a_minute_lose_the_reads() {
         }
     }
     assert_eq!(counts.lock().unwrap().no_sound, 2);
-    assert!(verdicts.reads_lost());
-}
-
-/// #10092's HOLD P2: with the voice's MFCC socket connected, a due second
-/// with no sound is silence between its lines (it sends heard lines' sound
-/// only): counted, never a failed read, so the reads are not lost.
-#[test]
-fn with_the_voices_socket_connected_seconds_with_no_sound_lose_nothing() {
-    let (width, height, bytes) = synthetic();
-    let grey = Grey {
-        width,
-        height,
-        bytes: &bytes,
-    };
-    let faces = [(
-        1u32,
-        FaceBox {
-            x1: 50.0,
-            y1: 30.0,
-            x2: 110.0,
-            y2: 90.0,
-        },
-    )];
-    let counts = Arc::new(Mutex::new(Counts::default()));
-    let verdicts = Arc::new(Verdicts::default());
-    let mut reader = Reader::new(
-        see_through_head(),
-        StandIn {
-            audio: 0.0,
-            fail: false,
-            asked: 0,
-        },
-        verdicts.clone(),
-        counts.clone(),
-    )
-    .with_smoothing(past_only());
-    let mut quiet = Sound::default();
-    quiet.set_voice_connected(true);
-    let mut copy = Sound::default();
-    copy.copy_from(&quiet);
-    assert!(copy.voice_connected(), "the crop thread's copy keeps it");
-    copy.clear();
-    assert!(
-        copy.voice_connected(),
-        "a clear is the sound's, not the socket's"
-    );
-    for start in [50_000_000u64, 50_000_000 + READS_LOST_AFTER_US] {
-        for frame in 0..30u64 {
-            assert!(
-                reader
-                    .frame(
-                        start + frame * FRAME_US,
-                        &grey,
-                        (0, 0),
-                        (width, height),
-                        &faces,
-                        true,
-                        &copy,
-                    )
-                    .is_empty()
-            );
-        }
-    }
-    assert_eq!(counts.lock().unwrap().no_sound, 2);
-    assert!(!verdicts.reads_lost());
-}
-
-/// The voice closes its MFCC socket on privacy, mute, sleep or a mic break,
-/// and the reader connects again a second later: a second with no sound in
-/// that gap is no failed read, so two closes half a minute apart in a quiet
-/// room, with no read landing between, lose nothing. A socket gone past
-/// `SOCKET_GONE_GRACE_US` is the sound's source missing, and half a minute
-/// of that loses the reads.
-#[test]
-fn a_reconnect_gap_of_the_voices_socket_loses_no_reads() {
-    let (width, height, bytes) = synthetic();
-    let grey = Grey {
-        width,
-        height,
-        bytes: &bytes,
-    };
-    let faces = [(
-        1u32,
-        FaceBox {
-            x1: 50.0,
-            y1: 30.0,
-            x2: 110.0,
-            y2: 90.0,
-        },
-    )];
-    let counts = Arc::new(Mutex::new(Counts::default()));
-    let verdicts = Arc::new(Verdicts::default());
-    let mut reader = Reader::new(
-        see_through_head(),
-        StandIn {
-            audio: 0.0,
-            fail: false,
-            asked: 0,
-        },
-        verdicts.clone(),
-        counts.clone(),
-    )
-    .with_smoothing(past_only());
-    let mut lines = |sound: &Sound, starts: &[u64]| {
-        for &start in starts {
-            for frame in 0..30u64 {
-                assert!(
-                    reader
-                        .frame(
-                            start + frame * FRAME_US,
-                            &grey,
-                            (0, 0),
-                            (width, height),
-                            &faces,
-                            true,
-                            sound,
-                        )
-                        .is_empty()
-                );
-            }
-        }
-    };
-    // Each line's second ends 1 s after its socket closed.
-    for start in [50_000_000u64, 50_000_000 + READS_LOST_AFTER_US] {
-        let mut sound = Sound::default();
-        sound.set_voice_connected(true);
-        sound.voice_gone(start);
-        assert!(!sound.no_sound_fails(start + SOCKET_GONE_GRACE_US));
-        assert!(sound.no_sound_fails(start + SOCKET_GONE_GRACE_US + 1));
-        let mut copy = Sound::default();
-        copy.copy_from(&sound);
-        lines(&copy, &[start]);
-    }
-    assert_eq!(counts.lock().unwrap().no_sound, 2);
-    assert!(!verdicts.reads_lost());
-    // Gone past the grace for half a minute: the reads are lost.
-    let mut gone = Sound::default();
-    gone.voice_gone(100_000_000);
-    let start = 100_000_000 + SOCKET_GONE_GRACE_US;
-    lines(&gone, &[start, start + READS_LOST_AFTER_US]);
     assert!(verdicts.reads_lost());
 }
 

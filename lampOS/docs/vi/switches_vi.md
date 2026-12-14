@@ -67,6 +67,18 @@ tiến trình tuyến thứ hai được bỏ:
 - một câu cắt ngang câu trả lời của đèn ngay khi nó bắt đầu thì giữ các từ
   cuối là của người nói, không bị bỏ đi như tiếng vọng của chính đèn.
 
+## Các công tắc đã bỏ ngày 14/12/2026
+
+- `LAMP_EYES_ASD_MFCC` (đặt `own` trong sản phẩm từ lần bật của #9157):
+  lamp-eyes luôn tự tạo MFCC cho Light-ASD từ `mic2/audio`, trên luồng của
+  bộ dò lời nói riêng của mắt (eyes.md, "The sound made here"). Phía còn lại
+  của công tắc, socket MFCC của giọng nói
+  `/run/lampos-voice-eyes/mfcc.sock`, vốn không phần nào của sản phẩm phục
+  vụ, được xoá khỏi mã cùng với nó (quy tắc topic, #10152). Light-ASD nay
+  cần `LAMP_EYES_SPEECH_OWN` đang có hiệu lực; thiếu nó thì nói một lần khi
+  khởi động, và cách đọc của `LAMP_EYES_SPEAKING_HEARD` được giữ, như khi
+  thiếu bất kỳ phần nào khác.
+
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
 `LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,

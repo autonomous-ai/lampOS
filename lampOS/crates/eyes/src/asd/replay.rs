@@ -11,7 +11,7 @@
 //!   `{"at_us": T, "faces": [[id, x1, y1, x2, y2], ...]}`, the near faces as
 //!   the eyes' look gave them, in the frame's pixels;
 //! - `mfcc.f32`: `u64 start_us`, then 13 f32 a frame, 10 ms apart from it,
-//!   as the voice sends them.
+//!   as the eyes make them (`super::mfcc`).
 //!
 //! It writes `scores.jsonl`: one line per face per second read,
 //! `{"face": id, "end_us": T, "scores": [25 numbers], "yes": bool}`.
@@ -239,8 +239,7 @@ pub fn replay<E: Encoders>(
             reader.line_over();
         }
         last_at = at_us;
-        // The voice's MFCCs as they would have come: in blocks of 10, up to
-        // the frame's time.
+        // The MFCCs into the ring in blocks of 10, up to the frame's time.
         while fed < mfcc.len() && mfcc_start + fed as u64 * super::MFCC_FRAME_US <= at_us {
             let end = (fed + 10).min(mfcc.len());
             sound.push(&MfccRecord {

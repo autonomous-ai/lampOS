@@ -3,29 +3,27 @@
 //! ASD-CONTRACT.md` §3, the design and its measures ASD-NPU.md beside it).
 //!
 //! With [`ENVIRONMENT`] on, and `LAMP_EYES_SPEAKING_HEARD`, `LAMP_EYES_NPU`'s
-//! `,asd` and the voice's MFCC socket (`LAMP_VOICE_MFCC_FOR_EYES`), the
-//! camera runs at 25 frames a second (about 21 arrive). While the voice hears
-//! a line, every frame (libjpeg-turbo decodes only the faces' region,
-//! [`decode_for_faces`]) gives each near face (one or two,
-//! [`crate::who::NEAR_ENOUGH`] tall) a 112 x 112 grey crop, cut as
+//! `,asd` and the eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, on whose
+//! thread the sound is made, [`mfcc`]), the camera runs at 25 frames a second
+//! (about 21 arrive). While the voice hears a line, every frame (libjpeg-turbo
+//! decodes only the faces' region, [`decode_for_faces`]) gives each near face
+//! (one or two, [`crate::who::NEAR_ENOUGH`] tall) a 112 x 112 grey crop, cut as
 //! Light-ASD's own `Columbia_test.py` cuts it ([`crop`]), [`LOOKAHEAD_FRAMES`]
 //! after the frame came, its box the median of the frames on both sides and
-//! moved between looks ([`between`]); the last 2 s of crops stay in memory
-//! only ([`Ring`]), never written anywhere. Each face is read every
-//! [`HOP_US`]: its last second of crops (a slot with no frame filled from its
-//! neighbours, [`Ring::second_filled`]) goes to lamp-npu's `asd_visual`, the
-//! same second's 100 MFCC frames from the voice to `asd_audio`
-//! ([`crate::npu::asd`]), and the two embeddings to the [`Head`] here on the
-//! CPU: Light-ASD's two GRUs and its classifier. A frame read twice scores
-//! the mean of both ([`merged`]); a frame scored over [`ASD_BAR`] reads
-//! speaking; a face whose read has at least half its frames over it is read
-//! `yes`, else `no` ([`Verdicts`]). The speaking read takes that verdict for
-//! [`FRESH_US`] (`speaking::Mouths::set_asd`); with none, outside lines, or
-//! when any part fails, #9796's reading (`LAMP_EYES_SPEAKING_HEARD`)
-//! decides, said once and counted every minute. With `LAMP_EYES_ASD_MFCC=own`
-//! and `LAMP_EYES_SPEECH_OWN` in force, the MFCCs are the eyes' own, made
-//! from `mic2/audio` on the speech detector's thread ([`mfcc`]), and no
-//! socket is read.
+//! moved between looks ([`between`]); the last 2 s of crops stay in memory only
+//! ([`Ring`]), never written anywhere. Each face is read every [`HOP_US`]: its
+//! last second of crops (a slot with no frame filled from its neighbours,
+//! [`Ring::second_filled`]) goes to lamp-npu's `asd_visual`, the same second's
+//! 100 MFCC frames to `asd_audio` ([`crate::npu::asd`]), and the two embeddings
+//! to the [`Head`] here on the CPU: Light-ASD's two GRUs and its classifier. A
+//! frame read twice scores the mean of both ([`merged`]); a frame scored over
+//! [`ASD_BAR`] reads speaking; a face whose read has at least half its frames
+//! over it is read `yes`, else `no` ([`Verdicts`]). The speaking read takes
+//! that verdict for [`FRESH_US`] (`speaking::Mouths::set_asd`); with none,
+//! outside lines, or when any part fails, #9796's reading
+//! (`LAMP_EYES_SPEAKING_HEARD`) decides, said once and counted every minute.
+//! The MFCCs are the eyes' own, made from `mic2/audio` on the speech detector's
+//! thread ([`mfcc`]).
 //!
 //! [`Asd`] runs two threads, neither waited for: one decodes and crops
 //! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]) through a
@@ -44,8 +42,6 @@ use crate::npu::{self, Breaker, Failure};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
-    io::Read,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, mpsc},
     time::{Duration, Instant},
@@ -65,9 +61,6 @@ pub const HEAD_FILE: &str = "/opt/lampOS/eyes/models/asd_head_f32.bin";
 /// replay takes any head (`--head`).
 pub const HEAD_BYTES: u64 = 793_624;
 pub const HEAD_SHA256: &str = "20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd";
-/// The voice's MFCCs of heard lines, for the eyes only (the contract §2): a
-/// stream, each record self-delimiting, in a folder lamp-eyes may enter.
-pub const MFCC_SOCKET: &str = "/run/lampos-voice-eyes/mfcc.sock";
 /// A frame scored over this reads speaking: lossAV's logit for "speaking",
 /// as Columbia_test reads it. 0.4 is the bar picked on validation only for
 /// the encoders #9821 pins and their head ([`HEAD_SHA256`]): a second with
@@ -862,9 +855,9 @@ impl Ring {
     }
 }
 
-/// One record from the voice's MFCC socket (the contract §2): when its
-/// first window began (CLOCK_MONOTONIC µs), the line's request id, and its
-/// frames, 13 MFCCs each, 10 ms apart.
+/// MFCC frames for the read's ring ([`Sound::push`]): when the first one's
+/// window began (CLOCK_MONOTONIC µs), a line's id (the eyes' own MFCCs carry
+/// none, 0; nothing reads it), and the frames, 13 MFCCs each, 10 ms apart.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MfccRecord {
     pub at_us: u64,
@@ -872,79 +865,12 @@ pub struct MfccRecord {
     pub frames: Vec<[f32; MFCC]>,
 }
 
-/// Most frames a record may carry: the contract sends 10 at a time.
-pub const MOST_RECORD_FRAMES: usize = 100;
-
-/// The whole records at the front of `buffer`, taken out of it; a part
-/// record stays for the next read. A record that can't be one (too many
-/// frames) is an error: the stream is out of step.
-pub fn take_records(buffer: &mut Vec<u8>) -> Result<Vec<MfccRecord>, String> {
-    let mut records = Vec::new();
-    let mut at = 0;
-    loop {
-        let head = 8 + 4 + 2;
-        if buffer.len() < at + head {
-            break;
-        }
-        let b = &buffer[at..];
-        let at_us = u64::from_le_bytes(b[..8].try_into().expect("8"));
-        let line = u32::from_le_bytes(b[8..12].try_into().expect("4"));
-        let n = u16::from_le_bytes(b[12..14].try_into().expect("2")) as usize;
-        if n == 0 || n > MOST_RECORD_FRAMES {
-            return Err(format!("a record of {n} frames"));
-        }
-        let size = head + n * MFCC * 4;
-        if b.len() < size {
-            break;
-        }
-        let frames = b[head..size]
-            .chunks_exact(MFCC * 4)
-            .map(|frame| {
-                let mut values = [0.0f32; MFCC];
-                for (value, four) in values.iter_mut().zip(frame.chunks_exact(4)) {
-                    *value = f32::from_le_bytes([four[0], four[1], four[2], four[3]]);
-                }
-                values
-            })
-            .collect();
-        records.push(MfccRecord {
-            at_us,
-            line,
-            frames,
-        });
-        at += size;
-    }
-    buffer.drain(..at);
-    Ok(records)
-}
-
-/// The voice's MFCC frames by time, the last [`RING_US`], in memory only.
+/// The read's MFCC frames by time (the eyes' own, [`mfcc`]), the last
+/// [`RING_US`], in memory only.
 #[derive(Debug, Default)]
 pub struct Sound {
     frames: VecDeque<(u64, [f32; MFCC])>,
-    /// Whether the voice's MFCC socket is connected now
-    /// ([`spawn_sound_reader`]). It sends the sound of heard lines only, so
-    /// while it is connected a due second with none is silence between its
-    /// lines, not a read that failed ([`Cropper`]). The connection's, not
-    /// sound: a clear keeps it.
-    voice_connected: bool,
-    /// When the voice's socket last closed ([`Sound::voice_gone`]), while it
-    /// stays closed: until [`SOCKET_GONE_GRACE_US`] past it a second with no
-    /// sound is a reconnect's gap, not a failed read
-    /// ([`Sound::no_sound_fails`]). None while connected, and before the
-    /// socket ever connected.
-    gone_since_us: Option<u64>,
 }
-
-/// How long after the voice's MFCC socket closes a due second with no sound
-/// is still not a failed read. The voice closes it on privacy, mute, sleep
-/// or a mic break, and the reader connects again a second after
-/// ([`spawn_sound_reader`]), so each close would count at least one failed
-/// second: two closes half a minute apart in a quiet room, where no read
-/// lands between, would lose the reads ([`READS_LOST_AFTER_US`]). A socket
-/// gone longer than this is the sound's source missing. A design bound, not
-/// measured: the reader's 1 s wait with room for the voice to listen again.
-pub const SOCKET_GONE_GRACE_US: u64 = 5_000_000;
 
 impl Sound {
     pub fn push(&mut self, record: &MfccRecord) {
@@ -973,42 +899,6 @@ impl Sound {
     /// while it crops.
     pub fn copy_from(&mut self, other: &Sound) {
         self.frames.clone_from(&other.frames);
-        self.voice_connected = other.voice_connected;
-        self.gone_since_us = other.gone_since_us;
-    }
-
-    /// The voice's MFCC socket connected or not ([`Sound::voice_connected`]),
-    /// with no close to time: a second with no sound while it is not
-    /// connected fails at once.
-    pub fn set_voice_connected(&mut self, connected: bool) {
-        self.voice_connected = connected;
-        self.gone_since_us = None;
-    }
-
-    /// The voice's MFCC socket, connected, closed at `at_us` (CLOCK_MONOTONIC
-    /// µs, the frames' clock): [`SOCKET_GONE_GRACE_US`] of grace follows.
-    pub fn voice_gone(&mut self, at_us: u64) {
-        self.voice_connected = false;
-        self.gone_since_us = Some(at_us);
-    }
-
-    /// Whether a due second ending at `end_us` with no sound is a failed
-    /// read: never while the voice's socket is connected (silence between
-    /// its lines), nor up to [`SOCKET_GONE_GRACE_US`] after it closed (a
-    /// reconnect's gap); otherwise, the sound's source missing, it is. With
-    /// `LAMP_EYES_ASD_MFCC=own` the socket is never read, so it always is.
-    pub fn no_sound_fails(&self, end_us: u64) -> bool {
-        !self.voice_connected
-            && self
-                .gone_since_us
-                .is_none_or(|gone| end_us.saturating_sub(gone) > SOCKET_GONE_GRACE_US)
-    }
-
-    /// Whether the voice's MFCC socket is connected now: a second with no
-    /// sound is then silence between its lines. Never with
-    /// `LAMP_EYES_ASD_MFCC=own`, whose sound is made whatever the line.
-    pub fn voice_connected(&self) -> bool {
-        self.voice_connected
     }
 
     /// When the newest frame began, if any.
@@ -1070,76 +960,6 @@ impl Sound {
     }
 }
 
-/// Connects to the voice's MFCC socket (a stream: each record carries its
-/// own length).
-pub fn connect_mfcc(socket: &Path) -> std::io::Result<UnixStream> {
-    UnixStream::connect(socket)
-}
-
-/// Reads the voice's MFCCs into `sound` for as long as the eyes run: one
-/// connection at a time, again a second after it ends or fails, said in the
-/// journal the first time each way only. An error only if its thread could
-/// not be started: the read is then not started ([`Asd::start`]), never left
-/// with no sound and nothing said.
-pub fn spawn_sound_reader(
-    socket: PathBuf,
-    sound: Arc<Mutex<Sound>>,
-    counts: Arc<Mutex<Counts>>,
-) -> std::io::Result<()> {
-    std::thread::Builder::new()
-        .name("asd-sound".to_owned())
-        .spawn(move || {
-            let mut said_missing = false;
-            loop {
-                match connect_mfcc(&socket) {
-                    Ok(mut stream) => {
-                        said_missing = false;
-                        sound.lock().expect("sound").set_voice_connected(true);
-                        eprintln!("lamp-eyes: {ENVIRONMENT}: the voice's MFCCs connected at {}", socket.display());
-                        let mut buffer = Vec::new();
-                        let mut chunk = vec![0u8; 16 * 1024];
-                        loop {
-                            match stream.read(&mut chunk) {
-                                Ok(0) | Err(_) => break,
-                                Ok(read) => {
-                                    buffer.extend_from_slice(&chunk[..read]);
-                                    match take_records(&mut buffer) {
-                                        Ok(records) => {
-                                            let mut sound = sound.lock().expect("sound");
-                                            for record in &records {
-                                                sound.push(record);
-                                            }
-                                            counts.lock().expect("counts").mfcc_records += records.len() as u64;
-                                        }
-                                        Err(why) => {
-                                            eprintln!("lamp-eyes: {ENVIRONMENT}: the voice's MFCCs out of step ({why}); reconnecting");
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        // The line's sound is not kept past its connection.
-                        let mut sound = sound.lock().expect("sound");
-                        sound.clear();
-                        sound.voice_gone(lamp_ipc::monotonic_us());
-                    }
-                    Err(error) => {
-                        if !said_missing {
-                            eprintln!(
-                                "lamp-eyes: {ENVIRONMENT}: no MFCCs from the voice at {} ({error}): LAMP_EYES_SPEAKING_HEARD's reading until they come",
-                                socket.display()
-                            );
-                            said_missing = true;
-                        }
-                    }
-                }
-                std::thread::sleep(Duration::from_secs(1));
-            }
-        })
-        .map(drop)
-}
-
 // ---------------------------------------------------------------------------
 // The worker: crops each frame, reads each face's second.
 
@@ -1193,20 +1013,16 @@ pub struct Verdicts {
     span_fell_back: std::sync::atomic::AtomicU64,
 }
 
-/// Light-ASD's reads failing, with none landing, from the first such second
-/// to the last this long apart: the reads are lost ([`Verdicts::reads_lost`]),
-/// and `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading
-/// until one lands. A failure is lamp-npu refusing or failing a read
-/// (`asd_visual` or `asd_audio` not loaded, its breaker open, the head's
-/// numbers refused) or a due second with no sound for it, unless the
-/// voice's MFCC socket is connected ([`Sound::voice_connected`]: it sends
-/// heard lines' sound only, so a second with none is silence) or closed at
-/// most [`SOCKET_GONE_GRACE_US`] before (a reconnect's gap,
-/// [`Sound::no_sound_fails`]); with `LAMP_EYES_ASD_MFCC=own` the sound is
-/// made whatever the line, so a second with none counts. A second with too
-/// few frames of a face says nothing of the reads. Counted across lines: on
-/// a lamp without the models every line's reads fail, and a line half a
-/// minute after the first failure is read without SPAN.
+/// Light-ASD's reads failing, with none landing, from the first such second to
+/// the last this long apart: the reads are lost ([`Verdicts::reads_lost`]), and
+/// `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading until
+/// one lands. A failure is lamp-npu refusing or failing a read (`asd_visual` or
+/// `asd_audio` not loaded, its breaker open, the head's numbers refused) or a
+/// due second with no sound for it: the eyes make the sound whatever the line
+/// ([`mfcc`]), so a second with none is the sound's source missing. A second
+/// with too few frames of a face says nothing of the reads. Counted across
+/// lines: on a lamp without the models every line's reads fail, and a line half
+/// a minute after the first failure is read without SPAN.
 pub const READS_LOST_AFTER_US: u64 = 30_000_000;
 
 /// The reads failing since the last landed: the first failed second and the
@@ -1982,21 +1798,12 @@ impl Cropper {
             let start = at_us - WINDOW_US;
             let Some(mfcc) = sound.second(start) else {
                 self.counts.lock().expect("counts").no_sound += 1;
-                // With the voice's socket connected, a second with no sound
-                // is silence between its lines (it sends heard lines' sound
-                // only), not a failed read: counted as one, half a minute of
-                // a face in a quiet room would lose the reads, and the next
-                // line, however short, would read without SPAN until one
-                // landed (#10092's HOLD P2). Just after the socket closed it
-                // is the reconnect's gap, not a failed read either
-                // ([`SOCKET_GONE_GRACE_US`]). With the socket gone longer, or
-                // the eyes' own sound (made whatever the line), it is the
-                // sound's source missing.
-                if sound.no_sound_fails(at_us)
-                    && self
-                        .verdicts
-                        .as_ref()
-                        .is_some_and(|verdicts| verdicts.read_failed(at_us))
+                // The eyes' own sound is made whatever the line, so a second
+                // with none is the sound's source missing: a failed read.
+                if self
+                    .verdicts
+                    .as_ref()
+                    .is_some_and(|verdicts| verdicts.read_failed(at_us))
                 {
                     say_reads(true);
                 }
@@ -2383,11 +2190,11 @@ pub struct Asd {
     sender: mpsc::SyncSender<Job>,
     pub verdicts: Arc<Verdicts>,
     pub counts: Arc<Mutex<Counts>>,
-    /// The MFCCs heard (the voice's socket fills it, or with
-    /// `LAMP_EYES_ASD_MFCC=own` the speech detector's thread, [`mfcc`]).
+    /// The MFCCs heard (the eyes' own speech detector's thread fills it,
+    /// [`mfcc`]).
     pub sound: Arc<Mutex<Sound>>,
     /// Whether the eyes' own MFCCs may go into [`Asd::sound`]: from
-    /// [`Asd::seeing`] to [`Asd::clear`]. The socket's reader never reads it.
+    /// [`Asd::seeing`] to [`Asd::clear`].
     sound_open: Arc<std::sync::atomic::AtomicBool>,
     /// Bumped by [`Asd::clear`]: a job, crop or ask of an earlier
     /// generation is dropped wherever it is.
@@ -2405,20 +2212,10 @@ pub struct Asd {
 }
 
 impl Asd {
-    /// Starts the threads and the MFCC reader: lamp-npu's faces socket at
-    /// `faces_socket`, the voice's MFCCs at `mfcc_socket`.
-    pub fn start(head: Head, faces_socket: PathBuf, mfcc_socket: PathBuf) -> std::io::Result<Self> {
-        let asd = Self::start_with(head, Npu::new(faces_socket))?;
-        // Failing, `asd` goes: its crop thread finds the frames' channel
-        // closed and closes the NPU thread's queue, so both end.
-        spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone())?;
-        Ok(asd)
-    }
-
-    /// [`Asd::start`] with the eyes' own MFCCs (`LAMP_EYES_ASD_MFCC=own`,
-    /// [`mfcc`]): no socket is read, and the speech detector's thread fills
-    /// [`Asd::sound`] once it is given it ([`Asd::mfcc_target`]).
-    pub fn start_own_sound(head: Head, faces_socket: PathBuf) -> std::io::Result<Self> {
+    /// Starts the threads with lamp-npu's faces socket at `faces_socket`.
+    /// The MFCCs are the eyes' own ([`mfcc`]): the speech detector's thread
+    /// fills [`Asd::sound`] once it is given it ([`Asd::mfcc_target`]).
+    pub fn start(head: Head, faces_socket: PathBuf) -> std::io::Result<Self> {
         Self::start_with(head, Npu::new(faces_socket))
     }
 
@@ -2433,9 +2230,8 @@ impl Asd {
         }
     }
 
-    /// The camera opened, seeing permitted: the eyes' own MFCCs
-    /// (`LAMP_EYES_ASD_MFCC=own`) may go into the ring again, until the
-    /// next [`Asd::clear`]. Nothing else changes.
+    /// The camera opened, seeing permitted: the eyes' own MFCCs may go into
+    /// the ring again, until the next [`Asd::clear`]. Nothing else changes.
     pub fn seeing(&self) {
         self.sound_open
             .store(true, std::sync::atomic::Ordering::SeqCst);
