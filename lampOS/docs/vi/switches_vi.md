@@ -100,10 +100,11 @@ hình): ghi hình 25 khung hình mỗi giây ngày 9/12 (640 x 480, 19.455 khung
 hình có mặt) từ 0,451 còn 0,107 ms mỗi khung hình (giảm 76%); khung hình
 của bảy phiên ghi giảm 63% đến 77%. Trong 43.362 lần giải mã khi cắt mặt,
 43.359 lần được cắt tại các điểm khởi động lại, 3 lần giải mã cả chiều
-rộng, 0 lần phải giải mã cả vùng khuôn mặt. Trên lamp-6baf, lần chạy bộ thử
-trên bản trước khi xếp chồng (`728b9bd156`, chưa cắt tại các điểm khởi
-động lại; ROW trên #10543, c7691036441): mỗi lần giải mã từ 3,25 còn 1,30
-ms, lamp-eyes từ 38,5% còn 32,4% của một lõi trong cặp so sánh được. Chi
+rộng, 0 lần phải giải mã cả vùng khuôn mặt. Trên lamp-6baf, bản xếp chồng
+có cắt tại các điểm khởi động lại (`dde7cf56d6`, #10241 và #10543; ROW trên
+#10543, c7691036441), cặp 1 (cặp 2 không tính: khối gốc không có ai ở gần):
+mỗi lần giải mã từ 3,25 còn 1,30 ms, lamp-eyes từ 38,5% còn 32,4% của một
+lõi. Chi
 tiết: `docs/eyes.md`, mục "The frame" và "Only the rows the crops read".
 
 ## Các công tắc đã bỏ ngày 11/12/2026
