@@ -389,15 +389,16 @@ A run of blocks becomes at most three moments (`Interruption`):
 2. **Commit.** Six `Clear` blocks after the yield: the lamp is silent, the
    room has gone quiet of it, and speech-like input remains. This is a
    hearing decision, not addressee evidence or completed input admission.
-   Or, since 2026-10-13, forty consecutive `Still` blocks after a yield
-   in which at least ten `Over` blocks were **plain**: the render explained
-   no more than 20% of the microphone. A short word that the lamp's own
-   voice cannot account for is a person telling it something, "stop" as
-   likely as anything, and the lamp does not talk over that. See "A short
-   word, heard plainly" below.
-3. **Resume.** Forty consecutive `Still` blocks with fewer plain blocks
-   than that, or 1.1 s without a commit. The coordinator hands the speaker
-   the next sample of the reply.
+   If a person stops with the yield, 40 still blocks also commit when
+   any `Over` block of this onset or yield remains unexplained by playback.
+   A render matching at least half the microphone energy together with
+   cancellation of at least 3 dB is evidence of the lamp itself. A weaker
+   match with that much cancellation counts as overlap unless a verified
+   falling echo tail explains the onset (#5032). A new word can still
+   interrupt once the render recovers. The stillness decision uses neither
+   a ten-block minimum nor a 1.5 s lookback.
+3. **Resume.** If only echo or uncertain sound remains, the reply resumes
+   after 40 still blocks. An unsettled yield times out at 1.1 s.
    (Fifteen blocks and 600 ms until 2026-10-12. On lamp-4ace a played
    "Lamp, stop. What is two plus two?" over a reply made the lamp yield
    0.5 s after the clip began, resume 0.5 s later, in the breath after the
@@ -426,24 +427,10 @@ the first onset block), the old reply is cancelled as
 start of the request. On resume it is rejected as policy, inside its own
 budget, so the microphone is not left draining.
 
-**A reply that yields to nothing twice stops yielding, for a while.** Two
-yields in one reply that resumed (`FRUITLESS_YIELDS`) make the mask fall
-back to the conservative baseline: no yield, and a person over the lamp
-scores 0. Since #1712 (the first builder's yes at 04:40 on 20 Oct) one of
-them is forgiven after 20 s of the reply with no yield
-(`FORGIVE_FRUITLESS_US`), so at most two count in any 20 s. A noise that
-trips it more often still falls back as before, but a long story is never
-deaf for its rest. On lamp-4ace at 03:45 that night, a Hindi line and "What
-was that?" each yielded and resumed 0.76 s later, at margins near 0 dB
-from a speaker across the desk, and "Hey Lamp, what's the weather in
-Hanoi?" 30 s later made no request at all. A forced yield (a stop word)
-that resumes is no fruitless yield. The session's `duplex_policy` event
-gives both numbers (`fruitless_yields_before_fallback`,
-`fruitless_yield_forgiven_after_ms`). Each forgiving is traced on the block
-it happens (`duplex_fruitless_forgiven`, with `forgiven_so_far`), and
-`duplex_summary` counts them (`fruitless_forgiven`):
-`fallen_back_at_end` says only whether the last reply had fallen back when
-the session ended (Eighth on #2048).
+**A resume never disables the next interruption** (#10573, 14 Dec).
+The same decision applies to the first, third and subsequent cut-ins.
+`duplex_summary` reports yields, commits and resumes. There is no
+reply-wide fallback, forgiveness timer or associated trace counter.
 
 **With `LAMP_ONSET_FADE=on` (#5076, off unless set), the reply is lowered
 from the first block heard over it.** A yield takes 7 blocks over the lamp
@@ -468,8 +455,7 @@ canceller takes much of a quiet voice with the echo. From its sixth such
 block (`NEAR_ASKER_BLOCKS`), talk whose middle level is more than 6 dB
 (`NEAR_ASKER_DB`) under the asker commits nothing
 (`Interruption::quiet_talk` in `lamp-audio`): the yield resumes at
-stillness or its deadline as one that came to nothing, counted as any
-fruitless yield, and `duplex_resume` gives `under_asker_db`. The asker, or
+stillness or its deadline. `duplex_resume` gives `under_asker_db`. The asker, or
 anyone about as close, still cuts in at once, and a forced yield still
 commits; a stop word does only with `LAMP_STOP_WORDS` (off in the
 product), so without it a quiet "stop" from farther back resumes the
@@ -487,13 +473,12 @@ its sixth such block: no count of speech tells a bed from a person. With
 the switch, when the room was busy as the reply began (`busy_lately`,
 the voice's `own_line_busy`, taken once per reply, after the turn its
 request displaced is counted), neither talk in the
-clear nor stillness after plain blocks commits a yield
+clear nor stillness after overlap commits a yield
 (`Interruption::over_bed` in `lamp-audio`): it resumes at stillness or its
-1.1 s deadline, counted as any fruitless yield. A stop word, a forced
+1.1 s deadline. A stop word, a forced
 yield, the lamp's name, a head tap or the button still stop the answer.
-A sound whose onset blocks held none over the lamp (`Under`, `Unknown`,
-`Clear`, `Still`) never yields, so the yield rules never see it, and the
-mask passes it as a candidate: on lamp-52e6 on the night of 2 Nov three
+A sound without a qualifying onset can reach the mask as a candidate
+without passing through these yield rules. For example, on lamp-52e6 on the night of 2 Nov three
 such ended answers `user_interrupted` with the switch on. While the answer
 sounds over a busy room, the voice holds it as it holds talk over the
 lamp's own line in a busy room (`while_own_line_waits`, `ForName`): for
@@ -504,48 +489,20 @@ before the displaced turn was counted, `own_line_busy` left the first
 answer after a restart, its request the third unanswered turn, not busy.
 The switch acts only with `LAMP_STOP_WORDS=heard-always`: its listener
 hears every block the lamp speaks and a stop phrase stops the answer as
-the hand does, whether the lamp has yielded or not. So two bed yields that
-resume, falling the reply back so that it yields no more until the 20 s
-forgive one, still leave "Stop." heard. With `heard` a stop is heard only
-inside a yield, so after that fallback it would go unheard for up to 20 s
-(the second reader's HOLD on #4872); with `heard` or no word listener the
+the hand does, even when the lamp has yet to pause. With `heard` or no word listener the
 switch is inert, exactly as off, and the journal says so once at start.
 The cost is `heard-always`'s: every reply's sound goes to the second
-voice's speech-to-text, not just its yields. In a busy room the switch also counts toward
-the stillness rule only the plain blocks of the run that made the lamp
-yield (what still matters after a forced yield): after it the render at the
-alignment is silent, so the lamp's own tail, still arriving for up to about
-270 ms, is plain by construction where the render under it has not fallen
-6 dB (from 6 dB, with the canceller taking 3 dB of the microphone, it is
-`Own`, #5032), and on lamp-4ace that tail and 40 still
-blocks ended an answer with nobody speaking. In a quiet room both rules
-commit exactly as with the switch off: talk in the clear (rule a) and
-stillness after ten plain blocks, the yield's run and after it (rule b), so
-a short "Wait" late in an answer, seven blocks to yield and a few more,
-then silence, still ends it, and so can the lamp's own tail there. A known
-limit: "busy" is unanswered turns (three, then 180 s; `Attention::busy` in
+voice's speech-to-text. In a quiet room either continued speech or a
+brief cut-in followed by stillness can end the answer. A known
+limit is that "busy" means unanswered turns (three, then 180 s, `Attention::busy` in
 `body_link.rs`), not sound, so a television that forms no turns is never
 busy, and a quiet room within 180 s of three ignored remarks is.
 
-**A yield made late in a person's speech over the lamp commits on
-stillness** (always on, #7413). Over the lamp's
-voice most of a plain question can be heard as `Under` (the detector's
-score on the cancelled signal under 0.5), so the 7 consecutive `Over`
-blocks of the onset come only as it ends. Nothing is `Clear` for 30 blocks
-after the yield (`clear_after_blocks`) while the lamp's sound dies away;
-by then the person has finished, and 40 `Still` blocks resumed the answer.
-Now a yield with at least 14 plain `Over` blocks
-(`LATE_YIELD_OVER_BLOCKS`; `Hearing::plain`, the render explaining at most
-20% of the block), onset run included, in the 150 blocks up to
-and including the one that made it (`LATE_YIELD_WINDOW_BLOCKS`) commits
-where stillness would resume it (`Interruption::commit_late_yields`).
-Speech-like blocks with no alignment to judge by (`Unknown`) count as well
-once the reply is past its first 120 blocks (`early_blocks`; a resume starts
-it over): on lamp-52e6 on 20 Nov (#7413, 15219, q-cutin try 19) the "Wait"
-of "Wait, hold on." came where the alignment was stale, 11 blocks `Unknown`,
-then 26 `Under` and an onset run with 4 plain; the yield resumed 750 ms on.
-At a reply's start an `Unknown` block is the lamp's own first word heard
-against the last reply's alignment (`fresh_blocks`), and is not counted.
+**An overlap can start with the reply's first word.** Each block with
+echo evidence is evaluated against its render. The first 15 render matches
+are no longer a prerequisite. Missing evidence still uses the conservative
+playback mask. Render-matched echo and a ringing tail identified by the
+canceller remain subject to the echo checks above.
 
 **A block heard `Unknown` past a reply's first 120 blocks counts toward
 the onset run** of 7 that makes the lamp yield, as `Over` does, never as
@@ -558,18 +515,11 @@ whose words came at +3.15 s, after the kit's window; row-8159d run 1 try
 10 and run 2 try 4). Their recorded trails, replayed through the
 `Interruption` (`lamp-audio`, `tests/it/cut_in_7413`), yield inside the
 person's words with this rule and not without it. Nothing changes at a
-reply's start or after a resume, nor for `Over` before the lamp's own sound
-is matched (`MATCHED_BLOCKS`), which reaches the yield as `Under`.
+reply's start or after a resume for `Unknown`.
 
-**Never on the HAT v2 board with the ReSpeaker Lite** (#9865, decided 12 Dec):
-where `/etc/autonomous/hardware-profile` says `pro-respeaker-lite`, stale
-onsets don't count
-(`turn_taking::stale_onset_counts`; the journal says so once at start: "stale
-onsets don't count on this board"). There the lamp heard its own voice as a
-person starting and stopped inside its own answers: on lamp-c08a the 740 ms
-pauses went from 5 to 0 with it off, and on lamp-9e5f the stops from at least
-12 in 4 answers to 0 in 7, a person's cut-in still working on both. The board
-decides it, not a setting, so a lamp of any other board keeps it as before.
+**All boards use the same onset rule** (#10573). Earlier tests with the
+ReSpeaker Lite recorded self-interruptions (#9865). Recheck quiet playback
+and real cut-ins on that board before drawing conclusions about false yields.
 The root (whether the voice reads the ReSpeaker's processed channel, and
 whether the lamp's sound goes out through the ReSpeaker, its echo canceller's
 reference) is still open on #9865.
@@ -599,58 +549,10 @@ same stale alignment, was heard `Under` (the canceller took it); its own
 voice let through and heard `Unknown` for 7 blocks mid-reply is not
 measured, and a lamp check (the lamp's long story with pauses, nobody
 speaking, 0 yields) is still owed.
-Nor are blocks with no evidence at all (the reference not trusted) or `Over`
-before the lamp's own sound was found (`MATCHED_BLOCKS`, 15): the mask hands
-both to the yield as `Under`, as it acts in every other rule there. Its
-deadline still resumes it; talk well under the asker
-(`LAMP_CUT_IN_NEAR_ASKER`), a room busy as the reply began with
-`LAMP_CUT_IN_OVER_BED=on` (#4868), and a yield awaiting or holding its
-words are as before. `duplex_commit` gives `late_yield`. On lamp-c0a4 on 31 Oct,
-every cut-in switch off, "Wait, what was the keeper's name?" over a story
-was dropped 3 times in 27 played cut-ins, with 15, 17 and 20 `Over` blocks
-in that window; the lamp's own voice had 7-8, side remarks at most 11, and
-"What was that?" 7-8. Those counts took every `Over` block, plain or not.
-Only plain blocks count since lamp-4ace on 1 Nov (#4705, #5084): with the late
-yield, the lamp's own voice, misjudged as `Over` but still partly explained by the
-render, made late yields, and both of the two own-tail tries stopped its
-own story with nobody talking. Neither `Hearing`'s own-tail rules after a yield
-(#5037, #5038) reach this: whether a yield is late is settled by the
-blocks before it, and after it stillness alone commits.
-
-**Counting only the lamp's own voice as a fruitless yield
-(`LAMP_CUT_IN_COUNTS_REAL`, #2602) was removed on 11 December as measured
-worse.** On lamp-52e6 on 25 Oct ([#3336](https://github.com/autonomous-ai/lampOS/issues/3336#issuecomment-6395694469))
-it stopped the story for real cut-ins no more often than off (3 of 3,
-against 4 of 4) and added 2 false yields; on lamp-c0a4 on 30 Oct
-([#3997](https://github.com/autonomous-ai/lampOS/issues/3997#issuecomment-6530414909))
-it dropped a direct question that off did not. No product unit ever turned
-it on, so every resume that is not forced counts toward `FRUITLESS_YIELDS`,
-as before. The mask's rule itself (`PlaybackMask::count_real_cut_ins`,
-`YieldEvidence` and `OTHER_FRUITLESS_YIELDS` in `turn_taking.rs`) is still
-in the code only because the coordinator still calls it, behind
-`cut_in_counts_real()`, which is now always false, and its four
-`with_counts_real_*` tests in `coordinator/tests/duplex.rs` still drive
-it. Nothing in the product turns it on.
-
-What that means for a person in the room:
-
-- Someone who starts a new question over the lamp is heard from their
-  first word, the lamp falls silent, and their whole sentence reaches the
-  model.
-- Someone who says "mm-hm" quietly makes the lamp pause for about 0.7 s
-  and carry on. Nothing of the reply is lost or repeated. Said plainly
-  over the lamp it is an interruption like any other word: the lamp stops,
-  the word goes to the model, and what happens next is the character
-  file's (`docs/character.md`: carry on for an acknowledgment, stop for
-  "stop").
-- The lamp's own voice, when the evidence misjudges it, costs the same
-  pause and nothing else.
-
-This is no judgement of who is being addressed. Two people talking to each
-other over the lamp for longer than the confirmation takes will interrupt
-it, and so will a television. The mode knows that a sound is speech-like
-and is not the lamp. It knows nothing else, and its acceptance basis in
-the trace, `directed_session_duplex`, says so.
+Blocks with no evidence do not start a yield. The deadline, the explicit
+room and backchannel decisions, and stop-word handling still apply.
+The historical trials below describe earlier thresholds. Current timing
+and admission rules are given above.
 
 ### Seven blocks
 
@@ -725,6 +627,9 @@ lamp's first second and no harder after it.
 
 ### The first moments of a reply
 
+Before #10573, the mask waited for 15 matched blocks. The following
+measurements explain that former rule.
+
 When the lamp starts to speak, the render is sounding but its echo has not
 reached the microphone, and the alignment the evidence holds is the one the
 last reply left. For 0.2 s to 0.45 s on lamp-4ace the render explained
@@ -759,6 +664,7 @@ over it. Until then such a block is `Unknown`.
 
 ### A short word, heard plainly
 
+The ten-block rule described here was retired by #10573.
 Until 2026-10-13 a yield became an interruption only if speech went on
 once the lamp was silent, which takes at least 300 ms after the yield. A
 lone "Stop." is over by then. In the last batch of played cut-ins before
@@ -1079,9 +985,7 @@ the microphone keeps the recorded echo for twelve and then holds a stretch
 of the same session's room noise; a resume plays on from where the render
 stopped; a commit skips to the end of that reply. How the echo dies away
 is that model, not a measurement. The lab runs `Hearing` and
-`Interruption` themselves: the mask's fallback after two fruitless yields
-and the admission's hold are not in it. Those are in the production-path
-tests.
+`Interruption` themselves. Production-path tests also exercise the admission hold.
 
 **Negatives** are the recordings as they are. Nobody speaks over the lamp
 in any of them, so every yield is a mistake.
@@ -1470,13 +1374,14 @@ functions:
 |---|---|
 | `the_lamps_own_voice_through_a_whole_reply_...` | 300 blocks of leaked own voice at a score of 0.99: no yield, no candidate, a chunk to the speaker every block |
 | `a_person_over_the_lamp_stops_the_speaker_then_interrupts_...` | Yield on the seventh block; nothing dispatched and nothing cancelled while held; commit; one unbroken run of retained audio from before the first word; one `user_interrupted`; a new request |
-| `a_brief_acknowledgment_costs_a_pause_and_none_of_the_reply` | A 46-block pause; same owner; every sample of the reply reaches the speaker once, in order |
-| `a_yield_that_is_never_settled_is_given_up_at_its_deadline` | Resume at 60 blocks; the candidate ends as policy, not deadline or capacity |
+| `a_cancelled_echo_costs_a_pause_and_none_of_the_reply` | The same owner delivers the entire reply in order across a 71-block pause. |
+| `a_yield_that_is_never_settled_is_given_up_at_its_deadline` | The reply resumes at 110 blocks and the candidate ends as policy. |
 | `the_standard_hold_cannot_keep_a_candidate_through_a_yield` | Why the hold is longer |
-| `a_reply_that_twice_yields_to_nothing_masks_like_the_baseline_...` | The third time, no yield and no candidate |
+| `a_reply_that_twice_resumed_remains_interruptible` | The third cut-in interrupts immediately after two timeouts. |
 | `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
 | `the_lamps_own_tail_under_a_fallen_render_resumes_the_yield` | #5032: a late seven-block yield, then 12 blocks of tail under a render fallen 7 dB, then stillness: resume, not commit |
+| `a_word_when_the_render_recovers_still_interrupts` | A word after a fading lamp echo survives a second echo tail. |
 | `a_person_over_a_held_render_is_still_over_it_and_commits` | #5032's guard: the same blocks over a render that holds (1 dB) are `Over` and plain, and stillness after them commits |
 | `a_person_over_the_lamps_dips_yields_within_the_onset` (`evidence.rs`) | #5037's P1: a 150 ms "Stop." 9 dB over the echo, across a dip between the lamp's syllables (3 or more blocks with `render_drop` 60 and up), the canceller taking 20 dB of the echo: every block `Over`, a yield at the seventh |
 | `a_person_half_a_second_after_the_render_stops_still_commits` | #5032's guard: after the tail, a person 500 ms after the render went quiet commits at the sixth block in the clear |
@@ -1488,18 +1393,14 @@ functions:
 | `without_the_over_bed_switch_a_bed_of_talk_commits_as_before` | The switch off: the bed commits at its sixth block in the clear |
 | `with_the_over_bed_switch_a_quiet_room_still_commits_to_a_person` | With the switch, a quiet room: a person commits at the sixth block in the clear |
 | `the_over_bed_switch_without_stop_words_is_inert` | The switch on, stop words off or `heard`: a bed after a busy-room yield commits as off; the start line says why |
-| `after_two_busy_bed_resumes_a_stop_over_the_lamp_still_stops_the_answer` (`turn_taking.rs`) | With the switch in effect: two busy-bed yields resume within 20 s and the reply falls back; a "Stop." over the lamp then still stops the answer (with `heard` accepted, it was not heard) |
+| `after_two_busy_bed_resumes_a_stop_over_the_lamp_still_stops_the_answer` (`turn_taking.rs`) | A stop word still stops the reply after two busy-room pauses with the switch enabled |
 | `talk_over_a_room_busy_before_the_answer_resumes_it_with_the_switch` (`turn_taking.rs`) | The mask hands the switch and the busy room to its yields |
 | `over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go` (`coordinator/tests/duplex.rs`) | With the switch, the room busy: six blocks in the clear over a sounding answer make no yield and the mask passes them; held for the name 600 ms, then let go (`over_bed`); the name or a stop word in it, the switch off, or a room not busy: as before |
 | `the_turn_a_request_displaces_counts_toward_the_room_its_answer_began_in` (`coordinator/tests/turn_taking.rs`) | Two unanswered turns and a third displaced by the request: the answer's room is busy |
-| `a_yield_late_in_a_question_commits_on_stillness_with_the_switch`, `a_yield_not_late_in_speech_resumes_with_the_switch`, `a_late_yield_resumes_at_its_deadline_and_for_the_room_behind_the_asker` (`lamp-audio`) | The late yield (`commit_late_yields`): lamp-c0a4's dropped question (17 scattered plain `Over`, then the onset, 2 `Own`, 18 `Under`, 44 `Still`) commits, and resumes without the switch; the onset alone, 11 `Over`, the deadline and talk under the asker resume |
+| `a_short_overlap_commits_without_a_lookback_window` | One onset run followed by quiet commits. |
 | `cut_ins_heard_unknown_past_the_replys_start_yield_only_with_the_switch`, `the_lamps_own_voice_yields_to_nothing_more_with_the_switch` (`lamp-audio`, `tests/it/cut_in_7413`) | Stale onsets (`count_unknown_onsets`): lamp-52e6's recorded trails of three missed cut-ins yield at blocks 557, 426 and 319, and none without the switch; the story before each clip yields to nothing with it, run 1 try 15's included (its yield on the lamp's own sound after a pause, at block 184, needs 10 in a row there with the switch), and that yield is unchanged without the switch |
-| `a_question_yielded_to_late_commits_with_the_switch` (`turn_taking.rs`) | The late yield (`commit_late_yields`): the same question through the mask commits; the switch off resumes; the same blocks not plain (40% explained) resume with the switch |
-| `the_lamps_own_voice_over_a_held_render_is_not_a_late_yield`, `the_lamps_own_voice_at_its_word_tails_is_not_a_late_yield` (`lamp-audio`) | The late yield (`commit_late_yields`): the lamp's own voice misjudged as `Over` (50% explained) in 10 single blocks and the onset: with the render holding it is no late yield and resumes on stillness, as with the switch off; with the render fallen 7 dB it is the lamp's own voice and makes no yield at all (32a00aa48e) (lamp-4ace, 1 Nov) |
-| `with_counts_real_two_plain_asides_leave_a_third_line_heard` | The mask's `count_real_cut_ins` (its switch `LAMP_CUT_IN_COUNTS_REAL` removed, #3336): two asides heard plainly, then a third line 5 s after, which commits and ends the story; off, not heard |
-| `with_counts_real_the_lamps_own_voice_twice_still_falls_back` | With `count_real_cut_ins`: two yields whose windows the render mostly explains count, and a third line 5 s after makes no yield |
-| `with_counts_real_unknown_alone_is_not_the_lamps_own_voice` | With `count_real_cut_ins`: two yields with plain onsets and 60 `Unknown` blocks after don't count as the lamp's own voice, and the third line commits |
-| `with_counts_real_a_sound_that_is_never_a_line_stops_pausing_after_three` | With `count_real_cut_ins`: three yields that resume and are not the lamp's own voice fall back (`OTHER_FRUITLESS_YIELDS`); a fourth line within 20 s makes no yield and no candidate |
+| `an_overlap_ending_on_the_yield_passes_without_earlier_render_matches` | A short first-word cut-in passes at stillness. |
+| `a_held_render_match_with_verified_cancellation_resumes` | Render match with cancellation allows resuming. |
 | `with_backchannel_holds_a_backchannel_resumes_the_reply_on_either_rule` | `LAMP_BACKCHANNEL_HOLDS=on` with `LAMP_STOP_WORDS=heard` ([stop-word.md](stop-word.md), #2939): "Mm-hm.", "Yeah." and "Ừ." (Vietnamese) after a plain word then quiet, and before 250 ms of speech once the lamp is silent, resume with no turn; off, both commit as before |
 | `with_backchannel_holds_anything_else_commits` | With the switch: "Stop.", "Wait, I", "What was that?" and "Why?" commit on both rules; no words resume 500 ms after they were asked for (quiet) or at the yield's deadline (speech); off, no words commit as before |
 | `with_backchannel_holds_a_backchannel_whose_words_come_late_still_resumes` | With the switch: a 250 ms "Yeah." on the speech rule whose words come 350 ms after the ask is held to them and resumes (#2959) |
@@ -1514,7 +1415,7 @@ functions:
 | `with_backchannel_holds_words_after_a_wordless_resume_start_nothing` | With `heard-always` and the switch: words that come 800 ms after the ask, once the hold has resumed the reply, are not the yield's: no commit, no turn, nothing yielding |
 | `with_backchannel_holds_a_yields_real_words_still_commit_a_turn` | With `heard-always` and the switch: "Can you turn the light down?" commits as a turn on both rules |
 | `with_backchannel_holds_and_heard_always_a_request_still_cuts_in` | With `heard-always` and the switch: "Lamp, wait.", "What was that?", "Yeah, but why?" and "Okay tell me more" commit on both rules |
-| `with_backchannel_holds_two_backchannels_leave_the_reply_yielding` | With the switch: two backchannels the story goes on after cost no fruitless yield, and a third line 5 s after yields and commits as a sentence |
+| `with_backchannel_holds_two_backchannels_leave_the_reply_yielding` | After two backchannels, a third line 5 s later yields and commits as a sentence |
 | `without_echo_evidence_duplex_decides_as_the_conservative_baseline_does` | Same masked blocks, candidates and rejections as `v1-baseline` |
 | `a_microphone_that_stops_arriving_does_not_hold_the_reply_back` | Dispatch resumes after 100 ms without a block |
 | `a_person_who_speaks_once_the_lamp_is_silent_is_an_ordinary_turn` | Six blocks and admitted, as ever |
