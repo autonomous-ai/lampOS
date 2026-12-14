@@ -17,8 +17,8 @@
 //! `{"face": id, "end_us": T, "scores": [25 numbers], "yes": bool}`.
 
 use super::{
-    Counts, Decoded, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES,
-    MfccRecord, Reader, SIDE, Smoothing, Sound, Verdicts, decode_for_faces, decode_grey,
+    ByRows, Counts, Decoded, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES,
+    MfccRecord, Reader, SIDE, Smoothing, Sound, Verdicts, decode_grey, decode_rows_for_faces,
 };
 use crate::npu::Failure;
 use std::{
@@ -138,8 +138,9 @@ pub fn jittered(at_us: u64, index: u64, jitter_us: u64) -> u64 {
 /// How the frames reach the read: as the lamp's camera gives them.
 #[derive(Clone, Copy, Debug)]
 pub struct Arrival {
-    /// libjpeg-turbo's grey of the faces' region (`false`: zune-jpeg's whole
-    /// frame).
+    /// libjpeg-turbo's grey of the faces' region, each frame cut to its
+    /// faces' rows at its restart markers first, as the lamp decodes
+    /// (`false`: zune-jpeg's whole frame).
     pub region: bool,
     /// Of each 25 frames, how many arrive, evenly spread (`--arrive-fps`).
     pub arrive_fps: u64,
@@ -167,6 +168,12 @@ pub struct Summary {
     pub yes: u64,
     pub counts: Counts,
     pub decode_crop_us: u64,
+    /// Frames with a face decoded (`decode_crop_us` is theirs).
+    pub decoded: u64,
+    /// Of them, cut to their faces' rows ([`ByRows::Cut`]).
+    pub by_rows: u64,
+    /// Of them, not cut and decoded whole-width ([`ByRows::Whole`]).
+    pub whole_width: u64,
     pub encoders_us: u64,
 }
 
@@ -185,6 +192,7 @@ pub fn replay<E: Encoders>(
         arrive_fps,
         jitter_us,
     } = arrival;
+    let mut cut = Vec::new();
     let (mfcc_start, mfcc) = read_mfcc(&dir.join("mfcc.f32"))?;
     let faces = BufReader::new(
         fs::File::open(dir.join("faces.jsonl")).map_err(|error| format!("faces.jsonl: {error}"))?,
@@ -295,7 +303,12 @@ pub fn replay<E: Encoders>(
             })
             .collect();
         let decoded = if region {
-            decode_for_faces(&jpeg, &shares).ok_or_else(|| "a frame not decoded".to_owned())?
+            let (decoded, how) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+            // As the lamp: none of the frame's rows stays in the cut's room.
+            super::forget_cut(&mut cut);
+            summary.by_rows += u64::from(how == ByRows::Cut);
+            summary.whole_width += u64::from(matches!(how, ByRows::Whole(_)));
+            decoded.ok_or_else(|| "a frame not decoded".to_owned())?
         } else {
             let (width, height, bytes) = decode_grey(&jpeg)?;
             Decoded {
@@ -312,6 +325,7 @@ pub fn replay<E: Encoders>(
             bytes: &decoded.bytes,
         };
         summary.decode_crop_us += began.elapsed().as_micros() as u64;
+        summary.decoded += 1;
         let began = std::time::Instant::now();
         let near = super::to_pixels(&shares, decoded.frame.0, decoded.frame.1);
         // A camera's timestamps are not exactly 40 ms apart: each frame's
@@ -411,12 +425,16 @@ pub fn main(args: &[String]) -> Result<(), String> {
         }
     };
     println!(
-        "{} frames ({} never arrived), {} seconds read ({} yes); decode and crop {:.2} ms a frame, the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
+        "{} frames ({} never arrived), {} seconds read ({} yes); decode and crop {:.2} ms a frame ({:.2} ms each of the {} with a face, {} by their faces' rows, {} whole-width), the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
         summary.frames,
         summary.dropped,
         summary.seconds,
         summary.yes,
         per(summary.decode_crop_us, summary.frames),
+        per(summary.decode_crop_us, summary.decoded),
+        summary.decoded,
+        summary.by_rows,
+        summary.whole_width,
         per(summary.encoders_us, summary.seconds),
         summary.counts.no_sound,
         summary.counts.few_frames,

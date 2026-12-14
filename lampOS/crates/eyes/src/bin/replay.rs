@@ -63,7 +63,8 @@ two encoders run by tract from their ONNX files and its head from asd_head_f32.b
 scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).
 --lookahead (5 by default: the lamp's), --interpolate (on), --hop-ms (1000) and --every (1) set the read's
 smoothing for an experiment (lamp_eyes::asd::Smoothing); --region off decodes whole frames with
-zune-jpeg instead of the faces' region with libjpeg-turbo, as the lamp does; --arrive-fps N
+zune-jpeg instead of the faces' region with libjpeg-turbo, each frame cut to its faces' rows at its
+restart markers first, as the lamp does; --arrive-fps N
 leaves out frames evenly so only N of each 25 arrive (about 21 on a lamp); --jitter-us US moves
 each frame's timestamp by a fixed pseudo-random amount up to US either way, as a camera's are.";
 
