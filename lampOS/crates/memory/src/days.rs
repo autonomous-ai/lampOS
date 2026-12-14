@@ -3752,6 +3752,17 @@ impl Days {
         }
         let input: tidy::Input =
             serde_json::from_str(&input).map_err(|_| bad("stored tidy input is invalid"))?;
+        // A supersession naming an observation of another category loses
+        // only that link, never the job's other proposals (#10078's row).
+        let mut unlinked = output.clone();
+        let across = tidy::unlink_other_categories(&input, &mut unlinked);
+        if across > 0 {
+            eprintln!(
+                "lamp-memory: tidy_apply dropped {across} cross-category supersede links of {} proposals",
+                output.observations.len()
+            );
+        }
+        let output = &unlinked;
         tidy::validate_output(&input, output).map_err(|_| {
             bad("the model result is empty, exceeds its limits, or has invalid provenance")
         })?;
@@ -6104,6 +6115,84 @@ mod tests {
         )
         .unwrap();
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
+    }
+
+    /// #10078's row, 13 Dec: one proposal superseding an observation of
+    /// another category refused the whole job, so nothing of that talk was
+    /// kept. Now only that link goes: both proposals are kept, the old
+    /// observation stays current, and the dropped links are counted.
+    #[test]
+    fn a_supersede_across_categories_drops_only_the_link() {
+        let (dir, mut store, person, now) = scratch("supersede-across");
+        let proposal = |text: &str, category, source, supersedes| tidy::Proposal {
+            text: text.into(),
+            category,
+            source_ids: vec![source],
+            supersedes,
+            on: None,
+            replaces: None,
+        };
+        let first = store
+            .append(
+                &person,
+                now - 2,
+                "I will drink green tea every morning",
+                "Nice",
+                &[],
+            )
+            .unwrap();
+        let job = store.conversation_end(&person, "first", &[first]).unwrap();
+        let old = store
+            .tidy_apply(
+                &person,
+                &job.job,
+                &tidy::Output {
+                    observations: vec![proposal(
+                        "Will drink green tea every morning",
+                        tidy::Category::Promise,
+                        first,
+                        None,
+                    )],
+                },
+            )
+            .unwrap()[0];
+        let second = store
+            .append(
+                &person,
+                now - 1,
+                "I gave up green tea, mint tea for me now, and I cycle to work",
+                "Got it",
+                &[],
+            )
+            .unwrap();
+        let job = store
+            .conversation_end(&person, "second", &[second])
+            .unwrap();
+        assert!(job.previous.iter().any(|previous| previous.id == old));
+        let mut output = tidy::Output {
+            observations: vec![
+                proposal(
+                    "Drinks mint tea now",
+                    tidy::Category::Preference,
+                    second,
+                    Some(old),
+                ),
+                proposal("Cycles to work", tidy::Category::Thread, second, None),
+            ],
+        };
+        assert_eq!(tidy::unlink_other_categories(&job, &mut output.clone()), 1);
+        let kept = store.tidy_apply(&person, &job.job, &output).unwrap();
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        let old_row = read_record(&store.db, &person, old).unwrap().unwrap();
+        assert!(old_row.active, "the old observation stays current");
+        let mint = read_record(&store.db, &person, kept[0]).unwrap().unwrap();
+        assert_eq!(mint.supersedes, None);
+        // Any other bad supersession still refuses the job.
+        output.observations[0].supersedes = Some(9_999);
+        let job = store.conversation_end(&person, "third", &[second]).unwrap();
+        assert!(store.tidy_apply(&person, &job.job, &output).is_err());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A forget without `selective` (an older voice, or one with

@@ -254,6 +254,9 @@ pub static DROPPED: AtomicU64 = AtomicU64::new(0);
 /// ([`conversation_dropped`], #10058).
 pub static TALK_KEPT: AtomicU64 = AtomicU64::new(0);
 pub static TALK_NOT_KEPT: AtomicU64 = AtomicU64::new(0);
+/// Conversations that ended with no note for their scope, so kept no talk
+/// note (#10486: said, where it used to end silently).
+pub static TALK_NO_NOTE: AtomicU64 = AtomicU64::new(0);
 
 struct Job {
     whose: Option<String>,
@@ -794,9 +797,14 @@ fn end(
         }
         summaries.of(whose.as_deref(), now())
     };
-    // A conversation too short to have a note: its exchanges are recalled
-    // themselves.
+    // No note for its scope at its end (a conversation too short to have
+    // one, or one that ended before its first fold): its exchanges are
+    // recalled themselves. A count, never its words (#10486).
     let Some(previous) = previous else {
+        let none = TALK_NO_NOTE.fetch_add(1, Ordering::AcqRel) + 1;
+        eprintln!(
+            "lamp-voice second: talk note: none kept, its scope had no note at the conversation's end (no_note={none})"
+        );
         return;
     };
     let rest = thread
