@@ -204,6 +204,27 @@ const ENERGY_LOOK: Duration = Duration::from_millis(500);
 /// The kept energy is said again this often unchanged (its declaration's).
 const ENERGY_EVERY: Duration = Duration::from_secs(5);
 
+// Setup installs a chosen level before its words and clears the words
+// before the level. Read words FIRST, then require an actual derived record.
+// energy_kept's fallback for missing or malformed files is for movement only.
+fn rateable_words(dir: &std::path::Path) -> Option<String> {
+    let mut words = String::new();
+    std::fs::File::open(dir.join("character"))
+        .ok()?
+        .take(1024)
+        .read_to_string(&mut words)
+        .ok()?;
+    let words = lamp_msgs::chosen_voice::fit_character(&words).ok()??;
+    let mut record = String::new();
+    std::fs::File::open(dir.join("energy"))
+        .ok()?
+        .take(64)
+        .read_to_string(&mut record)
+        .ok()?;
+    let digit = record.strip_suffix("\nderived\n")?;
+    matches!(digit, "1" | "2" | "3" | "4" | "5").then_some(words)
+}
+
 /// Says the energy kept in `dir` on `character/energy` (#6893), read again
 /// every [`ENERGY_LOOK`] and said when it changes or [`ENERGY_EVERY`] has
 /// passed, so a `character.set` or a reset is said within half a second
@@ -229,9 +250,24 @@ pub async fn tell_energy(
     loop {
         let mut now = lamp_msgs::chosen_voice::energy_kept(&dir.join("energy"));
         if let Some(rater) = rater.as_mut().filter(|_| !now.chosen)
-            && let Some(words) = chosen_now(&dir)["text"].as_str().filter(|w| !w.is_empty())
+            && let Some(words) = rateable_words(&dir)
         {
-            now.level = rater.level(words).await;
+            let current = || rateable_words(&dir).as_ref() == Some(&words);
+            let rating = rater.level_if(&words, tokio::time::Instant::now(), current);
+            tokio::pin!(rating);
+            loop {
+                tokio::select! {
+                    level = &mut rating => {
+                        now.level = level;
+                        break;
+                    }
+                    _ = tokio::time::sleep(ENERGY_LOOK) => if !current() { break; },
+                }
+            }
+            // A choice or reset made during a slow rating wins immediately.
+            if !current() {
+                continue;
+            }
         }
         if said.is_none_or(|(last, at)| last != now || at.elapsed() >= ENERGY_EVERY) {
             let _ = publisher.publish_json(lamp_ipc::monotonic_us(), &now);
