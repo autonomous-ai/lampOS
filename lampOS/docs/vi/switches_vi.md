@@ -42,6 +42,17 @@ nửa sau mỗi 14 ngày và bị xóa khi quên khuôn mặt. Chủ đề `huma
 chỉ cho biết mức độ quen thuộc, không kèm tên hoặc ảnh. `lamp-seen`
 không còn tạo tệp môi trường cho `lamp-eyes`.
 
+## Trợ lý cục bộ (#10529)
+
+Chọn `LAMP_SECOND_CHAT=agent` và đặt `LAMP_SECOND_AGENT_URL` thành
+`http://127.0.0.1:<cổng>/v1` hoặc `http://[::1]:<cổng>/v1`. Cổng phải khác
+0. Tuyến này không dùng khóa trò chuyện cá nhân. Sau khi kiểm tra tiếng gọi,
+tiếng vọng, quyền riêng tư và lệnh dừng, đèn chỉ chuyển câu cuối cùng của
+người nói. Đèn không gửi câu tạm, ảnh, ghi chú bộ nhớ, danh sách công cụ hay
+khóa dịch vụ. Nếu lỗi, đèn không tự gửi lại câu đó cho mô hình khác.
+Đèn giữ nguyên tên hàm trong lời đáp, không tự suy ra yêu cầu chụp ảnh.
+Quy tắc bảo vệ bộ nhớ và lời hỗ trợ khẩn cấp vẫn áp dụng.
+
 ## Thông tin về phòng (`LAMP_VOICE_WORLD_CONTEXT`, #9152)
 
 Bản sản phẩm bật `LAMP_VOICE_WORLD_CONTEXT=on` trong `lamp-voice.service`

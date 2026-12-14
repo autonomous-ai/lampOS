@@ -233,6 +233,41 @@ pub const GEMINI_BASE_URL_ENV: &str = "LAMP_SECOND_GEMINI_BASE_URL";
 /// The same for DeepSeek's chat and search through the relay (#1934): over
 /// `second.json`'s `deepseek_base_url`.
 pub const DEEPSEEK_BASE_URL_ENV: &str = "LAMP_SECOND_DEEPSEEK_BASE_URL";
+/// The agent adapter is local to this lamp, independent of the cloud relay.
+pub const AGENT_URL_ENV: &str = "LAMP_SECOND_AGENT_URL";
+
+/// Check the literal address before parsing so aliases, credentials and
+/// URL normalization cannot change the destination of spoken words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentUrl(reqwest::Url);
+
+impl AgentUrl {
+    fn parse(value: &str) -> io::Result<Self> {
+        let invalid = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected http://127.0.0.1:<port>/v1 or http://[::1]:<port>/v1",
+            )
+        };
+        let base = value.strip_suffix('/').unwrap_or(value);
+        let port = base
+            .strip_prefix("http://127.0.0.1:")
+            .or_else(|| base.strip_prefix("http://[::1]:"))
+            .and_then(|path| path.strip_suffix("/v1"))
+            .ok_or_else(invalid)?;
+        if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().unwrap_or(0) == 0 {
+            return Err(invalid());
+        }
+        reqwest::Url::parse(&format!("{base}/chat/completions"))
+            .map(Self)
+            .map_err(|_| invalid())
+    }
+
+    pub(crate) fn completions(&self) -> reqwest::Url {
+        self.0.clone()
+    }
+}
+
 /// The same for text to speech (#2882): over `second.json`'s `tts_base_url`
 /// (or `llm_base_url`), so a lamp can speak through a near relay.
 pub const SPEECH_BASE_URL_ENV: &str = "LAMP_SECOND_SPEECH_BASE_URL";
@@ -298,6 +333,7 @@ impl TtsProvider {
 /// URL or credential file is the LLM's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SecondConfig {
+    pub(crate) agent_url: Option<AgentUrl>,
     pub llm_base_url: String,
     pub llm_model: String,
     pub llm_key: Key,
@@ -574,6 +610,7 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         own_gemini_voice: None,
     };
     let config = SecondConfig {
+        agent_url: None,
         search,
         hosted,
         llm_key: key(&raw.llm_credential_file)?,
@@ -1032,6 +1069,11 @@ impl SecondConfig {
         fn named(name: &'static str) -> impl Fn(io::Error) -> io::Error {
             move |error| io::Error::new(error.kind(), format!("{name}: {error}"))
         }
+        self.agent_url = given(AGENT_URL_ENV)?
+            .as_deref()
+            .map(AgentUrl::parse)
+            .transpose()
+            .map_err(named(AGENT_URL_ENV))?;
         if let Some(url) = given(GEMINI_BASE_URL_ENV)? {
             self.gemini.base_url = checked_url(url).map_err(named(GEMINI_BASE_URL_ENV))?;
             self.pinned.gemini = true;
@@ -1552,6 +1594,37 @@ mod tests {
             .with_environment(|name| (name == LISTENING_BASE_URL_ENV).then(|| near.into()))
             .unwrap();
         assert!(matches!(kept.stt, Stt::Deepgram { .. }));
+    }
+
+    #[test]
+    fn agent_url_accepts_only_an_explicit_loopback_adapter() {
+        let (_, file) = written("agent-urls", "");
+        let config = load_from_path(&file).unwrap();
+        let read = |url: &str| {
+            config
+                .clone()
+                .with_environment(|name| (name == AGENT_URL_ENV).then(|| url.into()))
+        };
+        assert!(read("").unwrap().agent_url.is_none());
+        for url in ["http://127.0.0.1:8765/v1", "http://[::1]:8765/v1/"] {
+            let endpoint = read(url).unwrap().agent_url.unwrap().completions();
+            assert_eq!(endpoint.path(), "/v1/chat/completions");
+            assert_eq!(endpoint.port(), Some(8765));
+        }
+        for url in [
+            "http://127.0.0.1:0/v1",
+            "http://127.0.0.1:65536/v1",
+            "http://127.1:8765/v1",
+            "http://localhost:8765/v1",
+            "http://10.0.0.1:8765/v1",
+            "http://secret@127.0.0.1:8765/v1",
+            "http://127.0.0.1:8765/v1?secret",
+            "http://127.0.0.1:8765/v1#secret",
+            "http://127.0.0.1:8765/../v1",
+        ] {
+            let err = read(url).unwrap_err().to_string();
+            assert!(err.contains(AGENT_URL_ENV) && !err.contains("secret"));
+        }
     }
 
     /// #2882: each address the unit's environment gives is pinned, so the

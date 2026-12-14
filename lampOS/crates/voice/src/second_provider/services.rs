@@ -16,6 +16,16 @@ use tokio::sync::mpsc;
 
 /// Speech-to-text, a chat model and text-to-speech.
 pub trait Services: Send + Sync + 'static {
+    /// Whether this worker uses the dedicated local mind for this conversation.
+    fn agent_route(&self) -> bool {
+        false
+    }
+
+    /// A single admitted turn. Never retry a potentially side-effecting request.
+    fn agent_chat(&self, _words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+        handed_on(Err(net::Error::Protocol("no agent route")))
+    }
+
     /// Open speech-to-text for one utterance.
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>>;
     /// The answer to `messages`, as it is written; a failure to connect is
@@ -185,6 +195,7 @@ impl Listener for SttStream {
 pub struct Net {
     config: Arc<SecondConfig>,
     chat: Arc<Chat>,
+    agent: Option<net::AgentChat>,
     tts: Arc<Tts>,
     /// `LAMP_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
@@ -518,9 +529,26 @@ pub struct GeminiCall<'a> {
 }
 
 impl Net {
+    pub(crate) fn with_agent(config: SecondConfig) -> net::Result<Self> {
+        if config.hosted.own_chat.is_some() || config.hosted.own_deepseek.is_some() {
+            return Err(net::Error::Protocol(
+                "agent conflicts with own chat credentials",
+            ));
+        }
+        let url = config
+            .agent_url
+            .as_ref()
+            .ok_or(net::Error::Protocol("agent requires LAMP_SECOND_AGENT_URL"))?;
+        let agent = net::AgentChat::new(url)?;
+        let mut net = Self::new(config, Arc::new(Vec::new))?;
+        net.agent = Some(agent);
+        Ok(net)
+    }
+
     /// `declare` gives the lamp's tools as they stand, at each chat request.
     pub fn new(config: SecondConfig, declare: net::Declare) -> net::Result<Self> {
         Ok(Self {
+            agent: None,
             // The configured chat is the relay's (`llm_*`, its key).
             chat: Arc::new(Chat::new(&config, declare.clone())?.on_the_relay(
                 crate::second_provider::net::chat_gzip_on()
@@ -548,7 +576,7 @@ impl Net {
     /// chat's first event came in 0.9 to 1.9 s on lamp-4ace, 0.7 s from the
     /// probe).
     pub fn warming_the_chat(mut self, on: bool) -> Self {
-        self.warm_chat = on;
+        self.warm_chat = on && self.agent.is_none();
         self
     }
 
@@ -592,6 +620,9 @@ impl Net {
     /// The chat's requests must call the function `force` names for their
     /// messages ([`net::Chat::forcing`]). Called after the chat is chosen.
     pub fn forcing(mut self, force: net::Force) -> Self {
+        if self.agent.is_some() {
+            return self;
+        }
         self.chat.forcing(force.clone());
         self.force.get_or_insert(force);
         self
@@ -599,8 +630,8 @@ impl Net {
 
     /// The chat as the route chose it, for the hand-over probe
     /// (`probe::handover`), which asks it as a spoken turn would.
-    pub(crate) fn chat_client(&self) -> Arc<Chat> {
-        self.chat.clone()
+    pub(crate) fn chat_client(&self) -> Option<Arc<Chat>> {
+        self.agent.is_none().then(|| self.chat.clone())
     }
 
     /// The relay's near addresses go over the services' own for those
@@ -877,6 +908,9 @@ impl Net {
         messages: Vec<Message>,
         only: Option<&'static [&'static str]>,
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
+        if self.agent.is_some() {
+            return handed_on(Err(net::Error::Protocol("legacy chat on agent route")));
+        }
         let chat = self.chat.clone();
         let refused_to = self.refused_to.clone();
         let near = self.near_chat();
@@ -1363,6 +1397,9 @@ impl Net {
         messages: Vec<Message>,
         without: &'static [&'static str],
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
+        if self.agent.is_some() {
+            return handed_on(Err(net::Error::Protocol("legacy chat on agent route")));
+        }
         let chat = self.chat.clone();
         let refused_to = self.refused_to.clone();
         let near = self.near_chat();
@@ -1445,6 +1482,28 @@ impl Net {
 }
 
 impl Services for Net {
+    fn agent_route(&self) -> bool {
+        self.agent.is_some()
+    }
+
+    fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+        let Some(agent) = self.agent.clone() else {
+            return handed_on(Err(net::Error::Protocol("no agent route")));
+        };
+        stream::once(async move { agent.send(words).await })
+            .map_ok(|answer| {
+                stream::try_unfold(answer, |mut answer| async move {
+                    let event = answer.next().await?;
+                    if answer.stopped_at_length() {
+                        return Err(net::Error::Protocol("incomplete agent reply"));
+                    }
+                    Ok(event.map(|event| (event, answer)))
+                })
+            })
+            .try_flatten()
+            .boxed()
+    }
+
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         let config = self.config.clone();
         let near = self.near_hearing();
@@ -1493,14 +1552,20 @@ impl Services for Net {
     }
 
     fn declares(&self, messages: &[Message], without: &[&str], name: &str) -> Option<bool> {
-        Some(self.chat.declares(messages, without, name))
+        Some(self.agent.is_none() && self.chat.declares(messages, without, name))
     }
 
     fn forced(&self, messages: &[Message], without: &[&str]) -> Option<Option<&'static str>> {
+        if self.agent.is_some() {
+            return Some(None);
+        }
         Some(self.chat.forced(messages, without))
     }
 
     fn measured(&self, messages: &[Message], told: ChatTold) -> Option<(usize, usize)> {
+        if self.agent.is_some() {
+            return None;
+        }
         Some(match told {
             ChatTold::Every => self.chat.measured(messages, None, &[]),
             ChatTold::Only(only) => self.chat.measured(messages, Some(only), &[]),
@@ -1536,7 +1601,7 @@ impl Services for Net {
     }
 
     fn sees(&self) -> bool {
-        self.chat.sees()
+        self.agent.is_none() && self.chat.sees()
     }
 
     fn open_speech_ahead(&self, request: u64) {
@@ -3750,6 +3815,103 @@ pub(crate) mod tests {
             *base_url = listening.to_owned();
         }
         config
+    }
+
+    #[test]
+    fn agent_requires_its_url_and_refuses_own_chat_credentials() {
+        let route = config_at("agent-credentials", "private", "https://relay.invalid", "");
+        assert!(matches!(
+            Net::with_agent(route.clone()),
+            Err(net::Error::Protocol(_))
+        ));
+        let mut own = route
+            .with_environment(|key| {
+                (key == crate::second_config::AGENT_URL_ENV)
+                    .then(|| "http://127.0.0.1:9876/v1".into())
+            })
+            .unwrap();
+        own.hosted.own_deepseek = Some(own.llm_key.clone());
+        assert!(matches!(
+            Net::with_agent(own.clone()),
+            Err(net::Error::Protocol(_))
+        ));
+        own.hosted.own_deepseek = None;
+        own.hosted.own_chat = Some(OwnChat::OpenAiCompatible);
+        assert!(matches!(Net::with_agent(own), Err(net::Error::Protocol(_))));
+    }
+
+    #[tokio::test]
+    async fn agent_posts_only_one_user_line_without_tools_or_auth_and_never_falls_back() {
+        for status in [200, 307, 503] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}/v1", listener.local_addr().unwrap());
+            let config = config_at("agent-post", "relay-secret", &base, &base)
+                .with_environment(|key| {
+                    (key == crate::second_config::AGENT_URL_ENV).then(|| base.clone().into())
+                })
+                .unwrap();
+            let net = Net::with_agent(config).unwrap().warming_the_chat(true);
+            assert!(net.agent_route());
+            assert!(!net.warm_chat);
+            assert!(net.chat_client().is_none());
+            assert!(matches!(
+                net.chat(vec![]).next().await,
+                Some(Err(net::Error::Protocol(_)))
+            ));
+            assert!(matches!(
+                net.chat_without(vec![], &[]).next().await,
+                Some(Err(net::Error::Protocol(_)))
+            ));
+            let server = async {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let bytes = head_of(&mut socket).await.unwrap();
+                let split = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+                let headers = std::str::from_utf8(&bytes[..split])
+                    .unwrap()
+                    .to_ascii_lowercase();
+                assert!(headers.starts_with("post /v1/chat/completions http/1.1\r\n"));
+                assert!(!headers.contains("authorization") && !headers.contains("relay-secret"));
+                let size = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length: "))
+                    .unwrap()
+                    .parse::<usize>()
+                    .unwrap();
+                let mut data = bytes[split..].to_vec();
+                let have = data.len();
+                data.resize(size, 0);
+                socket.read_exact(&mut data[have..]).await.unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<serde_json::Value>(&data).unwrap(),
+                    serde_json::json!({"model":"lamp-mind","stream":true,"messages":[{"role":"user","content":"One line."}]})
+                );
+                let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Reply.\"}}]}\n\ndata: [DONE]\n\n";
+                let response = format!(
+                    "HTTP/1.1 {status} Test\r\nlocation: {base}/other\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+            };
+            let client = async {
+                let mut events = net.agent_chat("One line.".into());
+                if status == 200 {
+                    assert!(
+                        matches!(events.next().await, Some(Ok(ChatEvent::Text(t))) if t == "Reply.")
+                    );
+                    assert!(matches!(events.next().await, Some(Ok(ChatEvent::Done))));
+                } else {
+                    assert!(
+                        matches!(events.next().await, Some(Err(net::Error::Status(code))) if code == status)
+                    );
+                }
+                assert!(events.next().await.is_none());
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(3), async {
+                tokio::join!(server, client)
+            })
+            .await
+            .unwrap();
+        }
     }
 
     const EVERY: Routable = Routable {

@@ -1136,6 +1136,7 @@ mod tests {
             ChatRoute::Gemini,
             ChatRoute::OpenRouter,
             ChatRoute::DeepSeek,
+            ChatRoute::Agent,
         ] {
             for search in [
                 None,
@@ -1477,11 +1478,15 @@ mod tests {
             Ok(Some(SearchRoute::Exa))
         );
         for (name, value, words) in [
-            ("LAMP_SECOND_CHAT", "on", "gemini, openrouter, deepseek"),
+            (
+                "LAMP_SECOND_CHAT",
+                "on",
+                "gemini, openrouter, deepseek, agent",
+            ),
             (
                 "LAMP_SECOND_CHAT",
                 "DeepSeek",
-                "gemini, openrouter, deepseek",
+                "gemini, openrouter, deepseek, agent",
             ),
             ("LAMP_SECOND_SPEECH", "Gemini", "gemini, elevenlabs, openai"),
             ("LAMP_SECOND_SPEECH", "polly", "gemini, elevenlabs, openai"),
