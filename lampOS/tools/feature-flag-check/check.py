@@ -98,25 +98,34 @@ def settings(ref):
             yield cells[0]
 
 
+HELPER = re.compile(r'\b(?:on|enabled|flag|switch)\s*\(\s*(?:\w+::)*"?$')
+
+
 def boolean_use(source, line, name):
-    """An obvious boolean read wins even over a value-like name or register row."""
-    expr = source.split("\n", line - 1)[-1].split(";", 1)[0]
-    const = re.search(r"\bconst\s+(\w+)\s*:[^=]+=", expr)
-    if const:
-        ident = re.escape(const[1])
-        uses = re.finditer(rf"\b{ident}\b", source)
-        return any(is_bool(source[m.end():].split(";", 1)[0]) for m in uses)
-    prefix, _, tail = expr.partition(name)
-    return bool(re.search(r"\b(?:on|enabled|flag|switch)\s*\(\s*\"$", prefix)) or is_bool(tail)
+    """Check both sides of an argument, literal or stored in a constant."""
+    offset = len(source) - len(source.split("\n", line - 1)[-1])
+    start = source.index(name, offset)
+    declaration = re.search(r"\bconst\s+(\w+)\s*:[^=]+=\s*\"$", source[source.rfind(";", 0, start) + 1:start])
+    if declaration:
+        ident = re.escape(declaration[1])
+        return any(argument_is_bool(source, m.start(), m.end())
+                   for m in re.finditer(rf"\b{ident}\b", source))
+    return argument_is_bool(source, start, start + len(name))
 
 
-def is_bool(expr):
+def argument_is_bool(source, start, end):
+    if HELPER.search(source, source.rfind(";", 0, start) + 1, start):
+        return True
     # A simulator can set dozens of keys in one vector literal.
-    expr = LITERAL.split(expr, maxsplit=1)[0]
-    return re.search(
-        r'\.(?:is_ok|is_err|is_some|is_none)\s*\(|parse\s*::\s*<bool>|'
-        r'"(?:on|off|yes|no|true|false|enabled|disabled|1|0)"', expr, re.I,
-    ) is not None
+    expr = LITERAL.split(source[end:].split(";", 1)[0], maxsplit=1)[0]
+    if re.search(r'\.(?:is_ok|is_err|is_some|is_none)\s*\(|parse\s*::\s*<bool>|'
+                 r'"(?:on|off|yes|no|true|false|enabled|disabled)"', expr, re.I):
+        return True
+    # A numeric default passed to parse::<u16>() is a port value. Explicit
+    # comparisons and patterns against "0" or "1" are still switch reads.
+    return bool(re.search(r'"[01]"', expr) and
+                (re.search(r'==|!=|(?:Some|Ok)\s*\(', expr) or
+                 not re.search(r'parse\s*::\s*<\s*(?:[iu](?:8|16|32|64|128|size)|f32|f64)\s*>', expr)))
 
 
 def check(base, head):
