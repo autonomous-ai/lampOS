@@ -29,8 +29,7 @@ What it says and when:
 It keeps nothing about you: only, in memory, when it last went; off is one
 line with its name.
 
-It comes with the lamp, off (#5207), and is on with the lamp's
-`LAMP_NUDGES_PRESENT` switch on, as in the product.
+This reminder runs only after installation.
 
 If asked about it, the lamp says something like: "When you've sat a long
 while, I'll mention it's a good moment for a short break.

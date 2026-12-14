@@ -7260,6 +7260,24 @@ pub fn load_each_among(
             });
             (folder, skill)
         })
+        // A bundle update writes the new set but leaves former core folders
+        // in place. Ignore only those old manifests. Explicit installations
+        // of the same names have kind = "installable" and still run.
+        .filter(|(_, result)| {
+            const RETIRED: &[&str] = &[
+                "comfort-break",
+                "dusty-air",
+                "rest-your-eyes",
+                "sip-of-water",
+                "stand-up",
+                "stretch-break",
+                "stuffy-air",
+                "wind-down",
+            ];
+            !result.as_ref().is_ok_and(|skill| {
+                skill.kind == SkillKind::Core && RETIRED.contains(&skill.name.as_str())
+            })
+        })
         .collect();
     let here = loaded.len();
     // The `[budget]` groups the skills under `root` use: a pushed skill
@@ -14105,7 +14123,14 @@ not a name!
                 panic!("{name}: a plain say");
             };
             assert!(written.starts_with(SITTING_SLOT), "{name}: {written}");
-            let before = written[SITTING_SLOT.len()..].trim_start();
+            let before = written[SITTING_SLOT.len()..].trim_start().to_owned();
+            // Optional copies never receive the private sitting measurement.
+            assert_eq!(skill.kind, SkillKind::Installable);
+            assert_eq!(note(&skill, &fresh, Some(Some(clock))), before);
+            let skill = Skill {
+                kind: SkillKind::Core,
+                ..skill
+            };
             // On, the clock known: the minutes and when it began, first.
             let said = note(&skill, &fresh, Some(Some(clock)));
             assert_eq!(
@@ -14139,6 +14164,7 @@ not a name!
         let sip = load(&root.join("sip-of-water")).unwrap();
         let before = note(&sip, &fresh, None);
         let mut not_given = sip.clone();
+        not_given.kind = SkillKind::Core;
         not_given
             .permissions
             .topics

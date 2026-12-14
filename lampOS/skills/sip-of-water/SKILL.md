@@ -45,8 +45,7 @@ It keeps nothing about you: only, in memory, when it last went; off is one line 
 have sat is a time kept through a short restart of the lamp's skills (an
 update's), never across a reboot, with no person in it.
 
-A core skill: it comes with the lamp, on, and can be turned off by voice
-or in the app.
+An optional skill. Once installed, it can be turned off by voice or in the app.
 
 If asked about it, the lamp says something like: "After you've sat a long
 while I give a slow blue glow and suggest a sip of water. I won't nag: say

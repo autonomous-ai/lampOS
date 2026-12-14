@@ -5,10 +5,7 @@
 # air's is. Written to lamp-skills' schema (docs/skills.md, "The schema, as
 # lamp-skills reads it").
 needs = ["air", "voice"]
-# Comes with the lamp and is always there (docs/skills.md, "Core and
-# installable skills"): on a lamp whose sensor doesn't answer it does
-# nothing.
-kind = "core"
+kind = "installable"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: the air, the voice's state,

@@ -5216,20 +5216,16 @@ fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     );
 }
 
-/// The first builder on #2585 (22:24): a disabled core skill turned on
-/// stays on through an install. Comfort break ships off by its own file
-/// (Bedtime and Morning did before #5753); turned on by hand, the next install keeps it on and records it in lamp-skills' state
-/// folder, so an install with its file gone writes it turned on again.
+/// A manual turn-on of a disabled core skill survives install and a missing file.
 #[test]
 fn a_disabled_core_skill_turned_on_stays_on_through_an_install() {
     let mut lamp = Lamp::new(196, &[]);
     lamp.install().unwrap();
     let state_dir = lamp.on("/var/lib/lampos-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
-    let folder = lamp.on("/var/lib/lampOS/skills/comfort-break");
+    let folder = lamp.on("/var/lib/lampOS/skills/smoky-air");
     let toml = folder.join("skill.toml");
     let shipped = fs::read_to_string(&toml).unwrap();
-    // Off by its own file; on a lamp its `[present]` turns it on (#5207).
     assert!(!lamp_skills::load_with(&folder, false).unwrap().enabled);
     fs::write(&toml, shipped.replace("enabled = false", "enabled = true")).unwrap();
 
@@ -5237,7 +5233,7 @@ fn a_disabled_core_skill_turned_on_stays_on_through_an_install() {
     assert!(lamp_skills::load(&folder).unwrap().enabled);
     assert_eq!(
         fs::read_to_string(state_dir.join("on")).unwrap(),
-        "comfort-break\n"
+        "smoky-air\n"
     );
     // The choice is the record's, not only the file's.
     fs::remove_file(&toml).unwrap();
@@ -5254,20 +5250,8 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| lamp_skills::load(&root.join(name)).unwrap())
         .collect();
-    // Not feeling well came with the product after its lamp check (#1681);
-    // the five of PRODUCT_SKILLS_OFF come installed disabled; the startle
-    // came with its move (#2822); the four wellbeing nudges since 25 Oct;
-    // Head pat and its wiggle since #4133's design owner's yes (29 Oct);
-    // Comfort break, off by its own file and on by its [present] with the
-    // product units' LAMP_NUDGES_PRESENT=on (#5207).
-    // Sit back since its played check with a person (#5208, 4 Nov).
-    // The FAQ, How to use the lamp, since #5790.
-    // Bedtime and Morning since its nights on lamp-06c1 (#5753).
-    // Light show since #5745; Light scenes and Point the light since #5744.
-    // The four seen reactions since the owner's call (#6543), and Posture
-    // since the owner's call of 23 Nov split it from Sit back. Dusty air
-    // on, and Room temperature and Room humidity off, since #9608.
-    assert_eq!(installed.len(), 38);
+    // Eight desk and air nudges are now installed only by choice.
+    assert_eq!(installed.len(), 30);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in lamp_skills::SEEN_PRODUCT {
@@ -5297,19 +5281,9 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         }
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
-    // Only live skills contribute functions. The thirty-three live skills
-    // (Comfort break among them, by its [present], #5207; with Bedtime and
-    // Morning, which declares none, since #5753) (with music sway since
-    // #5770 and watch you leave since #2834, Head pat and its wiggle, which declare
-    // none, and Sit back and Posture, which share wellbeing_nudges) offer Dance,
-    // prepare_to_unplug, hidden at run time unless LAMP_UNPLUG=on, the
-    // wellbeing nudges' one wellbeing_nudges (since 25 Oct), Pose's set_pose (#4135),
-    // the FAQ's lamp_help (#5790), Light show's light_show (#5745), and
-    // Light scenes' light_scene and Point the light's point_light (#5744),
-    // and the four seen reactions' one seen_remarks (#6543). Dusty air,
-    // live since #9608, declares none.
+    // Sit back and Posture still share wellbeing_nudges.
     let inventory = lamp_skills::load_each(&root);
-    assert_eq!(inventory.len(), 38);
+    assert_eq!(inventory.len(), 30);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = lamp_skills::package::list(&root).unwrap();
     let row = listed
@@ -5333,7 +5307,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 33);
+    assert_eq!(live.len(), 25);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
     // function, its tool or not: the 9 above are all a session is told.

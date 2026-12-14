@@ -155,7 +155,7 @@ missing = "quiet-focus"
 [[ask]]
 said = "Why do you keep telling me to stretch?"
 topic = "nudges"
-holds = ["stretch after about 50 minutes", "stop all the nudges"]
+holds = ["if installed", "stretch after about 50 minutes", "stop all the nudges"]
 
 [[ask]]
 said = "How do I turn on guard mode?"

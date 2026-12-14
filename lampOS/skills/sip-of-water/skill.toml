@@ -4,9 +4,7 @@
 # person asks for (Reminders). Written to lamp-skills' schema
 # (docs/skills.md, "The schema, as lamp-skills reads it").
 needs = ["eyes", "body", "light", "voice"]
-# Comes with the lamp since 25 Oct, in the product's install (docs/skills.md, "Core and
-# installable skills"); it can be turned off by voice (`wellbeing_nudges`) or in the app.
-kind = "core"
+kind = "installable"
 version = "1.0.0"
 # No daily most, no hours and no budget shared with the other nudges (the
 # owner, 27 Nov: "drop all the max-per-day", "drop all the quiet hour",
