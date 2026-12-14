@@ -40,3 +40,9 @@ tiện ích, tác nhân hoặc kỹ năng do người dùng tạo. Chỉ nội d
 khung gốc được đọc. Nội dung này không cấp quyền gọi công cụ, không đi vào
 hội thoại hay bộ nhớ và không được phát tiếp khi bị ngắt. Khung sai bị từ
 chối trước khi đọc. Nếu hai lần tổng hợp đều không có âm thanh, lượt bị lỗi.
+
+Với lời trích dẫn và lời nhắc, luồng phải có âm thanh và kết thúc bình thường
+trong giới hạn 20 giây âm thanh mỗi mục. Khi đã đủ số mẫu, sự kiện kế tiếp
+cho biết luồng kết thúc hay vượt giới hạn. Đèn không phát mẫu dư. Nếu luồng
+quá dài hoặc gặp lỗi khi đang phát, đèn báo lỗi, không phát lại mục đó,
+không chuyển sang mục sau và không báo hoàn tất.
