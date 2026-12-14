@@ -2286,9 +2286,8 @@ order is kept. A written turn is the same from the chat on.
   all of them, both against full scale (-120.0 for none); clipped counts
   samples at 32767, -32767 or -32768; over the floor is the share of the
   samples sent that were in 20 ms blocks whose level
-  (`ring_face::level_of`, by rms) was at or over the faint floor that
-  `--faint-floor-db` sets (its lowest, -28 in the product unit), as the
-  coordinator judges each capture block, given to the worker as
+  (`ring_face::level_of`, by rms) reached the diagnostic reference.
+  Older units pass `--faint-floor-db` for this comparison, relayed as
   `--sent-floor-level <level>`; `none` without that option. A
   running peak, sum of squares and counts, kept from the stream's start,
   told once at its end. `closed_early` is the service
@@ -6078,16 +6077,6 @@ after a take-over, but now for every turn:
       write as the name, with no face turned, is not answered; a false
       hearing of 0.95 to 0.998 at a line's start, or with a tied rise,
       counts again.
-    - **A hearing the faint floor turned away, in a request with no
-      words**, owes no second look (`SecondLook::finished`):
-      the coordinator marks a hearing over speech blocks the floor turned
-      away (`FaintNamed::turned_away`, the hearing `the faint floor turned
-      the line away` names), and a request whose transcript had no word
-      (`words_heard`) owes nothing for it. The journal says `request N: its
-      name was heard (score S) where the faint floor turned the line away,
-      and no words came: the lamp says nothing and opens no window
-      (#8136)`. A request with words, and a
-      hearing the floor let by, are as before.
     - **A dropped hearing still told** (a regression from #8093, gate 1111
       on lamp-52e6, build 15164, request 19: "Hey Lamp, make the light
       blue." heard at 1.00 by the line's start, its first word written as
