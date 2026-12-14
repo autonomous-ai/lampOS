@@ -740,6 +740,10 @@ fn service(
     // Whether the last resting frame was painted: an update's look is drawn
     // only over a ring already showing its rest (#7516).
     let mut rested = false;
+    // The ring's count of writes ([`GuardedRing::writes`]) just after the
+    // last frame it wrote with a computer's mark, visible: while the count
+    // is the same, that frame, dot and all, is still the one on the strip.
+    let mut mark_written: Option<u64> = None;
     // From zero, so a late startup black write in GuardedRing::new is said too.
     let mut late_said = LateSaid::default();
     let mut lapse = Lapse::default();
@@ -952,6 +956,7 @@ fn service(
                                     && let Some(marks) = marks.as_mut()
                                 {
                                     marks.drew(at);
+                                    mark_written = Some(ring.writes());
                                 }
                                 if let (Some(unplug), Some(presentation)) =
                                     (unplug.as_mut(), presentation.as_ref())
@@ -1077,6 +1082,7 @@ fn service(
                         && let Some(marks) = marks.as_mut()
                     {
                         marks.drew(at);
+                        mark_written = Some(ring.writes());
                     }
                 }
             } else {
@@ -1108,7 +1114,25 @@ fn service(
                     && let Some(marks) = marks.as_mut()
                 {
                     marks.drew(at);
+                    mark_written = Some(ring.writes());
                 }
+            }
+        }
+        // No new frame, yet the strip still holds the last one written with
+        // the mark (nothing written since: no blank, fade, dim or other
+        // frame), so the dot is there as a person sees it. A turn the ring
+        // doesn't show owns the lamp (a person's line held by
+        // `PAI_SIMPLE_CALL`, a skill's sound): it paints no rest and asks
+        // no cue, and that frame stays. Its askers are told so on, as at each
+        // frame, while their claims hold; else a computer's camera ended with
+        // every bit of room noise (lamp-6baf, 14 Dec).
+        if mark_written.is_some_and(|written| written == ring.writes())
+            && !ring.is_faulted()
+            && let Some(marks) = marks.as_mut()
+        {
+            let at = monotonic_us();
+            if marks.shown(at) {
+                marks.drew(at);
             }
         }
         stall_pass.done();
@@ -2068,5 +2092,222 @@ mod reset_warning_tests {
         let held = reset_held(&state, "stuck");
         assert_eq!(held, None);
         assert_eq!(warning(None, held), None);
+    }
+}
+
+/// A computer's mark held through a turn the ring doesn't show (lamp-6baf,
+/// 14 Dec): through the actual worker loop, a resting frame with the mark,
+/// then a turn that owns the lamp and asks no cue (a person's line held by
+/// `PAI_SIMPLE_CALL`), so no frame is painted and the last one stays.
+#[cfg(test)]
+mod mark_kept_tests {
+    use super::*;
+    use pai_bus::{Bus, Publisher};
+    use pai_msgs::{Claim, MarkKind, Priority, RingMark, RingMarkDrawn};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// When the unshown turn begins, and when the run ends, from its start.
+    const OWNED_FROM_US: u64 = 400_000;
+    const ENDS_US: u64 = 2_400_000;
+    const ASKER: &str = "control:c_1";
+
+    struct Sink;
+    impl FrameSink for Sink {
+        fn write_frame(&mut self, _: &pai_ring::EncodedFrame) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The voice's side: authority renewed every 40 ms, a turn admitted at
+    /// [`OWNED_FROM_US`] that asks no cue, the microphone closed at
+    /// `closes_at_us` if given; and pai-control's side: the mark asked every
+    /// 500 ms, 2 s ahead.
+    struct Link {
+        controller: Controller,
+        started_us: u64,
+        authority_at_us: Option<u64>,
+        owned: bool,
+        closes_at_us: Option<u64>,
+        closed: bool,
+        asks: Publisher,
+        asked_at_us: Option<u64>,
+    }
+
+    impl RingLink for Link {
+        fn receive_control(&mut self) -> io::Result<Option<Control>> {
+            let at = monotonic_us();
+            let since = at.saturating_sub(self.started_us);
+            if since >= ENDS_US {
+                return Ok(Some(Control::Stop));
+            }
+            if self
+                .asked_at_us
+                .is_none_or(|asked| at.saturating_sub(asked) >= 500_000)
+            {
+                self.asked_at_us = Some(at);
+                let mark = RingMark {
+                    claim: Claim {
+                        source: ASKER.to_owned(),
+                        priority: Priority::Skill,
+                        clock_id: "boot".to_owned(),
+                        until_us: at + 2_000_000,
+                    },
+                    kind: MarkKind::Camera,
+                    blink: false,
+                };
+                self.asks.publish_json(at, &mark)?;
+            }
+            if since >= OWNED_FROM_US && !self.owned {
+                self.owned = true;
+                self.controller
+                    .admit(now(), AdmittedInput::NewTurn)
+                    .map_err(io::Error::other)?;
+            }
+            if self.closes_at_us.is_some_and(|closes| since >= closes) && !self.closed {
+                self.closed = true;
+                self.controller
+                    .set_microphone_permission(now(), Permission::Denied)
+                    .map_err(io::Error::other)?;
+            }
+            if self
+                .authority_at_us
+                .is_some_and(|sent| at.saturating_sub(sent) < 40_000)
+            {
+                return Ok(None);
+            }
+            self.authority_at_us = Some(at);
+            if !self.closed {
+                let until = MonoTime::from_micros(now().as_micros() + 500_000);
+                self.controller
+                    .set_capture(now(), CaptureState::RetainingUntil(until))
+                    .map_err(io::Error::other)?;
+                self.controller
+                    .set_admission(now(), AdmissionState::OpenUntil(until))
+                    .map_err(io::Error::other)?;
+            }
+            let snapshot = self.controller.snapshot(now()).map_err(io::Error::other)?;
+            Ok(Some(Control::Authority { snapshot }))
+        }
+        fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
+            Ok(None)
+        }
+        fn publish(&mut self, _: WorkerEvent) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The ring's words on `light/mark_drawn` for [`ASKER`], each as when
+    /// it drew, from the run's start.
+    fn said_drawn(closes_at_us: Option<u64>) -> Vec<u64> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "rmk-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut heard = bus
+            .subscribe_typed(RingMarkDrawn::TOPIC, "test", RingMarkDrawn::TYPE)
+            .unwrap();
+        let marks = crate::ring_mark::Marks::on(&root, "boot").unwrap();
+        let asks = bus
+            .publisher_declared(RingMark::TOPIC, &RingMark::declaration(), "control")
+            .unwrap();
+        let boot = crate::process::new_boot().unwrap();
+        let mut controller = Controller::new(boot, now());
+        controller
+            .set_microphone_permission(now(), Permission::Allowed)
+            .unwrap();
+        let started_us = monotonic_us();
+        let link = Link {
+            controller,
+            started_us,
+            authority_at_us: None,
+            owned: false,
+            closes_at_us,
+            closed: false,
+            asks,
+            asked_at_us: None,
+        };
+        let worker = std::thread::spawn(move || {
+            run_with_sink_senses(
+                link,
+                boot,
+                Sink,
+                Some(40),
+                Senses {
+                    marks: Some(marks),
+                    ..Default::default()
+                },
+            )
+        });
+        let mut said = Vec::new();
+        let mut take = |heard: &mut pai_bus::Subscriber| {
+            while let Ok(Some(message)) = heard.recv(Duration::from_millis(20)) {
+                let drawn: RingMarkDrawn = message.parse().unwrap();
+                assert_eq!(drawn.clock_id, "boot");
+                if drawn.source == ASKER {
+                    said.push(drawn.at_us.saturating_sub(started_us));
+                }
+            }
+        };
+        while !worker.is_finished() {
+            take(&mut heard);
+        }
+        worker.join().unwrap().unwrap();
+        take(&mut heard);
+        let _ = std::fs::remove_dir_all(root);
+        said
+    }
+
+    /// The largest gap between two words from `from_us` to `to_us`, its
+    /// ends included as words.
+    fn widest_gap(said: &[u64], from_us: u64, to_us: u64) -> u64 {
+        let mut at = vec![from_us];
+        at.extend(
+            said.iter()
+                .copied()
+                .filter(|at| (from_us..to_us).contains(at)),
+        );
+        at.push(to_us);
+        at.windows(2).map(|pair| pair[1] - pair[0]).max().unwrap()
+    }
+
+    /// The frame painted with the mark stays on the strip while a turn the
+    /// ring doesn't show owns the lamp, so the ring says it drew the mark on,
+    /// about every 250 ms, and a computer's camera, which goes only within
+    /// 1 s of that word, is not ended by room noise.
+    #[test]
+    fn a_turn_the_ring_does_not_show_keeps_the_mark_said() {
+        let said = said_drawn(None);
+        assert!(
+            said.iter().any(|&at| at < OWNED_FROM_US),
+            "drawn at rest: {said:?}"
+        );
+        let widest = widest_gap(&said, OWNED_FROM_US, ENDS_US - 100_000);
+        assert!(
+            widest < 600_000,
+            "said on through the turn, widest gap {widest} us: {said:?}"
+        );
+    }
+
+    /// Fails closed: once the frame on the strip is not the one with the
+    /// mark (here the privacy switch blanks it, mid-turn), nothing more is
+    /// said.
+    #[test]
+    fn once_the_marked_frame_is_gone_from_the_strip_nothing_is_said() {
+        let closes = 1_400_000;
+        let said = said_drawn(Some(closes));
+        let widest = widest_gap(&said, OWNED_FROM_US, closes);
+        assert!(
+            widest < 600_000,
+            "said on through the turn until the switch, widest gap {widest} us: {said:?}"
+        );
+        assert!(
+            said.iter().all(|&at| at < closes + 150_000),
+            "nothing after the blank: {said:?}"
+        );
     }
 }
