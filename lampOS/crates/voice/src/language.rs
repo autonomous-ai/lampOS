@@ -674,6 +674,18 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
+        crate::second_provider::CALL_ACK,
+        [
+            "Mình đây.",
+            "ここにいるよ。",
+            "我在。",
+            "여기 있어요.",
+            "Je suis là.",
+            "Jeg er her.",
+            "Aquí estoy.",
+        ],
+    ),
+    (
         "Sorry, could you say that again?",
         [
             "Xin lỗi, bạn nói lại được không?",

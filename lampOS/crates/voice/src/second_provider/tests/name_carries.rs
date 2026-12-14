@@ -489,17 +489,8 @@ async fn a_name_carries_only_on_a_sign_of_one_speaker() {
     }
 }
 
-/// `LAMP_SIMPLE_CALL` (the product owner: the words decide nothing). On
-/// lamp-dbda (28 Nov 08:18, lamp-name stopped) "Lamp." with no hearing of
-/// lamp-name's, and nothing the lamp said within 20 s, was answered in the
-/// place of the line after it, held as not shown said by it; the lamp's
-/// answer opened its window and played clips chained in through it for two
-/// hours. A name is answered in a held line's place only when the one rule
-/// lets the name's own line out, judged with its own window: with no
-/// hearing, nothing is answered, no words are told and no window opens;
-/// with lamp-name's hearing at its start, the name is still answered there.
 #[tokio::test(start_paused = true)]
-async fn with_simple_call_a_name_is_answered_in_a_held_place_only_when_its_line_is_let_out() {
+async fn a_separate_name_uses_its_original_call_mark_without_a_second_window() {
     for heard_the_name in [false, true] {
         let played = script(&["Lamp.", "I need a gift for my sister."]);
         let judged = Judged::default();
@@ -512,25 +503,16 @@ async fn with_simple_call_a_name_is_answered_in_a_held_place_only_when_its_line_
             )),
             &Kept::default(),
         );
-        let kept: Arc<Mutex<Vec<(u64, u64, String)>>> = Arc::default();
-        let asked_kept = kept.clone();
         let said: Arc<Mutex<Vec<u64>>> = Arc::default();
         let seen = said.clone();
         let mut engine = engine
             .taking_simple_calls()
-            .judging_kept_lines(Arc::new(move |request, (began, _), words| {
-                asked_kept
-                    .lock()
-                    .unwrap()
-                    .push((request, began, words.to_owned()));
-                heard_the_name
-            }))
             .telling_what_it_did(Arc::new(move |did| {
                 if let Did::Said(request, _) = did {
                     seen.lock().unwrap().push(request);
                 }
             }));
-        say_the_name(&mut engine, false, true);
+        say_the_name(&mut engine, heard_the_name, true);
         say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
         let asked = asked(&played);
@@ -539,11 +521,6 @@ async fn with_simple_call_a_name_is_answered_in_a_held_place_only_when_its_line_
             assert!(asked.is_empty(), "nothing answered: {asked:?}");
             assert!(said.is_empty(), "no words told, no window: {said:?}");
         }
-        assert_eq!(
-            *kept.lock().unwrap(),
-            [(1, NAME_READ_US, "Lamp.".to_owned())],
-            "{heard_the_name}: the name's own line judged by the rule"
-        );
         if heard_the_name {
             assert_eq!(asked.len(), 1, "a call: {asked:?}");
             assert_eq!(
@@ -554,41 +531,6 @@ async fn with_simple_call_a_name_is_answered_in_a_held_place_only_when_its_line_
             assert!(!said.is_empty(), "its answer is the lamp's words");
         }
     }
-}
-
-/// `LAMP_SIMPLE_CALL` with no rule installed to judge a kept line (the
-/// Reviewer-lead's P3 on #8892: a judge dropped by a builder that came too
-/// late would let kept names pass again): it fails closed. "Lamp.", then a
-/// line held as not shown said by it, answers nothing and tells no words.
-#[tokio::test(start_paused = true)]
-async fn with_simple_call_and_no_judge_a_kept_name_is_never_answered_in_a_held_place() {
-    let played = script(&["Lamp.", "I need a gift for my sister."]);
-    let judged = Judged::default();
-    let (engine, now) = lamp_said(
-        &played,
-        true,
-        &judged,
-        Some(Joined::Not(
-            "no voice check, and no one face was seen speaking both".to_owned(),
-        )),
-        &Kept::default(),
-    );
-    let said: Arc<Mutex<Vec<u64>>> = Arc::default();
-    let seen = said.clone();
-    let mut engine = engine
-        .taking_simple_calls()
-        .telling_what_it_did(Arc::new(move |did| {
-            if let Did::Said(request, _) = did {
-                seen.lock().unwrap().push(request);
-            }
-        }));
-    say_the_name(&mut engine, false, true);
-    say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    let asked = asked(&played);
-    assert!(asked.is_empty(), "nothing answered: {asked:?}");
-    let said = said.lock().unwrap().clone();
-    assert!(said.is_empty(), "no words told, no window: {said:?}");
 }
 
 /// El's P2: the coordinator's call whose words are not back when the next
@@ -2152,10 +2094,7 @@ async fn looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_plac
             }),
             &Kept::default(),
         );
-        let mut engine = engine
-            .taking_simple_calls()
-            .looking_at_its_name(looks)
-            .judging_kept_lines(Arc::new(|_, _, _| true));
+        let mut engine = engine.taking_simple_calls().looking_at_its_name(looks);
         say_the_name(&mut engine, true, true);
         say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
         turn_within(&mut engine, Duration::from_secs(8)).await;
@@ -2227,7 +2166,7 @@ async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apa
     let night = |asleep: bool| -> crate::second_provider::NightRest { Arc::new(move || asleep) };
     const JOINED: Option<&str> = Some("Hey Lamp. What time is it?");
     const NAME: Option<&str> = Some("Hey Lamp.");
-    // (switch, the one-speaker verdict, the name's line let out, asleep, asked)
+    // (switch, the one-speaker verdict, the original call mark, asleep, asked)
     type Case = (bool, fn() -> Joined, bool, bool, Option<&'static str>);
     let cases: [Case; 14] = [
         (false, no_sign, true, false, NAME),
@@ -2251,22 +2190,19 @@ async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apa
         (true, no_sign, true, true, None),
         (false, || ONE_FACE, true, false, JOINED),
     ];
-    for (on, said, let_out, asleep, expected) in cases {
+    for (on, said, called, asleep, expected) in cases {
         let played = script(&["Hey Lamp.", "What time is it?"]);
         let judged = Judged::default();
         let (engine, now) = lamp_said(&played, true, &judged, Some(said()), &Kept::default());
-        let mut engine = engine
-            .taking_simple_calls()
-            .joining_a_called_names_line(on)
-            .judging_kept_lines(Arc::new(move |_, _, _| let_out));
+        let mut engine = engine.taking_simple_calls().joining_a_called_names_line(on);
         if asleep {
             engine = engine.resting_through_sounds(night(true));
         }
-        say_the_name(&mut engine, true, true);
+        say_the_name(&mut engine, called, true);
         say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
         turn_within(&mut engine, Duration::from_secs(8)).await;
         let asked = asked(&played);
-        let case = format!("on {on}, {:?}, let out {let_out}, asleep {asleep}", said());
+        let case = format!("on {on}, {:?}, called {called}, asleep {asleep}", said());
         match expected {
             Some(words) => {
                 assert_eq!(asked.len(), 1, "{case}: {asked:?}");
@@ -2316,8 +2252,7 @@ async fn looking_and_joining_a_called_name_takes_the_question_after_it_without_a
         let mut engine = engine
             .taking_simple_calls()
             .looking_at_its_name(true)
-            .joining_a_called_names_line(true)
-            .judging_kept_lines(Arc::new(|_, _, _| true));
+            .joining_a_called_names_line(true);
         say_the_name(&mut engine, true, true);
         let case = format!("{:?}, gap {gap_ms} ms", said());
         // One ask in all, the joined line: nothing was asked for the name
@@ -2380,8 +2315,7 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
     let mut engine = engine
         .taking_simple_calls()
         .looking_at_its_name(true)
-        .joining_a_called_names_line(true)
-        .judging_kept_lines(Arc::new(|_, _, _| true));
+        .joining_a_called_names_line(true);
     say_the_name(&mut engine, true, true);
     let at = line(
         &mut engine,

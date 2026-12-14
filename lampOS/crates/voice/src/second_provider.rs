@@ -346,10 +346,6 @@ pub const CARRY_UNSEEN_WITHIN: Duration = Duration::from_secs(5);
 /// The last line's sound is let go this long after it ended, whatever comes.
 pub const KEEP_AFTER_END: Duration = Duration::from_secs(2);
 
-/// What a kept line's words are judged as while they are not back
-/// ([`Engine::kept_sound_let_out`]): some words, never read for what they
-/// say, so only the hearing and a conversation going on decide.
-const WORDS_NOT_BACK: &str = "words";
 /// How long a line that may go on from the one it cut short waits for a
 /// voice print still to come ([`Joined::Coming`]): the same-voice child's
 /// prints came 181–311 ms after they were asked on lamp-52e6 on 21 Oct
@@ -1893,10 +1889,6 @@ pub type LampDid = Arc<dyn Fn(Did) + Send + Sync>;
 /// Whether the lamp's name was heard since a time, by this process's clock
 /// ([`Engine::knowing_the_name_heard`]).
 pub type NameSounded = Arc<dyn Fn(u64) -> bool + Send + Sync>;
-/// `LAMP_SIMPLE_CALL`: whether the one rule lets out a kept line never
-/// judged as the line in hand, by its request, window (first sound to end,
-/// by this process's clock) and words ([`Engine::judging_kept_lines`]).
-pub type KeptLine = Arc<dyn Fn(u64, (u64, u64), &str) -> bool + Send + Sync>;
 /// Whether lamp-name heard the name in a request's line, by its request
 /// ([`Engine::knowing_the_name_fired`]).
 pub type NameFired = Arc<dyn Fn(u64) -> bool + Send + Sync>;
@@ -2283,12 +2275,6 @@ struct Shared {
     call_note: Option<CallNote>,
     /// Whether the lamp's name was heard since a time.
     name_sounded: Option<NameSounded>,
-    /// `LAMP_SIMPLE_CALL`: whether the one rule lets out a kept line never
-    /// judged as the line in hand ([`Engine::judging_kept_lines`]).
-    kept_line: Option<KeptLine>,
-    /// Whether no judge of kept lines was journaled
-    /// ([`Shared::kept_line_let_out`]): once.
-    kept_line_missing: AtomicBool,
     /// Whether lamp-name heard the name in a request's line (#3504 N4).
     name_fired: Option<NameFired>,
     /// Whether lamp-name heard the name as a request's line began
@@ -3183,10 +3169,6 @@ struct NameWait {
     /// window for the line said by it begins here, so the name heard in it
     /// counts for that line.
     said_from: u64,
-    /// When its line ended, by the same clock (`u64::MAX` before its end is
-    /// known): with `LAMP_SIMPLE_CALL`, its own window for the rule
-    /// ([`Shared::kept_line_let_out`]).
-    said_to: u64,
     /// Its words are the coordinator's call word put in for a line with no
     /// words, not the person's (#8114): the line
     /// said by it is judged by its own words only.
@@ -3197,7 +3179,7 @@ struct NameWait {
     /// words are those).
     heard: Option<String>,
     /// With `LAMP_NAME_ALONE_LOOKS`, when a line said by it must have begun
-    /// at the latest, by `said_to`'s clock: its end and the wait's length
+    /// at the latest, by this process's clock: its end and the wait's length
     /// (`u64::MAX` when not known).
     until_us: u64,
     /// With `LAMP_NAME_ALONE_LOOKS`, a held name whose wait ran out is kept
@@ -5544,6 +5526,8 @@ struct Marks {
 /// The attention judges such a line by these words too
 /// (`attention::opens_with_the_name`, `LAMP_NAME_HEY_ONLY`).
 pub(crate) const CALLED_WORDS: &str = "Lamp.";
+/// Acknowledge a call without repeating a private offer or saying yes.
+pub(crate) const CALL_ACK: &str = "I'm here.";
 
 /// A line's words past a "hey" or "ok" before them, any case and
 /// punctuation aside, an apostrophe kept in its word ("what's", "Lamp's")
@@ -5996,8 +5980,6 @@ impl Engine {
                 named_to_a_face: None,
                 call_note: None,
                 name_sounded: None,
-                kept_line: None,
-                kept_line_missing: AtomicBool::new(false),
                 name_fired: None,
                 name_led: None,
                 task_waiting: None,
@@ -8680,20 +8662,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SIMPLE_CALL`: `judge` says whether the one rule lets out a line
-    /// kept and never judged as the line in hand (a name waiting for the line
-    /// after it), by its request, window and words, changing nothing
-    /// (`worker::Heeding::simple_lets_out`). Before any turn only.
-    pub fn judging_kept_lines(mut self, judge: KeptLine) -> Self {
-        // Set too late, the judge would be dropped and kept names would pass
-        // again: it fails loudly (the Reviewer-lead's P3 on #8892).
-        let shared = Arc::get_mut(&mut self.shared).expect(
-            "judging_kept_lines is set before any turn, while the engine alone holds its shared state",
-        );
-        shared.kept_line = Some(judge);
-        self
-    }
-
     pub fn knowing_the_name_heard(mut self, heard: NameSounded) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_sounded = Some(heard);
@@ -9671,7 +9639,11 @@ impl Engine {
                         && (continues
                             || since.is_some_and(|since| since <= CARRY_AFTER_END)
                                 && answered != Some(kept.request))
-                        && self.kept_sound_let_out(kept, words_back(kept), since)
+                        // A cut fragment belongs to the combined line. It
+                        // needs no separate call or conversation window.
+                        // Never replay sound already held by the rule.
+                        && (!self.shared.simple_call
+                            || self.shared.held_last.lock().is_ok_and(|held| *held != Some(kept.request)))
                 });
                 // The bare call this line is said by: the name waiting for
                 // it goes to it only when one person said both
@@ -10899,41 +10871,6 @@ impl Engine {
         }
     }
 
-    /// With `LAMP_SIMPLE_CALL`, whether the line `kept` whose sound a new
-    /// line would begin with is one the one rule lets out on its own: a
-    /// call over its sound, or words in a conversation going on. Held talk
-    /// is nobody's words to the lamp, so a later line never hears it as its
-    /// own (#9697 GOAL-RUN 1's request 483, the PM's ruling over #1712's
-    /// carry: a held line's words are never answered by a later request).
-    /// Its words, when not back yet, are judged as some (`words_back`
-    /// `None`): only the hearing and the conversation decide then, as they
-    /// would at its own verdict. Back empty, only a call carries it. Without
-    /// the switch, always, as before.
-    fn kept_sound_let_out(
-        &self,
-        kept: &KeptSound,
-        words_back: Option<&str>,
-        since_end: Option<Duration>,
-    ) -> bool {
-        // Its end on this process's clock, from how long ago it ended by the
-        // engine's: still going, now.
-        let ended_us = monotonic_us().saturating_sub(since_end.map_or(0, |since| {
-            u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
-        }));
-        let let_out = self.shared.kept_line_let_out(
-            kept.request,
-            (kept.said_from, ended_us.max(kept.said_from)),
-            words_back.unwrap_or(WORDS_NOT_BACK),
-        );
-        if !let_out {
-            eprintln!(
-                "lamp-voice second: request {}'s sound is not carried into the next line: the rule did not let its line out (LAMP_SIMPLE_CALL)",
-                kept.request
-            );
-        }
-        let_out
-    }
-
     /// With `LAMP_JOIN_CUT_WORDS`: the line `of`, just before `request`,
     /// was cut short after its `words` came back but before it was asked, so
     /// they were in no slot and its turn is over. They go on in the chain:
@@ -11097,13 +11034,6 @@ impl Engine {
             words: NameWords::Coming(words),
             until,
             said_from: turn.said.lock().map_or(0, |said| said.0),
-            said_to: turn
-                .said
-                .lock()
-                .ok()
-                .map(|said| said.1)
-                .filter(|ended| *ended > 0)
-                .unwrap_or(u64::MAX),
             put_in: false,
             heard: None,
             until_us: u64::MAX,
@@ -11941,32 +11871,6 @@ impl Shared {
                 .let_out
                 .lock()
                 .is_ok_and(|let_out| let_out.contains(&carried.said_by))
-    }
-
-    /// With `LAMP_SIMPLE_CALL`, whether the one rule lets out `request`'s
-    /// line over `said` with `words`, kept and never judged as the line in
-    /// hand (a name waiting for the line after it), judged now and changing
-    /// nothing ([`Engine::judging_kept_lines`]); let out, it is kept as one
-    /// ([`Self::let_out_by_the_rule`]). With no rule installed to judge it,
-    /// never: it fails closed, journaled once (the Reviewer-lead's P3 on
-    /// #8892). Without the switch, as before: let out.
-    fn kept_line_let_out(&self, request: u64, said: (u64, u64), words: &str) -> bool {
-        if !self.simple_call {
-            return true;
-        }
-        let Some(judge) = self.kept_line.as_ref() else {
-            if !self.kept_line_missing.swap(true, Ordering::Relaxed) {
-                eprintln!(
-                    "lamp-voice second: no rule judges a kept line, so none is answered in a held line's place (LAMP_SIMPLE_CALL)"
-                );
-            }
-            return false;
-        };
-        let let_out = judge(request, said, words);
-        if let_out {
-            self.let_out_by_the_rule(request);
-        }
-        let_out
     }
 
     fn announcement_due(&self) -> bool {
@@ -13291,18 +13195,6 @@ async fn spoken(
     } else {
         called
     };
-    // Hold the call while a write waits for the answer its read-back asked for: there
-    // the lamp's own move, or the room, set the call off as the person was
-    // to answer, and it is left as a sound (lamp-9adf, 13 Nov: a line of no
-    // words at the arrival move's second was answered as the name, and the
-    // one "Yes." after it found the mail dropped, #6363).
-    let held_call = called && heard_none && crate::services::awaits_an_answer();
-    if held_call {
-        eprintln!(
-            "lamp-voice second: request {request}: only the lamp's name, and no words of it came back, while a write waits for its answer: not answered as a call"
-        );
-    }
-    let called = called && !held_call;
     // The call word put in for a line with no words below is the
     // coordinator's, not the person's: the
     // rule judges the line by its own (empty) words, so it counts as called
@@ -13428,7 +13320,12 @@ async fn spoken(
     let called =
         called || (shared.name_alone_greeted && greeted_name_alone(&text)) || name_heard_as(&text);
     let name_again = shared.name_alone_looks && name_of.is_some() && (called || name_alone(&text));
+    // A detector-only call between a service read-back and its answer
+    // deserves a prompt acknowledgment. Never turn it into consent.
+    let acknowledge_call =
+        called && heard_none && name_of.is_none() && crate::services::awaits_an_answer();
     let name_waits = shared.name_carries
+        && !acknowledge_call
         && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
@@ -13484,7 +13381,6 @@ async fn spoken(
             )),
             until: tokio::time::Instant::now() + left,
             said_from: window.0,
-            said_to: if window.1 > 0 { window.1 } else { u64::MAX },
             put_in: wordless_call,
             heard: Some(heard_own.clone()),
             until_us: if window.1 > 0 {
@@ -14645,6 +14541,13 @@ async fn spoken(
                 })
                 .await;
         }
+        return;
+    }
+    // Past ordinary admission, echo, rest and stop handling. A bare
+    // call is answered in place above. No model, service note or tool
+    // gets the pending details. Real carried words keep their own path.
+    if acknowledge_call && carried.is_none() {
+        say_fixed(&shared, request, CALL_ACK, "#10573").await;
         return;
     }
     // `LAMP_SHORT_LINE_TEXT` (#9784): only a line that is answered, past
@@ -16580,17 +16483,13 @@ async fn said_by_the_name(
             } else {
                 CALLED_WORDS.to_owned()
             };
-            // `LAMP_SIMPLE_CALL`: the name is answered in a held line's place
-            // only when the one rule lets its own line out (a call: lamp-name
-            // heard it at its start), never for its words alone (lamp-dbda,
-            // 28 Nov 08:18).
-            if !shared.kept_line_let_out(name.request, (name.said_from, name.said_to), &asked) {
-                eprintln!(
-                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: its own line was not let out (LAMP_SIMPLE_CALL)",
-                    name.request
-                );
+            // A second speaker cannot make an unaddressed name a
+            // standalone request. Keep the original call mark instead
+            // of judging the saved name against a new time window.
+            if shared.simple_call && !called {
                 return None;
             }
+            shared.let_out_by_the_rule(name.request);
             // `LAMP_CALLED_NAME_JOINS` (#9784): the name's own line is a call,
             // and nothing tells this line apart from it: it is the call's
             // question, as the rule carries any line begun within 15 s of a
