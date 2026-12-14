@@ -386,8 +386,6 @@ turned on is now always on, with no switch.
 
 `LAMP_WEATHER_DOH`: `on` only, off in the product; weather asks Google DNS if a host won't open.
 
-`LAMP_WEATHER_BACKUP`: off unless `on`; MET Norway's forecast when Open-Meteo's is down or 5xx (#7593).
-
 ### The privacy worker's stall limits
 
 Not switches: the bounds `LAMP_PRIVACY_RIDES_STALL` rides inside, listed for review (no self-defined limits).
@@ -593,7 +591,6 @@ Not switches: the bounds `LAMP_PRIVACY_RIDES_STALL` rides inside, listed for rev
 | LAMP_TASK_NEWS_AT_PAUSE | `on`; off. News at the first 1 s pause instead of after 15 s of quiet (since #8783, a pause in people's talk is 5 s unless the lamp answered someone since the news came in, `task_news::talk_paused`); since #1223 tasks finished together are told in one turn, at most three | — | on (#1332) | #1161 | lamp-4ace: talk while a task runs; news at the first ~1 s pause, 3 s after the lamp's words, under 20 s; not shown | off until #1161's lamp-4ace check, which also covers #1217, #1223 and #1231 (one play: news at the first 1 s pause; `since_turn_ms` about 3,000 after an unanswered reply; two tasks within a minute told in one turn) | #1161 names rule 8 (news landing between two people talking) as most likely wrong; no lamp result recorded | on |
 | LAMP_TIME_PLACES | `on` only, with LAMP_CLOCK; off. `the_time` takes a place (an IANA zone such as `Europe/London`, or a city's name alone looked for in the usual areas), read from `/usr/share/zoneinfo` through `lamp-local-time` since #820 (its closing rule worked out for a slim file), and answers that place's time with the lamp's own beside it; a place it has no zone for is said to be unknown, never given the lamp's time; the opening note says whose time it gives. On the second route every request is told the time here, so `the_time` is only for another place, its place needed, and without this switch is not given (#1712) | — | on (#1547, 18 Oct) | #1547 | **Shown** on lamp-4ace 18 Oct 19:41–19:45 (`LAMP_TIME_PLACES=on`, #1552's build): 8 of 8 right against each place's clock read there with `TZ=… date` (London twice, New York twice, Tokyo twice, here twice; #1547). Jarvis's 64 DST moments, fat and slim zone files, match Python's `zoneinfo` (#1575). First audio with and without it not measured | on | On 18 Oct 16:40 "what time is it in London" was answered with the lamp's own, Ho Chi Minh's; with it the model must still pick the zone, and a city it names wrongly gets that zone's time | on |
 | LAMP_TOOLS | `on` only; off. Model may call not_for_me instead of speaking | on | on | commit 995240456 (direct) | none named | on (already) | On in both units since the function-call routing landed (tools.md) | on |
-| LAMP_WEATHER_BACKUP | `on` only; off unless set. Passed to the second route's worker. When Open-Meteo cannot be reached or answers 5xx, the forecast comes from MET Norway | — | `on` (#10573) | #7593 (train 1052) | none recorded | on in the product (#10573) | Built and off in the product; no lamp result recorded | on |
 | LAMP_WEATHER_DOH | `on` only; off unless set. Passed to the second route's worker. When a weather host won't open, its address is asked of Google's DNS over HTTPS | — | — | #7700 (train 1046) | none recorded | off until a lamp shows the weather with its DNS failing | Built and off in the product; no lamp result recorded | until |
 
 ## The voice's own flags (`lamp-voice serve`)
@@ -851,7 +848,6 @@ What a person would notice with each switch on, one plain line per switch counte
 |---|---|
 | `LAMP_SKILL_SAY_WAITS` | A skill's unasked remark waits a minute after you finish talking with the lamp, never in a pause. |
 | `LAMP_ACTIONS_DONE` | The lamp records actions without words; setting the volume may take slightly longer. |
-| `LAMP_WEATHER_BACKUP` | Asked for the weather when its usual service is down, the lamp still answers, from a second forecast service. |
 | `LAMP_WEATHER_DOH` | Asked for the weather when the network's name lookup fails, the lamp can still answer. |
 | `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` | Something said in the room is never told back to you as yours, also when it comes up mid-talk. |
 | `LAMP_MEMORY_HITS_JOURNAL` | Ask about something you said this week and the lamp can bring it back, after what it keeps for you. |
