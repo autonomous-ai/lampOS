@@ -11,7 +11,7 @@
 #   Every case's lamp-tasks gets a store of its own: the real store's file is byte-for-byte as before, and the
 #   drop-in's --dir is the run's (case 1); a unit with no --dir is refused (case 7).
 #   6. calendar.sh's settings: a plan of its own, a targets file for the run with the voice's own alias (0600,
-#      lamp-tasks' user's, in place of --targets), and LAMP_TASKS_ACCOUNTS=on in the voice's drop-in.
+#      lamp-tasks' user's, in place of --targets).
 #   The lamp's guard (cases 1 and 8 to 11): `in` arms a systemd-run timer before the drop-ins are written, which puts
 #   back as `out` does if the Mac never comes back; `out`, and a setup that fails after arming it, stop it; a setup
 #   refused before any write arms none.
@@ -135,9 +135,10 @@ check "5. the drop-in runs it, with its own arguments" \
 
 printf 'Environment=LAMP_TASKS_DIR=/run/lampos-tasks LAMP_TASKS_TARGET=office-claude LAMP_TASKS_ASKED=on\n' > "$root/voice_env"
 cal_line="$root/new-tasks serve --enable --dir $root/real-store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness"
-target=auto voice_env=LAMP_TASKS_ACCOUNTS=on plan='{"show":{"stdout":"x"}}'
+target=auto plan='{"show":{"stdout":"x"}}'
 run "$(id -un)" "$cal_line" in; code=$?
-unset target voice_env plan
+unset target plan
+check "6. the account prompt needs no extra voice setting" '[ "$(grep -c "^Environment=" "$voice_drop")" = 1 ]'
 check "6. calendar.sh's setup succeeds" '[ $code -eq 0 ]'
 check "6. the fixture's plan is the one given" 'grep -qx "{\"show\":{\"stdout\":\"x\"}}" "$root/remote/home/plan.json"'
 check "6. the run's target is the voice's own alias, on the fixture's machine" \
@@ -145,7 +146,6 @@ check "6. the run's target is the voice's own alias, on the fixture's machine" \
 check "6. the run's targets are 0600 and lamp-tasks' user's" \
   '[ "$(stat -c %a:%U "$root/remote/targets.json" 2>/dev/null || stat -f %Lp:%Su "$root/remote/targets.json")" = "600:$(id -un)" ]'
 check "6. --targets is the run's" 'grep -q -- "--targets $root/remote/targets.json --harness $root/remote/harness" "$tasks_drop"'
-check "6. the voice's drop-in has LAMP_TASKS_ACCOUNTS=on" 'grep -qx "Environment=LAMP_TASKS_ACCOUNTS=on" "$voice_drop"'
 
 run "$(id -un)" "$root/new-tasks serve --enable --harness /usr/local/bin/harness" in; code=$?
 check "7. no --dir fails" '[ $code -ne 0 ]'

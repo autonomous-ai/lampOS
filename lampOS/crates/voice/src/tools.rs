@@ -1410,7 +1410,6 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
     crate::known_faces::FaceSwitches {
         checked: settings.names_checked,
         remember_speaker: settings.remember_speaker,
-        record: crate::known_faces::record_told_on(),
         at_setup: false,
         // A rename's yes judged by its guards (`LAMP_NAMES_RENAME_YES`,
         // #5485): only with names checked.
@@ -4122,8 +4121,6 @@ mod tests {
                 who: true,
                 lead_in: true,
                 asked: true,
-                accounts: false,
-                machine_names: false,
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -4292,8 +4289,7 @@ mod tests {
         }
     }
 
-    /// lamp-52e6 on 30 Oct (8811, #3769): `LAMP_FACE_EXPRESSIONS_ASK`
-    /// unset, the model was still told of face_expressions by `setup_step`
+    /// On lamp-52e6 (#3769) the model was told of face_expressions by `setup_step`
     /// and, after the hello, asked "Do you mind if I notice whether you're
     /// smiling or frowning". The worker's functions name no step at all
     /// (#5499): the walk's order is the runner's, not the model's.
@@ -4444,8 +4440,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -6380,8 +6374,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,
@@ -10402,8 +10394,6 @@ mod tests {
             who: false,
             lead_in: false,
             asked: false,
-            accounts: false,
-            machine_names: false,
             needs: None,
             staff_note: false,
             named_only: false,

@@ -42,16 +42,8 @@ pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 /// (a hyphen kept the reader off on build 18572, #9697).
 const SUBSCRIBER: &str = "voice_name_bright";
 
-/// The quiet path's switch (`on` exactly; off unless set; only with
-/// [`ENVIRONMENT`] on): a hearing in no line the voice took is a call when
-/// it is sure, or at lamp-name's bar with a bright sound ([`quiet`]).
-///
-/// Why (lamp-dbda's recording of 8 Dec, the first builder on #9697): 34 of
-/// the 400 played calls got no line from the voice, too quiet for it to
-/// open one, and the words rule opens no call without a line. With this,
-/// 344 of the 400 against 326, and 24 non-call plays opened against 22;
-/// the played meeting's two no-line hearings at 0.9 measured -11.5 and
-/// -18.7 dB and stay closed.
+/// A legacy quiet-path request is reported at startup. The coordinator
+/// only measures brightness, even if the request is on.
 pub const QUIET_ENVIRONMENT: &str = "LAMP_NAME_QUIET";
 /// Sure by its score: a call with no measure asked.
 pub const QUIET_SURE: f32 = 0.999;
@@ -77,8 +69,8 @@ pub enum Closed {
     /// Its sound was not measurable.
     NotMeasurable,
     /// It began in the lamp's own voice or within
-    /// [`crate::room_floor::ECHO_TAIL_US`] after it (the floor hold's own
-    /// window, #9343): the lamp saying its name is no call, at any score.
+    /// [`crate::room_floor::ECHO_TAIL_US`] after it (#9343):
+    /// the lamp saying its name is no call, at any score.
     OwnVoice,
     /// Its steps came too late for its own frames: the numbers on the line
     /// are of later sound, and no ruling is made from another sound's.
@@ -87,8 +79,7 @@ pub enum Closed {
     ShortWindow,
 }
 
-/// The quiet path's bars' switch: `<sure>,<bright>,<bright_db>`, read only
-/// with [`QUIET_ENVIRONMENT`] on ([`QuietBars::from`]).
+/// The offline quiet classifier's bar names for [`QuietBars::from`].
 pub const QUIET_BARS_ENVIRONMENT: &str = "LAMP_NAME_QUIET_BARS";
 
 /// The quiet path's bars. A tier with a bar off opens nothing.
@@ -523,7 +514,7 @@ impl Shadow {
 
     /// The lamp's own voice sounds at `at_us`: a hearing begun in it, or
     /// within [`crate::room_floor::ECHO_TAIL_US`] after it, is its own and
-    /// no quiet call (the floor hold's rule, #9343).
+    /// no quiet call (#9343).
     pub fn sounding(&mut self, at_us: u64) {
         self.sounded_us = self.sounded_us.max(Some(at_us));
     }
@@ -689,10 +680,7 @@ pub enum Mode {
     QuietAlone,
     /// The shadow measure and its line.
     Shadow,
-    /// The measure, and the quiet path's calls.
-    Quiet,
-    /// The measure alone: the quiet path's switch is on, but the second
-    /// route could not act on its calls ([`consumer`]), so none is ruled.
+    /// The quiet path has no consumer. Only the shadow measure runs.
     QuietNoConsumer,
 }
 
@@ -705,42 +693,26 @@ pub fn quiet_said(bars: &QuietBars) -> String {
     )
 }
 
-/// Whether the second route can act on a quiet call: only with the one
-/// simple rule (`LAMP_SIMPLE_CALL`) and a heard call taking the next line
-/// (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`), each `on` exactly.
-pub fn consumer(simple_call: Option<&str>, takes_next_line: Option<&str>) -> bool {
-    on(simple_call) && on(takes_next_line)
-}
-
-/// What `words` ([`ENVIRONMENT`]) and `quiet` ([`QUIET_ENVIRONMENT`]) ask for.
-pub fn mode(words: Option<&str>, quiet: Option<&str>, consumer: bool) -> Mode {
+/// Hearing a name outside a line can only produce the diagnostic.
+pub fn mode(words: Option<&str>, quiet: Option<&str>) -> Mode {
     match (on(words), on(quiet)) {
         (false, false) => Mode::Off,
         (false, true) => Mode::QuietAlone,
         (true, false) => Mode::Shadow,
-        (true, true) if consumer => Mode::Quiet,
         (true, true) => Mode::QuietNoConsumer,
     }
 }
 
 /// [`mode`], from this process's environment.
 pub fn mode_here() -> Mode {
-    let value = |name: &str| std::env::var(name).ok();
     mode(
-        value(ENVIRONMENT).as_deref(),
-        value(QUIET_ENVIRONMENT).as_deref(),
-        consumer(
-            value(crate::second_provider::SIMPLE_CALL_ENVIRONMENT).as_deref(),
-            value(crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT).as_deref(),
-        ),
+        std::env::var(ENVIRONMENT).ok().as_deref(),
+        std::env::var(QUIET_ENVIRONMENT).ok().as_deref(),
     )
 }
 
-/// The running parts: the shadow, and with the quiet path on where its
-/// calls are said (`name/quiet`).
 struct Running {
     shadow: std::sync::Mutex<Shadow>,
-    calls: Option<std::sync::Mutex<lamp_bus::Publisher>>,
 }
 
 /// The running shadow, if the words rule is on: made at the first call,
@@ -753,9 +725,7 @@ fn running() -> Option<&'static Running> {
             let asked = mode_here();
             if asked == Mode::QuietNoConsumer {
                 eprintln!(
-                    "lamp-voice: {QUIET_ENVIRONMENT} is on but rules no call: the second route acts on one only with {}=on and {}=on",
-                    crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-                    crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
+                    "lamp-voice: {QUIET_ENVIRONMENT} has no consumer, measuring only"
                 );
             }
             if asked == Mode::QuietAlone {
@@ -793,38 +763,8 @@ fn running() -> Option<&'static Running> {
             eprintln!(
                 "lamp-voice: a hearing of the name in no line is measured for how bright its sound is and said in the journal, numbers only: three numbers a 10 ms frame are kept for 3.2 s, never sound; it opens nothing ({ENVIRONMENT})"
             );
-            let mut shadow = Shadow::default();
-            let mut calls = None;
-            if asked == Mode::Quiet {
-                let publisher = bus.as_ref().map_err(|why| why.to_string()).and_then(|bus| {
-                    bus.publisher_declared(
-                        lamp_msgs::NameHeard::QUIET_TOPIC,
-                        &lamp_msgs::NameHeard::declaration(),
-                        "voice",
-                    )
-                    .map_err(|why| why.to_string())
-                });
-                match publisher {
-                    Ok(publisher) => {
-                        let given = std::env::var(QUIET_BARS_ENVIRONMENT).ok();
-                        let bars = QuietBars::from(given.as_deref()).unwrap_or_else(|why| {
-                            eprintln!(
-                                "lamp-voice: {QUIET_BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
-                            );
-                            QuietBars::DEFAULT
-                        });
-                        eprintln!("{}", quiet_said(&bars));
-                        shadow = shadow.ruling_quiet_calls_by(bars);
-                        calls = Some(std::sync::Mutex::new(publisher));
-                    }
-                    Err(why) => eprintln!(
-                        "lamp-voice: the quiet path is off: its calls cannot be said on the bus: {why} ({QUIET_ENVIRONMENT})"
-                    ),
-                }
-            }
             Some(Running {
-                shadow: std::sync::Mutex::new(shadow),
-                calls,
+                shadow: std::sync::Mutex::new(Shadow::default()),
             })
         })
         .as_ref()
@@ -861,10 +801,8 @@ fn read(mut steps: lamp_bus::Subscriber) {
     }
 }
 
-/// A block the coordinator heard, its last sample at `at_us`: with the
-/// switch on its numbers are kept and a line is written when one is due;
-/// with the quiet path on, a hearing it rules a call is said on
-/// `name/quiet`. Unset, nothing at all is done.
+/// Record the block's measurements and log diagnostics when the words
+/// rule is active. No hearing is published as a call.
 pub fn heard(samples: &[i16], at_us: u64) {
     let Some(running) = running() else {
         return;
@@ -878,21 +816,6 @@ pub fn heard(samples: &[i16], at_us: u64) {
         return;
     };
     eprintln!("{}", said.line);
-    if let Some((score, began_us)) = said.call
-        && let Some(calls) = &running.calls
-        && let Ok(mut calls) = calls.lock()
-    {
-        let now_us = lamp_ipc::monotonic_us();
-        let call = lamp_msgs::NameHeard {
-            score: score.clamp(0.0, 1.0),
-            ago_ms: u32::try_from(now_us.saturating_sub(began_us) / 1_000).unwrap_or(u32::MAX),
-        };
-        if let Err(why) = calls.publish_json(now_us, &call) {
-            eprintln!(
-                "lamp-voice: a quiet call could not be said on the bus: {why} ({QUIET_ENVIRONMENT})"
-            );
-        }
-    }
 }
 
 /// The microphone's privacy generation, of each frame the coordinator
@@ -1638,34 +1561,14 @@ mod tests {
     }
 
     #[test]
-    fn the_quiet_paths_switch_needs_the_words_rules() {
-        for consumer in [true, false] {
-            assert_eq!(mode(None, None, consumer), Mode::Off);
-            assert_eq!(mode(Some("on"), None, consumer), Mode::Shadow);
-            assert_eq!(mode(None, Some("on"), consumer), Mode::QuietAlone);
-            assert_eq!(mode(Some("off"), Some("on"), consumer), Mode::QuietAlone);
-        }
-        assert_eq!(mode(Some("on"), Some("on"), true), Mode::Quiet);
-        // The second route acts on a quiet call only with both of its
-        // switches: without, none is ruled.
-        assert_eq!(mode(Some("on"), Some("on"), false), Mode::QuietNoConsumer);
-        assert!(consumer(Some("on"), Some("on")));
-        for (simple, next) in [
-            (None, Some("on")),
-            (Some("on"), None),
-            (Some("1"), Some("on")),
-            (Some("on"), Some("true")),
-            (None, None),
-        ] {
-            assert!(!consumer(simple, next), "{simple:?} {next:?}");
-        }
+    fn hearings_outside_a_line_are_diagnostic_only() {
+        assert_eq!(mode(None, None), Mode::Off);
+        assert_eq!(mode(Some("on"), None), Mode::Shadow);
+        assert_eq!(mode(None, Some("on")), Mode::QuietAlone);
+        assert_eq!(mode(Some("on"), Some("on")), Mode::QuietNoConsumer);
         for not_on in ["", "off", "ON", "1", "true"] {
-            assert_eq!(
-                mode(Some("on"), Some(not_on), true),
-                Mode::Shadow,
-                "{not_on:?}"
-            );
-            assert_eq!(mode(Some(not_on), None, true), Mode::Off, "{not_on:?}");
+            assert_eq!(mode(Some("on"), Some(not_on)), Mode::Shadow);
+            assert_eq!(mode(Some(not_on), None), Mode::Off);
         }
     }
 

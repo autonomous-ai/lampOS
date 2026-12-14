@@ -327,8 +327,7 @@ fn news_heard_whole_closes_the_harness_it_was_of() {
 /// #6530, on a lamp on 12 Nov: news played with gaps was not heard whole,
 /// and its harness stayed open 71 s after the task went idle. Its telling
 /// began, so the tasks part is told at once and closes the harness, though
-/// the turn is not heard whole. Whether it is told once more stays the
-/// voice's own (`task_news`'s unit tests).
+/// the turn is not heard whole. Interrupted task news stays told.
 #[test]
 fn news_begun_but_not_heard_whole_closes_the_harness_it_was_of() {
     let place = Place::new("begun", clock!());
@@ -349,7 +348,7 @@ fn news_begun_but_not_heard_whole_closes_the_harness_it_was_of() {
     place.nothing_closed(&id);
 
     news.begun(5, vec![key.clone()]);
-    news.not_heard(vec![key]);
+    news.not_heard_by().not_heard(vec![key]);
     place.until(|| !place.closed().is_empty());
     let task = place.task(&id);
     assert!(task["observations"][0]["told"].is_object(), "{task}");

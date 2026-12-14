@@ -439,10 +439,7 @@ Khi `LAMP_NAME_WORDS=on`, một dòng mà luật còn đang chờ lần đọc t
 luật của nó tự chạy nốt trong cùng 3 giây (`Ruler::turn_dropped`, #9697).
 Trong phòng đông, dòng sau bắt đầu khoảng một giây sau khi bắt đầu chờ, và dòng
 không bao giờ được xét (lamp-dbda, 11/12, yêu cầu 103 và 158 của lần phát lại
-phòng đông, lời gọi 0.942 và 0.993). Lời gọi nó tìm được, theo đường chắc chắn
-hoặc theo lần đọc, được đưa vào lần xét của dòng sau như một lời gọi chưa dòng
-nào nhận, nên với `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ đầu tiên bắt
-đầu trong 15 giây là câu hỏi của nó. Dừng, tắt tiếng hay đổi quyền riêng tư vẫn
+phòng đông, lời gọi 0.942 và 0.993). Lời gọi không được chuyển sang dòng kế tiếp. Dừng, tắt tiếng hay đổi quyền riêng tư vẫn
 kết thúc nó, và khi đó không giữ lời gọi nào. Nhật ký ghi
 `name words: given up for a newer line while its rule waited: …`, chỉ mã và
 điểm.
@@ -506,10 +503,7 @@ câu hỏi của lời gọi đó. Tắt micrô hoặc thay đổi quyền riên
 gì. Dòng nhật ký của mỗi lần nghe ghi tầng đã mở hoặc lý do đóng, chỉ gồm số
 (`quiet=call_sure`, `call_bright`, `closed_under_the_bar`, `closed_dull`,
 `closed_not_measurable`, `closed_own_voice`, `closed_late`,
-`closed_short_window`). Cần thêm `LAMP_SIMPLE_CALL=on` và
-`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on` để tuyến thứ hai xử lý được lời gọi;
-thiếu một trong hai thì không lời gọi nào được xét và giọng nói báo một lần
-lúc khởi động. Lần nghe bắt đầu trong chính giọng của đèn hoặc trong 1.5 s
+`closed_short_window`). Đường này chỉ dùng để đo. Lần nghe bắt đầu trong chính giọng của đèn hoặc trong 1.5 s
 sau đó không bao giờ là lời gọi, dù điểm cao đến đâu (#9343). Tầng "sáng" chỉ
 xét trên cửa sổ trọn vẹn, liên tục của chính lần nghe đó: bước đến quá trễ
 hoặc cửa sổ không đủ thì đóng. Âm của micrô bị ngắt thì bỏ luôn lần nghe đang
@@ -2101,3 +2095,10 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+### Dọn 12 tùy chọn thử nghiệm (#9075)
+
+Đèn không giữ lượt sau khi kết thúc hoặc chuyển tiếng gọi sang câu kế tiếp.
+Giọng nói không thêm nhận xét về nét mặt, hoạt động, tên đã lưu hay gợi ý
+hỏi tiếp. Tin tác vụ dùng thời hạn trả lời thông thường, không kể lại tin cũ
+hay thêm tên máy và tài khoản. Khi thiết lập, đèn không hỏi về biểu cảm.
