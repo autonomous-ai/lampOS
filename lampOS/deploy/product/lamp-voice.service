@@ -30,6 +30,24 @@ StartLimitIntervalSec=600
 StartLimitBurst=10
 
 [Service]
+# Product defaults from the revised 14 December review (#9075).
+Environment=LAMP_REACH_PROBE=on
+Environment=LAMP_SERVICE_DOWN_LINE=on
+Environment=LAMP_OWED_SLEEP_NOTE=on
+Environment=LAMP_PRIVACY_LATE_TOLD=on
+Environment=LAMP_GUARD_SIGN=on
+Environment=LAMP_NIGHT_ASLEEP_FACE=on
+Environment=LAMP_LIMIT_LOCAL_ASKS=on
+Environment=LAMP_SECOND_SPEECH_WARM_SOON=on
+Environment=LAMP_VOICE_YOUNG_BOOT_GRACE=on
+Environment=LAMP_LIGHT_WHILE_MUTED=on
+Environment=LAMP_MEMORY_LINK_USED=on
+Environment=LAMP_KEEP_DATES=on
+Environment=LAMP_MEMORY_NOTE_HABITS=on
+Environment=LAMP_MEMORY_ROOM_AFTER_FORGET=on
+Environment=LAMP_MEMORY_ROOM_SPEAKER=on
+Environment=LAMP_APP_HELP=on
+Environment=LAMP_WEATHER_BACKUP=on
 Type=exec
 User=root
 Group=root
@@ -303,8 +321,7 @@ Environment=LAMP_SAY_GROUP=lampos
 # docs/switches.md LAMP_SKILL_SAY_WAITS); a reminder and priority 8 are not held.
 Environment=LAMP_SKILL_SAY_WAITS=on
 # A body let go for its pose says its ask through the say service, once, and when called by name (#2938).
-# Off until its lamp-52e6 row is run (switches.md).
-# Environment=LAMP_BODY_ASK=on
+Environment=LAMP_BODY_ASK=on
 Environment=LAMP_ACTIONS_DIR=/run/lampos-actions
 # The skills' functions, in lamp-skills' own folder; the old one inside the actions part's is still
 # read after it for one release.
