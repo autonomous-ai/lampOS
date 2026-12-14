@@ -1067,11 +1067,10 @@ model sees a close person (`hold.rs`):
 Off, `serve` is as without it: the shoulders are read from each answer and
 dropped, and nothing else changes.
 
-## The board's heat (`LAMP_HEAT_BACKOFF`)
+## The board's heat
 
-Off unless `LAMP_HEAT_BACKOFF=on` exactly, read once at start, in no unit
-yet (#7879, slice 3; lamp-health says the level, health.md "The board's
-heat"). On, `lamp-seen` reads the kept `board/heat` at most once a second
+Always on (#7879, slice 3; lamp-health says the level, health.md "The
+board's heat"). `lamp-seen` reads the kept `board/heat` at most once a second
 (`heat.rs`, `HeatIn`), as lamp-body reads `room/presence`: a non-blocking
 read of the kept value, with no subscriber name. A value past its 15 s, from
 the future or not valid is ok: full speed.
@@ -1100,7 +1099,7 @@ the future or not valid is ok: full speed.
   hot: bursts every 240 s, posture one a minute` and `lamp-seen: board ok:
   bursts every 60 s`. lamp-health's hysteresis keeps these to one change in
   10 to 60 s at most (hot after 10 s, or at once when the board is held back).
-- **Tests:** `heat::tests` (each level's pace, the switch off, the line, a
+- **Tests:** `heat::tests` (each level's pace, the line, a
   stale, future or invalid value read as ok, a held sitting's posture at
   hot), `activity::tests` (the next
   burst at 240 s on a hot board and back; a stop still aborts a burst at
