@@ -4857,10 +4857,10 @@ with the known face's id the eyes keep beside the known file
   46,447 of 46,447 crops the same over 43,403 frames with a face; of 43,362
   decodes at a crop, 43,359 cut at the markers, 3 whole-width, none in the
   faces' whole region. Reading a frame's header as it comes: 1 to 6 us. On
-  lamp-6baf, the kit's run on the head before the stacking (`728b9bd156`,
-  without the markers' cut; the lamp ROW on #10543, c7691036441): a decode
-  3.25 to 1.30 ms, lamp-eyes 38.5% to 32.4% of a core in the comparable
-  pair.
+  lamp-6baf, the stacked head with the markers' cut (`dde7cf56d6`, #10241
+  and #10543; the lamp ROW on #10543, c7691036441), pair 1 (pair 2 void:
+  nobody near in its base block): a decode 3.25 to 1.30 ms, lamp-eyes 38.5%
+  to 32.4% of a core.
 
   **Measured on lamp-6baf** (10 Dec, 22:30, the quiet monitor run behind
   #10098's first ROW, with that switch-on's set: this switch with
