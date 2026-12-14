@@ -5,9 +5,10 @@
 //! With [`ENVIRONMENT`] on, and `LAMP_EYES_SPEAKING_HEARD`, `LAMP_EYES_NPU`'s
 //! `,asd` and the voice's MFCC socket (`LAMP_VOICE_MFCC_FOR_EYES`), the
 //! camera runs at 25 frames a second (about 21 arrive). While the voice hears
-//! a line, every frame (libjpeg-turbo decodes only the faces' region, the
-//! frame first cut to its rows at its restart markers,
-//! [`decode_rows_for_faces`]) gives each near face (one or two,
+//! a line, every frame (kept as the camera made it until its crop, then
+//! decoded by libjpeg-turbo only in the faces' columns and the rows its
+//! crops read, the frame first cut to those rows at its restart markers,
+//! [`decode_rows_read`]) gives each near face (one or two,
 //! [`crate::who::NEAR_ENOUGH`] tall) a 112 x 112 grey crop, cut as
 //! Light-ASD's own `Columbia_test.py` cuts it ([`crop`]), [`LOOKAHEAD_FRAMES`]
 //! after the frame came, its box the median of the frames on both sides and
@@ -511,6 +512,25 @@ pub fn crop(
     frame: (usize, usize),
     c: Centre,
 ) -> Option<Vec<u8>> {
+    crop_reading(frame, c, |fy, fx| {
+        // Inside the frame but past the decoded region (a box moved beyond
+        // its margin): the region's nearest edge pixel.
+        if grey.width == 0 || grey.height == 0 {
+            return 110;
+        }
+        let y = (fy - origin.1 as i64).clamp(0, grey.height as i64 - 1) as usize;
+        let x = (fx - origin.0 as i64).clamp(0, grey.width as i64 - 1) as usize;
+        i32::from(grey.bytes[y * grey.width + x])
+    })
+}
+
+/// [`crop`] with the frame's grey read through `read(fy, fx)`, asked only
+/// for a pixel inside the frame: outside it is Light-ASD's padding.
+fn crop_reading(
+    frame: (usize, usize),
+    c: Centre,
+    read: impl Fn(i64, i64) -> i32,
+) -> Option<Vec<u8>> {
     let (r0, r1, c0, c1, bsi) = slice(frame.0, frame.1, c)?;
     let (rh, rw) = ((r1 - r0) as usize, (c1 - c0) as usize);
     let pixel = |row: usize, column: usize| -> i32 {
@@ -520,14 +540,7 @@ pub fn crop(
         if fy < 0 || fx < 0 || fy >= frame.1 as i64 || fx >= frame.0 as i64 {
             return 110;
         }
-        // Inside the frame but past the decoded region (a box moved beyond
-        // its margin): the region's nearest edge pixel.
-        if grey.width == 0 || grey.height == 0 {
-            return 110;
-        }
-        let y = (fy - origin.1 as i64).clamp(0, grey.height as i64 - 1) as usize;
-        let x = (fx - origin.0 as i64).clamp(0, grey.width as i64 - 1) as usize;
-        i32::from(grey.bytes[y * grey.width + x])
+        read(fy, fx)
     };
     let across = taps(rw, 224);
     let down = taps(rh, 224);
@@ -546,6 +559,163 @@ pub fn crop(
         }
     }
     Some(out)
+}
+
+/// The frame's rows a crop at `c` reads, first and last (inclusive), inside
+/// the frame: the middle half of its square's rows, as [`crop`]'s resize
+/// keeps them, each with the row after it. `None` when it reads no row of
+/// the frame (all padding) or there is no crop.
+pub fn rows_read(frame: (usize, usize), c: Centre) -> Option<(usize, usize)> {
+    let (r0, r1, _, _, bsi) = slice(frame.0, frame.1, c)?;
+    let rh = (r1 - r0) as usize;
+    let down = taps(rh, 224);
+    let (mut first, mut last) = (i64::MAX, i64::MIN);
+    for &(s, _, _) in &down[56..168] {
+        let next = (s + 1).min(rh - 1);
+        first = first.min(r0 + s as i64 - bsi);
+        last = last.max(r0 + next as i64 - bsi);
+    }
+    let (first, last) = (first.max(0), last.min(frame.1 as i64 - 1));
+    (first <= last).then_some((first as usize, last as usize))
+}
+
+/// A frame decoded only in the rows its crops read ([`decode_rows_read`]):
+/// the columns [`decode_for_faces`] would decode, its rows `rows` of the
+/// region that decode would have (`region_rows`, the first and the end),
+/// so a crop reads each pixel where [`crop`] would on that decode's region.
+#[derive(Debug)]
+pub struct RowsRead {
+    pub decoded: Decoded,
+    pub region_rows: (usize, usize),
+}
+
+/// The region [`decode_for_faces`] decodes of a `frame`-sized frame for
+/// `faces` in its pixels: [`faces_region`], or the whole frame without one.
+fn region_decoded(frame: (usize, usize), faces: &[(u32, FaceBox)]) -> (usize, usize, usize, usize) {
+    faces_region(frame.0, frame.1, faces).unwrap_or((0, 0, frame.0, frame.1))
+}
+
+/// `region` (`x0`, `y0`, `x1`, `y1`, the ends past the last) of a frame,
+/// libjpeg-turbo's grey, the frame first cut at its restart markers to the
+/// region's rows ([`rows::cut`], into `cut`), so the rows above it are never
+/// entropy-decoded; with nothing above to leave out ([`ByRows::Top`]) the
+/// frame as it is. The same bytes [`decode_region`] gives for the region of
+/// the whole frame, at the same origin (#10241). A frame that can't be cut
+/// is decoded whole-width for the region, with why ([`ByRows::Whole`]);
+/// `Err` when libjpeg gives neither. Its holder zeroes `cut` after it.
+pub fn decode_region_cut(
+    jpeg: &[u8],
+    region: (usize, usize, usize, usize),
+    cut: &mut Vec<u8>,
+) -> (Result<Decoded, &'static str>, ByRows) {
+    let (x0, y0, x1, y1) = region;
+    let whole = |why| {
+        (
+            decode_region(jpeg, |_, _| Some(region))
+                .map_err(|_| "libjpeg did not decode the frame"),
+            ByRows::Whole(why),
+        )
+    };
+    let layout = match rows::layout(jpeg) {
+        Ok(layout) => layout,
+        Err(why) => return whole(why),
+    };
+    if y0 >= y1 || y1 > layout.height || x0 >= x1 || x1 > layout.width {
+        return (
+            Err("rows past the frame"),
+            ByRows::Whole("rows past the frame"),
+        );
+    }
+    let (bytes, top, how) = if layout.top(y0) == 0 {
+        (jpeg, 0, ByRows::Top)
+    } else {
+        match rows::cut(jpeg, &layout, y0, y1, cut) {
+            Ok(top) => (&cut[..], top, ByRows::Cut),
+            Err(why) => return whole(why),
+        }
+    };
+    match decode_region(bytes, |width, height| {
+        (width == layout.width).then_some((x0, y0 - top, x1, (y1 - top).min(height)))
+    }) {
+        Ok(mut decoded) if decoded.height > 0 && decoded.frame.0 == layout.width => {
+            decoded.origin.1 += top;
+            decoded.frame = (layout.width, layout.height);
+            (Ok(decoded), how)
+        }
+        // The frame as it is, not cut: nothing else to try.
+        _ if how == ByRows::Top => (Err("libjpeg did not decode the frame"), how),
+        _ => whole("libjpeg did not decode the cut"),
+    }
+}
+
+/// The frame as its crops at `centres` read it, decoded when they are cut
+/// ([`Cropper`]), not when it came: libjpeg-turbo's grey of the columns
+/// [`decode_for_faces`] decodes for `faces` (in the frame's pixels), only in
+/// the rows the crops read ([`rows_read`], held to that decode's region as
+/// [`crop`] holds them), the frame cut to those rows at its restart markers
+/// first ([`decode_region_cut`]). Every pixel a crop reads is the one it
+/// reads on [`decode_for_faces`]'s region, so the crops are the same bytes.
+/// The rows of that region above and below the crops' are the ones never
+/// decoded: the region has a quarter of the crop's square as margin on
+/// every side, for the box the lookahead settles on, and the crop reads the
+/// middle half of its square. `Ok(None)` when no crop reads the frame
+/// (nothing to decode); `Err` with why when libjpeg does not give the rows,
+/// for the caller to decode the faces' whole region as it came. Its caller
+/// zeroes `cut` after it ([`forget_cut`]).
+pub fn decode_rows_read(
+    jpeg: &[u8],
+    frame: (usize, usize),
+    faces: &[(u32, FaceBox)],
+    centres: &[Centre],
+    cut: &mut Vec<u8>,
+) -> Result<Option<(RowsRead, ByRows)>, &'static str> {
+    let (x0, y0, x1, y1) = region_decoded(frame, faces);
+    let mut rows: Option<(usize, usize)> = None;
+    for &c in centres {
+        let Some((first, last)) = rows_read(frame, c) else {
+            continue;
+        };
+        // [`crop`] holds a row past the region to the region's edge row.
+        let (first, last) = (first.clamp(y0, y1 - 1), last.clamp(y0, y1 - 1));
+        rows = Some(match rows {
+            None => (first, last + 1),
+            Some((a, b)) => (a.min(first), b.max(last + 1)),
+        });
+    }
+    let Some((top, end)) = rows else {
+        return Ok(None);
+    };
+    let (decoded, how) = decode_region_cut(jpeg, (x0, top, x1, end), cut);
+    let decoded = decoded?;
+    // The size the faces were placed in, and every row asked for.
+    if decoded.frame != frame || decoded.origin.1 != top || decoded.height != end - top {
+        return Err("libjpeg did not give the rows");
+    }
+    Ok(Some((
+        RowsRead {
+            decoded,
+            region_rows: (y0, y1),
+        },
+        how,
+    )))
+}
+
+/// [`crop`] on a frame decoded in its crops' rows ([`decode_rows_read`]):
+/// the same bytes [`crop`] gives on [`decode_for_faces`]'s region.
+pub fn crop_rows(rows: Option<&RowsRead>, frame: (usize, usize), c: Centre) -> Option<Vec<u8>> {
+    crop_reading(frame, c, |fy, fx| {
+        let Some(rows) = rows else {
+            // [`decode_rows_read`] decodes every row a crop reads: none, no
+            // read here.
+            return 110;
+        };
+        let decoded = &rows.decoded;
+        let (y0, y1) = rows.region_rows;
+        // The row [`crop`] reads on the region, then that row here.
+        let y = (fy.clamp(y0 as i64, y1 as i64 - 1) as usize) - decoded.origin.1;
+        let x = (fx - decoded.origin.0 as i64).clamp(0, decoded.width as i64 - 1) as usize;
+        i32::from(decoded.bytes[y * decoded.width + x])
+    })
 }
 
 /// Crops as Light-ASD's visual front end takes them: `(x / 255 - 0.4161) /
@@ -640,6 +810,23 @@ mod turbo {
         }
     }
 
+    /// The frame's size from its header, as [`decode`] would decode it.
+    pub fn size(jpeg: &[u8]) -> (usize, usize) {
+        let mut err: Box<jpeg_error_mgr> = Box::new(unsafe { std::mem::zeroed() });
+        unsafe { jpeg_std_error(&mut err) };
+        err.error_exit = Some(error_exit);
+        err.output_message = Some(output_message);
+        let mut guard = Guard(unsafe { std::mem::zeroed() });
+        let cinfo = &mut guard.0;
+        cinfo.common.err = &mut *err;
+        unsafe {
+            jpeg_create_decompress(cinfo);
+            jpeg_mem_src(cinfo, jpeg.as_ptr(), jpeg.len() as _);
+            jpeg_read_header(cinfo, 1);
+        }
+        (cinfo.image_width as usize, cinfo.image_height as usize)
+    }
+
     /// The grey of `jpeg`, only `want(width, height)`'s region of it, or all.
     pub fn decode(
         jpeg: &[u8],
@@ -691,6 +878,25 @@ mod turbo {
             bytes,
         }
     }
+}
+
+/// A frame's size from its header as libjpeg-turbo reads it, or why it
+/// can't be read: a frame whose header libjpeg reads is decoded when it is
+/// cropped ([`Cropper::frame_jpeg`]); one it can't, as it comes
+/// ([`decode_for_faces`]).
+pub fn header_size(jpeg: &[u8]) -> Result<(usize, usize), String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| turbo::size(jpeg)))
+        .map_err(|panic| {
+            panic
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_else(|| "libjpeg failed".to_owned())
+        })
+        .and_then(|size| {
+            (size.0 > 0 && size.1 > 0)
+                .then_some(size)
+                .ok_or_else(|| "a frame of no size".to_owned())
+        })
 }
 
 /// [`turbo::decode`] with its panics caught: the faces' region of a frame,
@@ -1571,6 +1777,14 @@ pub struct Counts {
     pub undecoded: u64,
     pub mfcc_records: u64,
     pub decode_us: u64,
+    /// Decodes timed in `decode_us`: a frame decoded at its crop (or as it
+    /// came, its header unread), one each; a frame dropped while it waited
+    /// (a clear, a line's end) is counted among the frames, never decoded.
+    pub decodes: u64,
+    /// Frames whose crops' rows libjpeg would not give, decoded instead in
+    /// their faces' whole region ([`decode_rows_for_faces`]), each reason
+    /// said once: said in the line only when there were some.
+    pub whole_region: u64,
     /// Frames cut to their faces' rows ([`ByRows::Cut`]): said in the line
     /// only when there were some.
     pub by_rows: u64,
@@ -1596,12 +1810,12 @@ impl Counts {
     /// The minute's line, numbers only.
     pub fn line(&self) -> String {
         format!(
-            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop{}{}), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read",
+            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop{}{}{}), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read",
             self.frames,
             self.dropped,
             self.undecoded,
-            if self.frames > 0 {
-                self.decode_us as f64 / self.frames as f64 / 1000.0
+            if self.decodes > 0 {
+                self.decode_us as f64 / self.decodes as f64 / 1000.0
             } else {
                 0.0
             },
@@ -1612,6 +1826,11 @@ impl Counts {
             },
             if self.whole_width > 0 {
                 format!(", {} whole-width", self.whole_width)
+            } else {
+                String::new()
+            },
+            if self.whole_region > 0 {
+                format!(", {} in their faces' whole region", self.whole_region)
             } else {
                 String::new()
             },
@@ -1705,14 +1924,41 @@ impl Default for Smoothing {
 /// A frame waiting for the frames after it.
 struct Pending {
     at_us: u64,
-    width: usize,
-    height: usize,
-    grey: Vec<u8>,
-    origin: (usize, usize),
+    held: Held,
     frame: (usize, usize),
     faces: Vec<(u32, FaceBox)>,
     look: bool,
     look_us: u64,
+}
+
+/// What a waiting frame keeps of its picture until it is cropped.
+enum Held {
+    /// Its grey (or a region of it at `origin`), decoded as it came: a
+    /// replay's frames, and a frame whose header libjpeg can't read.
+    Grey {
+        width: usize,
+        height: usize,
+        bytes: Vec<u8>,
+        origin: (usize, usize),
+    },
+    /// As the camera made it, with its faces as shares of it (the job's):
+    /// decoded when it is cropped, only in the rows its crops read
+    /// ([`decode_rows_read`]).
+    Jpeg {
+        jpeg: Vec<u8>,
+        shares: Vec<(u32, FaceBox)>,
+    },
+}
+
+/// A frame as its crops read it.
+enum CropFrom<'a> {
+    /// Its grey (or a region at the origin) decoded as it came.
+    Grey(Grey<'a>, (usize, usize)),
+    /// Decoded at its crop as it would have been as it came.
+    Decoded(Decoded),
+    /// Decoded at its crop in the rows its crops read; none when they read
+    /// no row of it.
+    Rows(Option<RowsRead>),
 }
 
 /// A box as its crop's half size and centre.
@@ -1905,6 +2151,14 @@ pub struct Cropper {
     pending: VecDeque<Pending>,
     /// Frames offered, for [`Smoothing::every`].
     offered: u64,
+    /// The frame cut to its rows at its restart markers ([`rows::cut`]),
+    /// its room kept from frame to frame and zeroed after every decode and
+    /// at a line's end ([`forget_cut`]).
+    cut: Vec<u8>,
+    /// Each reason a frame was not cut to its rows, said once.
+    not_cut: NotCut,
+    /// Each reason a frame's crops' rows were not decoded, said once.
+    whole_region_said: Vec<&'static str>,
 }
 
 impl Cropper {
@@ -1916,6 +2170,9 @@ impl Cropper {
             smoothing: Smoothing::default(),
             pending: VecDeque::new(),
             offered: 0,
+            cut: Vec::new(),
+            not_cut: NotCut::default(),
+            whole_region_said: Vec::new(),
         }
     }
 
@@ -1988,12 +2245,62 @@ impl Cropper {
         {
             return Vec::new();
         }
-        self.pending.push_back(Pending {
-            at_us,
+        let held = Held::Grey {
             width: grey.width,
             height: grey.height,
-            grey: grey.bytes.to_vec(),
+            bytes: grey.bytes.to_vec(),
             origin,
+        };
+        self.wait(at_us, held, frame, faces, look, look_us, sound)
+    }
+
+    /// [`Cropper::frame`] for a frame as the camera made it, `frame` its
+    /// size by its header and `shares` its faces as shares of it (the
+    /// job's, [`Job::faces`]): it is decoded when it
+    /// is cropped, once its boxes are settled, only in the rows its crops
+    /// read ([`decode_rows_read`]); the crops are the bytes [`Cropper::frame`]
+    /// gives for the frame decoded as it came ([`decode_for_faces`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame_jpeg(
+        &mut self,
+        at_us: u64,
+        jpeg: Vec<u8>,
+        frame: (usize, usize),
+        shares: &[(u32, FaceBox)],
+        look: bool,
+        look_us: u64,
+        sound: &Sound,
+    ) -> Vec<Ask> {
+        self.offered += 1;
+        if self.smoothing.every > 1
+            && !(self.offered - 1).is_multiple_of(self.smoothing.every as u64)
+        {
+            return Vec::new();
+        }
+        let faces = to_pixels(shares, frame.0, frame.1);
+        let held = Held::Jpeg {
+            jpeg,
+            shares: shares.to_vec(),
+        };
+        self.wait(at_us, held, frame, &faces, look, look_us, sound)
+    }
+
+    /// The frame waits for the lookahead's frames after it; each frame that
+    /// has them is cropped.
+    #[allow(clippy::too_many_arguments)]
+    fn wait(
+        &mut self,
+        at_us: u64,
+        held: Held,
+        frame: (usize, usize),
+        faces: &[(u32, FaceBox)],
+        look: bool,
+        look_us: u64,
+        sound: &Sound,
+    ) -> Vec<Ask> {
+        self.pending.push_back(Pending {
+            at_us,
+            held,
             frame,
             faces: faces.to_vec(),
             look,
@@ -2030,13 +2337,11 @@ impl Cropper {
         let at_us = this.at_us;
         self.faces
             .retain(|_, face| at_us.saturating_sub(face.last_us) <= FORGET_US);
-        let grey = Grey {
-            width: this.width,
-            height: this.height,
-            bytes: &this.grey,
-        };
-        let mut asks = Vec::new();
         let lookahead = self.smoothing.lookahead;
+        // Each face's box settled first, then the frame decoded in the rows
+        // those crops read, then each face cropped: each face's centre reads
+        // only its own past and the frames waiting, never a crop.
+        let mut centres = Vec::with_capacity(this.faces.len());
         for (id, face_box) in &this.faces {
             let mut now = raw(face_box);
             if !this.look && self.smoothing.interpolate {
@@ -2074,7 +2379,30 @@ impl Cropper {
             if this.look {
                 face.last_look = Some((this.look_us, raw(face_box)));
             }
-            if let Some(crop) = crop(&grey, this.origin, this.frame, centre) {
+            centres.push(centre);
+        }
+        let read = match self.decode(&this, &centres) {
+            Some(read) => read,
+            None => return Vec::new(),
+        };
+        let mut asks = Vec::new();
+        for ((id, _), centre) in this.faces.iter().zip(centres) {
+            let face = self.faces.entry(*id).or_default();
+            let cropped = match &read {
+                CropFrom::Grey(grey, origin) => crop(grey, *origin, this.frame, centre),
+                CropFrom::Decoded(decoded) => crop(
+                    &Grey {
+                        width: decoded.width,
+                        height: decoded.height,
+                        bytes: &decoded.bytes,
+                    },
+                    decoded.origin,
+                    this.frame,
+                    centre,
+                ),
+                CropFrom::Rows(rows) => crop_rows(rows.as_ref(), this.frame, centre),
+            };
+            if let Some(crop) = cropped {
                 face.ring.push(at_us, crop);
                 self.counts.lock().expect("counts").crops += 1;
             }
@@ -2137,11 +2465,127 @@ impl Cropper {
         asks
     }
 
+    /// The waiting frame `this` to crop at `centres`: its grey as it came,
+    /// or its JPEG decoded now in the rows those crops read, its time
+    /// counted as the read's decode. A frame libjpeg does not decode so is
+    /// decoded as it would have been as it came ([`decode_for_faces`]);
+    /// `None` when nothing decodes it, counted undecoded (it was counted
+    /// among the frames as it came), and the frame is not cropped.
+    fn decode<'a>(&mut self, this: &'a Pending, centres: &[Centre]) -> Option<CropFrom<'a>> {
+        let (jpeg, shares) = match &this.held {
+            Held::Grey {
+                width,
+                height,
+                bytes,
+                origin,
+            } => {
+                let grey = Grey {
+                    width: *width,
+                    height: *height,
+                    bytes,
+                };
+                return Some(CropFrom::Grey(grey, *origin));
+            }
+            Held::Jpeg { jpeg, shares } => (jpeg, shares),
+        };
+        let began = Instant::now();
+        let read = decode_rows_read(jpeg, this.frame, &this.faces, centres, &mut self.cut);
+        // None of the frame's rows stays in the cut's room.
+        forget_cut(&mut self.cut);
+        let read = match read {
+            // No crop reads the frame: nothing decoded.
+            Ok(None) => return Some(CropFrom::Rows(None)),
+            Ok(Some((rows, how))) => {
+                self.decoded(began, how, true);
+                return Some(CropFrom::Rows(Some(rows)));
+            }
+            Err(why) => {
+                if !self.whole_region_said.contains(&why) {
+                    self.whole_region_said.push(why);
+                    eprintln!(
+                        "lamp-eyes: {ENVIRONMENT}: a frame's crops' rows not decoded ({why}): its faces' whole region decoded at its crop instead, as is any other such frame (said once for each reason)"
+                    );
+                }
+                self.counts.lock().expect("counts").whole_region += 1;
+                // As the frame would have been decoded as it came.
+                self.decode_as_it_comes(jpeg, shares)
+            }
+        };
+        match read {
+            Some(decoded) if decoded.frame == this.frame => Some(CropFrom::Decoded(decoded)),
+            // Not the size its faces were placed in: not cropped.
+            Some(_) => {
+                self.counts.lock().expect("counts").undecoded += 1;
+                None
+            }
+            None => None,
+        }
+    }
+
+    /// A frame decoded as the crop thread decoded every frame as it came:
+    /// its faces' whole region ([`decode_rows_for_faces`], `shares` as the
+    /// job's), cut at its restart markers where it can be, counted and its
+    /// reasons said as there; `None`, counted undecoded, when nothing
+    /// decodes it. For a frame whose header libjpeg can't read, and one
+    /// whose crops' rows it won't give.
+    pub fn decode_as_it_comes(
+        &mut self,
+        jpeg: &[u8],
+        shares: &[(u32, FaceBox)],
+    ) -> Option<Decoded> {
+        let began = Instant::now();
+        let (decoded, how) = decode_rows_for_faces(jpeg, shares, &mut self.cut);
+        // None of the frame's rows stays in the cut's room.
+        forget_cut(&mut self.cut);
+        if let Some(line) = self.not_cut.line(how, decoded.is_some()) {
+            eprintln!("{line}");
+        }
+        if decoded.is_some() {
+            self.decoded(began, how, false);
+        } else {
+            self.counts.lock().expect("counts").undecoded += 1;
+        }
+        decoded
+    }
+
+    /// One decode counted, begun at `began`, cut as `how`; its reason said
+    /// once if it was not cut and `say` (the crops' rows' decode; the
+    /// region's says its own).
+    fn decoded(&mut self, began: Instant, how: ByRows, say: bool) {
+        if say && let Some(line) = self.not_cut.line(how, true) {
+            eprintln!("{line}");
+        }
+        let mut counts = self.counts.lock().expect("counts");
+        counts.decodes += 1;
+        counts.decode_us += began.elapsed().as_micros() as u64;
+        counts.by_rows += u64::from(how == ByRows::Cut);
+        counts.whole_width += u64::from(matches!(how, ByRows::Whole(_)));
+    }
+
+    /// Each face's newest crop held, with its capture time, faces by id:
+    /// for checking that two ways of decoding cut the same crops
+    /// (`examples/asd_rows_read_check.rs`, the tests).
+    pub fn newest_crops(&self) -> Vec<(u32, u64, &[u8])> {
+        let mut newest: Vec<(u32, u64, &[u8])> = self
+            .faces
+            .iter()
+            .filter_map(|(id, face)| {
+                face.ring
+                    .crops
+                    .back()
+                    .map(|(at, crop)| (*id, *at, crop.as_slice()))
+            })
+            .collect();
+        newest.sort_by_key(|(id, _, _)| *id);
+        newest
+    }
+
     /// Faces' crops are dropped, and frames still waiting: the line ended,
     /// the camera closed, privacy.
     pub fn line_over(&mut self) {
         self.faces.clear();
         self.pending.clear();
+        forget_cut(&mut self.cut);
     }
 }
 
@@ -2633,8 +3077,6 @@ impl Asd {
                 let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
                 // The frame cut to its faces' rows, reused frame to frame,
                 // and the reasons frames could not be cut, each said once.
-                let mut cut = Vec::new();
-                let mut not_cut = NotCut::default();
                 let mut logged_size: Option<(usize, usize)> = None;
                 // The sound a frame's crop reads, copied out of the ring so
                 // its lock is let go before the crop, and emptied after.
@@ -2644,12 +3086,10 @@ impl Asd {
                     let job = jobs.recv_timeout(Duration::from_micros(IDLE_CHECK_US));
                     let now_gen = crop_generation.load(Ordering::SeqCst);
                     if now_gen != seen {
+                        // Its waiting frames, crops and the cut's room
+                        // (zeroed after every frame already) go.
                         cropper.line_over();
                         crop_sound.lock().expect("sound").clear();
-                        // Zeroed after every frame already; again here, so
-                        // a clear (the camera closed, privacy) never rests
-                        // on that.
-                        forget_cut(&mut cut);
                         seen = now_gen;
                     }
                     // Nothing older than the rings' span, by the clock and
@@ -2684,52 +3124,56 @@ impl Asd {
                         crop_counts.lock().expect("counts").cleared += 1;
                         continue;
                     }
-                    let began = Instant::now();
-                    let (decoded, how) = decode_rows_for_faces(&job.jpeg, &job.faces, &mut cut);
-                    // None of the frame's rows stays in the cut's room.
-                    forget_cut(&mut cut);
-                    if let Some(line) = not_cut.line(how, decoded.is_some()) {
-                        eprintln!("{line}");
-                    }
-                    let Some(decoded) = decoded else {
-                        crop_counts.lock().expect("counts").undecoded += 1;
-                        continue;
-                    };
-                    let picture = Grey {
-                        width: decoded.width,
-                        height: decoded.height,
-                        bytes: &decoded.bytes,
-                    };
-                    let faces = to_pixels(&job.faces, decoded.frame.0, decoded.frame.1);
-                    if log_reads && logged_size != Some(decoded.frame) {
-                        logged_size = Some(decoded.frame);
-                        eprintln!(
-                            "lamp-eyes: asd frames now {} x {}, the faces' region {} x {} at {:?}",
-                            decoded.frame.0,
-                            decoded.frame.1,
-                            decoded.width,
-                            decoded.height,
-                            decoded.origin
-                        );
-                    }
-                    {
-                        let mut counts = crop_counts.lock().expect("counts");
-                        counts.frames += 1;
-                        counts.by_rows += u64::from(how == ByRows::Cut);
-                        counts.whole_width += u64::from(matches!(how, ByRows::Whole(_)));
-                        counts.decode_us += began.elapsed().as_micros() as u64;
-                    }
                     heard.copy_from(&crop_sound.lock().expect("sound"));
-                    let asks = cropper.frame(
-                        job.at_us,
-                        &picture,
-                        decoded.origin,
-                        decoded.frame,
-                        &faces,
-                        job.look,
-                        job.look_us,
-                        &heard,
-                    );
+                    // A frame whose header libjpeg reads waits as the camera
+                    // made it, decoded when it is cropped in the rows its
+                    // crops read (counted then); one it can't is decoded as
+                    // it comes, as before.
+                    let asks = match header_size(&job.jpeg) {
+                        Ok(size) => {
+                            crop_counts.lock().expect("counts").frames += 1;
+                            if log_reads && logged_size != Some(size) {
+                                logged_size = Some(size);
+                                eprintln!(
+                                    "lamp-eyes: asd frames now {} x {} by their headers, each kept to be decoded at its crop in the rows its crops read",
+                                    size.0, size.1
+                                );
+                            }
+                            cropper.frame_jpeg(
+                                job.at_us,
+                                job.jpeg,
+                                size,
+                                &job.faces,
+                                job.look,
+                                job.look_us,
+                                &heard,
+                            )
+                        }
+                        Err(_) => {
+                            let Some(decoded) = cropper.decode_as_it_comes(&job.jpeg, &job.faces)
+                            else {
+                                heard.clear();
+                                continue;
+                            };
+                            crop_counts.lock().expect("counts").frames += 1;
+                            let picture = Grey {
+                                width: decoded.width,
+                                height: decoded.height,
+                                bytes: &decoded.bytes,
+                            };
+                            let faces = to_pixels(&job.faces, decoded.frame.0, decoded.frame.1);
+                            cropper.frame(
+                                job.at_us,
+                                &picture,
+                                decoded.origin,
+                                decoded.frame,
+                                &faces,
+                                job.look,
+                                job.look_us,
+                                &heard,
+                            )
+                        }
+                    };
                     // Nothing of the sound outlasts the frame here: a clear
                     // empties the ring alone.
                     heard.clear();
