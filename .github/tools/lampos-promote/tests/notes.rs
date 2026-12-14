@@ -554,7 +554,7 @@ fn on_this_repository_each_listed_switch_has_a_plain_line() {
 
 #[test]
 fn visits_needs_the_producer_and_the_eyes_reading_its_file() {
-    let seen = "Environment=LAMP_SEEN_ACTIVITY=on\nBefore=lamp-eyes.service\nExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen";
+    let seen = "Before=lamp-eyes.service\nExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen";
     let eyes = "Environment=LAMP_EYES_VISITS=\nEnvironmentFile=-/run/lampos-seen/eyes-visits.env\nExecStart=lamp-eyes $LAMP_EYES_VISITS";
     let files = BTreeMap::from([
         ("lamp-seen.service".to_owned(), seen.to_owned()),
