@@ -1475,7 +1475,7 @@ Spanish speaker, and not walked on a lamp yet.
 ("Say only this, …", "Ask exactly this: …"), and each quoted line in it is
 said in the language, from the voice's own table (`LINES`): the skill's
 lines in `skills/onboarding/skill.toml` and the code's own
-(`PREFERENCES_HELLO`, `PREFERENCES_DONE`, `FACE_EXPRESSIONS_YES`/`_NO`,
+(`PREFERENCES_HELLO`, `PREFERENCES_DONE`,
 `LATER`, `LAST_LATER`, and the closings with `harness_line::SENTENCE`). A line is translated as the walk hands it out (its
 `tick` and its invitations), so the walk itself still keeps and compares
 the English notes. A `{location}` or `{name}` filled in stays as it was
