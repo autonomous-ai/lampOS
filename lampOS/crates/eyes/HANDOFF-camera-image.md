@@ -41,8 +41,8 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
   (`frame_dequeue_hold`, the same on both sides, as the required-face trial
   does), and the newest is offered with that
   hold and `permit.held()` to ask; `closed()` sits beside each of the four
-  `kept::forget_all` calls (not permitted, failed, full-size retry, fast
-  reader's reopen); `alive(permit.held())` beside `bus.tick`. Usage text
+  sight file's forgets (not permitted, failed, full-size retry, fast
+  reader's reopen; `kept::forget_all` until the still went, #10152); `alive(permit.held())` beside `bus.tick`. Usage text
   updated.
 - Docs: `docs/switches.md` (a row in "The other parts", counted `off`),
   `docs/msgs.md` (the `ImageRef` row and the "nothing publishes" line),

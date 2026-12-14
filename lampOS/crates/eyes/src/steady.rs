@@ -6,7 +6,7 @@
 //! recognition on) has kept its place and size for [`STEADY_FOR_US`], the
 //! eyes look every [`STEADY_EVERY_MS`] ms instead of every
 //! 250 ms. A move past the margins, a second face, a loss, another name or a
-//! full look or remember asked goes back to four a second at once.
+//! remember asked goes back to four a second at once.
 //! Only with `--steady-rate on`; four a second stays the default.
 use crate::sight::Sight;
 
@@ -67,8 +67,9 @@ impl Steady {
         self.since = Some((sight, known.map(str::to_owned), now_us, now_us));
     }
 
-    /// Whether to look half as often now. `asked` is a full look or a
-    /// remember under way: it ends the steady run at once.
+    /// Whether to look half as often now. `asked` is a remember under way
+    /// (a full look's still was one too, until #10152): it ends the steady
+    /// run at once.
     pub fn halved(&mut self, asked: bool, now_us: u64) -> bool {
         if asked {
             self.since = None;

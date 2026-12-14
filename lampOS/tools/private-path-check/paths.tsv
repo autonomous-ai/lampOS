@@ -39,9 +39,9 @@
 /run/lampos-eyes-kept	own	a folder
 /run/lampos-eyes-kept/sitting.json	own	one program's own
 /run/lampos-eyes/frames.sock	move	camera
-/run/lampos-eyes/full-look.jpg	move	camera
+/run/lampos-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/lampos-eyes/known	move	who
-/run/lampos-eyes/look.jpg	move	camera
+/run/lampos-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/lampos-eyes/permit.sock	move	who
 /run/lampos-eyes/present	moved	who: eyes/near (#10353)
 /run/lampos-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)

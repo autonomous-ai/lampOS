@@ -48,9 +48,10 @@ sees" with what has and has not been shown of it.
   and a missed print or a name flip starts the 3 s again.
 - It goes back to every 250 ms when the face moves past those margins, a
   second face comes near, it is lost, looks stop coming for a second (a
-  camera closed), another name is known, or a full look or a remember is
-  under way. The change is seen at the first look after it, and while
-  steady that look comes up to 500 ms after the last one, so a move, a
+  camera closed), another name is known, or a remember is under way (a
+  full look was one too, until the eyes stopped making a still, #10152).
+  The change is seen at the first look after it, and while steady that
+  look comes up to 500 ms after the last one, so a move, a
   second face or a face leaving is seen up to 250 ms later than before.
   Turning toward someone who moves starts up to 250 ms later too: the
   body waits 400 ms of stillness and then three sights, and from the
@@ -76,8 +77,8 @@ sees" with what has and has not been shown of it.
   Recognition (one print every 2 s, over 100 ms on the lamp) does not
   halve, so the saving is less than half of those numbers.
 - With `--look-on-change on` (off unless given; `src/change.rs`, #705, the
-  lamp's heat), once no face has been found for 4 s, and no full look or
-  remember is under way, a glance whose frame is like the last one the
+  lamp's heat), once no face has been found for 4 s, and no remember is
+  under way, a glance whose frame is like the last one the
   detector ran on is said to hold no face without running the detector;
   the detector still runs at least every 3 s, and at every glance until
   the picture has been still for two glances in a row. So someone who
@@ -179,7 +180,9 @@ sees" with what has and has not been shown of it.
   change in greys after its row's median change is taken out, floored, at
   most 255; hex, a byte a cell), `frame_shift` (the frame's median change
   in greys), `detect` and `why` (`changed`, `settling`, `every`, `face`,
-  `asked`, `remembering`, `lit` or `skipped`) and `faces` (how many faces the
+  `asked`, `remembering`, `lit` or `skipped`; `asked`, a full look asked,
+  keeps its place but is never given since the eyes make no still, #10152)
+  and `faces` (how many faces the
   detector found that `--leave-still-faces` kept, so the faces the body
   was told of; 0 when the detector did not run). It holds no picture: no pixel and
   no cell's grey, only how much each cell changed after the frame's and
@@ -253,7 +256,8 @@ sees" with what has and has not been shown of it.
   The product passes `--full-look 1280x960` with `--sight-from-look on`
   since #2791's product half: on lamp-75c9 a look went from about 125 ms
   at 320 by 240 to 137.5 ms (an empty desk, 4 minutes each), for a
-  "what do you see" still 1024 across instead of 320. Since 8 Dec it is
+  "what do you see" still 1024 across instead of 320 (the eyes' still then;
+  since #10242 the camera's own 1280 by 960 frame). Since 8 Dec it is
   one encode a look (`full_look::encode_best_first`): the best quality
   (85) first, which a 320-across frame fits within 64 KiB, where the
   lowest quality's probe (50) made it two. A frame that does not fit at
@@ -263,7 +267,8 @@ sees" with what has and has not been shown of it.
   glance was detected, or not because the lamp's own light changed
   (the picture changed, it was settling within two glances of
   a change, the 3 s look, the first glance, a face found under 4 s ago, a
-  full look asked, or someone being remembered), the most and the mean
+  full look asked (kept in the line's form, never given since #10152), or
+  someone being remembered), the most and the mean
   cells changed against the bar of 3, over the empty-room glances it
   compared (and how many: none while a face keeps the room busy), the
   same glances counted the plain way and with only the rows taken out,
@@ -435,34 +440,66 @@ still answers that it cannot.
 
 ### A full look (#836, off unless set)
 
-(Since #10242 the voice takes a look's picture from `camera/image` and asks
-the eyes for no still: "The voice's look from `camera/image`", below. What
-follows is the eyes' side, kept until the topic rule removes it.)
-
 At lamp-4ace on 2026-10-15 the owner held something up and asked "Hey Lamp,
 what do you see?". The picture that went with the look was the working
 frame, 320 by 240: the office, the person side-on, and nothing to tell what
 was held up. The answer was wrong.
 
-With `--full-look WIDTHxHEIGHT` and `--full-look-file PATH` (the two go
-together, and the path is not the sight file's) the eyes' stream is
-opened at that size instead of 320 by 240, and nothing else about the faces
-changes: the detector shrinks every frame to its own 320 by 256, as it
-always could, and every face size is a share of the picture. The working
-frame is kept in `--sight-file` as before, at each look, 320 across: the
-full-size frame is shrunk by averaging and encoded again (decoded a second
-time after the detector's decode), so `lamp-policy --images` (#873) and
-anything else reading the sight file still finds a picture under a second
-old at any time; a stream fallen back to 320 by 240 is kept as it comes.
-The still never goes there. `--full-look-file` holds only a still taken
-when the voice service asks, `{"look_full":ID}` on `--permit-socket` (an id from 1),
-or `{"look_full":ID,"side":PIXELS}` for a larger one (below; anything else in
-the ask, or a side outside 320 to 4096, asks nothing):
+With `--full-look WIDTHxHEIGHT` the eyes' stream is opened at that size
+instead of 320 by 240, and nothing else about the faces changes: the
+detector shrinks every frame to its own 320 by 256, as it always could, and
+every face size is a share of the picture. The working frame is kept in
+`--sight-file` as before, at each look, 320 across: the full-size frame is
+shrunk by averaging and encoded again (decoded a second time after the
+detector's decode), so `lamp-policy --images` (#873) and anything else
+reading the sight file still finds a picture under a second old at any
+time; a stream fallen back to 320 by 240 is kept as it comes. That size is
+the size of `camera/image`'s frame ("The camera stream", below), which is
+take a look's picture: the product passes `--full-look 1280x960`.
+
+The eyes make no still of their own for a look (#10152). Take a look's
+picture is a `camera/image` frame that the voice keeps itself ("The voice's
+look from `camera/image`", below). Until #10242 the voice asked the eyes
+for a still (`{"look_full":ID}` on `--permit-socket`), and the eyes waited
+for the head to settle, made the still to fit 64 KiB and 1024 across (184
+KiB at an asked side), marked it with the ask's id and kept it in
+`--full-look-file` for 15 s. All of that is gone:
+
+- `--full-look` alone sets the camera's size; it no longer needs
+  `--full-look-file`.
+- `--full-look-file PATH` and `--full-look-movement on|off`, which older
+  units still pass, are each taken once and ignored, their
+  values never read, with one journal line at start:
+
+  ```text
+  lamp-eyes: --full-look-file is no longer used: the eyes make no still for a look, whose picture is a camera/image frame (#10152)
+  lamp-eyes: --full-look-movement is no longer used: the eyes make no still for a look (#10152)
+  ```
+
+  Either one given twice is refused, as any option is ("unknown or
+  duplicate option").
+- `{"look_full":ID}` on `--permit-socket`, with a side or without, is
+  ignored and asks nothing, as is anything there but the camera's yes and
+  no and `{"close_receipt":N}`. A voice from before #10242 that sends it
+  gets no still, and its look says the eye was shut.
+- Nothing is written to `/run/lampos-eyes/look.jpg` or
+  `/run/lampos-eyes/full-look.jpg`, and the full look's journal lines ("a
+  full look: W by H, N bytes, the head waited for N ms, made in N ms", "no
+  full look: ...", "a full look asked for with the camera shut") are gone.
+  The sight file (`/run/lampos-eyes/sight.jpg`) stays: lamp-control, the
+  dev bridge, lamp-4ace's lamp-policy and the simulator read it.
+
+**The head's settling** (`lamp_msgs::head_settle`, re-exported in
+`lamp_eyes::full_look`, where its tests and
+`crates/eyes/tests/full_look_replay.rs` stay). A look's picture is taken
+once the head has settled. The rule was first written for the eyes' still
+(#842, #1251); the voice's look from `camera/image` waits by it now, and the
+eyes wait for nothing.
 
 1. The head is the body's. It already turns to the face the eyes see
    (`--gaze-socket`) and to a call (`--look-at-name on`); nothing new is
-   asked of it. The still waits only while the head moves, as
-   `body/joint_states` on the bus says (read twenty times a second):
+   asked of it. A look waits only while the head moves, as
+   `body/joint_states` on the bus says:
    `base_yaw`, `head_pitch` or `head_roll` turning faster than 25 counts a
    second (two counts in the 80 ms over which the body works out a joint's
    speed), or asked to a place more than 64 counts from where it stands,
@@ -481,10 +518,10 @@ the ask, or a side outside 320 to 4096, asks nothing):
    resting goals by up to 7 counts, all inside 64. Once the head has moved
    since the ask, a slow reading may be a pause inside the move (52e6 at
    18.88 s: base_yaw at -263 counts a second, then -25 and 0, then +225),
-   so the still waits for 0.3 s with each head joint within 6 counts
+   so the look waits for 0.3 s with each head joint within 6 counts
    (0.0092 rad) of where it stopped, as it does when the body does not say
    how fast the joints turn. Replaying that 52e6 file (an ask every 10 ms,
-   joints read at the ask and every 50 ms, a frame every 33 ms), a still
+   joints read at the ask and every 50 ms, a frame every 33 ms), a picture
    taken while the head turned: 15 of 522 asks with the head turning at the
    ask (15 before), 174 of 531 with it moving within 300 ms (82 before), 0
    of 3,070 with it still (73 before), and ask to still 17 ms at rest (349
@@ -493,7 +530,9 @@ the ask, or a side outside 320 to 4096, asks nothing):
    joint states on the bus (no body, `LAMP_BUS` off on either side) it does
    not wait; a paused body's joints do not turn.
 
-   With `--full-look-movement on` (off unless given) the head settles on
+   With `head_of`'s `movement` argument (the eyes' `--full-look-movement
+   on` while they made a still; no flag sets it now, and the voice's look
+   passes it off) the head settles on
    movement only: no joint's distance to its goal counts, and what is
    waited for is the camera's aim turning faster than 25 counts a second
    about any axis: base yaw, head roll, and in the arm's plane head pitch
@@ -518,75 +557,53 @@ the ask, or a side outside 320 to 4096, asks nothing):
    second it is under a pixel a frame at 1 m and 1024 across. The 0.3 s wait
    after a move, the 160 ms freshness and the 2 s bound are as above. Off,
    the head settles as described above and the arm is not read.
-2. The still is the first frame after that. It is passed as it is when it is
-   a whole JPEG of at most 64 KiB and 1024 across; otherwise it is decoded,
-   shrunk to 1024 across by averaging, and encoded (`jpeg-encoder`, pure
-   Rust) at quality 85, 75, 65 or 50, the first that fits 64 KiB less 64
-   bytes, smaller again if none does. 64 KiB is the provider's image bound
-   (`lamp_gemini::MAX_IMAGE_BYTES`). Each size is tried at quality 50 first,
-   and one that does not fit even then is shrunk without the other three
-   (the same still as before, in fewer encodes). An ask with a side
-   (`full_look::Ask::bounds`) is made the same way to that side across, never
-   enlarged, and to 184 KiB less 64 bytes (`full_look::LARGE_MOST_BYTES`);
-   `--full-look-file` takes up to 184 KiB. Without a side nothing changes.
-3. It is marked with the ask's id: a JPEG comment right after the start of
-   the image, `lamp-look ID` (`full_look::tagged`), a number and nothing
-   more. The voice service takes a still only with its own ask's id, so a
-   still of an earlier ask that is written late, after a newer ask was
-   sent, is never taken for the newer one.
-4. It is written to `--full-look-file` (mode 0600, replaced whole as the
-   sight file is), and removed 15 s later, or when the camera closes. 15 s
-   is how long the voice service waits for a look to begin
-   (`sight::LOOK_BEGINS_WITHIN`): the look goes once the lamp has finished
-   saying it will look, and the still is made while it is saying so. The
-   first build removed it after 3 s, and on lamp-4ace at 03:57 on
-   2026-10-16 the first full-size still was made 2 s after the ask and the
-   look went without it, its answer 8.52 s after the end of speech against
-   4.63 s for the next look, which got its still (#842). One line in the journal: its size, its bytes,
-   how long the head was waited for and how long it took to make. No
-   picture is logged.
-
-No still within 2.5 s of the ask (no frame, a frame that does not decode)
-and there is none: the voice service's look then says the eye was shut
-(`NO_LOOK_NOTE`), rather than guess from nothing.
+2. The picture is the first frame captured after that. No frame within
+   2.5 s of the ask (`head_settle::GIVE_UP_US`) and there is none: the
+   look then says the eye was shut (`NO_LOOK_NOTE`), rather than guess
+   from nothing.
 
 **The voice's look from `camera/image`** (#10152, the product owner's rule
 that every program but the eyes takes its pictures from the camera's topic;
 always so since #10242, with no switch). The voice never sends
-`{"look_full":ID}` and reads neither `--full-look-file` nor the sight file
-for a look; the eyes make no still for it, and no product part asks them
-for one now. The voice waits for the head itself, by the
-same rule as step 1 (`lamp_msgs::head_settle`, moved out of
-`full_look.rs` unchanged so both read one rule; without
-`--full-look-movement`, which the product doesn't pass), reading
+`{"look_full":ID}` and reads no file of the eyes' for a look but
+`camera/image`'s own; the eyes make no still for it. The voice waits for
+the head itself, by the rule above (with `movement` off), reading
 `body/joint_states` with every frame that comes (25 a second since #10314)
 and every 50 ms without one, and the still is the first `camera/image`
 frame captured after the reading that found the head settled: the
 camera's own 1280 by 960 MJPEG (a median of 136 KB in the eyes'
 recordings), as it is when it fits 184 KiB with the ask's id
-(`lamp_gemini::MAX_LOOK_IMAGE_BYTES`), and shrunk to fit as in step 2 when
-it does not (1.6% of the recorded frames), marked as in step 3 and kept in
-the voice's own `/run/lampos-voice/look.jpg` (0600, its time the frame's
-capture). A side asked (`{"side":N}`, #941) is not made: the frame is the
-camera's size. The eyes publish `camera/image` always with the bus since
-#10156 (before it, only with `LAMP_EYES_CAMERA_IMAGE=on`). With no still
-asked of them, the eyes take a look as pending while the voice listens on
-`camera/image` by its look's name (`voice_look`,
-`ImageRef::LOOK_SUBSCRIBER`), which it does only while a look waits
-(`full_look::look_listens`, read only when a try at the full size is due):
-a stream fallen back to 320 by 240 is not closed to try the full size
-(`full_look::Upgrade`) in the middle of a look, as with an asked still. The voice's
-side, its checks on each frame and its timing are in
+(`lamp_gemini::MAX_LOOK_IMAGE_BYTES`). One that does not (1.6% of the
+recorded frames) is decoded and encoded again (`jpeg-encoder`, pure Rust)
+at quality 85, 75, 65 or 50, the first that fits, each size tried at 50
+first and shrunk by a quarter, by averaging, when even that does not fit
+(`look_topic::fit`, as the eyes once made their still fit). It is marked
+with the ask's id, a JPEG comment right after the start of the image,
+`lamp-look ID` (`look_topic::tagged`), so a still of an earlier ask kept
+late is never taken for a newer one, and kept in the voice's own
+`/run/lampos-voice/look.jpg` (0600, its time the frame's capture). It is
+removed 15 s after it was kept (`look_topic::KEPT`, as long as the worker
+takes it for), or as soon as the camera's permission ends. 15 s is how
+long a look may wait to begin (`sight::LOOK_BEGINS_WITHIN`): the eyes'
+first build removed their still after 3 s, and on lamp-4ace on 2026-10-16
+a look that began late went without it (#842). No picture is logged. A
+side asked (`{"side":N}`, #941) is not made: the frame is the camera's
+size. The eyes publish `camera/image` always with the bus since #10156
+(before it, only with `LAMP_EYES_CAMERA_IMAGE=on`). The eyes take a look
+as pending while the voice listens on `camera/image` by its look's name
+(`voice_look`, `ImageRef::LOOK_SUBSCRIBER`), which it does only while a
+look waits (`full_look::look_listens`, read only when a try at the full
+size is due): a stream fallen back to 320 by 240 is not closed to try the
+full size (`full_look::Upgrade`) in the middle of a look. The voice's side,
+its checks on each frame and its timing are in
 [second-voice.md](second-voice.md) ("A look's picture from
-`camera/image`"). The eyes' side of `{"look_full":ID}` and
-`--full-look-file` stays, though nothing asks for that still now: no
-product part, and not the virtual lamp either, whose stand-in eyes say
-`camera/image` frames for its voice's looks as the eyes do
-([simulator-lamp.md](simulator-lamp.md), "Take a look"), so no still is
-made. Taking it out, and the sight file once its last readers move, are
-follow-ups of the topic rule (#10152).
+`camera/image`"). The virtual lamp's stand-in eyes say `camera/image`
+frames for its voice's looks as the eyes do
+([simulator-lamp.md](simulator-lamp.md), "Take a look"). Taking the sight
+file out once its last readers move is a follow-up of the topic rule
+(#10152).
 
-The stream is not switched to a larger mode for the still and back. On UVC a
+The stream is not switched to a larger mode for a look and back. On UVC a
 mode switch is a stop and a start, and lamp-52e6's camera often fails to
 start again for 6 to 18 minutes (#763), which would leave the lamp unable to
 see faces. One mode, opened once, costs a larger decode on every look
@@ -598,10 +615,10 @@ seconds, one try every five), then at 320 by 240 and the full size in turn
 and one that lasts minutes (lamp-52e6 and lamp-4ace refused StreamOn for 6
 to 18 minutes after a close, #763; lamp-4ace 169 times in 14 minutes on
 2026-10-16) lets the eyes see at 320 by 240 as soon as the camera allows,
-with the still then whatever that stream gives. A stream at 320 by 240 for
+with a look's picture then whatever that stream gives. A stream at 320 by 240 for
 want of the full size is closed and tried at the full size once
 (`full_look::Upgrade`) after it has run 10 minutes with nobody in view and no
-look asked for, so nobody sees the eyes shut; if that does not open, it is
+look waiting for its frame, so nobody sees the eyes shut; if that does not open, it is
 back at 320 by 240 by the turns above and the next try is 30 minutes later,
 then every hour. One journal line for each try ("closing the camera to try
 the full size again (try N)") and the usual "camera open, W by H" after it.
@@ -679,13 +696,13 @@ refused at SetFormat: the camera sizes a 1280 by 960 MJPG buffer at
 frame bound 16 MiB (two bytes a pixel is 15,980,544 there; the frame buffer
 is allocated zeroed, and only what a frame uses is touched).
 
-Measured on a laptop (Apple M-series, release build), not yet on a lamp: a
-1280 by 960 synthetic frame of 548 KB made into a 768 by 576 still of
-58.5 KB in 38 to 65 ms. The camera's own frames compress better than that
-fixture, so a real frame should come out larger. The lamp's ARM cores are
-several times slower; the eyes' journal line gives the real time. What the
-larger decode costs on every look, in time and heat, is to be measured on
-the lamp before the switch is left on (the eyes' ten-second line gives the
+Measured on a laptop (Apple M-series, release build), not on a lamp,
+while the eyes made a still (before #10152): a 1280 by 960 synthetic frame
+of 548 KB made into a 768 by 576 still of 58.5 KB in 38 to 65 ms. The
+voice's look now sends the camera's own frame when it fits 184 KiB, and
+fits the rest the same way ("The voice's look from `camera/image`",
+above). What the larger decode costs on every look, in time and heat, is
+to be measured on the lamp before the switch is left on (the eyes' ten-second line gives the
 milliseconds a look): at 320 by 240 a look takes 64 to 81 ms on lamp-52e6
 today, and a frame of 1280 by 960 has sixteen times the pixels to decode.
 That time is how quickly the head follows a face and what is left for the
@@ -693,22 +710,22 @@ voice. Compare it, and the eyes' processor time, at both sizes on lamp-4ace
 and lamp-52e6 and write the numbers here; if the full size is too slow,
 640x480 is the knob.
 
-On the voice service's side, since #10242 a look's still is not this one:
-the voice takes it from `camera/image` itself, when the lamp says it will
-look, or when a skill's tool that looks is called (#941), whatever the
-model says then ("The voice's look from `camera/image`", above;
+On the voice service's side, a look's still is taken from `camera/image`
+by the voice itself, when the lamp says it will look, or when a skill's
+tool that looks is called (#941), whatever the model says then ("The
+voice's look from `camera/image`", above;
 [speaking-first.md](speaking-first.md), "Taking a look"). `--full-look`
-still sets the camera's size, which is the size of that frame. Privacy is
+sets the camera's size, which is the size of that frame. Privacy is
 as before: the still goes with the one look it was taken for, is on the
 lamp for at most 15 s, in memory, and is never kept or logged.
 
-#### A larger still for writing on paper (#941)
+#### A larger picture for writing on paper (#941)
 
-Desk tutor reads handwriting, which a 1024-across still of a page does not
-keep. The ask names the still's longer side, `"side":3264` for the whole
-frame of a camera run at `--full-look 3264x2448`, and the still is made to
-184 KiB instead of 64. Why 184 KiB: the provider worker sends a still as
-base64 in one websocket message, and `lamp_gemini` bounds every message at
+Desk tutor reads handwriting, which a 1024-across still of a page (the
+eyes' still, until #10242) did not keep. A look's picture is the camera's
+own frame, as large as `--full-look` runs it (the whole frame of a camera
+run at `--full-look 3264x2448`), up to 184 KiB instead of 64. Why 184
+KiB: the provider worker sends a still as base64 in one websocket message, and `lamp_gemini` bounds every message at
 `MAX_WIRE_BYTES`, 256 KiB (its write buffer `MAX_WIRE_BYTES` + 4 KiB, so a
 larger message fails to send). 184 KiB is 245 KiB as base64, which leaves
 room for the look's note (`MAX_NOTE_BYTES`, 1 KiB) and the JSON. Google's
@@ -717,13 +734,12 @@ one. The voice takes it: a full look's still is read up to 184 KiB
 (`sight::fresh_up_to`) and goes in the look's written turn up to
 `lamp_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB, the turn refused if it is not
 one message under `MAX_WIRE_BYTES`. Pictures with speech (`try_image`) stay
-at 64 KiB. The voice asks for a side with `LAMP_LOOK_FULL_SIDE=N` for every
-look, or for one look (`sight::Look::side_next`, a skill tool's
-`look = { side = N }` once #984 carries it; [speaking-first.md](speaking-first.md)).
-Since #10242 the voice takes its look's picture from `camera/image` and
-asks the eyes for no still, so no side is made: the picture is the
-camera's own frame, as large as `--full-look` runs it, and the voice's
-journal says a side was asked.
+at 64 KiB. One look may still ask a side (`sight::Look::side_next`, a
+skill tool's `look = { side = N }` once #984 carries it;
+[speaking-first.md](speaking-first.md)). No side is made: the picture is
+the camera's own frame, and the voice's journal says a side was asked. The
+eyes made a still at an asked side until #10242; `LAMP_LOOK_FULL_SIDE=N`,
+which asked a side for every look, went with it (#10152).
 What the model makes of it is set by its own media resolution:
 `small_pictures` (`MEDIA_RESOLUTION_LOW`) would undo the detail.
 
@@ -736,17 +752,19 @@ past 4 s added to a look, and on lamp-52e6 and lamp-4ace a start after a
 close is refused for 6 to 18 minutes now and then (#763), which would leave
 someone sitting at the desk with the lamp unable to see them. One mode costs
 the decode instead, on every look. Measured on a laptop (Apple M-series,
-release build, `full_look::tests::the_camera_s_largest_frame_fits_the_larger_bound`),
-a synthetic 3264 by 2448 frame of 3.27 MB, noisier than a page of paper:
-the detector's decode 37 to 50 ms (one run 227 ms), the working frame 41 to
-62 ms, and a still of 1377 by 1033 and 186,605 bytes in 222 to 509 ms (500 ms
-before the quality-50-first order). That is six and a half times 1280 by
+release build, `full_look::tests::the_camera_s_largest_frame_fits_the_larger_bound`,
+a test that went with the eyes' still, #10152), a synthetic 3264 by 2448
+frame of 3.27 MB, noisier than a page of paper: the detector's decode 37
+to 50 ms (one run 227 ms), the working frame 41 to 62 ms, and the eyes'
+still of 1377 by 1033 and 186,605 bytes in 222 to 509 ms (500 ms before
+the quality-50-first order). That is six and a half times 1280 by
 960's pixels, and a look decodes the frame twice (detector and working frame); at
 320 by 240 a look takes 64 to 81 ms on lamp-52e6, so expect several hundred
 ms a look on the lamp, fewer looks a second while a face is followed, and
 more heat. Still to be measured on lamp-52e6: the rate the camera gives at
 3264x2448 (the eyes ask for 25 a second, their one rate since #10152), a look's ms and the eyes'
-processor time at 1280x960 and 3264x2448, and how long the still takes. A
+processor time at 1280x960 and 3264x2448, and how long the voice takes to
+fit a frame that large (`look_topic::fit`). A
 still that takes longer than the voice service's `STILL_WAIT` (2.6 s from
 the ask, with up to 2 s of it settling) goes unsent. If the large size is
 too slow, 2592x1944 or 2048x1536 are the knob.
@@ -822,7 +840,7 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
   second otherwise (250 ms, also while the eyes look less often with nobody
   there, so someone arriving is looked at as soon as before). A quicker
   cadence decided after a look (the face moved, a second face, another name,
-  a full look or remember asked) so begins from the look after: at most one
+  a remember asked) so begins from the look after: at most one
   look 250 ms later than without `,asd`. The line also says `"shares":true`:
   while a line is heard, lamp-npu's answer may give Light-ASD's visual run a
   window (`"next_after_ms":N`, at most once for each of its reads a second),
@@ -3944,8 +3962,8 @@ said, the eyes keep the sitting in `/run/lampos-eyes-kept/sitting.json`
 folder is `lampos`'s, 0700, made at boot by the product's tmpfiles
 (install.md), on tmpfs, so a reboot empties it. It is not the eyes'
 runtime folder `/run/lampos-eyes`, which each start and stop still
-empty, the folder itself kept ("The runtime folder"), so no sight frame,
-full look or known file outlives the run that wrote it. The
+empty, the folder itself kept ("The runtime folder"), so no sight frame
+or known file outlives the run that wrote it. The
 file holds the boot id, when it was written, when the sitting began, when
 and where the sitter's face was last seen (its box and pitch), the
 sitting's baseline and the state said, on the bus's monotonic clock. Never
@@ -5372,7 +5390,7 @@ hold as before, so the eyes decide exactly as they did.
 lamp-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/lampOS/eyes/face_detection_yunet_2023mar.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock
 ```
 
-Every option shown is required; `--sight-file ABSOLUTE_PATH`, `--leave-still-faces on`, `--steady-rate on`, `--look-on-change on` (with `--glance-log ABSOLUTE_PATH`) and `--full-look 1280x960 --full-look-file /run/lampos-eyes/full-look.jpg` (up to `3264x2448`) may be added, the last with `--full-look-movement on`, and `--mouth-model ABSOLUTE_PATH` (with `--mouth-on-heard on` and `--mouth-runtime ABSOLUTE_PATH`). `--mouth-diagnostics on` observes the already enabled speaking judge as described above.
+Every option shown is required; `--sight-file ABSOLUTE_PATH`, `--leave-still-faces on`, `--steady-rate on`, `--look-on-change on` (with `--glance-log ABSOLUTE_PATH`) and `--full-look 1280x960` alone (up to `3264x2448`; `--full-look-file` and `--full-look-movement`, from units before #10152, are taken once and ignored, "A full look" above) may be added, and `--mouth-model ABSOLUTE_PATH` (with `--mouth-on-heard on` and `--mouth-runtime ABSOLUTE_PATH`). `--mouth-diagnostics on` observes the already enabled speaking judge as described above.
 `--usb` is `VENDOR:PRODUCT@TOPOLOGY`, the two numbers as four hex digits; or
 `VENDOR:PRODUCT` alone (#2190). `--device` is given only with a port, and
 may be left out. Without it, at each open the eyes take the one camera with

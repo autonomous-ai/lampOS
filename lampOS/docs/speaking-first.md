@@ -283,14 +283,15 @@ giving the model one with everything said was switched off).
   (`FULL_FRESH`, as long as a look may wait to begin, and as long as the
   keeper keeps the still; at 3 s a look that began late went without it, #842),
   and of up to 184 KiB instead of 64 (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`).
-- A still for writing on paper (#941): with `LAMP_LOOK_FULL_SIDE=N` (320 to
-  4096, off unless set) every full look asks for a still N across; `side`
-  goes into `look_full_asked` in the record. Not made since #10242: the
-  still is the camera's own frame from `camera/image`, and the journal says
-  a side was asked. One look may ask
-  its own side instead (`sight::Look::side_next`): what a skill tool's look
-  step will ask with `look = { side = N }` once skill tools (#984) carry it to
-  the voice. Unset and unasked, the ask and the still are as before.
+- A still for writing on paper (#941): one look may ask its own side, 320
+  to 4096 (`sight::Look::side_next`): what a skill tool's look step will
+  ask with `look = { side = N }` once skill tools (#984) carry it to the
+  voice; `side` goes into `look_full_asked` in the record. Not made since
+  #10242: the still is the camera's own frame from `camera/image`, as large
+  as the eyes' `--full-look` runs the camera (1280 by 960 on the product),
+  and the journal says a side was asked. `LAMP_LOOK_FULL_SIDE`, which asked
+  a side for every look, is gone (#10152): it shaped only the eyes' still,
+  and the eyes make none. Unasked, the ask and the still are as before.
 - A skill tool's look (#941): a function whose answer has `"look": true`
   (`lamp-skills`, `look = true`; [skills.md](skills.md)) is a full look for
   its turn whether or not the model then says "Let me look". Once the answer
@@ -327,10 +328,9 @@ giving the model one with everything said was switched off).
   never guess what it might be." A full look without its own still goes
   with no picture and the note that the eye was shut and it could not see,
   to say so plainly and never guess (`NO_LOOK_NOTE`): no
-  still, an earlier look's still the eyes still hold, a cancelled look's
-  still written after this ask, or eyes started
-  without `--full-look`, which write no still. A write time could not tell these apart; the id
-  does.
+  still, an earlier look's still the keeper still holds, or a cancelled
+  look's still written after this ask. A write time could not tell these
+  apart; the id does.
   Without the variable nothing is asked, waited for or said differently.
 
 - What the person asked and told it, beside the picture (#7814, always
