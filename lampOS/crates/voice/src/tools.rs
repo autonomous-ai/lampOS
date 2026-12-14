@@ -4140,7 +4140,7 @@ mod tests {
             make_skill: false,
             schedule_tools: true,
             schedule_speak: true,
-            who: Some("/run/lampos-eyes/request.sock".into()),
+            who: Some("/run/lampos-eyes/who.sock".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
             remember_speaker: true,
