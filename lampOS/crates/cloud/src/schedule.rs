@@ -22,11 +22,8 @@ pub const SOCKET_ENVIRONMENT: &str = "LAMP_SCHEDULE_SOCKET";
 /// The client on [`SOCKET_ENVIRONMENT`]'s socket, lamp-schedule's default
 /// when unset; none for a path that can't be used, said once.
 pub fn from_environment() -> Option<Adapter> {
-    client(
-        std::env::var_os(SOCKET_ENVIRONMENT)
-            .as_deref()
-            .map(Path::new),
-    )
+    let socket = std::env::var_os(SOCKET_ENVIRONMENT);
+    client(socket.as_deref().map(Path::new))
 }
 
 fn client(socket: Option<&Path>) -> Option<Adapter> {
