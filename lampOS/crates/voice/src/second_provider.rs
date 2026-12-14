@@ -10374,6 +10374,11 @@ impl Engine {
                 let shared = self.shared.clone();
                 let begun = Instant::now();
                 let task = tokio::spawn(async move {
+                    // Quoted data cannot reach either chat on the agent route.
+                    // Keep it out of look enrichment and resumable speech too.
+                    if quoted && shared.services.agent_route() {
+                        return agent_reply::say_quote(&shared, request, &text).await;
+                    }
                     let text = match told {
                         Some((ask, hits)) => {
                             look_told_text(&shared, request, &ask, hits, text).await
@@ -10501,7 +10506,7 @@ impl Engine {
                             } else {
                                 format!(" {}", item.trim())
                             };
-                            if play_words(
+                            match play_words(
                                 &shared,
                                 (request, Instant::now()),
                                 (&line, None, crate::say::tts_cache::MOST_FRAMES as usize),
@@ -10509,9 +10514,23 @@ impl Engine {
                                 true,
                             )
                             .await
-                            .is_none()
                             {
-                                return;
+                                None => return,
+                                Some((0, _)) => {
+                                    shared
+                                        .emit(ProviderOutput::TurnFailed {
+                                            request,
+                                            stage: if index == 0 {
+                                                FailedStage::AwaitingResponse
+                                            } else {
+                                                FailedStage::Responding
+                                            },
+                                            reason: Fault::StalledResponse,
+                                        })
+                                        .await;
+                                    return;
+                                }
+                                Some(_) => {}
                             }
                         }
                         return complete_fixed(&shared, request).await;

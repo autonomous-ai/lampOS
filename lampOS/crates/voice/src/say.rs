@@ -688,8 +688,8 @@ impl Words {
 }
 
 /// The written turn for an add-on's line: quoted, marked untrusted and never
-/// an instruction, the model free to leave it unsaid. Both routes take it
-/// from here, so they say it alike.
+/// an instruction. Local chat can leave it unsaid. The agent route reads
+/// the validated payload directly without asking a model.
 pub fn quoted_turn(line: &str) -> String {
     let line: String = line.chars().filter(|c| !matches!(c, '«' | '»')).collect();
     format!(
@@ -738,6 +738,21 @@ pub fn made_words(turn: &str) -> Option<&str> {
         .strip_prefix('«')?
         .strip_suffix('»')
         .filter(|words| !words.is_empty() && !words.contains(['«', '»']))
+}
+
+/// Recover only the payload of a canonical quoted say. Matching the whole
+/// envelope keeps a malformed note or nested quote out of speech. The caller
+/// must also check the written turn's quoted bit.
+pub(crate) fn quoted_words(turn: &str) -> Option<&str> {
+    let (_, tail) = turn.split_once('«')?;
+    let words = tail.strip_suffix('»')?;
+    if words.is_empty() || words.chars().any(char::is_control) {
+        return None;
+    }
+    ((words.len() <= MOST_QUOTED_BYTES && quoted_turn(words) == turn)
+        || (words.len() <= MOST_AGENT_BYTES && agent_turn(words) == turn)
+        || (words.len() <= MOST_WORDS_BYTES && made_turn(words) == turn))
+        .then_some(words)
 }
 
 /// Where the words of a `from` ask are kept, in the voice.
