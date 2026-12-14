@@ -103,6 +103,22 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
 
+## Ghi chữ nghe được của câu ngắn (#9784, `LAMP_SHORT_LINE_TEXT`)
+
+Tắt trừ khi đặt đúng `on`; **không bao giờ nằm trong unit sản phẩm, vì nó ghi chữ
+nghe được vào journal.** Chỉ được bật bằng drop-in `/run` của kit trên đèn thử,
+nơi chỉ có giọng tổng hợp và không có người (không bao giờ trên Kai hay đèn có
+phiên của người thật), và kit gỡ nó khi trả đèn (Lead, 13/12, #9784). Trên route
+thứ hai, một câu từ 1 đến 3 từ được trả lời (không bị giữ như chỉ gọi tên) ghi
+`request N: a short line is answered: heard "<chữ>", …
+(LAMP_SHORT_LINE_TEXT)`, chữ cắt còn tối đa 80 ký tự (`short_line_text`).
+Ngoài ra không đổi gì.
+
+Trong bảng công tắc nó được đếm là `setting` (công cụ chỉ dành cho kit), không
+phải một hành vi đang tắt. Test
+`short_line_text_absent::no_unit_under_deploy_sets_the_short_line_text_switch`
+fail nếu bất kỳ unit nào dưới `lampOS/deploy/` đặt nó (PM, 14/12).
+
 ## Tên sau lời chào cũng là gọi tên (#9995, `LAMP_NAME_ALONE_GREETED`)
 
 Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
