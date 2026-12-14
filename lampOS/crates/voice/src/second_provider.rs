@@ -12065,6 +12065,19 @@ async fn spoken(
     // #6992). Like `interim`, only while `words_said` is taken: for a line in
     // the clear, with `LAMP_SECOND_UNFINISHED_WAIT` alone.
     let mut line_words: Vec<String> = Vec::new();
+    // The line's words as the say-trigger rule reads them (#10046): like
+    // `line_words`, but a result after one that was not final stands in its
+    // place, since each of a segment's results gives the whole segment so
+    // far and may change its first words ("Win I", then "When I say
+    // ocean,"). Whether each was final comes beside it (`said_finals`); a
+    // listener that does not tell is taken as final.
+    let mut said_finals = if shared.unfinished_words && words_said.is_some() {
+        listener.said_finals()
+    } else {
+        None
+    };
+    let mut say_words: Vec<String> = Vec::new();
+    let mut say_open = false;
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
     let mut setup_capture_valid = crate::onboarding::walk_v2::on()
@@ -12079,7 +12092,23 @@ async fn spoken(
                     add_line_words(&mut line_words, &words);
                 }
                 if shared.unfinished_words {
-                    let unfinished = crate::unfinished_words::trailing(&words);
+                    // The line's words so far, not this segment's alone: a
+                    // pause of 300 ms or more starts a new segment, and the
+                    // say-trigger rule reads the line's start (#10046,
+                    // Reviewer-lead's P2-1 on #10316). The last word is
+                    // this result's either way.
+                    let finished = said_finals
+                        .as_mut()
+                        .and_then(|finals| finals.try_recv().ok())
+                        .is_none_or(|(finished, _)| finished);
+                    if !words.trim().is_empty() {
+                        if say_open {
+                            say_words.pop();
+                        }
+                        add_line_words(&mut say_words, &words);
+                        say_open = !finished;
+                    }
+                    let unfinished = crate::unfinished_words::trailing(&say_words.join(" "));
                     if unfinished != told_unfinished {
                         told_unfinished = unfinished;
                         shared.emit(ProviderOutput::WordsEnd { request, unfinished }).await;
