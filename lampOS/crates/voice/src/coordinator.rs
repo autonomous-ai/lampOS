@@ -102,13 +102,6 @@ use ring_trace::RingTrace;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 pub const MAX_DIRECTED_SECONDS: u64 = 600;
 const INPUT_READINESS_TIMEOUT: Duration = Duration::from_secs(25);
-/// `on`, with `LAMP_REACH_PROBE`, for a link down
-/// while the internet answers (a relay outage) and nothing else can answer:
-/// speech is then a local-only turn that says the service's line once, with
-/// the offline breath, instead of being dropped without a word (#830, the
-/// first builder's (C)). Silent until its recording is provisioned. Off
-/// unless set.
-pub const SERVICE_DOWN_LINE_ENVIRONMENT: &str = "LAMP_SERVICE_DOWN_LINE";
 const DIAGNOSTIC_SHUTDOWN_GRACE: Duration = Duration::from_millis(750);
 /// The workers' shared grace on a stop without audio diagnostics, as `serve`
 /// always runs. A worker not gone by then is killed and reaped.
@@ -6594,17 +6587,9 @@ fn conversation_with_gate_inner(
     // The ring the link's check was last asked for, by its Schedule id and
     // delivery, so it is asked once (`offline_rings::asks_link_check`).
     let mut link_check_asked: Option<(u64, u64)> = None;
-    // With `LAMP_REACH_PROBE=on`: a link down while the internet answers is
-    // not the home's outage, and the voice waits for the probe's verdict
-    // before it says one (#830).
-    let reach_on =
-        offline_voice && std::env::var(REACH_PROBE_ENVIRONMENT).ok().as_deref() == Some("on");
-    let mut reach = reach_verdict(reach_on, lamp_bus::Bus::from_environment());
+    // Health distinguishes a service outage from a lost internet connection.
+    let mut reach = reach_verdict(lamp_bus::Bus::from_environment());
     leases.keep(rig, owner, &mut stalls)?;
-    // With `LAMP_SERVICE_DOWN_LINE=on` too: a link down while the internet
-    // answers says the service's line once instead of nothing (#830).
-    let service_down_line =
-        reach_on && std::env::var(SERVICE_DOWN_LINE_ENVIRONMENT).ok().as_deref() == Some("on");
     // Since when the link has been down, for the grace the bus also gives it.
     let mut link_down_since: Option<u64> = None;
     // Since when "I'm back online." is owed, if it is.
@@ -7761,13 +7746,13 @@ fn conversation_with_gate_inner(
             link_down_since.get_or_insert(clock);
             back_owed_since = None;
         }
-        let verdict = if link_down_since.is_some() {
+        let verdict = if offline_voice && link_down_since.is_some() {
             reach(clock)
         } else {
             None
         };
         let offline = offline_now(offline_voice, link_down_since, clock, verdict);
-        let service_down = service_down_now(service_down_line, link_down_since, clock, verdict);
+        let service_down = service_down_now(offline_voice, link_down_since, clock, verdict);
         let paused = (rig.paused)();
         let unasked_paused = paused;
         // Near the end of the lamp's day, what nobody asked for is shed: a
@@ -18284,62 +18269,42 @@ fn commit_offline_input(
 /// the offline voice, and only once the link has been down for the
 /// grace the bus gives it (`lamp/online`), so a session renewing itself is
 /// not an outage. Without the switch, never: every turn is as before.
-/// With `LAMP_REACH_PROBE=on` and no verdict from the probe, how long the
-/// link is down before the voice takes it for no internet all the same: the
-/// link's grace, the probe's bound and two of health's report periods, so a
-/// probe that answers always comes first (El on #1247), and a lamp whose
-/// `lamp-health` does not run is still said offline.
+/// When Health has no verdict, allow time for a probe before reporting
+/// an internet outage. A missing Health service cannot block notice forever.
 pub const REACH_WAIT_US: u64 = crate::bus_out::LINK_GRACE_US + 5_000_000;
 
-/// Whether the lamp is offline for its words and its light (#830): with the
-/// switch, the link down past its grace. With the probe on (`reach` is
-/// `Some`), only on its verdict: the internet answering is never offline,
-/// the internet not answering is, and with no verdict yet only after
-/// [`REACH_WAIT_US`].
+/// Only continuous voice reports outages. A fresh negative verdict is
+/// sufficient after the link grace. Missing verdicts get the longer wait.
 fn offline_now(
-    switch: bool,
+    continuous: bool,
     link_down_since: Option<u64>,
     clock: u64,
-    reach: Option<Option<bool>>,
+    reach: Option<bool>,
 ) -> bool {
-    let Some(down_for) = link_down_since.map(|since| clock.saturating_sub(since)) else {
+    let Some(since) = link_down_since else {
         return false;
     };
-    switch
-        && down_for >= crate::bus_out::LINK_GRACE_US
+    let down_for = clock.saturating_sub(since);
+    continuous
         && match reach {
-            None | Some(Some(false)) => true,
-            Some(Some(true)) => false,
-            Some(None) => down_for >= REACH_WAIT_US,
+            Some(false) => down_for >= crate::bus_out::LINK_GRACE_US,
+            Some(true) => false,
+            None => down_for >= REACH_WAIT_US,
         }
 }
 
-/// Whether the voice service alone is down for the lamp's words and its
-/// light (#830, `LAMP_SERVICE_DOWN_LINE`): with the switch, the link down
-/// past its grace while the probe finds the internet answering. No verdict,
-/// or the internet not answering, is not this ([`offline_now`] has those).
+/// A service outage requires positive evidence that the internet answers.
 fn service_down_now(
-    switch: bool,
+    continuous: bool,
     link_down_since: Option<u64>,
     clock: u64,
-    reach: Option<Option<bool>>,
+    reach: Option<bool>,
 ) -> bool {
-    switch
+    continuous
+        && reach == Some(true)
         && link_down_since
             .is_some_and(|since| clock.saturating_sub(since) >= crate::bus_out::LINK_GRACE_US)
-        && reach == Some(Some(true))
 }
-
-/// `on` for the voice to take its link down for no internet only while
-/// `lamp/online` does not say the internet answers (`LAMP_REACH_PROBE`,
-/// #830). With it, a link down because the relay is, while
-/// `lamp-health --reach-probe on` finds the internet answering, gives no
-/// offline line and no offline breath: it is the service's trouble, not
-/// the home's internet. Only the second route answers then
-/// (`LAMP_VOICE_SECOND_CONFIG`, with its down line);
-/// without it, speech is dropped without a word (`accepted_without_cloud`),
-/// so set this where the second route is. Off unless set.
-pub const REACH_PROBE_ENVIRONMENT: &str = "LAMP_REACH_PROBE";
 
 /// The probe's verdict in the kept `lamp/online`: fresh, well formed and
 /// from `reach` (`lamp-health`'s probe), whether the internet answers. A
@@ -18352,29 +18317,22 @@ fn reach_verdict_in(message: Option<lamp_bus::Message>) -> Option<bool> {
         .and_then(|online| online.online)
 }
 
-/// The probe's verdict, asked while the link is down, at most once a
-/// second, never waiting longer than a file read. `None` without the switch
-/// (the link alone decides, as before); `Some(None)` with it and no verdict.
-type ReachVerdict = Box<dyn FnMut(u64) -> Option<Option<bool>>>;
+/// Read a fresh Health verdict at most once per second during an outage.
+type ReachVerdict = Box<dyn FnMut(u64) -> Option<bool>>;
 
-fn reach_verdict(on: bool, bus: io::Result<lamp_bus::Bus>) -> ReachVerdict {
-    if !on {
-        return Box::new(|_| None);
-    }
+fn reach_verdict(bus: io::Result<lamp_bus::Bus>) -> ReachVerdict {
     let bus = bus.ok();
     let mut last: Option<(u64, Option<bool>)> = None;
     Box::new(move |clock| {
-        let Some(bus) = bus.as_ref() else {
-            return Some(None);
-        };
+        let bus = bus.as_ref()?;
         if let Some((at, verdict)) = last
             && clock.saturating_sub(at) < 1_000_000
         {
-            return Some(verdict);
+            return verdict;
         }
         let verdict = reach_verdict_in(bus.latest(lamp_msgs::Online::TOPIC).ok().flatten());
         last = Some((clock, verdict));
-        Some(verdict)
+        verdict
     })
 }
 
@@ -21254,22 +21212,14 @@ mod tests {
     #[test]
     fn the_probe_verdict_is_read_from_lamp_online_only_when_it_is_from_reach() {
         use lamp_msgs::Online;
-        // Off: no verdict asked at all, the link alone decides.
-        assert_eq!(
-            reach_verdict(false, lamp_bus::Bus::new("not/absolute"))(0),
-            None
-        );
-        // On, with a bus it cannot reach: no verdict.
-        assert_eq!(
-            reach_verdict(true, lamp_bus::Bus::new("not/absolute"))(0),
-            Some(None)
-        );
+        // With a bus it cannot reach: no verdict.
+        assert_eq!(reach_verdict(lamp_bus::Bus::new("not/absolute"))(0), None);
         let root = std::env::temp_dir().join(format!("lamp-voice-reach-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let bus = lamp_bus::Bus::new(&root).unwrap();
         // Nothing kept: no verdict.
-        assert_eq!(reach_verdict(true, Ok(bus.clone()))(0), Some(None));
+        assert_eq!(reach_verdict(Ok(bus.clone()))(0), None);
         let mut health = bus
             .publisher_declared(Online::TOPIC, &Online::declaration(), "health")
             .unwrap();
@@ -21282,27 +21232,27 @@ mod tests {
         health
             .publish_json(1, &said(Some(false), "voice", Some(30)))
             .unwrap();
-        assert_eq!(reach_verdict(true, Ok(bus.clone()))(0), Some(None));
+        assert_eq!(reach_verdict(Ok(bus.clone()))(0), None);
         health
             .publish_json(2, &said(Some(true), "voice", None))
             .unwrap();
-        assert_eq!(reach_verdict(true, Ok(bus.clone()))(0), Some(None));
+        assert_eq!(reach_verdict(Ok(bus.clone()))(0), None);
         // From the probe: its verdict.
         health
             .publish_json(3, &said(Some(false), "reach", Some(9)))
             .unwrap();
-        assert_eq!(reach_verdict(true, Ok(bus.clone()))(0), Some(Some(false)));
+        assert_eq!(reach_verdict(Ok(bus.clone()))(0), Some(false));
         health
             .publish_json(4, &said(Some(true), "reach", None))
             .unwrap();
-        let mut reader = reach_verdict(true, Ok(bus.clone()));
-        assert_eq!(reader(0), Some(Some(true)));
+        let mut reader = reach_verdict(Ok(bus.clone()));
+        assert_eq!(reader(0), Some(true));
         // Read at most once a second: a change shows only after it.
         health
             .publish_json(5, &said(Some(false), "reach", Some(10)))
             .unwrap();
-        assert_eq!(reader(999_999), Some(Some(true)));
-        assert_eq!(reader(1_000_000), Some(Some(false)));
+        assert_eq!(reader(999_999), Some(true));
+        assert_eq!(reader(1_000_000), Some(false));
         let _ = fs::remove_dir_all(&root);
     }
 
