@@ -60,7 +60,7 @@ pub fn farthest(yaw_reach: u16) -> [i16; 5] {
 /// The most a move may take each joint from the pose on a lamp that is on
 /// its hardware ranges (the person, 14:04 on 10 Nov: 90% of them): what a
 /// check that does not know the lamp asks when the lamp may be one of those
-/// ([`Reach::ANY`]: the door with `LAMP_BODY_APP_REACH` on, the SDKs), more
+/// ([`Reach::ANY`]: the door with the app's reach on, the SDKs), more
 /// than any lamp's 90% of its own range, so that nothing refuses what the
 /// body would take. The body judges the move against its own [`Reach`].
 pub const CEILING: [u16; 5] = [1_300, 1_300, 1_300, 1_000, 1_000];
@@ -106,36 +106,11 @@ impl Reach {
     }
 }
 
-/// `LAMP_BODY_APP_REACH=on` (the person, 14:04 on 10 Nov: "unblock all, or
-/// cap at 90% of the hardware limit; we're building toys for dev"): what a
-/// computer's move may take each joint is 90% of the joint's hardware range
-/// from its pose (`moves::Reach::of_hardware`), on each side, read at start
-/// (the servos' own stored ranges for the head and the base, the arm's window
-/// for the shoulder and the elbow), instead of the caps every lamp has. On in
-/// the product since #7513's switch-on, behind the lamp's reach map
-/// ([`app_reach_enabled`]; the joints it holds only, `body::app_reach_mapped`); it
-/// reads the servos' own ranges only with the map active. The lamp's
-/// own life (its moods, its eyes, its built-in clips), the tipping rule, the
-/// heat stop and every speed and acceleration cap are as they were.
-pub const APP_REACH: &str = "LAMP_BODY_APP_REACH";
-
-/// Whether a value of [`APP_REACH`] turns the app's reach on.
-pub fn app_reach_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether the body takes the app's reach: [`APP_REACH`] on, and the lamp's own reach map read and
-/// holding (`LAMP_BODY_REACH_MAP=on`, `map_guards`; #7513's switch-on, the first builder on #7814:
-/// the wide reach only behind a guard). Without the map every joint keeps today's reach.
-pub fn app_reach_enabled(value: Option<&str>, map_guards: bool) -> bool {
-    app_reach_from(value) && map_guards
-}
-
 /// What a sent move is held to as it is taken (`Sent::reach_besides`): [`Reach::ANY`] only where the body takes the app's reach
-/// ([`app_reach_enabled`]: the switch with the map read and holding), the body then judging the move against its own hardware and
-/// map as it begins; else today's, the base's yaw at `yaw_reach`. With the switch on and no map: today's, as with it off.
-pub fn admission_reach(value: Option<&str>, map_guards: bool, yaw_reach: u16) -> Reach {
-    if app_reach_enabled(value, map_guards) {
+/// (the map read and holding), the body then judging the move against its own hardware and
+/// map as it begins; else today's, the base's yaw at `yaw_reach`. With no map: today's.
+pub fn admission_reach(map_guards: bool, yaw_reach: u16) -> Reach {
+    if map_guards {
         Reach::ANY
     } else {
         Reach::today(yaw_reach)
@@ -144,24 +119,19 @@ pub fn admission_reach(value: Option<&str>, map_guards: bool, yaw_reach: u16) ->
 
 /// What the door's pre-check (lamp-control) holds a computer's move to: the SAME gate as the body's ([`app_reach_enabled`]), so a
 /// lamp whose body keeps today's reach refuses a far move at the door with the reach in the words, as before, never answers
-/// `{"to":"body"}` for one the body will not play (Twelve's P1 on #8983). [`Reach::ANY`] only with the switch and the map in place
+/// `{"to":"body"}` for one the body will not play (Twelve's P1 on #8983). [`Reach::ANY`] only with the map in place
 /// for this lamp (`map_guards`), else today's, the yaw at 250, the most any lamp had.
-pub fn door_reach_of(value: Option<&str>, map_guards: bool) -> Reach {
-    admission_reach(value, map_guards, YAW_REACH_ANY)
+pub fn door_reach_of(map_guards: bool) -> Reach {
+    admission_reach(map_guards, YAW_REACH_ANY)
 }
 
-/// [`door_reach_of`] from lamp-control's own environment: `LAMP_BODY_APP_REACH`, and the map as the body would find it
-/// ([`crate::reach_map::door_map_guards`]: `LAMP_BODY_REACH_MAP=on` and the lamp's own trusted map file naming this lamp). The body's
+/// [`door_reach_of`] from lamp-control's own environment: the app's reach, and the map as the body would find it
+/// ([`crate::reach_map::door_map_guards`]: a holding reach map and the lamp's own trusted map file naming this lamp). The body's
 /// own start checks (the stand inside the map) the door cannot make: a lamp whose body refused its map keeps today's reach as the
 /// move is taken ([`admission_reach`]) and refuses a far one there, in words. Read once.
 pub fn door_reach() -> Reach {
     static DOOR: std::sync::OnceLock<Reach> = std::sync::OnceLock::new();
-    *DOOR.get_or_init(|| {
-        door_reach_of(
-            std::env::var(APP_REACH).ok().as_deref(),
-            crate::reach_map::door_map_guards(),
-        )
-    })
+    *DOOR.get_or_init(|| door_reach_of(crate::reach_map::door_map_guards()))
 }
 
 /// The fastest a move may ask each joint to go, counts a second, with a
@@ -704,8 +674,8 @@ mod tests {
         assert_eq!(mark(b"foobar"), "85944171f73967e8");
     }
 
-    /// Twelve's P1 on #8983: with the switch on and no map (every product lamp until its file ships) an app's far move (a yaw
-    /// sway of 600) is refused at the door and as it is taken, with the reach in the words, as before the switch; with the map
+    /// Twelve's P1 on #8983: with no map (every product lamp until its file ships) an app's far move (a yaw
+    /// sway of 600) is refused at the door and as it is taken, with the reach in the words; with the map
     /// in place it is let through to the body, which judges it against its hardware and map as it begins.
     #[test]
     fn with_the_switch_and_no_map_a_far_move_is_refused_at_the_door_and_as_it_is_taken() {
@@ -721,10 +691,9 @@ mod tests {
             step_ms: 100,
             frames: frames.clone(),
         };
-        let why = check_reach(&far, &door_reach_of(Some("on"), false)).unwrap_err();
+        let why = check_reach(&far, &door_reach_of(false)).unwrap_err();
         assert!(why.contains("farther than 250"), "{why}");
-        assert!(check_reach(&far, &door_reach_of(Some("on"), true)).is_ok());
-        assert!(check_reach(&far, &door_reach_of(None, true)).is_err());
+        assert!(check_reach(&far, &door_reach_of(true)).is_ok());
         let text: Vec<String> = frames
             .iter()
             .map(|f| format!("{f:?}").replace(' ', ""))
@@ -733,12 +702,10 @@ mod tests {
             "{{\"move\":{{\"name\":\"control\",\"step_ms\":100,\"frames\":[{}]}}}}",
             text.join(",")
         );
-        let mut no_map =
-            Sent::reach_besides(admission_reach(Some("on"), false, 250), &Loaded::default());
+        let mut no_map = Sent::reach_besides(admission_reach(false, 250), &Loaded::default());
         let why = no_map.take(datagram.as_bytes()).unwrap().unwrap_err();
         assert!(why.contains("farther than 250"), "{why}");
-        let mut mapped =
-            Sent::reach_besides(admission_reach(Some("on"), true, 250), &Loaded::default());
+        let mut mapped = Sent::reach_besides(admission_reach(true, 250), &Loaded::default());
         assert!(mapped.take(datagram.as_bytes()).unwrap().is_ok());
     }
 
@@ -1076,7 +1043,7 @@ mod tests {
                 .unwrap_err()
                 .contains("faster than 1000")
         );
-        // Not knowing the lamp (a door with the switch on): the ceiling, the same either side.
+        // Not knowing the lamp (a door with the map): the ceiling, the same either side.
         assert!(
             check_reach(
                 &lean("any", 2, i16::try_from(CEILING[2]).unwrap(), -1),

@@ -1262,11 +1262,9 @@ fn serve(
         (Some(manager), Some(client))
     };
     let mut engine = Engine::new(Vec::new(), skip_ask);
-    // The character's energy level, read as the body reads it, under its
-    // switch (`LAMP_BODY_ENERGY=on`, #6893): a `lively` trigger's cooldown
-    // and rearm follow it. Off, level 1: as written.
-    let mut energy = lamp_body::energy_in::enabled_from_environment()
-        .then(|| lamp_body::energy_in::EnergyIn::on(bus.clone()));
+    // The character's energy level, read as the body reads it (#6893): a
+    // `lively` trigger's cooldown and rearm follow it.
+    let mut energy = Some(lamp_body::energy_in::EnergyIn::on(bus.clone()));
     // A wellbeing note says the current sitting, only with LAMP_DESK_TIME=on
     // (#7694: the voice's follow-up knows what the nudge was about).
     if watch::switched_on(
@@ -2279,7 +2277,7 @@ struct Runner {
     /// says are asked quoted, with no functions ([`say_ask`]).
     made: RefCell<HashSet<String>>,
     /// The skills with a `lively` trigger, as of the last load, and the
-    /// energy level last read (#6893, `LAMP_BODY_ENERGY=on`; else 1).
+    /// energy level last read (#6893, the energy level; else 1).
     lively: RefCell<HashSet<String>>,
     energy: Cell<u8>,
     /// The skills with a `do.task` (#6305), as of the last load, and where

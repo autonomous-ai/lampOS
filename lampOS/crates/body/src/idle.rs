@@ -1,7 +1,7 @@
 //! When a lamp standing at rest shifts a little by itself, and how.
 //!
 //! Not on a clock: each wait is drawn at random, from 40 s to 3 min, or
-//! from 20 s to 60 s under `LAMP_BODY_PRESENCE` (#7301). A lamp
+//! from 20 s to 60 s under presence (#7301). A lamp
 //! left alone folds (`--awake-seconds`) and folded never shifts, which is
 //! how it is still when nobody is near. Each shift is one of a few small
 //! moves, the one made last less likely than each other but not ruled out:
@@ -17,7 +17,7 @@ use std::time::Duration;
 pub const GAP_LEAST: Duration = Duration::from_secs(40);
 pub const GAP_MOST: Duration = Duration::from_secs(180);
 
-/// The same under `LAMP_BODY_PRESENCE` (#7301): someone at the desk sees
+/// The same under presence (#7301): someone at the desk sees
 /// a lamp that is alive move at least about once a minute.
 pub const ALIVE_GAP_LEAST: Duration = Duration::from_secs(20);
 pub const ALIVE_GAP_MOST: Duration = Duration::from_secs(60);
@@ -25,7 +25,7 @@ pub const ALIVE_GAP_MOST: Duration = Duration::from_secs(60);
 /// The small moves a lamp at rest shifts by: the old runtime's idle sway,
 /// and four moves of the head alone inside the reach of a glance at rest
 /// (`body::REST_GLANCE_REACH`): a tilt to either side, a look up and a dip;
-/// and under `LAMP_BODY_PRESENCE` only, the arm's settle (#7301).
+/// and under presence only, the arm's settle (#7301).
 pub const MOVES: [&Clip; 6] = [
     &clips::IDLE,
     &clips::TILT_LEFT,
@@ -56,7 +56,7 @@ pub struct Idler {
     /// Each wait drawn is scaled by this: 1 is today, an energy level's
     /// `idle_share` shortens them (`crate::energy`, #6893).
     pub share: f64,
-    /// Under `LAMP_BODY_PRESENCE` (#7301): waits drawn from
+    /// Under presence (#7301): waits drawn from
     /// [`ALIVE_GAP_LEAST`] to [`ALIVE_GAP_MOST`], and [`clips::SETTLE`]
     /// among the moves. Off: as before.
     pub alive: bool,
@@ -133,7 +133,7 @@ impl Idler {
     }
 }
 
-/// Under `LAMP_BODY_PRESENCE` (#7301): a shift's arm `offset` from the
+/// Under presence (#7301): a shift's arm `offset` from the
 /// arm's `goal`, scaled by `size` and taken toward the fold whatever its
 /// sign, and cut so the arm stays on its way between `folded` and `stood`,
 /// as the lease's pose is: a shift only ever lowers a standing arm.
@@ -241,7 +241,7 @@ mod tests {
         }
     }
 
-    /// Under `LAMP_BODY_PRESENCE` (#7301): waits of 20 s to 60 s, spread
+    /// Under presence (#7301): waits of 20 s to 60 s, spread
     /// over all of it, and the arm's sag among the moves; off, never.
     #[test]
     fn alive_it_shifts_every_twenty_to_sixty_seconds_and_settles() {

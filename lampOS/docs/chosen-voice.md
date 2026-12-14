@@ -91,8 +91,8 @@ cleared, wiped by the reset. A change of the energy alone restarts nothing.
 changes and every 5 s otherwise, so a level the app sets is said within
 half a second and the body, reading once a second, has it within about
 1.5 s (#7438); inert data, so no switch of its own: the body, Expression,
-lamp-skills and the voice read it under `LAMP_BODY_ENERGY=on`, on in the
-product ([body.md](body.md), "How lively it moves"); at level 5 the body
+lamp-skills and the voice read it as the energy level
+([body.md](body.md), "How lively it moves"); at level 5 the body
 plays each cut clip for all of its V1 recording, its swing at most V1's
 (#8153).
 

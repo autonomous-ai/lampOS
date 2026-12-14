@@ -568,17 +568,17 @@ in the lamp's health.
     board  hottest 65 °C (cpub_thermal_zone)  load 0.10  memory 12% used  disk 14% free  up 2 d 12 h
 
 The body's warnings are listed in [body.md](body.md), "On the bus". With
-`LAMP_BODY_STRAIN_GUARD=on` (#4501) they include a joint warming fast, a
+the strain guard (#4501) they include a joint warming fast, a
 long strain, a stand that never lifted, and a lamp seated after a second
 hot or strained sit-down within an hour: `body` stays `warn` until a person
 holds its head a second, a self-test starts, or the body is started again.
 A seated lamp is said seated before any warm joint, so one that seated
 itself hot shows as that, not as a warm lamp sitting (#7281). With
-`LAMP_BODY_SEAT_COOLS=on` a hot seat that will stand again by itself says
+the seat's cooling a hot seat that will stand again by itself says
 so: `seated: the elbow sat down hot twice in an hour; it stands again by
 itself once it reads under 50 for 5 min, or when its head is held a
 second`.
-With `LAMP_BODY_STRAIN_REST_COOLS=on` (#7344) a lamp that sat down says at
+With the rest's cooling (#7344) a lamp that sat down says at
 once that it rests folded and what brings it up, before a warm joint:
 `resting: the elbow sat down hot; it stays folded until it reads under 50
 for 5 min, and then someone speaks to it, holds its head a second or runs

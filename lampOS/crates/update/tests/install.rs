@@ -2843,48 +2843,6 @@ fn the_product_never_sets_the_retired_task_approval_bypass() {
     }
 }
 
-/// #7513's switch-on (the first builder on #7814: the app's reach on by
-/// default once one guard has landed): `LAMP_BODY_APP_REACH=on` in the
-/// product's lamp-body and lamp-control (the door reads it too) and
-/// `LAMP_BODY_REACH_MAP=on` in the same two (the door finds the map as the body does), each named in no other unit.
-/// Fails before this pull request: no unit set either.
-#[test]
-fn the_product_turns_the_app_reach_and_the_reach_map_on() {
-    let wanted = [
-        // `lamp_body::body::APP_REACH` and `lamp_body::reach_map::REACH_MAP`, spelled out: lamp-update does not depend on the body.
-        (
-            "LAMP_BODY_APP_REACH",
-            &["lamp-body.service", "lamp-control.service"][..],
-        ),
-        // lamp-control's door reads it too, to keep the body's one gate (Twelve's P1 on #8983).
-        (
-            "LAMP_BODY_REACH_MAP",
-            &["lamp-body.service", "lamp-control.service"][..],
-        ),
-    ];
-    for (name, owners) in wanted {
-        let line = format!("Environment={name}=on");
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(name))
-                .count();
-            assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-            assert_eq!(mentioned, on, "{unit}: {name}");
-        }
-        for owner in owners {
-            assert!(
-                install::PRODUCT.iter().any(|(unit, _)| unit == owner),
-                "{owner} is not a product unit"
-            );
-        }
-    }
-}
-
 /// #8708 with #8632: `LAMP_OFFLINE_RINGS` is on in the product only in
 /// lamp-voice, once. Its readers are the voice (`coordinator`, its speech
 /// cache) and the voice's Schedule consumer (`reminders::consumer`,
@@ -4095,31 +4053,6 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
             .contains(&format!("Environment=LAMP_UNPLUG_OFF_SOCKET={listens}").as_str()),
         "lamp-skills does not turn the lamp off at the fold through {listens}"
     );
-}
-
-/// The energy level is on in the product (#6893, row-6893h on lamp-52e6,
-/// 15 Nov, level 5 PASS): Body, Expression, Skills and Voice each read
-/// `LAMP_BODY_ENERGY` (`lamp_body::energy_in`), so every one of their units
-/// sets it, or a level would move the body while its nods and gestures
-/// stayed at level 1.
-#[test]
-fn the_energy_level_is_on_in_every_product_part_that_reads_it() {
-    for name in [
-        "lamp-body.service",
-        "lamp-expression.service",
-        "lamp-skills.service",
-        "lamp-voice.service",
-    ] {
-        let unit = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1;
-        assert!(
-            section(unit, "Service").contains(&"Environment=LAMP_BODY_ENERGY=on"),
-            "{name} lacks LAMP_BODY_ENERGY=on"
-        );
-    }
 }
 
 /// Bedtime and Morning comes on in the product with its night caps (#5753):

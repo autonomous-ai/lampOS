@@ -227,7 +227,7 @@ Keys of a trigger:
   alone on a trigger with a `rise`, 1m to 1h: again only once the field has
   not risen for that long, #7668).
 - `lively = true`: its `cooldown` and `rearm` follow the energy level
-  (`LAMP_BODY_ENERGY`, [skills.md](skills.md)); level 1 as written.
+  ([skills.md](skills.md)); level 1 as written.
 - `during` (a window), `days` (with `during`: `["mon", "fri"]`,
   `"weekdays"` or `"weekend"`, the days the window opens on),
   `once_per_day` (with a `name` and `during`), `unless_heard`.

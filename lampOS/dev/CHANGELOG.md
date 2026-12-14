@@ -29,6 +29,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.107 · not released
 
 - Both SDK catalogs now explain that `name/near` is a diagnostic event and cannot open a turn on its own.
+- Nine body settings now apply automatically. The reference and catalogs describe the new defaults.
 
 ## 0.1.106 · not released
 

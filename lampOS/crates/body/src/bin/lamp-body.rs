@@ -4,14 +4,14 @@
 use lamp_body::{calibration::UnitId, moves::Asker};
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "lamp-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u lamp-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\nlamp-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--sleep-from ABSOLUTE_FILE]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\nlamp-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with LAMP_BODY_GAZE_DEFAULT=on it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
+const USAGE: &str = "lamp-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u lamp-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\nlamp-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--sleep-from ABSOLUTE_FILE]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\nlamp-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with the product's default gaze it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
 (--give-way off is the body as it was before them, and --limp off keeps giving way without the
 slump). With --give-way, a joint that pushes at its goal without moving for\n1.5 s is told to stop (its goal becomes where it is; torque is never written off); with\n--give-way stay, a head or base joint that gave way and is moved more than 15 counts by\na hand for over a second stays where it was put. With --limp on as well, as the old runtime
 did, a head or base joint that a hand stops and still pushes a second later makes the head
 and base let go (torque off on those three; the shoulder and the elbow keep holding, so a
 standing lamp stays up), held again 5 s later where they lie (an overload: all five, 120 s);
 a hand never ends the run, and a base found beyond 400 counts of home at start is
-taken hold of where it lies (a head roll so found is woken home, never taken as its home). With --rest-glance on, a lamp at rest takes what\nExpression asks of the head (50 counts of pitch, 25 of roll at most, never the base or the arm)\nand comes back to rest when it runs out. --pitch-window is this lamp's own window for the\nhead's pitch while it is beside the base (by default lamp-4ace's, 1740,2030): never under\nthe head's floor (1670), around --home's pitch, and inside the servo's own limits or it does\nnot start. With --look-at-name on, the lamp's name heard on the bus\n(name/heard) while it does not speak is taken as being spoken to for two seconds: it rises,\nlooks up and turns to a face at once; with nobody in view it glances a little to one side and\nthe other once it stands, and lets it go. At most once in ten seconds. Stops at the first surprise, holding\nwhere it is, then, as the old runtime did, lets go: torque off on all five. Ends on SIGINT or SIGTERM after easing back to where it started, still holding (one asked while a slumped lamp's shoulder is being lowered holds where it is instead, and the next start lowers it); with\n--let-go-at-stop on (the factory's, off unless given) a lamp that got down, its head home and\nits arm folded, is then let go, torque off on all five, so that it can be read at rest.\nThe mood socket takes datagrams of JSON: {\"mood\":\"resting|listening|thinking|speaking\",\"level\":0..255}.\nA lamp standing at its full height also makes a gesture asked for there: {\"gesture\":\"nod\"}\n(nod, headshake, greeting, laugh, shy, stretching); a folded one with --stand stands up for it\nfirst, unless paused, held by a hand or slumped, and the journal says why each was taken or dropped. With --moves, the moves in that folder\n(NAME.json, docs/body.md) are read at start and asked for by name the same way; one this body\ncannot play is refused with why, and a folder that cannot be read leaves the body's own.\nA skill sends its own move whole, {\"move\":{\"name\":...,\"step_ms\":...,\"frames\":[...]}}, held to the same\nbounds and played the same way; one it cannot play is dropped with why.\nWith --arbitration on (off unless given), a gesture or a move may also say who asks,\n\"source\" (free text) and \"priority\" (person, safety, conversation, skill or idle;\nconversation without one). One asked while another plays ends it if asked higher, easing\nout as a dropped gesture does, and is dropped otherwise (\"dropped: busy, conversation\");\na hand on the lamp drops any (\"dropped: held by a hand\"). Off, \"source\" and\n\"priority\" are read and not weighed, so a caller may always say them. Either way, a\nskill's or idle gesture playing ends, eased out, when a conversation begins or a hand holds the head;\nwith LAMP_GESTURE_PAUSE=on, listening only pauses it: it ends when the lamp answers or after 3 s, and\ngoes on where it was if the lamp rests again sooner. A gesture or move lamp-control sends with \"replace\":true\n(a paired computer's) ends a skill's or idle one playing, eased out, and plays after it; never while someone\nis talking with the lamp or over a gesture paused for that talk (\"dropped: the person is using the lamp\").\nWith --lease-socket (the product unit passes /run/lampos-body/lease.sock; #3504, phase 0), lamp-control may hold the body for a\nwhile so that the lamp's own life stands back: one holder at a time, lamp-control.service as lampos or root,\nnamed by the kernel; lines of JSON, {\"hold\":{\"for_ms\":1..30000}} or {\"let_go\":true}, each answered, and\na change said unasked: {\"lease\":\"held\"}, {\"lease\":\"suspended\",\"why\":\"conversation\"}, {\"lease\":\"lost\",\"why\":\nhand|slumped|private|paused|asleep|lapsed}, {\"lease\":\"free\"} or {\"lease\":\"refused\",\"why\":...}. While held, no shift at rest\nand nothing from Expression; a hold not renewed lapses, and its holder gone ends it. While held, the holder\nmay say where the head looks, {\"look\":{\"yaw\":Y,\"pitch\":P}} in degrees from the pose (or with \"from\":\"home\",\nfrom the found home, the pose's offset taken off, inside the body's own bounds) or {\"look\":\"ahead\"}, inside the reach from the pose,\nanswered once {\"look\":\"there\",...} or {\"look\":\"cut_short\",\"why\":...}; and {\"limp\":true} lets base yaw go\n(torque off, for a move recorded by hand) until {\"limp\":false} or any end of the hold takes it back where it lies, and the head goes back when the lease ends.\nWith LAMP_BODY_APP_REACH=on and an active reach map, each joint's own stored limits are read at start.\nA home, folded arm, stand or pitch window outside them prevents startup. A head or base goal\noutside them (less 20) ends the run. A joint storing 0..=4095 keeps its guard as before.\nWith LAMP_BODY_STRAIN_GUARD=on, a standing shoulder or elbow over --arm-strain-load (450) for\n--arm-strain-seconds (30) sits the lamp down, a joint 8 degrees warmer within 5 min while under 55 is\nsaid on the bus, and a second hot or strained sit-down within an hour seats it, its arm let go, until\na head pad or button is held a second, a self-test starts or it is started again; each joint's\nhighest load and temperature each day are kept in /var/lib/lampos-body/peaks/ for 30 days. With\nLAMP_BODY_SEAT_COOLS=on too, a hot seat stands again by itself once its joint reads under 50 for 5 min,\nat most once an hour, and a seat says one line through the say service, never in the quiet hours.\nWith LAMP_BODY_STRAIN_REST_COOLS=on as well, a sit-down's rest ends folded: after its minute a new line,\na tap's wake, a head held a second, a self-test or a gesture under the lease stands it, never a talk window,\na face or a lease only held; one that sat down hot first reads under 50 for 5 min.\nWith LAMP_BODY_ENERGY=on, the character's energy level (character/energy, 1..5) is read once a second and taken once\nthe lamp is settled: above 1 the pose moves faster (to 800 counts a second at 5), stands quicker and shifts at rest\nmore often, nods larger as it speaks and plays its own gestures up to 1.6 times as large and 1.5 times as quick\n(never past the servo's speed), those cut from a V1 recording for all of it at 5, and from 3 a lamp with --stand tilts its head standing (to 200 counts\nat 5) and leans in as it listens; level 1, and off, are the lamp as before.\nWith LAMP_BODY_PRESENCE=on, room/presence is read once a second: while someone is at the lamp (or was within 120 s) a standing lamp stays up,\nnever stood up by it, for at most 15 minutes after the last talk, call or arrival, not once its shoulder or elbow reads 55;\nits shifts at rest come every 20 to 60 s, a settle sags the arm toward its fold and every shift's arm only sags, and for 2 minutes after talk or an arrival\nthe waits and the sag are two energy levels livelier, then one for 2 more; off, as before.\n--hold-from FILE is for tests on a lamp only: while FILE's first word is held, the head's pitch is\ntaken as held by a hand (its goal kept where it is, torque and giving way untouched), and the\njournal says the hand is from a test input; free, another word or no file is no hand. No product unit passes it.\n--miss-from FILE is for tests on a lamp only: each write of FILE whose first words are miss N (1..=25)\nmakes the next N reads of the servos fail as a read with no reply does, and nothing else; another\nword, no file or one there at start asks nothing. No product unit passes it.\n--reach-map-owner-self on is for the virtual lamp (lamp-sim) only: with LAMP_BODY_REACH_MAP, the map file may be owned\nby this body's own user instead of root (still read only, never writable by others). No product unit passes it.\n--sleep-from FILE is for tests on a lamp only: while FILE's first word is asleep, the lamp is taken as put to sleep by a hand\non its head (it folds, a fold for safety); another word or no file is not. No product unit passes it.\nAt power-up, with --wake on and --stand, the arm's force limit is --recover-force (--force-limit unless given) from before\nanything is taken hold of until the lamp is folded (register 48 starts from the servo's own limit after a power cut),\nits load stop --recover-load (the standing load unless given), its fold at --recover-speed (40) counts a second and\nits wake at the same when given (20 otherwise); a stop\ninside that recovery holds all five where they are, torque kept on, and the arm is let go for a hand only within 150\ncounts of folded (#5693).\nPrints one JSON report when it ends.\n";
+taken hold of where it lies (a head roll so found is woken home, never taken as its home). With --rest-glance on, a lamp at rest takes what\nExpression asks of the head (50 counts of pitch, 25 of roll at most, never the base or the arm)\nand comes back to rest when it runs out. --pitch-window is this lamp's own window for the\nhead's pitch while it is beside the base (by default lamp-4ace's, 1740,2030): never under\nthe head's floor (1670), around --home's pitch, and inside the servo's own limits or it does\nnot start. With --look-at-name on, the lamp's name heard on the bus\n(name/heard) while it does not speak is taken as being spoken to for two seconds: it rises,\nlooks up and turns to a face at once; with nobody in view it glances a little to one side and\nthe other once it stands, and lets it go. At most once in ten seconds. Stops at the first surprise, holding\nwhere it is, then, as the old runtime did, lets go: torque off on all five. Ends on SIGINT or SIGTERM after easing back to where it started, still holding (one asked while a slumped lamp's shoulder is being lowered holds where it is instead, and the next start lowers it); with\n--let-go-at-stop on (the factory's, off unless given) a lamp that got down, its head home and\nits arm folded, is then let go, torque off on all five, so that it can be read at rest.\nThe mood socket takes datagrams of JSON: {\"mood\":\"resting|listening|thinking|speaking\",\"level\":0..255}.\nA lamp standing at its full height also makes a gesture asked for there: {\"gesture\":\"nod\"}\n(nod, headshake, greeting, laugh, shy, stretching); a folded one with --stand stands up for it\nfirst, unless paused, held by a hand or slumped, and the journal says why each was taken or dropped. With --moves, the moves in that folder\n(NAME.json, docs/body.md) are read at start and asked for by name the same way; one this body\ncannot play is refused with why, and a folder that cannot be read leaves the body's own.\nA skill sends its own move whole, {\"move\":{\"name\":...,\"step_ms\":...,\"frames\":[...]}}, held to the same\nbounds and played the same way; one it cannot play is dropped with why.\nWith --arbitration on (off unless given), a gesture or a move may also say who asks,\n\"source\" (free text) and \"priority\" (person, safety, conversation, skill or idle;\nconversation without one). One asked while another plays ends it if asked higher, easing\nout as a dropped gesture does, and is dropped otherwise (\"dropped: busy, conversation\");\na hand on the lamp drops any (\"dropped: held by a hand\"). Off, \"source\" and\n\"priority\" are read and not weighed, so a caller may always say them. Either way, a\nskill's or idle gesture playing ends, eased out, when a conversation begins or a hand holds the head;\nwith LAMP_GESTURE_PAUSE=on, listening only pauses it: it ends when the lamp answers or after 3 s, and\ngoes on where it was if the lamp rests again sooner. A gesture or move lamp-control sends with \"replace\":true\n(a paired computer's) ends a skill's or idle one playing, eased out, and plays after it; never while someone\nis talking with the lamp or over a gesture paused for that talk (\"dropped: the person is using the lamp\").\nWith --lease-socket (the product unit passes /run/lampos-body/lease.sock; #3504, phase 0), lamp-control may hold the body for a\nwhile so that the lamp's own life stands back: one holder at a time, lamp-control.service as lampos or root,\nnamed by the kernel; lines of JSON, {\"hold\":{\"for_ms\":1..30000}} or {\"let_go\":true}, each answered, and\na change said unasked: {\"lease\":\"held\"}, {\"lease\":\"suspended\",\"why\":\"conversation\"}, {\"lease\":\"lost\",\"why\":\nhand|slumped|private|paused|asleep|lapsed}, {\"lease\":\"free\"} or {\"lease\":\"refused\",\"why\":...}. While held, no shift at rest\nand nothing from Expression; a hold not renewed lapses, and its holder gone ends it. While held, the holder\nmay say where the head looks, {\"look\":{\"yaw\":Y,\"pitch\":P}} in degrees from the pose (or with \"from\":\"home\",\nfrom the found home, the pose's offset taken off, inside the body's own bounds) or {\"look\":\"ahead\"}, inside the reach from the pose,\nanswered once {\"look\":\"there\",...} or {\"look\":\"cut_short\",\"why\":...}; and {\"limp\":true} lets base yaw go\n(torque off, for a move recorded by hand) until {\"limp\":false} or any end of the hold takes it back where it lies, and the head goes back when the lease ends.\nWith the reach map guarding motion, each joint's own stored limits are read at start: a home, folded arm,\nstand or pitch window outside them does not start, and a head or base goal outside them (less 20)\nends the run; a joint storing 0..=4095 keeps its guard as before.\nWith the strain guard, a standing shoulder or elbow over --arm-strain-load (450) for\n--arm-strain-seconds (30) sits the lamp down, a joint 8 degrees warmer within 5 min while under 55 is\nsaid on the bus, and a second hot or strained sit-down within an hour seats it, its arm let go, until\na head pad or button is held a second, a self-test starts or it is started again; each joint's\nhighest load and temperature each day are kept in /var/lib/lampos-body/peaks/ for 30 days. With\nthe seat's cooling too, a hot seat stands again by itself once its joint reads under 50 for 5 min,\nat most once an hour, and a seat says one line through the say service, never in the quiet hours.\nWith the rest's cooling as well, a sit-down's rest ends folded: after its minute a new line,\na tap's wake, a head held a second, a self-test or a gesture under the lease stands it, never a talk window,\na face or a lease only held; one that sat down hot first reads under 50 for 5 min.\nWith the energy level, the character's energy level (character/energy, 1..5) is read once a second and taken once\nthe lamp is settled: above 1 the pose moves faster (to 800 counts a second at 5), stands quicker and shifts at rest\nmore often, nods larger as it speaks and plays its own gestures up to 1.6 times as large and 1.5 times as quick\n(never past the servo's speed), those cut from a V1 recording for all of it at 5, and from 3 a lamp with --stand tilts its head standing (to 200 counts\nat 5) and leans in as it listens; level 1, and off, are the lamp as before.\nWith presence, room/presence is read once a second: while someone is at the lamp (or was within 120 s) a standing lamp stays up,\nnever stood up by it, for at most 15 minutes after the last talk, call or arrival, not once its shoulder or elbow reads 55;\nits shifts at rest come every 20 to 60 s, a settle sags the arm toward its fold and every shift's arm only sags, and for 2 minutes after talk or an arrival\nthe waits and the sag are two energy levels livelier, then one for 2 more; off, as before.\n--hold-from FILE is for tests on a lamp only: while FILE's first word is held, the head's pitch is\ntaken as held by a hand (its goal kept where it is, torque and giving way untouched), and the\njournal says the hand is from a test input; free, another word or no file is no hand. No product unit passes it.\n--miss-from FILE is for tests on a lamp only: each write of FILE whose first words are miss N (1..=25)\nmakes the next N reads of the servos fail as a read with no reply does, and nothing else; another\nword, no file or one there at start asks nothing. No product unit passes it.\n--reach-map-owner-self on is for the virtual lamp (lamp-sim) only: with the reach map, the map file may be owned\nby this body's own user instead of root (still read only, never writable by others). No product unit passes it.\n--sleep-from FILE is for tests on a lamp only: while FILE's first word is asleep, the lamp is taken as put to sleep by a hand\non its head (it folds, a fold for safety); another word or no file is not. No product unit passes it.\nAt power-up, with --wake on and --stand, the arm's force limit is --recover-force (--force-limit unless given) from before\nanything is taken hold of until the lamp is folded (register 48 starts from the servo's own limit after a power cut),\nits load stop --recover-load (the standing load unless given), its fold at --recover-speed (40) counts a second and\nits wake at the same when given (20 otherwise); a stop\ninside that recovery holds all five where they are, torque kept on, and the arm is let go for a hand only within 150\ncounts of folded (#5693).\nPrints one JSON report when it ends.\n";
 
 #[derive(Debug)]
 struct Arguments {
@@ -26,10 +26,6 @@ struct Arguments {
     servo_acceleration: Option<u8>,
     standing: Option<StandingChoice>,
     gaze: Option<GazeChoice>,
-    /// `--gaze-socket` given without `--gaze`: a factory `lamp.env` before
-    /// its gaze is measured with a face (install.md). The body runs with gaze
-    /// off and says so; the path is still checked.
-    unmeasured_gaze_socket: Option<PathBuf>,
     stand_roll: Option<u16>,
     /// `--head-stall-load`: this lamp's head pitch stall bound.
     head_stall_load: Option<u16>,
@@ -40,7 +36,7 @@ struct Arguments {
     recover_load: Option<u16>,
     recover_speed: Option<u16>,
     /// `--arm-strain-load` and `--arm-strain-seconds` (#4501): the strain
-    /// guard's bounds, taken under `LAMP_BODY_STRAIN_GUARD=on` only.
+    /// guard's bounds, taken under the strain guard only.
     arm_strain_load: Option<u16>,
     arm_strain_seconds: Option<u16>,
     torque_on: bool,
@@ -165,24 +161,11 @@ struct StandingChoice {
 }
 
 #[cfg(unix)]
-/// `LAMP_BODY_REACH_MAP=shadow`: the lamp's own map, read once and kept for the run, or ONE line why not (the body is as before).
-fn reach_map_shadow_of(
-    arguments: &Arguments,
-) -> Option<(&'static lamp_body::reach_map::ReachMap, bool)> {
+/// The lamp's own reach map, read once and kept for the run, or ONE line why not (the body is as before).
+fn reach_map_of(arguments: &Arguments) -> Option<&'static lamp_body::reach_map::ReachMap> {
     use lamp_body::reach_map as map;
-    let mode = map::mode_from(std::env::var(map::REACH_MAP).ok().as_deref());
-    if mode == map::Mode::Off {
-        return None;
-    }
-    let word = if mode == map::Mode::On {
-        "on"
-    } else {
-        "shadow"
-    };
     let Some(standing) = arguments.standing.as_ref() else {
-        eprintln!(
-            "lamp-body: LAMP_BODY_REACH_MAP={word} but this lamp has no --stand: the map is not read"
-        );
+        eprintln!("lamp-body: this lamp has no --stand: the reach map is not read");
         return None;
     };
     let path =
@@ -197,7 +180,7 @@ fn reach_map_shadow_of(
     let text = match map::read_trusted(std::path::Path::new(&path), owner) {
         Ok(text) => text,
         Err(why) => {
-            eprintln!("lamp-body: LAMP_BODY_REACH_MAP={word} but the map is not used: {why}");
+            eprintln!("lamp-body: the reach map is not used: {why}");
             return None;
         }
     };
@@ -208,20 +191,13 @@ fn reach_map_shadow_of(
     };
     match map::ReachMap::for_lamp(&text, arguments.unit_id.as_str(), stand) {
         Ok(found) => {
-            let on = mode == map::Mode::On;
             eprintln!(
-                "lamp-body: LAMP_BODY_REACH_MAP={word}: the map {path} is read; poses outside it are said, {}",
-                if on {
-                    "and a goal that would leave it holds the whole pose"
-                } else {
-                    "nothing is held"
-                }
+                "lamp-body: the reach map {path} is read; poses outside it are said, and a goal that would leave it holds the whole pose"
             );
-            let found: &'static map::ReachMap = Box::leak(Box::new(found));
-            Some((found, on))
+            Some(Box::leak(Box::new(found)))
         }
         Err(why) => {
-            eprintln!("lamp-body: LAMP_BODY_REACH_MAP={word} but the map is not used: {why}");
+            eprintln!("lamp-body: the reach map is not used: {why}");
             None
         }
     }
@@ -256,18 +232,16 @@ fn home_of(value: &str) -> Option<[u16; 3]> {
 
 #[cfg(test)]
 fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, &'static str> {
-    parse_with(args, None, false)
+    parse_with(args, None)
 }
 
 /// As [`parse`], `poses` being the lamp's poses file's options as systemd
 /// gave them (`BODY_POSES`): an option there this build does not read is
-/// still refused, and named. `gaze_default` is
-/// [`lamp_body::gaze::PRODUCT_DEFAULT`] on: a `--gaze-socket` without
-/// `--gaze` takes the product's turn instead of running with gaze off.
+/// still refused, and named. A `--gaze-socket` without `--gaze` takes the
+/// product's turn.
 fn parse_with(
     args: impl IntoIterator<Item = OsString>,
     poses: Option<&str>,
-    gaze_default: bool,
 ) -> Result<Option<Arguments>, &'static str> {
     let mut args = args.into_iter();
     let (mut device, mut unit_id, mut lock_directory, mut mood_socket) = (None, None, None, None);
@@ -682,30 +656,23 @@ fn parse_with(
     // Eyes are a socket and what the picture is worth, or nothing. A socket
     // without --gaze is a lamp whose gaze is not measured yet: the product's
     // unit passes the socket and the reach, and lamp-body-measure writes no
-    // --gaze (thirteen-P1, lamp-c0a4 on 19 Oct); it runs with gaze off,
-    // or with LAMP_BODY_GAZE_DEFAULT=on takes the product's turn (#8344).
+    // --gaze (thirteen-P1, lamp-c0a4 on 19 Oct); it takes the product's turn
+    // (#8344).
     // A --gaze this lamp was measured with always wins.
-    let (gaze, unmeasured_gaze_socket) = match (gaze_socket, gaze_turn) {
-        (Some(socket), Some(turn)) => (
-            Some(GazeChoice {
-                socket,
-                turn,
-                reach: gaze_reach.unwrap_or([250, 120]),
-                product: false,
-            }),
-            None,
-        ),
-        (Some(socket), None) if gaze_default => (
-            Some(GazeChoice {
-                socket,
-                turn: lamp_body::gaze::PRODUCT_TURN,
-                reach: gaze_reach.unwrap_or([250, 120]),
-                product: true,
-            }),
-            None,
-        ),
-        (Some(socket), None) => (None, Some(socket)),
-        (None, None) if gaze_reach.is_none() => (None, None),
+    let gaze = match (gaze_socket, gaze_turn) {
+        (Some(socket), Some(turn)) => Some(GazeChoice {
+            socket,
+            turn,
+            reach: gaze_reach.unwrap_or([250, 120]),
+            product: false,
+        }),
+        (Some(socket), None) => Some(GazeChoice {
+            socket,
+            turn: lamp_body::gaze::PRODUCT_TURN,
+            reach: gaze_reach.unwrap_or([250, 120]),
+            product: true,
+        }),
+        (None, None) if gaze_reach.is_none() => None,
         _ => return Err("--gaze needs --gaze-socket, and --gaze-reach needs them"),
     };
     // A load bound at or over the force limit could never be read, and the
@@ -790,7 +757,6 @@ fn parse_with(
         servo_acceleration,
         standing,
         gaze,
-        unmeasured_gaze_socket,
         stand_roll,
         head_stall_load,
         force_limit,
@@ -834,11 +800,7 @@ fn parse_with(
     if result.stand_roll.is_some() && result.standing.is_none() {
         return Err("--stand-roll needs --stand");
     }
-    let gaze_path = result
-        .gaze
-        .as_ref()
-        .map(|gaze| &gaze.socket)
-        .or(result.unmeasured_gaze_socket.as_ref());
+    let gaze_path = result.gaze.as_ref().map(|gaze| &gaze.socket);
     for path in [&result.device, &result.lock_directory, &result.mood_socket]
         .into_iter()
         .chain(gaze_path)
@@ -1557,14 +1519,10 @@ impl Hush {
 /// The same guard determines whether to read the servos' own ranges
 /// and use app reach. Without a guarding map, both stay off (#8983).
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn reach_switches(
-    app: Option<&str>,
-    reach_refuse: bool,
-    yaw_reach: u16,
-) -> (bool, lamp_body::moves::Reach) {
+fn reach_switches(reach_refuse: bool, yaw_reach: u16) -> (bool, lamp_body::moves::Reach) {
     (
-        lamp_body::moves::app_reach_enabled(app, reach_refuse),
-        lamp_body::moves::admission_reach(app, reach_refuse, yaw_reach),
+        reach_refuse,
+        lamp_body::moves::admission_reach(reach_refuse, yaw_reach),
     )
 }
 
@@ -1621,12 +1579,7 @@ fn main() -> std::process::ExitCode {
         return exit_report();
     }
     let poses = std::env::var("BODY_POSES").ok();
-    let gaze_default = lamp_body::gaze::product_default_from(
-        std::env::var(lamp_body::gaze::PRODUCT_DEFAULT)
-            .ok()
-            .as_deref(),
-    );
-    let arguments = match parse_with(std::env::args_os().skip(1), poses.as_deref(), gaze_default) {
+    let arguments = match parse_with(std::env::args_os().skip(1), poses.as_deref()) {
         Ok(None) => {
             print!("{USAGE}");
             return std::process::ExitCode::SUCCESS;
@@ -1695,7 +1648,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         arguments.servo_acceleration,
         arguments.standing,
         arguments.gaze,
-        arguments.unmeasured_gaze_socket,
         arguments.stand_roll,
         arguments.head_stall_load,
         arguments.force_limit,
@@ -1731,9 +1683,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
 /// the raw mode and the baud this sets on open are what make the port raw.
 #[cfg(unix)]
 fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
-    // The lamp's own reach map, for the shadow (`LAMP_BODY_REACH_MAP=shadow`), read before `arguments` is taken apart.
-    let (reach_map, reach_refuse) =
-        reach_map_shadow_of(&arguments).map_or((None, false), |(map, refuse)| (Some(map), refuse));
+    // The lamp's own reach map, read before `arguments` is taken apart; read, it holds.
+    let reach_map = reach_map_of(&arguments);
+    let reach_refuse = reach_map.is_some();
     use lamp_body::stop_signal::StopSignal;
     use lamp_body::{
         body::{Limits, Stop, Tuning},
@@ -1828,11 +1780,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // What a move is held to as it is taken: the lamp's own yaw reach, or where the body takes the app's reach (the switch
     // with the map read and holding) the most any lamp may be given (`Reach::ANY`), the body judging the move against the
     // 90% of its own hardware and its map as it begins (`moves::admission_reach`).
-    let (app_reach_on, moves_reach) = reach_switches(
-        std::env::var(lamp_body::moves::APP_REACH).ok().as_deref(),
-        reach_refuse,
-        moves_yaw_reach(arguments.reach),
-    );
+    let (app_reach_on, moves_reach) =
+        reach_switches(reach_refuse, moves_yaw_reach(arguments.reach));
     let moves = moves_of(arguments.moves.as_deref(), &moves_reach);
     // `--hold-from` (#2668): a hand on the head from a test input, for
     // tests on a lamp only; what it says this step, for the journal.
@@ -1893,10 +1842,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .map(lamp_body::pause_in::PauseIn::on);
     let paused = std::cell::Cell::new(false);
     // The stand a person asked for by voice (`body/stand_asked`, #4135),
-    // in place of `--stand-share`. Only with `LAMP_BODY_POSE_ASK=on`.
-    let mut stand_asked = (std::env::var(lamp_body::stand_in::ENVIRONMENT).as_deref() == Ok("on"))
-        .then(|| lamp_bus::Bus::from_environment().ok())
-        .flatten()
+    // in place of `--stand-share`.
+    let mut stand_asked = lamp_bus::Bus::from_environment()
+        .ok()
         .map(lamp_body::stand_in::StandIn::on);
     // Put to sleep by a hand on its head (`voice/mute`, #1362): it folds
     // now and takes nothing new until woken. Only with `LAMP_HEAD_TOUCH=on`;
@@ -1920,49 +1868,27 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             test.path().display()
         );
     }
-    // The character's energy level (`character/energy`, #6893): only with
-    // `LAMP_BODY_ENERGY=on`; off, never read and every step is level 1.
-    let mut energy_in = if lamp_body::energy_in::enabled_from_environment() {
-        match lamp_bus::Bus::from_environment() {
-            Ok(bus) => {
-                eprintln!(
-                    "lamp-body: the character's energy level is read ({}=on)",
-                    lamp_body::energy_in::SWITCH
-                );
-                Some(lamp_body::energy_in::EnergyIn::on(bus))
-            }
-            Err(error) => {
-                eprintln!(
-                    "lamp-body: no bus: the energy level is not read ({}=on): {error}",
-                    lamp_body::energy_in::SWITCH
-                );
-                None
-            }
+    // The character's energy level (`character/energy`, #6893).
+    let mut energy_in = match lamp_bus::Bus::from_environment() {
+        Ok(bus) => {
+            eprintln!("lamp-body: the character's energy level is read");
+            Some(lamp_body::energy_in::EnergyIn::on(bus))
         }
-    } else {
-        None
+        Err(error) => {
+            eprintln!("lamp-body: no bus: the energy level is not read: {error}");
+            None
+        }
     };
-    // Whether anyone is at the lamp (`room/presence`, #7301): only with
-    // `LAMP_BODY_PRESENCE=on`; off, never read and nobody is.
-    let mut presence_in = if lamp_body::presence_in::enabled_from_environment() {
-        match lamp_bus::Bus::from_environment() {
-            Ok(bus) => {
-                eprintln!(
-                    "lamp-body: whether anyone is at the lamp is read ({}=on)",
-                    lamp_body::presence_in::SWITCH
-                );
-                Some(lamp_body::presence_in::PresenceIn::on(bus))
-            }
-            Err(error) => {
-                eprintln!(
-                    "lamp-body: no bus: whether anyone is at the lamp is not read ({}=on): {error}",
-                    lamp_body::presence_in::SWITCH
-                );
-                None
-            }
+    // Whether anyone is at the lamp (`room/presence`, #7301).
+    let mut presence_in = match lamp_bus::Bus::from_environment() {
+        Ok(bus) => {
+            eprintln!("lamp-body: whether anyone is at the lamp is read");
+            Some(lamp_body::presence_in::PresenceIn::on(bus))
         }
-    } else {
-        None
+        Err(error) => {
+            eprintln!("lamp-body: no bus: whether anyone is at the lamp is not read: {error}");
+            None
+        }
     };
     // Open again after that sleep, told once: it stands at once.
     let woken = std::cell::Cell::new(false);
@@ -2171,44 +2097,33 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 .ok()
                 .as_deref(),
         ),
-        energy: lamp_body::energy_in::enabled_from_environment(),
-        presence: lamp_body::presence_in::enabled_from_environment(),
+        energy: true,
+        presence: true,
         // The app's reach reads the servos' own ranges, so it turns them on, only where it is taken (the map read and
-        // holding): the switch alone changes nothing (the reviewer-lead's P1 on #8983).
+        // holding) (the reviewer-lead's P1 on #8983).
         own_ranges: app_reach_on,
         // #7513's switch-on: the wide reach only behind the map's guard, and only for the joints it holds.
         app_reach: app_reach_on,
-        strain_guard: lamp_body::body::strain_guard_from(
-            std::env::var(lamp_body::body::STRAIN_GUARD).ok().as_deref(),
-        )
-        .then_some(lamp_body::body::StrainGuard {
+        strain_guard: Some(lamp_body::body::StrainGuard {
             load: arguments
                 .arm_strain_load
                 .unwrap_or(lamp_body::body::StrainGuard::LOAD),
             seconds: arguments
                 .arm_strain_seconds
                 .unwrap_or(lamp_body::body::StrainGuard::SECONDS),
-            cools: lamp_body::body::seat_cools_from(
-                std::env::var(lamp_body::body::SEAT_COOLS).ok().as_deref(),
-            ),
-            rest_cools: lamp_body::body::strain_rest_cools_from(
-                std::env::var(lamp_body::body::STRAIN_REST_COOLS)
-                    .ok()
-                    .as_deref(),
-            ),
+            cools: true,
+            rest_cools: true,
         }),
         ..limits
     };
-    if lamp_body::body::app_reach_from(std::env::var(lamp_body::body::APP_REACH).ok().as_deref()) {
-        if limits.app_reach {
-            eprintln!(
-                "lamp-body: LAMP_BODY_APP_REACH=on under the reach map: a computer's move may take the shoulder, the elbow and the head's pitch 90% of the hardware's range; the roll and the yaw keep today's reach until the map covers them"
-            );
-        } else {
-            eprintln!(
-                "lamp-body: LAMP_BODY_APP_REACH=on but the reach map is not read and holding (LAMP_BODY_REACH_MAP=on): every joint keeps today's reach"
-            );
-        }
+    if limits.app_reach {
+        eprintln!(
+            "lamp-body: under the reach map: a computer's move may take the shoulder, the elbow and the head's pitch 90% of the hardware's range; the roll and the yaw keep today's reach until the map covers them"
+        );
+    } else {
+        eprintln!(
+            "lamp-body: the reach map is not read and holding: every joint keeps today's reach"
+        );
     }
     // A holder's look goes as far as the gaze would take the head, inside
     // the pose's own reach, never further down than a pose goes.
@@ -2278,7 +2193,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut hold_said = false;
     // What the body last asked of a person while let go (#2602).
     let mut waiting_said: Option<&str> = None;
-    // Under LAMP_BODY_STRAIN_GUARD=on (#4501): whether the body says it is
+    // Under the strain guard (#4501): whether the body says it is
     // seated, or resting folded until asked up (#7344, the same hold or
     // health check lets it stand), what lets it stand again, and each
     // joint's peaks of the day.
@@ -2290,7 +2205,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     };
     let mut unseat_in = None;
     let mut peaks = None;
-    // Under LAMP_BODY_SEAT_COOLS=on (#7281): the one line a seat says, and
+    // A seat that cools (#7281): the one line a seat says, and
     // the zone its quiet hours are read in.
     let mut seat_say = None;
     if let Some(guard) = limits.strain_guard {
@@ -2314,10 +2229,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             lamp_body::peaks::Peaks::open(lamp_body::peaks::DIR, today()),
             today,
         ));
-        eprintln!(
-            "lamp-body: strain guard on (LAMP_BODY_STRAIN_GUARD): {:?}",
-            limits.strain_guard
-        );
+        eprintln!("lamp-body: strain guard on: {:?}", limits.strain_guard);
     }
     let watch = |glimpse: &lamp_body::body::Glimpse| {
         seated_now.set(glimpse.seated.is_some() || glimpse.rest_waits.is_some());
@@ -2657,11 +2569,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             }
         }
     };
-    if arguments.unmeasured_gaze_socket.is_some() {
-        eprintln!(
-            "lamp-body: gaze off: --gaze-socket without --gaze, which is measured with a face (install.md); the eyes are not read"
-        );
-    }
     // The eyes' socket, for a body that looks. A file left by an earlier
     // run is not a listener: replace it.
     let (looking, sights) = match &arguments.gaze {
@@ -2669,8 +2576,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             if choice.product {
                 let [yaw, pitch] = choice.turn;
                 eprintln!(
-                    "lamp-body: gaze on the product's --gaze {yaw},{pitch} ({}=on): this lamp's own is not measured",
-                    lamp_body::gaze::PRODUCT_DEFAULT
+                    "lamp-body: gaze on the product's --gaze {yaw},{pitch}: this lamp's own is not measured"
                 );
             }
             match std::fs::remove_file(&choice.socket) {
@@ -2980,17 +2886,12 @@ mod tests {
     use super::*;
 
     /// The reviewer-lead's and Twelve's P1s on #8983, at the body's own wiring: on a product lamp with no map file
-    /// (`reach_refuse` false) the switch turns on nothing: no own ranges, no wide reach, a sent move held to today's reach.
+    /// (`reach_refuse` false): no own ranges, no wide reach, a sent move held to today's reach.
     #[test]
-    fn a_product_lamp_with_the_app_reach_switch_and_no_map_runs_as_before() {
+    fn a_product_lamp_with_no_map_runs_as_before() {
         use lamp_body::moves::Reach;
-        assert_eq!(
-            reach_switches(Some("on"), false, 250),
-            (false, Reach::today(250))
-        );
-        assert_eq!(reach_switches(None, false, 250), (false, Reach::today(250)));
-        assert_eq!(reach_switches(Some("on"), true, 250), (true, Reach::ANY));
-        assert_eq!(reach_switches(None, true, 250), (false, Reach::today(250)));
+        assert_eq!(reach_switches(false, 250), (false, Reach::today(250)));
+        assert_eq!(reach_switches(true, 250), (true, Reach::ANY));
     }
     use lamp_body::gesture::Mood;
 
@@ -3037,32 +2938,30 @@ mod tests {
         let line: Vec<&str> =
             [&FULL[..], &poses.split_whitespace().collect::<Vec<_>>()[..]].concat();
         assert_eq!(
-            parse_with(args(&line), Some(poses), false).err(),
+            parse_with(args(&line), Some(poses)).err(),
             Some("an option in the lamp's poses file this build does not read")
         );
         assert_eq!(
-            parse_with(args(&line), None, false).err(),
+            parse_with(args(&line), None).err(),
             Some("unknown or duplicate option")
         );
         // The poses it knows read as before.
         let known = "--home 1772,2057,2034 --torque on";
         let line: Vec<&str> =
             [&FULL[..], &known.split_whitespace().collect::<Vec<_>>()[..]].concat();
-        let read = parse_with(args(&line), Some(known), false)
-            .unwrap()
-            .unwrap();
+        let read = parse_with(args(&line), Some(known)).unwrap().unwrap();
         assert_eq!(read.home, Some([1772, 2057, 2034]));
         let typo = [&FULL[..], &["--wakee", "on"]].concat();
-        assert!(parse_with(args(&typo), Some(known), false).is_err());
+        assert!(parse_with(args(&typo), Some(known)).is_err());
         let line = [&FULL[..], &["--home", "1,2"]].concat();
-        assert!(parse_with(args(&line), Some("--home 1,2"), false).is_err());
+        assert!(parse_with(args(&line), Some("--home 1,2")).is_err());
         let twice = "--home 1772,2057,2034 --home 1772,2057,2034";
         let line = [
             &FULL[..],
             &["--home", "1772,2057,2034", "--home", "1772,2057,2034"],
         ]
         .concat();
-        assert!(parse_with(args(&line), Some(twice), false).is_err());
+        assert!(parse_with(args(&line), Some(twice)).is_err());
     }
 
     /// Every option the usage names is one this build reads, so a known
@@ -4467,19 +4366,17 @@ mod tests {
         assert_eq!((reached.turn, reached.reach), ([342, -200], [300, 100]));
         assert!(with(&[]).unwrap().unwrap().gaze.is_none());
         // A socket without --gaze, the reach given or not, as the product's
-        // unit passes them before a lamp's gaze is measured: gaze off.
+        // unit passes them before a lamp's gaze is measured: the product's.
         for unmeasured in [
             &socket[..],
             &[&socket[..], &["--gaze-reach", "480,120"]].concat(),
         ] {
             let parsed = with(unmeasured).unwrap().unwrap();
-            assert!(parsed.gaze.is_none(), "{unmeasured:?}");
-            assert_eq!(
-                parsed.unmeasured_gaze_socket,
-                Some(PathBuf::from("/run/lampos-body/gaze.sock"))
+            assert!(
+                parsed.gaze.is_some_and(|gaze| gaze.product),
+                "{unmeasured:?}"
             );
         }
-        assert!(with(&[]).unwrap().unwrap().unmeasured_gaze_socket.is_none());
         for refused in [
             &["--gaze-socket", "gaze.sock"][..],
             &["--gaze-socket", "gaze.sock", "--gaze-reach", "480,120"],
@@ -4503,8 +4400,7 @@ mod tests {
         }
     }
 
-    /// #2188, #8344: the product unit's own `ExecStart` and `Environment=`
-    /// switch, with the poses a freshly measured lamp has (lamp-body-measure
+    /// #2188, #8344: the product unit's own `ExecStart`, with the poses a freshly measured lamp has (lamp-body-measure
     /// writes no `--gaze`), starts looking with the product's turn; with this
     /// lamp's `--gaze` added once measured, its own turn wins. Read from the
     /// unit file, so a unit and this rule cannot drift apart.
@@ -4518,15 +4414,6 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
             .expect("the product unit has an ExecStart");
-        let gaze_default = lamp_body::gaze::product_default_from(UNIT.lines().find_map(|line| {
-            line.strip_prefix("Environment=")?
-                .strip_prefix(lamp_body::gaze::PRODUCT_DEFAULT)?
-                .strip_prefix('=')
-        }));
-        assert!(
-            gaze_default,
-            "the product unit switches the product's gaze on"
-        );
         // lamp-a63e's lamp.env as lamp-body-measure wrote it (19 Oct): no --gaze.
         let measured = "--home 1772,2052,2038 --folded-arm 2047,2046 --stand 1772,2052,2038,2657,2602 --pitch-window 1740,2030 --torque on";
         assert!(!measured.contains("--gaze "), "{measured}");
@@ -4541,7 +4428,7 @@ mod tests {
                     word => vec![word.to_owned()],
                 })
                 .collect();
-            parse_with(words.iter().map(OsString::from), None, gaze_default)
+            parse_with(words.iter().map(OsString::from), None)
         };
         let fresh = start(measured)
             .expect("a freshly measured lamp's body starts")
@@ -4549,14 +4436,12 @@ mod tests {
         let product = fresh.gaze.expect("an unmeasured product lamp looks");
         assert_eq!((product.turn, product.product), ([760, 555], true));
         assert_eq!(product.reach, [480, 120], "the unit's own --gaze-reach");
-        assert!(fresh.unmeasured_gaze_socket.is_none());
         let looked = start(&format!("{measured} --gaze 755,555"))
             .expect("a lamp with its gaze measured starts")
             .unwrap();
         let gaze = looked.gaze.expect("gaze is on once measured");
         assert_eq!((gaze.turn, gaze.product), ([755, 555], false));
         assert_eq!(gaze.reach, [480, 120], "the unit's own --gaze-reach");
-        assert!(looked.unmeasured_gaze_socket.is_none());
     }
 
     /// The kept poses files (tests/fixtures/stores, #5759) whose names start
@@ -4608,15 +4493,14 @@ mod tests {
                 word => vec![word.to_owned()],
             })
             .collect();
-        parse_with(words.iter().map(OsString::from), Some(poses), false)
+        parse_with(words.iter().map(OsString::from), Some(poses))
     }
 
     /// #8344: a lamp with no `--gaze` of its own, started as the product
     /// unit starts it (the socket and the reach, no `--gaze`), looks with the
-    /// product's turn under `LAMP_BODY_GAZE_DEFAULT=on`; off, it runs with
-    /// gaze off as before, and a `--gaze` measured on the lamp always wins.
+    /// product's turn, and a `--gaze` measured on the lamp always wins.
     #[test]
-    fn an_unmeasured_lamp_looks_with_the_products_gaze_when_switched_on() {
+    fn an_unmeasured_lamp_looks_with_the_products_gaze() {
         let product = [
             "--gaze-socket",
             "/run/lampos-body/gaze.sock",
@@ -4624,7 +4508,7 @@ mod tests {
             "480,120",
         ];
         let line = [&FULL[..], &product[..]].concat();
-        let on = parse_with(args(&line), None, true).unwrap().unwrap();
+        let on = parse_with(args(&line), None).unwrap().unwrap();
         assert_eq!(
             on.gaze,
             Some(GazeChoice {
@@ -4634,36 +4518,17 @@ mod tests {
                 product: true,
             })
         );
-        assert!(on.unmeasured_gaze_socket.is_none());
         assert!(lamp_body::gaze::Looking::new([760, 555], [480, 120]).is_ok());
-        let off = parse_with(args(&line), None, false).unwrap().unwrap();
-        assert!(off.gaze.is_none());
-        assert_eq!(
-            off.unmeasured_gaze_socket,
-            Some(PathBuf::from("/run/lampos-body/gaze.sock"))
-        );
         let measured = [&line[..], &["--gaze", "782,557"]].concat();
-        let own = parse_with(args(&measured), None, true)
+        let own = parse_with(args(&measured), None)
             .unwrap()
             .unwrap()
             .gaze
             .unwrap();
         assert_eq!((own.turn, own.product), ([782, 557], false));
-        // No socket, no eyes, switch or not.
-        let none = parse_with(args(&FULL), None, true).unwrap().unwrap();
-        assert!(none.gaze.is_none() && none.unmeasured_gaze_socket.is_none());
-        for (value, taken) in [
-            (Some("on"), true),
-            (Some("ON"), false),
-            (Some("off"), false),
-            (None, false),
-        ] {
-            assert_eq!(
-                lamp_body::gaze::product_default_from(value),
-                taken,
-                "{value:?}"
-            );
-        }
+        // No socket, no eyes.
+        let none = parse_with(args(&FULL), None).unwrap().unwrap();
+        assert!(none.gaze.is_none());
     }
 
     /// Each later build's body must start on every poses file a lamp holds,
@@ -4711,16 +4576,16 @@ mod tests {
                         [1772, 2057, 2034],
                         Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
                         (1740, 2030),
-                        None,
+                        Some([760, 555]),
                     ),
                     "lamp-env-stood-swept-2026-11-09" => (
                         [1772, 2057, 2034],
                         Some(([2050, 2059], [1772, 2057, 2034, 2633, 2603])),
                         (1740, 2030),
-                        None,
+                        Some([760, 555]),
                     ),
                     "measured-env-seated-2026-11-09" => {
-                        ([1772, 2057, 2034], None, (1740, 2030), None)
+                        ([1772, 2057, 2034], None, (1740, 2030), Some([760, 555]))
                     }
                     _ => panic!("{name}: a kept poses file with no numbers pinned here"),
                 };

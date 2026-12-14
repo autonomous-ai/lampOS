@@ -1,6 +1,6 @@
 //! The virtual lamp's own reach map: the V1 lamp's map (lamp-4ace's CAD and masses, the same one lamp-75c9's per-lamp file
 //! carries) with this body's `unit` and `frame`, written into the run's folder at each start of lamp-body, so that its holds
-//! and looks are held where a real V1 lamp's would be and the app's reach (`LAMP_BODY_APP_REACH`) is taken as on a real lamp.
+//! and looks are held where a real V1 lamp's would be and the app's reach is taken as on a real lamp.
 //! A per-lamp file is the same map with the lamp's counts minus `frame.offset` as the map's (tools/reach README, `query.py
 //! --export --unit --folded --head-home`); this module does what that export does for the virtual lamp's counts.
 
