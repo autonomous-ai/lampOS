@@ -24820,7 +24820,10 @@ mod tests {
     fn scoped_request(name: Option<&str>, request: u64) -> crate::memory_scope::RequestScope {
         let cache = crate::memory_scope::FaceCache::default();
         if let Some(name) = name {
-            let path = PathBuf::from(format!("/tmp/lms-face-{}-{request}", std::process::id()));
+            // Never in /tmp: on macOS it is a link, and the face file's own
+            // folder is opened without following one (`others_file`).
+            let path =
+                std::env::temp_dir().join(format!("lms-face-{}-{request}", std::process::id()));
             std::fs::write(&path, name).unwrap();
             let refresh = cache.begin_refresh();
             cache.replace(refresh, crate::known_faces::FaceObservation::read(&path));
