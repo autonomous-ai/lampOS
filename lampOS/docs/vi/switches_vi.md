@@ -2097,3 +2097,11 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+### Đèn vòng khi ngủ hoặc tắt micrô (#10592)
+
+Khi có đèn vòng và bus, ứng dụng vẫn đọc và đổi trạng thái đèn lúc tắt
+micrô. Màu mới chỉ hiện khi đèn thức, không che tín hiệu riêng tư. Ban đêm,
+đèn vòng dùng trạng thái ngủ còn hiệu lực từ Expression khi đèn cá nhân đã
+tắt. Chỉ khi bộ bảo vệ tắt micrô sau lỗi khởi động lại, mặt ngủ mới sáng màu
+hổ phách bốn giây mỗi phút. Người dùng tự tắt micrô sẽ không thấy tín hiệu này.
