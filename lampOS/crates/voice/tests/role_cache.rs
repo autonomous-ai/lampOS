@@ -156,6 +156,7 @@ fn role_cache_child() {
                     answer
                 }
                 Some("forget_all") => json!({"ok":true,"removed":1}),
+                Some("forget_said") => json!({"ok":true,"removed":0}),
                 Some("session_close") => json!({"ok":true}),
                 other => panic!("unexpected fake memory operation: {other:?}"),
             };
