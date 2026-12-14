@@ -4074,37 +4074,27 @@ with the known face's id the eyes keep beside the known file
   #4585 still face whose box flips for one look, the flipping box, and a
   still face with the desk window's eye jumps never `yes`. Not played on a
   lamp.
-- **The lips opening and shutting (`LAMP_EYES_SPEAKING_LIPS=on`; off unless
-  set, off in the product, scholes-P3, part of #9157).** A window the mesh read on
-  every look is judged by whether its lips opened and shut, not by the
-  look-to-look score: `yes` when at least two (`LIPS_LEAST_OPEN`) fit looks
-  read `mouth_open` at 0.015 or more (`LIPS_OPEN_AT`, its own bar, the same value as `MESH_SPEAKING_AT` today) and the readings
-  cross at least once between that and 0.008 (`LIPS_SHUT_AT`; a reading
-  between the two leaves the side as it was); `no` otherwise; fewer than
-  five fit looks (`LEAST_LOOKS`) `unknown` (`few_fit_looks`). A look is fit
-  when the face is turned no further than 30 degrees (`MOST_TURN_DEG`), its
-  eyes are at least 80% of the window's widest (`LIPS_EYES_SHARE`; a face
-  turning or leaning away shrinks them and the mesh misreads the lips), and,
-  with `LAMP_EYES_SPEAKING_STEADY=on`, the head was still at it. The eye
-  distance's steps are not read. `score` is the window's widest fit
-  `mouth_open` less its narrowest. Why: in the identity recordings of 2 to
-  4 Dec (four sessions, two people, replayed with mouths cut from the full
-  frame) the eye distance stepped past 5% on 30% of a talking face's steps
-  and 41% of a silent one's, and leaving those pairs out lost the lips'
-  moves. Against blind by-eye labels of 2 s mouth strips (Claude's,
-  [the verification](verification/speaking-lips-20261206/README.md)), the replay with the
-  switch caught 26 of 31 stretches of visible talking (15 without it) and 10
-  of 13 starts of talking (5), a median 1.7 s from the stretch's start; it
-  flagged none of 25 still stretches inside the talk steps, and 7 of 377
-  silent ones (6 without it), counting covered, turned or blurred ones as
-  wrong; covered steps (drinking, rubbing, a hand) read `yes` in 2 of 139
-  seconds (8). A still face shut or resting open, and #4585's box flipping
-  between two open readings, never cross; one opening that stays open (a
-  smile, a yawn) reads `yes` until the shut looks leave the window, and
-  laughing reads `yes`. Host tests and an offline replay only, the head's
-  motion not in those recordings; not played on a lamp. A recording made
-  for it, with the lines the voice heard as the truth of when someone
-  spoke, is to judge it.
+- **The lips opening and shutting (read by `LAMP_EYES_SPEAKING_HEARD` while
+  a line is heard; its own switch, `LAMP_EYES_SPEAKING_LIPS`, which let it
+  decide alone, was deleted on 13 Dec 2026, #9157).** Over a window the mesh
+  read on every look (`speaking::lips`), the lips opened and shut when at
+  least two (`LIPS_LEAST_OPEN`) fit looks read `mouth_open` at 0.015 or more
+  (`LIPS_OPEN_AT`, its own bar, the same value as `MESH_SPEAKING_AT` today)
+  and the readings cross at least once between that and 0.008
+  (`LIPS_SHUT_AT`; a reading between the two leaves the side as it was);
+  fewer than five fit looks (`LEAST_LOOKS`) give no read. A look is fit when
+  the face is turned no further than 30 degrees (`MOST_TURN_DEG`), its eyes
+  are at least 80% of the window's widest (`LIPS_EYES_SHARE`; a face turning
+  or leaning away shrinks them and the mesh misreads the lips), and, with
+  `LAMP_EYES_SPEAKING_STEADY=on`, the head was still at it. The eye
+  distance's steps are not read: in the identity recordings of 2 to 4 Dec
+  they stepped past 5% on 30% of a talking face's steps and 41% of a silent
+  one's, and leaving those pairs out lost the lips' moves
+  ([the verification](verification/speaking-lips-20261206/README.md)). Its
+  `score` is the window's widest fit `mouth_open` less its narrowest. A still
+  face shut or resting open, and #4585's box flipping between two open
+  readings, never cross; one opening that stays open (a smile, a yawn) is
+  read open and shut only while shut looks are in the window.
 - **Only while a line is heard (`LAMP_EYES_SPEAKING_HEARD=on`; off unless
   set, on in the product since #9157's switch-on).** With `LAMP_BUS=on` the eyes subscribe to
   the voice's lines (`voice/heard`) and keep `mesh::Heard`: for the speaking
@@ -4123,9 +4113,7 @@ with the known face's id the eyes keep beside the known file
   said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
   reads `no` (`not_heard`), whichever read gave it. While one is heard, a
   meshed window is `yes` when the look-to-look score says so or the lips
-  opened and shut as `LAMP_EYES_SPEAKING_LIPS` reads them, whether or not
-  that switch is on; with it on and no line heard, the lips alone decide,
-  as above. `--mouth-on-heard` keeps its own meaning: the mesh runs only
+  opened and shut, as above. `--mouth-on-heard` keeps its own meaning: the mesh runs only
   while a line is heard only with that flag. Why: a face at the desk that
   moves its mouth in a quiet room (chewing, a smile, reading under its
   breath) is not speaking, and either read alone misses words the other
@@ -4169,7 +4157,14 @@ with the known face's id the eyes keep beside the known file
     first `speaking` mark until 0.5 s past its last (`SPAN_HOLD_US`); a new
     request is a new line. While it is open the one face near enough to be at
     the lamp reads `yes` (`from: heard`, reason `span`); with two or more,
-    `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. A `yes` is
+    `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. That `yes` is
+    a guess from the voice, never counted as a face seen talking by the eyes
+    (`bus_out.rs`): it never anchors `LAMP_REMEMBER_SPEAKER` or
+    `LAMP_TURN_TO_ANSWERED`, unlike Light-ASD's own `yes` (below). The
+    voice's readers of `speaking` take any `yes` whatever its `from`
+    (`speaking_faces` checks `from` only for a still face): there it is a
+    face seen speaking, so a TV's line heard while the owner sits alone at
+    the desk reads as the owner's, unless the veto below says no. A `yes` is
     `no` (reason `asd_veto`) when the face's Light-ASD reads since the line
     began average under -1.75 over all their frames
     (`asd::Verdicts::running_mean`; for the one near face, every passing id's
@@ -4250,33 +4245,6 @@ with the known face's id the eyes keep beside the known file
     (47.4%, 11.7%, 8.7%)
     ([verification/attention-live-20261210](verification/attention-live-20261210/README.md),
     [verification/attention-confirm-20261211](verification/attention-confirm-20261211/README.md)).
-  - **A long line's last read (`LAMP_EYES_ASD_LONG_SPAN=on`, with
-    `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Office babble
-    holds SPAN's line open for minutes, and the mean of the reads since it
-    began then stops vetoing. With it on, once the line is over 10 s old
-    (`LONG_SPAN_AFTER_US`), a `yes` is also `no` (reason
-    `asd_long_span_veto`) when the face's last Light-ASD read since the
-    line began, at most 2.5 s old (`asd::LAST_READ_FRESH_US`: a read lands
-    0.5-1.5 s after its second; with none that fresh the reads stopped, and
-    there is no such veto), averages under -1.0 (`LONG_SPAN_ASD_VETO`;
-    `asd::Verdicts::last_read`, pooled over every passing id for the one
-    near face), beside the running mean's veto. Re-scored offline on 9 Dec's
-    two monitor runs (00:24 quiet room, 12:30 noisy office, the played wav
-    standing in for the microphone) with the reads as live (landing 0.5 to
-    1.5 s after their second) and the earlier spans (on 0.3, not those in
-    force): with babble 10 dB under the talk, the person's silent seconds
-    read speaking 89-90% of the time without it (295-299 of 332) and
-    17.5-23.2% with it (58-77), talk caught 82.5-87.7% (188-200 of 228);
-    on the played wav with nothing mixed in, talk caught 192-199 of 228
-    seconds, against 195-200 without it (lamp-vision-evals
-    `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`). With the
-    spans in force: 59-78 of 332 with it against 328-329 without, talk
-    194-202 of 228; with nothing mixed in, 191-197 of 228 against 194-198
-    ([verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)). That
-    re-score judges each second once, at its end, and its Light-ASD reads
-    are of the played sound, which has no babble: its false numbers are
-    likely optimistic. Without SPAN in force it is
-    said once at start and nothing changes.
   - **A new line keeps the face's last veto (`LAMP_EYES_ASD_CARRY=on`, with
     `LAMP_EYES_SPEAKING_SPAN`; on in the product since #9157's switch-on).** Others' speech
     (a TV, a call on speaker, someone else in the room) pauses and comes
@@ -4425,52 +4393,11 @@ with the known face's id the eyes keep beside the known file
       `a_cut_libjpeg_refuses_is_decoded_whole_width`,
       `a_frame_without_row_markers_is_decoded_whole_width_with_why`,
       `each_reason_a_frame_was_not_cut_is_said_once`.
-- **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
-  only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
-  exactly one face is near enough to be someone at the lamp (0.10 of the
-  picture tall, `who::NEAR_ENOUGH`; `bus_out` tells the judge which, each
-  look), that face is read speaking (`one_face`, `from: heard`) when its
-  window passed every refusal the mesh read makes (turned, small, jitter, too
-  few looks, and with `LAMP_EYES_SPEAKING_STEADY` the head moving: the window
-  was judged on the mesh), its turn was measured and is at most 40 degrees,
-  and its mouth moved at least 0.002 (the root mean square of its
-  `mouth_open` steps, pairs whose eye distance jumped past 5% left out). That
-  floor is **not a test of a still mouth**: the mesh's own jitter at the desk
-  moves a silent face's mouth by 0.0023 at the median and 0.0138 at the 95th
-  percentile, while a talking face's moves by only 0.0038 at the median, so
-  0.002, just under the silent median, leaves out 259 of 615 silent windows
-  and 155 of 435 talking ones (the NPU mesh adds up to
-  0.0036 of drift, not measured here). With two or more near faces, or none,
-  `LAMP_EYES_SPEAKING_HEARD`'s reading stands. Its `yes` is a guess from the
-  voice, never counted as a face seen talking by the eyes: it never anchors
-  `LAMP_REMEMBER_SPEAKER`. The voice's readers of `speaking` take any `yes`
-  whatever its `from` (`speaking_faces`' speakers and `seen_saying`,
-  `said_scope`'s lone speaker, onboarding,
-  `known_faces::speaking_not_at_desk`): there it is a face seen speaking, so
-  a TV's line heard while the owner sits alone at the desk is seen said by
-  the owner, and `known_faces::forget_name` takes a room line asking to
-  forget them as theirs. To settle before any switch-on. Why: in a person's
-  own quiet room, a line heard is
-  most often the one person at the lamp, and a soft-spoken one moves the
-  mouth too little for either read. Development numbers only, offline, the
-  replays as recorded (lamp-vision-evals
-  `data/attention-climb-20261208/oneface-v2.txt`, recounted with n/N in
-  [verification/attention-20261208-10/heard-oneface](verification/attention-20261208-10/heard-oneface/README.md)): on the 2 to 4 Dec desk
-  recordings, talk caught 30 of 31 two-second stretches (28 with
-  `LAMP_EYES_SPEAKING_HEARD` alone), and silent ones read speaking 0 of 377.
-  **Its risk is speech heard that is not that face's:** a TV, a call on
-  speaker, someone off camera. On AMI's held-out meetings, the stand-in for
-  that (a seated face silent while others speak), 1759 of its 3687 silent
-  stretches (47.7%) read speaking, against 595 (16.1%) with
-  `LAMP_EYES_SPEAKING_HEARD` alone. An audio-visual speaker model (Light-ASD, #9827) is the route for
-  that case. Host tests (`speaking::one_face_tests`,
-  `bus_out::tests::one_faces_guess_is_said_from_heard_and_never_seen_talking`);
-  not played on a lamp.
 - **The eyes' own speech detector as the line (`LAMP_EYES_SPEECH_OWN=on`;
   off unless set, only with `LAMP_EYES_SPEAKING_HEARD` in force; on in the
   product since #9157's switch-on, its model named at the path
   `models.json` places it).**
-  The line gate above, and `LAMP_EYES_SPEAKING_ONE_FACE`'s, open on the
+  The line gate above opens on the
   eyes' own spans of speech sound instead of `voice/heard`
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
   and SHA-256, at `/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx` or
@@ -5167,13 +5094,9 @@ helps interpret framing but does not prove identity or physical distance.
 `reason` names the first returning branch: `invalid_eyes`, `turn_unavailable`,
 `turned`, `small`, `outliers` (with `LAMP_EYES_SPEAKING_DROP_OUTLIER=on`
 only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
-`LAMP_EYES_SPEAKING_STEADY=on` only), `few_fit_looks` (with
-`LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, `corners`, or `not_heard` (with
+`LAMP_EYES_SPEAKING_STEADY=on` only), `mesh`, `corners`, or `not_heard` (with
 `LAMP_EYES_SPEAKING_HEARD=on` only: the window read `yes` but no line was
-heard, so it is `no`), or `one_face` (with `LAMP_EYES_SPEAKING_ONE_FACE=on`
-only: the one near face while a line is heard, read `yes`, its `from` `heard`:
-a guess from the voice, not the lips, which never anchors
-`LAMP_REMEMBER_SPEAKER`). With that switch,
+heard, so it is `no`). With that switch,
 `window_looks` and `window_span_us` count the whole window, while
 `window_mean_eyes_px` and `mesh_window_looks` count the looks kept, and two
 more fields say the look's frame: `frame_age_ms`, how old it was at the look,
