@@ -6360,7 +6360,7 @@ async fn a_short_sound_not_heard_as_a_short_word_is_held_when_sounds_are_checked
 /// sound and was held, the lamp's last words no question. With a
 /// conversation going on (`carrying_short_sounds_in_conversation`), within
 /// the 20 s after the lamp's words, it is judged as a line and answered; a
-/// filler ("Uh.") stays held, and so does a sound with no lamp's words before
+/// hesitation also counts. A sound stays held with no lamp's words before
 /// it, or with no conversation going on (the Reviewer-lead's P2s on #8781).
 #[tokio::test]
 async fn with_short_replies_carry_a_short_sound_in_a_conversation_is_judged_as_a_line() {
@@ -6417,16 +6417,14 @@ async fn with_short_replies_carry_a_short_sound_in_a_conversation_is_judged_as_a
         "{labels:?}"
     );
     assert_eq!(asked, 1, "carried in the window");
-    for (going_on, answered_first, sound) in [
-        (false, true, "Two."),
-        (true, false, "Two."),
-        (true, true, "Uh."),
-    ] {
+    for (going_on, answered_first, sound) in [(false, true, "Two."), (true, false, "Two.")] {
         let (labels, asked) = run(going_on, answered_first, sound).await;
         assert_eq!(asked, 0, "{going_on} {answered_first} {sound}: {labels:?}");
     }
-    assert!(super::filler_only("Hmm, um."));
-    assert!(!super::filler_only("Two."));
+    for hesitation in ["Uh.", "Hmm, um."] {
+        let (labels, asked) = run(true, true, hesitation).await;
+        assert_eq!(asked, 1, "{hesitation}: {labels:?}");
+    }
 }
 
 /// #8892, Reviewer-three's P2 (`LAMP_SIMPLE_CALL`): a checked short sound
@@ -6434,8 +6432,8 @@ async fn with_short_replies_carry_a_short_sound_in_a_conversation_is_judged_as_a
 /// end of the lamp's last words to the line's own start, never by the
 /// thread's 45 s (`sound_carries`), counted from the first stored answer,
 /// which a long answer or a late transcript outlasts. The thread's 45 s over,
-/// "Sixty four." begun 19 s after the lamp's words is answered, however late
-/// its words come; begun 25 s after them, it is held. A number, not "Yes.",
+/// "Sixty four." begun 25 s after the lamp's words is answered, however late
+/// its words come; begun 46 s after them, it is held. A number, not "Yes.",
 /// which is a short word's exception.
 #[tokio::test]
 async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_threads() {
@@ -6496,14 +6494,14 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
         let asked = script.asked.lock().unwrap().len();
         (labels, asked)
     };
-    let (labels, asked) = run(19).await;
+    let (labels, asked) = run(25).await;
     assert!(
         labels.iter().any(|label| label.starts_with("audio:")),
         "{labels:?}"
     );
-    assert_eq!(asked, 1, "19 s after the lamp's words: answered");
-    let (labels, asked) = run(25).await;
-    assert_eq!(asked, 0, "25 s after the lamp's words: held: {labels:?}");
+    assert_eq!(asked, 1, "25 s after the lamp's words: answered");
+    let (labels, asked) = run(46).await;
+    assert_eq!(asked, 0, "46 s after the lamp's words: held: {labels:?}");
 }
 
 /// #7834: on lamp-9adf on 19 Nov "Lamp, put it back." ended as a short
@@ -17347,9 +17345,8 @@ async fn with_simple_call_a_line_begun_over_the_lamps_voice_ends_its_words() {
 /// 40 s ahead, stopped 5 s in by "Okay, okay, never mind.", then the lamp's
 /// "Okay, I'll stop there.": what was sent ahead and never played counts for
 /// nothing, and the window runs from the stop's own line, as the rule is told
-/// of both by the route. A question 5 s after the line is answered; a room
-/// line 25 s after it is held, though it began before the answer's words
-/// sent would have ended.
+/// of both by the route. A follow-up 25 s later is answered. A room
+/// line 46 s later is held even though the unplayed tail would admit it.
 #[tokio::test]
 async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
     const S: u64 = 1_000_000;
@@ -17379,9 +17376,13 @@ async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
         "5 s after the stop's line"
     );
     assert_eq!(
-        heed(4, played_until + 25 * S, "And then we went to the market."),
+        heed(4, played_until + 25 * S, "What about the other one?"),
+        None
+    );
+    assert_eq!(
+        heed(5, played_until + 46 * S, "And then we went to the market."),
         Some(SIMPLE_HELD),
-        "25 s after the stop's line"
+        "46 s after the stop's line"
     );
 }
 
@@ -17457,16 +17458,16 @@ async fn room_line_after_a_hand_stop(
 /// `LAMP_SIMPLE_CALL` (Reviewer-three's P2 on #8892): a hand or head stop
 /// ends the lamp's words when it is delivered, in the route and in the rule,
 /// never when a later line begins. With an answer sent to play 40 s past
-/// the stop, the first room line 21 s after it, with no name, is held,
+/// the stop, the first room line 46 s after it, with no name, is held,
 /// whether its Start is told of the stop or not (`LAMP_STOP_TOLD` keeps a
 /// stop for 120 s: capped at that line's start, it began a fresh 20 s and
-/// was answered); one 5 s after the stop is still answered.
+/// was answered); one 21 s after the stop is still answered.
 #[tokio::test]
 async fn with_simple_call_a_hand_stop_ends_the_lamps_words_when_it_is_delivered() {
     let _thread = thread_held();
     for told in [false, true] {
         let (asked, route_until, rule_ended, delivered) =
-            room_line_after_a_hand_stop(21, told).await;
+            room_line_after_a_hand_stop(46, told).await;
         assert!(
             route_until <= delivered,
             "told {told}: the route's end at the stop, not 40 s on: {route_until} > {delivered}"
@@ -17477,12 +17478,12 @@ async fn with_simple_call_a_hand_stop_ends_the_lamps_words_when_it_is_delivered(
         );
         assert_eq!(
             asked, 0,
-            "told {told}: the room line 21 s after the stop is held"
+            "told {told}: the room line 46 s after the stop is held"
         );
-        let (asked, _, _, _) = room_line_after_a_hand_stop(5, told).await;
+        let (asked, _, _, _) = room_line_after_a_hand_stop(21, told).await;
         assert_eq!(
             asked, 1,
-            "told {told}: a line 5 s after the stop is answered"
+            "told {told}: a line 21 s after the stop is answered"
         );
     }
 }
