@@ -675,6 +675,29 @@ fn a_disabled_core_stays_in_inventory_and_cannot_be_packaged_replaced_or_removed
         "kind = \"core\"",
         "kind = \"installable\"",
     );
+    // Only core skills may have limits alone. Supply a valid installable
+    // manifest to exercise the independent protection against replacement.
+    assert!(load(&replacement).unwrap_err().contains("needs a trigger"));
+    fs::write(
+        replacement.join("skill.toml"),
+        r#"
+kind = "installable"
+version = "1.0.0"
+[permissions]
+topics = ["voice/state"]
+body = true
+[trigger]
+topic = "voice/state"
+field = "state"
+equals = "resting"
+[ask]
+policy = "nudge"
+[[do]]
+body = { gesture = "nod" }
+"#,
+    )
+    .unwrap();
+    load(&replacement).unwrap();
     assert!(
         package::install(&skills, None, &replacement)
             .unwrap_err()
