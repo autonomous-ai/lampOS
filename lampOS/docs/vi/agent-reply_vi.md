@@ -27,3 +27,8 @@ gửi lại yêu cầu cho tác nhân.
 
 Chạy `cargo test --locked -p lamp-voice --lib agent_reply` trong `lampOS`
 để kiểm tra trên máy phát triển với bộ chuyển tiếp mô phỏng.
+
+Trên tuyến này, lời nhắc đến hạn được đọc trực tiếp sau khi kiểm tra dữ liệu,
+quyền phát và loại khỏi bộ nhớ. Đèn báo khi đọc lại. Lời nhắc muộn hoặc gộp
+được giới thiệu là từ trước, không ước lượng độ trễ. Đèn đọc từng mục theo
+thứ tự rồi kết thúc nhóm một lần. Không gửi lời nhắc cho dịch vụ trò chuyện.
