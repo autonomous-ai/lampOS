@@ -10826,17 +10826,23 @@ fn the_product_voice_unit_turns_told_dates_on() {
 }
 
 #[test]
-fn developer_think_is_not_a_product_unit_default() {
+fn developer_think_is_absent_from_product_tasks_and_the_register() {
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
             assert!(
                 !(line.starts_with("Environment=") && line.contains("LAMP_TASKS_THINK=")),
-                "{unit}: the obsolete environment opt-in must not replace the root kit flag"
+                "{unit}: the removed fast task endpoint must stay off"
             );
         }
     }
     let docs = include_str!("../../../docs/switches.md");
-    assert!(docs.contains("| Connect SDK (Tasks fast) |"));
+    assert!(!docs.contains("| Connect SDK (Tasks fast) |"));
+    for source in [
+        include_str!("../../tasks/src/main.rs"),
+        include_str!("../../tasks/src/think.rs"),
+    ] {
+        assert!(!source.contains("think.sock"));
+    }
 }
 
 /// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until its own row leg
