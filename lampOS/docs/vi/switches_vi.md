@@ -392,6 +392,12 @@ mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian ch�
 đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
 Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
 
+## Thay đổi kỹ năng và báo tiến độ (#10529)
+
+Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.
+Cấu hình cũ không bỏ qua bước này. Đèn không tự báo tiến độ theo thời gian.
+Chỉ giá trị `on` của `LAMP_PROGRESS_NEWS` cho phép thông báo từ chính sách.
+
 ## Độ giống giọng của câu tiếp lời chỉ dùng để đo (#10529)
 
 Với `LAMP_SIMPLE_CALL`, nếu câu đã được nhận vì bắt đầu trong vòng 20 giây
