@@ -4,7 +4,7 @@
 //!
 //! `cargo run --release -p lamp-voice-eval --example turn_end_replay --
 //!  MODEL CLIPS.json [--end-silence-ms 600] [--verdict-ms 130]
-//!  [--speech-level-db DB] [--faint-floor-db DB [--faint-hold-ms MS]]
+//!  [--speech-level-db DB]
 //!  [--unfinished-below P] [--unsure-ms MS] [--pause-join on]
 //!  --profile NAME:COMMIT_MS:COMPLETE_P:LEAST_SPEECH_MS[:recheck][:short][:start] ...`
 //!
@@ -16,10 +16,7 @@
 //! same every time and the host's speed does not enter it. With
 //! `--speech-level-db` each clip is first scaled so that the median level of
 //! its speech blocks is that, as the voice's level is measured
-//! (`ring_face::level_of`); with `--faint-floor-db` a block under that level
-//! counts as no speech, with the voice's own hold after six blocks over it
-//! (`room_floor::Near`, `LAMP_FAINT_HOLD_MS`), as `--faint-floor-db` does in
-//! the voice. `--unfinished-below` and `--unsure-ms` are the voice's night
+//! after cancellation. `--unfinished-below` and `--unsure-ms` are the voice's night
 //! dials (the product's are `coordinator::endpoint::UNFINISHED_BELOW` and
 //! `UNSURE_MS`), read as the voice read them (`lamp_voice::activity::unfinished_below` and
 //! `unsure_ms`, after trimming), and a value out of their range is refused,
@@ -48,7 +45,6 @@ use lamp_voice::activity::{
     Activity, ConfirmPolicy, ObservedAudio, SpeechProbability, TurnDetector,
     UNFINISHED_BELOW_RANGE, UNSURE_RANGE_MS, unfinished_below, unsure_ms,
 };
-use lamp_voice::{ring_face::level_of, room_floor::Near};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -214,11 +210,6 @@ fn profile(text: &str) -> Result<Profile, Error> {
     })
 }
 
-/// The voice's level scale (`ring_face::level_of`): -48 dBFS is 0, -14 is 255.
-fn level_for_db(db: f64) -> u8 {
-    (((db + 48.0) / 34.0).clamp(0.0, 1.0) * 255.0).round() as u8
-}
-
 fn rms_db(samples: &[i16]) -> f64 {
     let power = samples
         .iter()
@@ -272,8 +263,6 @@ impl Dials {
 #[derive(Clone, Copy)]
 struct Room {
     speech_level_db: Option<f64>,
-    faint_floor_db: Option<f64>,
-    faint_hold_ms: u64,
 }
 
 fn replay(
@@ -289,8 +278,6 @@ fn replay(
         Some(target) => scaled(samples, target),
         None => samples.to_vec(),
     };
-    let floor = room.faint_floor_db.map(level_for_db);
-    let mut near = Near::new(room.faint_hold_ms);
     let clock = Arc::new(AtomicU64::new(0));
     let asked = Arc::new(Mutex::new(Vec::new()));
     let classifier = Delayed {
@@ -333,12 +320,7 @@ fn replay(
         }
         clock.store(index as u64, Ordering::Relaxed);
         let at_us = index as u64 * BLOCK_US;
-        let mut probability = vad.analyze(&block);
-        if let Some(floor) = floor
-            && !near.hears(level_of(&block), floor, at_us)
-        {
-            probability = 0.0;
-        }
+        let probability = vad.analyze(&block);
         // The detector takes sequence 0 for a missing one: blocks count from 1.
         let frame = ObservedAudio {
             sequence: index as u64 + 1,
@@ -429,8 +411,6 @@ fn main() -> Result<(), Error> {
     let mut verdict_ms = 130u64;
     let mut room = Room {
         speech_level_db: None,
-        faint_floor_db: None,
-        faint_hold_ms: 0,
     };
     let mut dials = Dials::default();
     let mut pause_join = false;
@@ -445,8 +425,6 @@ fn main() -> Result<(), Error> {
             "--verdict-ms" => verdict_ms = value.parse()?,
             "--profile" => profiles.push(profile(value)?),
             "--speech-level-db" => room.speech_level_db = Some(value.parse()?),
-            "--faint-floor-db" => room.faint_floor_db = Some(value.parse()?),
-            "--faint-hold-ms" => room.faint_hold_ms = value.parse()?,
             "--pause-join" => pause_join = lamp_voice::pause_join::enabled(Some(value.as_str())),
             "--unfinished-below" => {
                 dials.unfinished_below = Some(unfinished_below(value.trim()).ok_or_else(|| {
