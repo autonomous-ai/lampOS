@@ -33,13 +33,6 @@ const FINISH: Duration = Duration::from_secs(15);
 /// falling back to `CloseStream` (#779): on lamp-52e6 `CloseStream`'s took
 /// 0.56 to 0.66 s, so a proxy that passes `Finalize` answers well within.
 const FINALIZE: Duration = Duration::from_secs(1);
-/// `on` only, off unless set: the quiet after a request's pause
-/// (`LAMP_SECOND_EARLY_FINALIZE`'s `Finalize`) is held on the lamp, not
-/// streamed ([`QuietHeld`]; the backend on #2135: the service bills each
-/// second sent, and the wait before a line's end is decided is quiet).
-pub const QUIET_HELD_ENVIRONMENT: &str = "LAMP_SECOND_QUIET_HELD";
-/// Select the timing of a provisional Nova chat. Unset retains the existing policy.
-pub const PAUSE_CHAT_ENVIRONMENT: &str = "LAMP_SECOND_PAUSE_CHAT";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NovaChat {
     Standard,
@@ -714,7 +707,7 @@ impl Replies {
 }
 
 fn quiet_held() -> bool {
-    std::env::var(QUIET_HELD_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// The quiet after a request's pause, held back
@@ -1013,11 +1006,7 @@ impl SttStream {
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
-        Self::start_on(
-            socket,
-            NovaChat::setting(std::env::var(PAUSE_CHAT_ENVIRONMENT).ok().as_deref()),
-            replies,
-        )
+        Self::start_on(socket, NovaChat::setting(None), replies)
     }
 
     fn start_on<S>(

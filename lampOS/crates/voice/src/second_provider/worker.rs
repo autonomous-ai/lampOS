@@ -4305,7 +4305,7 @@ pub fn serve(
                 // (#820): each moment at its own offset. With
                 // `LAMP_MEMORY_HITS_JOURNAL` (#9390), the same scope's
                 // journal of the last week after the kept things.
-                let (note, journal, ids) = crate::remember::turn_hits_told(
+                let (note, journal, _) = crate::remember::turn_hits_told(
                     &socket,
                     person.as_deref(),
                     heard,
@@ -4326,15 +4326,6 @@ pub fn serve(
                     ),
                     crate::remember::hits_journal_counts(journal),
                 );
-                // `LAMP_MEMORY_LOOKUP_DEBUG`: the entry ids told, never text.
-                if let Some(line) = crate::remember::told_ids_line(request, &ids) {
-                    eprintln!("lamp-voice second: {line}");
-                }
-                // With it, each entry the search found and the told lines
-                // left out, with the rule that left it out.
-                for line in crate::remember::told_drop_lines(request, &ids) {
-                    eprintln!("lamp-voice second: {line}");
-                }
                 note.map(|(note, _)| note)
             }));
         }
@@ -4359,20 +4350,6 @@ pub fn serve(
                 crate::dont_know::ENVIRONMENT
             );
             let who = dont_know_who;
-            // A don't-know the hits found nothing for runs the `recall`
-            // tool's recall once (`LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`, #9390).
-            let recall_tool = crate::dont_know::recall_tool_on();
-            // Its bound, read once: 300 ms unless
-            // `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` sets it (BOUNDS-AUDIT 8 Dec).
-            let within = crate::dont_know::recall_within();
-            if recall_tool {
-                eprintln!(
-                    "lamp-voice second: a don't-know the hits found nothing for runs the recall tool's recall for the person within {} ms ({}, {})",
-                    within.as_millis(),
-                    crate::dont_know::RECALL_TOOL_ENVIRONMENT,
-                    crate::dont_know::WITHIN_MS_ENVIRONMENT
-                );
-            }
             engine = engine.recalling_before_a_dont_know(Arc::new(move |request, heard, lease| {
                 let started = Instant::now();
                 let person =
@@ -4400,29 +4377,7 @@ pub fn serve(
                     crate::remember::hits_journal_counts(told),
                     crate::dont_know::ENVIRONMENT
                 );
-                crate::dont_know::found_or_recalled(note.map(|(note, _)| note), recall_tool, || {
-                    // ponytail: one bound of its own, 300 ms (the pooled
-                    // p90 bar's) unless set; its room ask is spent then
-                    // left out. Tune it from the corpus journals'
-                    // `within_ms` if it runs out.
-                    let recall_started = Instant::now();
-                    let recalled = crate::remember::dont_know_recalled(
-                        &socket,
-                        &person,
-                        heard,
-                        within,
-                        (lease, request),
-                    );
-                    // Counts only, never the words (#2510 take 1 c).
-                    eprintln!(
-                        "lamp-voice second: request {request}: recall run for a don't-know in {} ms within_ms={} (theirs) found={} ({})",
-                        recall_started.elapsed().as_millis(),
-                        within.as_millis(),
-                        recalled.is_some(),
-                        crate::dont_know::RECALL_TOOL_ENVIRONMENT
-                    );
-                    recalled
-                })
+                note.map(|(note, _)| note)
             }));
         }
         (true, _) => eprintln!(
@@ -4775,18 +4730,6 @@ pub fn serve(
             "lamp-voice second: a line that is only the lamp's name, or short and begun with it, is answered no sooner than 2.5 s after its end, and a line begun before then is said by it when one person said both (LAMP_SECOND_NAME_CARRIES)"
         );
         engine = engine.carrying_the_name(true);
-        // The name after any greeting ("Hi Lamp.") is the name alone, as a
-        // call, in the 20 s window too (#9995).
-        if std::env::var(crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-        {
-            eprintln!(
-                "lamp-voice second: a line that is only the lamp's name after a greeting (\"Hi Lamp.\") is the name alone, as a call: it waits for the line after it (LAMP_NAME_ALONE_GREETED)"
-            );
-            engine = engine.greeting_its_name(true);
-        }
         // A short line's heard words journaled, on test lamps only (#9784).
         if std::env::var(crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT)
             .ok()
@@ -4874,17 +4817,6 @@ pub fn serve(
             care.region().as_deref().unwrap_or("not known")
         );
         engine = engine.caring(Some(std::sync::Arc::new(care)));
-    }
-    // A spoken turn's chat begun on the line's early words (#1712).
-    if std::env::var(crate::second_provider::PREPARED_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: a spoken turn's chat begins on the line's early words (LAMP_SECOND_PREPARED)"
-        );
-        engine = engine.preparing(true);
     }
     // Whether a line's words so far end unfinished, told to the
     // coordinator, which holds its end a little longer then (#3026).
@@ -5209,19 +5141,6 @@ pub fn serve(
         );
     }
     engine = engine.opening_further(opens_further);
-    // A search begun with nothing said is begun with the lamp's own "Let me
-    // check." (`LAMP_SECOND_CHECKING_LINE=on`, #4684).
-    let checking_line = std::env::var(crate::second_provider::CHECKING_LINE_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if checking_line {
-        eprintln!(
-            "lamp-voice second: a round that begins a search with nothing said is begun with \"{}\" (LAMP_SECOND_CHECKING_LINE)",
-            crate::second_provider::CHECKING
-        );
-    }
-    engine = engine.saying_checking(checking_line);
     // A spoken turn whose round 1 only recalls, reads the desk time or lists
     // reminders says a short line if nothing is said 1.5 s after the person's
     // words (#9784).
@@ -5723,86 +5642,6 @@ pub fn serve(
                 crate::second_provider::name_words::ENVIRONMENT
             );
         }
-        // Which hearing of the name is a call, by its sound and the words
-        // (`LAMP_NAME_WORDS=on`, only with `LAMP_SIMPLE_CALL`, #9697).
-        if crate::second_provider::name_rule::on(
-            std::env::var(crate::second_provider::name_rule::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
-            use crate::second_provider::name_rule::{
-                BARS_ENVIRONMENT, Bars, ENVIRONMENT, LATE_ENVIRONMENT,
-            };
-            let given = std::env::var(BARS_ENVIRONMENT).ok();
-            let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
-                eprintln!(
-                    "lamp-voice second: {BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
-                );
-                Bars::DEFAULT
-            });
-            match files
-                .bus_root
-                .as_deref()
-                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars))
-            {
-                Some(Ok(rule)) => {
-                    let late = crate::second_provider::name_rule::LateRule::from(
-                        std::env::var(LATE_ENVIRONMENT).ok().as_deref(),
-                    );
-                    rule.ruling_late(late);
-                    let rule = Arc::new(rule);
-                    if let Ok(mut heeding) = heeding.lock() {
-                        heeding.ruling_by_name_words(Arc::clone(&rule));
-                    }
-                    engine = engine.ruling_by_name_words(rule);
-                    eprintln!(
-                        "lamp-voice second: a hearing of the name is a call by the words rule, and only in a line the voice took: sure by its score; or its line's own words open with a greeting and the name; or with a vowel-only word and the name; or a second read of its wake segment alone opens so, or with a greeting, or holds one or two words; each from its bar ({}), a path that is off never; never when the line's own words open with OK Lamp, nor when the second read does where it decides; a hearing at lamp-name's bar that passes none is no call. lamp-name must say its steps from {} or under (--steps). No word is kept ({ENVIRONMENT}, {BARS_ENVIRONMENT})",
-                        bars.told(),
-                        bars.lowest()
-                            .map_or("no score: every path is off".to_owned(), |score| score
-                                .to_string())
-                    );
-                    match late {
-                        crate::second_provider::name_rule::LateRule::On => eprintln!(
-                            "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled too, as a line of its own begun there: its own window's score and its own segment's second read, never the line's own words; a call there opens the line, and each is said as path=late. No word is kept ({LATE_ENVIRONMENT})"
-                        ),
-                        crate::second_provider::name_rule::LateRule::Shadow => eprintln!(
-                            "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled with what is in hand when its line is ruled and only said, as path=late shadow: the line waits for nothing more and its ruling stands; a read still out is said as segment=late. No word is kept ({LATE_ENVIRONMENT}=shadow)"
-                        ),
-                        crate::second_provider::name_rule::LateRule::Off => {}
-                    }
-                    if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
-                        let taken = heeding
-                            .lock()
-                            .map_err(|_| "the rule's state is lost".to_owned())
-                            .and_then(|mut heeding| heeding.taking_quiet_calls());
-                        match taken {
-                            Ok(()) => eprintln!(
-                                "lamp-voice second: a hearing of the name in no line that the quiet path rules a call (name/quiet) is one: the next line with words is its question ({})",
-                                crate::name_bright::QUIET_ENVIRONMENT
-                            ),
-                            Err(why) => eprintln!(
-                                "lamp-voice second: the quiet path is off here: its calls cannot be read from the bus: {why} ({})",
-                                crate::name_bright::QUIET_ENVIRONMENT
-                            ),
-                        }
-                    }
-                }
-                Some(Err(why)) => eprintln!(
-                    "lamp-voice second: the words rule is off: lamp-name's steps cannot be taken from the bus: {why} ({ENVIRONMENT})"
-                ),
-                None => eprintln!(
-                    "lamp-voice second: the words rule is off: there is no bus to read lamp-name's steps from ({ENVIRONMENT})"
-                ),
-            }
-        }
-        // Another person's name in the call's place is theirs
-        // (`LAMP_NAME_NOT_ANOTHERS=on`, #8114).
-        if crate::second_provider::not_anothers_on() {
-            eprintln!(
-                "lamp-voice second: a line whose call word is another person's name (\"Hey, Lance.\", \"Dan, are you done?\") is never the lamp's call by its sound, and LAMP_NAME_NEAR never puts the lamp's name in its place, unless a face is turned to the lamp (LAMP_NAME_NOT_ANOTHERS)"
-            );
-        }
         // "One," at a line's start is the lamp's name, "Wang," and "Lung,"
         // with a second sign, and a retry of a held line is no reply to the
         // one it named (`LAMP_ONE_AS_LAMP=on`, #4710).
@@ -5811,23 +5650,6 @@ pub fn serve(
             eprintln!(
                 "lamp-voice second: \"One,\" set off at a line's start is the lamp's name, \"Wang,\" and \"Lung,\" too with one person at the lamp in a conversation going on, and a line that mostly repeats one held as said to someone by name is judged on its own (LAMP_ONE_AS_LAMP)"
             );
-        }
-        // The name opening a line that repeats the line before's last words
-        // is no call by its text (`LAMP_NAME_REPEAT_NOT_A_CALL=on`, #3923).
-        if std::env::var(crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: the lamp's name opening a line whose words repeat the end of the line just before it is no call by its text (LAMP_NAME_REPEAT_NOT_A_CALL)"
-            );
-            // Each line's words as soon as they are written, so a line
-            // judged before the one before it still reads that one's.
-            let back = heeding.clone();
-            engine = engine.telling_words_back(Arc::new(move |request, window, words| {
-                if let Ok(mut heeding) = back.lock() {
-                    heeding.attention.words_back(request, window, words);
-                }
-            }));
         }
         // Inside a live back-and-forth the doubt goes to the person (#7332):
         // a slow tool or the round after it makes one wait sound.
@@ -8535,9 +8357,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     // (#8772, the product owner's rule of 26 Nov 2026).
     heeding.carrying_short_replies();
     heeding.attention.one_reply_window(true);
-    if on(second::NAME_NOT_ANOTHERS_ENVIRONMENT) {
-        heeding.attention.hold_anothers_name(true);
-    }
     heeding.attention.keep_greeted_stand_ins(true);
     heeding.attention.keep_a_sure_start_past_a_person_word(true);
     heeding.attention.hold_a_start_said_to_a_person(true);
@@ -8545,9 +8364,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     heeding.keeping_the_name_in_its_line();
     if on(crate::attention::ONE_AS_LAMP_ENVIRONMENT) {
         heeding.attention.count_one_as_the_lamp(true);
-    }
-    if on(second::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT) {
-        heeding.attention.not_calling_on_a_repeat(true);
     }
     heeding.measuring_windows_from_start();
     heeding.renewing_busy_follow_ups();
@@ -9864,6 +9680,7 @@ impl Heeding {
     /// text wrote ([`crate::second_provider::name_rule`]): a hearing at
     /// lamp-name's own bar that passes none of its paths is no call, and
     /// one under it that passes one is.
+    #[cfg(test)]
     pub(crate) fn ruling_by_name_words(
         &mut self,
         rule: Arc<crate::second_provider::name_ruler::Ruler>,
@@ -9877,6 +9694,7 @@ impl Heeding {
     /// bar with a bright sound) is a call as lamp-name's own hearing in no
     /// line is without the words rule: the next line with words is its
     /// question ([`HeardCalls`]). Whether its calls can be read from the bus.
+    #[cfg(test)]
     pub(crate) fn taking_quiet_calls(&mut self) -> Result<(), String> {
         let (bus, _) = self.bus.as_ref().ok_or("there is no bus")?;
         let quiet = bus
@@ -12823,12 +12641,6 @@ impl Heeding {
                     Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
                     Some((_, Err(_))) => attention.name_turned_down_by_the_words_rule(),
                     None => {
-                        if attention.heard_at_the_start().is_some() {
-                            eprintln!(
-                                "lamp-voice second: request {request}: name words: no call path=no_steps: lamp-name said a hearing at its start and no step of it was read: is lamp-name run with --steps? ({})",
-                                crate::second_provider::name_rule::ENVIRONMENT
-                            );
-                        }
                         attention.name_turned_down_by_the_words_rule();
                     }
                 }

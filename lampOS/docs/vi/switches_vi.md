@@ -208,22 +208,6 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
   `--controller-boot`, `--frame-link-file` cũng được bỏ theo (eyes.md, "The
   camera's frame link for lamp-seen (removed)").
 
-## Chuẩn bị câu trả lời khi dùng Nova (#9658)
-
-`LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,
-có thể chọn thời điểm đèn bắt đầu chuẩn bị câu trả lời từ các từ Nova nhận dạng tạm thời.
-
-| Giá trị | Thời điểm bắt đầu |
-|---|---|
-| `end` | Chỉ khi đèn xác định lượt nói đã kết thúc, Nova vẫn đang chờ các từ cuối cùng và đã có kết quả tạm thời. Nếu Nova đã chốt lời nói thì đèn xử lý kết quả theo cách thông thường. |
-| `on` | Khi bật thêm `LAMP_SECOND_EARLY_FINALIZE=on`, đèn có thể thử tối đa hai lần từ kết quả tạm thời trong các khoảng ngừng của một lượt nói. |
-| Bỏ biến hoặc đặt giá trị khác | Đèn dùng cách chuẩn bị câu trả lời hiện hành. |
-
-Đèn chỉ dùng câu trả lời đã chuẩn bị khi kết quả nhận dạng cuối cùng có cùng các từ,
-cùng chữ hoa chữ thường (chỉ dấu câu và khoảng trắng được khác), với lời dùng để chuẩn bị, ngữ cảnh hội thoại và các ghi chú vẫn khớp, và lượt nói
-được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
-chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
-
 ## Connect SDK và kit phát triển (#9438)
 
 Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
@@ -260,34 +244,6 @@ phải một hành vi đang tắt. Test
 `short_line_text_absent::no_unit_under_deploy_sets_the_short_line_text_switch`
 fail nếu bất kỳ unit nào dưới `lampOS/deploy/` đặt nó (PM, 14/12).
 
-## Tên sau lời chào cũng là gọi tên (#9995, `LAMP_NAME_ALONE_GREETED`)
-
-Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
-`LAMP_SECOND_NAME_CARRIES=on` trên route thứ hai, được truyền cho worker của nó.
-Khi bật, một câu chỉ có tên đèn sau các lời chào mà phần chú ý bỏ qua, trong đó
-có hey, hi hoặc hello (`attention::HEY_GREETINGS`: "Hi Lamp.", "Hello, Lamp.",
-"Oh hi Lamp"), tên nói hai lần hoặc nghe thành "Lamb" sau lời chào ("Hi
-Lamb."), không bao giờ là "Lamb." trơn hay "Okay, lamb." (món ăn, câu trả lời
-cho "chicken or lamb?"), tối đa 4 từ (`greeted_name_alone`), được coi
-là chỉ gọi tên, như một lời gọi: nó chờ câu nói tiếp theo
-(`LAMP_SECOND_NAME_CARRIES`), và cùng `LAMP_NAME_ALONE_LOOKS` thì bị giữ lại,
-đèn chỉ nhìn sang, câu bắt đầu trong 5 s sau đó được coi là nói kèm tên. Câu có
-thêm bất kỳ từ nào khác ("Hi Lamp, what time is it?") vẫn được hỏi như trước.
-Tắt thì như hiện nay.
-
-Lý do: `name_alone` chỉ bỏ qua "hey" và "ok", nên trong cửa sổ 20 s, nơi câu
-không kết thúc bằng thời gian chờ của lời gọi và bộ điều phối không gửi
-`Called`, "Hi Lamp." được trả lời ngay và câu trả lời có thể rơi đúng lúc người
-hỏi tiếp sau một quãng ngừng; đây là hành vi của code (bài test cho thấy), không
-phải một câu đã nghe được trên đèn. Trên Finn (cặp 1–7 của B-9941), 5 trong 11
-lần trả lời cho tên rơi vào câu hỏi là đi qua cửa sổ 20 s, không phải lời gọi
-(thư mục cặp của Seventh out-b028-1209-190540-live đến out-b028-1210-033453-live,
-bộ phân loại overlap_causes.py O1). Số từ nghe được của 5 lần đó là 3, 2, 2, 1, 1
-(oc_dbg.py trên các khối B1); nội dung từ không được giữ lại. Hai lần một từ là tên
-bị nghe nhầm mà công tắc này không bắt được; chưa biết các lần 2–3 từ có phải tên
-sau lời chào hay không. Mặc định
-cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#9995).
-
 ## Gọi tên rồi chỉ nhìn (#9784, luôn bật từ 11/12, #10173)
 
 Luôn bật, không còn công tắc (trước là `LAMP_NAME_ALONE_LOOKS`); chỉ có tác dụng
@@ -317,193 +273,6 @@ thành một danh sách trong cùng giới hạn số mục và số byte. lamp-
 cần công tắc, nhưng bản cũ hơn sẽ từ chối `also`. Tắt thì công cụ và mọi yêu
 cầu y hệt như trước. Chi tiết: [danh mục tiếng Anh](../switches.md),
 [memory.md](../memory.md).
-
-## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
-
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
-`LAMP_SIMPLE_CALL=on`. Khi bật, một lần lamp-name nghe thấy tên chỉ là lời gọi
-khi nó nằm trong một câu mà giọng nói đã cắt (không có câu thì không bao giờ
-mở lời gọi, ở bất kỳ điểm số nào) và thỏa một trong các điều sau:
-
-Với `LAMP_SIMPLE_CALL` và `LAMP_OTHER_LANGUAGE=sorry`, một dòng mà quy tắc duy
-nhất giữ lại thì không bao giờ được hỏi lại: việc giữ vì không rõ của nó được bỏ
-(`Attention::forget_unclear`), nên một dòng không ai gọi đèn sẽ không nhận được
-câu trả lời nào, kể cả "Sorry?"; dòng được cho qua vẫn giữ như trước. Đây là một
-lớp bảo vệ: hôm nay điều này không thể xảy ra, vì `unless_simple` (`not_speech.rs`)
-đã bỏ `--ask-unclear` khi có `LAMP_SIMPLE_CALL`; lớp bảo vệ giữ nguyên như vậy nếu
-điều đó thay đổi (#9697).
-Nhật ký ghi `request N: held by the one rule, so not asked again though heard as unclear (…)`.
-
-- chắc chắn theo âm: điểm từ 0.999 trở lên;
-- chữ của chính câu đó mở đầu bằng hey/hi/hello và Lamp/Lam/Lamb (cho phép một
-  từ đệm phía trước), điểm từ 0.1 trở lên;
-- câu mở đầu bằng một từ chỉ có nguyên âm rồi đến tên, điểm từ 0.5 trở lên;
-- đọc lại riêng đoạn âm quanh lúc điểm tăng (1.4 s trước đến 0.45 s sau bước
-  đầu tiên đạt 0.3, chỉ cắt từ âm của lượt đang nghe, vốn đã được gửi tới
-  cùng dịch vụ chuyển giọng nói thành chữ) mở đầu như hai cách trên, điểm từ
-  0.3 đến dưới 0.999.
-
-Điều đầu tiên đúng sẽ quyết định, theo thứ tự: chữ của chính câu mở đầu bằng
-"OK Lamp" (không bao giờ là lời gọi, ở mọi điểm số); chắc chắn theo âm; chữ của
-chính câu; rồi mới đến lần đọc lại, nơi "OK Lamp" cũng không là lời gọi. Vì
-vậy "OK Lamp" của lần đọc lại không bác bỏ một lần nghe chắc chắn hay một câu
-mà chữ của chính nó mở đầu bằng lời gọi. Một
-lần nghe ở ngưỡng của lamp-name (0.9 đến dưới 0.999) mà không thỏa điều nào
-thì không còn là lời gọi. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
-3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Mỗi lần đọc lại
-thuộc về lượt của nó: lượt kết thúc, lệnh dừng, tắt tiếng, thay đổi quyền
-riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi thêm âm nào và
-kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
-ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
-
-Mỗi lần đọc lại được ghi vào nhật ký cùng cách nó kết thúc và sau bao nhiêu ms
-kể từ lúc được yêu cầu (`name words second read: back class=… words=… at …
-ms`, chỉ lớp và số đếm). Một lần đọc quá thời gian chờ 3 giây được quyết là
-trễ, không gửi thêm âm nào, và vẫn được nghe thêm tối đa 7 giây
-(`name_rule::LATE_READ_MEASURED_FOR`) chỉ để ghi nó trễ bao lâu và thuộc lớp
-nào (`late past 3000 ms, then … at … ms, measured only`); điều đó không đổi
-quyết định nào (#9697: 2 trong 80 lần đọc bị trễ trên lamp-dbda, trong lượt DAY yw và các
-lượt w và w2 của thứ Năm, một là lời gọi bị lỡ, lượt phát 391 của yw, và không
-dòng nào ghi trễ bao lâu; nguồn: số đếm của counts helper trên các dòng đã
-lưu, [#9697 c7609684639](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7609684639)).
-Một lần đọc kết thúc trước khi trả lời (lượt của nó đã xong, bị dừng, tắt
-tiếng hay chuyển riêng tư, hoặc giọng nói tắt) vẫn ghi một dòng: `ended
-unanswered at N ms`, hoặc `late past 3000 ms, then ended unanswered at N ms,
-measured only` nếu nó đã trễ; như vậy mọi lần đọc đã gửi đều ghi đúng một dòng.
-
-Một dòng được nói tiếp theo tên của đèn ngay trước nó
-(`LAMP_SECOND_NAME_CARRIES`, khi cho thấy cùng một người nói cả hai) được quyết
-trên cửa sổ của tên (từ âm đầu tiên của dòng tên) và với chính chữ của dòng tên
-như speech to text đã ghi, đặt trước chữ của nó: "Hey Lamp." rồi một dòng không
-có chữ là lời gọi theo đường `line`, chứ không bị quyết trên dòng trống
-(lamp-dbda, 11/12, lượt DAY yw, lượt phát 398, #9697). Chữ được chèn vào cho
-một dòng tên không có chữ (từ gọi của bộ điều phối) không bao giờ được dùng; một
-tên mà chữ của chính nó không phải lời gọi ("Life.") thì không đổi gì.
-
-`LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
-mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
-`0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
-định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
-cuộc họp đều đến từ hai đường này.
-
-Cuối cùng, không có ngưỡng riêng: một lần nghe từ 0.99 trở lên
-(`name_rule::HIGH_WORDS_BAR`) là lời gọi khi chính chữ của dòng có từ 3 từ trở
-lên (`HIGH_WORDS_LEAST`, tính cả từ đệm) và không mở đầu bằng lời chào và một
-tên khác, không bằng "OK Lamp", cũng không phải dòng không có chữ (đường
-`line_high`). Đường này được thử sau lần đọc thứ hai, nên "OK Lamp" của lần đọc
-đó vẫn bác bỏ, và dòng chờ lần đọc đó như một dòng do lần đọc quyết định. Lý do
-(#9697, 11/12): trong lượt DAY trên lamp-dbda, luật chữ bỏ lỡ 2 lời gọi mà
-ngưỡng 0.9 của sản phẩm nghe được, đều là dòng `other` 13 và 6 từ, điểm 0.998
-và 0.996. Ở 0.93, cùng ô này lấy thêm một lời gọi (0.939) nhưng mở 2 lượt nền
-và lượt không phải lời gọi ngoài vòng lặp video của đèn bên cạnh và 5 lượt trên
-vòng lặp đó, tất cả từ 0.930 đến 0.989; ở 0.99 nó không mở dòng nào trong số đã
-đọc (nền của thứ Năm và của DAY, 100 và 400 lượt phát không phải lời gọi, 1,63
-giờ trò chuyện). Khớp trên chính các dòng ấy; các chặng tiếp theo là lần đọc
-mới đầu tiên.
-
-Khi `LAMP_NAME_WORDS=on`, một dòng mà luật còn đang chờ lần đọc thứ hai
-(tối đa 3 giây từ lúc gửi) khi một dòng mới hơn tiếp quản (lúc dòng mới bắt
-đầu, hoặc khi nó nắm quyền) vẫn giữ lần đọc đó; nếu lượt của nó bị bỏ lúc ấy,
-luật của nó tự chạy nốt trong cùng 3 giây (`Ruler::turn_dropped`, #9697).
-Trong phòng đông, dòng sau bắt đầu khoảng một giây sau khi bắt đầu chờ, và dòng
-không bao giờ được xét (lamp-dbda, 11/12, yêu cầu 103 và 158 của lần phát lại
-phòng đông, lời gọi 0.942 và 0.993). Lời gọi nó tìm được, theo đường chắc chắn
-hoặc theo lần đọc, được đưa vào lần xét của dòng sau như một lời gọi chưa dòng
-nào nhận, nên với `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ đầu tiên bắt
-đầu trong 15 giây là câu hỏi của nó. Dừng, tắt tiếng hay đổi quyền riêng tư vẫn
-kết thúc nó, và khi đó không giữ lời gọi nào. Nhật ký ghi
-`name words: given up for a newer line while its rule waited: …`, chỉ mã và
-điểm.
-
-`LAMP_NAME_WORDS_LATE` (`on` hoặc `shadow` đúng nguyên văn; mặc định tắt; chỉ đọc khi
-`LAMP_NAME_WORDS=on`) xét cả **lần nghe muộn**: lần nghe mà đoạn đánh thức bắt
-đầu sau 2,5 giây đầu của dòng và không muộn hơn mẫu âm cuối giọng nói gửi cho
-dòng đó. Nó được xét như một dòng riêng bắt đầu ở đoạn đó: điểm là điểm cao
-nhất trong cửa sổ của chính nó (từ 0,3 giây trước đến 2,5 giây sau đầu đoạn),
-chữ là lần đọc thứ hai của chính đoạn đó, không bao giờ là chữ mở đầu của dòng.
-Chỉ xét khi phần đầu dòng không thành lời gọi, hoặc không có bước nào ở đó; lời
-gọi muộn đầu tiên mở dòng như lời gọi ở đầu dòng. Dòng chờ lần đọc thứ hai còn
-đang đi của một đoạn muộn (tối đa 3 giây từ lúc gửi) chỉ khi chưa có lần nghe
-muộn nào đã là lời gọi với những gì có trong tay (chắc chắn theo điểm, hoặc lần
-đọc đã về là lời gọi): khi có, lần đó là của dòng ngay, và lần đọc không được
-chờ không bị tính là muộn. Trong phòng đông, dòng sau bắt đầu khoảng một giây sau
-khi chữ của dòng này về và bỏ dòng còn đang chờ (#9697: yêu cầu 252 của qt1).
-Mỗi dòng như vậy được ghi là `name words: a late call in hand: path=<path>
-reads_not_waited=<n>`, chỉ lớp và số. Nhật ký ghi `path=late` với
-`into_ms` và `by`, chỉ lớp và số, không có chữ. Với `shadow`, lần nghe muộn
-được xét giống vậy bằng những gì có trong tay lúc dòng được xét, và chỉ được ghi
-là `path=late shadow`, không bao giờ hành động. Dòng không chờ thêm gì, kết quả
-của dòng giữ nguyên, trạng thái của luật không đổi. Lần đọc chưa về được ghi là
-`segment=late`, nghĩa là chưa đo được. Các bộ chấm điểm trực tiếp không đếm dòng
-này. Không có công tắc này, lần nghe
-như vậy không được luật nào xét: lượt phát 128 trên lamp-dbda ngày 9/12, lời
-gọi 0.914 ở giây thứ 3,5 của một dòng bắt đầu trước nó 1,6 giây, bị giữ mà
-không có dòng nào của luật.
-
-Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
-như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
-gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
-cái của hai từ đầu sau các từ đệm, tối đa 12 chữ, cách `heylamp`, `hilamp`
-hoặc `hellolamp` không quá 2 lần sửa chữ. Không áp dụng khi lần đọc đó đã là
-lời gọi viết đúng hoặc "OK Lamp"; "OK Lamp" ở câu hay ở đoạn vẫn từ chối.
-Không bao giờ xét trên chữ của chính câu, và cần ngưỡng `segment` bật. Nhật
-ký ghi `path=segment_near`, không ghi chữ nào. Số liệu (bản phát lại ngoại
-tuyến của người xây đầu tiên, lamp-dbda ngày 8/12, ở 0.9): thêm 4 lời gọi
-trên 400, không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ
-cuộc họp.
-
-Kèm theo một phép đo thử, không mở lời gọi nào: với mỗi lần nghe tên từ 0.5
-trở lên mà không nằm trong câu nào giọng nói đã cắt, nhật ký có một dòng chỉ
-gồm số, cho biết âm đó "sáng" đến đâu (`bright_db`, `level_db`, `active`,
-`window_ms`, `path=no_line`). Chỉ giữ số, không giữ âm: mỗi khối 10 ms cho ba
-số (năng lượng, công suất 150 Hz đến 1 kHz, công suất 2 kHz đến 7 kHz) tính
-trên 32 ms mới nhất, giữ 3.2 s trong bộ nhớ, không gửi đi, không ghi lại, và
-xóa khi quyền riêng tư thay đổi hoặc âm của micrô bị ngắt quãng.
-
-`LAMP_NAME_QUIET` (`on` đúng chữ; mặc định tắt; chỉ có tác dụng khi
-`LAMP_NAME_WORDS=on`, nếu đặt riêng thì không làm gì và giọng nói báo một lần
-lúc khởi động): đường cho lời gọi nhỏ. Một lần nghe tên không nằm trong câu
-nào là lời gọi khi điểm cao nhất từ 0.999 trở lên, hoặc từ 0.9 trở lên và
-phép đo trên đo được với `bright_db` từ -5.0 trở lên. Ngoài ra không gì mở
-lời gọi: dưới 0.9, tối hơn -5.0 dB, hoặc không đo được thì vẫn đóng; lần nghe
-nằm trong một câu vẫn theo quy tắc chữ như cũ. Không giữ và không gửi thêm âm
-nào: chỉ dùng ba số mỗi khung 10 ms mà phép đo đã giữ. Lời gọi được báo trên
-bus (`name/quiet`), và tuyến thứ hai xử lý như lần nghe 0.9 không có câu của
-lamp-name khi chưa có quy tắc chữ: câu có chữ đầu tiên bắt đầu trong 15 s là
-câu hỏi của lời gọi đó. Tắt micrô hoặc thay đổi quyền riêng tư thì không mở
-gì. Dòng nhật ký của mỗi lần nghe ghi tầng đã mở hoặc lý do đóng, chỉ gồm số
-(`quiet=call_sure`, `call_bright`, `closed_under_the_bar`, `closed_dull`,
-`closed_not_measurable`, `closed_own_voice`, `closed_late`,
-`closed_short_window`). Cần thêm `LAMP_SIMPLE_CALL=on` và
-`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on` để tuyến thứ hai xử lý được lời gọi;
-thiếu một trong hai thì không lời gọi nào được xét và giọng nói báo một lần
-lúc khởi động. Lần nghe bắt đầu trong chính giọng của đèn hoặc trong 1.5 s
-sau đó không bao giờ là lời gọi, dù điểm cao đến đâu (#9343). Tầng "sáng" chỉ
-xét trên cửa sổ trọn vẹn, liên tục của chính lần nghe đó: bước đến quá trễ
-hoặc cửa sổ không đủ thì đóng. Âm của micrô bị ngắt thì bỏ luôn lần nghe đang
-giữ cùng số đo của nó và mọi bước đến sau cho âm trước lúc ngắt. Khi đèn ngủ
-hoặc tắt tiếng, giọng nói không nhận âm và không cắt câu nào nên không gì
-được mở. Đường này không có thời gian chờ riêng giữa các lời gọi. Số liệu (bản phát lại ngoại tuyến của người xây
-đầu tiên trên bản ghi lamp-dbda ngày 8/12, chưa phải chạy thật): 344 trên
-400 lời gọi so với 326; 24 câu không phải lời gọi bị mở so với 22.
-
-`LAMP_NAME_QUIET_BARS` đặt ba ngưỡng của đường này, `sure,bright,bright_db`,
-chỉ được đọc khi `LAMP_NAME_QUIET=on`: mỗi ngưỡng là một số hoặc `off` (hai
-điểm từ 0.5 đến 1, độ sáng từ -20 đến 20 dB). Không đặt hoặc để trống là
-`0.999,0.9,-5.0`, đúng như đường này đã xây; giá trị không hợp lệ bị từ chối
-một lần trong nhật ký lúc khởi động và dùng ngưỡng mặc định; giá trị có ngưỡng
-`sure` thấp hơn điểm `bright` (ví dụ `0.8,0.9,-5`) cũng bị từ chối toàn bộ,
-vì nó sẽ mở mọi lần nghe từ ngưỡng `sure` mà không cần đo. `off` tắt tầng
-đó. Dòng lúc khởi động ghi các ngưỡng đang dùng. Mọi thứ khác giữ nguyên.
-Mục đích: để lần chạy trên đèn thử tầng "sáng" từ 0.8 (bản phát lại ngoại
-tuyến trên một đèn, chưa phải kết quả trên đèn: thêm 3 lời gọi trên 400,
-không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ cuộc họp).
-
-`LAMP_NAME_WORDS` và `LAMP_NAME_QUIET` tắt cho đến khi có số liệu trên chính
-chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
-thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
 ## Câu tiếp lời theo quy tắc gọi đơn giản (#10460)
 
@@ -946,7 +715,7 @@ là lời đổi ý, và ký tự của nó không
 tính vào chỗ của follow (`most` dòng `HIT_CHARS` ký tự), nên mọi dòng mà từng công tắc
 kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
 (`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
-dấu vết dòng bị bỏ (`LAMP_MEMORY_LOOKUP_DEBUG`) lấy sau phần lấp chỗ, nên dòng
+dấu vết dòng bị bỏ lấy sau phần lấp chỗ, nên dòng
 được lấp không bao giờ bị ghi là bị bỏ. Chưa chạy trên đèn, chưa có bước model
 (word/strict): một ROW trên bản art có nó quyết định nó có được giữ bật không;
 nếu không giúp được, dòng của nó trong unit bị bỏ. Tắt thì các dòng được kể như
@@ -1833,32 +1602,6 @@ các lần chạy bộ thử nhìn trên lamp-6baf ngày 11 Dec: 04:37 với
 ([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)),
 06:11 với cả hai ([verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md)); số liệu của từng công tắc ở mục
 riêng của nó ở trên.
-
-## Nhật ký tra cứu bộ nhớ khi gỡ lỗi (`LAMP_MEMORY_LOOKUP_DEBUG`, #9390)
-
-Chỉ `on` mới bật, mặc định tắt, không bao giờ bật trên đèn ở nhà; chỉ dùng cho
-kit kiểm thử. Khi bật, journal ghi:
-
-- mỗi lần tra bộ nhớ: `memory lookup op=… scope=… terms=N [h1 h2 …] limit=… ids=[…] ms=M`,
-  từ khoá chỉ ở dạng băm có muối (`LAMP_MEMORY_LOOKUP_SALT`);
-- mỗi lượt nói: `lamp-voice second: request N: told ids journal=[…] kept=[…]`,
-  các id mục bộ nhớ đã đưa cho model;
-- sau dòng đó, mỗi mục mà lượt tìm tìm thấy nhưng không kể cho model một dòng
-  `lamp-voice second: request N: told drop id=… rule=…`, nêu luật đã bỏ nó
-  (`remember::told_drop_lines`; luật là một trong `kind`, `noticed-no-word`,
-  `noticed-private`, `conversation-going-on`, `keep-window`,
-  `overall-question-or-secret`, `private`, `kept-told`, `no-shared-word`,
-  `empty`, `per-day`, `meant-no-free-place`, `cap`); chỉ lượt tìm của chính
-  người hỏi, không có lượt tìm của phòng; một mục rốt cuộc vẫn được kể (qua
-  dòng của phòng) không bao giờ bị ghi là bỏ; khi có
-  `LAMP_MEMORY_HITS_PLACES_20`, một lượt chỉ xét các chỗ đầu thì không nêu mục
-  nào sau các chỗ đó;
-- mỗi lần mở ghi chú phiên vào ngữ cảnh: `lamp-voice provider: note ids room=[…] theirs=[…]`
-  (ghi chú của phòng, rồi của người; `remember::note_ids_line`), để bộ chấm
-  tính câu trả lời lấy từ ghi chú là có căn cứ.
-
-Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
-Bản đầy đủ: [switches.md](../switches.md).
 
 ## Bật hẳn: đợt 5a (11/12/2026)
 

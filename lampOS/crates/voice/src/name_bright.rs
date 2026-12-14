@@ -35,24 +35,11 @@
 
 use std::collections::VecDeque;
 
-/// The words rule's switch: this shadow runs with it and has none of its own.
-pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
-
 /// The bright reader's name on the bus, which takes only `[a-z][a-z0-9_]{0,31}`
 /// (a hyphen kept the reader off on build 18572, #9697).
+#[cfg(test)]
 const SUBSCRIBER: &str = "voice_name_bright";
 
-/// The quiet path's switch (`on` exactly; off unless set; only with
-/// [`ENVIRONMENT`] on): a hearing in no line the voice took is a call when
-/// it is sure, or at lamp-name's bar with a bright sound ([`quiet`]).
-///
-/// Why (lamp-dbda's recording of 8 Dec, the first builder on #9697): 34 of
-/// the 400 played calls got no line from the voice, too quiet for it to
-/// open one, and the words rule opens no call without a line. With this,
-/// 344 of the 400 against 326, and 24 non-call plays opened against 22;
-/// the played meeting's two no-line hearings at 0.9 measured -11.5 and
-/// -18.7 dB and stay closed.
-pub const QUIET_ENVIRONMENT: &str = "LAMP_NAME_QUIET";
 /// Sure by its score: a call with no measure asked.
 pub const QUIET_SURE: f32 = 0.999;
 /// lamp-name's own bar: under it the quiet path opens nothing.
@@ -700,7 +687,7 @@ pub enum Mode {
 /// force (`quiet=` and numbers).
 pub fn quiet_said(bars: &QuietBars) -> String {
     format!(
-        "lamp-voice: a hearing of the name in no line is a call when its score is at the sure bar or over, or at the bright bar or over with its own whole window measured at the brightness bar or brighter; never one begun in the lamp's own voice or 1.5 s after it; nothing else opens one, and no sound is kept or sent for it: quiet={} ({QUIET_ENVIRONMENT}, {QUIET_BARS_ENVIRONMENT})",
+        "lamp-voice: a hearing of the name in no line is a call when its score is at the sure bar or over, or at the bright bar or over with its own whole window measured at the brightness bar or brighter; never one begun in the lamp's own voice or 1.5 s after it; nothing else opens one, and no sound is kept or sent for it: quiet={} (quiet calls, {QUIET_BARS_ENVIRONMENT})",
         bars.told().replace(' ', ",")
     )
 }
@@ -723,19 +710,6 @@ pub fn mode(words: Option<&str>, quiet: Option<&str>, consumer: bool) -> Mode {
     }
 }
 
-/// [`mode`], from this process's environment.
-pub fn mode_here() -> Mode {
-    let value = |name: &str| std::env::var(name).ok();
-    mode(
-        value(ENVIRONMENT).as_deref(),
-        value(QUIET_ENVIRONMENT).as_deref(),
-        consumer(
-            value(crate::second_provider::SIMPLE_CALL_ENVIRONMENT).as_deref(),
-            value(crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT).as_deref(),
-        ),
-    )
-}
-
 /// The running parts: the shadow, and with the quiet path on where its
 /// calls are said (`name/quiet`).
 struct Running {
@@ -743,122 +717,8 @@ struct Running {
     calls: Option<std::sync::Mutex<lamp_bus::Publisher>>,
 }
 
-/// The running shadow, if the words rule is on: made at the first call,
-/// with a reader of lamp-name's steps from the bus. None with it unset, or
-/// with no bus to read the steps from (said once).
 fn running() -> Option<&'static Running> {
-    static RUNNING: std::sync::OnceLock<Option<Running>> = std::sync::OnceLock::new();
-    RUNNING
-        .get_or_init(|| {
-            let asked = mode_here();
-            if asked == Mode::QuietNoConsumer {
-                eprintln!(
-                    "lamp-voice: {QUIET_ENVIRONMENT} is on but rules no call: the second route acts on one only with {}=on and {}=on",
-                    crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-                    crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
-                );
-            }
-            if asked == Mode::QuietAlone {
-                eprintln!(
-                    "lamp-voice: {QUIET_ENVIRONMENT} is set without {ENVIRONMENT}=on: it does nothing"
-                );
-            }
-            if matches!(asked, Mode::Off | Mode::QuietAlone) {
-                return None;
-            }
-            let root = std::env::var_os(lamp_bus::ROOT_VARIABLE)
-                .filter(|root| !root.is_empty())
-                .unwrap_or_else(|| lamp_bus::DEFAULT_ROOT.into());
-            let bus = lamp_bus::Bus::new(std::path::Path::new(&root));
-            let steps = bus.as_ref().map_err(|why| why.to_string()).and_then(|bus| {
-                bus.subscribe_typed(
-                    lamp_msgs::NameHeard::STEP_TOPIC,
-                    SUBSCRIBER,
-                    lamp_msgs::NameHeard::TYPE,
-                )
-                .map_err(|why| why.to_string())
-            });
-            let reader = steps.and_then(|steps| {
-                std::thread::Builder::new()
-                    .name("lamp-voice-name-bright".to_owned())
-                    .spawn(move || read(steps))
-                    .map_err(|why| why.to_string())
-            });
-            if let Err(why) = reader {
-                eprintln!(
-                    "lamp-voice: a hearing of the name in no line is not measured: lamp-name's steps cannot be read: {why} ({ENVIRONMENT})"
-                );
-                return None;
-            }
-            eprintln!(
-                "lamp-voice: a hearing of the name in no line is measured for how bright its sound is and said in the journal, numbers only: three numbers a 10 ms frame are kept for 3.2 s, never sound; it opens nothing ({ENVIRONMENT})"
-            );
-            let mut shadow = Shadow::default();
-            let mut calls = None;
-            if asked == Mode::Quiet {
-                let publisher = bus.as_ref().map_err(|why| why.to_string()).and_then(|bus| {
-                    bus.publisher_declared(
-                        lamp_msgs::NameHeard::QUIET_TOPIC,
-                        &lamp_msgs::NameHeard::declaration(),
-                        "voice",
-                    )
-                    .map_err(|why| why.to_string())
-                });
-                match publisher {
-                    Ok(publisher) => {
-                        let given = std::env::var(QUIET_BARS_ENVIRONMENT).ok();
-                        let bars = QuietBars::from(given.as_deref()).unwrap_or_else(|why| {
-                            eprintln!(
-                                "lamp-voice: {QUIET_BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
-                            );
-                            QuietBars::DEFAULT
-                        });
-                        eprintln!("{}", quiet_said(&bars));
-                        shadow = shadow.ruling_quiet_calls_by(bars);
-                        calls = Some(std::sync::Mutex::new(publisher));
-                    }
-                    Err(why) => eprintln!(
-                        "lamp-voice: the quiet path is off: its calls cannot be said on the bus: {why} ({QUIET_ENVIRONMENT})"
-                    ),
-                }
-            }
-            Some(Running {
-                shadow: std::sync::Mutex::new(shadow),
-                calls,
-            })
-        })
-        .as_ref()
-}
-
-/// The reader: each step as it comes, dated by this process's clock.
-fn read(mut steps: lamp_bus::Subscriber) {
-    loop {
-        match steps.recv(std::time::Duration::from_millis(100)) {
-            Ok(Some(message)) => {
-                let Ok(step) = message.parse::<lamp_msgs::NameHeard>() else {
-                    continue;
-                };
-                if step.score < SCORE_LEAST {
-                    continue;
-                }
-                let now_us = lamp_ipc::monotonic_us();
-                let now_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::SystemTime::UNIX_EPOCH)
-                    .map_or(0, |since| since.as_millis().try_into().unwrap_or(u64::MAX));
-                // Its publisher's monotonic clock is its own: dated by the
-                // wall clock both share.
-                let ago_ms =
-                    now_ms.saturating_sub(message.header.at_unix_ms) + u64::from(step.ago_ms);
-                if let Some(running) = running()
-                    && let Ok(mut shadow) = running.shadow.lock()
-                {
-                    shadow.step(now_us.saturating_sub(ago_ms * 1_000), step.score);
-                }
-            }
-            Ok(None) => {}
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
-        }
-    }
+    None
 }
 
 /// A block the coordinator heard, its last sample at `at_us`: with the
@@ -888,9 +748,7 @@ pub fn heard(samples: &[i16], at_us: u64) {
             ago_ms: u32::try_from(now_us.saturating_sub(began_us) / 1_000).unwrap_or(u32::MAX),
         };
         if let Err(why) = calls.publish_json(now_us, &call) {
-            eprintln!(
-                "lamp-voice: a quiet call could not be said on the bus: {why} ({QUIET_ENVIRONMENT})"
-            );
+            eprintln!("lamp-voice: a quiet call could not be said on the bus: {why}");
         }
     }
 }
@@ -1258,7 +1116,7 @@ mod tests {
         for off in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
             assert!(!on(off), "{off:?}");
         }
-        if !on(std::env::var(ENVIRONMENT).ok().as_deref()) {
+        {
             assert!(running().is_none());
             heard(&sound(0.1, 30, BRIGHT, 60.0, 1.0), T0);
             privacy(1);

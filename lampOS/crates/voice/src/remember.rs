@@ -9599,12 +9599,6 @@ impl NoteRead {
         held.adopted = true;
         say(resumed);
         say(said);
-        say(held.opened.as_ref().and_then(|opened| {
-            note_ids_line(
-                std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref(),
-                opened,
-            )
-        }));
         // Counts only, said after the context is let go (#2186).
         if let Some((room, someone, theirs)) = held.counted {
             eprintln!("{}", room_told_line(room, someone, theirs));
@@ -11345,24 +11339,6 @@ pub struct ToldIds {
     pub dropped: Vec<(u64, &'static str)>,
 }
 
-/// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the line naming the ids a turn's
-/// hits told: ids only, never an entry's text. The corpus scorer counts a
-/// turn grounded when the asked fact's entry was told, not only recalled.
-pub fn told_ids_line(request: impl std::fmt::Display, ids: &ToldIds) -> Option<String> {
-    (std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on"))
-        .then(|| told_ids_text(request, ids))
-}
-
-/// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, one line per entry the turn's
-/// search found and its told lines left out, naming the rule that left it
-/// out: ids and rule names only, never an entry's text.
-pub fn told_drop_lines(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String> {
-    if std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() != Some("on") {
-        return vec![];
-    }
-    told_drop_texts(request, ids)
-}
-
 #[cfg(test)]
 thread_local! {
     /// [`told_trace_on`] for one test's own thread.
@@ -11377,7 +11353,7 @@ fn told_trace_on() -> bool {
     if TOLD_TRACE_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// [`told_trace_on`] on or off for the calling test's thread alone.
@@ -11386,6 +11362,7 @@ pub(crate) fn set_told_trace_for_test(on: bool) {
     TOLD_TRACE_FOR_TEST.with(|cell| cell.set(on));
 }
 
+#[cfg(test)]
 fn told_drop_texts(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String> {
     ids.dropped
         .iter()
@@ -11393,6 +11370,7 @@ fn told_drop_texts(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String
         .collect()
 }
 
+#[cfg(test)]
 fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
     format!(
         "request {request}: told ids journal=[{}] kept=[{}]",
@@ -11401,6 +11379,7 @@ fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
     )
 }
 
+#[cfg(test)]
 fn ids_list(ids: &[u64]) -> String {
     ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
 }
@@ -11409,6 +11388,7 @@ fn ids_list(ids: &[u64]) -> String {
 /// the ids an opened session's note put into the context ([`take_opened`]):
 /// the room's and the person's. Ids only, never the note's text or a person
 /// id. The corpus scorer counts an answer told by the note as grounded.
+#[cfg(test)]
 fn note_ids_line(switch: Option<&str>, opened: &Opened) -> Option<String> {
     (switch == Some("on")).then(|| {
         format!(
@@ -16093,12 +16073,6 @@ impl DaysClient {
         };
         say(resumed);
         say(said);
-        if accepted.is_ok() {
-            say(note_ids_line(
-                std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref(),
-                &opened,
-            ));
-        }
         if let Err(cause) = accepted {
             let _ = self.jobs.try_send(DaysJob::Close(name.clone(), None));
             if opened.theirs.is_some() {
@@ -19268,8 +19242,7 @@ impl ExchangeParts {
     /// (#10058): counted, said with counts only, and its place in the queue
     /// marked by a [`DaysJob::Lost`], so only the conversation it lands in
     /// skips its tidy-up. With the queue full, no marker either: kept as
-    /// [`HandOns::unmarked`]. With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the
-    /// request and the reason are journalled too ([`exchange_lost_line`]).
+    /// [`HandOns::unmarked`].
     fn lose(
         &self,
         why: &str,
@@ -19302,16 +19275,6 @@ impl ExchangeParts {
             *unmarked = Some((Instant::now(), whose));
         }
         eprintln!("{NOT_JOURNALLED} (why={why} marked={marked} lost={lost})");
-        let text = match why {
-            "busy" => "the context was busy",
-            "held" => "journalling held back",
-            "too_long" => "too long",
-            "queue_full" => "the write queue was full",
-            why => why,
-        };
-        if let Some(line) = exchange_lost_line(request, text) {
-            eprintln!("lamp-voice provider: {line}");
-        }
     }
 }
 
@@ -22206,10 +22169,8 @@ fn legacy_exchange(
     match lease {
         Some(_) => bounded_exchange_scoped(socket, line, budget, lease),
         None => {
-            let started = Instant::now();
             let answer =
                 crate::tools::exchange(socket, &crate::history_forget::asking(line), budget);
-            log_lookup(line, answer.as_ref(), started.elapsed().min(budget));
             let answer = answer?;
             // `LAMP_HISTORY_FORGET` (#7771), as [`exchange_guarded`].
             crate::history_forget::answered(socket, line, &answer);
@@ -22293,17 +22254,8 @@ fn exchange_guarded(
     most: usize,
     guard: Option<&dyn Fn() -> bool>,
 ) -> Option<Value> {
-    let started = Instant::now();
-    let answer = exchange_unlogged(socket, line, budget, lease, most, guard);
-    log_lookup(line, answer.as_ref(), started.elapsed().min(budget));
-    answer
+    exchange_unlogged(socket, line, budget, lease, most, guard)
 }
-
-/// Where the voice reads whether each memory lookup is journalled
-/// ([`lookup_line`], #9390): `on`. Off unless set, for debugging only: the
-/// line holds hashes of the words asked for, never the words or an entry's
-/// text.
-pub const LOOKUP_DEBUG_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_DEBUG";
 
 /// Where the voice reads whether a finished exchange waits for a busy
 /// context ([`context_for_exchange`]): `on`. Off unless set: the exchange is
@@ -22338,13 +22290,7 @@ fn context_for_exchange(
     None
 }
 
-/// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the line saying a finished
-/// exchange was not handed on, and why.
-pub(crate) fn exchange_lost_line(request: Option<u64>, why: &str) -> Option<String> {
-    (std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on"))
-        .then(|| exchange_lost_text(request, why))
-}
-
+#[cfg(test)]
 fn exchange_lost_text(request: Option<u64>, why: &str) -> String {
     let request = request.map_or_else(|| "-".to_owned(), |request| request.to_string());
     format!("exchange not kept: request {request}: {why}")
@@ -22354,20 +22300,6 @@ fn exchange_lost_text(request: Option<u64>, why: &str) -> String {
 /// run's drop-in and removed at its put-back; never logged.
 pub const LOOKUP_SALT_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_SALT";
 
-/// [`lookup_line`] journalled, with [`LOOKUP_DEBUG_ENVIRONMENT`] on.
-fn log_lookup(line: &Value, answer: Option<&Value>, took: Duration) {
-    if std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
-        && let Some(logged) = lookup_line(
-            line,
-            answer,
-            took,
-            &std::env::var(LOOKUP_SALT_ENVIRONMENT).unwrap_or_default(),
-        )
-    {
-        eprintln!("lamp-voice provider: {logged}");
-    }
-}
-
 /// One memory lookup (a `search` or a `recall`: a turn's hits, the recall
 /// tool, a don't-know's search) as a journal line: its op, whose scope
 /// (theirs or the room's, never a person id), how many terms were asked
@@ -22375,6 +22307,7 @@ fn log_lookup(line: &Value, answer: Option<&Value>, took: Duration) {
 /// entry ids answered in the memory's rank order, then how long the
 /// exchange `took` in ms (a cut one's is its bound). Ids only, never an
 /// entry's text: entries are customer words. `None` for any other op.
+#[cfg(test)]
 fn lookup_line(line: &Value, answer: Option<&Value>, took: Duration, salt: &str) -> Option<String> {
     let op = line["op"]
         .as_str()

@@ -56,10 +56,6 @@ pub fn switch(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// The second switch: a don't-know the hits found nothing for runs the
-/// `recall` tool's recall once (#9390). `on` only.
-pub const RECALL_TOOL_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL";
-
 /// How long that recall may take, its own bound, apart from the hits'
 /// `crate::remember::HITS_WITHIN` (on lamps the hits alone take 15 to 60
 /// ms). Spent only on a held don't-know the hits found nothing for; out of
@@ -95,11 +91,6 @@ pub fn recall_within_from(
             .filter(|ms| (20..=1000).contains(ms))
             .map_or(DONT_KNOW_RECALL_WITHIN, std::time::Duration::from_millis),
     }
-}
-
-/// Whether [`RECALL_TOOL_ENVIRONMENT`] is on in this process's environment.
-pub fn recall_tool_on() -> bool {
-    switch(std::env::var(RECALL_TOOL_ENVIRONMENT).ok().as_deref())
 }
 
 /// What the round is asked again with: the hits' note `found`, else, with

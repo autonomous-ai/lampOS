@@ -24,11 +24,6 @@ pub(super) const QUIET_BLOCKS: u16 = 15;
 pub(super) const SPEECH_BLOCKS: u16 = 30;
 /// With [`SOON_ENVIRONMENT`] `on`: 100 ms of quiet (#9658).
 pub(super) const SOON_QUIET_BLOCKS: u16 = 10;
-/// Off unless `on` (#9658): the words are asked for at 100 ms of a pause
-/// rather than 150, and the second route may offer a pause's chat up to three
-/// times a line rather than two (`net::stt`'s `PauseChat`). Read here and in
-/// the second-route worker.
-pub const SOON_ENVIRONMENT: &str = "LAMP_SECOND_PAUSE_OFFER_SOON";
 
 pub(super) fn from_environment() -> bool {
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
@@ -36,7 +31,7 @@ pub(super) fn from_environment() -> bool {
 
 /// Whether [`SOON_ENVIRONMENT`] is `on`.
 pub fn soon_on() -> bool {
-    std::env::var(SOON_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// The speech heard in the current request since its last ask.
