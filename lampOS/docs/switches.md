@@ -558,12 +558,13 @@ its lamp-4ace run is Monday's, with a person there.
 
 lamp-update's switches go in the carried settings, never only in its unit: no
 round rewrites `lamp-update.service`, so a line added there reaches only a lamp
-installed or imaged after it. lamp-update reads `LAMP_APP_ENGINES` from its
+installed or imaged after it. lamp-update reads each of its switches from its
 environment when set (which always wins), and otherwise from `/etc/lampOS/update.env`, a signed setting every build carries
 from updater 12 (`deploy/product/settings/update.env`,
 `switches::update_switch`, #6607), at its start and again after each round,
 starting itself again when a round changed it; a missing or garbled file is
-off. `LAMP_UPDATE_MODELS` works the same way from `/etc/lampOS/models.env`.
+off. The lamp's agents for the app need no switch: a missing file does not turn
+them off. `LAMP_UPDATE_MODELS` works the same way from `/etc/lampOS/models.env`.
 
 | Switch | Values and default | lamp-4ace (repo unit) | Product unit | Added by | Lamp check it named | Proposed product default | Why (one line) | Counted as |
 |---|---|---|---|---|---|---|---|---|
@@ -1109,7 +1110,7 @@ Gaps between the docs, the units and the code, for whoever owns each:
 - **Removed (the first builder, 3 Nov, on the Queue):**
   `LAMP_MAKE_SKILL_LOCAL` went with the computer's agent as a skill maker.
   A skill is made by the lamp's own model whenever `LAMP_MAKE_SKILL=on`
-  (by voice, and from the app with lamp-cloud's `LAMP_APP_MAKE_SKILL=on`), with no tasks part
+  (by voice, and from the app), with no tasks part
   ([skills.md](skills.md#made-by-voice-1685-lamp_make_skillon-on-in-the-product));
   the product unit no longer sets it, and a unit that still does changes
   nothing.
