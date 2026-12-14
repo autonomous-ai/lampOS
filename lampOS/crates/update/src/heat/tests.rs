@@ -24,21 +24,6 @@ fn heat(level: &str) -> serde_json::Value {
     serde_json::json!({"level": level, "zone": "cpub_thermal_zone", "c": 89.0, "trip_c": 90.0})
 }
 
-#[test]
-fn only_on_turns_it_on() {
-    assert!(enabled(Some("on")));
-    for value in [
-        None,
-        Some("off"),
-        Some("1"),
-        Some("ON"),
-        Some(""),
-        Some("on "),
-    ] {
-        assert!(!enabled(value), "{value:?}");
-    }
-}
-
 /// A fresh, valid hot value is hot; an expired one, one from the future,
 /// one that does not pass its check and one that is not heat read as not
 /// hot (ok), so a stale reading never holds an install.
@@ -66,25 +51,19 @@ fn a_stale_or_invalid_value_is_not_hot() {
         ),
     ] {
         assert_eq!(level_in(&message, now), HeatLevel::Ok, "{label}");
-        assert!(!holds(level_in(&message, now), true, true), "{label}");
+        assert!(!holds(level_in(&message, now), true), "{label}");
     }
 }
 
-/// Only hot holds, only with the switch on, and only on OpenClaw's turn:
-/// with the switch off a hot board is ignored, warm never holds, and
+/// Only hot holds, and only on OpenClaw's turn: warm never holds, and
 /// Hermes's turn in the same one-shot runs on.
 #[test]
-fn only_hot_with_the_switch_on_holds_openclaws_install() {
-    assert!(holds(HeatLevel::Hot, true, true));
-    assert!(
-        !holds(HeatLevel::Hot, false, true),
-        "the switch off ignores heat"
-    );
-    assert!(!holds(HeatLevel::Warm, true, true));
-    assert!(!holds(HeatLevel::Ok, true, true));
-    assert!(!holds(HeatLevel::Hot, true, false), "Hermes's turn");
+fn only_hot_holds_openclaws_install() {
+    assert!(holds(HeatLevel::Hot, true));
+    assert!(!holds(HeatLevel::Warm, true));
+    assert!(!holds(HeatLevel::Ok, true));
+    assert!(!holds(HeatLevel::Hot, false), "Hermes's turn");
 }
-
 /// No bus: never hot, and a read never waits.
 #[test]
 fn with_no_bus_the_board_is_never_hot() {

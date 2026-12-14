@@ -1031,14 +1031,14 @@ fn a_hot_board_sends_posture_one_frame_a_minute() {
     use lamp_msgs::HeatLevel;
     let mock = Mock::start(vec![Reply::Ergo(Some(good()))]);
     let mut pose = pose(&mock);
-    pose.set_every_us(Pace::at(HeatLevel::Hot, true).posture_every_us);
+    pose.set_every_us(Pace::at(HeatLevel::Hot).posture_every_us);
     assert!(pose.step(0, Ok(()), false).is_none());
     send(&mut pose, 0);
     settle(&mut pose, S, Ok(()));
     assert!(!pose.ready(EVERY_US), "not at 30 s on a hot board");
     assert!(!pose.ready(60 * S - 1));
     assert!(pose.ready(60 * S), "one a minute, not paused");
-    pose.set_every_us(Pace::at(HeatLevel::Ok, true).posture_every_us);
+    pose.set_every_us(Pace::at(HeatLevel::Ok).posture_every_us);
     assert!(pose.ready(EVERY_US), "30 s again at ok");
 }
 
@@ -1050,7 +1050,7 @@ fn a_gate_closed_on_a_hot_board_still_stops_the_request() {
     use lamp_msgs::HeatLevel;
     let mock = Mock::start(vec![Reply::Silent]);
     let mut pose = pose(&mock);
-    pose.set_every_us(Pace::at(HeatLevel::Hot, true).posture_every_us);
+    pose.set_every_us(Pace::at(HeatLevel::Hot).posture_every_us);
     pose.step(0, Ok(()), false);
     send(&mut pose, 0);
     mock.wait_for(|seen| seen.iter().any(|seen| matches!(seen, Seen::Frame(_))));
