@@ -670,7 +670,7 @@ mod day_lines_no_word {
     }
 
     /// #9773 with #9706: a day asked with only common words gives its lines
-    /// with `also` (the voice's `LAMP_MEMORY_RECALL_ALSO`) too, whether the
+    /// with `also` (the voice's the recall's other words) too, whether the
     /// other words are common as well or name something the day's lines
     /// never say; without `day_lines`, nothing, as before.
     #[test]

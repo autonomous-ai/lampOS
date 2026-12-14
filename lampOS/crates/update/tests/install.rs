@@ -1850,29 +1850,6 @@ fn the_product_sorts_a_day_into_memory_overnight() {
     );
 }
 
-/// The told lines' two switches are on in the product: each set `=on`
-/// exactly once in the voice's unit and named by no other product unit.
-/// Each acts only beside `LAMP_MEMORY_HITS_TOLD`.
-#[test]
-fn the_product_voice_unit_turns_the_told_switches_on() {
-    for switch in ["LAMP_MEMORY_TOLD_RANKED", "LAMP_MEMORY_TOLD_OWN_PRIVATE"] {
-        let line = format!("Environment={switch}=on");
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(switch))
-                .count();
-            let want = usize::from(*unit == "lamp-voice.service");
-            assert_eq!(on, want, "{unit}: {line}");
-            assert_eq!(mentioned, want, "{unit}: {switch}");
-        }
-    }
-}
-
 /// Weekly chapters are on in the product (`LAMP_MEMORY_WEEKLY_CHAPTERS`, B2,
 /// C109): the owner's yes on 16 Nov. A chapter is written only in the
 /// nightly pass's thread, from its kept items, so the unit sets the nightly
@@ -1923,8 +1900,6 @@ fn the_product_runs_the_measured_memory_profile() {
         ("lamp-voice.service", "LAMP_MEMORY_NIGHTLY_SUMMARY=on"),
         ("lamp-voice.service", "LAMP_NIGHTLY_ANY_QUIET=on"),
         ("lamp-voice.service", "LAMP_MEMORY_HITS_WITHIN_MS=400"),
-        ("lamp-voice.service", "LAMP_MEMORY_RECALL_STEM=on"),
-        ("lamp-voice.service", "LAMP_MEMORY_TOLD_SAID_DAY=on"),
     ] {
         let set = format!("Environment={line}");
         let switch = format!("{}=", line.split_once('=').unwrap().0);
@@ -2368,7 +2343,6 @@ fn the_product_corrects_forgets_about_and_recalls_by_span() {
     for line in [
         "Environment=LAMP_MEMORY_REPLACES=on",
         "Environment=LAMP_MEMORY_FORGET_ABOUT=on",
-        "Environment=LAMP_MEMORY_RECALL_V2=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
@@ -3868,13 +3842,11 @@ fn the_product_tells_a_known_person_their_rich_note() {
     );
 }
 
-/// A turn's own search is fused (`LAMP_MEMORY_HITS_MEANING`, #9771) and its
-/// lines only meaning found are told in free places
-/// (`LAMP_MEMORY_TOLD_MEANING`, #9388): each set `=on` exactly once in the
-/// voice's unit and named by no other product unit.
+/// A turn's own search is fused (`LAMP_MEMORY_HITS_MEANING`, #9771): set
+/// `=on` exactly once in the voice's unit and named by no other product unit.
 #[test]
-fn the_product_voice_unit_tells_lines_only_meaning_found() {
-    for switch in ["LAMP_MEMORY_HITS_MEANING", "LAMP_MEMORY_TOLD_MEANING"] {
+fn the_product_voice_unit_fuses_the_turns_own_search() {
+    for switch in ["LAMP_MEMORY_HITS_MEANING"] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {
             let on = section(text, "Service")
@@ -10396,10 +10368,9 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
 
 /// The new memory stack is on in the product (#9390's switch-on, after
 /// ROW #9675 c7543396374: cor16h/1208g + cor17/1208h stack): each switch set `=on` exactly once in the
-/// voice's unit, and named by no other product unit. Among them two of
-/// #9304's three (`LAMP_MEMORY_HITS_ROOM_NOT_ASKER`,
-/// `LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that corpus (the lead,
-/// 5 Dec); the third, a cut line's end kept, is always on since 11 Dec. Art 1208m's ON-arm voice switches join it, each with its PR.
+/// voice's unit, and named by no other product unit. Among them one of
+/// #9304's three (`LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that
+/// corpus (the lead, 5 Dec); the third, a cut line's end kept, is always on since 11 Dec. Art 1208m's ON-arm voice switches join it, each with its PR.
 #[test]
 fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
@@ -10408,19 +10379,11 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_NIGHTLY_RETRY_ONCE",
         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
         "LAMP_MEMORY_OBSERVE_FOLDS",
-        "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
         "LAMP_MEMORY_DONE_YES_AGAIN",
         "LAMP_MEMORY_NOTICED_IN_RANK",
-        "LAMP_MEMORY_TOLD_LATER_HOLDS",
         "LAMP_MEMORY_HITS_PLACES_20",
-        "LAMP_MEMORY_RECALL_ALSO",
         // The told-batch's, in the order it merged them.
-        "LAMP_MEMORY_TOLD_ALIAS",
-        "LAMP_MEMORY_TOLD_FOLLOW",
-        "LAMP_MEMORY_TOLD_DATED_DAY",
         "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
-        "LAMP_MEMORY_TOLD_MEANING_FILL",
-        "LAMP_MEMORY_HITS_MEANING_SENTENCE",
     ] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {

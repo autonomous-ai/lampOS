@@ -182,7 +182,7 @@ pub const SAID_BY_RULE: &str = " Items with said_by were said by a guest, someon
 
 /// W2: recall's `guest` parameter. W2's other half, "For what a guest
 /// said, give guest true." in recall's description, is left out: under the
-/// product's switches (`LAMP_MEMORY_RECALL_V2`, `LAMP_MEMORY_REPLACES`)
+/// product's switches (`LAMP_MEMORY_REPLACES`)
 /// recall's description is 1,020 of a function's 1,024 bytes
 /// (`Tool::validate`, `tools::admitted`), and with it 1,060, so recall would
 /// be dropped. The parameter's own words say what it is for.

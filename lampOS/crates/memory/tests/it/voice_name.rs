@@ -258,7 +258,10 @@ fn replay(kept: Kept, asked: Asked) -> (bool, bool) {
         .into_iter()
         .flatten()
         .any(|note| note["note"].as_str().unwrap_or("").contains(NAME));
-    let (recalled, ok) = client.run_for(
+    // A recall leaves the conversation going on out (its words are in the
+    // model's context): what it finds is asked with that one over.
+    let later = DaysClient::new(lamp.socket.clone()).unwrap();
+    let (recalled, ok) = later.run_for(
         &call(RECALL, json!({"about": "my name"})),
         BUDGET,
         asker.as_deref(),

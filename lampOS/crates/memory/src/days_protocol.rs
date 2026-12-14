@@ -79,7 +79,7 @@ enum Extra {
         /// nightly items (`Days::nightly_find`). Absent, as before.
         #[serde(default)]
         nightly: bool,
-        /// The voice's `LAMP_MEMORY_RECALL_STEM` (#9390 F2): stemmed words,
+        /// The voice's the stemmed recall (#9390 F2): stemmed words,
         /// then a prefix fallback (`Wider::stem`). Absent, as before.
         #[serde(default)]
         stem: bool,
@@ -106,7 +106,7 @@ enum Extra {
         /// waited on (`Wider::meaning_within`). Absent, waited on whole.
         #[serde(default)]
         meaning_within_ms: Option<u64>,
-        /// With `fused`, the voice's `LAMP_MEMORY_HITS_MEANING_SENTENCE`:
+        /// With `fused`, the voice's the sentence meaning question:
         /// the meaning search's question in place of `query` (the words
         /// heard, where `query` holds only the words that name something;
         /// `Wider::meaning_query`). Keywords and names still read `query`.
@@ -116,30 +116,30 @@ enum Extra {
         /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS`: a role the query names
         /// ("brother") also asks for the name the person gave it ("my
         /// brother Soren", `Wider::alias`). A `search` with it also answers
-        /// those names as `aliases` (the voice's `LAMP_MEMORY_TOLD_ALIAS`
+        /// those names as `aliases` (the voice's the role-name alias
         /// reads them; always present with `alias`, `[]` when none; read
         /// once for the query, for the search and its answer alike; each
         /// `also` word reads them again for itself). Absent, as before, no
         /// `aliases`, and the names never read.
         #[serde(default)]
         alias: bool,
-        /// With `fused`, the voice's `LAMP_MEMORY_TOLD_MEANING` (#9388): an
+        /// With `fused`, the voice's the told lines by meaning (#9388): an
         /// entry the fused search found only by meaning, not by its
         /// keywords, says `"meant":true`. Absent, as before.
         #[serde(default)]
         meant: bool,
-        /// #9773 (the voice's `LAMP_MEMORY_RECALL_ALSO`): other words for
+        /// #9773 (the voice's the recall's other words): other words for
         /// the query, each searched alike and merged into one list
         /// (`Days::search_wider_more`), the first [`ALSO_MOST`] non-empty
         /// ones. Absent or empty, as before.
         #[serde(default)]
         also: Vec<String>,
-        /// The voice's `LAMP_MEMORY_TOLD_FOLLOW`: each exchange found also
+        /// The voice's the told next lines: each exchange found also
         /// says the same person's next exchange said within this many ms
         /// after it (`next`, [`Days::next_said`]). Absent, as before.
         #[serde(default)]
         follow_ms: Option<u64>,
-        /// The voice's `LAMP_MEMORY_TOLD_FOLLOW` too: each exchange found
+        /// The voice's the told next lines too: each exchange found
         /// also says its newest later change (`changed_by`,
         /// [`Days::changed_by`]). Absent, as before.
         #[serde(default)]
@@ -1272,7 +1272,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             }
             // `alias`: the names the query's role words stood for, so the
             // voice can tell a line found by one (its
-            // `LAMP_MEMORY_TOLD_ALIAS`). Absent without `alias`.
+            // the role-name alias). Absent without `alias`.
             if let Some(aliases) = aliases {
                 found["aliases"] = json!(aliases);
             }
@@ -4039,7 +4039,7 @@ mod tests {
         assert_eq!(texts(&theirs).len(), 1);
     }
 
-    /// #9390 F2 (the voice's `LAMP_MEMORY_RECALL_STEM`): a search or recall
+    /// #9390 F2 (the voice's the stemmed recall): a search or recall
     /// with `stem` finds another form of a word ("kids", "kid"; "painting",
     /// "painted"), and, only when that finds nothing, a line sharing a
     /// word's first four characters ("photographs", "photos"). Without the
@@ -4156,7 +4156,7 @@ mod tests {
             assert!(found(ask(true), &mut store).contains(&ids[1]), "{op}");
         }
         // A search with `alias` also answers the names it asked
-        // (`LAMP_MEMORY_TOLD_ALIAS`); without it, no such field.
+        // (the role-name alias); without it, no such field.
         let search = |alias: bool| {
             let mut request =
                 json!({"op":"search","person":person,"query":"big news brother shared"});
@@ -4203,7 +4203,7 @@ mod tests {
         assert_eq!(reads(&mut store, ask("recall", false)), 0);
     }
 
-    /// `follow_ms` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`): a found
+    /// `follow_ms` (the voice's the told next lines): a found
     /// exchange says the same person's next one said within the bound
     /// (`next`); not one said later, not another person's, and nothing
     /// without the field.
@@ -4342,7 +4342,7 @@ mod tests {
         );
     }
 
-    /// `changes` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`): a found line says
+    /// `changes` (the voice's the told next lines): a found line says
     /// its later change, by the correction pull's rule, though the change
     /// shares no word asked; nothing without the field.
     #[test]

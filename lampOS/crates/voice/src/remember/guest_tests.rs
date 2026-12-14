@@ -225,6 +225,9 @@ fn the_owner_asking_what_their_guest_said_is_told_the_guests_line_as_the_guests(
         None,
     ));
     client.hand_ons.settle(Duration::from_secs(5));
+    // Asked later: a recall leaves the conversation going on out, so that
+    // one is over.
+    *client.current.lock().unwrap() = Default::default();
     // The recall function asks for it (W2).
     let tools = super::described(vec![recall_tool(false)]);
     assert!(
