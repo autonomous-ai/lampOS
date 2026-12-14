@@ -800,6 +800,12 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         ),
         ("LAMP_REGION_FILE".to_owned(), path("region")),
         ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
+        // The speech cache and the day's tally in the lamp's own folder, kept between runs (`lamp_voice::sim_state`): a
+        // developer's computer may not write the lamp's /var/lib.
+        (
+            "LAMP_SIM_STATE_DIR".to_owned(),
+            setup.dir.join("voice-state").display().to_string(),
+        ),
         // No LAMP_RING_EYE: the voice's ring worker (the eye's breath and blink) writes only to the ring's SPI device
         // (ring/src/linux.rs), never to lamp-sim's ring, and starts only with --ring-channel-ceiling, which lamp-sim
         // never passes: on a machine with that device it would drive real hardware (the Reviewer's P2 on #9288).
@@ -2170,6 +2176,10 @@ mod tests {
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
+                (
+                    "LAMP_SIM_STATE_DIR".to_owned(),
+                    dir.join("voice-state").display().to_string()
+                ),
                 (
                     "LAMP_BODY_MOOD_SOCKET".to_owned(),
                     dir.join("mood.sock").display().to_string()
