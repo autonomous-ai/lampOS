@@ -20,12 +20,11 @@
 //! memory is not asked.
 //!
 //! They come over the lamp's own account channel only, as `faces.add_photo`
-//! does. Off unless `LAMP_FACES_PAGE=on`, with the eyes' request socket
-//! (`LAMP_EYES_WHO_SOCKET`).
+//! does. There wherever the eyes' request socket (`LAMP_EYES_WHO_SOCKET`)
+//! is named.
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
 
-pub const ENVIRONMENT: &str = "LAMP_FACES_PAGE";
 /// Memory's narrow socket for the app's removal of a person
 /// (`lamp-memory --forget-socket`): it takes `forget_person` only.
 pub const MEMORY_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_SOCKET";
@@ -44,14 +43,13 @@ pub struct Eyes {
 }
 
 impl Eyes {
-    /// From the environment: `None` unless the switch is on and the eyes'
-    /// socket's path is absolute; memory's only if absolute.
+    /// From the environment: `None` unless the eyes' socket's path is
+    /// absolute; memory's only if absolute.
     pub fn from_environment() -> Option<Self> {
         Self::from(|name| std::env::var(name).ok())
     }
 
     pub fn from(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
-        (var(ENVIRONMENT).as_deref() == Some("on")).then_some(())?;
         let absolute = |name| {
             var(name)
                 .map(PathBuf::from)
@@ -433,23 +431,18 @@ mod tests {
     }
 
     #[test]
-    fn it_is_off_unless_switched_on_with_the_eyes_socket() {
-        let env = |on: &'static str, socket: &'static str| {
-            move |name: &str| match name {
-                ENVIRONMENT => Some(on.to_owned()),
-                crate::photos::SOCKET_ENVIRONMENT => Some(socket.to_owned()),
-                _ => None,
-            }
+    fn it_is_there_only_with_the_eyes_socket() {
+        let env = |socket: &'static str| {
+            move |name: &str| (name == crate::photos::SOCKET_ENVIRONMENT).then(|| socket.to_owned())
         };
         assert_eq!(
-            Eyes::from(env("on", "/run/lampos-eyes/who.sock")),
+            Eyes::from(env("/run/lampos-eyes/who.sock")),
             Some(Eyes {
                 socket: "/run/lampos-eyes/who.sock".into(),
                 memory: None,
             })
         );
-        assert_eq!(Eyes::from(env("off", "/run/lampos-eyes/who.sock")), None);
-        assert_eq!(Eyes::from(env("on", "who.sock")), None);
+        assert_eq!(Eyes::from(env("who.sock")), None);
         assert_eq!(Eyes::from(|_| None), None);
     }
 
