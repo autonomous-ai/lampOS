@@ -69,4 +69,3 @@ pub mod steady;
 pub mod still;
 pub mod tap;
 pub mod who;
-pub mod yawn;

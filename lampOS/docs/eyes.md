@@ -3023,8 +3023,7 @@ the Blendshape V2 read still runs on the near face on the same timing, but
 gaze-only (`seems::Due::GazeOnly`, `blendshapes::from_scores`): only the
 eye-look scores are read, for `looking`, and every other score is dropped
 at once, with no kind: nothing on `humans/seems`, nothing in
-`--seems-log`, no count in the minute's journal line, and the yawn's own
-read and count (`LAMP_EYES_YAWN`) still need the yes. `looking` goes only
+`--seems-log`, no count in the minute's journal line. `looking` goes only
 on `humans/faces/tracked`, on the lamp's bus; no product reader stores or
 sends it. With the yes, the read is
 the full seems read as before. With the switch off and no yes, no read
@@ -3856,8 +3855,8 @@ sight frame, full look or known file outlives the run that wrote it. The
 file holds the boot id, when it was written, when the sitting began, when
 and where the sitter's face was last seen (its box and pitch), the
 sitting's baseline and the state said, on the bus's monotonic clock. Never
-a print, a yawn count or a picture: after a restart the yawns begin at 0,
-and with the recogniser the sitter's prints are taken again.
+a print or a picture: after a restart
+with the recogniser the sitter's prints are taken again.
 
 At the start it is read only if it is this boot's
 (`/proc/sys/kernel/random/boot_id`) and was written within the sitting's
@@ -3880,59 +3879,6 @@ setup.md). The journal says what was kept and whether it was taken back.
 Pure tests in `sitting.rs`: kept across a 10 s restart on one boot; not past
 the gap, across a boot, or without the sitter at their place; told by face,
 someone else at the place begins a new sitting.
-
-#### A sitting's yawns (`LAMP_EYES_YAWN=on`, #3709)
-
-With `LAMP_EYES_YAWN=on`, `--mouth-model` and `--seems-blendshapes` (as
-the product runs), the eyes count the largest face's yawns into the
-sitting, said as `yawns` on `room/activity` (left out at 0). This is the
-largest face's count, whoever that is: a visitor's yawn goes into the
-sitting's count too. It is a guess at a yawn from the mouth's shape, not a
-reading of how tired anyone is.
-
-**The yes:** they count only while the face-expressions yes that gates
-`humans/seems` is kept, checked at most every 2 s. When the yes is
-withdrawn, the sitting's count goes to 0 at once, and no yawn counts until
-the yes is back. Because of that 2 s check, a withdrawal and a new yes
-inside one 2 s window are never seen as a withdrawal, and a yawn counted in
-that window still counts (Fourteen's P3 on #3898). A closed camera forgets the count too, as it forgets the
-sitter's prints. Each look offered to the yawn thread carries
-what its frame was captured under: the permission's own hold
-(`Permit::held`, another at every close and every permission after one ran
-out, counted on the permit's thread), the yes's epoch (moved on at every
-look without it) and the frame's time (`yawn::Grant`). A hold begun under
-another starts afresh. A count is taken only under the hold and the epoch
-the look has now, from a frame at most 2 s old (`yawn::current_counts`), so
-one finished after a close and a regrant is dropped (Fourth and Fourteen
-on #3898). Without either model the journal says so, and no yawn is
-counted.
-
-**What counts as a yawn** (`yawn.rs`): the mouth held at `mouth_open`
-0.08 or wider for 1.5 s, over at least four looks with no more than one
-misread. On those looks the smiles' mean must be under 0.3 and the inner
-brows raised under 0.5. Once a yawn is counted, the next can count only
-after the mouth has closed (under 0.03), the face has gone, or a second has
-passed with no look.
-
-**How the blendshapes are read:** from the look's own mesh points of that
-face, only while its mouth is open that wide. The read runs on a thread of
-its own, `eyes-yawn`, fed through a one-item slot as the seems read is
-(`latest.rs`), so the look never waits for it. A look it hasn't taken yet
-is replaced by a newer one. No mesh is added, and the seems thread's 2 s
-pace is untouched. Its cost on a lamp's small core is not measured yet.
-
-**Why not the gap alone:** on the screen man's generated clips, at four
-looks a second, a broad open smile held 0.18 to 0.20 for 5 s, and surprise
-held 0.10 to 0.14. Of the looks open 0.08 or wider, 29 of his yawn's 30
-passed both scores, and none of the smile's 61, the surprise's 30 or his
-talk's 3 did. His yawns stayed open only 1 to 1.5 s, shorter than a
-person's. These lines come from one generated face on a screen. Real faces
-laugh, sing, eat and say "oh" with the mouth wide open, and a camera with a
-different look pace changes what four looks mean. So the lines are to be
-measured on a few people at a lamp before any unit turns this on.
-
-**What is kept:** a count only. No picture, score or time is kept, and
-nothing goes to the journal for each look.
 
 ### Whether a face is speaking (`LAMP_EYES_SPEAKING=on`, #720)
 

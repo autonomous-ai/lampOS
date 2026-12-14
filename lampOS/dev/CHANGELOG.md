@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.103 · not released
+
+- The `room/activity` `yawns` field is documented as always 0 now: the eyes no longer count yawns.
+
 ## 0.1.102 · not released
 
 - Marked the legacy sleep audio topic inactive in both SDK catalogs.
