@@ -7040,6 +7040,12 @@ fn conversation_with_gate_inner(
     // The answer whose words are arriving, and whether any of them has been
     // a word yet.
     let mut answer_words: Option<(u64, bool)> = None;
+    // The chat setting belongs only to the second worker. The active
+    // worker may change between replies when Live has a standby.
+    let agent_chat = second::route_flags_from_environment()?.chat
+        == Some(crate::second_provider::worker::ChatRoute::Agent);
+    let agent_route = |role: &str| agent_chat && role == "second";
+    let mut early_agent_turn = None;
     // The turn whose first answer audio is recorded (`answer_first_audio`),
     // and on the second route the turn whose words have begun: its answer's
     // audio is what follows them, a wait cue or the down line before them
@@ -9217,6 +9223,7 @@ fn conversation_with_gate_inner(
                 continue;
             }
             observe_provider_output(&mut cloud, reply, &event)?;
+            let agent_output = agent_route(&rig.provider.role);
             key_refusals.observe(&event, monotonic_us());
             // Answered again: the next refusal is a new outage, its line owed.
             // An onboarding line's own words, said on a failed chat (#4263),
@@ -9579,6 +9586,12 @@ fn conversation_with_gate_inner(
                         json!({"kind":"provider_turn_complete","turn":request,"idle":idle,"at_us":monotonic_us()}),
                     )?;
                 }
+                // Only an explicit tool request can ask for a look on the agent route.
+                ProviderOutput::HoldingAnswer { .. }
+                | ProviderOutput::LookAtOnce { .. }
+                | ProviderOutput::LookCarried { .. }
+                | ProviderOutput::LookPutBack { .. }
+                    if agent_output => {}
                 ProviderOutput::HoldingAnswer { request, session } => {
                     holding_answer.observed(
                         request,
@@ -9904,9 +9917,14 @@ fn conversation_with_gate_inner(
                         }
                         _ => false,
                     };
-                    if !held && let Some(bus) = bus_out.as_mut() {
+                    if held {
+                        // Remember the source until confirmation, even across a route swap.
+                        early_agent_turn = request.filter(|_| agent_output);
+                    } else if let Some(bus) = bus_out.as_mut() {
                         match request {
-                            Some(turn) => bus.said(turn, &text, finished, monotonic_us()),
+                            Some(turn) => {
+                                bus.said_from(turn, &text, finished, monotonic_us(), agent_output)
+                            }
                             None => bus.heard(&text, finished, monotonic_us()),
                         }
                     }
@@ -10006,7 +10024,9 @@ fn conversation_with_gate_inner(
                     // with no word in it ("...") while none of it has been
                     // played is not an answer. It ends here, unheard, and
                     // counts as a turn the lamp did not answer.
-                    if let Some(turn) = request {
+                    if let Some(turn) = request
+                        && !agent_output
+                    {
                         if answer_words.map(|(of, _)| of) != Some(turn) {
                             answer_words = Some((turn, false));
                         }
@@ -10072,7 +10092,7 @@ fn conversation_with_gate_inner(
                         .filter(|turn| request == Some(*turn))
                         .or(service_turn);
                     record_look_intent(
-                        looks,
+                        looks && !agent_output,
                         request,
                         &text,
                         last_reminder_turn,
@@ -11622,12 +11642,16 @@ fn conversation_with_gate_inner(
                     // `LAMP_LOOK_ANSWER_OUTLASTS`: the look's own answer in
                     // hand, none of it played, is cut by this line.
                     let answer_cut = match look_answer.as_mut() {
-                        Some(answer) if look_answer_outlasts => answer.cut(
-                            reply
-                                .as_ref()
-                                .map(|current| (current.owner.turn(), current.answer_played())),
-                            monotonic_us(),
-                        ),
+                        Some(answer)
+                            if look_answer_outlasts && !agent_route(&rig.provider.role) =>
+                        {
+                            answer.cut(
+                                reply
+                                    .as_ref()
+                                    .map(|current| (current.owner.turn(), current.answer_played())),
+                                monotonic_us(),
+                            )
+                        }
                         _ => AnswerCut::Not,
                     };
                     snapshot = commit_admitted_input(
@@ -11705,9 +11729,13 @@ fn conversation_with_gate_inner(
                         // line (`LAMP_LOOK_CARRIES_STILL`). One let go
                         // before it (a stop, a head touch, a gap, a mute, a
                         // privacy close, a line that played) is not told.
-                        if let Some((held, still)) =
-                            held_look(look_carries, look_wanted, look_parked, look_search, &look)
-                        {
+                        if let Some((held, still)) = held_look(
+                            look_carries && !agent_route(&rig.provider.role),
+                            look_wanted,
+                            look_parked,
+                            look_search,
+                            &look,
+                        ) {
                             provider_queue.push_back(ProviderInput::LookHeld {
                                 request,
                                 privacy_generation: snapshot.microphone_generation(),
@@ -12396,10 +12424,11 @@ fn conversation_with_gate_inner(
                     }
                     record(trace, endpoint_record)?;
                     if let Some((turn, mut sent)) = confirmed {
+                        let from_agent = early_agent_turn.take() == Some(turn);
                         // The words held for its answer are the lamp's now.
                         for (text, finished) in sent.take_words() {
                             if let Some(bus) = bus_out.as_mut() {
-                                bus.said(turn, &text, finished, monotonic_us());
+                                bus.said_from(turn, &text, finished, monotonic_us(), from_agent);
                             }
                             gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
                             // During the care hold, only a nod (#7689).
@@ -13421,7 +13450,11 @@ fn conversation_with_gate_inner(
                         // The look's answer turn a line cut, when this one
                         // goes again in its place (`LAMP_LOOK_ANSWER_OUTLASTS`).
                         let cut_answer = look_answer
-                            .filter(|answer| look_answer_outlasts && answer.look == turn)
+                            .filter(|answer| {
+                                look_answer_outlasts
+                                    && !agent_route(&rig.provider.role)
+                                    && answer.look == turn
+                            })
                             .map(|answer| answer.turn);
                         // The look's own answer turn, kept with the look it
                         // answers (`LAMP_LOOK_ANSWER_OUTLASTS`).
@@ -21482,7 +21515,7 @@ mod tests {
             ),
             (
                 vec![("LAMP_SECOND_CHAT", "on")],
-                "LAMP_SECOND_CHAT is gemini, openrouter, deepseek or nothing",
+                "LAMP_SECOND_CHAT is gemini, openrouter, deepseek, agent or nothing",
             ),
             (
                 vec![("LAMP_SECOND_SEARCH", "openrouter")],

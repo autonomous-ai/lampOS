@@ -729,6 +729,12 @@ impl Setup {
     /// Every caller explicitly selects the same bounded scheduling allowance.
     /// The gate belongs to this conversation; unrelated fixtures retain 50 ms.
     fn run_with_privacy_tolerance(self) -> Session {
+        self.run_for_role("provider")
+    }
+
+    // Keep the scripted output identical while changing the active worker
+    // seen by the coordinator, just as a standby swap changes it.
+    fn run_for_role(self, role: &str) -> Session {
         // Check before any process, provider runtime or sample producer
         // starts: the scenario's logical clock is its own, entered below.
         require_no_outer_scenario_clock();
@@ -737,7 +743,7 @@ impl Setup {
         let dir = SessionDirectory::create().unwrap();
         let (capture, capture_peer_channels) = Worker::sleeping_fixture(&dir.path, "capture");
         let (speaker, speaker_peer_channels) = Worker::sleeping_fixture(&dir.path, "speaker");
-        let (provider, provider_peer_channels) = Worker::sleeping_fixture(&dir.path, "provider");
+        let (provider, provider_peer_channels) = Worker::sleeping_fixture(&dir.path, role);
         let (privacy, privacy_peer_channels) = Worker::sleeping_fixture(&dir.path, "privacy");
         // Every child has crossed its startup barrier. From here the
         // coordinator, its peers, the provider worker and the scripted
@@ -1325,6 +1331,56 @@ fn an_answer_that_arrives_before_the_lamp_is_sure_begins_at_that_moment() {
         .unwrap();
     assert!(complete < sure);
     assert_eq!(session.given_up(), 0);
+}
+
+#[test]
+fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
+    let _one = one_session();
+    for (chat, role, early, words, agent) in [
+        ("agent", "second", None, "snake_case is valid.", true),
+        ("agent", "second", Some(200), "snake_case is valid.", true),
+        ("agent", "second", Some(200), "...", true),
+        ("agent", "second", None, "Let me look.", true),
+        (
+            "agent",
+            "provider",
+            Some(200),
+            "snake_case is valid.",
+            false,
+        ),
+        ("gemini", "second", None, "snake_case is valid.", false),
+    ] {
+        let previous =
+            second::TEST_ENVIRONMENT.replace(Some(vec![("LAMP_SECOND_CHAT", chat.into())]));
+        let look = TEST_FULL_LOOK.replace(Some("unused-agent-still".into()));
+        let session = Setup::lamp(
+            early,
+            4,
+            one_question,
+            Service {
+                words,
+                ..Service::answering_after(0)
+            },
+        )
+        .run_for_role(role);
+        TEST_FULL_LOOK.replace(look);
+        second::TEST_ENVIRONMENT.replace(previous);
+        session.ok();
+        if agent {
+            assert_eq!(session.seen.played(FIRST_ANSWER), 48, "{words}");
+            assert!(session.events("function_named").is_empty());
+            assert!(session.events("look_asked").is_empty());
+            if early.is_some() {
+                assert!(
+                    session.after_block(LAST, session.seen.first_played(FIRST_ANSWER).unwrap())
+                        >= 600
+                );
+            }
+        } else {
+            assert_eq!(session.outcomes(), ["nothing_said"]);
+            assert!(session.seen.chunks.is_empty());
+        }
+    }
 }
 
 /// One that opens with nothing said ("..."), before the lamp is sure: noted
