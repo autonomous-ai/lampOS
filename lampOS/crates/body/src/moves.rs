@@ -114,8 +114,7 @@ impl Reach {
 /// for the shoulder and the elbow), instead of the caps every lamp has. On in
 /// the product since #7513's switch-on, behind the lamp's reach map
 /// ([`app_reach_enabled`]; the joints it holds only, `body::app_reach_mapped`); it
-/// reads the servos' own ranges, so where it is taken it turns on [`OWN_RANGES`] too (`body::own_ranges_enabled`;
-/// the switch alone, with no map, turns on nothing). The lamp's
+/// reads the servos' own ranges only with the map active. The lamp's
 /// own life (its moods, its eyes, its built-in clips), the tipping rule, the
 /// heat stop and every speed and acceleration cap are as they were.
 pub const APP_REACH: &str = "LAMP_BODY_APP_REACH";

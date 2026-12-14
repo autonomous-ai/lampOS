@@ -1,12 +1,11 @@
 //! `lamp-name`: listen to what the microphone hears, on the bus, for the
 //! lamp's name, and say when it was heard. See `docs/name.md`.
 use lamp_bus::{Bus, Notice, Publisher};
-use lamp_msgs::{Audio, BodyGesture, Diagnostic, GestureState, Level, NameHeard, StopHeard};
+use lamp_msgs::{Audio, Diagnostic, Level, NameHeard};
 use lamp_name::{
     hear::Hearer,
-    moving::{self, DEFAULT_MOVING_LEAST, Moving},
     quiet::{self, Loudness, Quiet},
-    said::{Hearings, Stops},
+    said::Hearings,
 };
 use std::{
     io::{self, Write},
@@ -15,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] FILE...";
+const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10 [--wake SCORE]] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
@@ -27,19 +26,13 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
   --wake        with --step-ms under 80: the later grids run only while the 80 ms grid's
                 name score is over this, 0.01 to 0.5, and briefly after, scoring the steps
                 just before as they wake; a name they hear best comes up to 0.4 s late (off)
-  --stop-least  also run stop.onnx (beside the others, SHA-256 checked) on the same numbers,
-                and publish stop/heard at the step its score first reaches this, 0.5 to 1;
-                then nothing new for 1 s (#828, docs/stop-word.md). Off unless set
   --near        also say each hearing that reaches this lower bar, 0.05 to under --least,
                 on name/near when it is over, with its highest score; nothing else changes.
                 LAMP_NAME_NEAR=on is --near 0.5. Off unless set
   --steps       also say every step's score at this or over, 0.05 to under 1, on name/step
                 as it comes, with the time of its sound: what the voice's words rule reads
-                (LAMP_NAME_WORDS, #9697). While the body moves, only at --moving-least.
+                (LAMP_NAME_WORDS, #9697).
                 Nothing else changes. Off unless set
-  --moving-least  a hearing that began while the body played a gesture (body/gesture),
-                or within 0.8 s after, is said only at this higher bar, over --least, to 1.
-                LAMP_NAME_MOVING_LEAST=on is --moving-least 0.99. Off unless set
   --bus-root    the bus's directory (LAMP_BUS_ROOT, or /run/lampos-bus)
 
 It listens to MICROPHONE/audio and publishes name/rising as each hearing begins,
@@ -83,24 +76,19 @@ struct Arguments {
     step_ms: usize,
     /// `--wake`: the 80 ms grid's score that wakes the others (`Hearer::with_wake`).
     wake: Option<f32>,
-    /// `--stop-least`: the stop model's bar, and with it the model.
-    stop_least: Option<f32>,
     /// `--near`: the lower bar of the hearings said on `name/near`.
     near: Option<f32>,
     /// `--steps`: the lowest score of the steps said on `name/step`.
     steps: Option<f32>,
-    /// `--moving-least`: the bar while the body moves (#4208), over `--least`.
-    moving_least: Option<f32>,
     bus: Option<PathBuf>,
 }
 
 fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, String> {
     let (mut models, mut microphone, mut least, mut bus) = (None, None, None, None);
-    let (mut stop_least, mut step_ms) = (None, None);
+    let mut step_ms = None;
     let mut wake = None;
     let mut near = None;
     let mut steps = None;
-    let mut moving_least = None;
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
             return Ok(None);
@@ -134,21 +122,11 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
                     .ok_or("--least is a score from 0.5 to 1")?;
                 least.replace(score).is_some()
             }
-            "--stop-least" => stop_least.replace(stop_bar(&value)?).is_some(),
             "--step-ms" => step_ms.replace(step_of(&value)?).is_some(),
             "--wake" => wake.replace(wake_of(&value)?).is_some(),
             "--near" => near.replace(near_of(&value)?).is_some(),
             "--steps" => steps
                 .replace(near_of(&value).map_err(|_| "--steps is a score from 0.05 to under 1")?)
-                .is_some(),
-            "--moving-least" => moving_least
-                .replace(
-                    value
-                        .parse::<f32>()
-                        .ok()
-                        .filter(|score| (0.5..=1.0).contains(score))
-                        .ok_or("--moving-least is a score from 0.5 to 1, over --least")?,
-                )
                 .is_some(),
             other => return Err(format!("unknown option {other}")),
         };
@@ -162,19 +140,14 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
     if near.is_some_and(|near| near >= least) {
         return Err("--near is under --least".into());
     }
-    if moving_least.is_some_and(|moving| moving <= least) {
-        return Err("--moving-least is over --least".into());
-    }
     Ok(Some(Arguments {
         models: models.ok_or("--models is required")?,
         microphone: microphone.unwrap_or_else(|| "mic2".to_owned()),
         least,
         step_ms,
         wake,
-        stop_least,
         near,
         steps,
-        moving_least,
         bus,
     }))
 }
@@ -188,18 +161,6 @@ fn near_of(value: &str) -> Result<f32, String> {
         .filter(|score| (0.05..1.0).contains(score))
         .ok_or_else(|| "--near is a score from 0.05 to under --least".to_owned())
 }
-
-/// The bar while the body plays a gesture: `--moving-least` when given, else
-/// [`DEFAULT_MOVING_LEAST`] when `LAMP_NAME_MOVING_LEAST` is `on` and over
-/// `least`, else none (#4208).
-fn moving_from(given: Option<f32>, switch: Option<&str>, least: f32) -> Option<f32> {
-    given.or_else(|| {
-        (switch == Some("on") && DEFAULT_MOVING_LEAST > least).then_some(DEFAULT_MOVING_LEAST)
-    })
-}
-
-/// The switch for the bar while the body moves (#4208), off unless `on`.
-const MOVING_ENVIRONMENT: &str = "LAMP_NAME_MOVING_LEAST";
 
 /// The near bar: `--near` as given, else [`DEFAULT_NEAR`] when the switch
 /// (`LAMP_NAME_NEAR`, `switch`) is `on` and under `least`, else none.
@@ -290,15 +251,6 @@ fn woken_step(wake: Option<f32>, step_ms: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// `--stop-least`'s score.
-fn stop_bar(value: &str) -> Result<f32, String> {
-    value
-        .parse()
-        .ok()
-        .filter(|score| (0.5..=1.0).contains(score))
-        .ok_or_else(|| "--stop-least is a score from 0.5 to 1".to_owned())
-}
-
 /// One line to the journal. Never a score's cause: nothing of the sound
 /// can be in one, because nothing of the sound is kept.
 fn log(line: &str) {
@@ -310,8 +262,6 @@ fn log(line: &str) {
 struct Counted {
     steps: u64,
     heard: u64,
-    /// Stop words heard (`--stop-least`).
-    stops: u64,
     busy: Duration,
     /// The longest one block took, read beside `sound_lost`.
     longest: Duration,
@@ -358,26 +308,19 @@ fn renew(heard: &mut Publisher, rising: &mut Publisher) {
 
 fn run(arguments: &Arguments) -> io::Result<()> {
     let started = Instant::now();
-    let mut models = Hearer::load(&arguments.models)
+    let models = Hearer::load(&arguments.models)
         .and_then(|models| models.with_step_ms(arguments.step_ms))
         .and_then(|models| match arguments.wake {
             Some(bar) => models.with_wake(bar, arguments.least),
             None => Ok(models),
         })
         .map_err(io::Error::other)?;
-    if let Some(least) = arguments.stop_least {
-        models = models
-            .with_stop(&arguments.models)
-            .map_err(io::Error::other)?
-            .stop_heard_at(least);
-    }
     // The start's silence worked out once, copied back at each forget
     // (#6462).
     let models = models.with_lead(quiet::LEAD).map_err(io::Error::other)?;
     let mut hearer = Quiet::new(models);
     // `--wake`'s counts at the last minute line, to say the minute's.
     let mut woken_before = (0u64, 0u64, 0u64);
-    let mut stops = arguments.stop_least.map(Stops::new);
     let mut loudness = Loudness::default();
     let loaded = started.elapsed();
     let bus = match &arguments.bus {
@@ -413,25 +356,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         None => None,
     };
-    let mut stop_heard: Option<Publisher> = match arguments.stop_least {
-        Some(_) => {
-            Some(bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), NAME)?)
-        }
-        None => None,
-    };
-    // When the body moves, with `--moving-least` (#4208).
-    let mut gestures = arguments
-        .moving_least
-        .map(|_| bus.subscribe_typed(BodyGesture::TOPIC, NAME, BodyGesture::TYPE))
-        .transpose()?;
-    let mut moving = Moving::default();
-    if let Some(bar) = arguments.moving_least {
-        log(&format!(
-            "moving_least={bar}: while the body moves, a hearing needs that"
-        ));
-    }
     log(&format!(
-        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} wake={} stop_least={} rescue=off not_while_speaking=off bus_root={}",
+        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} wake={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
         arguments.models.display(),
         loaded.as_millis(),
         arguments.least,
@@ -441,9 +367,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         arguments.step_ms,
         arguments
             .wake
-            .map_or("off".to_owned(), |score| score.to_string()),
-        arguments
-            .stop_least
             .map_or("off".to_owned(), |score| score.to_string()),
         bus.root().display(),
     ));
@@ -465,34 +388,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     loop {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
-        if let Some(gestures) = gestures.as_mut() {
-            while let Ok(Some(gesture)) = gestures.recv(Duration::ZERO) {
-                // The body's own shifts at rest and its look around are not
-                // a gesture played (#4385).
-                if let Some(gesture) = gesture
-                    .parse::<BodyGesture>()
-                    .ok()
-                    .filter(|gesture| moving::counts(&gesture.name))
-                {
-                    match gesture.state {
-                        GestureState::Began => moving.began(now),
-                        GestureState::Over | GestureState::Dropped => moving.ended(now),
-                    }
-                }
-            }
-        }
-        // A hearing begun while the body moved still needs `--moving-least`.
-        // `call`: when the call began, if earlier than the hearing's own
-        // start ([`not_self::call_began`], #6114).
-        let mut lets_through = |name: &NameHeard, call: Option<Instant>| {
-            let ago = call.map_or(Duration::from_millis(u64::from(name.ago_ms)), |call| {
-                now.saturating_duration_since(call)
-            });
-            match arguments.moving_least {
-                Some(bar) => moving.lets_through(name.score, bar, ago, now),
-                None => true,
-            }
-        };
         for notice in sound.notices() {
             match notice {
                 Notice::SourceGone => {
@@ -562,15 +457,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 // grid's score given `late` steps on is of
                                 // sound that much older.
                                 let of = sound_at(now, newest - step + u64::from(score.late));
-                                // A stop is said at once, while it is heard.
-                                if let (Some(stop), Some(stops), Some(publisher)) =
-                                    (score.stop, stops.as_mut(), stop_heard.as_mut())
-                                    && let Some(heard) = stops.score(stop, now)
-                                {
-                                    counted.stops += 1;
-                                    let _ = publisher.publish_json(at_us(now), &heard);
-                                    log(&format!("heard a stop word: score={:.3}", heard.score));
-                                }
                                 let judged = score.name;
                                 if arguments.steps.is_some_and(|least| judged >= least) {
                                     steps_said.push((of, judged));
@@ -582,15 +468,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 if let Some(line) = under_bars.score(judged, now) {
                                     log(&line);
                                 }
-                                if let Some(first) = hearings.rising(now)
-                                    && lets_through(
-                                        &first,
-                                        Some(lamp_name::not_self::call_began(
-                                            began_of(&first, now),
-                                            nears.as_ref().and_then(Hearings::began),
-                                        )),
-                                    )
-                                {
+                                if let Some(first) = hearings.rising(now) {
                                     let _ = rising.publish_json(at_us(now), &first);
                                 }
                             }
@@ -611,37 +489,14 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         // A hearing that reached the lower bar, said as it is over.
         let near_said = near_said.or_else(|| nears.as_mut().and_then(|nears| nears.tick(now)));
-        // When this pass's near hearing began, said now or still going on:
-        // the name's call is judged from it ([`not_self::call_began`]).
-        let near_began = near_said
-            .as_ref()
-            .map(|near| began_of(near, now))
-            .or_else(|| nears.as_ref().and_then(Hearings::began));
-        if let (Some(near), Some(publisher)) = (near_said, near_heard.as_mut())
-            && lets_through(&near, None)
-        {
+        if let (Some(near), Some(publisher)) = (near_said, near_heard.as_mut()) {
             let _ = publisher.publish_json(at_us(now), &near);
             log(&format!(
                 "near its name: score={:.3} began_ms_ago={}",
                 near.score, near.ago_ms
             ));
         }
-        if let Some(name) = name_said
-            && !lets_through(
-                &name,
-                Some(lamp_name::not_self::call_began(
-                    began_of(&name, now),
-                    near_began,
-                )),
-            )
-        {
-            log(&format!(
-                "passed over a hearing that began while the body moved: score={:.3} began_ms_ago={} under moving_least={}",
-                name.score,
-                name.ago_ms,
-                arguments.moving_least.unwrap_or(1.0)
-            ));
-        } else if let Some(name) = name_said {
+        if let Some(name) = name_said {
             total_heard += 1;
             counted.heard += 1;
             let _ = heard.publish_json(at_us(now), &name);
@@ -652,14 +507,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         if let Some(publisher) = step_heard.as_mut() {
             for (of, score) in steps_said {
-                if says_step(moving.covers(of, now), score, arguments.moving_least) {
-                    let step = NameHeard {
-                        score: score.clamp(0.0, 1.0),
-                        ago_ms: u32::try_from(now.saturating_duration_since(of).as_millis())
-                            .unwrap_or(u32::MAX),
-                    };
-                    let _ = publisher.publish_json(at_us(now), &step);
-                }
+                let step = NameHeard {
+                    score: score.clamp(0.0, 1.0),
+                    ago_ms: u32::try_from(now.saturating_duration_since(of).as_millis())
+                        .unwrap_or(u32::MAX),
+                };
+                let _ = publisher.publish_json(at_us(now), &step);
             }
         }
         if now.duration_since(reported) >= Duration::from_millis(950) {
@@ -676,9 +529,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 ),
             );
             renew(&mut heard, &mut rising);
-            if let Some(publisher) = stop_heard.as_mut() {
-                let _ = publisher.alive();
-            }
             if let Some(publisher) = near_heard.as_mut() {
                 let _ = publisher.alive();
             }
@@ -703,14 +553,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             woken_before = woken;
             if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops={} rescued_steps=0 sound_lost={}{wakes} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all={}{}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={}{wakes} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0{}",
                     counted.steps,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
                     counted.heard,
-                    counted.stops,
                     counted.lost,
-                    moving.passed_over,
                     loudest.map_or(String::new(), |(median, top)| format!(
                         " loudest_db_p50={median:.1} loudest_db_p99={top:.1}"
                     )),
@@ -719,11 +567,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             counted = Counted::default();
         }
     }
-}
-
-/// A step during a move needs the same score as a hearing.
-fn says_step(moved: bool, score: f32, moving_least: Option<f32>) -> bool {
-    !(moved && moving_least.is_some_and(|least| score < least))
 }
 
 /// Date the score by the sound of its 80 ms step.
@@ -834,11 +677,10 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
     let CheckOptions {
         step_ms,
         wake,
-        stop_least,
         files,
     } = options;
     let directory = std::path::Path::new(models);
-    let mut loaded = Hearer::load(directory)
+    let loaded = Hearer::load(directory)
         .and_then(|loaded| loaded.with_step_ms(*step_ms))
         .and_then(|loaded| match wake {
             // Each block waits for the woken grids, so a file scores the
@@ -849,12 +691,6 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
             None => Ok(loaded),
         })
         .map_err(io::Error::other)?;
-    if let Some(least) = stop_least {
-        loaded = loaded
-            .with_stop(directory)
-            .map_err(io::Error::other)?
-            .stop_heard_at(*least);
-    }
     let loaded = loaded.with_lead(quiet::LEAD).map_err(io::Error::other)?;
     let mut hearer = Quiet::new(loaded);
     let (mut steps, mut worked, mut busy) = (0u64, 0u64, Duration::ZERO);
@@ -862,7 +698,6 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
         let samples = samples_of(&std::fs::read(file)?);
         hearer.forget();
         let mut hearings = Hearings::new(DEFAULT_LEAST);
-        let mut stops = stop_least.map(Stops::new);
         let (mut highest, mut at_step) = (0f32, 0u64);
         // Each score is of the file's sound to the end of its step, the
         // first 80 ms after the start's silence (`quiet::LEAD`, #6114).
@@ -885,11 +720,6 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
             let first = newest + 1 - heard.scores.len() as u64;
             worked += heard.scores.len() as u64;
             for (step, score) in (first..).zip(heard.scores) {
-                if let (Some(stop), Some(stops)) = (score.stop, stops.as_mut())
-                    && let Some(heard) = stops.score(stop, at(step))
-                {
-                    println!("{file}\tstop\t{:.2}\t{:.4}", seconds(step), heard.score);
-                }
                 let of = step.saturating_sub(u64::from(score.late));
                 let score = score.name;
                 if score > highest {
@@ -915,20 +745,15 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
 struct CheckOptions<'a> {
     step_ms: usize,
     wake: Option<f32>,
-    stop_least: Option<f32>,
     files: &'a [String],
 }
 
 /// `check` options, each at most once, before the files.
 fn check_options(rest: &[String]) -> Result<CheckOptions<'_>, String> {
-    let (mut stop_least, mut files) = (None, rest);
+    let mut files = rest;
     let (mut step_ms, mut wake) = (None, None);
     loop {
         match files {
-            [option, value, more @ ..] if option == "--stop-least" && stop_least.is_none() => {
-                stop_least = Some(stop_bar(value)?);
-                files = more;
-            }
             [option, value, more @ ..] if option == "--step-ms" && step_ms.is_none() => {
                 step_ms = Some(step_of(value)?);
                 files = more;
@@ -937,13 +762,15 @@ fn check_options(rest: &[String]) -> Result<CheckOptions<'_>, String> {
                 wake = Some(wake_of(value)?);
                 files = more;
             }
+            [option, ..] if option.starts_with("--") => {
+                return Err(format!("unknown or repeated option {option}"));
+            }
             _ => {
                 let step_ms = step_ms.unwrap_or(80);
                 woken_step(wake, step_ms)?;
                 return Ok(CheckOptions {
                     step_ms,
                     wake,
-                    stop_least,
                     files,
                 });
             }
@@ -985,11 +812,6 @@ fn main() -> ExitCode {
                 std::env::var(NameHeard::NEAR_ENVIRONMENT).ok().as_deref(),
                 arguments.least,
             ),
-            moving_least: moving_from(
-                arguments.moving_least,
-                std::env::var(MOVING_ENVIRONMENT).ok().as_deref(),
-                arguments.least,
-            ),
             ..arguments
         },
         Ok(None) => {
@@ -1008,12 +830,6 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// When a hearing said at `now` began.
-fn began_of(heard: &NameHeard, now: Instant) -> Instant {
-    now.checked_sub(Duration::from_millis(u64::from(heard.ago_ms)))
-        .unwrap_or(now)
 }
 
 #[cfg(test)]
@@ -1073,9 +889,8 @@ mod tests {
     /// of scores that reaches it and not the bar is a near hearing only:
     /// `name/heard` and `name/rising` are as without it.
     /// `--steps` (#9697): off unless set, a score from 0.05 to under 1, once.
-    /// A step while the body moves requires `--moving-least`.
     #[test]
-    fn steps_observe_their_threshold_and_the_moving_bar() {
+    fn steps_observe_their_threshold() {
         let steps = |text: &str| of(text).map(|read| read.unwrap().steps);
         assert_eq!(steps("--models /m"), Ok(None));
         assert_eq!(steps("--models /m --steps 0.1"), Ok(Some(0.1)));
@@ -1087,20 +902,6 @@ mod tests {
             "--models /m --steps 0.1 --steps 0.2",
         ] {
             assert!(of(refused).is_err(), "{refused}");
-        }
-        // (moved, score, --moving-least) -> said
-        for (moved, score, moving_least, said) in [
-            (false, 0.12, None, true),
-            (false, 0.12, Some(0.97), true),
-            (true, 0.5, Some(0.97), false),
-            (true, 0.97, Some(0.97), true),
-            (true, 0.5, None, true),
-        ] {
-            assert_eq!(
-                says_step(moved, score, moving_least),
-                said,
-                "{moved} {score} {moving_least:?}"
-            );
         }
     }
 
@@ -1222,41 +1023,6 @@ mod tests {
         );
     }
 
-    /// `--moving-least` (#4208): a score over `--least`, from 0.5 to 1; and
-    /// `LAMP_NAME_MOVING_LEAST=on` is 0.99 when that is over `--least`.
-    #[test]
-    fn the_bar_while_the_body_moves_is_over_the_usual_one_and_off_unless_given() {
-        let moving = |line: &str| of(line).unwrap().unwrap().moving_least;
-        assert_eq!(moving("--models /m"), None);
-        assert_eq!(moving("--models /m --moving-least 0.99"), Some(0.99));
-        for refused in [
-            "--models /m --moving-least 0.9",
-            "--models /m --moving-least 0.4",
-            "--models /m --moving-least 1.1",
-            "--models /m --moving-least high",
-            "--models /m --least 0.995 --moving-least 0.99",
-            "--models /m --moving-least 0.99 --moving-least 0.99",
-        ] {
-            assert!(of(refused).is_err(), "{refused}");
-        }
-        assert_eq!(moving_from(None, None, 0.9), None);
-        assert_eq!(moving_from(None, Some("off"), 0.9), None);
-        assert_eq!(
-            moving_from(None, Some("on"), 0.9),
-            Some(DEFAULT_MOVING_LEAST)
-        );
-        assert_eq!(
-            moving_from(None, Some("on"), 0.995),
-            None,
-            "not over --least"
-        );
-        assert_eq!(
-            moving_from(Some(0.97), Some("on"), 0.9),
-            Some(0.97),
-            "given wins"
-        );
-    }
-
     #[test]
     fn the_options_are_read_and_the_rest_have_their_defaults() {
         assert_eq!(
@@ -1267,10 +1033,8 @@ mod tests {
                 least: 0.9,
                 step_ms: 80,
                 wake: None,
-                stop_least: None,
                 near: None,
                 steps: None,
-                moving_least: None,
                 bus: None,
             }
         );
@@ -1284,50 +1048,31 @@ mod tests {
                 least: 0.999,
                 step_ms: 80,
                 wake: None,
-                stop_least: None,
                 near: None,
                 steps: None,
-                moving_least: None,
                 bus: Some("/run/lampos-bus".into()),
             }
         );
         assert_eq!(of("--help").unwrap(), None);
     }
 
-    /// `--stop-least` (#828): the stop model's bar, in the program and in
-    /// `check`.
     #[test]
-    fn the_stop_bar_is_read_in_the_program_and_in_check() {
-        assert_eq!(
-            of("--models /m --stop-least 0.9")
-                .unwrap()
-                .unwrap()
-                .stop_least,
-            Some(0.9)
-        );
+    fn check_takes_plain_files_and_rejects_unknown_options() {
         let words = |text: &str| {
             text.split_whitespace()
                 .map(str::to_owned)
                 .collect::<Vec<_>>()
         };
-        let given = words("--stop-least 0.95 a.wav b.wav");
-        let read = check_options(&given).unwrap();
-        assert_eq!((read.stop_least, read.files.len()), (Some(0.95), 2));
+        assert!(check_options(&words("--unknown 0.95 a.wav")).is_err());
         let plain = words("a.wav");
         assert_eq!(
             check_options(&plain).unwrap(),
             CheckOptions {
                 step_ms: 80,
                 wake: None,
-                stop_least: None,
                 files: &plain[..]
             }
         );
-        assert!(check_options(&words("--stop-least 0.2 a.wav")).is_err());
-        // Given twice, the second is taken for a file, which check refuses
-        // to read as an option.
-        let twice = words("--stop-least 0.9 --stop-least 0.95 a.wav");
-        assert_eq!(check_options(&twice).unwrap().files.len(), 3);
     }
 
     /// `--step-ms` (#694): 80 unless given, 40, 20 or 10 when it is, in the
@@ -1456,42 +1201,6 @@ mod tests {
         for at_step in [31, 32, 40, 42, 43, 60] {
             assert_eq!(late(at_step), 1, "at {} ms", 80 * at_step);
         }
-        // And a stop only a later grid heard, a second late, comes through
-        // the name being let go: one stop word, as with no name before it.
-        let stops = |name_first: f32| {
-            let mut grids = Grids::new(2);
-            grids.hearing_at(DEFAULT_LEAST);
-            grids.stop_heard_at(0.9);
-            let mut stops = Stops::new(0.9);
-            let mut said = 0;
-            for step in 0..30u64 {
-                if step == 15 {
-                    grids.later(
-                        1,
-                        0,
-                        Score {
-                            name: 0.1,
-                            stop: Some(0.99),
-                            late: 0,
-                        },
-                    );
-                }
-                let name = if step == 0 { name_first } else { 0.0 };
-                let given = grids.first(Score {
-                    name,
-                    stop: Some(0.1),
-                    late: 0,
-                });
-                said += usize::from(
-                    stops
-                        .score(given.stop.unwrap_or(0.0), at(80 * step))
-                        .is_some(),
-                );
-            }
-            said
-        };
-        assert_eq!(stops(0.95), 1, "after the name heard");
-        assert_eq!(stops(0.0), 1, "with no name before it");
     }
 
     /// `--wake` (#694): off unless given, a score from 0.01 to 0.5, and only
@@ -1537,10 +1246,6 @@ mod tests {
             "--models /m --bus-root relative",
             "--models /m --models /n",
             "--models /m --record /tmp/sound",
-            "--models /m --stop-least 0.4",
-            "--models /m --stop-least 1.5",
-            "--models /m --stop-least high",
-            "--models /m --stop-least 0.9 --stop-least 0.95",
             "--models",
         ] {
             assert!(of(refused).is_err(), "{refused:?}");
@@ -1553,7 +1258,6 @@ mod tests {
         let counted = Counted {
             steps: 100,
             heard: 2,
-            stops: 0,
             busy: Duration::from_millis(210),
             longest: Duration::from_millis(4),
             lost: 1,

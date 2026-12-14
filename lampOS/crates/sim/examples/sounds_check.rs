@@ -5,7 +5,7 @@
 //! a quiet room of noise, one click, a tone, a noise burst. Nothing is recorded, written or kept, and no speech is made, so the name is
 //! checked only for silence. It prints what the topics carried and the processes' CPU and memory.
 use lamp_bus::Bus;
-use lamp_msgs::{BodySound, NameHeard, RoomSound, SoundClasses, SuddenSound};
+use lamp_msgs::{NameHeard, RoomSound, SoundClasses, SuddenSound};
 use lamp_sim::{mic_feed, sounds, voice};
 use std::{
     path::{Path, PathBuf},
@@ -89,7 +89,6 @@ fn main() -> std::io::Result<()> {
     let feed = mic_feed::start(&bus)?;
     // Subscribed before the programs start, so nothing is missed.
     let mut classes = bus.subscribe_typed(SoundClasses::TOPIC, "check", SoundClasses::TYPE)?;
-    let mut body = bus.subscribe_typed(BodySound::TOPIC, "check", BodySound::TYPE)?;
     let mut sudden = bus.subscribe_typed(SuddenSound::TOPIC, "check", SuddenSound::TYPE)?;
     let mut level = bus.subscribe_typed(RoomSound::TOPIC, "check", RoomSound::TYPE)?;
     let mut name = bus.subscribe_typed(NameHeard::TOPIC, "check", NameHeard::TYPE)?;
@@ -99,8 +98,7 @@ fn main() -> std::io::Result<()> {
     let mut hear = start(&sounds::name(&bin, &bus_root, &models))?;
     let (ears_pid, name_pid) = (ears.id(), hear.id());
     let mut noise = Noise(0x9E37_79B9_7F4A_7C15);
-    let (mut levels, mut scored, mut unavailable, mut bodies, mut names) =
-        (0u32, 0u32, 0u32, 0u32, 0u32);
+    let (mut levels, mut scored, mut unavailable, mut names) = (0u32, 0u32, 0u32, 0u32);
     let (mut first_class_s, mut loudest) = (None::<f64>, [0f32; 4]);
     let mut suddens: Vec<f64> = Vec::new();
     let (mut ears_at, mut name_at) = (None, None);
@@ -125,9 +123,6 @@ fn main() -> std::io::Result<()> {
                 Ok(SoundClasses::Unavailable { .. }) => unavailable += 1,
                 Err(_) => {}
             }
-        }
-        while body.recv(Duration::ZERO)?.is_some() {
-            bodies += 1;
         }
         while sudden.recv(Duration::ZERO)?.is_some() {
             suddens.push(run.elapsed().as_secs_f64());
@@ -167,7 +162,6 @@ fn main() -> std::io::Result<()> {
         loudest[2],
         loudest[3]
     );
-    println!("ears/body: {bodies}");
     println!("ears/sudden at (s): {suddens:.2?}");
     println!("name/heard: {names} (a synthetic room is not the name: none expected)");
     println!("lamp-ears: {}", cpu(ears_at, ears_end));

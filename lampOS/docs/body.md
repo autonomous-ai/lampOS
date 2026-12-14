@@ -245,8 +245,7 @@ every hold) and `Bus::write_goal`, one joint's goal by itself (taking hold of
 a joint found without torque, telling an overloaded one to stop pushing),
 and both ask it first. Head and base goals are asked too, and only to be 0
 to 4,095: their goals are bounded where they are made, and the head is sent
-home in one write at the end. With `LAMP_BODY_OWN_RANGES=on` (#3558; off
-unless exactly `on`) the body also reads, read-only at every start, the
+home in one write at the end. With an accepted app reach map, the body reads at startup the
 lower and upper limits each of the five servos stores (registers 9 and 11,
 which V1's calibration wrote on its lamps), says them in its report
 (`own_ranges`), and bounds the lamp by them as V1 bounds every goal:
@@ -2672,9 +2671,7 @@ report counts. It is held to what the generator promises the clips:
   the head's roll and the base's yaw keep today's reach until the map covers them) a move may instead
   take each of those joints 90% of its hardware range from the pose, on each side
   (`moves::Reach::of_hardware`, `body::app_reach_of`): the head's pitch, roll
-  and the base's yaw from the servos' own stored ranges, read at start (where it
-  is taken it turns `LAMP_BODY_OWN_RANGES` on, `body::own_ranges_enabled`; the switch alone, with no map, turns on nothing:
-  no own ranges, a sent move held to today's reach as it is taken, `moves::admission_reach`), the shoulder and the elbow from the arm's
+  and the base's yaw from the servos' stored ranges read at startup for a valid map, the shoulder and the elbow from the arm's
   window (the way between folded and stood up and `ARM_WINDOW_MARGIN` either
   side). On 75c9 (yaw 820..3,268 from 2,015, roll 897..3,153 from 2,044, pitch
   1,457..3,029 from 1,900) that is yaw 1,075 down and 1,127 up (-94 and +99

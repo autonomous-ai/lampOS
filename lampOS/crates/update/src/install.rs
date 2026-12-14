@@ -181,8 +181,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-peek.service",
         include_str!("../../../deploy/product/lamp-peek.service"),
     ),
-    // The lamp plays a URL (#7415, docs/control.md): exits 0 at once unless
-    // LAMP_PLAY_URL=on, which no product unit sets.
+    // Retain the inert service for compatibility with installed units.
     (
         "lamp-play.service",
         include_str!("../../../deploy/product/lamp-play.service"),

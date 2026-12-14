@@ -707,7 +707,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`controls/state`](#topic-controls-state) | `lamp_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `lamp_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `lamp-controls --touch` |
 | [`controls/touch_state`](#topic-controls-touch_state) | `lamp_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
-| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is told of this topic, even switched on. |
+| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | The bridge excludes this reserved topic (#7685). |
 | [`ears/classes`](#topic-ears-classes) | `lamp_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`… |
 | [`ears/level`](#topic-ears-level) | `lamp_msgs/RoomSound` | latest | at least every 100 ms | 10 a second | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
 | [`ears/sudden`](#topic-ears-sudden) | `lamp_msgs/SuddenSound` | event | as it happens | none in 4 s | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
@@ -719,7 +719,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`name/heard`](#topic-name-heard) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. |
 | [`name/near`](#topic-name-near) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. |
 | [`name/rising`](#topic-name-rising) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. |
-| [`stop/heard`](#topic-stop-heard) | `lamp_msgs/StopHeard` | event | as it happens | off on a product lamp | "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… |
+| [`stop/heard`](#topic-stop-heard) | `lamp_msgs/StopHeard` | event | as it happens | off on a product lamp | Reserved. |
 
 <a id="topic-air-state"></a>
 
@@ -1212,11 +1212,11 @@ Example values (made up from the type, not from a lamp):
 
 ### `ears/body`
 
-**Type** `lamp_msgs/BodySound` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing is told until a bar is measured (docs/switches.md)
+**Type** `lamp_msgs/BodySound` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: reserved without a body sound publisher
 
-Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is told of this topic, even switched on. It is for the lamp's own skills.
+The bridge excludes this reserved topic (#7685).
 
-One sound of the person near the lamp heard (`cough`, `throat_clear`, `sneeze`, `sniff` or `wheeze`), with its score and the capture-clock time of its window's end; told once on the rise past a class's measured bar; no audio, no words, no name; stays on the lamp, in no list the cloud, telemetry, the usage reports, memory or the voice reads; only with `LAMP_EARS_BODY_SOUNDS=on` (#7685, ears.md "Body sounds")
+Reserved. No product publisher.
 
 Fields of `BodySound` (`crates/msgs/src/body_sound.rs`):
 
@@ -1242,7 +1242,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/SoundClasses` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** 2.2 a second
 
-Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md); with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)
+Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md)
 
 An object tagged by `status`: `unavailable` with `reason`; `scored` with `model_id`, `window`, `scores`, `own_voice`.
 
@@ -1547,12 +1547,12 @@ Example values (made up from the type, not from a lamp):
 
 ### `stop/heard`
 
-**Type** `lamp_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: on with `lamp-name --stop-least` (docs/stop-word.md)
+**Type** `lamp_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: reserved without a stop model publisher
 
-"Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many milliseconds before this was sent. Said at once; a sign, never proof (#828, stop-word.md)
+Reserved. No name listener publisher.
 
-- **Published by:** `lamp-name`, only with `--stop-least` (its `stop.onnx`, #828, stop-word.md). The product's `lamp-name.service` does not pass it and no models release carries `stop.onnx`, so a product lamp's bus has no `stop/` topic: a "stop" there is heard as any talk over the reply is (duplex-listening.md)
-- **Listened to by:** the voice, only with `LAMP_STOP_HEARD=on` (`bus_out.rs`), not set in the product: a "stop" while the reply sounds yields it
+- **Published by:** Reserved. The name listener no longer publishes this topic.
+- **Listened to by:** No product input
 
 Fields of `StopHeard` (`crates/msgs/src/lib.rs`):
 
@@ -2022,7 +2022,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/playout`](#topic-voice-playout) | `lamp_msgs/VoicePlayout` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Committed speaker interval and its level, with cancellation identity |
 | [`voice/privacy`](#topic-voice-privacy) | `lamp_msgs/MicrophonePrivacy` | latest | at least every 10 ms; each good for 50 ms | 92 a second | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
 | [`voice/progress`](#topic-voice-progress) | `lamp_msgs/VoiceProgress` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Optional complete timing heartbeat with a positive audio generation and explicit resumable hold |
-| [`voice/remarked`](#topic-voice-remarked) | `lamp_msgs/VoiceRemarked` | event | as it happens | not seen on the lamp read | A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). |
+| [`voice/remarked`](#topic-voice-remarked) | `lamp_msgs/VoiceRemarked` | event | as it happens | not seen on the lamp read | The request number of a held remark. |
 | [`voice/said`](#topic-voice-said) | `lamp_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/sound`](#topic-voice-sound) | `lamp_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
 | [`voice/state`](#topic-voice-state) | `lamp_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking |
@@ -2651,10 +2651,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceRemarked` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). Said by the second route with `LAMP_REMARK_ABOUT_IT=on`, as `voice/turn` says `held_back` for it; read by Expression with `LAMP_REMARK_GLANCE=on` for one small glance (expression.md)
+The request number of a held remark. Expression ignores it.
 
-- **Published by:** the voice, one for each remark about the lamp it holds in a busy room (`LAMP_REMARK_ABOUT_IT`)
-- **Listened to by:** Expression, with `LAMP_REMARK_GLANCE=on`: one glance
+- **Published by:** Voice can publish a request number for a held remark.
+- **Listened to by:** No expression response
 
 Fields of `VoiceRemarked` (`crates/msgs/src/lib.rs`):
 
