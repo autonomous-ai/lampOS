@@ -114,6 +114,8 @@
 /run/lampos-voice-eyes/mfcc.sock	move	camera
 /run/lampos-voice/code-yes-awaited.json	own	one program's own
 /run/lampos-voice/day-used.json	own	one program's own
+/run/lampos-voice/look.jpg	own	the voice's still for a look, kept from a camera/image frame in its own 0700 runtime folder and read only by its own worker (#10242; ruled c7672489157)
+/run/lampos-voice/look.jpg.new	own	the voice's still written beside look.jpg at 0600 and renamed over it (#10242; ruled c7672489157)
 /run/lampos-voice/make-queue.json	own	one program's own
 /run/lampos-voice/room.json	own	one program's own
 /run/lampos-voice/spoken-asks.json	own	one program's own
