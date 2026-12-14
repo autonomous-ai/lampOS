@@ -2416,9 +2416,8 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   couldn't get it started." (#6577); the lamp's default agent not set up
   for a skill's run (`not_set_up`, its `agent` the agent as said, #10223;
   not counted, as nothing began) "<Skill> couldn't run: <Agent> isn't set
-  up on the lamp yet.", said as `no_net`'s refusal is (with or without
-  this switch, once a day a skill for a run nobody asked by voice, its
-  failed line held back, `task::refusal_said_today`); `run_failed`,
+  up on the lamp yet.", said as `no_net`'s refusal is (once a day a
+  skill for a run nobody asked by voice, its failed line held back, `task::refusal_said_today`); `run_failed`,
   no answer or anything else "<Skill> didn't finish this time.". As news,
   the journal says `do.task: what became of its run: told 1` (or the
   gate's outcome). Before the switch, only the journal had it, even after the voice said

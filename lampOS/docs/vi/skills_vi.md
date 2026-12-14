@@ -7167,8 +7167,7 @@ vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
   Lần chạy có thể đã bắt đầu (`run_failed`, không có trả lời) vẫn được đếm.
   Trên lamp-9adf ngày 15/11, một kỹ năng hiện diện bị từ chối `busy` đã tiêu
   lần chạy cuối của ngày, và kỹ năng đến lượt 4 giây sau không còn lần nào.
-  Với `LAMP_SKILL_TASK_SURE=on` (chỉ `lamp-skills`, tắt nếu không đặt,
-  bật trong sản phẩm; `task_sure`), thêm hai điều. **Lần chạy
+  Còn hai điều nữa (`task_sure`, #7363). **Lần chạy
   thất bại được nói ra** (`task_sure::failed_line`): khi lamp-tasks trả lời
   `ok:false`, hoặc không có trả lời, đèn nói với chủ đèn một câu ngắn cố
   định, không bao giờ là lời của tác vụ hay lời của lamp-tasks
@@ -7237,7 +7236,7 @@ vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
   chạy kỹ năng (`not_set_up`, trường `agent` là tên agent như người dùng
   gọi, #10223; không bị tính, vì chưa có gì bắt đầu) "<Skill> couldn't run:
   <Agent> isn't set up on the lamp yet.", được nói như lời từ chối của
-  `no_net` (dù công tắc này bật hay tắt, mỗi kỹ năng một lần một ngày cho
+  `no_net` (mỗi kỹ năng một lần một ngày cho
   lần chạy không ai hỏi bằng giọng nói, câu thất bại bị giữ lại,
   `task::refusal_said_today`); `run_failed`, không có trả
   lời hay mọi thứ khác "<Skill> didn't finish this time.". Nhật ký ghi
