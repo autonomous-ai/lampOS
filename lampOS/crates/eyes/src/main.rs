@@ -1720,8 +1720,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let listeners_bus = arguments
         .full_look
         .and_then(|_| lamp_bus::Bus::from_environment().ok());
-    // Every frame the camera has given, and the bytes of the newest.
-    let (mut frames_all, mut newest) = (0u64, 0usize);
+    // Every frame the camera has given.
+    let mut frames_all = 0u64;
     // The near face's size, said on eyes/near with the eyes' bus on (#10152).
     let mut presence = Presence::from_environment();
     // The faces in view, for whoever listens on the lamp's bus.
@@ -3001,7 +3001,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let image_hold = frame_dequeue_hold(image_before, permit.held());
                         frames += 1;
                         frames_all += 1;
-                        newest = got.bytes_used.min(frame.len());
+                        let newest = got.bytes_used.min(frame.len());
                         if let Some(tap) = tap.as_mut()
                             && let Some(said) = tap.send(&frame[..newest])
                         {
