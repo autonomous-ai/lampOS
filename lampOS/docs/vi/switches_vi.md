@@ -67,6 +67,17 @@ tiến trình tuyến thứ hai được bỏ:
 - một câu cắt ngang câu trả lời của đèn ngay khi nó bắt đầu thì giữ các từ
   cuối là của người nói, không bị bỏ đi như tiếng vọng của chính đèn.
 
+## Các công tắc đã bỏ ngày 14/12/2026
+
+- `lamp-eyes --frame-link`, cùng `--frame-link-boots` (#6543, #6693; đã tắt
+  trong sản phẩm từ #10393): đường truyền khung hình riêng của camera cho
+  `lamp-seen` tại `/run/lampos-eyes-frames/camera.frames`, với hai mã boot
+  mà `lamp-seen frame-link` giữ trong `/run/lampos-seen/frame-link.env`,
+  được xoá khỏi mã (quy tắc topic, #10152). `lamp-seen` đọc `camera/image`.
+  Lệnh `frame-link` của nó và các cờ `serve --frames-socket`, `--own-boot`,
+  `--controller-boot`, `--frame-link-file` cũng được bỏ theo (eyes.md, "The
+  camera's frame link for lamp-seen (removed)").
+
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
 `LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,

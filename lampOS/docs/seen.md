@@ -198,34 +198,26 @@ lamp also says once when the opt-in is turned off.
   it is wiped and dropped. The eyes say `camera/image` only while the camera
   is open under its permission and remove the file the moment it closes, so
   a close while the frame is read drops it. The message's topic boot is the
-  frame's lineage, as a `CameraGrant` is on the link. **A close of the
-  camera drops everything at once**, as the link's close does: once a frame
+  frame's lineage, with this reader's session. **A close of the
+  camera drops everything at once**: once a frame
   has been handed, every step checks that the camera is still open, and the
   file gone, the messages stopping or the eyes beginning again (a new topic
   boot) is a close. Everything held goes, sending stops, and the next frame
   comes under a new lineage. A newer frame put over the file with its own
-  message is the camera going on, not a close. With
-  `--frames-socket` or `--frame-link-file` (units from before #10152) the
-  frames come from the camera's frame link instead, as below.
-- **The frames** (`frames.rs`). These follow the frame link's rules
-  (`crates/camera/src/frames.rs`, the `perception` role), the topic's too:
+  message is the camera going on, not a close. The eyes' private frame
+  link that served lamp-seen before #10152 is gone, with `lamp-seen`'s
+  `--frames-socket`, `--own-boot`, `--controller-boot` and
+  `--frame-link-file` ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)).
+- **The frames** (`frames.rs`). These keep the camera's rules, as
+  `camera/image` gives them:
   - one request at a time, only while the gate is open in that same step;
   - the frame is copied into one buffer of this part's own before anything
     else;
-  - the first frame's `CameraGrant` is kept, and a frame under another grant
-    is dropped;
-  - when the gate closes for any reason, or the link closes or fails, which
-    includes the camera's privacy close, everything goes: the connection,
-    its partial frame, the request in flight, the grant and the copy (wiped);
-  - the link is read by a thread of its own (`Drained`), every 2 ms while a
-    frame is asked for, never by the serve loop: the camera closes a reader
-    that leaves a frame unread for 0.5 s (`ConsumerStalled`), its kernel
-    buffer holds about 16 KiB, and a full-look frame is several times that,
-    so a loop reading once a 100 ms tick, and longer while a frame is
-    scaled for sending, lost the link mid-burst (13 of 16 bursts on one
-    lamp). The thread copies the whole frame into one slot of its own; the
-    next step moves it into the copy above and wipes the slot, and a loss,
-    the gate closing or a stop wipes it too.
+  - the first frame's lineage is kept, and a frame under another lineage
+    is dropped (`grant_changed` on `diagnostics`, its name kept);
+  - when the gate closes for any reason, or the camera closes or fails,
+    which includes the camera's privacy close, everything goes: what the
+    source holds, the request in flight, the lineage and the copy (wiped).
 
   Each copy goes to a `Sink`, the one place a frame would go to the server.
   Without the account it is `Discard`, and the copy is wiped right after;
@@ -247,7 +239,7 @@ lamp also says once when the opt-in is turned off.
     again. No ring, no bus, no boot id or a ring at ceiling 0 means no
     frame.
   - A frame passes to the sink only if it was captured while the blink was
-    surely lit: its capture time (`FrameMeta.dequeue_completed_at_us`) is
+    surely lit: its capture time (`Frame.dequeue_completed_at_us`) is
     at or after the ring's first word that it drew the mark since the ask,
     and no later than the ask plus 0.6 s (`mark::BLINK_US`, the ring's
     `ring_mark::BLINK_US`). The ring starts a blink when it takes the ask,
@@ -267,7 +259,7 @@ lamp also says once when the opt-in is turned off.
     a blink that ends with no frame inside it is asked again
     (`blinks_missed` on `diagnostics`). Each frame passed makes the next
     one ask its own mark: one blink for each frame.
-  - When sending stops (the gate closes, the link is lost, the grant
+  - When sending stops (the gate closes, the camera is lost, the lineage
     changes, the process stops) the mark is let go: it is asked for no
     more and its ask is forgotten, so a word from the ring from before the
     next ask counts for nothing. The ring takes no earlier end for a claim,
@@ -423,8 +415,7 @@ lamp also says once when the opt-in is turned off.
 
 ## Phase 2: activity
 
-With a camera (`--camera-image` in the product since #10152; a frame link,
-`--frames-socket` or `--frame-link-file`, in units from before) and the account (`--account`, setup's `backend.json`; `--key`,
+With a camera (`--camera-image`, `camera/image` since #10152) and the account (`--account`, setup's `backend.json`; `--key`,
 the account key; both as the product unit's `LoadCredential=` gives them,
 read by path inside the process), the frames' sink is activity's
 (`activity.rs`) instead of `Discard`. It still sits inside the ring's mark
@@ -546,7 +537,7 @@ that one too, aborts a burst under way.
   time), the next burst waits 60 s, doubling each time to 10 min, with
   ±20 % jitter. Meanwhile `diagnostics` says `warn` (so `lamp/health`
   does), with the last failure, until a burst is answered.
-- **The gate closes mid-burst** (or the link is lost, the grant changes,
+- **The gate closes mid-burst** (or the camera is lost, the lineage changes,
   the process stops: `Sink::stopped`): the burst is aborted at once,
   whatever it waits on, its socket closed, its frames wiped and its answers
   dropped.
@@ -707,8 +698,7 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
   the clock.
 - Posture is phase 3's, below: without `LAMP_SEEN_POSTURE=on` it sends
   nothing and `humans/posture` is not published.
-- With no camera (no `--camera-image`, no `--frames-socket`, and no link
-  kept in `--frame-link-file`), `lamp-seen` runs the gate and says it on
+- With no camera (no `--camera-image`), `lamp-seen` runs the gate and says it on
   `diagnostics`, and asks for no frame. In the product it reads
   `camera/image` ([The product unit](#the-product-unit)).
 - `lamp-seen` no longer reads `humans/familiar` (no stranger check). The
@@ -850,7 +840,7 @@ either's). One frame and one blink can serve both.
   camera's own JPEG (`pose_wrong_frame`), and the last failure's kind.
 
 **Frame size.** Every frame is sent at 320×240, whatever size `lamp-eyes`'
-frame link (#6645) serves (`--full-look` included, scaled down as
+`camera/image` serves (`--full-look` included, scaled down as
 activity's are); V1 sent 640×480. The pose model needs no more: the server
 resizes the whole frame to RTMPose's own input
 (`predictors/pose2d/base.py` `preprocess`, `cv2.resize`) and returns the
@@ -1241,11 +1231,13 @@ touches nothing, and the eyes serve no link.
   nothing.
 - **No frame link** since #10152: the unit reads `camera/image` (above)
   and its `ExecStartPre=` is `lamp-seen visits --folder /run/lampos-seen`
-  (`link::visits_only`), which keeps only the eyes' visits file below and
-  removes any frame link's file a unit from before kept there. The eyes'
-  unit serves no link for it. `lamp-seen frame-link` and `serve
-  --frame-link-file` are still taken, for units from before #10152: there
-  the link works as it did ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen---frame-link-6543)).
+  (`visits::keep`), which keeps the eyes' visits file below. The eyes'
+  frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)),
+  and so are `lamp-seen frame-link`, its boots file
+  (`/run/lampos-seen/frame-link.env`) and `serve --frame-link-file`: a
+  unit from before #10393 no longer starts `lamp-seen`, and an update
+  always writes the build's own units with its binaries. A boots file an
+  older unit left stays, read by nothing, until the lamp restarts.
   Turning the switch on, or off, takes effect for the eyes' visits only at
   their next start (the lamp's restart, or the target's).
 - **The eyes' visits.** `LAMP_EYES_VISITS=--visits on`, kept as

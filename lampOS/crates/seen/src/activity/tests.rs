@@ -5,7 +5,7 @@
 use super::*;
 use crate::{
     crypto::{Session, public_key_from_pem},
-    frames::tests::{grant, meta},
+    frames::tests::{lineage, meta},
     wire,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -241,7 +241,7 @@ fn jpeg(n: u8) -> Vec<u8> {
 /// A frame's meta at 320×240, the size sent as it came, so [`jpeg`]'s
 /// bytes need not decode.
 fn sent_meta() -> Frame {
-    let mut meta = meta(grant(1));
+    let mut meta = meta(lineage(1));
     (meta.width, meta.height) = crate::scale::SENT;
     meta
 }
@@ -467,7 +467,7 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
     let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![])])]);
     let mut activity = Activity::new(mock.endpoint(), pace());
     let sized = |width: u32, height: u32| {
-        let mut frame = meta(grant(1));
+        let mut frame = meta(lineage(1));
         (frame.width, frame.height) = (width, height);
         frame
     };
@@ -479,22 +479,12 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
     for (frame, bytes) in [
         (sized(160, 120), camera_jpeg(160, 120)),
         (refused(|m| m.format = *b"YUYV"), camera_jpeg(640, 480)),
-        (
-            refused(|m| {
-                m.derived = Some(lamp_camera::frames::DerivedImage {
-                    source_width: 1280,
-                    source_height: 960,
-                    quality: 80,
-                })
-            }),
-            camera_jpeg(640, 480),
-        ),
         // Said 640×480, but not a JPEG that decodes.
         (sized(640, 480), jpeg(1)),
     ] {
         activity.frame(0, &frame, &bytes);
     }
-    assert_eq!(activity.counts().wrong_frame, 4);
+    assert_eq!(activity.counts().wrong_frame, 3);
     assert!(!activity.sending(), "no burst for them");
     assert_eq!(activity.wiped(), 0, "never copied");
     assert_eq!(mock.seen(|seen| seen.connections), 0);
@@ -513,7 +503,7 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
     }
     activity.end_burst();
     assert_eq!(finish(&mut activity, S).outcome, Outcome::Answered);
-    assert_eq!(activity.counts().wrong_frame, 4);
+    assert_eq!(activity.counts().wrong_frame, 3);
     let frames = mock.seen(|seen| seen.frames.clone());
     assert_eq!(frames.len(), 3);
     for sent in &frames {

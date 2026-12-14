@@ -17,7 +17,7 @@
 //!   ([`crate::scale`]): a larger frame (the lamp's camera serves 1280×960
 //!   with `--full-look`) is decoded, scaled down and encoded again inside
 //!   its in-flight copy; 320×240 goes as it came. Anything smaller, not
-//!   MJPG, a derived copy, or a JPEG that does not decode at its size is
+//!   MJPG, or a JPEG that does not decode at its size is
 //!   dropped (`wrong_frame`). The server takes any size: its person
 //!   detector letterboxes the frame to its own input, and the action model
 //!   scales the person's crop to 224×224 (`preprocess_single_frame`).
@@ -25,7 +25,7 @@
 //! - **Busy**: the burst is dropped, with no retry inside it. After
 //!   [`crate::backoff::BUSY_RUN`] busy bursts in a row, or any failure, the
 //!   bursts retreat ([`crate::backoff::Retreat`]) and `warn` is said.
-//! - **The gate closes mid-burst** (or the link is lost, the grant changes,
+//! - **The gate closes mid-burst** (or the camera is lost, the lineage changes,
 //!   the process stops: [`Sink::stopped`]): the burst is aborted at once,
 //!   its socket closed, its frames wiped and its answers dropped.
 //! - **The journal** ([`Note`], drained by `serve` with [`Activity::notes`]):
@@ -118,7 +118,7 @@ pub enum Note {
     /// Every frame of the burst was handed to it.
     Sent { frames: u32, bytes: u64 },
     /// The burst was stopped before its end ([`Sink::stopped`]): the gate
-    /// closed, the link was lost, the grant changed, or the process stops.
+    /// closed, the camera was lost, the lineage changed, or the process stops.
     Aborted { frames: u32, bytes: u64 },
     /// The burst ended.
     Ended(BurstEnd),
@@ -157,7 +157,7 @@ fn kind(what: lamp_msgs::Doing) -> &'static str {
 
 impl Note {
     /// The journal's line, without the `lamp-seen: ` prefix. `stopped` says
-    /// why a burst was aborted (the gate's word, or the link); `labels`
+    /// why a burst was aborted (the gate's word, or the camera); `labels`
     /// ([`crate::JOURNAL_LABELS`]) names what was seen, off counts only.
     pub fn line(&self, stopped: &str, labels: bool) -> String {
         match self {
@@ -464,7 +464,6 @@ pub(crate) fn sendable(meta: &Frame) -> bool {
         && meta.width <= crate::scale::MOST_SIDE
         && meta.height <= crate::scale::MOST_SIDE
         && meta.format == *b"MJPG"
-        && meta.derived.is_none()
 }
 
 impl Sink for Activity {

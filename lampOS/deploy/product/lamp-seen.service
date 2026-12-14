@@ -4,7 +4,7 @@
 # restarted on a crash and by an update), with LAMP_SEEN_ACTIVITY=on below (#6543's switch-on).
 # Nothing is sent until the owner's yes. Masked or with the switch unset, `serve` idles and touches
 # nothing (no bus, no file, no socket), and `visits` removes the eyes' visits file, so the eyes keep no
-# visits. The camera is read from camera/image (#10152), not from a frame link of its own.
+# visits. The camera is read from camera/image (#10152).
 [Unit]
 Description=lampOS seen (lamp-seen)
 PartOf=lampos.target
@@ -45,7 +45,7 @@ SetCredential=key:\n
 LoadCredential=account:/etc/lampOS/setup/backend.json
 LoadCredential=key:/etc/lampOS/voice/credential
 # The eyes' visits file (eyes-visits.env, read by lamp-eyes.service), kept with the switch on and
-# removed with it off; any frame link's file from before #10152 is removed with it.
+# removed with it off.
 ExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen
 # The owner's yes, /var/lib/lampOS/consent/seen-activity.json, only read here, as a member of lampos
 # (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root
