@@ -1686,16 +1686,17 @@ analysis on #3126). With the switch on:
   matched against them come the same way: faces remembered before the
   switch are best remembered again. The sitter's prints
   (`LAMP_ACTIVITY=on`), the expression read and photos are cut as before.
-- **Held through a miss.** A check that finds nobody (no match, no face
-  from a photo, or no face near enough) keeps the one known, their name in
-  `who` and the known file, if they matched within the last 4 s
-  (`who::KNOWN_HOLD`, `who::Held`): one missed check, two seconds on, keeps
-  them, and the next lets them go, so someone who leaves is let go within
-  4 s of their last match. The match is stamped with its look's own time,
+- **Held through a miss.** The standard hold keeps a recent match in
+  memory for up to 4 s (`who::KNOWN_HOLD`, `who::Held`). If the check
+  cannot read a print, the known file stays visible only for the same
+  continuously tracked face. Otherwise the eyes move it aside until
+  a print decides or the hold expires (see **Unsure until a print**).
+  The match is stamped with its look's own time,
   not after the print's 152 ms, so the second check after it, at 4 s or
   more on the same clock, always lets go (the Reviewer-lead's P2 on
-  #5546; stamped after the print it held a third check, past 6 s). A held check does not count a visit, and it
-  leaves the known file's words and `known-face` as they were and only
+  #5546; stamped after the print it held a third check, past 6 s). A held check
+  does not count a visit. A sure hold on the same passing id leaves
+  the known file's words and `known-face` as they were and only
   sets both their modified times to now (`who::renew_known`, #4493; the
   face too since #7146): the voice takes both as fresh for 4 s after they
   were written (`lamp_msgs::known::FRESH`, twice the eyes' 2 s check,
@@ -1733,19 +1734,10 @@ analysis on #3126). With the switch on:
   check, as with the hold off (the Reviewer-lead's HOLD at 180cc84ebb).
   Anything else lets them go at once,
   the known file with them, so a stranger sitting down is never named.
-  A check with no print and no face near keeps the held name to the 4 s
-  bound alone, however long the looks before it found no face: on
-  lamp-52e6 on 9 Nov the kit's 1.5 to 3 s screen blanks (15 to 30
-  face-less looks) let the hold go there, and the voice's cold face cache
-  lines were not reduced (#5546). A check whose near face was seen but not
-  printed (turned, too small) keeps it only if that face has the passing
-  id their face had at the match, and that id has been in every look
-  since, flickers aside (`Held::looked`, `Held::keeps_unprinted`). A face that cannot be read lets go at the
-  next check, as with the hold off: someone who sits into their place
-  within 1.5 s inherits the id from the box overlap, and unprinted would
-  carry their name to the 4 s bound (the Reviewer-lead's HOLD on #5546). With
-  `LAMP_EYES_SPEAKING` off there is no passing id: a printed face relies
-  on the 0.30 bar alone, and an unprinted near face lets go at once.
+  With no print, even an apparently familiar id after a gap cannot
+  restore the public name. A new person may have inherited that id from
+  overlapping boxes within 1.5 s (#5546). With `LAMP_EYES_SPEAKING` off
+  there is no passing id, so a missing print leaves the hold unsure.
 - **The camera closed lets them go at once**: the name and the known file
   go as it closes, held or not.
 
@@ -1788,12 +1780,13 @@ near-face-only read. With it on, once someone is matched:
 
 - **Hard to lose (T3).** Missed prints, no face, a turned head and any
   print, whatever its likeness, on the held face's own passing id or the
-  id that follows it keep the name (`Held::keeps_print`,
+  id that follows it keep the internal match (`Held::keeps_print`,
   `Held::keeps_unprinted`, `Held::on_held_face`). After a gap, a print not
   read as theirs keeps it too while it is on that id (`Held::printed`).
   Only a new id, or nobody near for `who::STICKY_HOLD` (30 s, the voice's
-  `GONE_AFTER`), clears it. Each check that finds their face on that id,
-  printed or not, renews the 30 s (`Held::seen_theirs`): an owner eating
+  `GONE_AFTER`), clears it. A sure check on that id renews the 30 s
+  (`Held::seen_theirs`). An unsure check
+  hides the name and does not extend that window. An owner eating
   with his hands over his face (lamp-74ff, 19 Nov at lunch, matched in 0 of
   about 230 looks) keeps his name. `LAMP_FACE_KNOWN_ON_ID` (on) is
   subsumed. Off, 4 s as before.
@@ -1931,13 +1924,13 @@ Off, nothing changes: each miss lets go, as before. The lamp check: on
 lamp-52e6, the lead's face from a seat with the switch on and off, the
 score in the journal, the known file held and `who` naming them.
 
-**Unsure until a print** (#5738), only with `LAMP_FACE_KNOWN_UNSURE=on` and
-the hold on (off unless set; `who::known_unsure_on`). A check with no
-print, within the 4 s bound, no longer lets the one known go for a near face
-that isn't their unbroken id, and no longer holds them sure with nobody
-near: both hold them **unsure** (`who::Held::unprinted`). Sure stays only
-for their own id in every look since, with nothing unsure since the last
-print.
+**Unsure until a print** (#5738) is part of the known-face hold in both
+the live camera loop and replay. It has no separate switch. Without the
+hold, a missing print still releases the match immediately. With the hold,
+a missing print keeps the match sure only while the near face meets
+`Held::keeps_unprinted` and no previous check has marked it unsure. Nobody
+near or a gap in tracking makes the hold unsure. The usual 4 s bound and
+the sticky hold's own expiry rules still apply.
 
 - **The known file moved aside.** An unsure check moves the known file to
   `known-unsure` and its face to `known-unsure-face` (`who::hold_unsure`,
@@ -1949,13 +1942,12 @@ print.
   writes it back with the name and the face held (or the carried id); a
   let-go removes it. Only after that write or remove do the hold's files go
   (`who::keep_known`, `who::clear_unsure`), so the voice, seeing them go,
-  reads the decision. A held print counts at the hold's own bar
-  (`HOLD_LIKENESS`, 0.30, `who::Held::printed_theirs`); after a gap such a
-  print keeps them only once `who::Held::printed` read the same face at
-  `SAME_PERSON` (0.363), on their id or a followed one.
+  reads the decision.
+  The existing match and hold rules decide which prints qualify
+  (`who::Held::keeps_print`). Moving the file aside changes no thresholds.
 - **Checked every half second.** While unsure with a near face, a check is
-  due every 0.5 s (`who::recognise_due_unsure`), not every 2 s, so a print
-  comes within the voice's wait.
+  due every 0.5 s (`who::recognise_due_unsure`). This gives the second
+  voice a chance to resolve the name within its existing wait.
 - **The second voice waits for it.** A line ending while `known-unsure` is
   fresh (4 s, as the known file) is tied to no one until it goes, at most
   1 s past the line's end (`speaking_faces::known_once_printed`): then the
@@ -1964,7 +1956,7 @@ print.
   line begun while unsure was admitted as nobody's and stays the room's
   unless the late keeper finds their face.
 
-With `LAMP_FACE_KNOWN_UNSURE` off, nothing changes. The lamp check: on lamp-52e6, row-5738a (from
+The original check on lamp-52e6 used row-5738a (from
 row-5546i): A's lines after a gap to A with miss-cold 0, the swap and C's
 lines to the room.
 

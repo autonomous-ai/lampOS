@@ -101,7 +101,7 @@ pub fn keep_required_known(
 /// Beside the known file (`--known-file`): `-unsure`, the known file's
 /// words moved there (and its face to `-unsure-face`, [`known_face_of`] of
 /// it) while the one known is held with no print read as theirs since a gap
-/// (`LAMP_FACE_KNOWN_UNSURE=on`, [`Unprinted::Unsure`], #5738). The known
+/// ([`Unprinted::Unsure`], #5738). The known
 /// file is gone meanwhile, so every reader of it (the voices, memory, the
 /// cloud, the skills) sees nobody known; only the second voice reads the
 /// held name here, and waits for a print before it ties a line to them.
@@ -2141,18 +2141,6 @@ pub fn known_hold_on() -> bool {
     std::env::var(KNOWN_HOLD_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_KNOWN_UNSURE=on` on lamp-eyes, and only with the
-/// hold on: a check with no print, within [`KNOWN_HOLD`], keeps the one
-/// known whatever face is near, but unsure ([`Unprinted::Unsure`]) unless
-/// their passing id has stayed in every look and no gap has come since a
-/// print read them; the voice ties no line to an unsure hold until a print
-/// decides (#5738).
-pub const KNOWN_UNSURE_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_UNSURE";
-
-pub fn known_unsure_on() -> bool {
-    std::env::var(KNOWN_UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// Off unless `LAMP_FACE_KNOWN_ON_ID=on` on lamp-eyes, and only with the
 /// hold on: within [`KNOWN_HOLD`], a print of the near face that matched
 /// nobody and is under [`HOLD_LIKENESS`] still keeps the one known while it
@@ -2333,8 +2321,6 @@ pub struct Held {
     /// Reviewer-lead's P2 on #5546). In memory only, gone with
     /// [`Held::let_go`].
     last_print: Option<Vec<f32>>,
-    /// `LAMP_FACE_KNOWN_UNSURE=on` ([`Held::unsure_holds`]).
-    unsure_on: bool,
     /// `LAMP_FACE_KNOWN_ON_ID=on` ([`Held::holds_on_id`]).
     on_id: bool,
     /// Held unsure since a check with no print ([`Unprinted::Unsure`]),
@@ -2395,7 +2381,6 @@ impl Held {
             missed: 0,
             gapped: false,
             last_print: None,
-            unsure_on: false,
             unsure: false,
             on_id: false,
             sticky: false,
@@ -2564,14 +2549,6 @@ impl Held {
         self
     }
 
-    /// With `on` (`LAMP_FACE_KNOWN_UNSURE`), a check with no print holds
-    /// unsure where it would let go or hold with nobody near
-    /// ([`Held::unprinted`]).
-    pub fn unsure_holds(mut self, on: bool) -> Self {
-        self.unsure_on = on;
-        self
-    }
-
     /// Whether the hold is unsure, waiting for a print ([`Unprinted::Unsure`]).
     pub fn unsure(&self) -> bool {
         self.unsure
@@ -2583,20 +2560,10 @@ impl Held {
     }
 
     /// A check with no print, `near` whether a near face was seen and `id`
-    /// its passing id. Off, [`Held::keeps_unprinted`]'s rule: sure or let
-    /// go. On, within [`KNOWN_HOLD`]: sure only while that rule's near
-    /// face holds (their id unbroken) and nothing has been unsure since the
-    /// last print; nobody near, or any other near face, holds unsure, so a
-    /// near face of theirs after a gap is not let go before a print reads
-    /// it, and no line is theirs on the hold alone (#5738).
+    /// its passing id. Only the near face that satisfies [`Held::keeps_unprinted`]
+    /// stays sure. After a gap the hold is private until a print resolves
+    /// it or the existing hold expires (#5738).
     pub fn unprinted(&mut self, now: Instant, near: bool, id: Option<&str>) -> Unprinted {
-        if !self.unsure_on {
-            return if self.keeps_unprinted(now, near, id) {
-                Unprinted::Sure
-            } else {
-                Unprinted::LetGo
-            };
-        }
         if !self.keeps(now) && (!self.is_sticky() || !self.keeps_unprinted(now, near, id)) {
             return Unprinted::LetGo;
         }
@@ -4397,15 +4364,14 @@ mod tests {
         close(decision_likenesses(&people, &held, &seen), &[0.8]);
     }
 
-    /// #5738: their face back near after a gap, not printed (turned, too
-    /// small): with `LAMP_FACE_KNOWN_UNSURE` on, held unsure, not let go,
-    /// whatever its id, until a print decides; off, let go as before.
+    /// After a gap a near face without a print stays unsure until a print
+    /// decides or the hold expires, regardless of passing id (#5738).
     #[test]
     fn a_near_unprinted_face_after_a_gap_holds_unsure_until_a_print() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
         for id in [Some("f3"), Some("f4"), None] {
-            let mut held = Held::new(true).unsure_holds(true);
+            let mut held = Held::new(true);
             held.matched(start, Some("f3".to_owned()));
             // A look with a near face but not theirs: the gap ends unbroken.
             held.looked(|_| false, true);
@@ -4416,10 +4382,6 @@ mod tests {
                 held.unprinted(start + KNOWN_HOLD, true, id),
                 Unprinted::LetGo
             );
-            let mut off = Held::new(true);
-            off.matched(start, Some("f3".to_owned()));
-            off.looked(|_| false, true);
-            assert_eq!(off.unprinted(then, true, id), Unprinted::LetGo);
         }
     }
 
@@ -4430,7 +4392,7 @@ mod tests {
     fn nobody_near_holds_unsure_and_only_a_print_makes_it_sure() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
-        let mut held = Held::new(true).unsure_holds(true);
+        let mut held = Held::new(true);
         held.matched(start, Some("f3".to_owned()));
         // Their id in view, unprinted, with nothing unsure yet: sure.
         assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::Sure);
@@ -4445,10 +4407,11 @@ mod tests {
         held.unprinted(then, false, None);
         held.let_go();
         assert!(!held.unsure());
-        // Off: nobody near is a sure hold, as before.
-        let mut off = Held::new(true);
+
+        // Without the underlying hold, a missing print still releases immediately.
+        let mut off = Held::new(false);
         off.matched(start, Some("f3".to_owned()));
-        assert_eq!(off.unprinted(then, false, None), Unprinted::Sure);
+        assert_eq!(off.unprinted(then, false, None), Unprinted::LetGo);
         assert!(!off.unsure());
     }
 
@@ -7836,7 +7799,11 @@ mod tests {
         for gone in [4, 10, 25] {
             let at = start + Duration::from_secs(gone);
             assert!(held.keeps_unprinted(at, false, None), "{gone} s");
-            assert_eq!(held.unprinted(at, false, None), Unprinted::Sure, "{gone} s");
+            assert_eq!(
+                held.unprinted(at, false, None),
+                Unprinted::Unsure,
+                "{gone} s"
+            );
         }
         // A turned head, no print, on their unbroken id.
         assert!(held.keeps_unprinted(start + Duration::from_secs(20), true, Some("f3")));
