@@ -433,9 +433,7 @@ mod tests {
     #[test]
     fn it_is_there_only_with_the_eyes_socket() {
         let env = |socket: &'static str| {
-            move |name: &str| {
-                (name == crate::photos::SOCKET_ENVIRONMENT).then(|| socket.to_owned())
-            }
+            move |name: &str| (name == crate::photos::SOCKET_ENVIRONMENT).then(|| socket.to_owned())
         };
         assert_eq!(
             Eyes::from(env("/run/lampos-eyes/who.sock")),
