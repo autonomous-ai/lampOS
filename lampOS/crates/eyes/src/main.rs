@@ -4947,11 +4947,20 @@ mod tests {
     ];
 
     /// The private frame link for lamp-seen is gone (#10152): its options
-    /// are refused like any unknown one, never taken in silence.
+    /// are refused like any unknown one, never taken in silence. The pair
+    /// first: before, `--frame-link` with `--frame-link-boots` was the line
+    /// that served the link; each alone, or a boot on the line, was refused
+    /// then too.
     #[test]
     fn the_frame_links_options_are_refused() {
         let hex = "0123456789abcdef0123456789abcdef";
         for given in [
+            &[
+                "--frame-link",
+                "/x/camera.frames",
+                "--frame-link-boots",
+                "/x/f.env",
+            ][..],
             &["--frame-link", "/x/camera.frames"][..],
             &["--frame-link-boots", "/x/f.env"][..],
             &["--frame-link-controller", hex][..],
