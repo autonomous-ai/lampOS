@@ -24,7 +24,13 @@ báo cáo, và không đếm gì sau khi người dùng nói không.
   đầu tiên của câu trả lời được đưa tới loa. Đồng hồ bắt đầu từ câu trả lời,
   không từ âm thanh chờ hay câu giữ chỗ trước nó; câu trả lời chưa được đưa
   tới loa thì không được đếm.
-- **Chỉ câu trả lời của mô hình cho người dùng.** Lời nhắc (trực tuyến hay
+- **Chỉ câu trả lời của mô hình cho người dùng.** Câu trả lời ghi nhận việc
+  nó đáp lại đầu vào đã được nhận (kể cả đầu vào tiếp tục hoặc ngoại tuyến)
+  hay yêu cầu nhìn của người dùng (`lamp_looks`, `lamp_looks_again`). Các
+  lượt ghi khác bị loại: tin tức, lời hỏi thăm, lời mời thiết lập hoặc chụp
+  ảnh, báo tiến độ, đọc lại và yêu cầu nói lại. Lượt âm thanh do đèn tạo và
+  thông báo kết nối cũng bị loại. Nguồn lượt ghi chưa biết không được đếm.
+  Lời nhắc (trực tuyến hay
   ngoại tuyến) và một `say` đèn nói thay cho một ứng dụng hay máy tính không
   được đếm: người dùng chạm để tắt lời nhắc sau khi đã nghe không phải dấu
   hiệu của một câu trả lời không ai muốn (P2 của Reviewer 1 trên #10310).

@@ -2445,7 +2445,13 @@ after the person's no.
   samples were handed to the speaker. The clock starts at the answer, not
   at a wait sound or a look's holding line before it; a reply whose answer
   was never handed isn't counted.
-- **Only the model's answers to the person.** A reminder (online or
+- **Only the model's answers to the person.** The reply records whether it
+  answers admitted input (including continued or offline input) or a look
+  requested by the person (`lamp_looks`, `lamp_looks_again`). Other written
+  turns are excluded: news, care, setup and photo prompts, progress or
+  read-back, and ask-again notices. Lamp-owned sound turns and connection
+  notices are excluded too. An unknown written basis is not counted.
+  A reminder (online or
   offline) and a `say` the lamp speaks for an app or a computer aren't
   counted: a person tapping a reminder off once heard is no sign of a
   reply nobody wanted (Reviewer 1's P2 on #10310). Speech from the lamp's

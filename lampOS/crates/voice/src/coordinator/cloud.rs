@@ -630,6 +630,7 @@ mod tests {
             handed: 0,
             sounded: false,
             first_sound_us: None,
+            answers_person: true,
         };
         (owner, Some(reply))
     }

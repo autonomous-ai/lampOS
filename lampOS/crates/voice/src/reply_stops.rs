@@ -8,7 +8,9 @@
 //! On always, with no switch (the PM on #9697, 12 Dec 08:05): a reason
 //! and, on the bus, the moment it was told; no words or turn. The report
 //! carries the day only. A reminder or a `say` spoken for an app or a
-//! computer is never told (`record_cancelled_reply`). A publish never waits for a reader
+//! computer, or another lamp-owned notice, is never told
+//! (`record_cancelled_reply`). Only input replies and requested look answers
+//! qualify. A publish never waits for a reader
 //! (`lamp_bus`), and a bus that can't be had tells nothing.
 use lamp_msgs::{StopReason, VoiceReplyStopped};
 use std::sync::{Mutex, OnceLock};

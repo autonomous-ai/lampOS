@@ -159,6 +159,7 @@ impl Harness {
             handed: 0,
             sounded: false,
             first_sound_us: None,
+            answers_person: true,
         };
         Self {
             owner,

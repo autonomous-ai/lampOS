@@ -1495,6 +1495,8 @@ struct Reply {
     /// past any wait sound or holding line ([`Self::answer_played`]): a stop
     /// within 3 s of it is counted ([`crate::reply_stops`]). Never reset.
     first_sound_us: Option<u64>,
+    /// This turn answers admitted input or a requested look, not a lamp-owned notice.
+    answers_person: bool,
     /// The samples of audio that is not its answer (`spoken: false`: a wait
     /// sound, or a look's holding line, `LAMP_LOOK_WAITS_LONGER`) it was
     /// given before any of its answer's ([`Self::answer_played`]).
@@ -19542,6 +19544,7 @@ fn commit_written_turn(
         handed: 0,
         sounded: false,
         first_sound_us: None,
+        answers_person: matches!(basis, "lamp_looks" | "lamp_looks_again"),
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;
@@ -19795,6 +19798,7 @@ fn commit_admitted_input(
         handed: 0,
         sounded: false,
         first_sound_us: None,
+        answers_person: true,
     };
     // One candidate's audio, already bounded by the admission's hold. The
     // standard hold's prefix fits the standing bound as it always has, and
@@ -19912,6 +19916,7 @@ fn commit_offline_input(
         handed: 0,
         sounded: false,
         first_sound_us: None,
+        answers_person: true,
     };
     current.input_sequence = accepted.audio.len() as u64;
     if accepted.ended {
@@ -20094,6 +20099,7 @@ fn commit_own_line(
         handed: 0,
         sounded: false,
         first_sound_us: None,
+        answers_person: false,
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;
@@ -20215,6 +20221,7 @@ fn continue_after_early_end(
         handed: 0,
         sounded: false,
         first_sound_us: None,
+        answers_person: true,
     };
     // At most a pre-roll, as a new candidate's opening is.
     let bound = PROVIDER_QUEUE_BOUND.max(opening.len() + 2) + marked;
@@ -21367,7 +21374,7 @@ fn record_cancelled_reply(
     // (`voice/reply_stopped`, #9697): a reply to the person only, never a
     // reminder or a `say` spoken for an app or a computer, whose stop is
     // no sign of a reply nobody wanted (Reviewer 1's P2 on #10310).
-    if current.reminder.is_none() && current.say.is_none() {
+    if current.answers_person && current.reminder.is_none() && current.say.is_none() {
         crate::reply_stops::told(reason, current.first_sound_us, cancelled_at_us);
     }
     if let Some(say) = current.say.take() {
@@ -23099,6 +23106,7 @@ mod tests {
                 handed: 0,
                 sounded: false,
                 first_sound_us: None,
+                answers_person: true,
             },
             permit,
         )
@@ -23191,6 +23199,68 @@ mod tests {
         let mut trace = SessionState::default();
         let _ = record_cancelled_reply(reminder, &mut trace, HEAD_STOP, 2_000);
         assert!(crate::reply_stops::told_here().is_empty(), "a reminder");
+    }
+
+    fn stop_of_written_turn(basis: &'static str) -> Vec<lamp_msgs::StopReason> {
+        let _clock = crate::scenario_clock::Scope::enter(Duration::from_secs(30)).unwrap();
+        let (mut owner, current, _permit) = active_reply();
+        let mut reply = Some(current);
+        let mut trace = SessionState::default();
+        cancel_reply(&mut owner, &mut reply, &mut trace, "capture_gap").unwrap();
+        let _ = crate::reply_stops::told_here();
+        commit_written_turn(
+            &mut owner,
+            &mut reply,
+            &mut VecDeque::new(),
+            "fixture",
+            false,
+            basis,
+            1,
+            PlayoutStart::default(),
+            &mut trace,
+            |_| Ok(()),
+        )
+        .unwrap();
+        let mut current = reply.take().unwrap();
+        current.first_sound_us = Some(1_000);
+        let _ = record_cancelled_reply(
+            current,
+            &mut trace,
+            crate::receipt_history::HEAD_STOP,
+            2_000,
+        );
+        crate::reply_stops::told_here()
+    }
+
+    #[test]
+    fn lamp_owned_written_turns_do_not_enter_stop_counts() {
+        for basis in [
+            "lamp_tells_news",
+            "care_still_here",
+            "update_give_way",
+            "onboarding_privacy_invitation",
+            "lamp_leads_setup",
+            "photo_face_ask",
+            "run_write_read_back",
+            "long_make_told",
+            "asked_again",
+            "skill_says",
+            "back_online",
+            "fixture_unknown_origin",
+        ] {
+            assert!(stop_of_written_turn(basis).is_empty(), "basis={basis}");
+        }
+    }
+
+    #[test]
+    fn look_answers_still_enter_stop_counts() {
+        for basis in ["lamp_looks", "lamp_looks_again"] {
+            assert_eq!(
+                stop_of_written_turn(basis),
+                vec![lamp_msgs::StopReason::Touch],
+                "basis={basis}"
+            );
+        }
     }
 
     /// A reminder's reply with `handed` samples handed to the speaker and
@@ -24985,6 +25055,7 @@ mod tests {
             handed: 0,
             sounded: false,
             first_sound_us: None,
+            answers_person: true,
         });
         let started = monotonic_us();
         let observed = started + 20_000;
@@ -25340,6 +25411,7 @@ mod tests {
             handed: 0,
             sounded: false,
             first_sound_us: None,
+            answers_person: true,
         });
         handle_playback_discard(
             &mut owner,

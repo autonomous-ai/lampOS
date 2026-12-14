@@ -239,6 +239,7 @@ pub(super) fn commit_sound_turn(
         handed: 0,
         sounded: false,
         first_sound_us: None,
+        answers_person: false,
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;
