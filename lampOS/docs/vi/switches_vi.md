@@ -114,6 +114,11 @@ thứ hai, một câu từ 1 đến 3 từ được trả lời (không bị gi�
 (LAMP_SHORT_LINE_TEXT)`, chữ cắt còn tối đa 80 ký tự (`short_line_text`).
 Ngoài ra không đổi gì.
 
+Trong bảng công tắc nó được đếm là `setting` (công cụ chỉ dành cho kit), không
+phải một hành vi đang tắt. Test
+`short_line_text_absent::no_unit_under_deploy_sets_the_short_line_text_switch`
+fail nếu bất kỳ unit nào dưới `lampOS/deploy/` đặt nó (PM, 14/12).
+
 ## Tên sau lời chào cũng là gọi tên (#9995, `LAMP_NAME_ALONE_GREETED`)
 
 Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
