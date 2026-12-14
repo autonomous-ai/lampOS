@@ -56,8 +56,15 @@ Environment=LAMP_CONTROL_RUN_SOCKET_USER=lampos
 # Its certificate and paired computers in --state-dir, the owner's side on --admin-socket (0600),
 # the body's mood and lease sockets, the voice's say socket, lamp-actions' call socket (`volume`),
 # root's skills manage helper (skill push) and the ring's light requests on the bus.
-# camera/image's folder: only the units that read the camera see it (#10152).
-InaccessiblePaths=-/run/lampos-eyes-image
+# camera/image's folder (/run/lampos-eyes-image) is not hidden here, as it is from every other part but the eyes,
+# lamp-seen and the voice: a paired computer's fast camera stream is the frame camera/image names (#10152, the topic
+# rule; it was the eyes' private frames socket, now gone). What it costs in privacy: this unit, which runs as lampos,
+# can read every frame the eyes write while the camera is open, not only while a stream runs. lamp-control subscribes
+# only while a computer's camera stream runs (the camera grant, never while private), and reads a frame only once the
+# ring shows that computer's mark. Before, it could ask the eyes' socket for every frame at any time the same way; the
+# eyes then journaled each reader, and nothing journals a read of this file. The PM ruled yes to this (Queue
+# c7688637392, ruling 1), on the condition that lamp-control reads the file only while a stream with the camera grant
+# is open (tested). Hidden again, the folder leaves a stream the eyes' sight file (docs/control.md, "The camera").
 ExecStart=/opt/lampOS/control/current/lamp-control serve --state-dir /var/lib/lampos-control --admin-socket /run/lampos-control/admin.sock --mood-socket /run/lampos-body/mood.sock --lease-socket /run/lampos-body/lease.sock --say-socket /run/lampos-say/say.sock --actions-socket /run/lampos-actions/call.sock --manage-socket /run/lampos-skills-manage/manage.sock --apps-manage-socket /run/lampos-apps-manage/manage.sock --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=5s
