@@ -1842,10 +1842,6 @@ fn worker_command(
             role,
             var(crate::app_tools::ENVIRONMENT).as_deref(),
         ))
-        .envs(app_help_worker_environment(
-            role,
-            var(crate::app_help::ENVIRONMENT).as_deref(),
-        ))
         .envs(doctor_turns_worker_environment(
             role,
             var(crate::turn_ledger::ENVIRONMENT).as_deref(),
@@ -3182,17 +3178,6 @@ fn app_tools_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::app_tools::ENVIRONMENT, "on"))
-}
-
-// The installed apps' help is offered to the model as `app_help`
-// (`app_help::ENVIRONMENT`, #7415): the exact `on`, to the second route,
-// whose chat can be made to call a function.
-fn app_help_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::app_help::ENVIRONMENT, "on"))
 }
 
 // The failed calls a turn's record carries (`turn_ledger`, #8726) are told
@@ -5019,13 +5004,6 @@ mod tests {
                         "LAMP_APP_TOOLS",
                         ["second"].as_slice(),
                     ),
-                    // The installed apps' help offered as app_help: the
-                    // second route alone (#7415).
-                    (
-                        app_help_worker_environment,
-                        "LAMP_APP_HELP",
-                        ["second"].as_slice(),
-                    ),
                     // The failed calls of a turn, for its record (#8726): the
                     // second route alone.
                     (
@@ -5345,7 +5323,6 @@ mod tests {
                     crate::history_send::ENVIRONMENT,
                     crate::app_triggers::ENVIRONMENT,
                     crate::app_tools::ENVIRONMENT,
-                    crate::app_help::ENVIRONMENT,
                     crate::tools::make_skill_asked::ENVIRONMENT,
                     crate::remember::THREADS_ENVIRONMENT,
                     crate::remember::EVENTS_ENVIRONMENT,
@@ -5720,7 +5697,6 @@ mod tests {
                     "LAMP_ACTION_CLAIM_CHECKED=on",
                     "LAMP_ACTION_CLAIM_DOING=on",
                     "LAMP_ACTION_CLAIM_WORDED=on",
-                    "LAMP_APP_HELP=on",
                     "LAMP_APP_TOOLS=on",
                     "LAMP_APP_TRIGGERS=on",
                     "LAMP_ASKED_LOOKS=on",

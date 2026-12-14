@@ -354,13 +354,13 @@ pub fn start_app_tool(apps: &[AppsTriggers]) -> Option<lamp_gemini::Tool> {
     start_app_tool_with(apps, false)
 }
 
-/// The clause [`start_app_tool_with`] adds with `LAMP_APP_HELP` on, where
+/// The clause [`start_app_tool_with`] adds when help is available, where
 /// `app_help` answers "how does it work?" (#7415, the first builder's
 /// ruling, 7032733514).
 pub const ONLY_ON_A_START: &str = "only when they ask to start it, not when they ask how it works";
 
-/// [`start_app_tool`], and with `only_on_a_start` (`LAMP_APP_HELP` on) its
-/// description says to call it [`ONLY_ON_A_START`]. Off, it is byte for
+/// [`start_app_tool`], and with `only_on_a_start` (help available) its
+/// description says to call it [`ONLY_ON_A_START`]. Without help it is byte for
 /// byte as before.
 pub fn start_app_tool_with(
     apps: &[AppsTriggers],

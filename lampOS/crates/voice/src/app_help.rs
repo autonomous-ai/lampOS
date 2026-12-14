@@ -1,10 +1,10 @@
-//! How an installed app is used, on the voice's side (#7415, `LAMP_APP_HELP`,
-//! off; App Only's proposal, issue comment 7032712984, and the first
+//! How an installed app is used, on the voice's side (#7415,
+//! App Only's proposal, issue comment 7032712984, and the first
 //! builder's yes, 7032733514).
 //!
 //! lamp-control tells the help of every installed app with one, started or
 //! not, on `apps/help` (each manifest's `help`, English required, at most
-//! 300 bytes a language, tidied). With the switch on and a bus, the model is
+//! 300 bytes a language, tidied). With a bus, the model is
 //! offered one read-only function, [`APP_HELP`] `(app)`, while at least one
 //! installed app has help: its answer is that app's help in the lamp's
 //! language, else English, as a quoted note that is data and never an
@@ -17,14 +17,6 @@
 use lamp_msgs::{AppHelps, AppsHelp};
 use std::path::Path;
 use std::sync::Arc;
-
-/// `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_APP_HELP";
-
-/// Whether [`ENVIRONMENT`] is `on`.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// The function the model is offered.
 pub const APP_HELP: &str = "app_help";
