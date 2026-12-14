@@ -1,5 +1,15 @@
 # Các công tắc
 
+## Thông tin về phòng (`LAMP_VOICE_WORLD_CONTEXT`, #9152)
+
+Bản sản phẩm bật `LAMP_VOICE_WORLD_CONTEXT=on` trong `lamp-voice.service`
+từ PR này. Nếu không đặt biến này, tính năng mặc định tắt. Khi có dữ liệu
+`world/state` còn hiệu lực từ `lamp-world`, tuyến thoại thứ hai thêm vào
+lời nhắc hệ thống một dòng tóm tắt về phòng, chẳng hạn như số người
+trong tầm nhìn. Dòng này không chứa tên, mã khuôn mặt, hình ảnh hay lời
+nói của bất kỳ ai. Nếu thiếu dữ liệu hoặc dữ liệu đã hết hạn, đèn bỏ qua
+dòng này và không chờ.
+
 ## Ghi chú bộ nhớ trong lượt nói (13/12/2026)
 
 Đã bỏ tuỳ chọn đưa ghi chú bộ nhớ lên đầu yêu cầu. Như trước đây trên đèn,
