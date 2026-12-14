@@ -3229,7 +3229,6 @@ fn second_route_worker_environment(
         // A done write answered in a later request's place (#8570, S8).
         // The day's thinking counted in this worker (#7347): numbers only.
         crate::day_tally::SWITCH,
-        crate::second_provider::SPEECH_WARM_SOON_ENVIRONMENT,
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
@@ -4726,7 +4725,6 @@ mod tests {
                     || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
-                    || name == crate::second_provider::SPEECH_WARM_SOON_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
@@ -5083,7 +5081,6 @@ mod tests {
                     "LAMP_SECOND_SPEAKING_FACE=on",
                     "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
-                    "LAMP_SECOND_SPEECH_WARM_SOON=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
                     "LAMP_SERVICES_TOLD=on",
                     "LAMP_SERVICE_CONTACTS=on",

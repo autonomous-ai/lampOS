@@ -1578,12 +1578,6 @@ pub(crate) fn services_on_the_lamp(
     }
     // The configured voice's connection opened as a line begins (#1712).
     eprintln!("lamp-voice second: the configured voice's connection is opened as a line begins");
-    if super::services::speech_warm_soon() {
-        eprintln!(
-            "lamp-voice second: the voice's warm comes after {} s with nothing sent, as the chat's (LAMP_SECOND_SPEECH_WARM_SOON)",
-            super::net::CHAT_WARM_AFTER_KEPT.as_secs()
-        );
-    }
     // The relay's near addresses, asked in the background (#2882): always
     // on a lamp; never in a test, whose fixture is no relay to ask.
     if cfg!(not(test)) {
