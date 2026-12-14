@@ -2739,24 +2739,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     });
     // The lamp's name, heard, if it is to turn to a call.
     let mut name = if arguments.look_at_name {
-        // `LAMP_BODY_CALL_NEEDS_LINE=on` (#9784): only once the voice listens.
-        let needs_line = lamp_body::name_in::needs_line_from(
-            std::env::var(lamp_body::name_in::LINE_ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        );
-        match lamp_bus::Bus::from_environment()
-            .and_then(|bus| lamp_body::name_in::NameIn::on(&bus, needs_line))
+        match lamp_bus::Bus::from_environment().and_then(|bus| lamp_body::name_in::NameIn::on(&bus))
         {
             Ok(name) => {
                 eprintln!("lamp-body: it turns to a call, from name/heard");
-                if needs_line {
-                    eprintln!(
-                        "lamp-body: a call is turned to only once the voice opens a line within {} ms of it ({})",
-                        lamp_body::name_in::LINE_WITHIN_MS,
-                        lamp_body::name_in::LINE_ENVIRONMENT
-                    );
-                }
                 Some(name)
             }
             Err(error) => {
