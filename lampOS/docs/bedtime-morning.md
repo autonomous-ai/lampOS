@@ -1,19 +1,14 @@
 # Bedtime and Morning (#1672)
 
-**Since #940 (the first builder on #2602, 22 Oct):** the lamp's sleep is
-the core skill [Night sleep](alive.md#night-sleep-is-a-skill), on in every
-product lamp, and the first face of the morning wakes it as Expression's
-reflex. Bedtime and Morning dropped its own `rest` and `wake` steps and its
-bedtime trigger: it keeps the evening glow, the morning hum and the night's
-ceilings, installed and on in the product since 9 Nov (#5753), with
-`LAMP_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units. Its morning hum no longer
-waits for a night it rested or for a wake it owns, and it plays no stretch
-of its own. What this page says below of its bedtime rest, settling again
-after a night sound and the morning's owned wake describes the routine
-mechanism as Bedtime used it before #940; no shipped skill uses `resettle`
-or `op = "wake"` now. The hazard where rest requests on with no skill meant
-a lamp that never slept is closed: with no fresh claim on the night,
-Expression sleeps by its own schedule (the fallback, for one release).
+**Current product (#10573).** The core skill applies the local 21:00–06:00
+ceilings of 24 per light channel and 35 raw volume. It has no face or voice
+subscriptions, no triggers, and no action steps. A face arriving in the
+evening or morning cannot start a glow or hum from this skill. Welcome back
+handles its usual greeting independently. [Night sleep](alive.md#night-sleep-is-a-skill)
+and Expression still own sleep and waking.
+
+The earlier presentation rules below document historical behavior and
+the generic routine tests.
 
 The product installer includes the [core skill](../skills/bedtime-morning/skill.toml)
 at `/var/lib/lampOS/skills/bedtime-morning/`, enabled with `enabled = true`
