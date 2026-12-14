@@ -2105,12 +2105,42 @@ mod mark_kept_tests {
     use pai_bus::{Bus, Publisher};
     use pai_msgs::{Claim, MarkKind, Priority, RingMark, RingMarkDrawn};
     use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
     /// When the unshown turn begins, and when the run ends, from its start.
     const OWNED_FROM_US: u64 = 400_000;
     const ENDS_US: u64 = 2_400_000;
+    /// The computer whose mark the run follows, and another, asking all
+    /// through ([`Script::stops_asking_at_us`]).
     const ASKER: &str = "control:c_1";
+    const OTHER: &str = "control:c_2";
+    /// Each asker's mark is asked this often, to hold this far ahead.
+    const ASK_EVERY_US: u64 = 250_000;
+    const HOLDS_US: u64 = 1_000_000;
+    /// A cue's permit ([`Script::cue_at_us`]).
+    const CUE_LEASE_US: u64 = 100_000;
+    /// The output cap the run starts with, and the one it drops to
+    /// ([`Script::cap_drops_at_us`]): the lowest a cap may be, under the dim
+    /// dot's 24.
+    const CAP: u16 = 120;
+    const LOW_CAP: u16 = 12;
+
+    /// What happens in a run besides the unshown turn, each from its start.
+    #[derive(Clone, Copy, Default)]
+    struct Script {
+        /// The microphone closes: the ring blanks.
+        closes_at_us: Option<u64>,
+        /// A cue frame with the mark is painted under a [`CUE_LEASE_US`]
+        /// permit, which then runs out: the cue fades to black.
+        cue_at_us: Option<u64>,
+        /// The output cap drops to [`LOW_CAP`]: the ring dims the frame it
+        /// holds.
+        cap_drops_at_us: Option<u64>,
+        /// [`ASKER`] stops asking; its claim lapses [`HOLDS_US`] later at
+        /// most. [`OTHER`] asks all through.
+        stops_asking_at_us: Option<u64>,
+    }
 
     struct Sink;
     impl FrameSink for Sink {
@@ -2120,59 +2150,85 @@ mod mark_kept_tests {
     }
 
     /// The voice's side: authority renewed every 40 ms, a turn admitted at
-    /// [`OWNED_FROM_US`] that asks no cue, the microphone closed at
-    /// `closes_at_us` if given; and pai-control's side: the mark asked every
-    /// 500 ms, 2 s ahead.
+    /// [`OWNED_FROM_US`] that asks no cue, and the [`Script`]; and
+    /// pai-control's side: each asker's mark asked every [`ASK_EVERY_US`],
+    /// [`HOLDS_US`] ahead.
     struct Link {
         controller: Controller,
         started_us: u64,
+        script: Script,
         authority_at_us: Option<u64>,
-        owned: bool,
-        closes_at_us: Option<u64>,
+        owner: Option<pai_turn_owner::TurnOwner>,
         closed: bool,
+        cued: bool,
+        cue: Option<RingFrame>,
         asks: Publisher,
         asked_at_us: Option<u64>,
+        caps: Option<Publisher>,
+        cap_dropped: bool,
+        /// Whether the ring said it presented a cue.
+        presented: Arc<AtomicBool>,
+    }
+
+    impl Link {
+        fn ask(&mut self, source: &str, at: u64) -> io::Result<()> {
+            let mark = RingMark {
+                claim: Claim {
+                    source: source.to_owned(),
+                    priority: Priority::Skill,
+                    clock_id: "boot".to_owned(),
+                    until_us: at + HOLDS_US,
+                },
+                kind: MarkKind::Camera,
+                blink: false,
+            };
+            self.asks.publish_json(at, &mark).map(|_| ())
+        }
     }
 
     impl RingLink for Link {
         fn receive_control(&mut self) -> io::Result<Option<Control>> {
             let at = monotonic_us();
             let since = at.saturating_sub(self.started_us);
+            let script = self.script;
             if since >= ENDS_US {
                 return Ok(Some(Control::Stop));
             }
             if self
                 .asked_at_us
-                .is_none_or(|asked| at.saturating_sub(asked) >= 500_000)
+                .is_none_or(|asked| at.saturating_sub(asked) >= ASK_EVERY_US)
             {
                 self.asked_at_us = Some(at);
-                let mark = RingMark {
-                    claim: Claim {
-                        source: ASKER.to_owned(),
-                        priority: Priority::Skill,
-                        clock_id: "boot".to_owned(),
-                        until_us: at + 2_000_000,
-                    },
-                    kind: MarkKind::Camera,
-                    blink: false,
-                };
-                self.asks.publish_json(at, &mark)?;
+                if script.stops_asking_at_us.is_none_or(|stops| since < stops) {
+                    self.ask(ASKER, at)?;
+                }
+                self.ask(OTHER, at)?;
             }
-            if since >= OWNED_FROM_US && !self.owned {
-                self.owned = true;
-                self.controller
-                    .admit(now(), AdmittedInput::NewTurn)
-                    .map_err(io::Error::other)?;
+            if since >= OWNED_FROM_US && self.owner.is_none() {
+                self.owner = Some(
+                    self.controller
+                        .admit(now(), AdmittedInput::NewTurn)
+                        .map_err(io::Error::other)?,
+                );
             }
-            if self.closes_at_us.is_some_and(|closes| since >= closes) && !self.closed {
+            if script.closes_at_us.is_some_and(|closes| since >= closes) && !self.closed {
                 self.closed = true;
                 self.controller
                     .set_microphone_permission(now(), Permission::Denied)
                     .map_err(io::Error::other)?;
             }
-            if self
-                .authority_at_us
-                .is_some_and(|sent| at.saturating_sub(sent) < 40_000)
+            if script.cap_drops_at_us.is_some_and(|drops| since >= drops) && !self.cap_dropped {
+                self.cap_dropped = true;
+                if let Some(caps) = self.caps.as_mut() {
+                    publish_cap(caps, 2, LOW_CAP);
+                }
+            }
+            // The cue: its authority now, its frame at the next look.
+            let cue_due = script.cue_at_us.is_some_and(|cue| since >= cue) && !self.cued;
+            if !cue_due
+                && self
+                    .authority_at_us
+                    .is_some_and(|sent| at.saturating_sub(sent) < 40_000)
             {
                 return Ok(None);
             }
@@ -2186,20 +2242,86 @@ mod mark_kept_tests {
                     .set_admission(now(), AdmissionState::OpenUntil(until))
                     .map_err(io::Error::other)?;
             }
+            if cue_due && let Some(owner) = self.owner {
+                self.cued = true;
+                let plan = self
+                    .controller
+                    .plan_output(now(), owner, OutputKind::Light, None)
+                    .map_err(io::Error::other)?;
+                let permit = self
+                    .controller
+                    .issue_output(now(), plan, CUE_LEASE_US)
+                    .map_err(io::Error::other)?;
+                let snapshot = self.controller.snapshot(now()).map_err(io::Error::other)?;
+                self.cue = Some(RingFrame {
+                    snapshot,
+                    permit,
+                    phase: RingPhase::from_snapshot(snapshot)
+                        .ok_or_else(|| io::Error::other("a cue with no phase"))?,
+                    ceiling: 40,
+                    requested_at_us: monotonic_us(),
+                    level: 0,
+                    attending: false,
+                    offline: false,
+                    listening: false,
+                    accent: 0,
+                    accent_at_us: 0,
+                });
+                return Ok(Some(Control::Authority { snapshot }));
+            }
             let snapshot = self.controller.snapshot(now()).map_err(io::Error::other)?;
             Ok(Some(Control::Authority { snapshot }))
         }
         fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
-            Ok(None)
+            Ok(self.cue.take())
         }
-        fn publish(&mut self, _: WorkerEvent) -> io::Result<()> {
+        fn publish(&mut self, event: WorkerEvent) -> io::Result<()> {
+            if matches!(
+                event,
+                WorkerEvent::Ring {
+                    report: RingFeedback::Presented { .. }
+                }
+            ) {
+                self.presented.store(true, Ordering::SeqCst);
+            }
             Ok(())
         }
     }
 
-    /// The ring's words on `light/mark_drawn` for [`ASKER`], each as when
-    /// it drew, from the run's start.
-    fn said_drawn(closes_at_us: Option<u64>) -> Vec<u64> {
+    /// An output cap of `limit` on the bus, as Actions says it (`ring_caps`).
+    fn publish_cap(publisher: &mut Publisher, revision: u64, limit: u16) {
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let value = pai_msgs::OutputCaps {
+            stamp: pai_msgs::ClockStamp {
+                clock_id: "boot".into(),
+                at_us: monotonic_us(),
+                sequence: publisher.totals().published + 1,
+            },
+            session_id: publisher.boot().into(),
+            revision,
+            entries: vec![pai_msgs::OutputCap {
+                source: "daily-rest".into(),
+                token: format!("revision-{revision}"),
+                issued_unix_ms: wall,
+                valid_until_unix_ms: wall + 60_000,
+                light_channel_max: Some(limit),
+                volume_raw_max: None,
+            }],
+        };
+        publisher.publish_json(value.stamp.at_us, &value).unwrap();
+    }
+
+    /// The ring's words on `light/mark_drawn` in a run of `script`: each
+    /// asker's, as when it drew, from the run's start.
+    fn said_drawn(script: Script) -> Vec<(String, u64)> {
+        said_drawn_presenting(script).0
+    }
+
+    /// [`said_drawn`], and whether the ring presented a cue.
+    fn said_drawn_presenting(script: Script) -> (Vec<(String, u64)>, bool) {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
             "rmk-{}-{}",
@@ -2215,21 +2337,47 @@ mod mark_kept_tests {
         let asks = bus
             .publisher_declared(RingMark::TOPIC, &RingMark::declaration(), "control")
             .unwrap();
+        // With a cap to drop, the ring reads caps, and starts at [`CAP`].
+        let (caps_out, caps) = if script.cap_drops_at_us.is_some() {
+            let mut out = bus
+                .publisher_declared(
+                    pai_msgs::OutputCaps::TOPIC,
+                    &pai_msgs::OutputCaps::declaration(),
+                    pai_msgs::OutputCaps::SOURCE,
+                )
+                .unwrap();
+            let mut caps = crate::ring_caps::RingCaps::on(&root, "boot").unwrap();
+            publish_cap(&mut out, 1, CAP);
+            let until = std::time::Instant::now() + Duration::from_secs(1);
+            while caps.tick(monotonic_us()) != CAP {
+                assert!(std::time::Instant::now() < until, "the cap never came");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            (Some(out), Some(caps))
+        } else {
+            (None, None)
+        };
         let boot = crate::process::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
             .set_microphone_permission(now(), Permission::Allowed)
             .unwrap();
         let started_us = monotonic_us();
+        let presented = Arc::new(AtomicBool::new(false));
         let link = Link {
             controller,
             started_us,
+            script,
             authority_at_us: None,
-            owned: false,
-            closes_at_us,
+            owner: None,
             closed: false,
+            cued: false,
+            cue: None,
             asks,
             asked_at_us: None,
+            caps: caps_out,
+            cap_dropped: false,
+            presented: presented.clone(),
         };
         let worker = std::thread::spawn(move || {
             run_with_sink_senses(
@@ -2239,6 +2387,7 @@ mod mark_kept_tests {
                 Some(40),
                 Senses {
                     marks: Some(marks),
+                    caps,
                     ..Default::default()
                 },
             )
@@ -2248,9 +2397,7 @@ mod mark_kept_tests {
             while let Ok(Some(message)) = heard.recv(Duration::from_millis(20)) {
                 let drawn: RingMarkDrawn = message.parse().unwrap();
                 assert_eq!(drawn.clock_id, "boot");
-                if drawn.source == ASKER {
-                    said.push(drawn.at_us.saturating_sub(started_us));
-                }
+                said.push((drawn.source, drawn.at_us.saturating_sub(started_us)));
             }
         };
         while !worker.is_finished() {
@@ -2259,7 +2406,15 @@ mod mark_kept_tests {
         worker.join().unwrap().unwrap();
         take(&mut heard);
         let _ = std::fs::remove_dir_all(root);
-        said
+        (said, presented.load(Ordering::SeqCst))
+    }
+
+    /// `asker`'s words alone.
+    fn of(said: &[(String, u64)], asker: &str) -> Vec<u64> {
+        said.iter()
+            .filter(|(source, _)| source == asker)
+            .map(|(_, at)| *at)
+            .collect()
     }
 
     /// The largest gap between two words from `from_us` to `to_us`, its
@@ -2275,22 +2430,27 @@ mod mark_kept_tests {
         at.windows(2).map(|pair| pair[1] - pair[0]).max().unwrap()
     }
 
+    /// Said on through the unshown turn, from its start to `to_us`.
+    fn said_through(said: &[u64], to_us: u64) {
+        let widest = widest_gap(said, OWNED_FROM_US, to_us);
+        assert!(
+            widest < 600_000,
+            "said on through the turn to {to_us} us, widest gap {widest} us: {said:?}"
+        );
+    }
+
     /// The frame painted with the mark stays on the strip while a turn the
     /// ring doesn't show owns the lamp, so the ring says it drew the mark on,
     /// about every 250 ms, and a computer's camera, which goes only within
     /// 1 s of that word, is not ended by room noise.
     #[test]
     fn a_turn_the_ring_does_not_show_keeps_the_mark_said() {
-        let said = said_drawn(None);
+        let said = of(&said_drawn(Script::default()), ASKER);
         assert!(
             said.iter().any(|&at| at < OWNED_FROM_US),
             "drawn at rest: {said:?}"
         );
-        let widest = widest_gap(&said, OWNED_FROM_US, ENDS_US - 100_000);
-        assert!(
-            widest < 600_000,
-            "said on through the turn, widest gap {widest} us: {said:?}"
-        );
+        said_through(&said, ENDS_US - 100_000);
     }
 
     /// Fails closed: once the frame on the strip is not the one with the
@@ -2299,15 +2459,78 @@ mod mark_kept_tests {
     #[test]
     fn once_the_marked_frame_is_gone_from_the_strip_nothing_is_said() {
         let closes = 1_400_000;
-        let said = said_drawn(Some(closes));
-        let widest = widest_gap(&said, OWNED_FROM_US, closes);
-        assert!(
-            widest < 600_000,
-            "said on through the turn until the switch, widest gap {widest} us: {said:?}"
+        let said = of(
+            &said_drawn(Script {
+                closes_at_us: Some(closes),
+                ..Script::default()
+            }),
+            ASKER,
         );
+        said_through(&said, closes);
         assert!(
             said.iter().all(|&at| at < closes + 150_000),
             "nothing after the blank: {said:?}"
         );
+    }
+
+    /// Reviewer's P3 on #10560: a cue drawn with the mark in the turn, then
+    /// its permit runs out and it fades: the fade's first step is a write,
+    /// so nothing is said from then on, though the turn goes on unshown.
+    #[test]
+    fn a_cue_that_fades_in_the_turn_ends_the_word() {
+        let cue = 1_000_000;
+        let (said, presented) = said_drawn_presenting(Script {
+            cue_at_us: Some(cue),
+            ..Script::default()
+        });
+        assert!(presented, "the cue was painted");
+        let said = of(&said, ASKER);
+        said_through(&said, cue);
+        let fades = cue + CUE_LEASE_US;
+        assert!(
+            said.iter().all(|&at| at < fades + 100_000),
+            "nothing once the cue fades: {said:?}"
+        );
+    }
+
+    /// Reviewer's P3 on #10560: the output cap drops in the turn and the
+    /// ring dims the frame it holds: a write, so the word stops, though
+    /// the dot may still be lit, dimmer. It fails closed.
+    #[test]
+    fn a_dim_in_the_turn_ends_the_word() {
+        let drops = 1_000_000;
+        let said = of(
+            &said_drawn(Script {
+                cap_drops_at_us: Some(drops),
+                ..Script::default()
+            }),
+            ASKER,
+        );
+        said_through(&said, drops);
+        // The cap reaches the dot's 24 about 180 ms into its 200 ms ease.
+        assert!(
+            said.iter().all(|&at| at < drops + 500_000),
+            "nothing once the frame is dimmed: {said:?}"
+        );
+    }
+
+    /// Reviewer's P3 on #10560: one computer stops asking in the turn; once
+    /// its claim lapses it is told nothing more, while the other, still
+    /// asking, is told on through the turn.
+    #[test]
+    fn a_claim_that_lapses_in_the_turn_ends_the_word_for_its_asker_only() {
+        let stops = 1_000_000;
+        let said = said_drawn(Script {
+            stops_asking_at_us: Some(stops),
+            ..Script::default()
+        });
+        let (mine, other) = (of(&said, ASKER), of(&said, OTHER));
+        said_through(&mine, stops);
+        // Its last claim was asked before `stops` and held HOLDS_US ahead.
+        assert!(
+            mine.iter().all(|&at| at < stops + HOLDS_US + 50_000),
+            "nothing after its claim lapsed: {mine:?}"
+        );
+        said_through(&other, ENDS_US - 100_000);
     }
 }
