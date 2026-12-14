@@ -3,7 +3,7 @@
 //! developer kit's bridge checks and packs a skill with exactly it
 //! (`dev/bridge/src/skills.rs`), so a check holds a skill to what the
 //! running program will do with it, its switches (`LAMP_AGENT_SERVICES`,
-//! `LAMP_TASK_NO_YES`, ...) and its developer folder included, with no list
+//! ...) and its developer folder included, with no list
 //! of them kept anywhere but the unit.
 use std::{
     fs,
@@ -91,7 +91,6 @@ mod tests {
         let set = of_unit(&product).unwrap();
         for (name, on) in [
             ("LAMP_AGENT_SERVICES", "on"),
-            ("LAMP_TASK_NO_YES", "on"),
             ("LAMP_SKILLS_DEV_DIR", crate::PUSHED_DIR),
         ] {
             assert_eq!(value(&set, name), Some(on), "{name}");

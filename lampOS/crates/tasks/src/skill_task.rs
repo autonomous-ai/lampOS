@@ -381,12 +381,7 @@ pub struct HandOver {
     /// kept for the record; lamp-tasks does not hash the folder again.
     pub sha256: String,
     pub grants: Vec<String>,
-    /// The run lamp-skills started for the voice's named call (#8475,
-    /// `LAMP_TASK_NO_YES`, `lamp_skills::task::named_ask`): its token is
-    /// asked of lamp-control so marked ([`Tokens::mint_for`]), which names
-    /// the run to lamp-services, so its write may go with no yes when the
-    /// voice's record names its skill. Absent, as every other run's line
-    /// and every line before it: none, and each write keeps its yes.
+    /// The voice identified a named request. This cannot authorize a send.
     #[serde(default)]
     pub asked_aloud: bool,
     /// A watch told once while it holds (#10046, lamp-skills'

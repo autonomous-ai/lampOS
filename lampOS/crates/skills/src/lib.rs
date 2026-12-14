@@ -3957,40 +3957,11 @@ pub fn set_no_yes_switch_here(on: Option<bool>) {
     NO_YES_HERE.with(|here| here.set(on));
 }
 
-/// Whether a skill's task runs on its declared grants with no folder yes,
-/// whatever its source (#8475, `LAMP_TASK_NO_YES`,
-/// `lamp_services::task_no_yes`, the one switch read alike by lamp-control,
-/// lamp-skills, lamp-services and lamp-voice; on in the product's four
-/// units since #8475's switch-on): on, lamp-control mints every source's declared
-/// grants, `net` among them, with no kept yes (its folder's SHA-256 still
-/// checked at the yes check, a changed folder a new one), the hand-over
-/// asks no yes ([`task::hand`]), and the voice's call of a skill's task
-/// runs only on the owner's named ask ([`task_call_refused`]). A run nobody
-/// named just now (a trigger's, a schedule's, or a call that isn't the
-/// voice's: the lamp's own Hermes or OpenClaw through `lamp-tasks skill
-/// call`) runs on its declared grants too, and every send it makes keeps
-/// its yes: only the run started for the voice's named call
-/// ([`task_call_asked_aloud`]) is marked so on to lamp-services. Off, as
-/// before.
-pub fn task_no_yes_on() -> bool {
-    lamp_services::task_no_yes::on()
-}
-
-/// [`task_no_yes_on`]'s switch, `LAMP_TASK_NO_YES`.
-pub const TASK_NO_YES_ENVIRONMENT: &str = lamp_services::task_no_yes::ENVIRONMENT;
-
 /// The key lamp-control stamps on a run's call line to lamp-services for a
 /// run minted for the owner's named ask (#8475,
 /// `lamp_services::task_no_yes::ASKED_ALOUD_RUN`), here for lamp-control,
 /// which reads `lamp-services` only through this crate.
 pub const TASK_ASKED_ALOUD_RUN: &str = lamp_services::task_no_yes::ASKED_ALOUD_RUN;
-
-/// [`task_no_yes_on`] for this test's thread alone: tests only (other
-/// crates' too, as [`set_no_yes_switch_here`]).
-#[doc(hidden)]
-pub fn set_task_no_yes_here(on: Option<bool>) {
-    lamp_services::task_no_yes::set_here(on);
-}
 
 /// What the voice's model is told of its call of a skill's task the owner
 /// didn't name (#8475, [`task_call_refused`]): nothing ran, and how to
@@ -4053,37 +4024,16 @@ impl Named {
 }
 
 /// Why the voice's call of a skill whose run would hand a task over is
-/// refused (#8475), or none: with [`task_no_yes_on`] (`no_yes`), a call
-/// from the voice (`voice`: the model's call of its tool, or a run now of a
-/// made skill, `lamp_voice::made_run`) of a run with a task (`task`) runs
-/// only when the voice says the owner named the skill (`spoken_ask`: the
-/// heard words' own call, or its record of the owner's spoken asks naming
-/// it within five minutes, `lamp_voice::tools::spoken_ask`), or that it is
-/// the owner's newest make ([`Named::runs`], #10046). A half match runs
-/// nothing. A trigger's or a schedule's run never comes here. A call
-/// that isn't the voice's (the lamp's own Hermes or OpenClaw through
-/// `lamp-tasks skill call`) is not refused here: it runs on its declared
-/// grants, unmarked ([`task_call_asked_aloud`]), so each of its sends keeps
-/// its yes (the first builder's P1 on #8550).
-pub fn task_call_refused(
-    no_yes: bool,
-    voice: bool,
-    task: bool,
-    spoken_ask: bool,
-) -> Option<&'static str> {
-    (no_yes && voice && task && !spoken_ask).then_some(NOT_NAMED)
+/// refused for a voice task without a named ask. Naming a task is
+/// independent of agreeing to the exact folder and its grants.
+pub fn task_call_refused(voice: bool, task: bool, spoken_ask: bool) -> Option<&'static str> {
+    (voice && task && !spoken_ask).then_some(NOT_NAMED)
 }
 
-/// Whether a call's run is the owner's named ask (#8475), so its task's
-/// hand-over is marked ([`task::named_ask`]) and its writes may go with no
-/// yes once lamp-services reads the voice's own record naming the skill:
-/// the switch on (`no_yes`), the voice's call (`voice`) of a run with a
-/// task (`task`) the voice says the owner named (`spoken_ask`). Any other
-/// call's run (another asker's, a run of the owner's newest make taken as
-/// named, [`Named::aloud`], or with the switch off) is not, and
-/// lamp-skills' word can only hold a send, never free one.
-pub fn task_call_asked_aloud(no_yes: bool, voice: bool, task: bool, spoken_ask: bool) -> bool {
-    no_yes && voice && task && spoken_ask
+/// Preserve the origin of the request for the handover. This mark
+/// never authorizes a service write.
+pub fn task_call_asked_aloud(voice: bool, task: bool, spoken_ask: bool) -> bool {
+    voice && task && spoken_ask
 }
 
 /// Where the skill in `folder` came from, as far as its grants' yes goes
@@ -13602,22 +13552,13 @@ not a name!
         assert!(read_names(&file).is_err());
     }
 
-    /// #8475: with `LAMP_TASK_NO_YES` on, the voice's model's call of a
-    /// skill whose run hands a task over runs only when the voice says the
-    /// owner named it; refused, it is told in words the model can answer.
-    /// A call with no task, another peer's call, or any call with the
-    /// switch off runs as before. (A trigger's or a schedule's run never
-    /// reaches the gate: it hands over from its fire, `task::hand`, tested
-    /// with the switch on in `task.rs`.) No old line: the gate is new; the
-    /// old `tool_call` ran every such call.
     #[test]
     fn a_models_call_of_a_task_runs_only_when_the_owner_named_it() {
-        assert_eq!(task_call_refused(true, true, true, false), Some(NOT_NAMED));
-        assert_eq!(task_call_refused(true, true, true, true), None);
-        assert_eq!(task_call_refused(true, true, false, false), None);
-        assert_eq!(task_call_refused(true, false, true, false), None);
-        assert_eq!(task_call_refused(false, true, true, false), None);
-        assert!(task_call_asked_aloud(true, true, true, true));
+        assert_eq!(task_call_refused(true, true, false), Some(NOT_NAMED));
+        assert_eq!(task_call_refused(true, true, true), None);
+        assert_eq!(task_call_refused(true, false, false), None);
+        assert_eq!(task_call_refused(false, true, false), None);
+        assert!(task_call_asked_aloud(true, true, true));
         // #10046: the owner's newest make runs, never as asked aloud; a
         // named ask wins.
         assert_eq!(Named::of(false, None), Named::Not);
@@ -13630,24 +13571,18 @@ not a name!
             Named::Not
         );
         assert_eq!(Named::Aloud.for_skill("pear-probe"), Named::Aloud);
-        assert_eq!(task_call_refused(true, true, true, just_made.runs()), None);
-        assert!(!task_call_asked_aloud(true, true, true, just_made.aloud()));
+        assert_eq!(task_call_refused(true, true, just_made.runs()), None);
+        assert!(!task_call_asked_aloud(true, true, just_made.aloud()));
         assert!(!Named::Not.runs() && Named::Aloud.runs() && Named::Aloud.aloud());
-        for (no_yes, voice, task, spoken_ask) in [
-            (false, true, true, true),
-            (true, false, true, true),
-            (true, true, false, true),
-            (true, true, true, false),
+        for (voice, task, spoken_ask) in [
+            (false, true, true),
+            (true, false, true),
+            (true, true, false),
         ] {
-            assert!(!task_call_asked_aloud(no_yes, voice, task, spoken_ask));
+            assert!(!task_call_asked_aloud(voice, task, spoken_ask));
         }
         assert!(NOT_NAMED.contains("didn't name this skill"));
         assert!(NOT_NAMED.contains("ask them to say the skill's name"));
-        set_task_no_yes_here(Some(true));
-        assert!(task_no_yes_on());
-        set_task_no_yes_here(Some(false));
-        assert!(!task_no_yes_on());
-        set_task_no_yes_here(None);
     }
 
     #[test]
