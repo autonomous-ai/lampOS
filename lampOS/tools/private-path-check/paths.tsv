@@ -32,8 +32,7 @@
 /run/lampos-eyes-camera	own	a folder
 /run/lampos-eyes-camera/camera.sock	keep	a root helper's socket (camera re-authorise)
 /run/lampos-eyes-camera/last	own	one program's own (the camera helper's last run; the PM, Queue c7643304063)
-/run/lampos-eyes-frames	own	a folder
-/run/lampos-eyes-frames/camera.frames	move	camera
+/run/lampos-eyes-frames/camera.frames	moved	camera: lamp-seen reads camera/image (#10393); the eyes' frame link removed (#10541)
 /run/lampos-eyes-image	own	the eyes' folder for camera/image's file, hidden from every other unit (#10303; ruled c7643304063)
 /run/lampos-eyes-image/camera.jpg	keep	the file a topic message points to (camera/image); moved here from /run/lampos-eyes by #10303 (ruled c7643304063)
 /run/lampos-eyes-image/camera.jpg.new	own	the eyes' frame written beside camera.jpg and renamed over it (#10303; ruled c7643304063)
@@ -72,7 +71,7 @@
 /run/lampos-schedule/call.sock	move	calls
 /run/lampos-seen	own	a folder
 /run/lampos-seen/eyes-visits.env	own	one program's own
-/run/lampos-seen/frame-link.env	move	camera
+/run/lampos-seen/frame-link.env	moved	camera: lamp-seen reads camera/image (#10393); its frame-link boots file removed (#10541)
 /run/lampos-services	own	a folder
 /run/lampos-services/admin.sock	move	calls
 /run/lampos-services/tools	move	calls

@@ -67,7 +67,7 @@ fn not_ready_until_the_ring_says_it_drew_the_mark() {
 
 /// A frame the camera captured at `at_us`.
 fn captured(at_us: u64) -> Frame {
-    let mut meta = crate::frames::tests::meta(crate::frames::tests::grant(1));
+    let mut meta = crate::frames::tests::meta(crate::frames::tests::lineage(1));
     meta.dequeue_completed_at_us = at_us;
     meta
 }

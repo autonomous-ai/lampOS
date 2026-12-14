@@ -2855,7 +2855,6 @@ dependencies = [
  "lamp-bus",
  "lamp-camera",
  "lamp-msgs",
- "lamp-turn-owner",
  "rand_core 0.6.4",
  "reqwest",
  "rsa",

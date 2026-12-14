@@ -1,5 +1,6 @@
-//! `lamp-seen serve`: the "no frames" gate on the bus and, given a frame
-//! socket, the camera's frame client behind the ring's mark (#6543). Given
+//! `lamp-seen serve`: the "no frames" gate on the bus and, given the
+//! camera's folder (`--camera-image`), `camera/image`'s frames behind the
+//! ring's mark (#6543, #10152). Given
 //! the account too, activity's bursts go to the perception service (phase
 //! 2); else each copy is dropped. The sitting's timers go out on
 //! `humans/doing`, and each new sighting on `humans/doing_seen`. The opt-in
@@ -10,11 +11,10 @@
 //! Off unless `LAMP_SEEN_ACTIVITY=on`: off, it idles until stopped and
 //! touches nothing (no bus, no file, no socket).
 //!
-//! `lamp-seen frame-link`, run by the product unit before `serve`, keeps
-//! the frame link's two boots for the eyes and this part
-//! ([`lamp_seen::link`]): made once with the switch on, removed with it off.
+//! `lamp-seen visits`, run by the product unit before `serve`, keeps the
+//! eyes' visits file ([`lamp_seen::visits`]) with the switch on, and
+//! removes it with the switch off.
 use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_camera::frames::{FrameClient, Role};
 use lamp_msgs::{
     Diagnostic, DoingSeen, ExpressionState, Faces, HumanDoing, HumanDoingMore, HumanPosture, Level,
     MemoryForgot, MicrophonePrivacy, RoomActivity, RoomPresence, StoodUp,
@@ -24,10 +24,10 @@ use lamp_seen::{
     activity::{self, Activity},
     burst::Pace,
     endpoint::Endpoint,
-    frames::{self, Drained, Frame, Sink, Source, Taker},
+    frames::{self, Sink, Taker},
     gate, hold,
     image_topic::TopicImage,
-    keep, link,
+    keep,
     mark::{BusRing, Marked},
     opt_in,
     opt_in::Reader as _,
@@ -35,10 +35,9 @@ use lamp_seen::{
     pose::{self, Pose},
     said_back::{self, SaidBack, SayService},
     sitting::BREAK_IS_STANDING,
-    switched_on,
+    switched_on, visits,
     watch::Readings,
 };
-use lamp_turn_owner::BootId;
 use std::{
     io,
     path::PathBuf,
@@ -49,7 +48,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: lamp-seen serve [--bus-root ABSOLUTE_PATH] [--opt-in-folder ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH | --frames-socket ABSOLUTE_PATH --own-boot HEX32 --controller-boot HEX32 | --frame-link-file ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n       lamp-seen frame-link [--file ABSOLUTE_PATH] [--socket ABSOLUTE_PATH]\n\nOff unless LAMP_SEEN_ACTIVITY=on: off, it idles and touches nothing. On, it reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (seen-activity.json in\n--opt-in-folder, default /var/lib/lampOS/consent, read again every 2 s and never written),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/lampos-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152); with --frames-socket it is the camera frame link's perception\nconsumer (or, with --frame-link-file, the link and boots that file keeps). Either way\na frame is asked for only while the gate is open and once the ring\nsaid it drew its mark (light/mark, light/mark_drawn). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute (or the cloud's seen_clip, 15-60 s, with LAMP_SEEN_BURST_15S=on) goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), through the voice's say service\n(--say-socket, LAMP_SAY_SOCKET or /run/lampos-say/say.sock), and what was said back is\nkept in --state-folder (default /var/lib/lampos-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With LAMP_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\n       lamp-seen visits --folder ABSOLUTE_PATH\n\nvisits (the product's start step since #10152): with LAMP_SEEN_ACTIVITY=on, keeps eyes-visits.env\n(LAMP_EYES_VISITS=--visits on) in --folder and removes the frame link's file there; off, removes both.\n\nframe-link (kept for units from before #10152): with LAMP_SEEN_ACTIVITY=on, keeps in --file (/run/lampos-seen/frame-link.env)\ntwo new boots from /dev/urandom, made once, as LAMP_EYES_FRAME_LINK=--frame-link SOCKET\n--frame-link-controller HEX32 --frame-link-reader HEX32 and LAMP_EYES_VISITS=--visits on\n(humans/familiar, kept as it was) for lamp-eyes.service, the socket\n--socket (/run/lampos-eyes-frames/camera.frames); off, removes the file.";
+const USAGE: &str = "usage: lamp-seen serve [--bus-root ABSOLUTE_PATH] [--opt-in-folder ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n       lamp-seen visits --folder ABSOLUTE_PATH\n\nOff unless LAMP_SEEN_ACTIVITY=on: off, it idles and touches nothing. On, it reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (seen-activity.json in\n--opt-in-folder, default /var/lib/lampOS/consent, read again every 2 s and never written),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/lampos-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open and once the ring\nsaid it drew its mark (light/mark, light/mark_drawn). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute (or the cloud's seen_clip, 15-60 s, with LAMP_SEEN_BURST_15S=on) goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), through the voice's say service\n(--say-socket, LAMP_SAY_SOCKET or /run/lampos-say/say.sock), and what was said back is\nkept in --state-folder (default /var/lib/lampos-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With LAMP_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\n\nvisits (the product's start step): with LAMP_SEEN_ACTIVITY=on, keeps eyes-visits.env\n(LAMP_EYES_VISITS=--visits on, the eyes' humans/familiar, kept as it was) in --folder for\nlamp-eyes.service; off, removes it.";
 
 /// One step of the loop.
 const TICK: Duration = Duration::from_millis(100);
@@ -63,13 +62,8 @@ struct Config {
     opt_in_folder: PathBuf,
     state_folder: PathBuf,
     say_socket: PathBuf,
-    frames: Option<(PathBuf, BootId, BootId)>,
-    /// The eyes' folder for `camera/image`'s file: frames from the topic,
-    /// in place of the frame link (#10152).
+    /// The eyes' folder for `camera/image`'s file: the frames (#10152).
     camera_image: Option<PathBuf>,
-    /// The frame link's file ([`link::FILE`]), read at start for the
-    /// socket and the boots instead of `frames`.
-    frame_link_file: Option<PathBuf>,
     /// Setup's `backend.json`, the account key, and the server's public
     /// key if given ahead.
     account: Option<(PathBuf, PathBuf, Option<PathBuf>)>,
@@ -84,38 +78,6 @@ fn absolute(value: Option<String>, flag: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn boot(value: Option<String>, flag: &str) -> Result<BootId, String> {
-    let value = value.ok_or(format!("{flag} needs 32 hex digits"))?;
-    if value.len() != 32 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("{flag} needs 32 hex digits"));
-    }
-    link::parse_boot(&value).ok_or(format!("{flag} is not a boot"))
-}
-
-/// `lamp-seen frame-link`'s file and socket.
-#[derive(Debug, PartialEq, Eq)]
-struct FrameLink {
-    file: PathBuf,
-    socket: PathBuf,
-}
-
-fn parse_frame_link(mut args: impl Iterator<Item = String>) -> Result<FrameLink, String> {
-    let mut file = PathBuf::from(link::FILE);
-    let mut socket = PathBuf::from(link::SOCKET);
-    let mut seen = std::collections::BTreeSet::new();
-    while let Some(flag) = args.next() {
-        if !seen.insert(flag.clone()) {
-            return Err(format!("{flag} given twice"));
-        }
-        match flag.as_str() {
-            "--file" => file = absolute(args.next(), &flag)?,
-            "--socket" => socket = absolute(args.next(), &flag)?,
-            _ => return Err(USAGE.into()),
-        }
-    }
-    Ok(FrameLink { file, socket })
-}
-
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
     if args.next().as_deref() != Some("serve") {
         return Err(USAGE.into());
@@ -123,11 +85,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
     let mut bus_root = PathBuf::from(lamp_bus::DEFAULT_ROOT);
     let mut opt_in_folder = PathBuf::from(lamp_msgs::consent::FOLDER);
     let mut state_folder = PathBuf::from(opt_in::STATE_FOLDER);
-    let mut frame_link_file = None;
     let mut camera_image = None;
     let mut say_socket = std::env::var_os("LAMP_SAY_SOCKET")
         .map_or_else(|| PathBuf::from(SayService::DEFAULT_SOCKET), PathBuf::from);
-    let (mut socket, mut own, mut controller, mut run_for) = (None, None, None, None);
+    let mut run_for = None;
     let (mut account, mut key, mut public_key) = (None, None, None);
     let mut seen = std::collections::BTreeSet::new();
     while let Some(flag) = args.next() {
@@ -138,12 +99,8 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
             "--bus-root" => bus_root = absolute(args.next(), &flag)?,
             "--opt-in-folder" => opt_in_folder = absolute(args.next(), &flag)?,
             "--state-folder" => state_folder = absolute(args.next(), &flag)?,
-            "--frame-link-file" => frame_link_file = Some(absolute(args.next(), &flag)?),
             "--camera-image" => camera_image = Some(absolute(args.next(), &flag)?),
             "--say-socket" => say_socket = absolute(args.next(), &flag)?,
-            "--frames-socket" => socket = Some(absolute(args.next(), &flag)?),
-            "--own-boot" => own = Some(boot(args.next(), &flag)?),
-            "--controller-boot" => controller = Some(boot(args.next(), &flag)?),
             "--account" => account = Some(absolute(args.next(), &flag)?),
             "--key" => key = Some(absolute(args.next(), &flag)?),
             "--public-key-file" => public_key = Some(absolute(args.next(), &flag)?),
@@ -158,28 +115,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
             _ => return Err(USAGE.into()),
         }
     }
-    let frames = match (socket, own, controller) {
-        (None, None, None) => None,
-        (Some(socket), Some(own), Some(controller)) => Some((socket, own, controller)),
-        _ => return Err("--frames-socket needs --own-boot and --controller-boot".into()),
-    };
-    if frames.is_some() && frame_link_file.is_some() {
-        return Err("--frames-socket and --frame-link-file are two ways to one link".into());
-    }
-    if camera_image.is_some() && (frames.is_some() || frame_link_file.is_some()) {
-        return Err(
-            "--camera-image and the frame link are two ways to the camera: give one".into(),
-        );
-    }
     let account = match (account, key, public_key) {
         (None, None, None) => None,
-        (Some(_), Some(_), _)
-            if frames.is_none() && frame_link_file.is_none() && camera_image.is_none() =>
-        {
-            return Err(
-                "--account needs --camera-image, --frames-socket or --frame-link-file: nothing to send"
-                    .into(),
-            );
+        (Some(_), Some(_), _) if camera_image.is_none() => {
+            return Err("--account needs --camera-image: nothing to send".into());
         }
         (Some(account), Some(key), public_key) => Some((account, key, public_key)),
         _ => return Err("--account and --key go together".into()),
@@ -189,9 +128,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
         opt_in_folder,
         state_folder,
         say_socket,
-        frames,
         camera_image,
-        frame_link_file,
         account,
         run_for,
     })
@@ -334,53 +271,7 @@ fn said_word(said: opt_in::Said) -> &'static str {
     }
 }
 
-/// The camera, as this part reads it: `camera/image` (the product) or the
-/// frame link.
-enum Camera {
-    Topic(Box<TopicImage>),
-    Link(Drained<FrameClient>),
-}
-
-impl Source for Camera {
-    fn connected(&self) -> bool {
-        match self {
-            Self::Topic(topic) => topic.connected(),
-            Self::Link(link) => link.connected(),
-        }
-    }
-    fn connect(&mut self) -> std::io::Result<bool> {
-        match self {
-            Self::Topic(topic) => topic.connect(),
-            Self::Link(link) => link.connect(),
-        }
-    }
-    fn outstanding(&self) -> Option<u64> {
-        match self {
-            Self::Topic(topic) => topic.outstanding(),
-            Self::Link(link) => link.outstanding(),
-        }
-    }
-    fn request(&mut self, max_age_us: u32) -> std::io::Result<u64> {
-        match self {
-            Self::Topic(topic) => topic.request(max_age_us),
-            Self::Link(link) => link.request(max_age_us),
-        }
-    }
-    fn poll(&mut self, jpeg: &mut Vec<u8>) -> std::io::Result<Option<Frame>> {
-        match self {
-            Self::Topic(topic) => topic.poll(jpeg),
-            Self::Link(link) => link.poll(jpeg),
-        }
-    }
-    fn disconnect(&mut self) {
-        match self {
-            Self::Topic(topic) => topic.disconnect(),
-            Self::Link(link) => link.disconnect(),
-        }
-    }
-}
-
-type Frames = (Taker<Camera>, Marked<BusRing, Outlet>);
+type Frames = (Taker<TopicImage>, Marked<BusRing, Outlet>);
 
 fn health(publisher: &mut Publisher, gate: Result<(), gate::Closed>, frames: Option<&Frames>) {
     let activity = frames.and_then(|(_, marked)| marked.inner().activity.as_deref());
@@ -448,6 +339,7 @@ fn health(publisher: &mut Publisher, gate: Result<(), gate::Closed>, frames: Opt
             );
     }
     diagnostic = match frames {
+        // No --camera-image; the words are kept as readers of diagnostics know them.
         None => diagnostic.with("frames", "no frame socket"),
         Some((taker, marked)) => {
             let counts = taker.counts();
@@ -544,48 +436,15 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     } else {
         frames::EVERY_US
     };
-    // The product's link: the socket and boots `lamp-seen frame-link` kept
-    // for the eyes and this part.
-    let from_file = match config.frame_link_file.as_deref().map(link::read) {
-        None => None,
-        Some(Ok(Some(link))) => {
-            eprintln!("lamp-seen: the frame link is {}", link.socket.display());
-            Some((link.socket, link.reader, link.controller))
-        }
-        Some(Ok(None)) => {
-            eprintln!("lamp-seen: no frame link kept: no frame is asked for");
-            None
-        }
-        Some(Err(error)) => {
-            eprintln!(
-                "lamp-seen: the frame link could not be read ({error}): no frame is asked for"
-            );
-            None
-        }
-    };
     // No frame without the ring's mark: no mark asked for, no frames.
-    let camera = match (&config.camera_image, config.frames.clone().or(from_file)) {
-        // The product: `camera/image`, read as the eyes keep it (#10152).
-        (Some(folder), _) => {
-            eprintln!(
-                "lamp-seen: frames from camera/image in {}",
-                folder.display()
-            );
-            Some(Camera::Topic(Box::new(TopicImage::new(&bus, folder))))
-        }
-        (None, None) => None,
-        // Read on a thread of its own, so the link is drained however
-        // long a step takes (the camera's 0.5 s stall rule).
-        (None, Some((socket, own, controller))) => {
-            Some(Camera::Link(Drained::new(FrameClient::new(
-                &socket,
-                Role::Perception,
-                own,
-                controller,
-                lamp_camera::MAX_FRAME_BYTES,
-            ))?))
-        }
-    };
+    // The camera is `camera/image`, read as the eyes keep it (#10152).
+    let camera = config.camera_image.as_deref().map(|folder| {
+        eprintln!(
+            "lamp-seen: frames from camera/image in {}",
+            folder.display()
+        );
+        TopicImage::new(&bus, folder)
+    });
     let mut frames: Option<Frames> = match camera {
         None => None,
         Some(camera) => Some((
@@ -879,6 +738,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             taker.step(gate, now, marked);
             // The journal: each burst and posture sample, and its answer.
             let stopped = match gate {
+                // The camera lost or its lineage changed; the journal's words are kept as they were.
                 Ok(()) => "the link lost or its grant changed".to_owned(),
                 Err(closed) => format!("gate {}", closed.as_str()),
             };
@@ -930,40 +790,27 @@ fn doing_due(said: Option<Instant>, raised: bool) -> bool {
     raised || said.is_none_or(|at| at.elapsed() >= HumanDoing::EVERY)
 }
 
-/// `lamp-seen frame-link`: the link kept with the switch on, removed off.
-fn frame_link(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
-    let FrameLink { file, socket } = parse_frame_link(args)?;
-    let on = switched_on(std::env::var(ENVIRONMENT).ok().as_deref());
-    match link::prepare(&file, &socket, on, link::new_boot)? {
-        link::Prepared::Kept(_) => {
-            eprintln!("lamp-seen: the frame link kept in {}", file.display())
-        }
-        link::Prepared::Made(_) => {
-            eprintln!("lamp-seen: a new frame link kept in {}", file.display())
-        }
-        link::Prepared::Off => {}
-    }
-    Ok(())
-}
-
-/// `lamp-seen visits --folder DIR`: the product's start step since #10152
-/// (`link::visits_only`): the eyes' visits file kept, no frame link.
+/// `lamp-seen visits --folder DIR`: the product's start step
+/// ([`visits::keep`]): the eyes' visits file kept with the switch on,
+/// removed with it off.
 fn visits(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
     let folder = match (args.next().as_deref(), args.next(), args.next()) {
         (Some("--folder"), folder, None) => absolute(folder, "--folder")?,
         _ => return Err("usage: lamp-seen visits --folder ABSOLUTE_PATH".into()),
     };
     let on = switched_on(std::env::var(ENVIRONMENT).ok().as_deref());
-    link::visits_only(&folder, on)?;
+    visits::keep(&folder, on)?;
     Ok(())
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1).peekable();
-    if args.peek().map(String::as_str) == Some("frame-link") {
-        args.next();
-        return frame_link(args);
-    }
+    run_args(std::env::args().skip(1))
+}
+
+/// The command and its arguments, as `run` is given them after the
+/// program's name: `visits`, or `serve`'s.
+fn run_args(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = args.peekable();
     if args.peek().map(String::as_str) == Some("visits") {
         args.next();
         return visits(args);
@@ -1037,10 +884,9 @@ mod tests {
     }
 
     /// #10152: the product reads `camera/image` (--camera-image, the eyes'
-    /// folder), never with the frame link beside it, and an account with it
-    /// has something to send.
+    /// folder), and an account with it has something to send.
     #[test]
-    fn camera_image_is_the_camera_without_the_link() {
+    fn camera_image_is_the_camera() {
         let config = parse(args(
             "serve --camera-image /run/lampos-eyes-image --account /run/c/account --key /run/c/key",
         ))
@@ -1049,15 +895,41 @@ mod tests {
             config.camera_image,
             Some(PathBuf::from("/run/lampos-eyes-image"))
         );
-        assert!(config.frames.is_none() && config.frame_link_file.is_none());
         assert!(config.account.is_some());
-        assert!(
-            parse(args(
-                "serve --camera-image /run/lampos-eyes-image --frame-link-file /run/x/f.env"
-            ))
-            .is_err()
-        );
         assert!(parse(args("serve --camera-image relative/folder")).is_err());
+    }
+
+    /// The eyes' private frame link is gone (#10152): its options are
+    /// refused, never taken in silence.
+    #[test]
+    fn the_frame_links_options_are_refused() {
+        let hex = "0123456789abcdef0123456789abcdef";
+        for bad in [
+            "serve --frame-link-file /run/x/f.env".to_owned(),
+            format!(
+                "serve --frames-socket /run/x/camera.frames --own-boot {hex} --controller-boot {hex}"
+            ),
+            format!("serve --own-boot {hex}"),
+        ] {
+            assert!(parse(args(&bad)).is_err(), "{bad}");
+        }
+    }
+
+    /// `lamp-seen frame-link`, the start step of units from before #10393,
+    /// is refused at the dispatch with the usage, before anything is read,
+    /// written or served.
+    #[test]
+    fn the_frame_link_command_is_refused_at_the_dispatch() {
+        for line in [
+            "frame-link",
+            "frame-link --file /run/x/f.env --socket /run/x/camera.frames",
+        ] {
+            let error = run_args(args(line)).unwrap_err().to_string();
+            assert!(
+                error.starts_with("usage: lamp-seen serve"),
+                "{line}: {error}"
+            );
+        }
     }
 
     #[test]
@@ -1069,111 +941,50 @@ mod tests {
             PathBuf::from(lamp_msgs::consent::FOLDER)
         );
         assert_eq!(config.state_folder, PathBuf::from("/var/lib/lampos-seen"));
-        assert!(config.frames.is_none());
+        assert!(config.camera_image.is_none());
         let config = parse(args("serve --state-folder /tmp/seen-state")).unwrap();
         assert_eq!(config.state_folder, PathBuf::from("/tmp/seen-state"));
-        assert!(config.frame_link_file.is_none());
         let config = parse(args("serve --say-socket /run/x/say.sock")).unwrap();
         assert_eq!(config.say_socket, PathBuf::from("/run/x/say.sock"));
-        let hex = "0123456789abcdef0123456789abcdef";
-        let config = parse(args(&format!(
-            "serve --frames-socket /run/x/camera.frames --own-boot {hex} --controller-boot {hex} --run-for-ms 5"
-        )))
-        .unwrap();
-        assert!(config.frames.is_some());
+        let config = parse(args("serve --camera-image /run/x/image --run-for-ms 5")).unwrap();
+        assert!(config.camera_image.is_some());
         assert!(config.account.is_none());
         assert_eq!(config.run_for, Some(Duration::from_millis(5)));
-        let config = parse(args(&format!(
-            "serve --frames-socket /run/x/camera.frames --own-boot {hex} --controller-boot {hex} --account /run/c/account --key /run/c/key"
-        )))
-        .unwrap();
-        assert_eq!(
-            config.account,
-            Some((
-                PathBuf::from("/run/c/account"),
-                PathBuf::from("/run/c/key"),
-                None
-            ))
-        );
-        // The product's line: the link from its file, the account's two
-        // files by path, never their contents.
+        // The product's line: the camera from camera/image's folder, the
+        // account's two files by path, never their contents.
         let config = parse(args(
-            "serve --bus-root /run/lampos-bus --say-socket /run/lampos-say/say.sock --opt-in-folder /var/lib/lampOS/consent --state-folder /var/lib/lampos-seen --frame-link-file /run/lampos-seen/frame-link.env --account /run/credentials/lamp-seen.service/account --key /run/credentials/lamp-seen.service/key",
+            "serve --bus-root /run/lampos-bus --say-socket /run/lampos-say/say.sock --opt-in-folder /var/lib/lampOS/consent --state-folder /var/lib/lampos-seen --camera-image /run/lampos-eyes-image --account /run/credentials/lamp-seen.service/account --key /run/credentials/lamp-seen.service/key",
         ))
         .unwrap();
         assert_eq!(
-            config.frame_link_file,
-            Some(PathBuf::from("/run/lampos-seen/frame-link.env"))
+            config.camera_image,
+            Some(PathBuf::from("/run/lampos-eyes-image"))
         );
         assert_eq!(config.state_folder, PathBuf::from("/var/lib/lampos-seen"));
-        assert!(config.frames.is_none());
-        assert!(config.account.is_some());
-        for bad in [
-            "serve --account /a --key /k".to_owned(),
-            format!(
-                "serve --frames-socket /x --own-boot {hex} --controller-boot {hex} --frame-link-file /f"
-            ),
-            "serve --frame-link-file relative".to_owned(),
-            format!(
-                "serve --frames-socket /x --own-boot {hex} --controller-boot {hex} --account /a"
-            ),
-            format!(
-                "serve --frames-socket /x --own-boot {hex} --controller-boot {hex} --account /a --key k"
-            ),
-            format!(
-                "serve --frames-socket /x --own-boot {hex} --controller-boot {hex} --public-key-file /p"
-            ),
-        ] {
-            assert!(parse(args(&bad)).is_err(), "{bad}");
-        }
+        assert_eq!(
+            config.account,
+            Some((
+                PathBuf::from("/run/credentials/lamp-seen.service/account"),
+                PathBuf::from("/run/credentials/lamp-seen.service/key"),
+                None
+            ))
+        );
         for bad in [
             "",
             "run",
-            "serve --frames-socket /run/x/camera.frames",
+            "serve --account /a --key /k",
+            "serve --camera-image /x --account /a",
+            "serve --camera-image /x --account /a --key k",
+            "serve --camera-image /x --public-key-file /p",
             "serve --bus-root relative",
             "serve --say-socket relative",
             "serve --state-folder relative",
             "serve --state-folder",
-            "serve --own-boot 00 --controller-boot 00 --frames-socket /x",
             "serve --run-for-ms 0",
             "serve --bus-root /a --bus-root /b",
             "serve --other",
         ] {
             assert!(parse(args(bad)).is_err(), "{bad}");
-        }
-        assert!(
-            parse(args(&format!(
-                "serve --frames-socket /x --own-boot {} --controller-boot {hex}",
-                "0".repeat(32)
-            )))
-            .is_err(),
-            "a zero boot"
-        );
-    }
-
-    #[test]
-    fn the_frame_link_command_line() {
-        assert_eq!(
-            parse_frame_link(args("")).unwrap(),
-            FrameLink {
-                file: PathBuf::from("/run/lampos-seen/frame-link.env"),
-                socket: PathBuf::from("/run/lampos-eyes-frames/camera.frames"),
-            }
-        );
-        assert_eq!(
-            parse_frame_link(args("--file /a/f.env --socket /b/s.frames")).unwrap(),
-            FrameLink {
-                file: PathBuf::from("/a/f.env"),
-                socket: PathBuf::from("/b/s.frames"),
-            }
-        );
-        for bad in [
-            "--file relative",
-            "--file /a --file /b",
-            "--other",
-            "--socket",
-        ] {
-            assert!(parse_frame_link(args(bad)).is_err(), "{bad}");
         }
     }
 }

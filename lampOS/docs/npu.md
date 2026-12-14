@@ -106,7 +106,7 @@ ways (`faces::Settings`):
 - **Only lamp-eyes.** A connection is taken only from
   `lamp-eyes.service` run as the service's own user (`lampos`), as the
   kernel names the connector (`SO_PEERCRED` and its pid's cgroup, as the
-  eyes' frame link checks lamp-seen). Any other is closed unanswered and
+  eyes' frames socket checks lamp-control). Any other is closed unanswered and
   counted; the journal says the first and each hundredth.
 - **The model, pinned.** The converted model,
   `yunet_2023mar_320x256_int16.nb`, 208,480 bytes, SHA-256

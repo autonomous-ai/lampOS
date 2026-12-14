@@ -32,8 +32,8 @@
 //!   ([`Sink::max_age_us`]), and none is asked until [`FRESH_US`] after
 //!   it. Each frame passed takes the next its own ask: one mark for each
 //!   frame.
-//! - **Sending stops** ([`Sink::stopped`]: the gate closes, the link is
-//!   lost, the grant changes, the process stops): the mark is let go, no
+//! - **Sending stops** ([`Sink::stopped`]: the gate closes, the camera is
+//!   lost, the lineage changes, the process stops): the mark is let go, no
 //!   longer asked for, and its ask forgotten, so a word from the ring that
 //!   came before the next ask counts for nothing. The ring keeps a mark at
 //!   most until its claim lapses: a blink is the dot for 0.6 s, the claim
