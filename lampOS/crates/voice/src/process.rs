@@ -22,7 +22,7 @@ pub(crate) use ring_startup::RingStartup;
 pub const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
 /// A worker's readiness bound in place of [`WORKER_STARTUP_TIMEOUT`] for its
 /// first ready in this process when it is started while the system is young
-/// ([`YOUNG_BOOT`]) and `LAMP_VOICE_YOUNG_BOOT_GRACE=on` (#7224: lamp-c0a4's
+/// ([`YOUNG_BOOT`]) (#7224: lamp-c0a4's
 /// cold boot, load 7.9, a worker missed its 3 s twice within 67 s of boot).
 pub const YOUNG_BOOT_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long in all the `second` worker's ready is waited for when it is
@@ -38,10 +38,7 @@ pub const SECOND_READY_BOUND: Duration = Duration::from_secs(12);
 const SECOND_READY_RETRIES: u32 = 3;
 /// How long after boot, on `CLOCK_BOOTTIME`, the system counts as young.
 pub const YOUNG_BOOT: Duration = Duration::from_secs(120);
-const YOUNG_BOOT_GRACE: &str = "LAMP_VOICE_YOUNG_BOOT_GRACE";
-/// The roles that have said ready once in this process with the grace's
-/// switch on, each once: a worker of one of them started again is given no
-/// young-boot grace. With the switch off it is never touched.
+/// Roles already ready once in this process use their normal deadline on restart.
 static READY_ONCE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// How long a worker whose peer went during startup is waited for to end
 /// ([`Worker::ended_or`]).
@@ -97,16 +94,12 @@ fn since_boot() -> Option<Duration> {
     }
 }
 
-/// Whether a worker started now is given the young-boot grace: the switch
-/// on, its role not yet ready once in this process, and the system up less
-/// than [`YOUNG_BOOT`]. Gives how long the system was up when it is.
-/// `since_boot` is read only with the switch on.
+/// Only the first readiness for a role can get extra time during early boot.
 fn young_boot_grace(
-    on: bool,
     since_boot: impl FnOnce() -> Option<Duration>,
     ready_before: bool,
 ) -> Option<Duration> {
-    if !on || ready_before {
+    if ready_before {
         return None;
     }
     since_boot().filter(|up| *up < YOUNG_BOOT)
@@ -120,19 +113,16 @@ fn readiness_bound(grace: Option<Duration>) -> Duration {
     }
 }
 
-/// The readiness bound for `role`'s worker, read as it is spawned, with the
-/// switch read by `var`, and whether the switch is on (for [`ready_noted`]);
-/// one journal line when the grace is given (#7224).
-fn startup_bound(role: &str, var: impl Fn(&str) -> Option<std::ffi::OsString>) -> (Duration, bool) {
-    let on = var(YOUNG_BOOT_GRACE).is_some_and(|value| value == "on");
-    let ready_before = || {
+/// Select the readiness deadline at spawn and log any extra time granted.
+fn startup_bound(role: &str) -> Duration {
+    let ready_before = {
         READY_ONCE
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .any(|ready| ready == role)
     };
-    let grace = young_boot_grace(on, since_boot, on && ready_before());
+    let grace = young_boot_grace(since_boot, ready_before);
     let bound = readiness_bound(grace);
     if let Some(up) = grace {
         eprintln!(
@@ -141,7 +131,7 @@ fn startup_bound(role: &str, var: impl Fn(&str) -> Option<std::ffi::OsString>) -
             bound.as_secs()
         );
     }
-    (bound, on)
+    bound
 }
 
 /// The journal line for the `second` worker's deadline moved on once more:
@@ -155,13 +145,8 @@ fn second_retry_line(waited: u128, window: u128, retry: u32) -> String {
     )
 }
 
-/// Notes that `role`'s worker has said ready, with the grace's switch on
-/// only, and each role once, so [`READY_ONCE`] holds at most one entry a
-/// role and the switch off leaves it untouched.
-fn ready_noted(role: &str, grace_on: bool) {
-    if !grace_on {
-        return;
-    }
+/// Record the first successful readiness for each role in this process.
+fn ready_noted(role: &str) {
     let mut ready = READY_ONCE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -617,7 +602,7 @@ impl Worker {
             extra,
             &var,
         ))?;
-        let (bound, grace_on) = startup_bound(role, &var);
+        let bound = startup_bound(role);
         let mut worker = Self {
             channels,
             child,
@@ -632,7 +617,7 @@ impl Worker {
             after_terminate: None,
         };
         worker.wait_until_ready(directory, bound, &mut on_wait)?;
-        ready_noted(role, grace_on);
+        ready_noted(role);
         Ok(worker)
     }
 
@@ -1222,11 +1207,11 @@ mod fixture_tests {
     const YOUNG: fn() -> Option<Duration> = || Some(Duration::from_secs(31));
     const NOT_YOUNG: fn() -> Option<Duration> = || Some(Duration::from_secs(300));
 
-    /// With LAMP_VOICE_YOUNG_BOOT_GRACE=on a worker started 31 s after boot
+    /// A worker started 31 s after boot
     /// has 10 s for its first ready, so one ready at 5 s starts (#7224).
     #[test]
-    fn a_worker_started_young_with_the_grace_on_is_ready_at_five_seconds() {
-        let bound = readiness_bound(young_boot_grace(true, YOUNG, false));
+    fn a_worker_started_young_is_ready_at_five_seconds() {
+        let bound = readiness_bound(young_boot_grace(YOUNG, false));
         assert_eq!(bound, YOUNG_BOOT_STARTUP_TIMEOUT);
         let (ready, moved) = capture_waited("capture", bound, Some(Duration::from_secs(5)));
         ready.unwrap();
@@ -1236,8 +1221,8 @@ mod fixture_tests {
     /// The grace's 10 s still end a worker that never says ready, named
     /// with how long it waited.
     #[test]
-    fn a_worker_started_young_with_the_grace_on_that_never_says_ready_ends_at_ten_seconds() {
-        let bound = readiness_bound(young_boot_grace(true, YOUNG, false));
+    fn a_worker_started_young_that_never_says_ready_ends_at_ten_seconds() {
+        let bound = readiness_bound(young_boot_grace(YOUNG, false));
         let waited = waited_ms(capture_waited("capture", bound, None).0);
         assert!((10_000..11_000).contains(&waited), "waited {waited} ms");
     }
@@ -1245,40 +1230,17 @@ mod fixture_tests {
     /// Past the boot's first two minutes, or a role already ready once in
     /// this process, the grace is not given: the usual 3 s.
     #[test]
-    fn a_worker_started_after_two_minutes_with_the_grace_on_ends_at_three_seconds() {
-        assert_eq!(young_boot_grace(true, NOT_YOUNG, false), None);
-        assert_eq!(young_boot_grace(true, || None, false), None);
-        assert_eq!(young_boot_grace(true, YOUNG, true), None);
-        let bound = readiness_bound(young_boot_grace(true, NOT_YOUNG, false));
+    fn a_worker_started_after_two_minutes_ends_at_three_seconds() {
+        assert_eq!(young_boot_grace(NOT_YOUNG, false), None);
+        assert_eq!(young_boot_grace(|| None, false), None);
+        assert_eq!(young_boot_grace(YOUNG, true), None);
+        let bound = readiness_bound(young_boot_grace(NOT_YOUNG, false));
         let waited = waited_ms(capture_waited("capture", bound, Some(Duration::from_secs(5))).0);
         assert!((3000..4000).contains(&waited), "waited {waited} ms");
     }
 
-    /// Off, a young start is as before: 3 s, and the boot clock not read.
     #[test]
-    fn a_worker_started_young_with_the_grace_off_ends_at_three_seconds() {
-        let grace = young_boot_grace(
-            false,
-            || panic!("boot clock read with the grace off"),
-            false,
-        );
-        assert_eq!(grace, None);
-        let waited = waited_ms(
-            capture_waited(
-                "capture",
-                readiness_bound(grace),
-                Some(Duration::from_secs(5)),
-            )
-            .0,
-        );
-        assert!((3000..4000).contains(&waited), "waited {waited} ms");
-    }
-
-    /// A ready is noted only with the switch on, and each role once, so the
-    /// set stays bounded by the roles across every run's spawns, and the
-    /// switch off never touches it.
-    #[test]
-    fn a_ready_is_noted_once_a_role_and_only_with_the_grace_on() {
+    fn a_ready_is_noted_once_per_role() {
         let noted = |role: &str| {
             READY_ONCE
                 .lock()
@@ -1293,34 +1255,19 @@ mod fixture_tests {
             Some(Duration::from_secs(1)),
         );
         ready.unwrap();
-        ready_noted("grace-off-probe", false);
-        ready_noted("grace-off-probe", false);
-        assert_eq!(noted("grace-off-probe"), 0);
-        ready_noted("grace-on-probe", true);
-        ready_noted("grace-on-probe", true);
-        assert_eq!(noted("grace-on-probe"), 1);
+        assert_eq!(noted("other-probe"), 0);
+        ready_noted("grace-probe");
+        ready_noted("grace-probe");
+        assert_eq!(noted("grace-probe"), 1);
         // A role noted ready is given no grace on its next start.
-        assert_eq!(
-            young_boot_grace(true, YOUNG, noted("grace-on-probe") > 0),
-            None
-        );
+        assert_eq!(startup_bound("grace-probe"), WORKER_STARTUP_TIMEOUT);
     }
 
-    /// The switch is read as `on` exactly, by the spawning process's `var`.
     #[test]
-    fn the_grace_is_on_only_for_on_exactly() {
-        let given = |value: &'static str| {
-            startup_bound("grace-probe", move |name| {
-                (name == "LAMP_VOICE_YOUNG_BOOT_GRACE").then(|| value.into())
-            })
-            .0
-        };
-        assert_eq!(given("off"), WORKER_STARTUP_TIMEOUT);
-        assert_eq!(given("ON"), WORKER_STARTUP_TIMEOUT);
-        assert_eq!(
-            startup_bound("grace-probe", |_| None).0,
-            WORKER_STARTUP_TIMEOUT
-        );
+    fn the_grace_ends_exactly_two_minutes_after_boot() {
+        let last = YOUNG_BOOT - Duration::from_millis(1);
+        assert_eq!(young_boot_grace(|| Some(last), false), Some(last));
+        assert_eq!(young_boot_grace(|| Some(YOUNG_BOOT), false), None);
     }
 
     #[test]
