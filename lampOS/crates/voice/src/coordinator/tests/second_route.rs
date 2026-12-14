@@ -315,7 +315,7 @@ struct Script {
     near_name_ms: Option<u64>,
     /// Alone, a line told as the step's call (`StepCall`) has words that
     /// were the lamp's name alone (#3923): the route says so
-    /// (`StepCallHeard`) and ends it idle, as the engine does.
+    /// (`StepCallHeard`) before handling the turn as usual.
     heard_as_call: bool,
     /// With `heard_as_call`, an earlier line's words come back late, just
     /// before the call's own `StepCallHeard` (the Reviewer-lead on #4006).
@@ -1386,11 +1386,6 @@ impl Peers {
                             });
                         }
                         queued.push_back(ProviderOutput::StepCallHeard { request });
-                        queued.push_back(ProviderOutput::TurnComplete {
-                            request,
-                            idle: true,
-                        });
-                        continue;
                     }
                     if !live && self.script.second_waits_first && self.ended.len() == 1 {
                         if let Some(text) = self.script.second_hears {
@@ -6625,54 +6620,12 @@ fn with_the_switch_the_eyes_camera_is_permitted_with_the_microphone_through_the_
     }
 }
 
-/// #1803: in onboarding's near-call try window the person calls the lamp's
-/// name for the measurement, and an answer within a second of it spoils the
-/// try. The voice holds its reply to that call, on Gemini Live and on the
-/// second route alone: the turn ends unanswered, nothing is played, and it is
-/// not counted as a sound. The hold is the step's own rule
-/// (`Onboarding::near_holds_reply`), read on its evidence.
+/// Even a short question overlapping a measured name gets a normal turn.
 #[test]
-fn a_call_in_the_near_call_window_is_not_answered_on_either_route() {
+fn a_line_in_the_near_call_window_is_answered_on_either_route() {
     let _one = super::pilot_faults::one_session();
     for only in [false, true] {
-        let held = run(Script {
-            second: false,
-            only,
-            near_window_ms: Some(0),
-            near_name_ms: Some(200),
-            mute_at_frame: Some(300),
-            second_hears: Some("Lamp."),
-            heard_as_call: true,
-            ..Script::question(Live::Answer(12))
-        });
-        held.assert_clean();
-        assert!(held.played(1).is_empty(), "{only}: {}", held.summary());
-        let endpoint = held.events("local_endpoint");
-        assert_eq!(endpoint.len(), 1, "{endpoint:?}");
-        assert!(endpoint[0].get("not_speech").is_none());
-        if only {
-            // The second route is told it is the step's call and never
-            // answers the name alone, so its End goes on for its words
-            // (#3923): they reach the step as its call by text.
-            assert!(endpoint[0].get("onboarding_near_call").is_none());
-            let calls = held.events("onboarding_text_call");
-            assert_eq!(calls.len(), 1, "{}", held.summary());
-            assert_eq!(calls[0]["taken"], true);
-        } else {
-            assert_eq!(held.finished(1)["outcome"], "onboarding_near_call");
-            assert!(endpoint[0]["onboarding_near_call"].is_string());
-        }
-    }
-}
-
-/// #1803, the reviewer on #1964: in the same window only the name is held.
-/// A line with no name heard ("skip that") and one with more said than a
-/// call ("Lamp, can we skip this?", 1.8 s) are answered as any other.
-#[test]
-fn a_line_that_is_more_than_the_name_is_answered_in_the_near_call_window() {
-    let _one = super::pilot_faults::one_session();
-    for only in [false, true] {
-        for (name, speech_frames) in [(None, 60), (Some(200), 180)] {
+        for (name, speech_frames) in [(None, 60), (Some(200), 60), (Some(200), 180)] {
             let answered = run(Script {
                 second: false,
                 only,
@@ -6762,7 +6715,7 @@ fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
             assert_eq!(calls.len(), 1, "{}", run.summary());
             assert_eq!(calls[0]["turn"], 1);
             assert_eq!(calls[0]["taken"], true, "{calls:?}");
-            assert!(run.played(1).is_empty(), "{}", run.summary());
+            assert_eq!(run.played(1), vec![SECOND; 48], "{}", run.summary());
         } else {
             assert!(calls.is_empty(), "{calls:?}");
         }
@@ -6775,7 +6728,7 @@ fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
 /// never came back (no "at the line's end") and nothing reached the step.
 /// A line begun 0.8 s after the prompt's end, heard by the detector, is
 /// told the second route as the step's call, its End goes on, and its words
-/// reach the step as a call by text; nothing is played.
+/// reach the step as a call by text while its answer plays.
 #[test]
 fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_step_by_text() {
     let _one = super::pilot_faults::one_session();
@@ -6796,7 +6749,7 @@ fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_ste
         "{}",
         run.summary()
     );
-    assert!(run.played(1).is_empty(), "{}", run.summary());
+    assert_eq!(run.played(1), vec![SECOND; 48], "{}", run.summary());
     let ended = run
         .seen
         .second
@@ -6811,7 +6764,7 @@ fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_ste
 /// c0a4, 28 October (#3923, c2): "Hey Lamp." begun as the step was coming
 /// to wait for a call was answered as a turn, never told as the step's
 /// call. A line whose Start came before the step waited is told once it
-/// does, before its End, so the route leaves the name alone to the step.
+/// does, before its End, so the step gets the evidence too.
 #[test]
 fn a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does() {
     let _one = super::pilot_faults::one_session();
@@ -6828,7 +6781,7 @@ fn a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does() {
     let told = run.events("onboarding_step_call");
     assert_eq!(told.len(), 1, "{}", run.summary());
     assert_eq!(told[0]["late"], true, "{told:?}");
-    assert!(run.played(1).is_empty(), "{}", run.summary());
+    assert_eq!(run.played(1), vec![SECOND; 48], "{}", run.summary());
     assert_eq!(run.events("onboarding_text_call").len(), 1);
 }
 

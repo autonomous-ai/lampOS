@@ -6395,33 +6395,9 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// Whether onboarding's near-call step holds the reply to the utterance
-/// whose speech began at `began_us`, at `at_us` (#1803): its try window is
-/// open and the lamp's name was heard as it began, so it is the person
-/// calling the lamp for the measurement, and the lamp's answer would spoil
-/// the try. Nothing outside the step is held.
-fn near_call_window(
-    onboarding: Option<&crate::onboarding::Onboarding>,
-    began_us: Option<u64>,
-    at_us: u64,
-) -> bool {
-    let Some(began_us) = began_us else {
-        return false;
-    };
-    #[cfg(test)]
-    if let Some(held) = TEST_NEAR.with(|near| {
-        near.borrow()
-            .as_ref()
-            .map(|flow| flow.holds_reply(began_us, at_us))
-    }) {
-        return held;
-    }
-    onboarding.is_some_and(|walk| walk.near_holds_reply(began_us, at_us))
-}
-
 /// Whether onboarding's `how_you_sound` waits for a call now (#3504), from
-/// its name prompt to its try's judgement: a line begun now is told the
-/// second route as `StepCall`, so only the lamp's name is never answered.
+/// its name prompt to its try's judgement. The second route reports a
+/// matching name as measurement evidence alongside normal turn handling.
 fn step_call(onboarding: Option<&crate::onboarding::Onboarding>) -> bool {
     #[cfg(test)]
     if let Some(waits) = TEST_NEAR.with(|near| {
@@ -6513,7 +6489,7 @@ fn near_call_line_ended(onboarding: Option<&mut crate::onboarding::Onboarding>, 
 
 /// Whether the sentence part's window of onboarding's `how_you_sound` is
 /// open at `at_us` (#1803): a line that ends in it is the person's sentence.
-/// Unlike a name in the near-call window, its End goes on, so the words
+/// Its End goes on, so the words
 /// come back; its answer is held (the turn ends as its words arrive, or as
 /// its first answer audio does), and the words are counted, never kept.
 fn sentence_window(onboarding: Option<&crate::onboarding::Onboarding>, at_us: u64) -> bool {
@@ -7004,10 +6980,6 @@ fn conversation_with_gate_inner(
     // (`LAMP_SHORT_SOUNDS`): until it is answered the lamp does not ponder
     // it, and the room and the provider do not count it as talk.
     let mut sound_turn: Option<u64> = None;
-    // A call heard during the near-call step's try window (#1803): it ends
-    // unanswered, however long it runs past the window, if it is no more
-    // than a call.
-    let mut near_call_turn: Option<u64> = None;
     // The turn whose line began in the sentence window (#1803): marked
     // count-only to the provider, its words are counted for onboarding and
     // kept nowhere, and its answer is neither played, published nor kept.
@@ -10785,28 +10757,6 @@ fn conversation_with_gate_inner(
                     }),
                 step => step,
             };
-            // An utterance ending in the near-call window is held too, even
-            // if no block of it was (#1803); but only a call: one with more
-            // said than the name ("can we skip this?") goes on as any other.
-            if matches!(step, AdmissionStep::End(_)) {
-                if near_call_window(
-                    onboarding.as_ref(),
-                    speech_levels.front().map(|(at, _)| *at),
-                    monotonic_us(),
-                ) {
-                    near_call_turn = reply.as_ref().map(|current| current.owner.turn());
-                }
-                if speech_levels.len() > usize::from(crate::activity::CALL_SPEECH_BLOCKS) {
-                    near_call_turn = None;
-                }
-            }
-            // On the second route a call told as the step's (`StepCall`) is
-            // not held (#3923): the route itself never answers the name
-            // alone, and its End must go on for its words to come back as
-            // the step's call by text. Held, the line had no words (c0a4,
-            // requests 3 and 5), and its kept sound was carried into the
-            // next line, which then was no bare name and was answered
-            // (request 7, "Hey Lamp"). On Live the hold stands.
             // A line still going on, never told as the step's call because
             // the step did not wait for one as it began (its Start came
             // before the prompt's playback was known whole, or the walk was
@@ -10838,16 +10788,6 @@ fn conversation_with_gate_inner(
                     trace,
                     json!({"kind":"onboarding_step_call","turn":turn,"late":true,"at_us":monotonic_us()}),
                 )?;
-            }
-            if near_call_turn
-                .is_some_and(|held| step_call_lines.iter().any(|(turn, _)| *turn == held))
-                && (rig.provider.role == "second"
-                    || rig
-                        .second
-                        .as_ref()
-                        .is_some_and(second::Route::second_active))
-            {
-                near_call_turn = None;
             }
             match step {
                 AdmissionStep::None => {}
@@ -11749,13 +11689,6 @@ fn conversation_with_gate_inner(
                         return Err(io::Error::other("speech continuation lost its owner").into());
                     };
                     let turn = current.owner.turn();
-                    if near_call_window(
-                        onboarding.as_ref(),
-                        speech_levels.front().map(|(at, _)| *at),
-                        monotonic_us(),
-                    ) {
-                        near_call_turn = Some(turn);
-                    }
                     let mut resumed = None;
                     if early.as_ref().is_some_and(|early| early.holds(turn)) {
                         // The end was sent early: nothing more goes to the
@@ -11979,54 +11912,39 @@ fn conversation_with_gate_inner(
                 }
                 AdmissionStep::End(audio)
                     if reply.as_ref().is_some_and(|current| {
-                        near_call_turn == Some(current.owner.turn())
-                            || crate::not_speech::dropped(
-                                speech_levels.len(),
-                                took_over_turn == Some(current.owner.turn()),
-                                crate::not_speech::own_words_ago(
-                                    last_spoke_us,
-                                    stopped_at_us,
-                                    monotonic_us(),
-                                ),
-                                said_close(&speech_levels, &loud_blocks, &rise),
-                                short_sounds || simple_call,
-                                room.busy() && !simple_call,
-                                crate::not_speech::just_stopped(
-                                    stopped_at_us,
-                                    last_spoke_us,
-                                    monotonic_us(),
-                                ),
-                            )
+                        crate::not_speech::dropped(
+                            speech_levels.len(),
+                            took_over_turn == Some(current.owner.turn()),
+                            crate::not_speech::own_words_ago(
+                                last_spoke_us,
+                                stopped_at_us,
+                                monotonic_us(),
+                            ),
+                            said_close(&speech_levels, &loud_blocks, &rise),
+                            short_sounds || simple_call,
+                            room.busy() && !simple_call,
+                            crate::not_speech::just_stopped(
+                                stopped_at_us,
+                                last_spoke_us,
+                                monotonic_us(),
+                            ),
+                        )
                     }) =>
                 {
-                    // A sound, not something said, or the person calling the
-                    // lamp's name for the near-call step (#1803). It is not
-                    // sent on as a finished question: the turn ends here,
-                    // unanswered.
-                    let near_call = reply
-                        .as_ref()
-                        .is_some_and(|current| near_call_turn == Some(current.owner.turn()));
+                    // Only a sound. A setup call follows normal turn handling.
                     if let Some(current) = reply.as_ref() {
                         let mut endpoint_record = json!({"kind":"local_endpoint","owner":current.owner,"turn":current.owner.turn(),"at_us":at,
                                 "last_block_host_read_us":audio.captured_at_us,
                                 "includes_silence_wait_ms":detector.last_endpoint().map_or(detector.endpoint_silence_ms(), EndpointDecision::quiet_ms),
                                 "acoustic_speech_end":null});
-                        if near_call {
-                            endpoint_record["onboarding_near_call"] = json!(
-                                "held: the name alone, heard in the near-call step's try window, so the lamp does not answer it"
-                            );
-                        } else {
-                            endpoint_record["not_speech"] = json!({"speech_blocks":speech_levels.len(),"fewer_than":crate::not_speech::SCRAP_BLOCKS,
+                        endpoint_record["not_speech"] = json!({"speech_blocks":speech_levels.len(),"fewer_than":crate::not_speech::SCRAP_BLOCKS,
                                 "said_close":said_close(&speech_levels, &loud_blocks, &rise),
                                 "last_blocks":last_blocks(&judged_blocks)});
-                        }
-                        if !near_call
-                            && crate::not_speech::just_stopped(
-                                stopped_at_us,
-                                last_spoke_us,
-                                monotonic_us(),
-                            )
-                        {
+                        if crate::not_speech::just_stopped(
+                            stopped_at_us,
+                            last_spoke_us,
+                            monotonic_us(),
+                        ) {
                             endpoint_record["not_speech"]["after_stop"] = json!(true);
                             eprintln!(
                                 "lamp-voice: a short sound just after the lamp was stopped is not taken as a request"
@@ -12051,16 +11969,7 @@ fn conversation_with_gate_inner(
                     if let Some(stop) = reply.as_ref().and_then(|current| current.told_stop) {
                         stop_untold.given_back(stop);
                     }
-                    cancel_reply(
-                        owner,
-                        reply,
-                        trace,
-                        if near_call {
-                            "onboarding_near_call"
-                        } else {
-                            "not_speech"
-                        },
-                    )?;
+                    cancel_reply(owner, reply, trace, "not_speech")?;
                     speaker_pending = None;
                     provider_queue.clear();
                     snapshot = owner.snapshot(now())?;
