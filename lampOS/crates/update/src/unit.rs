@@ -304,7 +304,6 @@ mod tests {
         "LAMP_NAME_NOTE_BUSY",
         "LAMP_CUT_KEEPS_NAME",
         "LAMP_SHORT_SOUNDS",
-        "LAMP_WAIT_KEEPS_ANSWER",
     ];
 
     /// The clock and opening context need no per-lamp provider file: use

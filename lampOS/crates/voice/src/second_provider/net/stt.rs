@@ -2140,11 +2140,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// #3068's P3: the wait words' stream (`RelayEars::for_waits`, which
-    /// connects with the coordinator's read as it is) asks with the unit's
-    /// key terms after the lamp's name.
+    /// #3068's P3: the coordinator’s speech config adds the unit’s key
+    /// terms after the lamp’s name.
     #[test]
-    fn the_wait_words_stream_asks_with_the_units_key_terms() {
+    fn the_coordinators_config_asks_with_the_units_key_terms() {
         let directory =
             std::env::temp_dir().join(format!("lamp-voice-wait-key-terms-{}", std::process::id()));
         let config = proxy_second_json(&directory);

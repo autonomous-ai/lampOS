@@ -86,7 +86,6 @@ Environment=LAMP_SPOKEN_TO=on
 Environment=LAMP_STALLS=on
 # Switch group 1, 17 Oct 07:5x (the owner: build 100% / quality 90% by Monday; merged features switched on and measured
 # group by group, the battery before and after): conversation and attention.
-Environment=LAMP_WAIT_KEEPS_ANSWER=on
 Environment=LAMP_NAMES=checked
 Environment=LAMP_MARK_WEIRD=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on

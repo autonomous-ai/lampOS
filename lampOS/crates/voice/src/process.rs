@@ -3441,8 +3441,6 @@ fn second_route_worker_environment(
         // An empty answer to a line said by name asked again (#3704).
         // A wordless cut-in that ended the answer asks a short question.
         crate::cut_in_wordless::ENVIRONMENT,
-        // Or, in a busy room or soon after another, picks the answer up again.
-        crate::cut_in_wordless::RESUMES_ENVIRONMENT,
         // A cut-in's prompt journaled, a debug switch (#6218).
         crate::cut_in_prompt_log::ENVIRONMENT,
         // An ask cut by a line let out that only declines is answered (#5961).
@@ -3816,7 +3814,6 @@ mod tests {
             crate::live_fact::SEEN_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
             crate::cut_in_wordless::ENVIRONMENT,
-            crate::cut_in_wordless::RESUMES_ENVIRONMENT,
             crate::cut_in_prompt_log::ENVIRONMENT,
             crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
             crate::dont_know::ENVIRONMENT,
@@ -5007,7 +5004,6 @@ mod tests {
                     || name == crate::live_fact::SEEN_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
                     || name == crate::cut_in_wordless::ENVIRONMENT
-                    || name == crate::cut_in_wordless::RESUMES_ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
                     || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
@@ -5212,7 +5208,6 @@ mod tests {
                     "LAMP_CUT_ASK_ANSWERED=on",
                     "LAMP_CUT_IN_PROMPT_LOG=on",
                     "LAMP_CUT_IN_WORDLESS_ASKS=on",
-                    "LAMP_CUT_IN_WORDLESS_RESUMES=on",
                     "LAMP_DESK_OWNER_HOLD=on",
                     "LAMP_EYES_SPEAKING=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",

@@ -230,45 +230,6 @@ fn only_a_confident_end_keeps_its_answer_back_for_the_grace() {
     );
 }
 
-/// `LAMP_ENDPOINT_PAUSE_JOIN` (Sixth's P3 on #4916): a sound set off in the
-/// grace is heard as any sound while an answer waits, so a cough that ended
-/// or went quiet is let go and the kept answer goes on; one still waiting
-/// at the grace's decision point (1.4 s after the line's speech ended) is
-/// let go when quiet for 300 ms, else it takes the turn then, while the
-/// answer is still kept back. Any other verdict stands as judged.
-#[test]
-fn a_sound_in_the_grace_is_decided_by_its_end_and_a_cough_let_go() {
-    let speech_end = 10_000_000;
-    let by = crate::pause_join::decide_by(speech_end);
-    assert_eq!(by, 11_400_000);
-    // Before the decision point: as judged.
-    for judged in [
-        WhileAnswerWaits::Wait,
-        WhileAnswerWaits::Decide,
-        WhileAnswerWaits::LetGo("ended"),
-    ] {
-        assert_eq!(in_the_grace(judged, speech_end, 0, by - 1), judged);
-    }
-    // At it: still talking takes the turn; quiet for 300 ms is let go.
-    assert_eq!(
-        in_the_grace(WhileAnswerWaits::Wait, speech_end, 5, by),
-        WhileAnswerWaits::Decide
-    );
-    assert_eq!(
-        in_the_grace(WhileAnswerWaits::Wait, speech_end, WAIT_QUIET_BLOCKS, by),
-        WhileAnswerWaits::LetGo("quiet")
-    );
-    // A cough that ended is let go however late.
-    assert_eq!(
-        in_the_grace(WhileAnswerWaits::LetGo("ended"), speech_end, 0, by + 1),
-        WhileAnswerWaits::LetGo("ended")
-    );
-    assert_eq!(
-        in_the_grace(WhileAnswerWaits::Stop, speech_end, 0, by),
-        WhileAnswerWaits::Stop
-    );
-}
-
 /// The same caller (#9697 goal 2): the line's speech goes before its
 /// end only with the one simple rule, never for a local-only turn, and never into
 /// the End's last slot; its numbers are the detector's speech blocks.
