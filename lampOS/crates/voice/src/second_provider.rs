@@ -13044,9 +13044,6 @@ async fn spoken(
         crate::thread::close_now(Some(request));
         // A reminder's ring this line cut is held, not rung once more.
         let _ = shared.emit(ProviderOutput::StopAnswered { request }).await;
-        // A line of theirs, answered by the lamp's own stop line: they went
-        // on from any make whose turn was cut (`worker::made_running`).
-        crate::make_skill_local::person_went_on(request);
         // `LAMP_SIMPLE_CALL`: the rule hears of the stop as of a hand's, at
         // the stop, and the stop's own line counts from it.
         shared.stop_said();
@@ -21635,11 +21632,6 @@ async fn answer(
     // next line, which may be someone else's.
     if heard && let Ok(mut thread) = crate::thread::THREAD.lock() {
         thread.line_of(request, &said);
-    }
-    // A line the person said with words, answered: they went on from any
-    // make whose turn was cut before it (`worker::made_running`).
-    if heard && said.chars().any(char::is_alphanumeric) {
-        crate::make_skill_local::person_went_on(request);
     }
     // `LAMP_KEEP_QUIETLY`: an offer to keep said at most once a
     // conversation, never about a thing offered before, never on small
