@@ -33,7 +33,8 @@
 # alone (no servo moves), to check it.
 # Lamp body v2 (kyle-aus, 14 Dec, posed by hand on lamp-f76a; NOT in use until
 # the lead says so): BODY_V2=yes cycles rest -> lower stand -> high stand ->
-# rest, holding each stand 4 s, in place of the measured stand and the swings.
+# rest: at each stand a 4 s hold, then base yaw +-250 and wrist roll +-300
+# (kyle-aus: servos 1 and 4 move too), in place of the measured stand.
 # The lower stand keeps the elbow (servo 3) folded, so it does almost no work
 # (many servo 3s overheat at the old stand): shoulder +431, elbow +1, head
 # pitch -994 from this lamp's rest. The high stand moves servos 2, 3 and 5:
@@ -409,6 +410,18 @@ except OSError:
 soak = CpuSoak(say)
 if CPU_ON:
     soak.start(); atexit.register(soak.stop)
+
+
+def swing(at):
+    """Base yaw +-YAW_SWING, then wrist roll +-ROLL_SWING, back to where they stood."""
+    for y in (at[1] + YAW_SWING, at[1] - YAW_SWING, at[1]):
+        goal(1, y); watch({1: y}, MOVE_TIMEOUT)
+    # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
+    # so without this swing servo 4 only ever held still
+    for r in (at[4] + ROLL_SWING, at[4] - ROLL_SWING, at[4]):
+        goal(4, r); watch({4: r}, MOVE_TIMEOUT)
+
+
 t0 = time.time(); cycles = 0
 for sid in FOLD:
     goal(sid, FOLD[sid], 300)
@@ -429,16 +442,12 @@ while not fatal[0] and time.time() - t0 < MINUTES * 60:
             for sid in FOLD:
                 goal(sid, pose[sid])
             watch(pose, MOVE_TIMEOUT); hold(pose, HOLD)
+            swing(pose)
     else:
         for sid in FOLD:
             goal(sid, STAND[sid])
         watch(STAND, MOVE_TIMEOUT); hold(STAND, HOLD)
-        for y in (STAND[1] + YAW_SWING, STAND[1] - YAW_SWING, STAND[1]):
-            goal(1, y); watch({1: y}, MOVE_TIMEOUT)
-        # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
-        # so without this swing servo 4 only ever held still
-        for r in (STAND[4] + ROLL_SWING, STAND[4] - ROLL_SWING, STAND[4]):
-            goal(4, r); watch({4: r}, MOVE_TIMEOUT)
+        swing(STAND)
     for sid in FOLD:
         goal(sid, FOLD[sid])
     folded = watch(FOLD, MOVE_TIMEOUT)
