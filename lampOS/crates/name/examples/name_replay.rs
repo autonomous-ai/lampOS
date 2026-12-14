@@ -13,8 +13,8 @@
 //!   44-byte-header WAV, as `lamp-name check` reads it.
 //! - Each file is given to `Hearer` 20 ms at a time under `Quiet` with
 //!   the start's silence before it, exactly as `check` does
-//!   (the product unit: `--step-ms 10 --wake 0.03`, both the defaults here;
-//!   `--least` is the bar the woken grids are told, 0.9).
+//!   (the product uses `--step-ms 10` with all grids active).
+//!   Pass `--wake 0.03` only to compare the former cascade.
 //! - One `Hearings` runs for each of `--bars` on the same scores: 0.9 is
 //!   what the lamp says on `name/heard`, 0.5 what `--near 0.5` says on
 //!   `name/near`. A line a hearing:
@@ -53,7 +53,7 @@ fn given() -> Result<Given, String> {
         bars: vec![0.5, 0.9],
         least: 0.9,
         step_ms: 10,
-        wake: Some(0.03),
+        wake: None,
         scores: false,
         fresh: true,
         files: Vec::new(),
