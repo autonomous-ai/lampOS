@@ -71,7 +71,7 @@ recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 
 `--device bus:mic1` reads `mic1/audio` off the bus (320-sample, 16 kHz, mono S16LE blocks, as `lamp-sim --microphone`
 publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
-`ears/level`, `ears/sudden`, `ears/classes` and `ears/body` are the lamp's own code; it works only on the privacy route
+`ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
 (`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
 and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `LAMP_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/lampOS/consent/room-sounds.json`; it is read only with this device. It is refused with `LAMP_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as lamp-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`LAMP_SOUNDS=on`).
 
@@ -301,41 +301,4 @@ behind LAMP_EARS_CLASSES". Guard mode's watch reads the topic
 
 ## Body sounds of the person near the lamp (#7685)
 
-`LAMP_EARS_BODY_SOUNDS=on` (exactly `on`) adds a person's own sounds to what the
-same YAMNet already scores: a cough (class 42), a throat cleared (43), a sneeze
-(44), a sniff (45) and a wheeze (37, `yamnet_class_map.csv`). It acts only where
-the room sounds do (`LAMP_EARS_CLASSES=on`, the model, and the person's yes);
-with it off nothing extra is computed or sent. On or off, `ears/classes` is byte for
-byte what it was: the five body scores are never in `SoundScores`, they go from the
-model to the detector inside lamp-ears and no further (a test pins the scores' five
-keys, and another that no other crate, skill or script names them). Each sound heard
-past a measured bar is told once on its own topic:
-
-| Topic | Type | Kind | What |
-|---|---|---|---|
-| `ears/body` | `BodySound` | event | One sound: its `class` (`cough`, `throat_clear`, `sneeze`, `sniff`, `wheeze`), its `score` and `at_us` (the end of the window that held it, on the capture clock). No audio, no words, no name. |
-
-A sound spans two or three overlapping patches, so it is told once, on the
-rise past its class's bar; it is told again only after the score has fallen
-under 70% of the bar and the class's refractory has passed (`body_sounds::Detector`).
-Nothing is told while the lamp speaks into the patch, nor unless the voice's state
-is fresh and says it is not speaking (a stale or missing state counts as speaking, so
-with no voice running nothing is told). A score over its bar while the lamp speaks, or
-inside the refractory, is used up: it is not told later in the same sound. A skill counts the events
-("four coughs in five minutes") with nothing recorded.
-
-**Bars are measured, not guessed.** `body_sounds::BARS` ships every class unmeasured
-(`None`): a class with no measured bar is never told. A bar is set only from the
-recorded sounds of a person who agreed, at the lamp's own microphone (20 each of
-real coughs, sneezes, throat-clears and sniffs, and 60 other sounds: speech,
-laughter, the lamp's own voice, typing, a desk thump, a chair), checked for false
-alarms over an hour of ordinary office sound logged as scores only; a class that
-cannot catch 9 of 10 of its own sounds with under one false alarm an hour is not
-published (the row in [lamp-runs.md](lamp-runs.md)).
-
-**A person's body is theirs.** The scores and the events stay on the lamp: never
-sent to the cloud, never in telemetry or the usage reports, never kept in memory
-or the records unless the person asks, and the voice never reads them (it never
-answers a cough as if spoken to). `crates/ears/tests/body_sounds_stay_home.rs`
-fails if a part that leaves the lamp or lasts names the topic or the type.
-
+The classifier publishes room scores only. It no longer computes or publishes individual body sound events.

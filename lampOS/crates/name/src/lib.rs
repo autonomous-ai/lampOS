@@ -9,7 +9,6 @@
 //!   microphone hears, and give a score for "the name was just said".
 //! - [`quiet`]: leading silence for the models and loudness diagnostics.
 //! - [`said`]: when a run of scores is one hearing, and what is said of it.
-//! - [`not_self`]: the common start of a name and near hearing.
 //!
 //! It keeps no sound and writes none down: samples are held for about a
 //! fifth of a second, until they are the numbers the models work on, and
@@ -19,7 +18,5 @@
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
 pub mod hear;
-pub mod moving;
-pub mod not_self;
 pub mod quiet;
 pub mod said;

@@ -56,11 +56,6 @@ impl Hearings {
         })
     }
 
-    /// When the hearing going on began, if one is.
-    pub fn began(&self) -> Option<Instant> {
-        self.open.map(|(began, _)| began)
-    }
-
     fn close(&mut self, now: Instant) -> Option<NameHeard> {
         self.close_at(now, now)
     }
@@ -166,8 +161,7 @@ mod tests {
     /// inside one call ends the name's hearing at its first peak, and the
     /// higher peak after the dip is held off. The name is still heard
     /// once, at the bar or over it: the dip lowers the score said, it never
-    /// loses the call. Fifth's 52e6 clue (a near at 0.972 and no request)
-    /// is cause 2 in `not_self`.
+    /// loses the call.
     #[test]
     fn issue_6114_a_dip_inside_a_call_still_says_the_name_once() {
         let start = Instant::now();

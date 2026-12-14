@@ -465,22 +465,6 @@ pub fn gesture_pause_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// `LAMP_BODY_OWN_RANGES=on` (#3558): the body reads each joint's own
-/// stored limits at start and bounds the lamp by them (`Limits::own_ranges`).
-pub const OWN_RANGES: &str = "LAMP_BODY_OWN_RANGES";
-
-/// Whether a value of [`OWN_RANGES`] turns the bound on.
-pub fn own_ranges_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether the body reads the servos' own ranges and keeps to them: `LAMP_BODY_OWN_RANGES=on`, or the app's reach taken
-/// ([`crate::moves::app_reach_enabled`], the switch with the map read and holding), which reads them for its 90%. The switch alone,
-/// with no map, leaves them off (the reviewer-lead's P1 on #8983: the product's line must change nothing on a lamp with no map).
-pub fn own_ranges_enabled(own: Option<&str>, app: Option<&str>, map_guards: bool) -> bool {
-    own_ranges_from(own) || crate::moves::app_reach_enabled(app, map_guards)
-}
-
 pub use crate::moves::{APP_REACH, app_reach_from};
 
 /// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501): a long strain sits the arm
@@ -1442,7 +1426,7 @@ pub struct Limits {
     /// conversation begins (#2668).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gesture_pause: bool,
-    /// `LAMP_BODY_OWN_RANGES=on` (#3558): each joint's own stored limits
+    /// With guarded app reach, each joint's own stored limits
     /// are read at start; a home, folded arm, stand or pitch window outside
     /// them is refused, and a head or base goal outside them (less
     /// `OWN_RANGE_MARGIN`) ends the run on `Stop::Window`, as an arm goal
@@ -3338,7 +3322,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
     }
 
     /// Whether `goal` may be written to `joint`. A head or base goal must be
-    /// inside its joint's window (0..=4095 without `LAMP_BODY_OWN_RANGES`),
+    /// inside its joint's window (0..=4095 without `Limits::own_ranges`),
     /// or, for a joint that lies past its window (last read, else last
     /// written), between where it lies and the window and inside its own
     /// stored range: back toward the window, never farther out (#3504).

@@ -6497,24 +6497,12 @@ fn with_the_mapped_app_reach_a_yaw_move_past_a_configured_reach_below_250_is_dro
     );
 }
 
-/// The reviewer-lead's P1 on #8983: `LAMP_BODY_APP_REACH=on` with no map (every product lamp until its file ships) leaves the
-/// servos' own ranges off and a sent move held to today's reach as it is taken, as with the switch off; with the map read and
-/// holding, both as the app's reach needs them.
+/// A map alone or an app reach switch alone preserves the default bounds.
 #[test]
-fn the_app_reach_switch_without_a_map_leaves_own_ranges_off_and_moves_at_todays_reach() {
+fn move_admission_uses_app_reach_only_with_a_guarding_map() {
     use crate::moves::{Reach, admission_reach};
-    assert!(
-        !own_ranges_enabled(None, Some("on"), false),
-        "APP_REACH=on without a map turned own ranges on"
-    );
     assert_eq!(admission_reach(Some("on"), false, 250), Reach::today(250));
-    assert!(own_ranges_enabled(None, Some("on"), true));
     assert_eq!(admission_reach(Some("on"), true, 250), Reach::ANY);
-    assert!(
-        own_ranges_enabled(Some("on"), None, false),
-        "OWN_RANGES=on alone still reads them"
-    );
-    assert!(!own_ranges_enabled(None, None, true));
     assert_eq!(admission_reach(None, true, 250), Reach::today(250));
 }
 

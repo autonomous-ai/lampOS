@@ -174,7 +174,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   head does not follow a found face yet. A container has no webcam, so there the flag changes nothing useful.
 - Real room sounds and the name follow the microphone (`--microphone`, or the page's with `--page`/`--page-audio`): when `lamp-ears` and
   `lamp-name` are beside lamp-sim, it starts the product's own `lamp-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter,
-  door and footsteps on `ears/classes`, and with `LAMP_EARS_BODY_SOUNDS=on` coughs, sneezes, sniffs and wheezes on `ears/body`) and the
+  door and footsteps on `ears/classes`) and the
   product's own `lamp-name`
   (`--microphone mic1`, the unit's thresholds: "Hey Lamp" on `name/heard`, which the body turns to, see below). Both read the microphone off the bus (`mic1/audio`). Turning the microphone on is the developer's own yes to hearing their room
   and voice, said once at start, and kept as the yes the product's code asks for in the lamp's own folder

@@ -1,5 +1,5 @@
 //! The room's sound chain on the simulator: with a microphone on (`--microphone`, or the page's with `--page`/`--page-audio`), the real
-//! `lamp-ears` (the room sound classes and the body sounds, YAMNet on the CPU) and the real `lamp-name` ("Hey Lamp") read it off the bus
+//! `lamp-ears` (the room sound classes, YAMNet on the CPU) and the real `lamp-name` ("Hey Lamp") read it off the bus
 //! (`mic1/audio`), when both programs are beside lamp-sim.
 //!
 //! Turning the microphone on (the flag, or the browser's permission for the page) IS the developer's yes to hearing their own room and
@@ -61,9 +61,9 @@ pub fn apply(launch: &Launch, command: &mut std::process::Command) {
 }
 
 /// The said-once line: what is heard and from which microphone.
-pub const TOLD: &str = "lamp-sim: the microphone is on, so the room's sounds (speech, music, laughter, door, footsteps, and coughs, sneezes, sniffs, wheezes) and the name \"Hey Lamp\" are heard from it, by the product's own lamp-ears and lamp-name; nothing is recorded or kept";
+pub const TOLD: &str = "lamp-sim: the microphone is on, so the room's sounds (speech, music, laughter, door and footsteps) and the name \"Hey Lamp\" are heard from it, by the product's own lamp-ears and lamp-name; nothing is recorded or kept";
 
-/// `lamp-ears --device bus:mic1` with the room-sound classes and the body sounds, on the lamp's bus, the no-slide route the real voice's lease rides.
+/// `lamp-ears --device bus:mic1` with the room-sound classes, on the lamp's bus, the no-slide route the real voice's lease rides.
 pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
     Launch {
         program: bin.join(EARS),
@@ -76,7 +76,6 @@ pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
         env: [
             ("LAMP_PRIVACY_CONTROLS", "no-slide".to_owned()),
             ("LAMP_EARS_CLASSES", "on".to_owned()),
-            ("LAMP_EARS_BODY_SOUNDS", "on".to_owned()),
             (
                 "LAMP_EARS_CLASSES_MODEL",
                 folder.join(YAMNET[0]).display().to_string(),
@@ -232,7 +231,6 @@ mod tests {
         };
         assert_eq!(env("LAMP_PRIVACY_CONTROLS"), Some("no-slide"));
         assert_eq!(env("LAMP_EARS_CLASSES"), Some("on"));
-        assert_eq!(env("LAMP_EARS_BODY_SOUNDS"), Some("on"));
         assert_eq!(env("LAMP_EARS_CLASSES_MODEL"), Some("/m/yamnet.onnx"));
         assert_eq!(
             env("LAMP_EARS_ROOM_SOUNDS_FILE"),

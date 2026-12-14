@@ -10,6 +10,14 @@ trong tầm nhìn. Dòng này không chứa tên, mã khuôn mặt, hình ảnh 
 nói của bất kỳ ai. Nếu thiếu dữ liệu hoặc dữ liệu đã hết hạn, đèn bỏ qua
 dòng này và không chờ.
 
+## Dọn các tuỳ chọn chưa dùng (14/12/2026)
+
+Đèn dùng ngưỡng gọi bình thường cả khi di chuyển. Tiến trình nhận tên
+không chạy mô hình dừng riêng. Đèn vẫn xử lý yêu cầu dừng qua giọng nói.
+Khi ứng dụng được phép điều khiển theo bản đồ tầm với hợp lệ, thân đèn
+vẫn đọc giới hạn của từng khớp. Đèn không chấm điểm tiếng ho hay hắt hơi,
+không liếc theo lời nhận xét và không tải âm thanh từ URL. Mỗi lần tìm
+trong bộ nhớ cục bộ đều tạo lại vector của câu hỏi.
 ## Ghi chú bộ nhớ trong lượt nói (13/12/2026)
 
 Đã bỏ tuỳ chọn đưa ghi chú bộ nhớ lên đầu yêu cầu. Như trước đây trên đèn,
@@ -787,19 +795,6 @@ trong 1.5 s thì không có câu chờ. Nhật ký ghi một dòng, không có l
 người, kèm tên lệnh gọi và tên công tắc. Tắt: như cũ, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
-
-## Bộ nhớ đệm câu hỏi (#9388, `LAMP_MEMORY_EMBED_CACHE`)
-
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
-trường của nó khi khởi động, cùng `LAMP_MEMORY_SEMANTIC=on` (chỉ backend
-local). Khi bật, vector câu hỏi của một lần tìm theo nghĩa được giữ tối đa 32
-cái trong 120 giây; cùng chữ đó hỏi lại trong thời gian ấy thì không nhúng lại
-(~180 ms trên một đèn). Chỉ giữ câu hỏi, không giữ dòng đã lưu; mọi lần quên
-như trước. Người dùng không nhận thấy gì: một câu hỏi lặp lại trong hai phút
-được trả lời sớm hơn một chút. Lần tìm của công cụ recall hiếm khi trùng chữ
-với lần tìm trước, nên riêng nó tiết kiệm ít.
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
 ## Truy xuất gộp (#9681, `LAMP_MEMORY_RECALL_FUSED`)
 
