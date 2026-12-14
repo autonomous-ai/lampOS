@@ -2102,3 +2102,9 @@ Bản đầy đủ: [second-voice.md](../second-voice.md).
 Giọng nói không thêm nhận xét về nét mặt, hoạt động, tên đã lưu hay gợi ý
 hỏi tiếp. Tin tác vụ dùng thời hạn trả lời thông thường, không kể lại tin cũ
 hay thêm tên máy và tài khoản. Khi thiết lập, đèn không hỏi về biểu cảm.
+
+## Giữ phần cuối câu nói nhỏ (#10529)
+
+Khi đèn im lặng, sáu khối tiếng nói 10 ms trong 300 ms gần nhất có thể
+mở lượt nói dù bị ngắt quãng. Ngưỡng là 0,35 như trong lượt đang nói.
+Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị xóa.
