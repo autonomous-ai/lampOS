@@ -21,22 +21,18 @@ const NAME: &str = lamp_setup::SUBSCRIBER;
 const USAGE: &str = "\
 usage: lamp-setup COMMAND [OPTIONS]
   recover --config FILE [--enable]
-      With LAMP_WIFI_RECOVERY=on (#3020), on a set-up lamp: 90 s off every
-      known network, and not joining one, opens setup's hotspot and page as
-      a fresh lamp's, its marker and the person's data kept; the saved
-      network is tried every 2 min with no phone on it; back on a network,
-      recovery ends. With LAMP_WIFI_KEEP_TRYING=on too, a loss never opens
-      the hotspot: the station is started again after 90 s, then less often
-      up to every 10 min. Either way SIGUSR1 (the reset pinhole's short
-      press, from watch-reset) opens the hotspot at once, nothing wiped.
-      Off, it says so and exits 0.
+      On a set-up lamp (#3020): off every known network, and not joining
+      one, the station is started again after 90 s, then less often up to
+      every 10 min, and the hotspot never opens by itself. SIGUSR1 (the
+      reset pinhole's short press, from watch-reset) opens setup's hotspot
+      and page at once, nothing wiped.
   serve --config FILE --plan FILE [--seconds N] [--enable]
       The lamp's first boot, started by the keeper when the setup marker is
       missing: finish an interrupted reset, bring up the lamp's hotspot and
       answer V1's setup API until the home's Wi-Fi is joined and the
       person's settings are saved; then write the marker, and go on
-      answering for 10 minutes so the page can follow the lamp. With
-      LAMP_FIRST_VOLUME=on (#5551), just before the marker: the speaker's
+      answering for 10 minutes so the page can follow the lamp. Just
+      before the marker (#5551): the speaker's
       softvol \"Speaker\" at 70%, stored, once per setup.
   check --plan FILE
       Check a reset plan and print it. Touches nothing.
@@ -111,7 +107,7 @@ usage: lamp-setup COMMAND [OPTIONS]
       Paths only, never a line.
   wake
       From power-on until the voice asks for the ring: the waking face
-      (#1681). Only with LAMP_WAKING_FACE=on; otherwise it exits at once.
+      (#1681).
   shutdown [--dry-run]
       Hand shutdown-now to a unit of its own (lamp-setup-shutdown), outside
       lampos.target, so stopping the lamp cannot stop it (#3697).
@@ -517,9 +513,10 @@ impl Recovering {
 }
 
 /// `recover` (#3020): a set-up lamp whose saved network is gone opens
-/// setup's hotspot after 90 s, only with its switch on. One look every 5 s.
+/// its station started again and again, and setup's hotspot only when the
+/// person asks. One look every 5 s.
 fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::recover::{Act, KEEP_TRYING, Recovery, SWITCH, Seen, on};
+    use lamp_setup::recover::{Act, Recovery, Seen};
     use lamp_setup::wifi::{Host, ImageHost};
     // First of all (docs/setup.md, "Setting the Wi-Fi again"): the reset
     // pinhole's short press is asked of this process by `ASK_SIGNAL`, whose
@@ -541,8 +538,8 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
             ])
             .is_ok()
     };
-    // Before the switch is read (#4863): a lamp left a hotspot, by a power
-    // cut above all, has no client network whether recovery is on or off.
+    // First (#4863): a lamp left a hotspot, by a power cut above all, has no
+    // client network.
     match lamp_setup::recover::at_start(
         &mut ImageHost::new(),
         std::path::Path::new("/"),
@@ -558,33 +555,16 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         ),
         None => {}
     }
-    if !on(std::env::var(SWITCH).ok().as_deref()) {
-        eprintln!("lamp-setup: recover: off ({SWITCH} is not on)");
-        return Ok(true);
-    }
     if !config.marker.exists() {
         eprintln!("lamp-setup: recover: this lamp is not set up; setup itself serves");
         return Ok(true);
     }
-    let keep_trying = on(std::env::var(KEEP_TRYING).ok().as_deref());
-    // For lamp-cloud's `recovery`, only for a lamp whose hotspot opens on a
-    // loss: kept on trying, it never does, so the app is not told it will,
-    // and a Wi-Fi change says its own lost line at once. The runtime folder
-    // goes with the unit.
-    if keep_trying {
-        eprintln!(
-            "lamp-setup: recover: {KEEP_TRYING}=on: a lost network never opens the hotspot; the saved network is tried again and again"
-        );
-    } else if let Err(error) = std::fs::write(lamp_setup::recover::ON_FILE, "") {
-        eprintln!(
-            "lamp-setup: recover: {}: {error}",
-            lamp_setup::recover::ON_FILE
-        );
-    }
     let (stop, mut stopped) = tokio::sync::watch::channel(false);
     stop_on_terminate(&runtime, stop)?;
     let begun = std::time::Instant::now();
-    let mut policy = Recovery::keeping_on(keep_trying);
+    // A lost network never opens the hotspot (docs/setup.md, "When the
+    // saved network is gone").
+    let mut policy = Recovery::keeping_on(true);
     let mut open: Option<Recovering> = None;
     eprintln!("lamp-setup: recover: watching {}", config.interface);
     loop {
@@ -721,13 +701,9 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         if was && !policy.recovering() {
             if seen.online {
                 eprintln!("lamp-setup: recover: back on a network; recovery ends");
-            } else if keep_trying {
-                eprintln!(
-                    "lamp-setup: recover: the try did not join, or the radio is busy: the hotspot closes; the saved network is tried again"
-                );
             } else {
                 eprintln!(
-                    "lamp-setup: recover: the try is waiting for an address, or the radio is busy: lost afresh, the hotspot after 90 s more without a network"
+                    "lamp-setup: recover: the try did not join, or the radio is busy: the hotspot closes; the saved network is tried again"
                 );
             }
             if let Some(open) = open.take() {
@@ -1604,16 +1580,8 @@ fn setup_light(on: bool, _: &Arc<Mutex<Status>>) -> Option<Light> {
 }
 
 /// `wake`: the waking face until the voice asks for the ring
-/// (`lamp_setup::wake`), only with its switch on.
+/// (`lamp_setup::wake`).
 fn wake() -> Result<bool, Box<dyn std::error::Error>> {
-    let switch = std::env::var(lamp_setup::wake::SWITCH).ok();
-    if !lamp_setup::wake::switched_on(switch.as_deref()) {
-        eprintln!(
-            "lamp-setup: the waking face is off ({} is not on); the ring is the voice's",
-            lamp_setup::wake::SWITCH
-        );
-        return Ok(true);
-    }
     let socket = Path::new(lamp_ring::waking::RELEASE_SOCKET);
     // One left from an earlier start; the unit's runtime folder is fresh.
     if std::fs::symlink_metadata(socket)

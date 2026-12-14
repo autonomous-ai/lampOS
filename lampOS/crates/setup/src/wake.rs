@@ -9,9 +9,6 @@
 //! If no voice has asked within [`UNWELL_AFTER`], the face turns pale and
 //! slow ([`lamp_ring::waking::UNWELL`]) and stays so, still waiting to be
 //! asked: a voice that never started.
-//!
-//! Off unless `LAMP_WAKING_FACE=on` ([`SWITCH`]): then `lamp-setup wake`
-//! makes no socket and exits, and the voice opens the ring as before.
 
 use lamp_ring::{
     FrameSink,
@@ -25,8 +22,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch, in `lamp-waking.service`'s environment: `on` or off.
-pub const SWITCH: &str = "LAMP_WAKING_FACE";
 /// One frame this often.
 pub const FRAME: Duration = Duration::from_millis(50);
 /// Its first frame is already this much of the glow, so it is lit from the
@@ -75,11 +70,6 @@ pub const CLOSE_WAIT: Duration = Duration::from_millis(1_500);
 /// starts when it reads the ask, after the indication's, so it stops at
 /// half of it.
 pub const AT_ONCE_BLACK: Duration = Duration::from_micros(AT_ONCE_WAIT.as_micros() as u64 / 2);
-
-/// Whether `value`, the switch's, turns the waking face on.
-pub fn switched_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// What to put on the ring now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -388,14 +378,6 @@ mod tests {
                 level,
             } => waking_pixels(open, unwell, breath, level),
             Paint::Dark => [Rgb::BLACK; PIXEL_COUNT],
-        }
-    }
-
-    #[test]
-    fn only_on_turns_it_on() {
-        assert!(switched_on(Some("on")));
-        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(!switched_on(off), "{off:?}");
         }
     }
 
