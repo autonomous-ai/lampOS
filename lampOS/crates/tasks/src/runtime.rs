@@ -211,12 +211,6 @@ pub struct Config {
     /// --push-wait`, #560). The watch's looks stay, as the backstop. Off
     /// unless set.
     pub push_wait: bool,
-    /// Hold Harness's own `watch` on each task the watch looks at, one a
-    /// task and at most `follow::MOST_FOLLOWED`, and read a task at once
-    /// when its agent settles (`serve --push-watch`, #5230). The watch's
-    /// looks stay, as the backstop, and `--push-wait` keeps the tasks no
-    /// watch follows. Off unless set.
-    pub push_watch: bool,
     /// Close the harness each task started once its answer is told and a
     /// read just before finds it idle on that turn (`serve --close-told`,
     /// #1390). Off unless set.
@@ -1433,8 +1427,7 @@ pub trait Adapter: Send + 'static {
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         None
     }
-    /// A lane for `watch`, apart from this adapter's own (`serve
-    /// --push-watch`); none when the adapter has no such thing.
+    /// A separate event stream for monitored tasks, if supported by this adapter.
     fn watch_lane(&self) -> Option<Arc<dyn WatchLane>> {
         None
     }
@@ -2311,7 +2304,7 @@ const LOOK_ASIDE_EVERY: Duration = Duration::from_secs(60);
 
 /// The owner's switches: `serve --watch`, `--progress`, the `wait` lane
 /// (`--push-wait`), `--close-told`, `--set-up-later` and what starts a
-/// sign-in (`--sign-in-by-code`), and the `watch` lane (`--push-watch`).
+/// sign-in (`--sign-in-by-code`), and the `watch` lane.
 type Switches = (
     bool,
     bool,
@@ -5186,8 +5179,7 @@ impl Waits {
     /// yet read, or whose latest read was a push (`pushed`), is left out
     /// until the watch's own next read of it: one agent Harness keeps
     /// calling done never holds up the others on its machine (the reviewer
-    /// on #1157). A task a held `watch` follows (`followed`, `serve
-    /// --push-watch`) is left out too.
+    /// on #1157). A task a held `watch` follows (`followed`) is left out too.
     fn tend(
         &mut self,
         watched: &[Watched],
@@ -6340,14 +6332,10 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     } else {
         None
     };
-    let watch_lane = if config.push_watch {
-        let lane = adapter.watch_lane();
-        if lane.is_none() {
-            eprintln!(
-                "tasks: --push-watch asked, but this adapter has no watch; the watch looks as before"
-            );
-        }
-        lane
+    // Every monitored task can use an adapter's event stream. Polling
+    // remains available if the adapter lacks it or a stream fails.
+    let watch_lane = if config.watch {
+        adapter.watch_lane()
     } else {
         None
     };
@@ -7883,7 +7871,6 @@ mod tests {
             watch: false,
             progress: false,
             push_wait: false,
-            push_watch: false,
             close_told: false,
             targets_newer: None,
             set_up_later: None,
