@@ -6157,7 +6157,7 @@ after a take-over, but now for every turn:
       "OK Lamp" at 1.000, "lamp" mid-sentence at 0.999) and fixed in the
       detector, by retraining it with them as not-calls (#8844), never by a
       rule here. A head tap is a call, and so is a turn a computer opened
-      within 8 s of its `turn.start` (`control_turn`, `docs/control.md`). A
+      within the ordinary 20 s reply window (`control_turn`, `docs/control.md`). A
       line going on from a call is the call's, and so is a line begun within
       `CALL_CARRIES_FOR` (15 s) of a call (`called_at`, which an answer
       doesn't clear).
