@@ -82,7 +82,7 @@ pub struct Look {
     pub near: Option<usize>,
     pub check: Option<Check>,
     /// The path the check took: `taking`, `found`, `rematched`, `held`,
-    /// `carried`, `away`, `let_go`, `unprinted_sure`, `unprinted_unsure` or
+    /// `carried`, `away`, `let_go`, `unprinted_sure` or
     /// `cleared`. None when no check was made on this look.
     pub path: Option<&'static str>,
     /// The name held after this look.

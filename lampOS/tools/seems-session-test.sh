@@ -21,8 +21,13 @@ check() {
 # labels: the stretches in order, Space as the stretch's own label, p, n and
 # u as the person says, s to the next stretch, q to stop.
 printf '  p' | STRETCH=1 STRETCHES="$T/stretches.tsv" "$SCRIPT" labels >"$T/labels" 2>"$T/labels.err"
-check "Space is the stretch's own label, p the person's" \
-  '[ "$(sed "s/\"t\": [0-9]*/\"t\": T/" "$T/labels")" = "$(printf "%s\n" "{\"t\": T, \"says\": \"neutral\"}" "{\"t\": T, \"says\": \"neutral\"}" "{\"t\": T, \"says\": \"positive\"}")" ]'
+sed 's/"t": [0-9]*/"t": T/' "$T/labels" >"$T/normalized"
+cat >"$T/expected" <<'JSON'
+{"t": T, "says": "neutral"}
+{"t": T, "says": "neutral"}
+{"t": T, "says": "positive"}
+JSON
+check "Space is the stretch's own label, p the person's" 'cmp -s "$T/normalized" "$T/expected"'
 check "five stretches, each said first" \
   '[ "$(wc -l <"$T/stretches.tsv" | tr -d " ")" = 5 ] && [ "$(grep -c "^seems-session: next" "$T/labels.err")" = 5 ]'
 check "the stretches in order, reading before talking" \
@@ -35,8 +40,7 @@ check "s goes to the next stretch: Space there is a smile" \
   '[ "$(grep -o "\"says\": \"[a-z]*\"" "$T/labels-q" | tr "\n" "|")" = "\"says\": \"neutral\"|\"says\": \"positive\"|\"says\": \"negative\"|\"says\": \"neutral\"|" ]'
 check "q stops the session at its stretch" '[ "$(wc -l <"$T/stretches-q.tsv" | tr -d " ")" = 2 ]'
 
-# on and off, with stand-ins: the units' own command lines kept, the flags and
-# switches added, the tap started, and everything taken back.
+# No live start. Old sessions can still be cleaned up.
 mkdir -p "$T/bin" "$T/dropins" "$T/models"
 cat >"$T/bin/systemctl" <<'SH'
 #!/usr/bin/env bash
@@ -57,29 +61,23 @@ env_on() {
     FERPLUS="$T/models/ferplus.onnx" MESH="$T/models/mesh.onnx" BLEND="$T/models/blend.onnx" BUS=/bin/lamp-bus "$@"
 }
 env_on "$SCRIPT" on 2>/dev/null
-eyes=$(cat "$T/dropins/lamp-eyes.service.d/zz-seems-session.conf" 2>/dev/null)
-mood=$(cat "$T/dropins/lamp-mood.service.d/zz-seems-session.conf" 2>/dev/null)
-check "the eyes' own command line, with both readers and the log added" \
-  '[ "$(printf "%s\n" "$eyes" | sed -n 3p)" = "ExecStart=/opt/lampOS/lamp-eyes/current/lamp-eyes --own-flag --seems $T/models/ferplus.onnx --mouth-model $T/models/mesh.onnx --seems-blendshapes $T/models/blend.onnx --seems-log $T/seems.log" ] && [ "$(printf "%s\n" "$eyes" | sed -n 2p)" = "ExecStart=" ]'
-check "the brows' switch on for the eyes" 'printf "%s\n" "$eyes" | grep -qx "Environment=LAMP_SEEMS_BROW_LOW=on"'
-check "Mood on with the face's input, its own command line kept" \
-  'printf "%s\n" "$mood" | grep -qx "Environment=LAMP_MOOD=on LAMP_MOOD_SEEMS=on" && printf "%s\n" "$mood" | grep -qx "ExecStart=/opt/lampOS/lamp-mood/current/lamp-mood --own-flag"'
-check "Mood's state tapped to the session's folder, and off in an hour" \
-  'grep -q "systemd-run .*StandardOutput=file:$T/run/mood.txt /bin/lamp-bus --root /run/lampos-bus tap mood/state" "$T/calls" && grep -q "systemd-run .*--on-active=1h .* off" "$T/calls"'
-check "the folder is the session's own" '[ "$(stat -c %a "$T/run")" = 700 ]'
+code=$?
+check "refuse a live session before touching units" '[ "$code" = 2 ] && [ ! -e "$T/calls" ]'
+mkdir -p "$T/run" "$T/dropins/lamp-eyes.service.d"
+: >"$T/dropins/lamp-eyes.service.d/zz-seems-session.conf"
 : >"$T/seems.log"
 env_on "$SCRIPT" off 2>/dev/null
 check "off: no drop-in, no log, no folder left" \
   '[ -z "$(ls -A "$T/dropins")" ] && [ ! -e "$T/seems.log" ] && [ ! -e "$T/run" ]'
 check "off: Mood stopped, as it was" 'tail -2 "$T/calls" | grep -qx "stop lamp-mood.service"'
 : >"$T/calls"
-env_on env MOOD_WAS=active "$SCRIPT" on 2>/dev/null
+mkdir -p "$T/run"
+echo active >"$T/run/mood-was"
 env_on env MOOD_WAS=active "$SCRIPT" off 2>/dev/null
 check "off: Mood running again, as it was" 'tail -1 "$T/calls" | grep -qx "restart lamp-mood.service"'
-# With no FER+ model (it isn't shipped), Blendshape alone.
-env_on env FERPLUS= "$SCRIPT" on 2>/dev/null
-check "no FER+: on runs, Blendshape alone" \
-  '[ $? = 0 ] && grep -qx "ExecStart=/opt/lampOS/lamp-eyes/current/lamp-eyes --own-flag --mouth-model $T/models/mesh.onnx --seems-blendshapes $T/models/blend.onnx --seems-log $T/seems.log" "$T/dropins/lamp-eyes.service.d/zz-seems-session.conf"'
+# An archived session recorded without FER+.
+mkdir -p "$T/run"
+: >"$T/run/no-fer-plus"
 printf '{"t":1001,"kind":"positive","confidence":0.9,"from":"blendshapes"}\n' >"$T/seems.log"
 printf 'smiling\t1000\t1010\n' >"$T/stretches1.tsv"
 printf '{"t": 1001, "says": "positive"}\n' >"$T/labels1"
@@ -94,12 +92,6 @@ CALLS="$T/calls" DIR="$T/run" SEEMS_LOG="$T/seems.log" MEASURE="$T/bin/measure" 
 code=$?
 check "no FER+: read prints Blendshape's rows only" \
   '[ $code = 0 ] && grep -qx "smiling	blendshapes	1	0	0	0	0" "$T/read1" && grep -q "^blendshapes	0.5" "$T/read1" && ! grep -q fer_plus "$T/read1" && [ ! -e "$T/run/no-fer-plus" ]'
-env_on env FERPLUS= "$SCRIPT" off 2>/dev/null
-# The product's unit already runs the mesh and Blendshape (#2799): neither is
-# given twice, which lamp-eyes would refuse.
-env_on env FERPLUS= OWN_EXTRA=" --mouth-model /m.onnx --seems-blendshapes /b.onnx" "$SCRIPT" on 2>/dev/null
-check "the product's readers are not given twice" \
-  'grep -qx "ExecStart=/opt/lampOS/lamp-eyes/current/lamp-eyes --own-flag --mouth-model /m.onnx --seems-blendshapes /b.onnx --seems-log $T/seems.log" "$T/dropins/lamp-eyes.service.d/zz-seems-session.conf"'
 env_on env FERPLUS= "$SCRIPT" off 2>/dev/null
 
 # read: each stretch's reads by reader and kind, Mood's smiles and quiets,

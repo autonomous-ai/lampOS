@@ -295,7 +295,7 @@ pub fn model_path_from(value: Option<std::ffi::OsString>) -> PathBuf {
 
 /// At each look, before anything reads `heard`: with the switch on, the
 /// line is the eyes' own spans at the look's frame (`look_us`), so the
-/// speaking read's gate, `--mouth-on-heard` and anything else that reads
+/// speaking read's gate and anything else that reads
 /// [`crate::mesh::Heard`] follow them; the detector is told a look was made
 /// (it reads the sound only while looks are made). Off (`own` is `None`),
 /// nothing is touched: `heard` stays `voice/heard`'s.

@@ -89,7 +89,6 @@ fn main() {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Switches {
     known_hold: bool,
-    known_unsure: bool,
     known_on_id: bool,
     refound: bool,
     sticky: bool,
@@ -117,7 +116,6 @@ impl Switches {
         };
         Self {
             known_hold: on(who::KNOWN_HOLD_ENVIRONMENT),
-            known_unsure: on(who::KNOWN_UNSURE_ENVIRONMENT),
             known_on_id: on(who::KNOWN_ON_ID_ENVIRONMENT),
             refound: on(who::REFOUND_ENVIRONMENT),
             sticky: on(who::STICKY_ENVIRONMENT),
@@ -134,7 +132,6 @@ impl Switches {
     fn from_environment() -> Self {
         Self {
             known_hold: who::known_hold_on(),
-            known_unsure: who::known_unsure_on(),
             known_on_id: who::known_on_id_on(),
             refound: who::refound_on(),
             sticky: who::sticky_on(),
@@ -151,7 +148,6 @@ impl Switches {
     fn held(self) -> Held {
         Held::new(self.known_hold)
             .following(bus_out::follows_on(self.known_hold, self.refound))
-            .unsure_holds(self.known_unsure)
             .holds_on_id(self.known_on_id)
             .sticky(self.sticky)
             .follows_near(self.follow_near)

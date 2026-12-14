@@ -56,7 +56,6 @@
 pub mod activity;
 pub mod backoff;
 pub mod burst;
-pub mod clip;
 pub mod crypto;
 pub mod endpoint;
 pub mod frames;

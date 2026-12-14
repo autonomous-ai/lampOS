@@ -26,7 +26,6 @@
 //! It reads and never writes: no publisher, no setting, no button. Its
 //! marks on the lamp are the subscriber socket each reader of an event
 //! topic has, and in monitor mode the kept turns.
-use std::net::SocketAddr;
 
 pub mod history;
 pub mod monitor;
@@ -39,25 +38,13 @@ pub mod view;
 pub mod watch;
 pub mod words;
 
-/// The switch: the page runs only when this is `on`.
+/// Only the app's monitor setting opens the page.
 pub const SWITCH: &str = "LAMP_PEEK";
 /// Where it answers, as `address:port`.
 pub const LISTEN: &str = "LAMP_PEEK_LISTEN";
-/// This machine only, unless told otherwise.
-pub const DEFAULT_LISTEN: &str = "127.0.0.1:8077";
-/// The credential (`LoadCredential=peek-token:...`) that lets the page
-/// answer beyond this machine.
-pub const TOKEN_CREDENTIAL: &str = "peek-token";
-/// The shortest token taken: one a person could guess is no token.
-pub const LEAST_TOKEN_CHARS: usize = 16;
 /// Where the voice keeps its sessions, for the end-of-speech worker's state.
 pub const SESSIONS: &str = "LAMP_PEEK_SESSIONS";
 pub const DEFAULT_SESSIONS: &str = "/var/lib/lampOS/voice/sessions";
-
-/// Whether the switch is on: `on` and nothing else.
-pub fn switched_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// Whether the switch asks for monitor mode ([`monitor`]): `monitor` and
 /// nothing else.
@@ -65,45 +52,9 @@ pub fn monitor_mode(value: Option<&str>) -> bool {
     value == Some("monitor")
 }
 
-/// Whether the page may answer on `listen`: this machine always, anywhere
-/// else only with a token. A token given is asked for wherever it listens,
-/// and goes in a cookie, so it is letters, digits, `-`, `_` and `.` only.
-pub fn check_listen(listen: SocketAddr, token: Option<&str>) -> Result<(), String> {
-    match token {
-        Some(token) if token.chars().count() < LEAST_TOKEN_CHARS => Err(format!(
-            "the token is under {LEAST_TOKEN_CHARS} characters: refused"
-        )),
-        Some(token)
-            if !token
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)) =>
-        {
-            Err("the token has other than letters, digits, '-', '_' and '.': refused".into())
-        }
-        Some(_) => Ok(()),
-        None if listen.ip().is_loopback() => Ok(()),
-        None => Err(format!(
-            "{listen} is open to the network and no token was given \
-             ({TOKEN_CREDENTIAL} by LoadCredential): refused"
-        )),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn at(text: &str) -> SocketAddr {
-        text.parse().unwrap()
-    }
-
-    #[test]
-    fn only_on_switches_it_on() {
-        assert!(switched_on(Some("on")));
-        for value in [None, Some(""), Some("1"), Some("ON"), Some("off")] {
-            assert!(!switched_on(value), "{value:?}");
-        }
-    }
 
     #[test]
     fn only_monitor_asks_for_monitor_mode() {
@@ -111,21 +62,6 @@ mod tests {
         for value in [None, Some(""), Some("on"), Some("MONITOR"), Some("off")] {
             assert!(!monitor_mode(value), "{value:?}");
         }
-        assert!(!switched_on(Some("monitor")));
-    }
-
-    #[test]
-    fn beyond_this_machine_a_token_is_needed() {
-        assert!(check_listen(at(DEFAULT_LISTEN), None).is_ok());
-        assert!(check_listen(at("[::1]:8077"), None).is_ok());
-        let refused = check_listen(at("0.0.0.0:8077"), None).unwrap_err();
-        assert!(refused.contains("no token"), "{refused}");
-        assert!(check_listen(at("192.168.1.20:8077"), None).is_err());
-        assert!(check_listen(at("0.0.0.0:8077"), Some("short")).is_err());
-        assert!(check_listen(at("0.0.0.0:8077"), Some("a-token-of-20-chars.")).is_ok());
-        assert!(check_listen(at("0.0.0.0:8077"), Some("a token; of 20 chars")).is_err());
-        // A short token is refused here too: it would be asked for.
-        assert!(check_listen(at(DEFAULT_LISTEN), Some("short")).is_err());
     }
 
     /// Port 80 only once the lamp is set up, never beside setup, which has

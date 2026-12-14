@@ -319,8 +319,6 @@ pub enum Path {
     LetGo,
     /// No print, the one held kept.
     UnprintedSure,
-    /// No print, the one held kept but unsure.
-    UnprintedUnsure,
     /// No print and nobody kept: nobody known at the lamp.
     Cleared,
     /// Clear prints not like the one held, enough in a row: let go
@@ -342,7 +340,6 @@ impl Path {
             Self::Found => "found",
             Self::LetGo => "let_go",
             Self::UnprintedSure => "unprinted_sure",
-            Self::UnprintedUnsure => "unprinted_unsure",
             Self::Cleared => "cleared",
             Self::Mismatched => "mismatched",
             Self::MismatchedSlow => "mismatched_slow",
@@ -372,8 +369,7 @@ pub struct Printed {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Decision {
     Printed(Printed),
-    /// No print, the one held kept: [`Unprinted::Sure`] or
-    /// [`Unprinted::Unsure`], never [`Unprinted::LetGo`].
+    /// No print, the one held kept.
     Unprinted(Unprinted),
     /// No print and nobody kept.
     Cleared,
@@ -384,7 +380,6 @@ impl Decision {
     pub fn path(&self) -> Path {
         match self {
             Self::Printed(printed) => printed.path,
-            Self::Unprinted(Unprinted::Unsure) => Path::UnprintedUnsure,
             Self::Unprinted(_) => Path::UnprintedSure,
             Self::Cleared => Path::Cleared,
         }
@@ -413,10 +408,7 @@ pub fn check(
     {
         // No print, within the hold (`LAMP_FACE_KNOWN_HOLD` on): the one known stays, as they were, only
         // if nobody is near or the near face has their passing id
-        // (`who::Held::keeps_unprinted`, #3285). With `LAMP_FACE_KNOWN_UNSURE`
-        // on, any near face holds too, and nobody near, but unsure: the voice
-        // waits for a print before a line is theirs (`who::Held::unprinted`,
-        // #5738).
+        // (`who::Held::keeps_unprinted`, #3285).
         if let Some(known) = state.known.as_mut() {
             known.2 = look.now;
         }
@@ -683,7 +675,6 @@ fn printed(
         if let Some(known) = state.known.as_mut() {
             known.2 = now;
         }
-        state.held.printed_theirs();
         // Their face on its id: the sticky hold counts from here (T3);
         // another person's first look renews nothing. A look that does not
         // count is theirs (row 5).
@@ -1367,7 +1358,6 @@ mod tests {
             Path::Found,
             Path::LetGo,
             Path::UnprintedSure,
-            Path::UnprintedUnsure,
             Path::Cleared,
             Path::Mismatched,
             Path::MismatchedSlow,
@@ -1385,15 +1375,10 @@ mod tests {
                 "found",
                 "let_go",
                 "unprinted_sure",
-                "unprinted_unsure",
                 "cleared",
                 "mismatched",
                 "mismatched_slow"
             ]
-        );
-        assert_eq!(
-            Decision::Unprinted(Unprinted::Unsure).path(),
-            Path::UnprintedUnsure
         );
     }
 }
