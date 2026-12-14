@@ -841,11 +841,8 @@ pub enum ProviderInput {
         privacy_generation: u64,
     },
     /// The request in hand began while onboarding's `how_you_sound` waits
-    /// for a call (#3504), from its name prompt to the end of its try: a
-    /// line whose words are only the lamp's name is the step's call, never
-    /// asked of the model nor answered. Any other words go on as a turn.
-    /// The second route's; the Live worker takes nothing from it (the
-    /// coordinator holds a bare call's End there).
+    /// for a call (#3504). The second route reports the name alone to
+    /// the step and proceeds normally. The Live worker ignores this mark.
     StepCall {
         request: u64,
         privacy_generation: u64,
@@ -1304,8 +1301,7 @@ pub enum ProviderOutput {
     /// A line begun while onboarding's `how_you_sound` waits for a call
     /// (`ProviderInput::StepCall`) whose words were the lamp's name alone
     /// (#3923): the coordinator gives the step its start, as a call heard by
-    /// speech to text. Sent before its idle `TurnComplete`; nothing is asked
-    /// or answered.
+    /// speech to text. Sent before the transcript.
     StepCallHeard {
         request: u64,
     },
@@ -6338,8 +6334,7 @@ impl InputHandoff {
                 self.require_open(request)?;
                 crate::thread::count_only(Some(request.get()));
             }
-            // The second route's: on Live the coordinator holds a bare
-            // call's End in the step's window itself.
+            // Only the second route reports call evidence by text.
             ProviderInput::StepCall { .. } | ProviderInput::SetupInput { .. } => {
                 self.require_open(request)?
             }

@@ -255,7 +255,7 @@ pub(crate) const NEAR_DONE: &str = "(Say only this, nothing before or after it: 
 pub(crate) const NEAR_RETRY: &str = "(Say only this, nothing before or after it: \"Almost! Say 'Hey Lamp' one more time, a little louder.\")";
 pub(crate) const NEAR_FALLBACK: &str = "(Say only this, nothing before or after it: \"No worries. Just say 'Hey Lamp' whenever you need me.\")";
 
-/// Only the bare bounded exercise call is consumed here. Commands after
+/// Only the bare bounded exercise call counts as practice. Commands after
 /// "Hey Lamp", including pause/stop, remain available to their real handler.
 pub(crate) fn hey_lamp_first(text: &str) -> bool {
     on() && text.len() <= MAX_COMMAND_BYTES && plain(text).trim() == "hey lamp"
