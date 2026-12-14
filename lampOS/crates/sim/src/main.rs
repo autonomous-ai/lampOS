@@ -1387,7 +1387,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if let Some(log) = lamp_sim::quiet::log() {
         let page = args.iter().any(|arg| arg.starts_with("--page"));
         if let Some(Ok(link)) = page.then(|| std::fs::read_to_string(dir.join("page.link"))) {
-            lamp_sim::quiet::say(&format!("the lamp's page: {} (camera, mic, speaker)", link.trim()));
+            lamp_sim::quiet::say(&format!(
+                "the lamp's page: {} (camera, mic, speaker)",
+                link.trim()
+            ));
         }
         if let Some(port) = kit_port {
             lamp_sim::quiet::say(&format!(

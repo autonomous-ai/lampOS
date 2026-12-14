@@ -251,7 +251,7 @@ const showCamera = () => {
   cameraSimulated.hidden = !(stopCamera && simulated);
   cameraSimulated.textContent = window.parent !== window
     ? "Simulated camera. Use your webcam: press Camera in the lamp's page"
-    : "Simulated camera. Use your webcam: open the lamp's page (its link is on the terminal that started the lamp) and press Camera";
+    : "Simulated camera (test card). For your webcam, start the lamp with its page (lamp-sim --page) and press Camera there";
   cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
 };
