@@ -1030,11 +1030,11 @@ fn a_kept_drop_in_that_turns_lamp_cloud_off_is_named_and_kept() {
     let kept = [
         (
             old,
-            "[Service]\nEnvironment=LAMP_CLOUD_OFFLINE_WILL=on \"LAMP_CLOUD=off\"\n",
+            "[Service]\nEnvironment=LAMP_ATTACHMENTS=on \"LAMP_CLOUD=off\"\n",
         ),
         (
             "/etc/systemd/system/lamp-cloud.service.d/on.conf",
-            "[Service]\nEnvironment=LAMP_CLOUD_OFFLINE_WILL=on LAMP_OFFICE=off\n",
+            "[Service]\nEnvironment=LAMP_ATTACHMENTS=on LAMP_OFFICE=off\n",
         ),
         (
             "/etc/systemd/system/lamp-voice.service.d/30-local.conf",
@@ -1157,7 +1157,7 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
         ),
     )
     .unwrap();
-    fs::write(lamp.on(file), "LAMP_SKILLS_PAGE=\"\"\nLAMP_OFFICE=off\n").unwrap();
+    fs::write(lamp.on(file), "LAMP_SKILL_UPLOAD=\"\"\nLAMP_OFFICE=off\n").unwrap();
     lamp.said.clear();
     lamp.install().unwrap();
     assert_eq!(
@@ -1167,10 +1167,10 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
                 "edited setting {env}, read by lamp-cloud.service, turns LAMP_CLOUD off (\"off\"); the product sets it on"
             ),
             format!(
-                "environment file {file}, read by lamp-cloud.service, turns LAMP_SKILLS_PAGE off (\"\"); the product sets it on"
+                "edited setting {env}, read by lamp-cloud.service, turns LAMP_SKILLS_STORE off (\"off\"); the product sets it on"
             ),
             format!(
-                "edited setting {env}, read by lamp-cloud.service, turns LAMP_SKILLS_STORE off (\"off\"); the product sets it on"
+                "environment file {file}, read by lamp-cloud.service, turns LAMP_SKILL_UPLOAD off (\"\"); the product sets it on"
             ),
             format!(
                 "edited setting {env}, read by lamp-skills-manage@.service, turns LAMP_SKILLS_STORE off (\"off\"); the product sets it on"
@@ -2764,7 +2764,6 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
     let cloud = section(unit("lamp-cloud.service"), "Service");
     for line in [
         "Environment=LAMP_SKILL_UPLOAD=on",
-        "Environment=LAMP_SKILLS_PAGE=on",
         "Environment=LAMP_APP_MAKE_SKILL=on",
     ] {
         assert_eq!(
@@ -2783,28 +2782,6 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
             voice.iter().filter(|set| **set == line).count(),
             1,
             "the voice lacks {line}"
-        );
-    }
-}
-
-/// A skill that needs a connector not linked is told to the app (#6059):
-/// on in lamp-cloud, once, beside the services' switch it asks.
-#[test]
-fn the_product_tells_the_app_a_skill_needs_a_connector() {
-    let cloud = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-cloud.service")
-        .unwrap()
-        .1;
-    let service = section(cloud, "Service");
-    for line in [
-        "Environment=LAMP_SKILL_LINK_APP=on",
-        "Environment=LAMP_SERVICES=on",
-    ] {
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "lamp-cloud lacks {line}"
         );
     }
 }
@@ -2983,38 +2960,6 @@ fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
     assert_eq!(name, "LAMP_OFFLINE_RINGS");
     let line = format!("Environment={name}=on");
     let owners = ["lamp-voice.service"];
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
-    }
-}
-
-/// #8881: `LAMP_BEAT_ENGINES` is on in the product only in lamp-cloud,
-/// once. Its one reader is lamp-cloud's heartbeat (`ping::engines_on`,
-/// `ping::ENGINES_ENVIRONMENT`), which says the OpenClaw, Hermes and
-/// Harness versions and installed state from lamp-update's kept
-/// `update/status`. Named here, not taken from lamp-cloud, which already
-/// dev-depends on this crate. A later edit that drops it, sets it twice,
-/// or names it in another unit fails here.
-#[test]
-fn the_product_turns_beat_engines_on_only_in_lamp_cloud() {
-    let name = "LAMP_BEAT_ENGINES";
-    let line = format!("Environment={name}=on");
-    let owners = ["lamp-cloud.service"];
     for (unit, text) in install::PRODUCT {
         let on = section(text, "Service")
             .iter()

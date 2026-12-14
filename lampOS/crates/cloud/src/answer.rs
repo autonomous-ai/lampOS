@@ -145,7 +145,7 @@ pub trait Lamp {
     }
     /// Where the skills are read for the app's skills page (#1722,
     /// `crate::skills`): there only with `LAMP_CLOUD=on` and
-    /// `LAMP_SKILLS_PAGE=on`.
+    /// The skills page.
     fn skills(&self) -> Option<crate::skills::Places> {
         None
     }
@@ -156,8 +156,8 @@ pub trait Lamp {
         None
     }
     /// Whether the broker is left a will that says the lamp is offline
-    /// (`LAMP_CLOUD_OFFLINE_WILL=on`, `crate::online::options_with_will`).
-    /// Off unless a lamp says so.
+    /// (`crate::online::options_with_will`).
+    /// The lamp always does; a test's fake may not.
     fn offline_will(&self) -> bool {
         false
     }
@@ -246,7 +246,7 @@ pub trait Lamp {
     }
 
     /// The Skills Store's owner upload and this lamp's key, for a made
-    /// skill sent to the Store (`LAMP_SKILLS_SHARE=on` with the skills page,
+    /// skill sent to the Store (with the skills page,
     /// fourteen-P13, `crate::share`).
     fn share(&self) -> Option<crate::share::Store> {
         None
@@ -1003,7 +1003,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             let told = crate::make_skill::made(&socket, data)?;
             // A made skill that needs a connector not linked: told to the
-            // app once a make (`LAMP_SKILL_LINK_APP`).
+            // app once a make (#6059).
             if lamp.skills().is_some_and(|places| places.link.is_some())
                 && let Some(told) = &told
             {
@@ -1234,7 +1234,7 @@ pub mod tests {
         pub skills: Option<crate::skills::Places>,
         /// Changes after setup (#1959), with their switch.
         pub changes: Option<std::sync::Arc<crate::settings::Changes>>,
-        /// A will left with the broker (`LAMP_CLOUD_OFFLINE_WILL`).
+        /// A will left with the broker.
         pub will: bool,
         /// The other switches `can` reads (#2864).
         pub photos: Option<crate::photos::Place>,

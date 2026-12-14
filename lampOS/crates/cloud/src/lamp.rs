@@ -77,7 +77,7 @@ pub struct Real {
     /// Health and crash reports, with `LAMP_REPORTS=on` (#1683).
     pub reports: Option<std::sync::Arc<crate::reports::Shared>>,
     /// Where the app's skills page reads the skills, with
-    /// `LAMP_SKILLS_PAGE=on` (#1722).
+    /// The skills page (#1722).
     pub skills: Option<crate::skills::Places>,
     /// Names and the time zone changed after setup, with
     /// `LAMP_SETTINGS_CHANGE=on` (#1959).
@@ -117,7 +117,7 @@ pub struct Real {
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,
     /// The Skills Store's owner upload, for a made skill sent there
-    /// (`LAMP_SKILLS_SHARE=on` with the skills page, fourteen-P13).
+    /// (with the skills page, fourteen-P13).
     pub share: Option<crate::share::Store>,
     /// The person's own services linked from the app, with
     /// `LAMP_SERVICES=on` (Queue #4710, `crate::services`).
@@ -944,7 +944,7 @@ impl Lamp for Real {
     }
 
     fn offline_will(&self) -> bool {
-        std::env::var(crate::online::OFFLINE_WILL_ENVIRONMENT).is_ok_and(|value| value == "on")
+        true
     }
 
     fn reports(&self) -> Option<std::sync::Arc<crate::reports::Shared>> {

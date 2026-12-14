@@ -32,11 +32,6 @@ pub const SESSION_EXPIRY_S: u32 = 60;
 /// rather than `photos::asked`'s refusal: the app sends at most 1 MiB.
 pub const MOST_PACKET_BYTES: u32 = (crate::photos::MOST_BYTES.div_ceil(3) * 4 + (1 << 20)) as u32;
 
-/// Where lamp-cloud reads whether it leaves the broker a will: `on`, and
-/// nothing else ([`options_with_will`]). Off unless set; on in the product
-/// unit (#2636), once the backend read it (Backend3 on Queue #2602, 21 Oct
-/// 19:4x).
-pub const OFFLINE_WILL_ENVIRONMENT: &str = "LAMP_CLOUD_OFFLINE_WILL";
 /// How long the broker waits, after it finds the lamp's connection lost,
 /// before it says the will. The backend marks a lamp offline only 5 to 8 min
 /// after its last ping or `info` (a check every 3 min, a 5 min bound). With
@@ -739,7 +734,7 @@ async fn session(
     say: &mut impl Say,
     first: Duration,
 ) {
-    // With the switch, the broker is left a will (`options_with_will`), on
+    // The broker is left a will (`options_with_will`), on
     // the first connection and on every one made again after a Wi-Fi change.
     let will = lamp.offline_will();
     // `bridged`: the WSS bridge's port while on WSS (#6256 F9).
@@ -3086,7 +3081,7 @@ mod tests {
         assert_eq!(connects, 1, "{seen:?}");
     }
 
-    /// `LAMP_CLOUD_OFFLINE_WILL` (Backend3 on Queue #2602, 21 Oct 19:4x):
+    /// The offline will (Backend3 on Queue #2602, 21 Oct 19:4x):
     /// with the switch, the connection leaves the broker a will on the lamp's
     /// own channel, at QoS 1, not retained, after `WILL_DELAY_S`: the
     /// identity with `"type": "offline"`. Without it, none (the test below).

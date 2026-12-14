@@ -3,7 +3,7 @@
 //! socket (`lamp_voice::app_make`), where the lamp's own model makes the
 //! skill from them as the voice's own brief; `skills.made` reads what became of the
 //! app's ask. Off unless `LAMP_APP_MAKE_SKILL=on` here and on the skills
-//! page (`LAMP_SKILLS_PAGE=on`); lamp-voice checks the same switch in its
+//! page; lamp-voice checks the same switch in its
 //! own unit, so this is not the only gate.
 //!
 //! **The app's MAKE IT is the ask** (#5977; the owner, 10 Nov): a kept skill

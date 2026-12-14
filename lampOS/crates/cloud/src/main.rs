@@ -245,15 +245,15 @@ fn main() -> ExitCode {
         .clone()
         .zip(login.as_ref().map(|login| login.watch()));
     let alerts_bus = bus.clone();
-    // The heartbeat's OpenClaw, Hermes and Harness versions (#8881): only
-    // with LAMP_BEAT_ENGINES=on, read from lamp-update's kept status.
-    let beat_bus = ping::engines_on().then(|| bus.clone()).flatten();
+    // The heartbeat's OpenClaw, Hermes and Harness versions (#8881), read
+    // from lamp-update's kept status.
+    let beat_bus = bus.clone();
     // The energy kept with the character words, said for the body (#6893).
     let energy_bus = bus.clone();
     let alerts_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
-    // A made skill sent to the Skills Store (fourteen-P13): only with
-    // LAMP_SKILLS_SHARE=on and the skills page.
-    let share = (skills::on_from_environment() && lamp_cloud::share::on_from_environment())
+    // A made skill sent to the Skills Store (fourteen-P13), with the skills
+    // page.
+    let share = skills::on_from_environment()
         .then(|| lamp_cloud::share::Store::of(&account, &key))
         .flatten();
     // A skill added from a file in the owner's app: only with
@@ -283,7 +283,7 @@ fn main() -> ExitCode {
             .carrying_skill_lines(lamp_cloud::unasked::on_from_environment())
             .knowing(std::env::var_os(lamp_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
         reports: shared,
-        // The app's skills page (#1722): only with LAMP_SKILLS_PAGE=on too.
+        // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),
         // Names and the zone after setup (#1959): only with LAMP_SETTINGS_CHANGE=on too.
         // The Wi-Fi too only with LAMP_SETTINGS_WIFI=on (#1959's second piece).
