@@ -198,14 +198,13 @@ fn every_gateway_make_example_packs() {
             "morning-headline",
         ]
     );
-    // With the internet switch too, as a gateway make whose agent may
-    // write net code is checked (#7742): the exchange-rate, sun-times and
-    // morning-headline examples are granted `net`; and a linked service's read with the
-    // voice's switch for one on (agenda-count).
+    // As a gateway make whose agent may write net code is checked (#7742):
+    // the exchange-rate, sun-times and morning-headline examples are granted
+    // `net`; and a linked service's read with the voice's switch for one on
+    // (agenda-count).
     let asks = (lamp_voice::made_skill::ASKS_ENVIRONMENT, "on".to_owned());
     let on = [
         asks.clone(),
-        (lamp_tasks::skill_task::NET_SWITCH, "on".to_owned()),
         (
             lamp_voice::made_skill::AGENT_SERVICES_ENVIRONMENT,
             "on".to_owned(),
@@ -214,10 +213,10 @@ fn every_gateway_make_example_packs() {
     for name in names {
         assert!(packs(&examples.join(name), &out, &on), "{name}");
     }
-    // Off, a skill its own words start is refused, as before, and `net`
-    // is no grant where its switch is off.
+    // Off, a skill its own words start is refused, as before.
     assert!(!packs(&examples.join("desk-light"), &out, &[]));
-    assert!(!packs(&examples.join("sun-times"), &out, &[asks]));
+    // `net` is a grant with no switch.
+    assert!(packs(&examples.join("sun-times"), &out, &[asks]));
 }
 
 /// #7245: a made skill's light show, its own words alone starting it,

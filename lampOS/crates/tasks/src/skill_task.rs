@@ -4765,32 +4765,16 @@ impl HandOvers {
         starts: crate::skill_start::Starts,
         one_session: Option<std::sync::Arc<crate::one_session::OneSession>>,
     ) -> Self {
-        let net = net_on(std::env::var(NET_SWITCH).ok().as_deref());
-        eprintln!(
-            "[lamp-tasks] skill task: the net grant is {}",
-            if net {
-                "on (LAMP_TASK_NET=on): a run granted net is held and reaches the public web on 80 and 443 through its own egress socket"
-            } else {
-                "off: every run is held off the network"
-            }
-        );
         let mut runner = HarnessRunner::lamp(home, harness);
         runner.no_harness = no_harness;
         runner.starts = starts;
         runner.one_session = one_session;
         // A run granted `net` by the one run path gets its way out from this
         // runner (#7200); with the path off, from the make's net runner.
-        if net {
-            runner.egress = Some(crate::egress::Grant::lamp());
-        }
+        runner.egress = Some(crate::egress::Grant::lamp());
         // A gateway agent's run granted `net` (#7742): its way out at the
-        // skill-start launcher's fence, with its switch on.
-        if net && net_on(std::env::var(GATEWAY_NET_SWITCH).ok().as_deref()) {
-            eprintln!(
-                "[lamp-tasks] skill task: a gateway agent's net run is on ({GATEWAY_NET_SWITCH}=on): its own egress socket, relayed in its skill-start fence"
-            );
-            runner.gateway_net = Some(PathBuf::from(crate::skill_start::LAUNCHER));
-        }
+        // skill-start launcher's fence.
+        runner.gateway_net = Some(PathBuf::from(crate::skill_start::LAUNCHER));
         let runner = std::sync::Arc::new(runner);
         let keys = crate::skill_keys::on(std::env::var(crate::skill_keys::SWITCH).ok().as_deref());
         if keys {
@@ -4812,7 +4796,7 @@ impl HandOvers {
                     .ok()
                     .as_deref(),
             ),
-            net: net.then(|| {
+            net: Some({
                 std::sync::Arc::new(crate::skill_make::NetRunner {
                     make: crate::skill_make::net_runner(home),
                     one_path: Some(runner.clone()),
@@ -4826,10 +4810,9 @@ impl HandOvers {
                     as std::sync::Arc<dyn crate::skill_keys::Keys + Send + Sync>
             }),
             // A `run` step's script, run here in its own fence (#8158); one
-            // granted `net` gets its own egress socket as a net task's
-            // (LAMP_TASK_NET on).
+            // granted `net` gets its own egress socket as a net task's.
             direct: Some(std::sync::Arc::new(crate::skill_run::DirectRunner {
-                egress: net.then(crate::egress::Grant::lamp),
+                egress: Some(crate::egress::Grant::lamp()),
                 unfenced: crate::skill_run::Unfenced::from_env().inspect(|unfenced| {
                     eprintln!(
                         "[lamp-tasks] skill run: run steps run with NO fence ({}=off, the virtual lamp): {}",

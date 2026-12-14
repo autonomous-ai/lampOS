@@ -122,12 +122,6 @@ pub fn service_words(name: &str) -> Option<String> {
     })
 }
 
-/// The switch for a task's network grant ([`NET`]), in lamp-tasks,
-/// lamp-skills and its manage helper, lamp-control and the voice. `on`
-/// only; off, `net` is no grant and every run stays off the network
-/// (`LAMP_NS_NET=run`).
-pub const NET_ENVIRONMENT: &str = "LAMP_TASK_NET";
-
 /// The task grant that keeps the run on the lamp's network (with
 /// [`NET_ENVIRONMENT`] on): never one of lamp-control's own, so it is never
 /// in a one-run token; lamp-tasks reads it from the hand-over.
@@ -184,10 +178,7 @@ thread_local! {
 
 /// Whether a task's network grant is on in this process.
 pub fn net_on() -> bool {
-    if let Some(on) = NET_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(NET_ENVIRONMENT).ok().as_deref() == Some("on")
+    NET_HERE.with(std::cell::Cell::get).unwrap_or(true)
 }
 
 /// The network grant's switch for this test's thread alone: tests only.
@@ -195,14 +186,6 @@ pub fn net_on() -> bool {
 pub fn set_net_here(on: Option<bool>) {
     NET_HERE.with(|here| here.set(on));
 }
-
-/// The switch for a run granted [`NET`] on a gateway agent (OpenClaw,
-/// #7742), in lamp-tasks (`lamp_tasks::skill_task::GATEWAY_NET_SWITCH`)
-/// and the voice: `on` only. With it and [`NET_ENVIRONMENT`] on, such a
-/// run's script reaches the public web from its own skill-start fence, so
-/// a make on OpenClaw may write a task whose own script fetches from the
-/// web (`make_skill_local`); off, as before.
-pub const GATEWAY_NET_ENVIRONMENT: &str = "LAMP_TASK_NET_GATEWAY";
 
 thread_local! {
     /// [`GATEWAY_NET_ENVIRONMENT`] as a test of this thread sets it.
@@ -212,10 +195,7 @@ thread_local! {
 /// Whether a gateway agent's run granted [`NET`] is on in this process:
 /// [`GATEWAY_NET_ENVIRONMENT`] `on` and [`net_on`].
 pub fn gateway_net_on() -> bool {
-    net_on()
-        && GATEWAY_NET_HERE
-            .with(std::cell::Cell::get)
-            .unwrap_or_else(|| std::env::var(GATEWAY_NET_ENVIRONMENT).ok().as_deref() == Some("on"))
+    net_on() && GATEWAY_NET_HERE.with(std::cell::Cell::get).unwrap_or(true)
 }
 
 /// [`GATEWAY_NET_ENVIRONMENT`] for this test's thread alone: tests only.
