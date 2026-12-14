@@ -304,8 +304,9 @@ Skills push as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried
 
 A pushed skill runs in the container only on a lamp with NO relay key: the entrypoint then starts `lamp-tasks` and gives the one `lamp-skills` its tasks socket (the skills' task socket is given only there), and a
 `run` step's script runs with no fence (Docker refuses the namespace fence a lamp gives it; the container is the boundary, so push only
-code you would run in it). With a key the start says run steps are off and why. Its line is said by the stand-in voice; agent tasks
-(`do.task`) from a skill don't run here ([tasks.md](tasks.md), "No fence in the virtual lamp").
+code you would run in it). With a key the start says run steps are off and why. Its line is said by the stand-in voice; an agent task
+(`do.task`) from a skill is handed to lamp-tasks, which refuses it in words and starts nothing: the container has no Hermes wrapper to
+run it through ([tasks.md](tasks.md), "A skill's task on the lamp's Hermes"; "No fence in the virtual lamp").
 
 Think fast (`lm fast`, `lamp.think_fast`) on a lamp with no key is a stand-in, said at start: no model is asked, and every prompt gets
 the one line `Time for a short walk.` (`lm sim`'s), after 0.8 s as a model takes, on the socket a real lamp serves it on.

@@ -3997,16 +3997,12 @@ fn task_folder(skills: &Path, dev: Option<&Path>, name: &str) -> Option<(PathBuf
 /// ([`installed_from`], null for none). Whether the owner agreed is lamp-control's to say,
 /// never this helper's (`lamp_voice::skill_task_yes::agreed_by`).
 /// `{"task": null}` for a skill with no `do.task`, or none of that name.
-/// Refused with the switch off, or for a skill that may not carry one
-/// ([`crate::task::origin_refuses`]).
+/// Refused for a skill that may not carry one ([`crate::task::origin_refuses`]).
 pub fn task_asks(
     skills: &Path,
     dev: Option<&Path>,
     name: &str,
 ) -> Result<serde_json::Value, String> {
-    if !crate::task::on() {
-        return Err(lamp_voice::skill_task_yes::OFF.to_owned());
-    }
     if !skill_name_ok(name) {
         return Err(NOT_A_NAME.to_owned());
     }

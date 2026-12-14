@@ -1,8 +1,6 @@
 //! A skill's `do.task` step and its `grants` (#6071 PR 2, #6305): a skill
 //! that reacts at once with its own steps and hands the slower part to the
-//! lamp's agent, a script in its own `scripts/` folder. Off unless
-//! `LAMP_SKILL_TASKS=on` ([`ENVIRONMENT`]), here, in the manage helper and
-//! in the voice.
+//! lamp's agent, a script in its own `scripts/` folder.
 //!
 //! - **The step**: `[[do]] task = { task = "<what to do>", run =
 //!   "scripts/main.py" }`, alone in its `[[do]]` table, one a skill
@@ -64,8 +62,6 @@
 //!   keeps the read's gate. Nothing
 //!   else of a run is told; the journal says only how many sentences were
 //!   said.
-//! - **Off**, a `do.task` loads and hands nothing over, and the journal
-//!   says why ([`OFF`]); the skill's other steps still run.
 use crate::package;
 use lamp_voice::skill_task_yes::Agreement;
 use serde::Deserialize;
@@ -79,31 +75,6 @@ use std::{
     sync::Mutex,
     time::Duration,
 };
-
-/// The switch, here, in the manage helper and in the voice. `on` only.
-pub const ENVIRONMENT: &str = lamp_voice::skill_task_yes::ENVIRONMENT;
-
-#[cfg(any(test, feature = "share-fixture"))]
-thread_local! {
-    /// The switch as a test of this thread sets it.
-    static ON_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether a skill's tasks are on in this process.
-pub fn on() -> bool {
-    #[cfg(any(test, feature = "share-fixture"))]
-    if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The switch for this test's thread alone (another crate's test too,
-/// with the `share-fixture` feature).
-#[cfg(any(test, feature = "share-fixture"))]
-pub fn set_on_here(on: Option<bool>) {
-    ON_HERE.with(|here| here.set(on));
-}
 
 /// The lamp's agent's connectors' switch (`LAMP_AGENT_SERVICES`, `on`
 /// only), here, in the manage helper, in the voice and in lamp-control,
@@ -132,9 +103,6 @@ pub fn set_agent_services_here(on: Option<bool>) {
     AGENT_SERVICES_HERE.with(|here| here.set(on));
 }
 
-/// What a `do.task` is told with the switch off: in the journal.
-pub const OFF: &str =
-    "do.task: not handed over: a skill's tasks are off on this lamp (LAMP_SKILL_TASKS is not on)";
 /// The folder a `do.task`'s `run` is in.
 pub const SCRIPTS: &str = "scripts";
 /// The most bytes of a `do.task`'s `task`.
@@ -951,15 +919,12 @@ fn ledger(state: Option<&Path>) -> Result<Vec<(String, u64)>, String> {
 }
 
 /// Why [`hand`] would refuse `skill`'s task at `now_ms` whatever the
-/// owner's yes: the switch off, no `state` (`--state-dir`), its last still
+/// owner's yes: no `state` (`--state-dir`), its last still
 /// under way, past the bounds of [`begin`]'s ledger (one unreadable is
 /// full), or past the voice's share of the day ([`crate::relay_share`]).
 /// Read only: nothing is counted or written, and a run that passes
 /// here is still held to [`hand`] and [`begin`], the real gate.
 pub fn would_refuse(skill: &str, state: Option<&Path>, now_ms: u64) -> Option<String> {
-    if !on() {
-        return Some(OFF.into());
-    }
     let Some(state) = state else {
         return Some(NO_STATE.into());
     };
@@ -1145,8 +1110,7 @@ pub fn lamp_has_skill_named(root: &Path, name: impl AsRef<Path>) -> bool {
 
 /// The `do.task` `step` of the skill `skill` in `folder`, declaring
 /// `grants`, handed over at `now_ms` through `send` (the socket and the
-/// line; lamp-tasks' answer), or why not: the journal's words. With the
-/// switch off, nothing ([`OFF`]); with no yes for the folder as it is now
+/// line; lamp-tasks' answer), or why not: the journal's words. With no yes for the folder as it is now
 /// and these grants, nothing ([`WAITING`], [`CHANGED`]), unless
 /// `LAMP_TASK_NO_YES` is on (#8475, [`crate::task_no_yes_on`]: no yes is
 /// asked, of lamp-control or aloud), and the yes is
@@ -1169,9 +1133,6 @@ pub fn hand(
     send: impl FnOnce(&Path, &str) -> Result<String, crate::service_write::Unrun>,
     say_yes: impl FnOnce() -> String,
 ) -> String {
-    if !on() {
-        return OFF.into();
-    }
     let Some(state) = place.state else {
         return NO_STATE.into();
     };
@@ -2405,7 +2366,6 @@ mod tests {
             asked_aloud: false,
         };
         let lamp_control = control(&control_socket, vec![serde_json::json!({"agreed": true})]);
-        set_on_here(Some(true));
         set_agent_services_here(Some(true));
         let mut sent = None;
         let said = hand(
@@ -2433,7 +2393,6 @@ mod tests {
             serde_json::json!(["gmail-read", "gmail-write"])
         );
         set_agent_services_here(None);
-        set_on_here(None);
     }
 
     /// #8089 (a reader's P2 on the HOLD) and the second read's P2 on #8079
@@ -2535,7 +2494,6 @@ mod tests {
             asked_aloud: false,
         };
         let lamp_control = control(&control_socket, vec![json!({"agreed": true})]);
-        set_on_here(Some(true));
         let mut sent = None;
         // Its own name: a skill's run holds its one place in this process
         // while it runs, and other tests hand photo-booth over.
@@ -2566,7 +2524,6 @@ mod tests {
         for other in ["not json", r#"{"op":"skill_task"}"#, r#"{"sha256":7}"#] {
             assert_eq!(handed_sha256(other), None, "{other}");
         }
-        set_on_here(None);
     }
 
     /// The Reviewer-lead's must-check on #8089: a `do.task`'s `tell` is
@@ -2814,7 +2771,6 @@ mod tests {
             &control_socket,
             vec![agreed.clone(), agreed.clone(), agreed.clone(), agreed],
         );
-        set_on_here(Some(true));
         let ledger = || -> Vec<(String, u64)> {
             fs::read(state.join(RUNS_FILE))
                 .map(|bytes| serde_json::from_slice(&bytes).unwrap())
@@ -2895,7 +2851,6 @@ mod tests {
             vec![("read-mail".to_owned(), 3), ("read-mail".to_owned(), 4)]
         );
         lamp_control.join().unwrap();
-        set_on_here(None);
     }
 
     /// The folder's hash changes with any file, hidden ones too, but the
@@ -3315,19 +3270,13 @@ mod tests {
         );
     }
 
-    /// The check before a run says what [`hand`] would: off, no state, its
+    /// The check before a run says what [`hand`] would: no state, its
     /// last under way, the bounds spent or the ledger unreadable; and it
     /// never counts a run or writes the ledger.
     #[test]
     fn a_task_refused_is_known_before_it_is_handed_over() {
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path();
-        set_on_here(Some(false));
-        assert_eq!(
-            would_refuse("check-skill", Some(state), 1_000).as_deref(),
-            Some(OFF)
-        );
-        set_on_here(Some(true));
         assert_eq!(
             would_refuse("check-skill", None, 1_000).as_deref(),
             Some(NO_STATE)
@@ -3363,7 +3312,6 @@ mod tests {
                 .unwrap()
                 .contains("can't be read")
         );
-        set_on_here(None);
     }
 
     /// #7342: a run is refused
@@ -3389,7 +3337,6 @@ mod tests {
             };
             relay_share::keep(&cloud, &reading).unwrap();
         };
-        set_on_here(Some(true));
         relay_share::set_here(Some(&cloud));
         // Below the mark: let through.
         kept(0.49);
@@ -3421,7 +3368,6 @@ mod tests {
             None
         );
         relay_share::set_here(None);
-        set_on_here(None);
     }
 
     /// Off: nothing is handed over, and the journal says why. On: with no
@@ -3458,21 +3404,6 @@ mod tests {
         };
         let unasked = || -> String { panic!("asked aloud") };
         let spoken = || SPOKEN.to_owned();
-        set_on_here(Some(false));
-        assert_eq!(
-            hand(
-                "photo-booth",
-                &step,
-                &folder,
-                &grants,
-                place,
-                1,
-                never,
-                unasked
-            ),
-            OFF
-        );
-        set_on_here(Some(true));
         assert!(
             hand(
                 "photo-booth",
@@ -3580,7 +3511,6 @@ mod tests {
             .contains("#6306")
         );
         lamp_control.join().unwrap();
-        set_on_here(None);
     }
 
     /// A skill the owner's computer pushed is handed over from its own
@@ -3629,7 +3559,6 @@ mod tests {
                 serde_json::json!({"agreed": false, "why": "changed"}),
             ],
         );
-        set_on_here(Some(true));
         let mut sent = None;
         let said = hand(
             "pushed-booth",
@@ -3667,7 +3596,6 @@ mod tests {
         let check = |at: usize| asked[at][lamp_voice::skill_task_yes::CHECK]["sha256"].clone();
         assert_eq!(check(0), unpushed.as_str());
         assert_ne!(check(1), unpushed.as_str());
-        set_on_here(None);
     }
 
     /// #6071's V2: a `do.task` with no yes is not refused silently. Its
@@ -3719,7 +3647,6 @@ mod tests {
         let never = |_: &Path, _: &str| -> Result<String, crate::service_write::Unrun> {
             panic!("handed over")
         };
-        set_on_here(Some(true));
         crate::set_task_no_yes_here(Some(true));
         let mut sent = None;
         let said = hand(
@@ -3787,7 +3714,6 @@ mod tests {
             NO_CONTROL
         );
         crate::set_task_no_yes_here(None);
-        set_on_here(None);
     }
 
     #[test]
@@ -3812,7 +3738,6 @@ mod tests {
         let never = |_: &Path, _: &str| -> Result<String, crate::service_write::Unrun> {
             panic!("handed over")
         };
-        set_on_here(Some(true));
         let mut asked = 0;
         let said = hand(
             "asking-booth",
@@ -3865,7 +3790,6 @@ mod tests {
         let asks = read_asks(&state).unwrap();
         assert_eq!(asks.len(), 2);
         assert_ne!(asks[0].sha256, asks[1].sha256);
-        set_on_here(None);
     }
 
     /// The bounds: one SHA-256 said at most once a day, at most
@@ -3958,7 +3882,6 @@ mod tests {
     fn a_run_now_past_its_own_days_runs_is_refused_plainly() {
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path();
-        set_on_here(Some(true));
         let runs: Vec<(String, u64)> = (0..PER_SKILL)
             .map(|at| ("unread-mail".to_owned(), at as u64))
             .collect();
@@ -3971,6 +3894,5 @@ mod tests {
         );
         assert_eq!(would_refuse("evening-dim", Some(state), 100), None);
         assert_eq!(fs::read(state.join(RUNS_FILE)).unwrap(), before);
-        set_on_here(None);
     }
 }

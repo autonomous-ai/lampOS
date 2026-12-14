@@ -6013,11 +6013,8 @@ pub fn serve<C: Clock>(
         }
     };
     let cancelled = stop.clone();
-    // A skill's `do.task` (#6306), off unless `LAMP_SKILL_TASKS=on`: off,
-    // nothing is bound. A socket that can't be bound or no home leaves
-    // skill tasks off and the rest of the part as it is.
-    let skill_tasks =
-        crate::skill_task::on(std::env::var(crate::skill_task::SWITCH).ok().as_deref());
+    // A skill's `do.task` (#6306). A socket that can't be bound or no home
+    // leaves skill tasks off and the rest of the part as it is.
     // The Harness a skill's run is started through (#6510 Part 1 step 2):
     // set below once Harness is, as spoken tasks have it.
     let skill_harness: crate::skill_task::SkillHarnessSlot = Arc::default();
@@ -6037,7 +6034,7 @@ pub fn serve<C: Clock>(
     // sweep is (a pane's open waits on Harness, which the owner loop's one
     // worker must not). With the direct session on
     // there is no pane: the one session takes OpenClaw's turns only.
-    let one_session = (skill_tasks && !direct).then(|| {
+    let one_session = (!direct).then(|| {
         let one = crate::one_session::OneSession::lamp(&config.dir)
             .with_spoken_bound(SPOKEN_PANE_WAIT, stop.clone());
         // The pane is the lamp's kept session once Harness keeps program
@@ -6077,7 +6074,7 @@ pub fn serve<C: Clock>(
         }
     }
     match std::env::var_os("HOME").map(PathBuf::from) {
-        Some(home) if skill_tasks => {
+        Some(home) => {
             // A gateway agent's skill run is claimed by the launcher on
             // its own socket (#7133): served with the same switch. One not
             // bound leaves such a run failing closed, the rest as it is.
@@ -6096,22 +6093,22 @@ pub fn serve<C: Clock>(
                 starts,
                 one_session.clone(),
             )
-            .start(true, stop.clone())
+            .start(stop.clone())
             {
                 Ok(served) => {
                     eprintln!(
                         "tasks: a skill's tasks are taken on {}",
                         crate::skill_task::HAND_OVER_SOCKET
                     );
-                    skill_served = served;
+                    skill_served = Some(served);
                 }
                 Err(error) => eprintln!("tasks: a skill's tasks stay off: {error}"),
             }
             // A voice make handed to the lamp's Hermes runs in the same
             // namespace as a skill's run (#6643, the first
-            // builder's guard): with the same switch, or not at all.
+            // builder's guard).
             match crate::skill_make::MakeHandOvers::lamp(&home, skill_harness.clone())
-                .start(true, stop.clone())
+                .start(stop.clone())
             {
                 Ok(_) => eprintln!(
                     "tasks: a voice make's runs are taken on {}",
@@ -6120,19 +6117,17 @@ pub fn serve<C: Clock>(
                 Err(error) => eprintln!("tasks: a voice make's runs stay off: {error}"),
             }
         }
-        None if skill_tasks => eprintln!("tasks: a skill's tasks stay off: no HOME"),
-        _ => {}
+        None => eprintln!("tasks: a skill's tasks stay off: no HOME"),
     }
     // A skill run's one way to the model (#6306): its namespace has only
     // `lo`, and its relay pipes to this socket, piped on to lamp-cloud's
-    // forwarder. Served while the switch is on; one not bound leaves a
+    // forwarder. One not bound leaves a
     // run's namespace script failing closed, the rest as it is.
-    match crate::net_bridge::Bridge::lamp().start(skill_tasks, stop.clone()) {
-        Ok(Some(_)) => eprintln!(
+    match crate::net_bridge::Bridge::lamp().start(stop.clone()) {
+        Ok(_) => eprintln!(
             "tasks: a skill run's model calls are bridged on {}",
             crate::net_bridge::MODEL_SOCKET
         ),
-        Ok(None) => {}
         Err(error) => eprintln!("tasks: a skill run's model bridge is not there: {error}"),
     }
     let dir = config.dir.clone();
@@ -6171,13 +6166,11 @@ pub fn serve<C: Clock>(
     // Only with LAMP_SKILL_DEFAULT_AGENT on (Thirteen's P3 on #6829): off, a
     // lamp with no Harness program (#6849 starts the part there) neither
     // sweeps leftover runs nor reads Harness as absent; nothing changes.
-    if skill_tasks
-        && crate::skill_task::on(
-            std::env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
-                .ok()
-                .as_deref(),
-        )
-        && let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
+    if crate::skill_task::on(
+        std::env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
+            .ok()
+            .as_deref(),
+    ) && let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
     {
         set_no_harness(&no_harness, &config, lamp_side.clone(), absent, home);
     }
@@ -6313,29 +6306,27 @@ pub fn serve<C: Clock>(
         // An OpenClaw launch waits for the Gateway lamp-update keeps
         // running (#6226); lamp-tasks never starts or stops it.
         cli.openclaw_gateway = openclaw_on;
-        if skill_tasks {
-            // The runs an earlier start left are swept first (#6691), on a
-            // thread of its own; the slot is filled once that is done.
-            // The lamp's default engine, read at each run (#6685).
-            let side = lamp_side.clone();
-            let harness =
-                crate::skill_task::SkillHarness::new(cli.clone(), session.into(), lamp_target)
-                    .with_default_engine(Box::new(move || side.as_ref().and_then(lamp_default)));
-            let slot = skill_harness.clone();
-            match std::env::var_os("HOME").map(PathBuf::from) {
-                Some(home) => {
-                    if let Err(error) = thread::Builder::new()
-                        .name("skill-sweep".into())
-                        .spawn(move || crate::skill_task::sweep_at_start(harness, &home, slot))
-                    {
-                        eprintln!(
-                            "tasks: a skill's tasks stay off: the start's sweep not started: {error}"
-                        );
-                    }
+        // The runs an earlier start left are swept first (#6691), on a
+        // thread of its own; the slot is filled once that is done.
+        // The lamp's default engine, read at each run (#6685).
+        let side = lamp_side.clone();
+        let harness =
+            crate::skill_task::SkillHarness::new(cli.clone(), session.into(), lamp_target)
+                .with_default_engine(Box::new(move || side.as_ref().and_then(lamp_default)));
+        let slot = skill_harness.clone();
+        match std::env::var_os("HOME").map(PathBuf::from) {
+            Some(home) => {
+                if let Err(error) = thread::Builder::new()
+                    .name("skill-sweep".into())
+                    .spawn(move || crate::skill_task::sweep_at_start(harness, &home, slot))
+                {
+                    eprintln!(
+                        "tasks: a skill's tasks stay off: the start's sweep not started: {error}"
+                    );
                 }
-                None => {
-                    let _ = slot.set(harness);
-                }
+            }
+            None => {
+                let _ = slot.set(harness);
             }
         }
         let probe = openclaw_on.then(|| cli.clone());

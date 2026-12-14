@@ -15870,7 +15870,6 @@ not a name!
         let dev = dir.path().join("dev");
         std::fs::create_dir_all(&root).unwrap();
         let folder = task_skill(&dev, "pushed-booth", PHOTO_BOOTH);
-        task::set_on_here(Some(true));
         let from =
             || package::task_asks(&root, Some(&dev), "pushed-booth").unwrap()["from"].clone();
         assert_eq!(from(), "your computer");
@@ -15881,7 +15880,6 @@ not a name!
         assert_eq!(from(), "your computer");
         // The skill list still says who pushed it, "a computer" for none.
         assert_eq!(pushed_by(&folder), "a computer");
-        task::set_on_here(None);
     }
 
     /// #7234 (`LAMP_MAKE_NO_CANNOT`): a task for the lamp's agent the person
@@ -15891,7 +15889,6 @@ not a name!
     #[test]
     fn a_task_asked_for_by_voice_comes_from_what_was_asked_never_a_file() {
         lamp_voice::upload_agent::set_on_here(Some(true));
-        task::set_on_here(Some(true));
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("skills");
         let words = "when I say take a desk photo, take one and tell me what is on it";
@@ -15927,14 +15924,13 @@ not a name!
         .unwrap();
         let asks = package::task_asks(&root, None, "desk-photo").unwrap();
         assert_eq!(asks["from"], lamp_voice::upload_agent::FROM, "{asks}");
-        task::set_on_here(None);
         lamp_voice::upload_agent::set_on_here(None);
     }
 
     /// #6305: the manage helper reads a skill's task back for the voice,
     /// and keeps no yes: whether the owner agreed is lamp-control's, so a
     /// `task_yes` is no request here, the voice's included, and its answer
-    /// never says `approved`. Off, it reads nothing back.
+    /// never says `approved`.
     #[test]
     fn the_helper_reads_a_task_back_and_keeps_no_yes() {
         let dir = tempfile::tempdir().unwrap();
@@ -15943,13 +15939,6 @@ not a name!
         std::fs::create_dir_all(&state).unwrap();
         let folder = task_skill(&root, "photo-booth", PHOTO_BOOTH);
         from_store(&folder, "photo-booth", true);
-        task::set_on_here(Some(false));
-        assert!(
-            package::task_asks(&root, None, "photo-booth")
-                .unwrap_err()
-                .contains("LAMP_SKILL_TASKS")
-        );
-        task::set_on_here(Some(true));
         let asks = package::task_asks(&root, None, "photo-booth").unwrap();
         assert_eq!(asks["from"], "the Skills Store");
         assert_eq!(asks["grants"], json!(["camera", "light"]));
@@ -16008,7 +15997,6 @@ not a name!
         // A remove goes on with lamp-control not reached.
         package::remove(&root, Some(&state), "photo-booth").unwrap();
         assert!(!folder.exists());
-        task::set_on_here(None);
     }
 
     /// A voice for [`say_held`]'s tests on a driven clock: muted until

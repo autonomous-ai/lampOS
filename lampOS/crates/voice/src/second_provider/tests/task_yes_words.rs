@@ -29,7 +29,6 @@ fn booth() -> TaskAsks {
 /// yet when `None`) kept as played. The wait's id.
 fn said_back_unasked(said: Option<&str>) -> String {
     yes::clear_for_test();
-    task_yes::set_on_here(Some(true));
     let mut kept = None;
     let note = task_yes::asked_aloud(
         "photo-booth",
@@ -130,7 +129,6 @@ fn photo2_the_forced_round_is_told_only_the_approval_fields() {
     yes::clear_for_test();
     let whole_form = make_form("Yes.");
     assert!(whole_form["properties"].as_object().unwrap().len() > 2);
-    task_yes::set_on_here(None);
 }
 
 fn make_skill_forced() -> Option<Value> {
@@ -235,7 +233,6 @@ fn photo2_a_yes_after_a_task_said_back_unasked_is_forced_to_the_approval_and_kep
     assert_eq!(went.ran[0].2["approved"], true, "{:?}", went.ran);
     assert_eq!(went.approved, 1);
     assert!(!yes::awaited(Instant::now()));
-    task_yes::set_on_here(None);
 }
 
 /// photo2 no: forced all the same; the model's answer is no, so nothing is
@@ -250,7 +247,6 @@ fn photo2_a_no_is_forced_too_and_keeps_nothing() {
     assert_eq!(went.ran[0].2["next"], yes::DECLINED_NEXT);
     assert_eq!(went.approved, 0);
     assert!(!yes::awaited(Instant::now()));
-    task_yes::set_on_here(None);
 }
 
 /// A forced approval call that leaves the answer out is read as unclear for
@@ -273,7 +269,6 @@ fn photo2_a_forced_call_with_no_answer_keeps_nothing_and_asks_once() {
     assert_eq!(went.ran[0].2["next"], yes::UNCLEAR_NEXT, "{:?}", went.ran);
     assert_eq!(went.approved, 0);
     assert!(yes::awaited(Instant::now()));
-    task_yes::set_on_here(None);
 }
 
 /// photo2 unclear: nothing kept, asked once more; the line after that ask
@@ -295,7 +290,6 @@ fn photo2_unclear_keeps_nothing_and_asks_once_more_only_once() {
     let again = yes::answered(&id, 2, Some("unclear"), None).unwrap();
     assert_eq!(again["next"], yes::DECLINED_NEXT);
     assert!(!yes::awaited(Instant::now()));
-    task_yes::set_on_here(None);
 }
 
 /// Never forced: a cut read-back, a partial one, the say-back's own written
@@ -321,5 +315,4 @@ fn photo2_no_force_after_a_cut_or_partial_read_back_or_with_nothing_waiting() {
     assert_eq!(forced("Yes."), None, "one round only");
     yes::clear_for_test();
     assert_eq!(forced("Yes."), None);
-    task_yes::set_on_here(None);
 }

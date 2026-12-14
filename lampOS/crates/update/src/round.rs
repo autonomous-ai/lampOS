@@ -64,10 +64,8 @@ pub const VOICE_UNIT: &str = "lamp-voice.service";
 pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
 pub const RECOVER_SWITCH: &str = "LAMP_WIFI_RECOVERY";
 /// lamp-control (#6699): started by a kept or up-to-date round whenever it
-/// ended cleanly with a switch on that keeps it up, changed or not.
+/// ended cleanly, changed or not.
 pub const CONTROL_UNIT: &str = "lamp-control.service";
-/// Either keeps lamp-control up: the developers' door, or a skill's tasks.
-pub const CONTROL_SWITCHES: [&str; 2] = ["LAMP_CONTROL", "LAMP_SKILL_TASKS"];
 /// The body; its unit declarations determine its restart order.
 pub const BODY_UNIT: &str = "lamp-body.service";
 
@@ -3409,21 +3407,14 @@ impl Run<'_, '_> {
         }
     }
 
-    /// lamp-control's switch that keeps it up (#6699), when its unit is
-    /// here, enabled into `lampos.target`, and one of [`CONTROL_SWITCHES`]
-    /// reads `on` through its drop-ins, as install reads a switch. None
-    /// otherwise: a lamp-control off by both exits 0 by design.
-    fn control_kept_up(&self) -> Option<&'static str> {
+    /// Whether lamp-control is kept up (#6699): its unit is here and
+    /// enabled into `lampos.target`. It always serves the owner's side and a
+    /// skill's runs, so one that ended cleanly is started again.
+    fn control_kept_up(&self) -> bool {
         let path = format!("{}{CONTROL_UNIT}", crate::install::UNITS);
-        let text = fs::read_to_string(self.config.on(&path)).ok()?;
         let link = format!("{}/{}.wants/{CONTROL_UNIT}", added::UNITS, added::LAMP);
-        fs::symlink_metadata(self.config.on(&link)).ok()?;
-        let on = |lamp: &str| self.config.on(lamp);
-        let mut sources = vec![(path.clone(), crate::switches::environment(&text))];
-        sources.extend(crate::install::kept_sources(&on, CONTROL_UNIT, &text, &[]));
-        CONTROL_SWITCHES
-            .into_iter()
-            .find(|switch| crate::switches::effective(switch, &sources) == Some("on"))
+        fs::metadata(self.config.on(&path)).is_ok()
+            && fs::symlink_metadata(self.config.on(&link)).is_ok()
     }
 
     /// The long-running parts of `lampos.target` this switch added and
@@ -3467,15 +3458,14 @@ impl Run<'_, '_> {
             .into_iter()
             .filter(|unit| !picked.contains(unit))
             .collect();
-        let control = (!picked.iter().chain(&ended).any(|unit| unit == CONTROL_UNIT))
-            .then(|| self.control_kept_up())
-            .flatten();
-        if picked.is_empty() && ended.is_empty() && control.is_none() {
+        let control =
+            !picked.iter().chain(&ended).any(|unit| unit == CONTROL_UNIT) && self.control_kept_up();
+        if picked.is_empty() && ended.is_empty() && !control {
             return;
         }
         let mut asked = picked.clone();
         asked.extend(ended.iter().cloned());
-        if control.is_some() {
+        if control {
             asked.push(CONTROL_UNIT.to_owned());
         }
         asked.push(added::LAMP.to_owned());
@@ -3517,15 +3507,16 @@ impl Run<'_, '_> {
             )
             .chain(
                 control
+                    .then_some(())
                     .filter(|_| {
                         state(CONTROL_UNIT).is_some_and(|state| {
                             state.ended_cleanly() && !state.skipped_by_condition()
                         })
                     })
-                    .map(|switch| {
+                    .map(|()| {
                         (
                             CONTROL_UNIT.to_owned(),
-                            format!("ended cleanly with {switch} on"),
+                            "ended cleanly, and lamp-control is always kept up".to_owned(),
                         )
                     }),
             )

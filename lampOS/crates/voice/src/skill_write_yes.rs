@@ -2722,7 +2722,6 @@ mod tests {
             crate::made_skill::WAITS_FOR_YES.to_owned(),
             crate::made_skill::APPROVED_ALREADY.to_owned(),
             crate::made_skill::CUT_WRITE_UNSAID.to_owned(),
-            crate::make_skill_local::READ_BACK_TOLD.to_owned(),
             crate::make_skill_local::READ_BACK_NOT_ASKED.to_owned(),
             crate::make_skill_local::sends_unsaid("leaving mail"),
             crate::make_skill_local::yes_not_here("leaving mail"),

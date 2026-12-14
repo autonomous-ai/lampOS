@@ -10122,15 +10122,11 @@ mod tests {
     /// lamp-9adf, 15 Nov: a made skill run now by its owner is refused,
     /// in words the lamp can say and before anything is made, as its
     /// trigger's run would be where it is made: its last run under way, its
-    /// folder not known, another hand-over to lamp-tasks under way, its
-    /// tasks off or past the day's bounds; a run of no task, read or write
+    /// folder not known, another hand-over to lamp-tasks under way, no
+    /// state folder or past the day's bounds; a run of no task, read or write
     /// passes.
     #[test]
     fn a_run_now_is_refused_as_its_trigger_s_run_would_be() {
-        // The switch is read from this process's environment here.
-        if lamp_skills::task::on() {
-            return;
-        }
         let root = tempfile::Builder::new()
             .prefix("run-now-")
             .tempdir_in("/tmp")
@@ -10173,21 +10169,25 @@ mod tests {
             run_now_refused("dim", &[light("warm")], false, true, &tasks, None, 1_000),
             None
         );
-        let off = lamp_skills::task::OFF
-            .strip_prefix(lamp_skills::task::NOT_HANDED)
-            .unwrap();
+        let no_state = Tasks {
+            of: HashMap::from([("study".to_owned(), (root.path().join("study"), Vec::new()))]),
+            state: None,
+            socket: None,
+            say: root.path().join("say.sock"),
+        };
+        let why = lamp_skills::task::would_refuse("study", None, 1_000).unwrap();
         assert_eq!(
             run_now_refused(
                 "study",
                 &[light("warm"), task()],
                 false,
                 false,
-                &tasks,
+                &no_state,
                 None,
                 1_000
             )
             .as_deref(),
-            Some(off)
+            Some(why.strip_prefix(lamp_skills::task::NOT_HANDED).unwrap())
         );
         // Nothing is counted by the check.
         assert!(!root.path().join(lamp_skills::task::RUNS_FILE).exists());
@@ -10197,10 +10197,6 @@ mod tests {
     /// another call is made as it is, its task held to the hand-over.
     #[test]
     fn a_run_of_only_a_task_refused_says_it_is_not_made() {
-        // The switch is read from this process's environment here.
-        if lamp_skills::task::on() {
-            return;
-        }
         let root = tempfile::Builder::new()
             .prefix("task-refused-")
             .tempdir_in("/tmp")
@@ -10213,7 +10209,7 @@ mod tests {
         let (finished, done) = waking(&Arc::new(waker));
         let tasks = Tasks {
             of: HashMap::from([("study".to_owned(), (root.path().join("study"), Vec::new()))]),
-            state: Some(root.path().to_owned()),
+            state: None,
             socket: None,
             say: root.path().join("say.sock"),
         };
@@ -10279,7 +10275,8 @@ mod tests {
             event.why,
             format!(
                 "not made: {}",
-                lamp_skills::task::OFF
+                lamp_skills::task::would_refuse("study", None, 1_000)
+                    .unwrap()
                     .strip_prefix(lamp_skills::task::NOT_HANDED)
                     .unwrap()
             )

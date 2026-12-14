@@ -54,14 +54,11 @@ Environment=LAMP_UPDATE_APPLY=on
 Environment=LAMP_UPDATE_MODELS=on
 # The lamp's agents for the app (#6240): `engines` in update.status and engines.install for a missing Hermes,
 # on in the product by the owner's rule of 11 Nov; `off` here takes it away. No round switches this unit: a lamp
-# in a home takes this switch and LAMP_SKILL_TASKS below from /etc/lampOS/update.env, which every build carries
+# in a home takes this switch from /etc/lampOS/update.env, which every build carries
 # among its settings (#6607). Set here, each wins over that file.
 Environment=LAMP_APP_ENGINES=on
-# A skill's run under the lamp's Hermes (#6306, docs/install.md): hermes-ns shows lamp-control's control.sock
-# alone, read-only, and gives a run started with LAMP_NS_NET=run a network of only lo. lamp-tasks reads the same name.
-Environment=LAMP_SKILL_TASKS=on
 # The one run path (#6685, docs/install.md): every agent's wrapper is one text with only its own data, Hermes's
-# included, running the one agent namespace; read only with LAMP_SKILL_TASKS on, and taken from
+# included, running the one agent namespace; taken from
 # /etc/lampOS/update.env like the two above. lamp-tasks reads the same name. On in the product (13 Nov).
 Environment=LAMP_SKILL_DEFAULT_AGENT=on
 

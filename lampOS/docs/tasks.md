@@ -3630,7 +3630,7 @@ session tracking does not see a namespaced engine's sessions for now. The
 stand-in is removed once a sandbox hook mode (openharness#4194) ships in the
 pinned Harness (docs/install.md, "Hermes on the lamp").
 
-## A skill's task on the lamp's Hermes (#6306, #6071's PR 3, off unless `LAMP_SKILL_TASKS=on`, on in the product)
+## A skill's task on the lamp's Hermes (#6306, #6071's PR 3)
 
 A skill's run is no task in the store, so `tasks/status` never lists it:
 with `serve --progress`, each one is said on `skills/tasks` instead (#7873,
@@ -3832,8 +3832,7 @@ for each run, and is answered once the run ends
     lamp-skills, whose journal line for the skill's `do.task` carries it;
     neither the voice nor the app says it yet. A `/usr/local/bin/hermes`
     that lacks the run lines (`WRAPPER_RUN_LINES`) or the network lines (`WRAPPER_NET_LINES`) is
-    refused `NOT_FOUND_BY_FOLDER` (lamp-update's `LAMP_SKILL_TASKS` off or
-    its round not run): nothing is made or started, so a run never starts
+    refused `NOT_FOUND_BY_FOLDER` (lamp-update's round not run): nothing is made or started, so a run never starts
     with no token on the lamp's network.
   - **The lamp's default agent, by the one run path, with
     `LAMP_SKILL_DEFAULT_AGENT=on`** (#6685, on in the product: in
@@ -3854,7 +3853,7 @@ for each run, and is answered once the run ends
       the one `unshare` into `/usr/local/lib/lampos/agent-ns`);
     - the agent namespace `/usr/local/lib/lampos/agent-ns` takes the home
       from the wrapper (`AGENT_NS_HOME_LINE`) and shows lamp-control's
-      socket (`AGENT_NS_TASKS_LINE`, lamp-update's `LAMP_SKILL_TASKS` on);
+      socket (`AGENT_NS_TASKS_LINE`);
     - **what Harness would start is that wrapper**, asked live at the run's
       start, never on the voice's turn and never from a round's snapshot
       (`skill_task::login_finds_wrapper`): Harness starts whatever
@@ -4130,8 +4129,7 @@ for each run, and is answered once the run ends
   as Harness starts it for target `lamp`: `/usr/local/bin/hermes chat -q`
   and the run's words as the last argument (the wrapper runs Hermes only in
   its namespace, `hermes-ns`: no lamp service's folder or socket, the
-  skills read-only; with `LAMP_SKILL_TASKS=on` in lamp-update's own unit,
-  lamp-control's `/run/lampos-control/control.sock` alone, read-only, never
+  skills read-only; lamp-control's `/run/lampos-control/control.sock` alone, read-only, never
   `admin.sock` (docs/install.md, "Hermes on the lamp")), in the lamp's work folder
   `/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp`; that folder not there
   is `run_failed` with nothing started. Its environment is only `PATH`,
@@ -4144,11 +4142,9 @@ for each run, and is answered once the run ends
   killed whole at its deadline (14 minutes); exit status 0 is
   `{"ok":true,"id":0}` (the status: there is no Harness task number), any
   other `run_failed` naming the status.
-- **The socket** (`HandOvers`): with `LAMP_SKILL_TASKS=on` in
-  lamp-tasks' environment, `serve` binds
+- **The socket** (`HandOvers`): `serve` binds
   `/run/lampos-tasks/skill-task.sock` (`HAND_OVER_SOCKET`), made as its
-  other sockets are (0600 in its 0700 runtime folder); off, nothing is
-  bound. A socket that can't be bound leaves skill tasks off and the rest
+  other sockets are (0600 in its 0700 runtime folder). A socket that can't be bound leaves skill tasks off and the rest
   of the part running, said in the journal. Only `lamp-skills.service` run
   as lamp-tasks' own user is answered (read from the kernel, as the app's
   route reads lamp-cloud); any other caller is closed with no answer. Each
@@ -4186,8 +4182,7 @@ for each run, and is answered once the run ends
   cancel`. A cancel is one of the 4 connections at once, as any line is.
 - **No other network: two ways out** (the first builder's design on
   #6443). The run is started with `LAMP_NS_NET=run` (`NET_ENV`), the only
-  opt-in, which only takes access away: with `LAMP_SKILL_TASKS=on` in
-  lamp-update's own unit, Hermes's wrapper then gives it a network
+  opt-in, which only takes access away: Hermes's wrapper then gives it a network
   namespace of its own with only `lo` (docs/install.md, "Hermes on the
   lamp"), so no other address resolves or connects. Harness's own panes
   never set it, and keep their network. It fails closed both ways: the
@@ -4195,14 +4190,14 @@ for each run, and is answered once the run ends
   tunnels, `@NONE`, have no device under them and are let be), and
   `HermesRunner` starts nothing while the installed wrapper lacks the
   network lines (`WRAPPER_NET_LINES`, `NOT_HELD_OFF`: lamp-update's
-  `LAMP_SKILL_TASKS` off or its round not run yet), so a run is never
+  round not run yet), so a run is never
   started with the lamp's own network (Heron's and Fourteen's P2 on
   #6443); `HarnessRunner` likewise, and also without the run lines
   (`NOT_FOUND_BY_FOLDER`). A run through Harness has `LAMP_NS_NET=run` set
   by the wrapper itself, from its folder. Its two ways out are files shown
   read-only in it: lamp-control's `control.sock` (above), and lamp-tasks'
   bridge to lamp-cloud's model forwarder (`net_bridge`):
-  - **The bridge** (`Bridge`): with `LAMP_SKILL_TASKS=on`, `serve` binds
+  - **The bridge** (`Bridge`): `serve` binds
     `/run/lampos-tasks/model.sock` (`MODEL_SOCKET`), made as its other
     sockets are (0600 in its 0700 runtime folder), and pipes each
     connection to lamp-cloud's forwarder on TCP `127.0.0.1:7741`
@@ -4232,10 +4227,9 @@ for each run, and is answered once the run ends
 lamp-control's admin socket (#6408, merged), but lamp-control keeps no skill
 yes yet (#6509 adds it), so every mint is refused there today, and with
 `LAMP_CONTROL` off lamp-control serves no run socket until (b) (#6304). The
-product units set `LAMP_SKILL_TASKS=on` and pass lamp-skills the socket
+product units pass lamp-skills the socket
 (`LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock`, 12 Nov), so a
-skill's task is handed over, and is refused at its mint until those two land. hermes-ns shows the run lamp-control's `control.sock` only with
-`LAMP_SKILL_TASKS=on` in lamp-update's own unit too; its own network
+skill's task is handed over, and is refused at its mint until those two land. hermes-ns shows the run lamp-control's `control.sock`; its own network
 namespace is the same. The run's result is not yet Task news, and the
 skill's folder is named in the run's words, not in the work folder's
 `AGENTS.md`.
@@ -4294,7 +4288,7 @@ file gone), `a_skill_run_past_its_deadline_is_closed_now`,
 Harness, an old wrapper: refused, nothing asked or made).
 
 **The lamp row (not yet run):** on a lamp with Hermes installed,
-lamp-control serving and `LAMP_SKILL_TASKS=on` in both units, a skill's run
+lamp-control serving, a skill's run
 whose script runs `curl https://example.com` gets a failure (no name
 resolves, no route), while the same run's model call is answered and its
 `control.sock` call works with its token.
@@ -4506,13 +4500,12 @@ agent when DeepSeek fails"), runs in a skill run's namespace and never
 as a Harness task with the agent's own tools
 (`lamp_tasks::skill_make`).
 
-- **The socket:** with `LAMP_SKILL_TASKS=on` (the switch lamp-update's
-  namespace edits are written with), `serve` binds
+- **The socket:** `serve` binds
   `/run/lampos-tasks/skill-make.sock` (`MAKE_SOCKET`) beside
   `skill-task.sock`, made as its other sockets are. It takes lines only
   from `lamp-voice.service` run as root, as the kernel names the caller; any
   other caller is closed with no answer. One make runs at a time; a second
-  is refused `busy`. It is bound with `LAMP_SKILL_TASKS`, not only when
+  is refused `busy`. It is always bound, not only when
   the hand-over is on: the hand-over's switch, `LAMP_MAKE_SKILL_AGENT`, is
   lamp-voice's alone (set in lamp-voice's unit, and the unit census keeps
   it there), so lamp-tasks can't see it; a socket no one hands a make to
@@ -4555,12 +4548,12 @@ as a Harness task with the agent's own tools
   `{"LAMP_AGENT_SERVICES":"on","LAMP_SKILL_WRITES":"on"}`
   (`CheckSwitches`). Each `on` is put in the run's environment as
   `NAME=on` (`CheckSwitches::env`), as lamp-voice's worker is given it;
-  `off` puts nothing. Any other name (`LAMP_SKILL_TASKS`, `PATH`), a value
+  `off` puts nothing. Any other name (`LAMP_SKILL_READS`, `PATH`), a value
   but `"on"` or `"off"` (`null`, `true`, `"ON"`), a name twice, `null` for
   the whole field, or `switches` without `"guide":true` is `bad_request`
   and starts nothing. The others `pack` reads change no verdict
   (`LAMP_NUDGES_PRESENT`: both forms are checked) or are read only as a
-  skill runs or goes on (`LAMP_SKILL_TASKS`, `LAMP_SKILL_READS`,
+  skill runs or goes on (`LAMP_SKILL_READS`,
   `LAMP_MADE_SCRIPTS`), so a `do.task` with a script and a lamp grant packs
   either way. Only with the guide, because only the guide's run runs the
   check: without it the run is told to run nothing, and its words,
@@ -5139,7 +5132,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - The yes to `net` is taken back only by removing the skill; a run already
     going keeps its way out to its end.
 - **A skill made by voice or in the app that needs the internet**
-  (lamp-voice with `LAMP_TASK_NET`, `LAMP_MADE_SCRIPTS`, `LAMP_SKILL_TASKS`
+  (lamp-voice with `LAMP_TASK_NET`, `LAMP_MADE_SCRIPTS`
   and `LAMP_UPLOAD_TO_AGENT` on, `make_no_cannot::net_by_agent`): the
   make's prompt, which is also the rules file of an agent's make here
   (`skill_make`), tells the model to answer what only the internet tells
@@ -5297,8 +5290,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - The make's runner, which an agent skill's run and a run given keys
     still go through, can't be held by the one run path's wrapper (it holds
     only a run started in its own `skill-<run-id>` folder): refused
-    `NOT_HELD_OFF_ONE_PATH`, which no longer blames `LAMP_SKILL_TASKS` or
-    a round.
+    `NOT_HELD_OFF_ONE_PATH`, which no longer blames a round.
   - Tests: `harness::a_net_run_by_the_one_run_path_gets_its_egress_socket_before_harness_new`,
     `skill_task::tests::a_net_run_is_marked_its_home_named_by_its_id_and_refused_as_no_net`,
     `the_one_path_wrappers_carry_the_egress_lines_once`,
@@ -5846,7 +5838,7 @@ typed into it (`crates/tasks/src/one_session.rs`).
   agent is OpenClaw. A Hermes default keeps today's per-task path, one
   pane per task and per run, until row H1 shows it on a Hermes lamp.
 - **Opened at start, when the agent is ready.** With
-  `LAMP_SKILL_TASKS` and `LAMP_SKILL_DEFAULT_AGENT`, a thread of
+  `LAMP_SKILL_DEFAULT_AGENT`, a thread of
   lamp-tasks (`one-session`) ticks every 2 s. It opens the pane only once
   Harness is set up, Harness is called as the person
   (`--harness-as-person`, as the product's unit does), the lamp's own

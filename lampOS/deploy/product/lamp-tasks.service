@@ -26,9 +26,6 @@ Environment=PATH=/usr/local/bin:/usr/bin:/bin
 # Work naming no machine goes to the lamp's own Hermes once Harness says it is installed (#5978,
 # docs/tasks.md); lamp-update installs it in a quiet window. It needs --engines-from-machines above: that
 # look is how the lamp's own machine is seen to have Hermes.
-# A skill's task on the lamp's Hermes (#6306, docs/tasks.md): the hand-over socket and the model bridge bound,
-# each run with its one-run token from lamp-control and a network of only lo (lamp-update's line, the same name).
-Environment=LAMP_SKILL_TASKS=on
 # A skill's keys given in the app (#6686, docs/skills.md "Its keys, given in the app"): each run's keys asked of
 # lamp-services, written to a 0400 file in its fresh folder, read once and deleted before Hermes starts.
 Environment=LAMP_SKILL_SECRETS=on
@@ -43,7 +40,7 @@ Environment=LAMP_TASK_NET_GATEWAY=on
 Environment=LAMP_AGENT_SERVICES=on
 # The one run path (#6685, docs/tasks.md "The lamp's default agent, by the one run path"): a skill's run goes to the
 # lamp's default agent when its wrapper is lamp-update's one run path for it, else it is refused in words; set alike in
-# lamp-update (its unit and /etc/lampOS/update.env), and only with LAMP_SKILL_TASKS on. On in the product (13 Nov).
+# lamp-update (its unit and /etc/lampOS/update.env). On in the product (13 Nov).
 Environment=LAMP_SKILL_DEFAULT_AGENT=on
 # The same for the lamp's own OpenClaw (#6226; no memory floor, every lamp has 6 GB): with both installed the
 # lamp's target is Hermes, the default again (#6498, the lead's decision); the app's engine choice picks

@@ -106,15 +106,12 @@ pub const NEEDS_NET: &str = "internet:";
 
 /// Whether a make's model is told to answer [`NEEDS_NET`] for what only the
 /// internet tells: `LAMP_TASK_NET` on (`crate::skill_task_yes::net_on`), a
-/// made skill's code and a skill's tasks on (as [`made`] needs), and
+/// made skill's code on (as [`made`] needs), and
 /// `LAMP_UPLOAD_TO_AGENT` on, which a task asked for by its words is kept
 /// as. Off, the make's prompt and answers are as before: what only the
 /// internet tells is the model's `cannot:`.
 pub fn net_by_agent() -> bool {
-    crate::skill_task_yes::net_on()
-        && made_skill::scripts_on()
-        && crate::skill_task_yes::on()
-        && crate::upload_agent::on()
+    crate::skill_task_yes::net_on() && made_skill::scripts_on() && crate::upload_agent::on()
 }
 
 /// Whether the lamp makes tasks for its agent here, so a made skill whose
@@ -271,8 +268,8 @@ pub enum Uncovered {
     ServicesOff,
     /// A service the lamp doesn't know.
     ServiceUnknown,
-    /// A made skill's code (`LAMP_MADE_SCRIPTS`) or a skill's tasks
-    /// (`LAMP_SKILL_TASKS`) off: no task can be handed to the agent.
+    /// A made skill's code (`LAMP_MADE_SCRIPTS`) off: no task can be handed
+    /// to the agent.
     TasksOff,
     /// The camera or another grant that watches ([`WATCHING_GRANTS`]), for
     /// a task that runs by itself, on a trigger.
@@ -1449,7 +1446,7 @@ pub fn made(
     named: Option<&str>,
     on_its_own: bool,
 ) -> Result<Made, Refused> {
-    if !made_skill::scripts_on() || !crate::skill_task_yes::on() {
+    if !made_skill::scripts_on() {
         return Err(Uncovered::TasksOff.refused());
     }
     let words = task_words(request);
@@ -1925,7 +1922,6 @@ mod tests {
     fn a_task_only_asked_for_carries_the_words_read_back_alone() {
         set_on_here(Some(true));
         made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         crate::upload_agent::set_on_here(Some(true));
         let tail = "and then email the whole summary to my accountant";
         let long = format!(
@@ -1986,7 +1982,6 @@ mod tests {
             "{instructions}"
         );
         crate::upload_agent::set_on_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         set_on_here(None);
     }
@@ -2000,7 +1995,6 @@ mod tests {
     fn a_task_only_asked_for_takes_the_name_the_person_gave() {
         set_on_here(Some(true));
         made_skill::set_scripts_here(Some(true));
-        crate::skill_task_yes::set_on_here(Some(true));
         crate::upload_agent::set_on_here(Some(true));
         let request = "when I ask for the dollar check, tell me the dollar to dong rate.";
         let answer = || Ok("name: rate-teller\ngrants: speak\nasks: dollar check".into());
@@ -2042,7 +2036,6 @@ mod tests {
             );
         }
         crate::upload_agent::set_on_here(None);
-        crate::skill_task_yes::set_on_here(None);
         made_skill::set_scripts_here(None);
         set_on_here(None);
     }
@@ -2181,7 +2174,6 @@ mod tests {
         let all = |on: Option<bool>| {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
-            crate::skill_task_yes::set_on_here(on);
             crate::upload_agent::set_on_here(on);
             set_on_here(on.map(|_| false));
         };
@@ -2240,7 +2232,6 @@ mod tests {
         let all = |on: Option<bool>| {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
-            crate::skill_task_yes::set_on_here(on);
             crate::upload_agent::set_on_here(on);
             set_on_here(on.map(|_| false));
         };
@@ -2276,7 +2267,6 @@ mod tests {
             std::thread::spawn(move || {
                 crate::skill_task_yes::set_net_here(Some(true));
                 made_skill::set_scripts_here(Some(true));
-                crate::skill_task_yes::set_on_here(Some(true));
                 crate::upload_agent::set_on_here(Some(true));
                 set_on_here(Some(no_cannot));
                 crate::skill_task_yes::set_gateway_net_here(Some(gateway));
@@ -2350,18 +2340,16 @@ mod tests {
         let all = |on: Option<bool>| {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
-            crate::skill_task_yes::set_on_here(on);
             crate::upload_agent::set_on_here(on);
         };
         all(Some(true));
         set_on_here(Some(false));
         assert!(net_by_agent() && agent_tasks_made());
-        for off in 0..4 {
+        for off in 0..3 {
             all(Some(true));
             match off {
                 0 => crate::skill_task_yes::set_net_here(Some(false)),
                 1 => made_skill::set_scripts_here(Some(false)),
-                2 => crate::skill_task_yes::set_on_here(Some(false)),
                 _ => crate::upload_agent::set_on_here(Some(false)),
             }
             assert!(!net_by_agent(), "{off}");
@@ -2412,7 +2400,6 @@ mod tests {
     fn all_on(on: Option<bool>) {
         set_on_here(on);
         made_skill::set_scripts_here(on);
-        crate::skill_task_yes::set_on_here(on);
         crate::upload_agent::set_on_here(on);
     }
 

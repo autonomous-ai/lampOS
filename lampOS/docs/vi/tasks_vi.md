@@ -358,7 +358,7 @@ Kiểm thử: trong `service_records::task_rows` là
 `a_hand_over_on_the_owners_yes_is_their_task_row` cùng tiếng "có" nhận
 trong code. Chưa được phát thử trên đèn: ROW của nó còn nợ trên lamp-06c1.
 
-## Việc của một kỹ năng trên Hermes của đèn (#6306, PR 3 của #6071, tắt trừ khi `LAMP_SKILL_TASKS=on`, bật trong sản phẩm)
+## Việc của một kỹ năng trên Hermes của đèn (#6306, PR 3 của #6071)
 
 Một lần chạy của kỹ năng không phải là việc trong store, nên `tasks/status`
 không bao giờ liệt kê nó: với `serve --progress`, mỗi lần chạy được báo trên
@@ -586,8 +586,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
     nói nó.
     Một `/usr/local/bin/hermes` thiếu các dòng nhận lần chạy
     (`WRAPPER_RUN_LINES`) hay các dòng mạng (`WRAPPER_NET_LINES`) bị từ
-    chối `NOT_FOUND_BY_FOLDER` (`LAMP_SKILL_TASKS` của lamp-update tắt hoặc
-    vòng của nó chưa chạy): không tạo hay khởi động gì, nên một lần chạy
+    chối `NOT_FOUND_BY_FOLDER` (vòng của lamp-update chưa chạy): không tạo hay khởi động gì, nên một lần chạy
     không bao giờ bắt đầu mà không có token trên mạng của đèn.
   - **Agent mặc định của đèn, theo một đường chạy duy nhất, với
     `LAMP_SKILL_DEFAULT_AGENT=on`** (#6685, bật trong sản phẩm: trong unit
@@ -609,7 +608,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
       `/usr/local/lib/lampos/agent-ns`);
     - namespace agent `/usr/local/lib/lampos/agent-ns` lấy thư mục home từ
       wrapper (`AGENT_NS_HOME_LINE`) và cho thấy socket của lamp-control
-      (`AGENT_NS_TASKS_LINE`, `LAMP_SKILL_TASKS` của lamp-update bật);
+      (`AGENT_NS_TASKS_LINE`);
     - **thứ Harness sẽ khởi động chính là wrapper đó**, hỏi trực tiếp lúc
       bắt đầu lần chạy, không bao giờ trong lượt nói và không bao giờ từ
       ảnh chụp của một vòng (`skill_task::login_finds_wrapper`): Harness
@@ -891,8 +890,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   như Harness khởi động nó cho đích `lamp`: `/usr/local/bin/hermes chat -q`
   và lời của lần chạy là đối số cuối (wrapper chỉ chạy Hermes trong
   namespace của nó, `hermes-ns`: không thư mục hay socket nào của dịch vụ
-  đèn, các kỹ năng chỉ đọc; với `LAMP_SKILL_TASKS=on` trong unit của chính
-  lamp-update, chỉ riêng `/run/lampos-control/control.sock` của lamp-control,
+  đèn, các kỹ năng chỉ đọc; chỉ riêng `/run/lampos-control/control.sock` của lamp-control,
   chỉ đọc, không bao giờ `admin.sock` (docs/install.md, "Hermes on the
   lamp")), trong thư mục làm việc của đèn
   `/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp`; thư mục đó không có thì
@@ -904,10 +902,9 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   riêng, bị kill cả nhóm ở hạn chót (14 phút); mã thoát 0 là
   `{"ok":true,"id":0}` (chính mã thoát: không có số việc của Harness), mã
   khác là `run_failed` nêu mã đó.
-- **Socket** (`HandOvers`): với `LAMP_SKILL_TASKS=on` trong môi trường của
-  lamp-tasks, `serve` mở `/run/lampos-tasks/skill-task.sock`
+- **Socket** (`HandOvers`): `serve` mở `/run/lampos-tasks/skill-task.sock`
   (`HAND_OVER_SOCKET`), tạo như các socket khác của nó (0600 trong thư mục
-  runtime 0700); tắt thì không mở gì. Socket không mở được thì việc của kỹ
+  runtime 0700). Socket không mở được thì việc của kỹ
   năng vẫn tắt và phần còn lại vẫn chạy, có ghi trong nhật ký. Chỉ
   `lamp-skills.service` chạy bằng chính user của lamp-tasks được trả lời
   (đọc từ kernel, như tuyến của app đọc lamp-cloud); người gọi khác bị đóng
@@ -947,8 +944,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   cancel`. Một cancel là một trong 4 kết nối cùng lúc, như mọi dòng.
 - **Không mạng nào khác: hai đường ra** (thiết kế của người xây dựng đầu
   tiên trên #6443). Lần chạy được khởi động với `LAMP_NS_NET=run`
-  (`NET_ENV`), cách chọn duy nhất, và nó chỉ lấy bớt quyền truy cập: với
-  `LAMP_SKILL_TASKS=on` trong unit của chính lamp-update, wrapper của
+  (`NET_ENV`), cách chọn duy nhất, và nó chỉ lấy bớt quyền truy cập: wrapper của
   Hermes khi đó cho nó một network namespace riêng chỉ có `lo`
   (docs/install.md, "Hermes on the lamp"), nên không địa chỉ nào khác phân
   giải hay kết nối được. Các pane của chính Harness không bao giờ đặt biến
@@ -956,8 +952,8 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   script kết thúc lần chạy khi namespace có bất kỳ link nào ngoài `lo` (các tunnel dự phòng của
   kernel, `@NONE`, không có thiết bị bên dưới nên được bỏ qua), và
   `HermesRunner` không khởi động gì khi wrapper đã cài thiếu các dòng mạng
-  (`WRAPPER_NET_LINES`, `NOT_HELD_OFF`: `LAMP_SKILL_TASKS` của lamp-update
-  đang tắt hoặc vòng của nó chưa chạy), nên một lần chạy không bao giờ được
+  (`WRAPPER_NET_LINES`, `NOT_HELD_OFF`: vòng của lamp-update
+  chưa chạy), nên một lần chạy không bao giờ được
   khởi động với mạng của chính đèn (P2 của Heron và Fourteen trên #6443);
   `HarnessRunner` cũng vậy, và cả khi thiếu các dòng nhận lần chạy
   (`NOT_FOUND_BY_FOLDER`). Lần chạy qua Harness có `LAMP_NS_NET=run` do
@@ -965,7 +961,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   Hai đường ra là các tệp được cho thấy ở chế độ
   chỉ đọc trong đó: `control.sock` của lamp-control (ở trên), và cầu nối
   của lamp-tasks tới bộ chuyển tiếp model của lamp-cloud (`net_bridge`):
-  - **Cầu nối** (`Bridge`): với `LAMP_SKILL_TASKS=on`, `serve` mở
+  - **Cầu nối** (`Bridge`): `serve` mở
     `/run/lampos-tasks/model.sock` (`MODEL_SOCKET`), tạo như các socket
     khác của nó (0600 trong thư mục runtime 0700), và nối mỗi kết nối tới bộ
     chuyển tiếp của lamp-cloud trên TCP `127.0.0.1:7741` (`FORWARDER`). Tắt
@@ -992,12 +988,11 @@ theo socket quản trị của lamp-control (#6408, đã gộp), nhưng lamp-con
 chưa giữ lời đồng ý nào của kỹ năng (#6509 thêm nó), nên hiện mọi lần xin
 token ở đó đều bị từ chối, và khi `LAMP_CONTROL` tắt thì lamp-control không
 mở socket chạy nào cho đến (b) (#6304).
-Các unit sản phẩm đặt `LAMP_SKILL_TASKS=on` và truyền socket cho lamp-skills
+Các unit sản phẩm truyền socket cho lamp-skills
 (`LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock`, 12/11), nên
 việc của kỹ năng được giao đi, và bị từ chối ở lần xin token cho đến khi hai
-phần đó vào. hermes-ns cũng chỉ cho lần chạy thấy
-`control.sock` của lamp-control khi có `LAMP_SKILL_TASKS=on` trong unit của
-chính lamp-update; network namespace riêng của lần chạy cũng vậy. Kết quả của
+phần đó vào. hermes-ns cho lần chạy thấy
+`control.sock` của lamp-control; network namespace riêng của lần chạy cũng vậy. Kết quả của
 lần chạy chưa thành Task news, và thư mục của kỹ năng được
 nêu trong lời của lần chạy, chưa nằm trong `AGENTS.md` của thư mục làm việc.
 
@@ -1058,7 +1053,7 @@ mất), `a_skill_run_past_its_deadline_is_closed_now`,
 không Harness, wrapper cũ: bị từ chối, không hỏi hay tạo gì).
 
 **Dòng kiểm tra trên đèn (chưa chạy):** trên một đèn đã cài Hermes,
-lamp-control đang phục vụ và `LAMP_SKILL_TASKS=on` trong cả hai unit, lần
+lamp-control đang phục vụ, lần
 chạy của một kỹ năng có script chạy `curl https://example.com` thì thất bại
 (không tên nào phân giải được, không có route), trong khi lệnh gọi model của
 cùng lần chạy được trả lời và lệnh gọi `control.sock` của nó chạy được với
@@ -1199,14 +1194,13 @@ cùng unit), được giao cho agent của đèn
 năng và không bao giờ chạy như một task Harness có công cụ riêng của
 agent (`lamp_tasks::skill_make`).
 
-- **Socket:** khi có `LAMP_SKILL_TASKS=on` (công tắc mà các chỉnh sửa
-  namespace của lamp-update dùng), `serve` mở
+- **Socket:** `serve` mở
   `/run/lampos-tasks/skill-make.sock` (`MAKE_SOCKET`) cạnh
   `skill-task.sock`, tạo như các socket khác của nó. Nó chỉ nhận dòng từ
   `lamp-voice.service` chạy bằng root, theo tên người gọi mà kernel cho;
   người gọi khác bị đóng mà không được trả lời. Mỗi lần chỉ chạy một lần
-  tạo; lần thứ hai bị từ chối `busy`. Socket được mở theo
-  `LAMP_SKILL_TASKS`, không chỉ khi việc giao được bật: công tắc giao,
+  tạo; lần thứ hai bị từ chối `busy`. Socket luôn được mở,
+  không chỉ khi việc giao được bật: công tắc giao,
   `LAMP_MAKE_SKILL_AGENT`, chỉ thuộc về lamp-voice (đặt trong unit của
   lamp-voice, và kiểm tra unit giữ nó ở đó), nên lamp-tasks không thấy
   được; một socket không ai giao lần tạo thì không nhận gì, vì chỉ
@@ -1248,13 +1242,13 @@ agent (`lamp_tasks::skill_make`).
   `{"LAMP_AGENT_SERVICES":"on","LAMP_SKILL_WRITES":"on"}`
   (`CheckSwitches`). Mỗi `on` được đưa vào môi trường của lần chạy thành
   `NAME=on` (`CheckSwitches::env`), như worker của lamp-voice nhận nó;
-  `off` không đưa gì. Tên nào khác (`LAMP_SKILL_TASKS`, `PATH`), giá trị
+  `off` không đưa gì. Tên nào khác (`LAMP_SKILL_READS`, `PATH`), giá trị
   ngoài `"on"` hoặc `"off"` (`null`, `true`, `"ON"`), một tên hai lần,
   `null` cho cả trường, hoặc `switches` không kèm `"guide":true` đều là
   `bad_request` và không bắt đầu gì. Các công tắc khác mà `pack` đọc không
   đổi kết luận (`LAMP_NUDGES_PRESENT`: cả hai dạng đều được kiểm tra) hoặc
-  chỉ được đọc khi kỹ năng chạy hay được bật (`LAMP_SKILL_TASKS`,
-  `LAMP_SKILL_READS`, `LAMP_MADE_SCRIPTS`), nên một `do.task` có script và
+  chỉ được đọc khi kỹ năng chạy hay được bật (`LAMP_SKILL_READS`,
+  `LAMP_MADE_SCRIPTS`), nên một `do.task` có script và
   một grant của đèn vẫn đóng gói được dù bật hay tắt. Chỉ với hướng dẫn,
   vì chỉ lần chạy có hướng dẫn mới chạy kiểm tra: không có nó thì lần chạy
   được dặn không chạy gì, và lời dặn, thư mục và môi trường của nó giữ
@@ -1966,8 +1960,8 @@ sang runner chung của #6510 bước 2 mà không cần luật mới.
   - Runner của lần tạo, mà lần chạy của kỹ năng agent và lần chạy có khóa
     vẫn đi qua, không được wrapper của đường chạy chung giữ (nó chỉ giữ lần
     chạy bắt đầu trong thư mục `skill-<run-id>` riêng): bị từ chối
-    `NOT_HELD_OFF_ONE_PATH`, không còn đổ lỗi cho `LAMP_SKILL_TASKS` hay
-    vòng của lamp-update.
+    `NOT_HELD_OFF_ONE_PATH`, không còn đổ lỗi cho vòng của
+    lamp-update.
   - Test: `harness::a_net_run_by_the_one_run_path_gets_its_egress_socket_before_harness_new`,
     `skill_task::tests::a_net_run_is_marked_its_home_named_by_its_id_and_refused_as_no_net`,
     `the_one_path_wrappers_carry_the_egress_lines_once`,
@@ -2465,8 +2459,8 @@ một byte (`crates/tasks/src/one_session.rs`).
   OpenClaw. Đèn mặc định Hermes giữ đường đi hiện nay theo từng việc, một
   pane cho mỗi việc và mỗi lần chạy, cho tới khi dòng thử H1 chạy được
   trên một đèn Hermes.
-- **Mở ngay khi khởi động, khi agent sẵn sàng.** Khi công tắc bật (cùng
-  `LAMP_SKILL_TASKS` và `LAMP_SKILL_DEFAULT_AGENT`), một luồng của
+- **Mở ngay khi khởi động, khi agent sẵn sàng.** Khi công tắc bật
+  (`LAMP_SKILL_DEFAULT_AGENT`), một luồng của
   lamp-tasks (`one-session`) chạy mỗi 2 s. Nó chỉ mở pane khi Harness đã
   thiết lập, Harness được gọi với tư cách người dùng
   (`--harness-as-person`, như unit sản phẩm), biết máy của đèn, agent mặc

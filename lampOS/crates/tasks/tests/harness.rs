@@ -10289,7 +10289,6 @@ fn a_gateway_make_with_a_slow_hand_over_still_gets_its_whole_time() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 3_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10325,7 +10324,6 @@ fn a_one_path_make_on_a_gateway_default_is_one_harness_new_then_closed_and_gone(
     let mut told = 0;
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10410,7 +10408,6 @@ fn a_one_path_gateway_make_ending_in_an_error_or_its_deadline_is_closed_and_gone
         let began = Instant::now();
         let answered = lamp_tasks::skill_make::answer_with(
             &make_line(Some(true), if timeout { 1_000 } else { 20_000 }),
-            true,
             &work,
             &hermes,
             Some(&gateway),
@@ -10473,7 +10470,6 @@ fn a_make_without_one_path_or_on_hermes_goes_to_the_lamps_hermes() {
         let hermes = MakeHermesStandIn::default();
         let answered = lamp_tasks::skill_make::answer_with(
             &make_line(one_path, 20_000),
-            true,
             &work,
             &hermes,
             Some(&gateway),
@@ -10496,7 +10492,6 @@ fn a_make_without_one_path_or_on_hermes_goes_to_the_lamps_hermes() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10531,7 +10526,6 @@ fn a_one_path_make_with_no_harness_set_up_goes_to_the_lamps_hermes() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10561,7 +10555,6 @@ fn a_one_path_make_on_openclaw_with_no_lamp_target_yet_is_not_ready() {
     line["engine"] = json!("OpenClaw");
     let answered = lamp_tasks::skill_make::answer_with(
         &serde_json::to_vec(&line).unwrap(),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10598,7 +10591,6 @@ fn an_uncertain_make_new_is_closed_in_its_folder_and_never_made_twice() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10643,7 +10635,6 @@ fn an_uncertain_make_new_made_after_the_first_look_is_still_closed() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
@@ -10699,7 +10690,6 @@ fn a_gateway_make_not_ready_is_said_at_once_in_short_words() {
     let hermes = MakeHermesStandIn::default();
     let answered = lamp_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
-        true,
         &work,
         &hermes,
         Some(&gateway),
