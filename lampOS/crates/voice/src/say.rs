@@ -2226,12 +2226,6 @@ impl Says {
             std::env::var(ADDON_SAY_ENVIRONMENT).ok().as_deref() == Some("on"),
             std::sync::atomic::Ordering::Relaxed,
         );
-        crate::speaker_stream::set(
-            std::env::var(crate::speaker_stream::ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on"),
-        );
         let path = socket_path();
         let group = match std::env::var(GROUP_ENVIRONMENT) {
             Ok(name) => match fs::read_to_string("/etc/group")

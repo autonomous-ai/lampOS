@@ -795,41 +795,8 @@ pub fn take_unclear(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-/// Where the coordinator reads a language hint for the service's transcript
-/// of what it hears (#926): on lamp-4ace on 2026-10-17 English said with a
-/// Vietnamese accent came back in Devanagari and was held as another
-/// script. Unset, the transcript has no hint, as before.
-pub const TRANSCRIPTION_ENVIRONMENT: &str = "LAMP_TRANSCRIPTION_LANGUAGE";
 /// The provider worker's flag for it, followed by the language tag.
 pub const TRANSCRIPTION_FLAG: &str = "--transcription-language";
-
-/// The provider worker's arguments for the transcript's language hint, from
-/// the environment.
-pub fn transcription_arguments_from_environment() -> Vec<String> {
-    transcription_arguments(std::env::var(TRANSCRIPTION_ENVIRONMENT).ok().as_deref())
-}
-
-fn transcription_arguments(value: Option<&str>) -> Vec<String> {
-    match value {
-        Some(tag) if language_tag(tag) => vec![TRANSCRIPTION_FLAG.to_owned(), tag.to_owned()],
-        Some(other) if !other.is_empty() => {
-            // A wrong value must not stop the voice: no hint, said once a
-            // worker.
-            eprintln!(
-                "lamp-voice: {TRANSCRIPTION_ENVIRONMENT}={other:?} is not a language tag such as en-US; the transcript has no hint"
-            );
-            Vec::new()
-        }
-        _ => Vec::new(),
-    }
-}
-
-/// A language tag exactly as `lamp_gemini` takes one, by its own rule, so
-/// a value passed on is never one the worker's session refuses (the
-/// reviewer on #1367: `en-U` passed here and stopped the worker).
-fn language_tag(value: &str) -> bool {
-    lamp_gemini::valid_language_code(value)
-}
 
 /// Take a leading [`TRANSCRIPTION_FLAG`] and its tag off a worker's flags.
 pub fn take_transcription(flags: &[String]) -> (Option<String>, &[String]) {
@@ -1298,26 +1265,9 @@ mod tests {
         }
     }
 
-    /// #926: `LAMP_TRANSCRIPTION_LANGUAGE` reaches the provider worker as a
-    /// flag and its tag, and from there the session's transcript, and only
-    /// there; unset or not a tag, nothing changes.
+    /// The worker flag affects only the session transcript.
     #[test]
     fn a_transcription_language_reaches_only_the_sessions_transcript() {
-        assert_eq!(
-            transcription_arguments(Some("en-US")),
-            [TRANSCRIPTION_FLAG, "en-US"]
-        );
-        for value in [
-            None,
-            Some(""),
-            Some("english please"),
-            Some("e"),
-            Some("en_US"),
-            Some("en-U"),
-            Some("en-u-ca-gregory"),
-        ] {
-            assert!(transcription_arguments(value).is_empty(), "{value:?}");
-        }
         let flags: Vec<String> = [TRANSCRIPTION_FLAG, "vi-VN", "--next"]
             .map(str::to_owned)
             .to_vec();
