@@ -617,7 +617,8 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
 ## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
 
-Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
+Tắt trừ khi đặt đúng `on`; unit sản phẩm đặt `on` (ROW PASS của #9820 trên Finn,
+6 cặp A/B 8-9/12: đèn quay về phía không ai 22 → 0); lamp-body đọc khi chạy với
 `--look-at-name on`. Khi bật, một lần nghe tên (`name/heard`) được giữ lại,
 chưa quay, cho tới khi giọng báo đã mở một dòng cho nó (`voice/state` `listening` hoặc
 `thinking`, có sẵn cũng tính; `speaking` không tính, vì đèn không nhận lời gọi khi giọng đang nói) trong vòng 6500 ms
