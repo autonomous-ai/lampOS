@@ -31339,6 +31339,7 @@ mod memory_switches {
                             Some("follow_up") => json!({"ok":true,"follow_up":
                                 {"id":12,"category":"thread","text":"Sister's wedding is on Saturday"}}),
                             Some("forget_all") => json!({"ok":true,"removed":5}),
+                            Some("forget_said") => json!({"ok":true,"removed":0}),
                             Some("kept") => json!({"ok":true,"entries":[]}),
                             _ => json!({"ok":true}),
                         };
