@@ -16,6 +16,15 @@ on or removed.
 
 ## How to read it
 
+The waiting list can only shrink. The register test caps rows marked
+`until` at 185, the count after train 1512. On pull requests and merge
+groups, ARM64 CI also compares the first cell of each waiting row with
+the base register. Each name can occur at most as often as before.
+Removing a row leaves no slot for a replacement. Keep the first cell
+unchanged until the switch ships or is removed. At zero the list stays empty.
+Test a new behaviour on its branch before merging it enabled in the product.
+Reserve `off` for diagnostics and `setting` for configuration values.
+
 - **Values and default:** what the code accepts, and what happens when the
   setting is absent. Almost every switch is off unless set.
 - **lamp-4ace (repo unit)** and **Product unit:** what
