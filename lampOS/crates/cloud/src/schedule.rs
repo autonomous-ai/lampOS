@@ -1,5 +1,5 @@
 //! The lamp's timers and reminders for the app's Lamp 2 page (#2195, Mobile
-//! on #1396), where the schedule's socket is named.
+//! on #1396).
 //!
 //! lamp-schedule keeps them (`/run/lampos-schedule/call.sock`, the parts'
 //! own user only). `schedule.list` reads them a page at a time, and
@@ -19,11 +19,18 @@ use std::path::Path;
 /// unset.
 pub const SOCKET_ENVIRONMENT: &str = "LAMP_SCHEDULE_SOCKET";
 
-/// The client, where the schedule's socket is named and usable; none
-/// otherwise, a bad path said once.
+/// The client on [`SOCKET_ENVIRONMENT`]'s socket, lamp-schedule's default
+/// when unset; none for a path that can't be used, said once.
 pub fn from_environment() -> Option<Adapter> {
-    let socket = std::env::var_os(SOCKET_ENVIRONMENT)?;
-    match Adapter::configured(Some(OsStr::new("on")), Some(Path::new(&socket))) {
+    client(
+        std::env::var_os(SOCKET_ENVIRONMENT)
+            .as_deref()
+            .map(Path::new),
+    )
+}
+
+fn client(socket: Option<&Path>) -> Option<Adapter> {
+    match Adapter::configured(Some(OsStr::new("on")), socket) {
         Ok(adapter) => adapter,
         Err(error) => {
             eprintln!("lamp-cloud: the schedule's socket can't be used: {error}");
@@ -72,5 +79,18 @@ fn answered(reply: Value) -> Result<Value, String> {
             .as_str()
             .unwrap_or("the reminder store could not be used just now")
             .to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The product's lamp-cloud unit names no socket (#10651).
+    #[test]
+    fn with_no_socket_named_the_client_is_on_lamp_schedules_default() {
+        let adapter = super::client(None).expect("a client");
+        assert_eq!(
+            adapter.socket(),
+            std::path::Path::new(lamp_actions::schedule::DEFAULT_SOCKET)
+        );
     }
 }

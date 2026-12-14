@@ -1266,16 +1266,14 @@ dropping the field (its items then are no one's: the room's, heard on every line
 - **The app is the owner's view.** `schedule.list` and `schedule.cancel`
   (`Adapter::call_plain`, `Adapter::call`) send no asker and see every
   item, as before: the app is the owner's, over the lamp's own account
-  channel. That route is lamp-cloud's, where the schedule's socket is named,
-  which the product's `lamp-cloud.service` sets (#6851, 13 Dec;
-  [switches.md](switches.md)).
+  channel. That route is lamp-cloud's, always open (#6851).
 - **A forget takes them too.** A person's "forget everything about me"
   that emptied their memory cancels every reminder they set
   (`Request::Forget`, the executive's own `schedule_forget` op, which no
   model call can name), and the answer says `reminders: {"cancelled": n}`,
   or that they could not go. The app's `face.remove` with `entirely`
   cancels them for each of the memory ids it forgets, with the schedule
-  given to lamp-cloud (its socket named); without it they stay and
+  given to lamp-cloud; without it they stay and
   the answer is as before, with no `reminders`. The reminders are cancelled, not kept as no
   one's: kept, they would turn up on every line, as the room's. A factory reset
   already wipes the store.
