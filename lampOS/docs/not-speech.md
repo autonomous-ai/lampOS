@@ -953,3 +953,10 @@ left them unanswered; five were never taken for speech at all. No restart,
 and the turns after the dropped one went as usual. These are played and
 synthetic sounds. A person's cough beside the lamp, which is what was
 reported, has not been tried on purpose.
+
+## Quiet openings (#10529)
+
+While the lamp is silent, six 10 ms speech blocks anywhere in the last
+300 ms can start a turn. Each uses the active speech threshold of 0.35.
+Continuous speech can still start in 60 ms. Playback clears this history
+and keeps the stricter echo check. Stops and discarded prefixes clear it too.
