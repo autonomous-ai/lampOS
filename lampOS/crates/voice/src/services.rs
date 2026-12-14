@@ -912,8 +912,8 @@ pub fn answer_awaited(words: &str) -> bool {
 }
 
 /// Whether a write waits now for the reply its uncut read-back asked for
-/// ([`answers_the_read_back`]), wherever the line began: a call heard with
-/// no words then is not answered as the name (`second_provider`, #6363).
+/// ([`answers_the_read_back`]), wherever the line began: a wordless call
+/// then gets a neutral acknowledgment in place (`second_provider`, #10573).
 pub fn awaits_an_answer() -> bool {
     kept::pending(|pending| {
         pending
