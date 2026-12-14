@@ -1058,11 +1058,37 @@ fn opens_with_the_name(heard: &str) -> bool {
 /// Only an explicit opening can replace a missing score. An isolated noun
 /// or a similar sounding word is insufficient.
 pub(crate) fn explicit_greeting(heard: &str) -> bool {
+    explicit_greeting_in(heard, crate::language::at_start())
+}
+
+fn explicit_greeting_in(heard: &str, language: Option<Language>) -> bool {
+    // Keep compounds and possessives whole. A greeting later in the line
+    // is never evidence that the speaker addressed the lamp at its start.
     let mut words = heard
-        .split(|c: char| !c.is_alphanumeric())
+        .split(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '\'' | '’'))
         .filter(|w| !w.is_empty());
-    words.next().is_some_and(|w| w.eq_ignore_ascii_case("hey"))
-        && words.next().is_some_and(|w| w.eq_ignore_ascii_case("lamp"))
+    let Some(first) = words.next() else {
+        return false;
+    };
+    let second = words.next();
+    if second.is_some_and(|word| word.eq_ignore_ascii_case("lamp")) {
+        return first.eq_ignore_ascii_case("hey")
+            || language.is_some_and(|lang| {
+                written(lang)
+                    .greetings
+                    .iter()
+                    .any(|w| first.eq_ignore_ascii_case(w))
+            });
+    }
+    if second.is_some_and(|w| w.contains(['-', '\'', '’'])) {
+        return false;
+    }
+    language.is_some_and(|lang| {
+        clauses(heard)
+            .next()
+            .and_then(|clause| opens_as_written(clause, &written(lang)))
+            .is_some_and(|call| call.greeted && call.real)
+    })
 }
 
 /// Whether the opening is a greeting and the name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
@@ -4270,6 +4296,35 @@ mod tests {
         ] {
             assert!(!called(heard, Some(language)), "{heard}");
             assert!(!called(heard, None), "{heard}");
+        }
+    }
+
+    #[test]
+    fn explicit_greeting_requires_a_real_name_in_the_opening() {
+        use Language::{Danish, Japanese, Spanish};
+        for line in [
+            "Ey Lamp",
+            "Hei Lamp",
+            "Hay Lamp, ¿qué hora es?",
+            "¡Ey, Lamp!",
+        ] {
+            assert!(explicit_greeting_in(line, Some(Spanish)), "{line}");
+            assert!(!explicit_greeting_in(line, None), "{line}");
+        }
+        assert!(explicit_greeting_in("Hej Lamp", Some(Danish)));
+        assert!(explicit_greeting_in("ヘイランプ、今何時？", Some(Japanese)));
+        assert!(explicit_greeting_in("Hey, Lamp!", None));
+        for line in [
+            "Hay que salir",
+            "Hay",
+            "Lamp.",
+            "Um, hey Lamp",
+            "Hey lamp-post",
+            "Hey Lamp’s off",
+            "Hey Lamp's off",
+            "Tell me. Ey Lamp",
+        ] {
+            assert!(!explicit_greeting_in(line, Some(Spanish)), "{line}");
         }
     }
 

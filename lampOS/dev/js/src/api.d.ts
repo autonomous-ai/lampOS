@@ -189,7 +189,7 @@ export declare const topics: {
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
-  /** A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. */
+  /** Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. */
   readonly name_near: Topic<"name/near", NameHeard>;
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   readonly name_rising: Topic<"name/rising", NameHeard>;

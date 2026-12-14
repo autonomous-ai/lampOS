@@ -5854,7 +5854,11 @@ after a take-over, but now for every turn:
     veto. For example, a 0.86 near score on a different word cannot cancel
     another sign. It also falls below the proximity threshold. There is no
     veto to override at 0.999. The explicit greeting and detector paths
-    for `LAMP_SIMPLE_CALL` are separate from this proximity check.
+    for `LAMP_SIMPLE_CALL` are separate from this proximity check. A literal
+    opening greeting can be English or the configured language’s written
+    form, such as Spanish “Ey Lamp” or Danish “Hej Lamp”. Bare greetings,
+    lookalikes, later mentions and English compounds or possessives do not
+    qualify. A recording of a real greeting can still trigger the fallback.
 
     **Historical trace.** On 20 Nov, build 14967 recorded a 0.86 near score
     and a later hearing in a 21 s line. The former `LAMP_NAME_NEAR` verdict,

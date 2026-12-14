@@ -193,8 +193,12 @@ as its arrival less `ago_ms`, finds a "Lamp" at a line's start inside its
 start window, even when only a woken grid's score a second later reached
 the bar (lamp-52e6, #6078: the first grid gave 0.27–0.79 at the start, and
 the 0.89–0.94 that came 2.0–2.7 s in were of that same "Lamp"). A late score
-of sound already covered by a closed run is ignored. A new rise after a
-fall can start a second call even in the same batch.
+within 320 ms of the fall belongs to the same call. The comparison uses
+the time of the sound, so scores arriving seconds late cannot repeat
+`name/rising` or `name/heard` for the same peak. High scores in this
+interval extend it to 320 ms after the last such score. Quiet scores never
+extend it. A second call beyond that interval can still count in the same
+batch.
 
 The later grids run on a thread of their own (`hear::Woken`), so the first
 grid's steps, and its own hearing, never wait for them: a wake's catch-up
@@ -250,8 +254,8 @@ the name at 0.9 or more 227 times in a day.
 A name that is said raises the score for several steps in a row. That is
 one hearing (`src/said.rs`): it is said once, when the score falls again
 or when scores stop arriving for 500 ms. It reports the maximum and the age
-of the first high score. A fresh rise can start immediately. Only stop words
-have a one-second cooldown. The score is capped at 1 even if the model
+of the first high score. A rise at least four 80 ms steps after the fall
+can open a new hearing. Only stop words have a one-second cooldown. The score is capped at 1 even if the model
 returns more.
 
 After sound was lost, or the microphone was closed for more than half a
