@@ -781,8 +781,28 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 );
                 return;
             }
-            lamp_eyes::who::mark_held(path);
-            lamp_eyes::who::renew_known(path);
+            if !lamp_eyes::who::known_unsure_of(path).exists() {
+                lamp_eyes::who::mark_held(path);
+                lamp_eyes::who::renew_known(path);
+                return;
+            }
+        }
+        // Held unsure, the known file moved aside (`who::hold_unsure`): this
+        // print keeps them, so it is written again, on the carried id or the
+        // one held (#5738).
+        let unsure = lamp_eyes::who::known_unsure_of(path).exists();
+        if unsure && let Some((name, ..)) = who.known.as_ref() {
+            let face = if carried {
+                near_id.map(str::to_owned)
+            } else {
+                lamp_eyes::who::unsure_face(path)
+            };
+            lamp_eyes::who::keep_known(
+                path,
+                Some(name),
+                who.people.id_of(name).as_deref(),
+                face.as_deref(),
+            );
             return;
         }
         match who.known.as_ref().filter(|_| carried) {
@@ -1287,6 +1307,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 photos_looked: None,
                 held: lamp_eyes::who::Held::new(lamp_eyes::who::known_hold_on())
                 .following(lamp_eyes::bus_out::follows_from_environment())
+                .unsure_holds(lamp_eyes::who::known_unsure_on())
                 .holds_on_id(lamp_eyes::who::known_on_id_on())
                 .sticky(lamp_eyes::who::sticky_on())
                 .follows_near(lamp_eyes::who::follow_near_new_id_on())
@@ -2860,6 +2881,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 who.refound,
                                 near_id.as_deref(),
                                 &who.printed_ids,
+                            ) || lamp_eyes::who::recognise_due_unsure(
+                                who.looked_for,
+                                who.held.unsure(),
+                                near.is_some(),
+                                Instant::now(),
                             ))
                         {
                             // The look's own time: a match is stamped with
@@ -3094,14 +3120,25 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                             );
                                         }
                                     }
-                                    lamp_eyes::identity::Decision::Unprinted(_) => {
+                                    lamp_eyes::identity::Decision::Unprinted(unprinted) => {
                                         if let Some(path) = &arguments.known_file {
-                                            // Held, not matched: the mark first
-                                            // (`LAMP_FACE_STICKY`).
-                                            if who.held.is_sticky() {
-                                                lamp_eyes::who::mark_held(path);
+                                            // Unsure: the known file moved aside, so
+                                            // no reader of it sees the name held
+                                            // (`who::hold_unsure`, the Reviewer-lead's
+                                            // P2 on #5743).
+                                            match unprinted {
+                                                lamp_eyes::who::Unprinted::Unsure => {
+                                                    lamp_eyes::who::hold_unsure(path)
+                                                }
+                                                _ => {
+                                                    // Held, not matched: the mark first
+                                                    // (`LAMP_FACE_STICKY`).
+                                                    if who.held.is_sticky() {
+                                                        lamp_eyes::who::mark_held(path);
+                                                    }
+                                                    lamp_eyes::who::renew_known(path)
+                                                }
                                             }
-                                            lamp_eyes::who::renew_known(path)
                                         }
                                     }
                                     lamp_eyes::identity::Decision::Cleared => {
