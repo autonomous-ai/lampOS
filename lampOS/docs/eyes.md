@@ -866,7 +866,7 @@ op also has its own breaker (`npu::Breaker`):
 `tools/npu-faults.sh` runs these faults on a lamp in turn, and times them
 from this journal (`tools/npu-faults.md`).
 
-## Required face setup trial (#8971, offline only)
+## Required face setup trial (#8971)
 
 The camera service refuses required-face setup requests. The following
 trial design is retained for offline tests and old recordings only.
