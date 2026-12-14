@@ -4234,17 +4234,6 @@ pub fn serve(
         // known face's line is, forgets refused (the memory owner's decision
         // of 9 Nov): its keep written at once, not held for a yes.
         engine = engine.reading_carried(true);
-        // A skill's yes awaited after its say-back is carried 45 s from
-        // that say-back's end as played, and a short one read by the
-        // short-line rule (#7148).
-        if std::env::var(crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a skill's awaited yes no face was seen saying is carried 45 s from the end of its say-back as played, and a short one read by the short-line rule (LAMP_SKILL_YES_CARRY)"
-            );
-            engine = engine.carrying_skill_yes_from_question(true);
-        }
     }
     // Where the eyes read speaking (`LAMP_EYES_SPEAKING=on`, #2377): a held
     // forget's yes counts only from the held person's face seen saying it.
@@ -4789,18 +4778,6 @@ pub fn serve(
         );
     }
     engine = engine.declining_in_words(declines_in_words);
-    // A line the model declines is never said and carries no conversation
-    // (`LAMP_DECLINE_SILENT=on`, #3945).
-    let declines_silent = std::env::var(crate::second_provider::DECLINE_SILENT_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if declines_silent {
-        eprintln!(
-            "lamp-voice second: a line the model declines says nothing and carries no conversation; a spoken line not said by name, in a busy room or with a second voice or face, holds its first round's words to the round's end (LAMP_DECLINE_SILENT)"
-        );
-    }
-    engine = engine.declining_silently(declines_silent);
     eprintln!(
         "lamp-voice second: the chat is told a few speech tags; the voice is given {}",
         if speech_tags {
@@ -5079,9 +5056,6 @@ pub fn serve(
         );
     }
     engine = engine.waiting_longer_after_cue(chat_wait_longer);
-    engine = engine.measuring_provider_stages(
-        std::env::var(crate::second_provider::STAGE_CLOCKS_ENVIRONMENT).as_deref() == Ok("on"),
-    );
     // As the lamp's only voice this route keeps the room itself (#1712).
     if route.only_voice {
         engine = engine.keeping_room(keeping_room(
@@ -5092,8 +5066,6 @@ pub fn serve(
             Some((another_voice_tracked.clone(), another_voice.clone())),
         ));
     }
-    // The rule's own, for `voice/remarked` below (#4175).
-    let mut remarked_by: Option<Arc<Mutex<Heeding>>> = None;
     if files.attention {
         let heeding = Arc::new(Mutex::new(Heeding::new(
             files.attention_busy,
@@ -5277,20 +5249,6 @@ pub fn serve(
                 "lamp-voice second: \"One,\" set off at a line's start is the lamp's name, \"Wang,\" and \"Lung,\" too with one person at the lamp in a conversation going on, and a line that mostly repeats one held as said to someone by name is judged on its own (LAMP_ONE_AS_LAMP)"
             );
         }
-        // Inside a live back-and-forth the doubt goes to the person (#7332):
-        // a slow tool or the round after it makes one wait sound.
-        engine = engine.cueing_every_tool();
-        // Held desk talk makes a busy room (`LAMP_ROOM_HELD_TALK=on`, #7332).
-        if std::env::var(crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a line held as said to nobody is talk for the busy room, its run and its clock, and ends no conversation (LAMP_ROOM_HELD_TALK)"
-            );
-            if let Ok(mut room) = crate::room_told::room().lock() {
-                room.count_held_not_spoken_to(true);
-            }
-        }
         // At a desk, a face turned to the lamp is no sign, and a
         // conversation goes on only shortly after its words
         // (`LAMP_NAME_OR_FOLLOW_UP=on`).
@@ -5429,11 +5387,6 @@ pub fn serve(
             }));
         }
         engine = heeding_switches(engine, &heeding);
-        if crate::remark_about_it::on() {
-            eprintln!(
-                "lamp-voice second: in a busy room, a remark about the lamp is held, and an answer let out for its name in the room's sound alone opens no conversation (LAMP_REMARK_ABOUT_IT)"
-            );
-        }
         // A line is answered when it was said to the lamp: named, in a live
         // conversation, or facing it and seen speaking it, not a short
         // remark (`LAMP_SAID_TO_ME=on`, `crate::said_to_me`).
@@ -5504,16 +5457,6 @@ pub fn serve(
                 if let Ok(mut heeding) = voiced.lock() {
                     heeding.line_voiced(request, line);
                 }
-            }));
-        }
-        // And its first round's words wait only where talk not for the lamp
-        // may be: a busy room, a second voice or face (#3945).
-        if declines_silent {
-            let heeding = heeding.clone();
-            engine = engine.holding_round_one_when(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.holds_round_one(request))
             }));
         }
         // A line that cuts the one before it short is asked with that one's
@@ -5775,7 +5718,6 @@ pub fn serve(
         // check runs (`LAMP_CONVERSATION_CARRIED_MEMORY`, Jarvis's P2 on
         // #5842): without it no other voice could ever show.
         engine = engine.reading_carried_where_heard(shows_another);
-        remarked_by = Some(heeding.clone());
         // A line begun in a computer's turn is a call, as on the Live route.
         let opening = heeding.clone();
         engine = engine.opening(Arc::new(move |request| {
@@ -5844,18 +5786,6 @@ pub fn serve(
         match crate::bus_out::TurnOut::on(root) {
             Ok(out) => {
                 let out = Mutex::new(out);
-                let remarks = crate::remark_about_it::on()
-                    .then(|| crate::bus_out::RemarkOut::on(root))
-                    .and_then(|made| {
-                        made.map_err(|error| {
-                            eprintln!(
-                                "lamp-voice second: remarks held are not published on the bus: {error}"
-                            )
-                        })
-                        .ok()
-                    })
-                    .map(Mutex::new);
-                let heeding = remarked_by.clone();
                 engine = engine.telling_verdicts(Arc::new(move |request, verdict| {
                     let now_us = lamp_ipc::monotonic_us();
                     if let Ok(mut out) = out.lock() {
@@ -5865,15 +5795,6 @@ pub fn serve(
                         && let Some(decided) = decisions.as_ref()
                     {
                         decided(lamp_msgs::VoiceDecision::held_back(request));
-                    }
-                    let remarked = verdict == lamp_msgs::TurnVerdict::HeldBack
-                        && heeding.as_ref().is_some_and(|heeding| {
-                            heeding
-                                .lock()
-                                .is_ok_and(|heeding| heeding.remarked(request))
-                        });
-                    if remarked && let Some(Ok(mut remarks)) = remarks.as_ref().map(Mutex::lock) {
-                        remarks.tell(request, now_us);
                     }
                 }));
             }
@@ -7974,9 +7895,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
         heeding.attention.leave_mom_out_of_the_name(true);
     }
     heeding.always_answering_named();
-    if on(crate::remark_about_it::ENVIRONMENT) {
-        heeding.holding_remarks_about_it();
-    }
     if on(crate::said_to_me::ENVIRONMENT) {
         heeding.hearing_only_said_to_me();
         if on(crate::said_to_me::FOLLOW_UPS) {
@@ -7988,9 +7906,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     }
     if on(crate::said_to_me::NAME_IN_LINE_ENVIRONMENT) {
         heeding.naming_only_in_the_line();
-    }
-    if on(second::DECLINE_SILENT_ENVIRONMENT) {
-        heeding.declining_silently();
     }
     // The rooms each line was heard in, for the join of cut words and the
     // name carried to the line after it.
@@ -8767,6 +8682,7 @@ impl Heeding {
     /// conversation with the lamp. What its let-out began (its call's
     /// [`CALL_CARRIES_FOR`], the chain ended) is undone, and any words of its
     /// answer told keep nothing going ([`Self::lamp_did`]).
+    #[cfg(test)]
     pub(crate) fn declining_silently(&mut self) {
         self.decline_silent = true;
     }
@@ -8999,6 +8915,7 @@ impl Heeding {
     /// In a busy room, a remark about the lamp is held, and an answer let
     /// out for the name in the room's sound alone opens no conversation
     /// (`LAMP_REMARK_ABOUT_IT=on`, [`crate::remark_about_it`]).
+    #[cfg(test)]
     pub(crate) fn holding_remarks_about_it(&mut self) {
         self.remark_about_it = true;
     }
@@ -11694,6 +11611,7 @@ impl Heeding {
     }
 
     /// Whether the last line held as a remark about the lamp was `request`.
+    #[cfg(test)]
     pub(crate) fn remarked(&self, request: u64) -> bool {
         self.remarked == Some(request)
     }
@@ -12364,6 +12282,7 @@ impl Heeding {
     /// [`SPOKE_KEPT`] judged so, so a newer line judged between this
     /// request's verdict and its round asking does not undo it
     /// (Reviewer-three's P3s on #4458).
+    #[cfg(test)]
     pub(crate) fn holds_round_one(&self, request: u64) -> bool {
         self.others_may_talk.contains(&request)
     }

@@ -37,22 +37,9 @@ pub const EYES_EVERY: Duration = Duration::from_millis(500);
 /// ([`SpeakingFaces::in_view_at`]): two of the eyes' frames at their slowest.
 pub const IN_VIEW_BEFORE: Duration = Duration::from_millis(1200);
 
-/// `on` exactly: a line shorter than [`SHORT_LINE_WINDOW`] is judged
-/// ([`SpeakingFaces::speakers`], [`SpeakingFaces::speakers_with_boot`]) by
-/// the looks from [`SHORT_LINE_WINDOW`] before its end to its end, with the
-/// same half rule and [`FEWEST_LOOKS`], and a face counts only if it read
-/// `yes` in a look of the line itself and `no` in none of the window: a
-/// 0.5 s "yes" spans two of the eyes' looks, under the three a line needs,
-/// so it was always the room's (#5522). Off: as before.
-pub const SHORT_LINE_ENVIRONMENT: &str = "LAMP_VOICE_SHORT_LINE_SPEAKER";
 /// The eyes' own speaking window (`lamp-eyes` `speaking::WINDOW_US`): each
 /// look's `yes` already reads the mouth over the 2 s before it.
 pub const SHORT_LINE_WINDOW: Duration = Duration::from_secs(2);
-
-/// Whether [`SHORT_LINE_ENVIRONMENT`] is `on`, and nothing else.
-pub fn short_line_from_environment() -> bool {
-    std::env::var(SHORT_LINE_ENVIRONMENT).ok().as_deref() == Some("on")
-}
 
 /// `on` exactly: who spoke a line ([`SpeakingFaces::speakers`],
 /// [`SpeakingFaces::speakers_with_boot`]) is read from the looks in which
@@ -86,7 +73,7 @@ impl Reading {
     /// The two switches as this process's environment sets them.
     pub fn from_environment() -> Self {
         Self {
-            short_line: short_line_from_environment(),
+            short_line: false,
             read_looks: read_looks_from_environment(),
         }
     }
@@ -577,7 +564,7 @@ impl SpeakingFaces {
 
     /// [`Self::speakers`] with [`READ_LOOKS_ENVIRONMENT`] given.
     fn speakers_reading(&self, from: Instant, to: Instant, read_looks: bool) -> Speakers {
-        let rules = (short_line_from_environment(), read_looks);
+        let rules = (false, read_looks);
         self.line_counted(from, to, rules, |_, ids| ids.to_vec())
     }
 

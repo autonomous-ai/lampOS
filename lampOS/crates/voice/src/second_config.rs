@@ -444,17 +444,12 @@ pub fn load_from_env() -> io::Result<Option<SecondConfig>> {
 
 pub(crate) fn from_setting(
     value: Option<OsString>,
-    var: impl Fn(&str) -> Option<OsString>,
+    _var: impl Fn(&str) -> Option<OsString>,
 ) -> io::Result<Option<SecondConfig>> {
     match value {
         Some(path) if !path.is_empty() => {
             let file = load_from_path(Path::new(&path))?;
-            Ok(Some(file.clone().with_key_terms_from(var).unwrap_or_else(
-                |error| {
-                    eprintln!("lamp-voice second: {error}: refused, the file's key terms are kept");
-                    file
-                },
-            )))
+            Ok(Some(file))
         }
         _ => Ok(None),
     }

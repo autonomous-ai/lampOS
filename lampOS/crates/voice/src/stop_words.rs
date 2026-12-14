@@ -34,10 +34,6 @@ use std::{
 };
 use tokio::sync::mpsc as queue;
 
-/// Where the coordinator reads whether stop words are listened for:
-/// `heard` or `heard-always`.
-pub const ENVIRONMENT: &str = "LAMP_STOP_WORDS";
-
 /// What is listened to for a stop word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Listen {
@@ -63,17 +59,11 @@ pub fn where_heard(config: &SecondConfig) -> String {
     }
 }
 
-/// What the voice's environment asks for. Nothing in the owner's language
-/// (#4473) when the stream has no words for it ([`Language::has_stop_words`]).
-///
-/// [`Language::has_stop_words`]: crate::language::Language::has_stop_words
 pub fn listen() -> Listen {
-    listen_in(
-        crate::language::from_environment(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-    )
+    Listen::Off
 }
 
+#[cfg(test)]
 fn listen_in(language: Option<crate::language::Language>, value: Option<&str>) -> Listen {
     if language.is_some_and(|language| !language.has_stop_words()) {
         return Listen::Off;
@@ -225,6 +215,7 @@ pub fn raised(samples: &[i16], gain_db: f32) -> Vec<i16> {
 /// blocks' capture clock: what a person's real stop is delayed by, at most.
 pub const HOLD_US: u64 = 150_000;
 
+#[cfg(test)]
 pub(crate) fn listen_for(value: Option<&str>) -> Listen {
     match value {
         Some("heard") => Listen::InYields,

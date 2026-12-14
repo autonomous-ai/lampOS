@@ -455,6 +455,7 @@ impl PlaybackMask {
     /// block with something to yield begins a yield. See
     /// `Interruption::force_yield`. Whether it was taken: a duplex mask with
     /// no yield in force.
+    #[cfg(test)]
     pub fn force_yield(&mut self) -> bool {
         self.duplex
             .as_mut()
