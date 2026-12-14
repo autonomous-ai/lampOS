@@ -1,44 +1,164 @@
-//! The memory's id for a person the eyes know, and the eyes' `known` file
-//! that carries it (#2176, `docs/memory.md` "Each person's own"). One copy,
-//! read by the eyes that write the file, the voice that keys memory on it,
-//! the skills that read the name, and the cloud that forgets a person.
+//! The memory's id for a person the eyes know, and the eyes' answer that
+//! carries it (#2176, `docs/memory.md` "Each person's own"). One copy,
+//! read by the eyes that answer, the voice that keys memory on it, the
+//! skills that read the name, and the cloud that checks a yes to being
+//! named.
 //!
 //! With [`ENVIRONMENT`] on, each remembered person keeps one id from the
 //! first time they are remembered, through every later remembering and a
-//! rename, and the eyes write it beside the name: `NAME\nID\n`. Off, the
-//! file is the name alone, `NAME\n`, as before, and memory's id is
-//! [`person_id`] of the name.
+//! rename, and the eyes give it beside the name ([`KnownAnswer::id`]). Off,
+//! there is the name alone, as before, and memory's id is [`person_id`] of
+//! the name.
+//!
+//! Who is at the lamp is an ask on the eyes' who socket (`pai-eyes
+//! --who-socket`, `/run/pai-eyes/who.sock`), never a file (the PM's
+//! ruling on the topic rule, #10152, Queue c7688637392: "`known` does not
+//! become a topic. A name does not go in front of every reader. It becomes
+//! an ask on the who service"): [`KNOWN_ASK`], answered [`KnownAnswer`], to
+//! the voice and the skills alone, and [`tellable_ask`], answered
+//! [`TellableAnswer`], a yes or no and no name, to the cloud and the skills
+//! (`pai_eyes::who_callers`).
 
 /// How often the eyes ask whose the near face is (`pai-eyes`'
 /// `who::RECOGNISE_EVERY`): a print takes a tenth of a second or more on
-/// the lamp. Each check rewrites or renews the known file and its face.
+/// the lamp. Each check rewrites or renews the one known.
 pub const RECOGNISE_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The known file and the known face beside it count while they are this
-/// fresh: two checks of the eyes, so a check late by a slow look never
-/// lets a face still in view go (#7146: on lamp-52e6 a face 3.01 s old,
-/// still in view, was refused by the voice's own 3 s). One bound for the
-/// eyes and the voice, so the two can't drift apart.
+/// The one known and their face count while they are this fresh: two
+/// checks of the eyes, so a check late by a slow look never lets a face
+/// still in view go (#7146: on lamp-52e6 a face 3.01 s old, still in view,
+/// was refused by the voice's own 3 s). One bound for the eyes and the
+/// voice, so the two can't drift apart.
 pub const FRESH: std::time::Duration = RECOGNISE_EVERY.saturating_mul(2);
 
-/// The eyes' file of names that may be said to others: `tellable` beside
-/// the known file (`pai-eyes`, `who::tellable_of`), the names of those who
-/// said yes, one a line, kept current by the eyes. Read by
-/// guard mode in `pai-skills`, and by `pai-cloud` as it sends guard
-/// mode's named text (#1997, #2562).
+/// The ask for the one known at the lamp on the eyes' who socket, one line.
+pub const KNOWN_ASK: &str = r#"{"known":true}"#;
+
+/// The most names a yes to being named is checked for at once
+/// ([`tellable_ask`]): the eyes keep twenty people.
+pub const MOST_TELLABLE: usize = 20;
+
+/// The eyes' answer to [`KNOWN_ASK`]: what their `known` file and its
+/// siblings beside it said, as one answer read at once (#10152). Each age
+/// is how long ago the eyes wrote or renewed that part, as they answered:
+/// a reader keeps its own bounds on it ([`FRESH`]; the voice's 8 s
+/// `known_lately`). The eyes keep their own state only; nothing here is
+/// kept on disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KnownAnswer {
+    /// The name of the one known at the lamp, `None` when nobody is (the
+    /// old `known` file's first line). Held unsure, it is `None` and the
+    /// name is in [`Self::unsure`] instead, so no reader of the name sees
+    /// the one held.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Their memory id (`PAI_MEMORY_STABLE_ID=on` in the eyes), with the
+    /// name only.
+    #[serde(default)]
+    pub id: Option<String>,
+    /// Their face's passing id (`humans/faces/tracked`'s `f3`) while
+    /// speaking is judged, with the name only (the old `known-face`).
+    #[serde(default)]
+    pub face: Option<String>,
+    /// The name is kept by a hold, not matched (`PAI_FACE_STICKY`; the
+    /// old `known-held` mark, fresh).
+    #[serde(default)]
+    pub held: bool,
+    /// The one known held unsure, with no print read as theirs since a gap
+    /// (`PAI_FACE_KNOWN_UNSURE`, #5738; the old `known-unsure`): to the
+    /// voice alone.
+    #[serde(default)]
+    pub unsure: Option<KnownUnsure>,
+    /// The required-face v2 recognition record (the old
+    /// `known-required-face-v2`), to the voice alone, for its required-face
+    /// walk; the eyes give none since their required-face trial was removed.
+    #[serde(default)]
+    pub v2: Option<KnownV2>,
+    /// How long ago the name was written or renewed, with the name only.
+    #[serde(default)]
+    pub age_ms: Option<u64>,
+    /// Counts each change of the names of those who said yes to being
+    /// named (the old `tellable` file's modified time, #4493): a change is
+    /// a change of who said yes, never the names themselves. Every answer
+    /// has it, so an error line is never read as nobody known.
+    pub names_rev: u64,
+}
+
+/// [`KnownAnswer::unsure`]: the one held unsure, and how long ago the hold
+/// was renewed.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KnownUnsure {
+    pub name: String,
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub face: Option<String>,
+    pub age_ms: u64,
+}
+
+/// [`KnownAnswer::v2`]: the record, and how long ago the eyes last wrote it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KnownV2 {
+    pub observation: crate::required_face::KnownObservation,
+    pub age_ms: u64,
+}
+
+impl KnownAnswer {
+    /// The answer as the skills are given it: the name, its id and its age
+    /// alone, as they read the known file (#10152): never the face, the
+    /// hold, the one held unsure or the v2 record.
+    pub fn for_skills(self) -> Self {
+        Self {
+            name: self.name,
+            id: self.id,
+            age_ms: self.age_ms,
+            names_rev: self.names_rev,
+            ..Self::default()
+        }
+    }
+}
+
+/// The eyes' answer line to [`KNOWN_ASK`], if it is one: an error line (old
+/// eyes that do not know the ask, a refusal) or anything else is `None`,
+/// never an answer of nobody known.
+pub fn known_answer(line: &str) -> Option<KnownAnswer> {
+    let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    if value.get("error").is_some() {
+        return None;
+    }
+    serde_json::from_value(value).ok()
+}
+
+/// The ask whether each of `named`, [`person_id`]s, is still someone who
+/// said yes to being named (#2562), one line: `{"tellable_check":[ids]}`.
+pub fn tellable_ask(named: &[String]) -> String {
+    serde_json::json!({ "tellable_check": named }).to_string()
+}
+
+/// The eyes' answer to [`tellable_ask`]: a yes or no, and no name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TellableAnswer {
+    pub tellable: bool,
+}
+
+/// The eyes' answer line to [`tellable_ask`]: `true` only for a yes; an
+/// error line, a refusal or anything else is no, so a name is never said
+/// that can't be checked.
+pub fn tellable_answer(line: &str) -> bool {
+    serde_json::from_str::<TellableAnswer>(line.trim()).is_ok_and(|answer| answer.tellable)
+}
+
+/// The eyes' old file of names that may be said to others, `tellable`
+/// beside the known file, read by pai-skills and pai-cloud until they ask
+/// [`tellable_ask`] instead.
 pub fn tellable_of(known: &std::path::Path) -> std::path::PathBuf {
     known.with_file_name("tellable")
 }
 
-/// The most names read from `tellable`: the eyes keep twenty people.
-const MOST_TELLABLE: usize = 20;
-/// The longest name the eyes keep, in bytes with room for any letters.
-const MOST_NAME_BYTES: usize = 160;
-
-/// The names in the `tellable` file at `path`: none when there is no file,
-/// it can't be read, or it is larger than twenty names could be, so a name
-/// is only ever said on the eyes' word that its person said yes.
+/// The names in the old `tellable` file at `path`: none when there is no
+/// file, it can't be read, or it is larger than twenty names could be.
 pub fn tellable_in(path: &std::path::Path) -> Vec<String> {
+    const MOST_NAME_BYTES: usize = 160;
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
@@ -53,21 +173,21 @@ pub fn tellable_in(path: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// Whether each of `named`, [`person_id`]s, is still someone the eyes say
-/// said yes, read now from the `tellable` file beside the known file at
-/// `known` (#2562). No file, one that can't be read, no ids or no known
-/// file: not, so a name is never said that can't be checked.
+/// Whether each of `named` is still in the old `tellable` file beside the
+/// known file at `known` (#2562).
 pub fn still_tellable(known: Option<&std::path::Path>, named: &[String]) -> bool {
-    let Some(known) = known else {
-        return false;
-    };
-    if named.is_empty() {
+    known.is_some_and(|known| tellable_among(&tellable_in(&tellable_of(known)), named))
+}
+
+/// Whether each of `named`, [`person_id`]s, is the id of one of `names`,
+/// the names of those who said yes (the eyes' check of [`tellable_ask`]).
+/// No ids, or more than [`MOST_TELLABLE`]: not, so a name is never said
+/// that can't be checked.
+pub fn tellable_among(names: &[String], named: &[String]) -> bool {
+    if named.is_empty() || named.len() > MOST_TELLABLE {
         return false;
     }
-    let yes: Vec<String> = tellable_in(&tellable_of(known))
-        .iter()
-        .map(|name| person_id(name))
-        .collect();
+    let yes: Vec<String> = names.iter().map(|name| person_id(name)).collect();
     named.iter().all(|id| yes.contains(id))
 }
 
@@ -169,26 +289,64 @@ pub fn read_known(text: &str) -> Option<(&str, Option<&str>)> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// #2562: a named text is sent named only while every one named is
-    /// still in `tellable`; none, a file gone, or no known file: not.
+    /// still among those who said yes; none, too many, or one taken back:
+    /// not.
     #[test]
-    fn still_tellable_is_every_one_named_now_and_nothing_unverifiable() {
-        let dir = std::env::temp_dir().join(format!("lamp-msgs-tellable-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let known = dir.join("known");
+    fn tellable_is_every_one_named_now_and_nothing_unverifiable() {
+        let names = vec!["Minh".to_owned(), "Lan".to_owned()];
         let ids = [person_id("Minh"), person_id("Lan")];
-        assert!(!still_tellable(Some(&known), &ids), "no file");
-        std::fs::write(tellable_of(&known), "Minh\nLan\n").unwrap();
-        assert!(still_tellable(Some(&known), &ids));
-        assert!(still_tellable(Some(&known), &ids[..1]));
-        assert!(!still_tellable(Some(&known), &[]), "nobody named");
-        assert!(!still_tellable(None, &ids), "no known file");
-        std::fs::write(tellable_of(&known), "Minh\n").unwrap();
-        assert!(!still_tellable(Some(&known), &ids), "one took it back");
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(tellable_among(&names, &ids));
+        assert!(tellable_among(&names, &ids[..1]));
+        assert!(!tellable_among(&names, &[]), "nobody named");
+        assert!(!tellable_among(&[], &ids), "nobody said yes");
+        assert!(!tellable_among(&names[..1], &ids), "one took it back");
+        let many = vec![person_id("Minh"); MOST_TELLABLE + 1];
+        assert!(!tellable_among(&names, &many), "past the bound");
+        assert_eq!(
+            tellable_ask(&ids[..1]),
+            format!(r#"{{"tellable_check":["{}"]}}"#, ids[0])
+        );
+        assert!(tellable_answer(r#"{"tellable":true}"#));
+        assert!(!tellable_answer(r#"{"tellable":false}"#));
+        assert!(!tellable_answer(r#"{"error":"authority"}"#));
+        assert!(!tellable_answer(r#"{"error":"not_understood"}"#));
+        assert!(!tellable_answer(""));
     }
 
-    use super::*;
+    /// An answer is one with its names' count; an error line from old eyes
+    /// or a refusal is no answer, never nobody known; a field the reader
+    /// does not know is passed over (docs/updates.md).
+    #[test]
+    fn a_known_answer_is_one_and_an_error_is_none() {
+        let line = r#"{"name":"Minh","id":null,"face":"f3","held":false,"unsure":null,"v2":null,"age_ms":120,"names_rev":2}"#;
+        let answer = known_answer(line).expect("an answer");
+        assert_eq!(answer.name.as_deref(), Some("Minh"));
+        assert_eq!(answer.face.as_deref(), Some("f3"));
+        assert_eq!((answer.age_ms, answer.names_rev), (Some(120), 2));
+        assert_eq!(
+            known_answer(&serde_json::to_string(&answer).unwrap()),
+            Some(answer.clone())
+        );
+        let nobody = known_answer(r#"{"names_rev":0}"#).expect("nobody known");
+        assert_eq!(nobody, KnownAnswer::default());
+        assert!(known_answer(r#"{"names_rev":1,"later":true}"#).is_some());
+        for not in [
+            r#"{"error":"not_understood"}"#,
+            r#"{"error":"authority"}"#,
+            r#"{"name":"Minh"}"#,
+            r#"{"who":"Minh"}"#,
+            "",
+            "null",
+        ] {
+            assert_eq!(known_answer(not), None, "{not}");
+        }
+        let skills = answer.for_skills();
+        assert_eq!(skills.face, None);
+        assert_eq!(skills.name.as_deref(), Some("Minh"));
+    }
 
     #[test]
     fn a_person_id_is_their_name_hashed_as_the_voice_and_cloud_always_made_it() {

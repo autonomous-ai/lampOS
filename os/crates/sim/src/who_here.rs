@@ -24,12 +24,12 @@ pub fn not_told(set: &mut Vec<(String, String)>) {
     set.retain(|(name, _)| name != ENVIRONMENT);
 }
 
-/// The folder the prints, the socket and the known file are in, under the lamp's folder.
+/// The folder the prints and the socket are in, under the lamp's folder.
 pub fn folder(dir: &Path) -> PathBuf {
     dir.join("faces")
 }
 
-/// The request socket the voice is told (`PAI_EYES_WHO_SOCKET`); the voice reads the known file beside it.
+/// The request socket the voice is told (`PAI_EYES_WHO_SOCKET`); the voice asks it who is known (`{"known":true}`), as on a lamp.
 pub fn socket_of(dir: &Path) -> PathBuf {
     folder(dir).join("who.sock")
 }
@@ -44,7 +44,7 @@ pub fn forget_all(dir: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// How long a known face is said to be at the lamp after the last match, as the eyes' own file is.
+/// How long a known face is said to be at the lamp after the last match, as the eyes say it.
 const KNOWN_FOR: Duration = Duration::from_secs(3);
 
 /// What one look gives the recognition: the faces' heights as shares of the picture's and, only if asked for, the print of the largest.
@@ -56,7 +56,8 @@ pub struct Seen<'a> {
 pub struct Recognition {
     people: People,
     listener: UnixListener,
-    known: PathBuf,
+    /// The one known, as the eyes answer `{"known":true}` (`pai_eyes::known_now`), in memory only.
+    known: pai_eyes::known_now::KnownNow,
     taking: Option<(Taking, UnixStream)>,
     here: Option<(String, f32, Instant)>,
     printed_at: Option<Instant>,
@@ -83,7 +84,7 @@ impl Recognition {
         Ok(Recognition {
             people,
             listener,
-            known: folder.join("known"),
+            known: pai_eyes::known_now::KnownNow::default(),
             taking: None,
             here: None,
             printed_at: None,
@@ -120,7 +121,7 @@ impl Recognition {
             .is_some_and(|(_, _, at)| at.elapsed() >= KNOWN_FOR)
         {
             self.here = None;
-            pai_eyes::who::keep_known(&self.known, None, None, None);
+            self.known.keep(None, None, None);
         }
     }
 
@@ -166,19 +167,19 @@ impl Recognition {
                 self.taking = Some((taking, stream));
             }
         }
-        // Who is there: the near face's print against the kept ones, said in the known file as the eyes say it.
+        // Who is there: the near face's print against the kept ones, answered to `{"known":true}` as the eyes answer it.
         if near == 1
             && let Some(print) = print
         {
             match self.people.who(&print) {
                 Some((name, likeness)) => {
                     let id = self.people.id_of(&name);
-                    pai_eyes::who::keep_known(&self.known, Some(&name), id.as_deref(), None);
+                    self.known.keep(Some(&name), id.as_deref(), None);
                     self.here = Some((name, likeness, Instant::now()));
                 }
                 None => {
                     self.here = None;
-                    pai_eyes::who::keep_known(&self.known, None, None, None);
+                    self.known.keep(None, None, None);
                 }
             }
         }
@@ -199,10 +200,12 @@ impl Recognition {
                 None => serde_json::json!({"who": null}),
             }),
             Some(Ask::List) => Some(serde_json::json!({"people": self.people.names()})),
+            // The one known, as the eyes answer the voice (#10152).
+            Some(Ask::Known) => serde_json::to_value(self.known.answer(Instant::now())).ok(),
             Some(Ask::Forget(name)) => Some(match self.people.forget(&name) {
                 Ok(forgot) if forgot.forgot => {
                     self.here = None;
-                    pai_eyes::who::keep_known(&self.known, None, None, None);
+                    self.known.keep(None, None, None);
                     serde_json::json!({"forgot": name})
                 }
                 Ok(_) => serde_json::json!({"error": "not_known"}),
@@ -344,6 +347,16 @@ mod tests {
             serde_json::from_str(&ask(&mut recognition, &dir, r#"{"who":true}"#, 0.37)).unwrap();
         assert_eq!(who["who"], "Ada");
         assert!(who["likeness"].as_f64().unwrap() > 0.99);
+        // Asked as the voice asks it, never written to a file (#10152).
+        let known = pai_msgs::known::known_answer(&ask(
+            &mut recognition,
+            &dir,
+            pai_msgs::known::KNOWN_ASK,
+            0.37,
+        ))
+        .expect("an answer");
+        assert_eq!(known.name.as_deref(), Some("Ada"));
+        assert!(!folder(&dir).join("known").exists());
         // Somebody else's print is nobody.
         assert_eq!(
             ask(&mut recognition, &dir, r#"{"who":true}"#, 2.9),
