@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.107 · not released
+
+- Both SDK catalogs now explain that `name/near` is a diagnostic event and cannot open a turn on its own.
+
 ## 0.1.106 · not released
 
 - The kit's topic reference no longer says seen activity needs a switch: it is on every lamp, after the owner's yes.
