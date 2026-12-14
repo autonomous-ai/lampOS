@@ -1469,8 +1469,7 @@ order is kept. A written turn is the same from the chat on.
   `chat round 1 had not begun` counts against nights without it, with the
   gap since the last request from `chat request going out` (#3107).
 - **The configured voice's connection is opened as a line begins**
-  if no piece or warm request went out in the last 60 s (`tts::WARM_AFTER`),
-  or 20 s with `LAMP_SECOND_SPEECH_WARM_SOON` on. Only
+  if no piece or warm request went out in the last 20 s (`tts::WARM_AFTER`). Only
   when the configured voice is the lamp's one voice; Gemini's is warmed
   whenever it is. It's a GET of `<base>/models` with the key
   (ElevenLabs: `<base>/elevenlabs/models` on the proxy, `/v1/models`
@@ -1485,7 +1484,7 @@ order is kept. A written turn is the same from the chat on.
   never holds a piece up: a piece asked while it is in flight opens its own
   connection, and one that fails changes nothing.
 - **A line begun with no speech connection known idle is warmed too,**
-  though a piece went within the 60 s (#1722, the first builder at 01:52 on
+  though a piece went within the 20 s (#1722, the first builder at 01:52 on
   21 Oct: on lamp-4ace 20 of 221 first pieces went on a new connection, first
   audio about 600 ms against about 385 ms reused, and 13 of the 20 came within
   10 s of the piece before). The connections are HTTP/1.1, one request on

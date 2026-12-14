@@ -262,14 +262,8 @@ fn pinned(tool: &mut lamp_gemini::Tool, (parameter, value): (&str, &str)) {
 /// research of 19 Oct; 0.80 to 0.83 s to the first token, published).
 pub const GEMINI_REASONING: &str = "minimal";
 
-/// A chat connection idle this long is opened ahead as a line begins
-/// ([`Chat::warm`]) by a client that keeps an idle one reqwest's 90 s; the
-/// service may close it sooner. The speech's warm waits this long unless
-/// `LAMP_SECOND_SPEECH_WARM_SOON` is on.
-pub const WARM_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
-/// [`WARM_AFTER`] for a client that keeps an idle connection only
-/// `CHAT_POOL_IDLE`, as the chat's always is: a little under it, so a line
-/// after its connection went still finds one opened ahead.
+/// Open a connection ahead after this much idle time, a little under
+/// `CHAT_POOL_IDLE`, so a line can reuse it even if the service closed it.
 pub const WARM_AFTER_KEPT: std::time::Duration = std::time::Duration::from_secs(20);
 /// At most this much of the warming answer is read: enough to finish a
 /// models list, so its connection goes back to the pool.

@@ -492,14 +492,6 @@ pub fn gives_way(error: &net::Error) -> u16 {
     }
 }
 
-/// Where the worker reads whether that warm comes after chat's 20 s with
-/// nothing sent, not 60 s (#9658): `on`, and nothing else.
-pub const SPEECH_WARM_SOON_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_WARM_SOON";
-
-/// [`SPEECH_WARM_SOON_ENVIRONMENT`] is `on`.
-pub(crate) fn speech_warm_soon() -> bool {
-    std::env::var(SPEECH_WARM_SOON_ENVIRONMENT).ok().as_deref() == Some("on")
-}
 /// Where the worker reads whether a speech socket is opened as each answer
 /// begins (#2135's row): `on`, and nothing else.
 pub const SPEECH_SOCKET_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_SOCKET";
@@ -526,7 +518,7 @@ impl Net {
                 crate::second_provider::net::chat_gzip_on()
                     && crate::second_config::on_company_relay(&config.llm_base_url),
             )),
-            tts: Arc::new(Tts::new(&config)?.warming_soon(speech_warm_soon())),
+            tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
             own_gemini: None,
             phonon: None,
@@ -717,9 +709,7 @@ impl Net {
         let tts = Near::client(&near.tts, &url, || {
             let mut config = (*self.config).clone();
             config.tts_base_url = url.clone();
-            Tts::new(&config)
-                .ok()
-                .map(|tts| tts.warming_soon(speech_warm_soon()))
+            Tts::new(&config).ok()
         })?;
         Some((tts, taken))
     }

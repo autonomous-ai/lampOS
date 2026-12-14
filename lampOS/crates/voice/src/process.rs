@@ -3602,7 +3602,6 @@ fn second_route_worker_environment(
         // The day's thinking counted in this worker (#7347): numbers only.
         crate::day_tally::SWITCH,
         crate::second_provider::STAGE_CLOCKS_ENVIRONMENT,
-        crate::second_provider::SPEECH_WARM_SOON_ENVIRONMENT,
         crate::second_provider::SPEECH_SOCKET_ENVIRONMENT,
         crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT,
         // Listening asks for the stop words as key terms too (#5076).
@@ -5492,7 +5491,6 @@ mod tests {
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::second_provider::STAGE_CLOCKS_ENVIRONMENT
-                    || name == crate::second_provider::SPEECH_WARM_SOON_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_SOCKET_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
@@ -5950,7 +5948,6 @@ mod tests {
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
                     "LAMP_SECOND_SPEECH_SOCKET=on",
                     "LAMP_SECOND_SPEECH_SOCKET_MODEL=eleven_flash_v2_5",
-                    "LAMP_SECOND_SPEECH_WARM_SOON=on",
                     "LAMP_SECOND_STAGE_CLOCKS=on",
                     "LAMP_SECOND_STT_SEARCH=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",

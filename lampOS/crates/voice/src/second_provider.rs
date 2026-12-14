@@ -102,8 +102,7 @@ pub enum ChatTold {
     Without(&'static [&'static str]),
 }
 pub use services::{
-    Listener, Net, Routable, SPEECH_SOCKET_ENVIRONMENT, SPEECH_SOCKET_MODEL_ENVIRONMENT,
-    SPEECH_WARM_SOON_ENVIRONMENT, Services,
+    Listener, Net, Routable, SPEECH_SOCKET_ENVIRONMENT, SPEECH_SOCKET_MODEL_ENVIRONMENT, Services,
 };
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
