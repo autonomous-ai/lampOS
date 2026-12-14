@@ -3675,9 +3675,6 @@ mod tests {
                 crate::made_skill::UNRELATED_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
-            (
-                ["provider", "second"].as_slice(),
-            ),
         ] {
             let only = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
             for role in ["second", "provider", "capture", "speaker"] {
