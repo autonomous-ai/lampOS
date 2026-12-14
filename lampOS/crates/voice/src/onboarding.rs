@@ -15918,6 +15918,15 @@ mod tests {
                 "Ja.",
                 "Nej.",
             ),
+            (
+                Language::Spanish,
+                "¿Qué son las horas de silencio?",
+                "Después de las diez de la noche.",
+                "Sí, déjame pensar",
+                "Sí, gracias.",
+                "Sí.",
+                "No.",
+            ),
         ] {
             let said = |note: &str| in_language::said(note.to_owned(), Some(language));
             let code = language.code();

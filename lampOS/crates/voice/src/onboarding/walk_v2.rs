@@ -398,6 +398,9 @@ fn store_sentence(language: Option<Language>) -> &'static str {
         Some(Language::Danish) => {
             "Tak for din tålmodighed. Der er masser af færdigheder i Store, i appen. Nu er det din tur: sig »Hey Lamp«, og spørg mig om hvad som helst. Snak tit med mig, jo mere vi snakker, jo bedre lærer jeg dig at kende. God fornøjelse!"
         }
+        Some(Language::Spanish) => {
+            "Gracias por tu paciencia. Hay muchas habilidades en la Store, en la app. Ahora te toca a ti: di 'Hey Lamp' y pregúntame lo que quieras. Háblame seguido: mientras más conversemos, mejor te voy a conocer. ¡Que te diviertas!"
+        }
     }
 }
 
@@ -428,6 +431,8 @@ pub(super) fn all_set(language: Language, name: Option<&str>) -> String {
         (Language::French, Some(name)) => format!("C'est prêt, {name} ! "),
         (Language::Danish, None) => "Så er alt klar! ".into(),
         (Language::Danish, Some(name)) => format!("Så er alt klar, {name}! "),
+        (Language::Spanish, None) => "¡Todo listo! ".into(),
+        (Language::Spanish, Some(name)) => format!("¡Todo listo, {name}! "),
     }
 }
 
@@ -490,6 +495,14 @@ fn step_name(step: Step, language: Option<Language>) -> &'static str {
             "Kald på Lamp",
             "Prøv en færdighed",
             "Lav en færdighed",
+        ],
+        Some(Language::Spanish) => [
+            "Dónde te sientas",
+            "Quién eres",
+            "Tocar",
+            "Llamar a Lamp",
+            "Probar una habilidad",
+            "Crear una habilidad",
         ],
     };
     match step {
@@ -562,6 +575,14 @@ fn step_ask(step: Step, language: Option<Language>) -> &'static str {
             "sig »Hey Lamp«, når jeg er færdig med at tale.",
             "sig »bliv blå«.",
             "sig »mind mig om at drikke vand hver 30. minut«.",
+        ],
+        Some(Language::Spanish) => [
+            "siéntate donde sueles sentarte y mírame.",
+            "dime cómo quieres que te llame.",
+            "acaríciame la cabeza.",
+            "di 'Hey Lamp' cuando termine de hablar.",
+            "di 'ponte azul'.",
+            "di 'recuérdame tomar agua cada 30 minutos'.",
         ],
     };
     match step {
@@ -910,6 +931,7 @@ pub(crate) fn state_lines(
         Some(Language::Korean) => format!("지금은 {name}: {ask}"),
         Some(Language::French) => format!("Pour l'instant, {name} : {ask}"),
         Some(Language::Danish) => format!("Lige nu, {name}: {ask}"),
+        Some(Language::Spanish) => format!("Ahora mismo, {name}: {ask}"),
     };
     let how_many = which.clone();
     let done = which.clone();
@@ -1205,6 +1227,16 @@ pub(crate) fn talk_lines(step: Step, left: usize, language: Option<Language>) ->
             "Skal vi starte opsætningen forfra? Sig bare ja.".to_owned(),
             "Okay, så starter vi forfra.".to_owned(),
             "Godt, så fortsætter vi.".to_owned(),
+        ),
+        Some(Language::Spanish) => (
+            format!("Por ahora, solo esto: {ask}"),
+            format!("Este paso es necesario. Intentémoslo una vez más. {ask}"),
+            "¿Pausamos la configuración por ahora? Solo di que sí.".to_owned(),
+            "Listo, en pausa. Di 'Hey Lamp, sigamos' cuando quieras.".to_owned(),
+            format!("Genial, sigamos. {ask}"),
+            "¿Empezamos la configuración desde el principio? Solo di que sí.".to_owned(),
+            "Listo, empecemos desde el principio.".to_owned(),
+            "Genial, sigamos.".to_owned(),
         ),
     };
     let own = |words: String| super::said_as_is(&words).unwrap_or_default();
@@ -1569,6 +1601,7 @@ pub(crate) fn carry_on_offer(step: Step, language: Option<Language>) -> String {
         Some(Language::Korean) => format!("계속할까요? {name}까지 했어요."),
         Some(Language::French) => format!("On continue ? On en était à {name}."),
         Some(Language::Danish) => format!("Skal vi fortsætte? Vi var nået til {name}."),
+        Some(Language::Spanish) => format!("¿Seguimos? Íbamos en {name}."),
     };
     format!("(Say only this, nothing before or after it: \"{line}\")")
 }

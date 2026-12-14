@@ -1913,6 +1913,7 @@ mod tests {
             Language::Korean,
             Language::French,
             Language::Danish,
+            Language::Spanish,
         ] {
             let dir = scratch(&format!("owners-{}", language.code()));
             let (cache, calls) = counted(&dir, "Rachel");

@@ -13,8 +13,8 @@ use crate::language::Language;
 
 /// The task news for work the switch ended (lamp-tasks' `direct::SWITCHED`
 /// as its last words), in English, then Vietnamese, Japanese, Chinese,
-/// Korean, French and Danish ([`column`]'s order).
-const ENDED_LINE: (&str, [&str; 6]) = (
+/// Korean, French, Danish and Spanish ([`column`]'s order).
+const ENDED_LINE: (&str, [&str; 7]) = (
     crate::skill_words::SWITCHED_LINE,
     [
         "Việc đó đã dừng vì mình chuyển sang agent khác. Bạn hỏi lại mình nhé.",
@@ -23,6 +23,7 @@ const ENDED_LINE: (&str, [&str; 6]) = (
         "다른 에이전트로 바꿔서 그 일은 멈췄어요. 다시 물어봐 주세요.",
         "Ça s'est arrêté parce que je suis passé à un autre agent. Redemande-moi, s'il te plaît.",
         "Det stoppede, fordi jeg skiftede til en anden agent. Spørg mig igen.",
+        "Eso se detuvo porque cambié a otro agente. Pregúntame de nuevo.",
     ],
 );
 
@@ -46,6 +47,7 @@ fn column(language: Language) -> usize {
         Language::Korean => 3,
         Language::French => 4,
         Language::Danish => 5,
+        Language::Spanish => 6,
     }
 }
 

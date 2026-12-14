@@ -95,6 +95,7 @@ pub fn language_rule(code: &str) -> Option<&'static str> {
         "ko" => Some("Always speak Korean"),
         "fr" => Some("Always speak French"),
         "da" => Some("Always speak Danish"),
+        "es" => Some("Always speak Spanish"),
         _ => None,
     }
 }
@@ -187,6 +188,7 @@ mod tests {
             ("ko", "Always speak Korean"),
             ("fr", "Always speak French"),
             ("da", "Always speak Danish"),
+            ("es", "Always speak Spanish"),
         ] {
             assert_eq!(language_rule(code), Some(rule));
             let instruction =

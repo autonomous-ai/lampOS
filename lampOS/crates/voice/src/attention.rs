@@ -1571,6 +1571,23 @@ fn written(language: Language) -> Written {
             everyday: false,
             line_start: &[],
         },
+        // Spanish (#10520): the call is "Hey Lamp", as in English, French and
+        // Danish, and read as English reads it. "Lámpara", the everyday word
+        // for a lamp ("la lámpara está rota"), is never the name, nor is
+        // "lampara" written without its accent. Deepgram `es` may write the
+        // English "Hey" as "Ey", "Hei" or "Hay": each opens a line as "Hey"
+        // does, before "Lamp" as a whole word ("Hay" alone, "there is", is
+        // never a call). What else `es` writes for the call is not yet seen
+        // on a lamp, so there are no stand-ins.
+        Language::Spanish => Written {
+            greetings: &["hey", "ey", "hei", "hay"],
+            real: &["lamp"],
+            stand_ins: &[],
+            whole_words: true,
+            not_the_name: char::is_alphanumeric,
+            everyday: false,
+            line_start: &[],
+        },
     }
 }
 
@@ -4408,7 +4425,7 @@ mod tests {
     /// sound inside a word, or an everyday word mid-sentence, is none.
     #[test]
     fn the_name_is_heard_as_each_language_writes_it() {
-        use Language::{Chinese, Danish, French, Japanese, Korean, Vietnamese};
+        use Language::{Chinese, Danish, French, Japanese, Korean, Spanish, Vietnamese};
         let called = |heard: &str, language| calls_as_written(heard, language).next().is_some();
         for (language, heard) in [
             (Japanese, "エイランク、今何時ですか。"),
@@ -4449,6 +4466,13 @@ mod tests {
             (Danish, "Hej Lamp, hvad er klokken?"),
             (Danish, "Hej lamp. Tænd lyset."),
             (Danish, "Lamp, sluk lyset."),
+            // #10520: "Hey Lamp," said in English, as Deepgram `es` may
+            // write it.
+            (Spanish, "Hey Lamp, ¿qué hora es?"),
+            (Spanish, "Ey Lamp, ¿qué hora es?"),
+            (Spanish, "Hei lamp. Prende la luz."),
+            (Spanish, "Hay Lamp, apaga la luz."),
+            (Spanish, "Lamp, apaga la luz."),
         ] {
             assert!(called(heard, Some(language)), "{heard}");
             assert!(!called(heard, None), "English adds nothing: {heard}");
@@ -4509,6 +4533,16 @@ mod tests {
             (Danish, "Ja, lampe."),
             (Danish, "Hej lampe, hvad er klokken?"),
             (Danish, "Hej, hvordan går det?"),
+            // Spanish's call is "Hey Lamp" too: "lámpara", the everyday word
+            // for a lamp, never is one, nor is a bare "Hay" ("there is").
+            (Spanish, "La lámpara está rota."),
+            (Spanish, "Apaga la lámpara."),
+            (Spanish, "Lámpara."),
+            (Spanish, "Sí, lámpara."),
+            (Spanish, "Ey lámpara, ¿qué hora es?"),
+            (Spanish, "Hay lampara en la mesa."),
+            (Spanish, "Hay, qué lindo día."),
+            (Spanish, "Ey, ¿cómo estás?"),
             // The name opening a longer word, or Korean's subject or
             // object particle after it, is talk about a lamp.
             (Japanese, "ランプシェード"),
@@ -4549,6 +4583,8 @@ mod tests {
             Some(Danish)
         ));
         assert!(!begins_as_written("Lampen er i stykker.", Some(Danish)));
+        assert!(begins_as_written("Ey Lamp, ¿qué hora es?", Some(Spanish)));
+        assert!(!begins_as_written("La lámpara está rota.", Some(Spanish)));
         // Onboarding's how_you_sound: the name alone, greetings at most.
         for (language, alone) in [
             (Japanese, "エイランク。"),
@@ -4564,6 +4600,9 @@ mod tests {
             (French, "Hey madame."),
             (Danish, "Hej Lamp."),
             (Danish, "Hej, Lamp."),
+            (Spanish, "Ey Lamp."),
+            (Spanish, "Hay, Lamp."),
+            (Spanish, "Hei Lamp."),
         ] {
             assert!(only_the_name_as_written(alone, Some(language)), "{alone}");
             assert!(!only_the_name_as_written(alone, None), "{alone}");
@@ -4584,6 +4623,9 @@ mod tests {
             (Danish, "Lampe."),
             (Danish, "Hej lampe."),
             (Danish, "Hej."),
+            (Spanish, "Lámpara."),
+            (Spanish, "Ey lámpara."),
+            (Spanish, "Hay."),
         ] {
             assert!(!only_the_name_as_written(not, Some(language)), "{not}");
         }
