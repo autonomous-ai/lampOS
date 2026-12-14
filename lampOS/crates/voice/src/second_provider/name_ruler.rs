@@ -17,8 +17,8 @@
 //! nothing back (Reviewer-three's P2 on #9732).
 
 use super::name_rule::{
-    Bars, ENVIRONMENT, LateRule, Opening, Path, Read, Refused, Ruled, anchored_line, opening,
-    read_ended, read_timed, ruled, ruled_late, waits_for_no_late_read,
+    Bars, LateRule, Opening, Path, Read, Refused, Ruled, anchored_line, opening, read_ended,
+    read_timed, ruled, ruled_late, waits_for_no_late_read,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -664,7 +664,7 @@ fn given_up_ruled(request: u64, call: Option<(f32, Path)>, still: bool) -> Strin
         None => "retired meanwhile, no call kept".to_owned(),
     };
     format!(
-        "lamp-voice second: request {request}: name words: given up for a newer line while its rule waited: {ruled} ({ENVIRONMENT})"
+        "lamp-voice second: request {request}: name words: given up for a newer line while its rule waited: {ruled}"
     )
 }
 
@@ -695,7 +695,7 @@ fn read(mut steps: lamp_bus::Subscriber, kept: &Kept, stop: &AtomicBool) {
             Err(why) => {
                 if !failing {
                     eprintln!(
-                        "lamp-voice second: lamp-name's steps cannot be read: {why}; trying again ({ENVIRONMENT})"
+                        "lamp-voice second: lamp-name's steps cannot be read: {why}; trying again"
                     );
                     failing = true;
                 }
@@ -1438,7 +1438,7 @@ mod tests {
         assert_eq!(ruler.missed(), (0, 0));
         assert_eq!(
             waits_for_no_late_read(7, Path::Sure, 1),
-            "lamp-voice second: request 7: name words: a late call in hand: path=sure reads_not_waited=1 (LAMP_NAME_WORDS_LATE)"
+            "lamp-voice second: request 7: name words: a late call in hand: path=sure reads_not_waited=1"
         );
 
         // With no sure one, the line still waits for the read it needs.
