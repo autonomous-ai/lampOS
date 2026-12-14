@@ -158,11 +158,9 @@ const WORKER_HELD_UP: [&str; 3] = [
 /// the producer, 2 of 5 runs failed only as that refusal. A worker killed by
 /// a signal between the rig's `check_running` and its send reads as that
 /// refusal too, so under a producer stall such a crash is begun again; it
-/// still opens nothing (the reviewer on #2255). The worker's exit 1 is its
-/// error end, as on "authority snapshot has expired" when a granting
-/// authority lapses in a stall (`privacy_bus::DeniedLapse`): its process
-/// gone, its lease expires, so it fails closed too (train 1226's ARM64, a
-/// 410 ms stall; the first builder's 09:00 on #7814).
+/// still opens nothing (the reviewer on #2255). An error exit also ends publication, so the
+/// lease expires. A lapsed granting lease now produces a clean exit with
+/// a privacy_late fault, checked separately below.
 const FAIL_CLOSED: [&str; 5] = [
     lamp_voice::privacy_bus::UNREADABLE,
     "privacy lease stream lost continuity",
@@ -1510,7 +1508,7 @@ fn the_real_worker_rides_a_900_ms_lapse_of_a_denied_lease() {
 }
 
 /// A lapse of a lease that grants the microphones still ends the real
-/// worker, as an error the restart guard counts, not as an unreadable switch.
+/// worker. It must report the lapsed lease before ending cleanly.
 #[test]
 fn a_lapse_of_a_granting_lease_still_ends_the_real_worker() {
     on_time(
@@ -1529,7 +1527,18 @@ fn a_lapse_of_a_granting_lease_still_ends_the_real_worker() {
                 );
                 thread::sleep(Duration::from_millis(5));
             };
-            assert!(!Worker::ended_cleanly(&ended), "{ended}");
+            assert!(Worker::ended_cleanly(&ended), "{ended}");
+            let worker = rig.worker.as_mut().unwrap();
+            let mut faults = Vec::new();
+            while let Some(event) = worker.channels.control.receive::<WorkerEvent>().unwrap() {
+                if let WorkerEvent::Fault { code } = event {
+                    faults.push(code);
+                }
+            }
+            assert_eq!(
+                faults,
+                ["privacy switch unreadable: privacy_late: privacy controller lease expired"]
+            );
             rig.worker.take();
         },
     );
