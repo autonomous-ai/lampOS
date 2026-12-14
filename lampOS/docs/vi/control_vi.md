@@ -134,6 +134,16 @@ phẩm), không còn từ socket riêng của mắt `/run/lampos-eyes/frames.soc
   mỗi khung hình được thu nhỏ một nửa bằng libjpeg-turbo; `1280x720`: khung
   hình gốc của camera, 1280x960. Phần đầu mỗi khung hình cho biết `width`,
   `height` thật và `age_ms` (từ lúc chụp đến lúc gửi).
+- **Cái giá về riêng tư.** Để đọc tệp này, unit `lamp-control.service` của
+  sản phẩm không ẩn thư mục `/run/lampos-eyes-image` như unit của mọi phần
+  khác trừ mắt, lamp-seen và voice (PM đã đồng ý: Queue c7688637392, quyết định 1).
+  lamp-control chạy với user `lampos`, nên unit này có thể đọc mọi khung hình
+  mắt ghi khi camera mở, không chỉ khi có luồng. lamp-control chỉ đăng ký
+  `camera/image` và chỉ đọc tệp khi một máy có quyền `camera` đang mở luồng,
+  dấu đỏ trên vòng đèn đã hiện, và không bao giờ khi đèn ở chế độ riêng tư
+  (điều kiện của quyết định, có kiểm thử). Trước đây nó cũng có thể xin mọi
+  khung hình từ socket của mắt bất cứ lúc nào; khi đó mắt ghi nhật ký từng
+  bên đọc, còn việc đọc tệp này thì không được ghi nhật ký.
 - Nơi lamp-control không thấy thư mục đó (ví dụ đèn mô phỏng), luồng gửi tệp
   ảnh nhìn 320 điểm ảnh của mắt như trước. `camera.snapshot` vẫn đọc tệp ảnh
   nhìn đó.
