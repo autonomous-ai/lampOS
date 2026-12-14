@@ -575,7 +575,7 @@ fn with_no_slide_a_fresh_marker_permits_only_with_an_allowed_controller() {
 /// ends a no-slide worker, which says the switch is unreadable.
 #[test]
 fn with_no_slide_stale_restarted_or_unmarked_states_are_refused() {
-    for mutation in 0..9 {
+    for mutation in 0..10 {
         let mut fence = SwitchFence::no_slide("boot".into());
         fence
             .accept_no_slide(&message(&marker(100_000, 1)), 100_000, 1000)
@@ -592,6 +592,7 @@ fn with_no_slide_stale_restarted_or_unmarked_states_are_refused() {
             4 => next.no_privacy_slide = false,
             5 => next.stamp.sequence = 1,
             6 => next.stamp.at_us = 99_999,
+            9 => next.stamp.clock_id = "other".into(),
             _ => {}
         }
         let mut envelope = message(&next);
@@ -603,6 +604,20 @@ fn with_no_slide_stale_restarted_or_unmarked_states_are_refused() {
         assert!(
             fence.accept_no_slide(&envelope, now, 1000).is_err(),
             "mutation {mutation}"
+        );
+        // The riding path keeps the envelope only for age alone. A fresh
+        // follow-up must continue from the last accepted sequence.
+        let result = fence.observe_riding(&envelope, now, 1000);
+        if mutation == 0 {
+            assert_eq!(result.unwrap(), lamp_voice::privacy_bus::Reading::Stale);
+        } else {
+            assert!(result.is_err(), "mutation {mutation}");
+        }
+        let sequence = if mutation == 0 { 3 } else { 2 };
+        assert!(
+            fence
+                .accept_no_slide(&message(&marker(180_000, sequence)), 180_001, 1000)
+                .is_ok()
         );
     }
     // The first publication must already be fresh and marked.

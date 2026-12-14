@@ -390,17 +390,14 @@ the second worker on its heartbeat, the coordinator on the freshness lost,
 the cleanup as failed, and the voice exits for the restart guard to count.
 Not yet run on a lamp.
 
-### A reading only late (`LAMP_PRIVACY_LATE_TOLD`)
+### A reading only late
 
-With `LAMP_PRIVACY_LATE_TOLD=on` (#9142; off unless set, only exactly `on`,
-in no unit yet, passed to the privacy worker alone in its cleared
-environment), a privacy reading that is only late, its publisher, clock,
-session and order all intact, is told as the switch unreadable with why
-`privacy_late`, not as a crashed worker. The worker says
+The privacy worker handles timing faults directly (#9142). If an authority
+expires outside the allowed recovery window, the worker reports
 `privacy switch unreadable: privacy_late: <what was late>` and ends cleanly.
-The voice then closes the microphones, records the cycle's `reason` as
-`privacy_late` (`coordinator/service.rs`), and reads the switch again with a
-fresh worker, as for any unreadable switch. Three cases are only late:
+The voice closes the microphones, records `privacy_late` as the cycle reason
+and starts a fresh worker. No separate setting is needed. The three cases
+below require intact publisher, clock, session and ordering.
 
 - **A granting authority lapsed in the worker's queue** that the rides leave
   (`LAMP_PRIVACY_RIDES_STALL` off): before, `authority snapshot has expired`,
@@ -422,13 +419,11 @@ fresh worker, as for any unreadable switch. Three cases are only late:
   once the last fresh publication is 50 ms old, until a fresh one, steady
   for the gate's 60 ms. The ride's 1 s bound (`RIDE_US`) is unchanged.
 
-Everything else is as before: a closed reading in an aged state
-(`AGED_CLOSED`), a publisher restart, another clock, a broken or
-discontinuous envelope, and a state past its 300 ms header life. Off, the
-worker's errors and the service's `privacy_unreadable` are as before, byte
-for byte. On a machine too busy for the voice (h3's sim under load, #9142),
-the late reading ends the conversation with the microphones closed, not
-the voice. Not yet run on a lamp or in the sim.
+A closed reading in an aged state (`AGED_CLOSED`), a publisher restart,
+another clock, a broken or discontinuous envelope and a state past its
+300 ms header life still follow their existing failure paths. The timing
+change has host coverage. Verification under load in the simulator and
+on a lamp remains open.
 
 The coordinator keeps renewing every worker's authority through its startup
 prologue too, from its last start-up pulse to its loop's first publish, at
