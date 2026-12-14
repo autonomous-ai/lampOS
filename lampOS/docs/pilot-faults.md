@@ -1068,14 +1068,14 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   Controls state 50 ms old ("privacy Controls publisher/clock/order
   changed"), since that fence never rode, even with
   `LAMP_PRIVACY_GAP_RIDE=on`. Each is lateness alone, the publisher, clock,
-  session and order intact. With `LAMP_PRIVACY_LATE_TOLD=on` (dark, in no
-  unit) the first two are the switch unreadable with why `privacy_late`.
+  session and order intact. The worker reports the first two as an
+  unreadable switch with reason `privacy_late`.
   The microphones close, the cycle's `reason` is `privacy_late`, and a fresh
   worker reads again. The third is ridden as the slide's aged state is,
   with nothing granted until a fresh, steady reading
   ([privacy-switch.md](privacy-switch.md), "A reading only late"). A closed
   aged reading, a publisher restart, another clock and a broken envelope
-  still end the worker as before. Off, nothing changes. Owed: the sim's
+  still end the worker as before. Remaining checks include the simulator's
   10 of 10 under load, and a lamp round that restarts lamp-voice and
   lamp-controls together under load.
 
