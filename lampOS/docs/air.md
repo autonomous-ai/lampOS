@@ -175,8 +175,8 @@ base's. Test: `air_told::tests::the_air_now_is_told_in_v1s_bands_without_numbers
 and on the second route
 `the_air_now_is_told_beside_every_request_after_the_note`. The quiet droop and the light a shade dimmer,
 and since 25 Oct one short line with them, are the Stuffy air skill
-(`skills/stuffy-air`, #1021, `docs/skills.md`), a core skill that install
-puts on every product lamp switched on (`install::PRODUCT_SKILLS`).
+(`skills/stuffy-air`, #1021, `docs/skills.md`), available separately
+since #10603.
 With `LAMP_SKILL_SAY_WAITS=on` beside this switch (#8773, off unless set;
 [switches.md](switches.md)), that skill's own line ("maybe open a window")
 said whole counts as the note told, for the same three hours: the voice's
@@ -198,7 +198,7 @@ The PM figures are read by two skills (#1684, `docs/skills.md`). Smoky air
 (`skills/smoky-air`), installed but off until measured
 (`install::PRODUCT_SKILLS_OFF`), says one exact line when PM2.5 jumps by
 100 µg/m³ within three minutes to 150 or more. Dusty air
-(`skills/dusty-air`), on in the product since #9608 with V1's numbers
+(`skills/dusty-air`), available separately since #10603 with V1's numbers
 (the lead: V1's 35 µg/m³, the US EPA's edge of "Unhealthy for Sensitive
 Groups", not tuned to an office's readings), says one short line of its
 own words when PM2.5 has been over 35 for five minutes; again only after
@@ -219,7 +219,7 @@ out, a match) are placeholders, to be replaced by the real recording
 
 ### Smoky air and Dusty air on a trial lamp
 
-Smoky air is off unless put on (Dusty air is on since #9608):
+Smoky air is off unless put on. Dusty air is available separately.
 `lamp-update install` and a round write it disabled, `enabled = false`
 above its `skill.toml` (`install::PRODUCT_SKILLS_OFF`), and there is no
 switch to turn on. It says `kind = "core"`, so `lamp-skills install`
