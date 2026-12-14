@@ -38,7 +38,7 @@
 /run/lampos-eyes-image/camera.jpg.new	own	the eyes' frame written beside camera.jpg and renamed over it (#10303; ruled c7643304063)
 /run/lampos-eyes-kept	own	a folder
 /run/lampos-eyes-kept/sitting.json	own	one program's own
-/run/lampos-eyes/frames.sock	move	camera
+/run/lampos-eyes/frames.sock	moved	camera: lamp-control's fast stream reads camera/image (#10152; the PM's c7688637392)
 /run/lampos-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/lampos-eyes/known	move	who
 /run/lampos-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)

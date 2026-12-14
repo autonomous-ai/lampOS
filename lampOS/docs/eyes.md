@@ -2648,8 +2648,10 @@ off nothing is declared, written or said. Code:
   the voice's for take a look since #10242. It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
-  without a full look, 640 by 480 or 1280 by 720 while a computer's fast
-  stream runs. Only a whole JPEG with its own Huffman tables
+  without a full look. No reader opens the camera at another size: a
+  computer's fast stream takes this file too, and lamp-control halves it
+  when the computer asks for 640 by 480 (control.md, "The camera";
+  #10152). Only a whole JPEG with its own Huffman tables
   (`kept::whole_jpeg`, the sight file's check) is kept; one that isn't is
   passed over and the journal says so once, until a frame goes again. The
   file always holds the newest frame: read it when the message comes.
@@ -2661,9 +2663,12 @@ off nothing is declared, written or said. Code:
   in seconds since 1970). Each message is good for 2 s, as the faces' are.
   Every frame the camera makes, at its one rate of 25 a second (#10152:
   for the app's live view and Mirror, and so a reader gets every frame the
-  eyes read). The camera opens at 25 whoever reads it: the eyes, Light-ASD,
-  a frames reader and this topic alike. Until 12 Dec it ran at 10 unless
-  Light-ASD or a frames reader asked for 25, and the topic was gated at
+  eyes read). The camera opens at 25 whoever reads it
+  (`lamp_eyes::CAMERA_FPS`): the eyes, Light-ASD and this topic alike, and
+  every other program takes its frames from this topic, lamp-control's fast
+  stream among them since the eyes' frames socket went (#10152). Until
+  12 Dec it ran at 10 unless Light-ASD or a reader of that socket asked
+  for 25, and the topic was gated at
   66 ms, which gave it 12.5 a second at 25. Only a frame captured no later
   than the last one said is refused, so a capture stamp's jitter never
   costs a frame. Each is the camera's
@@ -3996,9 +4001,11 @@ with the known face's id the eyes keep beside the known file
   set, only with `LAMP_EYES_SPEAKING_HEARD` and `LAMP_EYES_SPEECH_OWN` in
   force, whose thread makes its sound; on in the product since #9157's
   switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
-  model: whether a face's lips move in time with the sound heard. With it on,
-  the camera opens at 25 frames a second with 4 buffers (`tap::FAST_FPS`,
-  `FAST_BUFFERS`; about 21 a second arrive, sdk/GUIDE.md); a frame that comes
+  model: whether a face's lips move in time with the sound heard. The camera
+  runs at 25 frames a second with 4 buffers whoever reads it
+  (`lamp_eyes::CAMERA_FPS`, `CAMERA_BUFFERS`, #10152; about 21 a second
+  reached lamp-control through the eyes' frames socket before #10152,
+  sdk/GUIDE.md). With it on, a frame that comes
   while no line is heard is only taken from the camera, never decoded for
   this. While the voice hears a line and one or two faces are near, every
   frame gives each a 112 x 112 grey crop, cut as Light-ASD's own

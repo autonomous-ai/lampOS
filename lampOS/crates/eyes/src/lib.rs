@@ -58,5 +58,13 @@ pub mod seems_log;
 pub mod sight;
 pub mod sitting;
 pub mod speaking;
-pub mod tap;
 pub mod who;
+
+/// The camera's one capture rate, whoever reads its frames (#10152): the
+/// eyes, Light-ASD and `camera/image` alike. Every other program on the lamp
+/// takes its frames from `camera/image` (lamp-control's fast stream since
+/// the eyes' frames socket went).
+pub const CAMERA_FPS: u32 = 25;
+/// Buffers queued at that rate: a frame every 40 ms with room for a slow
+/// look.
+pub const CAMERA_BUFFERS: u8 = 4;

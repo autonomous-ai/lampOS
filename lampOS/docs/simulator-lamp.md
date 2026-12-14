@@ -27,7 +27,7 @@ pairing, grants, leases, rates, refusals) touches the rest of the lamp ONLY thro
 datagram sockets and the bus directory, never hardware. Its flags: `--mood-socket` (body
 gesture/move), `--lease-socket` (body lease, look), `--say-socket` (voice say/sound/stop/
 turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/request` out),
-`--frames-socket` + `--sight-file` (camera), `--manage-socket` (skills).
+`--sight-file` (camera), `--manage-socket` (skills).
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
@@ -138,8 +138,10 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
 - Camera: `lamp-sim` captures the host webcam (v1: Linux V4L2 via the existing `lamp-camera`
   Linux backend, macOS AVFoundation, through one small capture helper; or ffmpeg as a child
   process, which is one code path for all OSes) and does what eyes does at the edge: writes
-  the newest JPEG to the file `camera/image` points at, publishes `camera/image` (2-4/s) and
-  feeds `--frames-socket`. lamp-control already refuses it while private. Pictures with
+  the newest JPEG to the sight file lamp-control reads (`--sight-file`). There is no eyes'
+  folder for `camera/image`'s file on the desktop, so lamp-control has no fast stream there
+  and a stream sends that file's frames as `camera.frame` events (control.md, "The camera").
+  lamp-control already refuses it while private. Pictures with
   people: local only, never committed. The camera is off unless `--camera=always` or `--camera`
   is given. `--camera=always` keeps it open for the lamp's whole life, as the eyes' is (the host's
   camera light stays on). `--camera` opens it only while a computer's camera mark is on the ring

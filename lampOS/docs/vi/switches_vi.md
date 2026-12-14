@@ -304,6 +304,14 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
   Lệnh `frame-link` của nó và các cờ `serve --frames-socket`, `--own-boot`,
   `--controller-boot`, `--frame-link-file` cũng được bỏ theo (eyes.md, "The
   camera's frame link for lamp-seen (removed)").
+- `LAMP_EYES_FAST_STREAM` (lamp-eyes): `camera.stream` của một máy tính đã
+  ghép đôi nhận mọi khung hình camera tạo ra (`fast: true`), nay lấy từ
+  `camera/image` trên bus, ở bất cứ đâu lamp-control thấy được thư mục của
+  mắt chứa tệp của topic đó; ở nơi khác, luồng gửi tệp ảnh nhìn (sight
+  file) của mắt. Socket khung hình riêng của mắt mà công tắc này bật
+  (`/run/lampos-eyes/frames.sock`, `--frames-socket` của lamp-eyes và
+  lamp-control) cũng bị bỏ cùng nó (control.md, "The camera"; quy tắc
+  topic, #10152; #10547).
 
 ## Connect SDK và kit phát triển (#9438)
 

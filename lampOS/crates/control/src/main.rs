@@ -4,7 +4,7 @@
 //! lamp-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
 //!                    [--mood-socket PATH] [--say-socket PATH] [--actions-socket PATH]
 //!                    [--bus-root DIR] [--boot-id ID]
-//!                    [--sight-file PATH|off] [--frames-socket PATH|off] [--remote on|off]
+//!                    [--sight-file PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
 //!                    [--microphone on|off] [--speaker on|off]
 //!                    [--run-socket PATH] [--run-socket-user USER]
@@ -27,7 +27,10 @@
 //! is refused with a why. The `camera` grant's pictures are the eyes' newest
 //! frame in `--sight-file` (`/run/lampos-eyes/sight.jpg`, the eyes' own; `off`
 //! for none), read only with `--bus-root`, which says when the lamp is
-//! private (docs/control.md, "The camera"). The `microphone` grant's sound is
+//! private (docs/control.md, "The camera"); its fast stream is every frame
+//! the eyes say on the bus's `camera/image`, read from their folder for it
+//! (`/run/lampos-eyes-image`) while a stream runs, where this process can see
+//! that folder. The `microphone` grant's sound is
 //! the ears' `mic1/audio` on that bus, which they publish only with
 //! `LAMP_BUS_AUDIO=on`, and only with `--microphone on` (or
 //! `LAMP_CONTROL_MICROPHONE=on`; off unless given) (docs/control.md, "The
@@ -48,9 +51,6 @@ const LISTEN: &str = "0.0.0.0:7731";
 const ADMIN: &str = "/run/lampos-control/admin.sock";
 /// Where the eyes keep their newest frame (`lamp-eyes --sight-file`).
 const SIGHT: &str = "/run/lampos-eyes/sight.jpg";
-/// Where the eyes serve every frame to one reader (`lamp-eyes
-/// --frames-socket`): the camera's fast stream.
-const FRAMES: &str = "/run/lampos-eyes/frames.sock";
 /// `--remote on` from the environment, when the flag isn't given.
 const REMOTE_ENVIRONMENT: &str = "LAMP_CONTROL_REMOTE";
 /// The owner's switch for `microphone.stream`, off unless `on`.
@@ -349,13 +349,28 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .clone()
         .zip(marked(lamp_msgs::MarkKind::Microphone).zip(drawn.clone()))
         .map(|(bus, marking)| (lamp_control::microphone::on_bus(bus), marking));
-    // The fast stream from the eyes' frames socket, when they serve one; its
+    // The fast stream from `camera/image` (#10152), where this process can
+    // see the eyes' folder for its file (the unit hides it otherwise); its
     // frames go out once the server below has a way to send them.
-    let frames = match option(arguments, "--frames-socket").as_deref() {
-        Some("off") => None,
-        Some(path) => Some(PathBuf::from(path)),
-        None => Some(PathBuf::from(FRAMES)),
-    };
+    let frames = bus.clone().filter(|_| sight.is_some()).and_then(|bus| {
+        lamp_control::camera_topic::Topic::at(bus, Path::new(lamp_control::camera_topic::FOLDER))
+    });
+    if sight.is_some() {
+        eprintln!(
+            "lamp-control: {}",
+            match &frames {
+                Some(topic) => format!(
+                    "the camera's fast stream is {} (the file {}), subscribed only while a stream runs",
+                    lamp_msgs::ImageRef::TOPIC,
+                    topic.file().display()
+                ),
+                None => format!(
+                    "no fast camera stream: {} is not seen here, so a stream sends the eyes' sight file",
+                    lamp_control::camera_topic::FOLDER
+                ),
+            }
+        );
+    }
     let sink: lamp_control::camera::Sink = Arc::default();
     let sink_for_lamp = sink.clone();
     // The body's own lease, with `--lease-socket` only (lamp-body

@@ -31,15 +31,7 @@ fn free_port() -> u16 {
 fn serve(dir: &Path, port: u16, door: bool) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-control"));
     command
-        .args([
-            "serve",
-            "--name",
-            "test-lamp",
-            "--sight-file",
-            "off",
-            "--frames-socket",
-            "off",
-        ])
+        .args(["serve", "--name", "test-lamp", "--sight-file", "off"])
         .arg("--state-dir")
         .arg(dir.join("state"))
         .arg("--admin-socket")
