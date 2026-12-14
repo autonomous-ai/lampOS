@@ -4280,11 +4280,12 @@ impl DownLine {
 
     /// A refusal before any word with `status`: how long the 429s have
     /// come, once that is [`LIMIT_AFTER`] or more, or at once when the
-    /// service named it its usage limit (`word`, #7346). Another status
+    /// service named it its usage limit (`word`, #7346) or the day is spent.
+    /// Only an explicit usage limit permits the next local action. Another status
     /// ends the run of them.
     // ponytail: a burst, hours of no turn, then another burst reads as one
     // run; an answered round in between (the usual case) ends it.
-    fn refused(&self, status: u16, word: bool) -> Option<Duration> {
+    fn refused(&self, status: u16, word: bool, spent: bool) -> Option<Duration> {
         let mut since = self.refused_since.lock().ok()?;
         if status != 429 {
             *since = None;
@@ -4296,7 +4297,7 @@ impl DownLine {
         // Only the service's own word keys the local asks (#7642: no
         // two-minute guess); the timed run still says the limit line.
         self.set_limited(word.then_some(now));
-        (word || lasted >= LIMIT_AFTER).then_some(lasted)
+        (word || spent || lasted >= LIMIT_AFTER).then_some(lasted)
     }
 
     /// A chat round began: the 429s, if any, have passed.
@@ -24964,11 +24965,10 @@ async fn answer(
                         {
                             let limited = shared.down.as_ref().and_then(|down| {
                                 // A spent day read on the relay's answers
-                                // (`LAMP_VOICE_DAY_SHED`, #7664) is its word
-                                // too: the limit at the first 429.
+                                // (#7664) advances only the spoken notice.
                                 let spent = crate::day_shed::worker_level()
                                     == crate::day_shed::Level::Spent;
-                                down.refused(status, word.is_some() || spent)
+                                down.refused(status, word.is_some(), spent)
                             });
                             if let Some(lasted) = limited {
                                 // At the limit, a plain light or
