@@ -87,7 +87,7 @@ class topics:
     controls_gesture = Topic("controls/gesture")
     """Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status"""
     controls_pet = Topic("controls/pet")
-    """A pet on the head (#3997)"""
+    """A pet on the head (#3997), only with `LAMP_HEAD_PET=on`"""
     controls_state = Topic("controls/state")
     """Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep)"""
     controls_touch = Topic("controls/touch")
