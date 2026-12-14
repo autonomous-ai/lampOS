@@ -8218,10 +8218,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
 /// #830: a product lamp with no link says so once and keeps going. The voice
 /// starts without one (`LAMP_START_OFFLINE`) and has the offline line
 /// (always, since 11 Dec), and health publishes `lamp/online` from its link
-/// (`--online on`). The internet probe (`--reach-probe`, `LAMP_REACH_PROBE`)
-/// is only for a lamp with the voice's second route: without it, a relay
-/// outage would read as online and a person's speech be dropped without a
-/// word (docs/offline.md, "The relay is not the internet").
+/// Health owns the probe, and the product voice has its second route.
 #[test]
 fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence() {
     let unit = |name: &str| {
@@ -8256,14 +8253,18 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
     let second_route = voice
         .iter()
         .any(|line| line.contains("LAMP_VOICE_SECOND_CONFIG="));
+    assert!(second_route);
+    assert!(words.windows(2).any(|pair| pair == ["--reach-probe", "on"]));
+    assert!(!words.contains(&"--reach-idle"));
     for (name, text) in install::PRODUCT {
-        let probes = settings(text)
-            .iter()
-            .any(|line| line.contains("LAMP_REACH_PROBE=") || line.contains("--reach-probe"));
-        assert!(
-            !probes || second_route,
-            "{name} asks the internet with no second route for the voice"
-        );
+        if *name != "lamp-health.service" {
+            assert!(
+                !settings(text)
+                    .iter()
+                    .any(|line| line.contains("--reach-probe")),
+                "{name}"
+            );
+        }
     }
 }
 
