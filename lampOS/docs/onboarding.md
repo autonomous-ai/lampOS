@@ -282,13 +282,12 @@ said before the next step's invitation:
 | `who_you_are`, led by the model | `first`/`reoffer`: "What should I call you?" (then the name said back on its own for a yes, and, with `remember_my_face`, "May I remember your face, so I know you next time?") | `who_again`: "Sorry, what should I call you?" | no fixed line: the model greets them by name itself, and a fixed one would be a third greeting (#4151) | skipped or failed: "That's fine. You can tell me your name any time." |
 | `room_sounds`, led by the model | `first`/`reoffer`: "May I notice music and laughter in the room? Nothing is recorded. Just say yes or no." | an answer it can't tell, asked once: "Sorry, was that a yes or a no?" | after its `setup_step`: "Got it, I'll notice music and laughter." after a yes, "Okay, I won't." otherwise | (90 s, `failed`, unsaid) |
 | `face_expressions`, led by the model | `first`/`reoffer`: "May I notice when people look happy or upset, …? … Just say yes or no." | as `room_sounds`: "Sorry, was that a yes or a no?" | a plain yes or no is the walk's: the note tells the model to say nothing and call nothing, and the walk says "Got it, I'll notice how people look." or "Okay, I won't." (`FACE_EXPRESSIONS_YES`, `FACE_EXPRESSIONS_NO`, in the code, said by the route, never the model), so the line is said once; for any other answer the model calls `setup_step` and says the same words | (90 s, `failed`, unsaid) |
-| `preferences`, led by the model | `first`/`reoffer`: "Are there hours when I should keep quiet? …"; then the walk's own "May I say hello when you sit down?" (`PREFERENCES_HELLO`, in the code), once the quiet hours are first answered | none: any first answer is the quiet hours' answer, so the model never re-asks and the hello follows its few words (the Reviewer-lead's P2 on #4346) | the walk's own, once the step is done (its answers heard or the model's `setup_step`): "All done! You can add more skills in the Autonomous app. Now, ask me anything." (`PREFERENCES_DONE`, in the code), "All done, {Name}!" when the walk kept the owner's name (#4080). With `LAMP_ONBOARDING_FIRST_TRIES=on`, the first time only, it goes on to name a few things to try (`PREFERENCES_DONE_TRIES`, #5316; "The walk's last words name a few things to try" below) | (90 s, `failed`, unsaid) |
+| `preferences`, led by the model | `first`/`reoffer`: "Are there hours when I should keep quiet? …"; then the walk's own "May I say hello when you sit down?" (`PREFERENCES_HELLO`, in the code), once the quiet hours are first answered | none: any first answer is the quiet hours' answer, so the model never re-asks and the hello follows its few words (the Reviewer-lead's P2 on #4346) | the walk's own, once the step is done (its answers heard or the model's `setup_step`): "All done! You can add more skills in the Autonomous app. Now, ask me anything." (`PREFERENCES_DONE`, in the code), "All done, {Name}!" when the walk kept the owner's name (#4080). | (90 s, `failed`, unsaid) |
 
 Giving way's lines never mention sleep: the step never puts the lamp to
 sleep (#3747).
 
-The done line (`PREFERENCES_DONE`, and `PREFERENCES_DONE_TRIES` with first
-tries on) is the walk's last line: said when `preferences` ends done, or
+The done line (`PREFERENCES_DONE`) is the walk's last line: said when `preferences` ends done, or
 when the last step in `order` ends done, skipped or failed (#5499, Thirteen's
 P2 on #5504: with `who_you_are` last, a no to the name or the face still
 hears it). After a name-only end it follows `NAME_ONLY`.
@@ -393,27 +392,9 @@ the model's. Tests:
 `onboarding::tests::a_vietnamese_owner_hears_the_walks_own_lines_in_vietnamese`,
 `second_provider::tests::the_walks_own_face_question_is_kept_as_said_and_its_yes_names_the_face`.
 
-**The walk's last words name a few things to try** (#5316, the first
-customers' stage 2 on #5296), with `LAMP_ONBOARDING_FIRST_TRIES=on` exactly
-(off unless set; on in the product unit since its played row on
-lamp-52e6, build 12587, on #5316). The done line
-goes on, after the app's guide: "If you'd like somewhere to start, ask me for
-a timer, the weather, or anything you're curious about. You can also add a
-skill from the Skill Store in the app, or just ask me to make one."
-(`skill::PREFERENCES_DONE_TRIES`; the four
-other languages in `in_language::LINES`). It is a few everyday things a new
-owner can say at once (a timer, the weather on the second route, any
-question, a skill from the app's Skill Store or one made by voice on
-`LAMP_MAKE_SKILL`; the lead's ask on #5316), said as the end of an
-introduction, never a list of features (CLAUDE.md rule 8). It is the walk's
-own line, so it is said, cut or offered again as the done line is: cut while
-it is said, it is not said again. Said once per setup: `Progress::tries_said`
-is saved when the line is handed out, a later "preferences" done says the
-plain done line, a redo of the whole walk keeps it (`Progress::redone`), and
-a reset wipes it with the file. An older voice reads past the field. Tests:
-`onboarding::tests::the_first_walk_ends_by_naming_a_few_things_to_try`,
-`the_things_to_try_are_said_once_per_setup`, and
-`in_language::tests::the_done_line_with_tries_is_the_done_line_then_the_tries`.
+The closing omits the extra tutorial about timers, weather and the Skill Store. Old
+`tries_said` values survive a save or redo for compatibility with earlier
+readers. They have no effect on the closing.
 
 **One sentence about Harness in the closing** (#5488), with
 `LAMP_ONBOARDING_HARNESS_LINE=on` exactly (off unless set; not in the
@@ -423,10 +404,7 @@ has). The walk's closing (the
 done line above) ends with one more sentence, inside the same quoted line,
 so it is one turn and a new owner never hears two speeches at the end: "If
 you work on a computer, I can take on tasks for you: open Harness in the
-app to connect." (`harness_line::SENTENCE`; `skill::PREFERENCES_DONE_HARNESS`,
-and `skill::PREFERENCES_DONE_TRIES_HARNESS` when
-`LAMP_ONBOARDING_FIRST_TRIES` is on too, the tries' words unchanged with the
-sentence after them; the four other languages in `in_language::LINES`). It
+app to connect." (`harness_line::SENTENCE`, `skill::PREFERENCES_DONE_HARNESS`). It
 asks nothing and is never said again or as a reminder. It rides on the
 done note itself: whatever chooses the done line (`preferences_done`, the
 first done line handed out) chooses the variant with the sentence, so it is
@@ -461,7 +439,7 @@ record: `onboarding_harness_line` with its `outcome`. Tests:
 `an_unknown_sign_in_is_read_again_at_the_next_closing`,
 `the_read_of_harness_is_let_go_once_the_sentence_is_decided`,
 `a_read_that_could_not_be_started_is_started_again_at_the_next_closing`,
-`with_the_first_tries_the_sentence_about_harness_is_in_the_one_closing`,
+`setup_closes_without_suggestions_even_after_reloading_legacy_progress`,
 `the_done_note_carries_the_sentence_once_for_each_switch`,
 `the_two_step_walks_one_closing_carries_the_sentence`,
 `without_the_harness_line_switch_the_walk_ends_as_before`,
@@ -1952,13 +1930,13 @@ other than English, also the name alone as that language's speech to text
 writes it, as [second-voice.md](second-voice.md) lists: 「エイランク。」,
 「Aランク。」, 「ヘイ、マンプ。」 or 「前。」 (#4866) in `ja`, "Hây lăm." in `vi` but not a bare "Làm!" or "Này, làm.", #4473) is
 told back as
-`ProviderOutput::StepCallHeard`, before its idle `TurnComplete`. The
+`ProviderOutput::StepCallHeard`, before the transcript. The
 coordinator kept when that line's speech began and ended (its candidate's
 trigger, and its End; not the oldest speech block kept, which can be a sound
 from before the line: on c0a4 that start was 2.5 s early) and hands them to the step (`Onboarding::near_text_call`; record
 `onboarding_text_call` with `taken`, and `began_unix_ms` or the `why` it was
 not taken), which maps it to the Unix clock by the
-prompt's end read on both clocks, as `holds_reply` does, and keeps it as
+prompt's end read on both clocks and keeps it as
 evidence only while the name part listens for a call. `near_try_with_said`
 then counts it as a hearing: the same 6 s window, one call a try (two
 separate calls, by either path, are two hearings), the same lamp-spoke guard,
@@ -2009,8 +1987,7 @@ answering as the lamp finishes: on lamp-52e6 (row 10, tries 2 and 4) the name
 began 237 to 478 ms before the prompt's end. A name heard at 0.95 or more,
 begun up to 0.5 s before the end (`OVER_PROMPT_MS`, the call wait's
 `CALL_BEFORE_US`), whose final hearing came after it, is the person answering
-early: the voice holds its reply as to any call (`call_began_ms`), but it is
-not measured. Its sound sits under the lamp's own voice, and the ears flag
+early. The measurement excludes this overlap. Its sound sits under the lamp's own voice, and the ears flag
 `own_voice` for 0.5 s past the end (`lamp-ears`, `own_tail_ms`), so the second
 after it would give the room after the call, not the call; nor is it told from
 the lamp's own last word heard as its name (`lamp-name`'s `not_self.rs`). So
@@ -2042,82 +2019,25 @@ an accepted one adds `rise_db`, `score` (null when heard by text) and
 `rise_db`, `bar_db` and `said_close`. The session record rolls over and the
 journal is rotated, so read it soon after the walk.
 
-**The reply is held.** An answer that starts within a second of the name
-spoils the try, and a model hearing its name answers ("Yes?"). So while a
-try's window is open, from the prompt's end to 7 s on or its verdict, the voice holds its
-reply to the call: an utterance in it that is only the name ends unanswered
-when it ends, however long it runs past the window, as a sound does. Only the
-name: the step must have heard it (`name/heard`, in the window, beginning no
-more than 0.5 s before the utterance's first speech, as the call wait's
-`CALL_BEFORE_US`), and the utterance holds no more speech than a call (1.2 s,
-`CALL_SPEECH_BLOCKS`, #782). Anything else said in the window, "skip that"
-with no name or "Lamp, can we skip this?" with more than the name, goes on as
-any other turn (the reviewer on #1964). The rule is the step's own
-(`Onboarding::near_holds_reply`, `NearFlow::holds_reply`), read by
-`coordinator.rs`'s `near_call_window` on every block of a turn and at its End,
-and the `AdmissionStep::End` arm drops the turn. Its End never goes to the
-model and nothing of an answer is played, on Gemini Live and on the second
-route (`LAMP_VOICE_ROUTE=second`) alike, since both are the coordinator's
-`rig.provider`. Its record says `onboarding_near_call` (the endpoint's field
-and the turn's outcome), not `not_speech`, so it is not counted as a short
-sound. On the second route a line told as the step's call (`StepCall`, below) is
-not held (#3923): the route never answers the name alone, and its End must
-go on for its words to come back as the step's call by text. On c0a4 (head
-9d4d3e0d9) each call began about 0.8 s after its prompt and lamp-name heard
-something of it, so it was held and dropped at its End: the route logged
-no words for it ("speech to text kept ready" and nothing at the line's
-end); a "Hey Lamp" after such a line (request 7) was answered, likely with
-the held line's kept sound going on into it. On Gemini Live the hold
-stands. A line whose Start came before the step waited for a call is told
-as its call once the step does, before its End (record `onboarding_step_call`
-with `late`; c0a4, 28 October, "Hey Lamp." answered as a turn), and the step
-counts a try's evidence and calls while its prompt is claimed or its try is
-open, whatever the walk's lead says between ticks. The coordinator keeps the
-last four call lines, each in its own place, so a call whose words come back
-after the next line began still reaches the step (c0a4, "Hey, Lamp." left
-to the step with `said: []`). Tests:
-`a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does`,
-`a_call_whose_words_come_back_after_the_next_line_began_still_reaches_the_step`,
-`a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_step_by_text`.
-Outside the window, and with no near-call try open, nothing changes;
-Stop, mute and physical privacy are not touched. Tests:
-`coordinator::tests::second_route::a_call_in_the_near_call_window_is_not_answered_on_either_route`,
-`coordinator::tests::second_route::a_line_that_is_more_than_the_name_is_answered_in_the_near_call_window`,
-`onboarding::near_flow_tests::the_reply_is_held_only_in_the_try_window_and_the_held_call_counts`.
+**The practice call follows normal turn handling.** The coordinator forwards
+the end of a turn on both routes even when the name detector fires in the
+practice window. A short question can reach chat without waiting for the
+measurement. An answer during the measurement can spoil the sample. Ordinary
+speech checks and the separate count-only sentence exercise still apply.
 
-**On the second route, only the name is never a turn** (#3504). On lamp-52e6
-on 27 October each "Lamp" the person called was also taken by the second
-route as a line of its own and answered, and the answer cut the walk's next
-prompt: three of six tries were "not played whole". So while the name part
-waits for a call, from its prompt handed to the model, through its playing,
-to its try's judgement (`NearFlow::waits_for_call`), every line admitted is
-told the second route as `ProviderInput::StepCall` right after its Start
-(`coordinator.rs`, `step_call`; record `onboarding_step_call`), whether or
-not lamp-name's hearing has come yet. When its words are only the lamp's
-name (`second_provider.rs`'s `name_alone`, the rule of
-`LAMP_SECOND_NAME_CARRIES`: "Lamp.", "Hey Lamp!"), or the name was heard and
-no words came back, the second route asks no chat, answers nothing, keeps it
-out of the thread and carries it to no later line ("only the lamp's name,
-while how_you_sound waits for a call: left to the step, not answered"). The
-try is measured from `name/heard` as before, and, when the words were the
-name alone, from the line itself too: the route also sends `StepCallHeard`
-(#3923, "A call heard by speech to text counts too" above). A line with no
-words, which only the detector's call made one, is not told: the detector
-heard it. Any other words ("Lamp, what
-time is it?") are a turn as now, and a prompt such a line cuts is offered
-again as any cut prompt. Outside the step nothing is told. The Live worker
-takes nothing from `StepCall`; there the coordinator's hold above stands.
-Only the invitation's own turn can mark a prompt played whole
-(`invitation_finished` is bound to it), so an answer never does. The places
-that decide whether a line heard during the walk becomes a turn are:
-`commit_admitted_input`'s `CountOnly` (the sentence), the `StepCall` after it
-(the call), `near_call_window` on a turn's blocks and at its End (the
-coordinator's hold), and the second route's turn task (`count_only` and
-`step_call` marks, before its name carry). `continue_after_early_end` tells
-no `StepCall`; it runs only with `--early-end-ms`, which the product unit
-does not pass. Tests:
-`second_provider::tests::only_the_name_while_the_step_waits_for_a_call_is_not_a_turn`,
-`coordinator::tests::second_route::a_line_begun_while_the_step_waits_for_a_call_is_told_the_second_route`.
+During the name prompt or its listening window the coordinator sends
+`ProviderInput::StepCall` to the second route. A line already in progress
+can get this mark before its end. Only the bare name supplies evidence by
+text, and the V2 walk requires exactly “Hey Lamp”. The route reports
+`StepCallHeard` alongside normal transcript processing. The coordinator
+associates it with the original turn among the latest four marked lines,
+so a late result cannot take a newer line's start. Live ignores the mark.
+Only the invitation's own turn can mark a prompt played whole.
+
+Tests include
+`a_line_in_the_near_call_window_is_answered_on_either_route`,
+`the_step_measures_only_the_name_and_lets_every_line_reach_chat` and
+`a_call_whose_words_come_back_after_the_next_line_began_still_reaches_the_step`.
 
 **Each prompt's end is one journal line**: `lamp-voice onboarding:
 how_you_sound prompt N played whole (call)`, or `cut`, or `with a gap`, or

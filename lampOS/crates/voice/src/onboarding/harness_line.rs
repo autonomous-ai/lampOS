@@ -21,8 +21,7 @@ use std::{
 pub const ENVIRONMENT: &str = "LAMP_ONBOARDING_HARNESS_LINE";
 
 /// The one sentence about Harness, said at the end of the walk's closing,
-/// inside its quoted line (`skill::PREFERENCES_DONE_HARNESS`,
-/// `skill::PREFERENCES_DONE_TRIES_HARNESS`): one turn, never a note of its
+/// inside its quoted line (`skill::PREFERENCES_DONE_HARNESS`), never a note of its
 /// own. In code, not the skill file: an older build refuses a new key.
 /// The closings spell it out whole; their tests hold them to these words.
 #[cfg(test)]
