@@ -1802,7 +1802,7 @@ impl NameHeard {
     /// first sign with no final word was a near miss.
     pub const RISING_TOPIC: &str = "name/rising";
     /// A hearing that reached a lower bar than the listener's own
-    /// (`lamp-name --near`, `LAMP_NAME_NEAR`): said when it is over, with
+    /// (`lamp-name --near`): said when it is over, with
     /// the highest score it reached and `ago_ms` from when it reached that
     /// bar, so its window is from then to the message's time. One that
     /// reached the listener's bar is said here too. Nothing reads it as
@@ -1825,10 +1825,6 @@ impl NameHeard {
     /// the words rule. In no list of topics ([`name_topics`]): declared by
     /// its publisher, and never said unless that switch is on.
     pub const QUIET_TOPIC: &str = "name/quiet";
-    /// The switch for those hearings, one name for both its halves: the
-    /// listener that says them, and the voice's second route that reads
-    /// them beside a line's first word (`on`, and nothing else).
-    pub const NEAR_ENVIRONMENT: &str = "LAMP_NAME_NEAR";
 
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {

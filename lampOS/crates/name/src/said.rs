@@ -2,24 +2,23 @@
 //!
 //! The models give a score every 80 ms, and a name that is said raises it
 //! for several steps in a row. That is one hearing, said once, with the
-//! highest score it reached. Nothing here is slow: a hearing is said when
-//! the score falls again, or after [`LONGEST`] if it does not. Its first
-//! sign is said as soon as the score reaches the bar ([`Hearings::rising`],
+//! highest score it reached. A fall or a gap ends the hearing.
+//! Its first sign is said as soon as the score reaches the bar ([`Hearings::rising`],
 //! `name/rising`, #782): a person looks up at their name as it is said.
 use lamp_msgs::{NameHeard, StopHeard};
 use std::time::{Duration, Instant};
 
-/// A hearing is said after this long even if the score has not fallen.
-pub const LONGEST: Duration = Duration::from_millis(800);
-/// After a hearing, scores are passed over for this long: the same call
-/// is not heard twice.
+/// End an open run if scores stop arriving for the source gap interval.
+pub const GAP: Duration = Duration::from_millis(500);
+/// Only stop words have a cooldown.
 pub const HOLD_OFF: Duration = Duration::from_secs(1);
 
 pub struct Hearings {
     least: f32,
     /// A hearing going on: when it began and the highest score so far.
     open: Option<(Instant, f32)>,
-    quiet_until: Option<Instant>,
+    last_score: Option<Instant>,
+    closed_through: Option<Instant>,
     /// Whether the open hearing's first sign has been said.
     rising_said: bool,
 }
@@ -30,7 +29,8 @@ impl Hearings {
         Self {
             least,
             open: None,
-            quiet_until: None,
+            last_score: None,
+            closed_through: None,
             rising_said: false,
         }
     }
@@ -57,16 +57,8 @@ impl Hearings {
     }
 
     fn close(&mut self, now: Instant) -> Option<NameHeard> {
-        self.close_at(now, now)
-    }
-
-    /// [`Self::close`], the hold-off counted from `heard`, the time of the
-    /// sound that ended the hearing (#6114): a woken grid's batch holds off
-    /// only the second after the call, never one counted from when the
-    /// batch came, which would pass over a later call in the same batch.
-    fn close_at(&mut self, now: Instant, heard: Instant) -> Option<NameHeard> {
         let (began, score) = self.open.take()?;
-        self.quiet_until = Some(heard.min(now) + HOLD_OFF);
+        self.closed_through = self.last_score.take();
         Some(NameHeard {
             score,
             ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
@@ -84,23 +76,22 @@ impl Hearings {
     /// grid's best for a name can come a second or more after the name was
     /// said, and a hearing it opens is dated from `at`, so its `ago_ms`
     /// reaches back to the sound and the voice puts the name where it was
-    /// said. A score of sound inside the hold-off of the last hearing is
-    /// passed over, so a late score of the same call is not a second one.
+    /// said. Ignore a replay of sound already covered by a closed run.
     pub fn score_of(&mut self, score: f32, at: Instant, now: Instant) -> Option<NameHeard> {
-        if self.quiet_until.is_some_and(|until| at.min(now) < until) {
+        let at = at.min(now);
+        if self.closed_through.is_some_and(|end| at <= end) {
             return None;
         }
+        self.last_score = Some(self.last_score.map_or(at, |last| last.max(at)));
         match (&mut self.open, score >= self.least) {
             (Some((began, highest)), true) => {
                 *highest = highest.max(score.min(1.0));
-                *began = (*began).min(at.min(now));
-                (now.saturating_duration_since(*began) >= LONGEST)
-                    .then(|| self.close_at(now, at))
-                    .flatten()
+                *began = (*began).min(at);
+                None
             }
-            (Some(_), false) => self.close_at(now, at),
+            (Some(_), false) => self.close(now),
             (None, true) => {
-                self.open = Some((at.min(now), score.min(1.0)));
+                self.open = Some((at, score.min(1.0)));
                 self.rising_said = false;
                 None
             }
@@ -114,11 +105,10 @@ impl Hearings {
         self.close(now)
     }
 
-    /// Time has passed with no score: a hearing that has gone on long
-    /// enough, or whose sound stopped coming, is said.
+    /// Time has passed with no score. Flush the last run on a source gap.
     pub fn tick(&mut self, now: Instant) -> Option<NameHeard> {
-        self.open
-            .is_some_and(|(began, _)| now.saturating_duration_since(began) >= LONGEST)
+        self.last_score
+            .is_some_and(|last| now.saturating_duration_since(last) >= GAP)
             .then(|| self.close(now))
             .flatten()
     }
@@ -157,13 +147,9 @@ impl Stops {
 mod tests {
     use super::*;
 
-    /// #6114, cause 1 ruled out: a score that dips under the name's bar
-    /// inside one call ends the name's hearing at its first peak, and the
-    /// higher peak after the dip is held off. The name is still heard
-    /// once, at the bar or over it: the dip lowers the score said, it never
-    /// loses the call.
+    /// Scores that dip below the name bar can stay above the near bar.
     #[test]
-    fn issue_6114_a_dip_inside_a_call_still_says_the_name_once() {
+    fn a_fall_between_high_scores_allows_an_immediate_second_call() {
         let start = Instant::now();
         let (mut name, mut nears) = (Hearings::new(0.9), Hearings::new(0.5));
         let (mut heard, mut near) = (Vec::new(), Vec::new());
@@ -175,16 +161,12 @@ mod tests {
             heard.extend(name.score(score, at));
             near.extend(nears.score(score, at));
         }
-        assert_eq!(heard.len(), 1, "{heard:?}");
+        assert_eq!(heard.len(), 2, "{heard:?}");
         assert!(heard[0].score >= 0.9, "{heard:?}");
         assert_eq!(near.len(), 1, "{near:?}");
     }
 
-    /// #6114, cause 3 (late scores held off by when they came): a woken
-    /// grid's scores come in one batch, dated by their sound. A stray
-    /// hearing early in the batch closes at the batch's arrival, and the
-    /// hold-off then counts from the arrival, so a call whose sound is a
-    /// second and a half later in the same batch is never heard.
+    /// Distinct rises from the same late batch must both count.
     #[test]
     fn issue_6114_a_late_call_after_a_stray_in_the_same_batch_is_heard() {
         let start = Instant::now();
@@ -229,11 +211,8 @@ mod tests {
         assert_eq!(hearings.score(1.0, opened + ms(80)), None);
         let said = hearings.score(0.1, opened + ms(480)).unwrap();
         assert_eq!((said.score, said.ago_ms), (1.0, 480));
-        // Held off for a second, then a new hearing has its own first sign.
-        assert_eq!(hearings.score(0.95, opened + ms(800)), None);
-        assert!(!hearings.is_open(), "a score held off opens nothing");
-        assert_eq!(hearings.rising(opened + ms(800)), None);
-        let again = opened + ms(1_600);
+        // A fresh rise after the fall is a new call, even one step later.
+        let again = opened + ms(560);
         assert_eq!(hearings.score(0.95, again), None);
         assert_eq!(hearings.rising(again).map(|sign| sign.score), Some(0.95));
     }
@@ -259,9 +238,9 @@ mod tests {
             .score_of(0.2, start + ms(160), came + ms(80))
             .unwrap();
         assert_eq!((said.score, said.ago_ms), (0.94, 1_200));
-        // The same call's next late score, inside the hold-off: passed over.
+        // A late duplicate of sound already covered is ignored.
         assert_eq!(
-            hearings.score_of(0.95, start + ms(240), came + ms(160)),
+            hearings.score_of(0.95, start + ms(80), came + ms(160)),
             None
         );
         assert!(!hearings.is_open());
@@ -298,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn a_score_that_stays_high_is_said_after_its_longest_and_not_again_for_a_second() {
+    fn a_sustained_score_never_creates_multiple_calls() {
         let start = Instant::now();
         let mut hearings = Hearings::new(0.9);
         let mut said = Vec::new();
@@ -308,9 +287,8 @@ mod tests {
                 said.push((step, heard.ago_ms));
             }
         }
-        // At 0.8 s, then nothing for a second, then a second hearing that
-        // begins at 1.84 s and is said at 2.64 s.
-        assert_eq!(said, [(10, 800), (33, 800)]);
+        assert!(said.is_empty());
+        assert_eq!(hearings.score(0.1, start + ms(3040)).unwrap().ago_ms, 3040);
     }
 
     /// Sound lost in the middle of a hearing: said at once, and dated from
@@ -323,13 +301,9 @@ mod tests {
         assert_eq!(hearings.score(0.97, start + ms(80)), None);
         let heard = hearings.cut(start + ms(240)).unwrap();
         assert_eq!((heard.score, heard.ago_ms), (0.97, 160));
-        // Said once, and the same call is not heard again for a second.
         assert_eq!(hearings.cut(start + ms(300)), None);
-        assert_eq!(
-            hearings.score(1.0, start + ms(240) + HOLD_OFF - ms(1)),
-            None
-        );
-        assert_eq!(hearings.tick(start + ms(5_000)), None);
+        assert_eq!(hearings.score(1.0, start + ms(320)), None);
+        assert!(hearings.tick(start + ms(820)).is_some());
     }
 
     #[test]

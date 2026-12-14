@@ -6,7 +6,7 @@
 //!
 //! The tests whose names begin `review_` show a fault and fail today. The
 //! ones that begin `review_sound_` are edges that were tried and held.
-use lamp_name::said::{HOLD_OFF, Hearings, LONGEST};
+use lamp_name::said::{GAP, Hearings};
 use std::time::{Duration, Instant};
 
 fn ms(n: u64) -> Duration {
@@ -38,7 +38,7 @@ fn review_a_hearing_is_never_said_with_a_score_over_one() {
 }
 
 /// One call is one hearing however long its score stays up, the next is
-/// heard after the hold-off, and a score that is not a number opens
+/// heard immediately after a gap, and a score that is not a number opens
 /// nothing. Its date is from the score that opened it.
 #[test]
 fn review_sound_one_call_is_one_hearing_dated_from_its_first_high_score() {
@@ -47,15 +47,13 @@ fn review_sound_one_call_is_one_hearing_dated_from_its_first_high_score() {
     assert_eq!(hearings.score(f32::NAN, start), None);
     assert_eq!(hearings.score(0.97, start + ms(80)), None);
     let heard = hearings
-        .tick(start + ms(80) + LONGEST)
+        .tick(start + ms(80) + GAP)
         .expect("said by the clock");
-    assert_eq!(heard.ago_ms, 800);
-    // Within the hold-off, nothing; just after it, a new hearing opens.
-    let after = start + ms(80) + LONGEST;
-    assert_eq!(hearings.score(1.0, after + HOLD_OFF - ms(1)), None);
-    assert_eq!(hearings.score(1.0, after + HOLD_OFF), None);
+    assert_eq!(heard.ago_ms, 500);
+    let after = start + ms(80) + GAP;
+    assert_eq!(hearings.score(1.0, after), None);
     let next = hearings
-        .score(0.2, after + HOLD_OFF + ms(80))
+        .score(0.2, after + ms(80))
         .expect("the second call");
     assert_eq!((next.score, next.ago_ms), (1.0, 80));
 }
