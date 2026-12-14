@@ -34,10 +34,6 @@ use std::{
 };
 use tokio::sync::mpsc as queue;
 
-/// Where the coordinator reads whether stop words are listened for:
-/// `heard` or `heard-always`.
-pub const ENVIRONMENT: &str = "LAMP_STOP_WORDS";
-
 /// What is listened to for a stop word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Listen {
@@ -63,17 +59,11 @@ pub fn where_heard(config: &SecondConfig) -> String {
     }
 }
 
-/// What the voice's environment asks for. Nothing in the owner's language
-/// (#4473) when the stream has no words for it ([`Language::has_stop_words`]).
-///
-/// [`Language::has_stop_words`]: crate::language::Language::has_stop_words
 pub fn listen() -> Listen {
-    listen_in(
-        crate::language::from_environment(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-    )
+    Listen::Off
 }
 
+#[cfg(test)]
 fn listen_in(language: Option<crate::language::Language>, value: Option<&str>) -> Listen {
     if language.is_some_and(|language| !language.has_stop_words()) {
         return Listen::Off;
@@ -237,18 +227,7 @@ pub fn raised(samples: &[i16], gain_db: f32) -> Vec<i16> {
         .collect()
 }
 
-/// Where the coordinator reads whether a stop heard over the lamp is held
-/// for the lamp's own words (`own-words`, #828 section 2): at a reply's
-/// start, with nothing queued, the lamp's text for a block can come after
-/// the speech-to-text's words for it, and its own "stop" stopped it. Off
-/// unless set.
-pub const HOLD_ENVIRONMENT: &str = "LAMP_STOP_WORDS_HOLD";
-
-/// Whether a stop heard over the lamp waits for its own words.
-pub fn holds_for_own_words() -> bool {
-    hold_for(std::env::var(HOLD_ENVIRONMENT).ok().as_deref())
-}
-
+#[cfg(test)]
 fn hold_for(value: Option<&str>) -> bool {
     value == Some("own-words")
 }
@@ -258,6 +237,7 @@ fn hold_for(value: Option<&str>) -> bool {
 /// blocks' capture clock: what a person's real stop is delayed by, at most.
 pub const HOLD_US: u64 = 150_000;
 
+#[cfg(test)]
 pub(crate) fn listen_for(value: Option<&str>) -> Listen {
     match value {
         Some("heard") => Listen::InYields,

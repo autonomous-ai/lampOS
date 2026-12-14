@@ -5331,12 +5331,7 @@ fn spawn_rig(
     );
     let capture_arguments = options.capture_arguments(
         diagnostic_directory.map(|p| p.join("capture-audio")),
-        // Only for stop words that are listened for (#1047).
-        if crate::stop_words::listen() == crate::stop_words::Listen::Off {
-            crate::stop_words::Source::Processed
-        } else {
-            crate::stop_words::source()
-        },
+        crate::stop_words::Source::Processed,
     )?;
     let speaker_arguments = AudioWorkerOptions {
         diagnostic_directory: diagnostic_directory.map(|p| p.join("render-audio")),
@@ -6836,8 +6831,6 @@ fn conversation_with_gate_inner(
     let mut own_line_busy: Option<(u64, bool)> = None;
     // The line whose talk let go as a busy room's the journal was told of.
     let mut busy_room_told: Option<u64> = None;
-    // When `lamp-name` last heard a stop word beginning, for that.
-    let mut stop_began_us: Option<u64> = None;
     leases.keep(rig, owner, &mut stalls)?;
     let own_line_eyes = (own_line_keeps || own_line_over_talk)
         .then(|| std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default()));
@@ -7407,11 +7400,6 @@ fn conversation_with_gate_inner(
     let mut name_in = crate::second_look::on()
         .then(crate::bus_out::NameIn::from_environment)
         .flatten();
-    // A stop word heard by `lamp-name`'s own listener (`stop/heard`, #828):
-    // with `LAMP_STOP_HEARD=on`, it yields the reply while it sounds.
-    let mut stop_in = crate::bus_out::stop_heard_on()
-        .then(|| crate::bus_out::NameIn::from_environment_on(lamp_msgs::StopHeard::TOPIC))
-        .flatten();
     // The first sign of the lamp's name as it is said, for a call's wait
     // (`--call-wait-ms`, #782): only with that option.
     let mut rising_in = rig
@@ -7650,11 +7638,6 @@ fn conversation_with_gate_inner(
     leases.keep(rig, owner, &mut stalls)?;
     let listen = crate::stop_words::listen();
     let always = listen == crate::stop_words::Listen::Always;
-    if listen != crate::stop_words::Listen::Off && !duplex {
-        eprintln!(
-            "lamp-voice: LAMP_STOP_WORDS is set, but stop words are heard only with --turn-taking duplex: not heard"
-        );
-    }
     let mut stop_words = (duplex && listen != crate::stop_words::Listen::Off)
         .then(|| match crate::language::hearing_config_from_env() {
             Ok(Some(config)) => {
@@ -7685,7 +7668,6 @@ fn conversation_with_gate_inner(
                     if always {
                         crate::stop_words::StopWords::always(Box::new(ears))
                             .with_source(crate::stop_words::source())
-                            .with_hold(crate::stop_words::holds_for_own_words())
                             .with_language(language.as_deref())
                             .with_backchannel_holds(crate::stop_words::holds_backchannels())
                             .with_backchannel_debug(crate::stop_words::debugs_backchannels())
@@ -7796,9 +7778,8 @@ fn conversation_with_gate_inner(
             true
         } else {
             eprintln!(
-                "lamp-voice: {} is set, but backchannels are held only with {}=heard or heard-always: not held",
-                crate::stop_words::BACKCHANNEL_ENVIRONMENT,
-                crate::stop_words::ENVIRONMENT
+                "lamp-voice: {} is set, but stop words are off: backchannels not held",
+                crate::stop_words::BACKCHANNEL_ENVIRONMENT
             );
             false
         };
@@ -11129,7 +11110,7 @@ fn conversation_with_gate_inner(
                             && own_line_busy.zip(reply.as_ref()).is_some_and(
                                 |((turn, busy), current)| busy && turn == current.owner.turn(),
                             ),
-                        stop_began_us,
+                        stop_began_us: None,
                         over_bed: over_bed_holds(
                             cut_in_over_bed,
                             own_line_busy,
@@ -13605,20 +13586,6 @@ fn conversation_with_gate_inner(
                     }
                 }
             }
-        }
-        // A stop word while the reply sounds: the next block begins a
-        // yield, which the duplex rules then commit or resume (#828).
-        if let Some(stops) = stop_in.as_mut()
-            && let Some((began, score)) = stops.newest_scored(clock)
-        {
-            let sounding = reply_sounding(&playback_mask, reply, clock);
-            let yields = sounding && playback_mask.force_yield();
-            record(
-                trace,
-                json!({"kind":"stop_heard","at_us":clock,"began_us":began,
-                    "score":score,"sounding":sounding,"yields":yields}),
-            )?;
-            stop_began_us = stop_began_us.max(Some(began));
         }
         // The name heard in a line the faint floor turned away: one log
         // line a hearing (#5540). With `LAMP_NAME_OPENS_FLOOR_MS` a sure

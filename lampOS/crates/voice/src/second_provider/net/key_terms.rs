@@ -14,11 +14,8 @@
 //! so no line waits on a file. The lamp's zone is not one of
 //! them: `Asia/Ho_Chi_Minh` is Hanoi's too, so a place belongs in the unit's
 //! words.
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::OnceLock;
 
-/// Where the worker reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_SECOND_KNOWN_NAMES";
 /// The lamp's own name, which the query always gives first.
 pub const NAME: &str = "Lamp";
 /// At most this many terms after the lamp's name. Deepgram takes 100 and
@@ -27,8 +24,6 @@ pub const MOST: usize = 49;
 /// A term is at most this many characters: setup's own limit for a name
 /// (`person::MOST_CHARS`).
 pub const MOST_CHARS: usize = 64;
-/// How often the names are read again.
-pub const READ_EVERY: Duration = Duration::from_secs(60);
 
 // Registered only in the normal voice worker. The separate interruption listener keeps its
 // own hints. Read the effective catalogs at connection time, including after a kit push/remove.
@@ -60,18 +55,6 @@ async fn with_catalog(
     terms
 }
 
-static NAMES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
-
-/// The names the lamp knows, as last read; none until
-/// [`start_from_environment`] has read them, or without the switch. Never
-/// waits.
-pub fn known() -> Vec<String> {
-    NAMES
-        .get()
-        .and_then(|names| names.try_lock().ok().map(|names| names.clone()))
-        .unwrap_or_default()
-}
-
 /// What a stream listens for after the lamp's name: the unit's words
 /// (`fixed`), then the words of a skill's make with [`SKILL_ENVIRONMENT`]
 /// on ([`SKILL_TERMS`]), then the owner's place's names from the app, with
@@ -100,8 +83,7 @@ fn listening_with(fixed: &[String], skill: bool) -> Vec<String> {
                     .filter(|_| skill)
                     .map(|term| (*term).to_owned()),
             )
-            .chain(crate::owner_place::terms())
-            .chain(known()),
+            .chain(crate::owner_place::terms()),
     )
 }
 
@@ -128,10 +110,7 @@ pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// With the switch on, the names are read now and every [`READ_EVERY`]
-/// after, on a thread of their own: the setup name, and the agents' names
-/// when the worker hands work over (`staff`). Once a process; a second call
-/// changes nothing.
+/// Keep skill terms available when the worker can run skills.
 pub fn start_from_environment(settings: &crate::tools::Settings) {
     if crate::skill_named::speech_on() && (settings.skills.is_some() || settings.exec.is_some()) {
         let _ = SKILLS.set(crate::tools::Settings {
@@ -139,38 +118,6 @@ pub fn start_from_environment(settings: &crate::tools::Settings) {
             exec: settings.exec.clone(),
             ..Default::default()
         });
-    }
-    let staff = settings.tasks.is_some();
-    if !on(std::env::var(ENVIRONMENT).ok().as_deref()) || NAMES.get().is_some() {
-        return;
-    }
-    let names = NAMES.get_or_init(|| Mutex::new(Vec::new()));
-    let started = std::thread::Builder::new()
-        .name("lamp-voice-known-names".into())
-        .spawn(move || {
-            let mut said = None;
-            loop {
-                let agents = crate::agent_tasks::agent_names()
-                    .into_iter()
-                    .filter(|_| staff)
-                    .map(str::to_owned);
-                let read = gather(crate::person::from_environment().into_iter().chain(agents));
-                // Said when the count changes: never the names.
-                if said != Some(read.len()) {
-                    eprintln!(
-                        "lamp-voice second: speech to text listens for {} names the lamp knows",
-                        read.len()
-                    );
-                    said = Some(read.len());
-                }
-                if let Ok(mut held) = names.lock() {
-                    *held = read;
-                }
-                std::thread::sleep(READ_EVERY);
-            }
-        });
-    if let Err(error) = started {
-        eprintln!("lamp-voice second: the names the lamp knows are not listened for: {error}");
     }
 }
 
@@ -293,10 +240,7 @@ mod tests {
             ["Hanoi", "desk lamp", "Minh", "Sam", "Ngọc Anh"]
         );
         // Nothing read in this process: the unit's words alone.
-        if NAMES.get().is_none() {
-            assert_eq!(listening(&fixed), fixed);
-            assert!(known().is_empty());
-        }
+        assert_eq!(listening(&fixed), fixed);
     }
 
     #[test]
@@ -329,13 +273,11 @@ mod tests {
     #[test]
     fn the_words_of_a_skills_make_follow_the_units_own_with_the_switch() {
         let fixed = ["Hanoi", "Skill"].map(String::from);
-        if NAMES.get().is_none() {
-            assert_eq!(listening_with(&fixed, false), fixed);
-            assert_eq!(
-                listening_with(&fixed, true),
-                ["Hanoi", "Skill", "make a skill", "new skill"]
-            );
-        }
+        assert_eq!(listening_with(&fixed, false), fixed);
+        assert_eq!(
+            listening_with(&fixed, true),
+            ["Hanoi", "Skill", "make a skill", "new skill"]
+        );
         for term in SKILL_TERMS {
             assert_eq!(gather([term.to_owned()]), [term], "{term}");
         }

@@ -383,17 +383,6 @@ impl MicOut {
     }
 }
 
-/// With `LAMP_STOP_HEARD=on` (and the bus), a stop word heard by
-/// `lamp-name`'s `stop.onnx` (`stop/heard`, #828) yields the lamp's reply
-/// while it sounds, as a cut-in does, and the duplex rules then commit or
-/// resume it. Off unless set.
-pub const STOP_HEARD_ENVIRONMENT: &str = "LAMP_STOP_HEARD";
-
-/// Whether the voice takes `stop/heard`.
-pub fn stop_heard_on() -> bool {
-    std::env::var(STOP_HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// The lamp's name, heard in the room's sound by the part that listens
 /// for it (`name/heard`, `docs/name.md`): for the rule that decides
 /// whether an answer is played (`crate::attention`).

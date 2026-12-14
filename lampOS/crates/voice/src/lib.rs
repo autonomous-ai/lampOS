@@ -77,6 +77,7 @@ pub mod capture_cores;
 pub mod care_line;
 pub mod choreography;
 pub mod chosen_voice;
+#[cfg(test)]
 pub mod code_lock;
 pub mod config;
 pub mod control_mute;

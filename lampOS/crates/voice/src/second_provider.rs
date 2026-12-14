@@ -92,8 +92,6 @@ mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
 
-/// Enable numeric, request-bound HTTP and STT observations for the second route.
-pub const STAGE_CLOCKS_ENVIRONMENT: &str = "LAMP_SECOND_STAGE_CLOCKS";
 /// Functions offered in the chat request being measured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatTold {
@@ -1139,11 +1137,6 @@ pub(crate) fn not_anothers_on() -> bool {
 /// [`crate::attention::Attention::not_calling_on_a_repeat`], #3923).
 pub const NAME_REPEAT_NOT_A_CALL_ENVIRONMENT: &str = "LAMP_NAME_REPEAT_NOT_A_CALL";
 
-/// A line held as said to nobody is talk for the busy room
-/// (`LAMP_ROOM_HELD_TALK=on`,
-/// [`crate::room_told::RoomTold::count_held_not_spoken_to`], #7332).
-pub const ROOM_HELD_TALK_ENVIRONMENT: &str = "LAMP_ROOM_HELD_TALK";
-
 /// A held rename's one- or two-word yes read by the short-line rule, with
 /// `LAMP_NAME_LEARN_FIX` (`LAMP_RENAME_SHORT_YES=on`, #7419,
 /// [`held_rename::SHORT_YES_ENVIRONMENT`]).
@@ -1154,11 +1147,6 @@ pub const RENAME_SHORT_YES_ENVIRONMENT: &str = "LAMP_RENAME_SHORT_YES";
 /// taken as `not_for_me` ([`Engine::declining_in_words`]): `on`, and nothing
 /// else.
 pub const NOT_FOR_ME_WORDS_ENVIRONMENT: &str = "LAMP_NOT_FOR_ME_WORDS";
-
-/// Where the worker reads whether a line the model declines is neither said
-/// nor kept as a conversation with the lamp ([`Engine::declining_silently`],
-/// `Heeding::declining_silently`, #3945): `on`, and nothing else.
-pub const DECLINE_SILENT_ENVIRONMENT: &str = "LAMP_DECLINE_SILENT";
 
 /// Where the worker reads whether a line that cut the one before it short
 /// is asked with that one's words when the same person said both: `on`,
@@ -1178,37 +1166,6 @@ pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "LAMP_JOIN_CUT_WORDS";
 /// [`NAME_CARRIES_ENVIRONMENT`].
 pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "LAMP_JOIN_SAME_VOICE";
 
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], while a skill's yes is
-/// awaited after its say-back (#6749 C), the line answering it is carried
-/// for 45 s from the end of that say-back as played, not from the exchange's
-/// start, and read by the short-line rule when no face was found saying it
-/// ([`Engine::carrying_skill_yes_from_question`], #7148). `on`, and nothing
-/// else; off, as before.
-pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
-
-/// A one-face line read as its person's (#5522) (the voice's own copy
-/// of the eyes' speaking, `LAMP_EYES_SPEAKING`, not needed: off in the
-/// product since #8791): on a line its person's by their own
-/// known face alone in view, the mouth not seen saying it
-/// (`ScopeLease::in_view_by_one_face`: not carried, sticky, gap-held or
-/// narrowed), a forget, a correction (`remember` with `replaces`),
-/// `forget_everything` and `forget_my_face` are each held for one yes, and
-/// their plain yes runs it on a later such line, no face but theirs seen
-/// speaking it, the mouth not needed ([`hold_on_face_yes`],
-/// [`take_held_forget`]). A bare "forget that" right after their one-face
-/// keep is held as the forget of that kept id. The memory owner's ruling on
-/// #8570 (25 Nov, 14:33): mouth detection is not trustable, a confirmation
-/// tells the person what is removed, and the scope is single-user; restated
-/// 27 Nov 14:11, "mouth moving is not used anymore and not affect forget or
-/// correction in memory". Off in the product until its own row leg
-/// (#9303; the lead's 5 Dec condition, a gain with 0 privacy leaks, is
-/// met, but it was in neither kit's ON arm). Carried
-/// and sticky lines, gap holds, a second face, another's yes, a no and a
-/// late yes are as before. `on`, and nothing else; off, as before, byte for
-/// byte.
-pub const ONE_FACE_FORGETS_ON_YES_ENVIRONMENT: &str = "LAMP_ONE_FACE_FORGETS_ON_YES";
-static ONE_FACE_FORGETS_ON_YES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-
 #[cfg(test)]
 thread_local! {
     /// [`ONE_FACE_FORGETS_ON_YES_ENVIRONMENT`] for one test's own thread
@@ -1217,19 +1174,13 @@ thread_local! {
         const { std::cell::Cell::new(None) };
 }
 
-/// Whether [`ONE_FACE_FORGETS_ON_YES_ENVIRONMENT`] is on in this process,
-/// read once.
+/// The product never treats a single face as authorization.
 pub fn one_face_forgets_on_yes() -> bool {
     #[cfg(test)]
     if let Some(on) = ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    *ONE_FACE_FORGETS_ON_YES.get_or_init(|| {
-        std::env::var(ONE_FACE_FORGETS_ON_YES_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-    })
+    false
 }
 
 /// [`ONE_FACE_FORGETS_ON_YES_ENVIRONMENT`] on or off for the calling test's
@@ -7668,6 +7619,7 @@ impl Engine {
         self
     }
 
+    #[cfg(test)]
     pub(crate) fn measuring_provider_stages(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.measure_stages = on;
