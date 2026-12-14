@@ -19,7 +19,7 @@ pub enum FamiliarLevel {
 
 /// The remembered person the eyes recognise at the lamp now, as a level, or
 /// `None`: nobody near, someone not remembered, or not recognised. Said
-/// only with `lamp-eyes --visits`, while the eyes look. A reader treats no
+/// only with product face recognition, while the eyes look. A reader treats no
 /// fresh value as not known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HumanFamiliar {

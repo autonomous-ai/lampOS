@@ -1749,7 +1749,7 @@ Example values (made up from the type, not from a lamp):
 
 How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name (#1670, eyes.md)
 
-- **Published by:** Eyes, with `--visits on` (#1670)
+- **Published by:** Eyes, during product recognition (#1670)
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `HumanFamiliar` (`crates/msgs/src/familiar.rs`):

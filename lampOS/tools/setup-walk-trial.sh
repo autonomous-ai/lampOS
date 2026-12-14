@@ -368,7 +368,7 @@ if [[ $ACTION == apply ]]; then
         && " $exec_start " == *' --known-file /run/lampos-eyes/known '* \
         && " $exec_start " == *' --who-socket /run/lampos-eyes/who.sock '* ]] || fail 'unreviewed Eyes state paths'
       files=$(show "$unit" EnvironmentFiles)
-      [[ -z $files || $files == '/run/lampos-seen/eyes-visits.env (ignore_errors=yes)' ]] \
+      [[ -z $files ]] \
         || fail 'Eyes EnvironmentFile needs separate review'
     else
       [[ " $env " == *' LAMP_CLOUD=on '* && " $env " == *' LAMP_APP_ONBOARDING_DONE=on '* \

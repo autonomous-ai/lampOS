@@ -70,7 +70,6 @@
 /run/lampos-say/say.sock	move	voice
 /run/lampos-schedule/call.sock	move	calls
 /run/lampos-seen	own	a folder
-/run/lampos-seen/eyes-visits.env	own	one program's own
 /run/lampos-seen/frame-link.env	moved	camera: lamp-seen reads camera/image (#10393); its frame-link boots file removed (#10541)
 /run/lampos-services	own	a folder
 /run/lampos-services/admin.sock	move	calls
