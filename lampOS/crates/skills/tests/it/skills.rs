@@ -5188,6 +5188,9 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env("LAMP_SKILLS_ANY_ASKER", "on")
+            .env_remove("LAMP_LIGHT_REQUESTS")
+            .env_remove("LAMP_BODY_REQUESTS")
+            .args(["--boot-id", "boot-test"])
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -5230,15 +5233,22 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    // Poses said over `window` of the program's clock, from now: a second
-    // on at a time, what it says in it waited for. The pose is said by a
-    // thread of its own, which a loaded runner can run later than the
-    // second's 200 ms (#1569 row 69): with fewer than `due` said, the rest
-    // are waited for, up to 2 s each.
+    // The hold ends three seconds from the first send, but its worker
+    // schedules repeats from its own start. Skipping a second before the
+    // worker starts loses the last repeat (#10545). Its first datagram
+    // proves it has set its schedule. Count it inside the original window.
     let poses = |window: Duration, due: usize| {
         let until = clock.now() + window;
         let mut buffer = [0u8; 256];
         let mut count = 0;
+        if due > 0 {
+            mood.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let length = mood.recv(&mut buffer).expect("no first pose repeat");
+            assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
+            count += 1;
+            mood.set_read_timeout(Some(Duration::from_millis(200)))
+                .unwrap();
+        }
         while clock.now() < until {
             clock.skip_to((clock.now() + Duration::from_secs(1)).min(until));
             if let Ok(length) = mood.recv(&mut buffer) {
