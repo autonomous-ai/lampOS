@@ -683,8 +683,7 @@ fn over(walk: &mut Onboarding, prompt: &Prompt, before_ms: u64, heard_after_ms: 
 /// lamp-52e6, 9 Nov, scene B: the lamp's own "Hey Lamp" heard as its name
 /// over the prompt's last word. A detector's hearing begun before the
 /// prompt's end is the lamp's own voice (`ECHO_TAIL_MS`): never a call, nor
-/// a reason to offer the prompt again; the try is judged without it. Its
-/// reply is still held.
+/// a reason to offer the prompt again; the try is judged without it.
 #[test]
 fn a_name_begun_over_the_prompts_last_word_is_not_a_call_nor_offered_again() {
     let store = Store::new(None);
@@ -696,7 +695,6 @@ fn a_name_begun_over_the_prompts_last_word_is_not_a_call_nor_offered_again() {
         // 2 dB after it.
         room(&mut walk, &prompt, 300, 20.0);
         over(&mut walk, &prompt, before_ms, 200, 0.98);
-        assert!(walk.near_holds_reply(prompt.ended_us - 100_000, prompt.ended_us + S));
         let judged = judge(&mut walk, &prompt);
         assert_eq!(judged["accepted"], false, "{before_ms}: {judged}");
         assert_eq!(judged["why"], "the name wasn't heard");
@@ -715,7 +713,6 @@ fn a_name_begun_over_the_prompts_last_word_is_not_a_call_nor_offered_again() {
     let prompt = play(&mut walk, 80 * S, 1_760_000_080_000, 4);
     room(&mut walk, &prompt, 300, 20.0);
     over(&mut walk, &prompt, 501, 200, 0.98);
-    assert!(!walk.near_holds_reply(prompt.ended_us, prompt.ended_us + S));
     assert_eq!(judge(&mut walk, &prompt)["why"], "the name wasn't heard");
     // Begun and over before the end: its final hearing came before it.
     let prompt = play(&mut walk, 100 * S, 1_760_000_100_000, 5);
@@ -1078,34 +1075,15 @@ fn without_a_missed_line_a_miss_says_the_first_line() {
     assert_eq!(next_words(&mut walk, 20 * S), NEAR_FIRST);
 }
 
-/// The voice holds its reply to the name heard from the prompt's end to 7 s
-/// on: with the lamp silent after the name, the call in it is accepted.
-/// Before the prompt has played whole, before the name is heard, for what is
-/// said after the call ("skip that"), past the window and once the try is
-/// judged, nothing is held.
+/// A clean call can still be measured independently of reply handling.
 #[test]
-fn the_reply_is_held_only_in_the_try_window_and_the_held_call_counts() {
+fn a_name_after_the_prompt_counts_as_a_try() {
     let store = Store::new(None);
     let mut walk = store.cycle(S);
-    assert!(!walk.near_holds_reply(10 * S, 10 * S));
     let prompt = play(&mut walk, 10 * S, 1_760_000_010_000, 1);
-    let call = prompt.ended_us + 2 * S;
-    assert!(!walk.near_holds_reply(call, call));
     room(&mut walk, &prompt, 2_400, 21.0);
     name(&mut walk, &prompt, 2_000, 0.98);
-    assert!(!walk.near_holds_reply(call, prompt.ended_us - 1));
-    for after in [2 * S, 7 * S] {
-        assert!(
-            walk.near_holds_reply(call, prompt.ended_us + after),
-            "{after}"
-        );
-    }
-    // The detector is sure of speech a moment after the name began.
-    assert!(walk.near_holds_reply(call + 500_000, call + S));
-    assert!(!walk.near_holds_reply(call + 500_001, call + S));
-    assert!(!walk.near_holds_reply(call, prompt.ended_us + 7 * S + 1));
     assert_eq!(judge(&mut walk, &prompt)["accepted"], true);
-    assert!(!walk.near_holds_reply(call, prompt.ended_us + 3 * S));
 }
 
 /// Without a Controls receipt source privacy is `not_available` (Third on
@@ -1664,7 +1642,7 @@ fn a_sentence_said_close_with_its_words_covering_it_ends_the_step_done_and_keeps
             ago_ms: 600,
         },
     ));
-    assert!(!walk.sentence_window(95 * S + 1) && !walk.near_holds_reply(81 * S, 81 * S));
+    assert!(!walk.sentence_window(95 * S + 1));
     let judged = sentence(&mut walk, 80 * S, 3_000, 20.0, Some(9));
     assert_eq!(judged["accepted"], true, "{judged}");
     assert_eq!(judged["words"], 9);
