@@ -106,8 +106,6 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
             "0.9",
             "--step-ms",
             "10",
-            "--wake",
-            "0.03",
             "--near",
             "0.5",
             "--bus-root",
@@ -335,7 +333,9 @@ mod tests {
             .lines()
             .find(|line| line.starts_with("ExecStart="))
             .unwrap();
-        for pair in ["--least 0.9", "--step-ms 10", "--wake 0.03", "--near 0.5"] {
+        assert!(!line.contains("--wake"));
+        assert!(!launch.args.iter().any(|arg| arg == "--wake"));
+        for pair in ["--least 0.9", "--step-ms 10", "--near 0.5"] {
             assert!(line.contains(pair), "{pair}");
             let (flag, value) = pair.split_once(' ').unwrap();
             let at = launch.args.iter().position(|arg| arg == flag).unwrap();
