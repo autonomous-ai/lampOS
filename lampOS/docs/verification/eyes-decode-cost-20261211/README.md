@@ -1,7 +1,7 @@
 # Light-ASD's decode cut to the faces' rows, the Mac, 11 December 2026
 
 The figures behind "Each frame cut to its faces' rows" in `docs/eyes.md`.
-Numbers only: no picture, crop or sound is kept here. Not run on a lamp.
+Numbers only: no picture, crop or sound is kept here. The lamp check (lamp-6baf, 14 Dec) is in `docs/eyes.md`: a decode and crop took the same time there, and lamp-eyes used 0.9 points of a core less.
 
 History: measured on 11 Dec at #10241's first heads, when the cut was behind
 a switch, `LAMP_EYES_ASD_ROWS` (`on`, the cut kept now; `tight`, a smaller

@@ -49,10 +49,13 @@ vào số nào (`asd::ByRows`).
 
 Trên máy Mac, với các khung hình 1280 x 960 có mặt ở gần (19.346 khung hình
 của năm phiên ghi), mỗi lần giải mã mất ít thời gian hơn 17% đến 41%, mọi ảnh
-cắt mặt giống hệt. Chưa chạy trên đèn: phép thử trên đèn (bản dựng gốc so
-với bản dựng của nhánh trên lamp-6baf: CPU của lamp-eyes, thời gian giải mã
-trong dòng mỗi phút, các lần đọc và kết luận của Light-ASD) làm trước khi
-gộp. Chi tiết: `docs/eyes.md`, mục "Each frame cut to its faces' rows".
+cắt mặt giống hệt. Trên lamp-6baf (14/12, bản dựng gốc so với bản dựng này,
+lần lượt từng khối 5 phút, có mặt người ở bàn): 87,9% khung hình được cắt
+theo hàng, 0,03% giải mã cả chiều rộng. Mỗi lần giải mã và cắt mặt mất cùng
+thời gian (4,39 ms ở bản gốc, 4,41 ms ở bản này), lamp-eyes dùng ít hơn 0,9
+điểm của một lõi (40,6% còn 39,8%), Light-ASD đọc như nhau. Khi mặt ở gần,
+các hàng phía trên chỉ là phần nhỏ của khung hình, nên mức 17% đến 41% trên
+Mac không lặp lại trên đèn. Chi tiết: `docs/eyes.md`, mục "Each frame cut to its faces' rows".
 
 ## Các công tắc đã bỏ ngày 11/12/2026
 

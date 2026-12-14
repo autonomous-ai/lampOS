@@ -4409,9 +4409,14 @@ with the known face's id the eyes keep beside the known file
     frames decoded whole-width (`N whole-width`), each said only when there
     were some; a frame whose region begins in the first interval row is in
     neither (`asd::ByRows`). `lamp-eyes-replay --asd` decodes the same way.
-    Not run on a lamp yet: its lamp check, the base build against this one on
-    lamp-6baf (lamp-eyes' CPU, the minute line's ms a decode and crop,
-    Light-ASD's reads and verdicts), comes before the merge.
+    **On lamp-6baf** (14 Dec, base against this build, 5-minute blocks in
+    turn, a face at the desk): 87.9% of frames cut to their rows and 0.03%
+    decoded whole-width. A decode and crop took the same time, 4.39 ms on base
+    and 4.41 ms here (by pair 5.00 to 5.10 and 3.75 to 3.72 ms), and lamp-eyes
+    used 0.9 points of a core less (40.6% to 39.8%). Light-ASD read alike
+    (58.0 and 59.9 seconds a minute). With a face near the desk, the rows above
+    it are a small part of the frame, so the Mac's 17-41% does not carry to
+    the lamp.
     - **On the Mac** (M1 Max, busy; `asd_rows_bench looks`, each way's best
       of five, the ways in turn; 13 Dec, at this code), the look frames at
       1280 x 960 with a near face of five `--record on` sessions (19,346):
