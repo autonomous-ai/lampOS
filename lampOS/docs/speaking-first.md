@@ -958,8 +958,8 @@ may not need it.
 
 **An add-on's quoted line (#2530 part 2, `LAMP_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
 
-**The body's ask (#2938, `LAMP_BODY_ASK=on`, with `LAMP_SAY=on` and
-`LAMP_BUS=on`; off unless set).** A body that refuses to start for its pose
+**The body’s ask (#2938, with `LAMP_SAY=on` and `LAMP_BUS=on`).**
+A body that refuses to start for its pose
 lets go and says on `diagnostics` what it needs a person to do
 ([body.md](body.md), `--refused-let-go`); a body that runs but will not stand
 says what its owner can do in an `asks` fact on every report of that run
