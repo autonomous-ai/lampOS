@@ -674,8 +674,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   Its journal: `said it has hit its usage limit (429s for N s)`, `, with
   when it comes back` when timed, and `heard nothing: its usage limit was
   said earlier in this run (not named)` or `(named within 5 min of it)` for
-  the quiet asks. With `LAMP_LIMIT_LOCAL_ASKS=on` (#7346's condition 4,
-  off by default, an English owner only), what needs no model is still
+  the quiet asks. For an English owner (#7346), what needs no model is still
   done at the limit: a heard line that is plainly a light or volume ask
   (`limit_local::matched`: on, off, a colour, brighter, dimmer, warmer,
   cooler, louder, quieter; once the name, a greeting and politeness are set
@@ -734,10 +733,9 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   retries ([schedule.md](schedule.md)). With its clip not kept, the chat is
   asked as before. Setting a timer is not done yet: its line carries a
   time and can't be rendered at the limit. The journal: `at the usage
-  limit <function> was done without the model, its own line said in N ms
-  (LAMP_LIMIT_LOCAL_ASKS)`, `at the usage limit the time was said without
+  limit <function> was done without the model, its own line said in N ms`, `at the usage limit the time was said without
   the model`, `at the usage limit the due timer was rung with "Your timer
-  is done.", no chat asked (LAMP_LIMIT_LOCAL_ASKS)`, and for a line said
+  is done.", no chat asked`, and for a line said
   to the lamp that is no plain ask, `limit_local: no plain ask matched (N
   words)`, its word count only, never its words. The journal: `said its thoughts are slow`,
   and `(again, the shorter line)` for the second. Once the slow line (either

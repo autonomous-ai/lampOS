@@ -672,7 +672,7 @@ async fn a_refusal_saying_nothing_after_the_phrase_says_it_could_not_look() {
 }
 
 /// The third review's P3: the usage limit known (its line said to the run's
-/// first line) and `LAMP_LIMIT_LOCAL_ASKS` off: a line the force makes look
+/// first line) without English local actions: a line the force makes look
 /// hears no phrase at once, its chat is refused, and it hears nothing more,
 /// as #7362 rules for every later ask; never "Let me look." and a
 /// could-not-look line.
