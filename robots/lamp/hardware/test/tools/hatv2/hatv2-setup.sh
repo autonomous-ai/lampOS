@@ -19,7 +19,12 @@
 #     the kit's stand-in py/gpiod.py on their PYTHONPATH (lamp-1baa's image has none)
 #   - lamp-controls on v2's lines (Touch 2 on line 98; no buttons and no reset: line 100 floats on
 #     v2 and reads as phantom reset presses) and the privacy slide the lead's way, privacy ON at
-#     position 2, through lamp-dev-privacy and lamp-controls' --privacy-from
+#     position 2. From lampOS V2_PRIVACY_FROM_BUILD (19998, #9964) on, lampOS's own way: v2's
+#     controls files written once, v2's privacy section in the pins file, and the board profile
+#     (/etc/autonomous/hardware-profile: pro-respeaker-lite on the ReSpeaker; basic has no lampOS
+#     variant yet). Before it, the dev way: lamp-dev-privacy and a lamp-controls drop-in with
+#     --privacy-from, which replaces lamp-controls' ExecStart, so lampOS's updater refuses every
+#     round on that lamp; hatv2-lampos.sh moves such a lamp over.
 #   - the reset button, BT_3 (PL5): held 5 s and let go on a set-up lamp, a factory reset, as v1's
 #     under lampOS (lamp-hatv2-reset)
 # The reset and lampOS updates keep all of it: reset-plan.json lists none of these files, and an
@@ -32,6 +37,9 @@ C=/etc/lampOS/controls; SD=/etc/systemd/system; BOOT_ENV=/boot/orangepiEnv.txt
 CTL_HOLD=/run/systemd/system/lamp-controls.service.d/zz-factory-hat-v2.conf   # factory-run.sh's
 OWN="lamp-amp-auto lamp-dev-privacy lamp-hatv2-reset"   # holders of v2's lines, held off in a factory run
 LAMP_VOLUME=${LAMP_VOLUME:-70}
+V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD-19998}
+V2_PRIVACY='{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}'
+DEV_DROPIN=$SD/lamp-controls.service.d/zz-hatv2-dev.conf
 fail() { echo "RECORD HATV2_SETUP=FAIL: $*"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "not root"
 [ -e /var/lib/lampos-update/journal.json ] && fail "a lampOS update is mid-round: run it again after"
@@ -51,7 +59,14 @@ if python3 -c 'import gpiod' 2>/dev/null; then GPIOD=python3-libgpiod; else GPIO
 start_line=$(systemctl cat lamp-controls 2>/dev/null | grep '^ExecStart=/' | grep -v -- --privacy-from | tail -1)
 [[ $start_line == *"lamp-controls serve"* ]] || fail "lamp-controls' ExecStart not found"
 bin=${start_line#ExecStart=}; bin=${bin%% *}
-grep -qa -- '--privacy-from' "$bin" || fail "this lampOS's lamp-controls has no --privacy-from"
+build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json 2>/dev/null)
+if [[ $V2_PRIVACY_FROM_BUILD =~ ^[0-9]+$ && $build =~ ^[0-9]+$ ]] && (( build >= V2_PRIVACY_FROM_BUILD )); then
+  WAY=lampos
+  case $VARIANT in respeaker) PROFILE=pro-respeaker-lite ;; *) PROFILE="" ;; esac
+else
+  WAY=dev
+  grep -qa -- '--privacy-from' "$bin" || fail "this lampOS's lamp-controls has no --privacy-from"
+fi
 
 # 1. overlays
 WANT="spi3-cs0-cs1-spidev i2c0 uart7 pwm5"
@@ -74,13 +89,25 @@ install -m 644 "$HERE/code/config/udev-90-lamp-hat.rules" /etc/udev/rules.d/90-l
 [ -f $C/controls.before-hatv2-dev.json ] || cp -p $C/controls.json $C/controls.before-hatv2-dev.json
 [ -f $C/controls-pins.before-hatv2-dev.json ] || cp -p $C/controls-pins.json $C/controls-pins.before-hatv2-dev.json
 install -m 644 "$HERE/controls-hatv2.json" "$HERE/controls-pins-hatv2.json" $C/ || fail "the v2 controls files"
+if [ $WAY = lampos ]; then
+  # lampOS's own way: the files written once (updates and the reset keep them), no drop-in.
+  rm -f "$DEV_DROPIN"
+  install -m 644 "$HERE/controls-hatv2.json" $C/controls.json || fail "controls.json"
+  jq --argjson p "$V2_PRIVACY" '.privacy = $p' "$HERE/controls-pins-hatv2.json" > $C/controls-pins.json.new &&
+    chmod 644 $C/controls-pins.json.new && mv $C/controls-pins.json.new $C/controls-pins.json || fail "controls-pins.json"
+  jq -e --argjson p "$V2_PRIVACY" '.privacy == $p' $C/controls-pins.json >/dev/null || fail "controls-pins.json has not v2's privacy section"
+  if [ -n "$PROFILE" ]; then
+    mkdir -p /etc/autonomous && printf '%s\n' "$PROFILE" > /etc/autonomous/hardware-profile || fail "the board profile"
+  fi
+else
 install -m 755 -D "$HERE/lamp-dev-privacy.py" /usr/local/libexec/lamp-dev-privacy.py || fail "lamp-dev-privacy.py"
 install -m 644 "$HERE/lamp-dev-privacy.service" $SD/lamp-dev-privacy.service || fail "lamp-dev-privacy.service"
 install -m 755 -D "$HERE/lamp-hatv2-reset.py" /usr/local/libexec/lamp-hatv2-reset.py || fail "lamp-hatv2-reset.py"
 install -m 644 "$HERE/lamp-hatv2-reset.service" $SD/lamp-hatv2-reset.service || fail "lamp-hatv2-reset.service"
 mkdir -p $SD/lamp-controls.service.d
 { cat "$HERE/lamp-controls-hatv2.conf.head"; echo "ExecStart="; echo "$start_line --privacy-from /run/lamp-dev/privacy"; } \
-  > $SD/lamp-controls.service.d/zz-hatv2-dev.conf || fail "lamp-controls' drop-in"
+  > "$DEV_DROPIN" || fail "lamp-controls' drop-in"
+fi
 [ -f /etc/asound.conf.before-hatv2-dev ] || cp -p /etc/asound.conf /etc/asound.conf.before-hatv2-dev
 # Each mic on the card mics.py found for it (the ReSpeaker's file names its own for mic 2).
 sed -e "/^pcm.device_micro1 /,/^ctl.device_micro1 /s/card sndi2s4/card $MIC1_CARD/" \
@@ -103,7 +130,11 @@ systemctl daemon-reload; udevadm control --reload-rules
 # 3. the parts on the new files; the voice back only if it was running
 voice_was=no; systemctl is-active -q lamp-voice && voice_was=yes
 systemctl stop lamp-voice lamp-controls
-systemctl enable -q lamp-dev-privacy.service && systemctl restart lamp-dev-privacy.service || fail "lamp-dev-privacy did not start"
+if [ $WAY = lampos ]; then
+  if [ -f $SD/lamp-dev-privacy.service ]; then systemctl disable -q --now lamp-dev-privacy.service 2>/dev/null; fi
+else
+  systemctl enable -q lamp-dev-privacy.service && systemctl restart lamp-dev-privacy.service || fail "lamp-dev-privacy did not start"
+fi
 systemctl reset-failed lamp-controls 2>/dev/null; systemctl start lamp-controls || fail "lamp-controls did not start"
 bash "$HERE/code/services/install_amp_auto.sh" >/dev/null 2>&1 || fail "lamp-amp-auto: install_amp_auto.sh failed"
 systemctl restart lamp-amp-auto || fail "lamp-amp-auto did not restart"   # a rerun: the drop-in's cards
@@ -145,7 +176,8 @@ sleep 30
 
 # 4. checks
 bad=""
-for u in lamp-dev-privacy lamp-controls lamp-amp-auto lamp-hatv2-reset; do systemctl is-active -q $u || bad="$bad $u"; done
+parts="lamp-controls lamp-amp-auto lamp-hatv2-reset"; [ $WAY = dev ] && parts="lamp-dev-privacy $parts"
+for u in $parts; do systemctl is-active -q $u || bad="$bad $u"; done
 [ -z "$bad" ] || fail "not running:$bad"
 grep -q 'lamp-amp-auto' <(grep -E 'gpio-37 ' /sys/kernel/debug/gpio) || fail "line 37 (the amp's mute) is not lamp-amp-auto's"
 journalctl -u lamp-controls --since "$since" --no-pager -o cat | grep -qi 'reset pressed' && fail "lamp-controls reads reset presses"
@@ -153,12 +185,22 @@ if [ $voice_was = yes ]; then
   systemctl is-active -q lamp-voice || fail "lamp-voice is not running"
   [ "$(systemctl show -p NRestarts --value lamp-voice)" = 0 ] || fail "lamp-voice restarted: $(journalctl -u lamp-voice --since "$since" --no-pager -o cat | grep -iE 'ALSA|exited' | tail -1)"
 fi
-privacy=$(cat /run/lamp-dev/privacy 2>/dev/null)
+if [ $WAY = lampos ]; then
+  privacy=$(tail -1 /run/lampos-bus/controls/state/latest 2>/dev/null |
+    jq -r '.privacy | if . == null then "" elif .fault then "fault " + (.fault|tostring) elif .muted then "closed" else "open" end' 2>/dev/null)
+else
+  privacy=$(cat /run/lamp-dev/privacy 2>/dev/null)
+fi
 [[ $privacy == open || $privacy == closed ]] || fail "the privacy slide reads '${privacy:-nothing}'"
 echo "RECORD HATV2_AUDIO=$VARIANT (asound: $ASOUND; lamp-amp-auto on $AMP_CARDS${dac_level:+; DAC $DAC_NAME $DAC_USBID, $dac_level})"
 echo "RECORD HATV2_MICS=mic 1 (room): $MIC1; mic 2 (voice): $MIC2"
 echo "RECORD HATV2_GPIOD=$GPIOD"
 echo "RECORD HATV2_PRIVACY_NOW=$privacy (closed = privacy ON, slide position 2)"
+if [ $WAY = lampos ]; then
+  echo "RECORD HATV2_PRIVACY_WAY=lampOS's own (lampOS $build: v2's section in the pins file; profile ${PROFILE:-none, basic has no lampOS variant yet})"
+else
+  echo "RECORD HATV2_PRIVACY_WAY=dev (lampOS $build is before $V2_PRIVACY_FROM_BUILD: --privacy-from; lampOS updates are refused until hatv2-lampos.sh)"
+fi
 echo "RECORD HATV2_FAN=$fan"
 grep -q 'lamp-hatv2-reset' <(grep -E 'gpio-357 ' /sys/kernel/debug/gpio) || fail "BT_3 (chip 1 line 5) is not lamp-hatv2-reset's"
 echo "RECORD HATV2_RESET=BT_3 held 5 s and let go (lamp-hatv2-reset; a lamp not set up resets nothing)"

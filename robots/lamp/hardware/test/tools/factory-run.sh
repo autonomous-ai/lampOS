@@ -58,8 +58,9 @@ REC=$DIR/factory.env; LOG=$DIR/factory-run.log; STATUS=$DIR/factory-run.status
 GAZE=${GAZE:-755,555}; NUDGE_TARGET=${NUDGE_TARGET:-2010}
 PINS=/etc/lampOS/controls/controls-pins.json; ENV_FILE=/etc/lampOS/body/lamp.env
 # The first lampOS build whose lamp-controls takes HAT v2's privacy section
-# (PL9 HIGH muted, below). Unset: the section is recorded, not written.
-V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD:-}
+# (PL9 HIGH muted, below): 19998 (#9964). Empty: recorded, never written.
+V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD-19998}
+export V2_PRIVACY_FROM_BUILD   # hatv2-setup.sh reads it too
 [[ $MODE == unset || $MODE == selftest || $MODE == note ]] && [[ $ID =~ ^[0-9a-f]{4}$ ]] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 mkdir -p "$DIR"
 exec >>"$LOG" 2>&1
@@ -586,12 +587,12 @@ rec "${inputs[@]}"
 [[ $rc == 0 ]] || { rm -f "$DIR/cal-touch.json"; fail "inputs: $(sed -n 's/^RECORD INPUTS=//p' <<<"$out")"; }
 rec "FACTORY_4C2=PASS"
 
-# HAT v2's privacy slide (kyle-aus 9 Dec, read on lamp-9e5f): privacy ON is
-# the slide's position 2, PL9 high and PL4 low (hat-v2/pinmap.md). lampOS
-# reads the slide from the pins file's privacy section and takes only v1's,
-# chip 1 line 9 LOW muted (lampOS/crates/controls/src/privacy.rs,
-# Pins::check; any other section fails the whole pins file), so it reads the
-# v2 slide backwards. v2's section, PL9 HIGH muted (a lost contact or a slide
+# HAT v2's privacy slide (the hardware lead 9 Dec, read on lamp-9e5f): privacy
+# ON is the slide's position 2, PL9 high and PL4 low (hat-v2/pinmap.md). lampOS
+# reads the slide from the pins file's privacy section. Before 19998 it takes
+# only v1's, chip 1 line 9 LOW muted (any other section fails the whole pins
+# file), so it reads the v2 slide backwards; from 19998 (#9964) it takes the
+# section as written. v2's section, PL9 HIGH muted (a lost contact or a slide
 # between positions reads muted too), is recorded on every v2 lamp, and
 # written into the lamp's own pins file, which updates and the reset keep,
 # from V2_PRIVACY_FROM_BUILD on. lamp-controls is held off for this boot on
