@@ -1,0 +1,233 @@
+diff --git a/lampOS/crates/voice/src/coordinator/line_speech.rs b/lampOS/crates/voice/src/coordinator/line_speech.rs
+index 82287263d0960358169e6cc8e7f065c5daee3ce0..0ff9b279f3bf48d5718fa2e60de1a5de521b650a 100644
+--- a/lampOS/crates/voice/src/coordinator/line_speech.rs
++++ b/lampOS/crates/voice/src/coordinator/line_speech.rs
+@@ -37,0 +38,4 @@ pub(super) struct LineSpeech {
++    /// The first detector block's start survives the bounded span history.
++    /// This is detector time, not an acoustic-onset estimate. `None` means
++    /// no block was called speech; zero is a valid start near clock boot.
++    first_start_us: Option<u64>,
+@@ -48,0 +53 @@ impl LineSpeech {
++        self.first_start_us.get_or_insert(start);
+@@ -69,0 +75 @@ impl LineSpeech {
++        self.first_start_us = None;
+@@ -122,0 +129,2 @@ impl LineSpeech {
++            "first_speech_start_us":self.first_start_us,
++            "retained_speech_start_us":self.spans.front().map(|(start, _)| *start),
+@@ -201,0 +210,53 @@ mod tests {
++
++    #[test]
++    fn first_detector_start_survives_count_and_age_eviction() {
++        let mut line = LineSpeech::default();
++        for i in 0..(MAX_SPANS as u64 + 5) {
++            say(&mut line, i * 1_000 + 10, i * 1_000 + 100);
++        }
++        let record = line.record(1, 30_000_000, false);
++        assert_eq!(record["first_speech_start_us"], 0);
++        assert_eq!(record["retained_speech_start_us"], 5_000_000);
++        assert_eq!(record["dropped"], 5);
++
++        say(&mut line, 60_010, 60_100);
++        let record = line.record(1, 60_200_000, false);
++        assert_eq!(record["first_speech_start_us"], 0);
++        assert_eq!(record["retained_speech_start_us"], 60_000_000);
++        assert_eq!(record["dropped"], MAX_SPANS as u64 + 5);
++    }
++
++    #[test]
++    fn absent_start_is_distinct_from_zero_and_clear_starts_a_new_line() {
++        let mut line = LineSpeech::default();
++        let empty = line.record(1, 100_000, false);
++        assert!(empty["first_speech_start_us"].is_null());
++        assert!(empty["retained_speech_start_us"].is_null());
++
++        line.speech(BLOCK_US - 1);
++        assert_eq!(line.record(1, 100_000, false)["first_speech_start_us"], 0);
++        line.clear();
++        assert!(line.record(2, 100_000, false)["first_speech_start_us"].is_null());
++        line.speech(100_000 + BLOCK_US);
++        let next = line.record(2, 200_000, false);
++        assert_eq!(next["first_speech_start_us"], 100_000);
++        assert_eq!(next["retained_speech_start_us"], 100_000);
++        assert_eq!(next["dropped"], 0);
++    }
++
++    #[test]
++    fn absolute_start_does_not_silently_change_the_legacy_rounded_shadow() {
++        let mut line = LineSpeech::default();
++        let first_us = 19_000_123;
++        line.speech(first_us + BLOCK_US);
++        let confirmed_us = 22_000_999;
++        let record = line.record(1, confirmed_us, false);
++        assert_eq!(record["first_speech_start_us"], first_us);
++        assert_eq!(record["retained_speech_start_us"], first_us);
++        assert_eq!(record["spans_ms_before"][0][0], 3_000);
++        // The historical counter reconstructs 19_000_999, not 19_000_123.
++        // A boundary between them needs an explicit adapter convention.
++        let legacy_start = confirmed_us - line.before(confirmed_us).0[0].0 * 1_000;
++        assert_eq!(legacy_start, 19_000_999);
++        assert!(first_us < 19_000_500 && legacy_start >= 19_000_500);
++    }
+diff --git a/lampOS/docs/second-voice.md b/lampOS/docs/second-voice.md
+index 67d882baa7e37d2298ef7ef3549c6b97728178ce..1335fa0155dd0c9948a463852543c31c28258a83 100644
+--- a/lampOS/docs/second-voice.md
++++ b/lampOS/docs/second-voice.md
+@@ -11133,0 +11134,19 @@ change; `window=whole` is every other. The line has no
++The coordinator's separate `line_speech_shadow` record includes
++`first_speech_start_us` (the first detector speech block's start, retained
++until the line is cleared) and `retained_speech_start_us` (the oldest span
++still in its bounded history). Both use the coordinator's monotonic clock
++in microseconds. No detected speech is `null`; a start of zero is valid.
++The 24-span / 30-second history and its `dropped` count are unchanged.
++The original start survives both bounds, and clearing the line clears both
++starts. These are detector timestamps, not measured acoustic onset.
++
++The existing `spans_ms_before` keeps its old rounding. Reconstructing a
++start from it gives `confirmed_us - floor((confirmed_us - start_us) / 1000)
++* 1000`, which can be up to 999 microseconds later than the absolute start.
++Consumers must explicitly choose their boundary convention. These additive
++fields do not turn the conditional shadow into a complete cut census, do
++not add verdict/playout identity, and are not retained by the generic shared
++metadata projection. The dedicated gate-evidence collection work is still
++required before a complete W20/F48 score can be claimed; see the current
++[gate-evidence scope and lifecycle limits](gate-evidence.md).
++
+diff --git a/lampOS/docs/gate-evidence.md b/lampOS/docs/gate-evidence.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9030c1d5625533bb9c82070c322c0296f0e768fe
+--- /dev/null
++++ b/lampOS/docs/gate-evidence.md
+@@ -0,0 +1,63 @@
++# Gate evidence (#9697, work in progress)
++
++The current change preserves the original detector start in the coordinator's
++existing `line_speech_shadow`. It does **not** yet implement the complete cut
++census, print-decision evidence, worker/expression binding or collection closure
++needed for a complete W20/F48 score. No answering decision, gate threshold,
++model, default or device setting changes.
++
++The record adds two optional numeric fields, in monotonic microseconds:
++
++| Field | Meaning |
++|---|---|
++| `first_speech_start_us` | Start of the first block the detector called speech; survives span eviction |
++| `retained_speech_start_us` | Start of the oldest span still in the bounded history |
++
++`null` means no detected speech; zero is a valid timestamp. A block's start is
++its completed-read timestamp minus the block duration, saturating at zero.
++Neither field claims acoustic onset. Clearing a line clears both starts. The
++existing limits remain 24 spans and 30 seconds; `dropped` still counts evicted
++spans. Only the two fixed-size optional timestamps are added to retained state
++and output; audio and words are not retained by this change.
++
++Legacy `spans_ms_before` is unchanged. Its reconstructed start is
++`confirmed_us - floor((confirmed_us - start_us) / 1000) * 1000`, up to 999 µs
++later than the absolute start when the start precedes confirmation. Consumers
++must state their attribution convention; substituting reply-playout time for
++the person's line start is not compatible with the registered counter.
++
++The existing shadow remains conditional and the generic shared metadata
++projection omits these fields. Missing records cannot mean zero cuts or an
++unprinted decision. This step alone supplies no complete score or device-latency
++result. In particular, this existing accumulator is cleared only in the ordinary
++and local sound/near-call endpoint arms. Cancelled, draining and later-admitted
++cuts need their own lifecycle before these starts can be attributed to them.
++The pending dedicated evidence path must cover every endpoint, keep
++decision-time print status separate from later results, carry explicit identities
++through verdict and committed playout, and prove collection closure across all
++producer generations, including a complete zero-cut window.
++
++The source-module tests cover count/age eviction, absent versus zero, clear and
++reuse, and a boundary between the absolute and legacy rounded start. Full crate
++validation and the complete evidence path remain outstanding.
++
++## Interpreting the two-speaker test
++
++The worker reads the caller comparison before choosing a path. It writes the
++same-caller journal row only for `SIMPLE_GOING_ON`. A direct call
++(`SIMPLE_CALLED`) skips the guard. Its missing journal row cannot distinguish a
++ready print from a pending or absent one. For a window row, use the recorded
++hold decision. The comparison uses a strict threshold below 0.30, while the
++journal rounds to two decimal places. A displayed 0.30 can fall on either side.
++
++For each trial, first establish A as the caller. Within 20 seconds of the
++lamp finishing, compare B calling with an accepted low step, B calling with
++a rejected or absent step, incidental speech from B, and A continuing without
++a name. Keep the timing and level matched. Score actual playback separately
++for each condition. Without a recorded comparison at the decision, an answered
++call from B cannot establish what the guard would have done on the window path.
++
++The planned evidence record must bind that original comparison to the cut
++and selected path for direct calls as well as window admissions. Keep the
++availability state, unrounded score when available, and whether the guard
++ran and held the line. A later print must never replace the decision-time state.
+diff --git a/lampOS/docs/vi/gate-evidence_vi.md b/lampOS/docs/vi/gate-evidence_vi.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4dc59d2d0da4376a4b16f5a29f41c6b8875b4a3
+--- /dev/null
++++ b/lampOS/docs/vi/gate-evidence_vi.md
+@@ -0,0 +1,64 @@
++# Bằng chứng cho cổng (#9697, đang thực hiện)
++
++Thay đổi hiện tại giữ thời điểm bắt đầu do bộ phát hiện ghi nhận trong bản ghi
++`line_speech_shadow` hiện có của bộ điều phối. Thay đổi này **chưa** triển khai
++danh sách đầy đủ các đoạn, trạng thái dấu giọng lúc quyết định, liên kết worker
++với expression hoặc bằng chứng thu thập đầy đủ cần cho điểm W20/F48. Quyết định
++trả lời, ngưỡng cổng, mô hình, mặc định và cài đặt thiết bị không đổi.
++
++Bản ghi thêm hai trường số tùy chọn, dùng microsecond của đồng hồ đơn điệu:
++
++| Trường | Ý nghĩa |
++|---|---|
++| `first_speech_start_us` | Bắt đầu của khối đầu tiên được phát hiện là tiếng nói; được giữ dù các khoảng cũ bị loại |
++| `retained_speech_start_us` | Bắt đầu của khoảng cũ nhất còn trong lịch sử có giới hạn |
++
++`null` nghĩa là chưa phát hiện tiếng nói; số không là thời điểm hợp lệ. Thời
++điểm bắt đầu khối bằng thời điểm đọc xong trừ thời lượng khối, với giá trị nhỏ
++nhất bằng không. Hai trường không khẳng định thời điểm bắt đầu âm học. Xóa
++trạng thái dòng sẽ xóa cả hai thời điểm. Giới hạn vẫn là 24 khoảng và 30 giây;
++`dropped` vẫn đếm các khoảng bị loại. Thay đổi chỉ thêm hai thời điểm tùy chọn
++có kích thước cố định; không giữ thêm âm thanh hay lời nói.
++
++`spans_ms_before` giữ nguyên cách làm tròn. Thời điểm dựng lại là
++`confirmed_us - floor((confirmed_us - start_us) / 1000) * 1000`, có thể muộn
++hơn thời điểm tuyệt đối đến 999 µs khi dòng bắt đầu trước lúc xác nhận. Bên
++đọc phải nêu rõ quy ước gán dòng vào cửa sổ; dùng thời điểm phát câu trả lời
++thay cho lúc người nói bắt đầu không tương thích với bộ đếm đã đăng ký.
++
++Bản ghi shadow vẫn có điều kiện; phép chiếu metadata dùng chung bỏ các trường
++này. Thiếu bản ghi không có nghĩa là không có đoạn hoặc quyết định không có dấu
++giọng. Bước này chưa cho điểm đầy đủ hay kết quả độ trễ trên thiết bị. Luồng
++theo dõi hiện tại chỉ được xóa ở nhánh kết thúc thông thường và nhánh âm thanh
++cục bộ/gọi gần. Các đoạn bị hủy, đang bỏ phần âm thanh còn lại hoặc được chấp
++nhận muộn cần vòng đời riêng trước khi gán các thời điểm này cho chúng. Luồng
++bằng chứng riêng còn phải bao phủ mọi điểm kết thúc, tách trạng thái dấu giọng
++lúc quyết định khỏi kết quả muộn, giữ định danh rõ ràng qua phán quyết và âm
++thanh đã phát, đồng thời chứng minh thu thập đầy đủ qua mọi thế hệ bộ phát,
++kể cả cửa sổ đầy đủ nhưng không có đoạn nào.
++
++Kiểm thử module nguồn bao phủ loại khoảng theo số lượng và tuổi, thiếu thời
++điểm so với số không, xóa rồi dùng lại, và ranh giới nằm giữa thời điểm tuyệt
++đối với thời điểm làm tròn cũ. Kiểm tra toàn crate và toàn bộ luồng bằng chứng
++vẫn chưa hoàn tất.
++
++## Diễn giải phép thử hai người nói
++
++Worker so sánh giọng với người gọi trước khi chọn nhánh. Worker chỉ ghi dòng
++nhật ký so sánh này cho `SIMPLE_GOING_ON`. Lời gọi trực tiếp
++(`SIMPLE_CALLED`) bỏ qua bước chặn. Khi thiếu dòng nhật ký này, không thể
++biết dấu giọng đã sẵn sàng, đang chờ hay không có. Với nhánh cửa sổ, dùng
++quyết định chặn đã ghi. Phép so sánh dùng ngưỡng nhỏ hơn 0.30, còn nhật ký
++làm tròn đến hai chữ số thập phân. Giá trị hiển thị 0.30 có thể thuộc cả hai phía.
++
++Mỗi lần thử bắt đầu bằng việc xác lập A là người gọi. Trong vòng 20 giây sau
++khi đèn nói xong, so sánh bốn trường hợp với cùng thời điểm và mức âm lượng.
++B gọi với điểm nhận tên thấp được chấp nhận, B gọi nhưng điểm bị từ chối hoặc
++không có, B nói chuyện không hướng tới đèn, và A nói tiếp mà không gọi tên.
++Chấm riêng âm thanh thực phát cho từng trường hợp. Nếu thiếu kết quả so sánh
++lúc quyết định, việc đèn trả lời B không cho biết nhánh cửa sổ có chặn B hay không.
++
++Bản ghi dự kiến phải gắn kết quả so sánh ban đầu với đoạn và nhánh đã chọn
++cho cả lời gọi trực tiếp lẫn nhánh cửa sổ. Cần giữ trạng thái dấu giọng, điểm
++chưa làm tròn khi có, bước chặn có chạy hay không và kết quả chặn. Không dùng
++dấu giọng đến muộn để thay thế trạng thái tại thời điểm quyết định.

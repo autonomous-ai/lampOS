@@ -1,0 +1,96 @@
+diff --git a/lampOS/crates/voice/src/second_provider/tests.rs b/lampOS/crates/voice/src/second_provider/tests.rs
+index 11d3989bc289af07adb856f13b1aeaa9864ca8fe..924a935fc2656cdba7b3f8730b849c7331805c86 100644
+--- a/lampOS/crates/voice/src/second_provider/tests.rs
++++ b/lampOS/crates/voice/src/second_provider/tests.rs
+@@ -28916,0 +28917,55 @@ async fn with_simple_call_a_called_lines_sound_still_goes_first() {
++
++/// #9697: inject the different-print verdict after recognition. Over a
++/// reply the coordinator has cut the audio already, but still needs
++/// StopAnswered to retire a ring. With nothing running the hold stands.
++#[tokio::test]
++async fn same_caller_hold_cannot_hide_a_stop_of_active_work() {
++    let _thread = thread_held();
++    for (over, ago, running, words, stop) in [
++        (false, 1, true, "Stop.", true),
++        (false, 8, true, "Stop.", true),
++        (true, 0, false, "Stop.", true),
++        (true, 0, false, "Hold on.", true),
++        (false, 8, true, "Quiet.", true),
++        (false, 1, false, "Stop.", false),
++        (false, 8, false, "Stop.", false),
++        (false, 1, true, "Don't stop.", false),
++        (false, 1, true, "Wait, what time is it?", false),
++    ] {
++        let script = Arc::new(Script {
++            heard: Mutex::new([Ok(words.to_owned())].into()),
++            ..Script::default()
++        });
++        let (engine, _, _) = scripted(script.clone());
++        let mut engine = engine
++            .taking_simple_calls()
++            .ending_spoken_stops(true)
++            .heeding(Arc::new(|_, _, _, _, _| Some(super::same_caller::HELD)))
++            .judging_kept_lines(Arc::new(|_, _, _| false));
++        if running {
++            crate::made_run::ran_here("photo-booth", std::time::Instant::now());
++        }
++        let until = 10_000_000;
++        engine.shared.said_until_us.store(until, Ordering::Relaxed);
++        engine.submit(start_marked(1, over, false, false));
++        let mut sample = audio(1, 1);
++        if let ProviderInput::Audio {
++            read_completed_at_us,
++            ..
++        } = &mut sample
++        {
++            *read_completed_at_us = until + ago * 1_000_000;
++        }
++        engine.submit(sample);
++        engine.submit(end(1));
++        let out = turn(&mut engine).await;
++        assert_eq!(
++            out.contains(&"stop:1".to_owned()),
++            stop,
++            "{over} {ago} {running} {words} {out:?}"
++        );
++        assert!(script.asked.lock().unwrap().is_empty());
++        crate::made_run::quiet_stop_taken("Stop.", false, false, std::time::Instant::now());
++    }
++}
++
+diff --git a/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs b/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs
+index 8aed35e61bbbd772e1059a1bbba968eb9c34ffdd..b3d34aa83941e6e1c1397aa956402015ffa12802 100644
+--- a/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs
++++ b/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs
+@@ -2210,0 +2211,31 @@ mod same_caller {
++    #[test]
++    fn same_caller_checks_a_quiet_stop_but_never_prints_over_playback() {
++        let _one = crate::provider_worker::tests::one_thread();
++        for over in [false, true] {
++            let mut heeding = checked(true);
++            assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None);
++            // Keep the call's name hearing outside the second line.
++            let began = monotonic_us() + 4 * S;
++            heeding.said_until_us = Some(began - S);
++            heeding.hear(
++                2,
++                Heard::Began {
++                    over_the_lamps_voice: over,
++                },
++            );
++            heeding.hear(2, Heard::Samples(&vec![-1; 3 * 16_000]));
++            heeding.hear(2, Heard::Ended);
++            assert_eq!(
++                judged(
++                    &mut heeding,
++                    2,
++                    began,
++                    "Stop.",
++                    signs(None, crate::room_told::Room::Unknown, vec![]),
++                ),
++                (!over).then_some(HELD),
++                "over playback: {over}"
++            );
++        }
++    }
++

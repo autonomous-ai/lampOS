@@ -1,0 +1,134 @@
+diff --git a/lampOS/crates/voice/src/second_provider/same_caller.rs b/lampOS/crates/voice/src/second_provider/same_caller.rs
+index 32a3a677b0d7929e6bb54d98cfaaba3b682c009f..0f5f6f9904f6dea4c2a59e834060068c3ad23f5f 100644
+--- a/lampOS/crates/voice/src/second_provider/same_caller.rs
++++ b/lampOS/crates/voice/src/second_provider/same_caller.rs
+@@ -31,0 +32 @@ use std::path::Path;
++use std::sync::mpsc::{SyncSender, sync_channel};
+@@ -115,0 +117 @@ pub struct Gate {
++    direct: Option<SyncSender<(u64, Caller)>>,
+@@ -140,0 +143,15 @@ impl Gate {
++    /// Capture the comparison before this call becomes the new reference.
++    /// No waiting for the journal or a late print. A missing row is unknown.
++    pub fn direct_call(&self, request: u64, caller: Caller) {
++        if let Some(tx) = &self.direct {
++            let _ = tx.try_send((request, caller));
++        }
++    }
++
++    #[cfg(test)]
++    pub fn direct_records(&mut self) -> std::sync::mpsc::Receiver<(u64, Caller)> {
++        let (tx, rx) = sync_channel(16);
++        self.direct = Some(tx);
++        rx
++    }
++
+@@ -151,0 +169 @@ impl Gate {
++        let (direct, calls) = sync_channel(16);
+@@ -192,0 +211,6 @@ impl Gate {
++                    drop(readings);
++                    // Never hold the motion history lock across journal I/O.
++                    if let Ok((request, caller)) = calls.try_recv() {
++                        use std::io::Write;
++                        let _ = writeln!(std::io::stderr(), "{}", direct_line(request, caller));
++                    }
+@@ -196,0 +221 @@ impl Gate {
++            self.direct = Some(direct);
+@@ -363,0 +389,13 @@ pub fn line(judged: &Judged) -> String {
++fn direct_line(request: u64, caller: Caller) -> String {
++    let comparison = match caller {
++        Caller::Like(value) => format!("cosine={value}"),
++        Caller::Coming => "pending".into(),
++        Caller::NoPrint => "no_line_print".into(),
++        Caller::NoCaller => "no_caller_print".into(),
++        Caller::NoPrints => "no_prints".into(),
++    };
++    format!(
++        "lamp-voice second: request {request}: direct call: caller_at_decision={comparison} guard=skipped"
++    )
++}
++
+@@ -374,0 +413,34 @@ mod tests {
++    #[test]
++    fn direct_comparison_keeps_precision_and_absence_reasons() {
++        for (caller, value) in [
++            (Caller::Like(0.29999), "cosine=0.29999"),
++            (Caller::Like(0.3), "cosine=0.3"),
++            (Caller::Coming, "pending"),
++            (Caller::NoPrint, "no_line_print"),
++            (Caller::NoCaller, "no_caller_print"),
++            (Caller::NoPrints, "no_prints"),
++        ] {
++            assert_eq!(
++                direct_line(42, caller),
++                format!(
++                    "lamp-voice second: request 42: direct call: caller_at_decision={value} guard=skipped"
++                )
++            );
++        }
++    }
++
++    #[test]
++    fn full_or_disconnected_journal_never_replaces_earlier_comparisons() {
++        let mut gate = Gate::default();
++        let records = gate.direct_records();
++        for request in 1..=17 {
++            gate.direct_call(request, Caller::Coming);
++        }
++        assert_eq!(
++            records.try_iter().collect::<Vec<_>>(),
++            (1..=16).map(|n| (n, Caller::Coming)).collect::<Vec<_>>()
++        );
++        drop(records);
++        gate.direct_call(18, Caller::NoPrint);
++    }
++
+diff --git a/lampOS/crates/voice/src/second_provider/worker.rs b/lampOS/crates/voice/src/second_provider/worker.rs
+index 3b85dc2c62de3336d48ee1c3c419935e8d953cd6..4cbe96ec4ecd86dad344e9bda7373e362ca23bd0 100644
+--- a/lampOS/crates/voice/src/second_provider/worker.rs
++++ b/lampOS/crates/voice/src/second_provider/worker.rs
+@@ -16019,0 +16020,5 @@ impl Heeding {
++            if let Some(gate) = self.same_caller.as_ref()
++                && own == crate::attention::Verdict::Play(SIMPLE_CALLED)
++            {
++                gate.direct_call(request, caller);
++            }
+diff --git a/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs b/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs
+index 19727e13c19fe866664cae942fadc329752ac0f4..da8c38bd7becd263a58a67347f508972f8122e28 100644
+--- a/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs
++++ b/lampOS/crates/voice/src/second_provider/worker/simple_call_tests.rs
+@@ -2242,0 +2243 @@ mod same_caller {
++        let records = heeding.same_caller.as_mut().unwrap().direct_records();
+@@ -2243,0 +2245,4 @@ mod same_caller {
++        assert_eq!(
++            records.try_recv().unwrap(),
++            (2, crate::second_provider::same_caller::Caller::Like(0.0))
++        );
+@@ -2253,0 +2259 @@ mod same_caller {
++        assert!(records.try_recv().is_err());
+diff --git a/lampOS/docs/second-voice.md b/lampOS/docs/second-voice.md
+index 67d882baa7e37d2298ef7ef3549c6b97728178ce..b26fbf9c86442c75597d086ed2246494d46c28b7 100644
+--- a/lampOS/docs/second-voice.md
++++ b/lampOS/docs/second-voice.md
+@@ -6868 +6868,21 @@ after a take-over, but now for every turn:
+-        each answered line. Right after the `SIMPLE_HEARD_CALL` override,
++        each answered line.
++
++        When the selected verdict is `SIMPLE_CALLED`, the worker keeps the
++        original comparison for a diagnostic row before the new call can
++        become the reference. A row such as `lamp-voice second: request 42:
++        direct call: caller_at_decision=cosine=0.29999 guard=skipped`
++        reports the finite cosine with round-trip precision. The other
++        values are `pending`, `no_line_print`, `no_caller_print` and
++        `no_prints`. A late result never overwrites this snapshot. A direct
++        call can also come from a tap or a computer. Use the words verdict
++        to identify a words-rule call and separate evidence for playout.
++
++        The worker tries once to enqueue the request number and comparison.
++        The existing motion and sound reader writes at most one row per
++        100 ms polling cycle after releasing its history lock. Its queue holds
++        16 rows. A missing reader, a full queue, shutdown or a failed write
++        can leave a gap. Treat a missing row as unknown. Match by worker
++        invocation and request, since journal order can differ from decision
++        order. No words, print vectors or audio enter this queue.
++
++        Right after the `SIMPLE_HEARD_CALL` override,

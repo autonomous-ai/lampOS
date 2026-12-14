@@ -1,0 +1,157 @@
+diff --git a/lampOS/crates/voice/src/second_provider/worker.rs b/lampOS/crates/voice/src/second_provider/worker.rs
+index 58cd1258b353ea02d6f217a81eb925c2d25cc181..00c905279ed7398e7a182f3c0b1fa48a80e47c8f 100644
+--- a/lampOS/crates/voice/src/second_provider/worker.rs
++++ b/lampOS/crates/voice/src/second_provider/worker.rs
+@@ -5194 +5194 @@ pub fn serve(
+-                .is_ok_and(|value| value == "on")
++                .is_ok_and(|value| value == "on" || value == "in-view")
+@@ -6896,0 +6897,12 @@ pub fn serve(
++                // `LAMP_CALLED_NAME_JOINS=in-view` (#10108): one face in view
++                // at each line, in a room not known quiet, is no sign of a
++                // second person for the join, as no face in view is.
++                if crate::second_provider::simple_call_on()
++                    && std::env::var(crate::second_provider::CALLED_NAME_JOINS_ENVIRONMENT)
++                        .is_ok_and(|value| value == "in-view")
++                {
++                    eprintln!(
++                        "lamp-voice second: one face in view at each of a called name's line and the line after it, in a room not known to be quiet, is no sign of a second person for the join (LAMP_CALLED_NAME_JOINS=in-view)"
++                    );
++                    heeding.letting_one_face_in_an_unknown_room();
++                }
+@@ -9799,0 +9812,5 @@ pub(crate) struct Heeding {
++    /// `LAMP_CALLED_NAME_JOINS=in-view` ([`Self::letting_one_face_in_an_unknown_room`]):
++    /// one face in view at each of the name's line and the line after it,
++    /// in a room not known to be quiet and never busy, is a want of a sign,
++    /// not a sign of a second person.
++    one_face_unknown_room: bool,
+@@ -11503,0 +11521 @@ impl Heeding {
++            one_face_unknown_room: false,
+@@ -11595,0 +11614,11 @@ impl Heeding {
++    /// `LAMP_CALLED_NAME_JOINS=in-view` (#10108, Reviewer 3, 11 Dec 00:54):
++    /// [`Self::one_speaker`] marks one face in view at each line, in a room
++    /// not known to be quiet (neither busy), as for want of a sign
++    /// ([`super::ROOM_NOT_KNOWN_QUIET`]), so a called name's line takes the
++    /// line after it as with no face in view: the person at the desk, in
++    /// view, is not held to a stricter bar than one out of view. Without
++    /// it the text is as before, and the join leaves that case out.
++    pub(crate) fn letting_one_face_in_an_unknown_room(&mut self) {
++        self.one_face_unknown_room = true;
++    }
++
+@@ -12856,0 +12886,15 @@ impl Heeding {
++        // `LAMP_CALLED_NAME_JOINS=in-view`: one face in view at each line,
++        // neither in a busy room (each room kept: no_second_person's own
++        // one-each case).
++        let one_each_none_busy = |heeding: &Self| {
++            heeding.one_face_unknown_room
++                && [name, request].iter().all(|of| {
++                    heeding
++                        .rooms
++                        .as_ref()
++                        .and_then(|rooms| rooms.iter().rev().find(|(line, _)| line == of))
++                        .is_some_and(|(_, room)| {
++                            room.in_view == Some(1) && room.room != crate::room_told::Room::Busy
++                        })
++                })
++        };
+@@ -12857,0 +12902,3 @@ impl Heeding {
++            Joined::NoSecond(why) if !quiet(heeding) && one_each_none_busy(heeding) => {
++                Joined::Not(format!("{why}{}", super::ROOM_NOT_KNOWN_QUIET))
++            }
+@@ -36377,0 +36425,67 @@ mod tests {
++    /// `LAMP_CALLED_NAME_JOINS=in-view` (#10108, Reviewer 3, 11 Dec 00:54):
++    /// one face in view at each line in a room not known to be quiet is for
++    /// want of a sign, as no face in view is, so the called name's line takes
++    /// the line after it; never in a busy room, with two faces in view or
++    /// seen speaking. The carry is unchanged: still no carry outside a quiet
++    /// room. Without the flag, the text is the one the ROW kit counts.
++    #[test]
++    fn in_view_one_face_in_an_unknown_room_is_a_want_of_a_sign() {
++        use crate::room_told::Room::{Busy, Quiet, Unknown};
++        let one = |name: &str, in_view, room, flag: bool| {
++            let mut heeding = judged_in_rooms(name, in_view, room);
++            if flag {
++                heeding.letting_one_face_in_an_unknown_room();
++            }
++            heeding.one_speaker(1, 2)
++        };
++        let unknown = one("ia", [Some(1), Some(1)], Unknown, true);
++        assert!(
++            matches!(&unknown, Joined::Not(why) if why.ends_with(crate::second_provider::ROOM_NOT_KNOWN_QUIET)
++                && why.starts_with("no sign of a second person: 1 face in view at request 1's end")),
++            "{unknown:?}"
++        );
++        assert!(
++            unknown.for_want_of_a_sign(),
++            "one face each, unknown: joins"
++        );
++        assert!(!unknown.told_apart());
++        let busy = one("ib", [Some(1), Some(1)], Busy, true);
++        assert!(
++            matches!(&busy, Joined::Not(why) if why.ends_with("but not both in a quiet room")),
++            "{busy:?}"
++        );
++        assert!(!busy.for_want_of_a_sign(), "a busy room never joins");
++        assert!(
++            !one("ic", [Some(1), Some(2)], Unknown, true).for_want_of_a_sign(),
++            "two faces in view"
++        );
++        assert!(
++            matches!(
++                one("id", [Some(1), Some(1)], Quiet, true),
++                Joined::NoSecond(_)
++            ),
++            "quiet: as before"
++        );
++        assert!(
++            one("ie", [Some(0), Some(1)], Unknown, true).for_want_of_a_sign(),
++            "no face then one, unknown: as before, a want of a sign"
++        );
++        let off = one("if", [Some(1), Some(1)], Unknown, false);
++        assert!(
++            matches!(&off, Joined::Not(why) if why.ends_with(", but not both in a quiet room")),
++            "{off:?}"
++        );
++        assert!(
++            !off.for_want_of_a_sign(),
++            "without the flag: left out, as #10108"
++        );
++        let mut heeding = judged_in_rooms("ig", [Some(1), Some(1)], Unknown);
++        heeding.letting_one_face_in_an_unknown_room();
++        heeding.spoke.push_back((1, vec!["a".to_owned()]));
++        heeding.spoke.push_back((2, vec!["b".to_owned()]));
++        assert!(
++            !heeding.one_speaker(1, 2).for_want_of_a_sign(),
++            "two faces seen speaking"
++        );
++    }
++
+diff --git a/lampOS/docs/switches.md b/lampOS/docs/switches.md
+index 376602c2059d24497367e85843c41b530f92d11b..8afed30296bb1b20dcd499fd25e0b9860a8bf5d0 100644
+--- a/lampOS/docs/switches.md
++++ b/lampOS/docs/switches.md
+@@ -244 +244 @@ and so are `LAMP_TASKS_WHO` and `LAMP_SPOKEN_TO`, so each is counted `on`.
+-| LAMP_CALLED_NAME_JOINS | `on` exactly; off; not in the product unit; only with LAMP_SIMPLE_CALL=on and LAMP_SECOND_NAME_CARRIES=on on the second route, passed to its worker (`process`'s pass-through list). A line begun in the wait of a name whose own line the rule lets out as a call (`kept_line_let_out`: lamp-name heard it at its start), and that is "not one person" only for want of a sign (`Joined::for_want_of_a_sign`: the last sign is that nothing tells one speaker, that no room was kept, or that the room, with at most one face in view at each line, was not known to be quiet; never two faces seen speaking them, two voice prints, another voice or two faces speaking in the conversation, more than one face in view, or a busy room; not a print still to come), is said by the name and asked with its words, as the rule carries any line begun within 15 s of a call let out (`Engine::joining_a_called_names_line`). Without it, such a line is judged as its own and held (SIMPLE_HELD: the name's line waited for it and was never judged, so the worker's `called_at` was never set), and only the name is answered in its place ("Yes?"): the question is lost. Never asleep for the night (LAMP_REST_THROUGH_SOUNDS), never with any sign of a second person (Reviewer 3's HOLD at 80d2ddf826), never when the name's own line is not a call. One journal line: `is said by the name of request N: its own line is a call and nothing shows a second person (LAMP_CALLED_NAME_JOINS)`. Test: `name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`. Off, every line is as before | — | — | Builder 4, 10 Dec (#9784 c7581691071, the PM 16:38: Finn, 10 Dec 14:43-15:33, scene B with a voice from a speaker and no face seen, the question after a heard call held in both arms; Seventh's ROW, ~/lamp-rows/seventh-9784/out-b028-1210-144325-live: A answered 20 of 40, held 13) | #9784's interleaved A/B on a team lamp, on against off: scene B calls answered with the question's answer, talk-overs, room lines answered as a call in the scenes with room talk | off until that A/B | By the code, not by a line heard on a lamp: after "Hey Lamp" with no face seen, only "Yes?" is answered and the question is lost (the test shows it) | until |
++| LAMP_CALLED_NAME_JOINS | `on` or `in-view` exactly; off; not in the product unit; `in-view` (#10108, Reviewer 3 11 Dec 00:54) is `on` and also lets one face in view at each line, in a room not known to be quiet and not busy, count as a want of a sign (`Heeding::letting_one_face_in_an_unknown_room`: `one_speaker` ends that why with ", in a room not known to be quiet" instead of ", but not both in a quiet room"; test `worker::tests::in_view_one_face_in_an_unknown_room_is_a_want_of_a_sign`), so the person at the desk in view is not held to a stricter bar than one out of view; under `on` that case is left out, as below. Its own A/B after #10108's ROW; only with LAMP_SIMPLE_CALL=on and LAMP_SECOND_NAME_CARRIES=on on the second route, passed to its worker (`process`'s pass-through list). A line begun in the wait of a name whose own line the rule lets out as a call (`kept_line_let_out`: lamp-name heard it at its start), and that is "not one person" only for want of a sign (`Joined::for_want_of_a_sign`: the last sign is that nothing tells one speaker, that no room was kept, or that the room, with at most one face in view at each line, was not known to be quiet; never two faces seen speaking them, two voice prints, another voice or two faces speaking in the conversation, more than one face in view, or a busy room; not a print still to come), is said by the name and asked with its words, as the rule carries any line begun within 15 s of a call let out (`Engine::joining_a_called_names_line`). Without it, such a line is judged as its own and held (SIMPLE_HELD: the name's line waited for it and was never judged, so the worker's `called_at` was never set), and only the name is answered in its place ("Yes?"): the question is lost. Never asleep for the night (LAMP_REST_THROUGH_SOUNDS), never with any sign of a second person (Reviewer 3's HOLD at 80d2ddf826), never when the name's own line is not a call. One journal line: `is said by the name of request N: its own line is a call and nothing shows a second person (LAMP_CALLED_NAME_JOINS)`. Test: `name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`. Off, every line is as before | — | — | Builder 4, 10 Dec (#9784 c7581691071, the PM 16:38: Finn, 10 Dec 14:43-15:33, scene B with a voice from a speaker and no face seen, the question after a heard call held in both arms; Seventh's ROW, ~/lamp-rows/seventh-9784/out-b028-1210-144325-live: A answered 20 of 40, held 13) | #9784's interleaved A/B on a team lamp, on against off: scene B calls answered with the question's answer, talk-overs, room lines answered as a call in the scenes with room talk | off until that A/B | By the code, not by a line heard on a lamp: after "Hey Lamp" with no face seen, only "Yes?" is answered and the question is lost (the test shows it) | until |
+@@ -1575 +1575 @@ What a person would notice with each switch on, one plain line per switch counte
+-| `LAMP_CALLED_NAME_JOINS` | Say "Hey Lamp", pause, then ask, even out of the camera's view, and it answers the question, not just "Yes?". |
++| `LAMP_CALLED_NAME_JOINS` | Say "Hey Lamp", pause, then ask, even out of the camera's view, and it answers the question, not just "Yes?". With `in-view`, also when you sit in the camera's view in a room it hasn't judged quiet. |
+diff --git a/lampOS/docs/vi/switches_vi.md b/lampOS/docs/vi/switches_vi.md
+index 7228a9f462055c548267791bb278218f0e4b768b..6397f444f60c09f8312a7ebc3e4ffef7c1ce2c0a 100644
+--- a/lampOS/docs/vi/switches_vi.md
++++ b/lampOS/docs/vi/switches_vi.md
+@@ -274 +274,9 @@ bị bỏ qua; mọi thứ khác như trước.
+-Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
++Chỉ `on` hoặc `in-view`; tắt nếu không đặt; không nằm trong unit sản phẩm.
++`in-view` (#10108, Reviewer 3, 11/12 00:54) là `on` và còn coi một khuôn mặt
++trong tầm nhìn ở mỗi câu, trong phòng không được biết là yên tĩnh và không ồn, là
++thiếu dấu hiệu (`Heeding::letting_one_face_in_an_unknown_room`: `one_speaker` kết
++thúc lý do bằng ", in a room not known to be quiet" thay vì ", but not both in a
++quiet room"; kiểm thử
++`worker::tests::in_view_one_face_in_an_unknown_room_is_a_want_of_a_sign`), để người
++ngồi ở bàn trong tầm nhìn không bị xét chặt hơn người ngoài tầm nhìn; với `on`,
++trường hợp đó bị bỏ ra như dưới đây. A/B riêng sau ROW của #10108. Chỉ có tác dụng cùng
+@@ -301 +309,2 @@ Người dùng nhận thấy: nói "Hey Lamp", ngừng một chút rồi hỏi,
+-camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Mặc định đề xuất cho sản
++camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Với `in-view`, cả khi bạn
++ngồi trong tầm camera ở một phòng đèn chưa xét là yên tĩnh. Mặc định đề xuất cho sản
