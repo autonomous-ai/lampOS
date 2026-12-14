@@ -43,11 +43,11 @@
 /run/lampos-eyes/full-look.jpg	move	camera
 /run/lampos-eyes/known	move	who
 /run/lampos-eyes/look.jpg	move	camera
-/run/lampos-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate: the voice's grants to the eyes, never a topic, since any program could then open the camera (ruled c7688637392)
+/run/lampos-eyes/permit.sock	move	who
 /run/lampos-eyes/present	moved	who: eyes/near (#10353)
 /run/lampos-eyes/request.sock	move	who
 /run/lampos-eyes/sight.jpg	move	camera
-/run/lampos-eyes/who.sock	keep	a service with a caller check: the faces a person asked the lamp to remember or forget, asked by lamp-voice.service (as root) and, to forget, lamp-cloud.service (lamp_ipc::caller), never a topic (ruled c7688637392)
+/run/lampos-eyes/who.sock	move	who
 /run/lampos-gateway-bin	own	a folder
 /run/lampos-gateway-bin/skill-start	own	one program's own
 /run/lampos-keeper-restart	own	a folder

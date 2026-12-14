@@ -82,6 +82,8 @@ class Check(unittest.TestCase):
             (listed((SOCK, "keep", "a service, no ruling cited")), ruled),              # listed, not cited
             (listed((SOCK, "keep", "a service (ruled c1234567)")), ruled),              # another comment
             (listed((SOCK, "own", "a service (ruled c7688637392)")), ruled),            # listed for keep, not own
+            (listed((SOCK, "own", "a service (ruled c7688637392)")),                    # a move never becomes own
+             C.rulings("c7688637392\t" + SOCK + "\town\ta service\n")),
         )
         for head, rules in cases:
             why = C.problems({SOCK: {"a.rs"}}, head, base, rules)
