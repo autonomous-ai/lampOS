@@ -1192,7 +1192,6 @@ trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc t
 | `LAMP_HAND_OVERS_COMPUTER` | không đặt: không có | `claude` hoặc `codex`: chỉ cho lệnh kiểm tra `provider-check … --hand-overs` chạy từ máy bàn; giọng nói đang chạy không đọc | cài đặt |
 | `LAMP_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
 | `LAMP_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
-| `LAMP_WEATHER_BACKUP` | tắt | `on`: khi Open-Meteo không mở được hoặc trả lỗi 5xx, dự báo thời tiết lấy từ MET Norway | tắt cho đến khi thử trên đèn |
 | `LAMP_WEATHER_DOH` | tắt | `on`: khi máy chủ thời tiết không mở được, hỏi địa chỉ qua DNS-over-HTTPS của Google | tắt cho đến khi thử trên đèn |
 
 Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,

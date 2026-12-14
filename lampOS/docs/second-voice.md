@@ -8581,19 +8581,19 @@ through another resolver gave N address(es) more, after N ms`), or why it
 failed, never the name. With no address more the request ends at its bound
 as before, and the call says the weather couldn't be reached within its
 6 s.
-**The backup forecast** (`LAMP_WEATHER_BACKUP`, off unless exactly `on`,
-in no unit: El's ruling on #7700, 18 Nov, keeps a new weather lookup off
-in the product; the migrate on #7665, #7593). With it on, when
+**The backup forecast** belongs to the built-in `lamp-weather-skill`
+library (#10529). The voice supplies the existing HTTPS transport and
+local clock. The skill runs only during a weather request. When
 Open-Meteo's forecast can't be reached (no connection opened, after the
 DNS-over-HTTPS lookup too while `LAMP_WEATHER_DOH=on`, its name not
 found, or a step timed out) or answers only with a server error (HTTP 500
-to 599, Thirteen's P3 on #7732; `net::weather::met::backs_up`), the same
+to 599, Thirteen's P3 on #7732; `lamp_weather_skill::backs_up`), the same
 forecast is fetched from MET Norway's Locationforecast 2.0
 (`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=..&lon=..`)
 within what is left of the 6 s, less 0.8 s for its answer, over the same
 raced connection (`net::public::get_public_json_as`). Never for another
 answer Open-Meteo gave: a 4xx (429 among them) or JSON it couldn't read
-says the weather couldn't be reached, as before. While the backup is on, Open-Meteo's
+says the weather couldn't be reached, as before. Open-Meteo's
 forecast leaves it 2.3 s of the 6 s (`met::LEFT_FOR_IT`: tries begun
 within 1.5 s of their bound and 0.8 s for the answer), its own open bound
 still never under 2.5 s: 2.5 s after a place looked up in 1.2 s, then
@@ -8619,9 +8619,7 @@ showers, heavy showers, any sleet or snow snow, anything with thunder
 thunderstorms, and a symbol not known mixed weather. The journal: `the
 forecast came from the backup service after N ms`, or `the weather was not
 fetched: …; nor from the backup service: …`, never the place. With both
-down, the call says the weather couldn't be reached within its 6 s. With
-the switch unset, `off` or any other word, MET is never asked and
-Open-Meteo's forecast has the whole 6 s, as before.
+down, the call says the weather couldn't be reached within its 6 s.
 Each place's forecast is kept 10
 minutes, and never past that place's midnight, so a follow-up ("and
 Saturday?") is answered at once and the first call of the place's new day
@@ -8639,7 +8637,7 @@ one location"). The function is answered before the route's runners
 (`worker::answering_weather`), never held by the Policy, and cut at the
 bound after the skills' and before the search (`worker::chat_cut`). Texts
 from the app are not given it. Only the place's name and its coordinates
-leave the lamp, to Open-Meteo, and, with `LAMP_WEATHER_BACKUP=on` when
+leave the lamp, to Open-Meteo, and when
 its forecast can't be reached, the coordinates alone to MET Norway
 (`api.met.no`). The journal: `the model may ask for the weather of any
 place and day, … here is Hanoi, Vietnam` at start,

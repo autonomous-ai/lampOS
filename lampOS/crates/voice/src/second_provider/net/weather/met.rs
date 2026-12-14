@@ -1,46 +1,9 @@
-//! The forecast's backup: MET Norway's Locationforecast 2.0 (`api.met.no`),
-//! asked only when Open-Meteo's forecast can't be reached, its connection
-//! unopened (after its DNS-over-HTTPS lookup too, while `LAMP_WEATHER_DOH`
-//! is on) or timed out, or it answers only with a server error (5xx,
-//! Thirteen's P3 on #7732) ([`backs_up`]); never for another answer
-//! Open-Meteo gave, a 4xx or JSON not read. The migrate on #7665 (#7593): fetched within what is left of the call's
-//! [`super::WITHIN`] and said the same way, before "the weather couldn't be
-//! reached". Only the place's coordinates go, to 4 decimals, with no key and
-//! the lamp's name as its `User-Agent` ([`USER_AGENT`], as MET's terms ask);
-//! never the place's name, which Open-Meteo's geocoding alone looks up. Its
-//! answer is put in Open-Meteo's own shape ([`as_open_meteo`]), its days the
-//! lamp's own, so the forecast is said, kept and told by day as Open-Meteo's.
+//! Voice transport adapter for the native weather skill.
 use super::super::{Error, OPENING, public::get_public_json_as};
-use super::{Fetch, day_number};
-use serde_json::{Value, json};
+use super::Fetch;
+use lamp_weather_skill::Failure;
+pub use lamp_weather_skill::{LEFT_FOR_IT, USER_AGENT, as_open_meteo, code, url};
 use std::sync::Arc;
-use std::time::Duration;
-
-/// The switch, in the voice service's environment: off unless exactly
-/// `on` (El's ruling on #7700, 18 Nov: a new weather lookup is off in the
-/// product), in no product unit.
-pub const ENVIRONMENT: &str = "LAMP_WEATHER_BACKUP";
-/// How the lamp names itself to MET Norway, as its terms ask of every
-/// client: the program, its version and where it is from.
-pub const USER_AGENT: &str = concat!(
-    "lampOS/",
-    env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/autonomous-ai/lampOS)"
-);
-const LOCATIONFORECAST: &str = "https://api.met.no/weatherapi/locationforecast/2.0/compact";
-/// What Open-Meteo's forecast leaves of [`super::WITHIN`] for the backup
-/// while there is one: a connection's tries begun within 1.5 s of its
-/// bound ([`super::super::public::TRY_OPENS_IN`], from TLS ending 0.65 to
-/// 1.37 s after a curl began on lamp-9adf, 18 Nov) and its answer
-/// ([`super::FORECAST_ANSWERED_IN`]). An estimate, not timed on a lamp.
-pub const LEFT_FOR_IT: Duration = Duration::from_millis(2300);
-/// The days of the forecast said, today's first, as Open-Meteo's 7.
-const DAYS: i64 = 7;
-
-/// Whether the switch is on: `on` exactly; unset or anything else, off.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// The lamp's offset east of UTC, in seconds, at a time (seconds since
 /// 1970 UTC): the lamp's own zone on the lamp, a set one in a test.
@@ -67,202 +30,23 @@ pub fn met_norway() -> Fetch {
     })
 }
 
-/// The forecast request for a place's coordinates, to 4 decimals.
-pub fn url(latitude: f64, longitude: f64) -> Option<String> {
-    reqwest::Url::parse_with_params(
-        LOCATIONFORECAST,
-        [
-            ("lat", format!("{latitude:.4}")),
-            ("lon", format!("{longitude:.4}")),
-        ],
-    )
-    .ok()
-    .map(String::from)
-}
-
-/// Whether Open-Meteo's forecast failed so the backup is asked: for want
-/// of reaching it (no connection opened, its name not found, or a step
-/// timed out), or with a server error, 500 to 599, when the service is
-/// reached but can't give a forecast (Thirteen's P3 on #7732). A 4xx, 429
-/// among them, and JSON not read are answers of its own, and the backup
-/// isn't asked.
-pub fn backs_up(error: &Error) -> bool {
-    matches!(
-        error,
-        Error::Timeout(_) | Error::Transport(OPENING | "address") | Error::Status(500..=599)
-    )
-}
-
-/// A MET symbol (`partlycloudy_day`, its `_day`, `_night` or
-/// `_polartwilight` aside) as the WMO code whose words Open-Meteo's forecast
-/// is said in (`super::sky`), so either service says a sky in the same
-/// words. Any thunder is thunderstorms; sleet, which no WMO code Open-Meteo
-/// gives names, is snow as the wintry one of the two; a symbol not known is
-/// -1, mixed weather, and the least severe of a day's.
-pub fn code(symbol: &str) -> i64 {
-    let name = symbol.split('_').next().unwrap_or(symbol);
-    if name.contains("thunder") {
-        return 95;
+/// Classify transport failures without passing request details to the skill.
+pub(super) fn failure(error: &Error) -> Failure {
+    match error {
+        Error::Timeout(_) => Failure::Timeout,
+        Error::Transport(OPENING | "address") => Failure::Unreachable,
+        Error::Status(status) => Failure::Http(*status),
+        _ => Failure::Other,
     }
-    match name {
-        "clearsky" => 0,
-        "fair" => 1,
-        "partlycloudy" => 2,
-        "cloudy" => 3,
-        "fog" => 45,
-        "lightrain" => 61,
-        "rain" => 63,
-        "heavyrain" => 65,
-        "lightsleet" | "lightsleetshowers" | "lightsnow" | "lightsnowshowers" => 71,
-        "sleet" | "sleetshowers" | "snow" | "snowshowers" => 73,
-        "heavysleet" | "heavysleetshowers" | "heavysnow" | "heavysnowshowers" => 75,
-        "lightrainshowers" => 80,
-        "rainshowers" => 81,
-        "heavyrainshowers" => 82,
-        _ => -1,
-    }
-}
-
-/// The periods ahead of a point MET gives, the shortest first.
-const WINDOWS: [&str; 3] = ["next_1_hours", "next_6_hours", "next_12_hours"];
-
-/// Seconds since 1970 (UTC) of MET's `2026-10-20T05:00:00Z`.
-fn unix_of(time: &str) -> Option<i64> {
-    let (date, clock) = time.strip_suffix('Z')?.split_once('T')?;
-    let mut parts = clock.splitn(3, ':').map(|part| part.parse::<i64>().ok());
-    let (hour, minute) = (parts.next()??, parts.next()??);
-    let second = match parts.next() {
-        Some(second) => second?,
-        None => 0,
-    };
-    Some(day_number(date)? * 86_400 + hour * 3_600 + minute * 60 + second)
-}
-
-/// A point's sky: its shortest period's symbol as a WMO [`code`].
-fn sky_of(data: &Value) -> Option<i64> {
-    WINDOWS
-        .iter()
-        .find_map(|window| data[*window]["summary"]["symbol_code"].as_str())
-        .map(code)
-}
-
-/// The rain a point gives until the next, in mm: its next hour's while the
-/// next point is under 6 hours on (MET's hourly points), else its next 6
-/// hours' (the six-hourly ones, and the last), else its next hour's.
-fn rain_until_next(data: &Value, gap: Option<i64>) -> Option<f64> {
-    let amount = |window: &str| data[window]["details"]["precipitation_amount"].as_f64();
-    match gap {
-        Some(gap) if gap < 6 * 3_600 => amount("next_1_hours"),
-        _ => amount("next_6_hours").or_else(|| amount("next_1_hours")),
-    }
-}
-
-/// MET's answer in Open-Meteo's shape, as `super::forecast_url` asks it,
-/// at `now` (seconds since 1970 UTC) with the lamp `offset` seconds east
-/// of UTC: `utc_offset_seconds` the lamp's, so its days are the lamp's own
-/// as `super::place_day` tells them; `current` from the last point at or
-/// before now (else the first): its temperature, its humidity and its
-/// next hour's sky; and from today, at most [`DAYS`] days of `daily`, each
-/// of the points on that day: its low and high (the points' and their next
-/// 6 hours' own), its most severe sky (the highest code, as Open-Meteo's
-/// daily `weather_code`), its highest chance of rain where MET gives one
-/// (`probability_of_precipitation`, the `complete` answer's) and its rain
-/// in mm. A field MET leaves out is left out (`null`), and what is said
-/// leaves it out too. `None` for an answer with no points.
-pub fn as_open_meteo(answer: &Value, offset: i64, now: i64) -> Option<Value> {
-    let points: Vec<(i64, &Value)> = answer["properties"]["timeseries"]
-        .as_array()?
-        .iter()
-        .filter_map(|point| Some((unix_of(point["time"].as_str()?)?, &point["data"])))
-        .collect();
-    let &(_, data) = points
-        .iter()
-        .rev()
-        .find(|(at, _)| *at <= now)
-        .or_else(|| points.first())?;
-    let instant = &data["instant"]["details"];
-    let mut current = json!({});
-    if let Some(temperature) = instant["air_temperature"].as_f64() {
-        current["temperature_2m"] = json!(temperature);
-    }
-    if let Some(code) = sky_of(data) {
-        current["weather_code"] = json!(code);
-    }
-    if let Some(humidity) = instant["relative_humidity"].as_f64() {
-        current["relative_humidity_2m"] = json!(humidity.round() as i64);
-    }
-    let day_of = |at: i64| (at + offset).div_euclid(86_400);
-    let today = day_of(now);
-    let mut daily: [Vec<Value>; 6] = Default::default();
-    for day in today..today + DAYS {
-        let rows: Vec<usize> = (0..points.len())
-            .filter(|&at| day_of(points[at].0) == day)
-            .collect();
-        if rows.is_empty() {
-            break;
-        }
-        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-        let (mut sky, mut chance, mut rain) = (None::<i64>, None::<f64>, None::<f64>);
-        for &row in &rows {
-            let data = points[row].1;
-            let six = &data["next_6_hours"]["details"];
-            for degrees in [
-                &data["instant"]["details"]["air_temperature"],
-                &six["air_temperature_min"],
-                &six["air_temperature_max"],
-            ]
-            .into_iter()
-            .filter_map(Value::as_f64)
-            {
-                low = low.min(degrees);
-                high = high.max(degrees);
-            }
-            if let Some(code) = sky_of(data) {
-                sky = Some(sky.map_or(code, |sky| sky.max(code)));
-            }
-            for percent in WINDOWS.iter().filter_map(|window| {
-                data[*window]["details"]["probability_of_precipitation"].as_f64()
-            }) {
-                chance = Some(chance.map_or(percent, |chance| chance.max(percent)));
-            }
-            let gap = points.get(row + 1).map(|(next, _)| next - points[row].0);
-            if let Some(amount) = rain_until_next(data, gap) {
-                rain = Some(rain.unwrap_or(0.0) + amount);
-            }
-        }
-        let (year, month, date) = crate::local_time::civil(day);
-        let degrees = |value: f64| value.is_finite().then_some(value);
-        for (column, value) in daily.iter_mut().zip([
-            json!(format!("{year:04}-{month:02}-{date:02}")),
-            json!(sky),
-            json!(degrees(high)),
-            json!(degrees(low)),
-            json!(chance.map(|chance| chance.round() as i64)),
-            json!(rain),
-        ]) {
-            column.push(value);
-        }
-    }
-    let [time, weather_code, high, low, chance, rain] = daily;
-    Some(json!({
-        "utc_offset_seconds": offset,
-        "current": current,
-        "daily": {
-            "time": time,
-            "weather_code": weather_code,
-            "temperature_2m_max": high,
-            "temperature_2m_min": low,
-            "precipitation_probability_max": chance,
-            "precipitation_sum": rain
-        }
-    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Day, Weather, said_for, sky};
+    use super::super::{Day, Weather, day_number, said_for, sky};
     use super::*;
+    use serde_json::{Value, json};
     use std::sync::Mutex;
+    use std::time::Duration;
     use tokio::time::Instant;
 
     /// Seven hours east of UTC, as Hanoi.
@@ -603,16 +387,10 @@ mod tests {
                 false,
             ))
         });
-        let backed = Weather::new(None, open_meteo_dead(), at_noon()).with_backup(
-            Some("on"),
-            met_up,
-            hanoi_offset(),
-        );
-        let both_dead = Weather::new(None, open_meteo_dead(), at_noon()).with_backup(
-            Some("on"),
-            met_dead,
-            hanoi_offset(),
-        );
+        let backed =
+            Weather::new(None, open_meteo_dead(), at_noon()).with_backup(met_up, hanoi_offset());
+        let both_dead =
+            Weather::new(None, open_meteo_dead(), at_noon()).with_backup(met_dead, hanoi_offset());
         let asked = Instant::now();
         let ((reached, reached_in), (unreached, unreached_in)) = tokio::join!(
             async {
@@ -679,27 +457,17 @@ mod tests {
     }
 
     /// The backup is asked only when Open-Meteo can't be reached, or
-    /// answers only with a server error (5xx, Thirteen's P3 on #7732), and
-    /// the switch is `on`: never for another answer it gave (a 4xx, 429
-    /// among them, or JSON not read), and with the switch off the call
-    /// goes straight to "couldn't be reached".
+    /// answers with a server error. No client error triggers it.
     #[tokio::test]
-    async fn the_backup_is_asked_only_when_open_meteo_is_unreached_or_errs_and_it_is_on() {
-        let unreached_by = |switch: Option<&'static str>, failing: Error| async move {
+    async fn the_backup_is_asked_only_when_open_meteo_is_unreached_or_errs() {
+        let unreached_by = |failing: Error| async move {
             let (open_meteo, asked, met) = failing_with(failing);
             let weather =
-                Weather::new(None, open_meteo, at_noon()).with_backup(switch, met, hanoi_offset());
+                Weather::new(None, open_meteo, at_noon()).with_backup(met, hanoi_offset());
             let answered = weather.answer(&json!({"place": "Hanoi"})).await;
             let asked = asked.lock().unwrap().clone();
             (answered, asked)
         };
-        let (answered, asked) = unreached_by(Some("off"), Error::Timeout(OPENING)).await;
-        assert_eq!(answered.told, json!({"error": super::super::UNREACHED}));
-        assert_eq!(
-            answered.how,
-            "the weather was not fetched: connection timed out"
-        );
-        assert!(asked.is_empty(), "{asked:?}");
         for failing in [
             Error::Status(400),
             Error::Status(404),
@@ -710,7 +478,7 @@ mod tests {
             Error::Protocol("JSON"),
             Error::Transport("request"),
         ] {
-            let (answered, asked) = unreached_by(Some("on"), failing.clone()).await;
+            let (answered, asked) = unreached_by(failing.clone()).await;
             assert_eq!(
                 answered.told,
                 json!({"error": super::super::UNREACHED}),
@@ -733,7 +501,7 @@ mod tests {
             Error::Status(599),
         ] {
             {
-                let (answered, asked) = unreached_by(Some("on"), failing.clone()).await;
+                let (answered, asked) = unreached_by(failing.clone()).await;
                 assert_eq!(
                     answered.told["place"], "Hanoi, Vietnam",
                     "{failing}: {}",
@@ -752,65 +520,34 @@ mod tests {
                 assert!(!asked[0].contains("Hanoi"), "{asked:?}");
             }
         }
-        assert!(on(Some("on")) && !on(None) && !on(Some("off")));
     }
 
-    /// The switch is off unless exactly `on` (El's ruling on #7700, 18
-    /// Nov): unset, `off` or any other word, no backup is asked and
-    /// Open-Meteo's forecast opens within the whole 6 s less its answer
-    /// (5.2 s), with nothing left to a backup; `on`, it leaves the backup
-    /// [`LEFT_FOR_IT`] (2.9 s) and the backup is asked.
     #[tokio::test(start_paused = true)]
-    async fn the_backup_is_off_unless_on_and_off_leaves_open_meteo_the_whole_six_seconds() {
-        for switch in [
-            None,
-            Some("off"),
-            Some(""),
-            Some("yes"),
-            Some("ON"),
-            Some("on"),
-        ] {
-            let bounds = Arc::new(Mutex::new(Vec::new()));
-            let kept = bounds.clone();
-            let open_meteo: Fetch = Arc::new(move |url: String, open_within| {
-                kept.lock().unwrap().push(open_within);
-                Box::pin(async move {
-                    if url.contains("geocoding-api") {
-                        Ok(hanoi_found())
-                    } else {
-                        Err(Error::Timeout(OPENING))
-                    }
-                })
-            });
-            let (_, asked, met) = failing_with(Error::Timeout(OPENING));
-            let weather =
-                Weather::new(None, open_meteo, at_noon()).with_backup(switch, met, hanoi_offset());
-            let answered = weather.answer(&json!({"place": "Hanoi"})).await;
-            let forecast_bound = bounds.lock().unwrap()[1];
-            let asked = asked.lock().unwrap().len();
-            if switch == Some("on") {
-                assert!(on(switch));
-                assert_eq!(answered.told["place"], "Hanoi, Vietnam");
-                assert_eq!(asked, 1);
-                assert_eq!(
-                    forecast_bound,
-                    super::super::WITHIN - LEFT_FOR_IT - super::super::FORECAST_ANSWERED_IN
-                );
-            } else {
-                assert!(!on(switch), "{switch:?}");
-                assert_eq!(answered.told, json!({"error": super::super::UNREACHED}));
-                assert_eq!(
-                    answered.how,
-                    "the weather was not fetched: connection timed out"
-                );
-                assert_eq!(asked, 0, "{switch:?}");
-                assert_eq!(
-                    forecast_bound,
-                    super::super::WITHIN - super::super::FORECAST_ANSWERED_IN,
-                    "{switch:?}"
-                );
-            }
-        }
+    async fn the_primary_leaves_time_for_one_backup() {
+        let bounds = Arc::new(Mutex::new(Vec::new()));
+        let kept = bounds.clone();
+        let open_meteo: Fetch = Arc::new(move |url: String, open_within| {
+            kept.lock().unwrap().push(open_within);
+            Box::pin(async move {
+                if url.contains("geocoding-api") {
+                    Ok(hanoi_found())
+                } else {
+                    Err(Error::Timeout(OPENING))
+                }
+            })
+        });
+        let (_, asked, met) = failing_with(Error::Timeout(OPENING));
+        let weather = Weather::new(None, open_meteo, at_noon()).with_backup(met, hanoi_offset());
+        let answered = weather.answer(&json!({"place": "Hanoi"})).await;
+        let forecast_bound = bounds.lock().unwrap()[1];
+        let asked = asked.lock().unwrap().len();
+
+        assert_eq!(answered.told["place"], "Hanoi, Vietnam");
+        assert_eq!(asked, 1);
+        assert_eq!(
+            forecast_bound,
+            super::super::WITHIN - LEFT_FOR_IT - super::super::FORECAST_ANSWERED_IN
+        );
     }
 
     /// The backup's forecast is kept as Open-Meteo's: a follow-up is
@@ -818,8 +555,7 @@ mod tests {
     #[tokio::test]
     async fn the_backups_forecast_is_kept_as_open_meteos() {
         let (open_meteo, asked, met) = failing_with(Error::Timeout(OPENING));
-        let weather =
-            Weather::new(None, open_meteo, at_noon()).with_backup(Some("on"), met, hanoi_offset());
+        let weather = Weather::new(None, open_meteo, at_noon()).with_backup(met, hanoi_offset());
         weather.answer(&json!({"place": "Hanoi"})).await;
         let tomorrow = weather
             .answer(&json!({"place": "Hanoi", "day": "tomorrow"}))

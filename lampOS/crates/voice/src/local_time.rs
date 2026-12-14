@@ -15,24 +15,7 @@ pub fn offset_at(file: &[u8], now: i64) -> Option<i32> {
     lamp_local_time::offset_seconds_in(file, now).filter(|offset| offset.abs() < 86_400)
 }
 
-/// Year, month and day of a count of days since 1970-01-01.
-pub(crate) fn civil(days: i64) -> (i64, usize, i64) {
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_part = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_part + 2) / 5 + 1;
-    let month = if month_part < 10 {
-        month_part + 3
-    } else {
-        month_part - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month as usize, day)
-}
+pub(crate) use lamp_local_time::civil;
 
 /// The count of days since 1970-01-01 of a `YYYY-MM-DD`, as the memory
 /// names a day; nothing for anything else or a day no calendar has.

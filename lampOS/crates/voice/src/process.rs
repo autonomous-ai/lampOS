@@ -3511,8 +3511,6 @@ fn second_route_worker_environment(
         // The conversation's windows measured to a line's start (#4594).
         // The weather's second lookup of a name that won't open (#7593).
         crate::second_provider::net::DOH_ENVIRONMENT,
-        // The weather's backup forecast, off unless `on` (#7593).
-        crate::second_provider::net::weather::met::ENVIRONMENT,
         crate::second_provider::PREPARED_ENVIRONMENT,
         // A line cut at a thinking pause keeps its answer back (#4449).
         crate::pause_join::ENVIRONMENT,
@@ -5475,7 +5473,6 @@ mod tests {
                 } else if name == crate::second_config::KEY_TERMS_ENV {
                     "Hanoi"
                 } else if name == crate::second_provider::net::DOH_ENVIRONMENT
-                    || name == crate::second_provider::net::weather::met::ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
@@ -5991,7 +5988,6 @@ mod tests {
                     "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
                     "LAMP_VOICE_WORLD_CONTEXT=on",
-                    "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                 ],
             ),
