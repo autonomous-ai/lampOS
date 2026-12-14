@@ -19,9 +19,6 @@
 //! owner while the eyes still know them, read every 10 s): both are read
 //! again for every request, never kept here.
 
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_UNPLACED_SOLE_OWNER";
-
 /// The journal's line when a line is taken as the owner's: no name, no word.
 pub const LINE: &str = "lamp-voice provider: an asker nobody placed is the sole enrolled owner, in the owner's scope (LAMP_MEMORY_UNPLACED_SOLE_OWNER)";
 
@@ -36,11 +33,10 @@ pub fn on() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
-/// This thread's [`ENVIRONMENT`], for a test; `None` reads the environment
-/// again.
+/// Test override for this thread. `None` restores the default.
 #[cfg(test)]
 pub(crate) fn set_on_for_test(on: Option<bool>) {
     ON_FOR_TEST.with(|cell| cell.set(on));

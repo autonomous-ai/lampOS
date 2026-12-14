@@ -20,11 +20,7 @@ fn folder(name: &str) -> Folder {
 
 #[test]
 fn off_unless_set_on() {
-    assert_eq!(ENVIRONMENT, "LAMP_MAKE_MAY_RUN_ON");
-    assert!(on_with(Some("on")));
-    for off in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-        assert!(!on_with(off), "{off:?}");
-    }
+    assert!(!on());
     assert_eq!(RUN_ON_AFTER, Duration::from_secs(60));
     assert_eq!(MAKE_WITHIN, lamp_tasks::skill_make::RUN_ON_MOST_WITHIN);
     assert!(WRITE_WITHIN < MAKE_WITHIN);

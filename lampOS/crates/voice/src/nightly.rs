@@ -97,13 +97,6 @@ pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
 /// call for their summary, after their days; the owner's days and summary
 /// come first, and while they wait the night's last call is theirs.
 pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
-/// Settle (#9682; in no product unit until Reviewer-three's two post-merge
-/// P2s on #9772 are fixed): `on` only, and only with [`ENVIRONMENT`] on. A day's prepare also gives the person's older facts, profile lines
-/// and kept things like its records (`similar`), in the same call, and
-/// each new fact or profile line says how it settles against them: add,
-/// update (the old one superseded), retire (superseded, nothing new) or
-/// skip (a duplicate). Sent `settle:true` to Days only when on.
-pub const SETTLE_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SETTLE";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -335,7 +328,7 @@ pub fn monday_of(day: i64) -> i64 {
 }
 
 /// The `nightly_prepare` line for `person`'s `day` (`YYYY-MM-DD`), after
-/// record `after_id`; `settle:true` only with [`SETTLE_ENVIRONMENT`] on.
+/// record `after_id`; `settle:true` only with settling on.
 pub fn prepare_line(person: &str, day: &str, after_id: u64, settle: bool) -> Value {
     let mut line = json!({"op":"nightly_prepare","person":person,"day":day,"after_id":after_id});
     if settle {
@@ -478,7 +471,7 @@ fn nonzero(keys: &[&str], counts: &[u64]) -> String {
 }
 
 /// The two sensitive kinds' switches, passed through to apply, and
-/// settle's ([`SETTLE_ENVIRONMENT`]), passed to prepare and apply.
+/// settle's (settling), passed to prepare and apply.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Switches {
     pub patterns: bool,
@@ -492,7 +485,7 @@ impl Switches {
         Self {
             patterns: on(PATTERNS_ENVIRONMENT),
             feelings: on(FEELINGS_ENVIRONMENT),
-            settle: on(SETTLE_ENVIRONMENT),
+            settle: false,
         }
     }
 }
@@ -1247,7 +1240,7 @@ fn start(
     }
     if switches.settle {
         eprintln!(
-            "lamp-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call ({SETTLE_ENVIRONMENT})"
+            "lamp-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call (settle)"
         );
     }
     night.bounds.quiet_for = quiet;
