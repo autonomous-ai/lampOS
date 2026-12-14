@@ -805,18 +805,26 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         Change::Character(text, chosen) => {
             let path = beside_language(config, "character");
             let kept = lamp_msgs::chosen_voice::energy_kept(&beside_language(config, "energy"));
-            let changed = keep_line(&path, text.as_deref())?;
             let level = text.as_deref().map(|words| match chosen {
                 Some(level) => (*level, true),
                 None if kept.chosen => (kept.level, true),
                 None => (lamp_msgs::chosen_voice::energy_of(words), false),
             });
-            keep_line(
-                &beside_language(config, "energy"),
-                level
-                    .map(|(level, chosen)| lamp_msgs::chosen_voice::energy_line(level, chosen))
-                    .as_deref(),
-            )?;
+            // Publish the privacy decision before replacing the words. A failed
+            // choice must never expose new words under the previous derived level.
+            // Clear in reverse order so old chosen words stay protected.
+            let energy = beside_language(config, "energy");
+            let changed = if let Some((level, chosen)) = level {
+                keep_line(
+                    &energy,
+                    Some(&lamp_msgs::chosen_voice::energy_line(level, chosen)),
+                )?;
+                keep_line(&path, text.as_deref())?
+            } else {
+                let changed = keep_line(&path, None)?;
+                keep_line(&energy, None)?;
+                changed
+            };
             Ok(Done {
                 data: json!({
                     "text": text.as_deref().unwrap_or(""),

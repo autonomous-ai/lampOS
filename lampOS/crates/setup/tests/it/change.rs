@@ -43,6 +43,27 @@ fn the_persons_name_is_written_as_setup_writes_it_and_an_empty_one_removes_it() 
 /// when none is chosen, and a change of the energy alone restarts nothing;
 /// clearing the words removes it; 0 and 6 are refused with nothing written.
 #[test]
+fn a_failed_energy_write_cannot_publish_new_character_words() {
+    let root = Root::new();
+    let config = root.config();
+    let energy = change::beside_language(&config, "energy");
+    let character = change::beside_language(&config, "character");
+    fs::create_dir_all(&energy).unwrap();
+    for previous in [None, Some("previous")] {
+        if let Some(words) = previous {
+            fs::write(&character, words).unwrap();
+        }
+        let (_, done) = answer(
+            r#"{"character":{"text":"private","energy":2}}"#,
+            &config,
+            true,
+        );
+        assert!(done.is_none());
+        assert_eq!(fs::read_to_string(&character).ok().as_deref(), previous);
+    }
+}
+
+#[test]
 fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     let root = Root::new();
     let config = root.config();
