@@ -1043,7 +1043,7 @@ pub(crate) const SHORT_DONE_TOGETHER: &str = "Done.";
 /// wake for a line (its "Hey Lamp" heard at the line's start; the words,
 /// only for understanding the request, decide nothing), a tap, a computer's
 /// turn, or the lamp's own turn; a line begun within
-/// [`crate::follows_on::WITHIN_US`] (20 s) of the end of the lamp's last
+/// [`crate::thread::GOING_ON_FOR`] (45 s) of the end of the lamp's last
 /// words is the lamp's and is answered, and every answer renews it; any
 /// other line is never answered
 /// ([`worker::Heeding::taking_simple_calls`]). The model is offered no
@@ -1076,19 +1076,6 @@ pub(crate) fn unless_simple(value: Option<String>) -> Option<String> {
 /// [`unless_simple`] with the switch given.
 pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<String> {
     value.filter(|_| !simple)
-}
-
-/// Whether `text` is only fillers ("Uh.", "Hmm, um."): a noise written with
-/// letters, never carried as a reply (#8772).
-pub(crate) fn filler_only(text: &str) -> bool {
-    const FILLERS: [&str; 10] = [
-        "uh", "um", "umm", "uhm", "er", "erm", "hmm", "hm", "mm", "mhm",
-    ];
-    let mut words = text
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .filter(|word| !word.is_empty())
-        .peekable();
-    words.peek().is_some() && words.all(|word| FILLERS.iter().any(|f| word.eq_ignore_ascii_case(f)))
 }
 
 /// `on` exactly, off unless set (#8114, the first builder's 08:54 and 08:57):
@@ -5238,7 +5225,7 @@ async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest:
                 shared.said_samples(request, part.len());
                 // The rest is the answer's own words, played on: it moves the
                 // end of the lamp's words on as the answer's packets do, so
-                // the 20 s window runs from where the lamp really stops, not
+                // the 45 s window runs from where the lamp really stops, not
                 // from its bridge line: a candidate cause of #9697's
                 // follow-ups held at 11 to 15 s (lamp-dbda, 11 Dec);
                 // unconfirmed.
@@ -7219,7 +7206,7 @@ impl Engine {
     }
 
     /// `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026): a checked short
-    /// sound with a word in it, not a filler, is judged by the one rule
+    /// sound with a word in it, including a hesitation, is judged by the one rule
     /// ([`worker::Heeding::taking_simple_calls`]), whose window runs from the
     /// end of the lamp's last words to the line's own start. Before any turn
     /// only.
@@ -7370,7 +7357,7 @@ impl Engine {
     /// the lamp's name after a calling greeting ("Hi Lamp.", "Hello,
     /// Lamp.", "Oh hi Lamp", "Hi Lamb."; never a bare "Lamb." or "Okay,
     /// lamb."; [`greeted_name_alone`]) is the name alone, as a call.
-    /// [`name_alone`] passes over "hey" and "ok" only, so in the 20 s
+    /// [`name_alone`] passes over "hey" and "ok" only, so in the 45 s
     /// window, where no call's wait ends the line and the coordinator sends
     /// no `Called`, "Hi Lamp." is answered at once as a window line (the
     /// code's behaviour, shown by the test; no such line is known to have
@@ -8619,7 +8606,7 @@ impl Engine {
     }
 
     /// With `LAMP_SIMPLE_CALL`: whether a line was let out only as begun
-    /// within 20 s of the lamp's words, with no "Hey Lamp", while those
+    /// within 45 s of the lamp's words, with no "Hey Lamp", while those
     /// words asked nothing. Such a line is offered no app's tools, so a
     /// stray "forty five minutes" changes no plan (the First builder on
     /// #7570, 7 Dec). Before any turn only.
@@ -10657,7 +10644,7 @@ impl Engine {
         // stop, the mute or a gap cut its words now, and a turn over ended
         // them already: they end here at the latest, in the route and the
         // rule, so a later line, told of the stop or not, never starts a
-        // fresh 20 s (Reviewer-three's P2 on #8892).
+        // fresh 45 s (Reviewer-three's P2 on #8892).
         self.shared.went_quiet();
         // `LAMP_NAME_WORDS`: a stopped turn's second read ends here.
         if let Some(rule) = &self.shared.name_rule {
@@ -13111,7 +13098,7 @@ async fn spoken(
     // so the question after it is still said by it.
     // `LAMP_NAME_ALONE_GREETED` (#9995): the name after a calling greeting
     // ("Hi Lamp.") is the name alone, as a call, though no call's wait ended it:
-    // in the 20 s window it waits for the line after it, and is held with
+    // in the 45 s window it waits for the line after it, and is held with
     // `LAMP_NAME_ALONE_LOOKS`, as the same words are when lamp-name's call
     // opened the line.
     // A short line that is the name as speech-to-text misheard it, after a
@@ -13330,9 +13317,6 @@ async fn spoken(
     // `LAMP_SHORT_REPLIES_CARRY` (#8772): in a conversation going on, a sound
     // with a word in it is judged as a line, the lamp's last words a question
     // or not.
-    // Only within the conversation's 20 s after the lamp's words, and never a
-    // filler: "Uh." is a noise written with a letter (the Reviewer-lead's
-    // P2s on #8781).
     let began_us = said.lock().map_or(0, |said| said.0);
     let until_us = shared.said_until_us.load(Ordering::Relaxed);
     let in_the_window =
@@ -13340,7 +13324,6 @@ async fn spoken(
     let carried_sound = marked
         && !asked_by_the_lamp
         && text.chars().any(char::is_alphanumeric)
-        && !filler_only(&text)
         && in_the_window
         && shared
             .sound_carries
@@ -13366,15 +13349,12 @@ async fn spoken(
         && text.chars().any(char::is_alphanumeric)
         && a_yes_held(&shared);
     // `LAMP_SIMPLE_CALL` (#8892, Reviewer-three's P2): a short sound with a
-    // word in it, not a filler, is judged by the one rule
+    // word in it, including a hesitation, is judged by the one rule
     // (`worker::Heeding::simple_verdict`), whose window runs from the end of
     // the lamp's last words to the line's own start, and whose call carries
     // 15 s: never the thread's 45 s (`sound_carries`), counted from its first
     // stored answer, which a long answer or a late transcript outlasts.
-    let simple_judges = marked
-        && shared.simple_call
-        && text.chars().any(char::is_alphanumeric)
-        && !filler_only(&text);
+    let simple_judges = marked && shared.simple_call && text.chars().any(char::is_alphanumeric);
     let answers = asked_by_the_lamp
         || carried_sound
         || answer_awaited
