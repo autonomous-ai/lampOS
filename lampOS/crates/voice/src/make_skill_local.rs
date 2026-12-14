@@ -2394,8 +2394,7 @@ fn make_with_by(
                 crate::made_counts::refused(&keeping.directory, made_skill::Maker::Voice);
                 // A remake's brief refused after its make was begun: it
                 // settles as a make that made nothing, told by its long
-                // make when let run on; else, its person told they'll hear,
-                // its line is said after a cut too.
+                // make when let run on. A queued remake keeps its failure line.
                 let let_go = begun.then(|| crate::long_make::settle(made_in)).flatten();
                 if let Some(directory) = let_go {
                     crate::long_make::settled(
@@ -2529,8 +2528,7 @@ fn make_with_by(
     if let Err(Refused(why, _)) = &made
         && why == made_skill::UNRELATED
     {
-        // Nothing made: after a cut it is said only while the person has
-        // not gone on with a line of their own (`worker::made_running`).
+        // Keep the failure for a queued make.
         MADE_LINE
             .with(|kept| kept.replace(Some((made_skill::UNRELATED.to_owned(), Outcome::Failed))));
         return json!({
@@ -2572,7 +2570,7 @@ fn make_with_by(
     {
         let told =
             crate::made_clash::asked(keeping, made, &clashes, made_in, std::time::Instant::now());
-        // Said after a cut: an older clash it let go is told first.
+        // A queued clash tells which earlier clash it displaced.
         let cut = crate::made_clash::cut_line(made, &clashes);
         let line = match told["dropped"].as_str() {
             Some(dropped) => format!("{} {cut}", crate::made_clash::dropped_line(dropped)),
@@ -4810,11 +4808,8 @@ std::thread_local! {
 }
 
 /// What a make finished on this thread came to, beside its line
-/// ([`take_said_outcome`]): told after a cut by what it is, never by its
-/// turn's answer, which a cut turn's lapsed scope makes an `error` whatever
-/// the make kept (lamp-9adf, 18 Nov, #7554's ROW at 2e864a0: request 86's
-/// `dim-light-at-night` clashed and was asked, yet "kept nothing" was
-/// journaled and its question never said).
+/// ([`take_said_outcome`]). A lapsed scope can give an error even
+/// for a skill that was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// Made, and on (or waiting for its yes).
@@ -4845,18 +4840,8 @@ pub fn take_said_line() -> Option<String> {
 }
 
 std::thread_local! {
-    /// Whether the make [`make_with`] last ran on this thread was changed
-    /// while it was made (#7912), until [`take_changed_here`] takes it.
+    /// Whether this make was changed before it finished.
     static CHANGED_HERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Whether the make last run on this thread was changed while it was made
-/// and made again (#7912): its person was told "you'll hear when it's
-/// ready", so a failure of it is said after a cut whatever they said
-/// since (#7936's ROW on lamp-9adf at 09ede55c76, 19 Nov 20:43). Taken
-/// once.
-pub fn take_changed_here() -> bool {
-    CHANGED_HERE.take()
 }
 
 /// [`take_said_line`], with what the make came to ([`Outcome`]).
@@ -5027,25 +5012,6 @@ fn recount(making: &[(u64, bool)]) {
 /// The count of makes under way ([`MakeUnderWay`]), as it changes.
 pub fn under_way() -> tokio::sync::watch::Receiver<u32> {
     under_way_sender().subscribe()
-}
-
-/// The newest request whose line the person said with words and the
-/// lamp answered ([`person_went_on`]).
-static WENT_ON: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// The second route answers `request`, a line heard with words: the
-/// person has gone on from any make whose turn was cut before it. A sound
-/// with no words, or a line held as not said to the lamp, never comes here
-/// (lamp-9adf, 18 Nov, #7554's ROW at 2e864a0: requests 6 and 17 heard 0
-/// words, and request 57 was held, yet each make they cut failed untold).
-pub fn person_went_on(request: u64) {
-    WENT_ON.fetch_max(request, std::sync::atomic::Ordering::AcqRel);
-}
-
-/// Whether the person went on ([`person_went_on`]) with a line after
-/// `request`'s: a cut make of `request` that kept nothing then says nothing.
-pub fn went_on_after(request: u64) -> bool {
-    WENT_ON.load(std::sync::atomic::Ordering::Acquire) > request
 }
 
 /// The skill for `request` (its `brief` made already) written by the
@@ -8241,8 +8207,6 @@ light = { dim = 1 }
         );
         assert!(told.get("made").is_none(), "{told}");
         assert!(!told.to_string().to_lowercase().contains("moon"), "{told}");
-        // Nothing made: a failure, never told after a cut once the person
-        // went on (`worker::made_running`).
         assert_eq!(
             take_said_outcome(),
             Some((made_skill::UNRELATED.to_owned(), Outcome::Failed))

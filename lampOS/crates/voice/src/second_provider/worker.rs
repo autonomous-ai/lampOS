@@ -6343,30 +6343,12 @@ async fn run_call(
             )),
         }
     };
-    // A skill made by voice goes on to the end if a cut ends its turn, and
-    // its line is then said through the say service ([`made_running`]), at
-    // the product's socket: a worker is given no `LAMP_SAY_SOCKET`.
-    // With `LAMP_MAKE_QUEUE`, the make that holds the queue's slot tells it
-    // once its line is given to its turn or said.
-    if made && queue_slot {
-        return made_running_ended(
-            request,
-            running,
-            say_made_line,
-            crate::make_skill_local::went_on_after,
-            move || {
-                crate::make_queue::said(request);
-            },
-        )
-        .await;
-    }
     if made {
-        return made_running(
-            request,
-            running,
-            say_made_line,
-            crate::make_skill_local::went_on_after,
-        )
+        return made_running(request, running, move || {
+            if queue_slot {
+                crate::make_queue::said(request);
+            }
+        })
         .await;
     }
     tokio::task::spawn_blocking(running)
@@ -6484,17 +6466,18 @@ fn run_queued_with(
     let running = std::thread::Builder::new()
         .name("lamp-voice-queued-make".into())
         .spawn(move || {
-            // A queued make's failure is always said: the person was told
-            // it comes next, and every later line of theirs is a going on.
-            made_on_this_thread(
-                request,
-                work,
-                say,
-                |_| false,
-                None,
-                std::sync::Weak::new(),
-                (pending, ended),
-            );
+            let (answer, made) = make_on_this_thread(request, work, std::sync::Weak::new());
+            // Only explicitly queued work has no live turn to answer.
+            let line = made
+                .map(|(line, _)| line)
+                .or_else(|| crate::make_queue::line_to_say(&answer.told));
+            if let Some(line) = line {
+                let line =
+                    crate::skill_write_yes::said_by_the_say_service(request, &line).unwrap_or(line);
+                say(line);
+            }
+            drop(pending);
+            drop(ended);
         });
     if running.is_err() {
         // The closure, and its `ended`, dropped: the queue goes on.
@@ -6513,43 +6496,11 @@ impl<F: FnOnce()> Drop for OnEnd<F> {
     }
 }
 
-/// A voice [`crate::made_skill::MAKE`] of `request`, `work`, run on the
-/// blocking pool: its answer given to its turn while the turn waits for
-/// it, nothing else said. The model of its next round says the line. A
-/// turn cut while the skill is made (lamp-9adf, 11 Nov 02:16 and 02:19:
-/// the lamp's own echo cut "I'll make it", the skill was made and put on,
-/// and the person never heard so) gives that round no answer: the make
-/// goes on, and its line ([`crate::make_skill_local::take_said_line`]) is
-/// given to `say` on a thread of its own, once. What it came to
-/// ([`crate::make_skill_local::Outcome`]) is read from the make itself,
-/// never from the answer, which a cut turn's lapsed scope makes an `error`
-/// whatever the make kept (#7554's ROW at 2e864a0, request 86). A clash is
-/// always said: its skill is made and waits for the person's choice, and a
-/// later line is told it too (`crate::made_clash::waiting_note`). A make
-/// that failed says nothing only when the person went on with a line of
-/// their own after it (`went_on`: heard with words, and answered; lamp-9adf,
-/// 17 Nov 18:10, "I couldn't make that" said 88 s after the next ask); a
-/// sound with no words, or a line held as not said to the lamp, is no
-/// going on, and its failure is said (#7554's ROW, requests 6, 17 and 57).
-/// Under way, and until that line is said, the make is
-/// [`crate::make_skill_local::Pending`].
+/// A voice make can finish after its turn is cut. Only the waiting turn
+/// can receive the answer. Release the queue slot on either path or panic.
 fn made_running(
     request: u64,
     work: impl FnOnce() -> crate::tools::ToolAnswer + Send + 'static,
-    say: impl FnOnce(String) + Send + 'static,
-    went_on: impl FnOnce(u64) -> bool + Send + 'static,
-) -> impl std::future::Future<Output = crate::tools::ToolAnswer> {
-    made_running_ended(request, work, say, went_on, || ())
-}
-
-/// [`made_running`], and `ended` run once the make's line was given to its
-/// turn, said through the say service, or there was none to say: the
-/// queue's slot let go (`LAMP_MAKE_QUEUE`, #7679).
-fn made_running_ended(
-    request: u64,
-    work: impl FnOnce() -> crate::tools::ToolAnswer + Send + 'static,
-    say: impl FnOnce(String) + Send + 'static,
-    went_on: impl FnOnce(u64) -> bool + Send + 'static,
     ended: impl FnOnce() + Send + 'static,
 ) -> impl std::future::Future<Output = crate::tools::ToolAnswer> {
     let pending = crate::make_skill_local::Pending::begin();
@@ -6560,15 +6511,13 @@ fn made_running_ended(
     let watched = std::sync::Arc::downgrade(&turn);
     let ended = OnEnd(Some(ended));
     tokio::task::spawn_blocking(move || {
-        made_on_this_thread(
-            request,
-            work,
-            say,
-            went_on,
-            Some(given),
-            watched,
-            (pending, ended),
-        );
+        let (answer, _) = make_on_this_thread(request, work, watched);
+        if given.send(answer).is_err() {
+            // No read-back was delivered. Never force the next line to answer it.
+            crate::skill_write_yes::drop_unheard_make(request);
+        }
+        drop(pending);
+        drop(ended);
     });
     async move {
         let _turn = turn;
@@ -6583,22 +6532,15 @@ fn made_running_ended(
     }
 }
 
-/// A voice make of `request`, `work`, on this (blocking) thread: its answer
-/// `given` to the turn that waits on it (`watched`), or, with the turn cut
-/// or no turn at all (`given` none: a make that waited its turn,
-/// `LAMP_MAKE_QUEUE`), its line said by `say` on a thread of its own, once.
-/// `held`, its `pending` and `ended`, are dropped once that line is given
-/// or said.
-fn made_on_this_thread<F: FnOnce() + Send + 'static>(
+/// Drain thread-local results on the same thread that produced them.
+fn make_on_this_thread(
     request: u64,
     work: impl FnOnce() -> crate::tools::ToolAnswer,
-    say: impl FnOnce(String) + Send + 'static,
-    went_on: impl FnOnce(u64) -> bool,
-    given: Option<tokio::sync::oneshot::Sender<crate::tools::ToolAnswer>>,
     watched: std::sync::Weak<()>,
-    held: (crate::make_skill_local::Pending, OnEnd<F>),
+) -> (
+    crate::tools::ToolAnswer,
+    Option<(String, crate::make_skill_local::Outcome)>,
 ) {
-    let (pending, ended) = held;
     crate::make_skill_local::set_turn(watched);
     // The agent's waiting line goes to this request's turn (#6749).
     crate::make_skill_agent::set_made_for(request);
@@ -6607,93 +6549,10 @@ fn made_on_this_thread<F: FnOnce() + Send + 'static>(
     // Under way while the work runs, not while its line waits to be said:
     // the lamp thinks for it even with its turn cut (#7418).
     let making = crate::make_skill_local::MakeUnderWay::begin(request);
-    let _ = crate::make_skill_local::take_changed_here();
     let answer = work();
     drop(making);
     crate::make_skill_agent::set_made_for(0);
-    let made = crate::make_skill_local::take_said_outcome();
-    // Changed while it was made (#7912): the change's own line is no going
-    // on from it, and its person was told they'll hear when it's ready.
-    let changed = crate::make_skill_local::take_changed_here();
-    let queued = given.is_none();
-    let answer = match given {
-        Some(given) => match given.send(answer) {
-            Ok(()) => {
-                drop(pending);
-                drop(ended);
-                return;
-            }
-            Err(answer) => answer,
-        },
-        None => answer,
-    };
-    use crate::make_skill_local::Outcome;
-    // A make that waited its turn and made nothing of its own to say, whose
-    // answer gives a line to say word for word (a core skill turned on,
-    // #7763): no turn says it, so it is said here.
-    let made = made.or_else(|| {
-        queued
-            .then(|| crate::make_queue::line_to_say(&answer.told))
-            .flatten()
-            .map(|line| (line, Outcome::Made))
-    });
-    let Some((line, outcome)) = made else {
-        if queued {
-            eprintln!(
-                "lamp-voice second: request {request}: a make that waited its turn ran, and nothing was made to say"
-            );
-        } else {
-            eprintln!(
-                "lamp-voice second: request {request}: its turn was cut while make_skill ran, and nothing was made to say"
-            );
-        }
-        return;
-    };
-    // Failed, and the person went on since (lamp-9adf, 17 Nov 18:10: a
-    // make cut by the next ask failed 88 s later, and "I couldn't make
-    // that" was said in a later, unrelated turn): nothing is said.
-    // A make changed while it was made is said whatever followed (#7936's
-    // ROW on lamp-9adf at 09ede55c76: request 7's "make it seven thirty
-    // instead" read as going on from request 6, and its failed remake was
-    // never said).
-    if outcome == Outcome::Failed && !changed && went_on(request) {
-        eprintln!(
-            "lamp-voice second: request {request}: its turn was cut while make_skill ran, and it kept nothing; the person went on with a line of their own: nothing is said"
-        );
-        return;
-    }
-    let came_to = match outcome {
-        Outcome::Made => "and the skill was made",
-        Outcome::Clash => "and the made skill clashes, its choice waiting",
-        Outcome::Failed => "and it kept nothing, the person not gone on",
-    };
-    if queued {
-        eprintln!(
-            "lamp-voice second: request {request}: a make that waited its turn ran, {came_to}: its line is said through the say service"
-        );
-    } else {
-        eprintln!(
-            "lamp-voice second: request {request}: its turn was cut while make_skill ran, {came_to}: its line is said through the say service"
-        );
-    }
-    // No model round saw the make's answer, so its wait is an app
-    // make's: the line after the say-back must answer it (#7245).
-    // A make with code is said back word for word in place of its cut
-    // code line, so the yes after it is heard whole is forced; one that
-    // also sends keeps its cut write line.
-    let line = crate::skill_write_yes::said_by_the_say_service(request, &line).unwrap_or(line);
-    let saying = std::thread::Builder::new()
-        .name("lamp-voice-made-line".into())
-        .spawn(move || {
-            say(line);
-            drop(pending);
-            drop(ended);
-        });
-    if saying.is_err() {
-        eprintln!(
-            "lamp-voice second: request {request}: the made skill's line couldn't be said: no thread"
-        );
-    }
+    (answer, crate::make_skill_local::take_said_outcome())
 }
 
 /// The Policy's decisions for the lamp's actions on this route, when they
