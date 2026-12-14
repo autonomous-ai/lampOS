@@ -29,6 +29,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.104 · not released
 
 - `lm sim`'s Mirror says when the camera picture is the simulated test card, and how to use a webcam.
+- A move sent to the simulated lamp's `body/mood` no longer takes `queue`: the real lamp's move queue is gone.
 
 ## 0.1.103 · not released
 
