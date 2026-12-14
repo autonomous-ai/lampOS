@@ -1,5 +1,7 @@
 # Kỹ năng vật lý: tạo bằng giọng nói
 
+Đèn bỏ qua `LAMP_MAKE_NO_ASKS`. Các mô tả về tùy chọn này bên dưới dành cho phiên bản cũ. Yêu cầu bằng giọng nói vẫn qua bước xác nhận và kiểm tra xung đột kỹ năng.
+
 Trang này chỉ dịch phần mới về kỹ năng tạo bằng giọng nói. Toàn bộ thiết
 kế kỹ năng là [skills.md](../skills.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
