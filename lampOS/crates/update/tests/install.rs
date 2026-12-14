@@ -5392,13 +5392,6 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     assert_eq!(
         bedtime.permissions,
         lamp_skills::Permissions {
-            topics: vec![
-                "humans/faces/tracked".into(),
-                "voice/state".into(),
-                "voice/heard".into()
-            ],
-            speak: true,
-            light: true,
             output_limits: true,
             ..Default::default()
         }

@@ -2928,7 +2928,7 @@ impl Skill {
                     .map(|_| (watch::VOICE.to_owned(), "a watch's arrivals by sound")),
             )
             .chain(
-                self.is_routine()
+                (self.is_routine() && !self.steps.is_empty())
                     .then(|| (VoiceState::TOPIC.to_owned(), "a routine's quiet gate")),
             )
             // Last, so a topic read for anything else keeps that reason, and
@@ -4844,6 +4844,18 @@ fn manifest(
         }
     } else if file.startle.is_some() {
         return Err("[startle] belongs only to a skill granted core = [\"startle\"]".into());
+    } else if file.limits.is_some()
+        && kind == SkillKind::Core
+        && triggers.is_empty()
+        && file.tool.is_none()
+        && !by_words
+        && file.steps.is_empty()
+    {
+        // A core night schedule can publish ceilings without any presentation.
+        // Validate the limits and their grant below, just like an active routine.
+        if file.ask.is_some() || !file.conditions.is_empty() {
+            return Err("limits alone take no [ask] or [[while]]".into());
+        }
     } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
         return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
     }
