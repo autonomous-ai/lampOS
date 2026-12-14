@@ -2991,11 +2991,6 @@ pub fn serve(
         {
             crate::history_privacy::start(root);
         }
-        crate::history_send::start_from_environment(
-            &config.llm_base_url,
-            config.llm_key.expose(),
-            socket,
-        );
         // As the Live route starts it: each known person's memory apart.
         crate::remember::start(
             socket.clone(),
