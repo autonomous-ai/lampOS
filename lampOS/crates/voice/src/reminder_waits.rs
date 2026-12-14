@@ -35,12 +35,9 @@ use lamp_msgs::{Decision, SkillAsk};
 use std::collections::VecDeque;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Where the coordinator reads the switch: `on` exactly, off unless set.
-pub const ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
-
-/// Whether [`ENVIRONMENT`] is on in this process.
+/// The live voice keeps the normal reminder timeout.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    false
 }
 
 /// The longest a due reminder waits on the Policy's hold, from when it was
@@ -178,7 +175,7 @@ impl Watch {
             Ok(watch) => Some(watch),
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: a reminder cannot wait for the Policy, so its own 10 s stand: {error} ({ENVIRONMENT})"
+                    "lamp-voice: a reminder cannot wait for the Policy, so its own 10 s stand: {error}"
                 );
                 None
             }

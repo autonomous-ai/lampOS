@@ -126,11 +126,6 @@ pub fn rest_requests_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// Asleep for the night, the voice thinking does not wake the lamp, only
-/// its own answer does (#1672), and its counted name stirs it rather than
-/// waking it (#4285); the same switch as lamp-skills'. Off unless set.
-pub const REST_THROUGH_SOUNDS_ENVIRONMENT: &str = "LAMP_REST_THROUGH_SOUNDS";
-
 pub fn rest_through_sounds_on(value: Option<&str>) -> bool {
     value == Some("on")
 }

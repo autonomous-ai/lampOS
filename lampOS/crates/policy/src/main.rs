@@ -72,7 +72,7 @@ acts on it. See docs/policy.md.\n\
                  judges a hello at the lull. Never while the voice listens, thinks or speaks. Needs\n\
                  --hello. Off unless set: all talk counts\n\
   --act attention  \"is this said to the lamp?\" is published with shadow false, so that the voice\n\
-                 holds the lamp's actions on a stay_quiet (LAMP_POLICY_HOLDS_ACTIONS=on); speech\n\
+                 can observe a stay_quiet decision. Speech\n\
                  is not held. Off unless set\n\
   --rules        the progress and hello questions, and the moment question with --gate, obey what\n\
                  the people at the lamp asked about it speaking first (memory/rules): never, not in\n\
@@ -536,21 +536,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         // Answering skills, the moment question too, with a judge of its
         // own (#939).
         Some(if arguments.gate {
-            // `LAMP_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set
-            // is held only until a natural pause (`moment::REMINDER_QUIET`).
-            let reminder_at_a_pause = std::env::var(moment::REMINDER_AT_A_PAUSE_ENVIRONMENT)
-                .is_ok_and(|value| value == "on");
-            if reminder_at_a_pause {
-                eprintln!(
-                    "lamp-policy: a reminder the person set is held only while the voice listens, thinks or speaks, or within {} s after it stopped or a line was heard; what the lamp starts itself waits for its 15 s of quiet ({})",
-                    moment::REMINDER_QUIET.as_secs(),
-                    moment::REMINDER_AT_A_PAUSE_ENVIRONMENT
-                );
-            }
             let options = moment::Options {
                 act_addon: arguments.act_addon,
                 by_rule: arguments.gate_by_rule,
-                reminder_at_a_pause,
+                reminder_at_a_pause: false,
                 ..moment::Options::new(arguments.deadline, local)
             };
             hello.with_moment(Moment::start(judge()?, options)?)

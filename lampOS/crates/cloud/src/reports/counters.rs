@@ -2,9 +2,7 @@
 //! "Report counters"): an added field under `lamp-report/1`, `metrics`, in
 //! Backend's B10 shape (#6256, 12 Nov, with Twelve's `mqtt` block). Every
 //! value counts what happened since the last report the broker took, in
-//! fixed buckets: no per-event data, no ids, no words. Off unless
-//! [`ENVIRONMENT`] is `on`; then still only with the person's yes, as every
-//! report.
+//! fixed buckets: no per-event data, no ids, no words. Disabled in the product.
 //!
 //! - `voice_turn_ms`: end of speech to an answer's first audio, from the
 //!   voice's `voice/turn_time`.
@@ -19,8 +17,6 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// `on` adds `metrics`, in `lamp-cloud`, `lamp-voice` and `lamp-setup`.
-pub const ENVIRONMENT: &str = "LAMP_REPORT_COUNTERS";
 /// B10's bucket edges: a value is in the first bucket whose edge it is
 /// under, and past the last in the last.
 pub const VOICE_TURN_EDGES_MS: [u64; 6] = [500, 1_000, 1_500, 2_000, 3_000, 5_000];
@@ -62,7 +58,7 @@ pub fn read_wifi(path: &Path) -> [u64; 5] {
 
 /// Whether the switch is on in this environment.
 pub fn on_from_environment() -> bool {
-    super::switched_on(std::env::var(ENVIRONMENT).ok().as_deref())
+    false
 }
 
 /// The bucket `value` falls in among `edges`.

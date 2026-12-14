@@ -101,11 +101,6 @@ impl Options {
     }
 }
 
-/// Where the policy reads [`Options::reminder_at_a_pause`]: `on` exactly, off
-/// unless set. The same switch has lamp-skills ask the Policy again about a
-/// reminder it holds, and lamp-voice wait for its say (`docs/switches.md`).
-pub const REMINDER_AT_A_PAUSE_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
-
 /// With [`Options::reminder_at_a_pause`], how long after the last talk a
 /// reminder the person set may be said: a natural pause, the voice not
 /// listening, thinking or speaking, and none of that nor a line heard for

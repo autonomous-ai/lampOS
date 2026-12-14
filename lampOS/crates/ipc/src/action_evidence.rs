@@ -17,7 +17,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const ENVIRONMENT: &str = crate::actions_done::ENVIRONMENT;
 pub const QUEUE_CAPACITY: usize = 64;
 const CHECKPOINT_EVERY: Duration = Duration::from_secs(1);
 const SOURCE_KNOWN: u64 = 1;
@@ -91,25 +90,11 @@ impl Reporter {
     }
 
     pub fn from_environment_at(
-        server: ActionServer,
-        capabilities: &[ActionCapability],
-        root: Option<&Path>,
+        _server: ActionServer,
+        _capabilities: &[ActionCapability],
+        _root: Option<&Path>,
     ) -> Self {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
-            return Self::default();
-        }
-        let root = root.map(Path::to_path_buf);
-        Self::spawn(server, capabilities, move || {
-            let bus = match root {
-                Some(root) => Bus::new(root)?,
-                None => Bus::from_environment()?,
-            };
-            publishers(&bus, server)
-        })
-        .unwrap_or_else(|_| {
-            eprintln!("actions/done: observation worker unavailable");
-            Self::default()
-        })
+        Self::default()
     }
 
     pub fn new(

@@ -4,14 +4,11 @@
 //! reset plan), which `lamp-cloud` reads at a health report and never sends
 //! after the person's no: they wait here until the lamp's first report goes
 //! through, so a lamp that joined after some failures still tells of them.
-//! Numbers only: no network name, password or reason text. Off unless
-//! [`ENVIRONMENT`] is `on` in setup's environment.
+//! Numbers only: no network name, password or reason text. Disabled in setup.
 use crate::wifi::{Joined, Reason};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// `on` counts; anything else: nothing is written.
-pub const ENVIRONMENT: &str = "LAMP_REPORT_COUNTERS";
 /// Where the totals are, beside setup's record of the reports answer.
 pub const FILE: &str = "/etc/lampOS/setup/wifi-setup.json";
 
@@ -58,7 +55,7 @@ impl Totals {
 
 /// Whether the switch is on in this environment.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    false
 }
 
 /// The totals in `path`; zero when there is no file or it can't be read.
