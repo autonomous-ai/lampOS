@@ -684,7 +684,6 @@ fn census_leaving_out(left_out: &[&str]) -> Census {
 /// the face gap's hold in `memory_scope`, the speaking faces' two in
 /// `speaking_faces`.
 const THROUGH_HELPERS: &[(&str, &str)] = &[
-    ("LAMP_FACE_GAP_HOLD", "memory_scope::gap_from_environment"),
     (
         "LAMP_FACE_NO_FACE_HOLD",
         "memory_scope::gap_from_environment",

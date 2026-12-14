@@ -25,12 +25,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Only the exact value `on`: a known face lost for a few seconds keeps its
-/// memory scope through the gap ([`GAP`]), while the eyes see no face at all
-/// (#2176 row 5b). Off, the scope is the room's as soon as the face's 4 s
-/// freshness ends, as before.
-pub const GAP_ENVIRONMENT: &str = "LAMP_FACE_GAP_HOLD";
-
 /// How long past its last fresh sighting (the known file's 4 s freshness, so
 /// about 16 s after the eyes last saw it), and past the end of the lamp's
 /// last answer to them, a known face's scope is held while the eyes see no
@@ -45,7 +39,7 @@ pub const GAP_ENVIRONMENT: &str = "LAMP_FACE_GAP_HOLD";
 pub const GAP: Duration = Duration::from_secs(12);
 
 /// Only the exact value `on`: the sticky identity plan's T1
-/// (`docs/face-recognition-sticky-identity-plan.md`). [`GAP_ENVIRONMENT`]'s
+/// (`docs/face-recognition-sticky-identity-plan.md`). the short hold's
 /// hold, widened to the conversation's own bounds: a known face lost with no
 /// face in view keeps the conversation's person for up to [`NO_FACE_SEEN`]
 /// past its last fresh sighting and [`NO_FACE_QUIET`] past the lamp's last
@@ -55,7 +49,7 @@ pub const GAP: Duration = Duration::from_secs(12);
 /// read, kept and journalled as theirs ([`ScopeSnapshot::sticky`]), but runs
 /// no forget, correction, rule or yes, and is never the owner present or
 /// alone. Only another known face matched, or a face in view, ends it
-/// sooner. Off: [`GAP_ENVIRONMENT`] alone, as before.
+/// sooner. With this policy off, a lost face is not held.
 pub const NO_FACE_HOLD_ENVIRONMENT: &str = "LAMP_FACE_NO_FACE_HOLD";
 
 /// With [`NO_FACE_HOLD_ENVIRONMENT`], how long past a known face's last
@@ -77,7 +71,7 @@ pub struct Gap {
 }
 
 impl Gap {
-    /// One window for both bounds, as [`GAP_ENVIRONMENT`] has it.
+    /// One window for both bounds, as the short face hold has it.
     pub fn both(gap: Duration) -> Self {
         Self {
             seen: gap,
@@ -94,26 +88,14 @@ impl Gap {
     }
 }
 
-/// [`Gap::no_face`] when [`NO_FACE_HOLD_ENVIRONMENT`] is `on`; else [`GAP`]
-/// when [`GAP_ENVIRONMENT`] is.
+/// Hold a lost face only when the no-face policy is enabled.
 pub fn gap_from_environment() -> Option<Gap> {
-    let on = |name: &str| std::env::var(name).as_deref() == Ok("on");
-    gap_of(on(NO_FACE_HOLD_ENVIRONMENT), on(GAP_ENVIRONMENT))
-}
-
-/// The hold for the two switches, each on or not: the no-face hold wins.
-fn gap_of(no_face: bool, gap: bool) -> Option<Gap> {
-    if no_face {
-        Some(Gap::no_face())
-    } else {
-        gap.then_some(Gap::both(GAP))
-    }
+    (std::env::var(NO_FACE_HOLD_ENVIRONMENT).as_deref() == Ok("on")).then(Gap::no_face)
 }
 
 /// [`gap_from_environment`] as `var` gives the switches.
 pub fn gap_from(var: impl Fn(&str) -> Option<String>) -> Option<Gap> {
-    let on = |name: &str| var(name).as_deref() == Some("on");
-    gap_of(on(NO_FACE_HOLD_ENVIRONMENT), on(GAP_ENVIRONMENT))
+    (var(NO_FACE_HOLD_ENVIRONMENT).as_deref() == Some("on")).then(Gap::no_face)
 }
 
 /// How a look's name came (S5 on #9374): freshly matched, or held. A held
@@ -161,7 +143,7 @@ impl Naming {
 pub struct ScopeSnapshot {
     person: Option<Arc<str>>,
     /// A known face's scope kept only by its held gap, not seen now
-    /// (`LAMP_FACE_GAP_HOLD`): its line is answered from the conversation as
+    /// (the short face hold): its line is answered from the conversation as
     /// it stood, never from memory's reads, and runs no held forget (the
     /// first builder's 22:10 and 01:43 on #2265).
     held: bool,
@@ -401,7 +383,7 @@ pub fn room_line(
 pub struct FaceCache {
     generation: AtomicU64,
     face: Mutex<Option<CachedFace>>,
-    /// [`GAP`], when held ([`GAP_ENVIRONMENT`]), or [`Gap::no_face`]
+    /// [`GAP`], when held (the short face hold), or [`Gap::no_face`]
     /// ([`NO_FACE_HOLD_ENVIRONMENT`]).
     gap: Option<Gap>,
     /// The end of the newest fresh sighting of a known face, for why a line
@@ -702,7 +684,7 @@ impl FaceCache {
             // The plan's T1 (`LAMP_FACE_NO_FACE_HOLD`, [`Gap::no_face`]): the
             // conversation's person held, read, kept and journalled as
             // theirs, but sticky: no forget, correction, rule or yes, never
-            // the owner present or alone. `LAMP_FACE_GAP_HOLD`'s 12 s: held,
+            // the owner present or alone. the short hold's 12 s: held,
             // told only, as before.
             let reads = gap == Gap::no_face();
             // `..whom` keeps whether the eyes held its name: the hold of a
@@ -4103,14 +4085,9 @@ mod tests {
             })
         };
         assert_eq!(with(&[]), None);
-        assert_eq!(with(&[(GAP_ENVIRONMENT, "on")]), Some(Gap::both(GAP)));
         assert_eq!(
             with(&[(NO_FACE_HOLD_ENVIRONMENT, "on")]),
             Some(Gap::no_face())
-        );
-        assert_eq!(
-            with(&[(NO_FACE_HOLD_ENVIRONMENT, "On"), (GAP_ENVIRONMENT, "on")]),
-            Some(Gap::both(GAP))
         );
         assert_eq!(with(&[(NO_FACE_HOLD_ENVIRONMENT, "1")]), None);
         // Nobody ever known: the room's, and its reason said so.

@@ -1561,16 +1561,6 @@ pub(crate) fn services_on_the_lamp(
             super::net::CHAT_WARM_AFTER_KEPT.as_secs()
         );
     }
-    // A speech socket opened as each answer begins (#2135's row).
-    let speech_socket = std::env::var(super::services::SPEECH_SOCKET_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if speech_socket {
-        eprintln!(
-            "lamp-voice second: a speech socket is opened as each answer begins, for its first piece (LAMP_SECOND_SPEECH_SOCKET)"
-        );
-    }
     // The relay's near addresses, asked in the background (#2882): always
     // on a lamp; never in a test, whose fixture is no relay to ask.
     if cfg!(not(test)) {
@@ -1614,7 +1604,7 @@ pub(crate) fn services_on_the_lamp(
         .asking_for_the_stop_words(stop_terms)
         .warming_the_chat(warm)
         .warming_the_speech(true)
-        .speaking_on_a_socket(speech_socket))
+        .speaking_on_a_socket(false))
 }
 
 /// What the relay's near addresses may take (#2882):
@@ -3295,23 +3285,13 @@ pub fn serve(
     // (#2901).
     let speech_tags = {
         let provider = crate::second_config::TtsProvider::ElevenLabs;
-        let socket = (std::env::var(crate::second_provider::SPEECH_SOCKET_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on"))
-        .then(|| {
-            std::env::var(crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT)
-                .ok()
-                .filter(|model| !model.trim().is_empty())
-                .unwrap_or_else(|| super::net::default_model(provider).to_owned())
-        });
         route.voice_provider(config.tts_provider) == Some(provider)
             && crate::second_provider::speech_tags::read_by(
                 config
                     .tts_model
                     .as_deref()
                     .unwrap_or(super::net::default_model(provider)),
-                socket.as_deref(),
+                None,
             )
     };
     let net = services(
@@ -3498,7 +3478,7 @@ pub fn serve(
         .map(crate::known_faces::known_file_of)
         .filter(|_| socket.is_some());
     let scope_file = who.clone();
-    // With LAMP_FACE_GAP_HOLD, a known face lost for a few seconds with no
+    // With the short face hold, a known face lost for a few seconds with no
     // face in view keeps its memory scope (#2176 row 5b).
     // The eyes' faces in view, read beside the known file for that hold;
     // without them nothing can be held, so the hold is off.
@@ -3517,11 +3497,8 @@ pub fn serve(
         (Some(gap), Some(_)) if gap == crate::memory_scope::Gap::no_face() => eprintln!(
             "lamp-voice second: a known face lost with no face in view keeps the conversation's person, told from the conversation only, for up to 30 s with no face and 2 min with nothing said (LAMP_FACE_NO_FACE_HOLD)"
         ),
-        (Some(_), Some(_)) => eprintln!(
-            "lamp-voice second: a known face lost for a few seconds, with no face in view and while the lamp answers them, keeps its memory scope (LAMP_FACE_GAP_HOLD)"
-        ),
         (None, None) if crate::memory_scope::gap_from_environment().is_some() => eprintln!(
-            "lamp-voice second: LAMP_FACE_GAP_HOLD or LAMP_FACE_NO_FACE_HOLD is on but there is no bus to read the eyes' faces from, so no face is held"
+            "lamp-voice second: LAMP_FACE_NO_FACE_HOLD is on but there is no bus to read the eyes' faces from, so no face is held"
         ),
         _ => {}
     }
@@ -7855,7 +7832,7 @@ pub(crate) fn health_fact(
 ///
 /// With `--attention-near`, also how far the room microphone rose over its
 /// quiet during the line (`room/sound`), sampled as the Live worker samples
-/// it. With `--addressed` (`LAMP_ADDRESSED=on`), whether the line was said
+/// it. With `--addressed` (addressed), whether the line was said
 /// to the lamp from close to it ([`crate::addressed`]): the room
 /// microphone's rise and the eyes' close faces turned to the lamp over the
 /// line's sound, judged once for each request and published on
@@ -8609,7 +8586,7 @@ pub(super) struct HeedingFlags {
     pub(super) name_or_follow_up: bool,
     /// `LAMP_SPOKEN_STOP_ENDS`.
     pub(super) spoken_stop_ends: bool,
-    /// `LAMP_GOING_ON_SAME_ONE`.
+    /// the same-speaker rule.
     pub(super) going_on_same_one: bool,
     /// `LAMP_TURNED_AWAY`.
     pub(super) turned_away: bool,
@@ -11141,7 +11118,7 @@ impl Heeding {
 
     /// In a busy room, a conversation going on holds only for the one the
     /// lamp answered ([`crate::going_on_same_one`],
-    /// `LAMP_GOING_ON_SAME_ONE=on`).
+    /// the same-speaker rule).
     pub(crate) fn going_on_only_for_the_same_one(&mut self) {
         self.going_on_same_one = true;
     }
@@ -13295,7 +13272,7 @@ impl Heeding {
     }
 
     /// Whether `request` was judged in a busy room: a line that may follow
-    /// on from the lamp is not told so there (`LAMP_FOLLOWS_ON`), as on the
+    /// on from the lamp is not told so there (follows on), as on the
     /// Live route.
     pub(crate) fn judged_busy(&self, request: u64) -> bool {
         self.busy == Some(request)
@@ -15166,7 +15143,7 @@ pub(crate) fn keep_admitted(event: &ProviderOutput, lease: &crate::memory_scope:
 }
 
 /// Keeps a line's exchange out of the journal for its admitted scope
-/// (`lease`): a held one (`LAMP_FACE_GAP_HOLD`, `LAMP_FACE_NO_FACE_HOLD`, a
+/// (`lease`): a held one (the short face hold, `LAMP_FACE_NO_FACE_HOLD`, a
 /// carry). A carried line read as its person's (the sticky plan's T9) is
 /// journalled in their record: it was carried only with their
 /// own face the one face in view through it and no other voice
@@ -15206,7 +15183,7 @@ fn keep_scoped(
     if lease.is_some_and(|lease| !lease.is_current()) {
         return;
     }
-    // A line held only by a known face's gap (`LAMP_FACE_GAP_HOLD`) may not
+    // A line held only by a known face's gap (the short face hold) may not
     // be theirs: it is never journalled, as theirs or anyone's, so it is kept
     // out before its words reach the thread or its end hands anything on
     // (the reviewer's P2 on #2616). Its exchange stays in the spoken thread,
@@ -18371,7 +18348,7 @@ mod tests {
     /// #2191 (lamp-52e6, 20 Oct 15:2x): in a busy room, after the lamp
     /// answered one named line, office talk between two others that came
     /// within the going-on window was answered, "a conversation with the
-    /// lamp is going on". With `LAMP_GOING_ON_SAME_ONE=on` such a line is
+    /// lamp is going on". With the same-speaker rule such a line is
     /// held; a reply to the lamp's question, a face turned to it, and a
     /// quiet room are as before.
     #[test]
@@ -22973,7 +22950,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Tests' map on #1712 (20:11), (1): `LAMP_ADDRESSED` on the second
+    /// Tests' map on #1712 (20:11), (1): addressed on the second
     /// route. In a busy room a line with no name, no conversation going on
     /// and nobody seen turned to the lamp is held; with `--addressed`, the
     /// same line said loud at the desk while a close face was turned to the
@@ -27038,9 +27015,7 @@ mod tests {
                 spoken_stop_ends: set(crate::spoken_stop::arguments(var(
                     crate::spoken_stop::ENVIRONMENT,
                 ))),
-                going_on_same_one: set(crate::going_on_same_one::arguments(var(
-                    crate::going_on_same_one::ENVIRONMENT,
-                ))),
+                going_on_same_one: false,
                 turned_away: set(crate::turned_away::arguments(var(
                     crate::turned_away::ENVIRONMENT,
                 ))),
@@ -27245,7 +27220,6 @@ mod tests {
     /// does not set: off on the lamp as in the tests. Each is checked
     /// absent from the unit.
     const NOT_IN_THE_UNIT: &[(&str, &str)] = &[
-        ("attention::near_rise_db", "LAMP_ATTENTION_NEAR_CALIBRATED"),
         ("walk_v2::on", "LAMP_ONBOARDING_WALK_V2"),
         ("Heeding::checking_the_voice", "LAMP_SAME_VOICE_CALLER_ONLY"),
         (
@@ -29706,7 +29680,7 @@ mod tests {
         assert!(!quiet.policy_turn(6).lamp_spoke_lately);
     }
 
-    /// Tests' map on #1712 (20:11), (2): `LAMP_CUT_INS_NOT_TALK` on the second
+    /// Tests' map on #1712 (20:11), (2): the cut-in exclusion on the second
     /// route as the only voice. The room this route keeps (`keeping_room`)
     /// leaves lines said over the lamp's own answer out of its talk, as the
     /// Live worker's room does: three such lines left alone do not make it
@@ -29815,7 +29789,7 @@ mod tests {
         assert_eq!(judged(false), None, "with on alone, played");
     }
 
-    /// #1712, item 4 (`LAMP_FOLLOWS_ON`): the rule knows which line it
+    /// #1712, item 4 (follows on): the rule knows which line it
     /// judged in a busy room, so that line is not told it may follow on.
     #[test]
     fn a_line_judged_in_a_busy_room_is_known_as_judged_busy() {

@@ -139,33 +139,13 @@ pub const NEAR_SCORE: f32 = lamp_near_call::SCORE;
 /// Close: the room microphone this far over its quiet during the request,
 /// unless this home's own bar is used ([`near_rise_db`]).
 pub const NEAR_RISE_DB: f32 = lamp_near_call::DEFAULT_RISE_DB;
-/// `on`: the near rule's bar is this home's, measured at setup from the
-/// person's own chair (#753, `lamp_near_call::FILE`), in place of
-/// [`NEAR_RISE_DB`]. Off unless set; without a fitting file the bar stays.
-/// Passed to the Live and the second route's workers, which judge with it.
-pub const NEAR_CALIBRATED_ENVIRONMENT: &str = "LAMP_ATTENTION_NEAR_CALIBRATED";
 /// How often the file is looked at again: a new measurement is used within
 /// this, with no restart.
 pub const NEAR_READ_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// The near rule's bar now, in dB over the room's quiet: this home's with
-/// [`NEAR_CALIBRATED_ENVIRONMENT`] on and a file that fits, else
-/// [`NEAR_RISE_DB`]. Looks at the file at most every [`NEAR_READ_EVERY`],
-/// and reads it only when it has changed. The journal says the bar in use
-/// when it changes.
+/// The near threshold in dB above the room noise floor.
 pub fn near_rise_db() -> f32 {
-    static BAR: std::sync::OnceLock<Option<std::sync::Mutex<NearBar>>> = std::sync::OnceLock::new();
-    BAR.get_or_init(|| {
-        (std::env::var(NEAR_CALIBRATED_ENVIRONMENT).ok().as_deref() == Some("on"))
-            .then(|| std::sync::Mutex::new(NearBar::new(lamp_near_call::FILE.into())))
-    })
-    .as_ref()
-    .and_then(|bar| {
-        bar.lock()
-            .ok()
-            .map(|mut bar| bar.now(std::time::Instant::now()))
-    })
-    .unwrap_or(NEAR_RISE_DB)
+    NEAR_RISE_DB
 }
 
 /// This home's bar as last read from its file ([`near_rise_db`]).
@@ -224,7 +204,7 @@ impl NearBar {
 }
 const NAMED_NEAR: &str = "its name was heard close to the lamp";
 /// The reason an answer is let out for a request said to the lamp from
-/// close to it (`crate::addressed`, `LAMP_ADDRESSED=on`).
+/// close to it (`crate::addressed`, addressed).
 pub const ADDRESSED: &str = "someone close to the lamp and turned to it spoke";
 
 /// Take a leading `--attention-near` off a worker's flags, after
@@ -4116,7 +4096,7 @@ impl Attention {
     /// going on, whether or not `spoken_to` is on: lamp-52e6 and lamp-4ace
     /// run without it, and there [`Self::played_on_the_conversation_alone`]
     /// is never true. The going-on holds read this one
-    /// (`LAMP_GOING_ON_SAME_ONE`; 20 Oct at
+    /// (the same-speaker rule; 20 Oct at
     /// 22:4x).
     pub fn played_only_as_going_on(&self) -> bool {
         self.going_on_alone && matches!(self.verdict, Some(Verdict::Play(_)))

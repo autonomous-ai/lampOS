@@ -8035,7 +8035,7 @@ static NOTE: Mutex<String> = Mutex::new(String::new());
 /// Requests in which the lamp was asked to keep or forget something.
 static KEPT_OUT: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 /// Requests admitted held only by a known face's gap
-/// (`LAMP_FACE_GAP_HOLD`, [`held_by_gap`]): their line may be someone
+/// (the short face hold, [`held_by_gap`]): their line may be someone
 /// else's, so their reply never marks a dated follow-up (reviewer-two on
 /// #2894). Apart from [`KEPT_OUT`], which a remember or forget also sets
 /// and which must not stop a mark. The newest [`GAP_HELD_MOST`].
@@ -8187,7 +8187,7 @@ fn room_facts(socket: &Path, within: Duration) -> Option<lamp_msgs::Rules> {
 }
 
 /// The request used a function that keeps or forgets, or its line was held
-/// only by a known face's gap (`LAMP_FACE_GAP_HOLD`): its exchange stays out
+/// only by a known face's gap (the short face hold): its exchange stays out
 /// of the journal. Marking a request again keeps one entry, so a long
 /// answer marked at each piece pushes no other request out. True only when
 /// this call marked it: it was not kept out before.
@@ -8236,7 +8236,7 @@ pub fn forget_called(request: u64, name: &str) -> bool {
 }
 
 /// The request was admitted held only by a known face's gap
-/// (`LAMP_FACE_GAP_HOLD`): kept out of the journal ([`keep_out`]), and its
+/// (the short face hold): kept out of the journal ([`keep_out`]), and its
 /// admission is not its person's own, so its reply never marks their
 /// dated follow-up (reviewer-two on #2894: a line in the gap may be B's,
 /// and must not spend A's event). The lamp's reply in a request admitted
@@ -32775,7 +32775,7 @@ mod tests {
         assert!(client.context.lock().unwrap().asking.is_empty());
     }
 
-    /// Reviewer-two on #2894 (`LAMP_FACE_GAP_HOLD`): A is offered their
+    /// Reviewer-two on #2894 (the short face hold): A is offered their
     /// wedding and leaves view; a line in the gap, admitted held as A's,
     /// gets a reply asking about it: no mark and no journal exchange, as it
     /// may be B's. A seen again and asked marks it, once.
@@ -45745,7 +45745,7 @@ mod tests {
         assert_eq!(read[4]["source_ids"], json!([5]));
     }
 
-    /// The reviewer's P2 on #2616 (`LAMP_FACE_GAP_HOLD`): A is answered and
+    /// The reviewer's P2 on #2616 (the short face hold): A is answered and
     /// leaves view; within the gap someone says a plain line, admitted held
     /// as A's. It is never sent to Days, as A's or anyone's, though it stays
     /// in the spoken thread; A's seen lines before and after it are A's.

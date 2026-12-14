@@ -678,7 +678,7 @@ struct Setup {
     service: Service,
     /// `LAMP_CUT_KEEPS_NAME=on` (#782).
     cut_keeps_name: bool,
-    /// `LAMP_FOLLOWS_ON=on` (#829).
+    /// follows on (#829).
     follows_on: bool,
     /// The speaker says what it played out and retires each answer's last
     /// block, so that an answer that plays settles ([`SpeakerPeer`]).
@@ -1970,7 +1970,7 @@ fn question_then_one_twenty_two_seconds_on(block: u64) -> f32 {
 }
 
 /// #829, the first builder at 09:01, and El on #1278: with
-/// `LAMP_FOLLOWS_ON=on` an answer that plays to its end starts the clock in
+/// follows on an answer that plays to its end starts the clock in
 /// the coordinator. A question begun about 12 s after its last sound is
 /// marked in its record and sent with the note beside it; one about 22 s
 /// after is not. Without the switch neither is.

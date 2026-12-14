@@ -380,31 +380,6 @@ pub fn commit_waits_from_environment() -> bool {
 /// longer than this for them either.
 pub const COMMIT_WAIT_US: u64 = 1_000_000;
 
-/// Where the voice reads whether an aside said while the lamp speaks is
-/// held as a backchannel is (#2939, 25 Oct): `on`. Off unless set, and inert
-/// without [`BACKCHANNEL_ENVIRONMENT`]: with it, [`ASIDES`] count as
-/// backchannel words and "hm" or "hmm" alone is one ("Hmm, interesting."
-/// stopped the lamp's story 4 of 4 times on lamp-52e6 on 25 Oct).
-pub const ASIDES_ENVIRONMENT: &str = "LAMP_ASIDES_HOLD";
-
-/// Whether the environment asks for asides to be held as backchannels.
-pub fn holds_asides() -> bool {
-    std::env::var(ASIDES_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// Where the voice reads whether a yield's decision is journaled with its
-/// words (#2939): `on`. Off unless set, for debugging only, and only with
-/// backchannel holds; at most two words of a person's speech are written
-/// ([`StopWords::with_backchannel_debug`]).
-pub const BACKCHANNEL_DEBUG_ENVIRONMENT: &str = "LAMP_BACKCHANNEL_DEBUG";
-
-/// Whether the environment asks for a yield's words to be journaled: only
-/// with backchannel holds on too.
-pub fn debugs_backchannels() -> bool {
-    holds_backchannels()
-        && std::env::var(BACKCHANNEL_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// How many words `heard` has: none when it has no word at all, as a
 /// final of only "..." (#2939), else as many as spaces part.
 fn word_count(heard: &str) -> usize {
@@ -473,7 +448,7 @@ const BACKCHANNELS: &[&str] = &[
 /// 23 Oct a "So." and an "Ahem." said over the lamp each came as one word
 /// taken for a backchannel and held.
 const LEADS_ONLY: &[&str] = &["oh", "ah", "hm", "hmm"];
-/// With `LAMP_ASIDES_HOLD=on` (#2939, 25 Oct): remarks a person makes to
+/// With the aside rule (#2939, 25 Oct): remarks a person makes to
 /// themselves or the room while the lamp tells something, not meant to stop
 /// it ("Hmm, interesting.", "Wow.", "Oh, nice."), counted as backchannel
 /// words; "hm" and "hmm" then stand alone too.
@@ -507,7 +482,7 @@ pub fn lamp_asked(said: &str) -> bool {
 /// Whether what was heard is a backchannel (#2939): one or two words, all
 /// on the list for the language, a pair of [`BACKCHANNEL_PAIRS`] counting
 /// as one ("Oh, I see.", "Okay, sure."), no question mark and no stop
-/// phrase. With `asides` ([`ASIDES_ENVIRONMENT`]), [`ASIDES`] are on the
+/// phrase. With `asides` (the aside rule), [`ASIDES`] are on the
 /// English list and only "oh" and "ah" lead only.
 pub fn backchannel(heard: &str, vietnamese: bool, asides: bool) -> bool {
     // Any hyphen or dash: "uh\u{2011}huh", "mm\u{2013}hm".
@@ -890,7 +865,7 @@ impl StopWords {
         self
     }
 
-    /// With `on`, [`ASIDES`] are backchannels too: `LAMP_ASIDES_HOLD=on`,
+    /// With `on`, [`ASIDES`] are backchannels too: the aside rule,
     /// which acts only through backchannel holds (#2939, 25 Oct).
     pub fn with_asides(mut self, on: bool) -> Self {
         self.asides = on;
@@ -898,7 +873,7 @@ impl StopWords {
     }
 
     /// With `on`, a yield's words, at most two, are journaled with why
-    /// they were decided so: `LAMP_BACKCHANNEL_DEBUG=on`, taken only with
+    /// they were decided so: backchannel logging, taken only with
     /// backchannel holds (#2939). Off, nothing more is journaled.
     pub fn with_backchannel_debug(mut self, on: bool) -> Self {
         self.debug = on;
@@ -2359,7 +2334,7 @@ mod tests {
         );
     }
 
-    /// #2939, `LAMP_BACKCHANNEL_DEBUG`: off by default nothing is
+    /// #2939, backchannel logging: off by default nothing is
     /// journaled; on, at most two words, lower case without punctuation,
     /// with why they were decided so; never more words.
     #[test]
@@ -2490,7 +2465,7 @@ mod tests {
         }
     }
 
-    /// #2939, 25 Oct: with `LAMP_ASIDES_HOLD=on`, a short aside is a backchannel,
+    /// #2939, 25 Oct: with the aside rule, a short aside is a backchannel,
     /// alone or two together; a question, a stop, "wait", "hold on" or a
     /// longer line is not. Off, the asides are not.
     #[test]

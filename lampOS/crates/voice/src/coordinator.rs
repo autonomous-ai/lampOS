@@ -398,7 +398,7 @@ fn observe_room(
     }
 }
 
-/// [`OwnLineWait::over_bed`]: `LAMP_CUT_IN_OVER_BED` is `on`, the room was
+/// [`OwnLineWait::over_bed`]: the busy-room rule is `on`, the room was
 /// busy as the reply in hand began (`own_line_busy`), the reply is sounding
 /// (it reached the speaker, or has something to yield, [`reply_sounding`]),
 /// and `candidate`'s onset was heard with none of it over the lamp.
@@ -444,7 +444,7 @@ struct OwnLineWait {
     busy: bool,
     /// When `lamp-name` last heard a stop word beginning (`stop/heard`).
     stop_began_us: Option<u64>,
-    /// `LAMP_CUT_IN_OVER_BED` is in force for the reply in hand (the switch
+    /// the busy-room rule is in force for the reply in hand (the switch
     /// on, and the room busy as it began), the reply is sounding, and the
     /// candidate's onset was heard with none of it over the lamp
     /// ([`crate::turn_taking::PlaybackMask::plain_onset`], #4868).
@@ -523,7 +523,7 @@ fn while_own_line_waits(
             WhileOwnLineWaits::LetGo(why)
         }
     };
-    // `LAMP_CUT_IN_OVER_BED` (#4868): a sound over an answer in a room busy
+    // the busy-room rule (#4868): a sound over an answer in a room busy
     // as it began that never made the lamp yield is the room's as well, as
     // the yield rules hold a sound that did: only the lamp's name or a stop
     // word in it takes the turn. A tap, the button and a stop heard by its
@@ -2039,7 +2039,7 @@ struct Rig {
     /// awaited, speech well under the asker's level takes no turn (#829);
     /// `record` judges it without acting.
     asker_first: crate::asker_first::Mode,
-    /// `LAMP_FOLLOWS_ON=on` ([`crate::follows_on`]): a line begun soon after
+    /// follows on ([`crate::follows_on`]): a line begun soon after
     /// the lamp's words finished says so in its Start (#829).
     follows_on: bool,
     /// How long an utterance that is only the lamp's name waits for the
@@ -5217,7 +5217,6 @@ fn provider_arguments(
     arguments.extend(crate::attention::passing_arguments_from_environment());
     arguments.extend(crate::attention::spoken_to_arguments_from_environment());
     arguments.extend(crate::same_voice::arguments_from_environment());
-    arguments.extend(crate::addressed::arguments_from_environment());
     arguments.extend(crate::attention::name_arguments_from_environment());
     arguments.extend(crate::called::arguments_from_environment());
     arguments.extend(crate::attention::head_touch_arguments_from_environment());
@@ -5234,7 +5233,6 @@ fn provider_arguments(
     arguments.extend(crate::misheard_hum::arguments_from_environment());
     arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::messages::arguments_from_environment());
-    arguments.extend(crate::going_on_same_one::arguments_from_environment());
     arguments.extend(crate::turned_away::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
     arguments.extend(crate::scoped_session::arguments_from_environment());
@@ -5590,7 +5588,7 @@ fn spawn_rig(
         call_wait_blocks: options.call_wait_blocks,
         cut_keeps_name: crate::attention::cut_keeps_name(),
         asker_first: crate::asker_first::Mode::from_environment(),
-        follows_on: crate::follows_on::on(),
+        follows_on: false,
         paused: keeper_pause(lamp_bus::Bus::from_environment()),
         second,
     })
@@ -7070,7 +7068,7 @@ fn conversation_with_gate_inner(
     // When anything was last said to the lamp or by it.
     let mut last_turn_us = monotonic_us();
     // When the lamp's own words last finished playing: only a reply that
-    // played to its end, never one cut off (`LAMP_FOLLOWS_ON=on`, #829, the
+    // played to its end, never one cut off (follows on, #829, the
     // first builder at 09:01 on 17 October).
     let mut lamp_words_ended_us: Option<u64> = None;
     leases.keep(rig, owner, &mut stalls)?;
@@ -7564,29 +7562,10 @@ fn conversation_with_gate_inner(
     // sentence ends held quiet, and a person heard in the lamp's own
     // silence. Off unless set; only with ears.
     let listen_gaps = duplex && crate::listen_gaps::on_from_environment();
-    // The reply lowered from the first block heard over it until the yield
-    // is decided (#5076, `LAMP_ONSET_FADE=on`). Off unless set.
-    let onset_fade = duplex && crate::turn_taking::onset_fade();
     // A resume counts as fruitless only when its yield's evidence window
     // points at the lamp's own voice (#2602, `LAMP_CUT_IN_COUNTS_REAL=on`).
     // Off unless set.
     let counts_real = duplex && crate::turn_taking::cut_in_counts_real();
-    // Talk in the clear in a yield commits only when near the level of the
-    // person being answered (#3967, `LAMP_CUT_IN_NEAR_ASKER=on`): the room
-    // behind them resumes the answer. Off unless set; needs the asker's
-    // level, which `LAMP_ASKER_FIRST` (`record` or `on`) measures.
-    let near_asker = duplex && crate::turn_taking::cut_in_near_asker();
-    if near_asker {
-        eprintln!(
-            "lamp-voice: cut-ins near the asker: talk in a yield more than {:.0} dB under the person being answered is the room's and resumes the answer{}",
-            crate::turn_taking::NEAR_ASKER_DB,
-            if rig.asker_first.applies() {
-                ""
-            } else {
-                "; LAMP_ASKER_FIRST is off, so no asker's level is known and nothing changes"
-            }
-        );
-    }
     // A yield made late in a person's speech over the lamp commits on
     // stillness instead of resuming (`LAMP_CUT_IN_LATE_YIELD=on`): a
     // question mostly heard as under the lamp yields only as it ends
@@ -7688,16 +7667,12 @@ fn conversation_with_gate_inner(
                             .with_hold(crate::stop_words::holds_for_own_words())
                             .with_language(language.as_deref())
                             .with_backchannel_holds(crate::stop_words::holds_backchannels())
-                            .with_backchannel_debug(crate::stop_words::debugs_backchannels())
-                            .with_asides(crate::stop_words::holds_asides())
                     } else {
                         // The source lets a yield's held audio be heard as
                         // that source too, not as processed (#5111).
                         crate::stop_words::StopWords::new(Box::new(ears))
                             .with_source(crate::stop_words::source())
                             .with_language(language.as_deref())
-                            .with_backchannel_debug(crate::stop_words::debugs_backchannels())
-                            .with_asides(crate::stop_words::holds_asides())
                             .with_commit_waits(crate::stop_words::commit_waits_from_environment())
                     }
                 })
@@ -7763,22 +7738,7 @@ fn conversation_with_gate_inner(
                 "words_asked_after_quiet_blocks":wait_words.is_some().then_some(crate::wait_words::ASK_AFTER_QUIET_BLOCKS)}),
         )?;
     }
-    // Over a room busy as the answer began, sound alone ends no answer
-    // (#4868, `LAMP_CUT_IN_OVER_BED=on`): a stop word, a forced yield, the
-    // lamp's name, a tap or the button do. Off unless set.
-    // Inert unless stop words are heard always: a "Stop." must be heard
-    // whether or not the lamp has paused (the second reader's HOLD on #4872).
-    let (cut_in_over_bed, over_bed_line) = crate::turn_taking::over_bed_switch(
-        duplex && crate::turn_taking::cut_in_over_bed(),
-        if stop_words.is_some() {
-            listen
-        } else {
-            crate::stop_words::Listen::Off
-        },
-    );
-    if let Some(line) = over_bed_line {
-        eprintln!("{line}");
-    }
+    let cut_in_over_bed = false;
     // A backchannel held as a yield (#2939, `LAMP_BACKCHANNEL_HOLDS=on`):
     // only with a yield's words heard (`LAMP_STOP_WORDS=heard` or
     // `heard-always`).
@@ -7788,11 +7748,6 @@ fn conversation_with_gate_inner(
                 "lamp-voice: backchannel holds: a yield's commit waits for its words, up to {} ms after they are asked for, and a backchannel resumes the answer",
                 u16::from(lamp_audio::duplex::BACKCHANNEL_WORDS_WAIT_BLOCKS) * 10
             );
-            if crate::stop_words::holds_asides() {
-                eprintln!(
-                    "lamp-voice: asides hold: \"hmm\", \"interesting\", \"wow\" and \"nice\", alone or two together, are held as backchannels"
-                );
-            }
             true
         } else {
             eprintln!(
@@ -7820,7 +7775,7 @@ fn conversation_with_gate_inner(
             "commit_on_stillness_after_plain_blocks":Confirmation::EVALUATED.plain_blocks,
             "fruitless_yields_before_fallback":FRUITLESS_YIELDS,
             "fruitless_yield_forgiven_after_ms":crate::turn_taking::FORGIVE_FRUITLESS_US / 1_000,
-            "onset_fade":onset_fade.then_some(json!({"floor_db":-12,"rise_ms":u64::from(crate::turn_taking::ONSET_FADE_RISE_CHUNKS) * 10})),
+            "onset_fade":null,
             "keeps_listening":null,
             "fruitless_counts_own_voice_only":counts_real.then_some(json!({"window":"onset run through the settling block","own":"own, or over not plain","person":"plain over, or clear"})),
             "decision_budget_us":hold.decision_budget_us,
@@ -7844,14 +7799,8 @@ fn conversation_with_gate_inner(
         if listen_gaps {
             mask.listen_in_gaps();
         }
-        if onset_fade {
-            mask.fade_at_onset();
-        }
         if counts_real {
             mask.count_real_cut_ins();
-        }
-        if near_asker {
-            mask.cut_in_near_asker();
         }
         if late_yield {
             mask.cut_in_late_yield();
@@ -8782,7 +8731,7 @@ fn conversation_with_gate_inner(
                         stop_untold.stopped(observed_at_us, session);
                     }
                     // The lamp's words are over: nothing said next follows on
-                    // from an earlier answer (`LAMP_FOLLOWS_ON`, the reviewer
+                    // from an earlier answer (follows on, the reviewer
                     // on #1278), with `LAMP_STOP_TOLD` or without.
                     lamp_words_ended_us = None;
                 }
@@ -11262,7 +11211,7 @@ fn conversation_with_gate_inner(
                                 } else if why == "busy_room" {
                                     "talk over a line the lamp started on its own, sounding, in a room busy as it began, with no name, stop word or face turned to the lamp: the room's"
                                 } else if why == "over_bed" {
-                                    "a sound over an answer, sounding, in a room busy as it began (LAMP_CUT_IN_OVER_BED), none of its onset over the lamp, with no name or stop word: the room's"
+                                    "a sound over an answer, sounding, in a room busy as it began (cut in over bed), none of its onset over the lamp, with no name or stop word: the room's"
                                 } else {
                                     "a sound while a line the lamp started on its own had not sounded: the room's"
                                 }}),
@@ -18464,7 +18413,7 @@ fn commit_admitted_input(
         // model is told so (#829, 16:33).
         after_stop: after_stop.is_some(),
         // Begun soon after the lamp's words finished: the model is told it
-        // may follow on (`LAMP_FOLLOWS_ON=on`, #829, 09:01). Not the first
+        // may follow on (follows on, #829, 09:01). Not the first
         // line after a Stop, which is told the lamp's words are over (the
         // reviewer on #1278).
         follows_on: follows_on && after_stop.is_none(),
