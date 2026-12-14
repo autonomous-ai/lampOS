@@ -201,7 +201,7 @@ pub fn entirely(data: &Value) -> Result<bool, String> {
 /// rules.
 ///
 /// Removed entirely, the reminders the person set go too, with the
-/// schedule given to lamp-cloud (`LAMP_APP_SCHEDULE=on`, #4527's P2):
+/// schedule given to lamp-cloud (its socket named, #4527's P2):
 /// `reminders` says `{"cancelled": n}`, or `kept` and why. Without the
 /// schedule the answer is as before, with no `reminders`.
 pub fn remove(

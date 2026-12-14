@@ -56,9 +56,6 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// The voice's removed switch (always on since 11 Dec): the name lamp-cloud
-/// still reads for its own side, held equal there by a test.
-pub const ENVIRONMENT: &str = "LAMP_APP_MAKE_SKILL";
 /// The socket's path, absolute.
 pub const SOCKET_ENVIRONMENT: &str = "LAMP_APP_MAKE_SOCKET";
 /// The socket in a directory of its own, as the say service's.

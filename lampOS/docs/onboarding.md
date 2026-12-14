@@ -716,14 +716,12 @@ Taking the yes back: it is withdrawn by `redo_setup` (the progress
 emptied, the file removed on that write), by a forget of everything
 (`forget_everything`, `remember.rs`: whoever asks, the household's yes
 goes with their memory, with a journal line naming the file only), and by
-the factory reset (the reset plan wipes the file). With
-`LAMP_APP_CONSENT=on` on `lamp-cloud` the owner can also turn it off, or
+the factory reset (the reset plan wipes the file). From the app the owner can also turn it off, or
 on, in the app (next section).
 
 ## The two yeses from the app (#5500)
 
-With `LAMP_APP_CONSENT=on` on `lamp-cloud` (off unless set, on in the
-product unit since the first builder's yes on 9 Nov), the app reads and switches the same two records
+Through `lamp-cloud` (since the first builder's yes on 9 Nov), the app reads and switches the same two records
 (`consent.get`, `consent.set`, [cloud.md](cloud.md), "The two yeses from
 the app"): face expressions on every lamp, room sounds only on a lamp with
 no slide (`lamp-cloud`'s own `LAMP_PRIVACY_CONTROLS=no-slide`). Both stay
@@ -817,7 +815,7 @@ picture is taken or sent and nothing from the cloud is in them.
 | Said back | the walk's or the model's words | by lamp-seen alone, on and off (its said-back record); the model is told to add nothing |
 | Taken back by voice | a "no" or a redo | anyone's "stop looking" (`stop_looking_at_my_desk`) removes the file, the safe side; never declined with its request, as reports' stop. A "stop looking at my desk" or "stop noticing what I'm doing" the model sends as the seen reactions' `seen_remarks` snooze or off (`use_skill`) is this stop instead when the person's own heard line names the looking and not the remarks (`seen_yes::stop_instead`, #8404: lamp-06c1, 23 Nov, 2 of 2 went to the remarks): one of "stop", "don't", "do not", "quit", "no more" directly before "looking", "look", "watching", "watch", "noticing" or "notice", or "desk noticing" anywhere, and none of the remarks' words ("remark(s)", "comment(s)", "commenting", "say(ing)", "talk(ing)", "tell(ing)", "mention(ing)", "lines"), so "stop the remarks" and "don't comment on what I do" stay the remarks' off; English only, only with `LAMP_SEEN_ACTIVITY=on`, and a journal line names it (tests `a_stop_looking_said_as_the_remarks_off_stops_the_desk_noticing`, `a_remarks_off_for_stop_looking_is_the_desk_noticings_stop`) |
 | Forget | a forget of everything | any forget (`forget` and `forget_everything`, `remember.rs`), whoever asked, before the memory is asked; a journal line names the file only when one was there |
-| App | `consent.set` with `LAMP_APP_CONSENT=on`, only on a no-slide lamp | the same, only where `lamp-cloud` has `LAMP_SEEN_ACTIVITY=on`; and the owner's desk noticing switch, `desk_noticing.set` (`{"allow": bool, "request_id": N}`), with `LAMP_SEEN_ACTIVITY=on` alone: the same file through the same helper, `"by":"app"`, a yes kept only with `request_id` above the mark the voice's stop and a forget raise, off removing it as the voice's stop does, read back as `{"desk_noticing": {"on", "by", "posture"}}` (cloud.md, "Desk noticing from the app") |
+| App | `consent.set`, only on a no-slide lamp | the same, only where `lamp-cloud` has `LAMP_SEEN_ACTIVITY=on`; and the owner's desk noticing switch, `desk_noticing.set` (`{"allow": bool, "request_id": N}`), with `LAMP_SEEN_ACTIVITY=on` alone: the same file through the same helper, `"by":"app"`, a yes kept only with `request_id` above the mark the voice's stop and a forget raise, off removing it as the voice's stop does, read back as `{"desk_noticing": {"on", "by", "posture"}}` (cloud.md, "Desk noticing from the app") |
 | Reset | the reset plan wipes it | the same |
 | Read by | lamp-ears, at its start | lamp-seen, every 2 s; it never writes the folder |
 

@@ -92,7 +92,7 @@ case $command in
           [[ ! -f $r/run/systemd/system/$unit.d/zz-simple-call-1129.conf ]] || printf 'LAMP_SIMPLE_CALL=on '
           printf 'LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json LAMP_ONBOARDING=on\n'
         elif [[ $unit == lamp-cloud.service ]]; then
-          printf 'LAMP_CLOUD=on LAMP_APP_ONBOARDING_DONE=on\n'
+          printf 'LAMP_CLOUD=on\n'
         fi ;;
       StateDirectory) [[ $unit != lamp-cloud.service ]] || printf 'lampos-cloud\n' ;;
       EnvironmentFiles) [[ $unit != lamp-cloud.service ]] || printf '/etc/lampOS/skills/store.env (ignore_errors=yes)\n' ;;
@@ -148,7 +148,7 @@ case $command in
     mkdir "$r/proc/$pid"
     /bin/cp "$source" "$r/proc/$pid/exe"
     if [[ $unit == lamp-cloud.service ]]; then
-      printf 'LAMP_CLOUD=on\0LAMP_APP_ONBOARDING_DONE=on\0STATE_DIRECTORY=/var/lib/lampos-cloud\0' >"$r/proc/$pid/environ"
+      printf 'LAMP_CLOUD=on\0STATE_DIRECTORY=/var/lib/lampos-cloud\0' >"$r/proc/$pid/environ"
     else
       printf '%s\0' "$gate" >"$r/proc/$pid/environ"
     fi

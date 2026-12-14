@@ -10083,7 +10083,7 @@ The tasks part declares no `make_skill` or `put_on_made_skill`, and the
 worker's `--tasks-make-skill` flag is gone: `LAMP_MAKE_SKILL=on` alone gives
 the voice its own function, `make_skill` (`put_on_made_skill` is gone since
 #5977: a made skill goes on as soon as it is kept), with a tasks part or without one, and an
-app's typed skill (lamp-cloud's `LAMP_APP_MAKE_SKILL`) is made the same way, never handed
+app's typed skill is made the same way, never handed
 over as a task. With `LAMP_MAKE_SKILL_AGENT=on`, a voice make or an app's
 MAKE IT make the lamp's own model didn't make goes to the lamp's own Hermes
 in a skill run's namespace ("A voice make in a skill run's namespace",

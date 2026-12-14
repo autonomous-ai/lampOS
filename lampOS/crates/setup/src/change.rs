@@ -39,7 +39,7 @@
 //!   restarted once no update is at work ([`restart_peek_when_unlocked`]);
 //!   off stops it before the answer ([`close_before_answer`]), so no page is
 //!   left open once the app says off. `lamp-cloud` sends it only with
-//!   `LAMP_APP_MONITOR=on`;
+//!   the monitor's ask;
 //! - the owner's chosen voice and character words (`voice` and `character`
 //!   beside the language, #5394, `docs/chosen-voice.md`): one line each,
 //!   root's, 0644, checked by [`lamp_msgs::chosen_voice`]'s rules; an empty
@@ -57,7 +57,7 @@
 //!   reads room sounds' only at start, so a new yes there restarts it once
 //!   no update is at work ([`restart_ears_when_unlocked`]); an off is
 //!   followed within 2 s as it is. `lamp-cloud` sends them only with
-//!   `LAMP_APP_CONSENT=on`, room sounds only on a lamp with no slide. Each
+//!   the app's `consent.set`, room sounds only on a lamp with no slide. Each
 //!   is a compare-and-set: it names the key's revision the app last saw
 //!   (`if`, [`lamp_msgs::consent::rev`]), and applies only while that is
 //!   still the key's revision, holding the folder

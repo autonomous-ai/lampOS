@@ -285,7 +285,7 @@ Never the machine: the keeper does not reboot (above, "Not taken"). The
 socket is wanted by `lampos.target` but not part of it, as the keeper's own
 unit, so the restart it starts does not stop it.
 
-**Who may ask:** the switch, `LAMP_APP_RESTART=on`, is `lamp-cloud`'s;
+**Who may ask:** the app's ask is `lamp-cloud`'s to take;
 the helper reads none. The socket trusts the `lampos` group, the same
 trust as `lamp-setup-change.socket`, and doesn't check which part asks:
 once the units are installed, any part running as `lampos` can ask for a

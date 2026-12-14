@@ -1,6 +1,6 @@
 //! The owner's two yeses from the app (#5500, `docs/cloud.md`, "The two
 //! yeses from the app"): face expressions, and room sounds on a lamp with no
-//! privacy slide. Off unless `LAMP_APP_CONSENT=on`, with `LAMP_CLOUD=on`;
+//! privacy slide. With `LAMP_CLOUD=on`;
 //! without it both kinds are answered as any this lamp lacks.
 //!
 //! `consent.get` reads the files where they are kept
@@ -30,7 +30,7 @@ use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub use lamp_msgs::consent::{ENVIRONMENT, KINDS};
+pub use lamp_msgs::consent::KINDS;
 
 /// What `system.info`'s `can` carries beside the kinds when the app's
 /// yeses are taken and `LAMP_NOTICING_BY_DEFAULT=on` (#7767, slice 6): the
@@ -77,11 +77,6 @@ pub struct Place {
 /// lamp-seen's posture switch, read here only to say it: `on` exactly.
 pub const POSTURE_ENVIRONMENT: &str = "LAMP_SEEN_POSTURE";
 
-/// Whether both kinds are taken: `LAMP_CLOUD=on` and `LAMP_APP_CONSENT=on`.
-pub fn gates(cloud: Option<&str>, consent: Option<&str>) -> bool {
-    cloud == Some("on") && consent == Some("on")
-}
-
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment() -> Option<Self> {
@@ -90,7 +85,7 @@ impl Place {
 
     /// [`Place::from_environment`] with `var` as the environment.
     pub fn from_var(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
-        gates(var("LAMP_CLOUD").as_deref(), var(ENVIRONMENT).as_deref()).then(|| Self {
+        (var("LAMP_CLOUD").as_deref() == Some("on")).then(|| Self {
             folder: lamp_msgs::consent::FOLDER.into(),
             socket: crate::settings::SOCKET.into(),
             wait: WAIT,
@@ -334,22 +329,6 @@ mod tests {
         )
     }
 
-    #[test]
-    fn the_switch_is_on_exactly_and_needs_the_cloud() {
-        assert!(gates(Some("on"), Some("on")));
-        for (cloud, consent) in [
-            (Some("on"), None),
-            (Some("on"), Some("yes")),
-            (Some("on"), Some("ON")),
-            (None, Some("on")),
-            (Some("off"), Some("on")),
-        ] {
-            assert!(!gates(cloud, consent), "{cloud:?} {consent:?}");
-        }
-    }
-
-    /// #6543 (Twelve's P2 on #7551): desk noticing is taken only with both
-    /// switches `on` exactly.
     #[test]
     fn desk_noticing_needs_the_cloud_and_lamp_seen_on_exactly() {
         assert!(desk_gates(Some("on"), Some("on")));
