@@ -395,7 +395,7 @@ socket is refused before the eyes forget anything.
   follow-ups, jobs, session notes (emptied and invalidated), and the
   skipped count; a set-aside newer database goes too (#2067). In the same
   transaction their id comes off every room line they were seen saying
-  (`speakers`, `LAMP_MEMORY_ROOM_SPEAKER`), so no one later remembered by
+  (`speakers`), so no one later remembered by
   the same name takes those lines over; the lines stay, as they did before
   that table (reviewer-three's P2 on #3213). The person's
   row keeps its id high-water mark, so a stale reference never names a new
@@ -1751,8 +1751,8 @@ note), the known person's own note also holds their latest nightly summary
 sentence's end. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
-With `"habits":true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off,
-in no product unit), a known person's own session note also holds up to 3
+With `"habits":true` (sent by the voice with the Days client,
+#9425), a known person's own session note also holds up to 3
 of their cited nightly patterns (each seen on at least two days, at most 300
 bytes, never one naming health, money or another person, "they"/"their"
 or a capitalised name such as "Linh" included, even a place like
@@ -2982,8 +2982,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     Off, every consumer is byte for byte as before, but for a keep's "the
     day before yesterday", two days back either way (it was dated as
     yesterday).
-  - **Link words:** a recall line's words for linking (`found_words`,
-    `LAMP_MEMORY_LINK_USED`) are the stored line's, the dates put in taken
+  - **Link words:** a recall line's words for linking (`found_words`) are the stored line's, the dates put in taken
     out (`dates::undated`).
   - **Not dated here:** a kept thing's text (`LAMP_KEEP_DATES` dates it as
     it is kept), the session note's facts and the night's chapters (written
@@ -3386,8 +3385,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     instead: the room's memory is the household's, and a guest, a child or
     the TV must never empty it (the reviewer on #1723).
   - **And what they said in the room** (#2849, the first builder's yes,
-    23 Oct 09:37; `LAMP_MEMORY_ROOM_SPEAKER=on`, the second route only, off
-    unless set). A known person's line can still be kept as the room's: a
+    23 Oct 09:37; the second route only, with the Days client). A known person's line can still be kept as the room's: a
     late look on a cold cache, a line narrowed to the room because another
     face spoke, two known people taking turns.
     - **Who said it:** only the one known person whose face, and no other,
@@ -3453,8 +3451,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - Both clear the conversation thread and stop journalling until a fresh
     worker starts, as `forget` does. `forget` with nothing is as before.
   - **The room's lines about them, for the rest of the day**
-    (`LAMP_MEMORY_ROOM_AFTER_FORGET=on`, with the Days client and
-    `LAMP_MEMORY_FORGET_ALL`; off unless set; both voice routes). #2849's
+    (with the Days client and
+    `LAMP_MEMORY_FORGET_ALL`; both voice routes). #2849's
     find, seen again in #1693's c0a4 run: after "forget everything",
     "what's my favourite colour?" was answered from a room-kept line
     ("...'s favourite colour is green"). The first builder's yes on #2602,
@@ -4149,7 +4147,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     marked, as is one whose memory held nothing but whose rules'
     `forget_all` removed something (Reviewer-two, 02:13): unmarked only
     when every store reports nothing removed; so is one whose room lines
-    they were seen saying (`forget_said`, `LAMP_MEMORY_ROOM_SPEAKER=on`)
+    they were seen saying (`forget_said`)
     were removed, whose step's answer was lost, or whose step failed with
     an error other than an older memory's `unknown_op` (a `storage` error
     can follow the committed erase; Reviewer-two, 02:45 and 03:18). A count
@@ -4159,8 +4157,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     whose answer was lost. The model may name what went ("I've forgotten
     your peanut allergy"), and kept in the thread the next turn could say
     it again after the store and the earlier thread were emptied
-    (lamp-06c1, 26 Oct). With every `LAMP_MEMORY_FORGET_ALL` and
-    `LAMP_MEMORY_LINK_USED` setting. Tests:
+    (lamp-06c1, 26 Oct). With every `LAMP_MEMORY_FORGET_ALL` setting. Tests:
     `remember::tests::a_forget_the_store_did_keeps_its_reply_out_of_the_thread`
     (through the memory's socket: done then a failed rules forget, a canary
     reply absent from the next `recent_for`; done; nothing removed, not
@@ -4201,8 +4198,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     numbers, had made a wiped person's exchanges look known.
 
 - **An exchange linked to what its turn used** (#2176 finding 14,
-  `LAMP_MEMORY_LINK_USED=on`, with the Days client only; off unless set;
-  both voice routes).
+  with the Days client; both voice routes).
   - **Why:** on lamp-06c1 (21 Oct, build 4510), after a colour was kept
     (id 14), the next two exchanges, about a wedding and a gift, were
     linked to it: each exchange cited everything the session had been
@@ -4224,7 +4220,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     dropped too.
   - **What stays:** the session's 64-source bound and its stops, and a
     `remember`'s own links to its conversation (`LAMP_MEMORY_FORGET_ALL`).
-    Off, every exchange is linked as before
     ([memory-days.md](memory-days.md)).
 
 - **Kept without being asked** (#1693 (2), `LAMP_MEMORY_OBSERVE=on`,
@@ -5453,7 +5448,7 @@ then use that person's scope:
   the switch, while nobody is known (the room's scope, a text from the app
   included):
   - **A `remember`** whose text is about a person
-    (`remember::about_someone`, `LAMP_MEMORY_ROOM_AFTER_FORGET`'s detector,
+    (`remember::about_someone`, the room-after-forget detector,
     the same one, not a second: first or third person words, "the user",
     or a possessive `'s`) is not sent to the memory. The model is told, in
     a refused `remember`'s shape, `{"remembered": false, "note": "This
@@ -6577,7 +6572,7 @@ here is lovely and asked about the weekend."
 app lines are as today (call 3). A guest still hears the household's room
 notes, recall and hits (call 4). "Forget what my guest said" is not built. An
 older memory that refuses the speaker keeps the line without it (journalled
-once, as `LAMP_MEMORY_ROOM_SPEAKER`'s). A refused guest's mark stops only
+once, as the room speaker's). A refused guest's mark stops only
 the guest's marks for the run, and a refused person's id only those, each
 counted apart (`RoomSpeaker::guest_refused`, the Reviewer-lead's ask 4 on
 #8903). One that refuses `guest` on a recall is asked again without it. The

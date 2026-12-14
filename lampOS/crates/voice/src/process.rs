@@ -1693,10 +1693,6 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_RICH_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_note_habits_worker_environment(
-            role,
-            var(crate::remember::NOTE_HABITS_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_note_nightly_summary_worker_environment(
             role,
             var(crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT).as_deref(),
@@ -1788,18 +1784,6 @@ fn worker_command(
         .envs(memory_personal_needs_face_worker_environment(
             role,
             var(crate::remember::needs_face::ENVIRONMENT).as_deref(),
-        ))
-        .envs(memory_room_after_forget_worker_environment(
-            role,
-            var(crate::remember::ROOM_AFTER_FORGET_ENVIRONMENT).as_deref(),
-        ))
-        .envs(memory_link_used_worker_environment(
-            role,
-            var(crate::remember::LINK_USED_ENVIRONMENT).as_deref(),
-        ))
-        .envs(memory_room_speaker_worker_environment(
-            role,
-            var(crate::remember::ROOM_SPEAKER_ENVIRONMENT).as_deref(),
         ))
         .envs(memory_keep_asked_worker_environment(
             role,
@@ -2468,16 +2452,6 @@ fn memory_note_rich_worker_environment(
         .then_some((crate::remember::NOTE_RICH_ENVIRONMENT, "on"))
 }
 
-// A person's habits in their note (#9425), passed the same narrow way: the
-// exact `on`, to the two routes that open a session note.
-fn memory_note_habits_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::NOTE_HABITS_ENVIRONMENT, "on"))
-}
-
 // The nightly summary in a rich note (#9395), passed the same narrow way.
 fn memory_note_nightly_summary_worker_environment(
     role: &str,
@@ -2949,39 +2923,6 @@ fn memory_personal_needs_face_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::needs_face::ENVIRONMENT, "on"))
-}
-
-// The room's lines about a person kept from whoever forgot everything, for
-// the rest of that day (#2849), passed the same narrow way: the exact `on`,
-// to the two routes that recall and open sessions through the Days client.
-fn memory_room_after_forget_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::ROOM_AFTER_FORGET_ENVIRONMENT, "on"))
-}
-
-// An exchange linked only to what its turn used (#2176 finding 14), passed
-// the same narrow way: the exact `on`, to the two routes that journal
-// exchanges through the Days client.
-fn memory_link_used_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::LINK_USED_ENVIRONMENT, "on"))
-}
-
-// Who said a room line (#2849), passed the same narrow way: the exact `on`,
-// to the second route alone, the one that reads which face was seen saying
-// each line (`speaking_faces`).
-fn memory_room_speaker_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::ROOM_SPEAKER_ENVIRONMENT, "on"))
 }
 
 // A plain ask to keep something calls remember (`remember::asked`), passed
@@ -4340,12 +4281,6 @@ mod tests {
                         "LAMP_MEMORY_NOTE_RICH",
                         ["provider", "second"].as_slice(),
                     ),
-                    // A person's habits in their note (#9425): both routes.
-                    (
-                        memory_note_habits_worker_environment,
-                        "LAMP_MEMORY_NOTE_HABITS",
-                        ["provider", "second"].as_slice(),
-                    ),
                     // Its nightly summary (#9395): both routes.
                     (
                         memory_note_nightly_summary_worker_environment,
@@ -4519,25 +4454,6 @@ mod tests {
                         memory_personal_needs_face_worker_environment,
                         "LAMP_MEMORY_PERSONAL_NEEDS_FACE",
                         ["provider", "second"].as_slice(),
-                    ),
-                    // The room's lines about a person after a forget of
-                    // everything (#2849): both routes.
-                    (
-                        memory_room_after_forget_worker_environment,
-                        "LAMP_MEMORY_ROOM_AFTER_FORGET",
-                        ["provider", "second"].as_slice(),
-                    ),
-                    // An exchange linked to what its turn used (#2176): both.
-                    (
-                        memory_link_used_worker_environment,
-                        "LAMP_MEMORY_LINK_USED",
-                        ["provider", "second"].as_slice(),
-                    ),
-                    // Who said a room line, the second route alone (#2849).
-                    (
-                        memory_room_speaker_worker_environment,
-                        "LAMP_MEMORY_ROOM_SPEAKER",
-                        ["second"].as_slice(),
                     ),
                     // A plain ask to keep something calls remember: the
                     // second route alone.
@@ -4873,15 +4789,12 @@ mod tests {
                     crate::rules::ENVIRONMENT,
                     crate::remember::FORGET_ALL_ENVIRONMENT,
                     crate::remember::ROOM_NOT_ASKER_ENVIRONMENT,
-                    crate::remember::ROOM_AFTER_FORGET_ENVIRONMENT,
                     crate::remember::needs_face::ENVIRONMENT,
                     crate::remember::FORGET_ABOUT_ENVIRONMENT,
                     crate::remember::FORGET_JUST_KEPT_ENVIRONMENT,
                     crate::remember::never_kept::ENVIRONMENT,
                     crate::second_provider::FORGET_DROPS_TALK_ENVIRONMENT,
                     crate::remember::JOURNAL_RESUMES_ENVIRONMENT,
-                    crate::remember::LINK_USED_ENVIRONMENT,
-                    crate::remember::ROOM_SPEAKER_ENVIRONMENT,
                     crate::remember::asked::ENVIRONMENT,
                     crate::tools::schedule_asked::ENVIRONMENT,
                     crate::tools::reminders_asked::ENVIRONMENT,
@@ -4906,7 +4819,6 @@ mod tests {
                     crate::remember::RECALL_FUSED_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
-                    crate::remember::NOTE_HABITS_ENVIRONMENT,
                     crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
@@ -5172,9 +5084,7 @@ mod tests {
                     "LAMP_MEMORY_FORGET_NEVER_KEPT=on",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
-                    "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_NIGHTLY=on",
-                    "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
@@ -5184,7 +5094,6 @@ mod tests {
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
                     "LAMP_MEMORY_REPLACES=on",
-                    "LAMP_MEMORY_ROOM_AFTER_FORGET=on",
                     "LAMP_MEMORY_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_RULES=on",
                     "LAMP_MEMORY_SEMANTIC=on",
@@ -5301,13 +5210,11 @@ mod tests {
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
-                    "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_LOOKUP_FOCUS=on",
                     "LAMP_MEMORY_LOOKUP_SALT=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_ABOUT_MOST=640",
                     "LAMP_MEMORY_NOTE_BYTES=4096",
-                    "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_NOTICED_IN_RANK=on",
@@ -5325,9 +5232,7 @@ mod tests {
                     "LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
                     "LAMP_MEMORY_REPLACES=on",
                     "LAMP_MEMORY_ROLE=on",
-                    "LAMP_MEMORY_ROOM_AFTER_FORGET=on",
                     "LAMP_MEMORY_ROOM_NOT_ASKER=on",
-                    "LAMP_MEMORY_ROOM_SPEAKER=on",
                     "LAMP_MEMORY_RULES=on",
                     "LAMP_MEMORY_SEMANTIC=on",
                     "LAMP_MEMORY_STABLE_ID=on",

@@ -2649,7 +2649,7 @@ mod tests {
 
     /// A plan closes after its end day (`expires`). The voice links each
     /// exchange to every source its session was shown
-    /// (`LAMP_MEMORY_LINK_USED` unset), a plan a recall gave among them.
+    /// (a voice without the used-sources link), a plan a recall gave among them.
     /// When the plan closes, the exchange linked to it, a day old, stays.
     /// Asked as the voice asks (`append_linked` with `source_ids`, then any
     /// request, which runs the expiry); the link is read in `sources`
