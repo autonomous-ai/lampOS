@@ -118,16 +118,14 @@ vốn là một lượt của mô hình, và cổng của nó cần một phiên
 - **Giới hạn:** một lượt hoàn tất chưa tới một phút trước hạn thì bỏ qua
   kiểm tra. Nếu mạng mất sau lượt đó, lần reo được thử như một lượt của mô
   hình trước, như trước đây, và có thể reo trễ vài giây.
-- **Không có câu thứ hai cho một tiếng động ngắn:** một câu tiếp theo có dưới
-  400 ms tiếng nói, kết thúc trong vòng 8 s sau câu báo mất mạng, không nhận
-  thêm câu báo nào.
+- **Khi người dùng hỏi lại ngay**, đèn vẫn báo mất mạng cho mỗi lượt
+  được nhận là lời nói, dù câu rất ngắn hay đèn không nghe thấy tên mình.
+  Lượt này chỉ được xử lý tại đèn. Công tắc nhắc việc không lọc lời nói.
 
 ## Các giới hạn
 
 | Giới hạn | Giá trị | Ở đâu |
 |---|---|---|
-| Tiếng nói dưới mức này thì câu tiếp theo khi mất mạng không có câu báo | 400 ms (`SCRAP_NO_LINE_MS`) | `offline_rings.rs` |
-| Khoảng sau câu báo mất mạng áp dụng quy tắc đó | 8 s (`SCRAP_AFTER_LINE_US`) | `offline_rings.rs` |
 | Mạng mất bao lâu thì lần reo phát từ đoạn âm thanh | 5 s (`LINK_GRACE_US`, có sẵn) | `bus_out.rs` |
 | Kiểm tra mạng bao lâu trước hạn reo sớm nhất, một lần | 10 s (`PROBE_BEFORE_DUE_US`) | `offline_rings.rs` |
 | Mạng đã được xác nhận trong khoảng này thì bỏ qua kiểm tra | 60 s (`LINK_CONFIRMED_WITHIN_US`) | `offline_rings.rs` |
@@ -142,8 +140,8 @@ vốn là một lượt của mô hình, và cổng của nó cần một phiên
 Cần `LAMP_OFFLINE_RINGS=on` (có sẵn trong unit lamp-voice của sản phẩm) và
 bộ nhớ đệm giọng nói đã được tạo khi còn mạng. Đạt khi: một hẹn giờ và một lời nhắc đến hạn
 trong lúc mất mạng mỗi cái reo trong vòng 5 s sau hạn, một lần; không nói lại
-gì sau khi mạng trở lại; 10 câu hỏi giữ giới hạn của chúng; không tiếng động
-ngắn nào nhận câu báo thứ hai. Thêm trường hợp "không ai nói gì trong lúc mất
+gì sau khi mạng trở lại; 10 câu hỏi giữ giới hạn của chúng; câu hỏi ngắn
+ngay sau lời báo mất mạng vẫn nhận được lời báo riêng. Thêm trường hợp "không ai nói gì trong lúc mất
 mạng": một hẹn giờ đến hạn sau hơn 60 s không có lượt nào, ghi lại thời gian
 reo tính từ hạn (`late_by_ms` của `offline_ring`) và dòng nhật ký kiểm tra
 mạng trước khi reo.
