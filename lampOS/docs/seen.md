@@ -1209,7 +1209,8 @@ touches nothing, and the eyes serve no link.
   the three it reaches: the bus (group `lampos`), the voice's say socket
   (`LAMP_SAY_GROUP=lampos`) and `camera/image`'s folder
   (`/run/lampos-eyes-image`), the eyes' own user's with no group access,
-  which every other part's unit has inaccessible. Least privilege:
+  which every other part's unit has inaccessible but the voice's, whose
+  take a look reads `camera/image` too (#10242). Least privilege:
   `ProtectSystem=strict` with only the bus writable besides its own two
   folders, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
   the eyes' files kept as the same user (`/run/lampos-eyes`,

@@ -33,7 +33,7 @@
 /run/lampos-eyes-camera/camera.sock	keep	a root helper's socket (camera re-authorise)
 /run/lampos-eyes-camera/last	own	one program's own (the camera helper's last run; the PM, Queue c7643304063)
 /run/lampos-eyes-frames/camera.frames	moved	camera: lamp-seen reads camera/image (#10393); the eyes' frame link removed (#10541)
-/run/lampos-eyes-image	own	the eyes' folder for camera/image's file, hidden from every other unit (#10303; ruled c7643304063)
+/run/lampos-eyes-image	own	the eyes' folder for camera/image's file, hidden from every unit but its readers', lamp-seen's and the voice's (#10303, #10242; ruled c7643304063)
 /run/lampos-eyes-image/camera.jpg	keep	the file a topic message points to (camera/image); moved here from /run/lampos-eyes by #10303 (ruled c7643304063)
 /run/lampos-eyes-image/camera.jpg.new	own	the eyes' frame written beside camera.jpg and renamed over it (#10303; ruled c7643304063)
 /run/lampos-eyes-kept	own	a folder
@@ -113,6 +113,8 @@
 /run/lampos-voice-eyes/mfcc.sock	moved	gone from the code: the eyes always make Light-ASD's MFCCs from mic2/audio, and LAMP_EYES_ASD_MFCC is deleted (#10539)
 /run/lampos-voice/code-yes-awaited.json	own	one program's own
 /run/lampos-voice/day-used.json	own	one program's own
+/run/lampos-voice/look.jpg	own	the voice's still for a look, kept from a camera/image frame in its own 0700 runtime folder and read only by its own worker (#10242; ruled c7672489157)
+/run/lampos-voice/look.jpg.new	own	the voice's still written beside look.jpg at 0600 and renamed over it (#10242; ruled c7672489157)
 /run/lampos-voice/make-queue.json	own	one program's own
 /run/lampos-voice/room.json	own	one program's own
 /run/lampos-voice/spoken-asks.json	own	one program's own

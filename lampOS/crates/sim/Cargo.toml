@@ -53,5 +53,8 @@ workspace = true
 
 [dev-dependencies]
 lamp-tasks = { path = "../tasks" }
-# The argv lamp-sim gives `lamp-voice serve` must be one the voice parses (a test of real_voice.rs).
+# The argv lamp-sim gives `lamp-voice serve` must be one the voice parses (a test of real_voice.rs), and
+# the voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs), and its real keeper taking a
+# stand-in frame: tested against, never linked into lamp-sim. This adds lamp-voice to lamp-sim's test build
+# (`cargo test -p lamp-sim` compiles it); nothing else here depends on it.
 lamp-voice = { path = "../voice" }

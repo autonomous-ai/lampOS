@@ -1,11 +1,11 @@
 //! A skill tool's look (#941): the voice takes the full look for the turn
 //! itself, asked in the call's answer, with no spoken phrase. Fixture eyes:
-//! a datagram socket standing for the eyes' permit socket, and a still
-//! written to the full look's file as the eyes write it.
+//! an eyes link that notes each look it is asked for (its keeper takes the
+//! still from `camera/image` on a lamp, #10152), and a still written to the
+//! still's file as the keeper writes it.
 use super::*;
-use std::os::unix::net::UnixDatagram;
 
-/// A still as the eyes write it (`lamp_eyes::full_look::tagged`).
+/// A still as its keeper writes it (`look_topic::tagged`).
 fn still_of(id: u64) -> Vec<u8> {
     let text = format!("lamp-look {id}");
     let mut jpeg = vec![0xff, 0xd8, 0xff, 0xfe, 0, text.len() as u8 + 2];
@@ -16,7 +16,7 @@ fn still_of(id: u64) -> Vec<u8> {
 
 struct Eyes {
     directory: std::path::PathBuf,
-    socket: UnixDatagram,
+    asked: crate::body_link::AskedLog,
     link: crate::body_link::EyesLink,
     still: std::path::PathBuf,
 }
@@ -29,26 +29,20 @@ impl Eyes {
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
-        let permit = directory.join("permit.sock");
-        let socket = UnixDatagram::bind(&permit).unwrap();
-        socket.set_nonblocking(true).unwrap();
+        let asked = crate::body_link::AskedLog::default();
         Self {
-            link: crate::body_link::EyesLink::to(permit).unwrap(),
-            socket,
+            link: crate::body_link::EyesLink::to(directory.join("permit.sock"))
+                .unwrap()
+                .asking(asked.clone()),
+            asked,
             still: directory.join("full-look.jpg"),
             directory,
         }
     }
 
-    /// Every ask the eyes were sent, by id.
+    /// Every look asked since the last call, by id.
     fn asks(&self) -> Vec<u64> {
-        let mut got = [0u8; 64];
-        let mut asks = Vec::new();
-        while let Ok(length) = self.socket.recv(&mut got) {
-            let ask: Value = serde_json::from_slice(&got[..length]).unwrap();
-            asks.push(ask["look_full"].as_u64().unwrap());
-        }
-        asks
+        std::mem::take(&mut *self.asked.lock().unwrap())
     }
 }
 

@@ -237,7 +237,7 @@ stay inside the container: a Mac's mount carries neither Unix sockets nor hard l
 On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `sdk/js/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
 
 The real voice runs in the container too, which a Mac cannot do natively (it needs Linux with a systemd, ALSA and a host microphone): the image holds
-`lamp-voice` and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
+`lamp-voice` (release, with `sim-paths`: take a look below) and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
 `lamp-voice`'s start asks of it), and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
 your computer is the microphone and the speaker (the page asks its own permission; it is served on `127.0.0.1`, a secure context) and the
 team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
@@ -254,6 +254,17 @@ person's cut words join. It shows only with two voices in the room: with one spe
 not in the image or the repository: it is fetched once, on first use, from the product's pinned release (`deploy/product/models.json`: size and
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.
+
+Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes'
+socket (`DIR/eyes.sock`), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
+head settles (#10152). lamp-sim's stand-in eyes (`crates/sim/src/eyes.rs`) say those frames with the eyes' own code (`lamp_eyes::camera_image`):
+while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
+written to `DIR/run/lampos-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs
+the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and
+`tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p lamp-voice --features sim-paths`) and told the folder
+(`LAMP_SIM_RUN_DIR=DIR/run`); it keeps its still in `DIR/run/lampos-voice/look.jpg`. A product build has no `sim-paths` and reads only `/run`.
+Either says once at start, in its journal, a `LAMP_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
+making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.
 
 Policy: the real `lamp-policy` runs beside `lamp-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
