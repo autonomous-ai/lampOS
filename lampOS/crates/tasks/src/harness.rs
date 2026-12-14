@@ -607,7 +607,7 @@ pub const CLOSE_BUDGET: Duration = Duration::from_secs(60);
 pub const MOST_WAITED: usize = 64;
 /// How long one `harness watch` is held (its own `--timeout`, exit 124)
 /// before it is started again, and how much longer the adapter allows it
-/// before it is killed (`serve --push-watch`). A start again is safe: its
+/// before it is killed. A start again is safe: its
 /// first line is how the harness stands then.
 pub const WATCH_HELD: Duration = Duration::from_secs(600);
 const WATCH_SLACK: Duration = Duration::from_secs(30);
@@ -4226,7 +4226,7 @@ impl Cli {
         parse_wait(reply.code, &reply.stdout, agents).map_err(str::to_string)
     }
 
-    /// Harness's own `watch` on one agent (`serve --push-watch`, #5230),
+    /// Harness's own `watch` on one agent (#5230),
     /// held until it ends or [`WATCH_HELD`] passes. Each event is handed to
     /// `on_event` as it comes; on `done` or `failed` the watch is killed
     /// here, since `watch` only exits by itself on `stopped`. Never takes

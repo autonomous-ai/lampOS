@@ -1,5 +1,4 @@
-//! Following each task handed over through Harness's own `watch` (`serve
-//! --push-watch`, #5230): one `harness watch --json` child a task, at most
+//! Following each task handed over through Harness's own `watch` (#5230): one `harness watch --json` child a task, at most
 //! [`MOST_FOLLOWED`] at once, beside the CLI worker's one lane. An event
 //! that says the agent settled (`done`, `failed`, `needs_person`, `idle`,
 //! `stopped`) has its task read at once ([`Engine::push`]), as a held
