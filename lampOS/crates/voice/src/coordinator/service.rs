@@ -317,8 +317,7 @@ fn run_service_loop(
                     "verified_privacy_unavailable_cleanup",
                 );
                 eprintln!("lamp-voice: microphones closed until the switch can be read: {error}");
-                // A reading only late is said as that (#9142): only the
-                // privacy worker with `LAMP_PRIVACY_LATE_TOLD=on` says so.
+                // The privacy worker distinguishes timing faults from other failures (#9142).
                 let why = error.to_string();
                 let reason = if why.contains(&format!(
                     "{}{}:",
@@ -1226,7 +1225,7 @@ mod tests {
     }
 
     /// #9142 P3: a privacy worker that ended on a reading only late
-    /// (`LAMP_PRIVACY_LATE_TOLD=on`: its fault `privacy switch unreadable:
+    /// (fault `privacy switch unreadable:
     /// privacy_late: ...`, which the conversation hands on as the switch
     /// unreadable, `lost`). The service closes the cycle and waits, as for
     /// any unreadable switch, and says it as what it is: `privacy_late`, so

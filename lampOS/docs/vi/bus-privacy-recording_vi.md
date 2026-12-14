@@ -64,3 +64,12 @@ Tests có expired-middle/live không đổi, mất thật, sai kiểu/clock, lat
 Hai gate thời gian10s chạy bình thường ở release và được ignored rõ ràng ở debug; mọi test ngữ nghĩa vẫn bật. Các lần chạy debug với binary cố định đã từ chối an toàn bằng `stop_timeout`, giữ receipt làm bằng chứng; không xác nhận hiệu năng debug. Release kiểm riêng stress lịch100Hz có catch-up và cadence thực không catch-up, báo tốc độ thực/lateness/burst, giữ giới hạn readiness5s và final4s. Mỗi test dùng bản executable riêng mode0500 để build đồng thời không thay binary đang chạy; kiểm rows/hash theo luồng, không giữ cả bản ghi dài trong RAM. Gate host release không xác nhận thiết bị.
 
 Chứng cứ STOP chính xác cần `STOP < publication <= received` trong cùng kernel clock đã biết. Publish bằng receipt hợp lệ; bằng STOP không phải chứng cứ sau stop. Bất kỳ publish ở tương lai nào đều tăng unknown_clock, không thể tạo readiness và làm final complete=false, cho cả header unclocked và clocked. Grace hết hạn 50ms của bus vẫn quyết định cờ expired và hành vi live cũ; không phải khoảng bất định timestamp cho mốc này.
+
+### Khi dữ liệu công tắc riêng tư đến muộn (#9142)
+
+Nếu quyền đã hết hạn và không thể tiếp tục chờ, tiến trình đọc công tắc
+báo `privacy_late`. Giọng nói đóng micrô và khởi động lại tiến trình đọc.
+Khi cho phép chờ gián đoạn, dữ liệu cũ trên thiết bị không có nút trượt
+cũng không cấp quyền thu âm. Chỉ mở lại khi có dữ liệu mới, ổn định và
+cho phép thu âm. Các kiểm tra nguồn phát, đồng hồ, phiên và thứ tự vẫn
+giữ nguyên. Không cần cấu hình riêng cho việc báo trễ.
