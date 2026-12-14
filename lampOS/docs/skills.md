@@ -4789,8 +4789,8 @@ gone ([switches.md](switches.md)). What happens:
      again, as any `do.task` does. A task not kept (tasks off, the grants
      not those said, the helper or lamp-control unreachable) leaves the skill on with its
      code run nowhere, said so (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`).
-     A turn cut before the say-back says `made_skill::cut_code_line` ("… so
-     it isn't on."), and nothing waits. A skill made with code that is
+     A cut during the make leaves no spoken read-back and clears that
+     make's unheard approval request. A skill made with code that is
      still off has no read-back yet.
    - **On at once, with `LAMP_MADE_CODE_ON_AT_ONCE=on`** (the owner's ask
      here in chat: a made skill goes on at once, and whether it worked or
@@ -5276,76 +5276,13 @@ gone ([switches.md](switches.md)). What happens:
    then the voice's wait sound (always on); nothing else
    until the answer. Whether "Stop" ends the wait is measured in the played
    check on lamp-9adf (#4914) and written here with its result.
-10. **A cut while it is made** (lamp-9adf, staging 11625, 11 Nov 02:16 and
-    02:19: the lamp's own echo cut "I'll make it", the skill was made and
-    put on, and the person heard only "Um, excuse me, did anyone say
-    something?"). A newer line that cuts the turn ends the model's round
-    that would have said the line, but not the make: it goes on in the
-    second route's worker to its end (`worker::made_running`). Its line,
-    the same words the model is given ("I made evening dim, and it's on."
-    or "I made it but couldn't put it on: <why>.";
-    `make_skill_local::take_said_line`), is then said once through
-    the say service, as an app's make is (`app_make::say_line_at`: the same
-    note in the conversation's language, the skill name `voice-make`, at a
-    good moment within the hour, asked once more after a drop). What the
-    make came to is read from the make itself
-    (`make_skill_local::take_said_outcome`: made, a clash, or failed),
-    never from the turn's answer, which a cut turn's lapsed scope makes an
-    `error` whatever the make kept (#7554's ROW at 2e864a0, 17:39:32:
-    request 86's `dim-light-at-night` clashed and was asked, yet "kept
-    nothing" was journaled and its clash never said). A clash is always
-    said after a cut, its `made_clash::cut_line`, and still waits, so a
-    later line is told it too. A make that failed ("I couldn't make that:
-    <why>.") says nothing after a cut only when the person went on with a
-    line of their own after it: a line heard with words that the second
-    route answers (`make_skill_local::person_went_on`, marked as its turn
-    begins, and as a spoken stop is answered with the lamp's stop line;
-    only the second route runs a make past a cut, `worker::made_running`,
-    so a line another route answers never meets one; lamp-9adf, 17 Nov
-    18:10: a make cut by the next ask failed
-    88 s later, and its line was said in a later, unrelated turn). A sound
-    with no words, or a line held as not said to the lamp, is no going
-    on, and the failure is said (#7554's ROW: requests 6 and 17 heard 0
-    words and request 57 was held, and the makes they cut failed untold).
-    The journal says "its turn was cut while make_skill ran, and it kept
-    nothing; the person went on with a line of their own: nothing is
-    said", or "…, <made | the made skill clashes, its choice waiting | it
-    kept nothing, the person not gone on>: its line is said through the
-    say service". Tests `a_cut_make_that_kept_nothing_says_nothing`,
-    `a_cut_make_that_failed_is_told_when_the_person_did_not_go_on`,
-    `a_cut_make_that_clashes_tells_its_clash` and
-    `only_a_later_answered_line_is_going_on`. A turn that
-    still waits gets the answer as before, and nothing goes to the say
-    service. With the say service off, the line is not said. A skill that
-    sends or writes, made and on, is never said "it's on" there (App
-    Only's P2 on #6142): that turn never gave the model its say-back or its
-    `approve_id`, so no later yes can be taken, and its line is
-    `made_skill::cut_write_line`, "I made leaving mail. It waits for you to
-    agree before it sends anything. I couldn't tell you just now what it
-    sends, so it sends nothing yet." (no word to repeat, no "yes"; test
-    `a_write_made_in_a_cut_turn_is_said_to_wait_never_just_on`). A skill
-    with code of its own whose say-back is said so waits as an app's make
-    with code does (`skill_write_yes::said_by_the_say_service`, #7245): no
-    model round saw the make's answer, so the person's next line after the
-    say-back said whole is forced to answer the wait
-    (`skill_write_yes::approve_force`); on c0a4 (17 Nov 19:43) a 116 s
-    OpenClaw make outlived its turn and the "yes" after its say-back called
-    nothing (test
-    `a_voice_makes_yes_after_its_say_back_through_the_say_service_is_forced`).
-    Its line there is its say-back word for word, "I made fruit notes. The
-    lamp's model wrote its code, and that code may use … It waits for you
-    to agree before it runs any code." (a task for the lamp's agent: "I can
-    have the lamp's agent do …" and its own say-back), never the cut turn's
-    "ask me for it again", and the say service tells the model to say it
-    word for word as an app's make's (`app_make::say_note`): on c0a4 (17
-    Nov 22:39) that cut line went as a note in the person's words, was said
-    in 136 chars, the say-back was never heard whole, and the "yes" after it
-    was told to hear it again, so nothing was forced or kept (tests
-    `a_cut_code_makes_say_back_through_the_say_service_forces_the_next_yes`,
-    `a_cut_code_makes_say_back_goes_to_the_say_service_whole`,
-    `a_cut_voice_makes_say_back_is_told_word_for_word`). A make's writes,
-    a code make that also sends included, keep `made_skill::cut_write_line`:
-    only the cut code line (`made_skill::cut_code_line`) is replaced.
+10. **A cut while it is made** (#10573). Only the waiting voice turn receives
+    the result of `make_skill`. The bounded worker can finish and release its
+    slot after a cut, but it discards the result line. A success, clash,
+    change or failure cannot start speech again. The worker clears the
+    interrupted make's unheard approval request and keeps any newer wait.
+    Explicitly queued work and separate remakes still use the say service
+    (`worker::run_queued_with`). They have no voice turn waiting for a result.
     While the make is under way, or its line is still to be said
     (`make_skill_local::Pending`), and for at most 2 minutes after its call
     (`make_skill_local::MAKE_WITHIN`, the longest a make goes on; the line's
@@ -5491,12 +5428,8 @@ gone ([switches.md](switches.md)). What happens:
     unclear ask with `LAMP_MAKE_NO_ASKS`) says why, "I couldn't make it
     with your change: …", whatever the person said since, as a queued
     make's failure is; one dropped by their later no says nothing
-    (`run_remade_with`). A make changed under way whose turn was then cut
-    says its line through the say service too, a failure as well, whatever
-    the person said since: the change's own line is no going on from it
-    (`make_skill_local::take_changed_here`; #7936's ROW on lamp-9adf at
-    09ede55c76, "make it seven thirty instead", its remake's failure never
-    said). A make done and on is told its change is `change_skill`'s
+    (`run_remade_with`). A change to work still in the original voice turn
+    is silent if that turn is interrupted. A make done and on is told its change is `change_skill`'s
     (#8008, `made_change`): that skill by its name, the change in their
     words, changed in place under its name, never a new make of the whole
     ask beside it (`made_change_next`); its record stands until that make
@@ -5756,23 +5689,17 @@ gone ([switches.md](switches.md)). What happens:
     all (they may take turns), or cancel?". Keep promises no winner (Heron's P2 on #6614): the ring shows the newest claim of equal
     priority (`ring_requests`), and lamp-skills starts the runs of one
     event in its folders' name order, each on a thread of its own, so
-    nothing makes the newer one's claim come last. A turn cut before that
-    is said "I made NAME, but didn't put it on: OTHER starts at the same
-    moment and uses the light. Ask me again to replace it or to keep
-    both.", with more "I made NAME, but didn't put it on: A, B and C start
-    at the same moment and use the light. Ask me again to replace them or
-    to keep them all." (`made_clash::cut_line`). One clash waits at a
+    nothing makes the newer one's claim come last. A queued make can report this with
+    `made_clash::cut_line`. An interrupted voice make stays silent.
+    One clash waits at a
     time: a newer one lets the older one go, never silently (#7554's ROW
     at 2e864a0, 17:39:44: `joke-on-pat-2`'s clash dropped
     `dim-light-at-night`'s 12 s after it was asked, with nothing said).
     The newer clash's answer carries `dropped`, the older one's spoken
     name, and its `next` asks first that the person be told, in a few
     words, that it was not put on and is dropped (test
-    `a_clash_let_go_for_a_newer_one_is_told`). A newer clash made in a cut
-    turn says the same first through the say service, "I didn't put on
-    NAME, which I made earlier: it's dropped now, as only one clash can
-    wait at a time.", before its own `cut_line` (`made_clash::dropped_line`;
-    test `a_newer_clash_in_a_cut_turn_tells_the_older_one_dropped`). The answer comes back as `make_skill`
+    `a_clash_let_go_for_a_newer_one_is_told`). A queued clash can include
+    `made_clash::dropped_line` before its own line. The answer comes back as `make_skill`
     with `clash_id` and `choice` (`replace`, `keep` or `cancel`) alone, so
     `request` is no longer required (`made_clash::chosen`); a `choice`
     that is none of the three is asked again as the question was, "replace
