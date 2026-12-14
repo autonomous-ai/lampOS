@@ -341,7 +341,7 @@ pub struct Files {
     pub messages: bool,
     /// Whether, in a busy room, the second route's rule lets a line out as
     /// the conversation going on only from the one the lamp answered
-    /// (`--going-on-same-one`, `LAMP_GOING_ON_SAME_ONE`,
+    /// (`--going-on-same-one`, the same-speaker rule,
     /// [`crate::going_on_same_one`], #2191).
     pub going_on_same_one: bool,
     /// Whether, in a busy room, the second route's rule holds a line let
@@ -716,14 +716,14 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         after_stop: bool,
         /// The line began soon after the lamp's own words finished playing,
-        /// not over them (`LAMP_FOLLOWS_ON=on`): the model is told it may
+        /// not over them (follows on): the model is told it may
         /// follow on from them ([`crate::follows_on::NOTE`]), unless the
         /// room is busy. Left off the wire when false.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         follows_on: bool,
         /// The line began while the lamp's own answer could be heard: its
         /// reply had sound or was playing, not only in hand. With
-        /// `LAMP_CUT_INS_NOT_TALK=on`, left unanswered it isn't counted
+        /// the cut-in exclusion, left unanswered it isn't counted
         /// toward a busy room (`crate::room_told`, #828). The same-voice
         /// check never judges it: what was heard of it is the lamp's voice as
         /// much as the person's ([`crate::same_voice`], #829). Left off the
@@ -11564,7 +11564,7 @@ pub(crate) mod tests {
 
     /// #829, the first builder at 09:01 on 17 October: a request begun
     /// soon after the lamp's words finished, as its Start says
-    /// (`LAMP_FOLLOWS_ON=on`), is told with its End that it may follow on,
+    /// (follows on), is told with its End that it may follow on,
     /// in a room not known to be busy. In a busy room it is not, nor is one
     /// whose Start doesn't say so, nor one that ends as a sound sent on for
     /// the model to judge (the reviewer on #1278).

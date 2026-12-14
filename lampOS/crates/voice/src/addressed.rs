@@ -28,14 +28,12 @@
 //! What is judged is published once for each request on
 //! `attention/addressed` ([`AddressedOut`]), and in a busy room it lets an
 //! answer out ([`crate::attention::Attention::set_addressed`]). Off unless
-//! the voice's environment says `LAMP_ADDRESSED=on`, and only with
+//! the worker received `--addressed`, and only with
 //! `LAMP_ATTENTION` set, which follows the requests.
 use lamp_bus::{Bus, Message, Publisher};
 use lamp_msgs::{Addressed, Faces};
 use std::{collections::VecDeque, io, path::Path};
 
-/// Where the coordinator reads the switch. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_ADDRESSED";
 /// The provider worker's flag for it, after the attention flags.
 pub const FLAG: &str = "--addressed";
 /// A face this tall, as a share of the picture's height, is someone at the
@@ -58,11 +56,7 @@ const KEPT_US: u64 = 30_000_000;
 /// The looks kept, at most this many: four a second for 30 s, and more.
 const MOST_LOOKS: usize = 200;
 
-/// The provider worker's argument for the switch in the environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
+#[cfg(test)]
 fn arguments(value: Option<&str>) -> Vec<String> {
     match value {
         Some("on") => vec![FLAG.to_owned()],

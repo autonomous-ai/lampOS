@@ -102,10 +102,7 @@ pub enum ChatTold {
     Only(&'static [&'static str]),
     Without(&'static [&'static str]),
 }
-pub use services::{
-    Listener, Net, Routable, SPEECH_SOCKET_ENVIRONMENT, SPEECH_SOCKET_MODEL_ENVIRONMENT,
-    SPEECH_WARM_SOON_ENVIRONMENT, Services,
-};
+pub use services::{Listener, Net, Routable, SPEECH_WARM_SOON_ENVIRONMENT, Services};
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
 /// so the journal can name the one that failed.
@@ -5379,7 +5376,7 @@ struct Marks {
     /// (`LAMP_CUT_IN_TOLD`, [`crate::cut_in_told::NOTE`]).
     cut_in: bool,
     /// Begun soon after the lamp's words finished playing (`Start`'s
-    /// `follows_on`, `LAMP_FOLLOWS_ON`): told it may follow on from them
+    /// `follows_on`, follows on): told it may follow on from them
     /// ([`crate::follows_on::NOTE`]), unless its End marks a sound or it
     /// was judged in a busy room.
     follows_on: bool,
@@ -6197,7 +6194,7 @@ impl Engine {
     /// The current request's turn ended: if the lamp spoke its answer (its
     /// own first audio went, not an announcement's or a cue's), its known
     /// person is the one the lamp is talking with now, for the face cache's
-    /// held gap (`LAMP_FACE_GAP_HOLD`). A line left unclear, judged not for
+    /// held gap (the short face hold). A line left unclear, judged not for
     /// the lamp, held or given up marks no one (the reviewers' P2 and P3 on
     /// #2265), nor does a request of no words left unanswered (a sound):
     /// the gap runs on from the answer before it. Called at the
@@ -6631,7 +6628,7 @@ impl Engine {
             let scope = if heard && self.memory_camera_allowed {
                 let now = std::time::Instant::now();
                 let scope = cache.snapshot(now);
-                // With `LAMP_FACE_GAP_HOLD`, why the line is or isn't
+                // With the short face hold, why the line is or isn't
                 // held: counts and ms only (c0a4's run on #2449).
                 if let Some(told) = cache.gap_told(now) {
                     let whose = match (scope.held(), scope.person()) {
@@ -7139,7 +7136,7 @@ impl Engine {
     }
 
     /// Whether a request was judged in a busy room, so a line that may
-    /// follow on from the lamp is not told so there (`LAMP_FOLLOWS_ON`).
+    /// follow on from the lamp is not told so there (follows on).
     /// Without it, this process's room says, as the Live worker reads its
     /// own. Before any turn only.
     pub fn judging_busy(mut self, busy: Busy) -> Self {
@@ -14319,7 +14316,7 @@ async fn spoken(
         // the yield committed and ended it, or it began in a gap of the
         // answer's sound (lamp-06c1 on 3 Nov at 02:13); a yield that resumed
         // sends none. Never in a busy room, where a wordless yield is the
-        // room's (`LAMP_CUT_IN_OVER_BED`), and never when speech to text had
+        // room's (the busy-room rule), and never when speech to text had
         // words for it on the way: those were words, not a cough (#4938).
         if empty
             && (shared.wordless_asks || shared.wordless_resumes)
@@ -19115,7 +19112,7 @@ fn one_face_refused(scope: Option<&crate::memory_scope::ScopeLease>, call: &net:
 const HELD_MEMORY_CALL: &str = "I can't see who is talking just now, so I can't look up, keep or forget anything, or take a yes, for anyone. Say so, and ask them to come back where I can see them.";
 
 /// Whether this turn's scope is a known face's kept only by its held gap
-/// (`LAMP_FACE_GAP_HOLD`): someone who left within 12 s of the lamp's last
+/// (the short face hold): someone who left within 12 s of the lamp's last
 /// answer to them may not be the one speaking, so the line is answered from
 /// the conversation as it stood: no recall or search, no memory hits, and no
 /// held forget run on it (the first builder's 22:10 and 01:43 on #2265).
@@ -22542,7 +22539,7 @@ async fn answer(
     // talk; a held keep's own ask always (#4508).
     let mut quiet = keep_quietly(request, scope.as_ref(), heard.then_some(said.as_str()));
     // Its speech socket opened now, while the chat thinks, with the switch
-    // (`LAMP_SECOND_SPEECH_SOCKET`).
+    // (the speech socket).
     shared.services.open_speech_ahead(request);
     // Started now, with the chat request, so it is ready first.
     let mut speech = JoinSet::new();

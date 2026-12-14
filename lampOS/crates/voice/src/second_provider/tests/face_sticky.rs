@@ -85,7 +85,7 @@ fn observation(name: &str) -> crate::known_faces::FaceObservation {
 /// 20 Nov 01:55, overruling #7814's held-only condition): the person matched
 /// and answered, then nobody in view for 25 s: a line reads, keeps and is
 /// journalled as theirs, but every forget, correction and rule is refused
-/// (d); `LAMP_FACE_GAP_HOLD`'s 12 s hold alone stays told-only, as before.
+/// (d); the short face hold's 12 s hold alone stays told-only, as before.
 #[test]
 fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_nothing() {
     use crate::memory_scope::{FaceCache, Gap};

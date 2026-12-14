@@ -80,7 +80,7 @@ pub struct Decision {
     pub input_began_us: Option<u64>,
     pub input_ended_us: Option<u64>,
     /// Whether it was said to the lamp from close to it, when that is
-    /// judged (`LAMP_ADDRESSED=on`, `crate::addressed`). Not in the line
+    /// judged (addressed, `crate::addressed`). Not in the line
     /// otherwise, so a line without the switch is as it was.
     pub addressed: Option<lamp_msgs::Addressed>,
     /// Whether the lamp's own last line before the request was a question

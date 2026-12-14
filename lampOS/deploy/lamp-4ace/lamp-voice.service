@@ -87,7 +87,6 @@ Environment=LAMP_STALLS=on
 # Switch group 1, 17 Oct 07:5x (the owner: build 100% / quality 90% by Monday; merged features switched on and measured
 # group by group, the battery before and after): conversation and attention.
 Environment=LAMP_WAIT_KEEPS_ANSWER=on
-# LAMP_ADDRESSED stays off: Ten's census (#1238) says "most likely wrong on lamp-4ace" (it sits sideways to the desk).
 Environment=LAMP_NAMES=checked
 Environment=LAMP_MARK_WEIRD=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on

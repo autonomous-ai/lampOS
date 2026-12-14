@@ -215,7 +215,7 @@ pub struct InView<'a> {
 /// The owner's known face is the one the eyes keep under that name
 /// ([`crate::known_faces::memory_person`]): it is told when it is the line's
 /// person with at most that one face in view (none: held through a short
-/// gap, `LAMP_FACE_GAP_HOLD`). Nobody known is never told it, a quiet room
+/// gap, the short face hold). Nobody known is never told it, a quiet room
 /// with no face in view included: a visitor the camera can't see (beside
 /// the lamp, turned away, a dark room) speaks there too (the
 /// reviewer-lead's P2 on #3050). An unknown face, another known face, two
@@ -1287,7 +1287,7 @@ mod tests {
         };
         // The owner's own known face, alone in view.
         assert!(seen(Some(&owner), Some(1)), "owner's face");
-        // Held through a gap with no face in view (LAMP_FACE_GAP_HOLD).
+        // Held through a gap with no face in view (the short face hold).
         assert!(seen(Some(&owner), Some(0)), "owner held");
         // The same name with other spacing and case is the same face.
         assert!(may_tell(

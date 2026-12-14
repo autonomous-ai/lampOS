@@ -1623,14 +1623,9 @@ pub fn socket_less_http(label: &str, socket: &Kept, http: &Kept) -> String {
     )
 }
 
-/// The model `--wire --socket` asks for: `LAMP_SECOND_SPEECH_SOCKET_MODEL`
-/// when set and not blank, as the route's socket reads it (`Tts::new`), so
-/// the probe times the model the voice would; else ElevenLabs' default, as
-/// the socket's is (`Tts::socket_model`), never the config's `tts_model`.
-fn socket_model(environment: Option<String>) -> String {
-    environment
-        .filter(|model| !model.trim().is_empty())
-        .unwrap_or_else(|| net::default_model(TtsProvider::ElevenLabs).to_owned())
+/// The socket probe uses the provider default.
+fn socket_model() -> String {
+    net::default_model(TtsProvider::ElevenLabs).to_owned()
 }
 
 /// `--wire --socket`: each run, each target, one piece on a kept HTTP
@@ -1647,8 +1642,7 @@ fn run_socket(second_config: &Path, runs: u32, routes: &Routes) -> io::Result<()
         );
         return Ok(());
     }
-    let model =
-        socket_model(std::env::var(crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT).ok());
+    let model = socket_model();
     let voice = config.tts_voice.as_deref();
     let mut targets: Vec<(&'static str, String, String)> = Vec::new();
     let relay = super::speech_relay(&config, routes);
@@ -1760,23 +1754,9 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    /// `--wire --socket` asks for the socket's own model when it is set,
-    /// as the route's socket does; blank or unset, the default, as the
-    /// socket's is.
     #[test]
-    fn socket_model_prefers_the_socket_switch() {
-        assert_eq!(
-            socket_model(Some("eleven_v4_turbo".to_owned())),
-            "eleven_v4_turbo"
-        );
-        assert_eq!(
-            socket_model(Some("  ".to_owned())),
-            net::default_model(TtsProvider::ElevenLabs)
-        );
-        assert_eq!(
-            socket_model(None),
-            net::default_model(TtsProvider::ElevenLabs)
-        );
+    fn socket_model_uses_the_provider_default() {
+        assert_eq!(socket_model(), net::default_model(TtsProvider::ElevenLabs));
     }
 
     /// A chat request of `body` to `url`, as the route's key header gives it.

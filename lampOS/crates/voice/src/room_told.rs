@@ -57,20 +57,6 @@ use std::{collections::VecDeque, sync::Mutex};
 pub const ENVIRONMENT: &str = "LAMP_ROOM_FACTS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--room-facts";
-/// Where the coordinator reads whether a line said over the lamp's own
-/// reply and left unanswered is kept out of the busy room's count. `on`
-/// only; off unless set.
-///
-/// Why: on lamp-4ace on 17 October at 09:21 the first builder's ten
-/// cut-ins over the lamp's stories made the room busy, with one person and
-/// the lamp's own voice in it. Each cut-in the lamp left without a word (a
-/// stop it obeyed, one that took no yield) counted as talk left alone, and
-/// three in a minute make a busy room. Then "Hold on, I have a question.
-/// What day comes after Monday?", heard whole, was held as office talk
-/// (#828, the first builder at 09:27 and 10:14). What it costs: people who
-/// keep talking over the lamp's answer in a busy office are not counted
-/// either, so that room is known as busy later or not at all.
-pub const CUT_INS_ENVIRONMENT: &str = "LAMP_CUT_INS_NOT_TALK";
 /// The provider worker's flag for it, right after [`FLAG`].
 pub const CUT_INS_FLAG: &str = "--cut-ins-not-talk";
 /// How many requests begun over the lamp are kept marked at once.
@@ -86,7 +72,7 @@ pub enum Left {
     /// A request whose answer the lamp's own rule held.
     Held,
     /// A line said while the lamp's own answer could be heard, with
-    /// [`CUT_INS_ENVIRONMENT`].
+    /// the cut-in exclusion.
     OverTheLamp,
 }
 pub const QUIET: &str = "(For you to know, not to answer: the room around you has gone quiet.)";
@@ -180,7 +166,7 @@ pub struct RoomTold {
     /// When watching began.
     watching_since_us: Option<u64>,
     /// A line said over the lamp's reply and left unanswered is not counted
-    /// ([`CUT_INS_ENVIRONMENT`]): the requests begun so, each until it is
+    /// (the cut-in exclusion): the requests begun so, each until it is
     /// closed, the newest [`OVER_THE_LAMP_KEPT`]. A cut-in heard as two or
     /// three requests is kept out whole (the reviewer on #1291).
     cut_ins_not_talk: bool,
@@ -381,7 +367,7 @@ impl RoomTold {
     }
 
     /// Keep lines said over the lamp's reply out of the count from now on
-    /// ([`CUT_INS_ENVIRONMENT`]).
+    /// (the cut-in exclusion).
     pub fn leave_cut_ins_out(&mut self, on: bool) {
         self.cut_ins_not_talk = on;
     }
@@ -458,7 +444,7 @@ impl RoomTold {
     /// `LAMP_NAME_OR_FOLLOW_UP` `BUSY_TURNED_ALONE`) is the same: two people
     /// talking on keep the room busy, and its minute runs from their last
     /// line (the reviewer's P2 on #2372, the first builder at 04:36). So is
-    /// a line `LAMP_GOING_ON_SAME_ONE` held as not the one the lamp answered,
+    /// a line the same-speaker rule held as not the one the lamp answered,
     /// or `LAMP_TURNED_AWAY` held as turned to someone else (#4933: held as
     /// nothing, it let the room end a minute after a call, and the next
     /// colleagues' lines were played as the conversation going on). With [`Self::count_held_talk`], in a room not known to be busy, a line held
@@ -836,9 +822,6 @@ pub fn arguments_from_environment() -> Vec<String> {
     let mut arguments = arguments(
         crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref(),
     );
-    arguments.extend(cut_ins_arguments(
-        std::env::var(CUT_INS_ENVIRONMENT).ok().as_deref(),
-    ));
     arguments.extend(file_arguments(
         std::env::var(FILE_ENVIRONMENT).ok().as_deref(),
     ));
@@ -860,6 +843,7 @@ fn arguments(value: Option<&str>) -> Vec<String> {
     }
 }
 
+#[cfg(test)]
 fn cut_ins_arguments(value: Option<&str>) -> Vec<String> {
     if value == Some("on") {
         vec![CUT_INS_FLAG.to_owned()]
@@ -2047,7 +2031,7 @@ mod tests {
         assert_eq!(after.at(212 * S), Room::Quiet);
     }
 
-    /// #4933, lamp-52e6 on 2 November, `LAMP_GOING_ON_SAME_ONE` on the
+    /// #4933, lamp-52e6 on 2 November, the same-speaker rule on the
     /// product unit (`LAMP_BUSY_ENDS_SOONER`), seconds from 20:55:00. The
     /// last talk the model left alone ended at 24 s; the lamp answered a
     /// call at 79 s; a colleague's line at 105 s was held by the switch as

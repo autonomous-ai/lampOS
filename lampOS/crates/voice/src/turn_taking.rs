@@ -38,30 +38,17 @@ const FIRST_WORDS_HEARD: usize = 320;
 /// reviewer and the first builder on #1130).
 const WAITED_HEARD: usize = 192;
 
-/// The voice's environment switch for [`PlaybackMask::fade_at_onset`], with
-/// `on`; off unless set (#5076). On lamp-52e6 on 5 Nov a played "Stop,
-/// Lamp." over a story was lost in the input itself: the reply played at
-/// full level for the 70 ms a yield takes, and the speaker's queue after it,
-/// so its "St-" was under the lamp's voice on every stage of the canceller
-/// (processed gave no words at all, linear and raw the story).
-pub const ONSET_FADE_ENVIRONMENT: &str = "LAMP_ONSET_FADE";
-
-/// Whether the voice's environment says `on` for [`ONSET_FADE_ENVIRONMENT`].
-pub fn onset_fade() -> bool {
-    std::env::var(ONSET_FADE_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// With [`ONSET_FADE_ENVIRONMENT`], the reply's level while someone is heard
+/// With onset fade, the reply's level while someone is heard
 /// over it and the yield is not yet decided: -12 dB. Lower than a person's
 /// raised voice over it, still heard if they stop at once.
 pub const ONSET_FADE_FLOOR: f32 = 0.25;
 
-/// With [`ONSET_FADE_ENVIRONMENT`], the speaker chunks (10 ms each) the reply
+/// With onset fade, the speaker chunks (10 ms each) the reply
 /// takes to come back to full level once the run over it is over without a
 /// yield: 50 ms, so a cough or a door lowers it for a moment, not a word.
 pub const ONSET_FADE_RISE_CHUNKS: u8 = 5;
 
-/// With `LAMP_CUT_IN_NEAR_ASKER=on` (#3967), talk heard in the clear in a
+/// With the near-asker rule (#3967), talk heard in the clear in a
 /// yield commits only if its middle level is no more than this under the
 /// level of the person the lamp is answering (`asker_first`'s middle of
 /// their own line): 6 dB, `asker_first::MARGIN`. Quieter, it is the room
@@ -70,36 +57,12 @@ pub const NEAR_ASKER_DB: f32 = 6.0;
 /// Blocks of talk in the clear a yield needs before it is judged against
 /// the asker: as many as commit it (`Confirmation::speech_blocks`).
 pub const NEAR_ASKER_BLOCKS: usize = 6;
-/// The voice's environment switch, with `on`, for [`NEAR_ASKER_DB`]; off
-/// unless set.
-pub const CUT_IN_NEAR_ASKER_ENVIRONMENT: &str = "LAMP_CUT_IN_NEAR_ASKER";
-
-/// Whether the voice's environment says `on` for
-/// [`CUT_IN_NEAR_ASKER_ENVIRONMENT`].
-pub fn cut_in_near_asker() -> bool {
-    std::env::var(CUT_IN_NEAR_ASKER_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// `LAMP_CUT_IN_OVER_BED=on` (#4868): over a room busy as the reply began
-/// ([`crate::body_link::Attention::busy_lately`]), sound alone ends no
-/// answer: only a stop word, a forced yield, the lamp's name, a tap or the
-/// button do; and stillness commits a yield only on the plain blocks of the
-/// run that made it, never on the lamp's own tail after it
-/// ([`Interruption::over_bed`]). In a quiet room nothing changes. Off
-/// unless set.
-pub const CUT_IN_OVER_BED_ENVIRONMENT: &str = "LAMP_CUT_IN_OVER_BED";
-
-/// Whether the voice's environment says `on` for
-/// [`CUT_IN_OVER_BED_ENVIRONMENT`].
-pub fn cut_in_over_bed() -> bool {
-    std::env::var(CUT_IN_OVER_BED_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// The effective [`CUT_IN_OVER_BED_ENVIRONMENT`] switch, given what stop
 /// words are heard (`LAMP_STOP_WORDS`), and the voice's one journal line at
 /// start about it. It takes effect only with `heard-always`, whose stop
 /// listener hears every block the lamp speaks and stops the answer as the
 /// hand does, including when no yield is in force.
+#[cfg(test)]
 pub fn over_bed_switch(
     on: bool,
     listen: crate::stop_words::Listen,
@@ -221,7 +184,7 @@ struct Duplex {
     listened_at_us: u64,
     /// See [`PlaybackMask::room_talk`].
     room_talk: bool,
-    /// `LAMP_CUT_IN_NEAR_ASKER=on`: see [`NEAR_ASKER_DB`].
+    /// the near-asker rule: see [`NEAR_ASKER_DB`].
     near_asker: bool,
     /// The level of the person the reply answers, in dBFS before
     /// cancellation, when it is known ([`PlaybackMask::asker_level_db`]).
@@ -284,7 +247,7 @@ pub(crate) struct PlaybackMask {
     /// Listening gaps (#828, [`crate::listen_gaps`]): with the duplex mask
     /// only, off unless set.
     listen_gaps: Option<crate::listen_gaps::ListenGaps>,
-    /// With [`ONSET_FADE_ENVIRONMENT`] (#5076), the gain the last reply
+    /// With onset fade (#5076), the gain the last reply
     /// chunk ended at; with the duplex mask only, off unless set.
     onset_fade: Option<f32>,
 }
@@ -354,9 +317,10 @@ impl PlaybackMask {
     }
     /// The reply is lowered to [`ONSET_FADE_FLOOR`] from the first block
     /// heard over it that could make a yield, until the yield is decided
-    /// ([`ONSET_FADE_ENVIRONMENT`], #5076). A yield or a commit then stops the
+    /// (onset fade, #5076). A yield or a commit then stops the
     /// speaker as before; a run that comes to nothing brings the reply back
     /// over [`ONSET_FADE_RISE_CHUNKS`]. Only with ears.
+    #[cfg(test)]
     pub fn fade_at_onset(&mut self) {
         if self.duplex.is_some() {
             self.onset_fade = Some(1.0);
@@ -406,9 +370,10 @@ impl PlaybackMask {
             .as_ref()
             .and_then(|gaps| gaps.overran_us(owner, started_us, last_zero_us))
     }
-    /// `LAMP_CUT_IN_NEAR_ASKER=on` (#3967): talk in the clear in a yield
+    /// the near-asker rule (#3967): talk in the clear in a yield
     /// commits only when near the level of the person being answered
     /// ([`NEAR_ASKER_DB`]). Only with ears.
+    #[cfg(test)]
     pub fn cut_in_near_asker(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.near_asker = true;
@@ -423,7 +388,7 @@ impl PlaybackMask {
             duplex.asker_db = level;
         }
     }
-    /// `LAMP_CUT_IN_OVER_BED=on` (#4868), and whether the room was busy as
+    /// the busy-room rule (#4868), and whether the room was busy as
     /// the reply in hand began: see `Interruption::over_bed`. Set for every
     /// block. Only with ears.
     pub fn over_bed(&mut self, on: bool, busy: bool) {
@@ -780,7 +745,7 @@ impl PlaybackMask {
     }
     /// Whether every block of `candidate`'s onset was heard and none of them
     /// over the lamp: a sound that never made the lamp yield, which the
-    /// duplex rules pass as it is (#4868: `LAMP_CUT_IN_OVER_BED` judges it
+    /// duplex rules pass as it is (#4868: the busy-room rule judges it
     /// in the coordinator).
     pub(crate) fn plain_onset(&self, candidate: &Candidate) -> bool {
         self.hearing().and_then(|duplex| {
@@ -2028,7 +1993,7 @@ mod tests {
         assert_eq!(mask.duplex_summary(), Some((1, 1, 0)));
     }
 
-    /// #3967 (`LAMP_CUT_IN_NEAR_ASKER=on`): talk in the clear in a yield
+    /// #3967 (the near-asker rule): talk in the clear in a yield
     /// more than 6 dB under the asker (52e6's office bed, 29 Oct) resumes
     /// the answer; about as loud as them, or with no asker's level, it
     /// commits as before; and without the switch nothing changes.
@@ -2078,7 +2043,7 @@ mod tests {
         assert_eq!(cut_in(false, Some(-12.0)).0, [Step::Yield, Step::Commit]);
     }
 
-    /// #4868 (`LAMP_CUT_IN_OVER_BED=on`): the mask hands the switch and the
+    /// #4868 (the busy-room rule): the mask hands the switch and the
     /// busy room to its yields: talk in the clear after a yield in a room
     /// busy as the reply began resumes the answer at the yield's deadline;
     /// in a quiet room, or without the switch, it commits as before.
@@ -2112,7 +2077,7 @@ mod tests {
         assert_eq!(cut_in(false, true), [Step::Yield, Step::Commit]);
     }
 
-    /// #4868: `LAMP_CUT_IN_OVER_BED=on` without stop words heard always is
+    /// #4868: the busy-room rule without stop words heard always is
     /// inert: a bed after a busy-room yield commits by rule (a) as without
     /// the switch, and the start line says the switch is off and why. With
     /// `heard`, too: its stop is heard only in a yield (the second reader's

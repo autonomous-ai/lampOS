@@ -10489,7 +10489,7 @@ async fn a_skills_look_dropped_in_a_written_turn_goes_on_to_the_next_round() {
     assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
 
-/// The reviewers' P2 and P3 on #2265 (`LAMP_FACE_GAP_HOLD`): a known face's
+/// The reviewers' P2 and P3 on #2265 (the short face hold): a known face's
 /// gap is held only for someone the lamp answered aloud. A line the model
 /// judged not for the lamp (`not_for_me`) ends its turn but marks no one, so
 /// the face lost after it is the room's; a line the lamp answers marks them,
@@ -10550,7 +10550,7 @@ async fn only_a_turn_the_lamp_answered_aloud_marks_whom_it_was_talking_with() {
     }
 }
 
-/// The first builder on #1722 (21 Oct, `LAMP_FACE_GAP_HOLD`): on lamp-c0a4
+/// The first builder on #1722 (21 Oct, the short face hold): on lamp-c0a4
 /// the turn-away's sound came as a request of no words before the question.
 /// Admitted while the gap holds, it is held too, but it ends with nothing
 /// said, so its turn's end marks no one: the gap still ends 12 s after the
@@ -10625,7 +10625,7 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
     std::fs::remove_file(&path).unwrap();
 }
 
-/// The first builder's 22:10 and 01:43 on #2265 (`LAMP_FACE_GAP_HOLD`):
+/// The first builder's 22:10 and 01:43 on #2265 (the short face hold):
 /// someone known answered aloud, then lost with no face in view, and a line
 /// comes within the gap. That line's scope is held only by the gap, so its
 /// chat isn't told `recall`, it's told no memory hits, and its scope runs no
@@ -18703,7 +18703,7 @@ async fn a_round_cut_by_a_wordless_line_is_answered_from_itself_in_its_place() {
     assert_eq!(said.concat(), "It's ten.");
 }
 
-/// #1712, item 4 (`LAMP_FOLLOWS_ON`): a line begun soon after the lamp's
+/// #1712, item 4 (follows on): a line begun soon after the lamp's
 /// words finished is told it may follow on from them, as the Live route
 /// tells it; not when its End marks a sound, nor when it was judged in a
 /// busy room.
@@ -19979,7 +19979,7 @@ async fn a_call_written_in_the_answer_is_left_out_of_what_was_heard() {
     assert_eq!(kept[0].lamp, heard(3_000));
 }
 
-/// `LAMP_SECOND_SPEECH_SOCKET` (#2135's row): the speech socket is asked for
+/// the speech socket (#2135's row): the speech socket is asked for
 /// as each answer begins, while its chat thinks, once a request.
 #[tokio::test]
 async fn each_answer_asks_for_its_speech_socket_as_it_begins() {
