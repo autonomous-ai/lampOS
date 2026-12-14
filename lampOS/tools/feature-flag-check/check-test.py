@@ -87,6 +87,24 @@ let region = var("LAMP_REGION");
                       SRC + "tests/foo.rs": 'on("LAMP_FOO")',
                       "lampOS/crates/voice/tests/it.rs": 'on("LAMP_IT")'})
 
+    def test_number_defaults_are_values(self):
+        self.compare({SRC + "main.rs": """
+let port = var("LAMP_HTTP_PORT").unwrap_or_else(|_| "0".into()).parse::<u16>();
+let size = var("LAMP_POOL_SIZE").unwrap_or("1").parse::<usize>();
+let flag = var("LAMP_MASK_SIZE").as_deref() == Ok("1");
+"""}, "LAMP_MASK_SIZE")
+
+    def test_helper_around_setting_constant(self):
+        self.compare({SRC + "region.rs": """
+const K: &str = "LAMP_REGION";
+fn f() -> bool { on(K) }
+const PORT: &str = "LAMP_HTTP_PORT";
+fn g() -> bool { enabled(
+    crate::region::PORT
+) }
+""", PAGE: "| LAMP_REGION | country code | x | x | x | x | x | x | setting |\n"},
+                     "LAMP_REGION", "LAMP_HTTP_PORT")
+
     def test_setting_becomes_switch(self):
         self.commit({SRC + "main.rs": 'let dir = var("LAMP_DATA_DIR").map(PathBuf::from);'})
         self.compare({SRC + "main.rs": 'let x = var("LAMP_DATA_DIR").as_deref() == Ok("on");'},
