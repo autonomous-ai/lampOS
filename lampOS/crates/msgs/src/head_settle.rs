@@ -1,9 +1,10 @@
 //! Whether the camera's head has settled, from what the body says of its
 //! joints on `body/joint_states` ([`JointState`]): the rule a full look
-//! (#836) waits on before its still is taken. The eyes take it for the still
-//! they make when asked (`lamp_eyes::full_look`); the voice takes it for the
+//! (#836) waits on before its still is taken. The voice takes it for the
 //! first `camera/image` frame it keeps for a look (`look_topic`, #10152).
-//! One rule, kept here so the two never drift apart.
+//! First written for the still the eyes made when asked, which is gone
+//! (#10152); its tests stay with the eyes (`lamp_eyes::full_look`, which
+//! re-exports it), and the eyes' speaking read takes its speeds.
 //!
 //! The still waits only while the body says the head moves: a head joint
 //! turning faster than [`STILL_RADIANS_A_SECOND`], or asked to a place more
@@ -16,9 +17,9 @@
 //! joints turn. A reading older than [`FRESH_MS`] is taken as moving. A head
 //! that moves again before the frame comes is waited for again. No longer
 //! than [`SETTLE_AT_MOST_US`] in all. With no body on the bus the still is
-//! taken at once. With movement only (`lamp-eyes --full-look-movement on`) no
-//! joint's distance to its goal counts, and what is waited for is the
-//! camera's aim turning ([`aim_speeds`]).
+//! taken at once. With movement only ([`head_of`]'s `movement`; once the
+//! eyes' `--full-look-movement on`) no joint's distance to its goal counts,
+//! and what is waited for is the camera's aim turning ([`aim_speeds`]).
 use crate::JointState;
 use std::f64::consts::TAU;
 
