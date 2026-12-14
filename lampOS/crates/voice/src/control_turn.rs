@@ -4,7 +4,7 @@
 //! carried out by the coordinator.
 //!
 //! - **Opened** as a tap on the head opens one: the listening cue and face,
-//!   then a window of [`OPEN_FOR_US`] in which the next line the person
+//!   then a window of [`ONE_REPLY_WINDOW_US`] in which the next line the person
 //!   starts is answered as spoken to the lamp. With a prompt, the lamp says
 //!   it first, as a written say, and the window opens when it has been
 //!   heard whole. The asker is told `begun`, with the turn's id, as the
@@ -27,17 +27,13 @@
 //!   end a computer's turn as any other ([`ControlTurns::cancelled`]).
 //!
 //! The journal names the skill and the turn's id, never a word heard.
+use crate::attention::ONE_REPLY_WINDOW_US;
 use crate::say::{Answer, Outcome, Ticket};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     mpsc,
 };
 
-/// How long after a computer's turn opens a line the person starts is
-/// answered as spoken to the lamp. Longer than the tap's
-/// ([`crate::attention::TAPPED_BEFORE_US`]): the person was not the one who
-/// asked, and may need a moment to notice. The design's 8 s, not measured.
-pub const OPEN_FOR_US: u64 = 8_000_000;
 /// Why a turn whose window passed unused is dropped.
 pub const NOBODY_SPOKE: &str = "nobody spoke";
 /// Why a turn its computer ended is dropped, when nothing was answered.
@@ -170,7 +166,7 @@ impl Turn {
             self.continues
                 .map(|old| format!(", continuing turn {old}"))
                 .unwrap_or_default(),
-            OPEN_FOR_US / 1_000_000
+            ONE_REPLY_WINDOW_US / 1_000_000
         );
     }
 }
@@ -255,7 +251,7 @@ impl ControlTurns {
         let prompting = match &turn.phase {
             Phase::Prompting(_) => true,
             Phase::Open { since_us } => {
-                if at_us > since_us.saturating_add(OPEN_FOR_US) {
+                if at_us > since_us.saturating_add(ONE_REPLY_WINDOW_US) {
                     return false;
                 }
                 false
@@ -320,7 +316,7 @@ impl ControlTurns {
                 over = true;
             }
             Phase::Open { since_us } => {
-                if now_us > since_us.saturating_add(OPEN_FOR_US) {
+                if now_us > since_us.saturating_add(ONE_REPLY_WINDOW_US) {
                     turn.tell(Outcome::Dropped(NOBODY_SPOKE.into()));
                     over = true;
                 }
@@ -464,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn the_window_opens_with_an_id_and_a_line_within_eight_seconds_is_the_turns() {
+    fn the_window_opens_with_an_id_and_accepts_even_the_last_moment_of_a_normal_reply() {
         let mut turns = ControlTurns::default();
         let (asker, answered) = ticket_for_test("control");
         let id = turns.open(asker, 10 * S);
@@ -472,19 +468,21 @@ mod tests {
             answers(&answered),
             vec![Answer::BegunTurn { at_us: 10 * S, id }]
         );
-        assert_eq!(OPEN_FOR_US, 8 * S);
+        let last = 10 * S + ONE_REPLY_WINDOW_US;
+        turns.tick(19 * S, None, false, false);
+        assert!(turns.going_on(), "the old eight-second cutoff is gone");
         // Within the window, at its last moment too.
-        turns.tick(10 * S + OPEN_FOR_US, None, false, false);
-        assert!(turns.admitted(7, 10 * S + OPEN_FOR_US));
+        turns.tick(last, None, false, false);
+        assert!(turns.admitted(7, last));
         // Its answer sounds, then ends: spoken.
-        turns.tick(19 * S, Some((7, false)), false, false);
-        turns.tick(20 * S, Some((7, true)), false, false);
+        turns.tick(last + S, Some((7, false)), false, false);
+        turns.tick(last + 2 * S, Some((7, true)), false, false);
         assert!(answers(&answered).is_empty());
-        turns.tick(21 * S, None, false, false);
+        turns.tick(last + 3 * S, None, false, false);
         assert_eq!(answers(&answered), vec![Answer::Done(Outcome::Spoken)]);
         // The conversation goes on, and may still be ended, until quiet.
         assert!(turns.ends(id));
-        turns.tick(40 * S, None, false, true);
+        turns.tick(last + 10 * S, None, false, true);
         assert!(!turns.going_on());
         assert!(!turns.ends(id));
     }
@@ -552,8 +550,13 @@ mod tests {
         let (asker, answered) = ticket_for_test("control");
         turns.open(asker, 10 * S);
         let _ = answers(&answered);
-        assert!(!turns.admitted(3, 10 * S + OPEN_FOR_US + 1));
-        turns.tick(10 * S + OPEN_FOR_US + 1, Some((3, true)), false, false);
+        assert!(!turns.admitted(3, 10 * S + ONE_REPLY_WINDOW_US + 1));
+        turns.tick(
+            10 * S + ONE_REPLY_WINDOW_US + 1,
+            Some((3, true)),
+            false,
+            false,
+        );
         assert_eq!(
             answers(&answered),
             vec![Answer::Done(Outcome::Dropped(NOBODY_SPOKE.into()))]
@@ -604,9 +607,9 @@ mod tests {
             vec![Answer::BegunTurn { at_us: 8 * S, id }]
         );
         // The window runs from the prompt's end.
-        turns.tick(8 * S + OPEN_FOR_US, None, false, false);
+        turns.tick(8 * S + ONE_REPLY_WINDOW_US, None, false, false);
         assert!(turns.going_on());
-        turns.tick(8 * S + OPEN_FOR_US + 1, None, false, false);
+        turns.tick(8 * S + ONE_REPLY_WINDOW_US + 1, None, false, false);
         assert_eq!(
             answers(&answered),
             vec![Answer::Done(Outcome::Dropped(NOBODY_SPOKE.into()))]
@@ -641,12 +644,12 @@ mod tests {
         let mut turns = ControlTurns::default();
         let (asker, answered) = ticket_for_test("control");
         let old = turns.open(asker, 10 * S);
-        turns.tick(10 * S + OPEN_FOR_US + 1, None, false, false);
+        turns.tick(10 * S + ONE_REPLY_WINDOW_US + 1, None, false, false);
         let _ = answers(&answered);
         // An old id names nothing, and nothing goes on.
         assert!(!turns.ends(old));
         let (asker, answered) = ticket_for_test("control");
-        let id = turns.open(asker, 30 * S);
+        let id = turns.open(asker, 31 * S);
         assert_ne!(id, old);
         let _ = answers(&answered);
         assert!(!turns.ends(old));

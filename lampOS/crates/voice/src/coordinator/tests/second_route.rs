@@ -5321,15 +5321,15 @@ fn a_scheduled_exact_say_uses_only_the_second_route_and_finishes_spoken() {
 /// names the turn's id, and with nobody speaking its window passes as
 /// "nobody spoke"; a mute inside the window ends it as the person's.
 #[test]
-fn a_computers_turn_plays_the_cue_opens_eight_seconds_and_ends_on_nobody_or_a_mute() {
+fn a_computers_turn_plays_the_cue_opens_the_reply_window_and_ends_on_nobody_or_a_mute() {
     use crate::say::{Answer, Outcome};
     let _one = super::pilot_faults::one_session();
     // The thread is the whole voice's: hold it from the other tests that
     // read or reset it (`provider_worker::tests::one_thread`).
     let _thread = crate::provider_worker::tests::one_thread();
     for (mute_after_frames, why) in [
-        (1_200, crate::control_turn::NOBODY_SPOKE),
-        (200, crate::control_turn::MUTED),
+        (2_400, crate::control_turn::NOBODY_SPOKE),
+        (1_200, crate::control_turn::MUTED),
     ] {
         // A conversation another loop test left with the lamp would refuse
         // the turn: none goes on here.
@@ -5345,7 +5345,7 @@ fn a_computers_turn_plays_the_cue_opens_eight_seconds_and_ends_on_nobody_or_a_mu
             say_at_frame: Some((1_600, line)),
             written: Written::Said(12),
             mute_at_frame: Some(1_600 + mute_after_frames),
-            limit: Duration::from_secs(40),
+            limit: Duration::from_secs(50),
             ..Script::question(Live::Answer(12))
         });
         TEST_SAYS.with(|given| given.borrow_mut().take());
