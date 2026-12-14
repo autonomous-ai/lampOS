@@ -476,7 +476,7 @@ on in the product), so a restart keeps the choice. Never set: the face as
 before. A tap on the head of a muted lamp still answers with the face for a
 second.
 
-**The restart guard's mute (#7224, `LAMP_GUARD_SIGN=on`).** The guard's mute
+**The restart guard's mute (#7224).** The guard's mute
 (#960) wakes as sleep does, with a tap or a hand kept a second on the head,
 but it looked like a mute the person chose, so nobody knew to tap. While the
 mute is the guard's (`HandControls::restored_after_fault`), the asleep face
@@ -562,8 +562,8 @@ dozes off doesn't switch off someone's reading light (rule 8).
   doesn't blink off while the conversation's ring starts, after its provider,
   capture and speaker; that ring then draws it again (the reviewer-lead on
   #2549). A sleep that ends any other way, and the asleep face, end black.
-- **Not drawn here:** a light changed from the app during the sleep (with
-  `LAMP_LIGHT_WHILE_MUTED=on` it is said and taken) is not drawn until the
+- **Not drawn here:** a light changed from the app during sleep updates
+  its state but is not drawn until the
   lamp wakes.
 
 It is stopped, black and closed, before the wait returns, as the long face
@@ -588,10 +588,8 @@ looks; it fails if the slide's state isn't kept or isn't given to the face
 A dozing creature looks the same whichever way it fell asleep (CLAUDE.md
 rule 8). A hand's sleep mutes the voice, and its wait paints the asleep face
 (above). The night's sleep, Expression's own or the `night-sleep` skill's
-([alive.md](alive.md)), mutes nothing: the ring worker keeps the ring, so
-without this it shows its resting face at Mood's Asleep pace. With
-`LAMP_NIGHT_ASLEEP_FACE=on` in the voice's unit (passed to its ring worker
-only), the ring worker reads `expression/state` every 100 ms, twice as often as
+([alive.md](alive.md)), mutes nothing: the ring worker keeps the ring.
+It reads `expression/state` every 100 ms, twice as often as
 Expression says it, on a thread of its own (`ring_night::RingNight`). While
 it says `asleep` (falling asleep or asleep), from `expression`, enabled,
 valid and said within 500 ms, the resting face eases into the asleep face:
@@ -990,13 +988,12 @@ only after a change; its time on the lamp's disk is not yet measured
 (the lamp check reads the ring's stall lines). The reset empties
 `/var/lib/lampOS/light`, a file left beside it by a power cut included.
 
-**While the microphones are off** (#1816, `LAMP_LIGHT_WHILE_MUTED=on`,
-off unless set). The ring's light lives in the voice's ring worker, which
+**While the microphones are off** (#1816). The ring's light lives in the voice's ring worker, which
 runs only inside a session. While the voice waits out a mute or a closed
 privacy switch, no session runs, so nothing said `light/state` or took
 `light/command`, and the app's light row found "the lamp's light is not
 running" (mobile on lamp-0c89, #1396).
-- **With the switch on:** on a lamp with a ring and the bus on, the
+- **While muted** a lamp with a ring and a bus stays connected. The
   muted wait opens the same light, with `LAMP_LIGHT_KEEP`'s file if that's
   on. It ticks it at each look of the wait, about every 2 ms, and the
   light looks for commands at each of those ticks (#1806; every 50 ms
@@ -1017,7 +1014,7 @@ running" (mobile on lamp-0c89, #1396).
 
 Tests: `coordinator::tests::service_mute::the_persons_light_is_said_and_taken_while_the_switch_is_closed`
 (a wait that never ticks the light fails it) and
-`ring_light::tests::the_light_while_muted_is_off_unless_on_with_a_ring_and_a_bus`.
+`ring_light::tests::the_light_while_muted_needs_a_ring_and_a_bus`.
 
 **On lamp-4ace, 2026-10-14, about 03:00, nobody in the office.** Called
 directly on the actions program's socket, each change was answered in 15
