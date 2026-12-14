@@ -52,6 +52,8 @@ pub use lamp_bus::logging::{Log, LogLevel};
 
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
+mod service_call;
+pub use service_call::{ServiceCall, ServiceResult};
 
 mod expression;
 pub use expression::*;
@@ -2862,6 +2864,7 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Rules::TOPIC, Rules::declaration()),
         (MemoryForgot::TOPIC, MemoryForgot::declaration()),
+        (ServiceCall::MEMORY_FORGET, ServiceCall::declaration()),
     ]
 }
 
