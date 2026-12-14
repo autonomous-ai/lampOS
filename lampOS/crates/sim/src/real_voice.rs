@@ -609,7 +609,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_HITS_WITHIN_MS", "400"),
     ("LAMP_MEMORY_RECALL_STEM", "on"),
     ("LAMP_MEMORY_TOLD_SAID_DAY", "on"),
-    ("LAMP_MEMORY_RECALL_FUSED", "on"),
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
     ("LAMP_MEMORY_OVERALL_SPAN", "on"),
     ("LAMP_MEMORY_HITS_MEANING", "on"),

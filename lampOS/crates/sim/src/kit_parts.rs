@@ -27,12 +27,7 @@ pub const EXPRESSION_PROGRAM: &str = "lamp-expression";
 const SCHEDULE_PROGRAM: &str = "lamp-schedule";
 
 /// lamp-memory's switches, as its product unit sets them and the container's entrypoint runs it.
-const MEMORY: &[(&str, &str)] = &[
-    ("LAMP_MEMORY_TIERS", "shadow"),
-    ("LAMP_MEMORY_RANK_MATCH_FIRST", "on"),
-    ("LAMP_MEMORY_RECALL_FUSED", "on"),
-    ("LAMP_MEMORY_CORRECTION_PULL", "on"),
-];
+const MEMORY: &[(&str, &str)] = &[("LAMP_MEMORY_TIERS", "shadow")];
 
 /// Whether `--full` was given: memory and the policy run beside the lamp (native-sim.sh fetches them).
 pub fn full(args: &[String]) -> bool {

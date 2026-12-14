@@ -335,7 +335,7 @@ fi
 # in `shadow`, word searches by match count, a recall fused, the correction pull, about_me's 24 lines and its fact and thread lines on, as the unit has them. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
 if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  LAMP_MEMORY_TIERS=shadow LAMP_MEMORY_RANK_MATCH_FIRST=on LAMP_MEMORY_RECALL_FUSED=on LAMP_MEMORY_CORRECTION_PULL=on LAMP_MEMORY_ABOUT_ME_MORE=on LAMP_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
+  LAMP_MEMORY_TIERS=shadow LAMP_MEMORY_ABOUT_ME_MORE=on LAMP_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
   MEMPID=$!
 fi
 # The developer kit's door (dev/bridge: `lm` and `import lamp`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer

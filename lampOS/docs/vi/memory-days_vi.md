@@ -410,8 +410,7 @@ thoại mới hơn, để một ngày bận không che hết các ghi chú cũ (
 một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả vẫn trả theo thứ tự
 thời gian.
 
-Khi đặt `LAMP_MEMORY_RANK_MATCH_FIRST=on` trong môi trường của lamp-memory
-(#9762, tắt nếu không đặt; unit sản phẩm có đặt, theo quyết định của Lead ngày 9/12), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
+lamp-memory xếp theo số từ khớp (#9762): một lần tìm hay truy xuất có từ khóa đọc tối đa 200
 kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
 khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
 trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày
@@ -426,16 +425,13 @@ hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên ph
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
-Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt, bật trong
-unit lamp-memory của sản phẩm; đọc khi khởi động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
-biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa) mà danh sách gộp có một
+Một lần tìm fused của một người đã
+biết (có tìm theo nghĩa) mà danh sách gộp có một
 dòng chỉ tìm theo nghĩa mới thấy (không có trong danh sách từ khóa) thì được xếp
 theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất như vậy (theo thứ hạng
 gộp) được đưa lên chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống
 (`days::meaning_in`): chỗ thứ 1 là dòng chứa nhiều từ được hỏi nhất (không có
-từ nào thì theo thứ tự gộp), phần còn lại giữ thứ tự theo số từ khớp. Unit của
-sản phẩm đặt `LAMP_MEMORY_RECALL_FUSED` và `LAMP_MEMORY_RANK_MATCH_FIRST`
-(#9771), nên quy tắc này chạy thật khi unit có dòng của công tắc. Quy tắc
+từ nào thì theo thứ tự gộp), phần còn lại giữ thứ tự theo số từ khớp. Quy tắc
 đầu của công tắc (3 chỗ cuối trong mỗi 10) đưa được những dòng này vào top 10
 nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). Một dòng chỉ tìm
 theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
@@ -449,9 +445,7 @@ thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) t
 gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
 trước.
 
-Khi đặt `LAMP_MEMORY_CORRECTION_PULL=on` trong môi trường của lamp-memory
-(#9813, tắt nếu không đặt đúng `on`; bật trong unit sản phẩm
-`lamp-memory.service`; giọng nói không truyền gì), lần tìm (`search`) và
+lamp-memory kéo theo các thay đổi về sau (#9813): lần tìm (`search`) và
 truy xuất (`recall`) của một người đã biết đưa thêm thay đổi về sau của một
 dòng tìm thấy mà từ khóa bỏ sót: với mỗi dòng tìm thấy, tối đa 2 lượt hội
 thoại về sau của chính người đó trong vòng 30 ngày, có một dấu hiệu sửa lại
@@ -460,7 +454,7 @@ thoại về sau của chính người đó trong vòng 30 ngày, có một dấ
 đổi; một thay đổi mà lần tìm đã thấy nhưng xếp dưới dòng đó cũng được chuyển
 lên ngay trước nó, còn nếu đã xếp trên thì giữ nguyên; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
 Việc kéo chạy sau thứ hạng của lần tìm gộp (kể cả vị trí thứ 2 và thứ 4 của
-`LAMP_MEMORY_FUSED_INTERLEAVE`): các dòng sau một thay đổi được kéo vào bị đẩy
+phần xen kẽ): các dòng sau một thay đổi được kéo vào bị đẩy
 xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
 (`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`).
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
@@ -483,14 +477,12 @@ nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, m�
 câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
 hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
 Giới hạn và số byte giữ nguyên (lamp-memory không giới hạn byte của từng từ;
-giọng nói không gửi từ nào quá 60 byte). Khi bật `LAMP_MEMORY_RANK_MATCH_FIRST`
-của lamp-memory (bật trong sản phẩm), danh sách gộp được xếp lại theo số từ
+giọng nói không gửi từ nào quá 60 byte). Với xếp hạng theo số từ khớp của lamp-memory, danh sách gộp được xếp lại theo số từ
 khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
 dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Lần tìm
 có `fused` (#9681) của một người đã biết gộp danh sách đó (có cả dòng `also` tìm
 thấy) với danh sách theo nghĩa và theo tên chỉ đọc câu hỏi, và thứ tự gộp thay
-cho thứ tự theo số từ khớp; với `LAMP_MEMORY_FUSED_INTERLEAVE` của lamp-memory
-(bật trong sản phẩm), lần xếp lại đó cũng tính từ của `also` như từ của câu hỏi. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
+cho thứ tự theo số từ khớp; với phần xen kẽ của lamp-memory, lần xếp lại đó cũng tính từ của `also` như từ của câu hỏi. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
 đều không có từ tìm được và không hỏi một ngày kèm `day_lines`; có `day_lines`
 và một ngày thì câu hỏi chỉ gồm từ thông dụng trả về các bản ghi của ngày đó khi
 không từ khác nào tìm thấy bản ghi nào ở đó, như khi không có `also`; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
@@ -2875,7 +2867,7 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
   (`LAMP_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
   chúng. Khi
-  `LAMP_MEMORY_RECALL_FUSED` cũng bật ở đây, lần tìm xếp theo từ, theo nghĩa
+  recall fused cũng chạy ở đây, lần tìm xếp theo từ, theo nghĩa
   và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
   hạn thì chỉ trả kết quả theo từ, như khi không có `fused`, và journal ghi
@@ -2916,9 +2908,8 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   `lamp-memory.service` của sản phẩm ghi thư mục đó cùng hai SHA-256, và bật
   công tắc (#9920): đèn chưa tải về thì nói ra và tìm theo chữ. Mỗi đèn tải
   90 MB một lần và giữ lại.
-- **Điều một người đã nói (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, bật trong sản phẩm).** Với
-  `on` (chỉ `on`; giá trị khác ngoài rỗng hay `off` được nói ra và tìm theo
-  nghĩa vẫn tắt), cùng `LAMP_MEMORY_SEMANTIC=on` với backend local, các lượt
+- **Điều một người đã nói.** Với
+  `LAMP_MEMORY_SEMANTIC=on` và backend local, các lượt
   trao đổi của một người quen cũng được lập chỉ mục và tìm thấy, theo `heard`
   của chúng (lời của chính người đó, không bao giờ `said` của đèn; `heard`
   rỗng không bao giờ được lập chỉ mục): "what do I eat for breakfast" tìm
@@ -2932,11 +2923,10 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   `synchronous=EXTRA`/`fullfsync` (`days.rs` `open`) lên lần tìm đầu tiên
   của lượt; một vector
   đã làm được giữ trong bộ nhớ, các lần tìm đọc nó, và lần giữ hay lượt trao
-  đổi kế tiếp ghi nó trong chính giao dịch của mình. Trong tìm kiếm recall fused (`LAMP_MEMORY_RECALL_FUSED`), danh sách
+  đổi kế tiếp ghi nó trong chính giao dịch của mình. Trong tìm kiếm recall fused, danh sách
   theo nghĩa khi đó có cả các dòng của người đó, được lọc theo chính luật của
   tìm kiếm theo chữ như trước. Chỉ ở đó: `{"op":"semantic"}`
-  (`Days::semantic_find`), mà recall của voice hỏi khi không có
-  `LAMP_MEMORY_RECALL_FUSED` và chỉ đọc các mục đã giữ, vẫn chỉ trả về mục đã
+  (`Days::semantic_find`), mà recall của voice hỏi ngoài recall fused và chỉ đọc các mục đã giữ, vẫn chỉ trả về mục đã
   giữ, nên một lượt trao đổi không bao giờ chiếm chỗ của một mục đã giữ; không
   có recall fused thì công tắc này không đổi câu trả lời nào. Tắt: lượt trao đổi không bao giờ được lập chỉ
   mục, và một vector làm ra lúc bật không bao giờ được so.

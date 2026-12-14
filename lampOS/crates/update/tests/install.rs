@@ -1783,17 +1783,12 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
 
 /// Meaning search is on in the product (#9388): `LAMP_MEMORY_SEMANTIC=on` set
 /// once in lamp-memory's unit, which embeds and finds, and once in
-/// lamp-voice's, whose recall asks it; `LAMP_MEMORY_SEMANTIC_EXCHANGES=on` and
-/// `LAMP_MEMORY_FUSED_INTERLEAVE=on` once in lamp-memory's only. No other unit
-/// sets any of them, and lamp-memory reads them only with `--memory-days`.
+/// lamp-voice's, whose recall asks it. No other unit
+/// sets it, and lamp-memory reads them only with `--memory-days`.
 #[test]
 fn the_product_finds_memory_by_meaning() {
     let both = ["lamp-memory.service", "lamp-voice.service"];
-    for (switch, units) in [
-        ("LAMP_MEMORY_SEMANTIC", both.as_slice()),
-        ("LAMP_MEMORY_SEMANTIC_EXCHANGES", &both[..1]),
-        ("LAMP_MEMORY_FUSED_INTERLEAVE", &both[..1]),
-    ] {
+    for (switch, units) in [("LAMP_MEMORY_SEMANTIC", both.as_slice())] {
         let line = format!("Environment={switch}=on");
         let key = format!("Environment={switch}=");
         for (unit, text) in install::PRODUCT {
@@ -2142,29 +2137,6 @@ fn the_product_limits_voice_prints_to_services() {
             1,
             "the voice lacks {line}"
         );
-    }
-}
-
-/// A found line's later change joins the answer (`LAMP_MEMORY_CORRECTION_PULL`,
-/// #9813): set `=on` exactly once in lamp-memory's unit, which reads it from
-/// its own environment, and named by no other product unit (the voice passes
-/// nothing).
-#[test]
-fn the_product_memory_unit_turns_the_correction_pull_on() {
-    const SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
-    let line = format!("Environment={SWITCH}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
-            .count();
-        let want = usize::from(*unit == "lamp-memory.service");
-        assert_eq!(on, want, "{unit}: {line}");
-        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
     }
 }
 
@@ -3983,59 +3955,6 @@ fn the_product_voice_unit_tells_lines_only_meaning_found() {
             assert_eq!(mentioned, want, "{unit}: {switch}");
         }
     }
-}
-
-/// A recall ranks keyword, meaning and names together
-/// (`LAMP_MEMORY_RECALL_FUSED`, #9681), and word searches by how many of the
-/// question's words a line holds (`LAMP_MEMORY_RANK_MATCH_FIRST`, #9762):
-/// the Lead's call on 9 Dec. Fusion is set in lamp-memory's unit, which
-/// ranks, and lamp-voice's, which asks it on a recall; match count in
-/// lamp-memory's alone; both read with `--memory-days`, in no other unit.
-#[test]
-fn the_product_ranks_a_recall_by_words_meaning_and_names() {
-    let mut seen = Vec::new();
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let named = |switch: &str| -> Vec<&str> {
-            service
-                .iter()
-                .copied()
-                .filter(|line| line.contains(switch))
-                .collect()
-        };
-        let (fused, by_match) = (
-            named("LAMP_MEMORY_RECALL_FUSED"),
-            named("LAMP_MEMORY_RANK_MATCH_FIRST"),
-        );
-        match *unit {
-            "lamp-memory.service" => {
-                assert_eq!(fused, ["Environment=LAMP_MEMORY_RECALL_FUSED=on"]);
-                assert_eq!(by_match, ["Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on"]);
-                assert!(
-                    service
-                        .iter()
-                        .any(|line| line.starts_with("ExecStart=")
-                            && line.contains(" --memory-days")),
-                    "the memory's ranking needs --memory-days"
-                );
-            }
-            "lamp-voice.service" => {
-                assert_eq!(fused, ["Environment=LAMP_MEMORY_RECALL_FUSED=on"]);
-                assert!(
-                    by_match.is_empty(),
-                    "the voice sets LAMP_MEMORY_RANK_MATCH_FIRST"
-                );
-                assert!(service.contains(&"Environment=LAMP_MEMORY_DAYS=on"));
-            }
-            _ => {
-                assert!(fused.is_empty() && by_match.is_empty(), "{unit} sets them");
-                continue;
-            }
-        }
-        seen.push(*unit);
-    }
-    seen.sort();
-    assert_eq!(seen, ["lamp-memory.service", "lamp-voice.service"]);
 }
 
 /// A role a seen person gives the lamp lasts with them until they end it

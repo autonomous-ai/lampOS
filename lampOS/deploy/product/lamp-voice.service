@@ -495,9 +495,8 @@ Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on
 Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
 # The tiered store's night (docs/second-voice.md, C143): at most 16 calls, 1 MiB, 200,000 tokens a night; `shadow` as lamp-memory.service.
 Environment=LAMP_MEMORY_TIERS=shadow
-# Meaning search (#9388; its row in docs/switches.md): with LAMP_MEMORY_RECALL_FUSED on (below), a known person's recall
-# with words is one fused search that lamp-memory ranks by meaning too; with it off, the recall also asks `semantic`,
-# and a memory without LAMP_MEMORY_SEMANTIC=on and its model answers `unknown_op`, said once, and recall goes on by words.
+# Meaning search (#9388; its row in docs/switches.md): a known person's recall with words is one fused search that
+# lamp-memory ranks by meaning too; a memory without LAMP_MEMORY_SEMANTIC=on and its model answers `unknown_op`, said once, and recall goes on by words.
 Environment=LAMP_MEMORY_SEMANTIC=on
 # Weekly chapters (B2, C109, docs/memory-days.md); needs LAMP_MEMORY_NIGHTLY and a same-build lamp-memory.
 Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
@@ -531,11 +530,6 @@ Environment=LAMP_MEMORY_HITS_WITHIN_MS=400
 # LAMP_MEMORY_RECALL_STEM: every recall's and the told lines' search stemmed, with more entries and the conversation going on left out; LAMP_MEMORY_TOLD_SAID_DAY: the note before the told lines HITS_TOLD and HITS_JOURNAL give; both on in both corpus ON arms (1208g, 1208h).
 Environment=LAMP_MEMORY_RECALL_STEM=on
 Environment=LAMP_MEMORY_TOLD_SAID_DAY=on
-# LAMP_MEMORY_RECALL_FUSED: a recall with words asks the memory to rank keyword, meaning and names together, and asks
-# meaning search no second time (#9681); the Lead's call of 9 Dec. Needs lamp-memory.service's same switch, from the same
-# build, which a product install ships. Its row in docs/switches.md.
-Environment=LAMP_MEMORY_RECALL_FUSED=on
-# LAMP_MEMORY_LOOKUP_FOCUS: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_MEMORY_LOOKUP_FOCUS=on
 # LAMP_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
 Environment=LAMP_MEMORY_OVERALL_SPAN=on
