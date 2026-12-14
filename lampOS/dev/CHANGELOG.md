@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.105 · not released
+
+- On a Mac, the virtual lamp's own voice runs, with your browser as its microphone and speaker.
+- The virtual lamp's voice keeps its speech cache and day tally in the lamp's own folder.
+
 ## 0.1.104 · 14 December 2026
 
 0.1.103 shipped inside 0.1.104 (it was never tagged).
