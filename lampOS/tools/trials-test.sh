@@ -643,7 +643,7 @@ answer mood
 wait
 has "mood: Mood started" "$T/calls" "systemd-run --unit=lamp-trial-mood"
 has "mood: as Expression's user" "$T/calls" "--uid=$(id -un)"
-has "mood: Mood switched on" "$T/calls" "-E LAMP_MOOD=on"
+has "mood: system zone" "$T/calls" "serve --zone system --bus-root"
 has "mood: Mood stopped after" "$T/calls" "systemctl stop lamp-trial-mood"
 has "mood: the light as it was" "$T/out" 'the light as it was: {"on":true,"colour":"orange","level":3}'
 grep -lx 'lamp-expression serve --head-touch --bus-root /run/lampos-bus --zone system' \
