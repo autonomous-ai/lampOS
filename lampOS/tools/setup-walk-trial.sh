@@ -182,7 +182,6 @@ start_unit() {
         if [[ $unit == lamp-cloud.service ]]; then
           tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'LAMP_CLOUD=on' >/dev/null \
             || fail 'cloud gate absent in running Cloud'
-          
           tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'STATE_DIRECTORY=/var/lib/lampos-cloud' >/dev/null \
             || fail 'unexpected running Cloud state directory'
         else
