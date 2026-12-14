@@ -600,11 +600,12 @@ fn with_reports_on_dance_stays_at_the_bound() {
     // opening, `remember::recall_tool`, beside the span and `history`),
     // remember's 1,097 (`LAMP_NEXT_WEEKDAY_NEXT_WEEK`'s
     // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
-    // make_skill's 2,295 (#10046: `LAMP_MAKE_STANDING_TOLD`, on in the
-    // product, tells a standing ask a make; with the product unit's whole
-    // environment, as for recall, since the provider worker never gets the
-    // switch; [`a_standing_ask_told_make_skill_is_past_live_alone`]), all past
-    // Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`). The product's
+    // make_skill's 2,225. Restoring skill questions (#10529) removes the
+    // 93-byte immediate-action instruction and adds 23 bytes to explain
+    // script consent. The full unit environment includes `LAMP_MAKE_STANDING_TOLD`
+    // (#10046), which the Live provider worker never receives. See
+    // `a_standing_ask_told_make_skill_is_past_live_alone`.
+    // All three exceed Live's 1,024-byte limit. The product's
     // route holds its own 16,384 (`second_provider::MOST_DESCRIPTION_BYTES`)
     // and leaves none out (above), so a Live session has three fewer than
     // its bound. Said here so a change on Live is seen.
@@ -613,7 +614,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         [
             format!("{} (1097 bytes described)", lamp_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", lamp_voice::remember::RECALL),
-            format!("{} (2295 bytes described)", lamp_voice::made_skill::MAKE),
+            format!("{} (2225 bytes described)", lamp_voice::made_skill::MAKE),
         ],
     );
     assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 3, "{declared:?}");
