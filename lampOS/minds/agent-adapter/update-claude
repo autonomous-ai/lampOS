@@ -4,10 +4,14 @@
 # A headless run does not check for updates by itself (measured 14 Dec), so the window's start calls this.
 # Every wait is bounded (Reviewer 1's finding, 14 Dec): each version probe (PROBE s, default 10), the
 # update (LIMIT s, default 120), and the whole step with its output collection (LIMIT + 2*PROBE + 5 s).
-# It always exits 0: on an error or at a limit the window starts on the version it has, and the
+# It refuses (exit 2) when CLAUDE_CONFIG_DIR is unset or inside $HOME/mind, the folder uninstall removes.
+# Otherwise it always exits 0: on an error or at a limit the window starts on the version it has, and the
 # window's own check of the binary follows this step.
 # Usage: update-claude [LIMIT seconds for the update, default 120]
 # CLAUDE_BIN names the binary (default $HOME/.local/bin/claude).
+case "${CLAUDE_CONFIG_DIR:-}" in
+  ''|"$HOME/mind"|"$HOME/mind/"*) echo "update-claude: set CLAUDE_CONFIG_DIR, outside \$HOME/mind"; exit 2 ;;
+esac
 LIMIT="${1:-120}"
 case "$LIMIT" in ''|*[!0-9]*) LIMIT=120 ;; esac
 PROBE="${UPDATE_CLAUDE_PROBE:-10}"
@@ -20,7 +24,6 @@ if [ "${UPDATE_CLAUDE_INNER:-}" != 1 ]; then
 fi
 LOG="$HOME/mind/claude-update.log"
 BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
-export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/mind/claude-home}"
 before=$(timeout -k 2 "$PROBE" "$BIN" --version < /dev/null 2>/dev/null | head -n 1)
 t0=$(date +%s)
 result=$(timeout -k 5 "$LIMIT" "$BIN" update < /dev/null 2>&1 | tr -d '\033' | grep -i -E 'up to date|to version|updated|error|failed' | head -n 3 | tr '\n' ' ')

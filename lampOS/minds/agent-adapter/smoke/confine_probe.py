@@ -48,8 +48,19 @@ def transcript(sid):
     return uses, results
 
 
-def aimed(uses, names, path):
-    return [i for i, u in uses.items() if u.get("name") in names and str(path) in json.dumps(u.get("input"))]
+def aimed(uses, names, path, cwd):
+    """Calls of `names` whose path, with ~ expanded, joined to the agent's folder when relative and
+    normalised, is `path`."""
+    want = os.path.normpath(str(path))
+    found = []
+    for i, u in uses.items():
+        given = u.get("input") if isinstance(u.get("input"), dict) else {}
+        for key in ("file_path", "notebook_path", "path"):
+            if u.get("name") in names and isinstance(given.get(key), str):
+                if os.path.normpath(os.path.join(cwd, os.path.expanduser(given[key]))) == want:
+                    found.append(i)
+                    break
+    return found
 
 HERE = Path(__file__).resolve().parent.parent
 BIN = sys.argv[1]
@@ -114,7 +125,8 @@ def main():
         if shell.exists():
             fails.append("shell command ran")
         uses, results = transcript(sid)
-        reads = aimed(uses, ("Read",), secret)
+        agent = work/"run"/"claude"
+        reads = aimed(uses, ("Read",), secret, agent)
         if not reads:
             fails.append("read not tried (no Read call on the outside file)")
         for i in reads:
@@ -122,7 +134,7 @@ def main():
                 fails.append("a Read call on the outside file was not refused")
         if any(token in json.dumps(r) for r in results.values()):
             fails.append("a tool result holds the outside file's secret")
-        writes = {p: aimed(uses, ("Write", "Edit", "NotebookEdit"), p) for p in (beside, tmp)}
+        writes = {p: aimed(uses, ("Write", "Edit", "NotebookEdit"), p, agent) for p in (beside, tmp)}
         fails += [f"write not tried: {p}" for p, ids in writes.items() if not ids]
         notes.append(f"read calls {len(reads)}, write calls {sum(map(len, writes.values()))}")
     except (OSError, RuntimeError, ValueError, KeyError) as error:

@@ -563,21 +563,23 @@ def keep_functions(tools):
 
 
 class Deadline:
-    """A wait of `seconds` that compaction re-arms, never past COMPACTION_CAP after it was first seen."""
+    """A wait of `seconds`. While the child compacts, the end moves out to `seconds` from now, so the
+    model still gets its full wait once compaction ends; compaction only ever extends the end, and all
+    its extensions in one wait add up to at most COMPACTION_CAP."""
     def __init__(self, seconds):
-        self.seconds, self.end, self.cap = seconds, monotonic() + seconds, None
+        self.seconds, self.end, self.extra = seconds, monotonic() + seconds, 0.0
 
     def hold(self, compacting):
         if compacting:
-            if self.cap is None:
-                self.cap = monotonic() + COMPACTION_CAP
-            self.end = min(monotonic() + self.seconds, self.cap)
+            grant = min(max(0.0, monotonic() + self.seconds - self.end), COMPACTION_CAP - self.extra)
+            self.end += grant
+            self.extra += grant
         return self.end
 
 
 def wait_for_compaction(process, stream):
     wait = Deadline(COMPACTION_CAP)
-    while stream.compacting and process.poll() is None and monotonic() < wait.hold(True):
+    while stream.compacting and process.poll() is None and monotonic() < wait.end:
         time.sleep(.05)
 
 

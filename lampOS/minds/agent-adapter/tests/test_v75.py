@@ -90,6 +90,11 @@ for line in sys.stdin:
         emit(type="user",uuid=str(uuid.uuid4()),isReplay=True)
         text("outside")
         end("outside")
+    if q=="slow":
+        emit(type="system",subtype="status",status="compacting")
+        time.sleep(.3)
+        emit(type="system",subtype="status",status=None)
+        time.sleep(1.5)
     if q=="stuck":
         emit(type="system",subtype="status",status="compacting")
         Path("stuck").touch()
@@ -827,6 +832,25 @@ print(json.dumps(dict(topic="light/state",at_unix_ms=time.time()*1000,data=dict(
         self.process.terminate()
         self.process.wait(5)
         self.assertLess(time.monotonic()-t,2)
+
+    def test_compaction_never_cuts_the_wait(self):
+        """Compaction at the start of a turn (0.3 s) ends; the model then takes 1.5 s, beyond the
+        1 s cap but well inside its normal wait, and the answer still arrives (no timeout)."""
+        self.boot(env={"LAMP_MIND_COMPACTION_CAP":"1"})
+        self.ask("slow")
+
+    def test_deadline(self):
+        with patch.object(a, "COMPACTION_CAP", 60), patch.object(a, "monotonic") as now:
+            now.return_value = 0
+            w = a.Deadline(120)
+            self.assertEqual(w.hold(True), 120)
+            now.return_value = 30
+            self.assertEqual(w.hold(True), 150)
+            self.assertEqual(w.hold(False), 150)
+            now.return_value = 100
+            self.assertEqual(w.hold(True), 180)
+            w.end = 500
+            self.assertEqual(w.hold(True), 500)
 
     def test_network_retries(self):
         self.boot(mode="offline")

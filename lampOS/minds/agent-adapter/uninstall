@@ -7,7 +7,8 @@
 # - in CLAUDE_CONFIG_DIR, everything Claude Code wrote for the sessions: transcripts with their
 #   words and pictures, auto memory, todos, logs. Only the sign-in (.credentials.json, .claude.json)
 #   stays; removing that is the account holder's choice, not this script's. CLAUDE_CONFIG_DIR must
-#   be under /var/lib/lampos-agents/ (the A/B's is /var/lib/lampos-agents/claude-brain/config);
+#   be /var/lib/lampos-agents/<account>/config (the A/B's is /var/lib/lampos-agents/claude-brain/config)
+#   and not the account's home (the folder holding MIND_DIR);
 # - the confinement smoke's leftovers, /tmp/confine-probe-* and /tmp/outside-probe-*.
 # The Claude Code binary was installed before the window and stays. Restoring the product voice
 # (its build and environment) is the kit's put-back step; README "Removal" lists it.
@@ -15,7 +16,8 @@ set -u
 [ "$(id -u)" = 0 ] || { echo "uninstall: run as root"; exit 2; }
 [ $# = 2 ] || { echo "usage: uninstall MIND_DIR CLAUDE_CONFIG_DIR"; exit 2; }
 case "$1" in /?*/mind) ;; *) echo "uninstall: MIND_DIR must end in /mind: $1"; exit 2 ;; esac
-case "$2" in /var/lib/lampos-agents/?*) ;; *) echo "uninstall: CLAUDE_CONFIG_DIR must be under /var/lib/lampos-agents/: $2"; exit 2 ;; esac
+case "$2" in /var/lib/lampos-agents/?*/config) ;; *) echo "uninstall: CLAUDE_CONFIG_DIR must be /var/lib/lampos-agents/<account>/config: $2"; exit 2 ;; esac
+[ "$2" != "${1%/mind}" ] || { echo "uninstall: CLAUDE_CONFIG_DIR is the account's home: $2"; exit 2; }
 for p in "$1" "$2"; do
   case "$p" in *..*|*//*|*/) echo "uninstall: refusing path $p"; exit 2 ;; esac
   [ -L "$p" ] && { echo "uninstall: refusing link $p"; exit 2; }

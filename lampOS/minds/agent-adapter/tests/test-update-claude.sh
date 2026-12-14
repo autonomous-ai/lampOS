@@ -15,7 +15,7 @@ STUB
 }
 run() { # name, max seconds, expected text
   H="$T/$1"; s=$(date +%s)
-  out=$(HOME="$H" UPDATE_CLAUDE_PROBE=1 "$U" 2 2>&1); code=$?
+  out=$(HOME="$H" CLAUDE_CONFIG_DIR="$H/config" UPDATE_CLAUDE_PROBE=1 "$U" 2 2>&1); code=$?
   e=$(( $(date +%s) - s ))
   ok=PASS; [ "$code" = 0 ] || ok=FAIL; [ "$e" -le "$2" ] || ok=FAIL
   case "$out" in *"$3"*) ;; *) ok=FAIL ;; esac
