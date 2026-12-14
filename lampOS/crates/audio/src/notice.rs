@@ -56,7 +56,7 @@ pub enum NoticeKind {
     /// from the app (#1959): no network, so no cloud voice to say so.
     WifiLost,
     /// The saved network gone 90 s, and setup's hotspot opened for the app
-    /// to set it again (#3020's `LAMP_WIFI_RECOVERY`, #3743): said once a
+    /// to set it again (#3020, #3743): said once a
     /// loss, by `lamp-setup recover`. An older voice refuses a manifest
     /// that lists it, so it ships only after a build that knows it.
     WifiRecovering,

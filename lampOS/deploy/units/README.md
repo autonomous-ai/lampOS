@@ -75,7 +75,7 @@ lamp"):
 `lamp-setup.service` and `lamp-setup-recover.service` give a moved lamp the
 product's setup and its recovery (#2937, #3020, [setup.md](../../docs/setup.md),
 "A lamp moved from V1"): the same commands, conditions and hardening as the
-product's units. Recovery is off unless `LAMP_WIFI_RECOVERY=on`, and is a
+product's units. Recovery is a
 moved lamp's only way to a new Wi-Fi. There is no `lamp-setup-reset.service`:
 `lamp-controls.service` still runs without `--touch` and the pins carry no
 `reset`, since a moved lamp's line 100 may be a head pad, which can't be
