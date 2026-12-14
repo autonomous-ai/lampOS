@@ -308,10 +308,7 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   # voice-keys names which keys are set, never a value.
   have=$("$cache/bin/$name/lamp-sim" voice-keys 2>/dev/null || true)
   if printf '%s\n' "$have" | grep -q '^relay\.key: set'; then
-    if [ "${NATIVE_SIM_OS:-$(uname -s)}" != Linux ]; then
-      # lamp-voice's `serve` is Linux only: on a Mac every start of it printed its usage and ended (kit 0.1.102).
-      tell "native-sim: the lamp's own voice runs on Linux only for now; the stand-in voice answers"
-    elif [ -n "$page$mic" ] && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
+    if [ -n "$page$mic" ] && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
       voice=--real-voice=second
     fi
     rm -f "$cache/agent.fetching"
