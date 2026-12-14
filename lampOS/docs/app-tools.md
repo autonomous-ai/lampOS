@@ -3,8 +3,8 @@
 **Built, on in the product.** The tools file (#8491, 6aff726a6b), the call to the app's
 socket, `app.call` and `app.answer` (#8496, b936da4015), the timeout and
 `app.call.stopped` (#8511, f6e2596e05) and the voice's side (fd4dc6fdd3) are
-in the code. The voice's side is always on; `LAMP_APP_TOOLS` stays a switch of
-`lamp-control` and `lamp-apps-manage@`, on in their product units (#8386's switch-on). It began as the design asked for on #8386
+in the code. The voice, `lamp-control`
+and `lamp-apps-manage@` always read an app's tools (#8386). It began as the design asked for on #8386
 (the first builder's 18:14 GMT+7, 23 Nov 2026), for Heron (the voice and
 safety), Eighth (lamp-control) and Migrate (the SDK). Where this page and the
 code differ, the code is the truth. Not built yet: the per-app rate of 20 calls
@@ -163,9 +163,7 @@ runs the same ones, and the voice runs the link's own again at each read):
 
 ## The voice: a section of their own, beside the skills'
 
-Heron's part. Always on in the voice. lamp-control's side stays behind
-`LAMP_APP_TOOLS` (`on` only, off unless set, inside `LAMP_STORE_APPS`; it is in
-`docs/switches.md` and the census tests; on in the product units, #8386's switch-on).
+Heron's part. Always on (`lamp-apps-manage@` is inside `LAMP_STORE_APPS`).
 
 **The second route only, in the first build** (Heron's answer, 18:23 on
 #8406), as `start_app` is: Live's function declarations are fixed when its
@@ -308,7 +306,7 @@ Eighth's part, beside app views piece 2.
   workout be?" and may set the plan, but said after "Your plan is set." it
   changes nothing (the First builder on #7570, 7 Dec). The journal says
   `request N: no app's tools offered: begun within 20 s of the lamp's
-  words, which asked nothing, with no "Hey Lamp" (LAMP_APP_TOOLS)`.
+  words, which asked nothing, with no "Hey Lamp"`.
 - **Grants bound what a tool may do.** A call carries only the tool's name
   and its checked arguments: no audio, no transcript, no person's name or
   memory. Whatever the app does for it, it does with its own ops on its own

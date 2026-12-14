@@ -96,7 +96,7 @@ pub struct Real {
     pub update_page: bool,
     /// The app's checks for an update asked of lamp-update, with the same
     /// switch (#4153, `crate::update::Checks`), and its installs of a
-    /// missing agent with `LAMP_APP_ENGINES=on` too (#6240).
+    /// missing agent too (#6240).
     pub update_checks: crate::update::Checks,
     /// Setup's change helper's socket ([`crate::settings::SOCKET`]), asked
     /// to restart the lamp (#2193,

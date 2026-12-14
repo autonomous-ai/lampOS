@@ -85,7 +85,6 @@ fn package_built(signer: &Ed25519KeyPair, skills: &[&str], extra: serde_json::Va
 fn reader() -> SkillsReader {
     SkillsReader {
         keys: vec![public(&key(1))],
-        tools: false,
     }
 }
 
@@ -188,10 +187,7 @@ fn a_package_with_companion_skills_is_refused_before_any_yes_is_asked() {
 
 #[test]
 fn no_keys_refuses_every_package() {
-    let none = SkillsReader {
-        keys: vec![],
-        tools: false,
-    };
+    let none = SkillsReader { keys: vec![] };
     assert!(none.read(&package(&key(1))).is_err());
 }
 
@@ -286,11 +282,10 @@ fn package_with_tools(signer: &Ed25519KeyPair) -> Vec<u8> {
     builder.into_inner().unwrap()
 }
 
-/// An app with a tools file installs with `LAMP_APP_TOOLS` on, its
-/// `tools.json` laid beside its manifest; off, it is refused before any yes
-/// is asked, as a lamp before the field refused it.
+/// An app with a tools file installs, its `tools.json` laid beside its
+/// manifest.
 #[test]
-fn a_package_with_a_tools_file_installs_only_with_the_switch_on() {
+fn a_package_with_a_tools_file_installs_with_the_file() {
     let root = tempfile::tempdir().unwrap();
     let layout = Layout::under(root.path());
     let bytes = package_with_tools(&key(1));
@@ -305,29 +300,12 @@ fn a_package_with_a_tools_file_installs_only_with_the_switch_on() {
     };
     let (mut fx, mut skills) = (FakeEffects::default(), FakeCompanions::default());
     let mut yes = FakeYes::granting(vec![key_of()]);
-    let off = install(
-        &layout,
-        &mut fx,
-        &mut skills,
-        &mut yes,
-        &reader(),
-        &bytes,
-        Some(200),
-    )
-    .unwrap_err();
-    assert!(off.contains("unknown field `tools`"), "{off}");
-    assert_eq!(yes.asked, 0);
-    let on = SkillsReader {
-        tools: true,
-        ..reader()
-    };
-    let mut yes = FakeYes::granting(vec![key_of()]);
     install(
         &layout,
         &mut fx,
         &mut skills,
         &mut yes,
-        &on,
+        &reader(),
         &bytes,
         Some(200),
     )

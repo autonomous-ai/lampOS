@@ -357,7 +357,7 @@ pub trait Lamp {
     }
 
     /// Whether the app may see and install the lamp's agents
-    /// (`LAMP_APP_ENGINES=on` with the update page, #6240,
+    /// (with the update page, #6240,
     /// `crate::update`).
     fn engines_page(&self) -> bool {
         false

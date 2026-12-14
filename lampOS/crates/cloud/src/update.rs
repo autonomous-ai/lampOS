@@ -13,8 +13,7 @@
 //! round keeps its own lock and quiet moment, so a tap never installs in
 //! the middle of a conversation.
 //!
-//! The lamp's agents (#6240, `engines`), with `LAMP_APP_ENGINES=on` here
-//! too ([`ENGINES_ENVIRONMENT`]): `update.status` gives lamp-update's
+//! The lamp's agents (#6240, `engines`): `update.status` gives lamp-update's
 //! `engines` as it said them, and `engines.install` (`{"engine":
 //! "hermes"}`) asks `lamp-update serve` to install a missing or failed one
 //! at its next round: one `update/engine_install` on the bus
@@ -44,10 +43,6 @@ pub const WALK: &str = "the lamp is being set up; it updates by itself once setu
 /// written, so lamp-update would take the ask as a plain check.
 pub const NO_MARK: &str = "the lamp could not mark the ask; try again";
 
-/// The lamp's agents' switch (#6240), in lamp-cloud's unit: `on`
-/// exactly, and only with [`ENVIRONMENT`] on as well.
-pub const ENGINES_ENVIRONMENT: &str = "LAMP_APP_ENGINES";
-
 /// `engines.install`, refused: lamp-update says no such agent (an older
 /// lamp-update, its switch off, or a name it does not have).
 pub const NO_ENGINE: &str = "no such agent on this lamp";
@@ -74,11 +69,6 @@ pub fn now_from_environment() -> bool {
     std::env::var(NOW_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
-/// [`ENGINES_ENVIRONMENT`] `on` exactly.
-pub fn engines_from_environment() -> bool {
-    std::env::var(ENGINES_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// `update.status`: `{"running": {"sequence", "commit"} | null, "now":
 /// "idle" | "checking" | "fetching" | "switching" | "watching" | "unknown",
 /// "last": {"outcome", "sequence", "at_unix_ms", "reason"?,
@@ -92,7 +82,7 @@ pub fn engines_from_environment() -> bool {
 /// (`lamp_msgs::UpdateRound`) as lamp-update said it, for the app's
 /// Software update screen: absent when idle, and left out, not the page
 /// refused, when its step began before its round. With `engines`
-/// (`LAMP_APP_ENGINES=on`, #6240) and lamp-update saying them, `engines`
+/// (#6240) and lamp-update saying them, `engines`
 /// gives each agent by name as `lamp_msgs::EngineInstall` (`{"state",
 /// "version"?, "reason"?, "at_unix_ms"?}`); one lamp-update could not
 /// have said is left out.
@@ -258,7 +248,7 @@ pub fn started(mut status: Value) -> Value {
 pub struct Checks {
     last: Option<Instant>,
     publisher: Option<Publisher>,
-    /// [`ENGINES_ENVIRONMENT`] on (#6240).
+    /// The lamp's agents asked for (#6240).
     engines: bool,
     /// When the app's last install ask was taken, and its publisher on
     /// `update/engine_install`, made at first use.

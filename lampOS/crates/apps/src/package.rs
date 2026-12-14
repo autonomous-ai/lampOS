@@ -102,7 +102,7 @@ fn parts_ok(path: &str) -> Option<Vec<&str>> {
 
 /// A path in an app's own files: the manifest itself, its tools file at the
 /// top (`tools.json`, which the package reader lets in only when the
-/// manifest names it with `LAMP_APP_TOOLS` on, #8386), or a file under
+/// manifest names it, #8386), or a file under
 /// `src/` or `assets/`. Nothing else, and never a name the helper writes
 /// itself.
 pub fn app_path_ok(path: &str) -> bool {

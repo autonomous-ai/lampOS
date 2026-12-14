@@ -94,9 +94,6 @@ Environment=LAMP_TASK_NET=on
 # The owner's Update now (#7517, docs/cloud.md): `update.now` from the owner's app. On in the product by the
 # owner's word (20 Nov); lamp-update takes the same switch from /etc/lampOS/update.env.
 Environment=LAMP_UPDATE_NOW=on
-# The lamp's agents for the app (#6240): `engines` in update.status and engines.install for a missing Hermes,
-# on in the product by the owner's rule of 11 Nov; `off` here takes it away.
-Environment=LAMP_APP_ENGINES=on
 # The app's connectors (Queue #4710): a link set or removed through lamp-services' admin socket. Reads, and
 # sends; the same line in lamp-services.service and lamp-voice.service.
 Environment=LAMP_SERVICES=on

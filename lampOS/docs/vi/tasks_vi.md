@@ -1458,7 +1458,7 @@ trường, kèm `LAMP_NS_NET=run`; `LAMP_RUN_ID` tạm thời đã bỏ. `HOME` 
 engine là thư mục riêng `/var/lib/lampos-agents/<engine>`. Một engine chỉ
 được coi là có khi login shell của `lampos` tìm thấy wrapper trước (không
 phải chương trình của chính nó trong `~/.local/bin`). Khi unit riêng của
-lamp-update có `LAMP_AGENT_NS=on` (và `LAMP_APP_ENGINES=on`), mỗi vòng ghi
+lamp-update có `LAMP_AGENT_NS=on`, mỗi vòng ghi
 nó cho mọi engine mà Harness báo đã cài, trừ Hermes và OpenClaw, và gỡ
 wrapper do nó ghi (đúng y văn bản của nó, không gì khác) khi Harness không
 còn báo engine đó đã cài hoặc không còn chương trình riêng nào của engine

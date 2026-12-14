@@ -1952,7 +1952,7 @@ pub struct UpdateStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub round: Option<UpdateRound>,
     /// The agents (engines) the lamp's Harness has, by name (#6240): only
-    /// with lamp-update's `LAMP_APP_ENGINES=on`, else absent. `hermes` and
+    /// said by lamp-update. `hermes` and
     /// `openclaw` always, from their install records, and every other
     /// engine Harness says the lamp's own machine has (the lead's rule of
     /// 12 Nov: no fixed list). An older reader passes over it.
@@ -2058,7 +2058,7 @@ impl EngineInstall {
 /// round, past the install's own quiet-stretch and clock windows; the
 /// round's other rules and the install's own floors, freeze and privacy
 /// stop stay. Said once for each ask lamp-cloud takes, at most one a
-/// minute. Only a `serve` with `LAMP_APP_ENGINES=on` subscribes.
+/// minute. Only a `serve` subscribes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineInstallAsk {
     pub engine: String,

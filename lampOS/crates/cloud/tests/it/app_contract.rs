@@ -925,7 +925,7 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
 }
 
 /// #6240: the lamp's agents in `update.status`, with the field types the
-/// app takes, only with `LAMP_APP_ENGINES=on`;
+/// app takes;
 /// `engines.install` in the reply the app reads, refused for an agent that
 /// is not missing or failed, and not here without the switch.
 #[test]

@@ -546,7 +546,7 @@ pub(crate) fn without_kept_calls(history: &[Message]) -> Option<(Vec<Message>, u
 pub(crate) fn kept_args(name: &str, args: &serde_json::Value) -> Option<serde_json::Value> {
     let bare = || serde_json::Value::Object(serde_json::Map::new());
     // An installed app's tool is kept by its name alone, never an argument
-    // (`LAMP_APP_TOOLS`, #8406: "a bad knee" never rides a later turn).
+    // (#8406: "a bad knee" never rides a later turn).
     if crate::app_tools::is_app_function(name) || crate::app_tools::was_called(name) {
         return Some(bare());
     }
@@ -715,7 +715,7 @@ pub(crate) fn failed_then_note(names: &[&str]) -> String {
 /// result.
 pub(crate) fn kept_result(name: &str, told: &serde_json::Value) -> Option<&'static str> {
     // An installed app's tool: its outcome alone, never a word of the
-    // result (`LAMP_APP_TOOLS`, #8406).
+    // result (#8406).
     if crate::app_tools::is_app_function(name) || crate::app_tools::was_called(name) {
         return Some(crate::app_tools::outcome(told));
     }
@@ -14078,7 +14078,7 @@ async fn spoken(
                 .filter(|_| known_in_view)
                 .and_then(|scope| scope.person()),
         ))
-        // An installed app's tools (`LAMP_APP_TOOLS`, #8406): their section,
+        // An installed app's tools (#8406): their section,
         // on the owner's turn by the same gate, never while private, in the
         // care hold or for a line let in only as the conversation going on
         // or, with `LAMP_SIMPLE_CALL`, as an unnamed follow-up to words that
@@ -20872,7 +20872,7 @@ async fn unspoken(
     Ok(())
 }
 
-/// How long an installed app's tool call (`LAMP_APP_TOOLS`, #8406) may go
+/// How long an installed app's tool call (#8406) may go
 /// unanswered, with nothing said in the turn, before the lamp says
 /// [`CHECKING`] once: the person hears something within about 2 s of their
 /// line, never a silence the length of the app's 5 s wait (the first
@@ -20966,9 +20966,8 @@ async fn said_while_app_answers<T>(
     let line = queue.shared.fixed(CHECKING).to_owned();
     let (answer, said) = said_if_slow(APP_WAIT_LINE_AFTER, answering, move || async move {
         eprintln!(
-            "lamp-voice second: request {request}: an app tool's call is unanswered at {} ms with nothing said; said \"{line}\" ({})",
-            APP_WAIT_LINE_AFTER.as_millis(),
-            crate::app_tools::ENVIRONMENT
+            "lamp-voice second: request {request}: an app tool's call is unanswered at {} ms with nothing said; said \"{line}\"",
+            APP_WAIT_LINE_AFTER.as_millis()
         );
         queue.push(line).await
     })
@@ -26504,7 +26503,7 @@ async fn answer(
                         || lamp_awaits_an_answer(shared, request)
                         // A care turn (#7689 part 2): no app takes it.
                         || shared.care.as_ref().is_some_and(|care| care.is_turn(request)));
-                // An installed app's tool (`LAMP_APP_TOOLS`, #8406): refused,
+                // An installed app's tool (#8406): refused,
                 // nothing sent, as `start_app` is for the same lines, and
                 // otherwise checked and told to the app off the runtime's
                 // thread, up to `app_tools::ANSWER_WITHIN`.
