@@ -5226,14 +5226,12 @@ fn provider_arguments(
     arguments.extend(crate::not_speech::arguments_from_environment());
     arguments.extend(crate::not_speech::unclear_arguments_from_environment());
     arguments.extend(crate::not_speech::transcription_arguments_from_environment());
-    arguments.extend(crate::policy_holds::arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
     arguments.extend(crate::config::patience_arguments_from_environment());
     arguments.extend(crate::cut_in_told::arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
     arguments.extend(crate::misheard_hum::arguments_from_environment());
     arguments.extend(crate::holding_answer::arguments_from_environment());
-    arguments.extend(crate::messages::arguments_from_environment());
     arguments.extend(crate::going_on_same_one::arguments_from_environment());
     arguments.extend(crate::turned_away::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
@@ -5281,13 +5279,6 @@ fn spawn_rig(
         lifetime.continuous(),
         matches!(source, ProviderSource::Gemini(_)),
     )?;
-    // Texts are answered by the second route's worker (#1673): without it,
-    // `lamp-cloud` refuses each one, and the journal says why, once.
-    if crate::messages::on_from_environment() && !routes.has_second() {
-        eprintln!(
-            "lamp-voice: LAMP_MESSAGES=on, but texts need the second route (LAMP_VOICE_SECOND_CONFIG), which is not set: each text is refused"
-        );
-    }
     let mut arguments = provider_arguments(
         source,
         &options,
@@ -16963,9 +16954,8 @@ fn for_skill_held(
     }
     if policy.is_some() {
         eprintln!(
-            "lamp-voice: the Policy held the reminder due {} s while someone talked: said by the voice at the next quiet second ({})",
-            crate::reminder_waits::POLICY_WAITS_AT_MOST_US / 1_000_000,
-            crate::reminder_waits::ENVIRONMENT
+            "lamp-voice: the Policy held the reminder due {} s while someone talked: said by the voice at the next quiet second",
+            crate::reminder_waits::POLICY_WAITS_AT_MOST_US / 1_000_000
         );
         *held = None;
         Some(None)

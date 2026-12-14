@@ -4091,15 +4091,6 @@ pub fn serve(
     // Forgets reach the account's history (`LAMP_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
     crate::cut_in_told::marking_cut_answers(files.cut_in_told);
-    let reminders_fixed = std::env::var(crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if reminders_fixed {
-        eprintln!(
-            "lamp-voice second: a due reminder or timer on time, alone and not again is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
-        );
-    }
     let mut engine = Engine::new(
         Arc::new(net),
         {
@@ -4122,7 +4113,6 @@ pub fn serve(
     .saying_reminders(reminders)
     // A plain due reminder said as the lamp's own line, with no chat asked
     // (`LAMP_REMINDER_SAID_FIXED=on`, #9784).
-    .saying_reminders_fixed(reminders_fixed)
     // Words cut short in talk between people are never answered in a held
     // line's place (#3945).
     .letting_go_cut_words_said_to_a_person(true);
@@ -4813,41 +4803,6 @@ pub fn serve(
     // A line the coordinator ended as only the lamp's name is a call only
     // while its heard words are none or only the name (#8073).
     engine = engine.judging_call_words(true);
-    // Asleep for the night and resting through sounds
-    // (`LAMP_REST_THROUGH_SOUNDS=on`, #4285): the lamp's name alone is not
-    // answered, so it only stirs. Read from Expression's newest state when
-    // such a line would be answered.
-    if std::env::var(crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        match files
-            .bus_root
-            .as_deref()
-            .and_then(|root| lamp_bus::Bus::new(root).ok())
-        {
-            Some(bus) => {
-                eprintln!(
-                    "lamp-voice second: asleep for the night, the lamp's name alone is not answered, so it stirs and is not woken; a line going on from the name is (LAMP_REST_THROUGH_SOUNDS)"
-                );
-                let bus = Mutex::new(bus);
-                engine = engine.resting_through_sounds(Arc::new(move || {
-                    bus.lock().is_ok_and(|bus| {
-                        bus.latest(lamp_msgs::ExpressionState::TOPIC)
-                            .ok()
-                            .flatten()
-                            .is_some_and(|message| {
-                                crate::second_provider::rests_through_sounds(&message)
-                            })
-                    })
-                }));
-            }
-            None => eprintln!(
-                "lamp-voice second: the lamp's name alone is answered at night as by day: no bus to read Expression's state from (LAMP_REST_THROUGH_SOUNDS)"
-            ),
-        }
-    }
     // The lamp's own words heard back are held as its echo, or taken out
     // of a mixed line's start or end (#2997).
     if std::env::var(crate::second_provider::OWN_ECHO_ENVIRONMENT)

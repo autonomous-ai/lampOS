@@ -206,18 +206,10 @@ pub const SIGN_IN_FLAG: &str = "--tasks-sign-in";
 /// pause after each, and a sign-in the app started is never said.
 pub const SIGN_IN_APP_ENVIRONMENT: &str = "LAMP_TASKS_SIGN_IN_APP";
 pub const SIGN_IN_APP_FLAG: &str = "--tasks-sign-in-app";
-/// Where it reads whether a question about or for one of the staff is
-/// handed to them as a question task, never answered by the lamp. `on`
-/// only, and only with [`ASKED_FLAG`], whose note says it.
-pub const QUESTIONS_ENVIRONMENT: &str = "LAMP_TASKS_QUESTIONS";
 pub const QUESTIONS_FLAG: &str = "--tasks-questions";
-/// Where it reads whether the model may ask what every recent piece of
-/// work is doing ([`NOW`], the tasks part's `tasks_now`, #4342). `on` only,
-/// and only with the tasks part.
-pub const NOW_ENVIRONMENT: &str = "LAMP_TASKS_NOW";
 pub const NOW_FLAG: &str = "--tasks-now";
 /// The model may stop a piece of work by voice ([`crate::task_stop::STOP`],
-/// #8995) without [`NOW_ENVIRONMENT`]: "stop that task" alone, never
+/// #8995) without task status queries: "stop that task" alone, never
 /// `tasks_now`'s telling of every recent ask. Always with the tasks part.
 pub const STOP_FLAG: &str = "--tasks-stop";
 /// Where it reads whether the model may ask how the lamp's Harness is
@@ -3999,14 +3991,8 @@ pub fn arguments_from_environment() -> Vec<String> {
     if arguments.is_empty() {
         return arguments;
     }
-    if questions(&arguments, var(QUESTIONS_ENVIRONMENT).as_deref()) {
-        arguments.push(QUESTIONS_FLAG.to_owned());
-    }
     if sign_in_app(&arguments, var(SIGN_IN_APP_ENVIRONMENT).as_deref()) {
         arguments.push(SIGN_IN_APP_FLAG.to_owned());
-    }
-    if now(&arguments, var(NOW_ENVIRONMENT).as_deref()) {
-        arguments.push(NOW_FLAG.to_owned());
     }
     arguments.push(ONE_YES_FLAG.to_owned());
     arguments.push(REPLY_NAMED_FLAG.to_owned());
@@ -4031,12 +4017,14 @@ pub(crate) fn sign_in_app(arguments: &[String], value: Option<&str>) -> bool {
 
 /// Whether [`NOW_FLAG`] goes after `arguments`: `on`, and only with the
 /// tasks part; it needs no other switch.
+#[cfg(test)]
 fn now(arguments: &[String], value: Option<&str>) -> bool {
     value == Some("on") && !arguments.is_empty()
 }
 
 /// Whether [`QUESTIONS_FLAG`] goes after `arguments`: `on`, and only with
 /// [`ASKED_FLAG`], whose session note carries what it says.
+#[cfg(test)]
 fn questions(arguments: &[String], value: Option<&str>) -> bool {
     value == Some("on") && arguments.iter().any(|flag| flag == ASKED_FLAG)
 }

@@ -1,23 +1,14 @@
 //! Each answer's wait told on the bus (`voice/turn_time`, #6256 F8): the
 //! same milliseconds the trace's `answer_first_audio` records as
 //! `after_decision_ms`, for `lamp-cloud`'s opt-in report counters. A number
-//! only. Off unless [`ENVIRONMENT`] is `on`; a bus that can't be had leaves
-//! it off. A publish never waits for a reader (`lamp_bus`).
+//! only. Publication requires an explicit bus.
 use lamp_msgs::VoiceTurnTime;
-
-/// `on` publishes; anything else: nothing.
-pub const ENVIRONMENT: &str = "LAMP_REPORT_COUNTERS";
 
 pub struct TurnTimeOut(Option<lamp_bus::Publisher>);
 
 impl TurnTimeOut {
-    /// On with the switch and the lamp's bus.
+    /// The voice starts without a publisher.
     pub fn from_environment() -> Self {
-        if std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-            && let Ok(bus) = lamp_bus::Bus::from_environment()
-        {
-            return Self::on(&bus);
-        }
         Self(None)
     }
 

@@ -13,7 +13,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_ACTIONS_DONE";
 pub const QUEUE_CAPACITY: usize = 64;
 const ALIVE_EVERY: Duration = Duration::from_secs(1);
 
@@ -52,28 +51,9 @@ struct Queue {
 pub struct Reporter(Option<Arc<Queue>>);
 
 impl Reporter {
-    /// Environment is read once when the command server starts. Optional
-    /// publication failure cannot prevent a healthy command server starting.
-    pub fn from_environment(server: ActionServer) -> Self {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
-            return Self::default();
-        }
-        let Ok(bus) = Bus::from_environment() else {
-            eprintln!("actions/done: unavailable bus configuration");
-            return Self::default();
-        };
-        // Even publisher registration stays off the server's startup path.
-        Self::spawn(server, move || {
-            bus.publisher_declared(
-                ActionDone::TOPIC,
-                &ActionDone::declaration(),
-                server.source(),
-            )
-        })
-        .unwrap_or_else(|_| {
-            eprintln!("actions/done: publisher worker unavailable");
-            Self::default()
-        })
+    /// Command servers run without a publication queue.
+    pub fn from_environment(_server: ActionServer) -> Self {
+        Self::default()
     }
 
     /// Explicit opt-in for isolated tests and configured embedding. Creating

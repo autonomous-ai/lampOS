@@ -358,30 +358,14 @@ fn exact_off_child() {
 }
 
 #[test]
-fn exact_off_creates_no_bus_for_every_non_on_value() {
-    for (i, value) in [
-        None,
-        Some(""),
-        Some("off"),
-        Some("ON"),
-        Some("true"),
-        Some("on "),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let root = format!("/tmp/ce-off-{}-{i}", std::process::id());
-        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-        command
-            .args(["--exact", "action_evidence::exact_off_child", "--nocapture"])
-            .env("CONTROLS_EVIDENCE_OFF_CHILD", "1")
-            .env("CONTROLS_EVIDENCE_OFF_ROOT", root)
-            .env_remove("LAMP_ACTIONS_DONE");
-        if let Some(value) = value {
-            command.env("LAMP_ACTIONS_DONE", value);
-        }
-        assert!(command.status().unwrap().success());
-    }
+fn startup_creates_no_evidence_bus() {
+    let root = format!("/tmp/ce-off-{}", std::process::id());
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["--exact", "action_evidence::exact_off_child", "--nocapture"])
+        .env("CONTROLS_EVIDENCE_OFF_CHILD", "1")
+        .env("CONTROLS_EVIDENCE_OFF_ROOT", root);
+    assert!(command.status().unwrap().success());
 }
 
 #[test]
@@ -459,9 +443,6 @@ fn runtime_switch_child() {
         for at in [1, 10_001, 40_001] {
             service.step(|| at);
         }
-        if std::env::var("LAMP_ACTIONS_DONE").as_deref() == Ok("on") {
-            rig.event(Kind::ButtonStop);
-        }
         rig.quiet();
     } else {
         let wiring = serde_json::from_value(serde_json::json!({
@@ -476,33 +457,25 @@ fn runtime_switch_child() {
         for at in [1, 10_001, 40_001] {
             service.step(|| at);
         }
-        if std::env::var("LAMP_ACTIONS_DONE").as_deref() == Ok("on") {
-            rig.event(Kind::ButtonStop);
-        }
-        // TouchEngine represents the same primary gesture, but only the legacy
-        // engine owns the action observation. No second observation may follow.
         rig.quiet();
     }
     assert_eq!(reads.get(), 6, "reporting must add no input reads");
 }
 
 #[test]
-fn runtime_exact_switch_and_touch_compatibility_have_one_button_owner() {
+fn both_button_runtimes_stay_quiet() {
     for mode in ["legacy", "touch"] {
-        for value in ["on", "ON", "off"] {
-            assert!(
-                std::process::Command::new(std::env::current_exe().unwrap())
-                    .args([
-                        "--exact",
-                        "action_evidence::runtime_switch_child",
-                        "--nocapture"
-                    ])
-                    .env("CONTROLS_EVIDENCE_RUNTIME_CHILD", mode)
-                    .env("LAMP_ACTIONS_DONE", value)
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-        }
+        assert!(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "action_evidence::runtime_switch_child",
+                    "--nocapture"
+                ])
+                .env("CONTROLS_EVIDENCE_RUNTIME_CHILD", mode)
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 }

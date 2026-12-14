@@ -57,7 +57,6 @@ Environment=LAMP_START_OFFLINE=on
 Environment=LAMP_HEAD_TOUCH=on
 Environment=LAMP_NAME_IN_PASSING=ignored
 Environment=LAMP_SELFTEST_SPEAKER=on
-Environment=LAMP_POLICY_HOLDS_ACTIONS=on
 # Since 2026-10-14: in a busy room every answer needs a sign it was meant for the lamp (docs/attention.md).
 Environment=LAMP_ATTENTION=busy-near
 # Since 2026-10-14 18:46 (the build of 41d09542f): busy-near is busy, and a name heard at 0.95 or more
@@ -82,7 +81,6 @@ Environment=LAMP_SKILLS_DIR=/run/lampos-skills
 Environment=LAMP_CUT_IN_TOLD=on
 Environment=LAMP_TIME_PLACES=on
 Environment=LAMP_ROOM_FILE=/run/lampos-voice/room.json
-Environment=LAMP_FOLLOWS_RUN=on
 Environment=LAMP_SPOKEN_TO=on
 # Each stall of 50 ms or more in the voice's loops, with what held it, in /run/lampos-voice (#1179, eighth; first builder 17 Oct 07:3x, for #1178's midnight).
 Environment=LAMP_STALLS=on

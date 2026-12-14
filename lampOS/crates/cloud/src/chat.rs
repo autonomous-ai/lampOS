@@ -18,8 +18,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::{Duration, UNIX_EPOCH};
 
-/// Where `lamp-cloud` reads whether texts are taken.
-pub const ENVIRONMENT: &str = "LAMP_MESSAGES";
 /// How long the reply's words are gathered before they go, as V1's.
 pub const GATHER: Duration = Duration::from_millis(250);
 /// How long a run waits for its answer before it ends as a fault: the
@@ -46,7 +44,7 @@ pub fn now_ms() -> u64 {
 
 /// Whether the environment turns texts on: `on` only.
 pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// The text a `chat.send`'s `data` carries, as `run`. `message` is needed;

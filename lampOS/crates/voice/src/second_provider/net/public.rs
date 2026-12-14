@@ -29,10 +29,7 @@
 //! open, is now looked up a
 //! second time through another resolver ([`ELSEWHERE`]), and its global
 //! addresses not raced before join the race, the next try to the first of
-//! them, up to [`MORE_TRIES`] tries more. Only with
-//! `LAMP_WEATHER_DOH=on` ([`DOH_ENVIRONMENT`]): off
-//! unless exactly `on`, and off in the product (El's ruling on #7700,
-//! 14:23), so the product never looks a name up a second time.
+//! them, up to [`MORE_TRIES`] tries more. The product uses only its own resolver.
 use super::{
     Error, OPENING, Result, fetch_json_on, kept_builder,
     watch::{OpeningTold, Opens},
@@ -93,14 +90,11 @@ pub(crate) const MORE_TRIES: usize = 2;
 /// takes past [`STAGGER`] often. The address it adds still has about 2.5 s
 /// to open within a forecast's 4 s after a place looked up in 1.2 s.
 pub(crate) const ELSEWHERE_AFTER: Duration = Duration::from_millis(1500);
-/// The switch for the second lookup, in the voice service's environment:
-/// off unless exactly `on` ([`doh_on`]); no product unit sets
-/// it.
-pub const DOH_ENVIRONMENT: &str = "LAMP_WEATHER_DOH";
 
 /// Whether a name is looked up a second time another way: only with the
 /// switch exactly `on`; unset or anything else is off.
-pub fn doh_on(value: Option<&str>) -> bool {
+#[cfg(test)]
+fn doh_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
@@ -124,10 +118,9 @@ struct Ways {
 }
 
 impl Ways {
-    /// The lamp's: its own resolver, then Google's over HTTPS only with
-    /// [`DOH_ENVIRONMENT`] exactly `on`.
+    /// The lamp uses only its own resolver.
     fn lamps() -> Self {
-        Self::lamps_with(doh_on(std::env::var(DOH_ENVIRONMENT).ok().as_deref()))
+        Self::lamps_with(false)
     }
 
     /// The lamp's, with the second lookup or with none at all.

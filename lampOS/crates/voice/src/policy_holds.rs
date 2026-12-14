@@ -111,14 +111,8 @@
 use serde_json::{Value, json};
 use std::{collections::VecDeque, io, path::Path, time::Duration};
 
-/// Where the coordinator reads the switch. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_POLICY_HOLDS_ACTIONS";
 /// The provider worker's flag for it, after `--sounds-checked`.
 pub const FLAG: &str = "--policy-holds-actions";
-/// Where the coordinator reads whether a reply to the lamp runs its light
-/// and its volume too ([`runs_on_a_reply`], #1465). `on` only, and only
-/// with [`ENVIRONMENT`].
-pub const FOLLOWS_ENVIRONMENT: &str = "LAMP_FOLLOWS_RUN";
 /// The provider worker's flag for it, right after [`FLAG`].
 pub const FOLLOWS_FLAG: &str = "--follows-run";
 /// The longest an action waits for the turn's decision.
@@ -348,23 +342,6 @@ pub fn runs_on_a_reply(
         || light_and_volume
             && actions
             && (name.starts_with("light_") || REPLY_VOLUME.contains(&name))
-}
-
-/// The worker's arguments for the switch in the environment, and for
-/// [`FOLLOWS_ENVIRONMENT`] after it, which means nothing without it.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(FOLLOWS_ENVIRONMENT).ok().as_deref(),
-    )
-}
-
-fn arguments(value: Option<&str>, follows: Option<&str>) -> Vec<String> {
-    match (value == Some("on"), follows == Some("on")) {
-        (true, true) => vec![FLAG.to_owned(), FOLLOWS_FLAG.to_owned()],
-        (true, false) => vec![FLAG.to_owned()],
-        (false, _) => Vec::new(),
-    }
 }
 
 /// Take a leading [`FLAG`] off a worker's flags.
@@ -964,15 +941,7 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_and_its_flag_is_taken_once() {
-        assert_eq!(arguments(Some("on"), None), [FLAG]);
-        assert_eq!(arguments(Some("on"), Some("on")), [FLAG, FOLLOWS_FLAG]);
-        for not_on in [None, Some("yes"), Some("ON"), Some("1")] {
-            assert!(arguments(not_on, None).is_empty());
-            // A reply runs nothing more where nothing is held.
-            assert!(arguments(not_on, Some("on")).is_empty());
-            assert_eq!(arguments(Some("on"), not_on), [FLAG]);
-        }
+    fn worker_flags_are_taken_once() {
         let flags: Vec<String> = [FLAG, FOLLOWS_FLAG, "--next"].map(String::from).into();
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

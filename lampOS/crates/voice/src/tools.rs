@@ -422,9 +422,6 @@ pub fn arguments_from_environment() -> Vec<String> {
             .ok()
             .as_deref(),
     ));
-    flags.extend(crate::watches::arguments(
-        std::env::var(crate::watches::ENVIRONMENT).ok().as_deref(),
-    ));
     flags.extend(crate::requested_audio::arguments_from_environment());
     flags.extend(crate::sleep_asked::arguments(
         std::env::var(crate::sleep_asked::ENVIRONMENT)

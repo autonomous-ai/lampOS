@@ -32,7 +32,7 @@ pub use phonon_tts::{
     FIRST_WITHIN as PHONON_FIRST_WITHIN, PhononTts, TURN_LEAST as PHONON_TURN_LEAST,
     Turn as PhononTurn,
 };
-pub(crate) use public::{DOH_ENVIRONMENT, get_public_json_within};
+pub(crate) use public::get_public_json_within;
 pub use sentences::Sentences;
 pub use stt::{
     Early, PAUSE_CHAT_ENVIRONMENT, QUIET_HELD_ENVIRONMENT, Replies,

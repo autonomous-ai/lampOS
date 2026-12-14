@@ -2023,10 +2023,6 @@ fn worker_command(
             role,
             var(crate::onboarding::walk_v2::ENVIRONMENT).as_deref(),
         ))
-        .envs(rest_through_sounds_worker_environment(
-            role,
-            var(crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT).as_deref(),
-        ))
         .envs(scheduling_worker_environment(
             role,
             var(crate::worker_scheduling::ENVIRONMENT).as_deref(),
@@ -3510,7 +3506,6 @@ fn second_route_worker_environment(
         // The name at a line's start dated from its usual start (#4226).
         // The conversation's windows measured to a line's start (#4594).
         // The weather's second lookup of a name that won't open (#7593).
-        crate::second_provider::net::DOH_ENVIRONMENT,
         // The weather's backup forecast, off unless `on` (#7593).
         crate::second_provider::net::weather::met::ENVIRONMENT,
         crate::second_provider::PREPARED_ENVIRONMENT,
@@ -3630,7 +3625,6 @@ fn second_route_worker_environment(
         crate::second_provider::CHECKING_LINE_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
         // A plain due reminder said as a fixed line (#9784).
-        crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
         // A light or volume turn answered with the call's own line (#2877).
         crate::second_provider::SHORT_DONE_ENVIRONMENT,
         // An empty answer to a line said by name asked again (#3704).
@@ -3879,19 +3873,6 @@ fn ring_capture_barrier_worker_environment(
         .then_some((crate::onboarding::walk_v2::ENVIRONMENT, "on"))
 }
 
-// Resting through sounds at night (#1672, #4285), the same narrow way: the
-// exact `on`, to the second route only, which holds back its answer to the
-// lamp's name alone while Expression says the night's sleep rests so.
-fn rest_through_sounds_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on"))).then_some((
-        crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
-        "on",
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4085,7 +4066,6 @@ mod tests {
             crate::live_fact::ENVIRONMENT,
             crate::live_fact::SEEN_ENVIRONMENT,
             crate::second_provider::CHECKING_LINE_ENVIRONMENT,
-            crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
             crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT,
             crate::cut_in_wordless::ENVIRONMENT,
@@ -4690,13 +4670,6 @@ mod tests {
                         skill_reads_worker_environment,
                         "LAMP_SKILL_READS",
                         ["provider", "second"].as_slice(),
-                    ),
-                    // Resting through sounds at night reaches the second
-                    // route alone (#4285).
-                    (
-                        rest_through_sounds_worker_environment,
-                        "LAMP_REST_THROUGH_SOUNDS",
-                        ["second"].as_slice(),
                     ),
                     // Rules reach both routes too (twelve-P2).
                     (
@@ -5421,7 +5394,6 @@ mod tests {
                     lamp_msgs::SETUP_PRESS_SWITCH,
                     crate::ring_night::ENVIRONMENT,
                     crate::ring_update::ENVIRONMENT,
-                    crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
                     crate::person::OWNER_ONLY_ENVIRONMENT,
                     crate::known_faces::AT_DESK_ENVIRONMENT,
                     crate::lamp_lines_owner::ENVIRONMENT,
@@ -5474,8 +5446,7 @@ mod tests {
                     "eleven_flash_v2_5"
                 } else if name == crate::second_config::KEY_TERMS_ENV {
                     "Hanoi"
-                } else if name == crate::second_provider::net::DOH_ENVIRONMENT
-                    || name == crate::second_provider::net::weather::met::ENVIRONMENT
+                } else if name == crate::second_provider::net::weather::met::ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
@@ -5507,7 +5478,6 @@ mod tests {
                     || name == crate::live_fact::ENVIRONMENT
                     || name == crate::live_fact::SEEN_ENVIRONMENT
                     || name == crate::second_provider::CHECKING_LINE_ENVIRONMENT
-                    || name == crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
                     || name == crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT
                     || name == crate::cut_in_wordless::ENVIRONMENT
@@ -5919,9 +5889,7 @@ mod tests {
                     "LAMP_REGION_FILE=/var/lib/lampos-cloud/region",
                     "LAMP_REMARK_ABOUT_IT=on",
                     "LAMP_REMINDERS_ASKED=on",
-                    "LAMP_REMINDER_SAID_FIXED=on",
                     "LAMP_RENAME_SHORT_YES=on",
-                    "LAMP_REST_THROUGH_SOUNDS=on",
                     "LAMP_ROOM_HELD_TALK=on",
                     "LAMP_SAID_TO_ME=on",
                     "LAMP_SAID_TO_ME_NAME_IN_LINE=on",
@@ -5992,7 +5960,6 @@ mod tests {
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
                     "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
-                    "LAMP_WEATHER_DOH=on",
                 ],
             ),
             (

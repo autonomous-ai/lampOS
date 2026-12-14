@@ -16,8 +16,6 @@ use lamp_msgs::{ChatIn, ChatOut, ChatPart};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_MESSAGES";
 /// The provider workers' flag for it, after `--misheard-hum` and
 /// `--holding-answer`.
 pub const FLAG: &str = "--messages";
@@ -232,16 +230,7 @@ pub fn same_chat(a: u64, b: u64) -> bool {
         && (a - REQUESTS_FROM) >> CHAT_BITS == (b - REQUESTS_FROM) >> CHAT_BITS
 }
 
-/// Whether the coordinator's environment turns texts on.
-pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The worker's flags for the switch, from the coordinator's environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
+#[cfg(test)]
 fn arguments(value: Option<&str>) -> Vec<String> {
     if value == Some("on") {
         vec![FLAG.to_owned()]
