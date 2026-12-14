@@ -123,7 +123,7 @@ rest.
 
 A misheard cut-in with `LAMP_MISHEARD_HUM=on` uses the same hum.
 Its turn (`SpeechOrigin::UnclearHum`) is
-stamped listening from the pass that admits it, so it opens the same 2 s
+stamped listening from the pass that admits it, so it opens the same 8 s
 window (`TAP_LISTENS_US`) and settles the same. It isn't held to
 `hummed_recently`, so each misheard cut-in can get the listening face.
 
@@ -151,8 +151,7 @@ twice):
   the thread stalls, the hand lapses on time and stops dimming the face
   (#849 review).
 - **Shown:** at rest, the resting face becomes the listening face, the one a
-  turn shows while it listens, for `TAP_LISTENS_US` (2 s, as long as a call
-  waits for the rest on lamp-4ace, #891), from the hum's first frame.
+  turn shows while it listens, for `TAP_LISTENS_US` (8 s, matching the tap admission window), from the hum's first frame.
 - **How fast:** the face opens with the hum's first frame, drawn in the
   pass that decides the hum. From Controls' tap that is the bus to the
   voice's poll (about 2 ms on a host, [attention.md](attention.md)), that

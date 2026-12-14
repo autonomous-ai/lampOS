@@ -717,7 +717,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`mic2/audio`](#topic-mic2-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | 49 a second | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Legacy audio topic. |
 | [`name/heard`](#topic-name-heard) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. |
-| [`name/near`](#topic-name-near) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. |
+| [`name/near`](#topic-name-near) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. |
 | [`name/rising`](#topic-name-rising) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. |
 | [`stop/heard`](#topic-stop-heard) | `lamp_msgs/StopHeard` | event | as it happens | off on a product lamp | "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… |
 
@@ -1498,7 +1498,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/NameHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. Read only beside a line's first word, never as the name alone (name.md)
+Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. Used for name-word analysis and shadow measurements only. It cannot open a turn on its own (name.md)
 
 Fields of `NameHeard` (`crates/msgs/src/lib.rs`):
 

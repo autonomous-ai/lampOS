@@ -995,7 +995,7 @@ every form of the rule, even the strict busy one with nobody seen turned to
 the lamp: a hand on the lamp's head is surer than any hearing of its name.
 A short sound is the exception: the check for short sounds (#800) judges it
 first, so a cough after a tap is not taken for a question.
-A tap read more than 2 s after its release, or the same tap again, counts for
+A tap read more than 8 s after its release, or the same tap again, counts for
 nothing. Later requests are judged as before.
 A short press of the primary button is a tap too (#9641, the lead): Controls'
 button `Tap` on `controls/touch`, let go under 2 s (`bus_out::is_tap`). It
@@ -2258,14 +2258,8 @@ lamp-name heard as the name (1.00, begun 0.9 s in) was held, the other
 London?" and "Hey Lamp, are you there?" said to the lamp were answered. Off
 unless set.
 
-`LAMP_NAME_AS_A_SENTENCE` (#5277, off unless set, on in the product since 10 Nov (#6078),
-with lamp-name's near hearing on)
-takes a misheard first word said as a sentence of its own ("Lamp. I'm
-going out later. Do I need an umbrella?", its "Lamp." written as another
-word) as the lamp's name when lamp-name heard the name near at the line's
-start, and so loosens none of this: a word on the list is never taken, as
-a sentence of its own ("Ma'am. Could you …") or set off by a comma
-([second-voice.md](second-voice.md)).
+The former `LAMP_NAME_AS_A_SENTENCE` rule was removed with near-name
+substitution. A separate opening word is no longer rewritten as the name.
 
 ## Switch
 
@@ -2352,7 +2346,7 @@ block ([serve-runtime.md](serve-runtime.md)). Off by default; not on any lamp.
 
 `LAMP_HEAD_TOUCH=on` (the worker's `--head-touch`, right after the name
 note's flags; nothing without `LAMP_BUS=on` and Controls run with
-`--touch`): a head tap is a call for 2 s (above). Off by default; not on any
+`--touch`): a head tap is a call for 8 s (above). Off by default; not on any
 lamp.
 
 ## Not shown

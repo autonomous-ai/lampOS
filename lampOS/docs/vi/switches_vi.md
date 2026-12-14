@@ -321,13 +321,22 @@ cầu y hệt như trước. Chi tiết: [danh mục tiếng Anh](../switches.md
 ## Mở lượt nói với `LAMP_SIMPLE_CALL` (#10573)
 
 Đèn nhận lời gọi khi bộ nhận diện nghe tên ở đầu câu hoặc khi bản chép
-lời bắt đầu bằng hai từ “Hey Lamp”, không phân biệt hoa thường và dấu câu.
+lời bắt đầu bằng “Hey Lamp” hoặc lời chào theo ngôn ngữ đã chọn kèm tên
+thật của đèn, ví dụ “Ey Lamp” hay “Hej Lamp”. Không bỏ qua từ đệm ở đầu.
 Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
 từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi
 chạm đầu hoặc nhấn nhanh nút chính, người dùng có 8 giây để bắt đầu nói.
-Mỗi lần điểm nhận diện vượt ngưỡng sau khi xuống dưới ngưỡng là một lời
-gọi mới. Một chuỗi điểm cao liên tục chỉ tính một lần. Nếu không có điểm
+Sau khi điểm xuống dưới ngưỡng, các điểm tăng lại trong 320 ms theo
+thời gian âm thanh vẫn thuộc cùng một lời gọi. Một chuỗi điểm cao liên tục chỉ tính một lần. Nếu không có điểm
 mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian chờ 1 giây.
+
+### Đối chiếu tín hiệu gọi tên (#10612)
+
+Bộ xử lý không còn dùng điểm gần giống tên để bác tín hiệu khác hay thay
+từ mở đầu. Điểm 0,86 không bác tín hiệu khác và cũng không đạt ngưỡng
+0,95 để xét độ gần. Mức tăng âm phải nằm trong khoảng từ 1,5 giây trước
+đến 0,3 giây sau tiếng gọi hợp lệ. Các ví dụ cũ về ngoại lệ 0,999 chỉ
+mô tả phiên bản trước.
 
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
@@ -2108,11 +2117,3 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
-
-### Đối chiếu tín hiệu gọi tên (#10612)
-
-Bộ xử lý không còn dùng điểm gần giống tên để bác tín hiệu khác hay thay
-từ mở đầu. Điểm 0,86 không bác tín hiệu khác và cũng không đạt ngưỡng
-0,95 để xét độ gần. Mức tăng âm phải nằm trong khoảng từ 1,5 giây trước
-đến 0,3 giây sau tiếng gọi hợp lệ. Các ví dụ cũ về ngoại lệ 0,999 chỉ
-mô tả phiên bản trước.

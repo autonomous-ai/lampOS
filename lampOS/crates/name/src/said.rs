@@ -10,7 +10,10 @@ use std::time::{Duration, Instant};
 
 /// End an open run if scores stop arriving for the source gap interval.
 pub const GAP: Duration = Duration::from_millis(500);
-/// Only stop words have a cooldown.
+/// Four 80 ms model steps. Merge nearby peaks of one name without delaying
+/// either its first sign or its report. Compare sound time, even for a late grid.
+const SAME_CALL: Duration = Duration::from_millis(320);
+/// Stop words retain their independent one-second cooldown.
 pub const HOLD_OFF: Duration = Duration::from_secs(1);
 
 pub struct Hearings {
@@ -63,7 +66,7 @@ impl Hearings {
 
     fn close(&mut self, now: Instant) -> Option<NameHeard> {
         let (began, score) = self.open.take()?;
-        self.closed_through = self.last_score.take();
+        self.closed_through = self.last_score.take().map(|last| last + SAME_CALL);
         Some(NameHeard {
             score,
             ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
@@ -84,10 +87,20 @@ impl Hearings {
     /// said. Ignore a replay of sound already covered by a closed run.
     pub fn score_of(&mut self, score: f32, at: Instant, now: Instant) -> Option<NameHeard> {
         let at = at.min(now);
-        if self.closed_through.is_some_and(|end| at <= end) {
+        if let Some(end) = self.closed_through
+            && at < end
+        {
+            // A dip can be followed by a sustained second peak. Keep that
+            // peak together, but never extend the interval for quiet steps
+            // or let late sound move the boundary of a newer open call.
+            if self.open.is_none() && score >= self.least {
+                self.closed_through = Some(end.max(at + SAME_CALL));
+            }
             return None;
         }
-        self.last_score = Some(self.last_score.map_or(at, |last| last.max(at)));
+        if self.open.is_some() || score >= self.least {
+            self.last_score = Some(self.last_score.map_or(at, |last| last.max(at)));
+        }
         match (&mut self.open, score >= self.least) {
             (Some((began, highest)), true) => {
                 *highest = highest.max(score.min(1.0));
@@ -152,9 +165,9 @@ impl Stops {
 mod tests {
     use super::*;
 
-    /// Scores that dip below the name bar can stay above the near bar.
+    /// A one-step dip below the name bar still belongs to the same call.
     #[test]
-    fn a_fall_between_high_scores_allows_an_immediate_second_call() {
+    fn issue_6114_a_dip_inside_a_call_still_says_the_name_once() {
         let start = Instant::now();
         let (mut name, mut nears) = (Hearings::new(0.9), Hearings::new(0.5));
         let (mut heard, mut near) = (Vec::new(), Vec::new());
@@ -166,9 +179,44 @@ mod tests {
             heard.extend(name.score(score, at));
             near.extend(nears.score(score, at));
         }
-        assert_eq!(heard.len(), 2, "{heard:?}");
+        assert_eq!(heard.len(), 1, "{heard:?}");
         assert!(heard[0].score >= 0.9, "{heard:?}");
         assert_eq!(near.len(), 1, "{near:?}");
+    }
+
+    #[test]
+    fn late_scores_after_the_fall_never_repeat_the_call_or_its_rise() {
+        let start = Instant::now();
+        let mut name = Hearings::new(0.9);
+        let mut rises = Vec::new();
+        let mut heard = Vec::new();
+        // The first grid has fallen. A woken grid delivers two high
+        // scores for the tail of that call after quiet first-grid scores.
+        for (sound, arrival, score) in [
+            (0, 0, 0.93),
+            (80, 80, 0.2),
+            (1_920, 1_920, 0.1),
+            (160, 2_000, 0.97),
+            (2_080, 2_080, 0.1),
+            (240, 2_160, 0.98),
+            (320, 2_160, 0.1),
+        ] {
+            let now = start + ms(arrival);
+            heard.extend(name.score_of(score, start + ms(sound), now));
+            rises.extend(name.rising(now));
+        }
+        assert_eq!(rises.len(), 1);
+        assert_eq!(heard.len(), 1);
+        assert!(!name.is_open());
+
+        // A genuine repeat in that same catch-up batch still counts.
+        let came = start + ms(2_160);
+        assert_eq!(name.score_of(0.97, start + ms(720), came), None);
+        assert_eq!(name.rising(came).unwrap().ago_ms, 1_440);
+        assert_eq!(
+            name.score_of(0.2, start + ms(800), came).unwrap().ago_ms,
+            1_440
+        );
     }
 
     /// Distinct rises from the same late batch must both count.
@@ -216,8 +264,8 @@ mod tests {
         assert_eq!(hearings.score(1.0, opened + ms(80)), None);
         let said = hearings.score(0.1, opened + ms(480)).unwrap();
         assert_eq!((said.score, said.ago_ms), (1.0, 480));
-        // A fresh rise after the fall is a new call, even one step later.
-        let again = opened + ms(560);
+        // A new rise counts at four steps after the fall, before 1 s.
+        let again = opened + ms(800);
         assert_eq!(hearings.score(0.95, again), None);
         assert_eq!(hearings.rising(again).map(|sign| sign.score), Some(0.95));
     }
@@ -307,8 +355,8 @@ mod tests {
         let heard = hearings.cut(start + ms(240)).unwrap();
         assert_eq!((heard.score, heard.ago_ms), (0.97, 160));
         assert_eq!(hearings.cut(start + ms(300)), None);
-        assert_eq!(hearings.score(1.0, start + ms(320)), None);
-        assert!(hearings.tick(start + ms(820)).is_some());
+        assert_eq!(hearings.score(1.0, start + ms(560)), None);
+        assert!(hearings.tick(start + ms(1_060)).is_some());
     }
 
     #[test]
