@@ -19,6 +19,23 @@
 //! held as incomplete (`model_incomplete`) is not held again. Each held end
 //! is told in the journal, counts only: the trailing word's class, how long
 //! it waited, and whether more speech came.
+//!
+//! One rule looks at more than the last word (#10046, no switch of its
+//! own, the product owner's yes on #9961): the line's words so far, all its
+//! segments, that open it with "when", "whenever" or "if", then "I say",
+//! then at most [`SAY_PHRASE_MOST`] words, with only a greeting, the lamp's
+//! name or a filler before them ("Hey Lamp, when I say ocean,"), are
+//! unfinished ([`Trailing::SayTrigger`]): a phrase is being named and what it
+//! should do comes next. A line that says the act first ("Flash the light
+//! when I say party.") is whole, and so is one with a comma (or ";", ":",
+//! "!", "?") inside the phrase's words and a word after it ("When I say
+//! night, lights off."). English words only. On 11 Dec 15 of 23 phrase-ask
+//! tries (f31-f42) were cut at the comma
+//! (kit-10046-report/gap-1211-hermes-rest.md:24), a pause of 0.28 to 0.44 s
+//! on the say clips measured (s05, s13, f33, w03; gap-1211-jade-art.md:39),
+//! and the act was asked alone. A person who did stop there waits the same
+//! [`WAIT_BLOCKS`] at most, and so does a short ask with none of those
+//! marks ("When I say night lights off.").
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -32,6 +49,11 @@ pub const ENVIRONMENT: &str = "LAMP_SECOND_UNFINISHED_WAIT";
 pub fn on() -> bool {
     true
 }
+
+/// The most words after "I say" still read as the phrase being named: the
+/// corpus's phrases are 1 or 2 words ("ocean", "movie time"). Fewer than one
+/// counts too, for words so far that end on "when I say" itself.
+pub const SAY_PHRASE_MOST: usize = 3;
 
 /// The extra quiet an unfinished line waits after its end was due: 1.3 s,
 /// in the detector's 10 ms blocks. The first builder's guess for a real
@@ -51,6 +73,9 @@ pub enum Trailing {
     Joining,
     /// A filler: "um", "uh".
     Filler,
+    /// A line opened by "when I say" and at most [`SAY_PHRASE_MOST`]
+    /// words ([`trailing`], #10046).
+    SayTrigger,
 }
 
 impl Trailing {
@@ -59,6 +84,7 @@ impl Trailing {
         match self {
             Self::Joining => "joining",
             Self::Filler => "filler",
+            Self::SayTrigger => "say_trigger",
         }
     }
 }
@@ -67,7 +93,9 @@ impl Trailing {
 /// English, and Vietnamese for a route whose speech to text is set to it.
 /// No question words: interim results rarely carry the "?", and "tell me
 /// why", "show me how" or "you know what" are whole requests (El on #3045).
-/// A rule by the words before one would be one more guess; none is simpler.
+/// A rule by the words before one would be one more guess; none is simpler,
+/// but for the one the product owner said yes to ([`names_a_phrase`],
+/// #10046).
 pub const UNFINISHED_WORDS: &[(&str, Trailing)] = &[
     ("about", Trailing::Joining),
     ("the", Trailing::Joining),
@@ -94,24 +122,76 @@ pub const UNFINISHED_WORDS: &[(&str, Trailing)] = &[
 
 /// The class of the last word of `words`, if it is one of
 /// [`UNFINISHED_WORDS`]. A word with a question or exclamation mark after
-/// it was said as an end ("What?"); commas and dots are only the service's
-/// formatting and are ignored. Both sides are compared composed (NFC), so a
-/// service's decomposed "và" (a, then the grave accent) is "và".
+/// it was said as an end ("What?"); commas and dots after the last word
+/// are only the service's formatting and are ignored. Both sides are compared composed (NFC), so a
+/// service's decomposed "và" (a, then the grave accent) is "và". Words that
+/// only name a phrase so far ([`names_a_phrase`]) are
+/// [`Trailing::SayTrigger`] when the last word has no class of its own.
 pub fn trailing(words: &str) -> Option<Trailing> {
     let last = words.split_whitespace().last()?;
     if last.ends_with(['?', '!']) {
         return None;
     }
-    class(last)
+    class(last).or_else(|| names_a_phrase(words).then_some(Trailing::SayTrigger))
+}
+
+/// `words` are, past any greeting, the lamp's name or a filler
+/// ([`opens_a_call`]), "when", "whenever" or "if", "I say", and at most
+/// [`SAY_PHRASE_MOST`] words more: the clause opens the line and nothing
+/// follows it yet. A comma inside those words with a word after it means the
+/// act has begun ("When I say night, lights off."): that line is whole. So
+/// does a ";", ":", "!" or "?", and any of them inside closing quotes
+/// (`When I say "ocean," turn blue.`). A "." does not: the service ends a
+/// segment's words with one, and a pause inside the phrase ("When I say
+/// movie. time,") is not an act. Fillers among those words are not counted
+/// ("When I say, um, ocean,"). English only.
+fn names_a_phrase(words: &str) -> bool {
+    let said: Vec<&str> = words.split_whitespace().collect();
+    let bare: Vec<String> = said.iter().copied().map(bare).collect();
+    let at = bare.iter().take_while(|word| opens_a_call(word)).count();
+    let Some(phrase) = said.get(at + 3..) else {
+        return false;
+    };
+    let phrase: Vec<&str> = phrase
+        .iter()
+        .copied()
+        .filter(|word| class(word) != Some(Trailing::Filler))
+        .collect();
+    matches!(bare[at].as_str(), "when" | "whenever" | "if")
+        && bare[at + 1] == "i"
+        && bare[at + 2] == "say"
+        && phrase.len() <= SAY_PHRASE_MOST
+        && !phrase
+            .split_last()
+            .is_some_and(|(_, before)| before.iter().any(|word| begins_the_act(word)))
+}
+
+/// Whether `word`, inside the phrase's words, ends on a mark that starts
+/// the act: `, ; : ! ?`, closing quotes or brackets aside.
+fn begins_the_act(word: &str) -> bool {
+    word.trim_end_matches(['"', '\'', '\u{201d}', '\u{2019}', ')', ']'])
+        .ends_with([',', ';', ':', '!', '?'])
+}
+
+/// Whether `word` (bare) may come before the clause: a greeting a call opens
+/// with, the lamp's name or a word written for it, or a filler.
+fn opens_a_call(word: &str) -> bool {
+    crate::attention::is_greeting(word)
+        || crate::attention::written_for_the_name(word)
+        || class(word) == Some(Trailing::Filler)
+}
+
+/// `word` composed, lower case, any punctuation around it aside.
+fn bare(word: &str) -> String {
+    // Composed before the trim: a decomposed accent is not alphanumeric.
+    let word: String = word.nfc().collect();
+    word.trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
 }
 
 /// The class of `word`, any punctuation around it aside.
 fn class(word: &str) -> Option<Trailing> {
-    // Composed before the trim: a decomposed accent is not alphanumeric.
-    let word: String = word.nfc().collect();
-    let word = word
-        .trim_matches(|c: char| !c.is_alphanumeric())
-        .to_lowercase();
+    let word = bare(word);
     UNFINISHED_WORDS
         .iter()
         .find(|(unfinished, _)| unfinished.nfc().eq(word.chars()))
@@ -228,6 +308,148 @@ mod tests {
         assert_eq!(without_fillers("Um, what time is it?"), "what time is it?");
         assert_eq!(without_fillers("uh-huh, umbrella"), "uh-huh, umbrella");
         assert_eq!(without_fillers("um"), "");
+    }
+
+    /// The 23 corpus phrase asks ("When I say X, <act>": f31-f42, s02 s05
+    /// s08 s11 s13, o01 o03 o05 o06 o08 o10, w03).
+    const CORPUS_PHRASES: [&str; 23] = [
+        "movie time",
+        "focus mode",
+        "lights out",
+        "party",
+        "reading time",
+        "calm down",
+        "sunrise",
+        "red alert",
+        "tea break",
+        "study hour",
+        "ocean",
+        "candle",
+        "inbox check",
+        "mail count",
+        "any mail",
+        "mail digest",
+        "urgent",
+        "space news",
+        "rate check",
+        "quake",
+        "top song",
+        "gas",
+        "trending",
+    ];
+
+    /// #10046: the first half of each corpus ask, as cut at the comma, is
+    /// unfinished, alone or after a greeting or the lamp's name, so its end
+    /// waits for the act; the whole ask is finished.
+    #[test]
+    fn a_line_opened_by_naming_a_phrase_is_unfinished() {
+        for phrase in CORPUS_PHRASES {
+            for words in [
+                format!("When I say {phrase},"),
+                format!("When I say {phrase}"),
+                format!("When I say {phrase}."),
+                format!("Hey Lamp, when I say {phrase},"),
+                format!("Lamp, when I say {phrase},"),
+                format!("Um, when I say {phrase},"),
+            ] {
+                assert_eq!(trailing(&words), Some(Trailing::SayTrigger), "{words}");
+            }
+        }
+        for words in [
+            "When I say",
+            "Hey Lamp, when I say",
+            "Whenever I say good night,",
+            "If I say lights off now,",
+            "When I say, um, ocean,",
+            // A short ask with no comma can't be told from a phrase still
+            // being named: held, at most the bound (the rule's cost).
+            "When I say ocean turn blue.",
+            "If I say stop stop.",
+            "When I say night lights off.",
+            // A stop the service put at a segment's end, inside the phrase.
+            "When I say movie. time,",
+        ] {
+            assert_eq!(trailing(words), Some(Trailing::SayTrigger), "{words}");
+        }
+    }
+
+    /// The PM's condition on #9961: an ask that says the act first and ends
+    /// on the clause is whole and waits no longer.
+    #[test]
+    fn an_ask_ending_on_the_clause_is_finished() {
+        for words in [
+            "Flash the light when I say party.",
+            "Dim the lights if I say movie time.",
+            "Turn the light blue when I say ocean.",
+            "Make the light bright white when I say focus mode.",
+            "Turn the light off when I say lights out.",
+            "Fade the light up slowly when I say sunrise.",
+            "Turn the light red whenever I say red alert.",
+            "Glow the light green when I say tea break.",
+            "Set the light bright when I say study hour.",
+            "Flicker the light orange when I say candle.",
+            "Hum a soft tune when I say calm down.",
+            "Turn the light warm when I say reading time.",
+            "Read my new emails when I say inbox check.",
+            "Tell me my unread emails when I say mail count.",
+            "Read urgent emails if I say urgent.",
+            "Tell me the latest launch when I say space news.",
+            "Tell me the euro rate when I say rate check.",
+            "Name Billboard's top hit when I say top song.",
+            "Tell me US gas prices whenever I say gas.",
+            "Hey Lamp, name the top GitHub repo when I say trending.",
+        ] {
+            assert_eq!(trailing(words), None, "{words}");
+            // Its words so far, before the final stop, too.
+            assert_eq!(trailing(words.trim_end_matches('.')), None, "{words}");
+        }
+    }
+
+    /// Whole lines and other sentences with "say" are not held by it: the
+    /// act said after the phrase (a comma, ";", ":", "!" or "?", inside
+    /// quotes too, with a word after it, or more than 3 words), anything but
+    /// a greeting, the name or a filler before "when", no "when I say", or a
+    /// last "?".
+    #[test]
+    fn a_whole_line_with_say_is_finished() {
+        for phrase in CORPUS_PHRASES {
+            let words = format!("When I say {phrase}, turn the light blue.");
+            assert_eq!(trailing(&words), None, "{words}");
+        }
+        for words in [
+            "When I say ocean, turn blue.",
+            "If I say stop, stop.",
+            "When I say night, lights off.",
+            "When I say \"ocean,\" turn blue.",
+            "When I say ocean; turn blue.",
+            "When I say ocean: turn blue.",
+            "When I say ocean! Turn blue.",
+            "Make a skill: when I say desk check",
+            "I laugh when I say hello",
+            "So when I say ocean,",
+            "I say hello to you",
+            "Say hello",
+            "when I say hello to my mom and dad",
+            "When you say ocean,",
+            "When I said ocean,",
+            "When I say ocean?",
+            "Hey Lamp",
+        ] {
+            assert_eq!(trailing(words), None, "{words}");
+        }
+        // A last word with a class of its own keeps it: "so" was joining
+        // before this rule.
+        assert_eq!(trailing("when I say so."), Some(Trailing::Joining));
+    }
+
+    /// The class as the worker and the journal write it.
+    #[test]
+    fn the_say_trigger_class_is_named_say_trigger() {
+        assert_eq!(
+            serde_json::to_string(&Trailing::SayTrigger).unwrap(),
+            "\"say_trigger\""
+        );
+        assert_eq!(Trailing::SayTrigger.name(), "say_trigger");
     }
 
     #[test]

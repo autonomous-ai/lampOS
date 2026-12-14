@@ -1680,3 +1680,33 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
 | `lamp-tasks` LAMP_TASKS_CODEX_DIRECT, LAMP_TASKS_CLAUDE_DIRECT | Đúng `on` (`lamp_tasks::direct::on`); tắt nếu không đặt; bật trong `lamp-tasks.service` của sản phẩm (ROW #9646/#9647 kit-9646: A/AT/AQ/B trên lamp-b028 + lamp-9adf build 19145 (11-12/12), AR trên lamp-52e6 build 19938 (13/12), [ROW của AR](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)); chỉ lamp-tasks đọc. Khi bật, mỗi lượt của Codex (hoặc Claude Code) là một tiến trình CLI của nó, qua chương trình lamp-update cài khi bấm cài (`/usr/local/bin/<engine>`, chỉ chạy agent bên trong `/usr/local/lib/lampos/<engine>-ns`, dựng như namespace của gateway Hermes), dưới user của lamp-tasks: việc nói trong một thư mục mới riêng của lượt trong `/var/lib/lampos-<engine>/work` (xóa khi tiến trình kết thúc, kể cả khi bị dừng), skill run trong thư mục `skill-<id>` của nó, make trong thư mục `make-...` của nó. Mọi lượt, kể cả việc nói, chỉ khi `/usr/local/bin/<engine>` là wrapper có namespace của lamp-update (`lamp_tasks::direct::fenced`, `fence_gate`); không thì phiên không sẵn sàng, `lamp_order` không đưa engine đó làm mặc định, và một make bị từ chối `not_taken` để lamp-voice tự làm skill bằng model riêng như trước; câu trả lời targets của lamp-tasks chỉ ghi `"direct":true` cho đèn khi công tắc bật và wrapper là bản có namespace, thiếu nó lamp-voice không giao make nào cho Codex hay Claude Code (`make_skill_agent::Agent::takes`), nên khi công tắc tắt một lần tạo vẫn như trước. Tắt: đường Harness như trước. Chi tiết: docs/tasks.md, [bản tiếng Việt](tasks_vi.md). | Khi Codex hoặc Claude Code là agent mặc định, đèn giao cho nó việc nói, skill run và make, luôn trong namespace riêng của nó. |
+
+## Chờ phần còn lại sau "When I say X," (#10046, thuộc `unfinished_words`)
+
+Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy
+luôn luôn, cùng luật từ chưa xong (`unfinished_words`, công tắc của nó đã bỏ ở #10512). Các từ nghe được đến lúc
+đó mà MỞ ĐẦU câu bằng "when", "whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ
+(`unfinished_words::SAY_PHRASE_MOST`), phía trước chỉ có lời chào, tên đèn hoặc từ đệm
+(ví dụ "Hey Lamp, when I say ocean,"), được coi là chưa nói xong, loại `say_trigger`.
+Luật đọc cả câu đến lúc đó (mọi đoạn, vì mỗi lần ngừng từ 300 ms trở lên là một đoạn
+mới), không chỉ đoạn cuối; một kết quả chưa phải bản cuối được thay bằng kết quả tiếp
+theo. Câu nói việc cần làm trước ("Flash the light when I say
+party.") là câu đủ, không chờ thêm, kể cả khi có khoảng ngừng trước "when". Nếu trong
+các từ sau "say" có dấu phẩy, ";", ":", "!" hoặc "?" (kể cả nằm trong ngoặc kép) và sau
+đó còn từ khác thì việc cần làm đã được nói ("When I say night, lights off."), nên câu
+không bị giữ. Dấu "." không tính, vì dịch vụ chuyển giọng nói thành chữ hay đặt dấu chấm
+ở cuối mỗi đoạn. Luật chỉ áp
+dụng cho tiếng Anh. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng chờ hiện có
+(`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm giờ mới.
+Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
+
+Lý do: ngày 11/12, 15 trong 23 lần thử câu đặt cụm từ (f31–f42) bị cắt ở dấu phẩy
+(`kit-10046-report/gap-1211-hermes-rest.md:24`), với khoảng ngừng 0,28–0,44 s trên
+các clip "say" đã đo (s05, s13, f33, w03; `kit-10046-report/gap-1211-jade-art.md:39`),
+nên model và bước tạo skill chỉ thấy nửa sau. Clip của kit là giọng TTS (ElevenLabs, kit-10046/clips/render.sh); khoảng ngừng
+của người thật có thể khác, và việc 1,3 s đủ phủ khoảng ngừng chưa được đo trên đèn.
+Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu ngắn không có các dấu
+đó ("When I say night lights off.", hoặc "When I say ocean." rồi "Lights off." thành
+một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
+`request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
+Bản đầy đủ: [second-voice.md](../second-voice.md).
