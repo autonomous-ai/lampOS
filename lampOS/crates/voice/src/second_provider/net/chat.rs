@@ -882,6 +882,67 @@ impl Chat {
     }
 }
 
+/// The local adapter owns the conversation and its tools. Only this turn's
+/// words cross the boundary. A second POST could repeat an action.
+#[derive(Clone)]
+pub(crate) struct AgentChat {
+    client: reqwest::Client,
+    endpoint: reqwest::Url,
+}
+
+impl AgentChat {
+    pub(crate) fn new(url: &crate::second_config::AgentUrl) -> Result<Self> {
+        let client = super::fresh_builder()?
+            .https_only(false)
+            .no_proxy()
+            .http1_only()
+            .retry(reqwest::retry::never())
+            .build()
+            .map_err(|_| Error::Transport("agent client setup"))?;
+        Ok(Self {
+            client,
+            endpoint: url.completions(),
+        })
+    }
+
+    pub(crate) async fn send(&self, words: String) -> Result<ChatStream> {
+        if words.trim().is_empty() {
+            return Err(Error::Protocol("empty agent request"));
+        }
+        let model = "lamp-mind";
+        let body = json!({"model": model, "stream": true, "messages": [Message::user(words)]});
+        let asked = std::time::Instant::now();
+        let request = self
+            .client
+            .post(self.endpoint.clone())
+            .header("content-type", "application/json")
+            .body(body.to_string());
+        let response = tokio::time::timeout(super::STALL, request.send())
+            .await
+            .map_err(|_| Error::Timeout("agent chat"))?
+            .map_err(|_| Error::Transport("agent chat"))?;
+        if !response.status().is_success() {
+            return Err(Error::Status(response.status().as_u16()));
+        }
+        Ok(ChatStream {
+            wire: None,
+            response: Some(response),
+            body_ended: false,
+            kept: None,
+            reading: None,
+            rewarm: None,
+            lines: Lines::default(),
+            deltas: Deltas::default(),
+            ready: Vec::new(),
+            done: false,
+            asked,
+            first: None,
+            last_ended: None,
+            model: model.to_owned(),
+        })
+    }
+}
+
 /// A chat request in the journal's words: its size, its messages and tools,
 /// how soon its answer began (the response's headers), and how long before
 /// it the last request went, which says whether its connection was kept.

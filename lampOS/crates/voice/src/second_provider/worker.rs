@@ -587,6 +587,7 @@ pub enum ChatRoute {
     Gemini,
     OpenRouter,
     DeepSeek,
+    Agent,
 }
 
 /// The lamp's one voice (`LAMP_SECOND_SPEECH`): every sentence it says, its
@@ -626,11 +627,27 @@ pub struct RouteFlags {
     pub search: Option<SearchRoute>,
 }
 
+#[test]
+fn agent_chat_round_trips_through_worker_flags() {
+    let route =
+        RouteFlags::from_values(|key| (key == CHAT_ENVIRONMENT).then(|| "agent".into())).unwrap();
+    assert_eq!(route.chat, Some(ChatRoute::Agent));
+    let flags = route
+        .flags()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let (read, rest) = RouteFlags::take(&flags);
+    assert_eq!(read.chat, route.chat);
+    assert!(rest.is_empty());
+}
+
 /// Each choice's word in the environment, and its worker flag.
-const CHATS: [(ChatRoute, &str, &str); 3] = [
+const CHATS: [(ChatRoute, &str, &str); 4] = [
     (ChatRoute::Gemini, "gemini", "--gemini-chat"),
     (ChatRoute::OpenRouter, "openrouter", "--openrouter-chat"),
     (ChatRoute::DeepSeek, "deepseek", "--deepseek-chat"),
+    (ChatRoute::Agent, "agent", "--agent-chat"),
 ];
 const SPEECHES: [(SpeechRoute, &str, &str); 3] = [
     (SpeechRoute::Gemini, "gemini", GEMINI_SPEECH_FLAG),
@@ -1328,6 +1345,7 @@ pub(crate) fn text_model_said(
     let hosted = &config.hosted;
     match chat {
         None => config.llm_model.clone(),
+        Some(ChatRoute::Agent) => "lamp-mind".to_owned(),
         Some(ChatRoute::Gemini) => format!("Google's Gemini {}", config.gemini.chat_model),
         Some(ChatRoute::OpenRouter) => format!("{}, through OpenRouter", hosted.openrouter_model),
         Some(ChatRoute::DeepSeek) => match hosted.own_chat {
@@ -1418,7 +1436,12 @@ pub(crate) fn services_on_the_lamp(
     let routable = relay_routable(&config, route, key.as_ref());
     // The text model as the FAQ tells it (#8729, `crate::faq_now`).
     crate::faq_now::keep_text_model(text_model_said(route.chat, &config));
-    let mut net = Net::new(config, declare).map_err(io::Error::other)?;
+    let mut net = if route.chat == Some(ChatRoute::Agent) {
+        Net::with_agent(config)
+    } else {
+        Net::new(config, declare)
+    }
+    .map_err(io::Error::other)?;
     let call = |model| {
         key.as_ref().map(|key| super::services::GeminiCall {
             base_url: &gemini.base_url,
@@ -1428,6 +1451,9 @@ pub(crate) fn services_on_the_lamp(
     };
     match route.chat {
         None => {}
+        Some(ChatRoute::Agent) => {
+            eprintln!("lamp-voice second: local agent answers (LAMP_SECOND_CHAT=agent)");
+        }
         Some(ChatRoute::Gemini) => {
             if let Some(call) = call(&gemini.chat_model) {
                 net = net.chatting_with_gemini(&call).map_err(io::Error::other)?;
@@ -1543,16 +1569,18 @@ pub(crate) fn services_on_the_lamp(
     // The chat's connection opened as a line begins (#1712): always on a
     // lamp; a test asks for it on the services it is given, so the requests
     // its fixture counts are its own.
-    let warm = cfg!(not(test));
+    let warm = cfg!(not(test)) && route.chat != Some(ChatRoute::Agent);
     if warm {
         eprintln!("lamp-voice second: the chat's connection is opened as a line begins");
     }
-    // The chat's idle connections kept briefly (the first builder's 02:14
-    // on #2602).
-    eprintln!(
-        "lamp-voice second: the chat keeps an idle connection {} s at most",
-        super::net::CHAT_POOL_IDLE.as_secs()
-    );
+    if route.chat != Some(ChatRoute::Agent) {
+        // The chat's idle connections kept briefly (the first builder's 02:14
+        // on #2602).
+        eprintln!(
+            "lamp-voice second: the chat keeps an idle connection {} s at most",
+            super::net::CHAT_POOL_IDLE.as_secs()
+        );
+    }
     // The configured voice's connection opened as a line begins (#1712).
     eprintln!("lamp-voice second: the configured voice's connection is opened as a line begins");
     if super::services::speech_warm_soon() {
@@ -1660,6 +1688,11 @@ pub fn search_for(
     route: RouteFlags,
     credentials: Option<&std::ffi::OsStr>,
 ) -> io::Result<Option<Search>> {
+    // The adapter owns search. A legacy search setting must not open
+    // another client or require its credential for this route.
+    if route.chat == Some(ChatRoute::Agent) {
+        return Ok(None);
+    }
     let search = match route.search {
         None | Some(SearchRoute::OpenRouter) => return Ok(None),
         Some(SearchRoute::DeepSeek) => {
@@ -3006,8 +3039,9 @@ pub fn serve(
     // The voice unit's credentials (`LoadCredential=`), passed to this
     // worker alone (`process.rs`).
     let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+    let agent = route.chat == Some(ChatRoute::Agent);
     // The memory's observation pass (#1693 (2)), with this route's model.
-    if crate::remember::observe_on() && tools.memory.is_some() {
+    if !agent && crate::remember::observe_on() && tools.memory.is_some() {
         match memory_observer(&config, credentials.as_deref()) {
             Ok(observer) => {
                 crate::remember::observe_with(observer);
@@ -3024,7 +3058,7 @@ pub fn serve(
     }
     // The conversation's running summary (#1693's long-conversation plan,
     // step 3), with this route's model.
-    if crate::conversation_summary::on() {
+    if !agent && crate::conversation_summary::on() {
         match conversation_summarizer(&config, credentials.as_deref()) {
             Ok(summarizer) => {
                 crate::conversation_summary::summarize_with(summarizer);
@@ -3339,8 +3373,8 @@ pub fn serve(
         ),
         after_news,
     ) {
-        Some(force) => net.forcing(force),
-        None => net,
+        Some(force) if !agent => net.forcing(force),
+        _ => net,
     };
     let thread = files.thread;
     let file = thread.clone();
@@ -4444,7 +4478,7 @@ pub fn serve(
     engine = engine.cutting_first_words(crate::second_provider::first_words_for(
         route.gemini_speech(),
     ));
-    if look_by_call {
+    if !agent && look_by_call {
         engine = engine.looking_by_call();
         // The look's force reads only a person's spoken line
         // (`LAMP_LOOK_ASKED_FORCED`).
@@ -4541,7 +4575,7 @@ pub fn serve(
             let pushed = Arc::new(Mutex::new(crate::search_pushed::SearchPushed::default()));
             crate::search_pushed::read_from(pushed.clone(), root).map(|reader| (pushed, reader))
         });
-    if takes_skill_looks(skill_look, look_by_call) {
+    if !agent && takes_skill_looks(skill_look, look_by_call) {
         eprintln!(
             "lamp-voice second: a skill's answer that asks for a look takes the turn's full look (LAMP_SECOND_SKILL_LOOK)"
         );
@@ -4683,10 +4717,11 @@ pub fn serve(
         engine = engine.caring(Some(std::sync::Arc::new(care)));
     }
     // A spoken turn's chat begun on the line's early words (#1712).
-    if std::env::var(crate::second_provider::PREPARED_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
+    if !agent
+        && std::env::var(crate::second_provider::PREPARED_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
     {
         eprintln!(
             "lamp-voice second: a spoken turn's chat begins on the line's early words (LAMP_SECOND_PREPARED)"
@@ -4895,7 +4930,7 @@ pub fn serve(
     }
     // A look reads the eyes' look file with the Live route's bounds: a full
     // look's still may be older and larger (#836, #941).
-    if let Some(path) = files.look.clone() {
+    if !agent && let Some(path) = files.look.clone() {
         let (within, most) = if files.look_full {
             (crate::sight::FULL_FRESH, lamp_gemini::MAX_LOOK_IMAGE_BYTES)
         } else {
@@ -4946,7 +4981,7 @@ pub fn serve(
     }
     // A holding-only answer is asked to go on, as on Live
     // (`LAMP_HOLDING_ANSWER=on`; the first builder's 22:54 on #1722).
-    engine = engine.holding_answers(files.holding_answer);
+    engine = engine.holding_answers(!agent && files.holding_answer);
     // Words said before a call are not said again after it (the first
     // builder at 06:56 on #1722).
     engine = engine.saying_once(true);
@@ -6303,7 +6338,15 @@ pub fn serve(
         // The first turn after a start finds the chat's connection open
         // (#3754).
         engine.warm_ahead();
-        let result = run(channels, boots.coordinator, engine, thread, probe_targets).await;
+        let result = run_routed(
+            channels,
+            boots.coordinator,
+            engine,
+            thread,
+            probe_targets,
+            route,
+        )
+        .await;
         if let Some(refresh) = refresh {
             refresh.abort();
         }
@@ -14598,11 +14641,22 @@ pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease) -> bool {
 /// [`keep`] for a request's admitted scope (`lease`). With `held`
 /// (`LAMP_SAID_AS_HEARD`), an answer's hand-on to memory at its turn's end is
 /// held until it is known how much of it was heard.
+#[cfg(test)]
 fn keep_scoped(
     event: &ProviderOutput,
     file: Option<&Path>,
     lease: Option<&crate::memory_scope::ScopeLease>,
     held: Option<&mut crate::said_as_heard::HeldHandOn>,
+) {
+    keep_routed(event, file, lease, held, RouteFlags::default());
+}
+
+fn keep_routed(
+    event: &ProviderOutput,
+    file: Option<&Path>,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    held: Option<&mut crate::said_as_heard::HeldHandOn>,
+    route: RouteFlags,
 ) {
     if lease.is_some_and(|lease| !lease.is_current()) {
         return;
@@ -14655,7 +14709,9 @@ fn keep_scoped(
             // is said but never the thread's: the model copied it from
             // there and claimed makes done with no call (lamp-9adf, 18 Nov,
             // #7554; [`crate::make_skill_agent::is_opening`]).
-            if crate::make_skill_agent::is_opening(text) {
+            // An agent can say the same words as part of its actual answer.
+            let agent = route.chat == Some(ChatRoute::Agent);
+            if !agent && crate::make_skill_agent::is_opening(text) {
                 skipped(*request, "the make's opening", text);
                 return;
             }
@@ -14681,12 +14737,13 @@ fn keep_scoped(
                         // read), no other voice known, opens their
                         // conversation for a keep only (lamp-06c1, 5 Nov,
                         // S4; Thirteen's P1 and Heron's P2 on #5448).
-                        thread.lamp_for_named(
+                        thread.lamp_reply_for_named(
                             *request,
                             &text,
                             now,
                             scope.person(),
                             lease.named_for_conversation(),
+                            agent,
                         );
                         // A held or carried line is told in the thread,
                         // never folded into a summary or talk note.
@@ -14694,7 +14751,7 @@ fn keep_scoped(
                             thread.held_for(*request);
                         }
                     }
-                    None => thread.lamp(*request, &text, now),
+                    None => thread.lamp_reply(*request, &text, now, agent),
                 }
                 // A care turn's exchange too (`LAMP_CARE_LINE`, the safety
                 // read's P1 on #7752): kept for the talk going on, never
@@ -14866,11 +14923,30 @@ fn next_output(engine: &mut Engine) -> Option<ProviderOutput> {
 /// answering is the link Unavailable until a check every 30 s finds one
 /// (`link.rs`); without, the link stays Ready, as a standby's always has.
 pub async fn run(
+    channels: WorkerChannels,
+    boot: BootId,
+    engine: Engine,
+    thread: Option<PathBuf>,
+    probe_targets: Option<Vec<String>>,
+) -> io::Result<()> {
+    run_routed(
+        channels,
+        boot,
+        engine,
+        thread,
+        probe_targets,
+        RouteFlags::default(),
+    )
+    .await
+}
+
+async fn run_routed(
     mut channels: WorkerChannels,
     boot: BootId,
     mut engine: Engine,
     thread: Option<PathBuf>,
     probe_targets: Option<Vec<String>>,
+    route: RouteFlags,
 ) -> io::Result<()> {
     let started_us = monotonic_us();
     channels.control.send(WorkerEvent::Ready)?;
@@ -15044,11 +15120,12 @@ pub async fn run(
                     .scopes_context()
                     .then(|| engine.memory_lease())
                     .flatten();
-                keep_scoped(
+                keep_routed(
                     event,
                     thread.as_deref(),
                     lease.as_ref(),
                     holding.then_some(&mut held),
+                    route,
                 );
                 // Whom the lamp answered, for a known face's held gap: as
                 // its answer ends playing, not as its turn completes, which
@@ -20374,6 +20451,56 @@ mod tests {
             "{lamp:?}"
         );
         *crate::thread::THREAD.lock().unwrap() = before;
+    }
+
+    #[test]
+    fn agent_history_keeps_literal_replies_only_in_the_admitted_scope() {
+        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
+        let _one = crate::provider_worker::tests::one_thread();
+        let before = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
+        let request = u64::MAX - 10_529;
+        let scope = ScopeSnapshot::of("A");
+        let owner = RequestScope::new(
+            RequestKey {
+                worker: lamp_turn_owner::BootId::new([16; 16]).unwrap(),
+                session: 1,
+                request,
+            },
+            scope.clone(),
+        );
+        let lease = owner.lease();
+        let record = |id, text: &str, lease| {
+            super::keep_routed(
+                &ProviderOutput::Transcript {
+                    request: Some(id),
+                    text: text.to_owned(),
+                    finished: true,
+                },
+                None,
+                lease,
+                None,
+                super::RouteFlags {
+                    chat: Some(super::ChatRoute::Agent),
+                    ..Default::default()
+                },
+            );
+        };
+        record(request, "snake_case is a naming convention.", Some(&lease));
+        record(request, "not_for_me{}", Some(&lease));
+        record(request + 1, "wrong request", Some(&lease));
+        owner.revoke();
+        record(request, "revoked", Some(&lease));
+        record(request + 2, crate::make_skill_agent::MAKE_OPENING, None);
+        let thread = std::mem::replace(&mut *crate::thread::THREAD.lock().unwrap(), before);
+        let now = Instant::now();
+        let theirs = thread.recall_for(scope.person(), now, 4096).unwrap();
+        let room = thread.recall_for(None, now, 4096).unwrap();
+        assert!(theirs.contains("snake_case is a naming convention."));
+        assert!(theirs.contains("not_for_me{}"));
+        assert!(!theirs.contains("wrong request") && !theirs.contains("revoked"));
+        assert!(!theirs.contains(crate::make_skill_agent::MAKE_OPENING));
+        assert!(room.contains(crate::make_skill_agent::MAKE_OPENING));
+        assert!(!room.contains("snake_case") && !room.contains("not_for_me"));
     }
 
     /// `LAMP_CARE_LINE` (the safety read's P1 on #7752): a care turn's

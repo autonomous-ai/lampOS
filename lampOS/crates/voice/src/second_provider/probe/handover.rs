@@ -205,8 +205,9 @@ pub async fn run(
     let count = declared.len();
     let declare: net::Declare = Arc::new(move || declared.clone());
     let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
-    let chat =
-        worker::services(config, &provider, route, credentials.as_deref(), declare)?.chat_client();
+    let chat = worker::services(config, &provider, route, credentials.as_deref(), declare)?
+        .chat_client()
+        .ok_or_else(|| io::Error::other("hand-over probe requires a legacy chat route"))?;
     let time = crate::agent_tasks::noted(
         crate::local_time::told_asked_here(settings.clock, places),
         Some(&place),
