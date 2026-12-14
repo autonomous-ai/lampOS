@@ -178,12 +178,6 @@ pub const AFTER_NEWS_ENVIRONMENT: &str = "LAMP_TASKS_AFTER_NEWS";
 /// the same ask said again made task 87). Always on: this is the removed
 /// switch's name (11 Dec), kept as the name the coordinator passes on.
 pub const BEHIND_ENVIRONMENT: &str = "LAMP_TASKS_BEHIND";
-/// Where the second route reads whether a spoken line whose own words name
-/// an agent for the work ([`named_for_work`]: "Hey Lamp, OpenClaw, look up
-/// the weather in Hanoi this weekend") is handed to that agent in code as
-/// round 1, before the model may answer it with the voice's own tools
-/// (#7269). `on` only; off unless set.
-pub const NAMED_AGENT_TAKES_LINE_ENVIRONMENT: &str = "LAMP_NAMED_AGENT_TAKES_LINE";
 /// Signing the lamp's Harness in by voice (#1676, [`crate::sign_in`]):
 /// `on`, and nothing else. Needs `lamp-tasks serve --sign-in-by-code`.
 pub const SIGN_IN_ENVIRONMENT: &str = "LAMP_TASKS_SIGN_IN";
@@ -1894,9 +1888,9 @@ pub fn after_news_on() -> bool {
     std::env::var(AFTER_NEWS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
-/// Whether [`NAMED_AGENT_TAKES_LINE_ENVIRONMENT`] is `on`.
+/// Named agents do not receive a spoken line automatically.
 pub fn named_agent_takes_line_on() -> bool {
-    std::env::var(NAMED_AGENT_TAKES_LINE_ENVIRONMENT).is_ok_and(|value| value == "on")
+    false
 }
 
 /// The words before "you" that make it a question about what was done

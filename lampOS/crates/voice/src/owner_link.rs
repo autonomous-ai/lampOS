@@ -23,7 +23,7 @@
 //! silently: the eyes keep no record of which face "who you are" saved, and
 //! the only face they know may be a guest's.
 //!
-//! `LAMP_OWNER_LINK=on` only; off, the call goes on to the face paths as
+//! `owner linking=on` only; off, the call goes on to the face paths as
 //! before. The start-up line ([`startup_line`]) is said whatever the
 //! switch, so the lamps in this state can be counted.
 use lamp_gemini::ToolCall;
@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 /// The switch: `on` for the link to be taken. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_OWNER_LINK";
+pub const ENVIRONMENT: &str = "owner linking";
 
 /// What the model is told once the link is posted.
 pub const LINKED: &str = "Done: their face is now known as the person who set the lamp up, by both names. Say so in a few words.";
@@ -47,13 +47,13 @@ pub(crate) fn on_for_test(on: Option<bool>) {
     ON_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Whether [`ENVIRONMENT`] is exactly `on`.
+/// Whether a test enabled owner linking.
 pub fn on() -> bool {
     #[cfg(test)]
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// Whether two names are the same, as the eyes match one (any case, the
@@ -209,7 +209,7 @@ pub(crate) fn taken(
         Verdict::NoClaim => None,
         Verdict::Refused(why) => {
             eprintln!(
-                "lamp-voice: request {request}: the owner's face not linked to the typed name: {why} ({ENVIRONMENT})"
+                "lamp-voice: request {request}: the owner's face not linked to the typed name: {why}"
             );
             None
         }
@@ -224,7 +224,7 @@ pub(crate) fn taken(
                 crate::onboarding::owner_linked(file, &face);
             }
             eprintln!(
-                "lamp-voice: request {request}: the owner's face linked to the typed name by their own words, kept as the owner ({ENVIRONMENT})"
+                "lamp-voice: request {request}: the owner's face linked to the typed name by their own words, kept as the owner"
             );
             Some((json!({"ok": true, "note": LINKED}), true))
         }
@@ -241,7 +241,7 @@ pub fn startup_line(typed: Option<&str>, kept: Option<&str>, names: &[String]) -
         return None;
     }
     Some(format!(
-        "lamp-voice: owner: typed name only, no face linked ({} known faces; {ENVIRONMENT} {})",
+        "lamp-voice: owner: typed name only, no face linked ({} known faces; owner linking {})",
         names.len(),
         if on() { "on" } else { "off" }
     ))
@@ -410,14 +410,14 @@ mod tests {
         let line = startup_line(Some(TYPED), None, &names).unwrap();
         assert_eq!(
             line,
-            "lamp-voice: owner: typed name only, no face linked (2 known faces; LAMP_OWNER_LINK off)"
+            "lamp-voice: owner: typed name only, no face linked (2 known faces; owner linking off)"
         );
         assert!(!line.contains(TYPED) && !line.contains(FACE));
         on_for_test(Some(true));
         assert!(
             startup_line(Some(TYPED), None, &names)
                 .unwrap()
-                .ends_with("LAMP_OWNER_LINK on)")
+                .ends_with("owner linking on)")
         );
         on_for_test(None);
         // An owner kept, the typed name among the faces, no faces, or no

@@ -386,13 +386,6 @@ pub fn arguments_from_environment() -> Vec<String> {
                 .ok()
                 .as_deref(),
         ));
-        if crate::remember_speaker::switched_on(
-            std::env::var(crate::remember_speaker::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
-            flags.push(crate::remember_speaker::FLAG.to_owned());
-        }
         if crate::photo_faces::on() {
             flags.push(crate::photo_faces::FLAG.to_owned());
         }

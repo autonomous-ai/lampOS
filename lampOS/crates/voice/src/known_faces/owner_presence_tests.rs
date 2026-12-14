@@ -7,6 +7,9 @@ const CHILD: &str = "LAMP_OWNER_PRESENCE_TEST_CHILD";
 
 fn isolated(name: &str, run: impl FnOnce()) {
     if std::env::var(CHILD).ok().as_deref() == Some(name) {
+        if name != "default_off_keeps_legacy_owner_removal" {
+            crate::onboarding::walk_v2::ISOLATED_WALK.set(()).unwrap();
+        }
         run();
         return;
     }
@@ -17,14 +20,6 @@ fn isolated(name: &str, run: impl FnOnce()) {
             "--nocapture",
         ])
         .env(CHILD, name)
-        .env(
-            crate::onboarding::walk_v2::ENVIRONMENT,
-            if name == "default_off_keeps_legacy_owner_removal" {
-                "off"
-            } else {
-                "on"
-            },
-        )
         .env_remove(crate::person::ENVIRONMENT)
         .output()
         .unwrap();
