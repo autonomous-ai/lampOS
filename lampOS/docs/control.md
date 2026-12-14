@@ -21,7 +21,7 @@ SDKs generate from.
 - **piece 7**: skills pushed from a computer (`push.rs`, with `--manage-socket`): the `skills` grant, `skill.push` in parts, `skill.list` and `skill.remove`, each asked of root's manage helper off the door's lock, and a revoke turning the computer's pushed skills off. The helper's side is lamp-skills' (Eighth's piece B); until it is in, the helper refuses what it doesn't know.
 
 **The product unit `deploy/product/lamp-control.service` carries it**, as `lampos`, installed and enabled on every lamp
-and its door off unless `LAMP_CONTROL=on`, so nothing listens on the network until the owner turns developer access on in the app (`control.set`,
+and its door off unless the Connect SDK file is valid, so nothing listens on the network until the owner turns developer access on in the app (`control.set`,
 which writes the unit's drop-in and restarts it; off removes it and stops it). Without it, it still runs without the door, for skill runs only (below, "Off by default"); discovery is the next piece. This
 page is the contract it and the SDKs are built to. Its protocol types, lease
 rules and rates are `crates/control` (Nine, #3715), and the schema follows
@@ -96,7 +96,7 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `air.changed` | `pm1_0`, `pm2_5`, `pm4_0`, `pm10` (µg/m³), `co2_ppm`, `humidity` (%), `temperature` (°C at the sensor, inside the base), each to a tenth (carbon dioxide whole) and left out while the sensor doesn't know it; `feel` (`fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown`) | `air/state`, every 5 s. Told on the first reading, then when a value moves by its step (particles 5, carbon dioxide 50 ppm, humidity 3, temperature 0.5 °C, `watch::AIR_STEPS`), comes or goes, or `feel` changes; at most every 5 s, the newest held back until then | `air` |
 | `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `speaker/volume`, which lamp-actions says after each change: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
 | `lamp.said` | `text`, `by` (`lamp`, `computer`), `source` (`reply`, `exact`, `cached`), `cut` (true when cut short) | `voice/line` ("What the lamp says") | `speech` |
-| `task.progress` | `task`, `n`, `kind` (`call`, `reply`, `error`), `tool`, `args`, `result`, `ok` (when the agent said); `args` and `result` are the agent's own words, cut short by lamp-tasks: untrusted text. Only to the computer that started the task | `tasks/step`, from lamp-tasks with `LAMP_TASKS_STEPS=on` ("A task for the lamp's agent") | `agent` |
+| `task.progress` | `task`, `n`, `kind` (`call`, `reply`, `error`), `tool`, `args`, `result`, `ok` (when the agent said); `args` and `result` are the agent's own words, cut short by lamp-tasks: untrusted text. Only to the computer that started the task | `tasks/step`, from lamp-tasks in monitor mode ("A task for the lamp's agent") | `agent` |
 | `task.done` | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (when a reply step was seen: the last one's result, the agent's last words, cut short, untrusted text); once per task. Only to the computer that started it | `tasks/status` once settled (`idle` is `finished`) | `agent` |
 
 ### What the lamp says (`lamp.said`, grant `speech`)
@@ -279,8 +279,8 @@ lamp-control clients
 
 The admin socket's `{"clients": true}` answer also says `listening`: whether the door listens on the network. It is false when lamp-control serves only the owner's side and skill runs (below), so the admin socket's being there is never read as the door's being open (#5299).
 
-- **Off by default:** the door (`--listen`, TLS, pairing) opens only with `LAMP_CONTROL=on`. The product unit (`deploy/product/lamp-control.service`, as `lampos` in `lampos-parts.slice`) doesn't set it.
-- **Without the door** (#6059, the first builder's (b)): with `LAMP_CONTROL` not on, `serve` runs with no TCP listener, no TLS and no pairing. It serves only the owner's side (`--admin-socket`: the voice's yes records, lamp-tasks' mints) and, with a run user named, the run socket. Its lease and journal tick runs as with the door. The developer door stays the owner's choice in the app.
+- **Off by default:** the door (`--listen`, TLS, pairing) opens only with the validated Connect SDK file. Setting an environment variable alone has no effect.
+- **Without the door** (#6059, the first builder's (b)): with Connect SDK disabled, `serve` runs with no TCP listener, no TLS and no pairing. It serves only the owner's side (`--admin-socket`: the voice's yes records, lamp-tasks' mints) and, with a run user named, the run socket. Its lease and journal tick runs as with the door. The developer door stays the owner's choice in the app.
 - **The owner's developer setting:** control.set {"on": true|false} remains the sole owner choice. On a product carrying lamp-bridge.service, the helper holds the update lock (at most 8 seconds to acquire), writes the one shared setting, restarts Control (its network door follows the setting) and the running Eyes and Tasks, starts or stops Bridge, and responds only after the service operations finish. The lifecycle does not write separate Eyes or Tasks environment settings. A repeated successful On does not restart Tasks. Off stops Bridge, clears the local-agent choice, and restarts Control without its network door while keeping local product sockets. Failure is a refusal with pending closure debt, never a claim that the kit is closed or ready. While that recovery keeps failing, each update round closes only the kit: it removes both choices, stops Bridge, and restarts Control without its door unless that round's change left it restarted (files gone prove nothing about a running Control), so Eyes, Tasks and Control keep running; a part the failed change itself stopped comes back at the next successful recovery. Cloud waits up to 120 seconds for this group; a timeout is failure, not success. See [developer kit product lifecycle](developer-kit-product.md) for exact persistence and recovery. The helper acquires the updater lock before choosing installed-kit versus legacy Control-only behavior. Both On and Off keep it through any write/restart before replying, including when installation finishes during the wait. Older installations still change only Control. Reset clears the owner choice.
 - **The parts it reaches:** `--mood-socket` (the body's gestures and moves), `--say-socket` (the voice), `--actions-socket` (lamp-actions' `call.sock`, for `volume`), `--bus-root` (light requests out; events and state in) and `--boot-id` (the clock a light request names, `/proc/sys/kernel/random/boot_id` by default). A part not given is refused with "not reachable from lamp-control here".
 - **The body's lease:** with `--lease-socket` (lamp-body's, docs/body.md "Held by lamp-control"), while a computer holds `body` the door holds the body too, so the lamp's own life (the rest glance, Expression's offsets, a stand timing out) stands back. It holds for 30 s, renewed every 10 s, and lets go when no computer holds `body`. The body's own end of it (`lost` for a hand, privacy, a pause, a sleep, a slump or a lapse) ends the computer's `body` lease with that why, a lapse as `expired`; a why the door doesn't know, or a hold the body refuses, ends it as `released`, so a computer never thinks the lamp's own life stands back when it doesn't. A body that restarts is held again at the next 250 ms check, and a line from a connection the door has dropped is ignored. A body that can't be reached is journaled once, and the lamp's own life goes on.
@@ -358,7 +358,7 @@ changed script asks again.
 
 ### An installed app's socket (#7415 piece 3b)
 
-The door's WebSocket `/v1` on a unix socket with no TLS (`--app-socket`, or `LAMP_APP_SOCKET`, default `/run/lampos-apps/apps.sock`, mode 0666; its folder `/run/lampos-apps` is made once, 0755 and the shared `lampos` user's (lamp-cloud's and lamp-skills' too), by the product's tmpfiles, not by lamp-control; the unit names it `ReadWritePaths=-`; the `lampos` units with no `ProtectSystem=strict` (lamp-body, lamp-eyes, lamp-tasks) have it hidden, `InaccessiblePaths=-/run/lampos-apps`, so a part cannot replace `apps.sock`, and an install test holds every other `lampos` unit to that or to `strict`), for the apps `lamp-apps-manage` installed ([apps.md](apps.md), "The app socket"; `app_socket.rs`). Off unless `LAMP_STORE_APPS` is `on`: with it off nothing listens, and a connection to a socket left over is closed before a byte is read. The peer is known by its cgroup, read from `SO_PEERCRED`'s pid (`/proc/<pid>/cgroup`): the unit `lamp-app@<name>.service` (or `lamp-app-net@<name>.service` when the manifest says `net: true`, which must match: a plain unit for a `net` app or the `net` unit for another is refused) directly in `/lampos.slice/lampos-apps.slice/` and nothing below it, never a name the app says; the process must also still have the uid `SO_PEERCRED` gave (`/proc/<pid>`'s owner), read through one handle on `/proc/<pid>` that the `cgroup` is opened from (`openat`), so a pid that came back as another process is no peer and no uid and cgroup of two processes are mixed. `app.settings.get` and `app.took` are ten a second at most and `app.panel.set` one a minute (`rate`, with `retry_ms`; the minute holds across the app's reconnects, and the panel's `rev` goes on across runs but, held in memory, starts again at 1 after a restart of lamp-control), and a panel's text refuses control characters, U+2028 and U+2029 and the bidi marks and overrides, so it stays at most six lines and reads as written. `{"app_forget": NAME}` (the apps helper's cgroup, or the boot start's `lamp-apps-start.service` finishing a cut remove, on a remove, for this op alone; the helper sends it after both unit variants have stopped, so no connection is still in its handshake, in piece 2 part C (#7813): until that is in, a remove does not send it) clears the app's kept settings, its panel, its panel's revision and its rates, and its notes, clips and recorded moves, and closes its open connections (`this app was removed`), so a running process cannot set a panel again; `{"ok": true}`. A peer in no such unit, an app that is not installed (`/opt/lampOS/apps/<name>/current/lamp-skill.json` must load and carry the same name), one whose manifest names a grant this lamp does not know or a service's grant, more than 4 connections an app or 32 in all, is closed before a byte is read and said in the journal. `hello` takes any plain `client` and a well-formed `sig` and no `token`, and answers `lamp`, `grants` (the manifest's), `limits`, `app` and `version`, and `"tools": true` only with `LAMP_APP_TOOLS=on` (`app_calls.rs`, #8406); the app is a record in the door only while it has a connection (never in the app's list of computers, never in `clients.json`), and `pair` is refused on this socket. Every other op is the door's, refused `no_grant` without its grant. The ops only an app has (`app.took`, `app.settings.get`, `app.panel.set`) are answered before the door parses a frame, after `hello`, so no other socket can send them (any other: `bad_request`); with apps off they are `off`. `apps.remember` (`{"text"}`, an app's fact for the lamp's known person, C166, `app_remember.rs`) is one of them too: refused `off` without `LAMP_APP_REMEMBER`, `no_grant` without the manifest's `remember` grant (an app's own, listed in `hello` after the door's), `bad_request` for another field or words `lamp_msgs::app_fact::tidy` refuses (over 280 characters, never cut), `private` while the lamp is private, `rate` past three a minute an app; a checked one is told to the voice on `apps/remember` and answered with its word from `apps/remembered` (`{"ok":true,"kept":true}`, or memory's refusal in words), or `unavailable` past 2.5 s ([apps.md](apps.md), "What an app tells Lamp's memory"). `app_forget` also marks the app in `--state-dir`'s `app-facts-forget.json` before anything else goes (a mark not written refuses the op), and a thread sends memory's `forget_app_facts` for `app:<name>` on `/run/lampos-memory/forget.sock` at once and every 30 s until memory answers `ok` (`app_facts_forget.rs`); while a mark is pending the app's `apps.remember` is `unavailable`. `app.panel.set` is one a minute (`rate` with `retry_ms`); a panel is gone with the app's last connection. When lamp-cloud's `app_settings_set` changes a setting, every connection of that app is sent `{"ev":"app.settings","changed":[keys],"settings":{…}}`, at once, subscribed or not. `phrases.set` (`{"phrases":[…]}`, replace-whole) is the door's own `subscribe` to `phrase.heard` with those phrases (an empty list its `unsubscribe`; a repeated phrase or another field is `bad_request` in the socket's own words), so its caps, its `hear` grant and its rate are the door's, and answers `{"ok":true,"phrases":N}`; `phrase.heard` is then the door's event. With `LAMP_APP_TOOLS=on` the model's call of an app's tool is sent as `{"ev":"app.call","call","name","args"}`, answered by the op `app.answer` (`{"call", "result"}`, a JSON object of at most 2,048 bytes, or `{"call", "error"}`, one line of at most 200 characters; `{"ok":true,"taken":bool}`; `off` with the switch off), and a call unanswered after 4.5 s is ended as `timeout` with `{"ev":"app.call.stopped","call","why":"timeout"}` ([apps.md](apps.md), "The app socket"); the schema lists them in `app_event` and `app_request` and hello's `tools` in its reply, so both SDKs take `lamp.on("app.call")`, `lamp.answer(...)` and `lamp.tools`. Not yet built: `app.trigger` and the 3 s hold (piece 3b-2, with the voice).
+The door's WebSocket `/v1` on a unix socket with no TLS (`--app-socket`, or `LAMP_APP_SOCKET`, default `/run/lampos-apps/apps.sock`, mode 0666; its folder `/run/lampos-apps` is made once, 0755 and the shared `lampos` user's (lamp-cloud's and lamp-skills' too), by the product's tmpfiles, not by lamp-control; the unit names it `ReadWritePaths=-`; the `lampos` units with no `ProtectSystem=strict` (lamp-body, lamp-eyes, lamp-tasks) have it hidden, `InaccessiblePaths=-/run/lampos-apps`, so a part cannot replace `apps.sock`, and an install test holds every other `lampos` unit to that or to `strict`), for the apps `lamp-apps-manage` installed ([apps.md](apps.md), "The app socket"; `app_socket.rs`). Off unless `LAMP_STORE_APPS` is `on`: with it off nothing listens, and a connection to a socket left over is closed before a byte is read. The peer is known by its cgroup, read from `SO_PEERCRED`'s pid (`/proc/<pid>/cgroup`): the unit `lamp-app@<name>.service` (or `lamp-app-net@<name>.service` when the manifest says `net: true`, which must match: a plain unit for a `net` app or the `net` unit for another is refused) directly in `/lampos.slice/lampos-apps.slice/` and nothing below it, never a name the app says; the process must also still have the uid `SO_PEERCRED` gave (`/proc/<pid>`'s owner), read through one handle on `/proc/<pid>` that the `cgroup` is opened from (`openat`), so a pid that came back as another process is no peer and no uid and cgroup of two processes are mixed. `app.settings.get` and `app.took` are ten a second at most and `app.panel.set` one a minute (`rate`, with `retry_ms`; the minute holds across the app's reconnects, and the panel's `rev` goes on across runs but, held in memory, starts again at 1 after a restart of lamp-control), and a panel's text refuses control characters, U+2028 and U+2029 and the bidi marks and overrides, so it stays at most six lines and reads as written. `{"app_forget": NAME}` (the apps helper's cgroup, or the boot start's `lamp-apps-start.service` finishing a cut remove, on a remove, for this op alone; the helper sends it after both unit variants have stopped, so no connection is still in its handshake, in piece 2 part C (#7813): until that is in, a remove does not send it) clears the app's kept settings, its panel, its panel's revision and its rates, and its notes, clips and recorded moves, and closes its open connections (`this app was removed`), so a running process cannot set a panel again; `{"ok": true}`. A peer in no such unit, an app that is not installed (`/opt/lampOS/apps/<name>/current/lamp-skill.json` must load and carry the same name), one whose manifest names a grant this lamp does not know or a service's grant, more than 4 connections an app or 32 in all, is closed before a byte is read and said in the journal. `hello` takes any plain `client` and a well-formed `sig` and no `token`, and answers `lamp`, `grants` (the manifest's), `limits`, `app` and `version`, and `"tools": true` only with `LAMP_APP_TOOLS=on` (`app_calls.rs`, #8406); the app is a record in the door only while it has a connection (never in the app's list of computers, never in `clients.json`), and `pair` is refused on this socket. Every other op is the door's, refused `no_grant` without its grant. The ops only an app has (`app.took`, `app.settings.get`, `app.panel.set`) are answered before the door parses a frame, after `hello`, so no other socket can send them (any other: `bad_request`); with apps off they are `off`. The app socket refuses new facts and live context. `app.panel.set` is one a minute (`rate` with `retry_ms`); a panel is gone with the app's last connection. When lamp-cloud's `app_settings_set` changes a setting, every connection of that app is sent `{"ev":"app.settings","changed":[keys],"settings":{…}}`, at once, subscribed or not. `phrases.set` (`{"phrases":[…]}`, replace-whole) is the door's own `subscribe` to `phrase.heard` with those phrases (an empty list its `unsubscribe`; a repeated phrase or another field is `bad_request` in the socket's own words), so its caps, its `hear` grant and its rate are the door's, and answers `{"ok":true,"phrases":N}`; `phrase.heard` is then the door's event. With `LAMP_APP_TOOLS=on` the model's call of an app's tool is sent as `{"ev":"app.call","call","name","args"}`, answered by the op `app.answer` (`{"call", "result"}`, a JSON object of at most 2,048 bytes, or `{"call", "error"}`, one line of at most 200 characters; `{"ok":true,"taken":bool}`; `off` with the switch off), and a call unanswered after 4.5 s is ended as `timeout` with `{"ev":"app.call.stopped","call","why":"timeout"}` ([apps.md](apps.md), "The app socket"); the schema lists them in `app_event` and `app_request` and hello's `tools` in its reply, so both SDKs take `lamp.on("app.call")`, `lamp.answer(...)` and `lamp.tools`. Not yet built: `app.trigger` and the 3 s hold (piece 3b-2, with the voice).
 
 ### A skill run's linked services (#6432)
 
@@ -769,7 +769,7 @@ folded, may wait up to that long for its first motion to begin.
 | `preparing` | `pose` while the lamp fetches its pose model on first use; `retry_ms` says when to ask again ("Poses") |
 | `unavailable` | `pose` with no model fetched or checked, or no NPU; `retry_ms`, when given, says when the lamp tries again ("Poses"); `agent.task` while lamp-tasks can't be reached, "The lamp's agent isn't reachable right now." |
 | `bad_request` | not this schema, or an op it doesn't know |
-| `off` | developer access is off in the app; for `pose`, the lamp's NPU gives no answer; for `agent.task`, starting tasks from a computer is off on this lamp (`LAMP_TASKS_COMPUTER_TASKS` not on, or lamp-tasks has no computer route): "Starting tasks from a computer is off on this lamp." |
+| `off` | developer access is off in the app; for `pose`, the lamp's NPU gives no answer; for `agent.task`, starting tasks from a computer is off on this lamp: "Starting tasks from a computer is off on this lamp." |
 
 ### Every op, its fields and limits
 
@@ -983,82 +983,7 @@ listening. The person wins over each, as "Who wins" says.
 
 ## A task for the lamp's agent
 
-`agent.task` gives the lamp's own agent a task, in the person's words, from a
-paired computer. OpenClaw or Hermes takes it, whichever is the lamp's default.
-
-```json
-{"id":31,"op":"agent.task","text":"Tidy my downloads folder"}
-{"re":31,"ok":true,"task":7,"engine":"openclaw"}
-{"ev":"task.progress","at":"2026-11-30T09:12:04Z","task":7,"n":1,"kind":"call","tool":"files.list","args":"~/Downloads"}
-{"ev":"task.done","at":"2026-11-30T09:12:40Z","task":7,"state":"finished","result":"Moved 14 files into Downloads/old."}
-```
-
-- **The grant is the consent.** It needs `agent`, which is never ticked by
-  default and is in no default list (pairing, the try-it app, the local
-  agent, lamp-sim's `code`). The owner giving it in the app stands for the
-  spoken yes a task needs otherwise, so the task starts at once. No lease is
-  needed, and it is not held to quiet hours.
-- **Off by default.** lamp-tasks takes a computer's task only with
-  `LAMP_TASKS_COMPUTER_TASKS` on, and only from lamp-control's own unit.
-  Otherwise the door answers `off`, "Starting tasks from a computer is off on
-  this lamp."
-- **The text** is 1 to 2000 characters (Unicode scalar values), not only
-  white space; else `bad_request`, "text: 1 to 2000 characters".
-- **The answer** comes once the task has started: lamp-control prepares it
-  on lamp-tasks' socket and confirms it, then answers `task` (its number)
-  and `engine` (`openclaw` or `hermes`: the lamp's own default agent, named as it is).
-- **Refusals:** `no_grant`, "not granted: agent"; `off` as above;
-  `unavailable`, "The lamp's agent isn't reachable right now." (lamp-tasks'
-  socket is down); `refused`, "This lamp's agent isn't OpenClaw or Hermes, so it
-  can't take a computer's task yet." (the lamp's default engine is another), or
-  lamp-tasks' own words for its other refusals (its agent not ready, say);
-  `rate`, "One task a minute and 20 a day from a computer.", with
-  `retry_ms`.
-- **Rate:** one a minute and 20 a day (24 h) for each computer.
-- **Taken back first:** the owner revoking the computer, taking `agent`
-  from it, or its last connection closing before lamp-tasks confirms the
-  task keeps it from starting: no confirm is sent, and the answer is
-  `no_grant`, "This computer's agent grant was taken back before the task
-  started, so it didn't start." (`agent_tasks::AgentTasks::cut`). A task
-  already confirmed goes on.
-- **Its news** comes to the computer that started the task, and to no other,
-  to each of its connections that holds `agent` and subscribed when the news
-  is sent (`task.progress`, `task.done`); a step that names no store
-  (`tasks/step`'s `store_id`, from a lamp-tasks before it) is no task's.
-  `task.progress` is one step, from `tasks/step` (lamp-tasks with
-  `LAMP_TASKS_STEPS=on`): `n`, `kind` (`call`, `reply`, `error`), `tool`,
-  `args` and `result` when the step carries words, and `ok` when the agent
-  said. `args` and `result` are the agent's own words, cut short by
-  lamp-tasks: treat them as untrusted text. Do not count on them: a lamp-tasks
-  that keeps the words off the bus (#9231) sends every step without them, and
-  then `task.progress` is the step's number, kind, tool and `ok` alone, and
-  `task.done` has no `result`. A task's `prompt` step (its step 0) is not
-  sent.
-  `task.done` comes once per task, when `tasks/status` settles: `state`
-  `finished` (lamp-tasks' `idle`), `needs_input`, `stopped` or `failed`,
-  and, for a task that `finished`, `result`: the agent's last words,
-  untrusted text, at most 4096 bytes cut on a whole character. The door asks
-  lamp-tasks for them when the task ends (its newest observation's answer only: a later
-  observation with no answer hides an earlier one's, and the last reply step's words are used, on
-  the same route that started the task, which may read only a task this door
-  confirmed), because a real brain's steps carry no words on the bus. Both reads
-  must name the store that settled the task (task numbers are per store): an
-  answer from another store is none. If it gives none (or lamp-tasks can't be
-  asked), the last `reply` step's words the
-  door saw are used, and with neither `result` is left out. A task that
-  `failed`, `stopped` or `needs_input` has no `result`.
-- **Where a real agent runs:** only on a lamp with
-  `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw or Hermes as its agent
-  (the lamp's default). On Hermes: `task.done` with its last words, no
-  `task.progress` steps yet (only OpenClaw's steps are read). The
-  virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the
-  event shape; its answers say "stand-in brain on the virtual lamp: no real
-  agent ran".
-- **The SDKs** call it `agent_task(text)` (Python) and `agentTask(text)`
-  (JavaScript); lamp-mcp's tool is `lamp_agent_task`. The fakes answer
-  `{task: <a count>, engine: "openclaw"}` with `agent`, then send one
-  `task.progress` (`n` 1, `kind` `reply`, `result` "done in the fake") and
-  one `task.done` (`finished`, `result` "done in the fake") to that computer.
+The product refuses `agent.task` with `off`. The simulator can still supply a canned response for SDK tests.
 
 ## Limits and quiet hours
 

@@ -233,9 +233,7 @@ ln -sfn "$PRIV" "$base/current"
 #      this one process's environment, never into an argument or the output.
 #   2. OpenClaw's gateway on 127.0.0.1:18789 (`openclaw gateway run`, the product's own `gateway` block, a fresh token each start in
 #      /var/lib/lampos-openclaw/gateway-token), as lamp-update leaves it.
-#   3. lamp-tasks (the product's unit: its flags and its switches, deploy/product/lamp-tasks.service) on DIR/tasks, which lamp-control hands `agent.task` to.
-#      Test environment of the virtual lamp only (not in the product unit): LAMP_TASKS_COMPUTER_TASKS=on (a paired computer with the agent grant starts a task) and
-#      LAMP_TASKS_COMPUTER_CALLER=same-user (lamp-control is no systemd unit here).
+#   3. lamp-tasks on DIR/tasks. Only the voice can confirm a task.
 if [ "${#agent[@]}" -gt 0 ]; then
   relay_key="$(sed -n '/^\[relay\]/,/^\[/{s/^key *= *"\(.*\)" *$/\1/p}' "$RELAY_FILE" | head -n 1)"
   if [ -z "$relay_key" ]; then
@@ -300,8 +298,8 @@ EOF
     # lamp's one target, OpenClaw, which the Harness stub cannot provide.
     mkdir -p -m 700 "$dir/tasks" /var/lib/lampos-tasks/store; chmod 700 /var/lib/lampos-tasks/store
     ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/lampos-tasks/targets.json )
-    LAMP_TASKS_STEPS=on LAMP_HARNESS_HOLD_UPDATES=on LAMP_OPENCLAW_ON_LAMP=on \
-      LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
+    LAMP_HARNESS_HOLD_UPDATES=on LAMP_OPENCLAW_ON_LAMP=on \
+      LAMP_TASKS_OPENCLAW_DIRECT=on HOME=/var/lib/lampos-tasks \
       /usr/local/bin/lamp-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
       --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
     AGENTPIDS+=($!)

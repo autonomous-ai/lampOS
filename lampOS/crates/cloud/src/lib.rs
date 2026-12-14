@@ -17,7 +17,6 @@ pub mod energy_rate;
 pub mod engine_default;
 pub mod face_remove;
 pub mod faces;
-pub mod guard;
 pub mod harness_sign_in;
 pub mod hermes_llm;
 pub mod lamp;

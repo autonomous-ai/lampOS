@@ -64,7 +64,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut sign_in_by_code = false;
     let mut folder_missing = false;
     let mut reply_named = false;
-    let mut engines_ready = false;
     let mut from_machines = None;
     let mut engines_from_machines = false;
     let mut seen = std::collections::BTreeSet::new();
@@ -85,7 +84,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--sign-in-by-code" => sign_in_by_code = true,
             "--folder-missing" => folder_missing = true,
             "--reply-named" => reply_named = true,
-            "--engines-ready" => engines_ready = true,
             "--engines-from-machines" => engines_from_machines = true,
             "--targets-from-machines" => {
                 let engine = args
@@ -245,7 +243,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         HarnessSwitches {
             as_person,
             folder_missing,
-            engines_ready,
             reply_named,
         },
         stop,

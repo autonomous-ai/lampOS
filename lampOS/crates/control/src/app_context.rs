@@ -5,7 +5,7 @@
 //! the person's line and never kept.
 //!
 //! The door checks the ask here, by `apps.remember`'s gates and order
-//! ([`crate::app_remember`]): `LAMP_APP_REMEMBER`,
+//! ([`crate::app_remember`]): whether the server accepts app writes,
 //! the grant, the words (`lamp_msgs::app_fact::tidy`, at most 120
 //! characters, never cut), `for_ms` (1 ms to 10 minutes), the lamp not
 //! private and the rate ([`EVERY`] an app, held across its reconnects). A

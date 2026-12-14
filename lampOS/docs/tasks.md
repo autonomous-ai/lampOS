@@ -143,8 +143,7 @@ and not used: on lamp-c0a4 on 9 Nov it took 6.6–18.6 s a call and called
 "add a search feature to the reading list book program" new work. The words are typed in with `harness reply
 --machine <id> <agent> --json -- <task>`, which Harness takes for a live,
 idle session behind the person's `programs-reply` switch. Nothing is
-routed, the engine is not asked about (`--engines-ready`, a known
-refusal), and nothing is started new in any case:
+routed and nothing is started new in any case.
 - **One live session fits and takes it:** the task's agent, `joined`, as a
   routed one: watched, told, and never closed by the lamp. How the person
   knows that session is kept on the task (`dispatch.joined`, listed): its
@@ -901,30 +900,9 @@ Harness receives the target folder as written and resolves a home-relative
 path on the selected computer. The journal distinguishes home-relative
 paths, absolute paths, project names and cloud agents without a folder.
 
-**`serve --engines-ready`** (openharness#1788, off unless set): before
-`new`, right after the `machines --json` preflight, the computer is asked
-about the named engine alone, `harness machines engines MACHINE --engine
-ENGINE --json` (Harness's `engines_probe`, over the machine link;
-openharness#1888). An answer that refuses nothing is kept 5 minutes for
-each computer and engine (`ENGINES_KEPT`), so later hand-overs ask nothing;
-a refusal is never kept, so a person who signs in and asks again is asked
-of afresh. Each ask is given at
-most 8 s (`ENGINES_PROBE_TIMEOUT`; Harness reads the engine in a login shell
-of 5 s at most there). Only a known no refuses:
-- `firstPrompt: false` ends the task `not_sent` with `engine_no_prompt`,
-  told with Task news' `failed_no_prompt` words: that computer can't start
-  it with work yet, so trying again won't help until its software is
-  updated;
-- `signedIn: false` (read for Claude Code and Codex only) ends it `not_sent`
-  with `engine_signed_out`, and the voice tells it with Task news'
-  `failed_signed_out` words: the work didn't start, as the engine isn't
-  signed in on their computer, and it has to be signed in there first.
-
 A hand-over that ends `not_sent` as the lamp is still getting ready,
 `openclaw_gateway_not_ready` (its OpenClaw Gateway didn't answer within
-60 s; with `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` on, didn't serve within the
-480 s its launch is held in the queue, #8105; the queued task lives
-through that hold, `QUEUED_MS`, #8601) or `harness_not_running` (#7282), is told with Task news'
+60 s) or `harness_not_running` (#7282), is told with Task news'
 `failed_not_ready` words, "I'm still getting ready. Give me a minute and ask
 me again.", not as work that "did not reach" its agent.
 `openclaw_gateway_not_ready` is told so at any time since #8601: lamp-update
@@ -1920,8 +1898,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       for it) that is installed here; neither engine is named anywhere else.
       One journal line a change.
     - **No machines look and no `--machine`.** A target naming this
-      computer's id is started with no `machines --json` preflight (and no
-      `machines engines` with `--engines-ready`), and every call for its
+      computer's id is started with no `machines --json` preflight, and every call for its
       work (`new`, `show`, `ps`, `wait`, `watch`, `reply`, `resume`,
       `close`, `route`) leaves `--machine` out; the journal's call line
       still names the machine. `new`'s `machineId` must still be that id.
@@ -4270,8 +4247,7 @@ for each run, and is answered once the run ends
 
 **Not yet (said so the code is not read as more):** `ControlTokens` speaks
 lamp-control's admin socket (#6408, merged), but lamp-control keeps no skill
-yes yet (#6509 adds it), so every mint is refused there today, and with
-`LAMP_CONTROL` off lamp-control serves no run socket until (b) (#6304). The
+yes yet (#6509 adds it), so every mint is refused there today. The
 product units pass lamp-skills the socket
 (`LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock`, 12 Nov), so a
 skill's task is handed over, and is refused at its mint until those two land. hermes-ns shows the run lamp-control's `control.sock`; its own network
@@ -4779,25 +4755,6 @@ sudo nsenter -t "$P" -n curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://e
   `curl` fails (exit 6 or 7), `/run/lampos-control` still holds
   `control.sock` alone, and the make still ends with its answer through the
   model relay. Remove the drop-in afterwards.
-
-**Every engine's wrapper (#6510 Part 1, step 1, off unless
-`LAMP_AGENT_NS=on`):** lamp-update's one wrapper for every engine
-(docs/install.md, "One agent namespace for every engine") carries the same
-run lines as Hermes's (step 2): started in
-`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run-id>`, it reads
-`/run/lampos-tasks/runs/<run-id>` once, deletes it, and gives the engine
-`LAMP_CONTROL_TOKEN`, `LAMP_CONTROL_SOCKET` and `PYTHONPATH` in its
-environment only, with `LAMP_NS_NET=run`; the provisional `LAMP_RUN_ID` is
-gone. The engine's `HOME` is its own `/var/lib/lampos-agents/<engine>`.
-An engine counts as present only when `lampos`'s login shell finds the
-wrapper first (not its own program in `~/.local/bin`). With lamp-update's
-own `LAMP_AGENT_NS=on` (and `LAMP_APP_ENGINES=on`), each round writes it
-for every engine Harness says is installed except Hermes and OpenClaw, and
-takes out a wrapper it wrote (exactly its own text, nothing else) once
-Harness no longer says that engine is installed or no program of the
-engine's own is left on `lampos`'s login `PATH` (a failed look keeps it); a
-line that stays true round after round is logged once. Skill runs still go
-to Hermes alone (`HarnessRunner`, above).
 
 ### A made skill's tried run (`make_try`, #8157)
 
@@ -6641,32 +6598,9 @@ in and signed out, and on 0.6.60, signed in (#7507's ROW).
   news, never both. The line is heard with the answer, not at the moment
   of the replacement.
 
-### A computer's task (`agent.task`, `LAMP_TASKS_COMPUTER_TASKS`, off unless set)
+### A computer's task
 
-With `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks' own environment (`on`
-exactly), lamp-control's door may start a task on the lamp's own agent for a
-paired computer the owner granted `agent` (control.md, "A task for the lamp's
-agent"). It asks on the app socket, where the kernel names it
-`lamp-control.service`, run as lamp-tasks' own user
-(`runtime::computer_caller_may`): that is the `Computer` route, which takes
-`status`, `targets`, `get_task`, `get_progress`, `prepare` and `confirm`
-(`runtime::computer_may`) and nothing else; `confirm` is trusted there as on
-the voice's socket, the owner's grant standing for the spoken yes, with every
-engine check of a spoken task's (the exact digest, this session, not expired),
-and only for a task that route prepared itself (`runtime::ComputerPrepared`,
-its newest 64): a spoken task waiting for the person's yes is never its to
-confirm, not even when that route asks the voice's exact `prepare` again and
-gets its receipt back (`Engine::replays`: a retry prepares nothing). Each
-`tasks/step` names its task's store (`store_id`, from the watch when the
-task's steps began to be read), so a reader can tell a store made again's
-task 7 from the old one's.
-The journal says `tasks: task N confirmed by a paired computer through
-lamp-control (the owner's agent grant, no spoken yes)`. Off, the app socket
-closes lamp-control's connection with no answer, as any caller but lamp-cloud's
-and lamp-update's. On a desk (lamp-sim), `LAMP_TASKS_COMPUTER_CALLER=same-user`
-takes any caller of lamp-tasks' own user, and `LAMP_TASKS_DESK_GATEWAY_URL` /
-`LAMP_TASKS_DESK_GATEWAY_TOKEN` point the direct OpenClaw session at a desk
-gateway (`direct::desk_gateway`, loopback only); no product unit sets them.
+Product tasks refuse computer preparation and confirmation. The simulator can still stand in for an agent during SDK tests.
 
 ### The lamp's agent spoken to directly
 
@@ -11000,9 +10934,7 @@ confirmed: while queued, while watched, or once settled, cancelled or not
 sent in this boot.
 
 **Steps, while they are read.** The transcript reader (`steps.rs`, "An
-agent's steps" below) reads while lamp-peek is in monitor mode (`peek/monitor`) or with
-`LAMP_TASKS_STEPS=on` (#9211; before it, with the switch only, #7930:
-`steps::switched`, `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode`).
+agent's steps" below) reads only while lamp-peek is in monitor mode (`peek/monitor`).
 Not read, a record's `step` stays empty and its `tools` come from `harness
 show` alone. Read, each OpenClaw tool call read also goes to its task's record
 (`steps::deliver`): only the call's number and the tool's name, never its
@@ -11031,7 +10963,7 @@ nothing.
 | `updated_ms` | When the record last changed, in Unix ms |
 | `elapsed_s` | From `started_ms` to now, or to when it was first seen over |
 | `last_active_ms` | When Harness last saw its agent active, in Unix ms (from `ps`); null when not known |
-| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: lamp-peek in monitor mode (`peek/monitor`), or `LAMP_TASKS_STEPS=on`) |
+| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: lamp-peek in monitor mode (`peek/monitor`)) |
 | `step` | The latest tool call, `{"n","tool"}`: its step number and the tool's name only, never its arguments or result; null when none was read (always, while steps are not read) |
 | `done` | Whether the work is over (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Not yet handed to its agent though `state` reads `working`: true while the watch's read is `starting` or `installing` (OpenClaw direct's turn queued on a cold gateway; a Harness agent on a computer still coming up, its `ps` read at once after the hand-over) and the store says no state of its own; else false (#8510). `state` is unchanged by it |
@@ -11121,7 +11053,7 @@ one; `--lock-holder` and `--lock-session`, or `LAMP_LOCK_HOLDER` and
 `LAMP_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
-### An agent's steps (`tasks/step`, #7267, while lamp-peek is in monitor mode (`peek/monitor`) or with `LAMP_TASKS_STEPS=on`)
+### An agent's steps (`tasks/step`, #7267, monitor mode only)
 
 While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 lamp-tasks reads that session's transcript every second and puts each step
@@ -11132,11 +11064,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
 
 - **When steps are read (#9211):** while lamp-peek says monitor mode on `peek/monitor` (`steps::wanted`,
   `lamp_ipc::monitor::on`), looked at again at every pass of the store's
-  owner and every 100 ms look of the steps' thread (its kept latest, never kept here), since a step's words go only to peek's socket in monitor mode. The
-  switch `LAMP_TASKS_STEPS`, `on` exactly, reads them whatever the mode: a
-  developer's force-on. It is off unless set, and off in the product unit,
-  where its line in `deploy/product/lamp-tasks.service` is a comment. With
-  neither, nothing is read, the store's owner does not hand the watched
+  owner and every 100 ms on the steps thread. Outside monitor mode nothing is read, the store's owner does not hand the watched
   tasks over, the steps' thread lets every task go, and a work record's
   `step` stays empty ("Work records" above, #7930). The topic is declared
   at its first step, so a lamp whose steps are never read never makes it.

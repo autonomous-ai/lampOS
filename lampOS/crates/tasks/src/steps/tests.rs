@@ -62,7 +62,7 @@ impl Lamp {
         self.state().join("agents/main").join(DATABASE)
     }
     fn steps(&self) -> Steps {
-        switched(Some("on"), vec![self.state()])
+        monitored(vec![self.state()])
     }
     /// Each line of `text` as the session's next event.
     fn insert(&self, session: &str, text: &str) {
@@ -218,22 +218,10 @@ fn at_most_50_steps_a_task_the_rest_counted() {
     assert!(reader.tick(&watched(None), 2 * EVERY_MS, WALL).is_empty());
 }
 
-#[test]
-fn switched_off_unless_exactly_on() {
-    for value in [
-        None,
-        Some("off"),
-        Some("ON"),
-        Some(" on"),
-        Some("1"),
-        Some(""),
-    ] {
-        assert!(
-            !switched(value, vec![PathBuf::from("/x")]).forced,
-            "{value:?}"
-        );
-    }
-    assert!(switched(Some("on"), vec![PathBuf::from("/x")]).forced);
+fn monitored(roots: Vec<PathBuf>) -> Steps {
+    let mut reader = Steps::new(roots);
+    reader.monitoring = Box::new(|| true);
+    reader
 }
 
 /// Every path under `root` with its length and time changed.
@@ -551,10 +539,7 @@ fn the_root_is_the_wrappers_state_unless_set() {
     );
     // A later root is read when the first has no such session.
     let lamp = Lamp::with("");
-    let mut reader = switched(
-        Some("on"),
-        vec![PathBuf::from("/nonexistent"), lamp.state()],
-    );
+    let mut reader = monitored(vec![PathBuf::from("/nonexistent"), lamp.state()]);
     reader.tick(&watched(None), 0, WALL);
     lamp.append(&call("c1", "exec", 1));
     assert!(!reader.tick(&watched(None), EVERY_MS, WALL).is_empty());
@@ -758,7 +743,7 @@ fn a_state_folder_reached_through_a_link_is_read() {
     let elsewhere = tempfile::tempdir().unwrap();
     let linked = elsewhere.path().join("state");
     std::os::unix::fs::symlink(lamp.state(), &linked).unwrap();
-    let mut reader = switched(Some("on"), vec![linked]);
+    let mut reader = monitored(vec![linked]);
     reader.tick(&watched(None), 0, WALL);
     lamp.append(&call("c1", "exec", 1));
     assert_eq!(reader.tick(&watched(None), EVERY_MS, WALL).len(), 1);
@@ -804,7 +789,7 @@ fn secrets_in_args_and_results_are_redacted() {
     assert_eq!(steps.last().unwrap().result, "3 files changed");
 }
 
-/// #7930: with `LAMP_TASKS_STEPS` on, a watched task's work record gets
+/// #7930: in monitor mode, a watched task's work record gets
 /// its latest tool call's number and name from the transcript, and the
 /// whole step goes on `tasks/step`. The record never holds a call's
 /// arguments or result.
@@ -1078,14 +1063,14 @@ fn overlapping_direct_runs_take_no_event_without_a_run_id() {
     assert!(reader.tick(&tasks, 2 * EVERY_MS, WALL).is_empty());
 }
 
-/// #9211: with `LAMP_TASKS_STEPS` off, steps are read only while lamp-peek
+/// #9211: steps are read only while lamp-peek
 /// runs in monitor mode (`peek/monitor`, #10152), read again at each tick;
 /// off, every task is let go and nothing is read or published, prompts
 /// neither.
 #[test]
 fn steps_are_read_only_while_peek_is_in_monitor_mode() {
     let lamp = Lamp::with("");
-    let mut reader = switched(None, vec![lamp.state()]);
+    let mut reader = Steps::new(vec![lamp.state()]);
     let mode = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let set = |on: bool| mode.store(on, std::sync::atomic::Ordering::Release);
     reader.monitoring = Box::new({

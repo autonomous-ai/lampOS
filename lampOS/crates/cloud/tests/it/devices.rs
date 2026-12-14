@@ -44,7 +44,6 @@ fn lamp(name: &str, on: bool) -> (Real, PathBuf) {
         update_page: false,
         update_checks: Default::default(),
         restart: None,
-        guard: None,
         make_skill: None,
         share: None,
         services: None,

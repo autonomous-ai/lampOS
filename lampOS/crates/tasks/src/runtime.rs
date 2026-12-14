@@ -989,7 +989,7 @@ pub(crate) enum PlaceWait {
 }
 
 /// Whether the next launch waits for OpenClaw's Gateway (#8105, the first
-/// builder's (b)): with `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` on (lamp-update
+/// builder's (b)): with `LAMP_HERMES_GATEWAY` on (lamp-update
 /// asking, [`crate::gateway::update_asking`]) a launch on OpenClaw while
 /// its Gateway doesn't answer is held in the queue, marking it wanted so
 /// lamp-update starts it, at most `cap`, then given up; the store's loop
@@ -1982,109 +1982,6 @@ pub fn app_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
 /// whose OpenClaw cutover asks the same before it swaps the package tree
 /// under a running gateway.
 pub const UPDATE_CALLER_UNITS: [&str; 2] = ["lamp-update.service", "lamp-update-harness.service"];
-
-/// The switch that lets a paired computer start a task on the lamp's own
-/// agent through lamp-control (`agent.task`, the hackathon's brain op):
-/// `on` exactly; anything else, unset too, is off and the route is not
-/// there.
-pub const COMPUTER_TASKS: &str = "LAMP_TASKS_COMPUTER_TASKS";
-
-/// Whether a value of [`COMPUTER_TASKS`] turns it on.
-pub fn computer_tasks_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// A virtual lamp on a developer's desk (lamp-sim's `--tasks`): lamp-control runs there as the developer, in no
-/// systemd unit of its own, so `same-user` takes any caller run as lamp-tasks' own user. The product's unit never sets it.
-pub const COMPUTER_CALLER: &str = "LAMP_TASKS_COMPUTER_CALLER";
-
-/// The one unit that may start a computer's task (`agent.task`).
-pub const COMPUTER_CALLER_UNIT: &str = "lamp-control.service";
-
-/// Whether a caller the kernel named is lamp-control's door: run as
-/// `own_uid` (lamp-tasks' own user, `lampos`) and [`COMPUTER_CALLER_UNIT`].
-/// lamp-control checks the computer's `agent` grant before it asks.
-pub fn computer_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
-    caller.is_some_and(|caller| {
-        caller.uid == own_uid && caller.unit.as_deref() == Some(COMPUTER_CALLER_UNIT)
-    })
-}
-
-/// What lamp-control's route may ask: the reads a start needs, `prepare`,
-/// and `confirm` of what it prepared (the engine's own checks: the exact
-/// digest, this session, not expired). Nothing of the voice's or the app's.
-pub fn computer_may(request: &Request) -> bool {
-    matches!(
-        request,
-        Request::Status {}
-            | Request::Targets {}
-            | Request::GetTask { .. }
-            | Request::GetObservation { .. }
-            | Request::GetProgress { .. }
-            | Request::Prepare { .. }
-            | Request::Confirm { .. }
-    )
-}
-
-/// The most tasks lamp-control's route prepared and may still confirm.
-const COMPUTER_PREPARED_MOST: usize = 64;
-/// The most tasks it confirmed whose observations it may still read.
-const COMPUTER_STARTED_MOST: usize = 256;
-
-/// The tasks lamp-control's route prepared and has not confirmed, the
-/// newest [`COMPUTER_PREPARED_MOST`]: its trusted `confirm` is taken only
-/// for one of them, never for a spoken task or a skill's awaiting the
-/// person's yes (Seventh's P3 on #9130). The tasks it confirmed are kept
-/// too, the newest [`COMPUTER_STARTED_MOST`]: it reads an observation (the
-/// agent's final reply, for the computer's `task.done`) only of those,
-/// never of a spoken task's or a skill's.
-#[derive(Default)]
-pub struct ComputerPrepared(
-    std::collections::VecDeque<u64>,
-    std::collections::VecDeque<u64>,
-);
-
-impl ComputerPrepared {
-    /// Whether lamp-control's route may ask `request`: a `confirm` only of
-    /// a task it prepared, an observation only of one it confirmed.
-    pub fn may(&self, request: &Request) -> bool {
-        match request {
-            Request::Confirm { id, .. } => self.0.contains(id),
-            Request::GetObservation { id, .. } => self.1.contains(id),
-            _ => true,
-        }
-    }
-
-    /// The engine's answer to lamp-control's `request`: a task it prepared
-    /// is kept, a confirmed one let go. A `replayed` request (the last
-    /// mutation's exact retry, [`crate::engine::Engine::replays`]) prepared
-    /// nothing here: its receipt may be the voice's prepare, which this
-    /// route never confirms (the Reviewer's P3 on #9130).
-    pub fn answered<E>(&mut self, request: &Request, answer: &Result<Value, E>, replayed: bool) {
-        match (request, answer) {
-            (Request::Prepare { .. }, Ok(_)) if replayed => {}
-            (Request::Prepare { .. }, Ok(with)) => {
-                if let Some(id) = with["id"].as_u64() {
-                    self.0.push_back(id);
-                    while self.0.len() > COMPUTER_PREPARED_MOST {
-                        self.0.pop_front();
-                    }
-                }
-            }
-            (Request::Confirm { id, .. }, Ok(_)) => {
-                self.0.retain(|kept| kept != id);
-                if !self.1.contains(id) {
-                    self.1.push_back(*id);
-                    while self.1.len() > COMPUTER_STARTED_MOST {
-                        self.1.pop_front();
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
 /// Whether a caller the kernel named is lamp-update (#8105): root, and one
 /// of [`UPDATE_CALLER_UNITS`]. Such a caller gets only the read of the
 /// lamp's default engine (`app_engine_default_state`), never the app's
@@ -2136,12 +2033,6 @@ enum Route {
     /// lamp-update's read of the lamp's default engine on the app's socket
     /// (#8105, [`update_caller_may`]): `app_engine_default_state` alone.
     UpdateRead,
-    /// lamp-control's door on the app's socket, for a paired computer the
-    /// owner granted `agent` (`LAMP_TASKS_COMPUTER_TASKS=on`,
-    /// [`computer_caller_may`]): a task prepared on it may be confirmed
-    /// there, the owner's grant standing for the spoken yes; nothing else
-    /// trusted ([`computer_may`]).
-    Computer,
 }
 
 struct Work {
@@ -2163,7 +2054,7 @@ struct Report {
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
     /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
-    /// lamp-peek in monitor mode, or `LAMP_TASKS_STEPS=on`).
+    /// lamp-peek in monitor mode).
     watched: Vec<Watched>,
     /// Their prompts as handed over, by task number, for each one's step 0
     /// (#9211); empty while steps are not read.
@@ -2615,7 +2506,6 @@ fn owner<C: Clock>(
         lamp_target_defaulted(&later.targets, side);
     }
     let mut requests = 0u64;
-    let mut computer_prepared = ComputerPrepared::default();
     let mut busy = false;
     // The spoken task for the lamp's pane handed to the worker (#7246):
     // its id and launch name, until its launch is answered.
@@ -3281,23 +3171,6 @@ fn owner<C: Clock>(
                         code: "not_on_this_route",
                         message: "lamp-update's route reads only the lamp's default engine.",
                     }));
-                } else if work.route == Route::Computer && !computer_may(&work.request) {
-                    // lamp-control's route starts a computer's task alone.
-                    let _ = work.response.try_send(Err(EngineError {
-                        code: "not_on_this_route",
-                        message: "lamp-control's route only starts a computer's task.",
-                    }));
-                } else if work.route == Route::Computer && !computer_prepared.may(&work.request) {
-                    // Its trusted confirm: only of a task it prepared itself;
-                    // an observation: only of a task it confirmed itself.
-                    let _ = work.response.try_send(Err(EngineError {
-                        code: "not_on_this_route",
-                        message: if matches!(work.request, Request::GetObservation { .. }) {
-                            "lamp-control's route reads an observation only of a task it confirmed."
-                        } else {
-                            "lamp-control's route confirms only a task it prepared."
-                        },
-                    }));
                 } else if work.route == Route::App && !work.request.app() {
                     // The app's route takes the app's sign-in alone: never a
                     // hand-over's confirm, nor the voice's sign-in.
@@ -3549,26 +3422,8 @@ fn owner<C: Clock>(
                     if let Some(side) = lamp.as_ref() {
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
-                    // Whether it is the last mutation's retry, read before
-                    // the engine answers it from that receipt.
-                    let replayed = engine.replays(&work.request);
-                    let answer = engine.handle(
-                        &work.request,
-                        &clock.sample()?,
-                        work.route == Route::Voice
-                            || (work.route == Route::Computer
-                                && matches!(work.request, Request::Confirm { .. })),
-                    );
-                    if work.route == Route::Computer {
-                        computer_prepared.answered(&work.request, &answer, replayed);
-                    }
-                    if work.route == Route::Computer
-                        && let (Request::Confirm { id, .. }, Ok(_)) = (&work.request, &answer)
-                    {
-                        eprintln!(
-                            "tasks: task {id} confirmed by a paired computer through lamp-control (the owner's agent grant, no spoken yes)"
-                        );
-                    }
+                    let answer =
+                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice);
                     let answer = with_sign_in(
                         &work.request,
                         answer,
@@ -3946,7 +3801,7 @@ fn owner<C: Clock>(
             status = Some((number, Arc::new(fresh)));
         }
         // For the steps' reader, while lamp-peek is in monitor mode
-        // (one `lstat` a pass) or with `LAMP_TASKS_STEPS=on` (#9211): else
+        // (one `lstat` a pass) (#9211): else
         // nothing is read. Their prompts too.
         let watched = if crate::steps::wanted() {
             engine.watched(&clock.sample()?)
@@ -5493,14 +5348,6 @@ fn works_refresh(
     }
 }
 
-/// The steps' reader for [`crate::steps::SWITCH`]'s value and
-/// [`crate::steps::STATE_SETTING`]'s: forced on with the switch `on`; else
-/// it reads only while lamp-peek is in monitor mode (#9211), and
-/// otherwise nothing, for the records neither.
-fn steps_reader(switch: Option<&str>, state: Option<&str>) -> crate::steps::Steps {
-    crate::steps::switched(switch, crate::steps::roots(state))
-}
-
 fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -5855,7 +5702,6 @@ fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64
 pub struct HarnessSwitches {
     pub as_person: bool,
     pub folder_missing: bool,
-    pub engines_ready: bool,
     pub reply_named: bool,
 }
 
@@ -5874,7 +5720,6 @@ impl HarnessSwitches {
     pub fn apply(&self, cli: &mut CliConfig, dir: &Path, from_machines: bool) {
         cli.as_person = self.as_person;
         cli.folder_missing = self.folder_missing;
-        cli.engines_ready = self.engines_ready;
         cli.reply_named = self.reply_named;
         cli.new_folder = from_machines.then(|| dir.join(NEW_FOLDER_FILE));
         // Only a lamp that finds sessions by name keeps the ones it started.
@@ -6045,14 +5890,6 @@ pub fn serve<C: Clock>(
     switches: HarnessSwitches,
     stop: Arc<AtomicBool>,
 ) -> io::Result<()> {
-    // A separate bounded lane; its guard joins on every exit, including errors.
-    let _think = match crate::think::start_lamp(config.enabled, stop.clone()) {
-        Ok(running) => running,
-        Err(_) => {
-            eprintln!("tasks: think unavailable");
-            None
-        }
-    };
     let cancelled = stop.clone();
     // A skill's `do.task` (#6306). A socket that can't be bound or no home
     // leaves skill tasks off and the rest of the part as it is.
@@ -6573,17 +6410,16 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     };
     let mut status_published = 0u64;
     // An OpenClaw task's own steps (#7267), on a thread of their own, never
-    // on this accept loop: read while lamp-peek is in monitor mode or
-    // with `LAMP_TASKS_STEPS=on` (#9211); else nothing is read and a work
+    // on this accept loop: read while lamp-peek is in monitor mode
+    // (#9211); else nothing is read and a work
     // record's step stays empty, its tools from `harness show` alone. While
     // read, each tool call's number and name also go to its task's work
     // record (#7930).
-    let reader = steps_reader(
-        std::env::var(crate::steps::SWITCH).ok().as_deref(),
+    let reader = crate::steps::Steps::new(crate::steps::roots(
         std::env::var(crate::steps::STATE_SETTING).ok().as_deref(),
-    );
+    ));
     // `tasks/step` is declared at its first step, so a lamp whose steps are
-    // never read (no peek flag, no switch) never makes the topic.
+    // never read outside monitor mode.
     let step_bus = bus.clone();
     let mut out: Option<Publisher> = None;
     let report = current.clone();
@@ -6802,8 +6638,6 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| began.elapsed() < limit)
     {
-        let computer_tasks = computer_tasks_on(std::env::var(COMPUTER_TASKS).ok().as_deref());
-        let desk_caller = std::env::var(COMPUTER_CALLER).as_deref() == Ok("same-user");
         let listeners = [
             Some((&public, Route::Public)),
             Some((&trusted, Route::Voice)),
@@ -6823,16 +6657,6 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                             let caller = lamp_ipc::caller::of_stream(&stream);
                             if update_caller_may(caller.as_ref()) {
                                 route = Route::UpdateRead;
-                            } else if computer_tasks
-                                && (computer_caller_may(
-                                    caller.as_ref(),
-                                    rustix::process::geteuid().as_raw(),
-                                ) || (desk_caller
-                                    && caller.as_ref().is_some_and(|caller| {
-                                        caller.uid == rustix::process::geteuid().as_raw()
-                                    })))
-                            {
-                                route = Route::Computer;
                             } else if !(config.app_caller)(caller.as_ref()) {
                                 eprintln!(
                                     "tasks: the app's route refused {}",
@@ -7173,20 +6997,13 @@ mod tests {
         }
     }
 
-    /// #7930, #9211: the steps' reader reads with `LAMP_TASKS_STEPS` exactly
-    /// `on` whatever lamp-peek's mode; off, unset or anything else, only
-    /// while lamp-peek says monitor mode (`peek/monitor`, never here), so
-    /// nothing is read, for the work records neither.
     #[test]
-    fn no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode() {
+    fn no_steps_read_outside_monitor_mode() {
         assert!(
             !lamp_ipc::monitor::on(),
             "a test machine has no lamp-peek in monitor mode"
         );
-        for off in [None, Some("off"), Some(""), Some("1"), Some("ON")] {
-            assert!(!super::steps_reader(off, None).wanted(), "{off:?}");
-        }
-        assert!(super::steps_reader(Some("on"), None).wanted());
+        assert!(!crate::steps::wanted());
     }
 
     /// #5488: `status` says Harness's sign-in once it was read, and nothing
@@ -7482,219 +7299,6 @@ mod tests {
     /// selection stayed unknown and a running OpenClaw lamp never took a new
     /// pinned tree (the searxng plugin, #8976). Root in that unit gets the
     /// same read and nothing more; the unit as another user does not.
-    /// `agent.task` (the hackathon's brain op): only lamp-control's door, run as lamp-tasks' own user, may start a computer's
-    /// task, only with `LAMP_TASKS_COMPUTER_TASKS=on` exactly, and its route asks only the reads, `prepare` and `confirm`.
-    #[test]
-    fn only_lamp_controls_door_may_start_a_computers_task_with_the_switch_on() {
-        let caller = |unit: Option<&str>, uid| Caller {
-            pid: 7,
-            uid,
-            unit: unit.map(str::to_owned),
-        };
-        assert!(computer_caller_may(
-            Some(&caller(Some("lamp-control.service"), 990)),
-            990
-        ));
-        assert!(!computer_caller_may(
-            Some(&caller(Some("lamp-control.service"), 0)),
-            990
-        ));
-        assert!(!computer_caller_may(
-            Some(&caller(Some("lamp-cloud.service"), 990)),
-            990
-        ));
-        assert!(!computer_caller_may(Some(&caller(None, 990)), 990));
-        assert!(!computer_caller_may(None, 990));
-        assert!(computer_tasks_on(Some("on")));
-        for off in [None, Some(""), Some("1"), Some("ON"), Some("true")] {
-            assert!(!computer_tasks_on(off), "{off:?}");
-        }
-        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
-        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
-        for may in [
-            r#"{"op":"status"}"#.to_owned(),
-            r#"{"op":"targets"}"#.to_owned(),
-            format!(r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#),
-            format!(r#"{{"op":"confirm",{guard},"id":3,"prepared_digest":"d","session_id":"s"}}"#),
-        ] {
-            assert!(computer_may(&request(&may)), "{may}");
-        }
-        for may_not in [
-            format!(r#"{{"op":"cancel",{guard},"id":3}}"#),
-            format!(
-                r#"{{"op":"claim_speech",{guard},"id":3,"observation_id":1,"text":"x","session_id":"s"}}"#
-            ),
-            r#"{"op":"forget_sessions"}"#.to_owned(),
-        ] {
-            assert!(!computer_may(&request(&may_not)), "{may_not}");
-        }
-    }
-
-    /// Seventh's P3 on #9130: lamp-control's trusted confirm is only of a
-    /// task its own route prepared, never a spoken task's waiting for the
-    /// person's yes, and each prepared task is confirmed once.
-    #[test]
-    fn lamp_controls_route_confirms_only_a_task_it_prepared() {
-        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
-        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
-        let confirm = |id: u64| {
-            request(&format!(
-                r#"{{"op":"confirm",{guard},"id":{id},"prepared_digest":"d","session_id":"s"}}"#
-            ))
-        };
-        let prepare = request(&format!(
-            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
-        ));
-        let mut prepared = ComputerPrepared::default();
-        // A task the voice prepared (3): not this route's to confirm.
-        assert!(!prepared.may(&confirm(3)));
-        assert!(prepared.may(&prepare));
-        assert!(prepared.may(&request(r#"{"op":"status"}"#)));
-        prepared.answered(
-            &prepare,
-            &Ok::<_, ()>(json!({"id": 4, "prepared_digest": "d"})),
-            false,
-        );
-        assert!(prepared.may(&confirm(4)));
-        assert!(!prepared.may(&confirm(3)));
-        // A refused confirm keeps it; a confirmed one is let go.
-        prepared.answered(&confirm(4), &Err::<Value, _>(()), false);
-        assert!(prepared.may(&confirm(4)));
-        prepared.answered(
-            &confirm(4),
-            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
-            false,
-        );
-        assert!(!prepared.may(&confirm(4)));
-        // Only the newest are kept.
-        for id in 10..10 + COMPUTER_PREPARED_MOST as u64 + 1 {
-            prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": id})), false);
-        }
-        assert!(!prepared.may(&confirm(10)));
-        assert!(prepared.may(&confirm(11)));
-    }
-
-    /// The agent's final reply, for a computer's `task.done`: lamp-control's
-    /// route reads an observation only of a task it confirmed itself, never
-    /// of a spoken task's or one it only prepared.
-    #[test]
-    fn lamp_controls_route_reads_an_observation_only_of_a_task_it_confirmed() {
-        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
-        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
-        let confirm = request(&format!(
-            r#"{{"op":"confirm",{guard},"id":4,"prepared_digest":"d","session_id":"s"}}"#
-        ));
-        let prepare = request(&format!(
-            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
-        ));
-        let observation = |id: u64| {
-            request(&format!(
-                r#"{{"op":"get_observation","id":{id},"observation_id":1}}"#
-            ))
-        };
-        assert!(computer_may(&observation(4)), "the route may ask it at all");
-        let mut prepared = ComputerPrepared::default();
-        assert!(!prepared.may(&observation(4)), "nothing confirmed yet");
-        prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": 4})), false);
-        assert!(!prepared.may(&observation(4)), "prepared is not confirmed");
-        prepared.answered(&confirm, &Err::<Value, _>(()), false);
-        assert!(
-            !prepared.may(&observation(4)),
-            "a refused confirm is not a start"
-        );
-        prepared.answered(
-            &confirm,
-            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
-            false,
-        );
-        assert!(prepared.may(&observation(4)));
-        assert!(
-            !prepared.may(&observation(3)),
-            "a spoken task's observation is never read here"
-        );
-    }
-
-    /// The Reviewer's P3 on #9130: the voice's prepare is the engine's last
-    /// receipt; the same request asked again on lamp-control's route gets
-    /// that receipt back, the voice's task's id with it, and its route still
-    /// may not confirm that task. As the loop does: `replays` read before
-    /// `handle`, then `answered`.
-    #[test]
-    fn a_voice_prepare_replayed_on_lamp_controls_route_is_not_its_to_confirm() {
-        use crate::protocol::Guard;
-        let root = tempfile::tempdir().unwrap();
-        let clock = |monotonic_ms| ClockSample {
-            boot_id: "test-boot".into(),
-            monotonic_ms,
-        };
-        let targets = BTreeMap::from([(
-            LAMP_TARGET.to_owned(),
-            Target {
-                machine_id: PANE_MACHINE.into(),
-                project: "lamp".into(),
-                engine: EngineKind::Openclaw,
-            },
-        )]);
-        let mut engine = Engine::open(
-            Store::open(&root.path().join("private")).unwrap(),
-            targets,
-            &"1".repeat(32),
-            &"2".repeat(32),
-            &clock(0),
-        )
-        .unwrap();
-        let guard = |engine: &Engine<Store>, what: &str| Guard {
-            store_id: engine.store_id().into(),
-            revision: engine.revision(),
-            request_id: format!("{what}-{}", engine.revision()),
-        };
-        let spoken = Request::Prepare {
-            guard: guard(&engine, "voice-prepare"),
-            text: "What's on my calendar?".into(),
-            target: LAMP_TARGET.into(),
-            session: None,
-            no_news: false,
-            engine: None,
-        };
-        let voice = engine.handle(&spoken, &clock(0), true).unwrap();
-        let id = voice["id"].as_u64().unwrap();
-        // The same request on lamp-control's route.
-        let mut prepared = ComputerPrepared::default();
-        let replayed = engine.replays(&spoken);
-        let answer = engine.handle(&spoken, &clock(1), false);
-        assert_eq!(answer.as_ref().ok(), Some(&voice), "the receipt again");
-        prepared.answered(&spoken, &answer, replayed);
-        let confirm = Request::Confirm {
-            guard: guard(&engine, "confirm"),
-            id,
-            prepared_digest: voice["prepared_digest"].as_str().unwrap().into(),
-            session_id: engine.session_id().into(),
-        };
-        assert!(
-            !prepared.may(&confirm),
-            "the voice's task became lamp-control's to confirm"
-        );
-        // Its own fresh prepare is its own.
-        let own = Request::Prepare {
-            guard: guard(&engine, "control-prepare"),
-            text: "Tidy my notes.".into(),
-            target: LAMP_TARGET.into(),
-            session: None,
-            no_news: false,
-            engine: None,
-        };
-        let replayed = engine.replays(&own);
-        let answer = engine.handle(&own, &clock(2), false);
-        prepared.answered(&own, &answer, replayed);
-        let own_id = answer.unwrap()["id"].as_u64().unwrap();
-        assert!(prepared.may(&Request::Confirm {
-            guard: guard(&engine, "confirm"),
-            id: own_id,
-            prepared_digest: String::new(),
-            session_id: String::new(),
-        }));
-    }
-
     #[test]
     fn lamp_update_harness_may_read_the_lamps_default_engine_too() {
         let caller = |unit: Option<&str>, uid| Caller {

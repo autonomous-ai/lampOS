@@ -1,5 +1,5 @@
-//! An OpenClaw task's own steps on the bus (`tasks/step`, #7267,
-//! `docs/tasks.md`, "An agent's steps"), read while lamp-peek is in monitor mode or with [`SWITCH`] on ([`Steps::wanted`]).
+//! An OpenClaw task's own steps on the bus (`tasks/step`, #7267).
+//! Read only while lamp-peek is in monitor mode.
 //!
 //! While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 //! its session's transcript is read every [`EVERY_MS`], and each tool call,
@@ -58,11 +58,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `LAMP_TASKS_STEPS`: `on` exactly reads steps always, a developer's
-/// force-on; off unless set, and off in the product unit. Off, steps are
-/// read only while lamp-peek is in monitor mode (#9211): their words
-/// go only to its socket, never on the bus.
-pub const SWITCH: &str = "LAMP_TASKS_STEPS";
 /// `LAMP_TASKS_STEPS_STATE`: an absolute path, OpenClaw's state folder to
 /// read transcripts under in place of [`roots`]' defaults. A setting.
 pub const STATE_SETTING: &str = "LAMP_TASKS_STEPS_STATE";
@@ -86,20 +81,10 @@ const MOST_EVENT_BYTES: usize = 256 * 1024;
 /// The most calls kept waiting for their result, per task.
 const MOST_RUNNING: usize = 64;
 
-/// The reader, forced on by [`SWITCH`]'s value `on` exactly; else it reads
-/// only while lamp-peek is in monitor mode ([`Steps::wanted`]), and
-/// otherwise nothing, for the work records neither (#7930).
-pub fn switched(value: Option<&str>, roots: Vec<PathBuf>) -> Steps {
-    Steps {
-        forced: value == Some("on"),
-        ..Steps::new(roots)
-    }
-}
-
-/// Whether steps are read now: [`SWITCH`] on ([`on`]), or lamp-peek in monitor mode (`lamp_ipc::monitor::on`, one `lstat`). The store's
+/// Only watch steps in monitor mode. The store’s
 /// owner hands the watched tasks over only then.
 pub fn wanted() -> bool {
-    on() || lamp_ipc::monitor::on()
+    lamp_ipc::monitor::on()
 }
 
 /// How often the steps' own thread looks at the watch: a task new to it is
@@ -146,7 +131,7 @@ pub fn spawn(
 }
 
 /// What becomes of one step read (#7930), the reader running with
-/// [`SWITCH`] on only: a tool call's number and the tool's name alone go
+/// in monitor mode: a tool call’s number and the tool’s name alone go
 /// to `record` (its task's work record, [`crate::works`]); the step with
 /// no words ([`TaskStep::without_words`]) to `publish` (`tasks/step`, the
 /// bus any part may read, #9211); the step whole, with its arguments,
@@ -166,12 +151,6 @@ pub fn deliver(
     if !step.args.is_empty() || !step.result.is_empty() {
         words(step);
     }
-}
-
-/// Whether [`SWITCH`] is on in this process's environment, read once.
-pub fn on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var(SWITCH).as_deref() == Ok("on"))
 }
 
 /// Where OpenClaw's state is looked for: `override_dir`
@@ -230,8 +209,6 @@ type DirectLookup = Box<dyn Fn(&str) -> Option<RunSeen> + Send>;
 /// Every watched OpenClaw task's session, read on a 1 s schedule.
 pub struct Steps {
     roots: Vec<PathBuf>,
-    /// [`SWITCH`] on: read whatever the flag.
-    forced: bool,
     /// Whether lamp-peek runs in monitor mode now (`peek/monitor`,
     /// `lamp_ipc::monitor::on`; once a flag file, #10152).
     monitoring: Box<dyn Fn() -> bool + Send>,
@@ -251,7 +228,6 @@ impl Steps {
     pub fn new(roots: Vec<PathBuf>) -> Self {
         Self {
             roots,
-            forced: false,
             monitoring: Box::new(lamp_ipc::monitor::on),
             direct: Box::new(|agent: &str| {
                 crate::direct::lamp_for(crate::harness::EngineKind::Openclaw)?.run_seen(agent)
@@ -263,12 +239,12 @@ impl Steps {
         }
     }
 
-    /// Whether steps are read now: forced on ([`SWITCH`]), or lamp-peek in
+    /// Whether lamp-peek is in
     /// monitor mode (`peek/monitor`), read again at each [`Self::tick`] and
     /// [`Self::prompts`]. Not read, every task is let go and nothing is read
     /// or published.
     pub fn wanted(&self) -> bool {
-        self.forced || (self.monitoring)()
+        (self.monitoring)()
     }
 
     /// Step 0 of each watched OpenClaw task new to this run (#9211): its
