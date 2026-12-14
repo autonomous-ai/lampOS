@@ -40,8 +40,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch.
-pub const ENVIRONMENT: &str = "LAMP_SPEAKER_STREAM";
 /// Why a stream is refused where the voice does not take one (the words of a
 /// voice from before the request, so a computer sees one thing).
 pub const NOT_TAKEN: &str = "this lamp's voice does not take a stream";
@@ -58,7 +56,7 @@ const LOOK: Duration = Duration::from_millis(20);
 /// A computer that stops reading never holds this thread in a write.
 const WRITE_WITHIN: Duration = Duration::from_millis(200);
 
-/// Whether [`ENVIRONMENT`] was `on` when the service started.
+/// Whether a stream was explicitly enabled.
 static ON: AtomicBool = AtomicBool::new(false);
 
 /// The service started with the switch `on` or not.

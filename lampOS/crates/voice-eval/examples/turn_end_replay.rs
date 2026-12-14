@@ -425,7 +425,7 @@ fn main() -> Result<(), Error> {
             "--verdict-ms" => verdict_ms = value.parse()?,
             "--profile" => profiles.push(profile(value)?),
             "--speech-level-db" => room.speech_level_db = Some(value.parse()?),
-            "--pause-join" => pause_join = lamp_voice::pause_join::enabled(Some(value.as_str())),
+            "--pause-join" => pause_join = value == "on",
             "--unfinished-below" => {
                 dials.unfinished_below = Some(unfinished_below(value.trim()).ok_or_else(|| {
                     format!(

@@ -987,21 +987,12 @@ pub const REMINDER_SAID_FIXED_ENVIRONMENT: &str = "LAMP_REMINDER_SAID_FIXED";
 /// (Fifth's row 24 on lamp-52e6, #2877).
 pub const SHORT_DONE_ENVIRONMENT: &str = "LAMP_SHORT_DONE";
 
-/// Where the worker reads whether a spoken line that begins with the lamp's
-/// name, answered with no words and no call at all, is asked once more, and
-/// given [`NO_WORDS_LINE`] if the second answer has none either; never a
-/// stop or "never mind" said with the name
-/// ([`Engine::asking_again_for_no_words`], #3704): `on`, and nothing else.
-/// On lamp-52e6 on 27 Oct "Lamp, What's my name?" got an empty answer and
-/// the lamp said nothing.
-pub const NO_WORDS_AGAIN_ENVIRONMENT: &str = "LAMP_NO_WORDS_AGAIN";
-
 /// What the model is told when its answer to a line said to the lamp by name
-/// had no words and called nothing ([`NO_WORDS_AGAIN_ENVIRONMENT`]).
+/// had no words and called nothing (retry after an empty reply).
 pub(crate) const NO_WORDS_AGAIN_NOTE: &str = "(For you to know: they called you by name and your answer had no words, so they heard nothing. Answer them now, in a few words. If you can't, say so briefly.)";
 
 /// What the lamp says when the model's second answer to a line said to it
-/// by name has no words either ([`NO_WORDS_AGAIN_ENVIRONMENT`]): never
+/// by name has no words either (retry after an empty reply): never
 /// silence after its name.
 pub(crate) const NO_WORDS_LINE: &str = "Sorry, I lost my words there. Could you ask me again?";
 
@@ -8148,7 +8139,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_NO_WORDS_AGAIN=on` ([`NO_WORDS_AGAIN_ENVIRONMENT`], #3704): a
+    /// `LAMP_NO_WORDS_AGAIN=on` (retry after an empty reply, #3704): a
     /// spoken line that begins with the lamp's name, whose round gives no
     /// words and calls nothing, with nothing said or called earlier in the
     /// turn, is asked once more ([`NO_WORDS_AGAIN_NOTE`]); a second answer

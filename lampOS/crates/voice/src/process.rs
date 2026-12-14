@@ -1947,10 +1947,6 @@ fn worker_command(
             role,
             var(crate::unstarted_frames::ENVIRONMENT).as_deref(),
         ))
-        .envs(vad_input_worker_environment(
-            role,
-            var(crate::activity::INPUT_ENVIRONMENT).as_deref(),
-        ))
         .envs(capture_cores_worker_environment(
             role,
             var(crate::capture_cores::ENVIRONMENT),
@@ -2019,10 +2015,6 @@ fn worker_command(
         .envs(rest_through_sounds_worker_environment(
             role,
             var(crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT).as_deref(),
-        ))
-        .envs(scheduling_worker_environment(
-            role,
-            var(crate::worker_scheduling::ENVIRONMENT).as_deref(),
         ))
         .envs(skill_reads_worker_environment(
             role,
@@ -2164,15 +2156,6 @@ fn rides_stall_worker_environment(
         .then_some((crate::privacy_gap::STALL_SWITCH, "on"))
 }
 
-// Each worker's own scheduling (#1608, `LAMP_WORKER_SCHEDULING`): the exact
-// `on`, to every worker on the voice's list, each of which reads it in `main`.
-fn scheduling_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (lamp_voice_processes::WorkerRole::parse(role).is_some()
-        && value == Some(std::ffi::OsStr::new("on")))
-    .then_some((crate::worker_scheduling::ENVIRONMENT, "on"))
 }
 
 // A made skill's reads (#5288, #5303), passed the same narrow way: the
@@ -3274,17 +3257,6 @@ fn capture_stages_worker_environment(
         .then_some((crate::stage_cost::ENVIRONMENT, "on"))
 }
 
-// The detector's input (#828), to the one worker that runs it: capture,
-// and only the exact `linear` or `linear-gated`.
-fn vad_input_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    let value =
-        crate::activity::DetectorInput::parse(value.and_then(std::ffi::OsStr::to_str)).value()?;
-    (role == "capture").then_some((crate::activity::INPUT_ENVIRONMENT, value))
-}
-
 // The bus folder (`LAMP_BUS_ROOT`), to the capture and the speaker worker only, as set and only
 // when an absolute path: `--microphone-device bus:mic1` and `--speaker-device bus:speaker1` open
 // the bus there, and a worker without it opened `/run/lampos-bus`, never the folder beside
@@ -3464,7 +3436,6 @@ fn second_route_worker_environment(
         crate::second_provider::net::weather::met::ENVIRONMENT,
         crate::second_provider::PREPARED_ENVIRONMENT,
         // A line cut at a thinking pause keeps its answer back (#4449).
-        crate::pause_join::ENVIRONMENT,
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
         // The name after any greeting is the name alone (#9995).
         crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
@@ -3582,7 +3553,6 @@ fn second_route_worker_environment(
         // A light or volume turn answered with the call's own line (#2877).
         crate::second_provider::SHORT_DONE_ENVIRONMENT,
         // An empty answer to a line said by name asked again (#3704).
-        crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT,
         // A wordless cut-in that ended the answer asks a short question.
         crate::cut_in_wordless::ENVIRONMENT,
         // Or, in a busy room or soon after another, picks the answer up again.
@@ -3650,7 +3620,6 @@ fn second_route_worker_environment(
         // Read by the second worker, which tells the coordinator (#3026).
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
-        crate::same_voice::CALLER_ONLY_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
@@ -3697,7 +3666,6 @@ fn second_route_worker_environment(
         crate::said_to_me::ENVIRONMENT,
         crate::said_to_me::NAME_IN_LINE_ENVIRONMENT,
         // Only the first quick reply to the lamp's question skips its look (#8395).
-        crate::said_to_me::ASKED_LOOKS,
         // In a conversation no camera sign holds a line alone (the product
         // owner's rules, 25 Nov 2026).
         crate::said_to_me::FOLLOW_UPS,
@@ -4021,7 +3989,6 @@ mod tests {
             crate::second_provider::CHECKING_LINE_ENVIRONMENT,
             crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
-            crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT,
             crate::cut_in_wordless::ENVIRONMENT,
             crate::cut_in_wordless::RESUMES_ENVIRONMENT,
             crate::cut_in_prompt_log::ENVIRONMENT,
@@ -4053,9 +4020,7 @@ mod tests {
             crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::second_provider::CARRY_LONG_ENVIRONMENT,
             crate::unfinished_words::ENVIRONMENT,
-            crate::same_voice::CALLER_ONLY_ENVIRONMENT,
             crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
-            crate::pause_join::ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
             crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
@@ -4119,7 +4084,6 @@ mod tests {
             crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
             crate::said_to_me::ENVIRONMENT,
             crate::said_to_me::NAME_IN_LINE_ENVIRONMENT,
-            crate::said_to_me::ASKED_LOOKS,
             crate::said_to_me::FOLLOW_UPS,
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
@@ -4189,10 +4153,6 @@ mod tests {
             (
                 lamp_msgs::known::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
-            ),
-            (
-                crate::same_voice::CALLER_ONLY_ENVIRONMENT,
-                ["second"].as_slice(),
             ),
             (
                 crate::made_skill::READS_ENVIRONMENT,
@@ -4566,13 +4526,6 @@ mod tests {
                         memory_days_worker_environment as fn(_, _) -> _,
                         "LAMP_MEMORY_DAYS",
                         ["provider", "second"].as_slice(),
-                    ),
-                    // Each worker's own scheduling reaches every listed
-                    // worker, and no other (#1608).
-                    (
-                        scheduling_worker_environment,
-                        "LAMP_WORKER_SCHEDULING",
-                        ["provider", "second", "capture", "speaker"].as_slice(),
                     ),
                     // A made skill's reads reach both routes (#5303).
                     (
@@ -5054,28 +5007,6 @@ mod tests {
         "unknown",
     ];
 
-    /// The detector's input (#828) goes to the capture worker only, and only
-    /// as one of its two exact values.
-    #[test]
-    fn the_detector_input_reaches_capture_only_as_an_exact_value() {
-        for role in ["capture", "provider", "second", "speaker", "ring", "camera"] {
-            for (value, passed) in [
-                ("linear", Some("linear")),
-                ("linear-gated", Some("linear-gated")),
-                ("on", None),
-                ("Linear", None),
-                ("linear-gated ", None),
-            ] {
-                let got = vad_input_worker_environment(role, Some(std::ffi::OsStr::new(value)));
-                let expected = passed
-                    .filter(|_| role == "capture")
-                    .map(|passed| ("LAMP_VAD_INPUT", passed));
-                assert_eq!(got, expected, "role {role}, value {value:?}");
-            }
-            assert_eq!(vad_input_worker_environment(role, None), None);
-        }
-    }
-
     /// The typed name's file goes to the provider and second workers only,
     /// and only as an absolute path (#806, Fourth on #1323).
     #[test]
@@ -5312,8 +5243,6 @@ mod tests {
                     "on"
                 } else if name == crate::reminders::LEDGER_VARIABLE {
                     "/var/lib/lampOS/voice/delivery"
-                } else if name == crate::activity::INPUT_ENVIRONMENT {
-                    "linear"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
@@ -5390,7 +5319,6 @@ mod tests {
                     || name == crate::second_provider::CHECKING_LINE_ENVIRONMENT
                     || name == crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
-                    || name == crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT
                     || name == crate::cut_in_wordless::ENVIRONMENT
                     || name == crate::cut_in_wordless::RESUMES_ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
@@ -5425,9 +5353,7 @@ mod tests {
                     || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::second_provider::CARRY_LONG_ENVIRONMENT
                     || name == crate::unfinished_words::ENVIRONMENT
-                    || name == crate::same_voice::CALLER_ONLY_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT
-                    || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
                     || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
@@ -5489,7 +5415,6 @@ mod tests {
                     || name == crate::speaking_faces::READ_LOOKS_ENVIRONMENT
                     || name == crate::said_to_me::ENVIRONMENT
                     || name == crate::said_to_me::NAME_IN_LINE_ENVIRONMENT
-                    || name == crate::said_to_me::ASKED_LOOKS
                     || name == crate::said_to_me::FOLLOW_UPS
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
@@ -5610,7 +5535,6 @@ mod tests {
                     "LAMP_ACTION_CLAIM_WORDED=on",
                     "LAMP_APP_TOOLS=on",
                     "LAMP_APP_TRIGGERS=on",
-                    "LAMP_ASKED_LOOKS=on",
                     "LAMP_ATTACHMENTS=on",
                     "LAMP_ATTENTION_NEAR_CALIBRATED=on",
                     "LAMP_CARE_LINE=on",
@@ -5625,7 +5549,6 @@ mod tests {
                     "LAMP_CUT_IN_WORDLESS_RESUMES=on",
                     "LAMP_DECLINE_SILENT=on",
                     "LAMP_DESK_OWNER_HOLD=on",
-                    "LAMP_ENDPOINT_PAUSE_JOIN=on",
                     "LAMP_EYES_SPEAKING=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
                     "LAMP_FACE_GAP_HOLD=on",
@@ -5773,7 +5696,6 @@ mod tests {
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
-                    "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_ONE_AS_LAMP=on",
@@ -5797,7 +5719,6 @@ mod tests {
                     "LAMP_ROOM_HELD_TALK=on",
                     "LAMP_SAID_TO_ME=on",
                     "LAMP_SAID_TO_ME_NAME_IN_LINE=on",
-                    "LAMP_SAME_VOICE_CALLER_ONLY=on",
                     "LAMP_SCHEDULE_ASKED=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
                     "LAMP_SECOND_AGENT_URL=http://127.0.0.1:8765/v1",
@@ -5867,10 +5788,7 @@ mod tests {
                     "LAMP_WEATHER_DOH=on",
                 ],
             ),
-            (
-                "capture",
-                vec!["LAMP_CAPTURE_CORES=6-7", "LAMP_VAD_INPUT=linear"],
-            ),
+            ("capture", vec!["LAMP_CAPTURE_CORES=6-7"]),
             (
                 "ring",
                 vec![

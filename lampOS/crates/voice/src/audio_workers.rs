@@ -709,33 +709,13 @@ fn capture_loop<D: CaptureDevice>(
         }
     };
     let mut echo = EchoProcessor::with_reference(noise_suppression.enabled(), echo_reference);
-    // The detector may read the canceller's linear output (#828); the
-    // canceller keeps it only then.
-    let vad_input = crate::activity::DetectorInput::from_environment();
-    let vad_linear = vad_input.reads_linear();
-    // So may the stop words (`--linear-blocks`, #828).
     let words_linear = stop_words == Source::Linear;
-    if vad_input.value().is_some() || words_linear {
-        echo = echo.with_linear_output();
-    }
     if words_linear {
+        echo = echo.with_linear_output();
         eprintln!(
             "lamp-voice: capture: the stop words are sent the canceller's linear output (LAMP_STOP_WORDS_SOURCE=linear)"
         );
     }
-    if let Some(value) = vad_input.value() {
-        eprintln!(
-            "lamp-voice: capture: the speech detector reads the canceller's linear output{} (LAMP_VAD_INPUT={value})",
-            if value == "linear-gated" {
-                " where the duplex rules would take speech for a person"
-            } else {
-                ""
-            }
-        );
-    }
-    // Blocks the detector scored, and of those on the linear output, since
-    // the last minute's line: a run with the switch shows it took.
-    let mut vad_said = (Instant::now(), 0u64, 0u64);
     // Blocks sent, and of those with the linear output for the stop words,
     // since the last minute's line: the rest went without it.
     let mut words_said = (Instant::now(), 0u64, 0u64);
@@ -1326,23 +1306,8 @@ fn capture_loop<D: CaptureDevice>(
                 .map(|linear| linear.to_vec());
             words_said.1 += u64::from(words_linear);
             words_said.2 += u64::from(words_linear_block.is_some());
-            // With `linear-gated`, the block's own trusted evidence, as the
-            // frame would carry it, admits the linear output. Nothing is
-            // judged with any other value.
-            let admitted = vad_input == crate::activity::DetectorInput::LinearGated
-                && crate::activity::linear_admitted(
-                    &lamp_audio::duplex::Hearing::EVALUATED,
-                    reference
-                        .evidence_trusted()
-                        .then(|| echo.evidence())
-                        .flatten()
-                        .as_ref(),
-                );
-            let input = crate::activity::detector_input(vad_input, admitted, &clean, linear);
-            vad_said.1 += 1;
-            vad_said.2 += u64::from(linear.is_some_and(|linear| std::ptr::eq(input, linear)));
             let from = cost.now();
-            let probability = speech.analyze(input);
+            let probability = speech.analyze(&clean);
             cost.stage(Stage::Detector, from);
             reference.note_score(probability);
             if !probability.is_finite() || !(0.0..=1.0).contains(&probability) {
@@ -1429,15 +1394,6 @@ fn capture_loop<D: CaptureDevice>(
                     .control
                     .send(WorkerEvent::ReferenceClock { timing })?;
                 last_diagnostic = monotonic_us();
-            }
-            if evidence_due(vad_linear, vad_said.0.elapsed()) {
-                let (since, blocks, linear) = vad_said;
-                eprintln!(
-                    "lamp-voice: capture: the speech detector read the linear output on {linear} of {blocks} blocks in the last {} s (LAMP_VAD_INPUT={})",
-                    since.elapsed().as_secs(),
-                    vad_input.value().unwrap_or("")
-                );
-                vad_said = (Instant::now(), 0, 0);
             }
             if evidence_due(words_linear, words_said.0.elapsed()) {
                 let (since, blocks, linear) = words_said;
