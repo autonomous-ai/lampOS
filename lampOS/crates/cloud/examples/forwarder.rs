@@ -1,7 +1,7 @@
 //! The Hermes/OpenClaw model forwarder alone (`lamp_cloud::hermes_llm`), for a desk or a container with no lamp:
 //! 127.0.0.1:7741, the company relay's DeepSeek with the relay key, the agent's own local token.
 //!
-//! `LAMP_RELAY_KEY=... cargo run --release -p lamp-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL]`
+//! `LAMP_RELAY_KEY=... cargo run --release -p lamp-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL] [--port N]`
 //!
 //! - `--state DIR`: a folder this may write (made 0700 if missing); it keeps `hermes-token` and `search-token` there
 //!   (0600, made once). The agent (OpenClaw) sends the first as `Authorization: Bearer <token>`.
@@ -17,20 +17,23 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str =
-    "usage: LAMP_RELAY_KEY=... forwarder --state DIR [--second-json FILE] [--relay-base URL]";
+const USAGE: &str = "usage: LAMP_RELAY_KEY=... forwarder --state DIR [--second-json FILE] [--relay-base URL] [--port N]";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let mut state: Option<PathBuf> = None;
     let mut second: Option<PathBuf> = None;
     let mut relay_base: Option<String> = None;
+    let mut port = lamp_cloud::hermes_llm::PORT;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match (argument.as_str(), arguments.next()) {
             ("--state", Some(dir)) => state = Some(PathBuf::from(dir)),
             ("--second-json", Some(file)) => second = Some(PathBuf::from(file)),
             ("--relay-base", Some(url)) => relay_base = Some(url),
+            ("--port", Some(number)) if number.parse::<u16>().is_ok_and(|n| n > 0) => {
+                port = number.parse().unwrap_or(port);
+            }
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -92,7 +95,7 @@ async fn main() -> ExitCode {
     let mut said = |line: &str| eprintln!("forwarder: {line}");
     lamp_cloud::hermes_llm::serve_at(
         relay_base.as_deref(),
-        lamp_cloud::hermes_llm::PORT,
+        port,
         Some(&state),
         second_json.as_deref(),
         &key,
