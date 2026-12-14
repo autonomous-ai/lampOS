@@ -4823,7 +4823,7 @@ pub fn serve(
     {
         Some(bus) => {
             eprintln!(
-                "lamp-voice second: asleep for the night, the lamp's name alone is not answered, so it stirs and is not woken; a line going on from the name is"
+                "lamp-voice second: asleep for the night, the lamp's name alone is not answered, so it stirs and is not woken; a line going on from the name is (LAMP_REST_THROUGH_SOUNDS)"
             );
             let bus = Mutex::new(bus);
             engine = engine.resting_through_sounds(Arc::new(move || {
@@ -4838,7 +4838,7 @@ pub fn serve(
             }));
         }
         None => eprintln!(
-            "lamp-voice second: the lamp's name alone is answered at night as by day: no bus to read Expression's state from"
+            "lamp-voice second: the lamp's name alone is answered at night as by day: no bus to read Expression's state from (LAMP_REST_THROUGH_SOUNDS)"
         ),
     }
     // The lamp's own words heard back are held as its echo, or taken out

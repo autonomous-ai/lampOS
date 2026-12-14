@@ -5427,7 +5427,9 @@ fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_els
 
 /// Why the answer to the lamp's name alone is held back in the night's
 /// sleep ([`Engine::resting_through_sounds`]).
-const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer";
+// The journal lines below keep the removed switch's name as a historical event
+// label: the retained-journal parsers (tools/experience-eval/kit-9199) read it.
+const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer (LAMP_REST_THROUGH_SOUNDS)";
 
 /// Why the answer to the lamp's name alone is held back by day with
 /// [`Engine::looking_at_its_name`]: the lamp looks and says nothing.
@@ -13398,7 +13400,7 @@ async fn spoken(
                 left.as_millis(),
                 match held {
                     Some(NIGHT_REST_HELD) => {
-                        ", the stir's hold: asleep for the night"
+                        ", the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS"
                     }
                     Some(_) => ", the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS",
                     None => "",
@@ -16533,7 +16535,7 @@ async fn said_by_the_name(
             // #9784, 10 Dec: a voice with no face seen, 6 of 40 answered).
             if (called || name_alone(&words)) && name_alone_held(shared) == Some(NIGHT_REST_HELD) {
                 eprintln!(
-                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: the lamp is asleep for the night",
+                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: the lamp is asleep for the night (LAMP_REST_THROUGH_SOUNDS)",
                     name.request
                 );
                 return None;
