@@ -38,6 +38,13 @@ khóa dịch vụ. Nếu lỗi, đèn không tự gửi lại câu đó cho mô 
 Đèn giữ nguyên tên hàm trong lời đáp, không tự suy ra yêu cầu chụp ảnh.
 Quy tắc bảo vệ bộ nhớ và lời hỗ trợ khẩn cấp vẫn áp dụng.
 
+### Trợ giúp ứng dụng (#7415)
+
+Tuyến giọng nói thứ hai đọc `apps/help` khi có bus. Công cụ chỉ đọc
+`app_help` chỉ xuất hiện khi ít nhất một ứng dụng đã cài có hướng dẫn
+hợp lệ còn hạn. Đèn trích dẫn hướng dẫn bằng ngôn ngữ đã chọn hoặc tiếng
+Anh, không mở ứng dụng và không thực hiện lệnh trong phần trích dẫn.
+
 ## Thông tin về phòng (`LAMP_VOICE_WORLD_CONTEXT`, #9152)
 
 Bản sản phẩm bật `LAMP_VOICE_WORLD_CONTEXT=on` trong `lamp-voice.service`
