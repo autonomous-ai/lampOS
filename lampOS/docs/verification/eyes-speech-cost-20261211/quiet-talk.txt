@@ -1,0 +1,51 @@
+# lamp-eyes' speech detector's gate on quieter talk (#10240's review, finding 3): the numbers, 13 Dec 2026
+# Numbers only. Sources under lamp-vision-evals data/npu-silero-20261211/quiet-sweep/ (README.md here names each with its SHA-256).
+# The four recordings of results.txt section 6, turned down 0, 10, 20 and 30 dB (samples scaled and rounded to 16 bits, in memory),
+# branch-check's held windows, read in bursts of 4 with the gate at -50 dBFS (lamp-eyes) and -60, and with every window read.
+
+## 1. Spans against every window read at the same level, the four recordings together (crates/eyes/examples/own_speech_sweep.rs; quiet-sweep/sweep.txt)
+# never read: missed spans with no window at or over the gate's bar; lost/added: seconds of the reference's spans no gated span covers / gated seconds outside them
+0 dB down: every window read: 238 spans, 1841.2 s; speech windows' RMS -18.0 dBFS, dBFS p10/50/90 -73.2/-26.7/-12.9; all windows not held -76.8/-51.3/-14.6
+0 dB down, gate -50 dBFS: found 231, missed 7 (0 never read, 0.0 s), delayed 49 (at most 5440 ms); lost 35.4 s (1.92%), added 14.1 s, 2 spans not in the reference; unread 25391 of 94321 windows (26.9%)
+0 dB down, gate -60 dBFS: found 230, missed 8 (0 never read, 0.0 s), delayed 41 (at most 5440 ms); lost 30.2 s (1.64%), added 14.6 s, 2 spans not in the reference; unread 24053 of 94321 windows (25.5%)
+10 dB down: every window read: 243 spans, 1829.7 s; speech windows' RMS -28.0 dBFS, dBFS p10/50/90 -82.4/-36.5/-22.9; all windows not held -86.4/-61.3/-24.6
+10 dB down, gate -50 dBFS: found 238, missed 5 (0 never read, 0.0 s), delayed 61 (at most 5728 ms); lost 30.9 s (1.69%), added 14.4 s, 3 spans not in the reference; unread 27182 of 94321 windows (28.8%)
+10 dB down, gate -60 dBFS: found 239, missed 4 (0 never read, 0.0 s), delayed 40 (at most 5728 ms); lost 25.0 s (1.37%), added 13.8 s, 3 spans not in the reference; unread 25414 of 94321 windows (26.9%)
+20 dB down: every window read: 231 spans, 1740.4 s; speech windows' RMS -37.8 dBFS, dBFS p10/50/90 -91.1/-45.6/-32.7; all windows not held -95.0/-71.3/-34.6
+20 dB down, gate -50 dBFS: found 219, missed 12 (1 never read, 1.4 s), delayed 95 (at most 6944 ms); lost 81.2 s (4.67%), added 11.5 s, 3 spans not in the reference; unread 31649 of 94321 windows (33.6%)
+20 dB down, gate -60 dBFS: found 219, missed 12 (0 never read, 0.0 s), delayed 60 (at most 6944 ms); lost 79.9 s (4.59%), added 11.0 s, 3 spans not in the reference; unread 28294 of 94321 windows (30.0%)
+30 dB down: every window read: 188 spans, 1597.5 s; speech windows' RMS -47.6 dBFS, dBFS p10/50/90 -107.6/-54.8/-42.6; all windows not held -120.0/-81.3/-44.6
+30 dB down, gate -50 dBFS: found 177, missed 11 (5 never read, 24.2 s), delayed 88 (at most 20032 ms); lost 105.2 s (6.58%), added 50.8 s, 7 spans not in the reference; unread 37325 of 94321 windows (39.6%)
+30 dB down, gate -60 dBFS: found 178, missed 10 (0 never read, 0.0 s), delayed 56 (at most 8704 ms); lost 100.8 s (6.31%), added 30.1 s, 1 spans not in the reference; unread 32097 of 94321 windows (34.0%)
+
+## 2. Scored against the truth by the study's score_probs.py (quiet-sweep/score_quiet.py through own_speech_wav --gain-db --gate-dbfs; quiet-sweep/scores.txt)
+# alone talk seconds caught / alone silent seconds read speaking / TV seconds read speaking. own alone: the eyes' spans alone;
+# union: with the voice's own parts as recorded, which were not turned down. every: every window read; -50, -60: the gate's bar
+quiet:-0dB:every             union caught 193/221 silent 26/324 tv 12/183 | own alone 170/221 20/324 13/183
+quiet:-0dB:-50               union caught 193/221 silent 26/324 tv 12/183 | own alone 172/221 20/324 13/183
+quiet:-0dB:-60               union caught 192/221 silent 26/324 tv 12/183 | own alone 171/221 20/324 13/183
+quiet:-10dB:every            union caught 196/221 silent 27/324 tv 11/183 | own alone 172/221 21/324 12/183
+quiet:-10dB:-50              union caught 194/221 silent 27/324 tv 11/183 | own alone 171/221 21/324 12/183
+quiet:-10dB:-60              union caught 195/221 silent 27/324 tv 11/183 | own alone 172/221 21/324 12/183
+quiet:-20dB:every            union caught 194/221 silent 23/324 tv 13/183 | own alone 171/221 16/324 12/183
+quiet:-20dB:-50              union caught 194/221 silent 22/324 tv 10/183 | own alone 172/221 14/324 11/183
+quiet:-20dB:-60              union caught 194/221 silent 24/324 tv 10/183 | own alone 172/221 17/324 10/183
+quiet:-30dB:every            union caught 190/221 silent 24/324 tv 9/183 | own alone 169/221 16/324 12/183
+quiet:-30dB:-50              union caught 192/221 silent 26/324 tv 12/183 | own alone 170/221 13/324 9/183
+quiet:-30dB:-60              union caught 187/221 silent 27/324 tv 9/183 | own alone 167/221 16/324 11/183
+quiet:voice-only             caught 174/221 silent 21/324 tv 23/183
+loud:-0dB:every              union caught 177/222 silent 56/323 tv 17/178 | own alone 177/222 43/323 18/178
+loud:-0dB:-50                union caught 180/222 silent 60/323 tv 17/178 | own alone 176/222 44/323 18/178
+loud:-0dB:-60                union caught 178/222 silent 59/323 tv 17/178 | own alone 174/222 43/323 18/178
+loud:-10dB:every             union caught 175/222 silent 62/323 tv 17/178 | own alone 173/222 52/323 18/178
+loud:-10dB:-50               union caught 178/222 silent 58/323 tv 17/178 | own alone 176/222 46/323 18/178
+loud:-10dB:-60               union caught 178/222 silent 57/323 tv 17/178 | own alone 175/222 44/323 18/178
+loud:-20dB:every             union caught 178/222 silent 54/323 tv 18/178 | own alone 169/222 36/323 22/178
+loud:-20dB:-50               union caught 175/222 silent 58/323 tv 15/178 | own alone 155/222 26/323 18/178
+loud:-20dB:-60               union caught 174/222 silent 58/323 tv 15/178 | own alone 152/222 27/323 18/178
+loud:-30dB:every             union caught 177/222 silent 52/323 tv 17/178 | own alone 161/222 18/323 17/178
+loud:-30dB:-50               union caught 172/222 silent 53/323 tv 15/178 | own alone 144/222 24/323 14/178
+loud:-30dB:-60               union caught 173/222 silent 54/323 tv 17/178 | own alone 125/222 15/323 17/178
+loud:voice-only              caught 165/222 silent 51/323 tv 23/178
+
+## 3. A person at the lamp's microphone, before cancellation (docs/duplex-listening.md's table): lamp 4ace -18 dBFS, a0ae -33 dBFS
