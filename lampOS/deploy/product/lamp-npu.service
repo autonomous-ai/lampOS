@@ -58,7 +58,8 @@ RuntimeDirectoryMode=0700
 ProtectSystem=strict
 # The bus is only read (the privacy lease and the board's heat); nothing outside its own folders is written.
 # What the eyes keep as the same user (frames, faces, the known name, photos) and lamp-control's state are
-# not this part's.
+# not this part's. The eyes' runtime folder is made at boot by lampos.conf and kept across the eyes' stop, so this
+# hide always applies (#10243).
 InaccessiblePaths=-/run/lampos-eyes -%S/lampos-eyes -/run/lampos-eyes-kept -/run/lampos-photos -/var/lib/lampos-control
 ProtectHome=yes
 PrivateTmp=yes

@@ -318,6 +318,37 @@ interaction authority's own camera grant and hands frames to other
 processes. The eyes use that crate's port for the device and nothing of its
 frame link. Joining the two is still to do.
 
+### The runtime folder (#10243)
+
+`/run/lampos-eyes` holds what the eyes write while they run: `permit.sock`,
+`who.sock`, `frames.sock`, the sight file (`sight.jpg`), the full look
+(`look.jpg`), `known` and `tellable`. lamp-seen and lamp-npu
+run as the same user (`lampos`) and must not read it, so they hide it
+(`InaccessiblePaths=-/run/lampos-eyes`); lamp-cloud and lamp-skills read
+`known` there by design. A `-` path is skipped when it
+is not there as the part starts, so the folder is made at boot by the
+product's tmpfiles (`lampos.conf`, `lampos`'s, 0755), before any part
+starts: lamp-seen starts before the eyes. And the eyes' unit keeps it
+across a stop (`RuntimeDirectory=lampos-eyes`,
+`RuntimeDirectoryPreserve=yes`): a folder removed under another part's
+hide takes the hide with it (the kernel detaches a mount on a removed
+folder), so the folder made again at the next start would be open to that
+part. In place of the removal, the unit empties it at each start and after
+each stop, a crash or a kill included (`ExecStartPre=` and
+`ExecStopPost=`, `find /run/lampos-eyes -mindepth 1 -delete`, as
+`lampos`), so no frame, full look, known name or socket outlives the run
+that wrote it, as when systemd removed it. Nothing in it was ever kept
+across a restart: the sitting is in `/run/lampos-eyes-kept` ("A sitting
+kept across a restart") and `camera/image`'s file in
+`/run/lampos-eyes-image` ("The camera stream"), each a folder of its own. A
+reset that starts setup in place empties it too, the folder kept
+(`reset::VOLATILE`, setup.md, "The reset"). Before this the folder was the
+eyes' `RuntimeDirectory=` alone, and both gaps were open in the product: at
+boot lamp-seen started with no hide, and after any stop of the eyes (an
+update, a restart on a crash) lamp-seen and lamp-npu were without it until
+their own next start. That is read from the units and the kernel's rule,
+not yet shown on a lamp.
+
 ## What the model sees
 
 People standing at lamp-4ace on 2026-10-13 asked it "What you see in front of
@@ -3850,8 +3881,9 @@ said, the eyes keep the sitting in `/run/lampos-eyes-kept/sitting.json`
 0600, written whole beside it and moved over it, never through a link. The
 folder is `lampos`'s, 0700, made at boot by the product's tmpfiles
 (install.md), on tmpfs, so a reboot empties it. It is not the eyes'
-runtime folder `/run/lampos-eyes`, which a restart still empties, so no
-sight frame, full look or known file outlives the run that wrote it. The
+runtime folder `/run/lampos-eyes`, which each start and stop still
+empty, the folder itself kept ("The runtime folder"), so no sight frame,
+full look or known file outlives the run that wrote it. The
 file holds the boot id, when it was written, when the sitting began, when
 and where the sitter's face was last seen (its box and pitch), the
 sitting's baseline and the state said, on the bus's monotonic clock. Never
