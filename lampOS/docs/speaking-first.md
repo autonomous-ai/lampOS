@@ -560,8 +560,9 @@ turns are held, a `text` is said as the lamp's own line, its words as they
 are and no chat asked (`Says::take_while_refused`, `onboarding::said_as_is`;
 a `text` with a `"` in it can't be held so and waits); a skill's own sound,
 a recording or a cached line never needed the model and plays as before.
-A `note` or a `quoted` line needs the model to word it: it waits, as a
-spoken line does, and is said once the hold lifts (the minute's try or the
+Directed speech gets a local service notice during backoff.
+A `note` or a `quoted` line needs the model to word it. It waits
+and is said once the hold lifts (the minute's try or the
 service answering again), or `expired` at its own time. Sent with the try,
 it spends it only if its chat is refused; its answer ends the refusal. Words
 said as they are end none.

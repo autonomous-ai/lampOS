@@ -656,7 +656,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   3 s (`LIMIT_RENDER_WITHIN`); if the voice can't render it (it may be at
   the same limit), the plain line rendered ahead with the other down lines
   is said instead, and with no local time known, the plain line too. It is
-  said to the first line heard in a run of 429s. After that, only a line
+  said to the first line heard in a run of 429s. On subsequent chat refusals, only a line
   that names the lamp hears it again, at most once in five minutes
   (`LIMIT_AGAIN_NAMED`); every other line hears no words at all, not the
   limit line, the slow line nor the no-answer line (the first builder's
@@ -703,7 +703,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   does, so no `turn_lost`, limit line or other line follows it, and it is
   still a refused turn to the coordinator. Any other line, or an ask its
   function refuses (run once, never again after the chat), hears the limit
-  as above. Only the relay's own word keys it (its `usage_limit` 429,
+  as above. During the local minute of backoff, a directed request that
+  local actions cannot answer always gets the cached limit line (#10573).
+  Conversation alone cannot trigger this repeat. No chat or speech render
+  is needed. Only the relay's own word keys it (its `usage_limit` 429,
   #7642): 429s that last `LIMIT_AFTER` without it still say the limit
   line, but a plain ask is then the model's, its chat asked as before. With the refusal hold (always on since 11 Dec), a spoken line held only for
   429s is sent all the same (`model_refusing::only_rate_limited`), so the
