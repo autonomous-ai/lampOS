@@ -13,6 +13,7 @@ import './style.css';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
+import { isTestPicture } from './card.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
 import { foreignTo, hostPort, mirrorOf, servingLamp, switchTo } from './address.ts';
 
@@ -185,6 +186,7 @@ window.setInterval(() => {
 const camera = $<HTMLImageElement>('#camera');
 const cameraNote = $('#camera-note');
 const cameraEmpty = $('#camera-empty');
+const cameraSimulated = $('#camera-simulated');
 /** How old a picture may be and still be shown as now, in seconds: by its capture time, and since it came. */
 const FRESH_S = 2;
 let frames = 0;
@@ -192,11 +194,14 @@ let arrived = 0;
 let captured: unknown = null;
 /** The newest picture not yet drawn: at most 5 are drawn a second, each the newest that came. */
 let newestPicture = '';
+/** Whether the newest picture is the simulated lamp's test card: it carries the JPEG comment "simulated camera" right after its header. */
+let simulated = false;
 const takePicture = (message: unknown) => {
   const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
   const format = typeof image.format === 'string' && /^[a-z0-9]+$/i.test(image.format) ? image.format.toLowerCase() : 'jpeg';
   newestPicture = `data:image/${format};base64,${image.data}`;
+  simulated = isTestPicture(image.data);
   frames += 1;
   arrived = performance.now();
   captured = image.timestamp;
@@ -242,6 +247,11 @@ const showCamera = () => {
   camera.dataset.stale = String(Boolean(arrived) && stale);
   const when = !age ? '' : age.seconds === null ? ` · ${age.why}` : ` · captured ${ago(age.seconds)} ago${age.basis === 'computer' ? " (by this computer's clock)" : ''}`;
   const last = quiet > FRESH_S && Number.isFinite(quiet) ? ` · last came ${ago(quiet)} ago` : '';
+  // (said under the picture, in the words of where to go: in the lamp's own page Mirror is framed, and its Camera button is there)
+  cameraSimulated.hidden = !(stopCamera && simulated);
+  cameraSimulated.textContent = window.parent !== window
+    ? "Simulated camera. Use your webcam: press Camera in the lamp's page"
+    : "Simulated camera (test card). For your webcam, start the lamp with its page (lamp-sim --page) and press Camera there";
   cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
 };
