@@ -189,7 +189,7 @@ impl Worker {
                 extra,
                 &var,
             ))?;
-            let (bound, grace_on) = super::startup_bound(role, &var);
+            let bound = super::startup_bound(role);
             worker = Some(Box::new(Self {
                 channels,
                 child,
@@ -213,7 +213,7 @@ impl Worker {
                         Err(io::Error::other("mandatory startup supervision failed"))
                     }
                 })
-                .map(|()| super::ready_noted(role, grace_on))
+                .map(|()| super::ready_noted(role))
         })();
         if let Some(error) = mandatory_error {
             // Existing mandatory startup behavior: owned child teardown, then

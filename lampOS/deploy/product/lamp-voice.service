@@ -32,7 +32,6 @@ StartLimitBurst=10
 [Service]
 # Product defaults from the revised 14 December review (#9075).
 Environment=LAMP_OWED_SLEEP_NOTE=on
-Environment=LAMP_VOICE_YOUNG_BOOT_GRACE=on
 Environment=LAMP_KEEP_DATES=on
 Type=exec
 User=root
