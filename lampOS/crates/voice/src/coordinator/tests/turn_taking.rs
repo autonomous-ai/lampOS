@@ -2057,3 +2057,75 @@ fn a_short_correction_does_not_wait_for_the_first_answer() {
         assert!(matches!(queue.front(), Some(ProviderInput::Start { .. })));
     }
 }
+
+#[test]
+fn a_tail_after_a_confident_pause_is_let_in_and_cuts_the_line() {
+    // The 400 ms endpoint has just closed the first line. Speech resumes
+    // 620 ms later (inside the grace) or 1.6 s later (a separate turn).
+    for (join, gap_ms, joins) in [(true, 620, true), (true, 1_600, false), (false, 620, false)] {
+        let mut h = Harness::duplex((gap_ms + 500) * 1_000);
+        let old = h.old();
+        let decision = crate::activity::EndpointDecision {
+            basis: crate::pause_join::CONFIDENT,
+            silence_ms: 400,
+            probability: Some(0.91),
+            fallback: None,
+            verdict: None,
+            call_wait_ms: None,
+            short_asks: 0,
+            speech_ms: None,
+            rechecked_from: None,
+            unfinished_wait_ms: None,
+        };
+        let mut paused = pause_join_note(
+            join,
+            Some(&decision),
+            old.turn(),
+            false,
+            1,
+            (h.base, h.base),
+            (0, 64),
+        )
+        .map(|(note, end)| {
+            assert!(matches!(
+                note,
+                ProviderInput::PauseJoin { kept_ms: 1_100, .. }
+            ));
+            (old.turn(), end)
+        });
+        for n in 1..=gap_ms / 10 {
+            assert!(h.feed(n * 10_000, 0.0).unwrap().is_none());
+        }
+        let tail = (1..=15)
+            .find_map(|n| h.feed(gap_ms * 1_000 + n * 10_000, 0.99).unwrap())
+            .expect("tail admitted within 150 ms");
+        let after_pause = crate::pause_join::goes_on(
+            paused,
+            h.reply
+                .as_ref()
+                .map(|r| (r.owner.turn(), answer_unheard(r))),
+            tail.candidate.trigger_read_at_us,
+        );
+        assert_eq!(after_pause, joins);
+        let queue = h.commit(tail);
+        assert_ne!(h.old(), old);
+        assert!(
+            matches!(queue.front(), Some(ProviderInput::Start {request, ..}) if *request == h.old().turn())
+        );
+        if after_pause {
+            pause_join_taken(&mut paused, h.reply.as_ref(), &mut h.trace).unwrap();
+            assert!(paused.is_none());
+        }
+        let recorded = h
+            .trace
+            .iter()
+            .filter(|event| event["kind"] == "pause_join_taken")
+            .map(|event| event["turn"].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        if joins {
+            assert_eq!(recorded, [h.old().turn()]);
+        } else {
+            assert!(recorded.is_empty());
+        }
+    }
+}

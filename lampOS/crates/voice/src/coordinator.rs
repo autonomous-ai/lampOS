@@ -559,7 +559,6 @@ fn answer_unheard(current: &Reply) -> bool {
         && current.playback.is_none()
 }
 
-/// Whether a new sound may still wait for `current`'s answer at `now_us`,
 /// One capture block.
 const BLOCK_US: u64 = 10_000;
 /// A candidate the asker-first rule keeps waiting is judged on what has
@@ -6352,8 +6351,7 @@ fn conversation_with_gate_inner(
     });
     // The candidate last decided as the own line's person, recorded once.
     let mut own_theirs_for: Option<crate::admission::CandidateId> = None;
-    // When the lamp's name was last heard beginning, and when the sound
-    // last let go had stopped, for the wait.
+    // When the lamp’s name was last heard beginning.
     let mut name_began_us: Option<u64> = None;
     // The turn whose speech last ended and when, and the turn for which the
     // floor was last held, so that the record says so once.
@@ -7106,44 +7104,6 @@ fn conversation_with_gate_inner(
     // A cut-in's End kept back while its commit waits for its yield's
     // words (`LAMP_STOP_WORDS_COMMIT_WAITS`, [`hold_cut_in_end`]).
     let mut held_cut_in_end: Option<ProviderInput> = None;
-    let mut waited_stop = false;
-    let mut wait_words = wait_hears_words
-        // Heard in the owner's language when set (#4473), as the stop stream.
-        .then(|| match crate::language::hearing_config_from_env() {
-            Ok(Some(config)) => {
-                eprintln!(
-                    "lamp-voice: wait words: a sound while an answer waits is judged by its words, through the second voice's speech-to-text at {}",
-                    crate::stop_words::where_heard(&config)
-                );
-                crate::stop_words::RelayEars::for_waits(config)
-                    .map(|ears| crate::wait_words::WaitWords::new(Box::new(ears)))
-                    .map_err(|error| {
-                        eprintln!("lamp-voice: wait words are not heard: {error}");
-                    })
-                    .ok()
-            }
-            Ok(None) => {
-                eprintln!(
-                    "lamp-voice: LAMP_WAIT_KEEPS_ANSWER=words has no speech-to-text without the second voice's configuration: the wait is on, without words"
-                );
-                None
-            }
-            Err(error) => {
-                eprintln!("lamp-voice: wait words are not heard: {error}");
-                None
-            }
-        })
-        .flatten();
-    if wait_keeps_answer {
-        record(
-            trace,
-            json!({"kind":"wait_keeps_answer","at_us":monotonic_us(),
-                "words":wait_words.is_some(),
-                "keeps_for_us":WAIT_KEEPS_FOR_US,
-                "quiet_blocks":WAIT_QUIET_BLOCKS,
-                "words_asked_after_quiet_blocks":wait_words.is_some().then_some(crate::wait_words::ASK_AFTER_QUIET_BLOCKS)}),
-        )?;
-    }
     let cut_in_over_bed = false;
     // A backchannel held as a yield (#2939, `LAMP_BACKCHANNEL_HOLDS=on`):
     // only with a yield's words heard (`LAMP_STOP_WORDS=heard` or
@@ -10858,15 +10818,7 @@ fn conversation_with_gate_inner(
                         );
                     }
                     if after_the_pause {
-                        pause_turn = None;
-                        eprintln!(
-                            "lamp-voice: request {}: set off in the grace after a line a confident verdict ended, taken at once (LAMP_ENDPOINT_PAUSE_JOIN)",
-                            reply.as_ref().map_or(0, |current| current.owner.turn())
-                        );
-                        record(
-                            trace,
-                            json!({"kind":"pause_join_taken","turn":reply.as_ref().map(|current| current.owner.turn()),"at_us":monotonic_us()}),
-                        )?;
+                        pause_join_taken(&mut pause_turn, reply.as_ref(), trace)?;
                     } else if after_the_call {
                         call_turn = None;
                         eprintln!(
@@ -11116,11 +11068,6 @@ fn conversation_with_gate_inner(
                         crate::not_speech::dropped(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            crate::not_speech::own_words_ago(
-                                last_spoke_us,
-                                stopped_at_us,
-                                monotonic_us(),
-                            ),
                             last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
                             said_close(&speech_levels, &loud_blocks, &rise),
                             short_sounds || simple_call,
@@ -18383,6 +18330,24 @@ fn voiced_note(
         median: levels.get(levels.len() / 2).copied().unwrap_or(0),
         upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
     })
+}
+
+/// Consume the grace only once the follow-up has taken the turn.
+fn pause_join_taken(
+    pause_turn: &mut Option<(u64, u64)>,
+    reply: Option<&Reply>,
+    trace: &mut SessionState,
+) -> Result<()> {
+    *pause_turn = None;
+    let turn = reply.map(|current| current.owner.turn());
+    eprintln!(
+        "lamp-voice: request {}: set off in the grace after a line a confident verdict ended, taken at once (LAMP_ENDPOINT_PAUSE_JOIN)",
+        turn.unwrap_or(0)
+    );
+    record(
+        trace,
+        json!({"kind":"pause_join_taken","turn":turn,"at_us":monotonic_us()}),
+    )
 }
 
 /// With `LAMP_ENDPOINT_PAUSE_JOIN` (`on`) on the second route: the note that

@@ -89,11 +89,8 @@ const QUESTION_WORDS: &[&str] = &[
 /// after its first stop word, asks: "Wait, is there a story?" and "Hold
 /// on, is that it" are no bare stop, "Okay, that is enough." is (#7613).
 /// "Wait, what about tomorrow?" asks something more and takes the turn as
-/// before, and "Don't stop." is no stop. In the loop a stop with the
-/// lamp's name, or one still going at its 1 s mark, is decided by `on`
-/// before its words come, and takes the turn as before (the seventh's P3
-/// on #1352). It alone decides a bare stop: the second route's cut-in note
-/// reads it too ([`crate::stop_words::a_stop_and_more`], #7285).
+/// before, and "Don’t stop." is no stop. The second route uses this
+/// classification for its cut-in note ([`crate::stop_words::a_stop_and_more`]).
 pub fn only_a_stop(text: &str) -> bool {
     if !crate::stop_words::stop_phrase(text) || text.trim_end().ends_with(['?', '？']) {
         return false;

@@ -14,18 +14,12 @@
 //! That route holds the answer meanwhile (`Engine::waiting_for_a_name`). The
 //! keeper's pause, the busy-room hold and asker-first still judge it: they
 //! keep the room's next voice, a colleague's line begun in those 2.5 s, from
-//! being taken as the name (the reviewer's P3 on #2355). A sound let go
-//! before the words came is not brought back.
+//! being taken as the name (the reviewer’s P3 on #2355).
 
 /// How long after a turn's end a sound may begin and still go on from it.
 const GOES_ON_WITHIN_US: u64 = crate::second_provider::OPEN_NAME_WITHIN.as_micros() as u64;
 
-/// Where the coordinator reads whether a line that is only the lamp's name
-/// lets the line said next take the turn at once (`on`; off unless set; only
-/// with `LAMP_SECOND_NAME_CARRIES=on` on the second route).
-///
-/// With the second route's name carrying the line after it (always on a
-/// product lamp since 11 Dec; it needs only the name's carry).
+/// The second route carries a bare call into the next line when name carry is on.
 pub(super) fn call_takes_next_from_environment() -> bool {
     enabled(
         std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
