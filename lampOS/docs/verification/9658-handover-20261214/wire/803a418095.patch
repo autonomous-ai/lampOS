@@ -1,0 +1,21 @@
+diff --git a/lampOS/crates/voice/src/second_provider/probe/wire.rs b/lampOS/crates/voice/src/second_provider/probe/wire.rs
+index ffd2f0d340..51c66a5bc1 100644
+--- a/lampOS/crates/voice/src/second_provider/probe/wire.rs
++++ b/lampOS/crates/voice/src/second_provider/probe/wire.rs
+@@ -2099,6 +2099,16 @@ mod tests {
+     /// gives a first round, `more_functions` among them; `half` has the
+     /// first half of the character and every function.
+     #[test]
++    fn size_split_9658() {
++        let character = include_str!("../../../../../deploy/character/lamp.txt");
++        let all: Declare = Arc::new(cache::functions);
++        for size in [Size::Lamp,Size::Few] {
++            let chat = size_chat("https://relay.example.invalid/api/v1/ai/v1/deepseek","deepseek-flash","k",&all,size).unwrap();
++            let (_,_,body) = chat.wire(&size.messages(character,2));
++            println!("9658 total={} tools={} count={} messages={} character={}",body.to_string().len(),body["tools"].to_string().len(),body["tools"].as_array().unwrap().len(),body["messages"].to_string().len(),character.len());
++        }
++    }
++    #[test]
+     fn the_lamps_three_sizes_differ_only_in_their_functions_or_character() {
+         let declared = cache::functions();
+         let count = declared.len();
