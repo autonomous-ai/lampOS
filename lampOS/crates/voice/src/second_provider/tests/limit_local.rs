@@ -327,6 +327,25 @@ async fn a_plain_ask_at_the_limit_is_answered_within_the_budget() {
     }
 }
 
+/// A spent day advances the notice, never the next request's authority.
+#[tokio::test]
+async fn plain_429_on_a_spent_day_leaves_the_next_light_request_to_chat() {
+    let (mut engine, script, ran) = engine(
+        true,
+        &["Make it brighter."],
+        vec![answered()],
+        Duration::ZERO,
+    )
+    .await;
+    let down = engine.shared.down.as_ref().unwrap();
+    assert!(down.refused(429, false, true).is_some());
+    assert!(!down.limited());
+    let next = sent_with_down(&mut engine, 1).await;
+    assert!(next.contains(&"complete".to_owned()), "{next:?}");
+    assert!(names(&ran).is_empty());
+    assert_eq!(script.asked.lock().unwrap().len(), 1);
+}
+
 /// #7642: only the service's own usage-limit word keys the local asks, with
 /// no two-minute guess. Plain 429s that last [`LIMIT_AFTER`] still say the
 /// limit line (#7346), but a plain ask then is not done without the model,

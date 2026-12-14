@@ -680,7 +680,9 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   does, so no `turn_lost`, limit line or other line follows it, and it is
   still a refused turn to the coordinator. Any other line, or an ask its
   function refuses (run once, never again after the chat), hears the limit
-  as above. Only the relay's own word keys it (its `usage_limit` 429,
+  as above. A spent daily allowance can advance the notice to the first
+  plain 429 without permitting a local action on the next request.
+  Only the relay's own word keys it (its `usage_limit` 429,
   #7642): 429s that last `LIMIT_AFTER` without it still say the limit
   line, but a plain ask is then the model's, its chat asked as before. With the refusal hold (always on since 11 Dec), a spoken line held only for
   429s is sent all the same (`model_refusing::only_rate_limited`), so the
