@@ -103,7 +103,9 @@ struct Counts {
     waits: Mutex<Vec<Vec<String>>>,
     /// What the held `wait` comes back with, once set.
     wait_ends: Mutex<Option<Vec<Ended>>>,
-    /// Each `watch` held, with the agent it named (`--push-watch`).
+    /// Simulate older Harness versions with no event stream.
+    no_watch_lane: AtomicBool,
+    /// Each `watch` held, with the agent it named.
     watches: Mutex<Vec<String>>,
     /// The `watch`es held now.
     watching: AtomicUsize,
@@ -366,6 +368,9 @@ impl Adapter for Script {
         Some(Arc::new(ScriptLane(self.counts.clone())))
     }
     fn watch_lane(&self) -> Option<Arc<dyn WatchLane>> {
+        if self.counts.no_watch_lane.load(Ordering::SeqCst) {
+            return None;
+        }
         Some(Arc::new(ScriptWatch(self.counts.clone())))
     }
     fn engines_lane(&self) -> Option<Arc<dyn EnginesLane>> {
@@ -618,7 +623,6 @@ impl Running {
             watch,
             progress,
             push_wait: false,
-            push_watch: false,
             close_told,
             targets_newer: None,
             set_up_later: None,
@@ -1125,6 +1129,7 @@ fn a_start_found_late_already_idle_is_done_told_and_closed() {
     for pushed in [true, false] {
         let what = if pushed { "wait" } else { "looks" };
         let mut s = Running::unstarted(false, true, true, true);
+        s.counts.no_watch_lane.store(true, Ordering::SeqCst);
         s.config.push_wait = pushed;
         s.start();
         *s.counts.plain.lock().unwrap() = Some("A poem about coffee.".into());
@@ -2119,6 +2124,7 @@ fn with_progress_tasks_now_says_each_task_and_its_last_step_and_the_words_stay_h
 #[test]
 fn a_held_wait_that_comes_back_reads_the_agent_at_once_and_keeps_its_idle_answer() {
     let mut s = Running::unstarted(false, false, true, false);
+    s.counts.no_watch_lane.store(true, Ordering::SeqCst);
     s.config.push_wait = true;
     s.start();
     // Nothing handed over: nothing waited on.
@@ -2157,7 +2163,19 @@ fn a_held_wait_that_comes_back_reads_the_agent_at_once_and_keeps_its_idle_answer
     assert_eq!(s.counts.reads.load(Ordering::SeqCst), 1);
 }
 
-/// #5230: with `--push-watch`, one Harness `watch` is held on the task's
+/// A stale product command would prevent the owner from starting.
+#[test]
+fn product_monitors_tasks_without_a_separate_event_flag() {
+    let command = include_str!("../../../deploy/product/lamp-tasks.service")
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .unwrap();
+    let args: Vec<_> = command.split_whitespace().collect();
+    assert!(!args.contains(&"--push-watch"));
+    assert!(!args.contains(&"--no-watch"));
+}
+
+/// #5230: one Harness `watch` is held on the task's
 /// agent, a `working` line reads nothing, and `done` reads the agent at
 /// once and keeps its idle answer; the watch is then let go. With
 /// `--push-wait` too, the followed task is never also waited on. The
@@ -2165,7 +2183,6 @@ fn a_held_wait_that_comes_back_reads_the_agent_at_once_and_keeps_its_idle_answer
 #[test]
 fn a_held_watch_reads_the_agent_at_once_on_done_and_is_let_go() {
     let mut s = Running::unstarted(false, false, true, false);
-    s.config.push_watch = true;
     s.config.push_wait = true;
     s.start();
     let prepared = s.prepare();
@@ -2204,7 +2221,6 @@ fn a_held_watch_reads_the_agent_at_once_on_done_and_is_let_go() {
 #[test]
 fn a_watch_given_up_still_leaves_the_task_to_the_looks_and_it_settles_once() {
     let mut s = Running::unstarted(false, true, true, false);
-    s.config.push_watch = true;
     s.counts.watch_fails.store(true, Ordering::SeqCst);
     s.start();
     let bus = Bus::new(&s.config.bus_root).unwrap();
@@ -2281,7 +2297,6 @@ fn a_watch_given_up_still_leaves_the_task_to_the_looks_and_it_settles_once() {
 #[test]
 fn every_held_watch_ends_when_the_part_stops() {
     let mut s = Running::unstarted(false, false, true, false);
-    s.config.push_watch = true;
     s.start();
     let prepared = s.prepare();
     assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
@@ -2294,10 +2309,10 @@ fn every_held_watch_ends_when_the_part_stops() {
     assert_eq!(s.counts.watching.load(Ordering::SeqCst), 0);
 }
 
-/// Without `--push-watch` no watch is ever held, whatever the adapter has.
+/// Disabling the whole monitor still leaves the event stream idle.
 #[test]
-fn without_push_watch_no_watch_is_held() {
-    let s = Running::configured(false, false, true);
+fn without_monitoring_no_watch_is_held() {
+    let s = Running::configured(false, false, false);
     let prepared = s.prepare();
     assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
     s.wait(&prepared["id"], |v| {
