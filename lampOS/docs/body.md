@@ -1936,9 +1936,9 @@ log and no call is taken. On unless given `off` (the product passes
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
 - It never searches: one glance, then it lets it go.
-- With `LAMP_BODY_CALL_NEEDS_LINE=on` (#9784), a hearing is held, not turned
-  to, until the voice opens a line for it within 6500 ms (`name_in::LINE_WITHIN_MS`);
-  no line in that time, no motion. See [switches.md](switches.md).
+- The body accepts a valid name signal up to 1.5 seconds old on its next
+  20 ms control step. It does not wait for the voice service to start listening.
+  A false detection can therefore trigger a glance even without a follow-up.
 
 On lamp-52e6 on 2026-10-14, with calls published by hand and nobody in view
 ([verification](verification/look-at-name-lamp-52e6-20261014/)): standing,
