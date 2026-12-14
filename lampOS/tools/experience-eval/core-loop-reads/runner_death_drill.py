@@ -145,6 +145,13 @@ def generate(kit, out, user, baseline, upload, operation, sample=None):
     rc, body, err = bounded(['/bin/bash'], data=script.encode(), timeout=5)
     if rc or err:
         raise Incomplete('generator incomplete')
+    if operation == 'stage_sh':
+        # Only an inner Bash line number, never the command or its arguments.
+        marker = b"<<'STAGE_BODY'\n"
+        if body.count(marker) != 1:
+            raise Incomplete('stage framing')
+        diagnostic = b"""set -E; trap 'echo "STAGE-LINE $LINENO" >&2' ERR\n"""
+        body = body.replace(marker, marker + diagnostic)
     name = operation.replace(' ', '-') + (('-'+str(sample)) if sample is not None else '') + '.sh'
     new_file(out/name, body)
     return body.decode()
@@ -214,6 +221,18 @@ SCHEDULE_READ
 '''
 
 
+def stage_request(config, body, seconds, root):
+    rc, out, err = remote(config, body, seconds)
+    if rc or err:
+        lines = re.findall(rb'^STAGE-LINE ([0-9]{1,7})$', err, re.M)
+        new_json(root/'stage-failure.json', {
+            'exit': rc, 'stdout_bytes': len(out), 'stderr_bytes': len(err),
+            'inner_line': int(lines[0]) if len(lines) == 1 else None,
+        })
+        raise Incomplete('stage transport or script')
+    return out.decode('ascii')
+
+
 def runner(root):
     config = json.loads(read_regular(root/'config.json'))
     kit = root/'kit'
@@ -221,6 +240,7 @@ def runner(root):
     clock = speaker.clock
     until = config['started'] + PREPARE_SECONDS
     prefix = lock_guard(config['lock_owner'])
+    phase = 'login'
     try:
         # sudo's root is not the login user. Query the transport login separately,
         # with an exact bounded numeric/id command and no environment dump.
@@ -230,38 +250,48 @@ def runner(root):
         user = out.decode('ascii').strip()
         if rc or err or not re.fullmatch('[a-z_][a-z0-9_-]{0,31}',user):
             raise Incomplete('login identity')
+        phase = 'baseline'
         before = required(config, prefix+(kit/'lamp/state.sh').read_text(), remaining(clock,until,15))
         if 'mute "muted":false\n' not in before:
             raise Incomplete('privacy closed or unknown')
         new_file(root/'state-before.txt',before)
+        phase = 'freeze'
         generation = assets.freeze(root/'timer',root/'voice',root/'state-before.txt',root/'upload.sh')
         new_json(root/'generation.json',{'generation':generation})
+        phase = 'voice_read'
         read = generate(kit,root,user,'',root/'upload.sh','read_sh')
         ab0 = required(config,prefix+read,remaining(clock,until,10))
         if not re.fullmatch(r'lamp-voice active [0-9a-f]{64}\nAB-READ\n',ab0):
             raise Incomplete('found voice')
         ab0 = ab0.splitlines()[0]
+        phase = 'preflight'
         pre = generate(kit,root,user,ab0,root/'upload.sh','pre_sh')
         response = required(config,prefix+pre,remaining(clock,until,10))
         if 'PRE-BAD' in response or response.splitlines()[-1:] != ['AB-PRE-DONE']:
             raise Incomplete('stage admission')
         # Save host output state before launch. start() writes no audio settings;
         # it refuses anything other than volume 70 and unmuted as found.
+        phase = 'speaker_start'
         sg = speaker.start(root/'speaker-owner',1800)
         new_json(root/'speaker.json',{'generation':sg})
+        phase = 'stage_generate'
         stage = generate(kit,root,user,ab0,root/'upload.sh','stage_sh')
-        staged = required(config,prefix+stage,remaining(clock,until,130))
+        phase = 'stage_request'
+        staged = stage_request(config,prefix+stage,remaining(clock,until,130),root)
+        phase = 'stage_receipt'
         new_file(root/'stage.txt',staged)
         if (staged.splitlines().count('RECOVERY-STAGED '+generation) != 1 or
                 staged.splitlines()[-1:] != ['STAGED-OK'] or
                 'stale 600 s, hard 30 min' not in staged):
             raise Incomplete('stage not confirmed')
+        phase = 'arm'
         armed = required(config,prefix+generate(kit,root,user,ab0,root/'upload.sh','arm_sh B'),
                          remaining(clock,until,65))
         if armed.splitlines()[-1:] != ['ARM-OK']:
             raise Incomplete('arm not confirmed')
         if required(config,prefix+read,remaining(clock,until,10)) != ab0+'\nAB-READ\n':
             raise Incomplete('restarted voice differs from found executable')
+        phase = 'schedule'
         schedule = unique_json(required(config,prefix+schedule_script(),remaining(clock,until,10)))
         if set(schedule) != {'store_id','revision'} or not TOKEN.fullmatch(schedule['store_id']):
             raise Incomplete('schedule identity')
@@ -270,6 +300,7 @@ def runner(root):
         def transport(command, seconds):
             rc, out, err = remote(config,prefix+command+'\n',remaining(clock,until,seconds))
             return rc,out.decode('ascii'),err.decode('ascii')
+        phase = 'fixture'
         created = unique_json(timer.dispatch(generation,root/'fixture',transport))
         receipts = list(root.glob('fixture.timer-*.receipt.json'))
         if len(receipts) != 1:
@@ -279,6 +310,7 @@ def runner(root):
         if retained['generation'] != generation or retained['state'] != 'owned':
             raise Incomplete('fixture correlation')
         new_file(root/'fixture-owned','1\n')
+        phase = 'renew'
         sample = required(config,prefix+'date +%s\n',remaining(clock,until,10)).strip()
         if not re.fullmatch('[0-9]{1,12}',sample):
             raise Incomplete('clock sample')
@@ -296,7 +328,10 @@ def runner(root):
         while True:
             time.sleep(1)
     except Exception as exc:
-        new_json(root/'runner-incomplete.json',{'reason':type(exc).__name__})
+        new_json(root/'runner-incomplete.json', {
+            'phase': phase, 'reason': type(exc).__name__,
+            'deadline': isinstance(exc, Incomplete) and str(exc) in ('command deadline', 'deadline'),
+        })
         return 3
 
 

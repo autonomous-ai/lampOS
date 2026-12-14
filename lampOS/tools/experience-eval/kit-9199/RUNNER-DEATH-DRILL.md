@@ -1,7 +1,7 @@
 # Runner-death recovery card — fresh renewal and owned fixture
 
-13 December 2026, #10173. Core Loop. **Executable files for review; no lamp
-round has run and the 900-second recovery bound is unmeasured.** The Lead's
+14 December 2026, #10173. Core Loop. **Both lamp attempts stopped during
+preparation. The 900-second recovery bound remains unmeasured.** The Lead's
 helper runs this card on lamp-dbda in a booked 20-minute slot under the team
 lock. Publishing these files does not start the card. Existing operational
 runners stay pinned as before.
@@ -24,7 +24,7 @@ INCOMPLETE. They must never be reopened for this test.
 ## Seal and required files
 
 The runner is [runner_death_drill.py](../core-loop-reads/runner_death_drill.py),
-SHA-256 `462e5b8b840d4c53700f7725c84256a53363be75b13ed3aac3cde9f526aff236`.
+SHA-256 `a410f0411199a5005339b90c91e4853da6aa1e641fbaf46293ae263832b472d2`.
 Its compiled manifest checks all 15 used kit files from
 `5289c4efaaea7237ab904211617b5b4c106387f8` before copying or importing them.
 It freezes those files, the two verified binaries and its own runner into a
@@ -50,6 +50,41 @@ wrong hashes or unknown provenance refuse the run. The timer and readiness
 artifact contracts remain the source-build receipts on #10173. Native ARM64,
 real-systemd lifetime and native speaker behavior remain device validation;
 host tests do not supply that evidence.
+
+## Offline rehearsal and refusal evidence
+
+Run from `lampOS/tools/experience-eval/core-loop-reads`:
+
+```sh
+python3 -B -I runner_death_drill.py verify --kit ../kit-9199
+python3 -B -m unittest test_runner_death_drill test_drill_standin
+```
+
+The [process rehearsal](../core-loop-reads/test_drill_standin.py) runs the
+observer and its runner in separate processes. It uses a real SIGKILL of
+that child, the kit's upload generator, stage and arm scripts, renewal,
+watchdog, restoration, speaker lease and final checks. It advances the
+stand-in clocks by 601 seconds and invokes the watch script as the manager
+would. Its host interval excludes the simulated wait and cannot establish
+lamp timing. The operator executable has no simulation option.
+
+The kit's private filesystem and command adapters replace SSH, Linux
+ownership and service state, native binaries, schedule service, state and
+readiness inputs, launchd and audio. The test uses zero-filled files of the
+expected sizes with synthetic pins and a fixed two-card baseline. Its
+negative control uses an invalid receipt format to stop before installation.
+That control demonstrates diagnostics only. The 11:35 attempt recorded
+insufficient detail to identify its failing command.
+
+A preparation refusal writes the phase, exception class and deadline flag
+to `runner-incomplete.json`. On a returned stage failure or unexpected
+stderr, `stage-failure.json` records exit status, output byte counts and a
+line number when exactly one Bash ERR marker was seen. Count from the
+first line inside the generated STAGE_BODY here-document. Explicit exits
+and transport failures can leave this field null. Never infer absence of a
+stage from a missing reply. Keep the lock until the holder verifies
+hand-back, including outstanding jobs. Check the host speaker owner
+separately after expiry if preparation ended before normal observer cleanup.
 
 ## Operator commands
 
