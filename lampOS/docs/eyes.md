@@ -3375,21 +3375,17 @@ with the known face's id the eyes keep beside the known file
   `LAMP_EYES_SPEAKING_STEADY=on`) or
   its turn was not measured (see above), or
   the eye line bends more than 0.1 radians a look.
-- **One misread look (`LAMP_EYES_SPEAKING_DROP_OUTLIER=on`, off unless
-  set, #3296).** Off, one look whose landmarks misread (on lamp-52e6 a look
-  at 14 px between the eyes among 28 to 33 px, its eye line bent) trips the
-  jitter gate or leaves the window without the mesh, and the face reads
-  `unknown` for the whole 2 s while the mouth was plainly open and shutting.
-  On, a look whose eye distance is 30% (`OUTLIER_SHARE`) or more off its
+- **One misread look (#3296).** A look whose eye distance differs by
+  30% (`OUTLIER_SHARE`) or more from its
   window's median is left out, and the rest is judged as above, with the same
   gates: still at least 5 looks, every one with the mesh for the mesh to
   judge. The look it leaves out is a gap: the change from look to look and
   the eye line's bend are measured only between looks that were next to each
   other, so the two looks around it are never joined as if 500 ms were one
   250 ms step. A window with more than one such look (`MOST_OUTLIERS`) is
-  `unknown` (`reason` `outliers`, after `small`: a far face reads `small`). A window with none is judged exactly as
-  with it off. Offline only: a talking face with one 14 px look reads `yes`,
-  a still one `no`; two such looks, or one in a window of five, `unknown`.
+  `unknown` (reason `outliers`, after the size check). In host tests a
+  talking face with one 14 px look among 30 to 32 px reads `yes`, a still
+  face reads `no`, and two such looks or one in five give `unknown`.
 - **The head's own moves, and a meshed face's eye floor
   (`LAMP_EYES_SPEAKING_STEADY=on`, off unless set, #4558; on in the
   product's `lamp-eyes.service`, the memory owner's yes on #4710).** Off, a look
@@ -3476,29 +3472,20 @@ with the known face's id the eyes keep beside the known file
   moving; no reading within 160 ms either side unknown and taken as moving;
   the history held to about a second; and a window with
   one held pair `few_steady_pairs`. Off, nothing is read and nothing changes.
-- **One look's eye jump at the desk (`LAMP_EYES_SPEAKING_SKIP_JUMP=on`, with
-  `LAMP_EYES_SPEAKING_STEADY=on`; off unless set, off in the product,
-  #5522).** With the steady read alone, a talking face at the desk is mostly
-  `unknown`: its own landmarks step its eye distance past 5% on 61 to 71% of
-  steps (lamp-52e6, 2 Nov, 17 to 28 px between the eyes, median 1.5 to 3
-  px), mostly one look away from two neighbours that agree, and each such
-  look drops both its pairs, so the window has under two steady pairs
-  (`few_steady_pairs`, 84 of 117 unread looks of a talking face at about
-  19 px). A lone known face then reads speaking in too few of a line's looks
-  for the voice's half (`speaking_faces::speakers`), and the line goes to
-  the room. On, a still look that jumps past `MOST_EYES_STEP` from both its
-  neighbours, they agreeing within it, is skipped and its neighbours are
-  paired across it; every other step past 5% still drops its pair, and a
-  window with a look skipped is held to `LEAST_HELD_PAIRS_YES` for `yes`. A
-  box that flips for one look on a still face then pairs its fit with
-  itself. In an offline replay of the lamp-52e6 `--mouth-diagnostics` lines
+- **One look's eye jump at the desk (#5522).** In steady mode
+  (`LAMP_EYES_SPEAKING_STEADY=on`), the eyes skip a stationary look whose
+  eye distance jumps by more than 5% (`MOST_EYES_STEP`) from both neighbours
+  if those neighbours agree within 5%. The eyes pair those neighbours across
+  the jump. They never bridge a gap left by the 30% outlier filter. Other
+  steps over 5% still lose their pair. A window with a skipped look needs
+  four held pairs (`LEAST_HELD_PAIRS_YES`) for `yes`. This keeps a single
+  box flip on a still face from looking like speech. In an offline replay
+  of the lamp-52e6 `--mouth-diagnostics` lines
   (PR #4984, matching the lamp on every fully logged look) talking at about
   19 px read `yes` in 102 of 145 looks instead of 70, at about 27 px 45 of
-  71 instead of 31, and still faces stayed at no `yes`. Host tests only: a
-  real 8-look talking window from that run `unknown` off and `yes` on; the
-  #4585 still face whose box flips for one look, the flipping box, and a
-  still face with the desk window's eye jumps never `yes`. Not played on a
-  lamp.
+  71 instead of 31, and still faces stayed at zero `yes`. In host tests
+  the eight-look desk talking window reads `yes`. The still faces from
+  #4585 and the still desk face with the same jumps never read `yes`.
 - **The lips opening and shutting (read by `LAMP_EYES_SPEAKING_HEARD` while
   a line is heard; its own switch, `LAMP_EYES_SPEAKING_LIPS`, which let it
   decide alone, was deleted on 13 Dec 2026, #9157).** Over a window the mesh
@@ -4478,8 +4465,7 @@ without stretching. Mesh crop upsampling does not change `eyes_px`. The box
 helps interpret framing but does not prove identity or physical distance.
 
 `reason` names the first returning branch: `invalid_eyes`, `turn_unavailable`,
-`turned`, `small`, `outliers` (with `LAMP_EYES_SPEAKING_DROP_OUTLIER=on`
-only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
+`turned`, `small`, `outliers`, `too_few_looks`, `jitter`, `few_steady_pairs` (with
 `LAMP_EYES_SPEAKING_STEADY=on` only), `mesh`, `corners`, or `not_heard` (with
 `LAMP_EYES_SPEAKING_HEARD=on` only: the window read `yes` but no line was
 heard, so it is `no`). With that switch,
