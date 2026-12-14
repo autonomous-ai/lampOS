@@ -538,7 +538,7 @@ is now (`crates/control/src/body_info.rs`). It comes from the body's own
   and the arm's window from folded to stood up. On a lamp that may not stand
   (`stands: false`), the arm has no poses and its whole turn.
   - `app_reach` (true, else false): the body takes the app's reach
-    (`LAMP_BODY_APP_REACH` with the reach map read and holding, #8983). The
+    (the reach map read and holding, #8983). The
     shoulder's, the elbow's and the pitch's bounds are then that reach around
     the stand, which a `joints` hold and a move both take, with the lamp's reach
     map holding a goal at its edge; the arm is not capped at the stand. The
@@ -820,8 +820,8 @@ folded, may wait up to that long for its first motion to begin.
 `move`'s shape is checked here, and the body's move check
 (`crates/body/src/moves.rs`) judges the rest. The door doesn't know the lamp's
 reach, so its pre-check lets a base yaw through up to 250 counts, the most any
-lamp may be given (with `LAMP_BODY_APP_REACH=on` and `LAMP_BODY_REACH_MAP=on` in lamp-control's environment,
-the product's since #7513's switch-on, and the lamp's own trusted map file naming it, the body's one gate
+lamp may be given (with a map in lamp-control's reach,
+since #7513's switch-on, the lamp's own trusted map file naming it, the body's one gate
 `moves::door_reach_of`: every joint up to `moves::CEILING`, 1,300 counts for the head and the base, 1,000 for the arm;
 without the map, today's reach and a far move refused here as before); the body holds the move to its own reach (the wide
 one only on the joints its reach map guards: shoulder, elbow, pitch; the roll and the yaw today's) and drops

@@ -3,14 +3,11 @@
 //! `--stand-share`. Every share lies on the way the body already rises, from
 //! `--folded-arm` to `--stand`, so the tipping guard applies to it as to
 //! rising. Read from the topic's kept value at most once a second: a person
-//! asked it, and a second is soon enough. Off unless [`ENVIRONMENT`] is `on`.
+//! asked it, and a second is soon enough.
 
 use lamp_bus::Bus;
 use lamp_msgs::StandAsked;
 use std::time::{Duration, Instant};
-
-/// The switch, in the body's environment. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_BODY_POSE_ASK";
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 

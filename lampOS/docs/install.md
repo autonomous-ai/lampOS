@@ -769,12 +769,9 @@ units stopped:
    head by waking it home, as it does unless given `--wake off`. It refuses, with why, where the body would refuse the
    poses, and when any joint has torque on (the lamp is then held, not at
    rest). `--gaze` is not in it: it is measured with a face and the camera
-   ([body.md](body.md)), and the body runs without it until then: the
-   product unit's `--gaze-socket` and `--gaze-reach` without `--gaze` are
-   gaze off, said in the body's first line (thirteen-P1; before it, the body
-   refused them and never started on a factory `lamp.env`), unless
-   `LAMP_BODY_GAZE_DEFAULT=on` gives it the product camera's `760,555`
-   ([body.md](body.md), #8344; on in the product unit). Without
+   ([body.md](body.md)); until then the product unit's `--gaze-socket` and
+   `--gaze-reach` without `--gaze` take the product camera's `760,555`
+   ([body.md](body.md), #8344). Without
    `--write` it only prints, so a lamp can be read first and written later.
    Not a factory step yet: `lamp-body-measure sweep ... --seconds 25
    [--write /etc/lampOS/body/lamp.env]`, torque off, while a person moves

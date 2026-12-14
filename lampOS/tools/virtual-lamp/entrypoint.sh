@@ -167,7 +167,7 @@ if [ -x /usr/local/bin/lamp-schedule ]; then
   SCHEDPID=$!
 fi
 # Expression as lamp-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
-# the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `lamp.light()` asks by). Left out: the unit's LAMP_UNPLUG and LAMP_BODY_ENERGY (set on four parts
+# the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `lamp.light()` asks by). Left out: the unit's LAMP_UNPLUG (set on four parts
 # together). With no voice nothing draws its light cues (expression/light): the ring here takes light requests and the person's light only.
 EXPRPID=""
 if [ "${LAMP_EXPRESSION_BODY:-}" = on ]; then
@@ -202,7 +202,7 @@ if [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/lampOS/skills
   fi
   ( [ "$runsteps" != yes ] || export LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
-    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_REQUESTED_AUDIO=on \
+    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_SKILL_READS=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_REQUESTED_AUDIO=on \
     exec /usr/local/bin/lamp-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
   SKILLSPID=$!

@@ -1174,8 +1174,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
             // switches, the file the body was given, and the body's unit with this user's file (`LAMP_BODY_REACH_MAP_VIRTUAL`,
             // lamp-sim's only), so a far move the body takes is not held to today's reach at the door.
-            .env("LAMP_BODY_REACH_MAP", "on")
-            .env("LAMP_BODY_APP_REACH", "on")
             .env("LAMP_BODY_REACH_MAP_FILE", dir.join(lamp_sim::reach::FILE))
             .env("LAMP_BODY_REACH_MAP_VIRTUAL", lamp_sim::reach::UNIT)
             .args([
@@ -1605,14 +1603,9 @@ fn body_command(
     command
         .env("LAMP_BUS", "on")
         .env("LAMP_BUS_ROOT", bus_root)
-        .env("LAMP_BODY_REACH_MAP", "on")
-        .env("LAMP_BODY_APP_REACH", "on")
         .env("LAMP_BODY_REACH_MAP_FILE", &map)
         // The product's own idle while someone is there (#7301): it stays up and shifts every 20-60 s, from the
         // `room/presence` this sim says (people.rs), instead of folding 90 s after the last request.
-        .env("LAMP_BODY_PRESENCE", "on")
-        // The product's switch for a lamp whose gaze is not measured; the `--gaze` below (MuJoCo's camera) wins.
-        .env("LAMP_BODY_GAZE_DEFAULT", "on")
         .args([
             "--device",
             &d("servo"),
@@ -1933,7 +1926,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The virtual lamp's body gets a real V1 lamp's reach: its own map, read and holding (`LAMP_BODY_REACH_MAP=on`, the file
+    /// The virtual lamp's body gets a real V1 lamp's reach: its own map, read and holding (the file
     /// written into the run's folder, this user's), the app's reach under it, and the body's opt-in to a map owned by this user.
     #[test]
     fn the_body_takes_a_real_lamps_reach_with_its_own_map() {
@@ -1953,8 +1946,6 @@ mod tests {
                 Some((key.to_str()?.to_owned(), value?.to_str()?.to_owned()))
             })
             .collect();
-        assert_eq!(env["LAMP_BODY_REACH_MAP"], "on");
-        assert_eq!(env["LAMP_BODY_APP_REACH"], "on");
         let map = dir.join(lamp_sim::reach::FILE);
         assert_eq!(env["LAMP_BODY_REACH_MAP_FILE"], map.display().to_string());
         let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();

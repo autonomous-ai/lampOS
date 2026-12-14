@@ -33,7 +33,7 @@ pub struct Clip {
 /// all of it in place of the clip (`crate::energy::livelier`). The
 /// whole is never played as it is: it begins at the recording's first frame,
 /// ends at nothing and is not held to the generator's speeds, since only
-/// `LAMP_BODY_ENERGY` plays it, with every step stretched under the servo's.
+/// the energy level plays it, with every step stretched under the servo's.
 #[derive(Clone, Copy, Debug)]
 pub struct Whole {
     pub cut: &'static Clip,
@@ -97,7 +97,7 @@ impl Clip {
     }
 
     /// [`Self::duration_us`] with each step stretched to `ceiling`
-    /// (`LAMP_BODY_ENERGY`); `None` is the clip as recorded.
+    /// (the energy level); `None` is the clip as recorded.
     pub fn duration_within_us(&self, ceiling: Option<f32>) -> u64 {
         match ceiling {
             None => self.duration_us(),
@@ -108,7 +108,7 @@ impl Clip {
     }
 
     /// [`Self::at`] with each step stretched to `ceiling`
-    /// (`LAMP_BODY_ENERGY`); `None` is the clip as recorded.
+    /// (the energy level); `None` is the clip as recorded.
     pub fn at_within(&self, elapsed_us: u64, ceiling: Option<f32>) -> Option<[f32; 5]> {
         let Some(ceiling) = ceiling else {
             return self.at(elapsed_us);
@@ -310,7 +310,7 @@ pub const DIP: Clip = Clip {
 /// Eased out over 2 s, held 1.5 s and eased back over 2.5 s; at most about
 /// 35 counts a second, against the pose's 300, so the servos stay quiet.
 /// The body takes the arm's offsets toward the fold whatever their sign
-/// (`crate::idle::sag`); only under `LAMP_BODY_PRESENCE`.
+/// (`crate::idle::sag`); only under presence.
 pub const SETTLE: Clip = Clip {
     name: "settle",
     step_ms: 250,
@@ -437,7 +437,7 @@ mod tests {
         assert_eq!(TWO.at(u64::MAX), None);
     }
 
-    /// `LAMP_BODY_ENERGY` (#6893): a step of head roll at `FASTEST`'s
+    /// the energy level (#6893): a step of head roll at `FASTEST`'s
     /// 1,300 counts a second is stretched to the servo's 1,000; a step under
     /// it keeps its time; no ceiling is the clip as recorded.
     #[test]

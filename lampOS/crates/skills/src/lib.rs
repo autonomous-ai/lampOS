@@ -8205,7 +8205,7 @@ impl Engine {
     }
 
     /// The character's energy level (`character/energy`, read under
-    /// `LAMP_BODY_ENERGY=on`, #6893): a `lively` trigger's cooldown and
+    /// the energy level, #6893): a `lively` trigger's cooldown and
     /// rearm follow it (`lamp_body::energy::GESTURE`); 0 or 1, as written.
     pub fn set_energy(&mut self, level: u8) {
         self.energy = level;

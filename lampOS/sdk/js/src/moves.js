@@ -13,7 +13,7 @@ export const MOVE_FRAMES_MIN = 2;
 // body's (the door refuses a move past it, with the reach in its words).
 export const MOVE_FARTHEST = [1300, 1300, 1300, 1000, 1000];
 // What every shipped lamp takes of a move (lamp_body::moves::FARTHEST); a lamp
-// with LAMP_BODY_APP_REACH takes up to MOVE_FARTHEST.
+// with the app's reach takes up to MOVE_FARTHEST.
 export const LAMP_FARTHEST = [200, 200, 250, 350, 350];
 export const MOVE_FASTEST = [900, 1300, 1000, 800, 800];
 

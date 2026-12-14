@@ -241,8 +241,7 @@ Environment=LAMP_RESET_OPENS_SETUP=on
 # "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
 # (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
 Environment=LAMP_UNPLUG=on
-# LAMP_BODY_ENERGY: its why and rules are its row in docs/switches.md (#6893).
-Environment=LAMP_BODY_ENERGY=on
+# the energy level: its why and rules are its row in docs/switches.md (#6893).
 # LAMP_GUARD_NEVER_LISTENED: its why and rules are its row in docs/switches.md (#1567, #4332).
 Environment=LAMP_GUARD_NEVER_LISTENED=on
 Environment=LAMP_OTHER_LANGUAGE=sorry

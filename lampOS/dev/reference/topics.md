@@ -184,7 +184,7 @@ Example, as a lamp sent it (redacted):
 
 **Type** `lamp_msgs/BodyLimits` v1 · **Kind** latest · **Rate** at least every 10 s · **Seen** 1 in 4 s
 
-What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's degrees count from), and the arm's `folded` and `stand` poses on a lamp that may stand; `speed` (counts/s) and `acceleration` (counts/s²) of the head and base; the `force` cap of 1,000; `heat_stop` (°C); `stands`; and `app_reach` (true only when a computer's hold takes the app's reach: `LAMP_BODY_APP_REACH` with the reach map read and holding, #9088; the shoulder's, the elbow's and the pitch's `min`/`max` are then that reach around the stand; left out when false). Said once the body has found where it is, and every 10 s; nothing here can be raised from outside the body (control.md, `get` `body`)
+What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's degrees count from), and the arm's `folded` and `stand` poses on a lamp that may stand; `speed` (counts/s) and `acceleration` (counts/s²) of the head and base; the `force` cap of 1,000; `heat_stop` (°C); `stands`; and `app_reach` (true only when a computer's hold takes the app's reach: the app's reach with the reach map read and holding, #9088; the shoulder's, the elbow's and the pitch's `min`/`max` are then that reach around the stand; left out when false). Said once the body has found where it is, and every 10 s; nothing here can be raised from outside the body (control.md, `get` `body`)
 
 Fields of `BodyLimits` (`crates/msgs/src/lib.rs`):
 
@@ -196,7 +196,7 @@ Fields of `BodyLimits` (`crates/msgs/src/lib.rs`):
 | `force` | integer (may be absent) | — | The most force the joints that carry the lamp may push with, of 1,000; none where the body leaves each servo its own. |
 | `heat_stop` | integer | °C | A joint this warm, in degrees Celsius, stops what it does. |
 | `stands` | boolean | — | Whether the lamp may stand: the shoulder and the elbow are driven. |
-| `app_reach` | boolean (may be absent) | — | Whether a computer's hold takes the app's reach (`LAMP_BODY_APP_REACH` with the reach map read and holding, #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that… |
+| `app_reach` | boolean (may be absent) | — | Whether a computer's hold takes the app's reach (the reach map read and holding, #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that… |
 
 Example, as a lamp sent it (redacted):
 
@@ -250,7 +250,7 @@ Example, as a lamp sent it (redacted):
 
 **Type** `lamp_msgs/StandAsked` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. Read by lamp-body with `LAMP_BODY_POSE_ASK=on` in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
+The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. Read by lamp-body with the asked stand in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
 
 Fields of `StandAsked` (`crates/msgs/src/lib.rs`):
 

@@ -647,7 +647,7 @@ LIMITS_WITH_REACH = {
         for joint, reach in zip(LIMITS["joints"], PRODUCT_REACH)
     ],
 }
-# With the app's reach (LAMP_BODY_APP_REACH with the reach map holding): 90% of each joint's own
+# With the app's reach (the reach map read and holding): 90% of each joint's own
 # range from the pose, each side its own (moves.rs Reach::of_hardware; the body's own test's
 # numbers), and app_reach true.
 LIMITS_APP_REACH = {

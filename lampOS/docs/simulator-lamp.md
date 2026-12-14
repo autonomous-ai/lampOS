@@ -31,7 +31,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
-- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), `LAMP_BODY_APP_REACH` and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
+- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), the app's reach and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
   (b) Linux v1: a simulated STS3215 servo (packets in docs/hardware-contract.md) on a pty,
@@ -47,10 +47,10 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   (`humans/faces/tracked`, `humans/hands/tracked`) from the twin's buttons in v1.
   It also says `room/presence` as lamp-eyes does (once a second; someone while `DIR/people` is 1 or more or a line was
   heard on `voice/heard`, each counted from when it was heard, and for 20 s after; a voice that stopped renews
-  nothing), and lamp-body runs with the product's `LAMP_BODY_PRESENCE=on`: a
+  nothing), and lamp-body runs with the product's presence: a
   standing lamp stays up while someone is there and makes its own small shifts every 20-60 s, instead of folding
   90 s after the last request. lamp-body also gets `--gaze-socket DIR/gaze.sock --gaze 428,341` (the MuJoCo head
-  camera's turn) and `LAMP_BODY_GAZE_DEFAULT=on`: only the MuJoCo world sends faces there, and the body turns to one
+  camera's turn) and the product's default gaze: only the MuJoCo world sends faces there, and the body turns to one
   only while the lamp listens or speaks. With `--real-voice`, the voice gets `LAMP_BODY_MOOD_SOCKET=DIR/mood.sock`
   (as the product routes it), so the body listens and speaks with it and the gaze can turn. The voice's ring eye (its
   breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so lamp-sim never starts it
@@ -277,7 +277,7 @@ A lamp with no relay key talks with Phonon, a voice with no key (not started wit
 
 What runs today, beside lamp-sim (the entrypoint starts each as the product's unit does, with the unit's `LAMP_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`lamp-skills install`, as lamp-update does) and `lamp-skills` serves them, so the voice offers them through `use_skill`; `lamp-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `lamp-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. lamp-sim sets the voice's matching switches (`LAMP_USE_SKILL`, `LAMP_SKILLS_DIR`, `LAMP_ACTIONS_DIR`, the `LAMP_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/lamp-voice.service` and fail when a switch differs. Not run: lamp-eyes' `who.sock` (who was here), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`LAMP_NUDGES_PRESENT`, `LAMP_YAWN_SOONER`, `LAMP_DESK_TIME`, `LAMP_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
 
-The container also runs `lamp-expression` as its unit does, with the body's `LAMP_EXPRESSION_BODY` and the voice's `LAMP_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `LAMP_UNPLUG` and `LAMP_BODY_ENERGY`. Without the voice nothing draws its light cues (`expression/light`).
+The container also runs `lamp-expression` as its unit does, with the body's `LAMP_EXPRESSION_BODY` and the voice's `LAMP_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `LAMP_UNPLUG` and the energy level. Without the voice nothing draws its light cues (`expression/light`).
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 
