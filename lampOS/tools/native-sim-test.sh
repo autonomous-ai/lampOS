@@ -120,7 +120,8 @@ case $said in *"ran with --kit --page --agent --full"*) ;; *) fail "--full" "$sa
 # said to predate it and installs unpinned; a venv of another lock is made again.
 cat > "$work/bin/python3" <<'PY'
 #!/bin/sh
-# python3 -m venv DIR: a venv whose pip records its arguments and "installs" lamp-mcp.
+# python3 -m venv DIR: a venv whose pip records its arguments and "installs" lamp-mcp. `-c` is the version question.
+[ "$1" != -c ] || exit 0
 dir=$3; mkdir -p "$dir/bin"
 printf '#!/bin/sh\necho "$*" >> "$(dirname "$0")/../pip.args"\ntouch "$(dirname "$0")/lamp-mcp"; chmod +x "$(dirname "$0")/lamp-mcp"\n' > "$dir/bin/pip"
 chmod +x "$dir/bin/pip"
@@ -161,7 +162,17 @@ HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" FAKE_RELAY
 new=$({ sha256sum "$work/made/$name/agent/requirements.lock" 2>/dev/null || shasum -a 256 "$work/made/$name/agent/requirements.lock"; } | cut -d' ' -f1)
 wait_for '[ "$(cat "$c/venv/lock.sha" 2>/dev/null)" = "$new" ]' || fail "the venv of another lock was not made again" "$(cat "$c/venv/lock.sha" 2>&1)"
 case $(cat "$c/venv/pip.args") in *"--require-hashes"*) ;; *) fail "a venv of another lock was kept" "$(cat "$c/venv/pip.args" 2>&1)" ;; esac
-rm -f "$work/bin/python3"
+# A python3 older than 3.10 (a Mac's own is 3.9) is passed over: the next one that is new enough makes the venv, else uv's.
+cp "$work/bin/python3" "$work/bin/newer-python"
+printf '#!/bin/sh\n[ "$1" = -c ] || echo "the old python made a venv" >&2\nexit 1\n' > "$work/bin/python3"
+said=$(NATIVE_SIM_PYTHONS="python3 newer-python" python_step "pinned set 3") || fail "a newer python beside an old one" "$said"
+[ -f "$c/venv/lock.sha" ] || fail "the newer python was not used" "$(cat "$c/pip.log" 2>&1)"
+printf '#!/bin/sh\necho "$*" > "%s/uv.args"\nfor dir; do :; done\n"%s/bin/newer-python" -m venv "$dir"\n' "$work" "$work" > "$work/bin/uv"
+chmod +x "$work/bin/uv"
+said=$(NATIVE_SIM_PYTHONS=python3 python_step "pinned set 4") || fail "no python new enough" "$said"
+[ -f "$c/venv/lock.sha" ] || fail "uv's Python was not used" "$(cat "$c/pip.log" 2>&1)"
+case $(cat "$work/uv.args") in "venv --quiet --seed --python 3.12 "*) ;; *) fail "what uv was asked" "$(cat "$work/uv.args")" ;; esac
+rm -f "$work/bin/python3" "$work/bin/newer-python" "$work/bin/uv"
 mv "$work/lamp-sim.plain" "$work/made/$name/lamp-sim"
 rm -r "$work/made/$name/lamp-forwarder" "$work/made/$name/agent"
 # GitHub failing is said, never read as "no bundle here" and an older one run.

@@ -53,6 +53,27 @@ agent_in() {
     && [ -x "$cache/agent/venv/bin/lamp-mcp" ] && [ "$(cat "$cache/agent/venv/lock.sha" 2>/dev/null)" = "$(lock_stamp "$1/agent")" ]
 }
 
+# uv, for a Python of our own: the one on PATH, or one installed into $cache/uv. Sets uv.
+get_uv() {
+  uv=$(command -v uv) || uv=$cache/uv/uv
+  [ ! -x "$uv" ] || return 0
+  echo "native-sim: installing uv (https://docs.astral.sh/uv/) into $cache/uv, for $1" >&2
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$cache/uv" sh >>"${log:-/dev/stderr}" 2>&1 || { echo "native-sim: uv did not install" >&2; return 1; }
+  uv=$cache/uv/uv
+}
+
+# The agent's venv at $1. Its packages need Python 3.10 or newer (a Mac's own python3 is 3.9): the first such one here that can make a
+# venv, else a 3.12 that uv fetches. NATIVE_SIM_PYTHONS is the test's.
+agent_venv() {
+  local py uv
+  for py in ${NATIVE_SIM_PYTHONS:-python3 python3.13 python3.12 python3.11 python3.10 /opt/homebrew/bin/python3 /usr/local/bin/python3}; do
+    "$py" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1 || continue
+    "$py" -m venv "$1"
+    return
+  done
+  get_uv "the agent's Python" && "$uv" venv --quiet --seed --python 3.12 "$1"
+}
+
 # The agent's parts, once, into $cache/agent (lamp-sim looks there): Node pinned by its SHA-256 (the
 # version the lamp runs) and OpenClaw by the bundle's lockfile, then lamp-mcp, tried again at each
 # start until it installs.
@@ -83,7 +104,7 @@ agent_parts() {
   if [ "$want" = unpinned ]; then
     echo "native-sim: this bundle predates the pinned agent packages (no agent/requirements.lock): they are installed as the bundle's SDK folders ask, unpinned" >&2
   fi
-  if ! { python3 -m venv "$to/venv" \
+  if ! { agent_venv "$to/venv" \
     && if [ "$want" = unpinned ]; then
       "$to/venv/bin/pip" install -q "$from/sdk/python" "$from/sdk/mcp"
     else
@@ -92,7 +113,7 @@ agent_parts() {
     fi \
     && printf '%s' "$want" > "$to/venv/lock.sha"; } >"$to/pip.log" 2>&1; then
     rm -rf "${to:?}/venv"
-    echo "native-sim: the agent cannot say, light or look: its python packages did not install (is Python 3.10+ with venv there? Ubuntu: sudo apt install python3-venv); the reason is in $to/pip.log, and the next start tries again" >&2
+    echo "native-sim: the agent cannot say, light or look: its python packages did not install; the reason is in $to/pip.log, and the next start tries again" >&2
   fi
 }
 
@@ -155,12 +176,7 @@ mujoco_ready() {
   tar -C "$cache/mujoco/world" -xzf "$asset" || return 1
   mujoco_world=$cache/mujoco/world
   local uv venv
-  uv=$(command -v uv) || uv=$cache/uv/uv
-  if [ ! -x "$uv" ]; then
-    echo "native-sim: installing uv (https://docs.astral.sh/uv/) into $cache/uv, for the world's Python" >&2
-    curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$cache/uv" sh >>"${log:-/dev/stderr}" 2>&1 || { echo "native-sim: uv did not install" >&2; return 1; }
-    uv=$cache/uv/uv
-  fi
+  get_uv "the world's Python" || return 1
   venv=$cache/mujoco/venv-$(sum_of "$mujoco_world/requirements.lock" | cut -c1-12)
   mujoco_python=$venv/bin/python
   if [ ! -f "$venv/ready" ]; then
