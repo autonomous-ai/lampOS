@@ -50,3 +50,16 @@ and 18:46:38. There were 21 scored requests (13 held, 8 passed this check)
 and 15 without a score. Passing the check does not establish a reply.
 Neither the speaker's identity nor the duration is in this export. No
 claim of error rate by speaker or line length follows from these rows.
+
+## Independent duration check
+
+[The holder's second export](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7697948233)
+through 18:56:09 matches all 36 rows by epoch, request, local second, score
+and hold flag. The final two columns come from this second file (SHA-256
+`d1b3b87a917e270c69ab22533053d0fd61b8e8c9a2295e9a12427f2d04eed546`).
+Line length is the worker's end minus start in ms, including any gaps.
+Missing codes are 0 scored, 1 pending, 2 no own print, 3 no caller print,
+4 no prints. Source rows still counts the first export's records.
+The five reported misses lasted 2379, 2789, 3560, 3979 and 1992 ms.
+All exceed the 1500 ms print floor. These observations do not identify
+the speaker, isolate the cause of low scores or prove complete coverage.
