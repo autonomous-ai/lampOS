@@ -61,8 +61,12 @@ work alone does not mask input. This private candidate has no physical parity
 or latency qualification. Speech onset
 requires six consecutive blocks at probability at least 0.80; endpointing waits
 600 ms below 0.35. A missing audio block is a fault, not a fabricated endpoint.
-An utterance is limited to 120 seconds. These initial thresholds need acoustic
-tuning; they are not an addressee classifier or a completed interruption design.
+After 12,000 blocks including pre-roll, the detector sends the current
+segment through the normal endpoint path with basis `segment_limit`.
+Continued speech can start a new segment under the usual onset and admission
+checks. No artificial gap or pause is inserted. A hand stop, policy rejection
+or outage still discards the remaining speech until a pause. These initial
+thresholds need acoustic tuning.
 
 Speaker blocks contain up to 240 samples at 24 kHz. The continuous writer targets
 10–20 ms queued PCM; the shared silence/speech ledger and negotiated ALSA buffer
