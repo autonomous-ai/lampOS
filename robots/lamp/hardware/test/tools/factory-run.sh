@@ -14,7 +14,9 @@
 #                                privacy), step 3 (the key), 4d (--gaze),
 #                                4h the arm stress test (servo-stress.py,
 #                                SERVO_STRESS_MIN minutes, default 25;
-#                                0 records it as not run, never a pass)
+#                                0 records it as not run, never a pass;
+#                                BODY_V2=yes: lamp body v2's lower and high
+#                                stands, not in use until the lead says so)
 #   factory-run.sh selftest ID   lamp set up from the app: step 4 (4c4), the
 #                                ring judged within 4 s, not checked allowed
 #                                only for touch_by_hand and storage (#3530);
@@ -640,7 +642,11 @@ if [[ $SERVO_STRESS_MIN == 0 ]]; then
   rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)"
   not_tested+=("the arm stress (4h): SERVO_STRESS_MIN=0")
 else
-  status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min)"
+  status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min${BODY_V2:+, BODY_V2=$BODY_V2})"
+  # Lamp body v2 (kyle-aus, 14 Dec, lamp-f76a; not in use until the lead says
+  # so): BODY_V2=yes stresses the lower and high stands (servo-stress.py says
+  # how); lamp.env keeps the measured stand, which lamp-body runs.
+  export BODY_V2=${BODY_V2:-no}
   speak factory_servo_stress
   [[ -f $HOME_DIR/servo-stress.py ]] || fail "no $HOME_DIR/servo-stress.py: copy the kit again (4h)"
   systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null

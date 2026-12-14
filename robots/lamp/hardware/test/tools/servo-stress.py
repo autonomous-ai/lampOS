@@ -31,6 +31,17 @@
 # are recorded (SERVO_STRESS_CPU); they never fail the test.
 # SERVO_STRESS_CPU=0 runs the arm alone; --cpu-only SECONDS runs the CPU load
 # alone (no servo moves), to check it.
+# Lamp body v2 (kyle-aus, 14 Dec, posed by hand on lamp-f76a; NOT in use until
+# the lead says so): BODY_V2=yes cycles rest -> lower stand -> high stand ->
+# rest, holding each stand 4 s, in place of the measured stand and the swings.
+# The lower stand keeps the elbow (servo 3) folded, so it does almost no work
+# (many servo 3s overheat at the old stand): shoulder +431, elbow +1, head
+# pitch -994 from this lamp's rest. The high stand moves servos 2, 3 and 5:
+# shoulder +701, elbow +342, head pitch -810. Yaw and roll stay at home. On
+# f76a (rest 2042/2049, pitch 2012): lower 2473/2050/1018, high 2743/2391/1202.
+# BODY_V2_LOWER and BODY_V2_HIGH (SHOULDER,ELBOW,PITCH offsets) replace them.
+# lamp-body cannot run these stands yet (its standing head-pitch floor is 1670),
+# so lamp.env keeps the measured stand; only this test uses them.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
 import atexit, glob, os, re, select, signal, subprocess, sys, termios, threading, time
@@ -174,6 +185,19 @@ if not (home and folded and stand and len(home) == 3 and len(folded) == 2 and le
 # per servo id: goal folded, goal standing
 FOLD = {1: home[2], 2: folded[0], 3: folded[1], 4: home[1], 5: home[0]}
 STAND = {1: stand[2], 2: stand[3], 3: stand[4], 4: stand[1], 5: stand[0]}
+BODY_V2 = os.environ.get("BODY_V2", "no") == "yes"
+
+
+def v2_stand(name, default):
+    """A body v2 stand: SHOULDER,ELBOW,PITCH offsets from this lamp's rest."""
+    sh, el, pi = (int(x) for x in os.environ.get(name, default).split(","))
+    return {1: FOLD[1], 2: FOLD[2] + sh, 3: FOLD[3] + el, 4: FOLD[4], 5: FOLD[5] + pi}
+
+
+V2_STANDS = [v2_stand("BODY_V2_LOWER", "431,1,-994"), v2_stand("BODY_V2_HIGH", "701,342,-810")] if BODY_V2 else []
+if any(not 0 <= g <= 4095 for p in V2_STANDS for g in p.values()):
+    record(**{"": f"FAIL body v2 stand outside 0-4095: {V2_STANDS}"})
+    sys.exit(2)
 
 fd = os.open(PORT, os.O_RDWR | os.O_NOCTTY)
 t = termios.tcgetattr(fd)
@@ -362,7 +386,9 @@ for sid in range(1, 6):
     # five tries: servo 1 on a flexing base cable misses some reads (lamp-5188)
     if all(state(sid) is None for _ in range(5)):
         record(**{"": f"FAIL servo {sid} did not answer"}); sys.exit(2)
-say(f"start: {MINUTES} min; fold {FOLD}; stand {STAND}")
+say(f"start: {MINUTES} min; fold {FOLD}; " + (f"body v2: lower stand {V2_STANDS[0]}, high stand {V2_STANDS[1]}" if BODY_V2 else f"stand {STAND}"))
+if BODY_V2:
+    record(BODY=f"v2: rest -> lower {V2_STANDS[0][2]}/{V2_STANDS[0][3]}/{V2_STANDS[0][5]} -> high {V2_STANDS[1][2]}/{V2_STANDS[1][3]}/{V2_STANDS[1][5]} (shoulder/elbow/pitch)")
 # Temperatures at the start, read clean (torque off) only when the arm already
 # rests folded, so nothing drops; a lamp already warm (lamp-a786 started at
 # 48-53 C) shows here.
@@ -389,7 +415,8 @@ for sid in FOLD:
 folded = watch(FOLD, 15.0)
 if folded:
     # a first rise to 30 %, as the factory stand does
-    part = {sid: FOLD[sid] + int(0.3 * (STAND[sid] - FOLD[sid])) for sid in FOLD}
+    rise = V2_STANDS[0] if BODY_V2 else STAND
+    part = {sid: FOLD[sid] + int(0.3 * (rise[sid] - FOLD[sid])) for sid in FOLD}
     for sid, g in part.items():
         goal(sid, g)
     watch(part, MOVE_TIMEOUT); hold(part, 2)
@@ -397,15 +424,21 @@ if folded:
         goal(sid, FOLD[sid])
     folded = watch(FOLD, MOVE_TIMEOUT)
 while not fatal[0] and time.time() - t0 < MINUTES * 60:
-    for sid in FOLD:
-        goal(sid, STAND[sid])
-    watch(STAND, MOVE_TIMEOUT); hold(STAND, HOLD)
-    for y in (STAND[1] + YAW_SWING, STAND[1] - YAW_SWING, STAND[1]):
-        goal(1, y); watch({1: y}, MOVE_TIMEOUT)
-    # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
-    # so without this swing servo 4 only ever held still
-    for r in (STAND[4] + ROLL_SWING, STAND[4] - ROLL_SWING, STAND[4]):
-        goal(4, r); watch({4: r}, MOVE_TIMEOUT)
+    if BODY_V2:
+        for pose in V2_STANDS:
+            for sid in FOLD:
+                goal(sid, pose[sid])
+            watch(pose, MOVE_TIMEOUT); hold(pose, HOLD)
+    else:
+        for sid in FOLD:
+            goal(sid, STAND[sid])
+        watch(STAND, MOVE_TIMEOUT); hold(STAND, HOLD)
+        for y in (STAND[1] + YAW_SWING, STAND[1] - YAW_SWING, STAND[1]):
+            goal(1, y); watch({1: y}, MOVE_TIMEOUT)
+        # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
+        # so without this swing servo 4 only ever held still
+        for r in (STAND[4] + ROLL_SWING, STAND[4] - ROLL_SWING, STAND[4]):
+            goal(4, r); watch({4: r}, MOVE_TIMEOUT)
     for sid in FOLD:
         goal(sid, FOLD[sid])
     folded = watch(FOLD, MOVE_TIMEOUT)
