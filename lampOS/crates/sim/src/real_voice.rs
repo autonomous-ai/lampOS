@@ -135,26 +135,25 @@ pub fn write_region_or_forget_key(dir: &Path, region: &str, key_home: &Path) -> 
     write_region(dir, region).inspect_err(|_| remove_key_home(key_home))
 }
 
-/// Why the real voice is not started off Linux, said as one line. lamp-voice's `serve` is Linux only (`crates/voice/src/main.rs`): on a Mac every
-/// `lamp-voice serve` prints its usage and ends, the browser as the microphone or not.
+/// Why the real voice is refused off Linux, said as one line. Not a claim that macOS has no
+/// lamp-voice: it builds there and takes `bus:` devices; what it waits for is the Mac privacy rule.
 fn refused_off_linux() -> String {
-    format!("{FLAG}: the lamp's own voice runs on Linux only for now; the stand-in voice answers")
-}
-
-/// Off Linux, the one line that says the real voice is not started and the stand-in answers (`run` says it and keeps going); `None` on Linux.
-pub fn off_linux_line() -> Option<String> {
-    (!cfg!(target_os = "linux")).then(refused_off_linux)
+    format!(
+        "{FLAG} is for Linux only for now: lamp-voice builds on macOS and takes bus devices there, \
+         but nothing opens a host microphone on a Mac until the Mac privacy rule is written and read twice (#6811)"
+    )
 }
 
 /// Why the voice cannot be started with these flags and this bin folder, said before anything starts.
 pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
-    if !cfg!(target_os = "linux") {
-        return Err(refused_off_linux());
-    }
+    // The browser as the microphone (`--page-audio`, `--page`): no host microphone is opened, so the Mac's rule is not in play.
     let page = args
         .iter()
         .any(|arg| arg == "--page-audio" || arg == "--page" || arg.starts_with("--page="));
     let host = args.iter().any(|arg| arg == "--microphone");
+    if !cfg!(target_os = "linux") && (host || !page) {
+        return Err(refused_off_linux());
+    }
     if !host && !page {
         return Err(format!(
             "{FLAG} needs --microphone (the host's) or --page-audio (the page's): the voice hears the room through a microphone on the lamp's bus"
@@ -1646,13 +1645,15 @@ impl<'a> Voice<'a> {
 
 #[cfg(test)]
 mod tests {
-    /// The line off Linux says what a Mac gets, on every OS (it is said only off Linux).
+    /// The Mac's refusal says what it waits for, on every OS (the check that
+    /// uses it runs only off Linux).
     #[test]
-    fn the_refusal_off_linux_says_a_mac_gets_the_stand_in_voice() {
+    fn the_refusal_off_linux_names_the_privacy_rule_not_a_missing_voice() {
         let said = refused_off_linux();
-        assert!(said.contains("runs on Linux only for now"), "{said}");
-        assert!(said.contains("stand-in voice"), "{said}");
-        assert!(!said.contains('\n'), "{said}");
+        assert!(said.contains("is for Linux only for now"), "{said}");
+        assert!(said.contains("host microphone"), "{said}");
+        assert!(said.contains("#6811"), "{said}");
+        assert!(!said.contains("has no lamp-voice"), "{said}");
     }
 
     use super::*;
@@ -1765,11 +1766,9 @@ mod tests {
             // Off Linux it is refused before anything else is looked at.
             let refused =
                 check(&args(&["run", "/d", "--real-voice", "--microphone"]), &bin).unwrap_err();
-            assert!(refused.contains("runs on Linux only for now"), "{refused}");
-            assert!(refused.contains("stand-in voice"), "{refused}");
-            // (and with the browser as the microphone too: lamp-voice's `serve` is Linux only)
-            let paged = check(&args(&["run", "/d", "--real-voice", "--page"]), &bin).unwrap_err();
-            assert_eq!(paged, refused);
+            assert!(refused.contains("is for Linux only for now"), "{refused}");
+            assert!(refused.contains("host microphone"), "{refused}");
+            assert!(!refused.contains("has no lamp-voice"), "{refused}");
             let _ = fs::remove_dir_all(&bin);
             return;
         }
