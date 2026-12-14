@@ -79,11 +79,11 @@ fn the_heat_multiplies_the_clouds_value() {
     use lamp_msgs::HeatLevel;
     let every = every_us(Some(&clip(30, NOW + 300)), NOW, fastest_us(Some("on")));
     assert_eq!(
-        Pace::at_every(HeatLevel::Warm, true, every).burst_every_us,
+        Pace::at_every(HeatLevel::Warm, every).burst_every_us,
         60 * S
     );
     assert_eq!(
-        Pace::at_every(HeatLevel::Hot, true, every).burst_every_us,
+        Pace::at_every(HeatLevel::Hot, every).burst_every_us,
         120 * S
     );
 }

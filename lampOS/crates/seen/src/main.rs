@@ -492,17 +492,9 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             lamp_seen::JOURNAL_LABELS
         );
     }
-    // The board's heat (#7879): with LAMP_HEAT_BACKOFF=on, read at most
-    // once a second, and the bursts and posture frames spaced out on a warm
-    // or hot board. Off, nothing is read and the pace is today's.
-    let mut heat_in = lamp_seen::heat::enabled_from_environment()
-        .then(|| lamp_seen::heat::HeatIn::on(bus.clone()));
-    if heat_in.is_some() {
-        eprintln!(
-            "lamp-seen: {}=on: the bursts and posture frames ease off on a warm or hot board",
-            lamp_seen::heat::SWITCH
-        );
-    }
+    // The board's heat (#7879): read at most once a second, and the bursts
+    // and posture frames spaced out on a warm or hot board.
+    let mut heat_in = lamp_seen::heat::HeatIn::on(bus.clone());
     // A burst a minute, or the cloud's seen_clip (15-60 s) once
     // LAMP_SEEN_BURST_15S=on allows faster (#7401): the heat multiplies
     // whichever is in force.
@@ -675,20 +667,11 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             // next burst and posture frame only, never the frames within a
             // burst or any gate.
             let burst_every_us = clip_in.every_us(unix_s());
-            let level = heat_in
-                .as_mut()
-                .map_or(lamp_msgs::HeatLevel::Ok, lamp_seen::heat::HeatIn::level);
-            let pace = lamp_seen::heat::Pace::at_every(level, heat_in.is_some(), burst_every_us)
+            let level = heat_in.level();
+            let pace = lamp_seen::heat::Pace::at_every(level, burst_every_us)
                 .holding(holds.as_ref().is_some_and(hold::Hold::held));
             if pace != paced {
-                if heat_in.is_some() {
-                    eprintln!("lamp-seen: {}", pace.line(level));
-                } else {
-                    eprintln!(
-                        "lamp-seen: bursts every {} s",
-                        pace.burst_every_us / 1_000_000
-                    );
-                }
+                eprintln!("lamp-seen: {}", pace.line(level));
                 paced = pace;
             }
             let outlet = marked.inner_mut();

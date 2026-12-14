@@ -8421,7 +8421,7 @@ trọn khi đổi, xóa khi phản hồi bỏ nó đi), và lamp-seen đọc l�
 (`lamp_seen::clip`). Là 60 s khi không có tệp, tệp không đọc được hoặc quá
 4096 byte, không đúng hai số nguyên đó, `every_s` ngoài 15–60 s, hoặc đã tới
 `until_unix_s`; tắt công tắc thì 60 s dù cloud nói gì. Nhịp nhiệt
-(`LAMP_HEAT_BACKOFF`) nhân nhịp đang dùng (×2 khi ấm, ×4 khi nóng). Một ca
+nhân nhịp đang dùng (×2 khi ấm, ×4 khi nóng). Một ca
 ghi sẵn là điều kỹ năng làm khi bật, nên `lamp-skills test` phát lại nó đã
 bật và có sẵn lời đồng ý `seen_more` của chủ đèn; chỉ lần phát lại giả định
 điều đó: trên đèn, `humans/doing_more` vẫn chỉ tới kỹ năng khi có lời đồng

@@ -1768,9 +1768,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        frozen). A freeze or thaw systemd refuses stops it too, so the
        one-shot is never left frozen; and a `serve` that starts thaws it
        first, in case one ended mid-freeze;
-     - the board hot, OpenClaw's install only and only with
-       `LAMP_HEAT_BACKOFF=on` exactly in `lamp-update.service`'s
-       environment (#7879; dark, in no unit): the watch reads
+     - the board hot, OpenClaw's install only (#7879): the watch reads
        lamp-health's kept `board/heat` at most once a second, never
        waiting, and while it says `hot` on OpenClaw's turn (not Hermes's)
        the one-shot is frozen as for talk, journaled `OpenClaw's install
