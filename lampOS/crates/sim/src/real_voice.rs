@@ -160,9 +160,10 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
             "{FLAG} needs --microphone (the host's) or --page-audio (the page's): the voice hears the room through a microphone on the lamp's bus"
         ));
     }
+    // `sim-paths`: a look's still and the eyes' `camera/image` file under the lamp's own `/run` (eyes.rs), as a laptop has no `/run`.
     if !bin.join(PROGRAM).is_file() {
         return Err(format!(
-            "{FLAG} needs {PROGRAM} in {} (build it: cargo build --release -p lamp-voice)",
+            "{FLAG} needs {PROGRAM} in {} (build it: cargo build --release -p lamp-voice --features sim-paths)",
             bin.display()
         ));
     }
@@ -1778,7 +1779,8 @@ mod tests {
             check(&args(&["run", "/d", "--real-voice", "--microphone"]), &bin).unwrap_err();
         assert!(
             without_binary.contains("needs lamp-voice")
-                && without_binary.contains("cargo build --release -p lamp-voice"),
+                && without_binary
+                    .contains("cargo build --release -p lamp-voice --features sim-paths"),
             "{without_binary}"
         );
         fs::write(bin.join(PROGRAM), "#!/bin/sh\n").unwrap();

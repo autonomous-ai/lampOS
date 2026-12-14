@@ -3203,12 +3203,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         // Streaming at the working size for want of the full one: try the
         // full size again once nobody is in view and no look is asked for.
+        // A look from `camera/image` waits as an asked still does: the
+        // voice listens on it only then (read only when the rest is due).
         if arguments.full_look.is_some()
             && upgrade.due(
                 lamp_ipc::monotonic_us(),
                 face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR),
                 wanted.is_some(),
             )
+            && !joints_bus
+                .as_ref()
+                .and_then(|bus| bus.subscribers(lamp_msgs::ImageRef::TOPIC).ok())
+                .is_some_and(|listeners| lamp_eyes::full_look::look_listens(&listeners))
             && let Some(mut open) = port.take()
         {
             let tries = upgrade.tried();

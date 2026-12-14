@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # native-sim-bundle.sh BIN_DIR OS_ARCH OUT_DIR: packs the binaries and built-in skills of the native virtual lamp, and what
-# native-sim.sh needs to fetch its agent (OpenClaw's lockfile, lamp-mcp's source; lamp-tasks built with
+# native-sim.sh needs to fetch its agent (OpenClaw's lockfile, lamp-mcp's source; lamp-tasks and lamp-voice built with
 # sim-paths and the forwarder example), into OUT_DIR/lamp-sim-OS_ARCH.tar.gz (and its .sha256), then runs the unpacked bundle with the
 # developer kit and says its size and start time. Used by .github/workflows/lampos-sim-bundle.yml.
 set -euo pipefail

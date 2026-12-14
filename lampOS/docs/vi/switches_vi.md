@@ -1389,7 +1389,7 @@ mục cuối); chỉ dùng trên tuyến thứ hai.
   và tuyến thứ hai chỉ lấy đúng yêu cầu nhìn đã giữ của cái nhìn đó, không bao
   giờ của cái nhìn khác. Yêu cầu đã giữ bị bỏ sau 35 s (`PARKED_ASK_KEPT`).
 - `LAMP_LOOK_ANSWER_OUTLASTS` (chỉ cùng `LAMP_LOOK_OUTLASTS_WORDLESS` và một
-  cái nhìn đầy đủ, `LAMP_LOOK_FULL`): khi ảnh tĩnh đã đi cùng lượt nhìn mà một
+  cái nhìn đầy đủ, tức socket của mắt `LAMP_EYES_PERMIT_SOCKET`): khi ảnh tĩnh đã đi cùng lượt nhìn mà một
   câu chen ngang trước khi bất kỳ phần nào của câu trả lời được phát, cái nhìn
   được giữ lại (`look_answer_parked`) thay vì mất. Nếu các câu chen vào kết
   thúc mà không phát gì, lượt nhìn được gửi lại từ đúng ảnh tĩnh cũ, kèm yêu
@@ -1433,7 +1433,7 @@ mục cuối); chỉ dùng trên tuyến thứ hai.
 
 Tắt trừ khi đặt đúng `on`. Chỉ truyền cho worker của tuyến thứ hai
 (`process::second_route_worker_environment`), và chỉ có tác dụng cùng một cái
-nhìn đầy đủ (`LAMP_LOOK_FULL` và tệp ảnh); không có cái nhìn đầy đủ thì công
+nhìn đầy đủ (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`); không có cái nhìn đầy đủ thì công
 tắc không làm gì. Khi bật, mỗi lượt nhìn của chính tuyến thứ hai có ảnh (do lời
 gọi `take_a_look`, hoặc do lời của đèn tự bắt đầu cái nhìn; không bao giờ là
 cái nhìn tìm kiếm của một kỹ năng) kết thúc bằng một ghi chú
@@ -1479,7 +1479,7 @@ như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
 ## Câu hỏi về vật trước mặt buộc phải nhìn (#9903, `LAMP_LOOK_ASKED_FORCED`)
 
 Tắt trừ khi đặt đúng `on`; chỉ truyền cho worker của tuyến thứ hai, và chỉ có
-tác dụng với cái nhìn bằng lời gọi (`LAMP_LOOK_FULL` và tệp ảnh; không có thì
+tác dụng với cái nhìn bằng lời gọi (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`; không có thì
 worker báo và không đổi gì). Khi bật, một câu nói của người (không bao giờ là
 ghi chú đèn tự viết) hỏi rõ về một vật trước mặt đèn phải gọi `take_a_look`
 ngay vòng đầu (`tool_choice`, `look_asked::force`). Chỉ đọc câu đầu tiên của
@@ -1572,7 +1572,7 @@ cần nhìn 84 trên 86; thư mục của lần chạy:
 ## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
 
 Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_FORCED=on`
-và cái nhìn bằng lời gọi hàm (`LAMP_LOOK_FULL` và tệp nhìn; thiếu công tắc ép
+và cái nhìn bằng lời gọi hàm (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`; thiếu công tắc ép
 nhìn thì worker ghi lại và không đổi gì); chỉ truyền cho worker của tuyến thứ
 hai (`process::second_route_worker_environment`); bộ điều phối chỉ làm theo
 những gì tuyến đó báo (`ProviderOutput::LookAtOnce`), không bao giờ đọc công
@@ -1688,6 +1688,106 @@ với 4,05 s lúc 04:37 khi chưa bật nó
 nhìn 84 trên 86; thư mục của lần chạy:
 [verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
+
+## Ảnh của cái nhìn lấy từ `camera/image` (#10152, luôn bật từ #10242, không có công tắc)
+
+Theo quy tắc của chủ sản phẩm (#10152): chỉ lamp-eyes mở camera và nói từng
+khung hình trên `camera/image`; mọi chương trình khác lấy ảnh từ topic đó,
+không theo đường riêng nào khác. Theo quy tắc mới (Queue #9075): không có công
+tắc bật/tắt mới cho một hành vi; thay đổi được bật sẵn trong sản phẩm ngay
+trong PR thêm nó. Vì vậy #10242 không còn `LAMP_LOOK_FROM_TOPIC`: ảnh của mỗi
+lần nhìn ("take a look") luôn lấy từ `camera/image`.
+
+Đã bỏ khỏi giọng nói: lời hỏi `{"look_full":ID}` gửi tới mắt, và việc đọc tệp
+ảnh tĩnh của mắt (`LAMP_EYES_FULL_LOOK_FILE`) cùng tệp sight của mắt
+(`LAMP_EYES_LOOK_FILE`) cho cái nhìn; hai biến môi trường này không còn, và
+unit sản phẩm không đặt chúng nữa. Đèn nhìn khi giọng nói được cho mắt
+(`LAMP_EYES_PERMIT_SOCKET`, `sight::looks`); worker được chạy với
+`--eyes-look /run/lampos-voice/look.jpg --eyes-look-full`. Trên đèn ảo,
+giọng nói được build với tính năng `sim-paths` (không bao giờ có trong bản
+build sản phẩm) giữ ảnh tĩnh và đọc khung hình của mắt dưới thư mục mà
+`LAMP_SIM_RUN_DIR` chỉ ra, thay cho `/run` (`look_topic::still_file`,
+`look_topic::eyes_image`; lamp-sim đặt nó là `DIR/run`), nơi mắt thay thế của
+lamp-sim nói các khung `camera/image` từ ảnh camera của nó bằng chính mã của
+mắt (simulator-lamp.md, "Take a look"). Một `LAMP_SIM_RUN_DIR` không được
+nhận sẽ được ghi một lần vào nhật ký lúc bộ giữ ảnh khởi động
+(`look_topic::say_sim_run`): bản build `sim-paths` ghi thư mục bị từ chối
+(không tuyệt đối, có `..`, hoặc đường dẫn dài quá 200 byte) cùng các đường
+dẫn dưới `/run` được dùng thay; bản build khác ghi rằng biến này bị bỏ qua.
+Vẫn giữ, để làm
+tiếp theo quy tắc topic: phía mắt của `{"look_full":ID}` và
+`--full-look-file` (không còn gì hỏi ảnh tĩnh đó: không phần nào của sản phẩm,
+kể cả đèn ảo); `LAMP_EYES_SIGHT_FILE` (ảnh gửi kèm
+khi người bắt đầu nói, sản phẩm không bật); `LAMP_LOOK_FULL_SIDE` và
+`look = { side = N }` của skill (không còn được làm, nhật ký ghi lại).
+
+Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
+(`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` chỉ
+trong lúc một lần nhìn đang chờ khung hình) chờ đầu đèn đứng yên theo đúng quy
+tắc của mắt (`lamp_msgs::head_settle`, đọc `body/joint_states` cùng mỗi khung
+hình đến, 25 lần mỗi giây, và mỗi 50 ms khi không có khung; không có thân đèn
+trên bus thì không chờ), rồi giữ khung hình đầu tiên được **chụp** sau lúc đầu
+đứng yên: chính khung của camera (MJPEG 1280 x 960, trung vị 136 KB), giữ
+nguyên khi vừa giới hạn byte, còn khi quá lớn thì được giải mã, mã hóa lại và
+thu nhỏ dần cho đến khi vừa (1,6% trong 25.739 khung đã ghi), không bao giờ bị
+từ chối chỉ vì kích thước; gắn id của lần hỏi (`look_topic::tagged`), lưu ở
+`/run/lampos-voice/look.jpg` (0600, thời gian của tệp là lúc chụp). Một khung
+chỉ được lấy khi tin nhắn do `eyes` nói, chưa hết hạn, trỏ đúng
+`/run/lampos-eyes-image/camera.jpg`, được chụp sau lần hỏi, sau lúc đầu đứng
+yên và sau lần camera được cho phép gần nhất (theo đồng hồ đơn điệu), không cũ
+hơn 1 s, và tệp là tệp thường, không qua liên kết, được ghi không muộn hơn tin
+nhắn, là JPEG trọn vẹn đúng kích thước tin nhắn nói; nếu không, khung sau được
+thử. Trong lúc một lần nhìn chờ, mắt thấy người đăng ký `voice_look` và không
+đóng camera để thử lại cỡ lớn giữa chừng. Mọi quy tắc của cái nhìn vẫn như cũ:
+bộ điều phối chờ ảnh tĩnh có đúng id tối đa 2,6 s, không có ảnh thì cái nhìn
+đi với ghi chú "mắt đã nhắm" (không bao giờ "Let me look." rồi im lặng), không
+có ảnh khi đang tắt tiếng, worker chỉ nhận ảnh trong 15 s từ lúc chụp, tối đa
+184 KiB, và vẫn chờ đầu đứng yên. Bộ giữ ảnh bỏ một lần nhìn 2,5 s sau lần hỏi
+(`head_settle::GIVE_UP_US`, như mắt), và xét thời hạn đó trước khi lấy một
+khung và xét lại dưới khóa của nó ngay trước khi ghi ảnh tĩnh, không chỉ ở
+mỗi vòng của luồng: một khung được xử lý sau thời hạn, hay một khung lấy trước
+đó nhưng thu nhỏ xong sau đó, không ghi gì, nên không có ảnh tĩnh nào đến cho
+một lần nhìn đã bị bỏ trong lúc bộ điều phối còn chờ. Khi camera bị từ chối (tắt tiếng, đóng riêng
+tư, giọng nói dừng), lần nhìn đang chờ bị bỏ và ảnh tĩnh bị xóa ngay.
+
+Thời gian sống của ảnh tĩnh do chính mã của giọng nói giới hạn, với ba lần
+xóa đều có kiểm thử (phán quyết của PM, c7672489157): 15 s sau khi lưu
+(`look_topic::tests::a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time`);
+khi bộ giữ ảnh bị hủy, lúc giọng nói dừng
+(`look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`);
+và ảnh tĩnh còn sót từ trước (giọng nói bị kill: thư mục runtime được giữ qua
+các lần dừng) bị xóa khi giọng nói khởi động, trước khi mở bus, nên dù mở được
+bus hay không
+(`look_topic::tests::a_still_left_from_before_is_removed_as_the_voice_starts_with_or_without_a_bus`,
+qua `TopicLook::started`, phần khởi động mà `TopicLook::from_environment`
+chạy với bus và các đường dẫn của đèn).
+`ExecStopPost=` của unit sản phẩm cũng xóa nó sau mỗi lần dừng, kể cả khi bị
+kill, nhưng giới hạn này không dựa vào dòng đó: một unit không có dòng ấy vẫn
+có đủ ba lần xóa trên.
+
+Unit sản phẩm: `lamp-voice.service` không còn ẩn thư mục ảnh của mắt
+(`InaccessiblePaths=-/run/lampos-eyes-image`, #10303, được bỏ; lớp ẩn
+`-/dev/ttyACM0` vẫn giữ). Mọi unit khác chạy như một phần của đèn vẫn ẩn nó,
+trừ unit của mắt (ghi tệp) và của lamp-seen (đọc tệp); kiểm thử
+`only_the_eyes_see_camera_images_folder` của lamp-update nay cho giọng nói đứng
+cạnh lamp-seen. Về riêng tư: khi bỏ lớp ẩn, cả unit giọng nói (chạy bằng root,
+kể cả các worker) có thể đọc mọi khung hình trong lúc camera mở; giọng nói chỉ
+đăng ký `camera/image` khi một lần nhìn đang chờ, và chỉ luồng giữ ảnh đọc tệp.
+
+Thời gian (quy tắc 7 của CLAUDE.md): ảnh là khung kế tiếp được chụp sau lần
+đọc thấy đầu đã đứng yên (các khung cách nhau 40 ms), không giải mã hay mã hóa
+với khung vừa giới hạn; khung đầu tiên được ước tính đến trong khoảng 200 ms
+sau lần hỏi, trong lúc đèn đang nói "Let me look.". Con số 200 ms này, cũng như
+khoảng 80 ms từ lúc đầu đứng yên đến khung được chụp ở second-voice.md, là
+**ước tính tính từ mã, chưa đo trên đèn**; chúng vẫn là ước tính cho đến
+khi lần kiểm tra trên đèn bên dưới đo được (từ lần hỏi đến lúc chụp ảnh, theo dòng nhật ký, và
+âm thanh đầu tiên của câu trả lời). Ảnh gửi đi gấp khoảng hai lần số byte
+so với ảnh tĩnh cũ của mắt; chi phí thêm cho việc tải lên của chat chưa được
+đo. Trước khi gộp: một lần kiểm tra trực tiếp trên bản build thử của nhánh
+(`scripts/10242/live.sh` trong lamp-vision-evals, trên lamp-6baf), chủ sản
+phẩm hỏi 3 đến 5 câu "take a look" và chấm mỗi câu đúng hay sai bằng một phím.
+Chi tiết ở [second-voice.md](../second-voice.md) ("A look's picture from
+`camera/image`").
 
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
 

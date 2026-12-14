@@ -219,6 +219,11 @@ pub mod privacy_light;
 /// lamp-tasks and lamp-update both.
 pub mod harness_hold;
 
+/// Whether the camera's head has settled, from `body/joint_states`: what a
+/// full look waits on, in the eyes and in the voice's look from
+/// `camera/image` (#836, #10152).
+pub mod head_settle;
+
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `lamp-setup shutdown-now` and rendered ahead into the voice's speech
 /// cache, which is keyed by these exact words, so both take them from here.
@@ -378,6 +383,11 @@ impl ImageRef {
     pub const TYPE: &str = "lamp_msgs/ImageRef";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "camera/image";
+    /// The voice's name as a subscriber of [`Self::TOPIC`] while a look
+    /// waits for its frame (take a look's picture, #10152), and only then:
+    /// the eyes keep their camera as it is while one listens, as they did
+    /// while their own still was asked for.
+    pub const LOOK_SUBSCRIBER: &str = "voice_look";
 
     /// The newest picture replaces the one before. At least two a second.
     pub fn declaration() -> Declaration {

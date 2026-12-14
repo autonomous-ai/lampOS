@@ -9341,7 +9341,8 @@ impl Engine {
         self
     }
 
-    /// A look reads its picture with `look` (`LAMP_EYES_LOOK_FILE`).
+    /// A look reads its picture with `look` (`--eyes-look`: the voice's own
+    /// still from `camera/image`, `look_topic`).
     pub fn looking(mut self, look: Look) -> Self {
         self.look = Some(look);
         self
