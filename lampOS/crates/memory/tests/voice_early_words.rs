@@ -194,8 +194,11 @@ fn conversation(
     fixture.until(|line| line["op"] == "append_linked" && line["person"] == a)
 }
 
-fn recall(client: &DaysClient, person: Option<&str>) -> Vec<(String, bool)> {
-    let (told, ok) = client.run_for(
+/// Asked later, through a client with no conversation going on: a recall
+/// leaves that one out, its words being in the model's context.
+fn recall(fixture: &Fixture, person: Option<&str>) -> Vec<(String, bool)> {
+    let later = DaysClient::new(fixture.socket.clone()).unwrap();
+    let (told, ok) = later.run_for(
         &call(RECALL, json!({"about":"sister june wedding"})),
         BUDGET,
         person,
@@ -223,13 +226,13 @@ fn the_rooms_early_words_follow_a_lone_face_once_known_and_never_with_another() 
     assert_eq!(adopted[0].0, json!({"op":"adopt","to":a,"ids":[1,2]}));
     assert_eq!(adopted[0].1["moved"], 2);
     assert_eq!(
-        recall(&client, Some(&a)),
+        recall(&fixture, Some(&a)),
         [
             ("lovely, a june wedding".into(), true),
             ("their sister marries in june".into(), true)
         ]
     );
-    assert!(recall(&client, None).is_empty());
+    assert!(recall(&fixture, None).is_empty());
     drop(client);
     drop(fixture);
 
@@ -246,8 +249,8 @@ fn the_rooms_early_words_follow_a_lone_face_once_known_and_never_with_another() 
     assert!(seen.iter().any(|(line, _)| line["op"] == "conversation_end"
         && line.get("person").is_none()
         && line["source_ids"] == json!([1])));
-    assert_eq!(recall(&client, None).len(), 2);
-    assert!(recall(&client, Some(&a)).iter().all(|(_, theirs)| !theirs));
+    assert_eq!(recall(&fixture, None).len(), 2);
+    assert!(recall(&fixture, Some(&a)).iter().all(|(_, theirs)| !theirs));
     drop(client);
     drop(fixture);
 
@@ -262,7 +265,7 @@ fn the_rooms_early_words_follow_a_lone_face_once_known_and_never_with_another() 
         seen.iter().all(|(line, _)| line["op"] != "adopt"),
         "{seen:?}"
     );
-    assert_eq!(recall(&client, None).len(), 2);
+    assert_eq!(recall(&fixture, None).len(), 2);
     drop(client);
     drop(fixture);
 }

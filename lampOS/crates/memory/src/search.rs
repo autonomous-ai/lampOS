@@ -269,7 +269,7 @@ fn change_cued(value: &str) -> bool {
 /// clauses ([`change_cued`]) and `newer` shares one of `older`'s
 /// [`topic_words`] past the cue's own words: "scratch the hurdy gurdy, they
 /// want synthwave" changes "I'm planning to pitch them a folk score with a
-/// hurdy gurdy". The voice's `LAMP_MEMORY_TOLD_FOLLOW` (`Days::changed_by`)
+/// hurdy gurdy". The voice's the told next lines (`Days::changed_by`)
 /// only.
 pub(crate) fn changes_what(older: &str, newer: &str) -> bool {
     if follows_up(older, newer) {
@@ -382,7 +382,7 @@ pub fn query_with(value: &str, skip_common: bool) -> Option<String> {
 }
 
 /// [`query_with`], each word also matched by its stem as a prefix (the
-/// voice's `LAMP_MEMORY_RECALL_STEM`, #9390 F2): `"kids"` is
+/// voice's the stemmed recall, #9390 F2): `"kids"` is
 /// `"kids" OR "kid"*`, so "kid" and "kids", "running" and "run" find each
 /// other in the unicode61 index without a second, porter-tokenized one. A
 /// stem shorter than three characters is not a prefix: the word alone.

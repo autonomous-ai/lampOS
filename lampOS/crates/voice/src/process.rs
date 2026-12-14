@@ -1665,10 +1665,6 @@ fn worker_command(
             role,
             var(crate::remember::JOURNAL_RESUMES_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_recall_v2_worker_environment(
-            role,
-            var(crate::remember::RECALL_V2_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_strength_worker_environment(
             role,
             var(crate::remember::STRENGTH_ENVIRONMENT).as_deref(),
@@ -2380,16 +2376,6 @@ fn memory_journal_resumes_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::JOURNAL_RESUMES_ENVIRONMENT, "on"))
-}
-
-// Recall's second version (#2176), passed the same narrow way: the exact
-// `on`, to the two routes that offer recall through the Days client.
-fn memory_recall_v2_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::RECALL_V2_ENVIRONMENT, "on"))
 }
 
 // `LAMP_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
@@ -3279,44 +3265,20 @@ fn second_route_worker_environment(
         // #8570's two: a yes said again after a done yes, and the room's hits
         // never as the asker's.
         crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
-        crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
         crate::remember::LOOKUP_SALT_ENVIRONMENT,
         // A turn's hits tell the same scope's journal of the week (#9390).
         crate::remember::HITS_JOURNAL_ENVIRONMENT,
         // And what was told over the keep window, and recall before a
         // don't-know about their life (#9390, F1).
         crate::remember::HITS_TOLD_ENVIRONMENT,
-        // And a told line's times counted from its own day (8 Dec).
-        crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
-        // And a line the search ranked told without a shared word (8 Dec).
-        crate::remember::TOLD_RANKED_ENVIRONMENT,
-        // And the asker's own private line told back to them (8 Dec).
-        crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
         // And a noticed thing told only in its ranked place (10 Dec).
         crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
-        // And of two told lines on one thing, the later one holds (10 Dec).
-        crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
-        // And a role word's name asked and told by it (12 Dec).
-        crate::remember::TOLD_ALIAS_ENVIRONMENT,
-        // And a told line's next one, said just after it (12 Dec).
-        crate::remember::TOLD_FOLLOW_ENVIRONMENT,
-        // And a told line's dated time word is the day it meant (12 Dec).
-        crate::remember::TOLD_DATED_DAY_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
         // And their own search fused, its meaning bounded (#9771).
         crate::remember::HITS_MEANING_ENVIRONMENT,
         crate::remember::HITS_MEANING_MS_ENVIRONMENT,
-        // Its meaning question the line heard, not the focus words.
-        crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT,
-        // And their lines only meaning found told in free places (#9388).
-        crate::remember::TOLD_MEANING_ENVIRONMENT,
-        // And more of them in the places still free.
-        crate::remember::TOLD_MEANING_FILL_ENVIRONMENT,
-        // Stemmed recall and told lines, the conversation going on left out
-        // (#9390, F2).
-        crate::remember::RECALL_STEM_ENVIRONMENT,
         // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
         crate::remember::sole_owner::ENVIRONMENT,
         // The told search by the words that name something (#9390 focus).
@@ -3330,8 +3292,6 @@ fn second_route_worker_environment(
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
         // Their own told search asks 20 places, the extra ones last (#9388).
         crate::remember::HITS_PLACES_20_ENVIRONMENT,
-        // And recall's other words for the same thing (#9773).
-        crate::remember::RECALL_ALSO_ENVIRONMENT,
         // And an ask about the asker told their own summary (#9774).
         crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
         // Only for an ask about them as a whole, beside the search.
@@ -3779,32 +3739,19 @@ mod tests {
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
-            crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
-            crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
-            crate::remember::TOLD_RANKED_ENVIRONMENT,
-            crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
             crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
-            crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
-            crate::remember::TOLD_ALIAS_ENVIRONMENT,
-            crate::remember::TOLD_FOLLOW_ENVIRONMENT,
-            crate::remember::TOLD_DATED_DAY_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
-            crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT,
-            crate::remember::TOLD_MEANING_ENVIRONMENT,
-            crate::remember::TOLD_MEANING_FILL_ENVIRONMENT,
-            crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::HITS_PLACES_20_ENVIRONMENT,
-            crate::remember::RECALL_ALSO_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4226,12 +4173,6 @@ mod tests {
                     (
                         memory_forget_all_worker_environment,
                         "LAMP_MEMORY_FORGET_ALL",
-                        ["provider", "second"].as_slice(),
-                    ),
-                    // So does recall's second version (#2176).
-                    (
-                        memory_recall_v2_worker_environment,
-                        "LAMP_MEMORY_RECALL_V2",
                         ["provider", "second"].as_slice(),
                     ),
                     (
@@ -4792,7 +4733,6 @@ mod tests {
                     crate::conversation_summary::ENVIRONMENT,
                     crate::nightly::ENVIRONMENT,
                     crate::nightly::CHAPTERS_ENVIRONMENT,
-                    crate::remember::RECALL_V2_ENVIRONMENT,
                     crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::SEMANTIC_ENVIRONMENT,
@@ -4939,30 +4879,17 @@ mod tests {
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
-                    || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
-                    || name == crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT
-                    || name == crate::remember::TOLD_MEANING_ENVIRONMENT
-                    || name == crate::remember::TOLD_MEANING_FILL_ENVIRONMENT
-                    || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
-                    || name == crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT
-                    || name == crate::remember::TOLD_ALIAS_ENVIRONMENT
-                    || name == crate::remember::TOLD_FOLLOW_ENVIRONMENT
-                    || name == crate::remember::TOLD_DATED_DAY_ENVIRONMENT
-                    || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
-                    || name == crate::remember::TOLD_RANKED_ENVIRONMENT
-                    || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::remember::HITS_PLACES_20_ENVIRONMENT
-                    || name == crate::remember::RECALL_ALSO_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
@@ -5069,7 +4996,6 @@ mod tests {
                     "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
-                    "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
                     "LAMP_MEMORY_REPLACES=on",
                     "LAMP_MEMORY_ROOM_NOT_ASKER=on",
@@ -5180,9 +5106,7 @@ mod tests {
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_MEANING=on",
                     "LAMP_MEMORY_HITS_MEANING_MS=250",
-                    "LAMP_MEMORY_HITS_MEANING_SENTENCE=on",
                     "LAMP_MEMORY_HITS_PLACES_20=on",
-                    "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_HITS_WITHIN_MS=150",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
@@ -5202,9 +5126,6 @@ mod tests {
                     "LAMP_MEMORY_OVERALL_SPAN=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
-                    "LAMP_MEMORY_RECALL_ALSO=on",
-                    "LAMP_MEMORY_RECALL_STEM=on",
-                    "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
                     "LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
                     "LAMP_MEMORY_REPLACES=on",
@@ -5215,15 +5136,6 @@ mod tests {
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
-                    "LAMP_MEMORY_TOLD_ALIAS=on",
-                    "LAMP_MEMORY_TOLD_DATED_DAY=on",
-                    "LAMP_MEMORY_TOLD_FOLLOW=on",
-                    "LAMP_MEMORY_TOLD_LATER_HOLDS=on",
-                    "LAMP_MEMORY_TOLD_MEANING=on",
-                    "LAMP_MEMORY_TOLD_MEANING_FILL=on",
-                    "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",
-                    "LAMP_MEMORY_TOLD_RANKED=on",
-                    "LAMP_MEMORY_TOLD_SAID_DAY=on",
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",

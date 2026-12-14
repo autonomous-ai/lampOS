@@ -218,7 +218,7 @@ pub struct Wider<'a> {
     /// order changes: the same records, the same `more`. A known person's
     /// own scope only: for the room's (`Person::everyone`) it is ignored.
     pub newer_first: bool,
-    /// The voice's `LAMP_MEMORY_RECALL_STEM` (`stem`, #9390 F2): a query's
+    /// The voice's the stemmed recall (`stem`, #9390 F2): a query's
     /// words also match by their stem as a prefix
     /// ([`search::query_stemmed`]), and when that finds nothing, by their
     /// first four characters ([`search::query_prefix`]).
@@ -250,7 +250,7 @@ pub struct Wider<'a> {
     pub meaning_within: Option<std::time::Duration>,
     /// With `fused`, the meaning search's question in place of the ask's
     /// query (`meaning_query`, the voice's
-    /// `LAMP_MEMORY_HITS_MEANING_SENTENCE`): the whole line heard embeds
+    /// the sentence meaning question): the whole line heard embeds
     /// closer to a line said in other words than its few focus words do.
     /// The keyword and names lists still read the query. None or blank: the
     /// query, as before.
@@ -1640,7 +1640,7 @@ impl Days {
     /// terrified of thunder"). The next of theirs by id (a person's ids
     /// count up in the order their lines are added, as they are said); none
     /// when that one is later or none follows.
-    /// A search's `follow_ms` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`).
+    /// A search's `follow_ms` (the voice's the told next lines).
     pub(crate) fn next_said(
         &self,
         person: &Person,
@@ -1674,7 +1674,7 @@ impl Days {
     /// a folk score with a hurdy gurdy". Each found line's own scan, so a
     /// change the pull's one scan from the answer's oldest line does not
     /// reach is still found. A search's `changes` (the voice's
-    /// `LAMP_MEMORY_TOLD_FOLLOW`).
+    /// the told next lines).
     pub(crate) fn changed_by(
         &self,
         person: &Person,
@@ -1716,7 +1716,7 @@ impl Days {
     /// "named" or "called". ponytail: reads up to 400 such lines per
     /// request; an alias table kept at write time if a store grows past it.
     /// A `search` with `alias` also answers them (`aliases`, the voice's
-    /// `LAMP_MEMORY_TOLD_ALIAS`).
+    /// the role-name alias).
     pub(crate) fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
         #[cfg(test)]
         ALIAS_READS.with(|reads| reads.set(reads.get() + 1));
@@ -5853,7 +5853,7 @@ mod tests {
         }
     }
 
-    /// `next_said` and `changed_by` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`,
+    /// `next_said` and `changed_by` (the voice's the told next lines,
     /// #10404 pre-review P3-1): the asker's own active lines only, though
     /// another person said more lines in between and after, and a change
     /// is read only up to 30 days after the line.

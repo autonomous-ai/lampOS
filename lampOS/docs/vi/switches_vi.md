@@ -328,17 +328,6 @@ Bật cùng lời gọi tên nhận câu hỏi sau nó (#10108), vì nhìn mà k
 hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lời 5 trên 40, so với
 26 khi tắt). Dòng journal vẫn giữ nhãn cũ để bộ kit đếm.
 
-## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
-
-Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; bật trong sản phẩm
-(`lamp-voice.service`, #9773, sau ROW PASS trên art 1208m so với nhánh trừ, NOT-AT-HEAD: lần xếp lại của tìm gộp có tính từ `also` đến sau art đó và chưa được đo). Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
-một điều (hỏi "breakfast" mà đã nói "porridge"), do mô hình điền trong cùng lời
-gọi. lamp-memory tìm từng từ với cùng người, phạm vi, ngày và loại, rồi gộp
-thành một danh sách trong cùng giới hạn số mục và số byte. lamp-memory không
-cần công tắc, nhưng bản cũ hơn sẽ từ chối `also`. Tắt thì công cụ và mọi yêu
-cầu y hệt như trước. Chi tiết: [danh mục tiếng Anh](../switches.md),
-[memory.md](../memory.md).
-
 ## Câu tiếp lời theo quy tắc gọi đơn giản (#10460)
 
 Đã bỏ ba công tắc thử nghiệm cho phép mô hình từ chối câu tiếp lời. Khi bật
@@ -462,62 +451,6 @@ và `name_carries::looking_and_joining_a_wordless_sound_after_the_call_keeps_it_
 (một tiếng động không lời sau "Hey Lamp." không làm mất lời gọi).
 
 
-## Dòng nói sau là dòng còn đúng (#9674, `LAMP_MEMORY_TOLD_LATER_HOLDS`)
-
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), nhưng
-chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL` bật;
-bộ điều phối chỉ chuyển nó cho worker của tuyến thoại thứ hai. Cùng với `LAMP_MEMORY_HITS_TOLD` hoặc
-`LAMP_MEMORY_HITS_JOURNAL`, ghi chú đứng trước các dòng đã nói (cả sáu dạng: cửa
-sổ lưu hoặc tuần, có hay không `LAMP_MEMORY_TOLD_SAID_DAY`, và hai ghi chú
-focus của `LAMP_MEMORY_LOOKUP_FOCUS` mà sản phẩm dùng) nói thêm, ngay trước
-câu kết: nếu hai dòng nói về cùng một việc thì dòng nói vào ngày sau là dòng còn
-đúng (đổi kế hoạch hoặc đính chính), bất kể mỗi dòng nhắc đến ngày nào. Chỉ là
-ghi chú: dòng nào được kể, thứ tự và giới hạn không đổi. Tắt thì mọi ghi chú giống
-hệt trước. Số liệu (đêm 1208j/1208k, nhánh ON): 5 trong 14 câu hỏi của chủ (10 trên 356 đêm 1208j, 4 trên 192 đêm 1208k;
-~/lamp-rows/memory-builder/score-v2/TOLD-DROP-FIX.md:25-29) có dòng trả
-lời đã được kể mà câu trả lời vẫn bỏ sót là một thay đổi được kể cạnh dòng cũ
-về cùng việc, và mô hình trả lời theo dòng kia.
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
-
-## Ngày trong ngoặc là ngày được nói tới (#9674, `LAMP_MEMORY_TOLD_DATED_DAY`)
-
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), nhưng
-chỉ có tác dụng khi `LAMP_TOLD_DATES` bật; bộ điều phối chỉ chuyển nó cho worker
-của tuyến thoại thứ hai. Với `LAMP_MEMORY_TOLD_SAID_DAY` (cùng
-`LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`), ba ghi chú "ngày đã nói"
-đứng trước các dòng đã kể thay quy tắc "mốc thời gian trong dòng tính từ ngày
-nói" bằng `remember::TOLD_DATED_DAY_TIME`: sau mốc thời gian có thể có ngày nó
-chỉ tới trong ngoặc (`LAMP_TOLD_DATES` đặt vào: "yesterday (Fri 4 Dec)"), đã tính
-từ ngày nói; đó là ngày được nói tới, không phải từ chỉ thời gian của dòng, và
-không tính lùi thêm lần nữa; khoảng ngày trong ngoặc là khoảng đó; nếu là hôm
-nay hay ngày mai thì nói vậy (`FACT_DAY_RULE` giữ nguyên); mốc không có ngày
-trong ngoặc vẫn tính từ ngày nói. Câu trả lời của `recall` (`answer_for`,
-`days_answer`) có `heard` hoặc `you_said` được ghi ngày thì kèm `dates`:
-`remember::TOLD_DATED_RECALL_NOTE`, cùng quy tắc. Chỉ là ghi chú: dòng nào được
-kể, chữ, thứ tự và giới hạn không đổi. Ngày trong ngoặc chỉ đúng như cách
-`LAMP_TOLD_DATES` đọc; các chỗ đã biết là sai: cụm tuần vẫn theo #9377 (#9959:
-"a week tomorrow" thành ngày mai, sớm 7 ngày; "a fortnight on Friday" thành thứ
-Sáu sắp tới; "two weeks today" thành hôm nay), và "next <thứ>" nói vào đúng thứ
-đó hoặc sau đó trong tuần thành 8 đến 14 ngày sau, trừ khi bật
-`LAMP_NEXT_WEEKDAY_NEXT_WEEK`. Tắt, hoặc thiếu `LAMP_TOLD_DATES`, mọi ghi chú và
-câu trả lời recall giống hệt trước.
-
-Số liệu (đêm 11-12/12, nhánh ON, art te1211c): 10 câu hỏi "khi nào" của chủ mà
-missclass xếp RETRIEVED-NOT-TOLD
-(~/lamp-rows/memory-builder/score-v2/night1211-miss-on.json; missclass chỉ xét
-"đã kể" khi lời trả lời đúng chữ, nên lệch với derived_strict ở các câu sai
-chữ) đều đã được kể dòng tham chiếu: 9 câu trong các dòng đã kể của lượt,
-june-a43.p2 chỉ qua `recall` (request 72). linus-a43.p1 và june-a43.p2 trả lời
-"Thursday the third" cho "yesterday (Fri 4 Dec)" nói hôm thứ Bảy 5/12,
-wren-a43.p1 trả lời ngày nói, beatrix-a43.p1 trả lời "Yesterday, on the seafront
-— Saturday the fifth." (câu trả lời: memory-builder `kit-corpus17f/out-rowbatch-2002289216`,
-`2002294352`, `2238289216` và `0413549216`, mỗi thư mục một `answers.tsv`) eamon-a42.p1 và oswin-a42.p1 có ngày trong ngoặc sai
-("next <thứ>"), nên ghi chú này với tới nhiều nhất 8 trên 10 (7 qua dòng đã kể,
-1 qua recall).
-
-Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
-
 ## Quay về phía tiếng gọi tên (#10529)
 
 Khi bật `--look-at-name`, thân đèn nhận tín hiệu gọi tên hợp lệ không quá
@@ -556,7 +489,7 @@ diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
 thêm gì và lần tìm không bao giờ lỗi.
 
 `LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit lamp-voice
-của sản phẩm có đặt cùng `LAMP_MEMORY_TOLD_MEANING` (#9388), chỉ có tác dụng
+của sản phẩm có đặt cùng the told lines by meaning (#9388), chỉ có tác dụng
 khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` (hoặc `LAMP_MEMORY_HITS_JOURNAL`) và
 `LAMP_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
@@ -578,7 +511,7 @@ không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏ
 ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
 `score-v2/R6-1208j.md`:25-29). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): thước đo cố định, HEARD p90 ON−OFF của `night_report.py` ở 1208h, là corpus4 +358 ms (n 135/132) và corpus5 +224 ms (n 136/133) (`score-v2/HEARD-P90.md`:87-88), cả hai dưới ngưỡng phát hành +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo 10 Dec). Bảng B của cùng file có các ô corpus4 vượt ngưỡng đó: không khớp thời gian +825 ms (n 113/109, :71) và khớp thời gian +2713 ms (n 42/68, :72; 3 cặp, chỉ buổi sáng); corpus5 khớp thời gian là +237 ms, hoặc +385 ms với các cặp n≥5 (:74-75). Mỗi nhánh ON mang mọi công tắc ON, không riêng `LAMP_MEMORY_HITS_MEANING`.
 
-`LAMP_MEMORY_HITS_MEANING_SENTENCE` (tắt trừ khi đặt đúng `on`; unit
+the sentence meaning question (tắt trừ khi đặt đúng `on`; unit
 lamp-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ
 có tác dụng cùng `LAMP_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
@@ -618,7 +551,7 @@ phải đếm các dòng `hits meaning cut`. Tắt thì yêu cầu như trước
 Một ROW trên art có công tắc này quyết định nó có được giữ bật không: nếu nó không
 giúp, hoặc các đèn cắt nhiều lần tìm theo nghĩa hơn, dòng của nó trong unit bị bỏ.
 
-`LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
+the told lines by meaning (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
 `LAMP_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm
 `"meant":true`, và lamp-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
@@ -634,7 +567,7 @@ lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một d
 `LAMP_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
 hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
 đếm chỗ trống), và
-một dòng được đánh dấu mà `LAMP_MEMORY_TOLD_RANKED` kể nhờ một gốc từ chung
+một dòng được đánh dấu mà the ranked told lines kể nhờ một gốc từ chung
 cũng vậy, ở phía chứa gốc đó; các
 dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
 bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
@@ -655,9 +588,9 @@ nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và
 đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
 được kể như trước, từng byte.
 
-`LAMP_MEMORY_TOLD_MEANING_FILL` (tắt trừ khi đặt đúng `on`; unit lamp-voice
+the meaning fill (tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ có tác dụng
-cùng `LAMP_MEMORY_TOLD_MEANING`. Các dòng của chính người hỏi vẫn được xếp y
+cùng the told lines by meaning. Các dòng của chính người hỏi vẫn được xếp y
 như trên: dòng chung từ, tối đa 2 dòng được đánh dấu vào chỗ chúng để lại, rồi
 với `LAMP_MEMORY_HITS_PLACES_20` là dòng ở chỗ thêm. Những chỗ còn trống dưới
 giới hạn sau tất cả việc đó (6 với `LAMP_MEMORY_LOOKUP_FOCUS`, trừ đi số dòng
@@ -680,7 +613,7 @@ trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m); 4 trên 4 
 tăng (U) và 6 trên 6 câu tăng (V) đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
 n = 302 (U) và n = 350 (V) lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
 304 → 350, p90 422 → 426 / 419 → 429, tối đa không đổi (683 / 517). Khi bật cùng
-`LAMP_MEMORY_TOLD_FOLLOW`, phần follow chạy sau phần lấp chỗ: dòng được lấp
+the told next lines, phần follow chạy sau phần lấp chỗ: dòng được lấp
 không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, cũng không bị đánh dấu
 là lời đổi ý, và ký tự của nó không
 tính vào chỗ của follow (`most` dòng `HIT_CHARS` ký tự), nên mọi dòng mà từng công tắc
@@ -873,11 +806,11 @@ hàng ON của art 1208m), nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TO
 nó cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_HITS_TOLD` hoặc
 `LAMP_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
 (`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
-mục trong 8.192 byte thay cho 8 (10 với `LAMP_MEMORY_RECALL_STEM`) trong 4.096;
+mục trong 8.192 byte thay cho 8 (10 với the stemmed recall) trong 4.096;
 không bao giờ đổi lần `recall` của một câu hỏi tổng quát (giữ 50 chỗ của nó).
 Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): riêng các dòng ở
 những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
-cùng các chỗ trống của `LAMP_MEMORY_TOLD_MEANING`, y như khi tắt; dòng ở chỗ thêm
+cùng các chỗ trống của the told lines by meaning, y như khi tắt; dòng ở chỗ thêm
 chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
 khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba điều: bộ nhớ xếp cùng
 những chỗ đầu trong câu trả lời rộng hơn; với the correction pull của
@@ -888,7 +821,7 @@ câu trả lời hẹp hơn không có ở đó: lời sửa của một dòng m
 hơn đã bỏ ra, hay của một dòng tìm thấy về sau được đẩy lên giữa chúng (tối đa 2 cho
 mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
 cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
-bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với `LAMP_MEMORY_RECALL_STEM`)
+bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với the stemmed recall)
 trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
 mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
 phai muộn hơn (30 ngày không dùng với một quan sát tự chọn, `UNUSED_DAYS`; 90
@@ -905,114 +838,6 @@ của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sả
 đó không thì chưa đo. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
-
-## Tên của một vai được hỏi và được kể theo nó (#9674, `LAMP_MEMORY_TOLD_ALIAS`)
-
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), chỉ có
-tác dụng khi `LAMP_MEMORY_LOOKUP_FOCUS` và `LAMP_MEMORY_HITS_TOLD` cùng bật; điều
-phối chỉ chuyển nó cho worker của tuyến thứ hai. Đêm 1211 (hàng ON), câu hỏi gọi
-một người theo vai ("chuyện với bạn chơi phi tiêu của tôi là gì?", "anh tôi có
-thích món tôi mua không?") không được kể dòng trả lời, vì dòng đó chỉ nêu tên
-("Lorcan's done his elbow in"): lần tìm kể không gửi `alias`. Khi bật, lần tìm của
-chính người hỏi gửi `alias` (`search::alias_names` của lamp-memory: một từ chỉ vai
-được hỏi thì hỏi luôn cái tên mà họ đặt sau "my"/"our" hoặc trước "named"/"called"
-trong các dòng của chính họ, tối đa ba tên), lamp-memory trả về các tên đó trong
-`aliases` (chỉ khi được hỏi `alias`), và `remember::journal_told_up_to` coi chúng
-là từ được hỏi, nên dòng nêu tên đó có chung một từ và được kể, dưới cùng giới
-hạn và cùng luật. Lần tìm của căn phòng và lần `recall` của câu hỏi tổng quát không
-bao giờ gửi nó. Một lamp-memory cũ hơn từ chối `alias` thì được hỏi lại không có
-nó (`send_with_stem`). Replay không gọi model trên bản 19938 (số điểm trong memory-builder
-`bench-offline/batch/follow-alias/scores.txt`; memory-builder
-`bench-offline/runs/U19938` tắt so với `U19938a` bật: 13 chủ đèn ON của đêm 1211,
-n = 302 lượt, mọi lượt đã chạy; `V19938` so với `V19938a`: 16 chủ đèn của 1208m,
-n = 350 lượt; 12/12):
-dòng ref được kể từ 204/276 lên 209/276 (U) và từ 236/317 lên 242/317 (V). Trên bench
-không mất dòng ref nào, nhưng không phải chỉ nối thêm: dòng của bản gốc bị bỏ ra ở
-21/302 lượt (U) và 26/350 lượt (V), và 4/5 (U) và 6/6 (V) câu tăng ref không
-phải chỉ nối thêm vào sau (memory-builder `bench-offline/batch/`, `batchcmp.py`
-trên `TB0a` so với `TBal`: các công tắc của nhánh gốc 518dda3de5 cộng công tắc
-này, n = 302 / 350 lượt, 13/12). Rủi ro: tên được đọc như một từ được hỏi làm
-nhiều dòng hơn có chung một từ, nên chúng chiếm các chỗ của `most` và có thể đẩy
-một dòng ref ra ở giới hạn. Khi bật mọi công tắc của lô (`TB0d` so với `TB10a` và `TB10b`, binary của 9272c81b1b, `scores-tb10.txt`, giống hệt trên binary của 58cf4fc5e2, `scores-tb9.txt`, và trên binary của bbc36ce349, `TB11a` và `TB11b`, `scores-tb11.txt`; gốc so với gốc và đầu so với đầu khác nhau ở 0 lượt),
-dòng của bản gốc bị bỏ ra ở 141/302 và 161/350 lượt, phần lớn do câu nghe được
-của lần tìm theo nghĩa xếp lại thứ hạng. Trên bản 19938, tính trên mọi lượt đã chạy (`batchcmp.py` và `sentence/lat.py`;
-n = 302 (U) và 350 (V)): số dòng kể mỗi lượt 4,92 lên 4,96 (U) và 4,92 lên 4,97
-(V); byte kể mỗi lượt trung bình 303 lên 307 (U) và 304 lên 310 (V); thời gian tìm
-p50/p90 20/22 thành 20/21 ms (U) và 19/22 thành 19/22 ms (V).
-Kho của bench có 75 đến 494 dòng gieo mỗi chủ đèn (`seed.tsv` của mỗi lần chạy).
-lamp-memory đọc các tên một lần mỗi lần tìm (tối đa 400 dòng), dùng cho cả việc mở
-rộng lẫn câu trả lời `aliases`, và không bao giờ đọc khi không có `alias`. Trên kho
-cỡ thật của đèn (memory-builder `bench-offline/batch/store-size/results-tb10-told_alias.txt`;
-binary của 9272c81b1b; cùng kho và câu hỏi của hàng follow, `LAMP_MEMORY_TOLD_ALIAS`
-tắt so với bật, n = 138 câu mỗi nhánh), lần tìm của chính họ mất p50/p90
-57/70 → 59/72 ms (30 ngày) và 140/159 → 143/160 ms (180 ngày); so từng câu (n = 134)
-thêm p50 +2 / p90 +4 / tối đa +18 ms và p50 +1 / p90 +8 / tối đa +25 ms; binary của
-58cf4fc5e2, đọc các tên hai lần, thêm +2 / +4 / +19 và +4 / +17 / +64 ms
-(`results-tb9-told_alias.txt`), chênh lệch nằm trong độ nhiễu của Studio giữa các lần
-chạy; chưa đo trên phần cứng đèn. Chưa phủ: vai không
-dòng nào của họ đặt tên ("my friend" mà không có "my friend X"), loài được gọi khác
-đi ("dog" với "our greyhound Comet"), và dòng không nêu tên ("he only eats
-crickets"). Khi tắt, yêu cầu và các dòng kể của giọng nói y như trước, từng byte.
-lamp-memory không có công tắc: nó nay luôn trả `aliases` cho mọi `search` có
-`alias`, nên "từng byte" chỉ đúng ở phía giọng nói; một `recall` có `alias` (khi
-bật `LAMP_MEMORY_LOOKUP_FOCUS`) được mở rộng bằng các tên nhưng không trả `aliases`.
-Kiểm thử:
-`remember::tests::a_line_naming_the_name_a_role_stands_for_is_told_only_with_the_switch`,
-`remember::tests::the_told_alias_switch_never_reaches_the_rooms_search`,
-`the_alias_request_is_never_an_overall_asks`, `days_protocol::tests::the_alias_names_are_read_once_and_only_when_alias_is_asked`,
-`days_protocol::tests::an_alias_search_finds_a_line_by_the_name_a_role_stands_for`.
-
-## Dòng nói ngay sau và lời đổi ý của một dòng được kể (#10404, `LAMP_MEMORY_TOLD_FOLLOW`)
-
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), chỉ có
-tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật và lamp-memory cùng bản build; điều phối
-chỉ chuyển nó cho worker của tuyến thứ hai. Đêm 1211 (hàng ON), dòng trả lời thường
-không có chung từ nào với câu hỏi: nó được nói ngay sau dòng có chung từ ("Biscuit
-sợ gì?": "my dog Biscuit is a beagle" lúc 19:10, "he's terrified of thunder" lúc
-19:12), hoặc là lời đổi ý ("scratch the curry, I've booked us a pottery class" sau
-"I'm planning to cook her a mango curry"). Khi bật, lần tìm của chính người hỏi gửi
-`follow_ms` (5 phút, `remember::FOLLOW_WITHIN_MS`) và `changes`; lamp-memory trả
-kèm mỗi lượt trao đổi tìm được dòng kế tiếp của họ nói trong 5 phút (`next`,
-`Days::next_said`) và lời đổi ý mới nhất về sau (`changed_by`, `Days::changed_by`:
-trong 200 lượt sau nó, tối đa 30 ngày, theo `search::changes_what`: luật
-`follows_up` của correction pull, hoặc "scratch the" / "change of plan(s)" đứng đầu
-câu hay đầu một vế câu (không tính khi chỉ nhắc tới: "the cat tried to scratch the
-sofa") và có chung
-một từ chủ đề ngoài chính các từ của cue; các cue của correction pull không đổi). Rồi
-`remember::journal_told_up_to` kể lời đổi ý của một dòng được kể (có chung từ) ngay
-trước nó, đánh dấu là cái còn đúng (`remember::TOLD_CURRENT_MARK`; một lời đổi ý đã được kể
-ở dưới dòng đó thì được dời lên), và dòng kế tiếp
-ngay sau nó; dòng có chung từ nhưng bị giới hạn cắt thì lời đổi ý của nó được kể sau
-các dòng kể, cũng được đánh dấu, và được chọn trước mọi dòng kế tiếp; thêm tối đa
-`remember::FOLLOW_MOST` (2) dòng mỗi lượt, mỗi dòng chỉ khi tổng chữ của các dòng kể
-vẫn trong `most` dòng `HIT_CHARS` (160) ký tự (3 dòng, 6 dòng khi có
-`LAMP_MEMORY_LOOKUP_FOCUS`, ít hơn khi dòng của căn phòng chiếm chỗ; đếm theo ký tự,
-nên một dòng tiếng Việt không tốn chỗ hơn một dòng tiếng Anh; các dòng mà
-`LAMP_MEMORY_TOLD_MEANING_FILL` lấp không được tính vào đó, nên khi bật cả hai công
-tắc, chữ kể có thể vượt `most` x 160 ký tự tới 2 x 160), thêm vào sau các dòng
-mà `remember::journal_told_up_to` kể khi tắt trong câu trả lời đó, không bao giờ
-thế chỗ một dòng nào. Dòng thêm giữ
-mọi luật của dòng tìm được (cửa sổ ngày, khoảng ngày được hỏi, cuộc trò chuyện đang diễn ra,
-không nói lại một điều đã giữ vừa được kể, dòng riêng tư của chính họ chỉ khi
-`LAMP_MEMORY_TOLD_OWN_PRIVATE`) và không bao giờ là dòng chứa bí mật; dòng thêm không lấy chỗ
-nào của dòng căn phòng (`HitsCount::linked`), và lamp-memory tính `next`, `changed_by` vào
-`max_bytes` của lần tìm, bỏ dòng không vừa, và chỉ trả cho lần tìm của một người được biết. Không bao giờ cho lần tìm của căn phòng hay `recall` của câu hỏi tổng quát.
-Một lamp-memory cũ hơn từ chối các trường này thì được hỏi lại không có chúng
-(`send_with_stem`).
-Replay không gọi model trên Mac Studio, không phải phần cứng đèn (memory-builder `bench-offline/runs/W0`/`W7`, `X0`/`X7`, `O0`/`O7`, lamp-voice eb683ed050 có và không có switch, 13/12; các số đếm, thời gian và số lần tìm của căn phòng dưới đây có trong `bench-offline/batch/follow-alias/scores.txt`, do `score.sh` của nó tạo): dòng ref được kể 204/276 lên 215/276 trên 13 chủ đèn ON đêm 1211 (n = 302 lượt, mọi lượt đã chạy; không mất ref nào; cả 11 câu tăng đều chỉ nối thêm; dòng kể của bản gốc bị bỏ ở 0/302 lượt), 235/317 lên 244/317 trên 16 chủ đèn 1208m (n = 350 lượt; mất 1 ref, june-a17.p3; 7 trên 10 câu tăng chỉ nối thêm; dòng kể của bản gốc bị bỏ ở 13/350 lượt, qua thứ hạng: sau khi các lượt trước kể và liên kết thêm dòng, chính lần tìm xếp chúng thấp hơn, ref của june-a17.p3 thứ 10 thay vì thứ 4), 16/21 lên 17/21 với oswin (23 lượt) (`batch/batchcmp.py` trên từng cặp). `X0` (eb683ed050, tắt switch) là một bản gốc cũ hơn 518dda3de5, nên số ref của 1208m là 235 chứ không phải 236 của nhánh gốc: so với `TB0c` nó mất dòng của bản gốc ở 11 và xếp lại thứ tự ở 4 trên 350 lượt V (june-a17.p3 được, mara-a18.p1 và ottilie-a30.p1 mất), còn `W0` khác nó ở 0 trên 302 lượt U; trong 7 câu nhắm tới, mara-a09, priscilla-a55, thaddeus-a55, linus-a11 và oswin-a11 được kể, còn linus-a09 (dòng cha chỉ được kể theo nghĩa) và wren-a11 (chưa kiểm chứng: dòng cũ "I'm planning to cook her a mango curry" có vẻ không nằm trong các dòng có chung từ, có thể do luật kept-thing) thì chưa; lần tìm của căn phòng vẫn được hỏi ở số lượt như khi tắt (177/302, 201/350, 13/23); số dòng kể mỗi lượt 4,92 lên 6,27 (U) và 4,92 lên 6,25 (V), byte kể mỗi lượt trung bình 303 lên 367 (U) và 304 lên 369 (V), tối đa 802 và 622; thời gian tìm p50/p90 20/23 lên 27/29 ms (U) và 30/43 thành 27/31 ms (V); lần tìm của chính họ lâu nhất 28 lên 50 ms (U) và 53 thành 47 ms (V) (`sentence/lat.py`; tải của Studio thay đổi giữa các lần chạy: một lần chạy khác của cùng binary khi bật switch, `runs/X6` so với `X0`, đo được 53 lên 82 ms trên V). Trên kho cỡ thật của đèn (memory-builder `bench-offline/batch/store-size/`, `store_size.py`, `results-tb10.txt`; binary của 9272c81b1b trên Mac Studio, không phải phần cứng đèn; 3 chủ của 1208m, dòng của chính họ cộng dòng của các chủ khác: 3.084-3.477 dòng trong 30 ngày với keep 30 như sản phẩm, và 9.084-9.477 dòng trong 180 ngày với keep 180, mức thử nặng; cùng kho và cùng câu hỏi khi tắt và khi bật, mỗi nhánh hai lần, n = 138 câu mỗi nhánh, 13/12), lần tìm của chính họ, tắt → bật, mất p50/p90 42/59 → 62/81 ms (30 ngày) và 139/157 → 157/179 ms (180 ngày); so từng câu (n = 134, các câu có lần tìm của chính họ ở cả hai nhánh), công tắc thêm p50 +21 / p90 +30 / tối đa +44 ms và p50 +21 / p90 +29 / tối đa +42 ms (một lần chạy trước trên binary của 58cf4fc5e2, `results-tb9.txt`, đo được p50 khi tắt 38 và 109 ms và thêm p50 +21 ở cả hai: tải của Studio thay đổi giữa các lần chạy): `changed_by` của mỗi lượt trao đổi tìm được đọc tới 200 dòng sau nó, 20 dòng tìm được khi có `LAMP_MEMORY_HITS_PLACES_20`. Không lần tìm nào bị cắt (`journal_cut` lớn hơn 0 ở 0 trên 138 câu mỗi nhánh); toàn bộ thời gian tìm gợi ý của lượt vượt 400 ms ở 2 (tắt) và 1 (bật) trên 138 câu với 30 ngày, và 4 trên 138 câu ở mỗi nhánh với 180 ngày (lâu nhất 442 khi tắt, 490 khi bật). Thời gian thêm trên phần cứng đèn chưa đo. Chưa phủ: dòng kế tiếp nói sau hơn 5 phút, dòng cha chỉ được kể theo nghĩa
-(linus-a09), lời đổi ý của một dòng không nằm trong các dòng có chung từ (wren-a11,
-chưa rõ nguyên nhân), lời đổi ý không có cue. Khi tắt, mọi thứ y như trước. Kiểm thử:
-`remember::tests::a_told_lines_next_line_is_told_after_it_only_with_the_switch`,
-`a_change_of_a_told_line_is_told_before_it_only_with_the_switch`,
-`a_change_of_a_line_the_cap_cut_is_told_after_the_cap_with_the_switch`,
-`follow_lines_stop_at_follow_most_and_at_the_byte_bound`, `a_cut_lines_change_is_told_only_within_the_byte_bound`,
-`a_linked_line_keeps_a_found_lines_rules`, `follow_lines_are_theirs_only_never_the_rooms_or_an_overall_asks`,
-`the_follow_request_needs_the_told_switch_and_no_overall_ask`, `a_search_with_follow_an_older_memory_refuses_is_asked_again_without_it`,
-`follow_lines_take_no_place_of_the_rooms_lines`, `a_second_pass_keeps_the_rooms_ids_apart_from_their_linked_lines`, `a_change_of_a_cut_line_sharing_no_word_is_never_told`, `the_follow_bound_counts_characters_not_bytes`,
-`days::tests::a_next_line_and_a_change_are_the_askers_own_active_lines`,
-`days_protocol::tests::linked_lines_count_in_max_bytes_and_never_the_rooms`,
-`days_protocol::tests::a_search_with_follow_says_their_next_line_said_just_after`,
-`a_search_with_changes_says_a_found_lines_later_change`, `search::changes_what_tests`.
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
 

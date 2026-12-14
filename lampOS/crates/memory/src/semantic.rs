@@ -1189,7 +1189,7 @@ mod tests {
     /// #9773 (pre-review of #9923, P3-1): with the interleave, the fused
     /// re-rank counts an `also` word's matches as the query's, so a line only
     /// an `also` word found ranks by its count, above lines holding fewer of
-    /// the words. Without `also` (LAMP_MEMORY_RECALL_ALSO off) it is not
+    /// the words. Without `also` (the recall's other words off) it is not
     /// found, as before.
     #[test]
     fn fused_interleave_counts_also_words_like_the_query_s() {
@@ -1571,7 +1571,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #9388's `meant` (the voice's `LAMP_MEMORY_TOLD_MEANING`): with it, a
+    /// #9388's `meant` (the voice's the told lines by meaning): with it, a
     /// fused hits search marks the line only meaning found, never the
     /// keyword hit; without it, or unfused, no entry says `meant`.
     #[test]
@@ -1619,7 +1619,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The voice's `LAMP_MEMORY_HITS_MEANING_SENTENCE` (`meaning_query`):
+    /// The voice's the sentence meaning question (`meaning_query`):
     /// a fused hits search asks its meaning search with the line heard in
     /// place of its query, so a line only that line means is found (and
     /// marked); the keyword hit is found by the query as before. Absent or
