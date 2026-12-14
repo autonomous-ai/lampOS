@@ -3506,7 +3506,6 @@ fn second_route_worker_environment(
         lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
         // The name said as a sentence of its own, with the near hearing (#5277).
         // A plain light or volume ask done at the usage limit (#7346).
-        crate::second_provider::limit_local::ENVIRONMENT,
         crate::second_provider::OWN_ECHO_ENVIRONMENT,
         // #8570's two: a yes said again after a done yes, and the room's hits
         // never as the asker's.
@@ -4093,7 +4092,6 @@ mod tests {
             crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
-            crate::second_provider::limit_local::ENVIRONMENT,
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
@@ -5507,7 +5505,6 @@ mod tests {
                     || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
-                    || name == crate::second_provider::limit_local::ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
@@ -5727,7 +5724,6 @@ mod tests {
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
                     "LAMP_LEDGER_REFENCE=on",
                     "LAMP_LIGHT_TOLD=on",
-                    "LAMP_LIMIT_LOCAL_ASKS=on",
                     "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ANSWER_OUTLASTS=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
