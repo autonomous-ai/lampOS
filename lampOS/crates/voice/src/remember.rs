@@ -25515,7 +25515,12 @@ mod tests {
     fn scoped_request(name: Option<&str>, request: u64) -> crate::memory_scope::RequestScope {
         let cache = crate::memory_scope::FaceCache::default();
         if let Some(name) = name {
-            let path = PathBuf::from(format!("/tmp/lms-face-{}-{request}", std::process::id()));
+            // The face reader refuses symlinked parent directories. Resolve
+            // only the fixture root (on macOS the temporary root is a link).
+            let path = std::env::temp_dir()
+                .canonicalize()
+                .unwrap()
+                .join(format!("lms-face-{}-{request}", std::process::id()));
             std::fs::write(&path, name).unwrap();
             let refresh = cache.begin_refresh();
             cache.replace(refresh, crate::known_faces::FaceObservation::read(&path));
@@ -25599,7 +25604,10 @@ mod tests {
     fn admitted_identity_stays_ann_when_the_face_cache_moves_to_bob() {
         for days in [false, true] {
             let cache = crate::memory_scope::FaceCache::default();
-            let file = PathBuf::from(format!("/tmp/lms-current-{}-{days}", std::process::id()));
+            let file = std::env::temp_dir()
+                .canonicalize()
+                .unwrap()
+                .join(format!("lms-current-{}-{days}", std::process::id()));
             std::fs::write(&file, "Ann").unwrap();
             let refresh = cache.begin_refresh();
             cache.replace(refresh, crate::known_faces::FaceObservation::read(&file));
