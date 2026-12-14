@@ -28,23 +28,9 @@
 //! of public talk; this rule on the same head heard 367 and woke 0.87 times
 //! an hour (the PM's stand-in table in that comment).
 
-/// The switch, in the second worker's environment: `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 /// The rule's bars, in [`Bars`]' order, comma-separated: six, or seven with
 /// [`Bars::near`].
 pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
-
-/// A late hearing ruled too, off unless set: `on` exactly. Read with the
-/// rule on only. A hearing whose wake segment begins past its line's window
-/// ([`LINE_AFTER_US`] after its first sound) and within the line's own sound
-/// is ruled as a line of its own, anchored at that segment: its score is its
-/// own window's best and its words its own segment's second read, never the
-/// line's, which open with something else ([`Ruled::rule_late`]). Without
-/// it such a hearing is ruled by nothing: lamp-dbda's play 128 on 9 Dec,
-/// "Hey Lamp" at 0.914 3.5 s into a line begun before it, was held with no
-/// rule's line, and 4 more such hearings in the same hour were never ruled
-/// (#9697).
-pub const LATE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_LATE";
 
 /// [`LATE_ENVIRONMENT`]'s three values. `shadow` rules a late hearing and
 /// says so as `path=late shadow`, never acting: the line waits for nothing
@@ -649,7 +635,7 @@ pub fn ruled(
     };
     let count = |read: Option<&Opening>| read.map_or(0, |read| read.words);
     format!(
-        "lamp-voice second: {of}: name words: {call} path={how} score={score:.3} line={} line_words={} segment={} segment_words={} after_ms={after_ms} ({ENVIRONMENT})",
+        "lamp-voice second: {of}: name words: {call} path={how} score={score:.3} line={} line_words={} segment={} segment_words={} after_ms={after_ms}",
         line.map_or("none", |line| line.class.as_str()),
         count(line),
         segment.as_str(),
@@ -773,13 +759,11 @@ pub fn read_timed(request: u64, read: &Read, ms: u64, late: bool) -> String {
     };
     if late {
         format!(
-            "lamp-voice second: request {request}: name words second read: late past {} ms, then {how} at {ms} ms, measured only ({ENVIRONMENT})",
+            "lamp-voice second: request {request}: name words second read: late past {} ms, then {how} at {ms} ms, measured only",
             SEGMENT_WAIT.as_millis()
         )
     } else {
-        format!(
-            "lamp-voice second: request {request}: name words second read: {how} at {ms} ms ({ENVIRONMENT})"
-        )
+        format!("lamp-voice second: request {request}: name words second read: {how} at {ms} ms")
     }
 }
 
@@ -792,12 +776,12 @@ pub fn read_timed(request: u64, read: &Read, ms: u64, late: bool) -> String {
 pub fn read_ended(request: u64, ms: u64, late: bool) -> String {
     if late {
         format!(
-            "lamp-voice second: request {request}: name words second read: late past {} ms, then ended unanswered at {ms} ms, measured only ({ENVIRONMENT})",
+            "lamp-voice second: request {request}: name words second read: late past {} ms, then ended unanswered at {ms} ms, measured only",
             SEGMENT_WAIT.as_millis()
         )
     } else {
         format!(
-            "lamp-voice second: request {request}: name words second read: ended unanswered at {ms} ms ({ENVIRONMENT})"
+            "lamp-voice second: request {request}: name words second read: ended unanswered at {ms} ms"
         )
     }
 }
@@ -1430,7 +1414,7 @@ pub struct Late {
 /// the count of reads still out, numbers and classes only.
 pub fn waits_for_no_late_read(request: u64, path: Path, out: usize) -> String {
     format!(
-        "lamp-voice second: request {request}: name words: a late call in hand: path={} reads_not_waited={out} ({LATE_ENVIRONMENT})",
+        "lamp-voice second: request {request}: name words: a late call in hand: path={} reads_not_waited={out}",
         path.as_str()
     )
 }
@@ -1446,7 +1430,7 @@ pub fn ruled_late(request: u64, late: &Late, after_ms: u64, into_ms: u64, shadow
         Err(refused) => ("no call", refused.as_str()),
     };
     format!(
-        "lamp-voice second: request {request}: name words: {call} path=late{} score={:.3} line=none line_words=0 segment={} segment_words={} after_ms={after_ms} into_ms={into_ms} by={by} ({LATE_ENVIRONMENT})",
+        "lamp-voice second: request {request}: name words: {call} path=late{} score={:.3} line=none line_words=0 segment={} segment_words={} after_ms={after_ms} into_ms={into_ms} by={by}",
         if shadow { " shadow" } else { "" },
         late.score,
         late.read.as_str(),
@@ -1474,7 +1458,7 @@ mod tests {
         let said = ruled_late(240, &call, 2_640, 3_400, false);
         assert_eq!(
             said,
-            "lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment (LAMP_NAME_WORDS_LATE)"
+            "lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
         );
         assert!(!said.contains("Lamp."));
         let refused = Late {
@@ -1484,7 +1468,7 @@ mod tests {
         };
         assert_eq!(
             ruled_late(240, &refused, 3_000, 3_400, false),
-            "lamp-voice second: request 240: name words: no call path=late score=0.914 line=none line_words=0 segment=late segment_words=0 after_ms=3000 into_ms=3400 by=no_path (LAMP_NAME_WORDS_LATE)"
+            "lamp-voice second: request 240: name words: no call path=late score=0.914 line=none line_words=0 segment=late segment_words=0 after_ms=3000 into_ms=3400 by=no_path"
         );
         // `shadow`: the same, said as `path=late shadow`. The live kit's
         // scorers count `path=WORD score=` lines only, so a shadow line is
@@ -1492,7 +1476,7 @@ mod tests {
         let shadowed = ruled_late(240, &call, 2_640, 3_400, true);
         assert_eq!(
             shadowed,
-            "lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment (LAMP_NAME_WORDS_LATE)"
+            "lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
         );
         assert!(!shadowed.contains("path=late score="));
     }
@@ -1930,12 +1914,12 @@ mod tests {
         );
         assert_eq!(
             said,
-            "lamp-voice second: request 7: name words: call path=segment score=0.412 line=greeting_another_name line_words=6 segment=greeting_lamp segment_words=2 after_ms=1840 (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words: call path=segment score=0.412 line=greeting_another_name line_words=6 segment=greeting_lamp segment_words=2 after_ms=1840"
         );
         assert!(!said.to_lowercase().contains("lynn") && !said.contains("swordfish"));
         assert_eq!(
             ruled(None, Err(Refused::NoPath), 0.95, None, &Read::Late, 3000),
-            "lamp-voice second: no line: name words: no call path=no_path score=0.950 line=none line_words=0 segment=late segment_words=0 after_ms=3000 (LAMP_NAME_WORDS)"
+            "lamp-voice second: no line: name words: no call path=no_path score=0.950 line=none line_words=0 segment=late segment_words=0 after_ms=3000"
         );
         assert_eq!(
             ruled(
@@ -1946,7 +1930,7 @@ mod tests {
                 &Read::Failed,
                 0
             ),
-            "lamp-voice second: request 9: name words: no call path=ok_lamp score=0.970 line=ok_lamp line_words=2 segment=failed segment_words=0 after_ms=0 (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 9: name words: no call path=ok_lamp score=0.970 line=ok_lamp line_words=2 segment=failed segment_words=0 after_ms=0"
         );
     }
 
@@ -2512,7 +2496,7 @@ mod tests {
         );
         assert_eq!(
             said,
-            "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210 (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210"
         );
         assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
     }
@@ -2605,11 +2589,11 @@ mod tests {
         let back = Read::Back(opening("Hey Lamp, what time is it?"));
         assert_eq!(
             read_timed(7, &back, 812, false),
-            "lamp-voice second: request 7: name words second read: back class=greeting_lamp words=6 at 812 ms (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words second read: back class=greeting_lamp words=6 at 812 ms"
         );
         assert_eq!(
             read_timed(7, &back, 4_210, true),
-            "lamp-voice second: request 7: name words second read: late past 3000 ms, then back class=greeting_lamp words=6 at 4210 ms, measured only (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words second read: late past 3000 ms, then back class=greeting_lamp words=6 at 4210 ms, measured only"
         );
         for (read, said) in [
             (Read::Failed, "failed"),
@@ -2624,11 +2608,11 @@ mod tests {
         assert!(!read_timed(7, &back, 812, false).contains("Lamp,"));
         assert_eq!(
             read_ended(7, 4_010, true),
-            "lamp-voice second: request 7: name words second read: late past 3000 ms, then ended unanswered at 4010 ms, measured only (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words second read: late past 3000 ms, then ended unanswered at 4010 ms, measured only"
         );
         assert_eq!(
             read_ended(7, 520, false),
-            "lamp-voice second: request 7: name words second read: ended unanswered at 520 ms (LAMP_NAME_WORDS)"
+            "lamp-voice second: request 7: name words second read: ended unanswered at 520 ms"
         );
     }
 }

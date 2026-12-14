@@ -4822,11 +4822,7 @@ fn keep_owner_fresh_now(file: Option<PathBuf>, socket: Option<PathBuf>) {
                 // optional inventory/logging work. Replies only read RAM.
                 refresh_owner(file.as_deref(), socket.as_deref());
             }
-            // The faces' names for `LAMP_NAME_NOT_ANOTHERS`, about once a
-            // minute; eyes that don't answer keep the last read.
-            if (crate::second_provider::not_anothers_on()
-                || crate::remember::guest::on()
-                || crate::remember::sole_owner::on())
+            if (crate::remember::guest::on() || crate::remember::sole_owner::on())
                 && tick.is_multiple_of(FACE_NAMES_EVERY)
                 && let Some(Some(names)) = socket.as_deref().and_then(names_reached)
             {

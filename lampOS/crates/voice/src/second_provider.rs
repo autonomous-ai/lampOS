@@ -957,12 +957,6 @@ impl Told {
     }
 }
 
-/// Where the worker reads whether the lamp says [`CHECKING`] itself as a
-/// round with no words of its own calls `web_search` or `fetch_page`, with
-/// nothing said yet in the turn, and tells the next round it was said
-/// ([`Engine::saying_checking`]): `on`, and nothing else. Said only when a
-/// search really runs, so it never promises one that isn't made (#4595).
-pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 
 /// Where the worker reads whether a turn whose every call is a light or
 /// volume change lamp-actions answered short is answered with the calls'
@@ -1056,27 +1050,6 @@ pub(crate) fn unless_simple(value: Option<String>) -> Option<String> {
 pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<String> {
     value.filter(|_| !simple)
 }
-
-/// `on` exactly, off unless set (#8114, the first builder's 08:54 and 08:57):
-/// a line whose call word is another person's name ("Hey, Lance.", "Dan,
-/// are you done?") is never the lamp's call, however sure lamp-name is,
-/// unless a face is turned to the lamp; and `LAMP_NAME_NEAR` never puts the
-/// lamp's name in such a word's place ([`crate::attention::called_by_another_name`]).
-pub const NAME_NOT_ANOTHERS_ENVIRONMENT: &str = "LAMP_NAME_NOT_ANOTHERS";
-
-/// [`NAME_NOT_ANOTHERS_ENVIRONMENT`] from this worker's environment, read once.
-pub(crate) fn not_anothers_on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| {
-        std::env::var(NAME_NOT_ANOTHERS_ENVIRONMENT).is_ok_and(|value| value == "on")
-    })
-}
-
-/// Where the worker reads whether the lamp's name opening a line is no call
-/// by its text when the line's opening words repeat the closing words of the
-/// line just before it (`on`, and nothing else;
-/// [`crate::attention::Attention::not_calling_on_a_repeat`], #3923).
-pub const NAME_REPEAT_NOT_A_CALL_ENVIRONMENT: &str = "LAMP_NAME_REPEAT_NOT_A_CALL";
 
 /// A line held as said to nobody is talk for the busy room
 /// (`LAMP_ROOM_HELD_TALK=on`,
@@ -3330,17 +3303,7 @@ fn named_near(
     {
         return (text, None);
     }
-    // `LAMP_NAME_NOT_ANOTHERS` (#8114): another person's name stays theirs,
-    // whatever lamp-name heard; a face turned keeps the shape's own rule.
     let (heard_near, turned_near) = near(window);
-    if not_anothers_on() && !turned_near && crate::attention::called_by_another_name(&text) {
-        if heard_near.is_some_and(|score| score >= NAME_NEAR_LEAST) {
-            eprintln!(
-                "lamp-voice second: request {request}: its first word, set off, is another person's name, and no face is turned to the lamp: not the lamp's name, however near lamp-name heard it (LAMP_NAME_NOT_ANOTHERS, #8114)"
-            );
-        }
-        return (text, heard_near.filter(|score| *score >= NAME_NEAR_LEAST));
-    }
     let like = french_call.map_or_else(|| like_the_name(word), |(_, _, like)| like);
     let (heard, turned) = (heard_near, turned_near);
     let near_enough = heard.filter(|score| *score >= NAME_NEAR_LEAST);
@@ -16623,16 +16586,9 @@ struct Kept {
     opening: JoinHandle<net::Result<Box<dyn Listener>>>,
 }
 
-/// Where the worker reads [`Engine::preparing`]: `on`, and nothing else.
-pub const PREPARED_ENVIRONMENT: &str = "LAMP_SECOND_PREPARED";
-
 /// Where the worker reads [`Engine::carrying_the_name`]: `on`, and nothing
 /// else.
 pub const NAME_CARRIES_ENVIRONMENT: &str = "LAMP_SECOND_NAME_CARRIES";
-
-/// Where the worker reads [`Engine::greeting_its_name`]: `on`, and nothing
-/// else.
-pub const NAME_ALONE_GREETED_ENVIRONMENT: &str = "LAMP_NAME_ALONE_GREETED";
 
 /// Where the worker reads [`Engine::journaling_short_lines`]: `on`, and
 /// nothing else.

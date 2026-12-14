@@ -1074,34 +1074,10 @@ impl SecondConfig {
         {
             self.tts_voice = Some(voice);
         }
-        self = self.with_key_terms_from(&var)?;
         Ok(self)
     }
 }
 
-impl SecondConfig {
-    /// [`KEY_TERMS_ENV`] as `var` gives it, over the file's; unset or empty,
-    /// the file's stay. Refused naming the variable.
-    fn with_key_terms_from(mut self, var: impl Fn(&str) -> Option<OsString>) -> io::Result<Self> {
-        // `LAMP_NAME_WORDS=on` (#9697): the words rule reads whether a line
-        // opens with the call, so its three openings are told to the speech
-        // to text, beside any others, while there is room for them.
-        let name_words = var(crate::second_provider::name_rule::ENVIRONMENT);
-        if crate::second_provider::name_rule::on(name_words.as_ref().and_then(|on| on.to_str())) {
-            for opening in crate::second_provider::name_rule::KEY_TERMS {
-                if self.stt_key_terms.len() < MOST_KEY_TERMS
-                    && !self
-                        .stt_key_terms
-                        .iter()
-                        .any(|term| term.eq_ignore_ascii_case(opening))
-                {
-                    self.stt_key_terms.push(opening.to_owned());
-                }
-            }
-        }
-        Ok(self)
-    }
-}
 
 /// The desktop-only switch that lets the speech-to-text and text-to-speech
 /// base URLs be plain `http://127.0.0.1:PORT` or `http://[::1]:PORT` (a local
@@ -1400,41 +1376,6 @@ mod tests {
     /// #1712: the unit's Gemini endpoint and voice are taken over the
     /// file's, unset or empty leave the file's, and a bad one is refused
     /// naming its variable, as the file's fields are.
-    /// `LAMP_NAME_WORDS=on` (#9697): the call's three openings are key
-    /// terms, after any the unit gives and never twice; off, none is added.
-    #[test]
-    fn the_words_rule_adds_the_calls_openings_to_the_key_terms() {
-        let (_, config) = written("name-words-terms", "");
-        let route = || load_from_path(&config).unwrap();
-        let rule = crate::second_provider::name_rule::ENVIRONMENT;
-        let on = route()
-            .with_environment(|name| (name == rule).then(|| "on".into()))
-            .unwrap();
-        assert_eq!(on.stt_key_terms, ["Hey Lamp", "Hi Lamp", "Hello Lamp"]);
-        let mut both = route();
-        both.stt_key_terms = vec!["Hanoi".into(), "hey lamp".into()];
-        let both = both
-            .with_environment(|name| (name == rule).then(|| "on".into()))
-            .unwrap();
-        assert_eq!(
-            both.stt_key_terms,
-            ["Hanoi", "hey lamp", "Hi Lamp", "Hello Lamp"]
-        );
-        for off in ["", "off", "ON", "1"] {
-            let off = route()
-                .with_environment(|name| (name == rule).then(|| off.into()))
-                .unwrap();
-            assert!(off.stt_key_terms.is_empty());
-        }
-        // 20 already: none fits, and none is dropped for them.
-        let full: Vec<String> = (0..MOST_KEY_TERMS).map(|n| format!("word{n}")).collect();
-        let mut kept = route();
-        kept.stt_key_terms = full.clone();
-        let kept = kept
-            .with_environment(|name| (name == rule).then(|| "on".into()))
-            .unwrap();
-        assert_eq!(kept.stt_key_terms, full);
-    }
 
     #[test]
     fn the_units_gemini_endpoint_voice_and_key_terms_go_over_the_files() {
