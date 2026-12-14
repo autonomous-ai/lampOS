@@ -2320,8 +2320,10 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
+ "jpeg-encoder",
  "lamp-bus",
  "lamp-msgs",
+ "libc",
  "rustix",
  "serde",
  "serde_json",

@@ -287,10 +287,7 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         ("/run/lampos-say", "voice/say"),
         ("/run/lampos-schedule", "schedule/call"),
         ("/run/lampos-body", "body/mood and body/gaze"),
-        (
-            "/run/lampos-eyes",
-            "eyes/who, and camera/jpeg from the eyes' sight file",
-        ),
+        ("/run/lampos-eyes", "eyes/who"),
         (
             "/etc/systemd/system",
             "the units, any user's to read: its condition reads the Connect SDK setting there",
