@@ -17,7 +17,8 @@ It fails when the code names a path the list doesn't have, when a moved one is n
 request's base) it also fails when the list gained an entry the base's list didn't have, or an entry changed kind
 other than to moved: the list may only shrink. One exception, for the PM alone: a new keep or own entry whose why
 cites the PM's ruling as `ruled c<comment id>`, where rulings.tsv beside this script lists that comment for that
-path and that kind (a kept file moved to another place, as the PM ruled for camera.jpg). It prints the goal's number: moved / (move + moved), with keep beside.
+path and that kind (a kept file moved to another place, as the PM ruled for camera.jpg), and, by the same ruling, a
+move entry that becomes keep or own (a service the PM ruled stays a direct ask and answer, c7688637392). It prints the goal's number: moved / (move + moved), with keep beside.
 Exit 0 when it passes, 1 when it doesn't, 2 on an error.
 """
 import argparse
@@ -109,6 +110,11 @@ def problems(found, entries, base=None, ruled=frozenset()):
                     continue
                 why.append(f"{path}: a new entry ({kind}); the list may only shrink")
             elif kind != base[path][0] and kind != "moved":
+                # The same exception: a move the PM ruled to stay (a service, #10152), by its comment.
+                cited = RULED.search(entries[path][1])
+                if (base[path][0] == "move" and kind in ("keep", "own") and cited
+                        and (cited.group(1), path, kind) in ruled):
+                    continue
                 why.append(f"{path}: {base[path][0]} -> {kind}; an entry may only become moved")
     return why
 

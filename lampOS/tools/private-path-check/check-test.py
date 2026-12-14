@@ -72,6 +72,26 @@ class Check(unittest.TestCase):
         why = C.problems({SOCK: {"a.rs"}}, listed((SOCK, "keep", "a reason")), base)
         self.assertTrue(any("may only become moved" in line for line in why))
 
+    def test_a_move_becomes_keep_only_with_a_listed_ruling_for_that_path(self):
+        base = listed((SOCK, "move", "body"))
+        ruled = C.rulings("c7688637392\t" + SOCK + "\tkeep\ta service with a caller check\n")
+        kept = listed((SOCK, "keep", "a service with a caller check (ruled c7688637392)"))
+        self.assertEqual(C.problems({SOCK: {"a.rs"}}, kept, base, ruled), [])
+        cases = (
+            (listed((SOCK, "keep", "a service (ruled c7688637392)")), set()),          # cited, not on the list
+            (listed((SOCK, "keep", "a service, no ruling cited")), ruled),              # listed, not cited
+            (listed((SOCK, "keep", "a service (ruled c1234567)")), ruled),              # another comment
+            (listed((SOCK, "own", "a service (ruled c7688637392)")), ruled),            # listed for keep, not own
+        )
+        for head, rules in cases:
+            why = C.problems({SOCK: {"a.rs"}}, head, base, rules)
+            self.assertTrue(any("may only become moved" in line for line in why), (head, rules))
+        # Only a move may turn: an own entry never becomes keep, ruling or not.
+        owned = listed((FILE, "own", "one program's own"))
+        ruled_file = C.rulings("c7688637392\t" + FILE + "\tkeep\tkept\n")
+        why = C.problems({FILE: {"b.rs"}}, listed((FILE, "keep", "kept (ruled c7688637392)")), owned, ruled_file)
+        self.assertTrue(any("may only become moved" in line for line in why))
+
     def test_a_bad_line_is_an_error(self):
         for text in (f"{SOCK}\tmaybe\tx\n", f"{SOCK}\tmove\n", f"{SOCK}\tmove\tbody\n{SOCK}\tkeep\tx\n"):
             with self.assertRaises(ValueError):
