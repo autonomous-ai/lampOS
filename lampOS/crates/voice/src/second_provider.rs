@@ -100,7 +100,7 @@ pub enum ChatTold {
     Only(&'static [&'static str]),
     Without(&'static [&'static str]),
 }
-pub use services::{Listener, Net, Routable, SPEECH_WARM_SOON_ENVIRONMENT, Services};
+pub use services::{Listener, Net, Routable, Services};
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
 /// so the journal can name the one that failed.

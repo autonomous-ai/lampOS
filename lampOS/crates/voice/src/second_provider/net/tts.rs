@@ -526,7 +526,7 @@ pub(super) fn without_tags(text: &str) -> String {
 
 /// The configured voice's connection is opened ahead as a line begins
 /// when no request went this long ([`Tts::warm`]), as the chat's is.
-pub const WARM_AFTER: Duration = super::chat::WARM_AFTER;
+pub const WARM_AFTER: Duration = super::chat::WARM_AFTER_KEPT;
 /// The most of a warming answer read (a models list), so its connection
 /// goes back to the pool; a longer one is dropped with its connection.
 const WARM_BYTES: usize = 256 << 10;
@@ -616,11 +616,6 @@ pub struct Tts {
     model: Option<String>,
     /// When a piece or a warming last went.
     used: Mutex<Option<Instant>>,
-    /// How long with no piece or warming before a line's start warms the
-    /// connection while one is known idle: [`WARM_AFTER`], or chat's
-    /// [`super::chat::WARM_AFTER_KEPT`] with `LAMP_SECOND_SPEECH_WARM_SOON=on`
-    /// ([`Self::warming_soon`], #9658).
-    warm_after: Duration,
     /// The local sockets of the latest connections: a response on one of
     /// them came on a connection reused from the pool. Each says whether it
     /// is known idle, for [`Tts::warm`].
@@ -728,7 +723,6 @@ impl Tts {
             voice: voice.map(str::to_owned),
             model: None,
             used: Mutex::new(None),
-            warm_after: WARM_AFTER,
             sockets: Arc::new(Mutex::new(VecDeque::with_capacity(SOCKETS))),
             warming: AtomicBool::new(false),
             tally: Arc::default(),
@@ -1085,21 +1079,11 @@ impl Tts {
         })
     }
 
-    /// `LAMP_SECOND_SPEECH_WARM_SOON=on` (#9658): a line's start warms the
-    /// connection after [`super::chat::WARM_AFTER_KEPT`] with nothing sent,
-    /// as the chat's does, not [`WARM_AFTER`].
-    pub fn warming_soon(mut self, on: bool) -> Self {
-        if on {
-            self.warm_after = super::chat::WARM_AFTER_KEPT;
-        }
-        self
-    }
-
     /// How long with nothing sent before a warm is due: none while no
-    /// connection is known idle, else [`Self::warm_after`].
+    /// connection is known idle, else [`WARM_AFTER`].
     fn warm_after_now(&self) -> Duration {
         if self.idle_known() {
-            self.warm_after
+            WARM_AFTER
         } else {
             Duration::ZERO
         }
@@ -2381,33 +2365,16 @@ mod tests {
         assert_eq!(tts.told(7), None, "told once");
     }
 
-    /// #9658, `LAMP_SECOND_SPEECH_WARM_SOON=on`: with a connection known idle,
-    /// a line 25 s after the last piece warms it, as the chat's warm does past
-    /// 20 s; off, only past 60 s. With none known idle, either warms at once.
     #[tokio::test]
-    async fn with_warm_soon_a_line_25_s_after_the_last_piece_warms_its_connection() {
-        for (soon, warms) in [(true, true), (false, false)] {
-            let (url, connections, _asked) = keeping(vec![1, 0, 1, 0], false).await;
-            let tts = Tts::with(TtsProvider::ElevenLabs, &url, "k", None)
-                .unwrap()
-                .warming_soon(soon);
-            assert_eq!(tts.warm_after_now(), Duration::ZERO, "none known idle");
-            assert_eq!(tts.warm().await.map(|(status, _)| status), Some(200));
-            assert_eq!(
-                tts.warm_after_now(),
-                if soon {
-                    super::super::chat::WARM_AFTER_KEPT
-                } else {
-                    WARM_AFTER
-                },
-                "soon {soon}"
-            );
-            *tts.used.lock().unwrap() = Some(Instant::now() - Duration::from_secs(25));
-            assert_eq!(
-                tts.warm().await.is_some(),
-                warms,
-                "soon {soon}: a line 25 s after the last piece"
-            );
+    async fn a_line_warms_a_known_idle_connection_after_twenty_seconds() {
+        let (url, connections, _asked) = keeping(vec![1, 0, 1, 0], false).await;
+        let tts = Tts::with(TtsProvider::ElevenLabs, &url, "k", None).unwrap();
+        assert_eq!(tts.warm_after_now(), Duration::ZERO, "none known idle");
+        assert_eq!(tts.warm().await.map(|(status, _)| status), Some(200));
+        assert_eq!(tts.warm_after_now(), Duration::from_secs(20));
+        for (seconds, due) in [(10, false), (20, true), (25, true)] {
+            *tts.used.lock().unwrap() = Some(Instant::now() - Duration::from_secs(seconds));
+            assert_eq!(tts.warm().await.is_some(), due, "idle for {seconds} s");
             assert_eq!(connections.load(Ordering::SeqCst), 1, "the same connection");
         }
     }

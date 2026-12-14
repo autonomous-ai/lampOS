@@ -21,9 +21,6 @@ mod watch;
 pub mod weather;
 
 pub(crate) use chat::AgentChat;
-/// Chat's warm after a kept connection's idle limit, for the speech warm's
-/// `LAMP_SECOND_SPEECH_WARM_SOON` (#9658).
-pub(crate) use chat::WARM_AFTER_KEPT as CHAT_WARM_AFTER_KEPT;
 pub use chat::{
     Chat, ChatEvent, ChatStream, Declare, Force, Forced, GEMINI_REASONING, MOST_CALLS, Message,
     Narrow, ToolCall, cache_counts,
