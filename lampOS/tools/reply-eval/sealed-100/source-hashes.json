@@ -1,0 +1,16 @@
+{
+  "CALIBRATION.md": "07f88d4f6f7717b969a5c713cd190a378383482f295eb16c2cb5a6ac0b55ffed",
+  "CAMPAIGN-SEAL.json": "59e96dfb71426829486f44c2b73ef286d521d8003765a77b760963885ee4e995",
+  "HOLDER-CARD.md": "ba1f4af8e58b05f1a77694c326ac3fff6112ec2bc047e6f816001d25a122be88",
+  "SET-2B.json": "70a5af62b2ff01dc74e8e5e6ce81165db2367c20659e1630546c49553f1ccb30",
+  "SHA256SUMS": "202451db9de7085c67ea7f94d9cc73e52b251f612b91c5ee3037ac460047a039",
+  "judge.py": "c458ea7d3030f061b6d9feaa6b1b4f26b9f0b2be2466967fb60f8ae985b609fa",
+  "live-play.sh": "b856b6c10a8522e23c01c79e947f0912e9eeaeeb1469c38c2e2ec55bf374165b",
+  "live_follow.py": "a2c0e4de9ad5df8a2b4699b5b90cf847948efa4668483af90e2f2b563be9f04a",
+  "reply-assets/slot-1/render-manifest.json": "d2f906a15475d2e3ee749d7aaaeb638715d9ff6749f6442f0daf2d254822d635",
+  "reply-assets/slot-2/render-manifest.json": "9ab8c713818e344c5de6a200dbde33a975a684a8024459dbb530fd16a0850d74",
+  "reply-inputs/slot-1.json": "2aa633509f397917ab3d7396ab30636f1aa420f70be1b2fcd93388e3e6472ea7",
+  "reply-inputs/slot-2.json": "6c2c0fa3bfaa700201a4b9a1bba22f1a77e06942aa23488cd31864ee9cb299d2",
+  "third-full100-drive.py": "fb59dbe72815befff8651de201a8ee0e75eec2d3cc6154725d2cb7a589f31bdf",
+  "third-full100-judge.py": "01cd654be877fe8b2d71c7e2944390c07678f93491d291eb06740efaf0e0f271"
+}
