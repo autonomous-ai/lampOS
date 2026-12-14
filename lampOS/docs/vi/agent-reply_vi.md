@@ -31,4 +31,12 @@ Chạy `cargo test --locked -p lamp-voice --lib agent_reply` trong `lampOS`
 Trên tuyến này, lời nhắc đến hạn được đọc trực tiếp sau khi kiểm tra dữ liệu,
 quyền phát và loại khỏi bộ nhớ. Đèn báo khi đọc lại. Lời nhắc muộn hoặc gộp
 được giới thiệu là từ trước, không ước lượng độ trễ. Đèn đọc từng mục theo
-thứ tự rồi kết thúc nhóm một lần. Không gửi lời nhắc cho dịch vụ trò chuyện.
+thứ tự rồi kết thúc nhóm một lần. Nếu một mục không có âm thanh sau hai lần
+thử, đèn báo lỗi thay vì đánh dấu cả nhóm đã phát xong. Không gửi lời nhắc
+cho dịch vụ trò chuyện.
+
+Trên tuyến tác nhân, đèn đọc trực tiếp lời trích dẫn đã được chấp nhận từ
+tiện ích, tác nhân hoặc kỹ năng do người dùng tạo. Chỉ nội dung bên trong
+khung gốc được đọc. Nội dung này không cấp quyền gọi công cụ, không đi vào
+hội thoại hay bộ nhớ và không được phát tiếp khi bị ngắt. Khung sai bị từ
+chối trước khi đọc. Nếu hai lần tổng hợp đều không có âm thanh, lượt bị lỗi.

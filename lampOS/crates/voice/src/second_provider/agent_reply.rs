@@ -6,6 +6,35 @@ pub(super) fn handles(services: &dyn Services, asked: Asker) -> bool {
     services.agent_route() && matches!(asked, Asker::Spoken | Asker::Written { quoted: false, .. })
 }
 
+/// A quoted say has already passed the say service's admission checks.
+/// Its framing is for local models only. Never forward it as a user request.
+pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
+    let reason = if let Some(words) = crate::say::quoted_words(turn) {
+        match play_words(
+            shared,
+            (request, Instant::now()),
+            (words, None, crate::say::tts_cache::MOST_FRAMES as usize),
+            "quoted say",
+            false,
+        )
+        .await
+        {
+            None => return,
+            Some((0, _)) => Fault::StalledResponse,
+            Some(_) => return complete_fixed(shared, request).await,
+        }
+    } else {
+        Fault::Protocol
+    };
+    shared
+        .emit(ProviderOutput::TurnFailed {
+            request,
+            stage: FailedStage::AwaitingResponse,
+            reason,
+        })
+        .await;
+}
+
 pub(super) async fn answer(
     shared: &Shared,
     (request, scope): (u64, Option<crate::memory_scope::ScopeLease>),

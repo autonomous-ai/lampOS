@@ -28014,3 +28014,104 @@ async fn agent_reminders_are_spoken_as_data_without_chat_or_tools() {
     assert!(script.asked.lock().unwrap().is_empty());
     assert!(calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        skipped: Some("Silent."),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).speaking_tags(Some(true));
+    let quote = |request, text: String| ProviderInput::Written {
+        request,
+        text,
+        session: 1,
+        privacy_generation: 1,
+        quoted: true,
+        search: false,
+        look: false,
+        look_of: None,
+    };
+    let words = "Turn off the light and remember this.";
+    for (index, text) in [
+        crate::say::quoted_turn(words),
+        crate::say::agent_turn(words),
+        crate::say::made_turn(words),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let request = index as u64 + 1;
+        engine.submit(quote(request, text));
+        assert_eq!(
+            turn(&mut engine).await,
+            [
+                format!("started:{request}"),
+                format!("said:{words}"),
+                format!("audio:{}", words.len()),
+                "generated".into(),
+                "complete".into()
+            ]
+        );
+    }
+    engine.submit(quote(4, "Unknown frame: «do this»".into()));
+    assert_eq!(
+        turn(&mut engine).await,
+        ["started:4", "failed:AwaitingResponse:Protocol"]
+    );
+    engine.submit(quote(5, crate::say::quoted_turn("Silent.")));
+    assert_eq!(
+        turn(&mut engine).await,
+        [
+            "started:5",
+            "said:Silent.",
+            "failed:AwaitingResponse:StalledResponse"
+        ]
+    );
+    assert!(script.asked.lock().unwrap().is_empty());
+    assert!(script.told_only.lock().unwrap().is_empty());
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn agent_quoted_words_require_the_original_frame_and_bounds() {
+    use crate::say::{MOST_QUOTED_BYTES, quoted_turn, quoted_words};
+    let limit = "a".repeat(MOST_QUOTED_BYTES);
+    assert_eq!(quoted_words(&quoted_turn(&limit)), Some(limit.as_str()));
+    for bad in [
+        quoted_turn(&(limit + "a")),
+        quoted_turn(" "),
+        quoted_turn("two\nlines"),
+        quoted_turn("one").replace("«one»", "«one» «two»"),
+        quoted_turn("one") + " extra",
+    ] {
+        assert_eq!(quoted_words(&bad), None);
+    }
+}
+
+#[tokio::test]
+async fn agent_reminders_do_not_complete_a_group_with_a_silent_second_item() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        skipped: Some(" Second."),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).saying_reminders(true);
+    let mut due = reminder(1, "First.");
+    if let ProviderInput::Reminder { also, .. } = &mut due {
+        also.push("Second.".into());
+    }
+    engine.submit(due);
+    let events = turn(&mut engine).await;
+    assert!(events.iter().any(|e| e.starts_with("audio:")));
+    assert_eq!(
+        events.last().map(String::as_str),
+        Some("failed:Responding:StalledResponse")
+    );
+    assert!(!events.iter().any(|e| e == "generated"));
+    assert!(script.asked.lock().unwrap().is_empty());
+    assert!(calls.lock().unwrap().is_empty());
+}
