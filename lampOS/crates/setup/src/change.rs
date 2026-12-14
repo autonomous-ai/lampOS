@@ -797,7 +797,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         // The journal says only how long the words are, never them.
         // The energy is worked out once, here, and kept: it never restarts
         // the voice, which the words alone shape (#6893). A derived level is
-        // the keyword table's; with LAMP_ENERGY_FROM_MODEL=on lamp-cloud says
+        // the keyword table's. For movement lamp-cloud publishes
         // the model's in its place (#7314).
         // A level the owner chose stays through a save of words alone; only
         // a derived one is derived again (the first builder's 18:36 on

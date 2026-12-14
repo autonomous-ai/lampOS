@@ -2097,3 +2097,8 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+## Mức năng lượng (#10529)
+
+Khi người dùng đã chọn mức năng lượng, đèn giữ nguyên mức đó. Nếu chưa chọn, dịch vụ
+đám mây có thể ước tính mức năng lượng từ lời mô tả nhân vật đã lưu.

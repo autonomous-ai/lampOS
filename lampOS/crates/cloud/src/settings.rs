@@ -210,7 +210,7 @@ const ENERGY_EVERY: Duration = Duration::from_secs(5);
 /// (#7438). None kept, or one that does not read, is level 1. Inert
 /// data, so no switch: the body reads it only with its own. Without a bus,
 /// or a topic it can publish, it only waits. With a `rater`
-/// (`LAMP_ENERGY_FROM_MODEL=on`, #7314) a level not chosen in the app is
+/// (#7314) a level not chosen in the app is
 /// the model's for the kept words, asked once per new words.
 pub async fn tell_energy(
     dir: PathBuf,

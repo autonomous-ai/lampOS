@@ -163,20 +163,13 @@ fn main() -> ExitCode {
     // second.json, when the unit hands it in as `second`, names the relay.
     let hermes_key = key.clone();
     let hermes_second = std::fs::read_to_string(credentials.join("second")).ok();
-    // The energy level from the model, once per saved words (#7314): only
-    // with LAMP_ENERGY_FROM_MODEL=on, on the same relay and key.
-    let energy_rater = lamp_cloud::energy_rate::on_from(
-        std::env::var(lamp_cloud::energy_rate::SWITCH)
-            .ok()
-            .as_deref(),
+    // Derive movement energy only for saved words without an explicit level.
+    let energy_rater = lamp_cloud::energy_rate::Rater::new(
+        &lamp_cloud::hermes_llm::relay_base(hermes_second.as_deref()),
+        &key,
     )
-    .then(|| {
-        lamp_cloud::energy_rate::Rater::new(
-            &lamp_cloud::hermes_llm::relay_base(hermes_second.as_deref()),
-            &key,
-        )
-    })
-    .and_then(|rater| rater.map_err(|why| say(&why)).ok());
+    .map_err(|why| say(&why))
+    .ok();
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // The person's own model for the agent too (#8735), with LAMP_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
