@@ -1529,7 +1529,7 @@ pub async fn known_once_decided(
 /// Beside the eyes' known file: `-unsure`, the known file's words moved
 /// there (its face to `-unsure-face`) while the eyes hold the one known
 /// with no print read as theirs since a gap (`lamp-eyes`'
-/// `who::hold_unsure`, `LAMP_FACE_KNOWN_UNSURE`, #5738). The known file is
+/// `who::hold_unsure`, #5738). The known file is
 /// gone meanwhile: every reader of it sees nobody known.
 pub fn known_unsure_of(known: &Path) -> PathBuf {
     let mut beside = known.as_os_str().to_owned();

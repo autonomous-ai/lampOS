@@ -89,7 +89,6 @@ fn main() {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Switches {
     known_hold: bool,
-    known_unsure: bool,
     known_on_id: bool,
     refound: bool,
     sticky: bool,
@@ -117,7 +116,6 @@ impl Switches {
         };
         Self {
             known_hold: on(who::KNOWN_HOLD_ENVIRONMENT),
-            known_unsure: on(who::KNOWN_UNSURE_ENVIRONMENT),
             known_on_id: on(who::KNOWN_ON_ID_ENVIRONMENT),
             refound: on(who::REFOUND_ENVIRONMENT),
             sticky: on(who::STICKY_ENVIRONMENT),
@@ -134,7 +132,6 @@ impl Switches {
     fn from_environment() -> Self {
         Self {
             known_hold: who::known_hold_on(),
-            known_unsure: who::known_unsure_on(),
             known_on_id: who::known_on_id_on(),
             refound: who::refound_on(),
             sticky: who::sticky_on(),
@@ -151,7 +148,6 @@ impl Switches {
     fn held(self) -> Held {
         Held::new(self.known_hold)
             .following(bus_out::follows_on(self.known_hold, self.refound))
-            .unsure_holds(self.known_unsure)
             .holds_on_id(self.known_on_id)
             .sticky(self.sticky)
             .follows_near(self.follow_near)
@@ -821,6 +817,25 @@ mod tests {
         assert!(!switches.takeover_score);
         assert!(switches.held().on());
         assert!(!Switches::default().held().on());
+    }
+
+    #[test]
+    fn replay_keeps_an_uncertain_match_private_with_the_hold_alone() {
+        let mut held = Switches::from_unit("Environment=LAMP_FACE_KNOWN_HOLD=on").held();
+        let now = Instant::now();
+        held.matched(now, Some("f3".into()));
+        let check = now + who::RECOGNISE_EVERY;
+        assert_eq!(held.unprinted(check, false, None), who::Unprinted::Unsure);
+        assert_eq!(
+            held.unprinted(check, true, Some("f3")),
+            who::Unprinted::Unsure
+        );
+        assert!(who::recognise_due_unsure(
+            Some(check),
+            held.unsure(),
+            true,
+            check + who::REFOUND_RETRY
+        ));
     }
 
     fn recorded(look: u64, taking: bool) -> Recorded {
