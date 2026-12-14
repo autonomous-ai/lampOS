@@ -1,5 +1,5 @@
 //! The character's energy level worked out by the model from the owner's
-//! words (#7314), off unless `LAMP_ENERGY_FROM_MODEL=on`. One short call to
+//! words (#7314). One short call to
 //! the voice's DeepSeek on the company relay ([`crate::hermes_llm`]'s base,
 //! model and key, which lamp-cloud already holds), only when the kept words
 //! are new: once per save, never per turn. A level the owner picked in the
@@ -12,19 +12,12 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// The switch.
-pub const SWITCH: &str = "LAMP_ENERGY_FROM_MODEL";
 /// The longest one rating is waited for, its one retry included.
 pub const WITHIN: Duration = Duration::from_secs(10);
 /// The wait after a failed rating before the same words are asked again.
 pub const RETRY_FIRST: Duration = Duration::from_secs(60);
 /// The longest that wait grows to, doubling after each failure.
 pub const RETRY_CAP: Duration = Duration::from_secs(30 * 60);
-
-/// Whether the switch is exactly `on`.
-pub fn on_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// What the model is asked, the words quoted after the question.
 pub fn prompt(words: &str) -> String {
@@ -186,7 +179,6 @@ mod tests {
             assert_eq!(level_in(none), None, "{none:?}");
         }
         assert!(prompt("quick to laugh").ends_with("\"quick to laugh\""));
-        assert!(!on_from(None) && !on_from(Some("ON")) && on_from(Some("on")));
     }
 
     #[test]
@@ -219,6 +211,49 @@ mod tests {
             }
         });
         (format!("http://{address}/v1/deepseek"), asked)
+    }
+
+    #[tokio::test]
+    async fn an_explicit_energy_keeps_character_words_out_of_the_relay() {
+        use lamp_msgs::Energy;
+        use std::sync::atomic::Ordering;
+        let (base, asks) = relay(r#"{"choices":[{"message":{"content":"5"}}]}"#).await;
+        let dir = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        std::fs::write(dir.path().join("energy"), "2\nchosen\n").unwrap();
+        std::fs::write(dir.path().join("character"), "bright and cheerful").unwrap();
+        let task = tokio::spawn(crate::settings::tell_energy(
+            dir.path().to_owned(),
+            Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            Some(Rater::new(&base, "key").unwrap()),
+        ));
+        let wait = |level, chosen| {
+            let bus = &bus;
+            async move {
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    loop {
+                        if bus
+                            .latest(Energy::TOPIC)
+                            .unwrap()
+                            .and_then(|m| m.parse::<Energy>().ok())
+                            == Some(Energy { level, chosen })
+                        {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                })
+                .await
+                .unwrap();
+            }
+        };
+        wait(2, true).await;
+        assert_eq!(asks.load(Ordering::SeqCst), 0);
+        std::fs::write(dir.path().join("energy"), "2\nderived\n").unwrap();
+        wait(5, false).await;
+        assert_eq!(asks.load(Ordering::SeqCst), 1);
+        task.abort();
     }
 
     /// #7314: the model is asked once for the same words, again for new
