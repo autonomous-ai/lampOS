@@ -2988,15 +2988,49 @@ fn answer_begins_over_with(
     session
 }
 
-/// The answer arrives while the rule waits on a line from across the room.
-/// Its first block waits for the line's judgement, the line is judged on
-/// its own blocks until its last chance, well under the asker then it is
-/// let go, and the answer plays. Left to the duplex rule, it was admitted a
-/// block into the answer and replaced it, as "¿Qué?" replaced the answer at
-/// 14:21. A line at ±300 begins 0.4 s after the asker's turn ended, and the
-/// answer arrives 0.2 s into it.
+/// The provider answers both lines. Only the second may reach the speaker.
+/// The detector sees a 400 ms call, 900 ms silence, then a 1 s request.
 #[test]
-fn with_asker_first_a_line_the_answer_begins_over_is_let_go_and_the_answer_plays() {
+fn speak_now_name_pause_request_only_the_request_reaches_playback() {
+    let _one = one_session();
+    fn script(block: u64) -> f32 {
+        if (50..90).contains(&block) || (180..280).contains(&block) {
+            SPEECH
+        } else {
+            QUIET
+        }
+    }
+    let session = run_policy_with_peers(
+        TurnTaking::Duplex,
+        6,
+        script,
+        EndpointRig::double(delayed(0.95, Duration::from_millis(60))),
+        Some(ProviderReply {
+            after_end: Duration::from_millis(500),
+            packets: 5,
+            only_first: false,
+        }),
+        None,
+        PeerMode::Stepped,
+        Lamp {
+            end_silence_blocks: Some(60),
+            levels: Some(|block| if script(block) == SPEECH { 2_000 } else { 20 }),
+            echo: Some(over_at_1000),
+            ..Lamp::default()
+        },
+    );
+    session.result.as_ref().unwrap();
+    assert_eq!(session.seen.requests.len(), 2);
+    let writes = session.events("speaker_first_write");
+    assert_eq!(writes.len(), 1, "{writes:?}");
+    assert_eq!(writes[0]["turn"], session.seen.requests[1].request);
+    assert_eq!(session.events("speech_final_sample_retired").len(), 1);
+}
+
+/// Even if a quieter voice would previously have been let go, the first
+/// answer cannot wait for the other person to finish and play late.
+#[test]
+fn speak_now_a_quieter_line_cancels_the_waiting_answer() {
     use crate::asker_first::Mode;
     let _one = one_session();
     fn script(block: u64) -> f32 {
@@ -3014,37 +3048,13 @@ fn with_asker_first_a_line_the_answer_begins_over_is_let_go_and_the_answer_plays
         }
     }
     let session = answer_begins_over(Mode::On, script, levels);
-    assert_eq!(
-        session.seen.requests.len(),
-        1,
-        "{:?}",
-        session.seen.requests
-    );
-    let said = session.events("asker_first");
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(
-        (said[0]["acted"].as_bool(), said[0]["judged"].as_str()),
-        (Some(true), Some("at_its_last_chance")),
-        "{said:?}"
-    );
-    // The answer's first block waited for the line's judgement, no more than
-    // 0.3 s, then played and was not cut.
-    let held = session.events("asker_first_answer_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    let began = session.events("speaker_first_write")[0]["at_us"]
-        .as_u64()
-        .unwrap();
-    let let_go = said[0]["at_us"].as_u64().unwrap();
-    let arrived = session.events("provider_first_audio")[0]["at_us"]
-        .as_u64()
-        .unwrap();
-    assert!(began >= let_go, "{began} {let_go}");
-    assert!(began - arrived <= 300_000, "held {} us", began - arrived);
+    assert!(!session.events("provider_first_audio").is_empty());
+    assert!(session.events("speaker_first_write").is_empty());
     let finished = session.events("turn_finished");
     assert!(
         finished
             .iter()
-            .all(|row| row["outcome"] != "user_interrupted"),
+            .any(|row| row["outcome"] == "person_speaking"),
         "{finished:?}"
     );
     // Without the rule the line takes the turn before the answer comes.

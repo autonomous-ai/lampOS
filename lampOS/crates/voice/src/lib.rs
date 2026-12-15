@@ -163,6 +163,7 @@ pub mod world_told;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).
 #[cfg(unix)]
 pub mod silent_capture;
+pub mod speak_now;
 pub mod spoken_stop;
 pub mod turned_away;
 pub mod untied_going_on;

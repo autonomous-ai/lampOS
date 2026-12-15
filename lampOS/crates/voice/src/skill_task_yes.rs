@@ -704,8 +704,7 @@ pub struct Here {
     /// read-back and an app make's code are said).
     pub owner_sees_alone: bool,
     /// The owner asked for this skill by voice within
-    /// [`crate::told_when_asked::WITHIN_MS`], with
-    /// [`crate::told_when_asked::ENVIRONMENT`] on: its ask is said in the
+    /// [`crate::told_when_asked::WITHIN_MS`]. Its ask is said in the
     /// lamp's quiet hours too (#7180), every other guard as it is.
     pub asked_by_voice: bool,
 }
@@ -749,8 +748,7 @@ pub fn asked_aloud(
     }))?;
     if here.quiet_hours {
         eprintln!(
-            "lamp-voice: a skill's task ask is said in the lamp's quiet hours: its owner asked for it by voice ({})",
-            crate::told_when_asked::ENVIRONMENT
+            "lamp-voice: a skill's task ask is said in the lamp's quiet hours: its owner asked for it by voice"
         );
     }
     eprintln!(
@@ -779,7 +777,6 @@ pub fn asked_aloud_here(skill: &str) -> Result<String, String> {
             // the function the call named (lamp-ee17 on #8437, 24 Nov 05:4x:
             // a skill whose tool is not its name was refused in quiet hours).
             asked_by_voice: quiet_hours
-                && crate::told_when_asked::on()
                 && asked_by_voice_in(
                     Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
                     skill,
@@ -1060,22 +1057,20 @@ pub fn approve_by(manage: &Path, control: &Path, asks: &Asks) -> Result<Value, S
 }
 
 /// Whether the owner asked for `skill` by voice within
-/// [`crate::told_when_asked::WITHIN_MS`] (`LAMP_TOLD_WHEN_ASKED`, on in the
-/// product): its run waits on this yes, so the yes runs it (#8415). The ask
+/// [`crate::told_when_asked::WITHIN_MS`]: its run waits on this yes, so the yes runs it (#8415). The ask
 /// is kept under the function the call named (`skill_named::function_of`):
 /// the skill's `tool` when the model called it by its tool, which is often
 /// not the skill's name (`sit-back`'s `wellbeing_nudges`; Thirteen's P2 on
 /// #8437), and under the skill's own name beside it
 /// (`told_when_asked::keep_asked`, #8475), so both are looked for.
 pub fn asked_aloud_now(skill: &str, tool: Option<&str>) -> bool {
-    crate::told_when_asked::on()
-        && asked_aloud_in(
-            Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
-            skill,
-            tool,
-            // The record's own clock, the boot clock (#8475).
-            lamp_services::task_no_yes::boot_ms(),
-        )
+    asked_aloud_in(
+        Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
+        skill,
+        tool,
+        // The record's own clock, the boot clock (#8475).
+        lamp_services::task_no_yes::boot_ms(),
+    )
 }
 
 /// [`asked_aloud_now`] in the spoken asks kept at `path`, at `now_ms`.

@@ -1720,10 +1720,6 @@ fn worker_command(
             role,
             var(crate::skill_named::ENVIRONMENT).as_deref(),
         ))
-        .envs(told_when_asked_worker_environment(
-            role,
-            var(crate::told_when_asked::ENVIRONMENT).as_deref(),
-        ))
         .envs(app_triggers_worker_environment(
             role,
             var(crate::app_triggers::ENVIRONMENT).as_deref(),
@@ -2670,18 +2666,6 @@ fn skill_named_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::skill_named::ENVIRONMENT, "on"))
-}
-
-// A skill the heard words named, its owner heard saying it, is kept as
-// their spoken ask, so its task's first yes may be asked in quiet hours
-// (`told_when_asked`, #7180): the exact `on`, to the second route, whose
-// named call it is.
-fn told_when_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::told_when_asked::ENVIRONMENT, "on"))
 }
 
 // Only the second route inherits an exact `on` for the old switch.
@@ -3961,13 +3945,6 @@ mod tests {
                         "LAMP_SKILL_NAMED",
                         ["second"].as_slice(),
                     ),
-                    // Its owner's spoken ask of a named skill kept: the
-                    // second route alone (#7180).
-                    (
-                        told_when_asked_worker_environment,
-                        "LAMP_TOLD_WHEN_ASKED",
-                        ["second"].as_slice(),
-                    ),
                     // A final line that is a running app's trigger told to
                     // it: the second route alone (#7415 piece 6).
                     (
@@ -4249,7 +4226,6 @@ mod tests {
                     crate::tools::reminders_asked::ENVIRONMENT,
                     crate::tools::skill_asked::ENVIRONMENT,
                     crate::skill_named::ENVIRONMENT,
-                    crate::told_when_asked::ENVIRONMENT,
                     crate::app_triggers::ENVIRONMENT,
                     crate::tools::make_skill_asked::ENVIRONMENT,
                     crate::remember::THREADS_ENVIRONMENT,
@@ -4675,7 +4651,6 @@ mod tests {
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TIMER_ASKS_HOW_LONG=on",
                     "LAMP_TOLD_DATES=on",
-                    "LAMP_TOLD_WHEN_ASKED=on",
                     "LAMP_VOICE_DAY_TALLY=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
                 ],

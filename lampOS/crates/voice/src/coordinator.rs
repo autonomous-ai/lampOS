@@ -49,7 +49,8 @@ use lamp_audio::{
 };
 #[cfg(not(test))]
 use lamp_ipc::monotonic_us;
-use lamp_msgs::audio_continuity::{INPUT_LEASE_US, Stamp};
+pub(crate) use lamp_msgs::audio_continuity::INPUT_LEASE_US;
+use lamp_msgs::audio_continuity::Stamp;
 use lamp_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
     OutputOwner, OutputPermit, Permission, PlaybackToken, Snapshot, TurnOwner,
@@ -1396,6 +1397,37 @@ impl Reply {
     fn invitation_reached_speaker(&self) -> bool {
         self.reached_speaker()
             && (self.had_audio || self.notice.origin() != SpeechOrigin::FailureNotice)
+    }
+
+    fn awaiting_start(&self) -> bool {
+        self.local_input_ended && !self.reached_speaker() && self.handed == 0
+    }
+
+    fn may_begin(
+        &self,
+        arbiter: &crate::speak_now::Arbiter,
+        snapshot: Snapshot,
+        lamp_began: Option<u64>,
+    ) -> std::result::Result<(), &'static str> {
+        use crate::speak_now::Source;
+        let source = if self.reminder.is_some() {
+            Source::Reminder
+        } else if self.input_sequence == 0 && !self.news.is_empty() {
+            Source::News
+        } else if self.say.as_ref().is_some_and(|ticket| ticket.unasked())
+            || lamp_began == Some(self.owner.turn())
+        {
+            Source::Unasked
+        } else {
+            Source::Answer
+        };
+        let night = matches!(source, Source::Unasked | Source::News) && sleep_line_quiet_hours();
+        arbiter.may_start(
+            self.owner.turn(),
+            source,
+            snapshot.playback().is_some(),
+            night,
+        )
     }
 
     fn has_speaker_chunk(&self) -> bool {
@@ -5809,8 +5841,6 @@ thread_local! {
     /// `TEST_FULL_LOOK`: taken by the loop as it starts.
     static TEST_TASK_NEWS: std::cell::RefCell<Option<crate::task_news::TaskNews>> =
         const { std::cell::RefCell::new(None) };
-    /// A loop test's `LAMP_TASK_NEWS_AT_PAUSE=on` (#560), as `TEST_FULL_LOOK`.
-    static TEST_NEWS_AT_PAUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's speech cache for the hold's sleep line (#3748), as
     /// `TEST_TASK_NEWS`.
     static TEST_SPEECH_CACHE: std::cell::RefCell<Option<std::sync::Arc<crate::say::tts_cache::TtsCache>>> =
@@ -5821,10 +5851,8 @@ thread_local! {
     /// A loop test's say service (`LAMP_SAY=on`, #939), as `TEST_TASK_NEWS`.
     static TEST_SAYS: std::cell::RefCell<Option<crate::say::Says>> =
         const { std::cell::RefCell::new(None) };
-    /// A loop test's `LAMP_SKILL_SAY_WAITS=on` (#8773), as `TEST_NEWS_AT_PAUSE`.
-    static TEST_SKILL_SAY_WAITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_AIR_FACTS=on`, for the Stuffy air skill's line
-    /// told to the provider workers (#8773), as `TEST_NEWS_AT_PAUSE`.
+    /// told to the provider workers (#8773), as `TEST_TASK_NEWS`.
     static TEST_AIR_FACTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes link, as `TEST_TASK_NEWS`, with its
     /// The camera following the eyes, as on a product lamp (#2233).
@@ -6543,15 +6571,6 @@ fn conversation_with_gate_inner(
     // A make still under way whose turn a stall cut: thinking with no turn
     // until its line, bounded (#7418).
     let mut make_held = MakeHeld::default();
-    // Told at the first pause of a second, not after 15 s with no turn
-    // (#560, `LAMP_TASK_NEWS_AT_PAUSE=on`).
-    let news_at_pause = crate::task_news::at_pause(
-        std::env::var(crate::task_news::AT_PAUSE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
-    #[cfg(test)]
-    let news_at_pause = news_at_pause || TEST_NEWS_AT_PAUSE.with(std::cell::Cell::get);
     leases.keep(rig, owner, &mut stalls)?;
     // What other parts ask the voice to say, skills first (#939,
     // `LAMP_SAY=on`).
@@ -6564,21 +6583,8 @@ fn conversation_with_gate_inner(
     } else {
         None
     };
-    // A skill's say nobody asked for waits out a person's talk with the
-    // lamp, and a minute after it ends, on the clock of `voice/state`
-    // (`LAMP_SKILL_SAY_WAITS=on`, #8773; lamp-skills' after-talk wait,
-    // #9062); a line of the lamp's own is no talk. None without the switch,
-    // and nothing changes.
-    #[cfg(test)]
-    let skill_say_waits = crate::say::waits_on() || TEST_SKILL_SAY_WAITS.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let skill_say_waits = crate::say::waits_on();
-    let mut talk = (says.is_some() && skill_say_waits).then(crate::say::Talk::default);
-    // The Stuffy air skill's own line, said whole, is the air's note told
-    // to the provider workers (#8773): with `LAMP_AIR_FACTS=on` and, so that
-    // #8773 changes nothing on a product lamp until it is on,
-    // `LAMP_SKILL_SAY_WAITS=on` too ([`tells_air_said`]). When it was, until
-    // each has been sent it.
+    // Only a person's turn starts the after-talk hold.
+    let mut talk = says.as_ref().map(|_| crate::say::Talk::default());
     #[cfg(test)]
     let air_facts = crate::air_told::on() || TEST_AIR_FACTS.with(std::cell::Cell::get);
     #[cfg(not(test))]
@@ -6586,7 +6592,7 @@ fn conversation_with_gate_inner(
     let mut air_said_owed: Option<u64> = None;
     if talk.is_some() {
         eprintln!(
-            "lamp-voice: a skill's say nobody asked for, under priority {}, waits out a talk and {} s after it (LAMP_SKILL_SAY_WAITS)",
+            "lamp-voice: a skill's say nobody asked for, under priority {}, waits out a talk and {} s after it",
             crate::say::URGENT_FROM,
             crate::say::HOLD_AFTER_TALK_US / 1_000_000
         );
@@ -6771,11 +6777,8 @@ fn conversation_with_gate_inner(
         .then(crate::asker_first::AskerFirst::default);
     // The line the asker rule waits on: its candidate, the turn whose
     // answer is awaited, where its own speech began and its last chance.
-    // The answer's first block waits for it until then.
     let mut asker_waited: Option<(crate::admission::CandidateId, u64, u64, u64)> = None;
-    // The line the answer was last held for, so that `asker_first_answer_held`
-    // is recorded once a line.
-    let mut asker_held_for: Option<crate::admission::CandidateId> = None;
+    let mut arbiter = crate::speak_now::Arbiter::default();
     // Recorded only: a candidate taken at once, followed as `on` would
     // follow it, `(turn, own start, last chance)`, until `on` would have
     // decided it, so that `record` gives `on`'s judgement (the reviewer on
@@ -9659,6 +9662,13 @@ fn conversation_with_gate_inner(
                 monotonic_us(),
                 trace,
             )?;
+            arbiter.observe(
+                heard >= crate::activity::SILENCE_PROBABILITY,
+                reply
+                    .as_ref()
+                    .filter(|r| r.awaiting_start())
+                    .map(|r| r.owner.turn()),
+            );
             rise.sample(frame.read_completed_at_us);
             // A sound let go while the own line waited goes on with each
             // block of speech, and ends after a gap of quiet (#2602).
@@ -11257,33 +11267,6 @@ fn conversation_with_gate_inner(
         }
         let prior_speaker_sequence = speaker_sequence;
         settle_duplex_yield_before_dispatch(&playback_mask, reply, monotonic_us(), trace)?;
-        // While the asker rule waits on a line and the answer has not begun,
-        // the answer's first block waits for the line's judgement, no later
-        // than its last chance (about 0.26 s after it began): the line is
-        // judged in the clear. Over the reply's first 0.2 to 0.45 s the
-        // evidence cannot tell a person from the lamp, and the asker's own
-        // follow-up after a soft "um" was let go on its soft start alone
-        // (the reviewer on #1197).
-        let hold_for_line = asker_waited
-            .filter(|(.., last_chance_at_us)| monotonic_us() < *last_chance_at_us + BLOCK_US)
-            .filter(|_| {
-                reply.as_ref().is_some_and(|current| {
-                    current.playback.is_none() && current.notice.origin() == SpeechOrigin::Provider
-                })
-            });
-        if let Some((id, turn, ..)) = hold_for_line
-            && asker_held_for != Some(id)
-            && reply
-                .as_ref()
-                .is_some_and(|current| current.cloud.started && current.has_speaker_chunk())
-        {
-            asker_held_for = Some(id);
-            record(
-                trace,
-                json!({"kind":"asker_first_answer_held","turn":turn,"candidate":id,"at_us":monotonic_us(),
-                    "boundary":"the answer's first block waits for the line the asker rule waits on, until its last chance"}),
-            )?;
-        }
         // The unplug authority lost, or the say's asker cancelled it on its
         // own connection: only the turn that ticket rides on is cut.
         if let Some(why) = reply
@@ -11316,19 +11299,29 @@ fn conversation_with_gate_inner(
             )?;
             last_publish = monotonic_us();
         }
-        let notice_attempt = if hold_for_line.is_some() {
-            None
-        } else {
-            dispatch_speaker_chunk(
-                owner,
-                reply,
-                &mut rig.speaker.channels.data,
-                &mut speaker_pending,
-                &mut speaker_sequence,
-                &mut snapshot,
-                &mut playback_mask,
-            )?
-        };
+        // Check after capture and all revocations, before issuing a permit.
+        // A later silence must never release an old answer.
+        if let Some(current) = reply.as_ref()
+            && current.awaiting_start()
+            && speaker_pending.is_none()
+            && (current.has_speaker_chunk() || current.notice.has_chunk())
+            && let Err(why) = current.may_begin(&arbiter, snapshot, lamp_began)
+        {
+            cancel_reply(owner, reply, trace, why)?;
+            provider_queue.clear();
+            snapshot = owner.snapshot(now())?;
+            rig.publish(snapshot)?;
+            last_publish = monotonic_us();
+        }
+        let notice_attempt = dispatch_speaker_chunk(
+            owner,
+            reply,
+            &mut rig.speaker.channels.data,
+            &mut speaker_pending,
+            &mut speaker_sequence,
+            &mut snapshot,
+            &mut playback_mask,
+        )?;
         if let Some(news) = playback_mask
             .listen_gaps()
             .and_then(|gaps| gaps.take_news())
@@ -11412,9 +11405,8 @@ fn conversation_with_gate_inner(
             let spoken_say = current.answer_say(&speaker_pending, snapshot);
             // The Stuffy air skill's own line said whole: the air's note
             // counts as told, so the model is not told for three hours that
-            // it may suggest a window (`LAMP_AIR_FACTS` with
-            // `LAMP_SKILL_SAY_WAITS`, #8773).
-            if tells_air_said(air_facts, skill_say_waits, spoken_say.as_deref()) {
+            // it may suggest a window (`LAMP_AIR_FACTS`, #8773).
+            if tells_air_said(air_facts, spoken_say.as_deref()) {
                 air_said_owed = Some(monotonic_us());
             }
             sleep_owed.turn_ended(current, &speaker_pending, snapshot);
@@ -11518,7 +11510,7 @@ fn conversation_with_gate_inner(
             if told {
                 air_said_owed = None;
                 eprintln!(
-                    "lamp-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (LAMP_AIR_FACTS, LAMP_SKILL_SAY_WAITS)"
+                    "lamp-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (LAMP_AIR_FACTS)"
                 );
                 record(trace, json!({"kind":"air_said","at_us":at_us}))?;
             }
@@ -11676,7 +11668,7 @@ fn conversation_with_gate_inner(
         );
         // What `voice/state` says of the turn that owns the lamp: the talk a
         // skill's say waits out reads the same state, at the same pass, as
-        // lamp-skills reads the topic (`LAMP_SKILL_SAY_WAITS`, #8773, #9062),
+        // lamp-skills reads the topic ( #8773, #9062),
         // and only a person's turn is one.
         let origin = reply.as_ref().map(|current| current.notice.origin());
         if let Some(talk) = talk.as_mut() {
@@ -12722,7 +12714,7 @@ fn conversation_with_gate_inner(
                 eprintln!("lamp-voice: the skill {skill}'s note ends unsaid: {why}");
             }
             // A talk with the lamp holds a skill's say nobody asked for while
-            // it is open and a minute after it ends (`LAMP_SKILL_SAY_WAITS`,
+            // it is open and a minute after it ends (
             // #8773): `talk` reads the state `voice/state` says, below.
             if let Some(talk) = talk.as_ref() {
                 says.hold_for_talk(talk.holds(say_now_us), say_now_us);
@@ -12730,11 +12722,11 @@ fn conversation_with_gate_inner(
                     let until_us = talk.held_until_us();
                     match until_us {
                         Some(until) => eprintln!(
-                            "lamp-voice: the skill {skill}'s say waits out a talk, {} s more (LAMP_SKILL_SAY_WAITS)",
+                            "lamp-voice: the skill {skill}'s say waits out a talk, {} s more",
                             until.saturating_sub(say_now_us) / 1_000_000
                         ),
                         None => eprintln!(
-                            "lamp-voice: the skill {skill}'s say waits out a talk, until a minute after it ends (LAMP_SKILL_SAY_WAITS)"
+                            "lamp-voice: the skill {skill}'s say waits out a talk, until a minute after it ends"
                         ),
                     }
                     record(
@@ -12877,7 +12869,7 @@ fn conversation_with_gate_inner(
             }
         }
         // A say a conversation held, begun at last, expired waiting, or let
-        // go unbegun with why (`LAMP_SKILL_SAY_WAITS`, #8773): one line each
+        // go unbegun with why ( #8773): one line each
         // for the journal, with when the talk it waited out ended, if it has.
         if let Some(says) = says.as_mut().filter(|_| talk.is_some()) {
             let talk_ended_us = talk.as_ref().and_then(crate::say::Talk::ended_us);
@@ -12898,7 +12890,7 @@ fn conversation_with_gate_inner(
                     } => (skill, held_since_us, false, Some(why)),
                 };
                 eprintln!(
-                    "lamp-voice: the skill {skill}'s say, held {} s for a conversation, {} (LAMP_SKILL_SAY_WAITS)",
+                    "lamp-voice: the skill {skill}'s say, held {} s for a conversation, {}",
                     say_now_us.saturating_sub(held_since_us) / 1_000_000,
                     match (begun, why) {
                         (true, _) => "is begun now".to_owned(),
@@ -13675,20 +13667,7 @@ fn conversation_with_gate_inner(
                 watch.ask(name);
             }
         }
-        // News from an agent, told the way a chief of staff would: when
-        // someone is at the lamp (its eyes say so, or a person said
-        // something a moment ago; a bump is not a person, and a restart is
-        // not someone speaking: on lamp-4ace on 2026-10-15 the first build
-        // took the start of the service for it and told the empty office at
-        // 00:49:48), nothing has been said for a little while (or, with
-        // `LAMP_TASK_NEWS_AT_PAUSE=on`, at the first pause of a second, as
-        // a due reminder waits, #560), nothing is owed, and the room is not
-        // busy with other talk.
-        // A sign-in's news, put first, is told at the next pause whatever
-        // the switch says (#2602, finding 4): the person just asked for it,
-        // and its question has a deadline. Put first before the switch is
-        // looked at, so it goes ahead with the switch on too (the
-        // reviewer-lead's P2 on #2642).
+        // Task news and due reminders use the same measured pause.
         // A skill run's write held by lamp-services (#6432): read back as
         // the lamp's own turn under news' gates, at the first pause after
         // any turn, never in the quiet hours, once; the yes is the waiting
@@ -13698,7 +13677,7 @@ fn conversation_with_gate_inner(
         }
         if let Some(waits) = run_writes.as_mut()
             && !reminder_waiting
-            && crate::task_news::quiet_for_news(
+            && crate::speak_now::quiet_for_news(
                 true,
                 clock,
                 last_turn_us,
@@ -13772,7 +13751,7 @@ fn conversation_with_gate_inner(
             && snapshot.listening_ready(now())
             && crate::long_make::may_tell(
                 crate::services::owner_sees_alone_now(),
-                crate::task_news::quiet_for_news(
+                crate::speak_now::quiet_for_news(
                     false,
                     clock,
                     last_turn_us,
@@ -13834,7 +13813,7 @@ fn conversation_with_gate_inner(
         // someone there now (`task_news::someone_there`: a face, or speech
         // within about 15 s); else it waits, untold. And why news waiting
         // is held this tick, journaled once a reason, deciding nothing.
-        let paused_for_news = crate::task_news::quiet_for_news(
+        let paused_for_news = crate::speak_now::quiet_for_news(
             true,
             clock,
             last_turn_us,
@@ -13874,8 +13853,8 @@ fn conversation_with_gate_inner(
                     let quiet = if news.beat_first() {
                         crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
                     } else {
-                        crate::task_news::quiet_for_news(
-                            news.sign_in_waits() || news_at_pause,
+                        crate::speak_now::quiet_for_news(
+                            true,
                             clock,
                             last_turn_us,
                             last_spoke_us,
@@ -13981,7 +13960,7 @@ fn conversation_with_gate_inner(
             && {
                 // The sign-in's news put first before anything is asked of
                 // what is first.
-                let at_pause = news.sign_in_first() || news_at_pause || overdue_whole;
+                news.sign_in_first();
                 if news.beat_first() {
                     // A still-working beat: never over anyone, never at a
                     // pause, but once the talk is over (10 s, nobody heard
@@ -13990,8 +13969,8 @@ fn conversation_with_gate_inner(
                     // quiet never met them there (lamp-ee17, 28 Nov).
                     crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
                 } else {
-                    crate::task_news::quiet_for_news(
-                        at_pause,
+                    crate::speak_now::quiet_for_news(
+                        true,
                         clock,
                         last_turn_us,
                         last_spoke_us,
@@ -14025,8 +14004,7 @@ fn conversation_with_gate_inner(
             // is told with a skill's ticket, or while a skill asks for news:
             // each run takes its own task's news (the reviewer on #1042 and
             // #1223).
-            && let Some(told) = if news_at_pause
-                && !news_by_skill
+            && let Some(told) = if !news_by_skill
                 && ticket.is_none()
                 && !says.as_ref().is_some_and(|says| {
                     says.asks_for(crate::say::Source::Tasks, monotonic_us())
@@ -14049,7 +14027,7 @@ fn conversation_with_gate_inner(
                 trace,
                 json!({"kind":"task_news","at_us":clock,"key":told.key,"also":told.also,"provider_session":provider_session,
                     "retold":false,
-                    "at_pause":news_at_pause || crate::sign_in::is_news(&told.key),"since_turn_ms":clock.saturating_sub(last_turn_us) / 1_000}),
+                    "at_pause":true,"since_turn_ms":clock.saturating_sub(last_turn_us) / 1_000}),
             )?;
             snapshot = commit_written_turn(
                 owner,
@@ -15398,20 +15376,7 @@ fn words_heard(output: &ProviderOutput) -> bool {
         if !crate::not_speech::plain_words(text).is_empty())
 }
 
-fn reminder_quiet(
-    now_us: u64,
-    cycle_started_us: u64,
-    last_speech_us: u64,
-    last_capture_us: Option<u64>,
-) -> bool {
-    last_capture_us.is_some_and(|captured| {
-        now_us
-            .checked_sub(captured)
-            .is_some_and(|age| age <= INPUT_LEASE_US)
-    }) && now_us
-        .checked_sub(last_speech_us.max(cycle_started_us))
-        .is_some_and(|age| age >= 1_000_000)
-}
+use crate::speak_now::reminder_quiet;
 
 /// What a due reminder or news waits for (#939, (c)). A skill's `from` ask
 /// for what `source` keeps, if one waits, is taken: `Some(Some(ticket))`,
@@ -16692,15 +16657,9 @@ fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
     (quoted && role != "second").then_some("add-on says need the second route")
 }
 
-/// Whether a say answered `spoken` as the skill `spoken` tells the provider
-/// workers that the air's note is told (`Control::AirSaid`, #8773): the
-/// Stuffy air skill's own line ("maybe open a window"), with `air_facts`
-/// (`LAMP_AIR_FACTS=on`) and `skill_say_waits` (`LAMP_SKILL_SAY_WAITS=on`)
-/// both, so the model is not told for three hours that it may suggest a
-/// window. `LAMP_AIR_FACTS` is on in the product: without the new switch
-/// the note is told as before. Any other skill's say tells nothing.
-fn tells_air_said(air_facts: bool, skill_say_waits: bool, spoken: Option<&str>) -> bool {
-    air_facts && skill_say_waits && spoken == Some(crate::air_told::SKILL)
+/// Count a fully spoken air note once.
+fn tells_air_said(air_facts: bool, spoken: Option<&str>) -> bool {
+    air_facts && spoken == Some(crate::air_told::SKILL)
 }
 
 /// Tells `worker` the Stuffy air skill's line was said whole at `at_us`
