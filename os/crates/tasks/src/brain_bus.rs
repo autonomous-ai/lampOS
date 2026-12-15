@@ -200,12 +200,18 @@ fn publish_loop(receive: Receiver<Mirror>, mut out: Publishers, store: &Path) {
             // alone (a failed check counted would otherwise feed itself).
             let same = |old: &BrainConfig| old.engines == now.engines && old.store == now.store;
             if !config.as_ref().is_some_and(same) {
-                if now.check().is_ok() {
+                // A write that failed is tried again at the next look; a
+                // check that failed is not (it would fail again).
+                let before = errors;
+                let checked = now.check().is_ok();
+                if checked {
                     crate::runtime::publish(&mut out.config, &now, &mut errors);
                 } else {
                     errors = errors.saturating_add(1);
                 }
-                config = Some(now);
+                if !checked || errors == before {
+                    config = Some(now);
+                }
             }
         }
         match receive.recv_timeout(Duration::from_secs(1)) {
