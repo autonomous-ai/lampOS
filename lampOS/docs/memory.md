@@ -432,6 +432,17 @@ socket is refused before the eyes forget anything.
   `{"ok":false,"error":"not_allowed",...}`, and a bad id `bad_person`,
   without the store being asked anything. Both sockets are served by the
   one loop, a request at a time.
+- With `--bus-root`, each request on the narrow socket that produces an
+  answer also produces a numeric `memory/forget_calls` event. Timing starts
+  when the server has a whole line or an overlong request and ends after
+  the reply write attempt. Idle waits and incomplete requests dropped
+  without an answer are excluded. A failed write takes precedence over
+  the operation result and cannot tell you whether data changed.
+  The shared `lamp_ipc::service_call` worker publishes in order from a
+  bounded queue of 64. A full queue, shutdown or bus failure can lose
+  events. When the worker drains again it logs the number of queue drops.
+  Never infer a successful deletion or a complete count from this
+  best-effort feed. See [the message fields](msgs.md).
 - **Told:** a `forget_person` that was done is told on `memory/forgot` with
   the person's `p-` id, as a `forget_all` of that id is
   ([below](#forgets-told-on-the-bus-memoryforgot)). Its rules scope went in
