@@ -283,7 +283,7 @@ pub fn voice_answer_with(
             "Done. Say only one short line, in the language you speak now, that you are switching to the voice {name} now. Nothing else."
         )),
         Helper::Refused => say(NOT_SAVED),
-        Helper::NoAnswer | Helper::AnsweredOddly => say(NOT_CONFIRMED),
+        Helper::MissingHelperReply | Helper::AnsweredOddly => say(NOT_CONFIRMED),
         Helper::NotReached | Helper::NotAsked => say(NOT_REACHED),
     }
 }
@@ -331,7 +331,8 @@ pub enum Helper {
     Done,
     Refused,
     AnsweredOddly,
-    NoAnswer,
+    /// The change was sent. Tell the person that its outcome is unconfirmed.
+    MissingHelperReply,
     NotReached,
 }
 
@@ -340,7 +341,7 @@ impl Helper {
     pub fn of(reply: Option<&Option<Value>>) -> Self {
         match reply {
             None => Self::NotReached,
-            Some(None) => Self::NoAnswer,
+            Some(None) => Self::MissingHelperReply,
             Some(Some(reply)) if reply.get("done").is_some() => Self::Done,
             Some(Some(reply)) if reply.get("refused").is_some() => Self::Refused,
             Some(Some(_)) => Self::AnsweredOddly,
@@ -353,7 +354,7 @@ impl Helper {
             Self::Done => "done",
             Self::Refused => "refused",
             Self::AnsweredOddly => "answered oddly",
-            Self::NoAnswer => "gave no answer in time",
+            Self::MissingHelperReply => "gave no answer in time",
             Self::NotReached => "not reached",
         }
     }
@@ -412,7 +413,7 @@ pub fn answer_with(
         Helper::Refused => say(NOT_SAVED),
         // Connected and asked, with no answer read: the helper may have
         // written it and will restart the voice, so never "nothing changed".
-        Helper::NoAnswer | Helper::AnsweredOddly => say(NOT_CONFIRMED),
+        Helper::MissingHelperReply | Helper::AnsweredOddly => say(NOT_CONFIRMED),
         Helper::NotReached | Helper::NotAsked => say(NOT_REACHED),
     }
 }
@@ -724,7 +725,7 @@ mod tests {
                 Helper::NotAsked,
                 Helper::Done,
                 Helper::Refused,
-                Helper::NoAnswer,
+                Helper::MissingHelperReply,
             ] {
                 for (heard, onboarding) in [(true, false), (false, false), (true, true)] {
                     let line = journal_line(&args, heard, onboarding, helper);
