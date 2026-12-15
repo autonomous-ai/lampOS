@@ -21,7 +21,7 @@ use lamp_msgs::{
     SkillStage, Speech, StandAsked, Voice, VoiceState,
 };
 use lamp_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
-use lamp_skills::requested_audio::{self, Authority};
+use lamp_skills::requested_audio::Authority;
 use lamp_skills::routine::Permit;
 use lamp_skills::watch::{self, Out, Outs, Watches};
 use lamp_skills::{
