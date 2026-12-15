@@ -60,8 +60,8 @@ const SERVICES: &str = "services";
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`LAMP_VOICE_ROUTE=second`, bound
 /// `lamp_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
-/// voice asked out loud's `change_voice` beside it since the stacked voice
-/// step; before it 35: the language asked out loud's `change_language`
+/// voice asked out loud's `change_voice` beside it, #10737, with
+/// `LAMP_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
 /// since #10737, declared wherever root's change helper's socket is, a
 /// set-up lamp; before it 34:
 /// the desk
@@ -155,6 +155,10 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
             .position(|flag| flag == lamp_voice::sleep_asked::FLAG)
             .expect("the product's sleep flag");
         flags.insert(at + 1, lamp_voice::language_asked::FLAG.to_owned());
+        // The voice's beside it, as the product's chosen-voice switch says.
+        if std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT).as_deref() == Ok("on") {
+            flags.insert(at + 2, lamp_voice::language_asked::VOICE_FLAG.to_owned());
+        }
     }
     let (settings, rest) = lamp_voice::tools::take(&flags).unwrap();
     assert!(rest.is_empty(), "{rest:?}");

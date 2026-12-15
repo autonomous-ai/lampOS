@@ -120,7 +120,9 @@ the app's own `{"voice": name}` line to root's helper, which takes it from
 ("a man's voice") or an unknown name changes nothing: the model is told the
 names to offer. Louder, softer or a whisper is not a change of voice. Only
 for a line heard at the lamp, not during onboarding, and at most 3 changes
-of the language and the voice together in 10 minutes. The journal names a
+of the language and the voice together in 10 minutes. Declared only with
+`LAMP_CHOSEN_VOICE=on`, as the app's `voice.set` (without it the voice never
+reads the file). The voice in use again changes nothing. The journal names a
 voice from the list or `other`, never what was said.
 
 ## Where they are kept, and when they take

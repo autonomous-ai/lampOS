@@ -882,6 +882,7 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
     chosen.tools = crate::tools::Settings {
         sleep_asked: false,
         language_asked: false,
+        voice_asked: false,
         seen_activity: false,
         seen_posture: false,
         seen_voice_offer: false,

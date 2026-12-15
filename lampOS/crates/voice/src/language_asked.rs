@@ -46,17 +46,26 @@ pub const SENT_WITHIN: u64 = 600;
 /// restart each change makes.
 pub const SENT_FILE: &str = "/var/lib/lampOS/voice/language-asked";
 
-/// The provider worker's flag: the function is declared with it.
+/// The provider worker's flag: the functions are declared with it.
 pub const FLAG: &str = "--language-asked";
+/// The provider worker's flag for the voice's function, right after
+/// [`FLAG`]: only with the chosen voice's switch on
+/// (`LAMP_CHOSEN_VOICE=on`), as the app's `voice.set` is, since without it
+/// the voice never reads the file a change writes.
+pub const VOICE_FLAG: &str = "--voice-asked";
 
 /// [`FLAG`] on a lamp with root's change helper at `socket` (set up, as the
-/// app's changes need), nothing on one without: no switch of its own.
-pub fn arguments(socket: &Path) -> Vec<String> {
-    if socket.exists() {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
+/// app's changes need), and [`VOICE_FLAG`] after it with `chosen_voice`
+/// `on`; nothing on a lamp without the helper. No switch of its own.
+pub fn arguments(socket: &Path, chosen_voice: Option<&str>) -> Vec<String> {
+    if !socket.exists() {
+        return Vec::new();
     }
+    let mut flags = vec![FLAG.to_owned()];
+    if chosen_voice == Some("on") {
+        flags.push(VOICE_FLAG.to_owned());
+    }
+    flags
 }
 
 /// The languages the lamp speaks: code, English name, and the names it
@@ -123,9 +132,13 @@ pub fn is_tool(name: &str) -> bool {
     name == NAME || name == VOICE_NAME
 }
 
-/// Both functions, declared together.
-pub fn tools() -> Vec<Tool> {
-    vec![tool(), voice_tool()]
+/// The language's function, and the voice's with `voice` (its flag).
+pub fn tools(voice: bool) -> Vec<Tool> {
+    let mut tools = vec![tool()];
+    if voice {
+        tools.push(voice_tool());
+    }
+    tools
 }
 
 /// The voice's function: a name in the lamp's voices, as said.
@@ -144,7 +157,7 @@ pub fn voice_tool() -> Tool {
             "properties": {
                 "voice": {
                     "type": "string",
-                    "description": "The voice's name, as the person said it."
+                    "description": "The voice's name alone, as the person said it (\"Brian\", not \"Brian's voice\")."
                 }
             },
             "required": ["voice"]
@@ -192,7 +205,15 @@ pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &
         reply
     };
     let (told, line) = if name == VOICE_NAME {
-        let told = voice_answer_with(args, heard, onboarding, left, ask);
+        let now = crate::chosen_voice::voice(|key| std::env::var_os(key)).unwrap_or_else(|| {
+            crate::language::at_start()
+                .map_or(
+                    lamp_msgs::chosen_voice::ELEVENLABS_VOICES[0].0,
+                    |language| language.voice(),
+                )
+                .to_owned()
+        });
+        let told = voice_answer_with(args, heard, onboarding, &now, left, ask);
         (told, voice_journal_line(args, heard, onboarding, helper))
     } else {
         let told = answer_with(
@@ -229,6 +250,7 @@ pub fn voice_answer_with(
     args: &Value,
     heard: bool,
     onboarding: bool,
+    now: &str,
     left: usize,
     ask: impl FnOnce(&Value) -> Option<Option<Value>>,
 ) -> Value {
@@ -248,6 +270,11 @@ pub fn voice_answer_with(
     let Some(name) = known_voice(asked) else {
         return say(&format!("{NO_SUCH_VOICE} {}", voice_names()));
     };
+    if folded(now) == folded(name) {
+        return say(&format!(
+            "Nothing was changed. Say in a few words that you already speak in the voice {name}."
+        ));
+    }
     if left == 0 {
         return say(TOO_SOON);
     }
@@ -279,7 +306,14 @@ fn voice_names() -> String {
 /// The lamp's voice named `asked`, matched without case or accents, as the
 /// person said it, or none.
 fn known_voice(asked: &str) -> Option<&'static str> {
-    let asked = folded(asked);
+    // "Brian's", as a model may keep it from "use Brian's voice".
+    let trimmed = asked.trim();
+    let asked = folded(
+        trimmed
+            .strip_suffix("'s")
+            .or_else(|| trimmed.strip_suffix("’s"))
+            .unwrap_or(trimmed),
+    );
     if asked.is_empty() {
         return None;
     }
@@ -427,7 +461,12 @@ fn folded(text: &str) -> String {
     text.nfd()
         .filter(|c| !is_combining_mark(*c))
         .flat_map(char::to_lowercase)
-        .map(|c| if c == 'đ' { 'd' } else { c })
+        .flat_map(|c| match c {
+            'đ' => vec!['d'],
+            'ø' => vec!['o'],
+            'æ' => vec!['a', 'e'],
+            other => vec![other],
+        })
         .filter(|c| c.is_alphanumeric())
         .collect()
 }
@@ -703,9 +742,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("language-asked-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let socket = dir.join("change.sock");
-        assert!(arguments(&socket).is_empty());
+        assert!(arguments(&socket, None).is_empty());
         std::fs::write(&socket, "").unwrap();
-        assert_eq!(arguments(&socket), [FLAG]);
+        assert_eq!(arguments(&socket, None), [FLAG]);
         std::fs::remove_dir_all(&dir).unwrap();
         let flags = vec![FLAG.to_owned()];
         let (on, rest) = crate::tools::take(&flags).unwrap();
@@ -735,34 +774,62 @@ mod tests {
             ("juan carlos", "Juan Carlos"),
             ("Huyền", "Huyen"),
             ("Ngân", "Ngan"),
+            ("Brian's", "Brian"),
+            ("Rachel’s", "Rachel"),
         ] {
             let sent = RefCell::new(None);
-            let told = voice_answer_with(&json!({"voice": asked}), true, false, 3, |line| {
-                *sent.borrow_mut() = Some(line.clone());
-                Some(Some(json!({"done": {}})))
-            });
+            let told =
+                voice_answer_with(&json!({"voice": asked}), true, false, "Kimmy", 3, |line| {
+                    *sent.borrow_mut() = Some(line.clone());
+                    Some(Some(json!({"done": {}})))
+                });
             assert_eq!(sent.into_inner(), Some(json!({"voice": name})), "{asked}");
             assert!(said(&told).contains(name), "{told}");
         }
+    }
+
+    /// Reviewer 3's ask on #10737, kept: either form of an accent.
+    #[test]
+    fn voice_names_match_without_accents_in_either_form() {
+        use unicode_normalization::UnicodeNormalization;
+        for (asked, name) in [("Huyền", "Huyen"), ("Ngân", "Ngan"), ("Agustín", "Agustín")] {
+            let decomposed: String = asked.nfd().collect();
+            let composed: String = asked.nfc().collect();
+            assert_eq!(known_voice(&decomposed), Some(name), "{asked} decomposed");
+            assert_eq!(known_voice(&composed), Some(name), "{asked} composed");
+        }
+        assert_eq!(folded("Søren Børge"), "sorenborge");
+        assert_eq!(known_voice("Brian said hi"), None);
+        assert_eq!(known_voice("'s"), None);
+    }
+
+    /// The same voice again sends nothing and spends no change.
+    #[test]
+    fn the_voice_in_use_again_sends_nothing() {
+        let told = voice_answer_with(&json!({"voice": "brian's"}), true, false, "Brian", 3, never);
+        assert!(
+            said(&told).contains("already speak in the voice Brian"),
+            "{told}"
+        );
     }
 
     #[test]
     fn a_voice_is_sent_only_heard_known_and_within_the_shared_bound() {
         let adam = json!({"voice": "Adam"});
         assert_eq!(
-            said(&voice_answer_with(&adam, false, false, 3, never)),
+            said(&voice_answer_with(&adam, false, false, "Rachel", 3, never)),
             VOICE_NOT_HEARD
         );
         assert_eq!(
-            said(&voice_answer_with(&adam, true, true, 3, never)),
+            said(&voice_answer_with(&adam, true, true, "Rachel", 3, never)),
             crate::sleep_asked::NOT_NOW
         );
         assert_eq!(
-            said(&voice_answer_with(&adam, true, false, 0, never)),
+            said(&voice_answer_with(&adam, true, false, "Rachel", 0, never)),
             TOO_SOON
         );
         for kind in ["a man's voice", "nam", "Gandalf", ""] {
-            let told = voice_answer_with(&json!({"voice": kind}), true, false, 3, never);
+            let told = voice_answer_with(&json!({"voice": kind}), true, false, "Rachel", 3, never);
             if kind.is_empty() {
                 assert_eq!(said(&told), VOICE_ASK_WHICH);
             } else {
@@ -771,12 +838,19 @@ mod tests {
             }
         }
         assert_eq!(
-            said(&voice_answer_with(&json!({}), true, false, 3, never)),
+            said(&voice_answer_with(
+                &json!({}),
+                true,
+                false,
+                "Rachel",
+                3,
+                never
+            )),
             VOICE_ASK_WHICH
         );
-        let late = voice_answer_with(&adam, true, false, 3, |_| Some(None));
+        let late = voice_answer_with(&adam, true, false, "Rachel", 3, |_| Some(None));
         assert_eq!(said(&late), NOT_CONFIRMED);
-        let refused = voice_answer_with(&adam, true, false, 3, |_| {
+        let refused = voice_answer_with(&adam, true, false, "Rachel", 3, |_| {
             Some(Some(json!({"refused": "x"})))
         });
         assert_eq!(said(&refused), NOT_SAVED);
@@ -805,19 +879,48 @@ mod tests {
         }
     }
 
+    /// Leo's P2 1 on #10737: the voice's function only with the chosen
+    /// voice's switch on, as the app's `voice.set`; the language's always
+    /// with the helper.
     #[test]
-    fn both_functions_are_declared_together_and_routed_alike() {
-        let flags = vec![FLAG.to_owned()];
-        let (on, _) = crate::tools::take(&flags).unwrap();
-        let names: Vec<String> = crate::tools::declared(&on)
-            .into_iter()
-            .map(|tool| tool.name)
-            .collect();
-        assert!(names.iter().any(|name| name == NAME));
-        assert!(names.iter().any(|name| name == VOICE_NAME));
+    fn the_voice_function_only_with_the_chosen_voice_switch() {
+        let dir = std::env::temp_dir().join(format!("voice-asked-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("change.sock");
+        assert!(arguments(&socket, Some("on")).is_empty());
+        std::fs::write(&socket, "").unwrap();
+        assert_eq!(arguments(&socket, Some("on")), [FLAG, VOICE_FLAG]);
+        for off in [None, Some("off"), Some("ON"), Some("")] {
+            assert_eq!(arguments(&socket, off), [FLAG], "{off:?}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        let names = |flags: &[&str]| {
+            let flags: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
+            let (settings, rest) = crate::tools::take(&flags).unwrap();
+            assert!(rest.is_empty());
+            let names: Vec<String> = crate::tools::declared(&settings)
+                .into_iter()
+                .map(|tool| tool.name)
+                .collect();
+            (settings, names)
+        };
+        let (both, declared) = names(&[FLAG, VOICE_FLAG]);
+        assert!(declared.iter().any(|name| name == NAME));
+        assert!(declared.iter().any(|name| name == VOICE_NAME));
         assert_eq!(
-            crate::tools::route(&on, VOICE_NAME),
+            crate::tools::route(&both, VOICE_NAME),
             crate::tools::Route::Language
+        );
+        let (language, declared) = names(&[FLAG]);
+        assert!(declared.iter().any(|name| name == NAME));
+        assert!(!declared.iter().any(|name| name == VOICE_NAME));
+        assert_eq!(
+            crate::tools::route(&language, NAME),
+            crate::tools::Route::Language
+        );
+        assert_eq!(
+            crate::tools::route(&language, VOICE_NAME),
+            crate::tools::Route::Nobody
         );
         let off = crate::tools::Settings::default();
         assert_eq!(

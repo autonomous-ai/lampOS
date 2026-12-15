@@ -335,9 +335,14 @@ pub struct Settings {
     /// The person may put the lamp to sleep by voice
     /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
-    /// The person at the lamp may change its language by voice
+    /// The person at the lamp may change its language (and, with
+    /// [`Self::voice_asked`], its voice) by voice
     /// ([`crate::language_asked`]): on a lamp with root's change helper.
     pub language_asked: bool,
+    /// The person at the lamp may change its voice by voice too
+    /// ([`crate::language_asked::VOICE_NAME`]): with the helper and the
+    /// chosen voice's switch on (`LAMP_CHOSEN_VOICE=on`).
+    pub voice_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
@@ -424,9 +429,12 @@ pub fn arguments_from_environment() -> Vec<String> {
             .ok()
             .as_deref(),
     ));
-    flags.extend(crate::language_asked::arguments(Path::new(
-        crate::language_asked::SOCKET,
-    )));
+    flags.extend(crate::language_asked::arguments(
+        Path::new(crate::language_asked::SOCKET),
+        std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    ));
     flags.extend(crate::without_a_tool::arguments(
         std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
@@ -674,6 +682,12 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::language_asked::FLAG
     {
         settings.language_asked = true;
+        flags = rest;
+    }
+    if let [flag, rest @ ..] = flags
+        && flag == crate::language_asked::VOICE_FLAG
+    {
+        settings.voice_asked = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -1128,7 +1142,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     // "Speak Spanish from now on", "use Brian's voice": the language or
     // the voice, to root's change helper as the app's are (`language_asked`).
     if settings.language_asked {
-        tools.extend(crate::language_asked::tools());
+        tools.extend(crate::language_asked::tools(settings.voice_asked));
     }
     if settings.seen_activity {
         // The offer only with the voice's own (`LAMP_SEEN_VOICE_OFFER`).
@@ -1360,7 +1374,7 @@ pub enum Route {
     /// answered here, at once, with the line to say, or not now while
     /// onboarding is under way.
     Sleep,
-    /// The language changed from now on
+    /// The language or the voice changed from now on
     /// ([`crate::language_asked`]): answered here, at once.
     Language,
     /// The owner's yes to seen activity kept, or any "stop looking" taking
@@ -1524,7 +1538,9 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             .map_or(Route::Nobody, Route::Services);
     }
     if crate::language_asked::is_tool(name) {
-        return if settings.language_asked {
+        let declared = settings.language_asked
+            && (name != crate::language_asked::VOICE_NAME || settings.voice_asked);
+        return if declared {
             Route::Language
         } else {
             Route::Nobody
@@ -4122,6 +4138,7 @@ mod tests {
         let settings = Settings {
             sleep_asked: false,
             language_asked: false,
+            voice_asked: false,
             seen_activity: false,
             seen_posture: false,
             seen_voice_offer: false,
@@ -4480,6 +4497,7 @@ mod tests {
             Settings {
                 sleep_asked: false,
                 language_asked: false,
+                voice_asked: false,
                 seen_activity: false,
                 seen_posture: false,
                 seen_voice_offer: false,
