@@ -1703,7 +1703,10 @@ async fn each_answered_request_is_said_on_model_calls_without_its_words() {
         told.iter().any(|(r, s)| r == "gemini" && *s == 200),
         "{told:?}"
     );
-    assert_eq!(route_of(&gemini_path("any", "streamGenerateContent")), "gemini");
+    assert_eq!(
+        route_of(&gemini_path("any", "streamGenerateContent")),
+        "gemini"
+    );
     assert_eq!(route_of("/v1/search/…"), "search");
     assert_eq!(route_of(RESPONSES_PATH), "responses");
     assert_eq!(route_of(MESSAGES_PATH), "messages");
