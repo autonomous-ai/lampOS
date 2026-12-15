@@ -3066,11 +3066,11 @@ fn speak_now_a_quieter_line_cancels_the_waiting_answer() {
 /// 0.45 s on lamp-4ace the lamp's own sound has not been matched, and the
 /// evidence cannot tell a person from it. The asker's follow-up after a
 /// soft "um", the answer arriving during it, is not judged over the answer
-/// then: the answer's first block waits for the line's judgement, the
+/// then: the first answer is dropped, the
 /// line is judged in the clear, and the asker takes the turn. Judged over
 /// the answer's unmatched blocks, it was let go on its soft start.
 #[test]
-fn with_asker_first_the_answer_waits_for_a_line_judged_in_the_clear() {
+fn with_asker_first_the_line_is_judged_in_the_clear_without_playing_the_answer() {
     use crate::asker_first::Mode;
     let _one = one_session();
     fn script(block: u64) -> f32 {
@@ -3095,6 +3095,7 @@ fn with_asker_first_the_answer_waits_for_a_line_judged_in_the_clear() {
     }
     for mode in [Mode::On, Mode::Record, Mode::Off] {
         let session = answer_begins_over_with(mode, script, levels, unmatched_first);
+        assert!(session.events("speaker_first_write").is_empty(), "{mode:?}");
         assert_eq!(
             session.seen.requests.len(),
             2,
@@ -3136,6 +3137,7 @@ fn with_asker_first_the_askers_soft_start_over_the_answers_start_takes_the_turn(
     }
     for mode in [Mode::On, Mode::Record, Mode::Off] {
         let session = answer_begins_over(mode, script, levels);
+        assert!(session.events("speaker_first_write").is_empty(), "{mode:?}");
         assert_eq!(
             session.seen.requests.len(),
             2,

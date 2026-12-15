@@ -4084,13 +4084,9 @@ fn a_sign_ins_news_is_told_while_the_person_is_silent() {
     assert_eq!(news[0]["key"], "sign-in-1-asking");
 }
 
-/// #2602, finding 4 (lamp-75c9, 21 October): a sign-in's news waited for
-/// a quiet room like a task's, though the person had just asked for it and
-/// its question goes unanswered in two minutes. Without
-/// `LAMP_TASK_NEWS_AT_PAUSE`, it is now told at the first pause after the
-/// answer, while a task's news still waits its 15 s.
+/// Sign-in and ordinary news both use the first eligible pause now.
 #[test]
-fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
+fn sign_in_and_task_news_are_told_at_the_first_pause() {
     let _one = super::pilot_faults::one_session();
     let told = |key: &str| {
         let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
@@ -4116,29 +4112,20 @@ fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
         TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
         run
     };
-    let run = told("sign-in-1-asking");
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    assert_eq!(news[0]["key"], "sign-in-1-asking");
-    assert_eq!(news[0]["at_pause"], true);
-    let since = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&since),
-        "{since} ms"
-    );
-    // A task's news, the same run: not before its 15 s.
-    let run = told("s1:2:4");
-    run.assert_clean();
-    assert!(
-        run.events("task_news")
-            .iter()
-            .all(|news| news["since_turn_ms"]
-                .as_u64()
-                .is_some_and(|since| since >= crate::task_news::QUIET_US / 1_000)),
-        "{}",
-        run.summary()
-    );
+    for key in ["sign-in-1-asking", "s1:2:4"] {
+        let run = told(key);
+        run.assert_clean();
+        let news = run.events("task_news");
+        assert_eq!(news.len(), 1, "{}", run.summary());
+        assert_eq!(news[0]["key"], key);
+        assert_eq!(news[0]["at_pause"], true);
+        let since = news[0]["since_turn_ms"].as_u64().unwrap();
+        assert!(
+            (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000)
+                .contains(&since),
+            "{key}: {since} ms"
+        );
+    }
 }
 
 #[test]
@@ -5049,15 +5036,11 @@ fn second_only_skill_line(
     (run, answered.try_iter().collect())
 }
 
-/// #3697 (lamp-52e6, 27 Oct): the shutdown's line asked while a person is
-/// still speaking, the microphone going on: its cached sound (3.5 s at
-/// 24 kHz), and the plain text it falls back to. The line cuts their turn and
-/// begins; the rest of what they say is drained, never queued for a turn that
-/// will not send it, so the voice goes on (it had ended on "microphone to
-/// provider queue exceeded bound").
+/// #3697: shutdown still drains input without overflowing the provider
+/// queue. Its cached and fallback lines both yield before first audio.
 #[test]
-fn the_shutdowns_last_words_over_a_person_speaking_play_and_the_voice_goes_on() {
-    use crate::say::{Answer, Words};
+fn the_shutdowns_last_words_yield_to_a_person_and_the_voice_goes_on() {
+    use crate::say::{Answer, Outcome, Words};
     const LINE: &str = "Going to sleep now.";
     let _one = super::pilot_faults::one_session();
     for cached in [true, false] {
@@ -5083,23 +5066,21 @@ fn the_shutdowns_last_words_over_a_person_speaking_play_and_the_voice_goes_on() 
         let answered: Vec<_> = answered.try_iter().collect();
         run.assert_clean();
         assert!(
-            matches!(answered.first(), Some(Answer::Begun(_))),
+            matches!(answered.as_slice(), [Answer::Begun(_), Answer::Done(Outcome::Dropped(why))] if why == "person_speaking"),
             "cached {cached}: {answered:?}"
         );
+        assert!(
+            run.events("speaker_first_write").is_empty(),
+            "{}",
+            run.summary()
+        );
+        assert!(!run.seen.chunks.iter().any(|chunk| chunk.accepted));
         if cached {
             assert!(
                 run.events("skill_sound")
                     .iter()
                     .any(|event| event["last_words"] == true && event["plays"] == true),
                 "{}",
-                run.summary()
-            );
-            assert!(
-                run.seen
-                    .chunks
-                    .iter()
-                    .any(|chunk| chunk.accepted && chunk.value == 500),
-                "the last words were not played: {}",
                 run.summary()
             );
         } else {

@@ -94,6 +94,15 @@ impl Reply {
 }
 
 impl Arbiter {
+    /// A prospective line is tied to the current owner and generation.
+    /// Revoking that owner now would discard the line as stale. Keep only
+    /// its authority until admission settles. The displaced answer cannot
+    /// dispatch, even if the person goes quiet or the line is rejected.
+    pub(super) fn displaced_during_admission(&self, reply: Option<&Reply>, pending: bool) -> bool {
+        pending
+            && reply.is_some_and(|r| r.awaiting_start() && self.superseded == Some(r.owner.turn()))
+    }
+
     /// Revoke the grant before the first packet can leave the coordinator.
     pub(super) fn cancel_denied(
         &self,

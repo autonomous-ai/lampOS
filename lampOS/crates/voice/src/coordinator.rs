@@ -11244,21 +11244,27 @@ fn conversation_with_gate_inner(
         }
         // Check after capture and all revocations, before issuing a permit.
         // A later silence must never release an old answer.
-        if arbiter.cancel_denied(owner, reply, trace, snapshot, speaker_pending.is_some())? {
+        let notice_attempt = if arbiter
+            .displaced_during_admission(reply.as_ref(), admission.has_candidate())
+        {
+            None
+        } else if arbiter.cancel_denied(owner, reply, trace, snapshot, speaker_pending.is_some())? {
             provider_queue.clear();
             snapshot = owner.snapshot(now())?;
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
-        }
-        let notice_attempt = dispatch_speaker_chunk(
-            owner,
-            reply,
-            &mut rig.speaker.channels.data,
-            &mut speaker_pending,
-            &mut speaker_sequence,
-            &mut snapshot,
-            &mut playback_mask,
-        )?;
+            None
+        } else {
+            dispatch_speaker_chunk(
+                owner,
+                reply,
+                &mut rig.speaker.channels.data,
+                &mut speaker_pending,
+                &mut speaker_sequence,
+                &mut snapshot,
+                &mut playback_mask,
+            )?
+        };
         if let Some(news) = playback_mask
             .listen_gaps()
             .and_then(|gaps| gaps.take_news())
