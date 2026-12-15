@@ -243,16 +243,16 @@ lamp also says once when the opt-in is turned off.
     surely lit: its capture time (`Frame.dequeue_completed_at_us`) is
     at or after the ring's first word that it drew the mark since the ask,
     and no later than the ask plus 0.6 s (`mark::BLINK_US`, the ring's
-    `ring_mark::BLINK_US`). The ring holds a blink 0.6 s from when it
-    takes the ask, which is after the ask, and the dot is lit at that
-    first word: the ring says it for a frame it drew with the dot, or,
-    while a turn the ring doesn't show owns the lamp and nothing is
-    painted, for a frame drawn with the dot before the ask (another
-    asker's, pai-control's camera for one) that is still on the strip
-    with nothing written since (ring-choreography.md, "A computer's
-    mark"). Each resting or cue frame the ring draws while the blink holds
-    has the dot too, so it is lit through that whole window, however late
-    the first word. The ring's word must also be within 1 s of now
+    `ring_mark::BLINK_US`). The ring starts a blink when it takes the ask,
+    which is after the ask and before its first draw, and holds it 0.6 s,
+    so the dot is lit through that whole window, however late the first
+    draw. A blink is said only at a frame drawn with it: while a turn the
+    ring doesn't show owns the lamp and nothing is painted, the ring says
+    on only a computer's held mark that was in the frame kept on the
+    strip, never a blink (ring-choreography.md, "A computer's mark"), so
+    a blink asked then gets no word until a frame is painted with it,
+    though another asker's dot may be lit. The ring's word must also be
+    within 1 s of now
     (`mark::SHOWN_WITHIN_US`, as pai-control's
     `camera::MARK_SHOWN_WITHIN`). Any other frame is dropped and wiped.
     The capture time, the ask and the ring's word are all on the boot's

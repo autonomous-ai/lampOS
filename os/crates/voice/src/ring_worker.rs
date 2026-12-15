@@ -1123,17 +1123,17 @@ fn service(
         // frame), so the dot is there as a person sees it. A turn the ring
         // doesn't show owns the lamp (a person's line held by
         // `PAI_SIMPLE_CALL`, a skill's sound): it paints no rest and asks
-        // no cue, and that frame stays. Its askers are told so on, as at each
-        // frame, while their claims hold; else a computer's camera ended with
-        // every bit of room noise (lamp-6baf, 14 Dec).
+        // no cue, and that frame stays. Each computer whose held mark was in
+        // it is told so on, as at each frame, while its claim holds without
+        // a break; else a computer's camera ended with every bit of room
+        // noise (lamp-6baf, 14 Dec). An asker that first asks once that
+        // frame is written, and a blink, wait for a frame drawn with their
+        // mark (`Marks::kept`).
         if mark_written.is_some_and(|written| written == ring.writes())
             && !ring.is_faulted()
             && let Some(marks) = marks.as_mut()
         {
-            let at = monotonic_us();
-            if marks.shown(at) {
-                marks.drew(at);
-            }
+            marks.kept(monotonic_us());
         }
         stall_pass.done();
         if let Some(wait) = TICK_US.checked_sub(monotonic_us().saturating_sub(tick)) {
@@ -2115,6 +2115,10 @@ mod mark_kept_tests {
     /// through ([`Script::stops_asking_at_us`]).
     const ASKER: &str = "control:c_1";
     const OTHER: &str = "control:c_2";
+    /// Askers that first ask in the turn ([`Script::late_at_us`]): a third
+    /// computer's stream, and a blink as pai-seen asks one.
+    const LATE_STREAM: &str = "control:c_3";
+    const LATE_BLINK: &str = "lamp_seen";
     /// Each asker's mark is asked this often, to hold this far ahead.
     const ASK_EVERY_US: u64 = 250_000;
     const HOLDS_US: u64 = 1_000_000;
@@ -2140,6 +2144,11 @@ mod mark_kept_tests {
         /// [`ASKER`] stops asking; its claim lapses [`HOLDS_US`] later at
         /// most. [`OTHER`] asks all through.
         stops_asking_at_us: Option<u64>,
+        /// [`LATE_STREAM`] and [`LATE_BLINK`] first ask, then on as the
+        /// others do.
+        late_at_us: Option<u64>,
+        /// The unshown turn ends: the ring paints its rest again.
+        turn_ends_at_us: Option<u64>,
     }
 
     struct Sink;
@@ -2159,6 +2168,7 @@ mod mark_kept_tests {
         script: Script,
         authority_at_us: Option<u64>,
         owner: Option<pai_turn_owner::TurnOwner>,
+        turn_ended: bool,
         closed: bool,
         cued: bool,
         cue: Option<RingFrame>,
@@ -2171,7 +2181,7 @@ mod mark_kept_tests {
     }
 
     impl Link {
-        fn ask(&mut self, source: &str, at: u64) -> io::Result<()> {
+        fn ask(&mut self, source: &str, at: u64, blink: bool) -> io::Result<()> {
             let mark = RingMark {
                 claim: Claim {
                     source: source.to_owned(),
@@ -2180,7 +2190,7 @@ mod mark_kept_tests {
                     until_us: at + HOLDS_US,
                 },
                 kind: MarkKind::Camera,
-                blink: false,
+                blink,
             };
             self.asks.publish_json(at, &mark).map(|_| ())
         }
@@ -2200,9 +2210,13 @@ mod mark_kept_tests {
             {
                 self.asked_at_us = Some(at);
                 if script.stops_asking_at_us.is_none_or(|stops| since < stops) {
-                    self.ask(ASKER, at)?;
+                    self.ask(ASKER, at, false)?;
                 }
-                self.ask(OTHER, at)?;
+                self.ask(OTHER, at, false)?;
+                if script.late_at_us.is_some_and(|late| since >= late) {
+                    self.ask(LATE_STREAM, at, false)?;
+                    self.ask(LATE_BLINK, at, true)?;
+                }
             }
             if since >= OWNED_FROM_US && self.owner.is_none() {
                 self.owner = Some(
@@ -2210,6 +2224,15 @@ mod mark_kept_tests {
                         .admit(now(), AdmittedInput::NewTurn)
                         .map_err(io::Error::other)?,
                 );
+            }
+            if script.turn_ends_at_us.is_some_and(|ends| since >= ends)
+                && !self.turn_ended
+                && let Some(owner) = self.owner
+            {
+                self.turn_ended = true;
+                self.controller
+                    .complete_turn(now(), owner)
+                    .map_err(io::Error::other)?;
             }
             if script.closes_at_us.is_some_and(|closes| since >= closes) && !self.closed {
                 self.closed = true;
@@ -2370,6 +2393,7 @@ mod mark_kept_tests {
             script,
             authority_at_us: None,
             owner: None,
+            turn_ended: false,
             closed: false,
             cued: false,
             cue: None,
@@ -2532,5 +2556,29 @@ mod mark_kept_tests {
             "nothing after its claim lapsed: {mine:?}"
         );
         said_through(&other, ENDS_US - 100_000);
+    }
+
+    /// Reviewer M2b on #10560: a computer that first asks in the turn, and
+    /// a blink asked in it (pai-seen's), were in no frame the ring drew,
+    /// so the frame kept on the strip says nothing for them. Each is told
+    /// only once a frame is painted with its mark, here when the turn ends;
+    /// the computer whose mark was in the kept frame is told on.
+    #[test]
+    fn an_asker_that_first_asks_in_the_turn_is_told_only_once_a_frame_shows_its_mark() {
+        let (late, ends) = (800_000, 1_600_000);
+        let said = said_drawn(Script {
+            late_at_us: Some(late),
+            turn_ends_at_us: Some(ends),
+            ..Script::default()
+        });
+        said_through(&of(&said, ASKER), ends);
+        for asker in [LATE_STREAM, LATE_BLINK] {
+            let heard = of(&said, asker);
+            assert!(
+                heard.iter().all(|&at| at >= ends),
+                "{asker}: nothing before a frame shows its mark: {heard:?}"
+            );
+            assert!(!heard.is_empty(), "{asker}: told once the rest is painted");
+        }
     }
 }

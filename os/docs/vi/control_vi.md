@@ -282,10 +282,20 @@ nào được vẽ, nên khung cuối, cả chấm đỏ, vẫn sáng. Trong m�
 chấm đã ở trên dải đèn vẫn sáng đến hết lượt, kể cả khi mọi lời xin dấu đã hết
 hạn; khi đó vòng đèn không nói lời nào về nó.
 
+Khi khung ấy được giữ lại, vòng đèn chỉ nói tiếp cho máy tính có dấu của stream
+đã nằm trong khung ấy và được gia hạn liên tục, không đứt quãng. Một máy tính
+xin dấu lần đầu trong lượt ấy, hay xin lại sau khi lời xin đã hết hạn, và lần
+nháy của một snapshot, đều không được nói gì cho đến khi một khung có dấu của
+nó được vẽ. Stream ấy giữ khung hình lại trong giây đầu và dừng nếu lượt kéo
+dài hơn, còn snapshot bị từ chối, như trước (snapshot của một máy tính đang
+stream thì có lời của stream ấy, cùng một chấm).
+
 Trước bản sửa này, vòng đèn im lặng suốt mỗi lượt như vậy. Trên lamp-6baf
-(14/12, bản ổn định 20508, văn phòng ban ngày), lời ấy ngắt 1,2 đến 6,6 giây ở
-mỗi câu bị giữ, 14 lần trong 2 phút. Mọi stream, ở cả hai cỡ ảnh, đều dừng sau
-9 đến 94 giây.
+(14/12, bản ổn định 20508, văn phòng ban ngày, 300 giây stream 640x480), vòng
+đèn im lặng tới 12,6 giây qua 12 câu bị giữ, và stream bị dừng 33 lần. Với bản
+sửa, lời ấy cách nhau nhiều nhất 252 ms qua 10 câu bị giữ, và không stream nào
+bị dừng (lamp-vision-evals
+`data/next-npu-topic-20261212/measure/ringmark-1214-1652-summary.txt`).
 
 Quy tắc riêng tư không đổi: một khung đen do riêng tư hay do quyền hết hạn,
 một lần mờ dần, một lần giảm sáng, hay bất kỳ khung nào không có chấm đều làm

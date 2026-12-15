@@ -14,7 +14,8 @@
 //! Never over the shutdown's warning. After each frame shown with it, the
 //! ring says so on `light/mark_drawn` ([`Marks::drew`]), and on while that
 //! frame is still the one on the strip (a turn the ring doesn't show paints
-//! none over it): pai-control sends no picture without that word.
+//! none over it), only for each computer whose held mark was in it
+//! ([`Marks::kept`]): pai-control sends no picture without that word.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{RingMark, RingMarkDrawn};
 use pai_ring::{PIXEL_COUNT, Rgb};
@@ -47,7 +48,20 @@ pub struct Marks {
     held: Vec<(String, u64)>,
     /// When each asker's drawn mark was last said.
     said: Vec<(String, u64)>,
+    /// Each asker's held mark (a stream's claim, not a blink), renewed
+    /// without a break.
+    streams: Vec<Stream>,
     looked_at_us: Option<u64>,
+}
+
+/// An asker's held mark: one claim, renewed before it lapses.
+struct Stream {
+    source: String,
+    until_us: u64,
+    /// Whether this claim held when the frame last written with the mark
+    /// was written: only then is it told while that frame stays
+    /// ([`Marks::kept`]).
+    in_frame: bool,
 }
 
 impl Marks {
@@ -64,22 +78,56 @@ impl Marks {
             clock_id: clock_id.to_owned(),
             held: Vec::new(),
             said: Vec::new(),
+            streams: Vec::new(),
             looked_at_us: None,
         })
     }
 
-    /// The ring shows a frame with the mark at `now_us`, one just written or
-    /// the one written last and still on the strip: each asker whose mark
-    /// is held is told (`light/mark_drawn`), at most every
-    /// [`RingMarkDrawn::EVERY_US`] each. Only after a frame is shown: a mark
+    /// The ring wrote a frame with the mark at `now_us`: each asker whose
+    /// mark is held is told (`light/mark_drawn`), at most every
+    /// [`RingMarkDrawn::EVERY_US`] each, and each held claim is noted as in
+    /// that frame ([`Marks::kept`]). Only after a frame is shown: a mark
     /// asked but never drawn is never said, so the asker stops (pai-control
     /// sends no picture without it; Thirteen's P2 on #4521).
     pub fn drew(&mut self, now_us: u64) {
+        for stream in &mut self.streams {
+            if now_us < stream.until_us {
+                stream.in_frame = true;
+            }
+        }
+        self.tell(now_us, false);
+    }
+
+    /// The frame last written with the mark ([`Marks::drew`]) is still the
+    /// one on the strip at `now_us`, nothing written since: a turn the ring
+    /// doesn't show paints none. The asks are read as by
+    /// [`Marks::shown`], and only a computer whose held mark was in that
+    /// frame and has been renewed without a break is told on, as at a
+    /// frame. A blink is told only at a frame drawn with it, and an asker
+    /// that first asks, or asks again after its claim lapsed, once that
+    /// frame is written is told nothing until a frame shows its mark
+    /// (Reviewer M2b on #10560): its own mark was never drawn.
+    pub fn kept(&mut self, now_us: u64) {
+        self.shown(now_us);
+        self.tell(now_us, true);
+    }
+
+    /// Tells each asker whose mark holds at `now_us`, at most every
+    /// [`RingMarkDrawn::EVERY_US`] each; with `kept_only`, only those whose
+    /// held claim was in the frame last written ([`Stream::in_frame`]).
+    fn tell(&mut self, now_us: u64, kept_only: bool) {
         let Some(drawn) = self.drawn.as_mut() else {
             return;
         };
         for (source, until) in &self.held {
             if now_us >= *until {
+                continue;
+            }
+            if kept_only
+                && !self.streams.iter().any(|stream| {
+                    stream.in_frame && stream.source == *source && now_us < stream.until_us
+                })
+            {
                 continue;
             }
             let due = self
@@ -124,6 +172,7 @@ impl Marks {
             }
         }
         self.held.retain(|(_, until)| now_us < *until);
+        self.streams.retain(|stream| now_us < stream.until_us);
         !self.held.is_empty()
     }
 
@@ -143,6 +192,29 @@ impl Marks {
         match self.held.iter_mut().find(|(asker, _)| asker == source) {
             Some(held) => held.1 = held.1.max(until),
             None => self.held.push((source.clone(), until)),
+        }
+        if mark.blink {
+            return;
+        }
+        match self
+            .streams
+            .iter_mut()
+            .find(|stream| stream.source == *source)
+        {
+            // Renewed before it lapsed: the same claim, in the frame if it was.
+            Some(stream) if now_us < stream.until_us => {
+                stream.until_us = stream.until_us.max(until);
+            }
+            // Asked again once lapsed: a new claim, in no frame yet.
+            Some(stream) => {
+                stream.until_us = until;
+                stream.in_frame = false;
+            }
+            None => self.streams.push(Stream {
+                source: source.clone(),
+                until_us: until,
+                in_frame: false,
+            }),
         }
     }
 }
@@ -214,9 +286,13 @@ mod tests {
 
     /// Marks on a bus of their own, and the bus's root.
     fn marks_at() -> (Marks, std::path::PathBuf) {
+        // A count too: on macOS the clock moves in microseconds, so two
+        // tests started together could share a bus.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
-            "ring-mark-{}-{}",
+            "ring-mark-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -282,6 +358,53 @@ mod tests {
     }
 
     const S: u64 = 1_000_000;
+
+    /// Reviewer M2b on #10560: while the frame last written with the mark
+    /// stays on the strip, only a computer whose held mark was in it, and
+    /// renewed without a break, is told on. An asker that first asks after
+    /// it, a blink asked again, and a claim asked again once lapsed are told
+    /// nothing until a frame is drawn with them.
+    #[test]
+    fn a_kept_frame_is_said_only_for_the_held_marks_drawn_in_it() {
+        let (mut marks, root) = marks_at();
+        let mut heard = Bus::new(&root)
+            .unwrap()
+            .subscribe_typed(RingMarkDrawn::TOPIC, "test", RingMarkDrawn::TYPE)
+            .unwrap();
+        let said = |heard: &mut Subscriber| {
+            let mut sources = Vec::new();
+            while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
+                sources.push(message.parse::<RingMarkDrawn>().unwrap().source);
+            }
+            sources.sort();
+            sources
+        };
+        // A stream and a blink, drawn in one frame.
+        marks.take(&mark("control:c_1", 12 * S, false), 10 * S);
+        marks.take(&mark("lamp_seen", 11 * S, true), 10 * S);
+        marks.drew(10 * S);
+        assert_eq!(said(&mut heard), ["control:c_1", "lamp_seen"]);
+        // No frame since: a new computer asks, the blink is asked again,
+        // and the stream is renewed. Only the stream is told on.
+        marks.take(&mark("control:c_2", 12 * S, false), 10 * S + 100_000);
+        marks.take(&mark("lamp_seen", 11 * S + 200_000, true), 10 * S + 200_000);
+        marks.take(&mark("control:c_1", 13 * S, false), 10 * S + 200_000);
+        marks.kept(10 * S + RingMarkDrawn::EVERY_US);
+        assert_eq!(said(&mut heard), ["control:c_1"]);
+        marks.kept(12 * S + 500_000);
+        assert_eq!(said(&mut heard), ["control:c_1"], "renewed, unbroken");
+        // The stream lapses, then asks again: a new claim, not in the frame.
+        marks.kept(13 * S);
+        marks.take(&mark("control:c_1", 15 * S, false), 13 * S + 10_000);
+        marks.kept(13 * S + 20_000);
+        assert!(said(&mut heard).is_empty(), "nothing once lapsed");
+        // A frame drawn with the mark: told again.
+        marks.drew(13 * S + 30_000);
+        assert_eq!(said(&mut heard), ["control:c_1"]);
+        marks.kept(13 * S + 30_000 + RingMarkDrawn::EVERY_US);
+        assert_eq!(said(&mut heard), ["control:c_1"]);
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn a_stream_holds_the_mark_while_renewed_and_it_goes_when_it_lapses() {
