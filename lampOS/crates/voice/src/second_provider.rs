@@ -10758,8 +10758,7 @@ async fn spoken(
         && let Some(heard) = short_line_text(&text)
     {
         eprintln!(
-            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name {}, whole {} (LAMP_SHORT_LINE_TEXT)",
-            false,
+            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name false, whole {} (LAMP_SHORT_LINE_TEXT)",
             whole_already(&text)
         );
         #[cfg(test)]
@@ -20315,13 +20314,13 @@ async fn answer(
                     answer.told = crate::made_turn::turned_on_for_ask(&spoken, &answer.told);
                     on_ran = Some(((call.name.clone(), call.args.clone()), answer.told.clone()));
                 }
-                if crate::made_turn::turned(&call.name, &call.args, &answer.told) {
-                    if answer.told["off"] == false {
-                        turned_on_now = true;
-                        model_on = answer.told[crate::made_turn::TURN_ON]
-                            .as_str()
-                            .map(str::to_owned);
-                    }
+                if crate::made_turn::turned(&call.name, &call.args, &answer.told)
+                    && answer.told["off"] == false
+                {
+                    turned_on_now = true;
+                    model_on = answer.told[crate::made_turn::TURN_ON]
+                        .as_str()
+                        .map(str::to_owned);
                 }
                 // The first setup save refused only for the read-back's yes
                 // is held for that yes ([`HeldSave`]); any other answer to a

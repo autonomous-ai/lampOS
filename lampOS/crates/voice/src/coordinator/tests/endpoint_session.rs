@@ -132,8 +132,6 @@ impl PrivacyDelivery {
 #[derive(Clone, Debug)]
 struct SeenRequest {
     request: u64,
-    /// Whether its Start said it goes on with the request before (#782).
-    continues: bool,
     audio_blocks: usize,
     capture: Option<crate::provider_worker::SetupCapture>,
     setup_input: Option<crate::provider_worker::SetupCapture>,
@@ -650,15 +648,11 @@ fn provider_peer(
             let mut seen = seen.lock().unwrap();
             match input {
                 ProviderInput::Start {
-                    request,
-                    session,
-                    continues,
-                    ..
+                    request, session, ..
                 } => {
                     seen.provider.push("start");
                     seen.requests.push(SeenRequest {
                         request,
-                        continues,
                         audio_blocks: 0,
                         capture: None,
                         setup_input: None,
