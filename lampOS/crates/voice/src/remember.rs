@@ -22630,14 +22630,23 @@ mod tests {
         ops: Vec<Value>,
     }
 
-    /// C134 (lamp-06c1, 12 Nov, build 12226, req 34): "Lamp, forget that."
-    /// held as the request's line, then `forget {}` called twice in that
-    /// one request through the tools (`tools::run_call_scoped`), the second
-    /// as the after-forget chat's retry. The first forget clears the thread,
-    /// its line with it. `person` is the asker's name (`None`: the room's
-    /// line); `given` is the one id given just before in that scope, if
-    /// any; three things were shown. The Days client and its switches are
-    /// the process's, so `name` runs in a child.
+    impl ForgetTwice {
+        fn assert_refused(self) {
+            for reply in self.told {
+                assert_eq!(reply["forgotten"], false, "{reply}");
+                assert!(
+                    reply["note"]
+                        .as_str()
+                        .unwrap()
+                        .contains("No confirmed memory ID")
+                );
+            }
+            assert!(self.ops.is_empty(), "{:?}", self.ops);
+        }
+    }
+
+    /// Two bare calls in one request. Even a recently shown ID needs
+    /// confirmation. Isolate each Days client in its own child process.
     fn forget_twice_through_the_tools(
         name: &str,
         person: Option<&str>,
@@ -22788,17 +22797,15 @@ mod tests {
     /// which; the second, its line let go by the first, asks too, never
     /// taking their newest keep (`forget_last`) unasked.
     #[test]
-    fn a_second_bare_forget_after_a_refused_one_asks_never_takes_their_newest_keep() {
+    fn a_repeated_bare_forget_never_takes_their_newest_keep() {
         let Some(twice) = forget_twice_through_the_tools(
-            "remember::tests::a_second_bare_forget_after_a_refused_one_asks_never_takes_their_newest_keep",
+            "remember::tests::a_repeated_bare_forget_never_takes_their_newest_keep",
             Some("Olivia"),
             None,
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The Reviewer-lead's P2 on #6575: "Lamp, forget that." asks "The
@@ -22819,9 +22826,7 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The same P2 in the room's scope (nobody known, as the Live route's
@@ -22857,9 +22862,7 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The guard itself: a bare forget on a line that names nothing and
@@ -22890,28 +22893,20 @@ mod tests {
         }
     }
 
-    /// C134 after C88: "that" right after their keep forgets that keep by
-    /// its id; a second forget in the same request removes nothing else.
+    /// A previous keep supplies no confirmation for either bare request.
     #[test]
-    fn a_second_bare_forget_after_their_keep_went_removes_nothing_else() {
+    fn a_recent_keep_does_not_authorize_either_bare_forget() {
         let Some(twice) = forget_twice_through_the_tools(
-            "remember::tests::a_second_bare_forget_after_their_keep_went_removes_nothing_else",
+            "remember::tests::a_recent_keep_does_not_authorize_either_bare_forget",
             Some("Olivia"),
             Some(5),
         ) else {
             return;
         };
-        assert_eq!(twice.told[0]["forgotten"], true, "{}", twice.told[0]);
-        assert_eq!(twice.told[1], forget_which(true));
-        assert_eq!(
-            twice.ops,
-            [json!({"op":"forget","id":5,"person":person_id("Olivia"),"selective":true})]
-        );
+        twice.assert_refused();
     }
 
-    /// C134, the room's line (nobody known): an unknown voice's "forget
-    /// that" twice takes at most the one thing given just before, never the
-    /// room's next newest keep.
+    /// An unknown voice has no confirmed personal ID.
     #[test]
     fn a_second_bare_forget_on_the_rooms_line_never_takes_the_rooms_next_keep() {
         let Some(twice) = forget_twice_through_the_tools(
@@ -22921,38 +22916,15 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[1]["forgotten"], false, "{}", twice.told[1]);
-        assert!(
-            twice
-                .ops
-                .iter()
-                .filter(|op| op["op"] == "forget_last")
-                .count()
-                <= 1,
-            "{:?}",
-            twice.ops
-        );
-        assert_eq!(twice.ops.len(), 1, "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     const FACE_TOOLS_CHILD: &str = "LAMP_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
 
-    /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
-    /// Live calls (`tools::run_call_scoped`): Ann's own line, known by face,
-    /// the eyes' route set and listening, the Days memory with
-    /// forget-all on answering `forget_everything` as all gone. A
-    /// request not marked as asking for everything, as Live and texts never
-    /// mark one, has its memory emptied and its face kept: the eyes are asked
-    /// nothing. The same call on a request marked as the second route's guard
-    /// marks it forgets the face too. A text (`tools::answer_typed`), with
-    /// the eyes' socket set too, is the room's and never reaches the eyes or
-    /// the memory's `forget_all` (the reviewer-lead's step 2: a composed
-    /// negative per route). The Days client and its switch are the process's,
-    /// so it runs in a child, its consent file in its own folder.
+    /// Even a legacy mark cannot authorize a bulk call to memory or eyes.
     #[test]
-    fn forget_everything_through_the_tools_takes_the_face_only_when_marked() {
-        const NAME: &str =
-            "remember::tests::forget_everything_through_the_tools_takes_the_face_only_when_marked";
+    fn bulk_forget_never_reaches_memory_or_eyes() {
+        const NAME: &str = "remember::tests::bulk_forget_never_reaches_memory_or_eyes";
         if std::env::var(FACE_TOOLS_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
@@ -23028,14 +23000,12 @@ mod tests {
             None,
         );
         let forget = call(FORGET_EVERYTHING, json!({}));
-        // Not marked: the memory is emptied, the face kept, the eyes asked
-        // nothing.
+        // Ordinary voice request.
         let live = scoped_request(Some("Ann"), 3_564_101);
         let (_, (told, answered)) =
             crate::tools::run_call_scoped(&route, &forget, 3_564_101, true, &live.lease());
         assert!(answered, "{told}");
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(told["everything"], true, "{told}");
+        assert_eq!(told["error"], "Choose one memory to forget.", "{told}");
         assert!(told.get("face").is_none(), "{told}");
         assert!(
             eyes_listener.accept().is_err(),
@@ -23055,37 +23025,18 @@ mod tests {
             eyes_listener.accept().is_err(),
             "a text's forget of everything reached the eyes"
         );
-        // Marked: the same call, the same settings, and the face goes too.
-        eyes_listener.set_nonblocking(false).unwrap();
-        let asked_eyes = std::thread::spawn(move || {
-            let (stream, _) = eyes_listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            (&stream).write_all(b"{\"forgot\":true}\n").unwrap();
-            line
-        });
+        // Try the legacy mark too.
         let second = scoped_request(Some("Ann"), 3_564_102);
         second
             .lease()
             .mark_everything_asked(&crate::second_provider::everything_shown_for_test());
         let (_, (told, _)) =
             crate::tools::run_call_scoped(&route, &forget, 3_564_102, true, &second.lease());
-        let asked = asked_eyes.join().unwrap();
-        assert!(asked.contains("\"forget\":\"Ann\""), "{asked}");
-        assert_eq!(told["face"], "forgotten too", "{told}");
-        assert_eq!(told["forgotten"], true, "{told}");
+        assert_eq!(told["error"], "Choose one memory to forget.", "{told}");
+        assert!(eyes_listener.accept().is_err());
         done.store(true, Ordering::Release);
         let read = served.join().unwrap();
-        let person = person_id("Ann");
-        let emptied: Vec<&Value> = read
-            .iter()
-            .filter(|request| request["op"] == "forget_all")
-            .collect();
-        assert_eq!(emptied.len(), 2, "{read:?}");
-        assert!(
-            emptied.iter().all(|request| request["person"] == person),
-            "{read:?}"
-        );
+        assert!(read.is_empty(), "{read:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -25082,11 +25033,14 @@ mod tests {
                 .map(|(given, _)| given.clone()),
             Some(vec![(None, 3)])
         );
-        assert_eq!(run(bare(3), None).0, json!({"forgotten": true}));
+        assert_eq!(
+            run(bare(3), None).0,
+            room_forget_told(json!({"forgotten": true}), None, true)
+        );
         // The same id not marked bare runs as called.
         assert_eq!(
             run(json!({"source_id":2}), None).0,
-            json!({"forgotten": true})
+            room_forget_told(json!({"forgotten": true}), None, true)
         );
         let read = served.join().unwrap();
         assert_eq!(
@@ -26540,7 +26494,10 @@ mod tests {
         // A forget refused here reaches nothing queued (#2145).
         assert_eq!(client.hand_ons.forgotten.load(Ordering::Acquire), 0);
         let (told, _) = run(FORGET, json!({"source_id":8}));
-        assert_eq!(told, json!({"forgotten": true}));
+        assert_eq!(
+            told,
+            room_forget_told(json!({"forgotten": true}), None, true)
+        );
         assert!(client.context.lock().unwrap().journal_inhibited);
         // One sent to the store reaches what was made before it.
         assert_eq!(client.hand_ons.forgotten.load(Ordering::Acquire), 1);
@@ -27347,7 +27304,7 @@ mod tests {
         assert_eq!(listed(), nine);
         let (told, answered) = client.run_at(
             &call(FORGET, json!({"about": "what the gym coach said"})),
-            FIRST_READ,
+            Duration::from_secs(5),
             NOW,
             Some(&EAST),
             Some(&owner),
@@ -28461,7 +28418,11 @@ mod tests {
         assert!(answered, "{told}");
         assert_eq!(
             told,
-            json!({"forgotten":true,"count":2,"about":"my bicycle"})
+            room_forget_told(
+                json!({"forgotten":true,"count":2,"about":"my bicycle"}),
+                None,
+                true
+            )
         );
         let read = served.join().unwrap();
         assert_eq!(
@@ -29720,7 +29681,11 @@ mod tests {
         for rules in [false, true] {
             let off = tools_for(rules, false, false);
             assert_eq!(off[2], before);
-            assert_eq!(off, tools_with(rules));
+            let current = tools_with(rules);
+            assert_eq!(off[1], current[1]);
+            assert_eq!(off[2].parameters, current[2].parameters);
+            assert!(current[2].description.contains("Wait for confirmation"));
+            assert!(!current.iter().any(|tool| tool.name == FORGET_EVERYTHING));
             let all = tools_for(rules, true, false);
             assert_eq!(all[2], before_all);
             assert_eq!(all.len(), off.len() + 1);
@@ -34825,7 +34790,11 @@ mod tests {
             assert_eq!(
                 result.recv_timeout(Duration::from_secs(1)).unwrap(),
                 (
-                    json!({"forgotten":true,"note":"Say only that it is forgotten; do not name what it was, as you were not told."}),
+                    room_forget_told(
+                        json!({"forgotten":true,"note":"Say only that it is forgotten; do not name what it was, as you were not told."}),
+                        None,
+                        true
+                    ),
                     true
                 )
             );
@@ -44351,7 +44320,7 @@ mod tests {
                 Some(&EAST),
                 None
             ),
-            Some(json!({"forgotten":true}))
+            Some(room_forget_told(json!({"forgotten":true}), None, true))
         );
         assert_eq!(
             answer_for(
@@ -47296,7 +47265,11 @@ mod tests {
         assert!(!replaces_on());
         for rules in [false, true] {
             let off = tools_with(rules);
-            assert_eq!(off, tools_for(rules, forget_all_on(), forget_about_on()));
+            assert!(off[0].description.contains("explicitly asks"));
+            assert_eq!(
+                off[1],
+                tools_for(rules, forget_all_on(), forget_about_on())[1]
+            );
             assert!(
                 off[0].parameters.as_ref().unwrap()["properties"]
                     .get("replaces")

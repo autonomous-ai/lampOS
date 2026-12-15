@@ -530,12 +530,7 @@ async fn a_forget_asked_for_in_words_runs_at_once() {
         );
     }
 }
-
-/// lamp-06c1, 26 Oct: a `forget_everything` called for words that ask to
-/// forget one thing ("forget that"), or say not to forget everything, is
-/// refused, never run and never held for the yes that follows; also after
-/// a follow-up the lamp offered (Reviewer-two's composed negative on
-/// #3564). Each case's positive stays: the explicit ask runs at once.
+/// Neither a bare request nor an explicit bulk request authorizes a wipe.
 #[tokio::test]
 async fn a_bare_forget_never_runs_or_holds_forget_everything() {
     let follow_up = (
@@ -561,13 +556,13 @@ async fn a_bare_forget_never_runs_or_holds_forget_everything() {
                 ran.asked
                     .iter()
                     .any(|messages| messages.iter().any(|message| {
-                        format!("{message:?}").contains("not everything about them")
+                        format!("{message:?}").contains("Choose one memory to forget.")
                     })),
                 "{said}"
             );
         }
     }
-    // The explicit ask is held and asked about (#3504, N3); their yes runs it.
+    // Even explicit bulk requests cannot be confirmed.
     let asks = Lamp::Calls(EVERYTHING, "Shall I forget everything about you?");
     for said in ["Forget everything about me.", "Xóa tất cả về tôi."] {
         let ran = run(&[follow_up, ("A", said, asks, 5)]).await;
@@ -578,24 +573,13 @@ async fn a_bare_forget_never_runs_or_holds_forget_everything() {
             ("A", "Yes.", Lamp::Says("Done."), 5),
         ])
         .await;
-        assert_eq!(
-            ran.forgets,
-            [(EVERYTHING.to_owned(), json!({"name": "A"}))],
-            "{said}"
-        );
+        assert!(ran.forgets.is_empty(), "{said}");
     }
 }
 
-/// #3564 on #3608's guard: a `forget_everything` the guard runs marks its
-/// request as asking for everything, and only then is the face forgotten
-/// too (`remember::forget_everything_face`): their yes to one held, whether
-/// their words asked for it or not (#3504, N3: a spoken `forget_everything`
-/// is always held first), never an ask just before. A forget of one thing,
-/// a face forget, and a later request never carry the mark; a bare "forget
-/// that" never runs `forget_everything` at all (Reviewer-two's P2s, 01:12
-/// and 02:20).
+/// A refused bulk call cannot mark a face for deletion.
 #[tokio::test]
-async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
+async fn a_bulk_call_never_marks_the_face() {
     // A forget run, by name, and whether its request was marked.
     type Marked = (&'static str, bool);
     let held = (
@@ -610,7 +594,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
             .collect()
     };
     let cases: &[(&[Turn], &[Marked])] = &[
-        // Their words now: held all the same (N3), and their yes runs it.
+        // Their words now: even their yes cannot authorize a wipe.
         (
             &[
                 (
@@ -621,7 +605,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
                 ),
                 ("A", "Yes.", Lamp::Says("Done."), 5),
             ],
-            &[(EVERYTHING, true)],
+            &[],
         ),
         // Their own ask just before, the call at their yes: held, not run
         // (N3, the reviewer-lead's P2 on #3706), so nothing marked.
@@ -638,10 +622,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
             &[],
         ),
         // Their yes to one held.
-        (
-            &[held, ("A", "Yes.", Lamp::Says("Done."), 5)],
-            &[(EVERYTHING, true)],
-        ),
+        (&[held, ("A", "Yes.", Lamp::Says("Done."), 5)], &[]),
         // A face forget, asked for in words: not everything.
         (
             &[("A", "delete my face", Lamp::Calls(FACE, "Done."), 0)],
@@ -659,7 +640,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
                 ("A", "Yes.", Lamp::Says("Done."), 5),
                 ("A", "delete my face", Lamp::Calls(FACE, "Done."), 10),
             ],
-            &[(EVERYTHING, true), (FACE, false)],
+            &[(FACE, false)],
         ),
         // A bare forget: `forget_everything` refused, nothing run, nothing
         // marked.
@@ -687,14 +668,9 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
     }
 }
 
-/// #3504, N3 (the person's decision, 27 Oct): on lamp-06c1 speech to text
-/// heard "except my name" as "accept my name", and one person's whole
-/// memory went. A spoken `forget_everything` never runs on the turn that
-/// asks for it: the lamp asks once, and only the same person's plain yes on
-/// the next turn runs it. A no, another person's yes, another line or
-/// nothing at all forgets nothing.
+/// A misheard exception must never turn into a wipe.
 #[tokio::test]
-async fn a_spoken_forget_everything_always_asks_first() {
+async fn a_spoken_forget_everything_never_runs() {
     let asks = Lamp::Calls(
         EVERYTHING,
         "Shall I forget everything I know about you, including your name?",
@@ -705,12 +681,12 @@ async fn a_spoken_forget_everything_always_asks_first() {
         // Asked: nothing deleted on the turn itself.
         (&[ask], 0),
         (&[misheard], 0),
-        // Their plain yes next runs it, once.
+        // Their plain yes next still cannot authorize it.
         (
             &[ask, ("A", "Yes.", Lamp::Says("Done, it's all gone."), 5)],
-            1,
+            0,
         ),
-        (&[misheard, ("A", "Vâng.", Lamp::Says("Xong."), 5)], 1),
+        (&[misheard, ("A", "Vâng.", Lamp::Says("Xong."), 5)], 0),
         // A no, anything else, another person's yes, or nobody's.
         (
             // Not "Okay, I'll keep it.": a bare keep is a keep claim now
@@ -725,10 +701,10 @@ async fn a_spoken_forget_everything_always_asks_first() {
         (&[ask, ("A", "Forget everything about me.", asks, 5)], 0),
         // A yes too late.
         (&[ask, ("A", "Yes.", Lamp::Says("Okay."), 61)], 0),
-        // Called again on the yes: run once, never twice.
+        // Called again on the yes: refuse both calls.
         (
             &[ask, ("A", "Yes.", Lamp::Calls(EVERYTHING, "Done."), 5)],
-            1,
+            0,
         ),
     ];
     for (turns, runs) in cases {
@@ -743,13 +719,13 @@ async fn a_spoken_forget_everything_always_asks_first() {
                 .collect::<Vec<_>>()
         );
     }
-    // The model is told to ask, naming the name as well.
+    // The caller gets a refusal, never a pending action.
     let ran = run(&[ask]).await;
     assert_eq!(
         ran.asked[1].last().cloned().unwrap(),
         Message::tool(
             "c1",
-            json!({"held": crate::remember::FORGET_EVERYTHING_ASKS}).to_string()
+            json!({"error":"Choose one memory to forget."}).to_string()
         )
     );
     assert!(crate::remember::asks_about_forgetting(
@@ -871,7 +847,7 @@ async fn a_refusal_now_outweighs_an_ask_before_and_a_held_yes() {
             ],
             0,
         ),
-        (&[held, ("A", "Yes.", Lamp::Says("Done."), 5)], 1),
+        (&[held, ("A", "Yes.", Lamp::Says("Done."), 5)], 0),
     ];
     // Something kept back or taken back after "everything", in a later
     // clause, with a wrong All and a yes after it (Reviewer-two, 01:59).
@@ -917,9 +893,7 @@ async fn a_refusal_now_outweighs_an_ask_before_and_a_held_yes() {
     }
 }
 
-/// The forget functions say what the engine does (the reviewer on #2334):
-/// one called unasked is held, the model asks once, and their yes runs it,
-/// with the model told it ran and not to call it again.
+/// Even a stale client offering a bulk tool cannot get it held or run.
 #[tokio::test]
 async fn the_forget_descriptions_and_the_hold_agree() {
     let face = lamp_gemini::Tool {
@@ -966,28 +940,19 @@ async fn the_forget_descriptions_and_the_hold_agree() {
         ("A", "Yes.", Lamp::Says("Done, it's all gone."), 10),
     ])
     .await;
-    assert_eq!(ran.forgets, [(EVERYTHING.to_owned(), json!({"name": "A"}))]);
-    // Round 2 of the first turn was told it is held, to ask once.
-    let held = ran.asked[1].last().cloned().unwrap();
+    assert!(ran.forgets.is_empty());
     assert_eq!(
-        held,
-        Message::tool(
+        ran.asked[1].last(),
+        Some(&Message::tool(
             "c1",
-            crate::remember::held_forget_told(EVERYTHING).to_string()
-        )
+            json!({"error":"Choose one memory to forget."}).to_string()
+        ))
     );
-    // The yes turn was told it ran.
     let yes = &ran.asked[2];
-    assert!(
-        !serde_json::to_string(yes)
-            .unwrap()
-            .contains("old private context")
-    );
     assert_eq!(yes.last(), Some(&Message::user("Yes.")));
     assert!(
-        yes.iter()
-            .any(|message| format!("{message:?}").contains("has run")),
-        "the yes turn is told the forget ran"
+        !yes.iter()
+            .any(|message| format!("{message:?}").contains("has run"))
     );
 }
 
@@ -1099,19 +1064,16 @@ async fn a_forget_they_asked_for_just_before_runs_on_the_call() {
         ran.asked[2].last().cloned().unwrap(),
         Message::tool(
             "c1",
-            json!({"held": crate::remember::FORGET_EVERYTHING_ASKS}).to_string()
+            json!({"error":"Choose one memory to forget."}).to_string()
         )
     );
     let ran = run(&[asked, held, ("A", "Yes.", Lamp::Says("Done."), 5)]).await;
-    assert_eq!(ran.forgets, [(EVERYTHING.to_owned(), json!({"name": "A"}))]);
+    assert!(ran.forgets.is_empty());
 }
 
-/// The reviewer-lead's P2 on #3706: A asks in words, the model asks in
-/// prose, and a yes comes while A's face holds the scope. Where the eyes
-/// read speaking, only A's face seen saying the yes to the hold runs the
-/// wipe; someone else's yes under A's face forgets nothing.
+/// The appearance of a known speaker cannot authorize a bulk wipe.
 #[tokio::test]
-async fn a_wipe_after_a_prose_question_needs_their_face_seen_saying_yes() {
+async fn a_prose_question_and_visible_yes_cannot_authorize_a_wipe() {
     let turns: &[Turn] = &[
         (
             "A",
@@ -1133,8 +1095,8 @@ async fn a_wipe_after_a_prose_question_needs_their_face_seen_saying_yes() {
         (&[a, (&["B"], true), (&["B"], true)], 0, "B's yes"),
         (&[a, (&[], true), (&[], true)], 0, "nobody seen"),
         // A seen saying the yes to the hold.
-        (&[a, (&["B"], true), a], 1, "A's yes to the hold"),
-        (&[a, a, a], 1, "A throughout"),
+        (&[a, (&["B"], true), a], 0, "A's yes to the hold"),
+        (&[a, a, a], 0, "A throughout"),
     ];
     for (sight, runs, case) in cases {
         let ran = run_seen(turns, Some(sight)).await;
@@ -1302,15 +1264,15 @@ async fn a_held_forget_stands_only_on_a_question_that_names_it() {
         (Lamp::Calls(FACE, "Shall I forget your face?"), 1),
         (
             Lamp::Calls(EVERYTHING, "Shall I forget everything about you?"),
-            1,
+            0,
         ),
-        (Lamp::Calls(EVERYTHING, "Mình xóa tất cả về bạn nhé?"), 1),
-        (Lamp::Calls(KEPT, "Should I forget that?"), 1),
+        (Lamp::Calls(EVERYTHING, "Mình xóa tất cả về bạn nhé?"), 0),
+        (Lamp::Calls(KEPT, "Should I forget that?"), 0),
         (
             Lamp::Calls(KEPT, "Do you want me to delete what you told me?"),
-            1,
+            0,
         ),
-        (Lamp::Calls(KEPT, "Tôi có nên quên điều đó không?"), 1),
+        (Lamp::Calls(KEPT, "Tôi có nên quên điều đó không?"), 0),
     ];
     for (lamp, runs) in cases {
         let Lamp::Calls(name, line) = lamp else {
@@ -1461,7 +1423,7 @@ async fn a_spelling_question_drops_the_held_face_forget() {
 }
 
 #[tokio::test]
-async fn a_held_memory_forgets_uncertain_result_cannot_copy_old_context() {
+async fn a_refused_wipe_never_creates_an_uncertain_result() {
     let ran = run_seen_from_result(
         &[
             (
@@ -1477,11 +1439,10 @@ async fn a_held_memory_forgets_uncertain_result_cannot_copy_old_context() {
         json!({"error": "old private context"}),
     )
     .await;
-    assert_eq!(ran.forgets.len(), 1);
+    assert!(ran.forgets.is_empty());
     let yes = ran.asked.last().unwrap();
     let encoded = serde_json::to_string(yes).unwrap();
-    assert!(!encoded.contains("old private context"), "{encoded}");
-    assert!(encoded.contains("uncertain"));
+    assert!(!encoded.contains("uncertain"));
     assert_eq!(yes.last(), Some(&Message::user("Yes.")));
 }
 
@@ -1769,6 +1730,28 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     engine.submit(start(request));
     engine.submit(audio(request, 1));
     engine.submit(end(request));
+    if name == crate::remember::FORGET {
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                .await
+                .expect("the unconfirmed request finishes");
+            assert!(
+                waiting.try_recv().is_err(),
+                "unconfirmed delete reached the runner"
+            );
+            if matches!(event, ProviderOutput::TurnComplete { request: done, .. } if done == request)
+            {
+                break;
+            }
+        }
+        let asked = script.asked.lock().unwrap();
+        assert!(
+            serde_json::to_string(&*asked)
+                .unwrap()
+                .contains("No confirmed memory ID")
+        );
+        return;
+    }
     let forgetting = if held {
         loop {
             let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
@@ -1839,7 +1822,7 @@ async fn cut_during_held_face_forget_drops_prior_recall_from_resumed_request() {
 }
 
 #[tokio::test]
-async fn cut_during_plain_forget_drops_prior_recall_from_resumed_request() {
+async fn recall_does_not_authorize_a_plain_forget() {
     cut_during_forget_discards_recalled_round(crate::remember::FORGET, false).await;
 }
 
@@ -2182,8 +2165,8 @@ fn another_persons_yes_note_never_names_the_held_thing() {
 #[tokio::test]
 async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     let called = Message::system(crate::provider_worker::CALLED_NOTE);
-    let asks = Lamp::Calls(EVERYTHING, "Shall I forget everything about you?");
-    let ask = ("A", "Forget everything about me.", asks, 0);
+    let asks = Lamp::Calls(FACE, "Shall I forget your face?");
+    let ask = ("A", "Who am I?", asks, 0);
     for (said, on, told_a_call, runs) in [
         ("Lamp, yes.", true, false, 1),
         ("Lamp, no.", true, false, 0),
@@ -2254,14 +2237,9 @@ fn one_face_forgets_on_yes_unset_is_off() {
     assert!(!one_face_forgets_on_yes());
 }
 
-/// #10166: "Lamp, please forget everything
-/// about me.", A's face seen saying it, is held for their yes; their "Yes."
-/// comes with no face seen speaking it (`LAMP_EYES_SPEAKING`), so it is
-/// dropped as unseen (`Taken::Unseen`) and nothing is forgotten. They asked
-/// for it: the talk goes once, by the next line's start at the latest (no
-/// call ends the yes's round), the earlier line with it.
+/// A refused bulk call creates no hold for an unseen yes to release.
 #[tokio::test]
-async fn an_unseen_yes_to_a_held_wipe_drops_the_talk() {
+async fn an_unseen_yes_cannot_release_a_refused_wipe() {
     let _thread = crate::provider_worker::tests::one_thread();
     use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
     let turns: &[Turn] = &[
@@ -2277,30 +2255,13 @@ async fn an_unseen_yes_to_a_held_wipe_drops_the_talk() {
     let seen: Sight = (&["A"], true);
     let quiet: Sight = (&[], true);
     let _ = take_refused_forget_wait();
-    let mark = "zq10166unseen";
-    {
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        let said = format!("My locker number is 4512, {mark}.");
-        thread.person(&said, true, Instant::now());
-        thread.lamp(9_310_168, "Kept.", Instant::now());
-    }
     let before = REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire);
     let ran = run_seen(turns, Some(&[seen, quiet, seen])).await;
     assert_eq!(ran.forgets, [], "nothing forgotten");
     let told = Message::system(crate::remember::unseen_yes_told(EVERYTHING));
-    assert!(
-        ran.asked.iter().any(|asked| asked.contains(&told)),
-        "told the yes did not count: {:?}",
-        ran.asked
-    );
+    assert!(!ran.asked.iter().any(|asked| asked.contains(&told)));
     assert_eq!(
         REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire) - before,
-        1
+        0
     );
-    let kept = crate::thread::THREAD
-        .lock()
-        .unwrap()
-        .recall(Instant::now(), 8_000)
-        .unwrap_or_default();
-    assert!(!kept.contains(mark), "the earlier line");
 }
