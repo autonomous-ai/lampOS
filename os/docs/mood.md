@@ -161,9 +161,12 @@ the field, and Expression and the ring read the state as before. Its first
 reader is to be the `feelings` skill. A face read starts some of it (a smile,
 someone low), so it never leaves the lamp: the developer kit's bridge takes
 `felt` out of every state it sends (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`), and
-a skill sees it only while the face-expressions yes is kept
-(`MoodState::for_skills`, as a face's `pitch` and `looking`); without it, the
-rest of the state comes to the skill and `felt` does not (#1671).
+a skill sees it only with the face-expressions yes (`MoodState::for_skills`,
+as a face's `pitch` and `looking`: a kept yes, or no file on a lamp where
+noticing is on by default, as the product's is); without it, the rest of the
+state comes to the skill and `felt` does not (#1671). The numbers a face read
+moves (energy, warmth and the breath's pace, by the small steps above) still
+leave the lamp with the state.
 
 The timestamp belongs to state computation, not a successful publication
 receipt. A future consumer must check the payload clock, session, sequence

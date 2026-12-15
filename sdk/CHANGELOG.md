@@ -52,6 +52,9 @@ See [the simulator commands](guide/cli.md#sim--a-simulated-lamp-with-no-lamp).
 The topic reference and `pai info` give units and meanings for the robot's senses.
 The catalogs also include `brain/events` and `tasks/engines`.
 
+- `humans/seems`, how the near face seems, stays on the lamp: the bridge no longer lists it, and the catalogs and
+  reference leave it out. A mood is read on the lamp and never sent out.
+- `mood/state` reaches a program without `felt`, what the lamp felt, which a face read can start.
 - The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
 - Errors say what is wrong: a timeout of 0, a negative or NaN is a `ValueError` (`RangeError` in JavaScript), `pai sim --port` takes 0 to 65535, a bad address in JavaScript names the address, and a refused connection says to run `pai doctor`.
 - `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.

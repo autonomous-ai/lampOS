@@ -696,7 +696,9 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 
 # What stays on the lamp: what the lamp did (#7757), a person's body
 # sounds (#7685) and how a face seems (`humans/seems`, #1671: a mood is read
-# on the lamp and never sent out). Only the crates their guards name
+# on the lamp and never sent out; it has no guard test of its own yet: the
+# bridge never lists it and pai-skills never gives it to a skill). Only the
+# crates their guards name
 # (`crates/msgs/tests/lamp_did_stays_home.rs`,
 # `crates/ears/tests/body_sounds_stay_home.rs`) may name a topic, type or
 # field of theirs, and the bridge is not one, so the bridge's test leaves
@@ -1504,9 +1506,6 @@ TOPIC_NOTES: dict[str, str] = {
     "ears/body": "The bridge excludes this reserved topic (#7685).",
     "robot/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
                 "is told of this topic. It is for the lamp's own parts.",
-    "mood/state": "The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; "
-                  "`felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a "
-                  "client: the bridge takes it out of every state it sends (#1671).",
     "humans/seems": "How the near face seems, never through the bridge: a mood is read on the lamp and never "
                     "leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).",
     **{t: _UNPLUG_WARNING + " " + _UNPLUG_WARNING_MORE + " On in the product, but a part makes this topic's folder "
@@ -2419,7 +2418,8 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "
         "is still what the sources say; CI doesn't run `gen.py`. CI runs `sdk/bridge/tests/reference_examples.rs`, "
         "made with the pages, with `cargo test -p lamp-bridge` from `os/`: the same read-back for every example but those of "
-        "what stays on the lamp (`STAYS_HOME`: `robot/did` and its history, #7757, and a person's body sounds, #7685, "
+        "what stays on the lamp (`STAYS_HOME`: `robot/did` and its history, #7757, a person's body sounds, #7685, "
+        "and how a face seems, `humans/seems`, #1671, "
         "which only `gen.py` checks), so a "
         "type the examples no longer fit fails CI, and a page left behind its sources does not. A few made-up "
         "values the types' own code checks "
