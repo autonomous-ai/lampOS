@@ -393,6 +393,21 @@ pub fn sized(clip: &Clip, size: f32, pace: f32) -> Clip {
     played(clip, gain, pace)
 }
 
+/// A move's variant (`crate::vary`): `clip` `size` times as far and `pace`
+/// times as quick, held as [`sized`] holds it, and slower than the clip
+/// where `pace` is under 1. Its frames are kept for good.
+pub fn varied(clip: &Clip, size: f32, pace: f32) -> Clip {
+    let gain = gain(clip.frames, 0..=clip.frames.len() - 1, clip, size, true);
+    let frames = made(clip.frames, gain);
+    let step_ms =
+        ((f32::from(clip.step_ms) / pace).ceil() as u16).max(quickest(&frames).min(clip.step_ms));
+    Clip {
+        name: clip.name,
+        step_ms,
+        frames: frames.leak(),
+    }
+}
+
 /// Each joint's gain for `frames` (`clip` as some level plays it) at
 /// `size`: at most `size`; at most what takes the farthest of its frames
 /// `cut` (the stretch V2 cut, Seventh's P2 on #8201) to the gesture's

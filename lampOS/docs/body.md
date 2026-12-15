@@ -2361,6 +2361,14 @@ beginning and ending at nothing. They were recorded on the old runtime
 slowed until no joint is asked to go faster than 900, 1,300, 1,000, 800
 and 800 counts a second:
 
+A built-in clip asked for, and a shift at rest, does not play the same way
+twice in a row (`src/vary.rs`). The first play is as recorded; each repeat is
+one of the other three variants of size and pace: a clip asked for at 0.75 to
+1.2 times its size and 0.8 to 1.2 times its pace (six clips that would tip
+never grow), a shift at rest at 0.85 to 1 times its size and 0.7 to 1.25 times
+its pace. The journal says which (`lamp-body: nod plays variant 2`). A move
+from a file or a skill plays as written.
+
 | Clip | Lasts | Mostly |
 | --- | --- | --- |
 | `nod` | 3.1 s | the arm bows 93 and 120 counts and comes back, the head with it |
