@@ -465,7 +465,7 @@ observer is.
 
 Change, as it now stands (decision 15):
 
-- One small local bus, with no ROS or DDS under it. Two kinds of topic
+- One small local bus, without an external middleware runtime or DDS. Two kinds of topic
   only: the latest value (whether someone is there, the body's state, how
   the room is, what is ready, a sensor's reading) and ordered events (what
   was heard and said, a task's receipts and results, a touch).
