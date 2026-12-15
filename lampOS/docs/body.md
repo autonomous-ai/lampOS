@@ -2369,6 +2369,22 @@ never grow), a shift at rest at 0.85 to 1 times its size and 0.7 to 1.25 times
 its pace. The journal says which (`lamp-body: nod plays variant 2`). A move
 from a file or a skill plays as written.
 
+A move file may say where its way home begins, `"hand_over_at_ms"` (whole
+steps, more than 0, at most its length; absent means its end). A gesture of the
+same or a higher rank asked from there on is taken at once, with or without
+`replace`, and the first one's fate is `ended: handed on to the next motion`.
+The new clip plays from its own first frame, laid over the pose and speed the
+lamp has (`src/blend.rs`): that pose fades to nothing over 2.4 s (a quintic
+that starts with its position and speed and ends still, so no goal jumps).
+Before it begins the sum of the two is looked at: a joint past the lamp's
+reach, a speed over 80% of the limit, an acceleration over 6000 counts a second
+squared, or a centre of gravity past 85% of the anti-tip limit makes the fade
+shorter (down to 0.6 s); if none fits, the old way plays (the first eases to
+nothing, then the new one begins). The anti-tip rule and the reach map still
+judge every step. A hand, the stop, a pause and the strain guard end the
+blended gesture as they end any other. A lease let go and sleep do not: a
+playing gesture, blended or not, plays to its end first.
+
 | Clip | Lasts | Mostly |
 | --- | --- | --- |
 | `nod` | 3.1 s | the arm bows 93 and 120 counts and comes back, the head with it |
