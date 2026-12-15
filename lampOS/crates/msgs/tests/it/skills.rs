@@ -1,6 +1,9 @@
 //! `skills/events`: what a physical skill did and why.
 use lamp_bus::Kind;
-use lamp_msgs::{SkillEvent, SkillStage, SkillTask, SkillTaskStage, declaration_of, skills_topics};
+use lamp_msgs::{
+    CatalogSkill, SkillCatalog, SkillEvent, SkillStage, SkillTask, SkillTaskStage, declaration_of,
+    skills_topics,
+};
 use serde_json::{Value, json};
 
 fn answered() -> SkillEvent {
@@ -57,7 +60,7 @@ fn the_topic_is_an_event_found_by_its_name() {
     let declared = declaration_of(SkillEvent::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillEvent::TYPE);
     assert_eq!(declared.kind, Kind::Event);
-    assert_eq!(skills_topics().len(), 2);
+    assert_eq!(skills_topics().len(), 3);
     let declared = declaration_of(SkillTask::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillTask::TYPE);
     assert_eq!(declared.kind, Kind::Event);
@@ -115,4 +118,70 @@ fn a_skill_task_carries_its_run_engine_and_gate_with_their_stages_only() {
     let mut wrong = news(Started);
     wrong.skill = "Mail Check".into();
     assert!(wrong.check().unwrap_err().0.contains("skill"));
+}
+
+/// #10709: the catalog is a kept value found by its name, and the lookup
+/// takes the lamp's own folder before the developer folder.
+#[test]
+fn the_catalog_is_kept_and_finds_a_skill_by_its_tool_or_name() {
+    let declared = declaration_of(SkillCatalog::TOPIC).unwrap();
+    assert_eq!(declared.type_name, SkillCatalog::TYPE);
+    assert_eq!(declared.kind, Kind::Latest);
+    let skill = |name: &str, tool: Option<&str>, pushed: bool| CatalogSkill {
+        name: name.into(),
+        folder: format!("/var/lib/lampOS/skills/{name}"),
+        pushed,
+        loads: true,
+        enabled: true,
+        tool: tool.map(str::to_owned),
+        ..CatalogSkill::default()
+    };
+    let catalog = SkillCatalog::fitted(vec![
+        skill("dim-now", Some("dim_now"), false),
+        skill("tea", Some("tea_time"), false),
+        skill("tea-time", None, true),
+    ]);
+    assert_eq!(catalog.left_out, 0);
+    assert_eq!(catalog.by_tool_or_name("dim_now").unwrap().name, "dim-now");
+    assert_eq!(catalog.by_tool_or_name("tea_time").unwrap().name, "tea");
+    assert_eq!(
+        catalog.by_tool_or_name("tea-time").unwrap().name,
+        "tea-time"
+    );
+    assert!(catalog.by_tool_or_name("nothing").is_none());
+    let read: SkillCatalog =
+        serde_json::from_slice(&serde_json::to_vec(&catalog).unwrap()).unwrap();
+    assert_eq!(read, catalog);
+}
+
+/// #10709: a catalog too big for the bus loses its descriptions first, then
+/// its last folders, counted; never more than the cap.
+#[test]
+fn a_catalog_too_big_for_the_bus_is_cut_and_counted() {
+    let many = |count: usize, description: usize| {
+        (0..count)
+            .map(|at| CatalogSkill {
+                name: format!("skill-{at}"),
+                folder: format!("/var/lib/lampOS/skills/skill-{at}"),
+                loads: true,
+                description: "d".repeat(description),
+                ..CatalogSkill::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    let size = |catalog: &SkillCatalog| serde_json::to_vec(catalog).unwrap().len();
+    let fits = SkillCatalog::fitted(many(50, 300));
+    assert_eq!((fits.skills.len(), fits.left_out), (50, 0));
+    assert!(
+        fits.skills
+            .iter()
+            .all(|skill| skill.description.len() == 300)
+    );
+    let bare = SkillCatalog::fitted(many(300, 300));
+    assert_eq!((bare.skills.len(), bare.left_out), (300, 0));
+    assert!(bare.skills.iter().all(|skill| skill.description.is_empty()));
+    let cut = SkillCatalog::fitted(many(2_000, 0));
+    assert!(cut.left_out > 0);
+    assert_eq!(cut.skills.len() + cut.left_out, 2_000);
+    assert!(size(&cut) <= SkillCatalog::PAYLOAD_MOST);
 }

@@ -8,6 +8,7 @@ mod air_traces;
 mod app_package;
 mod asks;
 mod call_wait;
+mod catalog;
 mod daily_engine;
 mod faq;
 mod format;

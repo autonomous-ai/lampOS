@@ -8407,3 +8407,15 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+## Danh mục kỹ năng trên bus (`skills/catalog`, #10709)
+
+`lamp-skills` công bố `skills/catalog`, một giá trị được giữ (latest): mọi
+thư mục kỹ năng nó tìm thấy ở lần nạp gần nhất, nạp được hay không, mỗi thư
+mục có tên, đường dẫn thư mục, có phải được đẩy từ máy tính không, có nạp
+được không (hoặc lý do), có bật không, loại, phiên bản, mô tả (tối đa 300
+byte), tool, và các topic mà trigger của nó theo dõi. Công bố lúc khởi động
+và lại mỗi lần nạp thấy thư mục đổi, nên một lần cài, gỡ, cập nhật hay đẩy
+được báo trong vòng 2 giây. Thư mục vẫn là nơi lưu: ai cần một tệp thì đọc
+nó ở đường dẫn danh mục đưa. Danh mục quá giới hạn của bus bỏ mô tả trước,
+rồi bỏ các thư mục cuối, đếm trong `left_out`.

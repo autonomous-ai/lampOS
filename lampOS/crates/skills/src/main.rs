@@ -26,7 +26,7 @@ use lamp_skills::routine::Permit;
 use lamp_skills::watch::{self, Out, Outs, Watches};
 use lamp_skills::{
     Admission, BODY_REQUESTS_ENVIRONMENT, CLIP_GAP_US, Call, Engine, Permissions, Run, body_ask,
-    clock, duration_us, load_all_with, package, run_tests, told, tools_file,
+    clock, duration_us, package, run_tests, told, tools_file,
 };
 use serde_json::json;
 use std::{
@@ -1192,6 +1192,12 @@ fn serve(
     }
     let mut out =
         bus.publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")?;
+    // What skills are on the lamp (#10709), said at each load below.
+    let mut catalog = bus.publisher_declared(
+        lamp_msgs::SkillCatalog::TOPIC,
+        &lamp_msgs::SkillCatalog::declaration(),
+        "skills",
+    )?;
     // A skill's answer at its gate (#7873), beside the runs lamp-tasks
     // tells there: for lamp-peek. Not declared, nothing else changes.
     match bus.publisher_declared(
@@ -1647,7 +1653,16 @@ fn serve(
                     dir,
                     picture_yes: &picture_yes,
                 });
-                let (mut skills, errors) = load_all_with(dir, pushed);
+                let each = lamp_skills::load_each_with(dir, pushed);
+                // The folders found, for the readers that once walked them
+                // (#10709): a value kept, said at each load.
+                if let Err(error) = catalog.publish_json(
+                    lamp_ipc::monotonic_us(),
+                    &lamp_skills::catalog_of(dir, &each),
+                ) {
+                    eprintln!("lamp-skills: skills/catalog not published: {error}");
+                }
+                let (mut skills, errors) = lamp_skills::enabled_and_why(each);
                 skills.retain(|skill| !skill.prepares_unplug() || lamp_body::unplug::enabled());
                 skills.retain(|skill| {
                     let kept = options.addons || skill.kind != lamp_skills::SkillKind::Addon;

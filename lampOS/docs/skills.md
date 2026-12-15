@@ -592,7 +592,16 @@ Its own process, its own owner, like every part
 - before anything unprompted, asks the Policy "may the lamp do this now?",
   so Jev is the one gate for everything the lamp starts itself;
 - runs the steps by calling the services;
-- publishes `skills/events`: triggered, asked, answered, done, with why.
+- publishes `skills/events`: triggered, asked, answered, done, with why;
+- publishes `skills/catalog` (#10709), a kept value: every skill folder it
+  found at its last load, loaded or not, each with its name, folder path,
+  whether it is pushed, loads (or why not), is enabled, its kind, version,
+  description (at most 300 bytes), tool, and the topics its triggers watch.
+  Said at the start and again at each load that found the folders changed,
+  so an install, a remove, an update or a push is said within the 2 s
+  reload. The folders stay the store: a reader that needs a file reads it
+  at the path the catalog gives. A catalog over the bus's cap drops its
+  descriptions, then its last folders, counted in `left_out`.
 
 As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 

@@ -7023,8 +7023,63 @@ pub fn kit_refuses(skill: &Skill) -> Option<String> {
 /// Every enabled skill under `root` and, with `pushed`, the developer
 /// folder's, and why each other folder did not load ([`load_each_with`]).
 pub fn load_all_with(root: &Path, pushed: Option<Pushed>) -> (Vec<Skill>, Vec<String>) {
+    enabled_and_why(load_each_with(root, pushed))
+}
+
+/// What [`load_each_with`] found as `skills/catalog` says it (#10709):
+/// every folder, loaded or not, in the order loaded; a folder outside
+/// `root` is the developer folder's.
+pub fn catalog_of(
+    root: &Path,
+    each: &[(PathBuf, Result<Skill, String>)],
+) -> lamp_msgs::SkillCatalog {
+    use lamp_msgs::{CatalogSkill, SkillCatalog};
+    let cut = |text: &str| {
+        let mut end = text.len().min(SkillCatalog::DESCRIPTION_MOST);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text[..end].to_owned()
+    };
+    SkillCatalog::fitted(
+        each.iter()
+            .map(|(folder, loaded)| {
+                let mut listed = CatalogSkill {
+                    name: folder
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    folder: folder.to_string_lossy().into_owned(),
+                    pushed: !folder.starts_with(root),
+                    loads: loaded.is_ok(),
+                    ..CatalogSkill::default()
+                };
+                match loaded {
+                    Ok(skill) => {
+                        listed.enabled = skill.enabled;
+                        listed.kind = Some(skill.kind.name().to_owned());
+                        listed.version.clone_from(&skill.version);
+                        listed.description = cut(&skill.description);
+                        listed.tool.clone_from(&skill.tool);
+                        for trigger in &skill.triggers {
+                            if !listed.triggers.contains(&trigger.topic) {
+                                listed.triggers.push(trigger.topic.clone());
+                            }
+                        }
+                    }
+                    Err(why) => listed.why = Some(cut(why)),
+                }
+                listed
+            })
+            .collect(),
+    )
+}
+
+/// The enabled skills of [`load_each_with`]'s, and why each folder that did
+/// not load did not.
+pub fn enabled_and_why(each: Vec<(PathBuf, Result<Skill, String>)>) -> (Vec<Skill>, Vec<String>) {
     let (mut skills, mut errors) = (Vec::new(), Vec::new());
-    for (folder, loaded) in load_each_with(root, pushed) {
+    for (folder, loaded) in each {
         match loaded {
             Ok(skill) if skill.enabled => skills.push(skill),
             Ok(_) => {}

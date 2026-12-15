@@ -1,5 +1,6 @@
 //! What the physical skills did and why (`skills/events`, `docs/skills.md`).
-//! Published by `lamp-skills` at each stage of a skill's run.
+//! Published by `lamp-skills` at each stage of a skill's run; and what
+//! skills are on the lamp (`skills/catalog`, #10709).
 use crate::Invalid;
 use lamp_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -165,10 +166,116 @@ impl SkillTask {
     }
 }
 
+/// Every skill folder `lamp-skills` found at its last load, the newest kept
+/// (`skills/catalog`, #10709): each one's metadata and the path of its
+/// folder, never its files. The folders stay the store; a reader that needs
+/// a file reads it at `folder` ("a topic may carry the path of a local file
+/// instead of a large payload"). Said at the start and again at each load
+/// that found the folders changed (an install, a remove, an update, a push).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillCatalog {
+    pub skills: Vec<CatalogSkill>,
+    /// Folders not listed, so the message stays under the bus's cap.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub left_out: usize,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+/// One skill folder, loaded or not.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogSkill {
+    /// The folder's name, which is the skill's.
+    pub name: String,
+    /// The folder's absolute path.
+    pub folder: String,
+    /// In the developer folder (pushed by a computer or the kit).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pushed: bool,
+    /// Whether it loads; when not, `why` says why and the fields below are
+    /// empty.
+    pub loads: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// `skill.toml`'s `enabled`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enabled: bool,
+    /// `core`, `installable` or `addon`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// `SKILL.md`'s description, at most [`SkillCatalog::DESCRIPTION_MOST`]
+    /// bytes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// The function the model may call to run it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// The topics its triggers watch, each once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<String>,
+}
+
+impl SkillCatalog {
+    pub const TYPE: &str = "lamp_msgs/SkillCatalog";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/catalog";
+    /// The most bytes of a description, and of a `why`.
+    pub const DESCRIPTION_MOST: usize = 300;
+    /// The most bytes of the payload: the bus's cap less room for the
+    /// header.
+    pub const PAYLOAD_MOST: usize = lamp_bus::MOST_BYTES - 1_000;
+
+    /// A setting, not a reading: said on a change only, never stale.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    /// `skills` as one message under [`Self::PAYLOAD_MOST`]: whole when it
+    /// fits, else with no descriptions, else with the last folders left out
+    /// and counted.
+    pub fn fitted(skills: Vec<CatalogSkill>) -> Self {
+        let size = |catalog: &Self| serde_json::to_vec(catalog).map_or(usize::MAX, |b| b.len());
+        let mut catalog = Self {
+            skills,
+            left_out: 0,
+        };
+        if size(&catalog) <= Self::PAYLOAD_MOST {
+            return catalog;
+        }
+        for skill in &mut catalog.skills {
+            skill.description.clear();
+        }
+        // ponytail: drops one folder a pass, O(n^2) bytes; n is at most a few hundred.
+        while size(&catalog) > Self::PAYLOAD_MOST && catalog.skills.pop().is_some() {
+            catalog.left_out += 1;
+        }
+        catalog
+    }
+
+    /// The skill whose folder is named `function`, or whose tool it is: in
+    /// the lamp's own folder first, then in the developer folder.
+    pub fn by_tool_or_name(&self, function: &str) -> Option<&CatalogSkill> {
+        [false, true].into_iter().find_map(|pushed| {
+            let mut here = self
+                .skills
+                .iter()
+                .filter(move |skill| skill.pushed == pushed);
+            here.clone()
+                .find(|skill| skill.name == function)
+                .or_else(|| here.find(|skill| skill.tool.as_deref() == Some(function)))
+        })
+    }
+}
+
 /// The skills part's optional topics, apart from the first topics.
 pub fn skills_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (SkillEvent::TOPIC, SkillEvent::declaration()),
         (SkillTask::TOPIC, SkillTask::declaration()),
+        (SkillCatalog::TOPIC, SkillCatalog::declaration()),
     ]
 }
