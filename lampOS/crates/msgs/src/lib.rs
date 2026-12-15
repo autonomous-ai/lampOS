@@ -1,14 +1,14 @@
 //! What the lamp's first topics carry. See `docs/msgs.md`.
 //!
-//! ROS gives every topic one message type, and both ends "must agree on the
-//! layout". The lamp's bus holds a publisher and a subscriber to a type's
-//! name (`docs/bus.md`); this crate is where the types behind the names are,
+//! Each topic carries one message type. Publishers and subscribers must
+//! agree on its layout. The bus checks the type name (`docs/bus.md`).
+//! This crate defines the messages behind those names,
 //! so that the two ends share one definition and not two copies of it.
 //!
 //! Each type is a plain structure sent as JSON, with the name the bus
 //! compares (`TYPE`), a version (`VERSION`), the topic or topics it travels
 //! on, and that topic's declaration: its kind and how often it is promised.
-//! Where ROS has the type, the fields have ROS's names and units: SI units,
+//! Fields follow the usual robotics convention for units. Use SI units,
 //! angles in radians, times in seconds.
 //!
 //! Three rules hold for every type here:
@@ -278,10 +278,10 @@ fn invalid<T>(why: String) -> Result<T, Invalid> {
 /// This is the block's header only. The samples are not JSON: a message's
 /// payload is this header as one line, a line end, then the samples as they
 /// are (`Audio::block`, `Audio::split`), under the encoding
-/// [`Audio::ENCODING`]. The first three fields are ROS's
-/// `audio_common_msgs/AudioInfo`, which ROS sends once on a topic of its
-/// own; here they travel with every block, so that a block read alone, or
-/// from a recording, says what it is.
+/// [`Audio::ENCODING`]. The first three fields give the sample rate,
+/// channel count and sample format. Each block carries all three so
+/// a reader can decode any block in isolation, even when starting
+/// midway through a recording.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Audio {
     /// Samples a second for each channel, in hertz.
@@ -363,8 +363,8 @@ impl Audio {
 /// Where the camera's newest picture is (`camera/image`). The picture
 /// stays in a file its publisher keeps: it is too large for a message.
 ///
-/// `width`, `height` and `encoding` are ROS's `sensor_msgs/Image` fields,
-/// and `stamp` is its `header.stamp`.
+/// `width` and `height` count pixels. `encoding` describes the file format.
+/// `stamp` records the capture time in seconds since the Unix epoch.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ImageRef {
     /// The file that holds the frame: an absolute path.
@@ -411,10 +411,10 @@ impl ImageRef {
     }
 }
 
-/// Where every joint is (`body/joint_states`): ROS's
-/// `sensor_msgs/JointState`, and what each joint was last asked to be.
+/// The measured state of every joint (`body/joint_states`) alongside
+/// the most recent position requested for each joint.
 ///
-/// As in ROS, every value in one message is of the same moment, and each
+/// All values in one message describe the same instant, and each
 /// list is as long as `name` or empty: a body that cannot measure effort
 /// leaves `effort` empty.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -426,12 +426,12 @@ pub struct JointState {
     /// How fast each is turning, in radians a second.
     pub velocity: Vec<f64>,
     /// How hard each is working: the share of its full strength its servo
-    /// reports, from 0 to 1, without a direction. ROS's field is a torque
-    /// in newton metres, which these servos do not report.
+    /// reports, from 0 to 1, without a direction. These servos do not
+    /// measure torque in newton metres.
     pub effort: Vec<f64>,
-    /// Where each was last asked to be, in radians. Not in ROS's type: this
-    /// body knows it, and the difference from `position` is what a joint
-    /// that is held or blocked shows.
+    /// Where each was last asked to be, in radians. A persistent gap
+    /// between this target and `position` can indicate a joint that is
+    /// held or blocked.
     pub commanded: Vec<f64>,
 }
 
@@ -659,8 +659,8 @@ impl Face {
     }
 }
 
-/// The faces in view now (`humans/faces/tracked`, ROS4HRI's name for the
-/// list of faces). An empty list says that the camera looked and saw none.
+/// The faces in view now (`humans/faces/tracked`). An empty list means
+/// the camera looked and saw no faces.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Faces {
     pub faces: Vec<Face>,
@@ -721,9 +721,9 @@ impl Faces {
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
-/// `voice/said`). Modelled on ROS4HRI's `hri_msgs/LiveSpeech`, whose
-/// `incremental` and `final` are here one `text` and whether it is
-/// `finished`.
+/// `voice/said`). Both partial and final transcripts use the same
+/// `text` field. The `finished` flag tells readers when the words
+/// are final.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Speech {
     pub text: String,
@@ -1505,7 +1505,7 @@ impl Light {
     }
 }
 
-/// How well a part is: ROS's `DiagnosticStatus` levels, by name.
+/// How well a part is: one of `ok`, `warn`, `error` or `stale`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
@@ -1638,7 +1638,7 @@ pub struct HealthItem {
 }
 
 /// How the whole lamp is (`lamp/health`): every part's newest report put
-/// together, as ROS's diagnostic aggregator does on `/diagnostics_agg`.
+/// together in one snapshot.
 ///
 /// A part says how it is on `diagnostics` and never says of itself that
 /// it is stale. Whoever writes this does: a part not heard from for five
@@ -3139,7 +3139,7 @@ mod tests {
         round_trip(&joints, text);
         needs::<JointState>(text, "commanded");
         assert_eq!(joints.check(), Ok(()));
-        // As in ROS: a list is as long as the names, or empty.
+        // Each list is as long as the names, or empty.
         let short = JointState {
             velocity: vec![0.0],
             ..joints.clone()
@@ -3887,7 +3887,7 @@ mod tests {
                 values: vec![],
             }
         );
-        // ROS's own numbers are not this type's words.
+        // The wire format requires named levels, not numeric codes.
         assert!(
             serde_json::from_str::<Diagnostic>(
                 "{\"level\":1,\"name\":\"body\",\"message\":\"\",\"values\":[]}"
