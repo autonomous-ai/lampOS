@@ -1,0 +1,11 @@
+needs = ["voice"]
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+core = ["hold_to_sleep"]
+
+[hold_to_sleep]
+head = "cue"
+button = "conversation_cue"
+base = "conversation_cue"

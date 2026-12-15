@@ -21,7 +21,7 @@ use lamp_msgs::{
     SkillStage, Speech, StandAsked, Voice, VoiceState,
 };
 use lamp_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
-use lamp_skills::requested_audio::{self, Authority};
+use lamp_skills::requested_audio::Authority;
 use lamp_skills::routine::Permit;
 use lamp_skills::watch::{self, Out, Outs, Watches};
 use lamp_skills::{
@@ -1208,10 +1208,7 @@ fn serve(
     if let Some(socket) = &options.tasks_socket {
         let _ = TASKS_SOCKET.set(socket.clone());
     }
-    let audio = Arc::new(Mutex::new(Authority::new(
-        requested_audio::from_environment(),
-        out.boot().to_owned(),
-    )));
+    let audio = Arc::new(Mutex::new(Authority::new(true, out.boot().to_owned())));
     let glows = if options.light_requests {
         Some(Glows {
             bus: bus.clone(),
@@ -3752,12 +3749,7 @@ fn tool_call(
         .find(|skill| skill.tool.as_deref() == Some(name.as_str()))
         .map(|skill| (skill.name.clone(), engine.tool_ran_at(&skill.name)));
     let called_us = clock::now_us();
-    let mut run = match engine.tool_with_requested_audio(
-        &name,
-        &args,
-        called_us,
-        spoken && requested_audio::from_environment(),
-    ) {
+    let mut run = match engine.tool_with_requested_audio(&name, &args, called_us, spoken) {
         Ok(run) => run,
         Err(why) => {
             eprintln!("lamp-skills: {name} with {args} not run: {why}");

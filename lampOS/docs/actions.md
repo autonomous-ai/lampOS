@@ -226,9 +226,9 @@ volume call that changed the lamp is answered with what was established and
 words and not the same each time. Answer anything else they asked as you
 would."` (`lamp_actions::SHORT_NEXT`), and the call's own words, `"say"`
 (`lamp_actions::short_say`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.",
-"Louder.", "Quieter.", else "Done."; at most two words, #2877). With
-`LAMP_SECOND_SAY_WITH_CALL`, the voice's second route says that line itself
-at once when every call of the turn is so answered (second-voice.md). The change itself is the answer: on
+"Louder.", "Quieter.", else "Done."; at most two words, #2877). The model
+receives that result and can answer the rest of the request in the same
+turn. The change itself is the answer: on
 lamp-4ace on 17–18 October a light turn's model reached its call at a median
 0.88 s and our part took 0.06 s, so the change lands at about 0.94 s, while
 the model's sentence about it after our answer took another 0.80 s median to
@@ -243,9 +243,7 @@ had changed (the reviewer and Third on #1520). It carries
 (`lamp_actions::SHORT_ALREADY_NEXT`) and its own words, `"say"`
 (`lamp_actions::already_say`: "I'm already as warm as I go.", "…as bright",
 "…as dim", "…as cool", "…as loud", "…as quiet", else "It already is.").
-The voice says them at once: on lamp-4ace on 31 Oct, a light that couldn't
-change waited 2.8–3.3 s for the next round without them (the first builder
-on #4710, 17:35). A call not done is said as before, and the app's two calls
+The model receives the unchanged result too. The app’s two calls
 are numbers as before. Its measure on
 lamp-4ace is the model's first audio after our answer plus the reply's
 length, before and after, in the same hour, with a two-part line and

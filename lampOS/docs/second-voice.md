@@ -775,7 +775,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
 
   Before anything reads a round of the chat's reply, tool text, markup and
   stage directions are taken out of it, piece by piece, for every voice
-  (`speech_tags::Stage`, always on; 29e7 item 5, where
+  (`output::Stage`, always on; 29e7 item 5, where
   `\light_dimmer\</antml> The light's already at its dimmest…` and a
   `[…soft warm white]` opened a piece earlier were spoken and kept as
   said). A `\word\` pair, a `<tag>` or `</tag>` and a `[...]` span
@@ -786,9 +786,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   than 200 characters is said as words without its opener, so a stray `[`
   never swallows an answer. The spaces around a span close to one, none
   before punctuation. What is said, the lamp's words, `lamp_last_said`,
-  the thread and the chat's own history all get what is left. With
-  `LAMP_SECOND_SPEECH_TAGS` set, a listed tag is left in for the voice to
-  be given (below); without it, ElevenLabs gets no tag either. A sentence
+  the thread and the chat history all get the same words. A sentence
   with nothing left to say sends no request. Every sample is doubled (+6 dB) and clipped at full scale:
   through the relay `tts-1` `nova` measured peak -7.3 dBFS and RMS -28.8
   dBFS, ElevenLabs Rachel peak -6.4 and RMS -23.5, and the second voice was
@@ -1166,153 +1164,19 @@ order is kept. A written turn is the same from the chat on.
   words before its calls: the next round is told they were heard`. The
   check is on the lamp: the day lines' timer and reminder at 4 of 4 runs,
   one confirmation each.
-- **With `LAMP_SECOND_SAY_WITH_CALL=on`, a call that changes something is
-  answered at once with the acting part's own words, its result** (on in
-  the product since 31 Oct; #2135, #4700, the first builder's yes on #4710 at 17:35). On
-  lamp-4ace on 30 Oct (8999), `light_warmer`, `remember` and `set_timer`
-  said nothing until their second chat round: round 1 took about 1.0–1.5 s
-  to the call, and round 2 another 1.0–1.2 s, so 2.4–3.3 s to the first
-  sound, against 1.54–1.62 s for plain answers (`Engine::saying_at_once`):
-  - **A round with no words of its own whose calls all changed the light or
-    the volume,** each one answered short by lamp-actions (its `say`), says the calls' own
-    line ("Warmer.", "Done." when they differ) as soon as the calls are
-    answered. A change that didn't happen is marked `"already"` and says
-    so in its own words ("I'm already as warm as I go.",
-    `lamp_actions::already_say`), at once too. The model's own words over
-    it never end the turn: the next round says nothing changed. Calls that
-    differ, one of them unchanged, get no early line. An older lamp-actions'
-    "already" carries no `say`, and the next round says why.
-  - **A round whose one call set a timer, committed,** says "Timer set. It
-    rings at 7:52 pm." with the schedule's own `clock`, the local time it
-    rings, on a 12-hour clock as the lamp's other words are, so the time
-    said is the time set (`timer_line`, `spoken_clock`). One asked for as a
-    reminder (the person's words say "remind") is named as one: "I'll remind
-    you at 7:52 pm."
-  - **With one ask, the turn ends there.** The next round is not asked, so
-    it can't say the change again in other words. It still runs, told the
-    line was already said aloud and heard (`said_at_once_note`), when the
-    person's words plainly hold more (`asks_more`): cut into clauses at a
-    sentence's end (not a point between digits), a comma or semicolon, or
-    "and", "also", "then" or "plus" (not an "and" before "a half", "half"
-    or "a quarter", "two and a half minutes" as speech to text writes it),
-    with a clause of only thanks, a greeting, the name or "okay" left out,
-    and the line's first word too when it is set off as a name is (past a
-    greeting at most, then a comma or a stop: the name however it was heard,
-    "Amen. Make it warmer.", "Hey, Lynn. It's too bright."), unless a
-    question mark sets it off or it is a word of an ask ("Weather? …",
-    "Brighter, and …"), and a call's own words (a reminder's `text`) taken
-    as its ask,
-    it is more when a clause holds no word of a light, the volume or a timer,
-    when a clause after the first is a question, or when there are more
-    clauses than the round's calls. It leans to more, since a dropped
-    question is worse than a second confirmation. So "brighter, and is it
-    sunny?", "dim the light, tell me a joke" and "make it cozy, what's on my
-    calendar today?" (two calls) get round 2 after the first words, and
-    "It's too bright.", "Make it warmer and brighter." (two calls) and "Make
-    it warmer. Thanks!" end with them (Reviewer-three's P2s on #4726 and
-    #4729).
-  - **The model is told to say nothing beside such a call**
-    (`worker::QUIET_WITH_CALL_NOTE`, with the at-once words on): its words
-    in that reply come before the result. If it speaks anyway and each call
-    did what was asked (lamp-actions' short `say`, or a timer set), a single
-    ask ends with those words, with no round 2. If a change didn't happen,
-    the next round says so.
-  - **In English only:** those words are English, so with an owner's
-    language chosen (`language::at_start()`: Vietnamese, Japanese, Chinese
-    or Korean) such turns wait for the model's words as without the switch,
-    and the journal says so at start (`worker::says_at_once`, Thirteen's P2
-    on #4700).
-  - **Never** for a keep or a forget beside the change (either can come back
-    held for the person's yes, Reviewer-three's P2 on #4635), a call
-    refused, failed or held, calls that differ with one of them unchanged,
-    two timers, a reminder at a day and
-    time, or a round with words of its own. Those turns go on as without the
-    switch. A timer or reminder refused because the line gave no length or
-    time (`LAMP_TIMER_ASKS_HOW_LONG`, #8182) is such a refused call: the
-    model's round asks "For how long?" and nothing says "Timer set."
-    ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-lamp_timer_asks_how_long)).
-
-  **Tried and dropped: the model's words with the call.** The switch first
-  also asked the model to say its few words in the same reply as the call.
-  On lamp-4ace on 31 Oct (build `4ac4cc2bdf`) they came 1 time in 8 acting
-  turns (the first builder on #4635). On `65b10836e0` (11:29–12:04) they
-  came every time, but before the result: "Warmer it is." then "Already at
-  my cosiest orange, actually." And a reminder was said twice, "Timer set.
-  It rings at 12:03 pm." then "Two minutes — I'll nudge you at 12:03." (the
-  first builder on #4710). The light and timer turns were 0.6–1.4 s faster,
-  at Live's pace. So only the result's own words are said early now, and a
-  single ask ends with them. The rerun on `c08b4c08f6` (14:48–15:33) held
-  the pace, 1.5–2.0 s against 2.6–3.5 s, and answered both halves of
-  "Brighter, and is it sunny?". Two lines were still said twice:
-  - "Warmest it is." then "I'm already as warm as I go": the model's own
-    words with the call, then a result of no change;
-  - "Timer set. It rings at 3:35 pm." then "Two and a half minutes…":
-    `asks_more` split at "two and a half".
-
-  So the model is now told to say nothing beside the call, a round whose
-  words came with calls that each did what was asked ends there, and a
-  fraction's "and" joins nothing (the first builder and Reviewer-three on
-  #4710). The last run on `d06603109f` (16:48–17:33) said nothing twice.
-  Timers and reminders took 2.06–2.20 s against 2.95–3.27 s, said once in
-  the reminder's own words, and a real light change took 1.82–1.89 s. So
-  it's on in the product (the first builder's yes, 17:35).
-
-  **One slower case, since closed:** in that run a light ask that couldn't
-  change anything ("warmer" at full orange, "too bright" at the lowest) got
-  no early words. Round 2 answered at 2.8–3.3 s, where with the switch off
-  the model answered from what it knew in 1.3–1.8 s. Since #4759,
-  lamp-actions gives such a call its own words ("I'm already as warm as I
-  go.", `lamp_actions::already_say`), and they're said at once too. The
-  model's own words over it still ask round 2, which says nothing changed.
-  On candidate 9276 (the first builder on #4710, 21:4x) all three such
-  lines were said twice, the "already" at once and then again by round 2
-  ("Already as warm as I go — that's my limit."). With macOS `say`'s "Hey
-  Lamp" heard as "Amen." and "Hey, Lynn.", the misheard name was a clause
-  of its own, so round 2 ran, and told only that the lamp says the line it
-  said it again. So the line's first word set off as a name now asks
-  nothing, and a round asked after an answer at once is told
-  the line was already said aloud (`said_at_once_note`), in the words
-  `said_once_note` gives the model's own.
-  The 31 Oct 22:45 lamp-4ace replay (`rUX4789-2245`, `c65affbf56`)
-  then heard "Make it warmer. It's freezing in here." and said its own
-  "already" line, followed by "Nothing.". Follow-up rounds after the
-  acting part's answer now use `<no_further_answer>` for silence instead
-  of being asked to reply with "nothing". That leading marker is removed
-  before speech or transcript text, even across streamed chunks, with no
-  extra chat round. Only its possible prefix waits (at most 19 bytes);
-  divergent text is released in the same chunk, and an incomplete marker
-  at the end goes on as text, where the stage filter (above) drops it as
-  an unclosed tag. Ordinary "Nothing." answers and substantive
-  words after the marker are preserved. The local processing target is
-  under 1 ms; the prompt's effect on the model and acoustic latency still
-  need a lamp replay.
-- **With `LAMP_SECOND_SPEECH_TAGS=on` the voice may be given an emotion
-  tag** (off unless set, on in the product unit from 28 Oct, the owner's
-  pick at lamp-52e6; #2901, the lead's proposal on #1711, 22 Oct). The
-  first builder's played test on lamp-4ace on 28 Oct (`rUTAGS-0904`):
-  35 of 37 lines answered, both misses on the hearing side, first sound
-  1.50 s median and 4.25 s at most against 8001's own 1.63 s and 4.95 s,
-  no tag spoken as words. The
-  spoken turns' character is followed by a short note
-  (`speech_tags::NOTE`), only when the voice reads tags (below): the voice reads `[laughs]`, `[sighs]`,
-  `[whispers]` and `[excited]`, to be used rarely, only where a person
-  would make that sound, at most one a reply. Each piece of the reply goes
-  through `speech_tags::Tags` before it is said. The voice is given only a
-  listed tag, the first of the reply, and only when it is ElevenLabs with
-  a model that reads them (`speech_tags::READING_MODELS`,
-  `eleven_v4_turbo`): `LAMP_SECOND_SPEECH_MODEL` (or `tts_model`) set to
-  it, and with `LAMP_SECOND_SPEECH_SOCKET=on` the socket's model
-  (`LAMP_SECOND_SPEECH_SOCKET_MODEL`) too. The route's default,
-  `eleven_flash_v2_5`, would say a tag as a word, so with it the chat is
-  not told and every tag is dropped, as with OpenAI or Gemini. Any other
-  `[...]` is dropped. A `[` left open at a piece's end (up to 24
-  characters) waits for the next piece, so "[lau" then "ghs] ok" is said as
-  `[laughs] ok`; a tag with no words after it waits for the next words. The
-  lamp's words, which go to the transcript, the thread, the own-words list
-  and the body, never carry a tag, so a tag never moves the body or the
-  light. The journal says `speech tags: K given to the voice, D dropped`
-  per reply, counts only. Off, a reply is said and written as the chat
-  wrote it.
+- **One output per turn** (#10529). The same cleaner removes tool syntax
+  and bracketed directions across streaming boundaries. Every voice can
+  begin at a clause, a closing question or exclamation mark, or four
+  complete words. When a whole line arrives ending in a period, the
+  sentence reader resolves the period on the next event or stream end.
+  The live number check still runs before speech. No timer is added.
+  A tool result goes back to the chat. The output path adds no canned
+  completion, step-word retry, or second answer after a speaking handoff.
+  An app or speaking skill that takes the turn owns its speech. A quoted
+  turn cannot run tools. A [requested recording](requested-audio.md)
+  stays with its confirmation under the original turn's authority.
+  A stop revokes authority and drops waiting audio and commands in the same
+  pass. A playback lapse only cuts the matching live turn.
 - **With `LAMP_NO_WORDS_AGAIN=on` a line said to the lamp by name never
   ends in silence from an empty answer** (off unless set; #3704). On
   lamp-52e6 on 27 Oct at 09:52 "Lamp, What's my name?" got an answer with
@@ -4796,8 +4660,7 @@ after a take-over, but now for every turn:
   closing quotes and whole speech tags, or the reply's end
   (`not_speech::SENTENCE_END_CLAUSES`). Case, punctuation, quotes (single
   quotes enclosing the words too; an apostrophe inside one, "me’s", is no
-  "me"), dashes, whitespace and leading speech tags (`[softly]`,
-  `LAMP_SECOND_SPEECH_TAGS`) are skipped. Anything else after the words is
+  "me"), dashes, whitespace and leading markup are skipped. Anything else after the words is
   an answer and is said: `CONVERSATION_ALONE` tells the model that a
   follow-up to the lamp is for it, so "Not for me, thanks, I'm more of a
   lo-fi lamp." (to "do you like jazz?"), "Not for me to say, but it's
@@ -5553,10 +5416,8 @@ after a take-over, but now for every turn:
       The same-turn reset also
       discards a pending rename note already composed before the face call.
       Tests are in `second_provider/tests/after_forget.rs`
-      and `held_forget.rs`, with the prior acting-answer case in
-      `short_done.rs`; a lamp replay is still needed. This boundary
-      clears model context, not speech already queued: a pre-forget piece,
-      including one carried after a TTS `UNSAID`, can still be spoken.
+      and `held_forget.rs`, with output coverage in `output_after_forget.rs`.
+      Speech already queued may still play when model context is cleared.
     - **A stop:** the held answers go first, then the writer has up to
       150 ms to write them, then the open session closes
       (`remember::close_at_exit`).
@@ -7913,11 +7774,8 @@ service's environment, on this route standing by or alone:
   request a sentence or first clause, its audio passed on as it comes. The
   journal at start: `lamp-voice second: the voice is Gemini (<model>, voice
   Kore), the lamp's one voice (LAMP_SECOND_SPEECH=gemini)`. The answer's first
-  piece goes once six words have come whole (`FIRST_WORDS`,
-  `Engine::cutting_first_words`), if no sentence or clause ended sooner,
-  and the rest of that sentence follows as one: Gemini takes no streamed
-  text, so its first sound otherwise waited for the whole first sentence.
-  Other voices keep whole sentences and clauses. Each sentence's
+  piece follows the same four-word or earlier clause rule as other voices.
+  Each sentence's
   time to its first audio is journaled, with its length and how many were
   asked beside it, never its words: `lamp-voice second: Gemini's speech
   began in <ms> ms (<n> characters, <k> more asked and not begun)`. As a
@@ -7960,31 +7818,10 @@ asked once more`. For a piece of a turn's answer in the configured voice,
 the line adds `, on a connection of its own`: that second asking goes over
 HTTP on a connection opened for it, never the speech socket or a pooled connection
 that may have held the first (`net::fresh_client`, `Tts::speak_fresh`), in
-the turn's model, so the answer keeps one voice. Failing again, the piece
-fails with `services::UNSAID` (`<voice> failed again (…); the sentence
-could not be started`), and the answer's player says it with the next
-piece, as one, in order (`a piece of the answer could not be started twice;
-it is said with the next piece`, then `the piece not said goes with the next
-one, as one piece (N words)`), so no sentence is silently dropped (#4338:
-on lamp-3e83 on 29 Oct ElevenLabs' first sound timed out at 14:15:13 and
-14:15:48, and one sentence of each of those answers was never said). A joined
-piece that can't be started either is carried again into the piece after
-it. The joined piece is asked for only when the player reaches it, after the
-two tries' up to 8 s, and the next piece's speech asked ahead is let go.
-It is asked as any piece is, twice, so its first sound can come up to 8 s
-after that, or it is carried on in turn. Speech
-outside an answer's pieces, such as the wait's sounds and the down line, has
-no next piece: a sentence not started twice is not said, as before. Only the answer's last piece has nothing to go with: it is not said,
-`the answer's last piece could not be started twice and was not said`, and
-the turn ends as ever. Its words were already given as the lamp's (the
-turn's `Transcript`, `said_piece`), so the lamp's own record holds words
-the person never heard, as it did when a sentence was dropped before this. The announcement is never carried. Before #1844's C the
-second failure failed the whole turn, against what this said, and a host
-that took the connection and never answered cost the connection's 10 s and
-its response's, twice: now at most 8 s a sentence. A sentence begun and
-then lost fails as any does. Turnless speech (the wait's sounds, the down
-line) takes `UNSAID` as nothing said, as it took an empty answer. The journal at start names the voice: `the voice is ElevenLabs,
-model eleven_v4_turbo, the lamp's one voice`.
+the turn's model, so the answer keeps one voice. A second failure
+ends the answer. No later sentence can overtake the failed piece and
+its text is never joined to another synthesis request. Transcripts are
+queued before playback and do not establish that audio was heard.
 
 **The key.** The voice unit's credential `gemini.key`
 (`LoadCredential=gemini.key:/etc/lampOS/voice/gemini.key`), read as

@@ -562,6 +562,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             "feelings",
             "head-pat",
             "head-pat-wiggle",
+            "hold-to-sleep",
             "laugh-glance",
             "light-out",
             "light-scenes",
@@ -18364,4 +18365,22 @@ fn a_held_reminder_is_not_asked_again() {
     let put: Vec<serde_json::Value> = put.try_iter().collect();
     assert!(put.iter().all(|ask| ask["act"] == "reminder"), "{put:?}");
     assert_eq!(put.len(), 1, "{put:?}");
+}
+
+#[test]
+fn hold_to_sleep_accepts_only_the_bundled_core_bindings() {
+    let dir = tempfile::tempdir().unwrap();
+    load(&skills_root().join("hold-to-sleep")).unwrap();
+    for (i, (from, to)) in [
+        ("kind = \"core\"", "kind = \"app\""),
+        ("core = [\"hold_to_sleep\"]", "core = []"),
+        ("head = \"cue\"", "head = \"conversation_cue\""),
+        ("base = \"conversation_cue\"", "base = \"shutdown\""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let folder = repo_skill_with(&dir.path().join(i.to_string()), "hold-to-sleep", from, to);
+        assert!(load(&folder).is_err(), "{to}");
+    }
 }

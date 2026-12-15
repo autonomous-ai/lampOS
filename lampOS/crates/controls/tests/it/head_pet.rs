@@ -82,7 +82,7 @@ struct Rig {
 }
 
 impl Rig {
-    fn new(pet: Option<HoldSleeps>) -> Self {
+    fn new() -> Self {
         let config = TouchConfig {
             enabled: true,
             head_pads: (1..=4).map(|pad| format!("head{pad}")).collect(),
@@ -92,7 +92,6 @@ impl Rig {
             engine: TouchEngine::new(config, "boot", "controls").unwrap(),
             sequence: 0,
         };
-        rig.engine.set_head_pet(pet);
         for at in (0..=500_000).step_by(50_000) {
             let seen = rig.gpio(at, 0);
             assert!(seen.0.events.is_empty());
@@ -178,7 +177,7 @@ fn gestures(seen: &Seen) -> Vec<TouchGesture> {
 /// times a second and ended when let go.
 #[test]
 fn a_pet_from_the_measured_timeline_is_one_pet_and_no_sleep() {
-    let mut rig = Rig::new(Some(HoldSleeps::PetOnly));
+    let mut rig = Rig::new();
     let seen = rig.timeline(18.26, 21.44);
     assert_eq!(
         gestures(&seen),
@@ -219,85 +218,48 @@ fn a_pet_from_the_measured_timeline_is_one_pet_and_no_sleep() {
         "{}",
         last.swaps_per_second
     );
-    // The hand counted until the pet, and not from it on.
-    for (at, held) in &seen.held {
-        if *at < first.petted_us {
-            assert!(held.is_some() || at - first.began_us < 30_000, "{at}");
-        } else {
-            assert_eq!(*held, None, "{at}");
-        }
-    }
-}
-
-/// The same pet with the switch off: today's Stroke at 1 s and Hold (sleep)
-/// at 3 s, `held_us` counting all through, and no pet.
-#[test]
-fn the_same_pet_with_the_switch_off_is_todays_stroke_and_hold() {
-    let mut rig = Rig::new(None);
-    let seen = rig.timeline(18.26, 21.44);
-    assert_eq!(
-        gestures(&seen),
-        [
-            TouchGesture::Touch,
-            TouchGesture::Stroke,
-            TouchGesture::Hold
-        ]
-    );
-    assert!((3_000_000..3_020_000).contains(&seen.gestures[2].1));
-    assert!(seen.pets.is_empty());
-    let counted = seen.held.iter().filter(|(_, held)| held.is_some()).count();
-    assert!(counted >= 310, "{counted}");
-}
-
-/// Everything on the timeline, with the switch off, is said byte for byte
-/// as by an engine that never heard of a pet; with it on, only the pet
-/// differs.
-#[test]
-fn the_switch_off_is_identical_to_today() {
-    let rows = |from: f64| -> Vec<(u64, u16)> {
-        TIMELINE
+    // A single confirmed turn already cancels the hold countdown.
+    let cancelled = seen
+        .held
+        .iter()
+        .position(|(at, held)| *at > first.began_us + 50_000 && held.is_none())
+        .unwrap();
+    assert!(seen.held[cancelled].0 < first.petted_us);
+    assert!(
+        seen.held[cancelled..]
             .iter()
-            .map(|(at, mask)| (START_US + ((at - from) * 1e6).round() as u64, *mask))
-            .collect()
-    };
-    let to = START_US + 50_000_000;
-    let today = {
-        let config = TouchConfig {
-            enabled: true,
-            head_pads: (1..=4).map(|pad| format!("head{pad}")).collect(),
-            ..TouchConfig::default()
-        };
-        let mut rig = Rig {
-            engine: TouchEngine::new(config, "boot", "controls").unwrap(),
-            sequence: 0,
-        };
-        for at in (0..=500_000).step_by(50_000) {
-            rig.gpio(at, 0);
-        }
-        rig
-    };
-    let mut frames = Vec::new();
-    for mut rig in [today, Rig::new(None)] {
-        let rows = rows(5.0);
-        let mut said = Vec::new();
-        for at in (START_US..to).step_by(10_000) {
-            let mask = rows
+            .all(|(_, held)| held.is_none())
+    );
+}
+
+#[test]
+fn slow_strokes_and_a_turn_straddling_three_seconds_never_hold() {
+    for (overlap, second) in [
+        (1_450_000, 1_500_000),
+        (2_980_000, 3_090_000),
+        (2_950_000, 2_980_000),
+    ] {
+        let rows = [
+            (START_US, 4),
+            (START_US + overlap, 12),
+            (START_US + second, 8),
+            (START_US + 4_500_000, 0),
+        ];
+        let seen = Rig::new().play(&rows, START_US + 4_800_000);
+        assert_eq!(gestures(&seen), [TouchGesture::Touch, TouchGesture::Stroke]);
+        assert!(seen.pets.is_empty());
+        assert!(
+            seen.held
                 .iter()
-                .take_while(|(row, _)| *row <= at)
-                .last()
-                .map_or(0, |(_, mask)| *mask);
-            let (output, _) = rig.gpio(at, mask);
-            said.push(serde_json::to_string(&output).unwrap());
-        }
-        frames.push(said);
+                .filter(|(at, _)| *at >= START_US + second + PET_ALONE_MIN_US)
+                .all(|(_, held)| held.is_none())
+        );
     }
-    assert_eq!(frames[0], frames[1]);
-    assert!(frames[1].iter().all(|frame| !frame.contains("\"pets\"")));
 }
 
 /// lamp-06c1's still hands, both pads together: about 3 s is a Stroke and
 /// let go before sleep, about 5 s a Stroke and then sleep at 3 s, as today,
-/// with the switch on; never a pet, and `held_us` counting all through.
+/// never a pet, and `held_us` counting all through.
 #[test]
 fn a_still_hand_still_strokes_and_sleeps() {
     for (from, through, kept) in [
@@ -316,12 +278,9 @@ fn a_still_hand_still_strokes_and_sleeps() {
             ],
         ),
     ] {
-        let on = Rig::new(Some(HoldSleeps::PetOnly)).timeline(from, through);
-        let off = Rig::new(None).timeline(from, through);
+        let on = Rig::new().timeline(from, through);
         assert_eq!(gestures(&on), kept, "{from}");
-        assert_eq!(on.gestures, off.gestures, "{from}");
         assert!(on.pets.is_empty(), "{from}");
-        assert_eq!(on.held, off.held, "{from}");
     }
 }
 
@@ -330,7 +289,7 @@ fn a_still_hand_still_strokes_and_sleeps() {
 #[test]
 fn a_tap_and_a_pat_are_taps() {
     for (from, through) in [(6.64, 6.79), (8.45, 8.58), (10.42, 10.56), (30.53, 30.68)] {
-        let seen = Rig::new(Some(HoldSleeps::PetOnly)).timeline(from, through);
+        let seen = Rig::new().timeline(from, through);
         assert_eq!(
             gestures(&seen),
             [TouchGesture::Touch, TouchGesture::Tap],
@@ -355,14 +314,11 @@ fn turns(side_us: u64, for_us: u64) -> Vec<(u64, u16)> {
 /// the lamp to listen).
 #[test]
 fn a_quick_pet_let_go_under_a_second_is_no_tap() {
-    let mut rig = Rig::new(Some(HoldSleeps::PetOnly));
+    let mut rig = Rig::new();
     let seen = rig.play(&turns(100_000, 900_000), START_US + 1_300_000);
     assert_eq!(gestures(&seen), [TouchGesture::Touch]);
     assert_eq!(seen.pets[0].swaps, 3);
     assert!(seen.pets.last().unwrap().ended);
-    // Off, the same hand is today's Tap.
-    let seen = Rig::new(None).play(&turns(100_000, 900_000), START_US + 1_300_000);
-    assert_eq!(gestures(&seen), [TouchGesture::Touch, TouchGesture::Tap]);
 }
 
 /// A still hand on both pads that shifts, one pad alone for 20 ms now on
@@ -378,7 +334,7 @@ fn single_pad_slivers_under_40ms_are_no_swap() {
         rows.push((at + 20_000, 0b1100));
     }
     rows.push((START_US + 4_000_000, 0));
-    let seen = Rig::new(Some(HoldSleeps::PetOnly)).play(&rows, START_US + 4_300_000);
+    let seen = Rig::new().play(&rows, START_US + 4_300_000);
     assert_eq!(
         gestures(&seen),
         [
@@ -393,36 +349,11 @@ fn single_pad_slivers_under_40ms_are_no_swap() {
 /// A head the body feels pushed asks nothing, a pet neither.
 #[test]
 fn a_pushed_head_is_never_a_pet() {
-    let mut rig = Rig::new(Some(HoldSleeps::PetOnly));
+    let mut rig = Rig::new();
     rig.engine.set_head_pushed(true);
     let seen = rig.play(&turns(150_000, 3_000_000), START_US + 3_300_000);
     assert!(seen.gestures.is_empty());
     assert!(seen.pets.is_empty());
-}
-
-/// #4133's choice, one constant away: with `Never`, no head hand asks sleep,
-/// a still one keeps its `held_us` (the lean stays), and a pet is still a
-/// pet. The constant itself is `PetOnly` until its owners say yes.
-#[test]
-fn hold_sleeps_never_drops_every_heads_sleep() {
-    assert_eq!(HEAD_PET_HOLD, HoldSleeps::PetOnly);
-    let still = Rig::new(Some(HoldSleeps::Never)).timeline(48.41, 53.55);
-    assert_eq!(
-        gestures(&still),
-        [TouchGesture::Touch, TouchGesture::Stroke]
-    );
-    assert!(still.pets.is_empty());
-    let off = Rig::new(None).timeline(48.41, 53.55);
-    assert_eq!(still.held, off.held);
-    let pet = Rig::new(Some(HoldSleeps::Never)).timeline(18.26, 21.44);
-    assert_eq!(gestures(&pet), [TouchGesture::Touch, TouchGesture::Stroke]);
-    assert_eq!(
-        pet.pets
-            .iter()
-            .filter(|pet| pet.petted_us == pet.observed_us)
-            .count(),
-        1
-    );
 }
 
 /// The pet's intensity: livelier with faster turns, and resting once the
@@ -433,7 +364,7 @@ fn a_pets_intensity_follows_the_hand() {
     rows.pop();
     rows.push((START_US + 1_000_000, 0b1100));
     rows.push((START_US + 2_000_000, 0));
-    let seen = Rig::new(Some(HoldSleeps::PetOnly)).play(&rows, START_US + 2_300_000);
+    let seen = Rig::new().play(&rows, START_US + 2_300_000);
     let moving = seen.pets.iter().find(|pet| !pet.resting).unwrap();
     let resting = seen
         .pets
@@ -442,10 +373,8 @@ fn a_pets_intensity_follows_the_hand() {
         .unwrap();
     assert!(resting.observed_us >= START_US + 1_000_000 + PET_RESTING_US - 100_000);
     assert!(resting.swaps_per_second < moving.swaps_per_second.max(9.0));
-    let slow =
-        Rig::new(Some(HoldSleeps::PetOnly)).play(&turns(250_000, 2_000_000), START_US + 2_300_000);
-    let fast =
-        Rig::new(Some(HoldSleeps::PetOnly)).play(&turns(100_000, 2_000_000), START_US + 2_300_000);
+    let slow = Rig::new().play(&turns(250_000, 2_000_000), START_US + 2_300_000);
+    let fast = Rig::new().play(&turns(100_000, 2_000_000), START_US + 2_300_000);
     let rate = |seen: &Seen| seen.pets.last().unwrap().swaps_per_second;
     assert!(
         rate(&fast) > rate(&slow) * 1.5,

@@ -1474,9 +1474,7 @@ ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP
   either, even when the question named one: "Want another timer?" → "Set
   another timer." asks "For how long?" (Sixth's P3 on #8321). A typed text, a line whose words are
   not known, and an owner's language other than English check nothing.
-  Because the refusal is an error, `LAMP_SECOND_SAY_WITH_CALL`'s at-once line
-  never says "Timer set." for it (`second_provider::timer_line` needs a
-  committed answer). The schedule ask forces a call only on a line with
+  A refusal carries no committed time. The schedule ask forces a call only on a line with
   its time, which passes.
 
 Test: `a_timer_whose_length_was_not_heard_asks_and_sets_nothing`

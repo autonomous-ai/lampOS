@@ -5,7 +5,7 @@ use lamp_msgs::{
 };
 use lamp_skills::{
     Engine, load, load_all, load_each, package,
-    requested_audio::{Authority, MOST_DEFINITIONS, MOST_OFFERS, SCAN_FRESH_US, enabled},
+    requested_audio::{Authority, MOST_DEFINITIONS, MOST_OFFERS, SCAN_FRESH_US},
     tools_file_with_requested_audio,
 };
 use serde_json::json;
@@ -121,10 +121,6 @@ fn validates_and_packs_while_off_but_never_advertises_or_runs_media() {
     let output = dir.path().join("packages");
     fs::create_dir(&output).unwrap();
     assert!(package::pack(&path, &output).is_ok());
-    assert!(enabled(Some("on")));
-    for value in [None, Some("off"), Some("true"), Some("ON"), Some("on ")] {
-        assert!(!enabled(value));
-    }
 }
 
 #[test]
@@ -1381,25 +1377,25 @@ fn exchange(path: &Path, value: serde_json::Value) -> serde_json::Value {
 }
 
 impl Service {
-    fn start(root: &Path, switch: &str) -> Self {
-        Self::with_limits(root, switch, false)
+    fn start(root: &Path) -> Self {
+        Self::with_limits(root, false)
     }
 
-    fn with_limits(root: &Path, switch: &str, limits: bool) -> Self {
-        Self::spawn(root, switch, limits, true)
+    fn with_limits(root: &Path, limits: bool) -> Self {
+        Self::spawn(root, limits, true)
     }
 
     /// Served as to a peer that is not lamp-voice's unit (#6128): no
     /// `LAMP_SKILLS_ANY_ASKER`, so the test's own process, in no lamp
     /// unit's cgroup, is another program (lamp-tasks' `skill call`, the
     /// lamp's Hermes).
-    fn not_the_voice(root: &Path, switch: &str) -> Self {
-        Self::spawn(root, switch, false, false)
+    fn not_the_voice(root: &Path) -> Self {
+        Self::spawn(root, false, false)
     }
 
     /// `voice`: the call socket takes any peer as lamp-voice
     /// (`LAMP_SKILLS_ANY_ASKER=on`, the tests' stand-in for its cgroup).
-    fn spawn(root: &Path, switch: &str, limits: bool, voice: bool) -> Self {
+    fn spawn(root: &Path, limits: bool, voice: bool) -> Self {
         let plain = root.join("plain-fixture");
         fs::create_dir(&plain).unwrap();
         fs::write(
@@ -1436,7 +1432,6 @@ impl Service {
                 "audio-service-host",
             ])
             .env_clear()
-            .env("LAMP_REQUESTED_AUDIO", switch)
             .env("LAMP_SKILL_ROUTINES", if limits { "on" } else { "off" })
             .env("LAMP_SKILLS_ASK", "skip")
             .env(package::ANY_ASKER, if voice { "on" } else { "" })
@@ -1519,7 +1514,7 @@ impl Service {
 #[test]
 fn real_call_socket_keeps_legacy_tools_and_requires_private_spoken_context() {
     let (_dir, path) = fixture();
-    let mut service = Service::start(path.parent().unwrap(), "on");
+    let mut service = Service::start(path.parent().unwrap());
     assert_eq!(
         service.call(json!({"op":"call","name":"plain_fixture","args":{}}))["ok"],
         true
@@ -1590,23 +1585,9 @@ fn real_call_socket_keeps_legacy_tools_and_requires_private_spoken_context() {
 }
 
 #[test]
-fn real_service_switch_off_hides_and_refuses_media_with_valid_context() {
-    let (_dir, path) = fixture();
-    let service = Service::start(path.parent().unwrap(), "off");
-    let catalog: serde_json::Value =
-        serde_json::from_slice(&fs::read(service.tools.join("tools.json")).unwrap()).unwrap();
-    assert_eq!(catalog["tools"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        service.call(json!({"op":"call","name":"plain_fixture","args":{}}))["ok"],
-        true
-    );
-    assert_eq!(service.call(json!({"op":"call","name":"play_fixture","args":{},"requested_audio_context":context(1, lamp_ipc::monotonic_us())}))["ok"], false);
-}
-
-#[test]
 fn refused_cap_reload_keeps_audio_generation_but_asset_scan_still_revokes_it() {
     let (dir, path) = fixture();
-    let mut service = Service::with_limits(dir.path(), "on", true);
+    let mut service = Service::with_limits(dir.path(), true);
     let before = service.offer(1);
     for number in 0..9 {
         let name = format!("cap-fixture-{number}");
@@ -1791,11 +1772,11 @@ impl Drop for OpenLease {
 #[test]
 fn only_the_voice_gives_requested_audio_context_and_audio_ops() {
     let (_dir, path) = fixture();
-    let voice = Service::start(path.parent().unwrap(), "on");
+    let voice = Service::start(path.parent().unwrap());
     let offer = voice.offer(1);
     drop(voice);
     let (_other_dir, path) = fixture();
-    let other = Service::not_the_voice(path.parent().unwrap(), "on");
+    let other = Service::not_the_voice(path.parent().unwrap());
     let open = OpenLease::keep(&other.bus);
     assert_eq!(
         open.call(
@@ -1853,9 +1834,9 @@ fn another_programs_call_is_refused_while_the_lamp_is_private() {
     for voice in [false, true] {
         let (_dir, path) = fixture();
         let service = if voice {
-            Service::start(path.parent().unwrap(), "on")
+            Service::start(path.parent().unwrap())
         } else {
-            Service::not_the_voice(path.parent().unwrap(), "on")
+            Service::not_the_voice(path.parent().unwrap())
         };
         let bus = lamp_bus::Bus::new(&service.bus).unwrap();
         let mut mute = bus

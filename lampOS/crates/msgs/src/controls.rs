@@ -403,12 +403,12 @@ pub enum TouchIntent {
     FactoryReset,
     SoftwareMute,
     /// The primary button released after a hold in the shutdown window
-    /// ([`shutdown_hold`]), only with [`crate::SHUTDOWN_SWITCH`] on: turn the
+    /// ([`shutdown_hold`]) asks to turn the
     /// lamp off. Never with the mute. Controls then asks on
     /// [`crate::ShutdownRequest::TOPIC`], which setup's watcher acts on.
     Shutdown,
-    /// The reset pinhole let go after a short press ([`crate::setup_press`]),
-    /// only with [`crate::SETUP_PRESS_SWITCH`] on: open setup's hotspot so
+    /// The reset pinhole let go after a short press ([`crate::setup_press`])
+    /// opens setup's hotspot so
     /// the Wi-Fi can be set again, nothing wiped. Setup's watcher acts on it.
     OpenSetup,
 }

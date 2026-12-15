@@ -22,7 +22,6 @@ pub const SWITCHES: [&str; 7] = [
     "LAMP_SKILL_READS=on",
     "LAMP_PRIVATE_ROOM=on",
     "LAMP_TOLD_WHEN_ASKED=on",
-    "LAMP_REQUESTED_AUDIO=on",
 ];
 
 /// What `lm skill check|push|ls|rm` needs on this computer.

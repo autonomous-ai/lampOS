@@ -326,6 +326,7 @@ struct SkillFile {
     startle: Option<lamp_expression::startle::Startle>,
     /// The body reads and runs its own reflexes. Check its definition here too.
     body_reflex: Option<lamp_body::reflexes::Definition>,
+    hold_to_sleep: Option<lamp_voice::hold_to_sleep::Definition>,
     /// Local hours when the skill never starts itself.
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
@@ -2119,7 +2120,8 @@ pub struct Permissions {
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
 /// as a reflex. Likewise `body_reflex` grants only a checked body definition.
-pub const CORE_GRANTS: [&str; 5] = [
+pub const CORE_GRANTS: [&str; 6] = [
+    "hold_to_sleep",
     "onboarding",
     "prepare_unplug",
     "sleep",
@@ -4752,9 +4754,25 @@ fn manifest(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    // A watch is turned on and off by its tool alone, and does what its
-    // `[watch]` says: no trigger and no steps ([`watch`]).
-    if file.watch.is_some() {
+    if file.permissions.grants("hold_to_sleep")
+        || file.hold_to_sleep.is_some()
+        || name == "hold-to-sleep"
+    {
+        if name != "hold-to-sleep"
+            || file.permissions.core != ["hold_to_sleep"]
+            || file.hold_to_sleep != Some(lamp_voice::hold_to_sleep::Definition::shipped())
+            || file.startle.is_some()
+            || file.watch.is_some()
+            || !triggers.is_empty()
+            || file.tool.is_some()
+            || !file.steps.is_empty()
+            || file.ask.is_some()
+            || !file.conditions.is_empty()
+        {
+            return Err("hold-to-sleep requires its shipped core bindings alone".into());
+        }
+    } else if file.watch.is_some() {
+        // Only the watch tool may start its declared behavior.
         if !triggers.is_empty() {
             return Err(
                 "a watch is turned on only by its tool, when a person asks: never on its own, so no trigger"
@@ -12686,7 +12704,7 @@ fn sitting_told(note: &str, told: Option<String>) -> String {
 /// Each is in the tools' names' order, whatever order `skills` is in, so
 /// the voice's cut past its bound, the last first, is by name.
 pub fn tools_file(skills: &[Skill]) -> Value {
-    tools_file_with_requested_audio(skills, requested_audio::from_environment())
+    tools_file_with_requested_audio(skills, true)
 }
 
 /// [`tools_file`] with requested audio said by the caller, for

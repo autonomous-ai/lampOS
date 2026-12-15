@@ -8,12 +8,7 @@ separate. Software qualification does not establish audible behavior on a lamp.
 A person speaking to the lamp can ask a skill to play one fixed local
 recording. Voice says a short confirmation, waits for its confirmed speaker
 retirement, then plays the recording under the same live spoken owner.
-`LAMP_REQUESTED_AUDIO=on` is required in **Voice, Skills and Actions**.
-Only the exact value `on` enables it; it is off unless set. The product's
-`lamp-voice`, `lamp-skills` and `lamp-actions` units set it since #5749
-(11 Nov); the repository's per-lamp units do not. Installing a skill does not
-enable playback, and with the switch on nothing plays until a requested-audio
-skill such as relaxing-music is installed (from the Skills Store).
+Voice, Skills and Actions share one playback path. Only an installed skill with a checked recording can offer audio.
 
 Voice also requires an explicit absolute `LAMP_SKILLS_DIR` for the existing
 Skills socket. Missing or invalid optional playback configuration disables
@@ -177,8 +172,7 @@ not say it is playing. It is never told the skill's confirmation. This
 check is in code, so a skill's "only when explicitly asked" text is no longer
 the only check. On lamp-52e6 on 9 Nov, "Lamp, I listened to some relaxing music on
 the train this morning, it was really nice." got a `use_skill` call and the
-relaxing-music offer; it is refused now. It sits behind
-`LAMP_REQUESTED_AUDIO` with no switch of its own. The check is a word list:
+relaxing-music offer. Voice now refuses it. The check is a word list:
 an ask in other words or another language is refused, and the person can say
 it plainly. The Live route has no line text when a call arrives and does not
 run this check yet.

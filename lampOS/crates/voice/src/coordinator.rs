@@ -2977,8 +2977,8 @@ const REFUSAL_WAIT: Duration = Duration::from_secs(120);
 const KEY_REFUSED_STAMP: &str = ".key-refused";
 const KEY_REFUSED_AGAIN_WITHIN: Duration = Duration::from_secs(600);
 
-pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Result<()> {
-    options.validate_serve()?;
+pub fn run_serve(config: &Path, output: &Path, mut options: SessionOptions) -> Result<()> {
+    options.prepare_serve()?;
     // Which route is the voice: refused here, before anything starts (the
     // signal handler, the hand controls, the session folder, any worker),
     // when `LAMP_VOICE_ROUTE` is wrong or `second` lacks its configuration,
@@ -3315,7 +3315,7 @@ fn run_source(
             // not already shown.
             let tap_face_ceiling = options.ring_channel_ceiling.filter(|_| {
                 tap_face_allowed(
-                    crate::hand_controls::head_touch_from_environment(),
+                    controls_options.head_touch,
                     crate::ring_asleep::enabled_from_environment(),
                     privacy_controls,
                 )
@@ -3324,7 +3324,7 @@ fn run_source(
             // all along, on the privacy route too while its slide is open
             // (#1362).
             let sleep_face_ceiling = options.ring_channel_ceiling.zip(sleep_face_allowed(
-                crate::hand_controls::head_touch_from_environment(),
+                controls_options.head_touch,
                 crate::ring_asleep::enabled_from_environment(),
                 privacy_controls,
             ));
@@ -4797,7 +4797,9 @@ fn provider_arguments(
     arguments.extend(crate::same_voice::arguments_from_environment());
     arguments.extend(crate::attention::name_arguments_from_environment());
     arguments.extend(crate::called::arguments_from_environment());
-    arguments.extend(crate::attention::head_touch_arguments_from_environment());
+    if lifetime.continuous() {
+        arguments.push(crate::attention::HEAD_TOUCH_FLAG.to_owned());
+    }
     arguments.extend(crate::bus_out::worker_arguments_from_environment());
     arguments.extend(crate::first_output::arguments_from_environment());
     arguments.extend(crate::not_speech::arguments_from_environment());
@@ -4947,9 +4949,6 @@ fn spawn_rig(
     // And whether its face is the eye (`LAMP_RING_EYE=on`, task 34), which
     // needs that bus to see where people are.
     let ring_eye = crate::ring_sight::arguments_from_environment();
-    // And whether a hand kept on the head dims it, a countdown to sleep
-    // (`LAMP_HEAD_TOUCH=on`, #711), which reads Controls on that bus.
-    let ring_head = crate::ring_head::arguments_from_environment();
     // And whether lights asked for that lapse are shown over the person's
     // (`LAMP_LIGHT_REQUESTS=on`, #940), on that bus too.
     let ring_requests = crate::ring_light::arguments_from_environment();
@@ -4961,7 +4960,8 @@ fn spawn_rig(
     ring_arguments.extend(ring_bus.iter().map(String::as_str));
     if lifetime.continuous() {
         ring_arguments.extend(ring_eye.iter().map(String::as_str));
-        ring_arguments.extend(ring_head.iter().map(String::as_str));
+        // The service ring reads the hand countdown from Controls (#711).
+        ring_arguments.push(crate::ring_head::FLAG);
         ring_arguments.extend(ring_requests.iter().map(String::as_str));
         ring_arguments.extend(ring_keep.iter().map(String::as_str));
         ring_arguments.extend(ring_every_pulse.iter().map(String::as_str));
@@ -16959,12 +16959,7 @@ fn start_timed_fixture(
     .map(Some)
 }
 
-/// Why an add-on's quoted say may not be taken by the provider in `role`,
-/// if so (#2530 part 2): only the second route asks a turn with no
-/// functions declared, so only it takes one. Any other say is taken.
-fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
-    (quoted && role != "second").then_some("add-on says need the second route")
-}
+use crate::second_provider::output::quoted_refused;
 
 /// Whether a say answered `spoken` as the skill `spoken` tells the provider
 /// workers that the air's note is told (`Control::AirSaid`, #8773): the
@@ -19039,9 +19034,8 @@ fn cut_after_speaker_lapse<T>(
     eprintln!(
         "lamp-voice: the speaker was held up (its authority lapsed, or it underran); its answer is cut, the voice goes on"
     );
+    crate::second_provider::output::discard(provider_queue, speaker_pending);
     cancel_reply(owner, reply, trace, SPEAKER_LAPSED)?;
-    provider_queue.clear();
-    *speaker_pending = None;
     Ok(true)
 }
 

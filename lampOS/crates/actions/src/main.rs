@@ -26,7 +26,7 @@ const HELP: &str = "The lamp's executive: carries out what the voice's model ask
   caps_put/caps_remove/caps_get are private operations and never model tools.\n\
   LAMP_SCHEDULE_TOOLS=on enables six reminder tools; LAMP_SCHEDULE_SOCKET is an absolute socket path (default /run/lampos-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
   The person's volume is kept in LAMP_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
-  LAMP_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
+  With --bus-root and a boot clock, publishes speaker mute generations and volume observations.";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Arguments {
@@ -176,14 +176,13 @@ fn main() -> ExitCode {
             sound = volume;
         }
     }
-    let speaker =
-        match lamp_actions::speaker_state::Service::from_environment(arguments.bus.as_deref()) {
-            Ok(speaker) => speaker,
-            Err(error) => {
-                eprintln!("lamp-actions: invalid speaker observation configuration: {error}");
-                return ExitCode::from(2);
-            }
-        };
+    let speaker = match lamp_actions::speaker_state::Service::on_bus(arguments.bus.as_deref()) {
+        Ok(speaker) => speaker,
+        Err(error) => {
+            eprintln!("lamp-actions: invalid speaker observation configuration: {error}");
+            return ExitCode::from(2);
+        }
+    };
     // The speaker's volume said on the bus after each change, for every
     // reader (lamp-control's `volume.changed`): with a bus and a mixer.
     let volume_out = match (arguments.bus.as_ref(), sound.as_ref()) {

@@ -4115,28 +4115,6 @@ fn the_eyes_folder_is_made_at_boot_and_kept_so_every_hide_holds() {
     }
 }
 
-/// Music to relax (#1685, #5749): a spoken request may play a skill's
-/// checked local recording only with `LAMP_REQUESTED_AUDIO=on` in all three
-/// parts that read it, so the product sets it in each.
-#[test]
-fn the_product_plays_requested_audio_in_voice_skills_and_actions() {
-    for name in [
-        "lamp-voice.service",
-        "lamp-skills.service",
-        "lamp-actions.service",
-    ] {
-        let unit = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1;
-        assert!(
-            section(unit, "Service").contains(&"Environment=LAMP_REQUESTED_AUDIO=on"),
-            "{name} lacks LAMP_REQUESTED_AUDIO=on"
-        );
-    }
-}
-
 /// #2860: the product sees who speaks, the eyes reading each face's speaking
 /// and the voice reading it, so a full update gives one lamp what the
 /// real-face run had.
@@ -4317,7 +4295,7 @@ fn the_product_keeps_memory_through_a_rename() {
 }
 
 /// #1176 (Nine and the reviewer): Expression's `--head-touch` only beside
-/// the voice's own head touch and its sleep mute (`LAMP_HEAD_TOUCH=on` and
+/// the voice's own head reader and its sleep mute (`X-LampOS-HeadReader=1` and
 /// `--controls-mute`). Without the mute a hand held 3 s puts the face to
 /// sleep with the microphones open. Pins that give the head pads to the old
 /// engine (`legacy_head`) are for a voice and an Expression that read
@@ -4338,7 +4316,7 @@ fn head_touch_comes_whole_and_never_beside_the_old_engines_head() {
         "install preflight must check the product Controls reader's active pins"
     );
     let voice = service("lamp-voice.service");
-    let voice_head = voice.contains(" Environment=LAMP_HEAD_TOUCH=on ");
+    let voice_head = voice.contains(" X-LampOS-HeadReader=1 ");
     let sleep_mute = voice.contains(" --controls-mute ");
     let face_head = service("lamp-expression.service").contains(" --head-touch ");
     assert!(
@@ -8286,7 +8264,7 @@ fn install_review_head_drop_in(disables_head: bool) {
         "disabling_override={disables_head}, install_ok={}, legacy_head={:?}, base_voice_head={}, base_expression_head={}, drop_in_kept={}",
         result.is_ok(),
         after_pins.get("legacy_head"),
-        voice.contains("Environment=LAMP_HEAD_TOUCH=on"),
+        voice.contains("X-LampOS-HeadReader=1"),
         expression.contains(" --head-touch"),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
     );
@@ -8367,7 +8345,7 @@ fn install_review_head_pair_refuses_a_removed_mute_before_mutation() {
         "removed_mute_override=true, install_ok={}, legacy_head={:?}, base_voice_head={}, base_expression_head={}, drop_in_kept={}, override_has_mute={}",
         result.is_ok(),
         after_pins.get("legacy_head"),
-        voice.contains("Environment=LAMP_HEAD_TOUCH=on"),
+        voice.contains("X-LampOS-HeadReader=1"),
         expression.contains(" --head-touch"),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
         command.contains("--controls-mute"),
@@ -8489,9 +8467,7 @@ fn second_review_body_head_off_refuses_before_bundle_mutation() {
         "install_ok={}, kept_body_off={}, voice_head_on={}, expression_head_on={}, pins_written={}",
         result.is_ok(),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_HEAD_TOUCH=on"),
+        voice.lines().any(|line| line == "X-LampOS-HeadReader=1"),
         expression.lines().any(|line| line.starts_with("ExecStart=")
             && line.split_whitespace().any(|word| word == "--head-touch")),
         pins.is_some()
@@ -8521,7 +8497,7 @@ fn install_head_body_keeps_factory_calibration() {
             .unwrap()
             .1
     );
-    assert!(body.contains("Environment=LAMP_HEAD_TOUCH=on"));
+    assert!(body.contains("X-LampOS-HeadReader=1"));
     assert!(body.contains("EnvironmentFile=/etc/lampOS/body/lamp.env"));
 }
 

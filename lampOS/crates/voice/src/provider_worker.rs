@@ -2369,10 +2369,7 @@ async fn serve_with_visual<C: Connect>(
     // What was heard of the newest request, for the desk noticing's state.
     let mut desk_heard = crate::seen_yes::LiveState::default();
     let mut desk = ToolDesk::new(options.tools.clone());
-    desk.worker_boot = options
-        .tools
-        .requested_audio
-        .then(|| crate::process::boot_text(boot));
+    desk.worker_boot = Some(crate::process::boot_text(boot));
     // The lamp's actions wait for the Policy's decision (#800).
     desk.verdicts = options.policy_holds.as_deref().and_then(|root| {
         crate::policy_holds::Verdicts::on(root)
@@ -4011,11 +4008,10 @@ impl ToolDesk {
             return;
         }
         // Requested recordings never run after the model declined their
-        // spoken request. Keep the existing non-recording behavior when off;
+        // spoken request.
         // report-consent withdrawal retains its separate route, and so does
         // seen activity's (the Reviewer-lead's P3 on #6912).
-        if (self.settings.requested_audio
-            && self.declined == Some(request)
+        if (self.declined == Some(request)
             && !withdraws(&crate::tools::route(&self.settings, &call.name), &call.name))
             || (held
                 && matches!(
@@ -4475,8 +4471,7 @@ impl ToolDesk {
                 );
                 continue;
             }
-            if self.settings.requested_audio
-                && self.declined == Some(request)
+            if self.declined == Some(request)
                 && !matches!(
                     crate::tools::route(&self.settings, &parked.call.name),
                     crate::tools::Route::ReportsStop(_)
@@ -11948,7 +11943,6 @@ pub(crate) mod tests {
                 quick_policy(),
                 typed_with(crate::tools::Settings {
                     skills: Some(home.path.clone()),
-                    requested_audio: true,
                     use_skill: wrapped,
                     ..Default::default()
                 }),

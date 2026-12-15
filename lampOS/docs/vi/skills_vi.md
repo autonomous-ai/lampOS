@@ -8444,3 +8444,29 @@ Thân đèn giữ các động tác và giới hạn cơ học.
 Đèn luôn nhường tay rồi trở lại, thả lỏng khi bị ép, bảo vệ khi quá tải và
 làm mát khi ngồi. Chế độ nhà máy không tự cử động. Sáu tùy chọn dòng lệnh
 cũ cho các hành vi này đã bỏ.
+
+## Giữ để ngủ
+
+Kỹ năng lõi `hold-to-sleep` dùng quyền `hold_to_sleep` và bảng
+`[hold_to_sleep]` đóng gói cùng Voice. Không có công cụ cho mô hình.
+Voice đọc bảng khi khởi động, bỏ qua thao tác giữ trong lúc hướng dẫn
+thiết lập và kiểm tra yêu cầu đánh thức trước khi lưu trạng thái ngủ.
+Nếu có lời báo, đèn nói khi tay đặt yên trên đầu đủ 3 giây. Với nút
+hoặc đế, đèn chỉ nói trong hội thoại khi thả sau từ 2 đến dưới 5 giây.
+
+Khi hai vùng cảm ứng lần lượt được chạm riêng ít nhất 40 ms mỗi vùng,
+lần đổi đầu tiên đã loại thao tác giữ cho đến lúc thả tay. Vuốt trong
+một vùng không phân biệt được với đặt tay yên. Ba lần đổi trong 1,2 giây
+vẫn kích hoạt hai kỹ năng `head-pat` và `head-pat-wiggle`. Đẩy đầu đèn
+hủy lần chạm. Nút chính từ 5 đến 15 giây yêu cầu tắt nguồn. Nút chìm
+từ 1 đến dưới 4 giây mở thiết lập, từ 5 giây yêu cầu đặt lại.
+### Một lượt chỉ có một nguồn phát lời (#10529)
+
+Nếu ứng dụng hoặc kỹ năng tự nói đã nhận lượt, giọng nói không đọc thêm
+một câu trả lời. Bản ghi do người dùng yêu cầu và lời xác nhận dùng chung
+quyền phát của lượt đó. Không cần bật thêm công tắc. Văn bản truyền dần
+được lọc chỉ dẫn sân khấu và cú pháp gọi công cụ trước khi đọc. Đoạn đầu
+có thể bắt đầu ở ranh giới mệnh đề hoặc sau bốn từ hoàn chỉnh. Các đoạn
+sau phát theo thứ tự. Nếu đoạn đến trọn câu và kết thúc bằng dấu chấm,
+bộ tách câu đợi sự kiện kế tiếp hoặc kết thúc luồng để phân biệt dấu chấm
+với dấu thập phân. Khi dừng, hệ thống bỏ ngay âm thanh đang chờ.

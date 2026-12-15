@@ -726,6 +726,10 @@
       "$ref": "#/$defs/core_table",
       "description": "Only for core skills with the body_reflex grant. The body validates the definition against the skill name."
     },
+    "hold_to_sleep": {
+      "$ref": "#/$defs/core_table",
+      "description": "Bundled hold bindings checked by Voice with the hold_to_sleep grant."
+    },
     "startle": {
       "$ref": "#/$defs/core_table",
       "description": "The startle's move; needs the startle core grant; checked by lamp-expression."
@@ -864,6 +868,7 @@
               "onboarding",
               "prepare_unplug",
               "sleep",
+              "hold_to_sleep",
               "startle",
               "body_reflex"
             ]
