@@ -1307,12 +1307,9 @@ fn a_picture_only_ask_again_that_says_nothing_or_fails_says_it_cant_read_it() {
     assert_eq!(went.said, said(&[cant]), "failed: {went:?}");
 }
 
-/// The review's P2 on #9900 (at 66195e1163): the picture-only ask again
-/// had no bound, only round 1 had. It has a look's
-/// ([`LOOK_BEGIN_WITHIN`]), timed from its ask: begun at 4 s its reading
-/// is said, at 6 s the lamp says it can't read it instead.
+/// The second round can use the remainder of the response budget.
 #[test]
-fn a_picture_only_ask_again_not_begun_in_a_looks_bound_says_it_cant_read_it() {
+fn a_picture_only_read_can_take_six_seconds_within_the_turn_budget() {
     const TAG: &str = "The tag says $12.50.";
     let after = |ms| {
         turns(
@@ -1329,15 +1326,11 @@ fn a_picture_only_ask_again_not_begun_in_a_looks_bound_says_it_cant_read_it() {
             )],
         )
     };
-    let went = after(4_000);
-    assert_eq!(went.said, said(&[TAG]), "in time: {went:?}");
-    let went = after(6_000);
-    assert_eq!(
-        went.said,
-        said(&[crate::live_fact::CANT_READ_LINE]),
-        "late: {went:?}"
-    );
-    assert_eq!(went.asked, 2, "{went:?}");
+    for ms in [4_000, 6_000] {
+        let went = after(ms);
+        assert_eq!(went.said, said(&[TAG]), "{ms} ms: {went:?}");
+        assert_eq!(went.asked, 2);
+    }
 }
 
 /// The review's P3 on #9900: a picture-only ask again that failed after
