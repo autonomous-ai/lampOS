@@ -509,6 +509,13 @@ fn say_old_eyes_setting() {
 /// has not come for a second and a half.
 const PERMIT_REPEAT_US: u64 = 500_000;
 
+/// A no is said this many times in all, [`NO_AGAIN_AFTER`] apart, so that
+/// one lost on a full queue still closes the camera at once and not on the
+/// eyes' 1.5 s (the strict-topics study's risk, #10152). Anything said
+/// meanwhile stops the rest: a no never comes after a newer yes.
+const NO_TIMES: u32 = 3;
+const NO_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_millis(10);
+
 /// What a test's eyes link said, and when (`EyesLink::logging`).
 #[cfg(test)]
 pub(crate) type SaidLog = std::sync::Arc<std::sync::Mutex<Vec<(bool, u64)>>>;
@@ -518,7 +525,8 @@ pub(crate) type AskedLog = std::sync::Arc<std::sync::Mutex<Vec<u64>>>;
 
 /// Tells the lamp's eyes (`lamp-eyes`, a separate process that owns the
 /// camera) whether they may be open: they may exactly while the microphone
-/// is permitted. Yes is repeated; no is said once, at once. A voice cycle
+/// is permitted. Yes is repeated; no is said at once, and said again twice
+/// 10 ms later unless something newer was said. A voice cycle
 /// that ends (a mute, a fault, the service's stop) says no as it goes
 /// ([`EyesLink::close`], also on drop), so the camera does not wait out the
 /// eyes' 1.5 s on a privacy close (#1802). A service killed outright says
@@ -528,13 +536,13 @@ pub(crate) type AskedLog = std::sync::Arc<std::sync::Mutex<Vec<u64>>>;
 /// #10152), whose one writer the eyes take is this service run as root, as
 /// the kernel names each message's sender. Each message is one datagram to
 /// the eyes' subscriber, never waited on, as the eyes' permit socket's was.
+/// A no is said again twice, 10 ms apart, from a thread of its own
+/// ([`NO_TIMES`]), so the caller still never waits.
 pub struct EyesLink {
     bus: lamp_bus::Bus,
-    /// The grant's publisher; none while the bus's root could not be used,
-    /// tried again at each yes or no.
-    out: Option<lamp_bus::Publisher>,
-    /// Said once: the publisher could not be made.
-    failed: bool,
+    /// The grant's publisher and what has been said on it, shared with the
+    /// thread that says a no again.
+    out: std::sync::Arc<std::sync::Mutex<Grants>>,
     last: Option<(bool, u64)>,
     /// A look's keeper (#10152): its still is taken by the voice from
     /// `camera/image`, never asked of the eyes. When the bus could be read
@@ -546,6 +554,60 @@ pub struct EyesLink {
     /// Each look a test's link was asked for (`EyesLink::asking`).
     #[cfg(test)]
     asked: Option<AskedLog>,
+}
+
+/// The grant's publisher and its count of what was said.
+#[derive(Default)]
+struct Grants {
+    /// None while the bus's root could not be used, tried again at each yes
+    /// or no.
+    publisher: Option<lamp_bus::Publisher>,
+    /// Said once: the publisher could not be made.
+    failed: bool,
+    /// Grants said so far: a no's repeat goes only while it is still the
+    /// last thing said.
+    said: u64,
+}
+
+impl Grants {
+    /// The publisher, made now if it is not yet: declared, so the eyes hold
+    /// it to its type and lifespan, and stamped with this boot's monotonic
+    /// clock, which a step of the wall clock does not move.
+    fn publisher(&mut self, bus: &lamp_bus::Bus) -> Option<&mut lamp_bus::Publisher> {
+        if self.publisher.is_none() {
+            use lamp_msgs::CameraPermit;
+            match bus.publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
+            {
+                Ok(mut out) => {
+                    out.stamp_monotonic_clock();
+                    self.publisher = Some(out);
+                }
+                Err(error) => {
+                    if !std::mem::replace(&mut self.failed, true) {
+                        eprintln!(
+                            "lamp-voice: the camera's grant can't be said on {}: {error}; the eyes stay shut until it can",
+                            CameraPermit::TOPIC
+                        );
+                    }
+                }
+            }
+        }
+        self.publisher.as_mut()
+    }
+
+    /// One grant, never waited on: nobody listening, a full queue or a root
+    /// that can't be used are all the same here.
+    fn say(&mut self, bus: &lamp_bus::Bus, grant: &lamp_msgs::CameraPermit) {
+        self.said += 1;
+        if let Some(out) = self.publisher(bus)
+            && let Err(error) = out.publish_json(lamp_bus::monotonic_us(), grant)
+        {
+            // The bus says a trouble once, not with every message: a root it
+            // can't use, or more subscribers than it sends to, which can
+            // keep the eyes from hearing (docs/bus.md, "Writers checked").
+            eprintln!("lamp-voice: the camera's grant: {error}");
+        }
+    }
 }
 
 impl EyesLink {
@@ -563,10 +625,9 @@ impl EyesLink {
 
     /// The eyes' grant said on `bus`'s `voice/camera_permit`.
     pub fn on(bus: lamp_bus::Bus) -> Self {
-        let mut link = Self {
+        let link = Self {
             bus,
-            out: None,
-            failed: false,
+            out: std::sync::Arc::default(),
             last: None,
             topic: None,
             #[cfg(test)]
@@ -574,44 +635,43 @@ impl EyesLink {
             #[cfg(test)]
             asked: None,
         };
-        link.publisher();
+        link.grants().publisher(&link.bus);
         link
     }
 
-    /// The grant's publisher, made now if it is not yet: declared, so the
-    /// eyes hold it to its type and lifespan, and stamped with this boot's
-    /// monotonic clock, which a step of the wall clock does not move.
-    fn publisher(&mut self) -> Option<&mut lamp_bus::Publisher> {
-        if self.out.is_none() {
-            use lamp_msgs::CameraPermit;
-            match self.bus.publisher_declared(
-                CameraPermit::TOPIC,
-                &CameraPermit::declaration(),
-                "voice",
-            ) {
-                Ok(mut out) => {
-                    out.stamp_monotonic_clock();
-                    self.out = Some(out);
-                }
-                Err(error) => {
-                    if !std::mem::replace(&mut self.failed, true) {
-                        eprintln!(
-                            "lamp-voice: the camera's grant can't be said on {}: {error}; the eyes stay shut until it can",
-                            CameraPermit::TOPIC
-                        );
-                    }
-                }
-            }
-        }
-        self.out.as_mut()
+    fn grants(&self) -> std::sync::MutexGuard<'_, Grants> {
+        self.out
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// One grant to the eyes, never waited on: nobody listening, a full
-    /// queue or a root that can't be used are all the same here.
+    /// One grant to the eyes, never waited on. A plain no is said again
+    /// twice, 10 ms apart, on a thread of its own, while nothing newer has
+    /// been said ([`NO_TIMES`]).
     fn say(&mut self, grant: lamp_msgs::CameraPermit) {
-        if let Some(out) = self.publisher() {
-            let _ = out.publish_json(lamp_bus::monotonic_us(), &grant);
+        let said = {
+            let mut grants = self.grants();
+            grants.say(&self.bus, &grant);
+            grants.said
+        };
+        if grant.allowed || grant.close_receipt.is_some() {
+            return;
         }
+        let (out, bus) = (std::sync::Arc::clone(&self.out), self.bus.clone());
+        let _ = std::thread::Builder::new()
+            .name("eyes-no".into())
+            .spawn(move || {
+                for _ in 1..NO_TIMES {
+                    std::thread::sleep(NO_AGAIN_AFTER);
+                    let mut grants = out.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    if grants.said != said {
+                        return;
+                    }
+                    if let Some(publisher) = grants.publisher(&bus) {
+                        let _ = publisher.publish_json(lamp_bus::monotonic_us(), &grant);
+                    }
+                }
+            });
     }
 
     /// A test's link that also notes each yes or no it says, with the
@@ -654,8 +714,9 @@ impl EyesLink {
     }
 
     /// No, now, whatever was said last and when, unless no was the last
-    /// thing said: whether it was said now. One datagram, never waited on
-    /// (#1802).
+    /// thing said: whether it was said now. Never waited on (#1802): the
+    /// first datagram goes at once, its two repeats from a thread of their
+    /// own.
     pub fn close(&mut self) -> bool {
         if self.last.is_some_and(|(told, _)| !told) {
             return false;
@@ -807,6 +868,18 @@ mod tests {
     const YES: (bool, Option<u64>) = (true, None);
     const NO: (bool, Option<u64>) = (false, None);
 
+    /// Every grant told once a no's repeats have had their time.
+    fn settled(eyes: &mut lamp_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
+        std::thread::sleep(NO_AGAIN_AFTER * (NO_TIMES + 3));
+        granted(eyes)
+    }
+
+    /// `told` with a no's repeats folded into the no they repeat.
+    fn folded(mut told: Vec<(bool, Option<u64>)>) -> Vec<(bool, Option<u64>)> {
+        told.dedup_by(|this, before| *this == NO && *before == NO);
+        told
+    }
+
     #[test]
     fn a_closing_cycle_tells_the_eyes_no_at_once_and_only_once() {
         let (root, bus, mut eyes) = eyes_bus("close");
@@ -819,17 +892,17 @@ mod tests {
         // PERMIT_REPEAT_US; the bound is that, not 50 ms, which a loaded
         // macOS runner can miss on a send that never waits.
         assert!(started.elapsed() < std::time::Duration::from_micros(PERMIT_REPEAT_US));
-        assert_eq!(granted(&mut eyes), [YES, NO]);
+        assert_eq!(settled(&mut eyes), [YES, NO, NO, NO]);
         // No is said once: a second close and a drop after it add nothing.
         assert!(!link.close());
         drop(link);
-        assert!(granted(&mut eyes).is_empty());
+        assert!(settled(&mut eyes).is_empty());
         // A cycle that ends while permitted (a mute's early return, a fault)
-        // says no as it goes.
+        // says no as it goes, its repeats outliving the link.
         let mut link = EyesLink::on(bus);
         link.permit(true, 0);
         drop(link);
-        assert_eq!(granted(&mut eyes), [YES, NO]);
+        assert_eq!(settled(&mut eyes), [YES, NO, NO, NO]);
         drop(eyes);
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -862,11 +935,53 @@ mod tests {
         link.permit(true, 0);
         assert!(link.close());
         link.ask_close_receipt(42);
-        assert_eq!(granted(&mut eyes), [YES, NO, (false, Some(42))]);
+        // The receipt's ask is newer than the no: no repeat comes after it.
+        assert_eq!(folded(settled(&mut eyes)), [YES, NO, (false, Some(42))]);
         drop(link);
-        assert!(granted(&mut eyes).is_empty());
+        assert!(settled(&mut eyes).is_empty());
         drop(eyes);
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A no is said three times, 10 ms apart, so one lost on a full queue is
+    /// still heard at once; the caller never waits for the repeats; and a
+    /// yes said meanwhile stops them, so no no ever follows a newer yes.
+    #[test]
+    fn a_no_is_said_three_times_10_ms_apart_and_a_newer_yes_stops_the_rest() {
+        let (root, bus, mut eyes) = eyes_bus("thrice");
+        let mut link = EyesLink::on(bus);
+        link.permit(true, 1);
+        let started = std::time::Instant::now();
+        link.permit(false, 2);
+        assert!(
+            started.elapsed() < NO_AGAIN_AFTER,
+            "the caller waited for a repeat"
+        );
+        let mut stamps = Vec::new();
+        let waited = std::time::Instant::now();
+        while stamps.len() < 4 && waited.elapsed() < std::time::Duration::from_secs(2) {
+            if let Some(message) = eyes.recv(std::time::Duration::from_millis(100)).unwrap() {
+                let grant: lamp_msgs::CameraPermit = message.parse().unwrap();
+                stamps.push((grant.allowed, message.header.at_us));
+            }
+        }
+        let told: Vec<bool> = stamps.iter().map(|(allowed, _)| *allowed).collect();
+        assert_eq!(told, [true, false, false, false]);
+        for pair in stamps[1..].windows(2) {
+            assert!(
+                pair[1].1.saturating_sub(pair[0].1) >= 9_000,
+                "repeats 10 ms apart: {stamps:?}"
+            );
+        }
+        // A yes at once after a no: whatever repeat went first, none comes
+        // after the yes.
+        link.permit(true, 3);
+        link.permit(false, 4);
+        link.permit(true, 5);
+        let told = settled(&mut eyes);
+        assert_eq!(folded(told.clone()), [YES, NO, YES], "{told:?}");
+        drop((link, eyes));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The grant goes on `voice/camera_permit` as the voice's, declared as
@@ -964,7 +1079,7 @@ mod tests {
         // A no: the still is gone before the eyes hear it.
         assert!(link.close());
         assert!(!still.exists());
-        assert_eq!(granted(&mut eyes), [NO]);
+        assert_eq!(settled(&mut eyes), [NO, NO, NO]);
         // With no keeper, still nothing asked of the eyes, a side asked or not.
         let mut alone = EyesLink::on(bus);
         alone.look_full(22, None);
@@ -1168,10 +1283,11 @@ mod tests {
             link.permit(false, step * 10_000);
         }
         link.permit(true, 2_000_000);
-        let told = granted(&mut eyes);
+        let told = settled(&mut eyes);
         drop((link, eyes));
         std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(told, vec![YES, YES, YES, NO, YES]);
+        // The yes after the no stops its repeats (one may have gone first).
+        assert_eq!(folded(told), vec![YES, YES, YES, NO, YES]);
     }
 
     /// One turn: heard, thought about, perhaps answered, then over.

@@ -740,11 +740,15 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
     };
     assert_eq!(camera_state, Some(json!(wanted)));
     assert!(first.take_records().is_empty(), "handed back, not kept");
+    // A no's two repeats go 10 ms apart unless something newer is said
+    // first: given their time, and folded into the no they repeat.
+    std::thread::sleep(Duration::from_millis(60));
     let mut told = Vec::new();
     while let Some(message) = permit.recv(Duration::ZERO).unwrap() {
         let grant: lamp_msgs::CameraPermit = message.parse().unwrap();
         told.push((grant.allowed, grant.close_receipt));
     }
+    told.dedup_by(|this, before| *this == (false, None) && *before == (false, None));
     assert_eq!(told[0], (false, None), "no comes first");
     let asked = checkpoint.camera();
     match (&eyes, asked) {
