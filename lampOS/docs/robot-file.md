@@ -32,3 +32,20 @@ The optional `[limits]` table maps names to finite numbers. It adds no
 hardware. Consumers define the units and enforce the limits.
 Use `robot.has(Part::Eyes)` or iterate `robot.parts()` in canonical order.
 Unknown fields, duplicate tables, a parts array or a soul reference fail.
+
+## Default task agent
+
+Reachy Mini prefers Codex. To set a preference, add this table at the top level.
+
+```toml
+[agent]
+default = "codex"
+```
+
+The choices are `codex`, `claude`, `hermes` and `openclaw`. This table creates
+no part marker and installs no software. At startup, lamp-tasks reads the
+installed file. It honors an available agent chosen in the app first, then
+the robot preference if eligible, then the existing build order. If the
+file is missing or unreadable, the build order still applies after the app
+choice. Lamp omits this table and keeps Hermes first. Restart lamp-tasks
+after changing the file.

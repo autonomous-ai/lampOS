@@ -291,6 +291,8 @@ pub struct LampSide {
     /// lamp's target has the first its look says is installed
     /// ([`lamp_order`]).
     pub order: Vec<EngineKind>,
+    /// Robot preference, applied only among eligible local engines.
+    pub robot_default: Option<EngineKind>,
     /// What the Harness lane tells the targets (#6226): a Harness too old
     /// for OpenClaw.
     pub gateway: Arc<crate::gateway::Shared>,
@@ -341,6 +343,7 @@ impl LampSide {
             home,
             machines: Default::default(),
             order,
+            robot_default: None,
             gateway: Default::default(),
             bin: PathBuf::from(LAMP_ENGINES_BIN),
             app: Default::default(),
@@ -465,7 +468,7 @@ pub fn read_openclaw_harness_again(
 /// since lamp-tasks runs it without Harness.
 ///
 /// The default ([`lamp_default`]): the owner's choice in the app
-/// ([`LampSide::app`]), else the build's ([`lamp_engines`]' first), else
+/// ([`LampSide::app`]), else the robot's, else the build's ([`lamp_engines`]' first), else
 /// the first of them.
 pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
     let mut order: Vec<EngineKind> = match side.reported() {
@@ -508,6 +511,7 @@ fn lamp_default_of(side: &LampSide, order: &[EngineKind]) -> Option<EngineKind> 
     let here = |engine: &EngineKind| order.contains(engine);
     side.app_choice()
         .filter(here)
+        .or_else(|| side.robot_default.filter(here))
         .or_else(|| side.order.iter().copied().find(here))
         .or_else(|| order.first().copied())
 }
@@ -8826,7 +8830,13 @@ mod tests {
         // (c) Nothing reported yet: the build's order, then a direct
         // engine whose wrapper is here.
         assert_eq!(lamp_order(&side), [Openclaw], "before a look, no wrapper");
+        let robot = LampSide {
+            robot_default: Some(Codex),
+            ..side.clone()
+        };
+        assert_eq!(lamp_default(&robot), Some(Openclaw), "no wrapper");
         fence(Codex);
+        assert_eq!(lamp_default(&robot), Some(Codex));
         assert_eq!(lamp_order(&side), [Openclaw, Codex], "before a look");
         // (b) Harness reports only OpenClaw; no wrapper for Claude Code:
         // refused.
@@ -8843,12 +8853,18 @@ mod tests {
         fence(Claude);
         assert!(ask("claude").is_ok());
         assert_eq!(lamp_order(&side), [Claude, Openclaw, Codex]);
+        assert_eq!(lamp_default(&robot), Some(Claude), "app overrides robot");
         // Reported by Harness too: once, in Harness's place.
         *side.reported.lock().unwrap() = Some(vec![Codex, Openclaw]);
         assert_eq!(lamp_order(&side), [Claude, Codex, Openclaw]);
         // #9671's first, plain tap wrapper (marked, no namespace): never
         // offered, reported by Harness or not.
         fs::write(bin.join("codex"), PLAIN_TAP_CODEX).unwrap();
+        let no_app = LampSide {
+            app: Default::default(),
+            ..robot
+        };
+        assert_eq!(lamp_default(&no_app), Some(Openclaw), "unfenced");
         assert_eq!(lamp_order(&side), [Claude, Openclaw]);
         *side.reported.lock().unwrap() = Some(vec![Openclaw]);
         assert_eq!(lamp_order(&side), [Claude, Openclaw]);

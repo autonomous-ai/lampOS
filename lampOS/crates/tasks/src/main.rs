@@ -9,6 +9,24 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn robot_default() -> Option<lamp_tasks::harness::EngineKind> {
+    use lamp_robot_file::{AgentKind, RobotFile};
+    use lamp_tasks::harness::EngineKind;
+    let robot = match RobotFile::installed() {
+        Ok(file) => file?,
+        Err(error) => {
+            eprintln!("tasks: cannot read robot preference: {error}");
+            return None;
+        }
+    };
+    Some(match robot.agent?.default {
+        AgentKind::Codex => EngineKind::Codex,
+        AgentKind::Claude => EngineKind::Claude,
+        AgentKind::Hermes => EngineKind::Hermes,
+        AgentKind::Openclaw => EngineKind::Openclaw,
+    })
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let command = args
@@ -200,6 +218,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             // The work folder is under `lampos`'s (Harness's) home.
             lamp: lamp_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)).map(
                 |side| lamp_tasks::runtime::LampSide {
+                    robot_default: robot_default(),
                     // Codex and Claude Code are the lamp's engines while their
                     // wrapper is here (#9646, #9647).
                     direct: vec![
