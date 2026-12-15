@@ -969,16 +969,34 @@ request itself, whoever connects: exactly one of `{"person_name": s}`,
 `{"display_name": s}`, `{"timezone": s}`, `{"language": s}`,
 `{"owner_place": …}` or `{"control": bool}` (the table below).
 Without `--enable` every request is refused, "changes after setup are off",
-and nothing is written. **Only `lamp-cloud` may ask:** the socket's group lets
+and nothing is written. **`lamp-cloud`, and two other peers by cgroup, may
+ask:** the socket's group lets
 a `lampos` process connect, and the helper then takes its peer's credentials
 (`SO_PEERCRED`) and refuses any peer outside `lamp-cloud.service`'s cgroup,
 before its line is read, with `{"refused": "only the app's link may change the
 lamp's settings"}` and nothing changed (`keys::socket_peer_refused`, as the keys
-helper does). The one other peer is `lamp-skills.service`, by its cgroup
+helper does). The second peer is `lamp-skills.service`, by its cgroup
 (`keys::TURN_OFF_CGROUP`), for the unplug's turn-off alone (#5747,
 unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart
 or a setting included, gets the same refusal with nothing changed. The
+third is `lamp-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
+language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
+from now on", "use Brian's voice": the voice's `change_language` and
+`change_voice`, `crates/voice/src/language_asked.rs`): its line is read, and
+only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
+(`change::voice_asker_may`), the value then checked again by `parse` as the
+app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
+it, two keys or the character included, gets the same refusal with nothing
+changed. `LAMP_SETTINGS_CHANGE` does not gate
+the voice's asks: `change_language` is declared wherever this socket is (a
+set-up lamp), and `change_voice` only there with `LAMP_CHOSEN_VOICE=on` too,
+as the app's `voice.set`. The voice sends at most 3 changes in 10 minutes, the language and the voice
+counted together (kept in
+`/var/lib/lampOS/voice/language-asked` across the restart each makes), far
+under `lamp-voice.service`'s 10 starts in 600 s, and only for a line heard at
+the lamp, not a typed one or a skill's, and not during onboarding. Anyone
+heard at the lamp may ask, as for the volume. The
 privacy light's two lines (#8696, below) are held tighter still: after its
 line is read, the helper takes them only from lamp-cloud's own process, its
 peer's uid `lampos`'s **and** its cgroup lamp-cloud's
@@ -1609,7 +1627,7 @@ readlink /etc/localtime
 | `/etc/localtime` | a link to the phone's zone under `/usr/share/zoneinfo`, **when the request carried a zone the lamp's zone data has**; else as install left it | kept (decided on #806, 17 Oct 23:39) |
 | `/etc/timezone` | the phone's zone, on the same condition | kept |
 | `/etc/lampOS/zone.env` | `LAMP_ZONE` and today's offset, 644, on the same condition and only for a zone the parts' own zone data has too; else as install wrote it | kept |
-| `/etc/lampOS/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, and with it the voice's `/var/lib/lampOS/voice/language-said`, so the first start after a reset announces no change |
+| `/etc/lampOS/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, and with it the voice's `/var/lib/lampOS/voice/language-said`, so the first start after a reset announces no change, and `/var/lib/lampOS/voice/language-asked` (the out-loud changes' send times, numbers only, #10737) |
 | `/etc/lampOS/setup/backend.json` (the app's link) | 600 root, **only when the app's request carried a whole link** | wiped |
 | `/etc/lampOS/setup/reports.json` (the answer on reports, #1683) | 644 root, at every setup, a no included, unless the write failed | wiped |
 | `/etc/lampOS/setup/wifi-setup.json` (Wi-Fi joins counted, #6256 F8) | 644 root, after each join, only with `LAMP_REPORT_COUNTERS=on` | wiped |

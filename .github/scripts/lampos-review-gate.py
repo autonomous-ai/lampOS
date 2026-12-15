@@ -302,6 +302,9 @@ def text_only(files, count):
     if not all(path.endswith(".md") or path.startswith("goals/") for path in paths):
         return False
     scripts = Path(__file__).resolve().parent
+    # A document embedded by a crate still needs a reader even without a build.
+    if runpy.run_path(str(scripts / "lampos-pr-crates.py"))["READ_DOCS"].intersection(paths):
+        return False
     checks = runpy.run_path(str(scripts / "lampos-required.py"))
     for workflow in checks["WATCHED"]:
         patterns = checks["pr_paths"]((scripts.parents[1] / workflow).read_text())

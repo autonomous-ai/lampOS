@@ -20777,14 +20777,15 @@ async fn answer(
                 let event = match event {
                     // A rejected picture ends this request. A retry without
                     // evidence cannot answer the same question.
-                    Err(net::Error::Status(_)) if seeing && first && round == 1 => {
+                    Err(net::Error::Status(_))
+                        if response_policy::rejected_picture(seeing, first, round) =>
+                    {
                         if let Some(carrying) = carrying_ref {
                             carrying.put_back("the chat refused its still");
                         }
-                        queue
+                        return queue
                             .push(shared.fixed(response_policy::FAILURE).to_owned())
-                            .await?;
-                        return Ok(());
+                            .await;
                     }
                     Ok(event) => event,
                     Err(error) => {
@@ -20931,11 +20932,15 @@ async fn answer(
                                 // same usage-limit word only: plain 429s that
                                 // last fail the turn as before, for the item
                                 // to be offered again (#7642).
-                                if let Some(timer) = limit_ring_timer
-                                    && word.is_some()
-                                    && limit_ring(shared, request, timer).await?
+                                if let Some(rung) = response_policy::ring_due(
+                                    shared,
+                                    request,
+                                    limit_ring_timer,
+                                    word.is_some(),
+                                )
+                                .await
                                 {
-                                    return Ok(());
+                                    return rung;
                                 }
                                 if let Some(down) = &shared.down {
                                     down.limit_said();
@@ -21352,17 +21357,13 @@ async fn answer(
             // below or the model is asked once more; "not for me" written as
             // the reply is the decline itself. Else they go on as streamed,
             // now as one piece. Later rounds hold nothing.
-            if may_hold
-                && calls.iter().any(|call| {
-                    crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
-                        || crate::remember::is_forget(&call.name)
-                })
-            {
-                // Neither the history nor the speaker gets a prediction.
-                text.clear();
-                before_result = None;
-                decline_held = None;
-            }
+            crate::confirmation::discard_prediction(
+                may_hold,
+                &calls,
+                &mut text,
+                &mut before_result,
+                &mut decline_held,
+            );
             if let Some(held) = decline_held
                 .take()
                 .or(before_result.filter(|s| !s.is_empty()))
@@ -22982,25 +22983,28 @@ async fn answer(
             }
             // Only results that survived the policy, hearing and forget boundaries
             // above can close a round. No second prompt to judge the speaker.
-            if let Some(line) = crate::confirmation::line(&calls, &short_told, reminded) {
-                if may_answer_short {
+            use crate::confirmation::Delivery;
+            match crate::confirmation::delivery(
+                &calls,
+                &short_told,
+                reminded,
+                &heard_words,
+                may_answer_short,
+                may_end_worded,
+            ) {
+                Some(Delivery::Finish(line)) => return queue.push(line).await,
+                Some(Delivery::Continue(line)) => {
                     queue.push(line.clone()).await?;
-                    if !asks_more(&heard_words, &calls) {
-                        return Ok(());
-                    }
                     messages.push(Message::system(said_at_once_note(&line)));
                     answered_at_once = true;
-                } else if may_end_worded
-                    && short_told.iter().all(|told| told["already"] != true)
-                    && !asks_more(&heard_words, &calls)
-                {
-                    if let Some(instead) =
-                        instead_of_silence(shared, &mut quiet, queue.started, request)
-                    {
-                        queue.push(instead).await?;
-                    }
-                    return Ok(());
                 }
+                Some(Delivery::AlreadySpoken) => {
+                    return match instead_of_silence(shared, &mut quiet, queue.started, request) {
+                        Some(instead) => queue.push(instead).await,
+                        None => Ok(()),
+                    };
+                }
+                None => {}
             }
             if let Some(note) = said_once {
                 eprintln!(

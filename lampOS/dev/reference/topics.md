@@ -701,7 +701,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`air/state`](#topic-air-state) | `lamp_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… |
 | [`attention/addressed`](#topic-attention-addressed) | `lamp_msgs/Addressed` | event | as it happens | none in 4 s | One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… |
 | [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
-| [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
+| [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152) | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
 | [`controls/gesture`](#topic-controls-gesture) | `lamp_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
 | [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
 | [`controls/state`](#topic-controls-state) | `lamp_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
@@ -840,7 +840,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `camera/jpeg`
 
-**Type** `foxglove.CompressedImage` · **Kind** event · **Rate** about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open · **Seen** not seen on the lamp read
+**Type** `foxglove.CompressedImage` · **Kind** event · **Rate** up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152) · **Seen** not seen on the lamp read
 
 The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:"camera", data:<base64 JPEG>, format:"jpeg"}`.
 
@@ -851,7 +851,7 @@ The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (
 |---|---|---|---|
 | `timestamp` | object `{sec, nsec}` | s, ns since 1970 | When the frame was taken |
 | `frame_id` | string | — | Always `camera` |
-| `data` | string | base64 | The JPEG, about 320 by 240 |
+| `data` | string | base64 | The JPEG, the camera's own frame (1280 by 960 on the product) |
 | `format` | string | — | Always `jpeg` |
 
 No example is kept: a picture of the room may hold a person.
@@ -3145,7 +3145,7 @@ Example, as a lamp sent it (redacted):
 
 A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `microphone`) and `blink` for a snapshot. The ring draws one small steady red dot over whatever it shows, a turn's face included, until the claim lapses (control.md, "The camera"). `arbitration_topics()` lists it
 
-- **Published by:** `lamp-control`; `lamp-seen`; `lamp-control`, while a computer streams the camera or the microphone, and once for each snapshot (control.md, "The camera", "The microphone"); `lamp-seen`, a camera blink before each frame it would send (seen.md)
+- **Published by:** `lamp-control`; `lamp-seen`; `lamp-bridge` (source `bridge`); `lamp-control`, while a computer streams the camera or the microphone, and once for each snapshot (control.md, "The camera", "The microphone"); `lamp-seen`, a camera blink before each frame it would send (seen.md); `lamp-bridge`, while a kit client reads `camera/jpeg` (`bridge:camera`, developer-kit-product.md)
 - **Listened to by:** the voice's ring worker, whenever it has the bus: one small steady red dot over every face, a turn's included
 
 Fields of `RingMark` (`crates/msgs/src/arbitration.rs`):
@@ -3180,7 +3180,7 @@ Example values (made up from the type, not from a lamp):
 The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. lamp-control sends a camera frame or a microphone block only within 1 s of one for that computer, so a mark asked but never drawn stops the pictures and the sound (control.md, "The camera"). `arbitration_topics()` lists it
 
 - **Published by:** the voice's ring worker; the voice's ring worker, after each frame it shows with the mark
-- **Listened to by:** `lamp-control`: a camera frame or a microphone block goes only within 1 s of one for its computer, so an undrawn mark stops the pictures and the sound; `lamp-seen`: no frame is asked for or passed unless the ring drew its mark after its ask and within 1 s (seen.md)
+- **Listened to by:** `lamp-control`: a camera frame or a microphone block goes only within 1 s of one for its computer, so an undrawn mark stops the pictures and the sound; `lamp-seen`: no frame is asked for or passed unless the ring drew its mark after its ask and within 1 s (seen.md); `lamp-bridge`: a `camera/jpeg` frame is read and sent only within 1 s of one for `bridge:camera`, at or after its first ask (developer-kit-product.md)
 
 Fields of `RingMarkDrawn` (`crates/msgs/src/arbitration.rs`):
 

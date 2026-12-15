@@ -14,10 +14,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
+const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
+  --name-model  absolute path to the robot's classifier (default: name.onnx in --models)
   --microphone  whose sound to listen to, as the voice publishes it on the bus (mic2)
   --least       the score from which the name counts as heard, 0.5 to 1 (0.9)
   --step-ms     80, 40, 20 or 10: a step's score is the highest of 80 / STEP_MS grids, each this
@@ -59,6 +60,7 @@ const UNDER_BARS_A_MINUTE: u32 = 10;
 #[derive(Debug, PartialEq)]
 struct Arguments {
     models: PathBuf,
+    name_model: Option<PathBuf>,
     microphone: String,
     least: f32,
     /// `--step-ms`: the grids a step's score is the highest of (`hear::Grids`).
@@ -70,8 +72,16 @@ struct Arguments {
     bus: Option<PathBuf>,
 }
 
+fn absolute(option: &str, value: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(value);
+    path.is_absolute()
+        .then_some(path)
+        .ok_or_else(|| format!("{option} must be an absolute path"))
+}
+
 fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, String> {
     let (mut models, mut microphone, mut least, mut bus) = (None, None, None, None);
+    let mut name_model = None;
     let mut step_ms = None;
     let mut near = None;
     let mut steps = None;
@@ -82,15 +92,10 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         let value = arguments
             .next()
             .ok_or_else(|| format!("{option} needs a value"))?;
-        let absolute = |value: &str| {
-            let path = PathBuf::from(value);
-            path.is_absolute()
-                .then_some(path)
-                .ok_or_else(|| format!("{option} must be an absolute path"))
-        };
         let twice = match option.as_str() {
-            "--models" => models.replace(absolute(&value)?).is_some(),
-            "--bus-root" => bus.replace(absolute(&value)?).is_some(),
+            "--models" => models.replace(absolute(&option, &value)?).is_some(),
+            "--name-model" => name_model.replace(absolute(&option, &value)?).is_some(),
+            "--bus-root" => bus.replace(absolute(&option, &value)?).is_some(),
             "--microphone" => {
                 if !Audio::TOPICS
                     .iter()
@@ -125,6 +130,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         return Err("--near is under --least".into());
     }
     Ok(Some(Arguments {
+        name_model,
         models: models.ok_or("--models is required")?,
         microphone: microphone.unwrap_or_else(|| "mic2".to_owned()),
         least,
@@ -283,7 +289,7 @@ fn renew(heard: &mut Publisher, rising: &mut Publisher) {
 
 fn run(arguments: &Arguments) -> io::Result<()> {
     let started = Instant::now();
-    let models = Hearer::load(&arguments.models)
+    let models = Hearer::load_with_name(&arguments.models, arguments.name_model.as_deref())
         .and_then(|models| models.with_step_ms(arguments.step_ms))
         .map_err(io::Error::other)?;
     // The start's silence worked out once, copied back at each forget
@@ -643,12 +649,13 @@ fn samples_of(bytes: &[u8]) -> Vec<i16> {
 /// a time.
 fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
     let CheckOptions {
+        name_model,
         step_ms,
         wake,
         files,
     } = options;
     let directory = std::path::Path::new(models);
-    let loaded = Hearer::load(directory)
+    let loaded = Hearer::load_with_name(directory, name_model.as_deref())
         .and_then(|loaded| loaded.with_step_ms(*step_ms))
         .and_then(|loaded| match wake {
             // Each block waits for the woken grids, so a file scores the
@@ -711,6 +718,7 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
 /// `check`'s options, and the files after them.
 #[derive(Debug, PartialEq)]
 struct CheckOptions<'a> {
+    name_model: Option<PathBuf>,
     step_ms: usize,
     wake: Option<f32>,
     files: &'a [String],
@@ -719,9 +727,14 @@ struct CheckOptions<'a> {
 /// `check` options, each at most once, before the files.
 fn check_options(rest: &[String]) -> Result<CheckOptions<'_>, String> {
     let mut files = rest;
+    let mut name_model = None;
     let (mut step_ms, mut wake) = (None, None);
     loop {
         match files {
+            [option, value, more @ ..] if option == "--name-model" && name_model.is_none() => {
+                name_model = Some(absolute(option, value)?);
+                files = more;
+            }
             [option, value, more @ ..] if option == "--step-ms" && step_ms.is_none() => {
                 step_ms = Some(step_of(value)?);
                 files = more;
@@ -737,6 +750,7 @@ fn check_options(rest: &[String]) -> Result<CheckOptions<'_>, String> {
                 let step_ms = step_ms.unwrap_or(80);
                 woken_step(wake, step_ms)?;
                 return Ok(CheckOptions {
+                    name_model,
                     step_ms,
                     wake,
                     files,
@@ -843,6 +857,34 @@ mod tests {
             (1, 0)
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn live_and_check_accept_one_absolute_classifier_path() {
+        let live = of("--models /m --name-model /other/robot.onnx")
+            .unwrap()
+            .unwrap();
+        let args = [
+            "--name-model",
+            "/other/robot.onnx",
+            "--step-ms",
+            "10",
+            "a.wav",
+        ]
+        .map(String::from);
+        let check = check_options(&args).unwrap();
+        assert_eq!(live.name_model, Some(PathBuf::from("/other/robot.onnx")));
+        assert_eq!(check.name_model, live.name_model);
+        assert_eq!(check.files, &["a.wav"]);
+        for bad in [
+            "--name-model",
+            "--name-model relative.onnx",
+            "--name-model /a --name-model /b",
+        ] {
+            assert!(of(&format!("--models /m {bad}")).is_err());
+            let words: Vec<_> = bad.split_whitespace().map(String::from).collect();
+            assert!(check_options(&words).is_err());
+        }
     }
 
     /// `--steps` (#9697): off unless set, a score from 0.05 to under 1, once.
@@ -978,6 +1020,7 @@ mod tests {
         assert_eq!(
             of("--models /opt/lampOS/name/models").unwrap().unwrap(),
             Arguments {
+                name_model: None,
                 models: "/opt/lampOS/name/models".into(),
                 microphone: "mic2".into(),
                 least: 0.9,
@@ -992,6 +1035,7 @@ mod tests {
                 .unwrap()
                 .unwrap(),
             Arguments {
+                name_model: None,
                 models: "/m".into(),
                 microphone: "mic1".into(),
                 least: 0.999,
@@ -1016,6 +1060,7 @@ mod tests {
         assert_eq!(
             check_options(&plain).unwrap(),
             CheckOptions {
+                name_model: None,
                 step_ms: 80,
                 wake: None,
                 files: &plain[..]

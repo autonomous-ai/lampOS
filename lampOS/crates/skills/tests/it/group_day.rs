@@ -10,6 +10,8 @@ use std::{
 };
 
 const BOOT: &str = "boot-a";
+/// Where a test keeps the holds: a bus root of its own (`skills/holds`).
+const HOLDS: &str = "bus";
 /// 23:00 UTC on a day, the local time UTC.
 const LATE_MS: u64 = 1_762_383_600_000;
 
@@ -111,17 +113,22 @@ fn a_groups_day_caps_its_runs_across_its_skills_and_begins_again_at_midnight() {
 #[test]
 fn a_groups_day_stays_at_its_most_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
-    let file: PathBuf = dir.path().join(holds::FILE);
+    let file: PathBuf = dir.path().join(HOLDS);
     let start = |boot: &str, at_s: u64| {
         let mut engine = clocked(three(dir.path()));
         engine
-            .keep_holds_in(file.clone(), boot.into(), at_s * 1_000_000)
+            .keep_holds_on(
+                &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+                boot.into(),
+                at_s * 1_000_000,
+            )
             .unwrap();
         engine
     };
     let mut engine = start(BOOT, 0);
     assert_eq!(stuffy(&mut engine, 0), ["a", "b"]);
-    let kept: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let kept: serde_json::Value =
+        holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
     assert_eq!(kept["limits"]["groups"]["nudges"]["day"][1], 2, "{kept}");
     drop(engine);
     let mut engine = start(BOOT, 20);
