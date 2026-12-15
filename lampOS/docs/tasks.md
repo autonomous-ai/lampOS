@@ -10998,7 +10998,8 @@ The same queue and worker also carry, always (no switch):
 - `brain/config`, a kept value: each engine's settings file, guidance,
   skills folder and memory folder by their paths (there, size, last
   change), lamp-tasks' store and the copies lost. The worker looks at the
-  files at its start and every 30 s and publishes only a change; a look is
+  files at its start and every 30 s and publishes only a change of the
+  files or the store (the loss counts ride along with it); a look is
   a few `stat`s and the folders' entries counted, never on a turn's path.
 
 lamp-cloud says each model call and search its forwarder answered on

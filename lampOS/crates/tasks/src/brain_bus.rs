@@ -196,7 +196,10 @@ fn publish_loop(receive: Receiver<Mirror>, mut out: Publishers, store: &Path) {
             looked = Some(Instant::now());
             let dropped = MIRRORS.get().map_or(0, Mirrors::dropped);
             let now = brain_config(&lamp_files(), store, dropped, errors);
-            if config.as_ref() != Some(&now) {
+            // A change of the files or the store, never of the losses
+            // alone (a failed check counted would otherwise feed itself).
+            let same = |old: &BrainConfig| old.engines == now.engines && old.store == now.store;
+            if !config.as_ref().is_some_and(same) {
                 if now.check().is_ok() {
                     crate::runtime::publish(&mut out.config, &now, &mut errors);
                 } else {

@@ -323,6 +323,9 @@ impl Drop for Live {
 pub struct Peer {
     pub pid: u32,
     pub uid: u32,
+    /// Its `brain/calls` caller code, from the unit its cgroup names as the
+    /// kernel's peer was read (`lamp_msgs::brain_caller`, #10724).
+    pub caller: &'static str,
 }
 
 /// A file as `lstat` (or `stat`, through `/proc/<pid>/exe`) sees it.
@@ -392,6 +395,7 @@ impl Peers for Kernel {
         lamp_ipc::caller::of_stream(stream).map(|caller| Peer {
             pid: caller.pid,
             uid: caller.uid,
+            caller: lamp_msgs::brain_caller(caller.unit.as_deref()),
         })
     }
 
@@ -869,7 +873,7 @@ impl Server {
         // `refused` unless the grant was sent.
         let mut receipt = StartReceipt {
             began: std::time::Instant::now(),
-            stream: &stream,
+            caller: "other",
             outcome: "refused",
         };
         if stream.set_nonblocking(false).is_err()
@@ -881,7 +885,10 @@ impl Server {
         }
         let peers = &*self.peers;
         let peer = match peer_of(peers, &stream, self.own_uid) {
-            Ok(peer) => peer,
+            Ok(peer) => {
+                receipt.caller = peer.caller;
+                peer
+            }
             Err(why) => {
                 eprintln!("[lamp-tasks] skill start: refused a caller: {why}");
                 return;
@@ -994,20 +1001,19 @@ impl Server {
 }
 
 /// One launcher's connection said on `brain/calls` when it ends
-/// ([`Server::one`]): how it went, how long it took and who called (its
-/// unit, read as it ends, off the start's path), nothing it sent.
-struct StartReceipt<'a> {
+/// ([`Server::one`]): how it went, how long it took and who called (the
+/// unit [`peer_of`] already read; `other` before it), nothing it sent.
+struct StartReceipt {
     began: std::time::Instant,
-    stream: &'a UnixStream,
+    caller: &'static str,
     outcome: &'static str,
 }
 
-impl Drop for StartReceipt<'_> {
+impl Drop for StartReceipt {
     fn drop(&mut self) {
-        let unit = lamp_ipc::caller::of_stream(self.stream).and_then(|caller| caller.unit);
         crate::brain_bus::call(
             lamp_msgs::BrainCallKind::SkillStart,
-            lamp_msgs::brain_caller(unit.as_deref()),
+            self.caller,
             self.outcome,
             0,
             0,
@@ -1667,6 +1673,7 @@ mod tests {
             Some(Peer {
                 pid: PID,
                 uid: self.uid,
+                caller: "other",
             })
         }
         fn exe_link(&self, _: u32) -> io::Result<PathBuf> {
