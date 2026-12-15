@@ -164,11 +164,9 @@ header .hr { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 <div id="page"></div>
 <dialog id="dlg" aria-labelledby="dt"><div class="dhead"><h2 id="dt"></h2><button type="button" class="dclose" aria-label="Close">×</button></div><div id="dm"></div><div id="dd"></div></dialog>
 <script>
-const LAMP = new URLSearchParams(location.search).get('lamp') || 'all';
 // This page only renders Goals.md on the lampOS repo's `okr` branch. All data lives in that file.
 const SRC = 'Goals.md';
 const REMOTE = 'https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/goals/Goals.md';
-const LOG = 'okr-meta.json';
 const FILE = 'Goals.md';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Markdown links and bold inside a cell, after escaping.
@@ -259,7 +257,7 @@ const col = p => p == null ? '--ink' : p >= 0.7 ? '--green' : p >= 0.4 ? '--yell
 // number gets none, so the digits of an escaped character (the &#39; of an apostrophe) are never touched.
 const hl = h => h.replace(/^((?:[≤≥]\s*)?\d+(?:\.\d+)?(?:\s*(?:%|×|of\s+\d+|s\b|min\b))?)/, '<b class="fig">$1</b>');
 const pc = p => p == null ? '—' : Math.round(p * 100) + '%';
-// "2 Dec, lamp-52e6, …" is over a day old when its date is before yesterday.
+// A measurement over a day old: its date is before yesterday.
 function old(measured) {
   const m = String(measured).match(/^(\d{1,2})\s+([A-Z][a-z]{2})/);
   if (!m) return false;
@@ -270,22 +268,6 @@ function lampCard(lamps) {
   if (!lamps.length) return '';
   const rows = lamps.map(l => `<div class="lr"><div><b>${esc(l.lamp)}</b></div><div>${md(l.owner)}</div><div>${md(l.note)}</div></div>`).join('');
   return `<section class="obj"><div class="ohead"><div><span class="otitle">Lamps</span></div><div class="ometa">${lamps.length}</div></div><div class="lr khead"><div>Lamp</div><div>Owner</div><div>Note</div></div>${rows}</section>`;
-}
-// One lamp picked: the voice goals its hourly read measures take that lamp's own numbers; every other goal shows
-// "not measured on this lamp" until a read for it exists.
-const MEASURES = [[/start replying/i, 'kr3', 's'], [/false wake/i, 'kr2', 'an hour'], [/side talk/i, 'kr4', '%']];
-async function perLamp(areas) {
-  let live = null;
-  try { const r = await fetch(`lamp-live/${encodeURIComponent(LAMP)}.json`, {cache: 'no-store'}); if (r.ok) live = await r.json(); } catch (e) {}
-  for (const o of areas) for (const k of o.krs) {
-    const m = MEASURES.find(([re]) => re.test(k.goal));
-    const v = m && live && live[m[1]];
-    if (v && v.value != null) {
-      k.nv = v.value; k.now = m[2] === '%' ? `${v.value}%` : `${v.value} ${m[2]}`;
-      const when = new Date(v.measured).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-      k.measured = `${when}, ${LAMP}, last 24 hours of real use`;
-    } else { k.nv = null; k.now = '—'; k.measured = `Not measured on ${LAMP} yet`; }
-  }
 }
 // Which goals show: doing (the default, the owner 15 Dec), all or done; remembered per viewer when the browser allows it.
 let FILTER = (() => { try { return localStorage.getItem('goalsFilter2') || 'doing'; } catch (e) { return 'doing'; } })();
@@ -357,13 +339,11 @@ async function load() {
       text = await r.text();
     }
     let log = null;
-    try { const c = await fetch(LOG, {cache: 'no-store'}); if (c.ok) log = await c.json(); } catch (e) {}
     if (!log || !log.updated) {
       const m = text.match(/Updated \w{3} (\d{1,2}) ([A-Z][a-z]{2}) (\d{2}):(\d{2})/);
       if (m) { const d = new Date(`${m[1]} ${m[2]} ${new Date().getFullYear()} ${m[3]}:${m[4]}:00 GMT+0700`); if (!isNaN(d)) log = {updated: d.toISOString()}; }
     }
     const {areas, lamps} = parse(text);
-    if (LAMP !== 'all') await perLamp(areas);
     LAST = [areas, log, lamps];
     render(areas, log, lamps);
   } catch (e) { document.getElementById('page').innerHTML = `<p class="err">Couldn't load Goals.md (${esc(e.message)}).</p>`; }
