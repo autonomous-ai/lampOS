@@ -2419,6 +2419,13 @@ the same step wait for at most that many judged requests: under a flood of 2,000
 topic requests and 500 datagrams one step's intake took about 0.8 ms on a
 development box (the step is 20 ms).
 
+The senders (lamp-voice, lamp-control, lamp-skills, lamp-addons) send each
+request with `lamp_ipc::body_request`: on the topic `body/request` if the body's
+subscription takes it, else on the mood socket (a body built before the topic,
+or no bus). A request goes by one of them, never both, so the body hears it once
+and in the order it was sent. The voice and lamp-control never wait on a full
+socket queue; skills and addons wait as before.
+
 `--accept-own-user on` (the virtual lamp) lets in the user the body runs as with
 no unit; on a laptop, which names no sender, an unnamed datagram is then that
 user's. The body exits with it as root or as the lamp's user.

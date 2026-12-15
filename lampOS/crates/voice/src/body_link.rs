@@ -101,7 +101,9 @@ impl Attention {
 }
 
 pub struct BodyLink {
-    socket: UnixDatagram,
+    /// Each request goes to the body on the bus topic `body/request`, or to
+    /// its mood socket at `path` when the topic does not reach it.
+    out: lamp_ipc::body_request::Out,
     path: PathBuf,
     last: Option<(&'static str, u64)>,
     /// When `{"quiet":true}` was last told, while the lamp keeps still.
@@ -115,10 +117,8 @@ impl BodyLink {
     }
 
     pub fn to(path: PathBuf) -> io::Result<Self> {
-        let socket = UnixDatagram::unbound()?;
-        socket.set_nonblocking(true)?;
         Ok(Self {
-            socket,
+            out: lamp_ipc::body_request::Out::new("voice").nonblocking(),
             path,
             last: None,
             quiet_at: None,
@@ -148,7 +148,7 @@ impl BodyLink {
         } else {
             return;
         };
-        let _ = self.socket.send_to(message, &self.path);
+        let _ = self.out.send(message, &self.path);
     }
 
     /// `phase` is the phase of the turn that owns the lamp, or none between
@@ -169,14 +169,14 @@ impl BodyLink {
         self.last = Some((mood, now_us));
         let message = format!(r#"{{"mood":"{mood}","level":{level}}}"#);
         // Nobody listening, a full queue, a missing path: all the same here.
-        let _ = self.socket.send_to(message.as_bytes(), &self.path);
+        let _ = self.out.send(message.as_bytes(), &self.path);
     }
 
     /// Ask the body for one gesture by name. Whether it makes it is the
     /// body's to decide: a lamp that is not standing makes none.
     pub fn gesture(&mut self, name: &str) {
         let message = format!(r#"{{"gesture":"{name}"}}"#);
-        let _ = self.socket.send_to(message.as_bytes(), &self.path);
+        let _ = self.out.send(message.as_bytes(), &self.path);
     }
 
     /// The same for a gesture only an energy level above 1 starts (a
@@ -184,7 +184,7 @@ impl BodyLink {
     /// holds it.
     pub fn lively_gesture(&mut self, name: &str) {
         let message = format!(r#"{{"gesture":"{name}","lively":true}}"#);
-        let _ = self.socket.send_to(message.as_bytes(), &self.path);
+        let _ = self.out.send(message.as_bytes(), &self.path);
     }
 }
 

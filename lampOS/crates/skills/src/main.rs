@@ -7491,7 +7491,7 @@ fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
 /// `asker`'s, a skill's name, with `LAMP_BODY_REQUESTS=on` (#940).
 fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> String {
     let tell = |what: &str, text: String, path: &Path| {
-        let sent = UnixDatagram::unbound().and_then(|body| body.send_to(text.as_bytes(), path));
+        let sent = lamp_ipc::body_request::send(text.as_bytes(), path);
         match sent {
             Ok(_) => format!("{what}: told the body"),
             Err(error) => format!("{what}: the body was not reached ({error})"),
@@ -7608,8 +7608,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
                         break;
                     }
                     if clock::now() >= next {
-                        let _ = UnixDatagram::unbound()
-                            .and_then(|body| body.send_to(text.as_bytes(), &path));
+                        let _ = lamp_ipc::body_request::send(text.as_bytes(), &path);
                         next += MOOD_EVERY;
                     }
                 }

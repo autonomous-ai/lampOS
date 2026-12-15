@@ -71,7 +71,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::Shutdown;
-use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -217,7 +217,6 @@ pub struct Lamp {
     lights: HashMap<String, (Light, u64)>,
     /// What the bus says, for `get` (docs/control.md, "Events").
     watch: Option<Arc<std::sync::Mutex<crate::watch::Watch>>>,
-    datagram: Option<UnixDatagram>,
     /// The boot's monotonic clock (`CLOCK_MONOTONIC`), the one a claim's
     /// `until_us` is read against: not the door's own, which starts with
     /// lamp-control (the Reviewer-lead's P2 on #3805).
@@ -351,11 +350,6 @@ impl Lamp {
             lights: HashMap::new(),
             looks: None,
             watch: None,
-            // Never blocking under the door's lock: a full mood queue is
-            // the body busy, said (the Reviewer-lead's P3 on #3805).
-            datagram: UnixDatagram::unbound()
-                .and_then(|socket| socket.set_nonblocking(true).map(|()| socket))
-                .ok(),
             clock: lamp_ipc::monotonic_us,
             follow: None,
             camera: None,
@@ -659,10 +653,10 @@ impl Lamp {
     }
 
     fn to_body(&self, datagram: &[u8]) -> Result<Value, Error> {
-        let (Some(path), Some(socket)) = (&self.body, &self.datagram) else {
+        let Some(path) = &self.body else {
             return Err(not_here("the body"));
         };
-        socket.send_to(datagram, path).map_err(|error| {
+        lamp_ipc::body_request::send_without_waiting(datagram, path).map_err(|error| {
             let why = if error.kind() == std::io::ErrorKind::WouldBlock {
                 "the body is busy: its queue is full".to_owned()
             } else {
@@ -1948,6 +1942,7 @@ impl Parts for Lamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::net::UnixDatagram;
 
     #[derive(Clone, Default)]
     struct Ring(Arc<Mutex<Vec<LightRequest>>>);

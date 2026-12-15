@@ -17,7 +17,6 @@ use lamp_msgs::{
 };
 use std::{
     io,
-    os::unix::net::UnixDatagram,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -367,9 +366,7 @@ fn decide(
             report.kept += 1;
             if let Some(ask) = carry::gesture_ask(proposal) {
                 let gesture = proposal.gesture.as_deref().unwrap_or_default();
-                return match UnixDatagram::unbound()
-                    .and_then(|socket| socket.send_to(ask.as_bytes(), out.body))
-                {
+                return match lamp_ipc::body_request::send(ask.as_bytes(), out.body) {
                     Ok(_) => {
                         report.moves_asked += 1;
                         let why = format!("asked of the body at idle: {gesture}");

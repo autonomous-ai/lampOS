@@ -21,6 +21,7 @@
 
 pub mod action_evidence;
 pub mod actions_done;
+pub mod body_request;
 /// Who is asking, from the kernel ([`lamp_bus::caller`]): it lives in the bus,
 /// whose writer-checked topics read it too (`docs/bus.md`), and is the same
 /// module here.
