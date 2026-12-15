@@ -14,24 +14,58 @@ ROOT = DEV.parents[1]
 # The banner: a GIF made from the lamp's video (f-banner.mp4, all 5.9 s, 1000 px, 18 fps). GitHub
 # plays a GIF by itself; a video waits for a click.
 GIF = "lampOS/dev/media/banner.gif"
-# The overview this page took over from, as it was (3 Dec 2026).
-BEFORE = "https://github.com/autonomous-ai/lampOS/blob/ad74973ba91725e5c41a35c4eef147ecf265e7cf/README.md"
 LINK = re.compile(r"\]\((?!https?://|#|mailto:|/)([^)]+)\)")
 
-ABOUT = f"""
-## About this repository
+INTRO = """# lampOS
 
-lampOS, the OS every Autonomous lamp ships, is in [`lampOS/`](lampOS/README.md); this guide lives in
-[`lampOS/dev/`](lampOS/dev/). The other top-level folders are V1, the earlier OS, kept for
-reference; V1's home is the [`main`](../../tree/main) branch. The overview this page replaced is
-[here]({BEFORE}).
+lampOS is an operating system for robots with a living character. Its first
+robot is a desk lamp that turns toward your voice and pauses to listen when
+you interrupt. Reachy Mini and Unitree Go2-W are next.
+
+[Try the lamp SDK](#set-up-5-minutes) · [Explore the repository](#repository-layout) · [Build and test](#build-and-test)
+"""
+
+ABOUT = """
+## Repository layout
+
+| Path | What lives here |
+| --- | --- |
+| [`lampOS/`](lampOS/) | The Rust workspace, runtime services, skills, [developer guide](lampOS/dev/README.md) and deployment files. |
+| [`robots/`](robots/) | Hardware files for each robot. The planned `robots/<id>/robot.toml` file names the robot and lists its parts. |
+| [`goals/`](goals/Goals.md) | Product goals and the measurements used to track them. |
+| [`scripts/imager/`](scripts/imager/) | The Orange Pi image builder. See the [installation guide](lampOS/docs/install.md). |
+
+Read the [architecture](lampOS/docs/architecture.md) to follow a signal from
+sensing to action. The [brain guide](lampOS/docs/brain.md) explains how the
+robot makes decisions. The [joining guide](lampOS/docs/joining.md) covers
+the team’s review and release process.
+
+## Build and test
+
+Install Rust with rustup. For native builds on Debian or Ubuntu, install
+`build-essential`, `pkg-config`, `clang`, `libclang-dev` and `libasound2-dev`.
+From the repository root, enter the workspace so rustup uses its
+[pinned toolchain](lampOS/rust-toolchain.toml).
+
+```sh
+cd lampOS
+cargo build --workspace --locked
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+For a smaller first check, run `cargo test --locked -p lamp-body --lib` from
+`lampOS/`. macOS can run the portable tests. Linux ARM64 and real hardware
+are needed to verify device behavior.
 """
 
 
 def build(guide: str) -> str:
     """The front page: the banner GIF, then the start page with its links made relative to the root."""
     body = LINK.sub(lambda match: f"](lampOS/dev/{match.group(1)})", guide)
-    return f"![The lamp, moving and lighting up]({GIF})\n\n{body.rstrip()}\n{ABOUT}"
+    body = re.sub(r"^# ", "## ", body, count=1)
+    return f"![The lamp, moving and lighting up]({GIF})\n\n{INTRO}\n{body.rstrip()}\n{ABOUT}"
 
 
 if __name__ == "__main__":
