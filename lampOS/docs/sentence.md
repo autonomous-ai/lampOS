@@ -7,6 +7,10 @@ Directed replay can still measure separate endpoint profiles.
 The second worker publishes Ready and its initial provider link before
 rendering the stop and cancellation clips. Neither render gates listening.
 
+The worker still records whether another person spoke in the conversation
+for privacy checks. Only tests keep the per-line room and speaker history
+used to join separate utterances.
+
 - Capture, admission and the wake-name reader compare adjacent source stamps.
   A skipped sequence, backwards time or interval over 50 ms breaks history.
   The live input lease is strictly under 100 ms. The microphone publisher

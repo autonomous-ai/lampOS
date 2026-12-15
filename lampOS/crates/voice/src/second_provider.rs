@@ -11897,8 +11897,7 @@ async fn spoken(
         && let Some(heard) = short_line_text(&text)
     {
         eprintln!(
-            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name {}, whole {} (LAMP_SHORT_LINE_TEXT)",
-            false,
+            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name false, whole {} (LAMP_SHORT_LINE_TEXT)",
             whole_already(&text)
         );
         #[cfg(test)]
