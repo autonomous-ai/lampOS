@@ -506,7 +506,11 @@ the answer, one line with `bytes` 0, the service's own `pose` answer
   6 ms): 0.54 ms a run on the Mac (`examples/pose_rgb_cost.rs`, the median
   of 2,000: the input copied, cut to MoveNet's input and its four maps
   decoded), so about 0.9 ms on the lamp at its 1.66 times the Mac's, 0.2 to
-  0.4% of a core at the eyes' 2 to 4 a second.
+  0.4% of a core at the eyes' 2 to 4 a second. On lamp-6baf it was more:
+  lamp-npu's CPU over the presence kit's block went from 1.7% of a core to
+  3.8% at the eyes' 2.0 a second (15 Dec, 18:37), about 10 ms of CPU a run,
+  so most of it is outside what the example times (the NPU's run and its
+  wait, the socket and the answer); not yet split.
 
 Only lamp-eyes may ask, as for every op of the socket.
 
