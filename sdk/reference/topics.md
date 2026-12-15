@@ -59,7 +59,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`expression/state`](#topic-expression-state) | `pai_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings |
 | [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`mood/nudge`](#topic-mood-nudge) | `pai_msgs/MoodNudge` | event | as it happens | not seen on the lamp read | A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. |
-| [`mood/state`](#topic-mood-state) | `pai_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`. |
+| [`mood/state`](#topic-mood-state) | `pai_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:… |
 
 <a id="topic-body-gaze_command"></a>
 
@@ -661,6 +661,8 @@ Example values (made up from the type, not from a lamp):
 ### `mood/state`
 
 **Type** `pai_msgs/MoodState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 2.5 s · **Seen** none in 4 s
+
+The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client: the bridge takes it out of every state it sends (#1671).
 
 The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`. `mood_topics()` lists it
 
@@ -1629,7 +1631,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/hands/tracked`](#topic-humans-hands-tracked) | `pai_msgs/HandTrack` | event | as it happens | none in 4 s | A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. |
 | [`humans/hands/wanted`](#topic-humans-hands-wanted) | `pai_msgs/HandsWanted` | latest | as it happens | 1 in 4 s | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true |
 | [`humans/posture`](#topic-humans-posture) | `pai_msgs/HumanPosture` | latest | at least every 30 s; each good for 90 s | none in 4 s | How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… |
-| [`humans/seems`](#topic-humans-seems) | `pai_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. |
+| [`humans/seems`](#topic-humans-seems) | `pai_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems, never through the bridge: a mood is read on the lamp and never leaves it (#1671), so no client is told of this topic. |
 | [`room/activity`](#topic-room-activity) | `pai_msgs/RoomActivity` | latest | at least every 1 s; each good for 3 s | 1.2 a second | What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… |
 | [`room/presence`](#topic-room-presence) | `pai_msgs/RoomPresence` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… |
 | [`room/state`](#topic-room-state) | `pai_msgs/RoomState` | latest | as it happens | 1.2 a second | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… |
@@ -1943,6 +1945,8 @@ Example values (made up from the type, not from a lamp):
 ### `humans/seems`
 
 **Type** `pai_msgs/HumanSeems` v1 · **Kind** latest · **Rate** at least every 2 s; each good for 5 s · **Seen** none in 4 s
+
+How the near face seems, never through the bridge: a mood is read on the lamp and never leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).
 
 How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus` or `blendshapes`, the reader that said it; without it, `fer_plus` (the one reader before it). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, eyes.md)
 

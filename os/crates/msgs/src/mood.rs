@@ -224,6 +224,43 @@ impl MoodState {
         Ok(())
     }
 
+    /// The field of a state that names what the lamp felt ([`Felt`]). A
+    /// face read starts some of it (glad at a smile, low beside someone low:
+    /// #1671, #3691), so it never leaves the lamp
+    /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and a skill sees it only with the
+    /// face-expressions yes ([`Self::for_skills`]).
+    pub const FELT: &str = "felt";
+
+    /// A message on `topic` as skills may see it: on [`Self::TOPIC`],
+    /// [`Self::FELT`] is taken out unless the face-expressions yes is allowed
+    /// at `yes_file` ([`crate::consent::allowed`]: a kept no or a file that
+    /// can't be read is no yes; a missing file is `by_default`, which callers
+    /// take from [`crate::consent::noticing_by_default`]), as
+    /// [`crate::Faces::for_skills`] takes out where a face looks: a skill can
+    /// send what it reads off the lamp. Any other topic, a state with no
+    /// feeling, or not JSON, is passed as it came.
+    pub fn for_skills<'a>(
+        topic: &str,
+        payload: &'a [u8],
+        yes_file: &std::path::Path,
+        by_default: bool,
+    ) -> std::borrow::Cow<'a, [u8]> {
+        use std::borrow::Cow;
+        if topic != Self::TOPIC {
+            return Cow::Borrowed(payload);
+        }
+        let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(payload) else {
+            return Cow::Borrowed(payload);
+        };
+        let had = value
+            .as_object_mut()
+            .is_some_and(|state| state.remove(Self::FELT).is_some());
+        if !had || crate::consent::allowed(yes_file, crate::consent::FACE_EXPRESSIONS, by_default) {
+            return Cow::Borrowed(payload);
+        }
+        Cow::Owned(serde_json::to_vec(&value).unwrap_or_default())
+    }
+
     /// The breath at `now_us` on the stamp's monotonic clock: its phase,
     /// moved on from the stamp at the state's pace, and that pace. None
     /// without a breath, or for a moment before the stamp or at or past the

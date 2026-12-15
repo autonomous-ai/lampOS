@@ -2079,13 +2079,21 @@ fn observe(
             _ => Some((boot.clone(), turn)),
         };
     }
-    // Where a face looks only with the face-expressions yes (#7442): a skill
+    // Where a face looks (#7442), and what Mood felt (#1671: a smile or
+    // someone low starts it), only with the face-expressions yes: a skill
     // can send what it reads off the lamp.
-    let payload = pai_msgs::Faces::for_skills(
+    let by_default = pai_msgs::consent::noticing_by_default();
+    let faces = pai_msgs::Faces::for_skills(
         &message.header.topic,
         &message.payload,
         Path::new(FACE_EXPRESSIONS_YES),
-        pai_msgs::consent::noticing_by_default(),
+        by_default,
+    );
+    let payload = pai_msgs::MoodState::for_skills(
+        &message.header.topic,
+        &faces,
+        Path::new(FACE_EXPRESSIONS_YES),
+        by_default,
     );
     let made = engine.observe(
         &message.header.topic,

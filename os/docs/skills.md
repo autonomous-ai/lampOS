@@ -62,7 +62,10 @@ eyes' `PAI_PRESENCE=on`, [presence.md](presence.md)), `name/heard`,
 `controls/touch`, `controls/gesture`,
 `ears/level`, `ears/sudden`, `air/state`, `schedule/due`, `tasks/status`,
 `body/joint_states`, `body/hand`, `light/state`, `policy/decisions`,
-`robot/pause`, `mood/state`.
+`robot/pause`, `mood/state` (its `felt`, what the lamp felt, only while the
+face-expressions yes is kept, since a smile or someone low starts it;
+without it `pai-skills` takes `felt` out and the skill gets the rest,
+`MoodState::for_skills`, #1671). A skill never reads `humans/seems`.
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
