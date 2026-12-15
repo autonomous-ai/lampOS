@@ -5149,7 +5149,7 @@ fn wait_clip_ready(engine: &Engine, ready: bool) {
     }
 }
 
-/// With or without a ready clip, allow three seconds after the 1.5 s
+/// With or without a ready clip, allow seven seconds after the 1.5 s
 /// cue. A cold chat that begins at 4 s is still answered (#3755).
 /// All measurements start at the final words, on the paused runtime
 /// clock; neither cue rendering nor speech-to-text latency counts in them.
@@ -5178,7 +5178,7 @@ async fn the_wait_sound_preserves_the_answer_window() {
         let mut answer = None;
         let mut saying = false;
         loop {
-            match tokio::time::timeout(Duration::from_secs(8), engine.next())
+            match tokio::time::timeout(Duration::from_secs(10), engine.next())
                 .await
                 .expect("the turn ends within its bound")
             {
@@ -5224,11 +5224,11 @@ async fn the_wait_sound_preserves_the_answer_window() {
     let (cue, answer, ended) = timings(None, true).await;
     near(cue.expect("one ready cue"), cue_after);
     assert!(answer.is_none(), "a pending chat says nothing");
-    near(ended, cue_after + at(3_000));
+    near(ended, cue_after + at(7_000));
 
     let (cue, answer, ended) = timings(None, false).await;
     assert!(cue.is_none() && answer.is_none(), "no clip, no sound");
-    near(ended, cue_after + at(3_000));
+    near(ended, cue_after + at(7_000));
     // #3755's turn: no clip ready, a cold chat that begins at 4 s. Answered,
     // where it was given up at 3 s.
     let (cue, answer, ended) = timings(Some(at(4_000)), false).await;

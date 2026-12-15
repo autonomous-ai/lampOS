@@ -4154,7 +4154,8 @@ pub(crate) mod tests {
     }
 
     /// #2882 (e): a near chat that refuses the connection, answers 503 or
-    /// 401 is asked no more this turn: the same request goes to the chat's
+    /// 401 after the plain retry is skipped for the rest of the turn. The
+    /// same request goes to the chat’s
     /// own address, and the answer comes. A 400 is not the link's, and
     /// fails as it would.
     #[tokio::test]
@@ -4188,7 +4189,8 @@ pub(crate) mod tests {
             assert_eq!(words(&net).await, "relay", "{why}");
             assert_eq!(relay.asked(CHAT), before + 2, "{why}");
             let expected: &[&str] = if head.is_some() {
-                &["POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1"]
+                // The compressed request and its single plain retry.
+                &["POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1"; 2]
             } else {
                 &[]
             };
@@ -4223,6 +4225,7 @@ pub(crate) mod tests {
         let before = relay.asked(CHAT);
         let events: Vec<_> = net.chat(vec![Message::user("hello")]).collect().await;
         assert_eq!(events, [Err(net::Error::Status(400))]);
+        assert_eq!(refusing.asked(CHAT), 2);
         assert_eq!(relay.asked(CHAT), before);
     }
 

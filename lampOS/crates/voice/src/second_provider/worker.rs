@@ -30456,25 +30456,36 @@ mod tests {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut request = Vec::new();
                 let mut buffer = [0; 65_536];
-                loop {
+                let (head, body) = loop {
                     let n = socket.read(&mut buffer).await.unwrap();
+                    assert_ne!(n, 0, "incomplete chat request");
                     request.extend_from_slice(&buffer[..n]);
-                    let text = String::from_utf8_lossy(&request).to_string();
-                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
-                        let length: usize = head
+                    if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = std::str::from_utf8(&request[..end]).unwrap().to_lowercase();
+                        let length = head
                             .lines()
-                            .find_map(|line| {
-                                line.to_lowercase()
-                                    .strip_prefix("content-length: ")
-                                    .map(|n| n.trim().parse().unwrap())
-                            })
-                            .unwrap_or(0);
+                            .find_map(|line| line.strip_prefix("content-length:"))
+                            .unwrap()
+                            .trim()
+                            .parse::<usize>()
+                            .unwrap();
+                        let body = &request[end + 4..];
                         if body.len() >= length {
-                            break;
+                            break (head, &body[..length]);
                         }
                     }
+                };
+                let mut text = String::new();
+                if head.contains("content-encoding: gzip") {
+                    std::io::Read::read_to_string(
+                        &mut flate2::read::GzDecoder::new(body),
+                        &mut text,
+                    )
+                    .unwrap();
+                } else {
+                    text.push_str(std::str::from_utf8(body).unwrap());
                 }
-                seen.push(String::from_utf8(request).unwrap());
+                seen.push(format!("{head}\r\n\r\n{text}"));
                 socket.write_all(answer.as_bytes()).await.unwrap();
             }
             seen
@@ -30505,9 +30516,11 @@ mod tests {
         assert!(events.iter().all(Result::is_ok), "{events:?}");
         let seen = server.await.unwrap();
         let own = seen[0].to_lowercase();
+        assert!(!own.contains("content-encoding: gzip"));
         assert!(own.starts_with("post /own/chat/completions"), "{own}");
         assert!(own.contains("authorization: bearer sk-planted-2094-own"));
         let relay = seen[1].to_lowercase();
+        assert!(relay.contains("content-encoding: gzip"));
         assert!(relay.starts_with("post /relay/chat/completions"), "{relay}");
         assert!(relay.contains("authorization: bearer relay-key"));
         assert!(!relay.contains("sk-planted"));
