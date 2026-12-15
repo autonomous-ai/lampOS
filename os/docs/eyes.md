@@ -1444,10 +1444,14 @@ this room" until someone asks to be recognised.
     drives a real socket.
   - The check is one `SO_PEERCRED` and one read of the caller's cgroup a
     request (a second for root in no unit; and the kit's setting for the
-    bridge): 1.0 to 1.5 µs a request
-    on the development Mac (the test's 1,000 checks; `getpeereid` there, no
-    cgroup to read), against the 200 ms the eyes give a caller to send its
-    line. On a lamp, with the cgroup read: owed.
+    bridge), against the 200 ms the eyes give a caller to send its line.
+    Its cost on a lamp, with the cgroup reads: owed.
+  - **What the check can't stop:** a `lampos` process that can attach to
+    `lamp-cloud` or `lamp-bridge` (same user, with
+    `kernel.yama.ptrace_scope` at 0) can make it ask, as
+    [own-keys.md](own-keys.md) says of its own check. The check holds
+    against a part that connects itself, not against one that controls an
+    asker. Root can do anything here anyway.
   - The v2 frames ([above](#required-face-setup-trial-8971)) keep their
     own check, the voice's alone, and are then refused as disabled.
 - **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,

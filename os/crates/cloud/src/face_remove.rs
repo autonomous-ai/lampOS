@@ -10,7 +10,7 @@
 //! Stricter than the app's remove in one way: a name the eyes don't list
 //! (known, or from a photo waiting for a yes) is refused and nothing is
 //! asked to forget, so a mistyped name never forgets a by-name id. Run as
-//! root: the eyes take a request by hand from root in no system service
+//! root: the eyes take a request by hand from root in a login session
 //! alone (their who socket's caller check, `pai_eyes::who_callers`), and
 //! memory's main socket is 0600 to `lampos-memory`. Anyone else, `lampos`
 //! included, is refused before any socket is touched.
@@ -29,7 +29,7 @@ pub const MEMORY_SOCKET: &str = "/run/lampos-memory/memory.sock";
 pub const USAGE: &str = "usage: lamp-cloud face-remove NAME";
 
 /// Root alone: by hand, the eyes' who socket takes a request from root in
-/// no system service, and from no other user (`lampos` in a login session
+/// a login session, and from no other user (`lampos` in a login session
 /// is refused there with `authority`, so its forget could never go).
 pub fn may_run(uid: u32) -> bool {
     uid == 0

@@ -129,7 +129,8 @@ Socket who của mắt cũng kiểm tra người gọi theo cách đó (eyes.md,
 there", phần ai được hỏi): nó nhận `eyes/who` của bridge, và một dòng
 `lamp/socket` gửi tới socket đó, từ `lamp-bridge.service` chạy bằng `lampos`,
 chỉ khi Connect SDK bật (đọc lại ở mỗi yêu cầu), và chỉ bốn yêu cầu mà kit mô
-tả: `remember`, `forget`, `list` và `who`. Chương trình do kit triển khai chạy
+tả: `remember` (cả dạng `one_face` của nó, vốn chỉ thu hẹp cách giữ khuôn
+mặt), `forget`, `list` và `who`. Chương trình do kit triển khai chạy
 trong unit của bridge và được nhận như bridge. Khi kit tắt, hoặc với mọi yêu
 cầu khác (khuôn mặt từ ảnh và các câu hỏi về nó, danh sách tên đang chờ, lời
 đồng ý của khách), mắt trả lời `{"error":"authority"}`.

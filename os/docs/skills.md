@@ -242,7 +242,8 @@ Services: the actions part (light and volume, and the schedule tools;
 `/run/lampos-actions/call.sock`), Schedule, Tasks (work handed to Claude
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
 camera, taken from `lamp-voice.service` alone, eyes.md "When the camera is
-open"; `who.sock` for faces it knows), the body (`mood.sock`: its clips and a mood;
+open"; not `who.sock`, the faces it knows, which the eyes take from the voice,
+lamp-cloud and the developer kit's bridge alone, eyes.md "Who is there"), the body (`mood.sock`: its clips and a mood;
 `gaze.sock`).
 
 What is missing for skills:
