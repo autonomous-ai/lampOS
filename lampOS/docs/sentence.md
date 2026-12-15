@@ -13,6 +13,10 @@ The worker still records whether another person spoke in the conversation
 for privacy checks. Only tests keep the per-line room and speaker history
 used to join separate utterances.
 
+When desk noticing is configured, “stop watching me” goes to the desk
+consent tool path even during or just after an answer. A bare “stop”
+still interrupts speech.
+
 - Capture, admission and the wake-name reader compare adjacent source stamps.
   A skipped sequence, backwards time or interval over 50 ms breaks history.
   The live input lease is strictly under 100 ms. The microphone publisher

@@ -13,6 +13,10 @@ Tiến trình vẫn ghi nhận có người khác nói trong cuộc trò chuyệ
 quyền riêng tư. Chỉ các bài kiểm thử lưu lịch sử phòng và người nói theo
 từng câu để ghép các lượt nói riêng biệt.
 
+Khi đã cấu hình tính năng quan sát bàn, yêu cầu “stop watching me” vẫn
+được chuyển đến công cụ quản lý sự đồng ý ngay cả khi đèn đang nói hoặc
+vừa nói xong. Lệnh “stop” đứng riêng vẫn ngắt lời đèn.
+
 - Bộ thu âm, bộ nhận lượt và bộ nhận tên gọi so sánh số thứ tự cùng mốc
   thời gian gốc. Mất khối, thời gian lùi hoặc khoảng cách trên 50 ms sẽ
   ngắt lịch sử. Dữ liệu mới nhất phải dưới 100 ms. Bộ phát bỏ nửa gói còn
