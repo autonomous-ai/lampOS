@@ -35,7 +35,7 @@ use crate::reach_map::{Pose, ReachMap};
 pub const USUAL_FADE: f32 = 2.4;
 pub const QUICKEST_FADE: f32 = 0.6;
 /// A fade is chosen in steps of this many seconds.
-const FADE_STEP: f32 = 0.2;
+pub const FADE_STEP: f32 = 0.2;
 /// The sum of the carry and the clip may take the centre of gravity this
 /// share of the anti-tip limit, and no more, so that the per-tick rule never
 /// has to cut a blend.
@@ -232,9 +232,15 @@ const TICK: f32 = 0.02;
 /// The map and the anti-tip rule are asked at every this many ticks (200 ms):
 /// the reach is looked at at every tick, they are the costly ones.
 const COARSE: usize = 10;
+/// The same, in the one step that judges the fade from the pose the look ends
+/// in (121 ticks at most): every 100 ms.
+const SETTLE_COARSE: usize = 5;
 /// Ticks a re-look walks in one step: five coarse samples, well under a
 /// millisecond on the lamp's processor (`blend_cost` measures it).
-pub const SLICE_TICKS: usize = 15;
+pub const SLICE_TICKS: usize = 40;
+/// The most time a step spends on a look, whatever the core's clock: the
+/// ticks a step walks are the ones this long takes, at most `SLICE_TICKS`.
+pub const SLICE_TIME: Duration = Duration::from_micros(500);
 
 /// A clip at each tick of the body, nothing past its end: worked out once,
 /// then walked with an index, never searched (a clip of 251 frames at every
@@ -354,7 +360,13 @@ fn leads(frame: &Frame) -> impl Iterator<Item = (f32, f32)> + use<> {
 
 /// One tick of the sum judged: the reach every tick, the map and the
 /// anti-tip share on the coarse ticks and the last.
-fn check_tick(carry: &Carry, table: &Table, tick: usize, frame: &Frame) -> Result<(), Why> {
+fn check_tick(
+    carry: &Carry,
+    table: &Table,
+    tick: usize,
+    frame: &Frame,
+    coarse: usize,
+) -> Result<(), Why> {
     let offsets = table.over(carry, tick).map(|x| x.round() as i16);
     for (joint, offset) in offsets.iter().enumerate() {
         let side = if *offset < 0 {
@@ -366,7 +378,7 @@ fn check_tick(carry: &Carry, table: &Table, tick: usize, frame: &Frame) -> Resul
             return Err(Why::Reach);
         }
     }
-    if !tick.is_multiple_of(COARSE) && tick + 1 != table.ticks() {
+    if !tick.is_multiple_of(coarse) && tick + 1 != table.ticks() {
         return Ok(());
     }
     for (ls, le) in leads(frame) {
@@ -399,7 +411,7 @@ fn check_tick(carry: &Carry, table: &Table, tick: usize, frame: &Frame) -> Resul
 /// The reach, the lamp's reach map and the anti-tip share, for the sum of
 /// `carry` and the table from tick `first` on.
 fn fits(carry: &Carry, table: &Table, first: usize, frame: &Frame) -> Result<(), Why> {
-    (first..table.ticks()).try_for_each(|tick| check_tick(carry, table, tick, frame))
+    (first..table.ticks()).try_for_each(|tick| check_tick(carry, table, tick, frame, COARSE))
 }
 
 /// Looks the whole blend up before it begins: the carry that fades the
@@ -435,10 +447,11 @@ pub const MOST_PLAN_STEPS: u32 = 150;
 pub struct Planning {
     carry: Carry,
     table: Table,
-    own: ([f32; 5], f32),
     next: usize,
     /// The tick a try broke a rule at: the next, shorter fade starts a few
-    /// ticks before it, not at 0 (`settle` looks at the whole fade again).
+    /// ticks before it, not at 0. A shorter fade can overshoot more in the
+    /// early ticks, so this is sound only because `settle` judges the whole
+    /// fade again from the pose the look ends in.
     failed: usize,
     why: Why,
     steps: u32,
@@ -451,7 +464,6 @@ impl Planning {
         // A fade that outlasted the clip would end in a jump to nothing.
         let len = USUAL_FADE.min(play.seconds());
         Planning {
-            own: peaks(&table, &Carry::none(), usize::MAX),
             carry: Carry { from, speed, len },
             table,
             next: 0,
@@ -459,11 +471,6 @@ impl Planning {
             why: Why::Reach,
             steps: 0,
         }
-    }
-
-    /// What the clip alone peaks at (speed per joint, acceleration), for `settle`.
-    pub fn own(&self) -> ([f32; 5], f32) {
-        self.own
     }
 
     /// Steps the look has taken.
@@ -482,27 +489,46 @@ impl Planning {
         if self.steps > MOST_PLAN_STEPS {
             return Some(Err(Why::Late));
         }
+        let started = std::time::Instant::now();
         while budget > 0 {
-            let end = self.next.saturating_add(budget).min(self.table.ticks());
-            let verdict = (self.next..end).try_for_each(|tick| {
-                check_tick(&self.carry, &self.table, tick, frame)
-                    .inspect_err(|_| self.failed = tick)
-            });
-            budget -= end - self.next;
-            self.next = end;
+            let stop = self.next.saturating_add(budget).min(self.table.ticks());
+            let mut verdict = Ok(());
+            let mut tick = self.next;
+            let mut timed_out = false;
+            while tick < stop {
+                if let Err(why) = check_tick(&self.carry, &self.table, tick, frame, COARSE) {
+                    self.failed = tick;
+                    verdict = Err(why);
+                    tick += 1;
+                    break;
+                }
+                tick += 1;
+                // The clock is read every few ticks: a step's share of the
+                // body's 20 ms is spent by time, whatever the core's clock.
+                if tick.is_multiple_of(2) && started.elapsed() >= SLICE_TIME {
+                    timed_out = true;
+                    break;
+                }
+            }
+            budget = budget.saturating_sub(tick - self.next);
+            self.next = tick;
+            if timed_out && verdict.is_ok() && self.next < self.table.ticks() {
+                return None;
+            }
             let verdict: Result<(), Why> = match verdict {
                 Ok(()) if self.next >= self.table.ticks() => {
                     let upto = fade_ticks(self.carry.len) + 3;
                     let (fastest, most) = peaks(&self.table, &self.carry, upto);
+                    let (alone, alone_most) = peaks(&self.table, &Carry::none(), upto);
                     let mut result = Ok(());
                     for ((fast, limit), alone) in
-                        fastest.iter().zip(crate::moves::FASTEST).zip(self.own.0)
+                        fastest.iter().zip(crate::moves::FASTEST).zip(alone)
                     {
                         if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
                             result = Err(Why::Speed);
                         }
                     }
-                    if result.is_ok() && most > MOST_ACCELERATION.max(self.own.1 * 1.25) {
+                    if result.is_ok() && most > MOST_ACCELERATION.max(alone_most * 1.25) {
                         result = Err(Why::Acceleration);
                     }
                     match result {
@@ -542,21 +568,81 @@ pub fn settle(
     len: f32,
     table: &Table,
     frame: &Frame,
-    own: ([f32; 5], f32),
 ) -> Result<Carry, Why> {
-    let carry = Carry { from, speed, len };
-    (0..fade_ticks(len).min(table.ticks()))
-        .try_for_each(|tick| check_tick(&carry, table, tick, frame))?;
-    let (fastest, most) = peaks(table, &carry, fade_ticks(len) + 3);
-    for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own.0) {
-        if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
-            return Err(Why::Speed);
+    let mut settling = Settling::new(from, speed, len);
+    loop {
+        if let Some(done) = settling.walk(table, frame) {
+            return done;
         }
     }
-    if most > MOST_ACCELERATION.max(own.1 * 1.25) {
-        return Err(Why::Acceleration);
+}
+
+/// [`settle`] a few ticks a step, held to [`SLICE_TIME`] as the look is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Settling {
+    carry: Carry,
+    next: usize,
+}
+
+impl Settling {
+    pub fn new(from: [f32; 5], speed: [f32; 5], len: f32) -> Self {
+        Settling {
+            carry: Carry { from, speed, len },
+            next: 0,
+        }
     }
-    Ok(carry)
+
+    /// The fade length being tried.
+    pub fn len(&self) -> f32 {
+        self.carry.len
+    }
+
+    /// The same pose and speed over a shorter fade, from the start.
+    pub fn shorter(&self) -> Self {
+        let mut carry = self.carry;
+        carry.len -= FADE_STEP;
+        Settling { carry, next: 0 }
+    }
+
+    /// Whether a shorter fade is still one the blend may use.
+    pub fn can_shorten(&self) -> bool {
+        self.carry.len - FADE_STEP >= QUICKEST_FADE - 1e-3
+    }
+
+    /// Walks the fade a few ticks. `None` while there is more; `Some` with the
+    /// carry, or the rule it broke.
+    pub fn walk(&mut self, table: &Table, frame: &Frame) -> Option<Result<Carry, Why>> {
+        let started = std::time::Instant::now();
+        let last = fade_ticks(self.carry.len).min(table.ticks());
+        let stop = (self.next + SLICE_TICKS).min(last);
+        let mut tick = self.next;
+        while tick < stop {
+            if let Err(why) = check_tick(&self.carry, table, tick, frame, SETTLE_COARSE) {
+                return Some(Err(why));
+            }
+            tick += 1;
+            if tick.is_multiple_of(2) && started.elapsed() >= SLICE_TIME {
+                break;
+            }
+        }
+        self.next = tick;
+        if tick < last {
+            return None;
+        }
+        let window = fade_ticks(self.carry.len) + 3;
+        let (own, own_most) = peaks(table, &Carry::none(), window);
+        let (fastest, most) = peaks(table, &self.carry, window);
+        // Judged against the clip alone over the same window, as the doc says.
+        for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own) {
+            if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
+                return Some(Err(Why::Speed));
+            }
+        }
+        if most > MOST_ACCELERATION.max(own_most * 1.25) {
+            return Some(Err(Why::Acceleration));
+        }
+        Some(Ok(self.carry))
+    }
 }
 
 /// A re-look under way: the rest of a blend judged against what the held
@@ -580,14 +666,20 @@ impl Relook {
     /// Walks up to [`SLICE_TICKS`] ticks. `None` while there is more to walk,
     /// `Some` when it has seen the end of the clip (or a rule broken).
     pub fn walk(&mut self, carry: &Carry, table: &Table, frame: &Frame) -> Option<Result<(), Why>> {
-        let end = (self.next + SLICE_TICKS).min(table.ticks());
-        for tick in self.next..end {
-            if let Err(why) = check_tick(carry, table, tick, frame) {
+        let started = std::time::Instant::now();
+        let stop = (self.next + SLICE_TICKS).min(table.ticks());
+        let mut tick = self.next;
+        while tick < stop {
+            if let Err(why) = check_tick(carry, table, tick, frame, COARSE) {
                 return Some(Err(why));
             }
+            tick += 1;
+            if tick.is_multiple_of(2) && started.elapsed() >= SLICE_TIME {
+                break;
+            }
         }
-        self.next = end;
-        (end >= table.ticks()).then_some(Ok(()))
+        self.next = tick;
+        (tick >= table.ticks()).then_some(Ok(()))
     }
 }
 
@@ -1004,14 +1096,19 @@ mod tests {
                 ]
             })
             .collect();
+        // The lamp's real reach map (4ace's), so that every slice walks it: the
+        // map is the costly part of a tick.
+        const MAP: &str = include_str!("../../../sdk/js/examples/twin/reach-map-4ace.json");
+        let map = ReachMap::parse(MAP).unwrap();
         let play = play(long, 40);
         let mut framed = frame(BASE, REACH);
+        framed.map = Some(&map);
         framed.lead_most = [40.0, -40.0];
         let looked = Looked {
             base: BASE,
             low: REACH,
             high: REACH,
-            mapped: false,
+            mapped: true,
             at: Duration::ZERO,
         };
         let (mut costs, mut news, mut walks, mut relooks, mut last) =
@@ -1031,9 +1128,17 @@ mod tests {
                 walks.push(cost);
             };
             let started = std::time::Instant::now();
-            let settled = settle([0.0; 5], [0.0; 5], carry.len, &table, &framed, plan.own());
-            last.push(started.elapsed());
-            assert!(settled.is_ok());
+            let mut settling = Settling::new([0.0; 5], [0.0; 5], carry.len);
+            let mut started = started;
+            loop {
+                let done = settling.walk(&table, &framed);
+                last.push(started.elapsed());
+                started = std::time::Instant::now();
+                if let Some(done) = done {
+                    assert!(done.is_ok(), "{done:?}");
+                    break;
+                }
+            }
             let mut look = Relook::new(looked, 0);
             loop {
                 let started = std::time::Instant::now();
@@ -1065,5 +1170,40 @@ mod tests {
         let (most, p99) = (costs[costs.len() - 1], costs[costs.len() * 99 / 100]);
         eprintln!("step_cost n {} most {most:?} p99 {p99:?}", costs.len());
         assert!(p99 < Duration::from_millis(5), "{p99:?}");
+    }
+
+    #[test]
+    fn a_core_taken_away_is_told_from_the_code_by_an_empty_loop() {
+        // For the lamp's run: the longest gap an empty loop sees in 0.3 s is
+        // what the core being taken away costs, with no code of ours in it.
+        let (end, mut worst) = (
+            std::time::Instant::now() + Duration::from_millis(300),
+            Duration::ZERO,
+        );
+        let mut last = std::time::Instant::now();
+        while last < end {
+            let now = std::time::Instant::now();
+            worst = worst.max(now - last);
+            last = now;
+        }
+        eprintln!("empty_loop worst gap {worst:?}");
+    }
+
+    #[test]
+    fn a_slice_stops_when_its_time_is_spent() {
+        // On any clock a slice ends by the time cap or its ticks: never past
+        // SLICE_TICKS, and a slow one is carried on, not lost.
+        let play = play(nod(), 50);
+        let framed = frame(BASE, REACH);
+        let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
+        let mut steps = 0;
+        let done = loop {
+            steps += 1;
+            if let Some(done) = plan.walk(&framed, SLICE_TICKS) {
+                break done;
+            }
+            assert!(steps < 400);
+        };
+        assert!(done.is_ok());
     }
 }

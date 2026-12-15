@@ -24707,26 +24707,63 @@ fn a_look_outlived_by_its_gesture_is_counted_as_fallen_back() {
     assert_no_jump(&won(&seen), Duration::from_secs(8), "old one ended first");
 }
 
-/// Eighth's 5: a hand coming while the sum is looked at ends the look and the
-/// blend is not begun over the hand; it is counted with its reason.
+/// Eighth's 5 and 6: a hand, or a pause, coming while the sum is looked at
+/// ends the look; the new ask is dropped with its own fate, the old gesture is
+/// not said replaced or handed on (it is left to the hand's or the pause's own
+/// rule), and the blend is not begun over the hand.
 #[test]
-fn a_hand_while_the_blend_is_looked_at_is_not_blended_over() {
+fn a_hand_or_a_pause_while_the_blend_is_looked_at_has_its_own_fate() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let hand_at = ask + Duration::from_millis(100);
+    for pause in [false, true] {
+        let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
+        let asks = vec![
+            (Duration::from_secs(8), a, Priority::Skill, None),
+            (ask, b, Priority::Skill, None),
+        ];
+        let (report, fates, seen) =
+            blend_steps(limits, 1, Duration::from_secs(30), asks, move |now| {
+                let on = now >= hand_at && now < hand_at + Duration::from_millis(40);
+                Asked {
+                    held_by_test: on && !pause,
+                    paused: on && pause,
+                    ..Asked::default()
+                }
+            });
+        assert_eq!(report.blends.taken, 0, "{pause} {:?}", report.blends);
+        assert!(report.blends.fell_back <= 1, "{pause} {:?}", report.blends);
+        assert!(
+            !fates.iter().any(|f| f.0 == "blend-a"
+                && (f.1 == crate::moves::HANDED_ON || f.1 == crate::moves::REPLACED)),
+            "{pause} {fates:?}"
+        );
+        assert_no_jump(&won(&seen), Duration::from_secs(8), "hand in a look");
+    }
+}
+
+/// Eighth's 5, the other way: a name call that ends the old gesture during the
+/// look is not "the old one ended first", and a replace is not charged.
+#[test]
+fn a_name_call_during_the_look_is_said_as_such_and_charges_nothing() {
     let limits = blend_limits(None);
     let ask = asked_b_at(limits);
     let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
     let asks = vec![
         (Duration::from_secs(8), a, Priority::Skill, None),
-        (ask, b, Priority::Skill, None),
+        (ask, b, Priority::Skill, Some("control:test")),
     ];
-    let hand_at = ask + Duration::from_millis(100);
-    let (report, _, seen) =
-        blend_steps(limits, 1, Duration::from_secs(30), asks, move |now| Asked {
-            held_by_test: now >= hand_at && now < hand_at + Duration::from_millis(40),
-            ..Asked::default()
-        });
-    assert_eq!(report.blends.taken, 0, "{:?}", report.blends);
-    assert!(report.blends.fell_back <= 1, "{:?}", report.blends);
-    assert_no_jump(&won(&seen), Duration::from_secs(8), "hand in a look");
+    let call_at = ask + Duration::from_millis(100);
+    let (report, _, _) = blend_steps(limits, 1, Duration::from_secs(30), asks, move |now| Asked {
+        called: now >= call_at,
+        ..Asked::default()
+    });
+    assert_ne!(
+        report.blends.last.map(|l| l.1),
+        Some("the old one ended first"),
+        "{:?}",
+        report.blends
+    );
 }
 
 /// Is the gesture late to its word? From the ask to the first step the new
