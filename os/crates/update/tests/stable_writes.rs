@@ -462,6 +462,28 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             1,
         );
     }
+    // #10790 deliberately turns the expression model on in the product: pai-eyes
+    // and pai-npu add `,expression` to PAI_EYES_NPU after `,gaze`, each with its
+    // comment after the gaze's. Keep the original fixtures and allow only this
+    // exact change.
+    let expression = match name {
+        "product/pai-eyes.service" => Some(
+            "# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its\n\
+             # answer (#1671; the owner's decision, 15 Dec, relayed by scholes on #10529, approves its AffectNet training).\n",
+        ),
+        "product/pai-npu.service" => Some(
+            "# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the\n\
+             # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.\n",
+        ),
+        _ => None,
+    };
+    if let Some(comment) = expression {
+        expected = expected.replacen(
+            "Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze\n",
+            &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,expression\n"),
+            1,
+        );
+    }
     for (unit, from, to) in CHANGED {
         if name == *unit {
             assert_eq!(

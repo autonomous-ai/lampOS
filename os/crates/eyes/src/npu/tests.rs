@@ -607,6 +607,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
+            expression: false,
         })
     );
     assert_eq!(
@@ -617,6 +618,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
+            expression: false,
         })
     );
     assert_eq!(
@@ -627,6 +629,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
+            expression: false,
         })
     );
     for refused in [
@@ -987,6 +990,7 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         print,
         asd: false,
         gaze: false,
+        expression: false,
     };
     assert_eq!(
         parse("on,print"),
@@ -1034,6 +1038,7 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             print: Some(Mode::On),
             asd: true,
             gaze: false,
+            expression: false,
         })
     );
     assert_eq!(
@@ -1044,8 +1049,24 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             print: None,
             asd: true,
             gaze: false,
+            expression: false,
         })
     );
+    // `,expression` (#1671): the seems read asks the expression model.
+    assert_eq!(
+        parse("on,mesh,print,asd,expression"),
+        Ok(Switch {
+            mode: Mode::On,
+            mesh: true,
+            print: Some(Mode::On),
+            asd: true,
+            gaze: false,
+            expression: true,
+        })
+    );
+    for refused in ["expression", "off,expression", "on,expression,expression"] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
     for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
         assert!(parse(refused).is_err(), "{refused}");
     }
@@ -1064,6 +1085,7 @@ fn the_switch_takes_gaze_once_after_shadow_or_on() {
             print: Some(Mode::On),
             asd: true,
             gaze: true,
+            expression: false,
         })
     );
     assert_eq!(parse("on,gaze,mesh").map(|switch| switch.gaze), Ok(true));
@@ -2704,4 +2726,23 @@ fn a_waited_ask_whose_answer_is_not_sane_counts_as_on_the_cpu() {
     let (answered, to_cpu, _, _) = npu.paced.take();
     assert_eq!((answered, to_cpu), (0, 1));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The expression answer's one tensor, `[1, 8]` at fl 10, read back as its
+/// eight scores; any other shape is refused (#1671).
+#[test]
+fn the_expression_answer_is_its_eight_scores() {
+    let described = json!({"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}});
+    let bytes: Vec<u8> = (0..8i16).flat_map(|v| (v * 1024).to_le_bytes()).collect();
+    assert_eq!(
+        expression_scores_of(std::slice::from_ref(&described), &bytes).unwrap(),
+        vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+    );
+    let other = json!({"dims": [1, 7], "format": "i16", "quant": {"dfp": 10}});
+    assert!(expression_scores_of(&[other], &bytes[..14]).is_err());
+    assert!(expression_scores_of(&[described.clone(), described], &bytes).is_err());
+    assert_eq!(
+        expression_ask_line(),
+        json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
+    );
 }

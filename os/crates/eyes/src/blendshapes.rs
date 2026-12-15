@@ -89,6 +89,7 @@ pub fn judge(scores: &[f32]) -> Option<HumanSeems> {
         kind,
         confidence: confidence.clamp(0.0, 1.0),
         from: SeemsReader::Blendshapes,
+        mood: None,
     })
 }
 

@@ -710,7 +710,7 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 STAYS_HOME = (
     "lamp/did", "robot/did", "LampDid", "did_history", "DidHistory",
     "ears/body", "BodySound", "BodyClass", "BodyScores", "throat_clear",
-    "humans/seems", "HumanSeems", "SeemsKind", "SeemsReader",
+    "humans/seems", "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
 )
 
 

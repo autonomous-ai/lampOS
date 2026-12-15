@@ -130,6 +130,7 @@ pub fn table(rows: &[Row]) -> String {
             match row.from {
                 SeemsReader::FerPlus => "fer_plus",
                 SeemsReader::Blendshapes => "blendshapes",
+                SeemsReader::Expression => "expression",
             },
             row.at,
             row.judged,
