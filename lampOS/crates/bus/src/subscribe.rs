@@ -262,6 +262,17 @@ impl Subscriber {
         expects: Option<&str>,
         writers: Option<crate::writers::Writers>,
     ) -> io::Result<Self> {
+        Self::bind(bus, topic, subscriber, expects, writers, None)
+    }
+
+    pub(crate) fn bind(
+        bus: &Bus,
+        topic: &str,
+        subscriber: &str,
+        expects: Option<&str>,
+        writers: Option<crate::writers::Writers>,
+        endpoint: Option<crate::service::Endpoint>,
+    ) -> io::Result<Self> {
         name::topic(topic)?;
         name::subscriber(subscriber)?;
         if let Some(expects) = expects {
@@ -294,7 +305,12 @@ impl Subscriber {
                 process::id(),
                 BOUND.fetch_add(1, Ordering::Relaxed)
             );
-            let path = subs.join(format!("{stem}.sock"));
+            let own_name = match &endpoint {
+                Some(crate::service::Endpoint::Server { .. }) => "service.sock".to_owned(),
+                Some(crate::service::Endpoint::Reply(name)) => name.clone(),
+                None => format!("{stem}.sock"),
+            };
+            let path = subs.join(&own_name);
             let length = path.as_os_str().len();
             if length > MOST_SOCKET_PATH_BYTES {
                 return Err(io::Error::new(
@@ -321,12 +337,22 @@ impl Subscriber {
             // once it is whole. By a link and not a rename, which would
             // replace whatever had that name.
             let birth = subs.join(format!("{stem}.new"));
-            let (birth_name, own_name) = (format!("{stem}.new"), format!("{stem}.sock"));
+            let birth_name = format!("{stem}.new");
+            let server = matches!(endpoint, Some(crate::service::Endpoint::Server { .. }));
+            if topic.ends_with("/request")
+                && held.private_requests()?
+                && !matches!(
+                    endpoint,
+                    Some(crate::service::Endpoint::Server { private: true })
+                )
+            {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
             // A writer-checked socket passes credentials from before its
             // bind: a datagram queued before would come with pid 0 and uid 0,
             // which name no sender and must never read as root.
             let bind = |name: &str| {
-                if writers.is_some() {
+                if server || writers.is_some() {
                     held.bind_passing_credentials(name)
                 } else {
                     held.bind(name)
@@ -359,8 +385,17 @@ impl Subscriber {
             let id = held.socket_id(&birth_name).and_then(|id| {
                 id.ok_or_else(|| io::Error::other(format!("{} went", birth.display())))
             });
+            // Set the privacy bit before linking the server into place.
+            let mode = if matches!(
+                endpoint,
+                Some(crate::service::Endpoint::Server { private: true })
+            ) {
+                0o620
+            } else {
+                FILE_MODE
+            };
             let named = id
-                .and_then(|_| held.chmod_socket(&birth_name, FILE_MODE))
+                .and_then(|_| held.chmod_socket(&birth_name, mode))
                 .and_then(|()| held.link_socket(&birth_name, &own_name))
                 .or_else(|error| {
                     if error.kind() == io::ErrorKind::AlreadyExists && cleared_at(&held, &own_name)
@@ -377,7 +412,12 @@ impl Subscriber {
             match named {
                 Ok(()) => {}
                 // Somebody is bound to it: this one takes the next name.
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    if endpoint.is_some() {
+                        return Err(io::ErrorKind::AddrInUse.into());
+                    }
+                    continue;
+                }
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
@@ -388,6 +428,14 @@ impl Subscriber {
             let Some(own_id) = own_id else {
                 continue;
             };
+            if matches!(
+                endpoint,
+                Some(crate::service::Endpoint::Server { private: true })
+            ) && let Err(error) = held.restrict_requests()
+            {
+                let _ = held.remove_socket(&own_name, own_id);
+                return Err(error);
+            }
             let now = Instant::now();
             return Ok(Self {
                 topic: topic.into(),
@@ -1213,6 +1261,36 @@ impl Drop for Subscriber {
     fn drop(&mut self) {
         let (name, id) = &self.socket_name_id;
         let _ = self.subs_dir.remove_socket(name, *id);
+    }
+}
+
+type Datagram<'a> = (wire::Header, &'a [u8], Option<crate::caller::Caller>);
+
+impl Subscriber {
+    // A service judges duplicates by call_id itself and uses a strict deadline.
+    pub(crate) fn request(&mut self, wait: Duration) -> io::Result<Option<Datagram<'_>>> {
+        self.wait(wait)?;
+        let (n, caller) = match take(&self.socket, &mut self.buffer, true) {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Ok(None);
+            }
+            result => result?,
+        };
+        let Ok((header, payload)) = wire::split(&self.topic, &self.buffer[..n]) else {
+            return Ok(None);
+        };
+        if header.kind != wire::Kind::Event
+            || header.enc != wire::JSON
+            || header.type_name != self.expects
+        {
+            return Ok(None);
+        }
+        Ok(Some((header, payload, caller)))
     }
 }
 
