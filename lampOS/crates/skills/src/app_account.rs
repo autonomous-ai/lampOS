@@ -18,9 +18,19 @@ use std::collections::BTreeSet;
 pub const GRANT: &str = "account";
 /// Autonomous's own apps that the grant works for, by name. Every other app that asks for it gets no calls (`no_grant`).
 pub const BUILT_IN_APPS: [&str; 1] = ["radio-drama"];
-/// The calls built-in apps may make, `(method, path)`: radio-drama's three, read-only (list series, one series, play
-/// one episode). EMPTY until the exact paths are agreed on #10720; a lamp answers `no_grant` for all of them until then.
-pub const FIXED_CALLS: [(&str, &str); 0] = [];
+/// The calls built-in apps may make, `(method, path)`: radio-drama's three, exact (the server team's, #10720
+/// c7729929700), under the cloud's `/api/v1/ai/v1`: list series, one series, play one episode (a POST that changes
+/// nothing on the account and only returns the link). None takes a body: the call sends none. `{slug}` stands for one
+/// plain segment, `{id24}` for 24 lowercase hex characters, and nothing else.
+pub const FIXED_CALLS: [(&str, &str); 3] = [
+    ("GET", "/radio-drama/series"),
+    ("GET", "/radio-drama/series/{slug}"),
+    ("POST", "/radio-drama/episodes/{id24}/play"),
+];
+/// A pattern segment for any one plain segment.
+const SLUG: &str = "{slug}";
+/// A pattern segment for 24 lowercase hex characters.
+const ID24: &str = "{id24}";
 
 /// What `app` may call for its owner: the fixed list for a built-in app, nothing for any other.
 pub fn fixed_for(app: &str) -> Vec<Call> {
@@ -151,6 +161,9 @@ fn segments(path: &str, wild: bool) -> Result<(Vec<&str>, bool), String> {
         }
     }
     for part in &parts {
+        if wild && (*part == SLUG || *part == ID24) {
+            continue;
+        }
         if !segment_ok(part) {
             return Err(format!(
                 "path {path:?}: {part:?} is not a plain segment (letters, digits and . _ ~ - between single slashes)"
@@ -201,6 +214,18 @@ pub fn check(grants: &[String], calls: &[Call]) -> Result<(), String> {
 
 /// Whether the call's pattern names this request's own (already plain) path.
 fn names(call: &Call, path: &str) -> bool {
+    if call.path.contains('{') {
+        let (pattern, plain): (Vec<&str>, Vec<&str>) =
+            (call.path.split('/').collect(), path.split('/').collect());
+        return pattern.len() == plain.len()
+            && pattern.iter().zip(&plain).all(|(want, got)| match *want {
+                SLUG => !got.is_empty(),
+                ID24 => {
+                    got.len() == 24 && got.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                }
+                literal => literal == *got,
+            });
+    }
     match call.path.strip_suffix("/*") {
         Some(folder) => {
             path.len() > folder.len() + 1
@@ -331,7 +356,50 @@ mod tests {
     fn the_fixed_list_is_valid_read_only_and_only_for_a_built_in_app() {
         let fixed: Vec<Call> = FIXED_CALLS.iter().map(|(m, p)| call(m, p)).collect();
         assert_eq!(check(&grants(), &fixed), Ok(()));
-        assert!(fixed.iter().all(|c| c.method == "GET"));
+        assert_eq!(fixed.len(), 3);
+        let id = "0123456789abcdef01234567";
+        let ask = |method: &str, path: &str| {
+            check_request(
+                &fixed,
+                &Request {
+                    method: method.into(),
+                    path: path.into(),
+                    body: None,
+                },
+            )
+            .is_ok()
+        };
+        assert!(ask("GET", "/radio-drama/series"));
+        assert!(ask("GET", "/radio-drama/series/the-lighthouse"));
+        assert!(ask("POST", &format!("/radio-drama/episodes/{id}/play")));
+        for (method, path) in [
+            ("POST", "/radio-drama/series"),
+            ("GET", "/radio-drama/series/a/b"),
+            ("GET", "/radio-drama/series/"),
+            ("DELETE", "/radio-drama/series/x"),
+            ("GET", &format!("/radio-drama/episodes/{id}/play")),
+            (
+                "POST",
+                "/radio-drama/episodes/0123456789ABCDEF01234567/play",
+            ),
+            ("POST", "/radio-drama/episodes/0123456789abcdef0123456/play"),
+            (
+                "POST",
+                "/radio-drama/episodes/0123456789abcdef012345678/play",
+            ),
+            (
+                "POST",
+                "/radio-drama/episodes/zzzzzzzzzzzzzzzzzzzzzzzz/play",
+            ),
+            ("POST", &format!("/radio-drama/episodes/{id}/play/x")),
+            ("POST", &format!("/radio-drama/episodes/{id}")),
+            ("GET", "/radio-drama/series/{slug}"),
+            ("GET", "/radio-drama/series/%2e%2e"),
+            ("GET", "/radio-drama/series/account"),
+            ("GET", "/radio-drama/other"),
+        ] {
+            assert!(!ask(method, path), "{method} {path}");
+        }
         assert!(BUILT_IN_APPS.iter().all(|app| fixed_for(app) == fixed));
         assert!(fixed_for("some-store-app").is_empty());
         assert!(fixed_for("Radio-Drama").is_empty());

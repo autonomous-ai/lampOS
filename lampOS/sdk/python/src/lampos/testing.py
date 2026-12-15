@@ -578,6 +578,12 @@ def _account_path_plain(path: Any) -> bool:
 
 
 def _account_names(pattern: str, path: str) -> bool:
+    if "{" in pattern:
+        want, got = pattern.split("/"), path.split("/")
+        return len(want) == len(got) and all(
+            (g != "") if w == "{slug}" else (re.fullmatch(r"[0-9a-f]{24}", g) is not None) if w == "{id24}" else w == g
+            for w, g in zip(want, got)
+        )
     if not pattern.endswith("/*"):
         return pattern == path
     folder = pattern[:-2]

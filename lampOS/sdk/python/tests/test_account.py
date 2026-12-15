@@ -43,6 +43,29 @@ def test_account_makes_a_call_the_list_names_and_returns_the_backend_status_and_
     with_app(body)
 
 
+def test_the_slug_and_24_hex_id_patterns_name_exactly_one_segment_each():
+    ep = "0123456789abcdef01234567"
+    fixed = [
+        {"method": "GET", "path": "/radio-drama/series/{slug}"},
+        {"method": "POST", "path": "/radio-drama/episodes/{id24}/play"},
+    ]
+
+    async def body(fake, lamp):
+        fake.account_backend = lambda *_: {"status": 200, "body": {}}
+        await lamp.account("GET", "/radio-drama/series/the-lighthouse")
+        await lamp.account("POST", f"/radio-drama/episodes/{ep}/play")
+        for method, path in [
+            ("GET", "/radio-drama/series/a/b"), ("GET", "/radio-drama/series/"), ("POST", f"/radio-drama/episodes/{ep.upper()}/play"),
+            ("POST", f"/radio-drama/episodes/{ep}0/play"), ("POST", f"/radio-drama/episodes/{ep[:-1]}/play"),
+            ("POST", f"/radio-drama/episodes/{ep}"), ("GET", "/radio-drama/series/{slug}"),
+        ]:
+            with pytest.raises(BY_CODE["bad_request"]):
+                await lamp.account(method, path)
+        assert len(fake.account_calls) == 2
+
+    with_app(body, app_account=fixed)
+
+
 def test_an_error_status_is_an_answer_and_a_body_goes_only_where_the_method_takes_one():
     async def body(fake, lamp):
         fake.account_backend = lambda *_: {"status": 422, "body": {"error": "title taken"}}

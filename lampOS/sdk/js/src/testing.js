@@ -447,6 +447,11 @@ function accountPathPlain(path) {
   });
 }
 function accountNames(pattern, path) {
+  if (pattern.includes('{')) {
+    const want = pattern.split('/');
+    const got = path.split('/');
+    return want.length === got.length && want.every((part, i) => (part === '{slug}' ? got[i] !== '' : part === '{id24}' ? /^[0-9a-f]{24}$/.test(got[i]) : part === got[i]));
+  }
   if (!pattern.endsWith('/*')) return pattern === path;
   const folder = pattern.slice(0, -2);
   return path.length > folder.length + 1 && path.startsWith(`${folder}/`);

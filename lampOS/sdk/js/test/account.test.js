@@ -25,6 +25,20 @@ test('account makes a call the list names and returns the backend status and bod
   });
 });
 
+test('the slug and 24 hex id patterns name exactly one segment each', async () => {
+  const ep = '0123456789abcdef01234567';
+  await withApp({ appAccount: [{ method: 'GET', path: '/radio-drama/series/{slug}' }, { method: 'POST', path: '/radio-drama/episodes/{id24}/play' }] }, async (fake, lamp) => {
+    fake.accountBackend = () => ({ status: 200, body: {} });
+    await lamp.account('GET', '/radio-drama/series/the-lighthouse');
+    await lamp.account('POST', `/radio-drama/episodes/${ep}/play`);
+    for (const [method, path] of [['GET', '/radio-drama/series/a/b'], ['GET', '/radio-drama/series/'], ['POST', `/radio-drama/episodes/${ep.toUpperCase()}/play`],
+      ['POST', `/radio-drama/episodes/${ep}0/play`], ['POST', `/radio-drama/episodes/${ep.slice(0, -1)}/play`], ['POST', `/radio-drama/episodes/${ep}`], ['GET', '/radio-drama/series/{slug}']]) {
+      await assert.rejects(lamp.account(method, path), byCode.bad_request, `${method} ${path}`);
+    }
+    assert.equal(fake.accountCalls.length, 2);
+  });
+});
+
 test('an error status is an answer, not an error, and a body goes only where the method takes one', async () => {
   await withApp({}, async (fake, lamp) => {
     fake.accountBackend = () => ({ status: 422, body: { error: 'title taken' } });

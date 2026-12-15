@@ -49,7 +49,7 @@ names the grant gets no calls (`no_grant`). The grant is an app's own, as `remem
 and the install tap is the owner's yes (the first version has no per-grant off: the owner stops or removes the app). The
 manifest says only `"grants": ["account"]`; an `account` field is refused as unknown.
 
-- **A call** in the fixed list is `GET` for now, and a path of plain segments (letters, digits and `. _ ~ -`)
+- **A call** in the fixed list (`radio-drama`'s three, under the cloud's `/api/v1/ai/v1`: `GET /radio-drama/series`, `GET /radio-drama/series/{slug}`, `POST /radio-drama/episodes/{id24}/play`, the last only returning a play link; none takes a body and none is sent one; `{slug}` is one plain segment, `{id24}` 24 lowercase hex characters) is a method and a path of plain segments (letters, digits and `. _ ~ -`)
   between single slashes. A last `/*` means anything below that folder; a bare `/*` is refused. Nothing about the account
   itself, billing, keys or tokens, sign-in, or other lamps and people: a segment such as `account`, `billing`, `keys`,
   `token`, `lamp` or `user` (any case, with `-` and `_` and a plural left out) is refused wherever it stands.
@@ -59,7 +59,7 @@ manifest says only `"grants": ["account"]`; an `account` field is refused as unk
   A `GET` or `DELETE` has no body; a body is at most 16 KiB.
 - **An answer** is at most 64 KiB, and a redirect is never followed or handed to the app.
 - The checks are `lamp_skills::app_account` (`fixed_for`, `check_request`, `check_answer`). The fixed list
-  (`FIXED_CALLS`) is empty until the exact paths are agreed on #10720, so every request is refused for now. The call
+  is `FIXED_CALLS` (the paths are the server team's, #10720 c7729929700). The call
   itself, with the lamp's key and a `X-Lamp-App: <app id>` header so the server can count and stop one app alone, is not
   built yet: a lamp answers `unavailable`.
 
