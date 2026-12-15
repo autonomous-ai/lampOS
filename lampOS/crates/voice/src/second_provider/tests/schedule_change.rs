@@ -574,7 +574,7 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
                             lamp_actions::schedule::MOVE,
                             json!({"id": 7, "time": "16:30"}),
                         ),
-                        call("forget", "forget", json!({"about": "old secret"})),
+                        call("forget", "forget", json!({"source_id":7})),
                         call("stale", "set_timer", ten_minutes()),
                     ],
                 ),
@@ -605,7 +605,7 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
             }
         })
     });
-    let mut engine = Engine::with_clock(
+    let engine = Engine::with_clock(
         script.clone(),
         Arc::new(|| Told {
             text: "SYSTEM".to_owned(),
@@ -624,7 +624,7 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
         .build()
         .unwrap()
         .block_on(async {
-            engine.submit(start(1));
+            let mut engine = start_confirmed_forget(engine);
             engine.submit(audio(1, 1));
             engine.submit(end(1));
             turn(&mut engine).await

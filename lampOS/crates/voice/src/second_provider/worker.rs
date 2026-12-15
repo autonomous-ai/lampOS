@@ -29650,7 +29650,7 @@ mod memory_switches {
                                     .to_string()}}),
                             Some("follow_up") => json!({"ok":true,"follow_up":
                                 {"id":12,"category":"thread","text":"Sister's wedding is on Saturday"}}),
-                            Some("forget_all") => json!({"ok":true,"removed":5}),
+                            Some("forget") => json!({"ok":true,"removed":1}),
                             Some("forget_said") => json!({"ok":true,"removed":0}),
                             Some("kept") => json!({"ok":true,"entries":[]}),
                             _ => json!({"ok":true}),
@@ -29704,8 +29704,13 @@ mod memory_switches {
             .into_iter()
             .map(|tool| tool.name)
             .collect();
+        assert!(
+            !declared
+                .iter()
+                .any(|name| name == crate::remember::FORGET_EVERYTHING)
+        );
         for name in [
-            crate::remember::FORGET_EVERYTHING,
+            crate::remember::FORGET,
             crate::rules::LIST_RULES,
             crate::rules::KEEP_RULE,
         ] {
@@ -29732,27 +29737,9 @@ mod memory_switches {
         let person = crate::remember::person_id("A");
         assert_eq!(lease.scope().unwrap().person(), Some(person.as_str()));
 
-        // "Forget everything about me" reaches the memory and is answered.
-        let told = crate::tools::answer_keeping_news(
-            &settings,
-            &call(crate::remember::FORGET_EVERYTHING),
-            request,
-            true,
-            Some(&lease),
-        );
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(told["everything"], true, "{told}");
-        assert!(
-            read.lock()
-                .unwrap()
-                .iter()
-                .any(|line| line["op"] == "forget_all" && line["person"] == person.as_str()),
-            "{:?}",
-            read.lock().unwrap()
-        );
-
-        // A session opened for them is told the one open thread.
+        // Read their own snapshot before confirming one of its IDs.
         let note = crate::remember::told_for_session(&socket, 2, Some(&person));
+        assert!(note.contains("tea"), "{note}");
         assert!(
             note.contains("\"Sister's wedding is on Saturday\""),
             "{note}"
@@ -29763,6 +29750,34 @@ mod memory_switches {
                 .iter()
                 .any(|line| line["op"] == "follow_up" && line["person"] == person.as_str())
         );
+
+        // The worker accepts only the one confirmed record. A bulk tool
+        // is neither declared nor actionable even when called directly.
+        let bulk = crate::tools::answer_keeping_news(
+            &settings,
+            &call(crate::remember::FORGET_EVERYTHING),
+            request,
+            true,
+            Some(&lease),
+        );
+        assert!(bulk.get("error").is_some());
+        lease.mark_forget_agreed(&crate::second_provider::one_face_forget_yes_for_test(), 7);
+        let mut single = call(crate::remember::FORGET);
+        single.args = json!({"source_id":7});
+        let told =
+            crate::tools::answer_keeping_news(&settings, &single, request, true, Some(&lease));
+        assert_eq!(told["forgotten"], true, "{told}");
+        {
+            let requests = read.lock().unwrap();
+            assert!(!requests.iter().any(|line| line["op"] == "forget_all"));
+            let deletes: Vec<_> = requests
+                .iter()
+                .filter(|line| line["op"] == "forget")
+                .collect();
+            assert_eq!(deletes.len(), 1, "{requests:?}");
+            assert_eq!(deletes[0]["id"], 7);
+            assert_eq!(deletes[0]["person"], person);
+        }
 
         // Their rules are listed from the memory too.
         let before = read.lock().unwrap().len();

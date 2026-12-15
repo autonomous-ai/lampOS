@@ -2440,6 +2440,18 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   asks only how to spell a name, the lamp drops the pending `forget_my_face`.
   Spelling the name and then saying yes cannot run that earlier deletion.
   See `held_forget::a_spelling_question_drops_the_held_face_forget`.
+- **A save requires an explicit request** (#10529). The dispatcher checks
+  the speaker’s own words or the original request behind a confirmed save.
+  A plain fact or a yes alone cannot authorize a new save. An expression
+  of doubt in the answer cannot undo a requested save. The voice streams
+  offers in order, including offers beside a tool call.
+  See `speaker_memory::tests::a_model_cannot_authorize_a_write`,
+  `second_provider::tests::generated_doubt_cannot_undo_a_requested_save`
+  and `second_provider::tests::an_offer_to_keep_streams_all_its_words_in_order`.
+
+<details>
+<summary>Earlier experiments with doubt, automatic saves and offer filtering, superseded by #10529</summary>
+
 - **A word it doubts is asked about before it is kept** (#3504 finding
   N5; every lamp, no switch). On lamp-06c1 on 27 Oct (P5) "tulip" was
   heard as "the two", kept, and then said back as "Kept: … "the two." I
@@ -2640,6 +2652,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     these changes; a re-measure is owed. Tests: `keep_quietly::tests`,
     `second_provider::probe::keep_quietly::tests`,
     `thread::tests::lamp_words_for_parts_the_talk_going_on_from_the_ones_before`.
+
+</details>
+
 - **Asking it to keep or forget something is not itself kept.** The
   exchange in which `remember` or `forget` was called stays out of the
   journal: the kept list is the record of that. The exchange is marked out
