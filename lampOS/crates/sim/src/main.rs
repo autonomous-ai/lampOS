@@ -1603,9 +1603,10 @@ fn body_command(
     command
         .env("LAMP_BUS", "on")
         .env("LAMP_BUS_ROOT", bus_root)
-        .env("LAMP_BODY_REACH_MAP_FILE", &map)
-        // The product's own idle while someone is there (#7301): it stays up and shifts every 20-60 s, from the
-        // `room/presence` this sim says (people.rs), instead of folding 90 s after the last request.
+        .env("LAMP_BODY_REACH_MAP_FILE", &map);
+    // The product's own idle while someone is there (#7301): it stays up and shifts every 20-60 s, from the
+    // `room/presence` this sim says (people.rs), instead of folding 90 s after the last request.
+    command
         .args([
             "--device",
             &d("servo"),
