@@ -11000,7 +11000,7 @@ The same queue and worker also carry, always (no switch):
   change), lamp-tasks' store and the copies lost. The worker looks at the
   files at its start and every 30 s and publishes only a change of the
   files or the store (the loss counts ride along with it), and a write
-  that failed again at the next look; a look is
+  that failed is tried again at the next look; a look is
   a few `stat`s and the folders' entries counted, never on a turn's path.
 
 lamp-cloud says each model call and search its forwarder answered on
