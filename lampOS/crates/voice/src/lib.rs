@@ -307,3 +307,4 @@ mod session_state;
 mod scenario_clock;
 mod service_privacy;
 mod service_privacy_controls;
+// Measurement only: this line exists to time the pull-request test step and is never merged.
