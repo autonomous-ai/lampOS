@@ -670,6 +670,9 @@ impl<'a> Replay<'a> {
             path: None,
             known: None,
             taking: recorded.taking,
+            // The replay looks at the frame as the camera made it, never
+            // lifted (`dark::Lift`).
+            lifted: false,
             dropped: recorded.dropped,
         };
         // A frame that cannot be read is a look that made nothing.
