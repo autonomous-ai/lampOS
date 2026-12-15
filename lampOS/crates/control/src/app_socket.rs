@@ -149,6 +149,23 @@ impl AppPeer {
     }
 }
 
+/// Whether the installed app came from the Store: the installer's record (`lamp-apps.json`, beside the manifest) is
+/// readable and has no `pushed`. Anything else, unreadable included, is not: the safe answer is no.
+fn from_store(apps: &Path, name: &str) -> bool {
+    let Ok(text) = std::fs::read_to_string(apps.join(name).join("current").join("lamp-apps.json"))
+    else {
+        return false;
+    };
+    serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|record| {
+            record
+                .as_object()
+                .map(|o| o.get("pushed").is_none_or(Value::is_null))
+        })
+        .unwrap_or(false)
+}
+
 /// The installed app `name`: its manifest's version and grants. `Err` is why
 /// the connection is refused (journaled).
 pub fn peer_for(apps: &Path, name: &str, net_unit: bool) -> Result<AppPeer, String> {
@@ -173,7 +190,11 @@ pub fn peer_for(apps: &Path, name: &str, net_unit: bool) -> Result<AppPeer, Stri
             continue;
         }
         if grant == lamp_skills::app_package::ACCOUNT_GRANT {
-            account = lamp_skills::app_account::fixed_for(name);
+            // Built-in means the fixed set's name AND installed from the Store (the installer's record, beside the
+            // manifest, says `pushed` only for a computer's push): a pushed app of the same name gets nothing.
+            if from_store(apps, name) {
+                account = lamp_skills::app_account::fixed_for(name);
+            }
             continue;
         }
         if lamp_skills::app_package::DOCTOR_GRANTS.contains(&grant.as_str()) {
