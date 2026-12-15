@@ -81,7 +81,7 @@ const SERVICES: &str = "services";
 /// `photo_face_yes` and `photo_face_no` since `LAMP_PHOTO_FACES` is on in
 /// the product, #5750, and Harness's `harness_status` since
 /// `LAMP_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
-/// sleep's `go_to_sleep` since `LAMP_SLEEP_ASKED` is on in the product,
+/// sleep's `go_to_sleep` with head touch and a durable mute record,
 /// #6853, and `stop_agent_task` since stopping work by voice is always on
 /// with the tasks part, #8995), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
@@ -138,7 +138,22 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
             .to_string_lossy()
             .into_owned();
     }
-    let (settings, rest) = lamp_voice::tools::take(&flags).unwrap();
+    let (mut settings, rest) = lamp_voice::tools::take(&flags).unwrap();
+    // The coordinator passes head controls separately from the tools.
+    let controls = lamp_voice::hand_controls::ControlsOptions {
+        head_touch: lamp_voice::hand_controls::head_touch_from_environment(),
+        mute_record: VOICE
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("ExecStart="))
+            .and_then(|line| {
+                let mut args = line.split_whitespace();
+                args.find(|arg| *arg == "--controls-mute")?;
+                args.next().map(Into::into)
+            }),
+        ..Default::default()
+    };
+    settings.head =
+        lamp_voice::without_a_tool::Head::of(controls.head_touch, controls.head_sleep());
     assert!(rest.is_empty(), "{rest:?}");
     if let Some(socket) = &settings.memory {
         lamp_voice::remember::start(socket.clone(), None);
