@@ -53,7 +53,6 @@ struct Setup {
     /// `LAMP_ACTION_CLAIM_CHECKED`.
     claims: bool,
     /// The first words cut at four (the configured voice default).
-    cut: bool,
     /// Functions the chat declares none of.
     undeclared: &'static [&'static str],
     /// Round 1's words held to its end as a line that may not be for the
@@ -128,9 +127,6 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
     .asking_figures_off_the_picture(setup.seen);
     if setup.input == Input::Look {
         engine = engine.looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])));
-    }
-    if setup.cut {
-        engine = engine.cutting_first_words(4);
     }
     if setup.by_call {
         engine = engine.looking_by_call();
@@ -706,7 +702,6 @@ fn the_first_words_wait_only_on_a_line_asking_a_live_fact() {
         turns(
             Setup {
                 on,
-                cut: true,
                 ..Setup::default()
             },
             vec![(heard, rounds)],
@@ -779,7 +774,6 @@ fn a_live_lines_figure_after_the_fourth_word_waits_for_its_sentence() {
     let went = turns(
         Setup {
             on: true,
-            cut: true,
             ..Setup::default()
         },
         vec![(
@@ -811,7 +805,6 @@ fn a_first_piece_never_ends_on_a_bare_number() {
         turns(
             Setup {
                 on,
-                cut: true,
                 ..Setup::default()
             },
             vec![(
@@ -852,7 +845,6 @@ fn a_first_piece_is_cut_before_its_first_number() {
         turns(
             Setup {
                 on,
-                cut: true,
                 ..Setup::default()
             },
             vec![(heard, rounds)],
@@ -914,7 +906,6 @@ fn the_bridge_comes_before_the_could_not_line_after_a_second_held_round() {
     let went = turns(
         Setup {
             on: true,
-            cut: true,
             answers: Some(failing as fn() -> Value),
             ..Setup::default()
         },
@@ -954,7 +945,6 @@ fn the_reply_asked_again_never_says_the_words_already_said_again() {
         turns(
             Setup {
                 on: true,
-                cut: true,
                 ..Setup::default()
             },
             vec![(

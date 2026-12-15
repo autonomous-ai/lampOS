@@ -267,7 +267,7 @@ pub const SAID_LINES: [&str; 14] = [
 ];
 
 /// Of [`SAID_LINES`], the two any call may end in ("Done." for calls that
-/// differ, `second_provider::SHORT_DONE_TOGETHER`): any call of the turn
+/// differ, `Done.`): any call of the turn
 /// answers them.
 const ANY_CALL_LINES: [&str; 2] = ["Done.", "It already is."];
 
@@ -3942,36 +3942,15 @@ pub(crate) mod tests {
         for line in ANY_CALL_LINES {
             assert!(SAID_LINES.contains(&line), "{line}");
         }
-        assert_eq!(
-            crate::second_provider::SHORT_DONE_TOGETHER,
-            ANY_CALL_LINES[0]
-        );
     }
 
-    /// The Schedule's set lines are the second route's own
-    /// (`second_provider::timer_line`).
     #[test]
-    fn the_schedule_lines_are_the_timer_lines_own() {
-        use crate::second_provider::net::ToolCall;
-        let calls = [ToolCall {
-            id: "c0".into(),
-            name: "set_timer".into(),
-            args: serde_json::json!({}),
-            extra: None,
-        }];
-        let told = [serde_json::json!({"status": "committed", "clock": "09:39"})];
-        for reminded in [false, true] {
-            let line = crate::second_provider::timer_line(&calls, &told, reminded).unwrap();
-            let kind = if reminded {
-                Claim::ReminderTime
-            } else {
-                Claim::Schedule
-            };
-            assert_eq!(claim(&line, true), Some(Some(kind)), "{line}");
-            assert!(
-                line.starts_with(TIMER_SET) || line.starts_with(REMIND_AT),
-                "{line}"
-            );
+    fn schedule_claims_need_a_result() {
+        for (line, kind) in [
+            (TIMER_SET, Claim::Schedule),
+            (REMIND_AT, Claim::ReminderTime),
+        ] {
+            assert_eq!(claim(&format!("{line} 9:39 am."), true), Some(Some(kind)));
         }
     }
 

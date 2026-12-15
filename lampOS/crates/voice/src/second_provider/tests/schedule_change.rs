@@ -302,7 +302,6 @@ fn turn_on_with(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .saying_at_once(true)
     .checking_action_claims(true)
     .checking_worded_claims(true)
     .holding_calls(Arc::new(move |request, name| {
@@ -619,7 +618,6 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .saying_at_once(true)
     .checking_action_claims(true)
     .checking_worded_claims(true)
     .holding_calls(Arc::new(move |request, name| {
@@ -769,7 +767,6 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .saying_at_once(true)
     .checking_action_claims(true)
     .checking_worded_claims(true)
     .holding_calls(Arc::new(move |request, name| {

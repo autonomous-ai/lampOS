@@ -218,7 +218,7 @@ the executive's, and the request counts as one in which the lamp acted.
 No file, and nothing changes. Host test:
 `the_skills_tools_are_told_after_the_executives_and_go_to_the_skills`.
 
-**Requested local audio** (#1685). With exact `LAMP_REQUESTED_AUDIO=on`, a
+**Requested local audio** (#1685). A
 tool-only skill may return one fixed recording after a short confirmation.
 Voice adds private `requested_audio_context` beside the ordinary call's
 `name` and `args`; it binds worker boot, provider session, request, privacy

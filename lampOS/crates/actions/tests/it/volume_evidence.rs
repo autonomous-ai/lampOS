@@ -72,7 +72,6 @@ fi
             .env("SET_STARTED", root.path().join("set-started"))
             .env("SLOW_PROBE", "off")
             .env("LAMP_OUTPUT_CAPS", "off")
-            .env("LAMP_REQUESTED_AUDIO", "off")
             .env("LAMP_SCHEDULE_TOOLS", "off")
             .stdout(Stdio::null())
             .stderr(Stdio::null())

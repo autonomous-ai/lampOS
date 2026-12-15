@@ -8407,3 +8407,12 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+### Một lượt chỉ có một nguồn phát lời (#10529)
+
+Nếu ứng dụng hoặc kỹ năng tự nói đã nhận lượt, giọng nói không đọc thêm
+một câu trả lời. Bản ghi do người dùng yêu cầu và lời xác nhận dùng chung
+quyền phát của lượt đó. Không cần bật thêm công tắc. Văn bản truyền dần
+được lọc chỉ dẫn sân khấu và cú pháp gọi công cụ trước khi đọc. Đoạn đầu
+có thể bắt đầu ở ranh giới mệnh đề hoặc sau bốn từ hoàn chỉnh. Các đoạn
+sau phát theo thứ tự. Khi dừng, hệ thống bỏ ngay âm thanh đang chờ.
