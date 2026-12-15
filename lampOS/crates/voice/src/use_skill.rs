@@ -47,8 +47,14 @@ pub fn arguments(value: Option<&str>) -> Vec<String> {
 /// skill's line is kept whole first, every other skill is given a short
 /// line ([`SHORT_MOST_BYTES`]), then one past that is named alone, and one
 /// past even that is left out of the lines (it can still be named, if the
-/// model knows it).
-pub const SECTION_MOST_BYTES: usize = 4_096;
+/// model knows it). 8,192 since #10552: the 4,096 before it was a Gemini
+/// Live-era value (#1668), and at it Move's line left `wellbeing_nudges`
+/// out. The product's second route tells the section in its system message,
+/// whose budget is `SECOND_TOLD_BYTES` (65,536 with the product's
+/// `LAMP_MEMORY_NOTE_RICH=on`); the thread and history take what the rest
+/// leaves, so 8,192 still leaves them most of it beside a 16 KB note. It is
+/// also half of Gemini's 16,384-byte instruction, for a Live drop-in.
+pub const SECTION_MOST_BYTES: usize = 8_192;
 /// The most of a short line's description: its first sentence, cut at a
 /// word's end past this.
 pub const SHORT_MOST_BYTES: usize = 200;
@@ -861,16 +867,16 @@ mod tests {
         let short = format!("- skill_0: {}…\n", "x".repeat(SHORT_MOST_BYTES - 3));
         assert!(told.contains(&short), "{told}");
         assert!(
-            told.contains("- skill_14\n"),
+            told.contains("- skill_33\n"),
             "named alone once the short lines are full"
         );
         assert!(!told.contains("- skill_398"), "left out past the bound");
         let cut = cut(&many, &core);
-        assert_eq!(cut.shortened.len(), 14, "{cut:?}");
+        assert_eq!(cut.shortened.len(), 33, "{cut:?}");
         assert_eq!(cut.shortened.first().map(String::as_str), Some("skill_0"));
         assert_eq!(
             cut.named_alone.first().map(String::as_str),
-            Some("skill_14")
+            Some("skill_33")
         );
         assert_eq!(
             cut.shortened.len() + cut.named_alone.len() + cut.left_out.len(),
@@ -916,7 +922,8 @@ mod tests {
     /// packages installed beside the product's skills, `set_pose` and
     /// `wellbeing_nudges` (core) were named alone, and `study_buddy` and
     /// `who_was_here` too. Now every core skill's line is whole, every
-    /// skill has at least a short line, and the section keeps its bound.
+    /// skill has at least a short line, and the section keeps its bound;
+    /// at 8,192 bytes (#10552) every line, the Store's too, is whole.
     #[test]
     fn with_the_stores_skills_the_core_lines_stay_whole_and_none_is_named_alone() {
         let (all, core) = store_installed();
@@ -946,10 +953,7 @@ mod tests {
             cut.named_alone.is_empty() && cut.left_out.is_empty(),
             "{cut:?}"
         );
-        assert!(!cut.shortened.is_empty(), "{cut:?}");
-        for name in &cut.shortened {
-            assert!(!core.contains(name), "{name}");
-        }
+        assert!(cut.is_empty(), "{cut:?}");
         // Still in the tools file's order.
         let at = |name: &str| told.find(&format!("- {name}:")).unwrap();
         assert!(at("dance") < at("focus_timer") && at("focus_timer") < at("who_was_here"));
@@ -1232,7 +1236,7 @@ mod tests {
         // Past the bound the rule is kept, within it, and the said start's
         // line stays whole: its first sentence is all of it.
         let mut many = vec![said];
-        many.extend((0..60).map(|index| {
+        many.extend((0..150).map(|index| {
             skill(
                 &format!("skill_{index}"),
                 &format!("{}. More.", "Does a thing. ".repeat(4).trim_end()),

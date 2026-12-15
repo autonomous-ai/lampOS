@@ -5366,8 +5366,9 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     // Light show since #5745; Light scenes and Point the light since #5744.
     // The four seen reactions since the owner's call (#6543), and Posture
     // since the owner's call of 23 Nov split it from Sit back. Dusty air
-    // on, and Room temperature and Room humidity off, since #9608.
-    assert_eq!(installed.len(), 38);
+    // on, and Room temperature and Room humidity off, since #9608. Move
+    // since #10552.
+    assert_eq!(installed.len(), 39);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in lamp_skills::SEEN_PRODUCT {
@@ -5404,19 +5405,19 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         }
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
-    // Only live skills contribute functions. The thirty-three live skills
+    // Only live skills contribute functions. The thirty-four live skills (Move since #10552)
     // (Comfort break among them, by its [present], #5207; with Bedtime and
     // Morning, which declares none, since #5753) (with music sway since
     // #5770 and watch you leave since #2834, Head pat and its wiggle, which declare
     // none, and Sit back and Posture, which share wellbeing_nudges) offer Dance,
     // prepare_to_unplug, hidden at run time unless LAMP_UNPLUG=on, the
-    // wellbeing nudges' one wellbeing_nudges (since 25 Oct), Pose's set_pose (#4135),
+    // wellbeing nudges' one wellbeing_nudges (since 25 Oct), Pose's set_pose (#4135), Move's move_lamp (#10552),
     // the FAQ's lamp_help (#5790), Light show's light_show (#5745), and
     // Light scenes' light_scene and Point the light's point_light (#5744),
     // and the four seen reactions' one seen_remarks (#6543). Dusty air,
     // live since #9608, declares none.
     let inventory = lamp_skills::load_each(&root);
-    assert_eq!(inventory.len(), 38);
+    assert_eq!(inventory.len(), 39);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = lamp_skills::package::list(&root).unwrap();
     let row = listed
@@ -5434,13 +5435,13 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 9 functions (dance, lamp_help, light_scene, light_show, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
+                "The skills here give the model 10 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 33);
+    assert_eq!(live.len(), 34);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
     // function, its tool or not: the 9 above are all a session is told.

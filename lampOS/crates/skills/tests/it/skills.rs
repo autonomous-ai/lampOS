@@ -512,6 +512,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             "light-out",
             "light-scenes",
             "light-show",
+            "move",
             "music-sway",
             "night-sleep",
             "not-feeling-well",

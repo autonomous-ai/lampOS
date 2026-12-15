@@ -5765,7 +5765,7 @@ chối khi cài.
    tả của nó) và công tắc bật, mô tả của `use_skill` kết thúc bằng "A skill
    whose line says 'said to you' is called when what someone tells you is
    what its line says, even a plain statement with nothing asked."
-   (`use_skill::SAID_CALLED`), và các dòng kỹ năng kết thúc, trong 4.096
+   (`use_skill::SAID_CALLED`), và các dòng kỹ năng kết thúc, trong 8.192
    byte của chúng, bằng "A line that says 'said to you' is a skill the
    person made to act when they tell you something: when what they tell
    you is what that line says, even a plain statement of how they are or

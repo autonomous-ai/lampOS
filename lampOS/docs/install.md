@@ -318,7 +318,8 @@ and `LAMP_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the
 actions part's 17 and `use_skill`, reaching Dance's `dance` and Pose's
-`set_pose`, which comes with the product since #4135 (`PRODUCT_FUNCTIONS` in
+`set_pose`, which comes with the product since #4135, and Move's `move_lamp`
+(#10552) (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the
 count changes). On the product's route a chat request takes 64
 (`second_provider::MAX_TOOLS`, 48 until #7433), and each offers every one, with the

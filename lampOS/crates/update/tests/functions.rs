@@ -492,6 +492,7 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
+            "move_lamp",
             "light_show",
             "light_scene",
             "point_light"
@@ -563,6 +564,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
+            "move_lamp",
             "light_show",
             "light_scene",
             "point_light"

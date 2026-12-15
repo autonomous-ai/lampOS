@@ -2649,6 +2649,7 @@ and version and held to the add-on limits, for a judge. Without
 | Light scenes, Point the light (`point-light`), Light show | core | Asked for by a person, never on their own (#1679): a scene's light, kept, with the head over the desk for reading and focus; the head over the desk and turned toward what the model's look saw there ("light my book"; its line says it puts the light on a thing the person names on the desk, and the second route's `take_a_look` says that is point_light's, #8175); a show of slow-changing colours under a minute. Light show comes with the product since #5745, Light scenes and Point the light since #5744 (`light_show`, `light_scene`, `point_light`, reached through `use_skill`, `LAMP_USE_SKILL=on`) |
 | How to use the lamp (`faq`, #5790) | core | Asked by a person, never on its own: "how do I...", "what can you do?", "where do I link my calendar?", "help", "how do reminders work?"; not for their own reminders or timers, which are `list_reminders`' (#8181). Its tool `lamp_help`, reached through `use_skill`, with `topic` (`abilities`, the default, `connectors`, `controls`, `light`, `reminders`, `nudges`, `guard_mode`, `skills`, `updates`, `unplug`, `memory`, `setup`, `agent`: what an agent is here, never a linked account, where the app changes it, and, read from the lamp's own settings at answer time, which agent and text model it uses now (#8729), `about`: who made the lamp and that it's sold at autonomous.ai/lamp, no price), is told one section of its product knowledge (`knowledge.md`, the `knowledge` key above) and answers from it in one to three sentences. It only tells: it reads no topic and asks nothing of the light or the body. In the product's install since #5790 (below, "Core skill: how to use the lamp") |
 | Pose (#4135) | core | Asked for by a person, never on its own: "get lower", "sit down", "back to normal". Its tool `set_pose` (`normal`, `lower`, `sit`) asks the body's stand at 100, 60 or 30 percent of its own through a `stand` step, kept until the next ask or power-up; asked taller than its usual height, the model says so ("This is as tall as I stand.") and calls nothing. Comes with the product since #4135, its stand moving the body only with `LAMP_BODY_POSE_ASK=on` in lamp-body, which the product's unit sets since lamp-52e6's run of 29 Oct |
+| Move (#10552) | core | Asked for by a person, never on its own: "turn to the left", "look up", "look at me", "nod", "shake your head". Its tool `move_lamp` (`left`, `right`, `up`, `down`, `centre`, `nod`, `shake`) is built only from what skills already send the body: its own move files for a turn of the base (`turn-left`, `turn-right`, 120 counts) or a look of the head (`head-up`, `head-down`, 100 counts of pitch), each held about 2 s and back where it began; the body's `nod` and `headshake` clips; and, for `centre`, a look at the face (nothing moves with nobody in view). A held or faulted body refuses the call aloud (`CANNOT_MOVE`). Its lamp row, each command in English and Vietnamese on a real lamp, is still owed |
 | Onboarding | core | Every lamp's first meeting: the walk's steps and their order are this skill's own file (`skills/onboarding/skill.toml`), which the voice reads once when it starts, checked by the same validator Skills loads and packages a core skill with ([onboarding.md](onboarding.md)) |
 | Startle (#2822) | core | A creature glances at a sudden sound, a bang or something dropped, then lets it go. Its move is this skill's own file (`[startle]`), which `lamp-expression serve` reads once when it starts ([expression.md](expression.md), "The startle: a glance at a sudden sound") |
 | Watch you leave (#1669 (e)) | core | A pet watches you go: a small base turn toward the side the sitter left by, held about 2 s, then back; on in the product since #2834, with the eyes' `LAMP_ACTIVITY=place` ([creature.md](creature.md), "You leave") |
@@ -9904,7 +9905,7 @@ made skill is refused at install.
    'said to you' is called when what someone tells you is what its line
    says, even a plain statement with nothing asked."
    (`use_skill::SAID_CALLED`), and the skills' lines end, within their
-   4,096 bytes, "A line that says 'said to you' is a skill the person
+   8,192 bytes, "A line that says 'said to you' is a skill the person
    made to act when they tell you something: when what they tell you is
    what that line says, even a plain statement of how they are or what
    they are doing, with nothing asked, call use_skill for it before you
@@ -10961,8 +10962,8 @@ conversation, went to `lamp_help` with `topic` `reminders`;
 [schedule.md](schedule.md)); "how do reminders work?" is named among its
 asks, since in kit-8206c (#8206's ROW, 22 Nov) that line got no call in 2
 of 4 while the description named reminders only as not its own. Its description and its choice's `about` are kept short:
-`use_skill`'s section of every skill's line is bounded at 4,096 bytes
-(`use_skill::SECTION_MOST_BYTES`), and with the FAQ's line a product lamp's
+`use_skill`'s section of every skill's line is bounded at 8,192 bytes
+(`use_skill::SECTION_MOST_BYTES`; 4,096, a Gemini Live-era value from #1668, until #10552), and with the FAQ's line a product lamp's
 is about 2,390 while #5804 keeps the three light skills installed off (2,234
 before the `about` asks' 65 bytes, 2,299 before #8181's 91); with them on
 again about 4,120, past the bound. Past
