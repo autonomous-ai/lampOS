@@ -3865,7 +3865,7 @@ their known file and its siblings in `/run/pai-eyes`; they answer
 `{"known":true}` and `{"tellable_check":[ids]}` on their who socket
 ([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
 voice, pai-skills or pai-cloud: the old readers find no file and read
-nobody known, and the cloud sends guard mode's named text unnamed, until
+nobody known, and the cloud sends a named text unnamed, until
 they are switched too. An older unit that still passes `--known-file` to
 new eyes starts them: the flag is taken and ignored, with a journal line.
 A new voice, pai-skills or pai-cloud beside older eyes: the eyes answer

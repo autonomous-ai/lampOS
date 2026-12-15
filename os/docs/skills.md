@@ -611,14 +611,14 @@ skills".)
 
 - `PAI_EYES_WHO_SOCKET` (an absolute path; the product unit gives
   `/run/pai-eyes/who.sock`) is the eyes' who socket, asked who is known at
-  the lamp (`{"known":true}`) for a watch, a hello and a read's owner check,
-  and whether a name may be said (`{"tellable_check":[ids]}`) for guard
-  mode's names (`pai_skills::known`, #10152). The eyes keep who is known in
+  the lamp (`{"known":true}`) for a watch, a hello and a read's owner check
+  (`pai_skills::known`, #10152); guard mode names nobody, so it asks no
+  yes to being named. The eyes keep who is known in
   their own memory and answer `pai-skills.service` with the name, its
   memory id and its age alone: there is no known file, and names travel only
   on this checked socket. Each ask waits at most 1.5 s, connecting, writing
   and reading together; eyes that refuse, are too old to know the ask, or
-  can't be reached are nobody known and nothing tellable. Without it, nobody
+  can't be reached are nobody known. Without it, nobody
   is ever known. `--known-file PATH`, which older units pass, is taken once
   and ignored with one journal line, so the program still starts under them;
   `PAI_SKILLS_KNOWN_FILE` is no longer read.
