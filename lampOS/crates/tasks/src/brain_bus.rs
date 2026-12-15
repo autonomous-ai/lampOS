@@ -8,8 +8,8 @@
 //! ([`QUEUE`], `try_send`) after it happened, and one worker thread owns the
 //! publishers and does every write. A full queue, a slow bus or none at all
 //! (`serve` never started the worker: the crate's tests) drops the copy
-//! and never waits; the worker says the dropped count in the journal when
-//! it changes. Numbers, ids and codes only (the Lead's ruling
+//! and never waits; the worker says the dropped count in the journal at
+//! the next quiet second after it changes. Numbers, ids and codes only (the Lead's ruling
 //! 2 on #10724): never the words handed over or answered, nor a tool's
 //! arguments.
 use crate::harness::{EngineKind, WatchEvent};
