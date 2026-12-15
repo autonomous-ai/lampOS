@@ -9,6 +9,54 @@ pub(crate) fn with_instructions(character: String) -> String {
     )
 }
 
+/// Never play a prediction of a scheduled change or forget before its result.
+pub(crate) fn discard_prediction(
+    may_hold: bool,
+    calls: &[net::ToolCall],
+    text: &mut String,
+    before_result: &mut Option<String>,
+    decline: &mut Option<String>,
+) {
+    if may_hold
+        && calls.iter().any(|call| {
+            crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
+                || crate::remember::is_forget(&call.name)
+        })
+    {
+        text.clear();
+        *before_result = None;
+        *decline = None;
+    }
+}
+
+pub(crate) enum Delivery {
+    Finish(String),
+    Continue(String),
+    AlreadySpoken,
+}
+
+pub(crate) fn delivery(
+    calls: &[net::ToolCall],
+    results: &[Value],
+    reminded: bool,
+    heard: &str,
+    short: bool,
+    worded: bool,
+) -> Option<Delivery> {
+    let line = line(calls, results, reminded)?;
+    if short {
+        return Some(if crate::second_provider::asks_more(heard, calls) {
+            Delivery::Continue(line)
+        } else {
+            Delivery::Finish(line)
+        });
+    }
+    (worded
+        && results.iter().all(|told| told["already"] != true)
+        && !crate::second_provider::asks_more(heard, calls))
+    .then_some(Delivery::AlreadySpoken)
+}
+
 /// Only an executed round can supply a confirmation. A missing result
 /// includes calls stopped by cancellation or held for permission.
 pub(crate) fn line(calls: &[net::ToolCall], results: &[Value], reminded: bool) -> Option<String> {
@@ -85,6 +133,34 @@ mod tests {
             extra: None,
         }
     }
+    #[test]
+    fn a_prediction_cannot_confirm_a_timer_or_a_forget() {
+        for tool in ["set_timer", "forget"] {
+            let mut text = String::from("Done.");
+            let mut before = Some(text.clone());
+            let mut held = Some(text.clone());
+            discard_prediction(true, &[call(tool)], &mut text, &mut before, &mut held);
+            assert!(text.is_empty() && before.is_none() && held.is_none());
+        }
+    }
+
+    #[test]
+    fn a_completed_result_can_close_once_but_a_pending_one_cannot() {
+        let calls = [call("light_brighter")];
+        let result = [json!({"next":"short","say":"Brighter."})];
+        let heard = "Brighter.";
+        assert!(
+            matches!(delivery(&calls, &result, false, heard, true, false),
+            Some(Delivery::Finish(line)) if line == "Brighter.")
+        );
+        assert!(matches!(
+            delivery(&calls, &result, false, heard, false, true),
+            Some(Delivery::AlreadySpoken)
+        ));
+        let pending = [json!({"next":"short","say":"Brighter.","pending":true})];
+        assert!(delivery(&calls, &pending, false, heard, true, true).is_none());
+    }
+
     #[test]
     fn a_tool_owns_the_line_and_every_call_needs_a_result() {
         let calls = [call("light_brighter"), call("volume_down")];

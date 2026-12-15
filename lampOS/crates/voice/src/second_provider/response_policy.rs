@@ -7,6 +7,27 @@ pub const WAIT: Duration = Duration::from_millis(1500);
 pub const BUDGET: Duration = Duration::from_secs(12);
 pub const FAILURE: &str = "Sorry, I can't answer just now.";
 
+/// A first picture refused by the provider cannot be answered without it.
+pub(super) fn rejected_picture(seeing: bool, first: bool, round: usize) -> bool {
+    seeing && first && round == 1
+}
+
+/// Only a confirmed usage limit permits a due ring to replace the chat.
+/// Missing audio leaves the existing error handling in charge.
+pub(super) async fn ring_due(
+    shared: &Shared,
+    request: u64,
+    timer: Option<bool>,
+    limited: bool,
+) -> Option<Result<(), Stop>> {
+    let timer = timer.filter(|_| limited)?;
+    match limit_ring(shared, request, timer).await {
+        Ok(false) => None,
+        Ok(true) => Some(Ok(())),
+        Err(stop) => Some(Err(stop)),
+    }
+}
+
 pub(super) async fn within<T, E>(
     start: At,
     work: impl std::future::Future<Output = Result<T, E>>,

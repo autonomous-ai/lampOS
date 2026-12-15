@@ -27,7 +27,7 @@ impl Snapshot {
     pub fn skill_counts() -> Option<String> {
         use crate::skill_about::{PRESENT_ENVIRONMENT, Places, skills};
         let present = std::env::var(PRESENT_ENVIRONMENT).as_deref() == Ok("on");
-        let current = skills(&Places::product(None), lamp_ipc::monotonic_us(), present).ok()?;
+        let current = skills(&Places::product(), lamp_ipc::monotonic_us(), present).ok()?;
         let mut counts = std::collections::BTreeMap::new();
         for skill in current {
             *counts.entry(skill.state.short()).or_insert(0usize) += 1;
