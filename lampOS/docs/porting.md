@@ -1,7 +1,7 @@
 # Bring lampOS to a new robot in a day
 
-Aim for one spoken exchange by lunch. Add optional parts one at a time
-afterward. Run commands from the repository root. Use a checkout and robot
+Start with a valid voice profile. Add optional parts one at a time.
+Run commands from the repository root. Use a checkout and robot
 image with the [robot file](https://github.com/autonomous-ai/lampOS/pull/10755),
 [installer](https://github.com/autonomous-ai/lampOS/pull/10776) and checks below.
 
@@ -15,8 +15,8 @@ aplay -L
 
 On the robot, look for Linux `aarch64`, a microphone and a speaker. Check
 that the service user can use both at once. Keep the person's mute setting.
-A camera, motors and a light are optional. Voice handles conversation on
-its own. Add ears for separate listening.
+A camera, motors and a light are optional. Voice needs
+live privacy permission for conversation. Add ears for separate listening.
 
 ## 2. Describe the parts
 
@@ -82,7 +82,11 @@ motors. Test clearance and stop behavior under supervision.
 
 ## 4. Install and inspect the markers
 
-On the stopped robot with the base image, trusted update key and a signed
+**Reachy Mini Wireless owners, skip the generic command and use step 6.**
+For Desk Bot and Go2-W, stop at the profile test in step 5 until the
+robot has working audio and a privacy service.
+
+On a stopped robot with the base image, trusted update key and a signed
 channel containing the port, set `CHANNEL_URL` to its HTTPS folder URL
 ending in `/`. Set `id` to your robot folder name in the same shell.
 
@@ -98,7 +102,14 @@ these markers. Reinstall with the same file to repair an interrupted install
 or remove stale markers. Without `--robot`, install keeps the current file
 or defaults to Lamp on a new machine.
 
-Install the body program and its dependencies separately. Point
+A voice marker selects the service. It cannot grant microphone access.
+Without a controls marker, the standard controls service is skipped.
+Provide a live publisher of `controls/state` and match the privacy route
+to the hardware. Even `no-slide` needs fresh state and controller permission.
+Keep capture closed on missing state or mute. Ears needs Voice's fresh
+microphone lease too.
+
+For a body, install its program and dependencies separately. Point
 `lamp-body.service` at it and disable any competing serial driver before
 starting the robot. Setting `program` alone launches nothing.
 
@@ -111,8 +122,8 @@ starting the robot. Setting `program` alone launches nothing.
 Run this in the full checkout before installation. The
 [profile tests](https://github.com/autonomous-ai/lampOS/pull/10759) read
 every robot file. The [virtual robot check](https://github.com/autonomous-ai/lampOS/pull/10787)
-runs voice and ears offline in CI. It checks markers, health, available
-skills and a spoken reply. It cannot verify your devices.
+checks markers, health, skills and a reply offline in CI. It simulates
+voice and the microphone lease. Hardware and privacy still need live checks.
 
 After normal startup, run on the awake robot with bus access.
 
@@ -124,24 +135,34 @@ sudo lamp-health show
 Expect exit 0 from the first command. It checks fresh reports and flags
 running services for absent parts without moving or playing sound. Light
 also needs fresh `light/state`. A fresh error still counts as a report,
-so inspect health. With permission, say “Hey Lamp” and ask a question.
+so inspect health. Check fresh `controls/state` and `voice/mute` with
+`lamp-bus latest`. Verify that mute closes capture. Leave any existing
+mute in place. Only when the owner allows capture, the slide is open
+if fitted and Voice has a fresh lease, say “Hey Lamp” and ask a question.
 Confirm one audible answer.
 
 ## 6. Try the two examples
 
-**Reachy Mini.** Set `id=reachy-mini` and repeat step 4 with its file.
-Expect `voice`, `ears`, `eyes` and `body`. Keep Pollen's local motion daemon
-running and give lampOS the microphone, speaker and Pi camera. Install
-`robots/reachy-mini/body/` under `/opt/lampOS/robots/reachy-mini/body/`.
-Use Python 3.11+, the lampOS Python SDK, NumPy, SciPy and
-`reachy-mini==1.16.0`. Run `main.py` with media disabled and `lamp-bus` on
-the service path.
-Check that a name lifts the antennas and sleep interrupts a gesture.
+**Reachy Mini Wireless.** Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/313b72960ad4cde0812d1d96710502f35f5446dc/robots/reachy-mini/INSTALL.md)
+on Pollen's Debian 13 arm64 image. Prepare its matching tools, wheels,
+signed channel and trusted key. Stop `lampos.target` before reinstalling.
 
-**Unitree Go2-W.** Set `id=unitree-go2w` for the voice-only example.
-Verify the developer dock's Linux image and board first. [Unitree](https://www.unitree.com/mobile/go2-w/) lists
+```sh
+sudo robots/reachy-mini/install.sh /mnt/build file:///mnt/channel/ /mnt/trust/key.pub
+```
+
+Keep Pollen's motion daemon. The installer sets up the body and
+`lampos-reachy-privacy.service` for a robot without a slide. Audio and
+the Pi camera wait for Pollen to release them. Complete setup before
+starting `lampos.target`. Expect `voice`, `ears`, `eyes` and `body`.
+Run step 5 and check that sleep interrupts a gesture.
+
+**Unitree Go2-W.** For now, stop after the profile test for
+`robots/unitree-go2w/robot.toml`. It declares just `[voice]`. Verify the developer
+dock's Linux image and board. [Unitree](https://www.unitree.com/mobile/go2-w/) lists
 several options including the Jetson Orin NX. Prove simultaneous audio
-on that unit or use a USB speakerphone. Built-in audio access and Go2
+and live privacy handling on the dock, even with a USB speakerphone.
+Built-in audio access and Go2
 camera calls still need [Go2-W verification](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7731213557).
 Leave motion disabled. Before adding a body, require an explicit request
 for every move, enforced speed and distance caps, obstacle protection,
