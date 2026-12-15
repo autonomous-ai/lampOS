@@ -234,8 +234,70 @@ class Contracts(unittest.TestCase):
         self.assertLess(build.index("lampos-pr-crates-test.py"), build.index("- name: Rust"))
         self.assertGreater(build.index("lampos-pr-crates-test.py"), build.index("actions/checkout@"))
         self.assertEqual(re.findall(r"^  ([a-z][a-z0-9-]*):$", ARM.split("jobs:\n")[1], re.M),
-                         ["route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
+                         ["ask", "route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
                           "publish", "promote-stable", "report-full-run-failure", "mirror-cdn"])
+
+    def test_quick_check_only_runs_direct_owners(self):
+        name = "test affected crates on ordinary pull requests"
+        block = CLIPPY.split("      - name: " + name, 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("CARGO_INCREMENTAL: '0'", block)
+        self.assertIn("CARGO_PROFILE_TEST_DEBUG: '0'", block)
+        self.assertIn("github.base_ref == 'lamp-voice'", block)
+        self.assertIn("lampos-pr-crates.py --quick", block)
+        workflow = ("M", (".github/workflows/lampos-arm64.yml",))
+        promote = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
+        leaf = ("M", ("lampOS/crates/leaf/Cargo.toml",))
+        move = ("R100", ("lampOS/crates/user/a.rs", "lampOS/crates/leaf/a.rs"))
+        tool = (".", ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"])
+        with patch.object(selector, "changes") as changes, patch.object(
+                selector.subprocess, "check_output", return_value=json.dumps(metadata())) as cargo:
+            changes.return_value = [workflow]
+            self.assertEqual(list(selector.quick_tests([])), [])
+            changes.return_value = [workflow, promote]
+            self.assertEqual(list(selector.quick_tests([])), [tool])
+            cargo.assert_not_called()
+            changes.return_value = [workflow, promote, leaf, move]
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("lampOS", ["-p", "leaf", "-p", "user"]), tool])
+            cargo.side_effect = subprocess.CalledProcessError(1, "cargo")
+            with self.assertRaises(subprocess.CalledProcessError):
+                selector.main(["--quick"])
+
+    def test_quick_voice_only_links_while_mixed_owners_still_run(self):
+        voice = ("M", ("lampOS/crates/voice/src/lib.rs",))
+        bus = ("M", ("lampOS/crates/bus/src/lib.rs",))
+        tool = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
+        owners = {"crates/voice": "lamp-voice", "crates/bus": "lamp-bus"}
+        with patch.object(selector, "changes") as changes, patch.object(
+                selector.subprocess, "check_output", return_value="{}"), patch.object(
+                selector, "workspace", return_value=(owners, {})), patch.object(
+                selector.subprocess, "run") as run:
+            changes.return_value = [voice]
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("lampOS", ["-p", "lamp-voice", "--no-run"])])
+            changes.return_value = [voice, bus, tool]
+            selector.main(["--quick"])
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ["cargo", "clean", "--profile", "dev"],
+            ["cargo", "test", "--locked", "-p", "lamp-voice", "--no-run"],
+            ["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+            ["cargo", "test", "--locked", "--manifest-path",
+             ".github/tools/lampos-promote/Cargo.toml", "--", "--test-threads=1"],
+        ])
+
+    def test_quick_commands_keep_workspace_config_and_tool_manifest(self):
+        tool = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
+        targets = [("lampOS", ["-p", "lamp-bus"]), (".", tool)]
+        with patch.object(selector, "quick_tests", return_value=targets), patch.object(
+                selector.subprocess, "run") as run:
+            selector.main(["--quick"])
+        self.assertEqual([(c.args[0], c.kwargs) for c in run.call_args_list], [
+            (["cargo", "clean", "--profile", "dev"], dict(cwd="lampOS", check=True)),
+            (["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+             dict(cwd="lampOS", check=True)),
+            (["cargo", "test", "--locked", *tool, "--", "--test-threads=1"],
+             dict(cwd=".", check=True)),
+        ])
 
     def test_fake_nextest_consumer(self):
         script = step_script(ARM, "test (full run, every test one at a time; otherwise selected packages, including realtime)")

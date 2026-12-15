@@ -1,0 +1,30 @@
+name: Reconcile early lampOS test requests
+# The comment may arrive while the initial ARM64 workflow is still skipping.
+on:
+  workflow_run:
+    workflows: ['lampOS on ARM64']
+    types: [completed]
+jobs:
+  start:
+    name: start deferred ARM64 tests
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+      issues: read
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion == 'success' &&
+      !startsWith(github.event.workflow_run.head_branch, 'first/train-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lamp-voice
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B -I .github/scripts/lampos-ask.py
