@@ -934,7 +934,7 @@ impl Lamp {
         match out.publish(&request) {
             Ok(0) => Err(Error::new(
                 ErrorCode::Refused,
-                "the ring took no light request (LAMP_LIGHT_REQUESTS off?)",
+                "the ring took no light request",
             )),
             Ok(_) => {
                 // Its own pixels are kept to be shown as `shows.pixels` while it

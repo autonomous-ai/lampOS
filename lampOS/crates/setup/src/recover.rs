@@ -17,7 +17,7 @@
 //! off every known network and then less often, at most every
 //! [`RETRY_MOST_MS`], while wpa_supplicant scans by itself in between. The
 //! hotspot opens only when the person asks, with the reset pinhole's short
-//! press ([`Recovery::ask`], `LAMP_RESET_OPENS_SETUP`).
+//! press ([`Recovery::ask`]).
 
 /// How long the lamp must be off every known network, and not joining
 /// one, before the hotspot opens: V1's `wifiLossGrace`.

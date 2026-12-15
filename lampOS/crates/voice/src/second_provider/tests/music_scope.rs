@@ -93,7 +93,6 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
     .unwrap();
     let settings = crate::tools::Settings {
         skills: Some(directory.path.clone()),
-        requested_audio: true,
         ..Default::default()
     };
     let listener = tokio::net::UnixListener::bind(directory.path.join("call.sock")).unwrap();

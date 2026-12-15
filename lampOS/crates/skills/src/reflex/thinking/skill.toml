@@ -1,0 +1,6 @@
+on = "thinking_or_declined"
+period_s = 1.15
+tail = 0.75
+close_share = 0.2
+reopen_share = 0.8
+let_go_us = 900000

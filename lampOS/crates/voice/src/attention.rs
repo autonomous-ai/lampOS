@@ -1792,18 +1792,9 @@ pub const AFTER_CALL_US: u64 = 3_000_000;
 const AFTER_CALL: &str = "it follows the lamp's name said alone";
 
 /// The provider worker's flag for taking the head's taps (#711), given
-/// with `LAMP_HEAD_TOUCH=on`. The worker reads them from the bus, so they
+/// by the voice service. The worker reads them from the bus, so they
 /// count only when it has one (`LAMP_BUS=on`), as the name heard does.
 pub const HEAD_TOUCH_FLAG: &str = "--head-touch";
-
-/// The provider worker's arguments for the head's taps.
-pub fn head_touch_arguments_from_environment() -> Vec<String> {
-    if crate::hand_controls::head_touch_from_environment() {
-        vec![HEAD_TOUCH_FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
 
 /// Take a leading `--head-touch` off a worker's flags.
 pub fn take_head_touch(flags: &[String]) -> (bool, &[String]) {

@@ -1,0 +1,10 @@
+needs = ["body"]
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+core = ["body_reflex"]
+
+[body_reflex]
+kind = "body-default-gaze"
+turn = [760, 555]

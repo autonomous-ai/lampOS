@@ -1,5 +1,5 @@
 //! A skill's light asked of the ring on `light/request` (#940,
-//! `docs/skills.md`), with `LAMP_LIGHT_REQUESTS=on`. The skill never touches
+//! `docs/skills.md`), on the ring clock. The skill never touches
 //! the person's light: it asks from `skill:<name>` at skill priority, asks
 //! again while its run keeps the light, and gives it back by asking with a
 //! time already passed. The ring shows it over the person's light until
@@ -21,14 +21,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch, off unless `on`, as the ring's.
-pub const REQUESTS_ENVIRONMENT: &str = "LAMP_LIGHT_REQUESTS";
 /// A skill's light is asked again this often while its run keeps it...
-pub const GLOW_EVERY: Duration = Duration::from_secs(10);
+pub const GLOW_EVERY: Duration = lamp_expression::status::STATUS.request_refresh;
 /// ...and each ask holds this long, so a late one still comes before the
 /// last has lapsed: a gap would let the glow come back over a light the
 /// person asked for meanwhile (#993).
-pub const GLOW_HOLDS_US: u64 = 15_000_000;
+pub const GLOW_HOLDS_US: u64 = lamp_expression::status::STATUS.request_hold_us;
 
 /// The light a colour with no level asks for when the light's own is not
 /// known: the middle, so a page lit by a skill can be read (the seventh on
@@ -344,9 +342,7 @@ impl Glow {
             .subscribers(LightRequest::TOPIC)
             .is_ok_and(|subscribers| !subscribers.is_empty());
         if !taken {
-            return format!(
-                "{what}: left alone, since nothing takes light/request (the ring needs {REQUESTS_ENVIRONMENT}=on)"
-            );
+            return format!("{what}: left alone, since nothing takes light/request");
         }
         // Listened to before the first ask, and by the renewals after it.
         let (mut told, mut drawn) = match self.renewing {

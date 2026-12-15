@@ -66,7 +66,6 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     let (engine, calls, _) = scripted(script.clone());
     let mut engine = engine
         .announcing(false)
-        .cutting_first_words(4)
         .taking_simple_calls()
         .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)))
         .preparing(arm != "ordinary");

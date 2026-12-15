@@ -54,7 +54,7 @@ impl HoldIn {
 }
 
 /// The lamp put to sleep from a test input (`lamp-body --sleep-from FILE`): for a lamp's ROW of a fold for safety with no person
-/// there, as a hand held on the head puts it to sleep (`sleep_in`, `LAMP_HEAD_TOUCH`). The file's first word `asleep` is asleep;
+/// there, as a hand held on the head puts it to sleep (`sleep_in`). The file's first word `asleep` is asleep;
 /// any other, an empty file or none is not. Read at most every [`LOOK_EVERY`]. No product unit passes the flag.
 pub struct SleepTestIn {
     path: PathBuf,

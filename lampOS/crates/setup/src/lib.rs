@@ -75,9 +75,8 @@ pub enum Watched {
 pub struct ShutdownWatch<'a> {
     /// Subscribed to [`lamp_msgs::ShutdownRequest::TOPIC`].
     pub requests: &'a mut Subscriber,
-    /// Starts `lamp-setup shutdown`: `Some` with `LAMP_SHUTDOWN` on; `None`
-    /// off, when a valid request is only logged.
-    pub start: Option<&'a mut dyn FnMut() -> io::Result<()>>,
+    /// Starts `lamp-setup shutdown` for an accepted request with `--enable`.
+    pub start: &'a mut dyn FnMut() -> io::Result<()>,
     /// Whether the runner `start` handed the shutdown to is still at work
     /// (its unit, `lamp-setup-shutdown`, still loaded). Asked before each
     /// start, in place of a flag set when `start` returns (the Reviewer-lead's
@@ -93,10 +92,7 @@ pub struct ShutdownWatch<'a> {
 /// `None`: no requests are watched (the reset alone).
 pub type Shutdown<'a> = Option<ShutdownWatch<'a>>;
 
-/// The reset pinhole's short press (`docs/setup.md`, "Setting the Wi-Fi
-/// again"): `Some` with [`lamp_msgs::SETUP_PRESS_SWITCH`] on, what opens
-/// setup's hotspot (handed to `lamp-setup recover`); `None` off, when a valid
-/// press is only logged.
+/// Open setup's hotspot on a short press. A reset-only watcher has no opener.
 pub type SetupPress<'a> = Option<&'a mut dyn FnMut() -> io::Result<()>>;
 
 /// Watch `controls/touch` and act once on the first valid reset. With
@@ -164,7 +160,7 @@ pub fn watch_refused(
 }
 
 /// One message on the shutdown's topic: logged, and the first valid one
-/// with the switch on and `--enable` starts the shutdown. A start that fails
+/// with `--enable` starts the shutdown. A start that fails
 /// is said, and watching goes on.
 fn shutdown_asked(
     message: &lamp_bus::Message,
@@ -191,22 +187,13 @@ fn shutdown_asked(
         log(&format!("{asked}: passed over: expired"));
         return;
     }
-    match (
-        request.accept(&message.header.source, clock_id, now()),
-        watch.start.as_mut(),
-    ) {
-        (Err(why), _) => log(&format!("{asked}: passed over: {why}")),
-        (Ok(()), None) => log(&format!(
-            "{asked}: not acted on, {} is not on",
-            shutdown::SWITCH
-        )),
-        (Ok(()), Some(_)) if !enabled => {
-            log(&format!("{asked}: not acted on, --enable is not set"))
-        }
-        (Ok(()), Some(_)) if (watch.running)() => log(&format!("{asked}: already turning off")),
-        (Ok(()), Some(start)) => {
+    match request.accept(&message.header.source, clock_id, now()) {
+        Err(why) => log(&format!("{asked}: passed over: {why}")),
+        Ok(()) if !enabled => log(&format!("{asked}: not acted on, --enable is not set")),
+        Ok(()) if (watch.running)() => log(&format!("{asked}: already turning off")),
+        Ok(()) => {
             log(&format!("{asked}: turning the lamp off"));
-            if let Err(error) = start() {
+            if let Err(error) = (watch.start)() {
                 log(&format!("the shutdown did not start: {error}"));
             }
         }
@@ -261,10 +248,7 @@ fn watch_with(
                 setup_press.as_mut(),
             ) {
                 (Err(why), _) => log(&format!("reset pinhole's short press passed over: {why}")),
-                (Ok(()), None) => log(&format!(
-                    "reset pinhole pressed 1 to 4 s: not acted on, {} is not on",
-                    lamp_msgs::SETUP_PRESS_SWITCH
-                )),
+                (Ok(()), None) => log("reset pinhole pressed 1 to 4 s: no setup handler"),
                 (Ok(()), Some(_)) if !enabled => {
                     log("reset pinhole pressed 1 to 4 s: not acted on, --enable is not set")
                 }

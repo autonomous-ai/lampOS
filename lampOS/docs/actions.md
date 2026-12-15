@@ -27,7 +27,9 @@ about the provider: a call is one line on a local socket.
 
 ## The process
 
-    lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR]
+    lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] --bus-root ABSOLUTE_DIR [--caps-dir ABSOLUTE_PERSISTENT_DIR]
+
+Supply `LAMP_OUTPUT_CAPS_DIR` if the command line omits `--caps-dir`.
 
 In `--dir` it keeps `tools.json` (what it can do now), `call.sock` and
 `ready`. Calls are taken one at a time, and two changes to one control
@@ -79,7 +81,8 @@ does not inspect that setting or connect to Schedule. The product's
 ```sh
 LAMP_SCHEDULE_TOOLS=on \
 LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock \
-lamp-actions --dir /run/lampos-actions
+LAMP_OUTPUT_CAPS_DIR=/var/lib/lampos-output-caps \
+lamp-actions --dir /run/lampos-actions --bus-root /run/lampos-bus
 ```
 
 Schedule must already be configured with its own private store, trusted clock
@@ -223,9 +226,9 @@ volume call that changed the lamp is answered with what was established and
 words and not the same each time. Answer anything else they asked as you
 would."` (`lamp_actions::SHORT_NEXT`), and the call's own words, `"say"`
 (`lamp_actions::short_say`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.",
-"Louder.", "Quieter.", else "Done."; at most two words, #2877). With
-`LAMP_SECOND_SAY_WITH_CALL`, the voice's second route says that line itself
-at once when every call of the turn is so answered (second-voice.md). The change itself is the answer: on
+"Louder.", "Quieter.", else "Done."; at most two words, #2877). The model
+receives that result and can answer the rest of the request in the same
+turn. The change itself is the answer: on
 lamp-4ace on 17–18 October a light turn's model reached its call at a median
 0.88 s and our part took 0.06 s, so the change lands at about 0.94 s, while
 the model's sentence about it after our answer took another 0.80 s median to
@@ -240,9 +243,7 @@ had changed (the reviewer and Third on #1520). It carries
 (`lamp_actions::SHORT_ALREADY_NEXT`) and its own words, `"say"`
 (`lamp_actions::already_say`: "I'm already as warm as I go.", "…as bright",
 "…as dim", "…as cool", "…as loud", "…as quiet", else "It already is.").
-The voice says them at once: on lamp-4ace on 31 Oct, a light that couldn't
-change waited 2.8–3.3 s for the next round without them (the first builder
-on #4710, 17:35). A call not done is said as before, and the app's two calls
+The model receives the unchanged result too. The app’s two calls
 are numbers as before. Its measure on
 lamp-4ace is the model's first audio after our answer plus the reply's
 length, before and after, in the same hour, with a two-part line and
@@ -349,12 +350,14 @@ is judged before anything is carried over. For V1's intent component
 | Six scenes (the seventh of the count may be the command that turns one off) | Rebuilt as a skill | Light scenes (`skills/light-scenes`, #1679): V1's six names and their order of brightness on the five levels, set as the person's own light through `light_colour` and the level steps, kept; reading and focus bring the head over the desk. Never the microphone, the camera or the speaker. In the product since #5744 |
 | Following, music, "stop talking" | Not yet judged | Each when it is built |
 
-## Optional output ceilings (#1672)
+## Output ceilings (#1672)
 
-With exact `LAMP_OUTPUT_CAPS=on`, Actions also requires a caps directory,
+Actions requires a caps directory,
 `LAMP_OUTPUT_CAPS_DIR=ABS` (as the product unit gives it) or `--caps-dir ABS`,
 which wins when both are given, and `--bus-root ABS`. The cap directory is durable and private, separate
-from the runtime socket directory. With the switch absent, it is not opened.
+from the runtime socket directory.
+Actions uses the host boot ID from Linux procfs or, on macOS development hosts,
+`kern.bootsessionuuid`.
 The strict private socket operations are `caps_get`, `caps_put` with a `cap`
 object, and `caps_remove` with `source` and `token`. They are separate from
 `call`, have no model catalogue entry, and cannot be reached by `use_skill`.
@@ -413,7 +416,7 @@ The full `output/caps` Latest snapshot is published every second. The ring
 accepts only a fresh matching host/publisher stamp and persisted revision;
 silence or malformed input cannot remove an admitted restriction. Its startup
 stays dark until a valid snapshot arrives. See [Bedtime and Morning](bedtime-morning.md)
-for the skill, switches and the unperformed physical check.
+for the skill, permissions and the unperformed physical check.
 
 ## Evaluation timer fixture comparison
 
