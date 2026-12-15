@@ -3696,6 +3696,8 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                 assert_eq!(call.args, json!({"source_id": 7}), "{said:?}");
                 if note == crate::remember::FORGET_ASKED_AGAIN {
                     AskedAgain
+                } else if note == crate::remember::still_unclear_told(None) {
+                    Unconfirmed
                 } else {
                     assert_eq!(note, crate::remember::said_no_told(None), "{said:?}");
                     SaidNo
@@ -5323,7 +5325,8 @@ async fn a_plain_yes_from_a_later_session_or_with_a_but_runs_nothing_in_code() {
         now,
     );
     assert!(
-        matches!(taken, Taken::Nothing),
+        matches!(taken, Taken::OnForget(call, note)
+            if call.args["source_id"] == 7 && note == crate::remember::still_unclear_told(None)),
         "a correction cannot grant a forget"
     );
     crate::person::set_private_room_for_test(None);

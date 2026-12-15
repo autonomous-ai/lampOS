@@ -145,25 +145,35 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     }
     // The language asked out loud: declared on a set-up lamp, where the
     // change helper's socket is, which no build machine has. Passed where
-    // `take` reads it, right after the requested audio flag.
+    // `take` reads it, before noticing, services and desk time.
     if !flags
         .iter()
         .any(|flag| flag == lamp_voice::language_asked::FLAG)
     {
         let at = flags
             .iter()
-            .position(|flag| flag == lamp_voice::requested_audio::FLAG)
-            .expect("the product's requested audio flag");
-        flags.insert(at + 1, lamp_voice::language_asked::FLAG.to_owned());
+            .position(|flag| {
+                matches!(
+                    flag.as_str(),
+                    lamp_voice::seen_yes::FLAG
+                        | lamp_voice::seen_yes::POSTURE_FLAG
+                        | lamp_voice::seen_yes::OFFER_FLAG
+                        | lamp_voice::services::FLAG
+                        | lamp_voice::desk_time::FLAG
+                )
+            })
+            .unwrap_or(flags.len());
+        flags.insert(at, lamp_voice::language_asked::FLAG.to_owned());
         // The voice's beside it, as the product's chosen-voice switch says.
         if std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT).as_deref() == Ok("on") {
-            flags.insert(at + 2, lamp_voice::language_asked::VOICE_FLAG.to_owned());
+            flags.insert(at + 1, lamp_voice::language_asked::VOICE_FLAG.to_owned());
         }
     }
     let (mut settings, rest) = lamp_voice::tools::take(&flags).unwrap();
     // The coordinator passes head controls separately from the tools.
     let controls = lamp_voice::hand_controls::ControlsOptions {
-        head_touch: lamp_voice::hand_controls::head_touch_from_environment(),
+        // SessionOptions::prepare_serve always enables the head reader.
+        head_touch: true,
         mute_record: VOICE
             .lines()
             .find_map(|line| line.trim().strip_prefix("ExecStart="))

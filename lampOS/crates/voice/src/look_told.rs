@@ -71,10 +71,6 @@ pub fn kept_on() -> bool {
     true
 }
 
-fn switch(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// What the look's function tells the model of its arguments.
 pub const QUESTION_ABOUT: &str = "What they asked you about what you will see, in their words, such as \"what movie is this toy from?\". Leave it out if they only asked you to look.";
 pub const TOLD_ABOUT: &str = "What they already told you about it in this conversation, such as \"my red toy motorcycle\". Leave it out if they told you nothing about it.";
@@ -278,9 +274,8 @@ mod tests {
     }
 
     #[test]
-    fn the_switches_are_on_only_for_on() {
-        assert!(switch(Some("on")));
-        assert!(!switch(Some("1")));
-        assert!(!switch(None));
+    fn looks_always_include_and_keep_the_question() {
+        assert!(told_on());
+        assert!(kept_on());
     }
 }

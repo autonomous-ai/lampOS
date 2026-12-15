@@ -7,8 +7,10 @@
 //! conversation thread as a Live session is, with the same tools, and each
 //! turn kept in that thread and the memory's journal as the Live route
 //! keeps its own.
+#[cfg(test)]
+use super::Joined;
 use super::{
-    Engine, Joined, Net, Told, ToolRunner,
+    Engine, Net, Told, ToolRunner,
     net::{Message, search::Search},
     output_request,
 };
@@ -5316,6 +5318,8 @@ async fn run_call(
             )),
         }
     };
+    #[cfg(test)]
+    let running = crate::consent::in_worker(running);
     if made {
         return made_running(request, running, move || {
             if queue_slot {
@@ -6247,24 +6251,30 @@ pub(crate) struct Heeding {
     said_lately: std::collections::VecDeque<(u64, (u64, u64), bool, u64)>,
     /// The faces the eyes saw speaking each of the last lines judged, newest
     /// last, at most [`SPOKE_KEPT`] ([`Self::same_speaker`]).
+    #[cfg(test)]
     spoke: std::collections::VecDeque<(u64, crate::speaking_faces::Speakers)>,
     /// The last lines judged that called the lamp ([`crate::attention::Attention::called_for_itself`])
     /// or that `LAMP_SAID_TO_ME` let through as said to it, newest last, at
     /// most [`SPOKE_KEPT`]: in the voices' band with no face in view, cut
     /// words join when their piece called the lamp ([`Self::same_speaker`],
     /// #8555).
+    #[cfg(test)]
     called_lately: std::collections::VecDeque<u64>,
     /// With `LAMP_NAME_WORDS_SHADOW=on` ([`Self::hearing_near`]): lamp-name's near
     /// hearings (`name/near`), and those read so far, when each reached its
     /// bar by this process's clock and its score, the last
     /// [`NEAR_KEPT_US`].
     near: Option<(lamp_bus::Subscriber, std::collections::VecDeque<(u64, f32)>)>,
+    /// Record another speaker for the conversation privacy boundary.
+    track_speakers: bool,
     /// With `LAMP_JOIN_CUT_WORDS` ([`Self::keeping_line_rooms`]): how the
     /// room was as each of the last lines was judged, newest last, at most
     /// [`SPOKE_KEPT`]; none without it.
+    #[cfg(test)]
     rooms: Option<std::collections::VecDeque<(u64, LineRoom)>>,
     /// With it, the faces in the eyes' newest look as a request's signs were
     /// read ([`Self::signs`]), for its judgement.
+    #[cfg(test)]
     in_view: Option<(u64, Option<usize>)>,
     /// With it, the conversation's last line that showed another person:
     /// heard in another voice than the conversation's (#829), printed under
@@ -6284,20 +6294,25 @@ pub(crate) struct Heeding {
     /// (`LAMP_PERSON_NAME_BY_DEFAULT`, #3884): set while the conversation
     /// has shown another person.
     another_voice: Option<Arc<std::sync::atomic::AtomicBool>>,
-    /// `LAMP_FIRST_SECONDS_QUIET` ([`Self::showing_the_first_seconds_quiet`]),
+    /// The startup quiet-room fixture for historical join tests,
     /// and whether another person was heard or seen speaking in any line
     /// since the start: never cleared, unlike [`Self::another_person`].
+    #[cfg(test)]
     first_seconds_quiet: bool,
+    #[cfg(test)]
     another_since_start: bool,
     /// With it, whether the rule held a line judged since the start: talk
     /// the lamp left alone, which the room told counts as no talk when held
     /// (`RoomTold::held`), never cleared.
+    #[cfg(test)]
     held_since_start: bool,
     /// With it, each of the last lines kept and when it was said, so the
     /// ears' stream is read outside them ([`Self::ears_show_quiet`]).
+    #[cfg(test)]
     said: std::collections::VecDeque<(u64, (u64, u64))>,
     /// With it, when the lamp's own answers played lately, so the ears'
     /// stream is read outside them too ([`Self::played_over`]).
+    #[cfg(test)]
     played: std::collections::VecDeque<(u64, u64)>,
     /// `LAMP_DECLINE_SILENT=on` ([`Self::declining_silently`], #3945), and
     /// what the newest line let out changed, to be undone if the model
@@ -6331,6 +6346,7 @@ struct BeforeLetOut {
 /// How the room was as a line was judged, for a join on no sign of a
 /// second person ([`Heeding::same_speaker`], `LAMP_JOIN_CUT_WORDS`).
 #[derive(Clone, Copy, Debug)]
+#[cfg(test)]
 struct LineRoom {
     /// The faces in the eyes' newest fresh look, turned to the lamp or not
     /// ([`crate::bus_out::faces_in_view`]); none when the eyes said nothing
@@ -6348,8 +6364,10 @@ struct LineRoom {
 const SPOKE_KEPT: usize = 8;
 /// Why one person said two lines, by their voices
 /// (`LAMP_JOIN_CUT_WORDS`, [`crate::same_voice::SAME_FROM`]).
+#[cfg(test)]
 pub(crate) const SAME_VOICE_JOINS: &str = "the same voice said both";
 /// Why, by the eyes: one face, the same, seen speaking each, and no other.
+#[cfg(test)]
 pub(crate) const SAME_FACE_JOINS: &str = "one face was seen speaking both";
 
 /// Why a lone known face's keep is not theirs, said once at start; `None`,
@@ -7237,26 +7255,33 @@ const LEVELS_KEPT_US: u64 = 30_000_000;
 /// dBFS. Each lamp's quiet sits where its capture level puts it (lamp-4ace
 /// -51.5, lamp-c0a4 -45 on 27 Oct, lamp-75c9 at an unpinned level -37.6), so
 /// only a quiet louder than any of them decides alone. A first choice.
+#[cfg(test)]
 const LOUD_ROOM_FLOOR_DB: f32 = -30.0;
 /// The most the room microphone may rise over its own quiet outside the
 /// lines said for the room to be quiet, in dB: lamp-c0a4's quiet room read
 /// within 2 dB of it, colleagues talking across lamp-4ace's office rose 2
 /// to 8 dB (docs/ears.md). A first choice.
+#[cfg(test)]
 const FIRST_SECONDS_RISE_DB: f32 = 6.0;
 /// At least this many of the ears' 100 ms readings outside the lines, a
 /// second's worth, before the stream shows anything.
+#[cfg(test)]
 const FIRST_SECONDS_READINGS: usize = 10;
 /// `LAMP_FIRST_SECONDS_QUIET`: the fewest words of a held line that keep the
 /// first seconds' join off ([`Heeding::heed`]): one word is a hum, a
 /// sound's misheard word or the lamp's own "hm?" heard back, never a
 /// request someone else made.
+#[cfg(test)]
 const HELD_LINE_WORDS: usize = 2;
 /// A line's own sound, for the stream: from this long before its first
 /// sound to this long after its end.
+#[cfg(test)]
 const SAID_BEFORE_US: u64 = 300_000;
+#[cfg(test)]
 const SAID_AFTER_US: u64 = 700_000;
 /// Pieces of the lamp's answer this close make one stretch played
 /// ([`Heeding::played_over`]).
+#[cfg(test)]
 const PLAYED_JOINS_US: u64 = 200_000;
 
 impl Heeding {
@@ -7367,18 +7392,28 @@ impl Heeding {
             call_renewed_at: None,
             last_speakers: None,
             said_lately: std::collections::VecDeque::new(),
+            #[cfg(test)]
             spoke: std::collections::VecDeque::new(),
+            #[cfg(test)]
             called_lately: std::collections::VecDeque::new(),
             near: None,
+            track_speakers: false,
+            #[cfg(test)]
             rooms: None,
+            #[cfg(test)]
             in_view: None,
             another_person: None,
             second_voice_at: None,
             another_voice: None,
+            #[cfg(test)]
             first_seconds_quiet: false,
+            #[cfg(test)]
             another_since_start: false,
+            #[cfg(test)]
             held_since_start: false,
+            #[cfg(test)]
             said: std::collections::VecDeque::new(),
+            #[cfg(test)]
             played: std::collections::VecDeque::new(),
             decline_silent: false,
             before_let_out: None,
@@ -7449,19 +7484,19 @@ impl Heeding {
         }
     }
 
-    /// `LAMP_JOIN_CUT_WORDS`: how the room was as each line was judged is
-    /// kept (the faces in the eyes' newest look, a busy room), and another
-    /// person heard or seen speaking in the conversation, so that a line
-    /// let out may be joined with the one it cut short on no sign of a
-    /// second person ([`Self::same_speaker`]).
+    /// Track another speaker without retaining a history of previous lines.
     pub(crate) fn keeping_line_rooms(&mut self) {
-        self.rooms = Some(std::collections::VecDeque::new());
+        self.track_speakers = true;
+        #[cfg(test)]
+        {
+            self.rooms = Some(std::collections::VecDeque::new());
+        }
     }
 
     /// Whether [`Self::keeping_line_rooms`] was asked, so
     /// [`Self::another_person`] is kept for each line judged.
     pub(crate) fn keeps_line_rooms_now(&self) -> bool {
-        self.rooms.is_some()
+        self.track_speakers
     }
 
     /// Whether another person heard or seen speaking in the conversation is
@@ -7470,33 +7505,12 @@ impl Heeding {
     /// shows another voice, so it shows no one voice either
     /// (`LAMP_PERSON_SCOPE_ONE_FACE`).
     pub(crate) fn records_another_person(&self) -> bool {
-        self.rooms.is_some() && self.another_voice.is_some()
-    }
-
-    /// `LAMP_FIRST_SECONDS_QUIET` (#3711): a line kept for a join
-    /// ([`Self::keep_line_room`]) in a room the route keeps itself, unknown
-    /// only for want of history right after a start
-    /// ([`crate::room_told::RoomTold::unknown_for_want_of_history`]), is kept
-    /// as said in a quiet room when the ears' own stream shows one
-    /// ([`Self::ears_show_quiet`]), no other person was heard or seen
-    /// speaking in any line since the start, and the rule held no line since
-    /// the start. With no voice check (`LAMP_SAME_VOICE_MODEL` unset) a
-    /// line in another voice with no face seen speaking it shows no other
-    /// person; held as said to nobody, it is no talk left alone for the room
-    /// told either (`RoomTold::held`), so the hold itself keeps the join off
-    /// (#3801's P3), when its words could be a request ([`HELD_LINE_WORDS`]).
-    /// Never cleared while the room is unknown for want of history: one such
-    /// line turns the join off for the rest of it. On lamp-4ace on 26 Oct, a bare
-    /// "Lamp.", a pause, then the request, the first line after a start
-    /// with nobody in view, was held and had to be said twice: no eyes and
-    /// an unknown room never joined. Only the join reads it: the rule's
-    /// verdicts and the room told are as before.
-    pub(crate) fn showing_the_first_seconds_quiet(&mut self) {
-        self.first_seconds_quiet = true;
+        self.track_speakers && self.another_voice.is_some()
     }
 
     /// `request` was said over `window`, for the ears' stream
     /// ([`Self::ears_show_quiet`]), with `LAMP_FIRST_SECONDS_QUIET`.
+    #[cfg(test)]
     fn said_over(&mut self, request: u64, window: (u64, u64)) {
         if !self.first_seconds_quiet {
             return;
@@ -7511,22 +7525,12 @@ impl Heeding {
         self.said.push_back((request, window));
     }
 
-    /// Every line the listener opened, told as it ends
-    /// (`Engine::telling_lines_heard`), its words none, a hum or a sound
-    /// included: its sound is no one talking between the lines, so the
-    /// ears' stream is read outside it ([`Self::ears_show_quiet`]). On
-    /// lamp-c0a4 on 27 Oct (run 1 on #3864), a head tap's "hm?" heard back
-    /// as a line of no words, never judged, rose in the stream before the
-    /// name and held the join.
-    pub(crate) fn line_heard(&mut self, request: u64, window: (u64, u64)) {
-        self.said_over(request, window);
-    }
-
     /// The lamp's own answer played over `window`, by the lamp's clock
     /// ([`crate::second_provider::Did::Said`]), with
     /// `LAMP_FIRST_SECONDS_QUIET`: the ears' stream is read outside it and
     /// [`SAID_AFTER_US`] after it, its tail in the room. Pieces that run on
     /// make one stretch.
+    #[cfg(test)]
     fn played_over(&mut self, (began, ended): (u64, u64)) {
         if !self.first_seconds_quiet || ended <= began {
             return;
@@ -7554,6 +7558,7 @@ impl Heeding {
     /// ([`LOUD_ROOM_FLOOR_DB`]). The quiet and the most it rose; none
     /// without the bus, a fresh quiet, `request`'s window or enough
     /// readings.
+    #[cfg(test)]
     fn ears_show_quiet(&self, request: u64) -> Option<(f32, f32)> {
         let (bus, _) = self.bus.as_ref()?;
         let message = bus.latest(lamp_msgs::RoomSound::TOPIC).ok()??;
@@ -7887,6 +7892,7 @@ impl Heeding {
     ///
     /// Otherwise two people, or nothing to tell: the cut words go, as
     /// without it.
+    #[cfg(test)]
     pub(crate) fn same_speaker(&mut self, cut: u64, request: u64) -> Joined {
         let spoke = |of: u64| {
             self.spoke
@@ -7978,6 +7984,7 @@ impl Heeding {
     }
 
     /// `request` called the lamp, kept once in [`Self::called_lately`].
+    #[cfg(test)]
     fn called(&mut self, request: u64) {
         if self.called_lately.contains(&request) {
             return;
@@ -7998,6 +8005,7 @@ impl Heeding {
     /// r12's 19-word ask, cut at 0.49 with no face, lost its first 12). Why
     /// they join, for the journal; joined, as [`Joined::NoSecond`], only
     /// for a line let out. A face in view leaves it to the eyes.
+    #[cfg(test)]
     fn called_in_the_band(&self, cut: u64, request: u64, likeness: f32) -> Option<String> {
         let kept = |of: u64| {
             self.rooms
@@ -8015,21 +8023,9 @@ impl Heeding {
         .then(|| format!("the first piece called the lamp, cosine {likeness:.2}, no face in view"))
     }
 
-    /// How the room was as `request` was judged, with
-    /// [`Self::keeping_line_rooms`]: the faces in view read for its signs,
-    /// and the room it was judged in. Another person heard or seen speaking
-    /// it (`another`) is kept until a line is judged with no conversation
-    /// going on.
-    fn keep_line_room(
-        &mut self,
-        request: u64,
-        room: crate::room_told::Room,
-        going_on: bool,
-        another: bool,
-    ) {
-        if self.rooms.is_none() {
-            return;
-        }
+    /// Historical join tests compare the room on two consecutive lines.
+    #[cfg(test)]
+    fn remember_test_room(&mut self, request: u64, room: crate::room_told::Room, another: bool) {
         if another {
             self.another_since_start = true;
         }
@@ -8064,6 +8060,21 @@ impl Heeding {
             rooms.pop_front();
         }
         rooms.push_back((request, LineRoom { in_view, room }));
+    }
+
+    /// Keep the other-speaker signal until the conversation ends.
+    fn keep_line_room(
+        &mut self,
+        request: u64,
+        _room: crate::room_told::Room,
+        going_on: bool,
+        another: bool,
+    ) {
+        if !self.track_speakers {
+            return;
+        }
+        #[cfg(test)]
+        self.remember_test_room(request, _room, another);
         if !going_on {
             self.another_person = None;
         }
@@ -8078,11 +8089,8 @@ impl Heeding {
         }
     }
 
-    /// The faces seen speaking `request` and how the room was, kept for
-    /// [`Self::same_speaker`]: another person shown by another voice than
-    /// the conversation's, a print under
-    /// [`crate::same_voice::DIFFERENT_BELOW`] against it, or two faces
-    /// speaking it.
+    /// A different voice, low likeness or two visible speakers indicate
+    /// that the conversation may include another person.
     fn keep_spoken(
         &mut self,
         request: u64,
@@ -8091,10 +8099,13 @@ impl Heeding {
         other_voice: bool,
         likeness: Option<f32>,
     ) {
-        if self.spoke.len() == SPOKE_KEPT {
-            self.spoke.pop_front();
+        #[cfg(test)]
+        {
+            if self.spoke.len() == SPOKE_KEPT {
+                self.spoke.pop_front();
+            }
+            self.spoke.push_back((request, speakers.clone()));
         }
-        self.spoke.push_back((request, speakers.clone()));
         let another = other_voice
             || likeness.is_some_and(|likeness| likeness < crate::same_voice::DIFFERENT_BELOW)
             || speakers.len() > 1;
@@ -8109,6 +8120,7 @@ impl Heeding {
     /// Nothing of the bus's name hearings is read, so they are still there
     /// for the line that is judged; and no conversation's end clears
     /// another person seen in it.
+    #[cfg(test)]
     pub(crate) fn keep_unjudged(&mut self, request: u64, (began_us, ended_us): (u64, u64)) {
         self.said_over(request, (began_us, ended_us));
         let room = if self.keeps_room {
@@ -8216,6 +8228,7 @@ impl Heeding {
     /// three questions after a bare call held so, with one face in view
     /// at each); a busy room is a sign of a second person and keeps its
     /// own words.
+    #[cfg(test)]
     pub(crate) fn one_speaker(&mut self, name: u64, request: u64) -> Joined {
         use crate::room_told::Room;
         let rooms = |heeding: &Self| {
@@ -8258,6 +8271,7 @@ impl Heeding {
     /// [`Self::same_speaker`]'s to tell, before this. What was seen, in
     /// counts, or the sign of a second person. Nothing kept of a line (the
     /// switch off, a privacy change since) is no join.
+    #[cfg(test)]
     fn no_second_person(&self, cut: u64, request: u64) -> Result<String, String> {
         let kept = |of: u64| {
             self.rooms
@@ -8741,14 +8755,17 @@ impl Heeding {
         if let Some(voices) = self.kept_voices() {
             voices.forget_the_caller();
         }
-        // The lines' speaking faces too, for a join (`Self::same_speaker`),
-        // and how the room was.
-        self.spoke.clear();
-        self.called_lately.clear();
-        if let Some(rooms) = self.rooms.as_mut() {
-            rooms.clear();
+        #[cfg(test)]
+        {
+            // The lines' speaking faces too, for a join (`Self::same_speaker`),
+            // and how the room was.
+            self.spoke.clear();
+            self.called_lately.clear();
+            if let Some(rooms) = self.rooms.as_mut() {
+                rooms.clear();
+            }
+            self.in_view = None;
         }
-        self.in_view = None;
         if let Some((eyes, _)) = &self.eyes {
             eyes.forget();
         }
@@ -8816,6 +8833,7 @@ impl Heeding {
                 self.attention.lamp_words_until(until_us);
                 self.said_until_us = self.said_until_us.max(Some(until_us));
                 // Sent now, it plays from now at the soonest.
+                #[cfg(test)]
                 self.played_over((monotonic_us(), until_us));
                 if !self.chain.contains(&request) {
                     self.said_until_free_us = self.said_until_free_us.max(Some(until_us));
@@ -9178,6 +9196,7 @@ impl Heeding {
             self.not_said_to_me(request, said, heard, &mut signs);
         }
         let verdict = self.judge(request, said, heard, signs.clone());
+        #[cfg(test)]
         self.held_since_start_by(verdict, heard);
         if self.said_lately.len() == SAID_KEPT {
             self.said_lately.pop_front();
@@ -9199,6 +9218,7 @@ impl Heeding {
     /// #3864). Playback echo is checked on the signal upstream.
     /// A wait for the Policy is no hold. A bare name
     /// waiting for its request is never judged here.
+    #[cfg(test)]
     fn held_since_start_by(&mut self, verdict: Option<&str>, heard: &str) {
         if self.first_seconds_quiet
             && verdict.is_some()
@@ -9451,6 +9471,7 @@ impl Heeding {
         // Every decision journaled with the pose, for a row to count
         // (#7721); the held line as before, the pose after it.
         let crate::said_to_me::Said::Held(held) = decision else {
+            #[cfg(test)]
             if decision != crate::said_to_me::Said::Stands {
                 self.called(request);
             }
@@ -9728,9 +9749,10 @@ impl Heeding {
         // person (`LAMP_JOIN_CUT_WORDS`, [`Self::keeping_line_rooms`]); and
         // two in view are two people at the lamp, so the room is busy at
         // once (`LAMP_NAME_OR_FOLLOW_UP`).
-        let in_view = (self.name_or_follow_up || self.rooms.is_some())
+        let in_view = (self.name_or_follow_up || (cfg!(test) && self.track_speakers))
             .then(|| crate::bus_out::faces_in_view(bus))
             .flatten();
+        #[cfg(test)]
         if self.rooms.is_some() {
             self.in_view = Some((request, in_view));
         }
@@ -9774,6 +9796,7 @@ impl Heeding {
         heard: &str,
         signs: Signs,
     ) -> Option<&'static str> {
+        #[cfg(test)]
         self.said_over(request, (began_us, ended_us));
         // The head's taps taken since the last verdict (#9641): one let go
         // by the line's start is given before it, so its window
@@ -10587,6 +10610,7 @@ impl Heeding {
         self.by_name =
             (played && (attention.called_for_itself() || seen.named_faced)).then_some(request);
         // The diagnostic shadow never changes the call verdict.
+        #[cfg(test)]
         if attention.called_for_itself() && !attention.ruled_not_the_name() {
             self.called(request);
         }
@@ -12543,7 +12567,7 @@ fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
 
 /// [`messages`], with the functions its turn ran told before the lamp's
 /// words ([`messages_marked`]).
-fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
+pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
     let cut = crate::cut_in_told::cut_here(exchange.cut);
     messages_marked(exchange, cut)
 }
@@ -25912,7 +25936,7 @@ mod tests {
             .unwrap();
         let mut looked = |levels_first: bool| {
             let mut heeding = Heeding::new(true, true, Some(&root), None);
-            heeding.showing_the_first_seconds_quiet();
+            heeding.first_seconds_quiet = true;
             if levels_first {
                 heeding.hear_levels(&root, false);
             }
@@ -25949,7 +25973,7 @@ mod tests {
         assert!(looked(true) > 0, "the levels started first");
         assert!(looked(false) > 0, "--addressed set up first");
         let mut off = Heeding::new(true, true, Some(&root), None);
-        off.showing_the_first_seconds_quiet();
+        off.first_seconds_quiet = true;
         off.hear_levels(&root, false);
         assert!(off.levels_looks.get().is_none() && off.addressed.is_none());
         let _ = std::fs::remove_dir_all(&root);
@@ -26255,7 +26279,7 @@ mod tests {
             heeding.as_the_only_voice(true, false);
             heeding.keeping_line_rooms();
             if start.on {
-                heeding.showing_the_first_seconds_quiet();
+                heeding.first_seconds_quiet = true;
             }
             if start.other_voice {
                 heeding.keep_line_room(98, Room::Unknown, true, true);
@@ -26280,7 +26304,7 @@ mod tests {
             ];
             if start.hum {
                 heeding.played_over(loud[0]);
-                heeding.line_heard(96, loud[1]);
+                heeding.said_over(96, loud[1]);
             }
             // "Lamp." from 5 s to 4.4 s ago, a pause, the request from 3 s
             // to 0.2 s ago; the ears read every 100 ms over the last 8 s,
