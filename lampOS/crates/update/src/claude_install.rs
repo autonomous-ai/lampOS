@@ -138,6 +138,7 @@ pub const ENGINE: Engine = Engine {
     reads: "",
     run_lines: RUN_LINES,
     program: PROGRAM,
+    guidance: "CLAUDE.md",
     config: &[],
     seeds: &[(SEED, SEED_TEXT)],
     // A floor, not a measure: on a lamp the install took 773 MiB of

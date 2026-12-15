@@ -3065,6 +3065,7 @@ dependencies = [
  "lamp-checked-replace",
  "lamp-ipc",
  "lamp-msgs",
+ "lamp-robot-file",
  "lamp-update",
  "nix 0.29.0",
  "reqwest",
