@@ -935,8 +935,17 @@ second row and column. In office light the camera holds it near 120.
     any face. No print is made from a lifted look: no recognition check, no
     remembering (`taking`) and no sitter's print. A lifted dark crop is not
     the face its person is known by, and "remember me" in the dark would
-    keep a dark print. The look loop's wiring is `dark::look`, tested with a
-    fake detector. Only faces at least 8% of the picture tall count
+    keep a dark print.
+  - **Recognition waits for a plain look, never for long** (`dark::PrintDue`).
+    While a check is due (each 2 s, a newly seen face, an unsure hold) or
+    the sitter's print is wanted, a plain look comes at least each half
+    second, lifted looks in between; while someone is being remembered,
+    every look is plain. A plain look that finds the face keeps the plain
+    picture, and the check runs on it; one that misses hands back to the
+    lift. So in a room dark enough that only the lift finds the face, the
+    face is followed but not named, as on the base, where it is not even
+    seen. The look loop's wiring is `dark::look`, tested with a fake
+    detector, and a `--record` look says `"lifted": true` when it was. Only faces at least 8% of the picture tall count
     from it: someone at the desk is about 20%, and the lift otherwise turns
     up specks of 4 to 5% in empty dark pictures.
   - Each look is still one picture and one detector run, on the NPU or the
@@ -1003,6 +1012,11 @@ second row and column. In office light the camera holds it near 120.
     than two looks with no face (each lets a held known person go) go from
     7, 19 and 12 to 6, 6 and 7. A lifted miss handing back to the plain
     picture drops no more sitters than the base.
+  - **Recognition** in the same runs, a check due each 2 s on a plain face
+    and the name lapsing 3 s after the last: the seconds the name had
+    lapsed, over 215 and 280 s at luma 25, 10 and 15, are 1/9, 11/15 and
+    5/15 against the base's 1/9, 8/16 and 5/16. Without the plain look a
+    print waits for, they were 152 to 272 s.
 
 ## Required face setup trial (#8971)
 
@@ -4713,7 +4727,9 @@ under `deploy/` for the word.
   known person by name, the path the check took (`taking`, `found`,
   `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
   `unprinted_unsure`, `cleared`), the name held after the look, whether
-  someone was being remembered, and the count dropped so far.
+  someone was being remembered, `"lifted": true` for a look made from the
+  dark picture lifted ("A dark picture"; left out otherwise), and the count
+  dropped so far.
 - **Never waits:** a writer thread does the disk work behind a queue of 16;
   a frame or line it cannot take is dropped and counted, and the look goes
   on.

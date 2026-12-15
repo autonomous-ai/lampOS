@@ -108,50 +108,85 @@ pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
     })
 }
 
+/// While a print is due (a recognition check, the sitter's print), a plain
+/// look is made at least this often, so the print can be read: a lifted
+/// look gives none. While someone is being remembered, every look is plain.
+pub const PLAIN_FOR_PRINT_EVERY_US: u64 = 500_000;
+
+/// Whether a print is due before a look, for [`Lift::now`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrintDue {
+    /// No print is due: the order alone decides.
+    No,
+    /// A check or the sitter's print is due: a plain look at least each
+    /// [`PLAIN_FOR_PRINT_EVERY_US`].
+    Soon,
+    /// Someone is being remembered: every look plain.
+    EveryLook,
+}
+
 /// Which picture the next look is made from: the plain one, or, after a
 /// look that found no face in a dark picture, the same lifted, kept while it
-/// finds a face. One picture a look, one detector run.
+/// finds a face, unless a print is due. One picture a look, one detector
+/// run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lift {
     next: bool,
+    /// When the last plain look was made, on the monotonic clock.
+    plain_at_us: Option<u64>,
 }
 
 impl Lift {
-    /// Whether this look, at a picture of this luma, is made from the
-    /// picture lifted: only in the dark, and only when the last look asked.
-    pub fn now(&self, luma: f32) -> bool {
-        self.next && is_dark(luma)
+    /// Whether this look, at a picture of this luma, at `now_us`, is made
+    /// from the picture lifted: only in the dark, only when the last look
+    /// asked, and not when a print is due and a plain look is owed
+    /// ([`PrintDue`]): recognition, remembering and the sitter's print wait
+    /// for a plain look, never for long.
+    pub fn now(&self, luma: f32, due: PrintDue, now_us: u64) -> bool {
+        let plain_owed = match due {
+            PrintDue::No => false,
+            PrintDue::EveryLook => true,
+            PrintDue::Soon => self
+                .plain_at_us
+                .is_none_or(|at| now_us.saturating_sub(at) >= PLAIN_FOR_PRINT_EVERY_US),
+        };
+        self.next && is_dark(luma) && !plain_owed
     }
 
-    /// The look just made, at this luma, lifted or not, found a face or
-    /// none: whether the next is lifted. In normal light, never. A plain
-    /// look's face keeps the plain picture; a plain miss in the dark tries
-    /// the lift; a lifted face keeps the lift; a lifted miss goes back.
-    pub fn looked(&mut self, luma: f32, lifted: bool, found: bool) {
+    /// The look just made at `now_us`, at this luma, lifted or not, found a
+    /// face or none: whether the next is lifted. In normal light, never. A
+    /// plain look's face keeps the plain picture; a plain miss in the dark
+    /// tries the lift; a lifted face keeps the lift; a lifted miss goes back.
+    pub fn looked(&mut self, luma: f32, lifted: bool, found: bool, now_us: u64) {
+        if !lifted {
+            self.plain_at_us = Some(now_us);
+        }
         self.next = is_dark(luma) && (lifted == found);
     }
 
     /// The camera closed or reopened: the next look is plain.
     pub fn reset(&mut self) {
-        self.next = false;
+        *self = Self::default();
     }
 }
 
-/// One look, as the eyes make it (`main.rs`'s look loop): at the plain
-/// picture, or at it lifted when `lift` asks for it at this luma, through
-/// `find` (the NPU's detector or the CPU's, as for any look). Its faces (a
-/// lifted look's held to [`LIFTED_LEAST_TALL`]), and whether it was lifted:
-/// a lifted look's faces go to no print, no remembering and no sitter's
-/// print (a lifted crop is not the person's face as the prints know it).
-/// The order and the counts are kept.
+/// One look, as the eyes make it (`main.rs`'s look loop) at `now_us`: at the
+/// plain picture, or at it lifted when `lift` asks for it at this luma with
+/// this print due, through `find` (the NPU's detector or the CPU's, as for
+/// any look). Its faces (a lifted look's held to [`LIFTED_LEAST_TALL`]),
+/// and whether it was lifted: a lifted look's faces go to no print, no
+/// remembering and no sitter's print (a lifted crop is not the person's
+/// face as the prints know it). The order and the counts are kept.
 pub fn look<E>(
     picture: &Picture,
     luma: f32,
+    due: PrintDue,
+    now_us: u64,
     lift: &mut Lift,
     counts: &mut Counts,
     find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
 ) -> (Result<Vec<Face>, E>, bool) {
-    let lifted_picture = if lift.now(luma) {
+    let lifted_picture = if lift.now(luma, due, now_us) {
         lifted(picture, luma)
     } else {
         None
@@ -165,7 +200,7 @@ pub fn look<E>(
         }
     });
     if let Ok(faces) = &found {
-        lift.looked(luma, was_lifted, !faces.is_empty());
+        lift.looked(luma, was_lifted, !faces.is_empty(), now_us);
         counts.looked(luma, was_lifted, !faces.is_empty());
     }
     (found, was_lifted)
@@ -382,8 +417,8 @@ mod tests {
     fn a_plain_looks_face_keeps_the_plain_picture() {
         for luma in [0.5, 5.0, 20.0, 69.9, 70.0, 120.0] {
             let mut lift = Lift::default();
-            lift.looked(luma, false, true);
-            assert!(!lift.now(luma), "{luma}");
+            lift.looked(luma, false, true, 0);
+            assert!(!lift.now(luma, PrintDue::No, 0), "{luma}");
         }
     }
 
@@ -392,25 +427,40 @@ mod tests {
     #[test]
     fn the_lift_comes_only_after_a_dark_miss_and_stays_while_it_finds() {
         let mut lift = Lift::default();
-        assert!(!lift.now(20.0), "the first look is plain");
-        lift.looked(20.0, false, false);
-        assert!(lift.now(20.0), "a dark miss: the next is lifted");
-        lift.looked(20.0, true, true);
-        assert!(lift.now(18.0), "a lifted face keeps the lift");
-        lift.looked(18.0, true, false);
-        assert!(!lift.now(18.0), "a lifted miss: back to plain");
-        lift.looked(18.0, false, false);
-        assert!(lift.now(18.0));
+        assert!(!lift.now(20.0, PrintDue::No, 0), "the first look is plain");
+        lift.looked(20.0, false, false, 0);
+        assert!(
+            lift.now(20.0, PrintDue::No, 0),
+            "a dark miss: the next is lifted"
+        );
+        lift.looked(20.0, true, true, 0);
+        assert!(
+            lift.now(18.0, PrintDue::No, 0),
+            "a lifted face keeps the lift"
+        );
+        lift.looked(18.0, true, false, 0);
+        assert!(
+            !lift.now(18.0, PrintDue::No, 0),
+            "a lifted miss: back to plain"
+        );
+        lift.looked(18.0, false, false, 0);
+        assert!(lift.now(18.0, PrintDue::No, 0));
         // The light comes back: plain at once, whatever was asked.
-        assert!(!lift.now(90.0));
-        lift.looked(90.0, false, false);
-        assert!(!lift.now(20.0), "normal light asks no lift");
+        assert!(!lift.now(90.0, PrintDue::No, 0));
+        lift.looked(90.0, false, false, 0);
+        assert!(
+            !lift.now(20.0, PrintDue::No, 0),
+            "normal light asks no lift"
+        );
         // Black: nothing to lift.
-        lift.looked(0.5, false, false);
-        assert!(!lift.now(0.5));
-        lift.looked(20.0, false, false);
+        lift.looked(0.5, false, false, 0);
+        assert!(!lift.now(0.5, PrintDue::No, 0));
+        lift.looked(20.0, false, false, 0);
         lift.reset();
-        assert!(!lift.now(20.0), "a closed camera starts plain");
+        assert!(
+            !lift.now(20.0, PrintDue::No, 0),
+            "a closed camera starts plain"
+        );
     }
 
     /// No lifted copy in normal light or for a black picture.
@@ -517,19 +567,22 @@ mod tests {
         // A detector that needs a mean of 60: the plain dark picture is not
         // enough, the lifted one (12 times 8, 96) is.
         let find = sees_from(60.0, &given);
-        let (first, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+        let (first, lifted_look) =
+            look(&dark, light, PrintDue::No, 0, &mut lift, &mut counts, &find);
         assert_eq!(
             (first.unwrap().len(), lifted_look),
             (0, false),
             "the first look is plain"
         );
-        let (second, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+        let (second, lifted_look) =
+            look(&dark, light, PrintDue::No, 0, &mut lift, &mut counts, &find);
         assert_eq!(
             (second.unwrap().len(), lifted_look),
             (1, true),
             "the next is lifted, and finds"
         );
-        let (third, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+        let (third, lifted_look) =
+            look(&dark, light, PrintDue::No, 0, &mut lift, &mut counts, &find);
         assert_eq!(
             (third.unwrap().len(), lifted_look),
             (1, true),
@@ -545,7 +598,8 @@ mod tests {
         let given = std::cell::RefCell::new(Vec::new());
         let find = sees_from(10.0, &given);
         for _ in 0..3 {
-            let (found, lifted_look) = look(&dark, light, &mut lift, &mut counts, &find);
+            let (found, lifted_look) =
+                look(&dark, light, PrintDue::No, 0, &mut lift, &mut counts, &find);
             assert_eq!((found.unwrap().len(), lifted_look), (1, false));
         }
         // Normal light: plain, whatever the detector finds.
@@ -554,19 +608,133 @@ mod tests {
         let given = std::cell::RefCell::new(Vec::new());
         let find = sees_from(255.0, &given);
         for _ in 0..3 {
-            let (_, lifted_look) = look(&bright, 120.0, &mut lift, &mut counts, &find);
+            let (_, lifted_look) = look(
+                &bright,
+                120.0,
+                PrintDue::No,
+                0,
+                &mut lift,
+                &mut counts,
+                &find,
+            );
             assert!(!lifted_look);
         }
         // A detector error leaves the order where it was.
         let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
-        let _ = look(&dark, light, &mut lift, &mut counts, |_| {
-            Ok::<_, ()>(Vec::new())
-        });
-        let (failed, lifted_look) = look(&dark, light, &mut lift, &mut counts, |_| {
-            Err::<Vec<Face>, _>(())
-        });
+        let _ = look(
+            &dark,
+            light,
+            PrintDue::No,
+            0,
+            &mut lift,
+            &mut counts,
+            |_| Ok::<_, ()>(Vec::new()),
+        );
+        let (failed, lifted_look) = look(
+            &dark,
+            light,
+            PrintDue::No,
+            0,
+            &mut lift,
+            &mut counts,
+            |_| Err::<Vec<Face>, _>(()),
+        );
         assert!(failed.is_err() && lifted_look);
-        assert!(lift.now(light), "still asking for the lift");
+        assert!(
+            lift.now(light, PrintDue::No, 0),
+            "still asking for the lift"
+        );
+    }
+
+    /// A print due waits for a plain look, never for long: while one is due
+    /// a plain look comes at least each half second, and every look is
+    /// plain while someone is being remembered; the lift goes on between.
+    #[test]
+    fn a_print_due_gets_a_plain_look_and_the_lift_goes_on_between() {
+        let mut lift = Lift::default();
+        lift.looked(12.0, false, false, 0);
+        lift.looked(12.0, true, true, 100_000);
+        assert!(lift.now(12.0, PrintDue::No, 200_000), "nothing due: lifted");
+        assert!(
+            lift.now(12.0, PrintDue::Soon, 400_000),
+            "a plain look 0.4 s ago"
+        );
+        assert!(
+            !lift.now(12.0, PrintDue::Soon, 500_000),
+            "half a second on: plain"
+        );
+        assert!(
+            !lift.now(12.0, PrintDue::EveryLook, 200_000),
+            "remembering: plain"
+        );
+        // The plain look misses in the dark: the next is lifted again, and
+        // the one after that waits half a second for another plain try.
+        lift.looked(12.0, false, false, 500_000);
+        assert!(lift.now(12.0, PrintDue::Soon, 750_000));
+        lift.looked(12.0, true, true, 750_000);
+        assert!(lift.now(12.0, PrintDue::Soon, 900_000));
+        assert!(!lift.now(12.0, PrintDue::Soon, 1_000_000));
+        // A plain face keeps the plain picture, due or not.
+        lift.looked(12.0, false, true, 1_000_000);
+        assert!(!lift.now(12.0, PrintDue::No, 1_250_000));
+        // A fresh order owes a plain look at once.
+        let mut fresh = Lift::default();
+        fresh.looked(12.0, true, true, 0);
+        assert!(
+            !fresh.now(12.0, PrintDue::Soon, 100_000),
+            "no plain look yet"
+        );
+        fresh.reset();
+        assert_eq!(fresh, Lift::default());
+    }
+
+    /// The look loop with a print due: the plain picture goes to the
+    /// detector even after a lifted face.
+    #[test]
+    fn the_look_loop_makes_a_due_look_plain() {
+        let start = Instant::now();
+        let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
+        let dark = grey(12.0);
+        let light = luma(&dark);
+        let given = std::cell::RefCell::new(Vec::new());
+        let find = sees_from(60.0, &given);
+        let _ = look(&dark, light, PrintDue::No, 0, &mut lift, &mut counts, &find);
+        let (_, lifted_look) = look(
+            &dark,
+            light,
+            PrintDue::No,
+            250_000,
+            &mut lift,
+            &mut counts,
+            &find,
+        );
+        assert!(lifted_look);
+        let (found, lifted_look) = look(
+            &dark,
+            light,
+            PrintDue::Soon,
+            500_000,
+            &mut lift,
+            &mut counts,
+            &find,
+        );
+        assert!(
+            !lifted_look && found.unwrap().is_empty(),
+            "due: plain, and the dark face is missed"
+        );
+        let (found, lifted_look) = look(
+            &dark,
+            light,
+            PrintDue::Soon,
+            750_000,
+            &mut lift,
+            &mut counts,
+            &find,
+        );
+        assert!(
+            lifted_look && found.unwrap().len() == 1,
+            "between plain tries: lifted, and found"
+        );
     }
 
     /// A lifted look's speck is no face for the look loop either.
@@ -576,17 +744,29 @@ mod tests {
         let (mut lift, mut counts) = (Lift::default(), Counts::new(start));
         let dark = grey(12.0);
         let light = luma(&dark);
-        let _ = look(&dark, light, &mut lift, &mut counts, |_| {
-            Ok::<_, ()>(Vec::new())
-        });
+        let _ = look(
+            &dark,
+            light,
+            PrintDue::No,
+            0,
+            &mut lift,
+            &mut counts,
+            |_| Ok::<_, ()>(Vec::new()),
+        );
         let mut speck = face();
         speck.height = 10.0;
-        let (found, lifted_look) = look(&dark, light, &mut lift, &mut counts, |_| {
-            Ok::<_, ()>(vec![speck])
-        });
+        let (found, lifted_look) = look(
+            &dark,
+            light,
+            PrintDue::No,
+            0,
+            &mut lift,
+            &mut counts,
+            |_| Ok::<_, ()>(vec![speck]),
+        );
         assert!(lifted_look && found.unwrap().is_empty());
         assert!(
-            !lift.now(light),
+            !lift.now(light, PrintDue::No, 0),
             "a lifted look that found only a speck hands back"
         );
     }

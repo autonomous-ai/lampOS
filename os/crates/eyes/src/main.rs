@@ -2568,9 +2568,38 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         .map_or(0, |since| since.as_secs());
                     let _ = out.looked(pai_ipc::monotonic_us(), now_s, light);
                 }
+                // A print due (a check, the sitter's print, someone being
+                // remembered) waits for a plain look, as a lifted look
+                // gives none (`dark::PrintDue`).
+                let due_at = Instant::now();
+                let look_us = pai_ipc::monotonic_us();
+                let due = match who.as_ref() {
+                    Some(who) if who.taking.is_some() => pai_eyes::dark::PrintDue::EveryLook,
+                    Some(who)
+                        if pai_eyes::who::recognise_due(who.looked_for, false, due_at)
+                            || who.new_face.due(who.looked_for, due_at)
+                            || pai_eyes::who::recognise_due_unsure(
+                                who.looked_for,
+                                who.held.unsure(),
+                                true,
+                                due_at,
+                            ) =>
+                    {
+                        pai_eyes::dark::PrintDue::Soon
+                    }
+                    _ if bus_out
+                        .as_ref()
+                        .is_some_and(|bus| bus.activity_print_wanted(look_us)) =>
+                    {
+                        pai_eyes::dark::PrintDue::Soon
+                    }
+                    _ => pai_eyes::dark::PrintDue::No,
+                };
                 let (faces, lifted_look) = pai_eyes::dark::look(
                     &picture,
                     light,
+                    due,
+                    look_us,
                     &mut lift,
                     &mut dark_counts,
                     |looked| match npu.as_mut() {
@@ -2758,6 +2787,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .filter(|(_, (_, height))| **height >= NEAR_ENOUGH)
                             .max_by(|a, b| a.1.1.total_cmp(b.1.1));
                         if let Some(record) = look_record.as_mut() {
+                            record.lifted = lifted_look;
                             record.saw(&faces, picture.filled, near.map(|(index, _)| index));
                         }
                         // That face's passing id, while speaking is

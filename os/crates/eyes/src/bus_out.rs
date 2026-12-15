@@ -595,6 +595,13 @@ impl BusOut {
         }
     }
 
+    /// Whether the judge would want a print now, asking nothing.
+    pub fn activity_print_wanted(&self, now_us: u64) -> bool {
+        self.activity
+            .as_ref()
+            .is_some_and(|activity| activity.judge.print_wanted(now_us))
+    }
+
     /// Which face of the last look the judge wants printed, if any.
     pub fn activity_wants_print(&mut self, now_us: u64) -> Option<usize> {
         self.activity.as_mut()?.judge.wants_print(now_us)

@@ -267,6 +267,22 @@ impl Judge {
         }
     }
 
+    /// Whether [`Judge::wants_print`] would ask for a print now, asking
+    /// nothing: the eyes then make the look from the plain picture
+    /// (`dark::Lift`), as a lifted look gives no print.
+    pub fn print_wanted(&self, now_us: u64) -> bool {
+        let Some(prints) = self.prints.as_ref() else {
+            return false;
+        };
+        match prints.asking {
+            Some(Ask::Sitter(_)) => true,
+            Some(Ask::Check(..)) => prints
+                .asked_at
+                .is_none_or(|at| now_us.saturating_sub(at) >= CHECK_EVERY_US),
+            None => false,
+        }
+    }
+
     /// Which face of the last look to print, if a print is wanted now: the
     /// caller prints it (or can't, a face side-on) and gives it to
     /// [`Judge::printed`].

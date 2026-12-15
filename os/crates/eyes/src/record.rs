@@ -89,8 +89,16 @@ pub struct Look {
     pub known: Option<String>,
     /// Whether someone was being remembered.
     pub taking: bool,
+    /// Whether the look was made from the picture lifted (`dark::Lift`);
+    /// left out when not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub lifted: bool,
     /// Frames and lines dropped so far in this recording.
     pub dropped: u64,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Look {
@@ -254,6 +262,7 @@ impl Recorder {
             path: None,
             known: None,
             taking: false,
+            lifted: false,
             dropped: self.dropped,
         })
     }
