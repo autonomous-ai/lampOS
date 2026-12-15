@@ -45,13 +45,13 @@ same words and the path to the facts. For Lamp, keep the standalone copy
 at `lampOS/deploy/robots/lamp/ROBOT.md` byte-for-byte identical to `robots/lamp/ROBOT.md`.
 
 In **robot.toml**, put the top-level fields before any table. Use up to
-64 KiB of UTF-8. Each part table declares that part, even when empty.
+64 KiB of UTF-8. Each hardware table declares that part, even when empty.
 Omit absent parts. Use the names from step 1 to override audio defaults.
 
 | Field or table | What to put there |
 | --- | --- |
 | `id` | Match the folder. Start with a lowercase letter or digit. Use lowercase ASCII letters, digits, hyphens and underscores. |
-| `name` | The robot's display name. Keep “Hey Lamp” until its wake word is trained. |
+| `name` | Display name. For IDs other than `lamp`, Voice matches this name in transcripts. The acoustic wake detector is separate. |
 | `schema` | Optional. Defaults to `1`, the only supported version. |
 | `[voice]` | Required. `microphone` and `speaker` are ALSA names. |
 | `[ears]` | `device` selects the listening input. |
@@ -62,6 +62,7 @@ Omit absent parts. Use the names from step 1 to override audio defaults.
 | `[expression]` | `catalogue` points to the expression file. |
 | `[controls]` | `pins` points to the button wiring file. |
 | `[limits]` | Named finite numbers. Define units and enforce each bound in the body program. This table adds no part. |
+| `[agent]` | Optional. Set `default` to `"codex"`, `"claude"`, `"hermes"` or `"openclaw"`. Among available engines, the app choice comes first, then this preference, then the build order. This creates no part marker. |
 
 Quote text values and keep them nonblank. Unknown fields fail validation.
 Keep the description in `ROBOT.md`. Remove any old `describe` field.
@@ -151,14 +152,16 @@ also needs fresh `light/state`. A fresh error still counts as a report,
 so inspect health. Check fresh `controls/state` and `voice/mute` with
 `lamp-bus latest`. Verify that mute closes capture. Leave any existing
 mute in place. Only when the owner allows capture, the slide is open
-if fitted and Voice has a fresh lease, say “Hey Lamp” and ask a question.
+if fitted and Voice has a fresh lease, use the configured wake phrase and ask a question.
 Confirm one audible answer.
 
 ## 6. Try the two examples
 
 **Reachy Mini Wireless.** `ROBOT.md` tells Reachy how to express a reply
-with a nod or tilt. `robot.toml` selects the camera and body program.
-Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/313b72960ad4cde0812d1d96710502f35f5446dc/robots/reachy-mini/INSTALL.md)
+with a nod or tilt. `robot.toml` selects the camera, body program and
+Codex preference. Use an installer that accepts the shipped `[agent]` table
+([#10898](https://github.com/autonomous-ai/lampOS/pull/10898)).
+Follow the [Reachy installer guide](../../robots/reachy-mini/INSTALL.md)
 on Pollen's Debian 13 arm64 image. Prepare its matching tools, wheels,
 signed channel and trusted key. Stop `lampos.target` before reinstalling.
 

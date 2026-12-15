@@ -3000,8 +3000,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      most, then restarted anyway, said in one line): OpenClaw loads plugins
      only at its gateway's start, and a restart right after lamp-tasks'
      own ran without `web_search` until the next start (lamp-ee17, 28
-     Nov). Without the token or the plugin nothing is waited for. With `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT=on` (#8105, off until
-     its row), or `LAMP_HERMES_GATEWAY=on` (on in the product), it runs only while OpenClaw is the lamp's default agent, as
+     Nov). Without the token or the plugin nothing is waited for.
+     With `LAMP_HERMES_GATEWAY=on` (the product setting), the OpenClaw
+     gateway runs only while OpenClaw is the lamp's default agent, as
      lamp-tasks says it on its app socket: `serve` asks every 10 s and
      each round once, enables and starts it for `openclaw`, disables and
      stops it for another engine, and leaves it as it is while lamp-tasks
@@ -3358,9 +3359,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      --pid --kill-child --mount-proc --propagation private`, as Hermes's
      wrapper, with `LAMP_CONTROL_TOKEN`, `LAMP_CONTROL_SOCKET` and
      `LAMP_NS_NET` unset. The script is Hermes's gateway's starting text
-     (`hermes_gateway::base_text`, so lamp-skills' socket folder and
-     lamp-control's socket are shown by the same `LAMP_HERMES_SKILLS` and
-     `LAMP_SKILL_TASKS` switches as there) with its own edits, each found
+     (`hermes_gateway::base_text`). The installer uses `LAMP_HERMES_SKILLS`
+     for the lamp-skills socket folder and always enables the task bindings
+     for lamp-control. It applies its own edits, each found
      exactly once: the ids from the namespace's own maps; the forwarder
      token read before `/var/lib` is hidden; shown the agent's folder and
      lamp-tasks' work folder (`/var/lib/lampos-tasks/harnesses/lamp-tasks`),
@@ -3433,11 +3434,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      19145, 11 Dec, a sitting whose ROW is FAIL on its T1 task leg, part
      3's, #9947): Codex
      p50 151 / p90 157 MiB (n=9), Claude Code p50 204 / p90 205 MiB (n=7).
-   - **The one agent namespace:** with
-     `LAMP_AGENT_NS=on` (no product unit sets it) the one agent namespace
-     passes over a `codex` or `claude` whose wrapper is its tap install's,
-     byte for byte (an earlier build's too), and keeps it (said once;
-     `agent_ns::rounds`): the agent runs in its own namespace above.
+   - **Entry points.** The tap installer checks the existing wrapper
+     before writing its own. If a different program owns the path,
+     it leaves that program in place and reports an error.
    - **Records:** `codex-install.json` / `claude-install.json` (OpenClaw's
      shape without `node`), the asks above, `codex.lock` / `claude.lock`.
    - **Tests:** `tap_install::tests` (a tap installs, a round alone never
@@ -3569,11 +3568,11 @@ that list only once every channel carries a binary that takes it.
 
 ## One agent namespace for every engine (#6510)
 
-#6510 Part 1, step 1 (`crates/update/src/agent_ns/wrapper.rs`, beside the
-shared hook stand-in in `agent_ns.rs`): one wrapper and one namespace
-script for any engine Harness reports on the lamp, with no engine named in
-the code. Written by a round only with `LAMP_AGENT_NS=on` (below); not
-yet on a lamp.
+The shared wrapper and namespace templates live in
+`crates/update/src/agent_ns/wrapper.rs`. The hook stand-in lives in
+`agent_ns.rs`. Reporting an engine as installed in Harness does not
+trigger wrapper installation or removal. The individual installers own
+their entry points.
 
 - **Engine names** are data and must be plain: `a-z`, `0-9` and `-`, 1 to
   32 bytes (`engine_ok`). Anything else is refused before a path or a text
@@ -3640,54 +3639,6 @@ yet on a lamp.
   OpenClaw's is its own with the gateway mark and data, never the per-run
   form, and takes a skill's run the same way as Hermes, through Harness
   ("OpenClaw on the lamp").
-- **Written by a round** (`crates/update/src/agent_ns/rounds.rs`), only
-  with `LAMP_AGENT_NS=on` exactly in lamp-update's own unit (no product
-  unit sets it; any other value or none is off), by a `serve` with
-  `--apply on`, Harness's install on, whose
-  look at Harness (`harness machines engines <machine> --json`, every five
-  minutes, #6240) is the list of engines. Either missing is said once at
-  start, and nothing is written. After each round that reached the
-  channel, after Hermes's and OpenClaw's own steps, every engine that look
-  last said `installed` with a plain name, except `hermes` and `openclaw`,
-  is written with `write_engine` unless its files already hold this
-  build's text (`present` as if the login shell found the wrapper). Then
-  `login_finds` is asked: an engine whose own program the login shell
-  finds first, or none, is said, not written again; one
-  `not_installed` is passed over, as a wrapper on `lampos`'s `PATH` would
-  have Harness find it installed. `lampos`'s ids are looked up once, only
-  when an engine is to be written. Each engine written is one line; one
-  already there, none. A line that stays true round after round (a
-  refusal, a program found before the wrapper or none, no ids for
-  `lampos`) is said once (`rounds::Said`, kept by `serve` between rounds,
-  as the look at Harness says a failed look once), and again only when it
-  changes, or after it stopped being true. The namespace shows what
-  Hermes's does (`LAMP_HERMES_SKILLS`), so turning
-  it changes the script and every engine is written again.
-- **Taken out by a round**, before writing, with the same switch on: a
-  wrapper lamp-update wrote (`wrapper::ours`: a regular file holding
-  exactly this build's wrapper text for that name; the engine's own
-  program, a link, an edited wrapper or an older build's text are never
-  touched) is removed (`remove_ours`), one line each, when (a) Harness's
-  last good look (its machine known; none before the first look or after
-  a failed one) no longer says its engine is `installed`
-  (`engines_to_remove`), or (b) no program of the engine's own is left on
-  `lampos`'s login `PATH`. Harness may find an engine by `command -v`, so
-  the wrapper alone would keep it `installed` forever; (b) is the real
-  signal. It is `login_programs`: `timeout 5 runuser -l lampos -c 'E=<engine>;
-  …'`, a fixed text with only the plain name put in, that walks the full
-  folders of `$PATH` and prints each executable `<dir>/<engine>`, skipping
-  `/usr/local/bin/<engine>` and any file with the lamp-update mark (as the
-  wrapper itself skips them). Only a look that ends 0 and lists nothing
-  takes a wrapper out; one that fails, runs past 5 s, or cannot be run (no
-  `timeout` or `runuser`) keeps it, said once. It is asked at most once an
-  engine a round. An engine with no program of its own is not written
-  either (said once), so a removed wrapper is not written back the next
-  round; it is written again once a program is there. `hermes` and
-  `openclaw` are never taken out here. The engine's home (it may hold the
-  engine's own data) and the shared `agent-ns` script stay. Off, nothing
-  is written or taken out: what an earlier round wrote stays. The hook stand-in stays
-  while `agent-ns` is there (it is among the namespace scripts Hermes's
-  and OpenClaw's removal look for).
 - **The one run path** (#6685, `LAMP_SKILL_DEFAULT_AGENT=on` in
   lamp-update's own unit or, not set there, its carried switch file
   `/etc/lampOS/update.env` on a product lamp (`switches::update_switches`); on in
@@ -3753,16 +3704,12 @@ yet on a lamp.
   (`one_path_home_check`; the list is root's text, `lampos` can change
   neither), and shows it read-write at its own path; the rest (the skills,
   lamp-skills' and lamp-control's sockets, a run's own network with the
-  model bridge, the pushed skills) is as above. With the switch on, a
-  round writes every other engine's wrapper as the one run path's
-  (`wrapper::text_for`), and Hermes's install writes `/usr/local/bin/hermes`
+  model bridge, the pushed skills) is as above. With the switch on,
+  Hermes's installer writes `/usr/local/bin/hermes`
   as the one run path's with Hermes's data and `agent-ns`, and takes
   `hermes-ns` out (`hermes_install::wrapper_for`, `ns_for`; its ask
-  carries `"one_path": true`). Off, every wrapper and namespace script is
-  as before, byte for byte. A wrapper of either text is lamp-update's
-  (`ours`), so turning the switch writes it again. A round still writes a
-  wrapper that the login shell does not find first (and says so); lamp-tasks
-  therefore asks again, live, at each skill run's start, whether
+  carries `"one_path": true`). For a run through a wrapper,
+  lamp-tasks checks whether
   `command -v <engine>` in `lampos`'s login shell is the wrapper, and
   refuses the run otherwise (docs/tasks.md, "The lamp's default agent, by
   the one run path").
@@ -3787,22 +3734,6 @@ Hermes's data, Hermes started by it as `chat -q` with the task's words
 after the run's token file is read once, and nothing started by it for
 an agent with no `agent_task`, outside a run's folder, with another
 argument, or with no task file or a linked one (#6685 PR 3).
-`agent_ns::rounds::tests`: the switch
-on only for `on`; only installed, plain engines other than Hermes and
-OpenClaw written, a made-up one included; a second round writing nothing
-and asking no ids, a changed wrapper or another switch written again; an
-engine whose own program the login shell finds first said, not written
-again; the engine's own program at the wrapper's place left and the rest
-written; no ids, nothing written; the hook stand-in kept past Hermes's
-removal; a line that stays the same said once, a changed one again, and a
-refusal and no ids said once; a wrapper whose engine Harness no longer
-says installed taken out once, its home and `agent-ns` kept; one with no
-program of its own left taken out while Harness still says installed, and
-not written back until one is there; one with a program in
-`~/.local/bin` kept; a failed look keeping it, said once; only exactly
-lamp-update's wrappers taken out (not the engine's own program, an edited
-wrapper, a link, Hermes's or OpenClaw's), none before Harness was reached;
-off, nothing taken out.
 
 ## A hand install's skill folders (`deploy/sync-skills.sh`)
 

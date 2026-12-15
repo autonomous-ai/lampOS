@@ -240,7 +240,7 @@ required integration limit, not a measured device result.
 
 `lamp-schedule` owns a private, durable list of timers and reminders. It resolves
 times, retains due occurrences, and serves guarded local requests. The executable
-does nothing unless started with `--enable`. Actions exposes its six tools only
+does nothing unless started with `--enable`. Actions exposes its seven tools only
 with `LAMP_SCHEDULE_TOOLS=on`; Voice declares/routes them with the same exact
 switch. Voice's separate `LAMP_SCHEDULE_SPEAK=on` consumer (or `skill`;
 `reminders::speaks`) may speak due work under the final Voice owner. Both
@@ -297,7 +297,7 @@ lamp-schedule serve
 
 An enabled Linux example is below, with example paths for a service user. The
 product's unit (`deploy/product/lamp-schedule.service`) runs it as `lampos`
-with `--dir /var/lib/lampos-schedule/store --socket
+with `--enable --dir /var/lib/lampos-schedule/store --socket
 /run/lampos-schedule/call.sock --zone ${LAMP_ZONE} --bus-root /run/lampos-bus
 --kernel-clock`, both folders made 0700 by systemd (`StateDirectory`,
 `RuntimeDirectory`). All paths supplied here are absolute.
@@ -1023,7 +1023,6 @@ replaces Fourth's on #1054. With `LAMP_TIMER_ASKS_HOW_LONG`, a move whose words 
 asked "What time?", as a set is. The creator's linked record
 (`LAMP_SERVICE_RECORDS_REMINDERS`) follows it: the old one dismissed, the
 new one set. Tests: `move_by_text_keeps_the_repeat_and_changes_only_the_time`,
-`move_reminder_is_offered_only_with_its_switch`,
 `a_one_time_reminder_moved_with_no_day_stays_on_its_date`,
 `a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone`,
 `a_room_reminder_moved_by_a_person_stays_the_rooms`,
@@ -2323,7 +2322,6 @@ above, and a timer set then said "Timer set." and never rang. Now:
   `ledger_refence_worker_environment`).
 
 Tests: `a_voice_started_on_a_ledger_ahead_of_the_store_says_a_due_timer`,
-`with_the_refence_switch_off_a_ledger_ahead_of_the_store_still_refuses` and
 `a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set` and
 `a_ledger_refusing_for_a_minute_is_rearmed_and_rings_again`
 (`reminders/consumer/tests.rs`);
