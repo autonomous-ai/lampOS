@@ -240,6 +240,9 @@ fn a_bad_signature_leaves_nothing_and_answers_unavailable() {
     let t = Instant::now();
     assert_eq!(rig.pose("c_1", t, OPEN)["code"], "preparing");
     rig.run_jobs();
+    // A fetch's wait runs on the real clock from its failure: the asks
+    // after it are dated from just past it, however slow this host.
+    let failed = Instant::now();
     let answer = rig.pose("c_1", t + Duration::from_secs(1), OPEN);
     assert_eq!(answer["code"], "unavailable", "{answer}");
     assert!(answer["retry_ms"].as_u64().unwrap() > 0);
@@ -252,7 +255,7 @@ fn a_bad_signature_leaves_nothing_and_answers_unavailable() {
     assert!(rig.kept_files().is_empty(), "{:?}", rig.kept_files());
     assert_eq!(rig.fake.loads.load(std::sync::atomic::Ordering::SeqCst), 0);
     // After the wait it is fetched again, and fails again, waiting longer.
-    let later = t + Duration::from_secs(31);
+    let later = failed + Duration::from_secs(31);
     assert_eq!(rig.pose("c_1", later, OPEN)["code"], "preparing");
     rig.run_jobs();
     assert_eq!(
@@ -605,6 +608,9 @@ fn a_model_the_npu_refused_is_never_fetched_again_but_a_new_one_is() {
     let later = t + Duration::from_secs(32);
     assert_eq!(rig.pose("c_1", later, OPEN)["code"], "preparing");
     rig.run_jobs();
+    // A fetch's wait runs on the real clock from its failure: the asks
+    // after it are dated from just past it, however slow this host.
+    let failed = Instant::now();
     assert_eq!(rig.shelf.asked(), 5);
     let again = rig.pose("c_1", later + Duration::from_secs(1), OPEN);
     assert_eq!(again["code"], "unavailable", "{again}");
@@ -612,14 +618,13 @@ fn a_model_the_npu_refused_is_never_fetched_again_but_a_new_one_is() {
         again["why"].as_str().unwrap().contains("refused"),
         "{again}"
     );
-    // The wait doubled: 60 s from the refusal (a fetch's wait runs on
-    // the real clock, here about `t`), not 30 s.
-    let soon = t + Duration::from_secs(50);
+    // The wait doubled: 60 s from that fetch, not 30 s.
+    let soon = failed + Duration::from_secs(50);
     assert_eq!(rig.pose("c_1", soon, OPEN)["code"], "unavailable");
     assert_eq!(rig.run_jobs(), 0);
     // A re-converted model: fetched whole at the next try.
     rig.shelve(&rig.key.clone(), b"a re-converted model", "movenet");
-    let next = t + Duration::from_secs(62);
+    let next = failed + Duration::from_secs(62);
     assert_eq!(rig.pose("c_1", next, OPEN)["code"], "preparing");
     rig.run_jobs();
     assert_eq!(rig.shelf.asked(), 8);
@@ -1085,8 +1090,14 @@ fn a_refused_caller_is_said_by_unit_and_uid_only() {
 fn the_socket_answers_lamp_control_alone_and_closes_anyone_else_unanswered() {
     let rig = Rig::new(fake_movenet(), true);
     rig.shelve(&rig.key.clone(), b"a model's bytes", "movenet");
-    // The model fetched and kept, so a pose let through would run.
-    assert_eq!(rig.pose("c_0", Instant::now(), OPEN)["code"], "preparing");
+    // The model fetched and kept, so a pose let through would run. The
+    // setup ask is a second back, past every heat's rate limit: the
+    // socket's asks below, on the real clock, are never `busy` behind it
+    // however fast this host runs them.
+    let setup = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .expect("a clock a second old");
+    assert_eq!(rig.pose("c_0", setup, OPEN)["code"], "preparing");
     assert_eq!(rig.run_jobs(), 1);
     let runs = || rig.fake.runs.load(std::sync::atomic::Ordering::SeqCst);
     let pose =
