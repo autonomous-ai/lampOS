@@ -20,24 +20,20 @@ live privacy permission for conversation. Add ears for separate listening.
 
 ## 2. Write both files
 
+Copy the [voice-only template](../../robots/_template/) into a new folder.
+The reader reserves the exact ID `_template` for this example. Give the copy
+an ID matching its folder and a display name matching its introduction.
+
 ```sh
 id=desk-bot
-mkdir -p "robots/$id"
-cat > "robots/$id/robot.toml" <<'TOML'
-id = "desk-bot"
-name = "Desk Bot"
-[voice]
-TOML
-cat > "robots/$id/ROBOT.md" <<'WORDS'
-You are Desk Bot, a quiet desk companion. Listen until the person finishes speaking. Answer briefly and ask a question only when you need clarification.
-
-See robot.toml for my parts.
-WORDS
+mkdir "robots/$id" &&
+  cp robots/_template/ROBOT.md "robots/$id/" &&
+  sed "s/^id = \"_template\"/id = \"$id\"/" robots/_template/robot.toml > "robots/$id/robot.toml"
 ```
 
-Start in a new folder. In **ROBOT.md**, say who the robot is, what it
+In **ROBOT.md**, say who the robot is, what it
 can do and how it should behave. Write plain UTF-8, up to 4,096 bytes
-including whitespace. End with the pointer shown above. Keep device
+including whitespace. End with `See robot.toml for my parts.` Keep device
 settings, limits and parts lists out of the prose.
 
 Voice adds the parts list from the tables at startup. Agents get the
