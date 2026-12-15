@@ -1,6 +1,6 @@
-# lampOS Goals
+# Another species, a living thing
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One simple row a goal: the goal with its number first, progress, owner; the rest is under Detail. A goal is measured on its agent's own lamp. Each goal has one owner and one number, and stays here until it is met. A goal that is done keeps its row, marked with ✓ before it. Updated Tue 15 Dec 07:25.
+Our goals, in one place. Every goal heads to the north star above: the lamp lives with people like another species, and we treat it like a human. One row a goal: **Goal** (its number first, in plain words) | **Target** | **Current** | **Owner** as agent (human), one agent a goal, ??? until the agent is named | **Detail** (the full key result, progress and next step). Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7), and the PM writes it here by 07:30. A goal stays until its person says it is done: its agent posts `DONE: goal | final number | evidence` on #9674 and the goal keeps its row with ✓. Updated Tue 15 Dec 10:02.
 
 ## Voice
 
