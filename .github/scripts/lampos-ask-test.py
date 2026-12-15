@@ -36,6 +36,21 @@ class Request(unittest.TestCase):
             return dict(jobs=[self.build])
         self.fail(path)
 
+    def test_other_base_builds_immediately_without_a_rerun(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows/lampos-arm64.yml").read_text()
+        self.assertIn("first/voice-cascade-gemini", workflow)
+        condition = workflow.split("  ask:\n    if: ", 1)[1].splitlines()[0]
+        self.assertEqual(condition, "github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' "
+                                    "&& !startsWith(github.head_ref, 'first/train-')")
+        for job in ("arm64", "arm64-release"):
+            block = workflow.split(f"\n  {job}:\n", 1)[1].split("    runs-on:", 1)[0]
+            self.assertIn("needs: [route, reuse, ask]", block)
+            self.assertIn("needs.ask.result == 'skipped' || (needs.ask.result == 'success' "
+                          "&& needs.ask.outputs.ready == 'yes')", block)
+        ask["api"] = Mock(return_value=dict(PR, base={"ref": "first/voice-cascade-gemini"}))
+        ask["main"]("issue_comment", dict(issue=PR, comment=NOTE))
+        self.trigger.assert_not_called()
+
     def test_early(self):
         self.run_info["conclusion"] = None
         ask["main"]("issue_comment", dict(issue=dict(number=10592), comment=NOTE))
