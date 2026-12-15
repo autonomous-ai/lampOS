@@ -9607,6 +9607,7 @@ impl Heeding {
             // words end here, as at a stop: what was sent ahead and never
             // played counts for nothing.
             if self.simple_call && over_the_lamps_voice {
+                self.own_turn_talked_over(request);
                 self.words_cut_now();
             }
             self.tell_a_waiting_write(request, over_the_lamps_voice);
@@ -10019,6 +10020,30 @@ impl Heeding {
                     self.called_at = None;
                 }
             }
+        }
+    }
+
+    /// With `PAI_SIMPLE_CALL`, a line begun over the lamp's own turn (a
+    /// reminder, news, a hello: [`crate::attention::own_request`]) while its
+    /// words are the lamp's last: the room was talking, not listening, so
+    /// those words open no window, and the window goes back to where it
+    /// stood before them (#10684: on lamp-4ace on 15 Dec a reminder said
+    /// over a phone call, cut after 3 words, let 3 of the call's lines in as
+    /// the conversation going on). A line begun over an answer to a call
+    /// still cuts the words where they stand ([`Self::words_cut_now`]); an
+    /// own turn played to its end keeps its 20 s (#9133). The cut reminder
+    /// is offered again as a repeat.
+    fn own_turn_talked_over(&mut self, request: u64) {
+        let own = crate::attention::own_request().load(std::sync::atomic::Ordering::Acquire);
+        if own != 0
+            && let Some(&(of, before, until)) = self.said_by.back()
+            && of == own
+            && self.said_until_us == Some(until)
+        {
+            eprintln!(
+                "pai-voice second: request {request}: begun over the lamp's own turn {own}: its words open no window, the conversation's window stays where it was (PAI_SIMPLE_CALL, #10684)"
+            );
+            self.said_until_us = before;
         }
     }
 

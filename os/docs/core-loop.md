@@ -134,7 +134,8 @@ programs subscribe only while they run a step: setup also reads `voice/heard` an
 the "Hey Lamp" detector (Hey, Hi or Hello Lamp; "OK Lamp" is not a call), a tap or a
 computer's turn. The transcribed words decide nothing. For 20 s after the lamp's
 own words, after an answer *and after its own reminders*, the person just talks
-(the product owner's ruling, #9133).
+(the product owner's ruling, #9133). Talk begun over the lamp's own turn (a
+reminder said over a phone call) opens no window (#10684).
 
 **Body language.** pai-expression listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
 and activity, faces, touch, sudden sounds, the room. It sends the pose on

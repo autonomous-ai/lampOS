@@ -1796,3 +1796,87 @@ fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
         assert_eq!(verdict.is_none(), admitted, "{line}: {verdict:?}");
     }
 }
+
+/// #10684, lamp-4ace on 15 Dec (scenes R06 and R13): a reminder, the lamp's
+/// own turn, said while the person was on a phone call, was cut after 3
+/// words by the call ("hello? … yes I'm on my way"), and the call's next
+/// lines were answered as the conversation going on. Talk begun over the
+/// lamp's own turn opens no window: the cutting line and the call's lines
+/// after it (3 s, 12 s) are held, as they would be had the lamp not spoken.
+/// An own turn played to its end keeps its 20 s (19 s in, 21 s out), and a
+/// line begun over an answer to a call still goes on from it.
+#[test]
+fn simple_call_talk_begun_over_the_lamps_own_turn_opens_no_window() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::{Did, Heard, SIMPLE_HELD};
+    let none = || signs(None, Room::Unknown, vec![]);
+    let over = || Heard::Began {
+        over_the_lamps_voice: true,
+    };
+    let owner = crate::attention::own_request();
+    let previous = owner.load(std::sync::atomic::Ordering::Acquire);
+    let own_turn = |request: u64| owner.store(request, std::sync::atomic::Ordering::Release);
+
+    // R06/R13: the lamp last spoke 116 s ago; its reminder (97) is sent 4 s
+    // ahead and cut now by the call.
+    let mut h = heeding(true, Some(116));
+    let now = monotonic_us();
+    own_turn(97);
+    h.lamp_did(Did::Said(97, now + 4 * S));
+    h.hear(98, over());
+    for (request, at, heard) in [
+        (98, now, "Hello? Yes, I'm on my way."),
+        (99, now + 3 * S, "No, I left already."),
+        (100, now + 12 * S, "Thanks, see you there."),
+    ] {
+        own_turn(97);
+        assert_eq!(
+            judged(&mut h, request, at, heard, none()),
+            Some(SIMPLE_HELD),
+            "{heard}"
+        );
+    }
+
+    // The same, with an answer's window still open (its words ended 5 s
+    // ago): the reminder talked over leaves that window as it stood.
+    let mut h = heeding(true, Some(5));
+    let now = monotonic_us();
+    own_turn(97);
+    h.lamp_did(Did::Said(97, now + 4 * S));
+    h.hear(98, over());
+    assert_eq!(judged(&mut h, 98, now, "And tomorrow?", none()), None);
+    assert_eq!(
+        judged(&mut h, 99, now + 16 * S, "On the phone again.", none()),
+        Some(SIMPLE_HELD),
+        "21 s after the answer's words"
+    );
+
+    // The lamp's own question played to its end: the answer to it, and a
+    // follow-up 19 s after, are answered; a line at 21 s is held.
+    for (at_s, heard, answered) in [
+        (5, "Yes, in ten minutes please.", true),
+        (19, "And what about tomorrow?", true),
+        (21, "And what about tomorrow?", false),
+    ] {
+        let mut h = heeding(true, None);
+        let now = monotonic_us();
+        own_turn(97);
+        h.lamp_did(Did::Said(97, now));
+        assert_eq!(
+            judged(&mut h, 98, now + at_s * S, heard, none()).is_none(),
+            answered,
+            "{at_s} s: {heard}"
+        );
+    }
+
+    // A line begun over an answer to a call (not the lamp's own turn) still
+    // goes on from it, as before.
+    let mut h = heeding(true, None);
+    let now = monotonic_us();
+    own_turn(0);
+    h.lamp_did(Did::Said(9, now + 4 * S));
+    h.hear(10, over());
+    assert_eq!(judged(&mut h, 10, now, "No, in Paris.", none()), None);
+    owner.store(previous, std::sync::atomic::Ordering::Release);
+}
