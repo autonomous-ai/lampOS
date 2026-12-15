@@ -34,12 +34,14 @@ const CHAT: &str = "chat: ";
 /// Each skill a chat request reaches through `use_skill`
 /// (`LAMP_USE_SKILL=on` in the product since #2826), by its own name.
 const REACHED: &str = "reached: ";
-/// Each skill whose line `use_skill`'s section names alone or leaves out,
-/// past its bound (`lamp_voice::use_skill::SECTION_MOST_BYTES`).
+/// Each skill whose line `use_skill`'s section does not tell whole
+/// (shortened, named alone or left out) past its bound
+/// (`lamp_voice::use_skill::SECTION_MOST_BYTES`), as a turn tells it: with
+/// each skill's `when` line (`section_told`, #10552).
 const CUT: &str = "cut: ";
-/// `use_skill`'s section as a chat request tells it, in bytes: every line
-/// (`section`), and with each skill's `when` line (`section_told`), the
-/// sizes #10552's 8,192 rests on.
+/// `use_skill`'s section in bytes: as a turn tells it, with each skill's
+/// `when` line (`section_told`), and every line without them (`section`),
+/// beside its bound (#10552).
 const SECTION_BYTES: &str = "section bytes: ";
 /// What a chat request with those functions is told to say to "I'm
 /// unplugging you" (#4595): `app`, `plug`, or `none` with
@@ -200,24 +202,22 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
         }
     }
     let skills = lamp_voice::tools::skill_tools(&settings);
-    let cut = lamp_voice::use_skill::cut(
-        lamp_voice::use_skill::offered(&skills),
-        &lamp_voice::tools::core_skills(&settings),
-    );
-    for skill in cut.named_alone.iter().chain(&cut.left_out) {
-        println!("{CUT}{skill}");
-    }
     let core = lamp_voice::tools::core_skills(&settings);
     let offered = lamp_voice::use_skill::offered(&skills);
+    let whens = lamp_voice::tools::skill_whens(&settings);
+    let cut = lamp_voice::use_skill::cut_told(offered, &core, &whens);
+    for skill in cut
+        .shortened
+        .iter()
+        .chain(&cut.named_alone)
+        .chain(&cut.left_out)
+    {
+        println!("{CUT}{skill}");
+    }
     println!(
-        "{SECTION_BYTES}{} lines, {} with when lines, of {}",
+        "{SECTION_BYTES}{} told with when lines, {} without, of {}",
+        lamp_voice::use_skill::section_told(offered, &core, &whens).len(),
         lamp_voice::use_skill::section(offered, &core).len(),
-        lamp_voice::use_skill::section_told(
-            offered,
-            &core,
-            &lamp_voice::tools::skill_whens(&settings)
-        )
-        .len(),
         lamp_voice::use_skill::SECTION_MOST_BYTES
     );
     let told =
@@ -447,6 +447,8 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
 /// the model calls a skill from its line, so one cut to its name alone, or
 /// left out, past the section's bound is one it no longer knows when to
 /// call. The FAQ (`lamp_help`) among them, reached through `use_skill`.
+/// Measured as a turn tells it, with each skill's `when` line, and whole:
+/// none shortened either (#10552, Move's line among them).
 #[test]
 fn every_product_skill_s_line_is_whole_in_use_skill_s_section() {
     let Product {

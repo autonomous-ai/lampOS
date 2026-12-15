@@ -18,7 +18,10 @@ the tool, as `[[call_tool]]` in `expect.toml`.
 
 That each move file is within what the body takes (its reach, speeds and
 length) is checked as the skill loads (`lamp_body::moves::check`), and that
-a held or faulted body refuses the call aloud is the program's
-(`crates/skills/src/main.rs`, `CANNOT_MOVE`). Which way the base turns for
+a body that has stopped, gone quiet, is let go asking for a hand or does
+not stand this run refuses the call aloud, centre too, is the program's
+(`crates/skills/src/main.rs`, `CANNOT_MOVE`; test
+`a_look_at_the_face_is_refused_aloud_while_the_body_is_down`). A hand on
+the lamp is not read there: the body drops the move under it. Which way the base turns for
 left on a given lamp, and how each move reads to someone at the desk, is
 for a lamp (#10552).
