@@ -639,7 +639,7 @@ on 4 Nov; their scope is the face seen speaking the line, else the known face
 alone in view when no face was seen speaking it, an accepted off-camera risk, #3371,
 else the room's: memory.md, "Told on each turn") are told as notes, never as
 sources, so they are not linked either way; a kept thing that is also a note line is linked by the
-words rule. A `remember`'s own `source_ids` (`LAMP_MEMORY_FORGET_ALL`, #1693:
+words rule. A `remember`'s own `source_ids` (forget-all, #1693:
 the conversation's exchanges so far) are unchanged. On lamp-06c1 (21 Oct,
 build 4510) the two exchanges after a kept colour (id 14) were journalled
 citing 14, and two observations were made from them; `forget {14}` walks
@@ -847,8 +847,7 @@ once. Startup file access is outside the note/call budgets.
 
 With someone the eyes know at the lamp (#764,
 [memory.md](memory.md#each-persons-own-764)), every request above names
-their person id: `remember`, `forget_last` (and with
-`LAMP_MEMORY_FORGET_ABOUT=on` the `kept` listing and each `forget {id}` of
+their person id: `remember`, `forget_last` (and for a `forget {about}` the `kept` listing and each `forget {id}` of
 `forget {about}`, #2176; with no match of theirs it also lists the room's,
 whose only forgettable things are those the session had), their `session_open` beside the
 room's (validated against the store's person scope), `search` or `recall`
@@ -857,7 +856,7 @@ and `conversation_end` and `session_close` in their scope. The source union
 keeps each ID with its person. With nobody known no request carries a
 `person` and nothing above changes.
 
-With `LAMP_MEMORY_FORGET_ALL`, for the rest of the local day after
+For the rest of the local day after
 someone known said "forget everything", the room's snapshot and the room's
 `search` or `recall` entries given beside theirs leave out every line about a
 person (first, second-person possessive (your...) or third person words, a
@@ -1774,7 +1773,7 @@ was shown, so they, and the kept things and facts among them, are retained.
 Nothing goes because it derives from that evidence (#3113): the
 descendants are walked from the target and its versions only, and the
 evidence joins after. One exchange can be the evidence of a noticed colour
-and, with `LAMP_MEMORY_FORGET_ALL`, a source of a wedding kept in the same
+and a source of a wedding kept in the same
 conversation; forgetting either leaves the other, its link to the removed
 exchange going by the foreign key, as on expiry. No forget's walk takes a
 kept thing that isn't the target or its version, so a forgotten exchange

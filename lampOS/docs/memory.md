@@ -1244,8 +1244,8 @@ on it, the mouth not used (above).
 PM's cost ruling on #5627, after 9 of 9 of the owner's own forgets were
 refused on lamp-c0a4): on the second route, a `forget` whose heard line (or
 the id recall gave) names exactly one kept thing of theirs
-(`remember::one_face_forget_target`, with the Days memory and
-`LAMP_MEMORY_FORGET_ALL`) is neither refused nor run. Nothing is removed;
+(`remember::one_face_forget_target`, with the Days memory) is neither refused
+nor run. Nothing is removed;
 it is held as a forget by that thing's id (`second_provider::ask_once_forget`,
 `HeldForget::one_face`), and the model is told to ask once, naming only the
 subject in their own words, in their language ("Shall I forget what you
@@ -1387,8 +1387,8 @@ route, every `forget` or `forget_everything` the model calls marks its
 request kept out of the journal and counts as a forget for the observation
 pass (`remember::forget_called`), whatever becomes of it: run, held for
 their yes, asked about once, or refused before the memory. Decided by the
-call, never by the words, as the Live route's dispatch already does. With
-`LAMP_MEMORY_FORGET_DROPS_TALK` (#10166, on in the product), a forget their
+call, never by the words, as the Live route's dispatch already does. Always on
+(#10166), a forget their
 own words asked for on this line, or a held one, that is refused before the memory (the one-face rule, in
 the round, after the late look or on a held forget's run; their yes to a
 held forget not seen said; or the never-kept note,
@@ -1715,8 +1715,8 @@ four one." kept as heard and "My gym locker code is 441." kept again as a
 new id; "someone" or "tone" stay words, "oh" is never zero, and the kept
 text is never changed, `days::digit_text`), is answered
 `{"ok":true,"id":24,"existing":true}` with that kept thing's id, and no
-entry is written; it gains this conversation's `source_ids`, so forgetting
-it with `LAMP_MEMORY_FORGET_ALL` removes both conversations' exchanges
+entry is written; it gains this conversation's `source_ids`, so forgetting it
+removes both conversations' exchanges
 ([the rule](memory-days.md#request-contract)). The
 legacy store ignores `once` and keeps the text again.
 With `"replaces":8,"shown":[…]` (#2510, the voice's `LAMP_MEMORY_REPLACES`),
@@ -2455,7 +2455,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   readers' keep closings). On lamp-06c1 on 5 Nov
   round 1 was a bare `remember` and round 2 said "Was that 'rhinodulus'
   right — I want to be sure", with "rhinodulus" already kept (id 391).
-  With the switch, the Days memory, `LAMP_MEMORY_FORGET_ALL` and the eyes'
+  With the switch, the Days memory and the eyes'
   speaking check, when the round right after a `remember` that kept
   something new (`doubted::new_keep_id`: an id, not kept already, not a
   replacement) doubts what was heard, the keep is forgotten by its id in
@@ -3019,8 +3019,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   zone's midnight, past six days, another year, the week daylight saving
   ends) and `remember::tests::recall_names_the_day_only_when_asked_when`.
 - **A forget that names a thing removes only what matches** (#3113, the
-  Days client, on every switch: it holds with `LAMP_MEMORY_FORGET_ABOUT`
-  off, as the product's unit had it until 4 Nov).
+  Days client, on every switch: it holds with or without the Days memory's
+  forget-about).
   - **Why:** on lamp-c0a4 (23 Oct, second route, observe, threads, events
     and forget-all on), the lamp noticed a person's favourite colour (an
     observation), then kept their sister's wedding. "Lamp, please forget my
@@ -3029,8 +3029,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - **The one picker:** `remember::pick_forget` decides what every
     `forget` removes, from the call, the words heard in its line (a typed
     text's own words) and what the session did just before (`Recent`):
-    `AsCalled` (a recalled `source_id` with `LAMP_MEMORY_FORGET_ALL`, the
-    model's own `about` with `LAMP_MEMORY_FORGET_ABOUT` when nothing was
+    `AsCalled` (with the Days memory, a recalled `source_id`, or the
+    model's own `about` when nothing was
     heard or its words were heard in the part that asks to forget),
     `Named(words)` or `Last`. An `about` never said is dropped and the
     forget is bare (C35: on lamp-06c1, 9 Nov, build 10824, "Lamp, forget
@@ -3040,11 +3040,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     dropped `about` that names something ("I sold
     my bicycle. Lamp, forget it." called with `about:"bicycle"`) is marked
     `about_dropped` with those words: the memory asks which, never their
-    last kept thing on a guess (the Reviewer-lead's P2 on #5419). With
-    `LAMP_MEMORY_FORGET_JUST_KEPT` it takes their just kept thing only when
+    last kept thing on a guess (the Reviewer-lead's P2 on #5419). With the
+    Days memory it takes their just kept thing only when
     that has every word of the dropped `about` (`remember::kept_has_about`),
     so the bicycle line just after the jasmine tea keep asks which and never
-    forgets the tea. With that switch only, a bare forget is marked the
+    forgets the tea. With the Days memory only, a bare forget is marked the
     same way with the line's own words outside its forget part, when it
     has any (`remember::line_names`: without the lamp's name, fillers, the
     words that name nothing and those that only explain, "I got it wrong";
@@ -3170,8 +3170,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     asks which again rather than taking their newest keep (`forget_last`),
     which may be neither one offered (the Reviewer-lead's P2 on #6575). A
     recalled `source_id` the model gives on that "Yes." is its own pick,
-    never the person's, and is marked bare the same way, so with
-    `LAMP_MEMORY_FORGET_ALL` on (the product) the lamp asks which rather
+    never the person's, and is marked bare the same way, so with the Days
+    memory the lamp asks which rather
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
     held forget run on that yes and the Live route's
     (`LAMP_VOICE_ROUTE=gemini`) go through the same guard in
@@ -3213,8 +3213,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     on B's "don't forget the wedding cake" heard just after (El's P2 on
     #3127).
   - **`forget_last` stays only for a bare forget:** "forget that" right
-    after a keep removes that keep. With `LAMP_MEMORY_FORGET_JUST_KEPT`
-    (C88, #5022) it removes that keep by its id, in the same person's
+    after a keep removes that keep. With the Days memory (C88, #5022) it
+    removes that keep by its id, in the same person's
     scope, when the session's last memory call was their own `remember`
     within 60 s (`remember::just_kept`); past 60 s nothing was given just
     before, so it asks what or which, as above (C35). That keep stays
@@ -3279,9 +3279,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     in English and Vietnamese, another person's and the room's colour
     untouched, "forget that" after a keep);
     `voice_forget::forget_my_favourite_colour_leaves_the_wedding_kept_in_the_same_conversation`,
-    Twelve's case with `LAMP_MEMORY_FORGET_ALL` on; and
+    Twelve's case with forget-all on; and
     `crates/memory/tests/forget_shared_exchange.rs`, the store with
-    `FORGET_ALL`'s sources: the colour and the wedding share an exchange,
+    forget-all's sources: the colour and the wedding share an exchange,
     and forgetting either leaves the other (the third reviewer's probe on
     #3127).
 
@@ -3293,7 +3293,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   came from. The opt-in store supports those links and transitive deletion;
   the legacy client does not send them or use frozen snapshots.
 - **Forgetting that reaches everything** (#1693 (1),
-  `LAMP_MEMORY_FORGET_ALL=on`, with the Days client only; off unless set;
+  always on with the Days client;
   both voice routes, Live and the second, since twelve-P2).
   - `forget {source_id}` forgets something recall gave, by the
     `source_id` it showed. The id must be one this session was shown, in
@@ -3307,7 +3307,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     exchanges, such as a kept thing remembered in the same conversation
     (#3113).
   - **A bare "forget that" asks which before a guessed id** (#3504,
-    Friday's N1; with `LAMP_MEMORY_FORGET_ALL`, which a `source_id` needs;
+    Friday's N1; with the Days memory, which a `source_id` needs;
     both voice routes and texts). On lamp-06c1
     on 27 Oct, "Alone. Forget that." with no follow-up asked was called
     as `forget {source_id}` with an id the model chose from the note: an
@@ -3444,8 +3444,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - Both clear the conversation thread and stop journalling until a fresh
     worker starts, as `forget` does. `forget` with nothing is as before.
   - **The room's lines about them, for the rest of the day**
-    (with the Days client and
-    `LAMP_MEMORY_FORGET_ALL`; both voice routes). #2849's
+    (with the Days client; both voice routes). #2849's
     find, seen again in #1693's c0a4 run: after "forget everything",
     "what's my favourite colour?" was answered from a room-kept line
     ("...'s favourite colour is green"). The first builder's yes on #2602,
@@ -3743,8 +3742,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   mark, and in their own scope a leading "They said: ", "my" or "the", and
   "four four one" as "441", C81) is that kept
   thing, no entry is written, it gains this
-  conversation's exchanges as sources (so forgetting it with
-  `LAMP_MEMORY_FORGET_ALL` removes both conversations'), and the model is told
+  conversation's exchanges as sources (so forgetting it removes both
+  conversations'), and the model is told
   `{"remembered":true,"note":"Already kept: tell them you already knew
   it."}`, so it doesn't promise to remember it a second time, and says it
   knew already. The note names no time it was kept: the store answers
@@ -4032,9 +4031,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `replaces`; the room's own recall gives its history, a known person's
     never the room's: `the_rooms_scope_gives_its_own_history_only_to_its_own_recall`).
 
-- **Forgetting what a thing was about** (#2176, `LAMP_MEMORY_FORGET_ABOUT=on`,
-  with the Days client only; off unless set; both voice routes; on in the
-  product since 4 Nov, after lamp-06c1's check: both bicycle things
+- **Forgetting what a thing was about** (#2176, always on with the Days
+  client; both voice routes; in the product since 4 Nov, after lamp-06c1's
+  check: both bicycle things
   forgotten, the coffee still found).
   - **Why:** on lamp-06c1 (second route, 20 Oct 14:28), "never mind, forget
     what I said about my bicycle" called `forget {}`, which sent
@@ -4042,8 +4041,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     and the three bicycle things stayed.
   - **What the model gets:** `forget` also takes `about`, one to four key
     words. It is told to give it when the person names what to forget, and
-    to call with nothing for the last thing kept. With
-    `LAMP_MEMORY_FORGET_ALL` on as well it takes `source_id` too, and an id
+    to call with nothing for the last thing kept. It takes `source_id` too,
+    and an id
     wins when both are given. It is told to say what is gone as "I've
     forgotten the two things about your bicycle", without repeating them.
   - **What is sent:** one `kept` listing (`max_bytes` 16,384, the store's
@@ -4148,7 +4147,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     whose answer was lost. The model may name what went ("I've forgotten
     your peanut allergy"), and kept in the thread the next turn could say
     it again after the store and the earlier thread were emptied
-    (lamp-06c1, 26 Oct). With every `LAMP_MEMORY_FORGET_ALL` setting. Tests:
+    (lamp-06c1, 26 Oct). With or without the Days memory. Tests:
     `remember::tests::a_forget_the_store_did_keeps_its_reply_out_of_the_thread`
     (through the memory's socket: done then a failed rules forget, a canary
     reply absent from the next `recent_for`; done; nothing removed, not
@@ -4210,7 +4209,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     when journalling stops; then the words held for what was shown are
     dropped too.
   - **What stays:** the session's 64-source bound and its stops, and a
-    `remember`'s own links to its conversation (`LAMP_MEMORY_FORGET_ALL`).
+    `remember`'s own links to its conversation (forget-all).
     ([memory-days.md](memory-days.md)).
 
 - **Kept without being asked** (#1693 (2), `LAMP_MEMORY_OBSERVE=on`,
@@ -5012,7 +5011,7 @@ then use that person's scope:
   and is tried again at a next save in the step. A visitor's face saved during the
   step keeps the visitor's name under the visitor's face. It is forgotten
   as any kept thing of theirs: a forget of it, their "forget everything",
-  their face's forget with `LAMP_MEMORY_FORGET_ALL`. Only their own scope
+  their face's forget (with the Days memory). Only their own scope
   reads it: a voice in the room's scope or another person's never recalls
   it, and a face saved once the step has any outcome (done, skipped,
   failed, `later`: the file stays after the walk) keeps no name, by anyone
@@ -5157,8 +5156,8 @@ then use that person's scope:
   now goes on, when the lamp has a memory: what they ask to keep and say is
   theirs, and what recall marks "theirs" they told it themselves, so with
   them it may say "you told me" about that and never about the rest.
-- **"Forget everything about me"** forgets their face too, with
-  `LAMP_MEMORY_FORGET_ALL=on`: on a line said at the lamp whose admitted scope
+- **"Forget everything about me"** forgets their face too, with the Days
+  memory: on a line said at the lamp whose admitted scope
   is the known person's, and only on a request the second route's guard marked
   as their own ask for everything (#3608: their words now, their ask just
   before, or their yes to one held; `ScopeLease::mark_everything_asked`, which
@@ -5207,7 +5206,7 @@ then use that person's scope:
   This holds with `LAMP_OWNER_PLACE` off too, so a place kept while it was
   on never outlives "everything" (#4356).
 - **"Forget my face"** forgets the face only: what they said stays theirs,
-  unless `LAMP_MEMORY_FORGET_ALL=on` (#2850). Then, on a line whose admitted
+  unless the voice has the Days memory (#2850). Then, on a line whose admitted
   scope is the known person's, once the eyes answer that their face is
   forgotten, the voice runs their own `forget_everything` (`forget_all` in
   their scope, their rules too, never the room's; `remember::forget_face_memory`)
@@ -5324,8 +5323,8 @@ then use that person's scope:
   (`remember::tests::with_nobody_known_every_line_to_the_memory_is_as_before`
   pins the bytes).
 
-- **A forget misheard asks** (`LAMP_MEMORY_FORGET_ASKS=on`, with the Days
-  client only; on in the product since 26 Oct; both voice routes). `forget`'s description
+- **A forget misheard asks** (always on with the Days client; in
+  the product since 26 Oct; both voice routes). `forget`'s description
   gains one sentence (`remember::FORGET_ASKS_DESCRIBED`): when nothing was
   forgotten and the words may have been misheard, a word close to something
   the lamp was shown as kept, it says nothing matched and asks whether they

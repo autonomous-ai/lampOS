@@ -398,10 +398,9 @@ trong dòng này. Tiếng TV cũng có thể được nhận trong khoảng đó
 gọi tên, hết hạn, dừng, quyền truy cập dịch vụ và xóa dấu giọng khi đổi
 quyền riêng tư vẫn giữ nguyên.
 
-## Lệnh quên bị từ chối vẫn bỏ cuộc trò chuyện đang diễn ra (#10166, `LAMP_MEMORY_FORGET_DROPS_TALK`)
+## Lệnh quên bị từ chối vẫn bỏ cuộc trò chuyện đang diễn ra (#10166, luôn bật từ 15/12)
 
-Chỉ `on`; tắt nếu không đặt; unit sản phẩm bật; chỉ truyền cho worker của tuyến
-thứ hai. Một `forget` hay `forget_everything` người đó đã yêu cầu (lời của họ ở
+Chỉ ở tuyến thứ hai. Một `forget` hay `forget_everything` người đó đã yêu cầu (lời của họ ở
 câu này, `remember::forget_may_run`; hoặc một lệnh quên đang giữ, đã được yêu
 cầu khi giữ) mà bị từ chối trước khi tới bộ nhớ sẽ bỏ mạch hội thoại và các ghi chú
 đang chạy (`second_provider::drop_refused_forget_talk`,
@@ -428,7 +427,7 @@ không bị xoá. Không xoá gì trong bộ nhớ. Chỗ còn hở: lệnh quê
 (trên câu như vậy `forget_asker` không có, nên `asked_just_before` không bao giờ
 đúng, và `forgets_asked` không bao giờ tính một `forget` thường); lệnh quên một
 khuôn mặt đang giữ bị bỏ ngoài phòng riêng và chỉ được báo ở lời gọi kế tiếp
-của mô hình (`Taken::OnForget`) cũng không bỏ gì. Tắt thì như hiện nay.
+của mô hình (`Taken::OnForget`) cũng không bỏ gì.
 
 Lý do: trên lamp-9adf ngày 11/12 (bản 19565), hai lệnh quên không tới được bộ
 nhớ đã để lại trong mạch mã khoá xe vừa nói một phút trước, và nhiều khả năng

@@ -1094,67 +1094,70 @@ pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
     ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// `on` and nothing else (#10166): a forget their own words asked for
-/// (`remember::forget_may_run`) that the one-face rule refuses before the
-/// memory ([`one_face_refused`]) drops the conversation's thread and running
-/// notes once the round's calls are answered (`thread::Thread::forget`), as a
-/// forget that reaches the memory already does. A forget held for their yes,
-/// asked about once, or called unasked drops nothing. Off, as before: the
-/// refused forget leaves what was said before it in the next turns' chat.
-pub const FORGET_DROPS_TALK_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_DROPS_TALK";
-static FORGET_DROPS_TALK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-
-#[cfg(test)]
-thread_local! {
-    /// [`FORGET_DROPS_TALK_ENVIRONMENT`] for one test's own thread.
-    static FORGET_DROPS_TALK_FOR_TEST: std::cell::Cell<Option<bool>> =
-        const { std::cell::Cell::new(None) };
-}
-
-/// Whether [`FORGET_DROPS_TALK_ENVIRONMENT`] is on in this process, read once.
-pub fn forget_drops_talk() -> bool {
-    #[cfg(test)]
-    if let Some(on) = FORGET_DROPS_TALK_FOR_TEST.with(std::cell::Cell::get) {
-        return on;
-    }
-    *FORGET_DROPS_TALK
-        .get_or_init(|| std::env::var(FORGET_DROPS_TALK_ENVIRONMENT).as_deref() == Ok("on"))
-}
-
-/// [`FORGET_DROPS_TALK_ENVIRONMENT`] on or off for the calling test's thread
-/// alone; `None` reads the environment again.
-#[cfg(test)]
-pub(crate) fn set_forget_drops_talk_for_test(on: Option<bool>) {
-    FORGET_DROPS_TALK_FOR_TEST.with(|cell| cell.set(on));
-}
-
 /// Talks dropped by a refused forget they asked for
-/// ([`FORGET_DROPS_TALK_ENVIRONMENT`]), for the journal's count and tests.
+/// ([`refused_forget_drops`]), for the journal's count and tests.
+#[cfg(not(test))]
 pub static REFUSED_FORGET_TALK_DROPS: AtomicU64 = AtomicU64::new(0);
 
-/// A forget they asked for, refused before the memory, with
-/// [`FORGET_DROPS_TALK_ENVIRONMENT`]: the conversation's thread and running
-/// notes go (`thread::Thread::forget_talk`, never the waiting service write),
-/// so what was said before it is never told to a later turn. `why`: the
-/// refusal, for the journal.
 /// Whether a refused `forget` or `forget_everything` drops the talk: one
-/// they `asked` for (their words on this line), with
-/// [`FORGET_DROPS_TALK_ENVIRONMENT`].
+/// they `asked` for (their words on this line). A forget they asked for,
+/// refused before the memory (the one-face rule, [`one_face_refused`], among
+/// others), drops the conversation's thread and running notes
+/// (`thread::Thread::forget_talk`, never the waiting service write) once the
+/// round's calls are answered, as a forget that reaches the memory already
+/// does, so what was said before it is never told to a later turn (#10166).
+/// A forget held for their yes, asked about once, or called unasked drops
+/// nothing.
 pub(crate) fn refused_forget_drops(name: &str, asked: bool) -> bool {
     matches!(
         name,
         crate::remember::FORGET | crate::remember::FORGET_EVERYTHING
     ) && asked
-        && forget_drops_talk()
 }
 
 /// A forget refused past the round's own checks (the late look in
 /// `tools`, a held forget's run, the never-kept note): it ran only because
 /// it was asked for, or their yes ran it. The drop waits for the round's
 /// calls to be answered, or the turn's end, never mid-call.
+#[cfg(not(test))]
 static REFUSED_FORGET_WAITS: AtomicBool = AtomicBool::new(false);
 
-/// [`REFUSED_FORGET_WAITS`] set for `name`'s refusal, with the switch.
+// Every test that refuses an asked forget drops now, so tests running
+// beside each other must not take or count one another's.
+#[cfg(test)]
+pub static REFUSED_FORGET_TALK_DROPS: PerTestThread = PerTestThread(&DROPS_HERE);
+#[cfg(test)]
+static REFUSED_FORGET_WAITS: PerTestThread = PerTestThread(&WAITS_HERE);
+#[cfg(test)]
+thread_local! {
+    static DROPS_HERE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static WAITS_HERE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The two statics above in a test build: each test's own thread's value.
+#[cfg(test)]
+pub struct PerTestThread(&'static std::thread::LocalKey<std::cell::Cell<u64>>);
+
+#[cfg(test)]
+impl PerTestThread {
+    pub fn load(&self, _: Ordering) -> u64 {
+        self.0.with(std::cell::Cell::get)
+    }
+
+    fn fetch_add(&self, more: u64, _: Ordering) {
+        self.0.with(|held| held.set(held.get() + more));
+    }
+
+    fn store(&self, on: bool, _: Ordering) {
+        self.0.with(|held| held.set(u64::from(on)));
+    }
+
+    fn swap(&self, on: bool, _: Ordering) -> bool {
+        self.0.with(|held| held.replace(u64::from(on)) != 0)
+    }
+}
+
+/// [`REFUSED_FORGET_WAITS`] set for `name`'s refusal.
 pub(crate) fn refused_forget_waits(name: &str) {
     if refused_forget_drops(name, true) {
         REFUSED_FORGET_WAITS.store(true, Ordering::Release);
@@ -1166,6 +1169,9 @@ pub(crate) fn take_refused_forget_wait() -> bool {
     REFUSED_FORGET_WAITS.swap(false, Ordering::AcqRel)
 }
 
+/// A forget they asked for, refused before the memory: the conversation's
+/// thread and running notes go (`thread::Thread::forget_talk`). `why`: the
+/// refusal, for the journal.
 pub(crate) fn drop_refused_forget_talk(why: &str) {
     crate::thread::THREAD
         .lock()
@@ -1173,7 +1179,7 @@ pub(crate) fn drop_refused_forget_talk(why: &str) {
         .forget_talk();
     REFUSED_FORGET_TALK_DROPS.fetch_add(1, Ordering::AcqRel);
     eprintln!(
-        "lamp-voice second: a forget they asked for was refused ({why}); the conversation's thread is dropped (LAMP_MEMORY_FORGET_DROPS_TALK)"
+        "lamp-voice second: a forget they asked for was refused ({why}); the conversation's thread is dropped"
     );
 }
 
@@ -6309,7 +6315,7 @@ impl Engine {
     /// the same scope and held for the same person's yes, which keeps it
     /// again (`LAMP_MEMORY_DOUBT_UNDOES`, C37). Needs the held forget's
     /// sight ([`Self::confirming_forgets_by_sight`]) and `forget` by id
-    /// (`LAMP_MEMORY_FORGET_ALL`); without either nothing is taken back. Off,
+    /// (with the Days memory); without either nothing is taken back. Off,
     /// as before: a doubt after the keep leaves it kept.
     pub fn undoing_doubted_keeps(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
@@ -25946,7 +25952,7 @@ async fn answer(
             ));
             let mut forgot_this_round = false;
             // A forget they asked for, refused before the memory
-            // (`LAMP_MEMORY_FORGET_DROPS_TALK`, #10166): the thread goes
+            // ([`refused_forget_drops`], #10166): the thread goes
             // once every call of the round is answered, never before, so no
             // call of it loses the line it was heard in.
             // Their yes to the one-face forget held, as the model judged

@@ -123,15 +123,14 @@ ghi `lamp-voice provider: a bare forget is not run: nothing was given just
 before and N shown could be meant, asked which`. Khi chưa cho thấy gì, mô
 hình hỏi họ muốn quên gì, và nhật ký ghi `lamp-voice provider: a bare forget
 is not run: nothing was given just before and nothing was shown, asked
-what`. Với `LAMP_MEMORY_FORGET_JUST_KEPT`, thứ vừa giữ của chính người đó
+what`. Với bộ nhớ Days, thứ vừa giữ của chính người đó
 vẫn là «cái đó» dù câu yêu cầu quên đọc lại ghi chú và mở một phiên mới,
 miễn phiên mới là của cùng người được nhận ra, trong vòng 60 giây
 (`remember::replace_session`; lamp-06c1, 11/11, bản 11450 và 11716: «Lamp,
 forget that.» 18 giây sau khi giữ chiếc ô, được thấy nói, lại hỏi là thứ nào
 trong 9 thứ đã cho thấy). Phiên của người khác, của phòng khi không nhận ra
 ai, hoặc một lần nhắc lại sau đó thì bỏ nó. Khi được báo hỏi là thứ nào, mô
-hình không bao giờ nói là không có gì để quên hay để xóa. Với
-`LAMP_MEMORY_FORGET_ABOUT`, `about` của mô hình chỉ chạy đúng như gọi khi
+hình không bao giờ nói là không có gì để quên hay để xóa. Với bộ nhớ Days, `about` của mô hình chỉ chạy đúng như gọi khi
 không nghe được gì hoặc các từ của nó có trong phần yêu cầu quên của câu;
 một `about` chưa từng được nói bị bỏ và lệnh quên được xem là không nêu tên
 (lamp-06c1, 9/11, bản 10824: «Lamp, forget that.» đi kèm một `about` 2 từ,
@@ -157,8 +156,7 @@ your coffee?» đi kèm `forget {}`, và đèn hỏi lại là thứ nào thay v
 được giữ mới nhất (`forget_last`), có thể không phải thứ nào trong hai thứ
 đã hỏi (P2 của Reviewer-lead trên #6575). Một `source_id` đã gợi lại mà
 mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hình, không bao
-giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên khi bật
-`LAMP_MEMORY_FORGET_ALL` (như trong sản phẩm) đèn hỏi là thứ nào thay vì
+giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
 câu đồng ý đó và lệnh quên của tuyến Live (`LAMP_VOICE_ROUTE=gemini`) đi qua
 cùng bước kiểm tra trong `tools::run_call_with_scope`, trong phạm vi của họ
@@ -401,8 +399,8 @@ recall's second version (#2176; tắt nếu không đặt, chỉ với client Da
 hai đường voice) bật trong bản sản phẩm từ 4/11, sau lần kiểm tra trên
 lamp-06c1 (build 10012): chỉ "my" thì không tìm thấy gì, "last week" có câu
 trả lời theo khoảng ngày. Cùng ngày, `LAMP_MEMORY_REPLACES` (#2510, lời sửa
-thay thế điều đang giữ) và `LAMP_MEMORY_FORGET_ABOUT` (#2176, quên những gì đã
-nói về một thứ) cũng bật trong bản sản phẩm sau lần kiểm tra của chúng.
+thay thế điều đang giữ) và việc quên theo `about` (#2176, quên những gì đã
+nói về một thứ, nay luôn bật) cũng bật trong bản sản phẩm sau lần kiểm tra của chúng.
 
 Khi `recall_v2` hỏi một ngày hay một khoảng ngày mà không có từ khóa, các ghi
 chú đang giữ được ưu tiên chiếm chỗ trong số kết quả có hạn trước các lượt hội
@@ -2142,8 +2140,7 @@ chạy theo lời ấy, không dùng tới miệng (ở trên).
 cái giá của PM trên #5627, sau khi 9 trên 9 lệnh quên của chính người chủ bị
 từ chối trên lamp-c0a4): ở đường thứ hai, một `forget` mà câu nghe được (hoặc
 id mà `recall` đưa) gọi đúng một điều đã giữ của họ
-(`remember::one_face_forget_target`, với bộ nhớ Days và
-`LAMP_MEMORY_FORGET_ALL`) không bị từ chối cũng không chạy ngay. Không gì bị
+(`remember::one_face_forget_target`, với bộ nhớ Days) không bị từ chối cũng không chạy ngay. Không gì bị
 xoá; lệnh được giữ như một lệnh quên theo id của điều ấy
 (`second_provider::ask_once_forget`, `HeldForget::one_face`), và mô hình được
 báo hỏi một lần, chỉ nêu chủ đề bằng chính lời của họ, bằng ngôn ngữ của họ
@@ -2250,8 +2247,7 @@ quên đang giữ chờ, và mọi lệnh quên sau đó của điều ấy kh�
 yêu cầu ấy không ghi vào journal và được đếm là một lệnh quên cho lượt quan
 sát (`remember::forget_called`), dù kết quả ra sao: chạy, giữ chờ lời «có»,
 hỏi lại một lần, hay bị từ chối trước khi tới bộ nhớ. Quyết định theo lời gọi,
-không bao giờ theo lời nói, như việc điều phối của đường Live đã làm. Với
-`LAMP_MEMORY_FORGET_DROPS_TALK` (#10166, bật trong sản phẩm), một lệnh quên
+không bao giờ theo lời nói, như việc điều phối của đường Live đã làm. Luôn bật (#10166): một lệnh quên
 do chính lời người đó yêu cầu ở câu này, hay một lệnh quên đang giữ, mà bị từ chối trước khi tới bộ nhớ (luật một khuôn
 mặt, trong vòng, sau cái nhìn muộn hay khi chạy một lệnh quên đang giữ; lời
 «có» cho lệnh quên đang giữ mà không thấy mặt họ nói; hoặc ghi chú «chưa từng

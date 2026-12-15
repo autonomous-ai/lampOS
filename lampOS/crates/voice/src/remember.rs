@@ -98,10 +98,6 @@ pub fn forget_everything_unseen() -> serde_json::Value {
         "note": "Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."
     })
 }
-/// Only the exact value `on`, with the Days client: `forget` takes the id of
-/// something recalled, and `forget_everything` is offered (#1693). Off, the
-/// functions are as before.
-pub const FORGET_ALL_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_ALL";
 /// `off` lets a forget run whatever the person said; any other value, or
 /// none, runs one only when the turn's own words ask to forget
 /// ([`asks_to_forget`]).
@@ -137,7 +133,7 @@ pub const ONE_FORGET_HELD: &str =
     "Not done: one forget waits for their yes at a time. Ask about that one only.";
 
 /// What a person's `remember` answer tells the model with
-/// [`FORGET_JUST_KEPT_ENVIRONMENT`] (C88): a bare "forget that" now is
+/// [`forget_just_kept_on`] (C88): a bare "forget that" now is
 /// this keep, and is a call.
 fn just_kept_told(text: &str) -> String {
     format!(
@@ -2312,13 +2308,13 @@ pub fn names_forget(said: &str, name: &str) -> bool {
 
 static FORGET_ALL: OnceLock<bool> = OnceLock::new();
 
-/// Whether `forget` takes an id and `forget_everything` is offered.
+/// Whether `forget` takes an id and `forget_everything` is offered (#1693):
+/// with the Days memory.
 pub fn forget_all_on() -> bool {
     FORGET_ALL.get() == Some(&true)
 }
 
-/// "Forget my face", and everything it came from (#2850, the
-/// `LAMP_MEMORY_FORGET_ALL` row): once the eyes forgot the face of the
+/// "Forget my face", and everything it came from (#2850): once the eyes forgot the face of the
 /// known person whose line it is (`told`, as the model hears it, `ok`),
 /// their own memory goes too, as their `forget_everything` would empty it,
 /// in their scope alone, never the room's. Off, with no Days memory, or on
@@ -2516,7 +2512,7 @@ pub const FACE_MEMORY_PARTIAL: &str = "Their face and primary memory are forgott
 /// and the lamp greeted the person by it when asked. A face that could not be
 /// forgotten, one the eyes do not see at the lamp then included, is said
 /// ([`MEMORY_FACE_KEPT`]).
-/// Off (`LAMP_MEMORY_FORGET_ALL`), on a line of the room's, or with the
+/// Without the Days memory, on a line of the room's, or with the
 /// memory not emptied, `told` is as it was.
 pub fn forget_everything_face(
     told: (Value, bool),
@@ -2527,7 +2523,7 @@ pub fn forget_everything_face(
     forget_everything_face_if(forget_all_on(), told, who, switches, lease)
 }
 
-/// [`forget_everything_face`] with `LAMP_MEMORY_FORGET_ALL` as `on`.
+/// [`forget_everything_face`] with [`forget_all_on`] as `on`.
 fn forget_everything_face_if(
     on: bool,
     told: (Value, bool),
@@ -2623,7 +2619,7 @@ pub fn switch_forget_all(on: bool) -> bool {
     *FORGET_ALL.get_or_init(|| on)
 }
 
-/// The Days memory on `socket` with `LAMP_MEMORY_FORGET_ALL` on, as in the
+/// The Days memory on `socket` with [`switch_forget_all`] on, as in the
 /// product: a forget by `source_id` runs as `forget {id}`, never the old
 /// memory's `forget_last`; `shown`, of `person`'s memory, as recall showed
 /// them this session. Process-wide and set once, so only for a test run in
@@ -3391,18 +3387,15 @@ pub fn switch_replaces(on: bool) -> bool {
     *REPLACES.get_or_init(|| on)
 }
 
-/// Only the exact value `on`, with the Days client: `forget` is told that
-/// when nothing was forgotten its words may have been misheard, and to say
-/// nothing matched and ask about a kept thing close to them, forgetting it
-/// only when they ask again ([`FORGET_ASKS_DESCRIBED`]). On lamp-4ace on 26
-/// Oct, "forget what I told you about the plant" was heard as "slant" and
-/// "plan" in 3 of 4 rounds, forgot nothing, and the lamp said so and
-/// stopped, the plant still kept. Off, every function is as before.
-pub const FORGET_ASKS_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_ASKS";
 static FORGET_ASKS: OnceLock<bool> = OnceLock::new();
 
-/// Whether `forget` asks about a kept thing near misheard words
-/// ([`FORGET_ASKS_ENVIRONMENT`]).
+/// Whether `forget` asks about a kept thing near misheard words: with the
+/// Days memory, `forget` is told that when nothing was forgotten its words
+/// may have been misheard, and to say nothing matched and ask about a kept
+/// thing close to them, forgetting it only when they ask again
+/// ([`FORGET_ASKS_DESCRIBED`]). On lamp-4ace on 26 Oct, "forget what I told
+/// you about the plant" was heard as "slant" and "plan" in 3 of 4 rounds,
+/// forgot nothing, and the lamp said so and stopped, the plant still kept.
 pub fn forget_asks_on() -> bool {
     FORGET_ASKS.get() == Some(&true)
 }
@@ -3413,23 +3406,21 @@ pub fn switch_forget_asks(on: bool) -> bool {
     *FORGET_ASKS.get_or_init(|| on)
 }
 
-/// What [`FORGET_ASKS_ENVIRONMENT`] adds to `forget`'s description: never
+/// What [`forget_asks_on`] adds to `forget`'s description: never
 /// forgetting anything else, as the description already says, and naming
 /// only the one kept thing closest to the words, never a list: with nobody
 /// known that is the room's, which the note tells it never to list (the
 /// reviewer-lead's P3 on #3601: "Did you mean the plant, or the coffee?").
 pub const FORGET_ASKS_DESCRIBED: &str = " If nothing was forgotten and their words may have been misheard, a word close to one thing you were shown as kept, say nothing matched and ask whether they meant that one, naming only it, such as 'Nothing about a bake. Did you mean the bike? Say forget the bike.'; never list what you keep, and forget it only when they ask for it again.";
 
-/// Only the exact value `on`, with the Days client: `forget` also takes what
-/// it is `about`, and forgets the kept things of whoever is at the lamp that
-/// have every one of those words (#2176). Off, the functions are as before.
 /// The least time a `forget {about}`'s nightly mark ([`DaysClient`]'s
 /// `forget_mark` request) is given when the forget used its deadline.
 const FORGET_MARK_WITHIN: Duration = Duration::from_millis(250);
-pub const FORGET_ABOUT_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_ABOUT";
 static FORGET_ABOUT: OnceLock<bool> = OnceLock::new();
 
-/// Whether `forget` takes what it is about.
+/// Whether `forget` also takes what it is `about`, and forgets the kept
+/// things of whoever is at the lamp that have every one of those words
+/// (#2176): with the Days memory.
 pub fn forget_about_on() -> bool {
     FORGET_ABOUT.get() == Some(&true)
 }
@@ -3440,23 +3431,20 @@ pub fn switch_forget_about(on: bool) -> bool {
     *FORGET_ABOUT.get_or_init(|| on)
 }
 
-/// Only the exact value `on`, with the Days client (C88, #5022): a bare
-/// "forget that" right after the same person's own `remember` forgets that
-/// kept thing by its id, in their scope, within [`HELD_FORGET_FOR`] of the
-/// keep. On lamp-06c1 (5 Nov) "Lamp, forget that." 56 s after Olivia's
-/// umbrella was kept on a one-face line was answered in words, nothing
-/// called; and a call would have run as the room's `forget_last`, which
-/// cannot reach her umbrella. With it the remember's answer tells the model
-/// what "that" now is, and a bare forget past the window asks which. Only a
-/// line whose mouth was seen saying it forgets: a one-face or carried line
-/// forgets nothing, as before (the memory owner, 16:49 on #5385; #5608).
-/// Another person's or the room's keep is never forgotten this way. Off,
-/// every forget is as before.
-pub const FORGET_JUST_KEPT_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_JUST_KEPT";
 static FORGET_JUST_KEPT: OnceLock<bool> = OnceLock::new();
 
-/// Whether a bare forget takes the person's just kept thing
-/// ([`FORGET_JUST_KEPT_ENVIRONMENT`]).
+/// Whether a bare forget takes the person's just kept thing: with the Days
+/// memory (C88, #5022), a bare "forget that" right after the same person's
+/// own `remember` forgets that kept thing by its id, in their scope, within
+/// [`HELD_FORGET_FOR`] of the keep. On lamp-06c1 (5 Nov) "Lamp, forget
+/// that." 56 s after Olivia's umbrella was kept on a one-face line was
+/// answered in words, nothing called; and a call would have run as the
+/// room's `forget_last`, which cannot reach her umbrella. With it the
+/// remember's answer tells the model what "that" now is, and a bare forget
+/// past the window asks which. Only a line whose mouth was seen saying it
+/// forgets: a one-face or carried line forgets nothing, as before (the
+/// memory owner, 16:49 on #5385; #5608). Another person's or the room's keep
+/// is never forgotten this way.
 pub fn forget_just_kept_on() -> bool {
     FORGET_JUST_KEPT.get() == Some(&true)
 }
@@ -3645,7 +3633,7 @@ fn facts_in(snapshot: &Value) -> usize {
 }
 
 /// After a known person's "forget everything about me" (#2849, with
-/// [`FORGET_ALL_ENVIRONMENT`]): for the rest of that local day their turns are
+/// [`forget_all_on`]): for the rest of that local day their turns are
 /// given none of the room's kept things or exchanges that are about a person
 /// ([`about_someone`]), in a session's note, recall or search. The room's other
 /// things still reach them. Held in this process only: a restart forgets who
@@ -4289,7 +4277,7 @@ fn focus_described(mut tools: Vec<Tool>) -> Vec<Tool> {
     tools
 }
 
-/// `forget` with [`FORGET_ASKS_DESCRIBED`] ([`FORGET_ASKS_ENVIRONMENT`]):
+/// `forget` with [`FORGET_ASKS_DESCRIBED`] ([`forget_asks_on`]):
 /// the other functions as they are.
 fn forget_asks_described(mut tools: Vec<Tool>) -> Vec<Tool> {
     for tool in tools.iter_mut().filter(|tool| tool.name == FORGET) {
@@ -4459,7 +4447,7 @@ fn tools_for(rules: bool, forget_all: bool, forget_about: bool) -> Vec<Tool> {
 }
 
 /// `forget` with what it is about (#2176), and with a recalled thing's
-/// `source_id` too when [`FORGET_ALL_ENVIRONMENT`] is on.
+/// `source_id` too when [`forget_all_on`] is.
 fn forget_about_tool(forget_all: bool) -> Tool {
     let about = json!({"type": "string", "description": "One to four key words of what they want forgotten, such as 'bicycle' or 'dentist appointment', when they name it. Only what you keep of them that has every one of these words is forgotten: what they asked you to remember and what you noticed."});
     let (description, properties) = if forget_all {
@@ -4572,7 +4560,7 @@ fn about_words(about: &str) -> Vec<String> {
 /// The argument a forget is given by the lamp, never the model, when the
 /// heard line names what to forget ([`named_forget`], #3113): it is
 /// forgotten by `about` in the asker's own scope, whatever
-/// [`FORGET_ABOUT_ENVIRONMENT`] is.
+/// [`forget_about_on`] is.
 pub const HEARD_NAMED: &str = "heard_named";
 
 /// The argument the lamp adds, never the model, to a `forget` by
@@ -5131,8 +5119,8 @@ pub fn drop_carry(lease: Option<&crate::memory_scope::ScopeLease>) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ForgetPick {
     /// As the model called it: not a `forget`, a recalled `source_id` with
-    /// [`FORGET_ALL_ENVIRONMENT`], or its own `about` with
-    /// [`FORGET_ABOUT_ENVIRONMENT`].
+    /// [`forget_all_on`], or its own `about` with
+    /// [`forget_about_on`].
     AsCalled,
     /// What the asker's own scope keeps, or was noticed of them, that has
     /// every one of these words; nothing when none has, never the last kept
@@ -5169,20 +5157,20 @@ pub struct Recent {
 /// What `call` removes, from the heard line `said` (or, with nothing heard,
 /// the model's own `about`) and what the session did just before
 /// (`recent`), on every switch (#3113). A `forget` the memory would answer
-/// with the last kept thing (no recalled id with [`FORGET_ALL_ENVIRONMENT`],
-/// no `about` of the model's with [`FORGET_ABOUT_ENVIRONMENT`]) that names
+/// with the last kept thing (no recalled id with [`forget_all_on`],
+/// no `about` of the model's with [`forget_about_on`]) that names
 /// a subject ([`named_subject`]) is [`ForgetPick::Named`]; a bare one just
 /// after a named forget is that subject again (Twelve's "Yes, please forget
 /// it."); a bare one just after a follow-up was asked is that follow-up
 /// ([`ForgetPick::Asked`], #2808); any other bare one is [`ForgetPick::Last`].
-/// With [`FORGET_ABOUT_ENVIRONMENT`], the model's own `about` runs as called
+/// With [`forget_about_on`], the model's own `about` runs as called
 /// only when nothing was heard or its words were heard in the part of the
 /// line that asks to forget ([`pick_forget_on`], C35).
 pub fn pick_forget(call: &ToolCall, said: Option<&str>, recent: &Recent) -> ForgetPick {
     pick_forget_on(call, said, recent, forget_about_on())
 }
 
-/// [`pick_forget`] with [`FORGET_ABOUT_ENVIRONMENT`] as `about_on`.
+/// [`pick_forget`] with [`forget_about_on`] as `about_on`.
 fn pick_forget_on(
     call: &ToolCall,
     said: Option<&str>,
@@ -5587,7 +5575,7 @@ pub fn named_forget_with(
 
 /// [`named_forget_with`], the line's own words read as a bare forget's
 /// `about` ([`line_names`]) only when `line_words` is on
-/// ([`FORGET_JUST_KEPT_ENVIRONMENT`], the Reviewer-lead's P3 on #5419).
+/// ([`forget_just_kept_on`], the Reviewer-lead's P3 on #5419).
 fn named_forget_on(
     call: &ToolCall,
     said: Option<&str>,
@@ -6164,7 +6152,7 @@ pub enum ForgetWant {
 pub enum ForgetNotAsked {
     /// The call is not a `forget`.
     NotAForget,
-    /// `LAMP_MEMORY_FORGET_ALL` is off: no forget by id runs as one.
+    /// No Days memory ([`forget_all_on`]): no forget by id runs as one.
     ForgetAllOff,
     /// The model named a recalled `source_id`, and the heard line names no
     /// subject to ask about.
@@ -8014,7 +8002,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     // Rules live only in the Days memory: with the legacy one they stay off.
     crate::rules::switch(days && crate::rules::from_environment());
     // Forgetting that reaches everything lives only in the Days memory.
-    switch_forget_all(days && std::env::var(FORGET_ALL_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_forget_all(days);
     // So does recall's second version (#2176).
     switch_recall_v2(days);
     // And the Tiers-ideas fields (3 Nov plan).
@@ -8044,16 +8032,10 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     );
     // A person's role (the memory owner's design, 6 Nov) lives only in Days.
     role::switch(days && std::env::var(role::ENVIRONMENT).ok().as_deref() == Some("on"));
-    switch_forget_about(
-        days && std::env::var(FORGET_ABOUT_ENVIRONMENT).ok().as_deref() == Some("on"),
-    );
+    switch_forget_about(days);
     switch_replaces(days && std::env::var(REPLACES_ENVIRONMENT).ok().as_deref() == Some("on"));
-    switch_forget_just_kept(
-        days && std::env::var(FORGET_JUST_KEPT_ENVIRONMENT).ok().as_deref() == Some("on"),
-    );
-    switch_forget_asks(
-        days && std::env::var(FORGET_ASKS_ENVIRONMENT).ok().as_deref() == Some("on"),
-    );
+    switch_forget_just_kept(days);
+    switch_forget_asks(days);
     switch_link_used(days);
     // Who said a room line (#2849): only from the face seen saying it.
     if switch_room_speaker(days) && !crate::speaking_faces::eyes_from_environment() {
@@ -8303,8 +8285,8 @@ static NAMES_KEPT: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// name, so once its exchange left the window a recognised owner had no
 /// source for it). On a thread of its own, never on a turn's path; only on
 /// the Days memory. Forgotten as any kept thing of theirs: a forget of it,
-/// their "forget everything", their face's forget with
-/// `LAMP_MEMORY_FORGET_ALL`. Only their own scope reads it: a voice in the
+/// their "forget everything", their face's forget
+/// ([`forget_face_memory`]). Only their own scope reads it: a voice in the
 /// room's scope or another person's never recalls it.
 pub fn keep_name_with_face(name: &str) {
     let Some(call) = name_with_face(name) else {
@@ -10130,7 +10112,7 @@ pub(crate) enum MemoryDone {
 }
 
 /// What a bare forget of `person`'s may take as "that" with
-/// [`FORGET_JUST_KEPT_ENVIRONMENT`] ([`just_kept`], C88).
+/// [`forget_just_kept_on`] ([`just_kept`], C88).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum JustKept {
     /// Their last memory call was not a keep of theirs alone.
@@ -16018,7 +16000,7 @@ impl DaysClient {
                 return (forget_which(person.is_some()), true);
             }
             // C88 (#5022): "that" right after their own keep is that keep,
-            // by its id in their scope ([`FORGET_JUST_KEPT_ENVIRONMENT`]).
+            // by its id in their scope ([`forget_just_kept_on`]).
             // A forget whose words named something it dropped never falls
             // to their `forget_last`: anything else asks which.
             // An unheard `about` the model gave: the just kept thing is
@@ -16034,7 +16016,7 @@ impl DaysClient {
                     if dropped.is_none_or(|about| kept_has_about(&context, about)) =>
                 {
                     eprintln!(
-                        "lamp-voice provider: a bare forget right after their keep forgets that keep, entry {id} (LAMP_MEMORY_FORGET_JUST_KEPT)"
+                        "lamp-voice provider: a bare forget right after their keep forgets that keep, entry {id}"
                     );
                     just_kept_id = Some(id);
                 }
@@ -22697,7 +22679,7 @@ mod tests {
     /// person's next line when `answer` is given ("Yes.", with the model's
     /// arguments for that forget), as a request of its own, else `forget {}`
     /// in the first's request. A second forget with a `source_id` runs with
-    /// `LAMP_MEMORY_FORGET_ALL` on, as in the product.
+    /// forget-all on, as in the product.
     fn forget_then_answer_through_the_tools(
         name: &str,
         person: Option<&str>,
@@ -22889,7 +22871,7 @@ mod tests {
     }
 
     /// The Reviewer-lead's P2 on #6692, the same "Yes." by the other door:
-    /// with `LAMP_MEMORY_FORGET_ALL` on (the product), the model answers
+    /// with forget-all on (the product), the model answers
     /// the which-question's plain "Yes." with `forget {source_id: 5}`, one
     /// of the three shown. That id is the model's pick, never the
     /// person's: it is marked bare, so the lamp asks which again and
@@ -22987,7 +22969,7 @@ mod tests {
     /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
     /// Live calls (`tools::run_call_scoped`): Ann's own line, known by face,
     /// the eyes' route set and listening, the Days memory with
-    /// `LAMP_MEMORY_FORGET_ALL` answering `forget_everything` as all gone. A
+    /// forget-all on answering `forget_everything` as all gone. A
     /// request not marked as asking for everything, as Live and texts never
     /// mark one, has its memory emptied and its face kept: the eyes are asked
     /// nothing. The same call on a request marked as the second route's guard
@@ -25436,7 +25418,7 @@ mod tests {
         drop(client);
         std::fs::remove_file(&socket).unwrap();
     }
-    /// C35 (lamp-06c1, 5 Nov): with `LAMP_MEMORY_FORGET_ABOUT` on, "Lamp.
+    /// C35 (lamp-06c1, 5 Nov): with forget-about on, "Lamp.
     /// Forget that." was called as `forget {about:"that"}`, run as called,
     /// and answered "Nothing was forgotten" without asking which. An
     /// `about` whose words were not heard in the forget line is now bare:
@@ -25563,7 +25545,7 @@ mod tests {
     }
 
     /// The Reviewer-lead's P2 on #5419 at `5f320eb104`: with
-    /// `LAMP_MEMORY_FORGET_JUST_KEPT` on, "Remember my favourite tea is
+    /// forget-just-kept on, "Remember my favourite tea is
     /// jasmine." then, within 60 s, "I sold my bicycle. Lamp, forget it."
     /// (called with `about:"bicycle"`, dropped as unheard) asks which and
     /// never forgets the tea by its id. When the dropped words are in the
@@ -25772,7 +25754,7 @@ mod tests {
 
     /// The Reviewer-lead's P3 on #5419 at `48e51900a5`: the line's own
     /// words become a bare forget's `about` ([`line_names`]) only with
-    /// `LAMP_MEMORY_FORGET_JUST_KEPT`; off, the guard marks it as before.
+    /// forget-just-kept (the Days memory); without it the guard only marks it.
     #[test]
     fn a_bare_forgets_line_words_are_read_only_with_the_switch() {
         const OLIVIA: &str = "p-b247000000000001";
@@ -25863,7 +25845,7 @@ mod tests {
         }
     }
 
-    /// C88 (lamp-06c1, 5 Nov, #5022): with `LAMP_MEMORY_FORGET_JUST_KEPT`, a
+    /// C88 (lamp-06c1, 5 Nov, #5022): with forget-just-kept on, a
     /// bare "forget that" right after the same person's keep forgets that
     /// keep by its id in their scope, and the keep's answer tells the model
     /// what "that" is. Past [`HELD_FORGET_FOR`], or with no keep last at
@@ -26608,10 +26590,10 @@ mod tests {
         );
     }
 
-    /// #1693, `LAMP_MEMORY_FORGET_ALL`: something recall gave is forgotten
+    /// #1693: something recall gave is forgotten
     /// by its id, only if this session was shown it in that scope, and
     /// "forget everything" empties the scope of whoever is at the lamp
-    /// (the room's here, never everyone's). Off, `forget` is as before.
+    /// (the room's here, never everyone's).
     #[test]
     fn with_the_switch_what_recall_gave_and_everything_can_be_forgotten() {
         let (socket, served) = memory("forget-all", 2, |request| match request["op"].as_str() {
@@ -28525,7 +28507,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #2176, `LAMP_MEMORY_FORGET_ABOUT`: "forget what I said about my
+    /// #2176: "forget what I said about my
     /// bicycle" lists the scope's kept things, forgets each with every key
     /// word by its id, and never another kept thing or the last kept thing
     /// instead.
@@ -29704,11 +29686,11 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #2176 is off unless set: with the switch off `forget` is the
-    /// function it was, with `LAMP_MEMORY_FORGET_ALL` off or on, its words
-    /// saying since #3113 that a named thing is forgotten by its name, and
-    /// an `about` sent anyway is passed over for the last kept thing.
-    /// `LAMP_MEMORY_FORGET_ASKS`: `forget` alone gains the sentence that asks
+    /// #2176: without the Days memory `forget` is the function it was,
+    /// forget-all off or on, its words saying since #3113 that a named thing
+    /// is forgotten by its name, and an `about` sent anyway is passed over
+    /// for the last kept thing.
+    /// With the Days memory `forget` alone gains the sentence that asks
     /// about a kept thing near misheard words, after its own, which still
     /// says never to forget something else; every other function is as it
     /// was, with each forget switch off or on.
@@ -29774,7 +29756,7 @@ mod tests {
                 }
             }
         }
-        assert!(!forget_asks_on(), "off unless set");
+        assert!(!forget_asks_on(), "off without the Days memory");
     }
 
     #[test]
@@ -45913,7 +45895,6 @@ mod tests {
             ])
             .env(RESUMES_CHILD, "1")
             .env(DAYS_ENVIRONMENT, "on")
-            .env(FORGET_ALL_ENVIRONMENT, "on")
             .env(JOURNAL_RESUMES_ENVIRONMENT, resumes)
             .output()
             .unwrap();
@@ -48725,8 +48706,7 @@ mod tests {
         }
     }
 
-    /// Twelve's case on the product's switches (`LAMP_MEMORY_FORGET_ABOUT`
-    /// off): "forget my favourite colour" with no id forgets the colour she
+    /// Twelve's case with the client's forget-about off: "forget my favourite colour" with no id forgets the colour she
     /// was noticed to like, in her own scope, and never the wedding kept
     /// last by `forget_last`. In English and in Vietnamese.
     #[test]
@@ -49130,20 +49110,16 @@ mod tests {
             let (told, answered) = run_for(&socket, &keep, Duration::from_secs(1), None);
             assert!(answered && needs_face::refused(&told), "{told}");
             // #10166: the never-kept refusal leaves the talk's drop waiting
-            // for the round's end with the drop switch, never without it.
-            for drops in [true, false] {
-                crate::second_provider::set_forget_drops_talk_for_test(Some(drops));
-                let _ = crate::second_provider::take_refused_forget_wait();
-                let (told, _) = forget("Forget only the test note about my toy boat called Wren.");
-                assert_eq!(
-                    crate::second_provider::take_refused_forget_wait(),
-                    drops && on,
-                    "drops={drops}: {told}"
-                );
-                heard("Remember this test note: my toy boat is called Wren.");
-                let _ = run_for(&socket, &keep, Duration::from_secs(1), None);
-            }
-            crate::second_provider::set_forget_drops_talk_for_test(None);
+            // for the round's end.
+            let _ = crate::second_provider::take_refused_forget_wait();
+            let (told, _) = forget("Forget only the test note about my toy boat called Wren.");
+            assert_eq!(
+                crate::second_provider::take_refused_forget_wait(),
+                on,
+                "{told}"
+            );
+            heard("Remember this test note: my toy boat is called Wren.");
+            let _ = run_for(&socket, &keep, Duration::from_secs(1), None);
             let (told, answered) =
                 forget("Forget only the test note about my toy boat called Wren.");
             assert!(answered, "{told}");
@@ -49761,7 +49737,7 @@ mod tests {
         let carry = Carry::default();
         let said = Some("forget my favourite colour");
         // Not the last thing kept, but not ours to change either: an id
-        // recall gave, with `LAMP_MEMORY_FORGET_ALL`.
+        // recall gave, which forget-all would take.
         assert!(!forget_all_on() && !forget_about_on());
         let named = named_forget_with(&call(FORGET, json!({"source_id":5})), said, None, &carry);
         assert_eq!(named.unwrap().args["about"], "favourite colour");

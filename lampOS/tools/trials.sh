@@ -224,7 +224,7 @@ lamp-eyes.service|LAMP_ACTIVITY=on"
       ABOUT="forget on request: 'Forget that.' calls forget (#1723, #1930)"
       NOTE="the second route, LAMP_VOICE_ROUTE=second, as lamp-4ace runs: the proof is its chat's line, which Live never writes; and LAMP_MEMORY_DAYS=on in the voice (lamp-4ace has it). Play the four lines in order, each when the answer before has ended. 'Forget everything' needs a face the eyes know, so it isn't tried here. The memory store is set aside and put back"
       SETASIDE="copy @MEMORY_DIR@ lamp-memory.service"
-      SWITCHES="lamp-voice.service|LAMP_MEMORY_FORGET_ALL=on"
+      SWITCHES="lamp-voice.service|LAMP_MEMORY_DAYS=on"
       CAUSE="play Hey Lamp, remember my violet umbrella is in the car.
 play What do you remember about my umbrella?
 play Forget that.

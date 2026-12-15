@@ -1294,8 +1294,8 @@ this room" until someone asks to be recognised.
     written for answers `{"error":"storage"}`, as a failed forget does.
   - **A forget is the face only, the eyes' side.** The eyes forget the
     face alone. "Forget my face" at the lamp leaves what memory keeps for
-    that person, unless they also say "forget everything", or
-    `LAMP_MEMORY_FORGET_ALL=on` (#2850): then, once the eyes forgot the face
+    that person, unless they also say "forget everything", or the voice has the Days
+    memory (#2850): then, once the eyes forgot the face
     of the known person whose line it is, the voice empties their memory as
     their `forget_everything` would (their scope only, never the room's;
     memory.md). The voice asks the eyes for that person under the name the
