@@ -96,6 +96,30 @@ fn compare(name: &str, actual: &[u8]) {
             )
             .into_bytes();
     }
+    // #10790 deliberately turns the expression model on in the product: `,expression` and its comment in both
+    // units' LAMP_EYES_NPU line. Keep the original fixtures and allow only this exact change.
+    let expression = [
+        (
+            "product/lamp-eyes.service",
+            "# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its\n\
+             # answer (#1671; the owner's decision, 15 Dec, relayed by scholes on #10529, approves its AffectNet training).\n",
+        ),
+        (
+            "product/lamp-npu.service",
+            "# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the\n\
+             # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.\n",
+        ),
+    ];
+    if let Some((_, comment)) = expression.iter().find(|(unit, _)| *unit == name) {
+        expected = String::from_utf8(expected)
+            .unwrap()
+            .replacen(
+                "Environment=LAMP_EYES_NPU=on,mesh,print,asd\n",
+                &format!("{comment}Environment=LAMP_EYES_NPU=on,mesh,print,asd,expression\n"),
+                1,
+            )
+            .into_bytes();
+    }
     if actual != expected {
         let offset = actual
             .iter()

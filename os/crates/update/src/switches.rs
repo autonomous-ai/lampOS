@@ -423,7 +423,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             environment(eyes).get("LAMP_EYES_NPU"),
-            Some("on,mesh,print,asd")
+            Some("on,mesh,print,asd,expression")
         );
         assert_eq!(
             environment(npu).get("LAMP_EYES_NPU"),

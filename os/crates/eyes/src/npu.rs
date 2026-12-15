@@ -131,9 +131,10 @@ impl Mode {
 }
 
 /// The whole switch: the detector's mode, whether the mesh goes too, the
-/// print's mode, if it goes, and whether the eyes may ask Light-ASD's two
+/// print's mode, if it goes, whether the eyes may ask Light-ASD's two
 /// encoders (`,asd`, #9157; the speaking read asks them only with
-/// `LAMP_EYES_SPEAKING_ASD`, [`crate::asd`]).
+/// `LAMP_EYES_SPEAKING_ASD`, [`crate::asd`]), and whether the seems read
+/// asks the expression model (`,expression`, #1671).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
@@ -143,6 +144,9 @@ pub struct Switch {
     /// so the same line serves both units; the eyes' read that asks them
     /// is its own switch (`LAMP_EYES_SPEAKING_ASD`).
     pub asd: bool,
+    /// `,expression`: the seems read (`--seems-blendshapes`) asks lamp-npu's
+    /// `expression` op for the near face's mood ([`crate::expression`]).
+    pub expression: bool,
 }
 
 impl Switch {
@@ -151,17 +155,18 @@ impl Switch {
         mesh: false,
         print: None,
         asd: false,
+        expression: false,
     };
 
     /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
-    /// and `,asd`, each once, in any order: `shadow,mesh`,
-    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd`. Unset, empty or `off` is off;
+    /// `,asd` and `,expression`, each once, in any order: `shadow,mesh`,
+    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd,expression`. Unset, empty or `off` is off;
     /// anything else (`mesh` or `print` alone, after `off`, twice, or
     /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, and ,asd: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd and ,expression: off",
                 value.unwrap_or("")
             )
         };
@@ -172,6 +177,7 @@ impl Switch {
             mesh: false,
             print: None,
             asd: false,
+            expression: false,
         };
         for part in parts {
             match part {
@@ -180,6 +186,7 @@ impl Switch {
                 "print" if switch.print.is_none() => switch.print = Some(mode),
                 "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
                 "asd" if !switch.asd => switch.asd = true,
+                "expression" if !switch.expression => switch.expression = true,
                 _ => return Err(refused()),
             }
         }
@@ -858,6 +865,43 @@ pub fn ask_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswe
         landmarks,
         took: began.elapsed(),
     })
+}
+
+/// The ask's line for one face of the expression read (#1671).
+pub fn expression_ask_line() -> Value {
+    json!({"op": "expression", "width": crate::expression::SIDE, "height": crate::expression::SIDE, "layout": "rgb_interleaved", "bytes": crate::expression::BYTES})
+}
+
+/// The eight scores tensor an answer describes: `[1, 8]`.
+pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let [described] = tensors else {
+        return Err(format!("{} tensors, not 1", tensors.len()));
+    };
+    if described["dims"] != json!([1, 8]) {
+        return Err(format!("scores of {}, not [1, 8]", described["dims"]));
+    }
+    let scores = dequantise(described, bytes)?;
+    if scores.len() != 8 || scores.iter().any(|score| !score.is_finite()) {
+        return Err("not eight scores".to_owned());
+    }
+    Ok(scores)
+}
+
+/// How long the seems thread waits for lamp-npu's expression answer: off
+/// the look, so longer than a look's [`WAIT`].
+pub const EXPRESSION_WAIT: Duration = Duration::from_millis(400);
+
+/// Asks the socket at `socket` for one face's eight expression scores
+/// (`face`: [`crate::expression::face_bytes`]), within `wait`.
+pub fn ask_expression(socket: &Path, face: &[u8], wait: Duration) -> Result<Vec<f32>, Failure> {
+    if face.len() != crate::expression::BYTES {
+        return Err(Failure::Failed(format!("a face of {} bytes", face.len())));
+    }
+    let (answer, bytes) = exchange(socket, &expression_ask_line(), face, wait)?;
+    let tensors = answer["tensors"]
+        .as_array()
+        .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
+    expression_scores_of(tensors, &bytes).map_err(Failure::Failed)
 }
 
 /// A face's eyes apart, in the pixels of the picture the detector ran on.
