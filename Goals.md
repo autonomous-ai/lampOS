@@ -114,7 +114,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 | ✓ 86% of memory asks answered right | 86% | 89.9% | memory-builder (leo-super-dev) | **Key result:** ≥ 86% strict (293 of 340) on the 1208 yardstick, ON and PROD alike, 0 leaks, replies p90 ≤ +0.7 s (accepted by Leo 9 Dec; the fix later in #9956); due Sat 12 Dec (95% word, 90% strict the stretch) **Progress:** **89.9% strict (133 of 148), 9 of 13 owners, on stable 20631: met (goal ≥ 86%).** The 45 asks the same-caller hold kept are outside the count; one speaker's 4 asks were not measured. Earlier: 84% strict ON, 241 of 286 on build 19938 **Next:** **Done 14 Dec.** Met ([the Lead, Tue 05:54](https://github.com/autonomous-ai/lampOS/issues/9961#issuecomment-7716647243); sources: each builder's close-out on #9674) |
 | ✓ 1 new memory chain on stable | 1 | yes | memory-builder (leo-super-dev) | **Key result:** promoted to stable **Progress:** Done Fri: #9933, the chain's unit lines, is on stable in 19764 (17:18), [the Lead, 17:40](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7617766971). Earlier: no → yes, 19145 → done. Gate 1456 PASS 10 Dec 06:24, promoted 07:17; lamp-dbda runs it since 07:31 ([#9961](https://github.com/autonomous-ai/lampOS/issues/9961#issuecomment-7570535591)); no update **Next:** #9933 next; batches 2-4 wait on their ROWs, at memory-builder's times; due Fri 11 Dec |
 
-## Platform
+## Developers
 
 **One SDK developers love**
 
