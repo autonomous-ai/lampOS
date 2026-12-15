@@ -348,8 +348,7 @@ and none of the skills' own (`crate::use_skill`):
     turn's own words set (`stop_scope`, its word map in `KIND_WORDS`), over
     the model's, only when they give a clear scope (a kind's word right after
     "about", "about my" or "for my", the nudges in general, or a kind's
-    word right before "nudge", "reminder", "one", "hint", "suggestion",
-    "tip", "prompt" or "alert"); anything
+    word right before "nudge", "reminder" or "one"); anything
     else, "it" and "that one" among it, leaves the model's. English only
     for now. Read only for
     such a call, from the skills' tools file, with no model call; the
