@@ -303,7 +303,7 @@ def test_the_picture_itself_only_when_asked_for_and_allowed(bridge):
     assert "picture" not in {each["name"]: each for each in Server("x").tools()}["lamp_read"]["inputSchema"]["properties"]
 
 
-@pytest.mark.parametrize("topic", ["privacy/switch", "privacy/state", "voice/permission"])
+@pytest.mark.parametrize("topic", ["privacy/switch", "privacy/state", "voice/permission", "voice/camera_permit"])
 def test_publishing_a_privacy_permission_needs_both_flags(bridge, topic):
     acting = server(bridge, actions=True)
     try:

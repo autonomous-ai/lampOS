@@ -2770,11 +2770,10 @@ fn a_really_closed_reading_is_not_ridden() {
 #[test]
 fn a_ridden_gap_gives_the_camera_and_the_eyes_nothing_until_it_reopens() {
     let said = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let nobody = std::path::PathBuf::from(format!("/tmp/lvw-eyes-{}.sock", std::process::id()));
+    let nobody = std::path::PathBuf::from(format!("/tmp/lvw-eyes-{}", std::process::id()));
     TEST_EYES.with(|eyes| {
         *eyes.borrow_mut() = Some(
-            crate::body_link::EyesLink::to(nobody)
-                .unwrap()
+            crate::body_link::EyesLink::on(lamp_bus::Bus::new(&nobody).unwrap())
                 .logging(said.clone()),
         )
     });
@@ -2782,6 +2781,7 @@ fn a_ridden_gap_gives_the_camera_and_the_eyes_nothing_until_it_reopens() {
     let (ran, _) = gap_run(1_500_000, (300_000, 600_000), None);
     RIG_CAMERA.with(|on| on.set(false));
     TEST_EYES.with(|eyes| eyes.borrow_mut().take());
+    let _ = std::fs::remove_dir_all(&nobody);
     let (gap_at, _) = gap_marks(&ran, "began")[0];
     let (open_at, _) = gap_marks(&ran, "reopened")[0];
     let said = said.lock().unwrap().clone();

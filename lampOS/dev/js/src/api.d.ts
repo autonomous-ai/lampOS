@@ -115,7 +115,7 @@ export declare const topics: {
   readonly expression_state: Topic<"expression/state", ExpressionState>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
-  /** The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… */
+  /** The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r… */
   readonly eyes_camera_closed: Topic<"eyes/camera_closed", CameraClosed>;
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   readonly eyes_near: Topic<"eyes/near", EyesNear>;
@@ -259,6 +259,8 @@ export declare const topics: {
   readonly voice_activity: Topic<"voice/activity", PersonActivity>;
   /** A hello is due and held for the policy: published by the voice until #2825 removed its own hello, published by nobody now; the policy puts a skill's hello ask as one (speaking-first.md): the arriva… */
   readonly voice_arrival: Topic<"voice/arrival", VoiceArrival>;
+  /** Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no ask… */
+  readonly voice_camera_permit: Topic<"voice/camera_permit", CameraPermit>;
   /** What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`… */
   readonly voice_decision: Topic<"voice/decision", VoiceDecision>;
   /** A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool… */
@@ -299,7 +301,7 @@ export declare const topics: {
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
-  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
+  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking`… */
   readonly world_state: Topic<"world/state", WorldState>;
 };
 
@@ -479,8 +481,11 @@ export type ButtonControlState = { name: string; pressed: boolean; armed: boolea
 /** What a call was to. */
 export type CallKind = "stt" | "llm" | "tts" | "tool" | "app" | "memory" | "task";
 
-/** The eyes' receipt that the camera was closed for one close the voice asked about (`{"close_receipt":N}` on the permit socket, #1802): sent once the camera is shut, never while it is open. */
+/** The eyes' receipt that the camera was closed for one close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): sent once the camera is shut, never while it is open. */
 export type CameraClosed = { close: number; released: boolean };
+
+/** Whether the camera may be open: the voice's grant to the eyes (`voice/camera_permit`, #10152; until then the datagrams on the eyes' `permit.sock`). */
+export type CameraPermit = { allowed: boolean; close_receipt?: number | null };
 
 /** How a call failed. */
 export type CaseOutcome = "error" | "timeout" | "refused";

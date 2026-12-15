@@ -4,6 +4,7 @@
 //! (docs/tools.md): one line in, one line out, on a connection of its own.
 
 use crate::{Executive, Function, Outcome, catalog_file, light::Light, sound::Mixer};
+use lamp_bus::service::{Request, Server, Writer};
 use serde_json::Value;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -72,10 +73,71 @@ fn forget_asked(request: &Value) -> Option<&str> {
         .flatten()
 }
 
+const SERVICE: &str = "actions/call";
+const TYPE: &str = "lamp_msgs/ActionsCall";
+const CALLERS: &[Writer] = &[
+    Writer::new("lamp-voice.service", "root"),
+    Writer::new("lamp-control.service", "lampos"),
+    Writer::new("lamp-skills.service", "lampos"),
+    Writer::new("lamp-cloud.service", "lampos"),
+];
+
+/// Calls can include a person's name and reminder text.
+pub fn bind_calls(bus: &lamp_bus::Bus) -> io::Result<Server> {
+    Server::bind_private(bus, SERVICE, TYPE, "actions", CALLERS)
+}
+
+enum Incoming<'a> {
+    Socket(UnixStream),
+    Service(&'a mut Server, Box<Request>),
+}
+
+fn next<'a>(
+    listener: &UnixListener,
+    service: Option<&'a mut Server>,
+    prefer_bus: bool,
+) -> io::Result<Incoming<'a>> {
+    let accept = || {
+        listener
+            .accept()
+            .map(|(stream, _)| Incoming::Socket(stream))
+    };
+    if let Some(server) = service {
+        if !prefer_bus {
+            match accept() {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
+                result => return result,
+            }
+        }
+        if let Some(request) = server.recv(Duration::ZERO)? {
+            return Ok(Incoming::Service(server, Box::new(request)));
+        }
+    }
+    accept()
+}
+
+fn wait(listener: &UnixListener, service: Option<&Server>) -> io::Result<()> {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    let Some(server) = service else {
+        return lamp_ipc::readable(listener, IDLE).map(|_| ());
+    };
+    let mut fds = [
+        PollFd::new(listener, PollFlags::IN),
+        PollFd::new(server, PollFlags::IN),
+    ];
+    let timeout = Timespec::try_from(IDLE).expect("short idle interval");
+    match poll(&mut fds, Some(&timeout)) {
+        Ok(0) | Err(rustix::io::Errno::INTR) => Ok(()),
+        Ok(_) if fds.iter().any(|fd| fd.revents().contains(PollFlags::IN)) => Ok(()),
+        Ok(_) => Err(io::Error::other("call listener unavailable")),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// One caller: its line, the call, the answer. Names and outcomes are
 /// logged; nothing else of what was asked.
 fn answer<S: Mixer, L: Light>(
-    mut stream: UnixStream,
+    mut incoming: Incoming<'_>,
     executive: &mut Executive<S, L>,
     schedule: Option<&crate::schedule::Adapter>,
     mut caps: Option<&mut crate::caps_service::Service>,
@@ -83,14 +145,30 @@ fn answer<S: Mixer, L: Light>(
     now: &dyn Fn() -> Instant,
     reports: &lamp_ipc::actions_done::Reporter,
 ) {
-    let mut receipt = reports.begin_stream(&stream, "unknown");
+    let mut receipt = match &incoming {
+        Incoming::Socket(stream) => reports.begin_stream(stream, "unknown"),
+        Incoming::Service(_, request) => reports.begin(
+            lamp_ipc::actions_done::Reporter::caller(Some(&request.caller)),
+            "unknown",
+        ),
+    };
     let started = Instant::now();
     let served = (|| -> io::Result<(String, Value, Option<Outcome>)> {
-        stream.set_nonblocking(false)?;
-        stream.set_read_timeout(Some(CALLER_WAIT))?;
-        stream.set_write_timeout(Some(CALLER_WAIT))?;
         let mut line = Vec::new();
-        BufReader::new(stream.try_clone()?.take(MAX_REQUEST_BYTES)).read_until(b'\n', &mut line)?;
+        match &mut incoming {
+            Incoming::Socket(stream) => {
+                stream.set_nonblocking(false)?;
+                stream.set_read_timeout(Some(CALLER_WAIT))?;
+                stream.set_write_timeout(Some(CALLER_WAIT))?;
+                BufReader::new(stream.try_clone()?.take(MAX_REQUEST_BYTES))
+                    .read_until(b'\n', &mut line)?;
+            }
+            Incoming::Service(_, request) => {
+                serde_json::to_writer(&mut line, &request.body)?;
+                line.push(b'\n');
+                line.truncate(MAX_REQUEST_BYTES as usize);
+            }
+        }
         let request: Option<Value> = line
             .ends_with(b"\n")
             .then(|| serde_json::from_slice(&line).ok())
@@ -206,17 +284,17 @@ fn answer<S: Mixer, L: Light>(
         // Their accepted:true receipt is durable acceptance, not audibility.
         // Optional speaker publication can fail without stopping ordinary
         // commands or the caps reconciler's observation of their outcomes.
-        refresh_speaker(
-            executive,
-            caps.as_deref_mut(),
-            speaker.as_deref_mut(),
-            now,
-            false,
-        );
+        refresh_speaker(executive, caps, speaker, now, false);
         receipt.operation(operation_code(&name));
-        let mut reply = response.to_string();
-        reply.push('\n');
-        stream.write_all(reply.as_bytes())?;
+        match incoming {
+            Incoming::Socket(mut stream) => {
+                let mut reply = response.to_string();
+                reply.push('\n');
+                stream.write_all(reply.as_bytes())?;
+            }
+            // Even a refused operation is a successful exchange.
+            Incoming::Service(server, request) => server.reply(*request, Ok(response.clone()))?,
+        }
         Ok((name, response, outcome))
     })();
     use lamp_msgs::{ActionOutcome as State, ActionReason as Reason};
@@ -393,6 +471,24 @@ pub fn serve_reporting_with_volume<S: Mixer, L: Light>(
     speaker: Option<crate::speaker_state::Service>,
     volume_out: Option<crate::volume_out::VolumeOut>,
 ) -> io::Result<()> {
+    serve_with_calls(
+        directory, executive, stop, health, schedule, config, speaker, volume_out, None,
+    )
+}
+
+/// Serve the same executive on its socket and an optional private service.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_calls<S: Mixer, L: Light>(
+    directory: &Path,
+    executive: &mut Executive<S, L>,
+    stop: &AtomicBool,
+    health: Option<lamp_bus::Publisher>,
+    schedule: Option<&crate::schedule::Adapter>,
+    config: Option<&crate::caps_service::Config>,
+    speaker: Option<crate::speaker_state::Service>,
+    volume_out: Option<crate::volume_out::VolumeOut>,
+    calls: Option<Server>,
+) -> io::Result<()> {
     serve_configured(
         directory,
         executive,
@@ -403,6 +499,7 @@ pub fn serve_reporting_with_volume<S: Mixer, L: Light>(
         || config.map(crate::caps_service::Service::open).transpose(),
         speaker,
         volume_out,
+        calls,
     )
 }
 
@@ -486,6 +583,7 @@ pub fn serve_with_clock_and_outputs<S: Mixer, L: Light>(
         || Ok(caps),
         speaker,
         None,
+        None,
     )
 }
 
@@ -532,6 +630,7 @@ fn serve_configured<S: Mixer, L: Light>(
     start_caps: impl FnOnce() -> io::Result<Option<crate::caps_service::Service>>,
     mut speaker: Option<crate::speaker_state::Service>,
     mut volume_out: Option<crate::volume_out::VolumeOut>,
+    mut calls: Option<Server>,
 ) -> io::Result<()> {
     let reports =
         lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::Actions);
@@ -585,6 +684,7 @@ fn serve_configured<S: Mixer, L: Light>(
         let mut looked = now();
         let mut reported: Option<Instant> = None;
         let mut answered = 0u64;
+        let mut prefer_bus = true;
         while !stop.load(Ordering::Acquire) {
             if let Some(caps) = caps.as_mut() {
                 caps.tick_guarded(&mut executive.sound, &mut || {
@@ -633,11 +733,14 @@ fn serve_configured<S: Mixer, L: Light>(
                 }
                 let _ = health.publish_json(lamp_ipc::monotonic_us(), &diagnostic);
             }
-            match listener.accept() {
-                Ok((stream, _)) => {
+            // Alternate under load. Each turn still checks health, caps and stop.
+            let incoming = next(&listener, calls.as_mut(), prefer_bus);
+            prefer_bus = !prefer_bus;
+            match incoming {
+                Ok(incoming) => {
                     answered += 1;
                     answer(
-                        stream,
+                        incoming,
                         executive,
                         schedule,
                         caps.as_mut(),
@@ -662,7 +765,7 @@ fn serve_configured<S: Mixer, L: Light>(
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     // Nobody yet: wait for a caller, at most IDLE. A sleep here
                     // kept each caller waiting for the rest of it, up to 50 ms.
-                    if lamp_ipc::readable(&listener, IDLE).is_err() {
+                    if wait(&listener, calls.as_ref()).is_err() {
                         std::thread::sleep(IDLE);
                     }
                 }

@@ -2224,6 +2224,7 @@ dependencies = [
  "lamp-msgs",
  "lamp-schedule",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2337,6 +2338,7 @@ dependencies = [
 name = "lamp-bus"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rustix",
  "serde",
  "serde_json",
@@ -2697,6 +2699,7 @@ dependencies = [
  "base64 0.22.1",
  "jpeg-encoder",
  "lamp-bus",
+ "lamp-eyes",
  "lamp-ipc",
  "lamp-msgs",
  "lamp-skills",

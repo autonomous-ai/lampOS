@@ -1302,9 +1302,9 @@ fn run_policy_with_peers_held(
         );
         trace.onboarding_test_file = Some(file);
         TEST_EYES.with(|eyes| {
-            *eyes.borrow_mut() = Some(
-                crate::body_link::EyesLink::to(dir.path.join("fixture-eyes-permit.sock")).unwrap(),
-            );
+            *eyes.borrow_mut() = Some(crate::body_link::EyesLink::on(
+                lamp_bus::Bus::new(dir.path.join("fixture-eyes-bus")).unwrap(),
+            ));
         });
     }
     let mut reply = None;

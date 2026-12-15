@@ -993,6 +993,30 @@ words. Tests:
 `the_ask_reaches_the_say_service_as_written_text`,
 `an_ask_the_socket_would_refuse_is_refused_and_never_queued`. On a lamp: not
 yet run; off in the product unit until its lamp-52e6 row.
+### Asking on the bus (#10152)
+
+[Tiếng Việt](vi/voice-say_vi.md)
+
+With the say service and bus running, `voice/say` (`lamp_msgs/Say`) takes
+one line through a [private service](bus-services.md). Use
+`lamp_bus::action::Client::new_private` and reuse the same call ID on retry.
+For example, a goal body can be
+`{"skill":"timer","text":"Time is up.","priority":6,"expires_in_ms":30000}`.
+The kernel identifies the calling unit and user. The action accepts notes,
+text (including exact and made lines), quoted lines and agent answers.
+Controls, media files and audio streams stay on the socket. Existing callers
+still use `say.sock` even if the action fails to start.
+
+Acceptance reserves a place among the same 16 outstanding requests. The two
+paths share the queue, priority, policy and speaker. The private reply gives
+the caller a goal ID. Public status lists active IDs. Feedback names the
+start of a turn (`begun`, `at_us`), which can precede the first sound.
+A result reports `succeeded` for spoken, `cancelled` for a confirmed stop by
+the caller, or `failed` with a fixed outcome code. The public events carry
+no sentence or free-form error. Only the originating unit and user can
+cancel. The voice waits for the queue or speaker to finish before confirming
+a stop.
+
 ## Asking the policy (#752)
 
 Removed with the voice's own hello (#2825). It held a due hello up to 2 s
