@@ -411,8 +411,10 @@ its subscriber with `Bus::subscribe_passing_callers(topic, name)`. Its socket
 passes credentials as a writer-checked one does (from before its bind), and
 `Subscriber::recv_from` gives each message with its `Caller` (pid, uid and
 unit, as above): the same one way of naming a sender, with no writer list and
-no refusing. A subscriber made with `subscribe`, or one with a writer list,
-gets `None` unless it was made to pass callers.
+no refusing. A subscriber made with `subscribe` or `subscribe_typed` gets
+`None`. One made with a writer list (`subscribe_from`) passes credentials too,
+so its `recv_from` gives the `Caller` of each message it took (only listed
+writers' messages come through, and `None` only off Linux or for a kept value).
 
 Only Linux names a sender (`SCM_CREDENTIALS`); on any other system, the
 laptop simulator's Mac included, `recv_from` gives `None` for every message,
