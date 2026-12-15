@@ -10917,6 +10917,8 @@ async fn memory_round_trip() {
         assert_eq!(reply["ok"], true, "{reply}");
         reply["entries"].as_array().unwrap().clone()
     };
+    // Use the product's ID-capable Days store. Start with no IDs shown.
+    crate::remember::days_forget_all_for_test(socket.clone(), "A", &[]);
     assert!(kept().is_empty());
     crate::person::set_private_room_for_test(Some(true));
     crate::remember::heard::set_on_for_test(true);
@@ -10926,7 +10928,7 @@ async fn memory_round_trip() {
         base: 99_000_000,
     };
     let mut chats = one_call(REMEMBER, json!({"text":"My umbrella is blue."}));
-    chats.extend(one_call(RECALL, json!({"query":"umbrella"})));
+    chats.extend(one_call(RECALL, json!({"about":"umbrella"})));
     *chats.last_mut().unwrap() = vec![text("Blue."), Ok(ChatEvent::Done)];
     let got = lines_known(
         "proof-save",
@@ -10973,18 +10975,32 @@ async fn memory_round_trip() {
             .as_ref()
             .unwrap()
             .to_string()
-            .contains("blue")
+            .contains("blue"),
+        "recall tool reply: {result:?}"
     );
     assert!(
         got.labels.iter().any(|s| s == "said:Blue."),
         "{:?}",
         got.labels
     );
+    // A newer unrelated fact must survive. This catches both a last-item
+    // delete and a wholesale clear, even if the requested ID disappears.
+    let other = lamp_schedule::client::exchange(
+        &socket,
+        &json!({"op":"remember","person":crate::remember::person_id("A"),
+            "at_unix_ms":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64,
+            "text":"My bicycle is red."}),
+        Instant::now() + Duration::from_secs(5),
+    ).unwrap();
+    assert_eq!(other["ok"], true, "{other}");
+    let both = kept();
+    assert_eq!(both.len(), 2);
+    let bicycle = both.iter().find(|entry| entry["id"] != id).unwrap();
+    assert_eq!(bicycle["text"], "My bicycle is red.");
     for (reply, agree) in [("No.", false), ("Yes.", true)] {
         real.base += 10;
         real.said = vec![ASKS_UMBRELLA, if agree { "Done." } else { "Okay." }];
         ONE_FACE_READS.with(|on| on.set(true));
-        FORGET_TARGET.with(|target| target.set(Some((id, "umbrella"))));
         let got = lines_known(
             "proof-forget",
             vec![
@@ -11018,10 +11034,10 @@ async fn memory_round_trip() {
                 forgets_ran(&got),
                 [json!({"source_id":id,"about":"umbrella"})]
             );
-            assert!(kept().is_empty());
+            assert_eq!(kept(), [bicycle.clone()]);
         } else {
             assert!(forgets_ran(&got).is_empty());
-            assert_eq!(kept(), entries);
+            assert_eq!(kept(), both);
         }
     }
     crate::person::set_private_room_for_test(None);

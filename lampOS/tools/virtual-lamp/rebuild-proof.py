@@ -110,7 +110,7 @@ def run(root, bins, tests):
                     print(f"{case} | {CHECKS[case]}", flush=True)
                 if case == "memory_round_trip":
                     mem = root / "memory"
-                    memory = launch([bins["lamp-memory"], "--dir", mem / "store",
+                    memory = launch([bins["lamp-memory"], "--memory-days", "--dir", mem / "store",
                                      "--socket", mem / "m.sock"])
                     ready(memory, mem / "ready")
                     check(voice, "second_provider::tests::person_scope_seen::memory_round_trip", root, env)

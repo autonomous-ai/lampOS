@@ -41,8 +41,8 @@ either speech interval. A failure leaves the first eight records visible.
 15. A stroke gives one pat reply without sleep and a stationary 3 s hold gives sleep.
 
 The tool failure and model responses are scripted. Memory runs with an empty
-store and a private socket. The target lookup uses the stored ID. The proof
-checks the store after “no” and again after “yes”. Controls receives virtual
+Days store and a private socket. The proof checks that “no” keeps both facts
+and “yes” removes only the umbrella, leaving a newer bicycle fact intact. Controls receives virtual
 pad samples every 10 ms. Voice observes sleep and Skills produces the pat
 speech request. The proof ends at that request, before physical playback.
 Independent cases continue after a failure. Only a complete run prints PASS.

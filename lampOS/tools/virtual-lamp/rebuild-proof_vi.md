@@ -41,8 +41,8 @@ Nếu bước này lỗi, tám kết quả trước vẫn hiển thị.
 15. Vuốt đầu khiến đèn đáp một lần mà không ngủ, còn giữ yên 3 giây khiến đèn ngủ.
 
 Lỗi công cụ và phản hồi của mô hình theo kịch bản. Memory dùng kho trống
-và socket riêng. Phép thử lấy mã mục đã lưu, kiểm tra kho sau khi người
-dùng từ chối rồi sau khi đồng ý. Controls nhận mẫu cảm ứng ảo mỗi 10 ms.
+ở chế độ Days và socket riêng. Khi từ chối, cả hai mục phải còn nguyên.
+Khi đồng ý, chỉ mục về chiếc ô bị xóa, mục mới hơn về xe đạp vẫn còn. Controls nhận mẫu cảm ứng ảo mỗi 10 ms.
 Voice ghi nhận trạng thái ngủ và Skills tạo yêu cầu phát lời đáp khi được
 vuốt đầu. Phép thử dừng ở yêu cầu đó, trước khi loa phát âm thanh.
 Các bước độc lập vẫn chạy sau lỗi. Chỉ khi đạt tất cả mới in PASS.
