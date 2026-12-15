@@ -3674,7 +3674,7 @@ mod tests {
             .is_err()
         );
         // Each but `--device`, which a named port may go without (#3504).
-        for missing in 1..6 {
+        for missing in 1..FULL.len() / 2 {
             let mut some = FULL.to_vec();
             some.drain(missing * 2..missing * 2 + 2);
             assert!(parse(args(&some)).is_err());
@@ -3682,13 +3682,13 @@ mod tests {
         assert!(parse(args(&[&FULL[..], &["--save-frames", "/tmp"]].concat())).is_err());
         assert!(
             parse(args(
-                &[&FULL[..10], &["--body-socket", "gaze.sock"]].concat()
+                &[&FULL[..FULL.len() - 2], &["--body-socket", "gaze.sock"]].concat()
             ))
             .is_err()
         );
         assert!(
             parse(args(
-                &[&FULL[..10], &["--body-socket", "/run/../etc/x"]].concat()
+                &[&FULL[..FULL.len() - 2], &["--body-socket", "/run/../etc/x"]].concat()
             ))
             .is_err()
         );
