@@ -7221,7 +7221,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // it is laid over, from the ask until the gesture waiting begins, then
     // with the time it began.
     let mut blend_from: Option<crate::blend::Carry> = None;
-    let mut carry: Option<(crate::blend::Carry, Duration)> = None;
+    let mut carry: Option<(crate::blend::Carry, Duration, [u16; 5])> = None;
+    let mut blend_base = [0u16; 5];
     // The gesture waiting stood a folded lamp up; and what to say of a
     // gesture asked from outside, on the next glimpse.
     let mut pending_woke = false;
@@ -7797,7 +7798,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (answering || now.saturating_sub(at) >= RESUME_WITHIN)
                 .then(|| crate::moves::ended(Priority::Conversation))
         } else {
-            (spoken_to && (answering || !limits.gesture_pause))
+            // A gesture handed over or blended is ended by a call, never
+            // paused: a living thing stops its little scene when called.
+            let blended = carry.is_some()
+                || playing.is_some_and(|(clip, _)| crate::blend::hand_over_at(clip).is_some());
+            (spoken_to && (answering || !limits.gesture_pause || blended))
                 .then(|| crate::moves::ended(Priority::Conversation))
         };
         if ends.is_none()
@@ -8492,6 +8497,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             gesture_high,
                         );
                         if blend_from.is_some() {
+                            blend_base = base;
                             yielding = false;
                             easing_out = None;
                         }
@@ -8526,7 +8532,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 playing = Some((clip, now));
                 playing_by = pending_by;
                 pending = None;
-                carry = blend_from.take().map(|fade| (fade, now));
+                carry = blend_from.take().map(|fade| (fade, now, blend_base));
                 report.gestures += 1;
                 began_woke = Some(pending_woke);
             } else if now.saturating_sub(since) >= GESTURE_WAIT {
@@ -8675,7 +8681,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             );
                         }
                     }
-                    if let Some((fade, began)) = carry {
+                    if let Some((fade, began, _)) = carry {
                         let t = now.saturating_sub(began).as_secs_f32();
                         if t >= fade.len {
                             carry = None;
@@ -8726,6 +8732,53 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         if playing.is_none() {
             carry = None;
+        }
+        // The held pose can move under a playing blend (the lamp hears its
+        // name, a mood): when it has moved more than a little since the
+        // look-ahead, look again, and cut to the old ease if it no longer fits.
+        if let (Some((fade, began, was)), Some((clip, since))) = (carry, playing)
+            && since < now
+        {
+            let pose = [
+                written[0],
+                written[1],
+                written[2],
+                arm_written[0],
+                arm_written[1],
+            ];
+            let base: [u16; 5] = std::array::from_fn(|joint| {
+                (f32::from(pose[joint]) - gesture_now[joint])
+                    .round()
+                    .clamp(0.0, f32::from(u16::MAX)) as u16
+            });
+            if base.iter().zip(was).any(|(a, b)| a.abs_diff(b) > 20) {
+                let step = clip.step_within_us(0, stretch.unwrap_or(f32::MAX)) as f32 / 1e6;
+                let t0 = now.saturating_sub(began).as_secs_f32();
+                if crate::blend::still_fits(
+                    &fade,
+                    clip.frames,
+                    step,
+                    t0,
+                    base,
+                    gesture_low,
+                    gesture_high,
+                ) {
+                    carry = Some((fade, began, base));
+                } else {
+                    playing = None;
+                    carry = None;
+                    yielding = true;
+                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                    report.gestures_dropped += 1;
+                    gesture_fates.push_told(
+                        (clip.name, crate::moves::NO_LONGER_FITS),
+                        Told {
+                            source: playing_by.1,
+                            by: None,
+                        },
+                    );
+                }
+            }
         }
         // Played on blind, it holds the frame it has: the arm's offsets as
         // the head's goals (below), nothing new asked until the wire answers.

@@ -218,6 +218,9 @@ pub fn from_control(source: &str) -> bool {
 pub const REPLACED: &str = "ended: replaced by a newer motion";
 /// Said of a move whose way home was left for a newer gesture's start
 /// ([`crate::blend`]).
+/// Said of a blended move cut off when the pose under it moved (the lamp heard
+/// its name, a mood) and the sum no longer fits the reach or the anti-tip rule.
+pub const NO_LONGER_FITS: &str = "ended: the pose under it moved and it no longer fits";
 pub const HANDED_ON: &str = "ended: handed on to the next motion";
 
 /// Why a gesture playing was ended for one asked at this priority.

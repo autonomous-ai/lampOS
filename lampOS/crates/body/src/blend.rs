@@ -143,6 +143,42 @@ pub fn fade_for(
     None
 }
 
+/// Whether the rest of a blend, `t0` seconds in, still stays inside the reach
+/// and the anti-tip share with `base` (the pose without the gesture) as it is
+/// now: the held pose can move under a playing gesture (the lamp hearing its
+/// name, a mood), and the look-ahead made at the start no longer holds.
+pub fn still_fits(
+    carry: &Carry,
+    frames: &[[i16; 5]],
+    step: f32,
+    t0: f32,
+    base: [u16; 5],
+    low: [f32; 5],
+    high: [f32; 5],
+) -> bool {
+    let first = (t0 / step).floor().max(0.0) as usize;
+    let rest = &frames[first.min(frames.len())..];
+    let sum: Vec<[i16; 5]> = rest
+        .iter()
+        .enumerate()
+        .map(|(k, frame)| {
+            let over = carry.at((first + k) as f32 * step);
+            let mut out = [0i16; 5];
+            for (slot, (own, add)) in out.iter_mut().zip(frame.iter().zip(over)) {
+                *slot = (f32::from(*own) + add).round() as i16;
+            }
+            out
+        })
+        .collect();
+    let reach = sum.iter().all(|frame| {
+        frame.iter().enumerate().all(|(joint, offset)| {
+            let side = if *offset < 0 { low[joint] } else { high[joint] };
+            f32::from(offset.unsigned_abs()) <= side
+        })
+    });
+    reach && (sum.is_empty() || cog::worst_frame(base, &sum).1 <= cog::CLIP_MM * TIP_SHARE)
+}
+
 /// Whether the sum of `carry` and `frames` stays inside (see [`fade_for`]).
 fn inside(
     carry: &Carry,
@@ -249,6 +285,39 @@ mod tests {
 
     /// A gentle nod laid over a held pose passes, and one over a pose that
     /// is already at the tip line is not blended at all.
+    /// The held pose moving under a playing blend (the lamp hearing its
+    /// name) is judged again: a lean the nod was fine with at the start can
+    /// take the sum past the anti-tip share.
+    #[test]
+    fn the_sum_is_looked_at_again_when_the_held_pose_moves() {
+        let base = [1772u16, 2043, 2015, 2657, 2602];
+        let arm: Vec<[i16; 5]> = (0..=40)
+            .map(|k| {
+                let x = (k as f32 / 40.0 * std::f32::consts::PI).sin();
+                [0, 0, 0, (180.0 * x) as i16, (150.0 * x) as i16]
+            })
+            .collect();
+        let reach = [200.0, 200.0, 150.0, 350.0, 350.0];
+        let carry = Carry {
+            from: [0.0; 5],
+            speed: [0.0; 5],
+            len: 1.0,
+        };
+        let was = still_fits(&carry, &arm, 0.05, 0.0, base, reach, reach);
+        // The head 100 counts lower: the same arm swing now leans farther.
+        let moved = [base[0] + 100, base[1], base[2], base[3], base[4]];
+        let now = still_fits(&carry, &arm, 0.05, 0.0, moved, reach, reach);
+        assert!(was || !now, "a moved pose cannot make an unfit sum fit");
+        // The reach is looked at too: a base that is no longer where the
+        // carry was taken does not change reach, but a carry past it does.
+        let wide = Carry {
+            from: [300.0, 0.0, 0.0, 0.0, 0.0],
+            speed: [0.0; 5],
+            len: 1.0,
+        };
+        assert!(!still_fits(&wide, &arm, 0.05, 0.0, base, reach, reach));
+    }
+
     #[test]
     fn the_sum_is_looked_at_before_it_begins() {
         let base = [1772u16, 2043, 2015, 2657, 2602];

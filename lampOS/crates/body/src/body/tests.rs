@@ -23812,3 +23812,68 @@ fn a_gesture_without_a_hand_over_point_is_not_taken_while_another_plays() {
         "{fates:?}"
     );
 }
+
+/// The mood while the lamp reads, then is called by its name at 10.6 s.
+fn called_at_10_6(at: Duration) -> Mood {
+    if at >= Duration::from_millis(10_600) {
+        Mood::Listening
+    } else {
+        Mood::Reading
+    }
+}
+
+/// The held pose moves under a blend (the mood leaves reading for rest at
+/// 10.8 s, as the lamp's head came up in sim-1's run on the lamp): the blend
+/// goes on over the pose as it is each step, never the one it began on, so
+/// when it is over the head is where a run with no gestures at all has it,
+/// not where it was when the blend began.
+#[test]
+fn a_blend_lies_over_the_held_pose_as_it_is_each_step() {
+    let ms = Duration::from_millis;
+    let (first, second) = (handed_clip("fresh-a", 100), handed_clip("fresh-b", -60));
+    let mood: fn(Duration) -> Mood = |at| {
+        if at < Duration::from_millis(10_800) {
+            Mood::Reading
+        } else {
+            Mood::Resting
+        }
+    };
+    let asks = vec![
+        (ms(8_000), first, Priority::Skill, None),
+        (ms(10_400), second, Priority::Skill, None),
+    ];
+    let (_, fates, moved, _) = replace_run_in(true, false, mood, asks, 20);
+    assert!(fates.contains(&("fresh-b", "taken: it plays")), "{fates:?}");
+    let (_, _, calm, _) = replace_run_in(true, false, mood, Vec::new(), 20);
+    let at = |seen: &[Step], t: u64| seen.iter().find(|step| step.0 >= ms(t)).unwrap().2[0];
+    let (before, after) = (at(&calm, 10_300), at(&calm, 17_000));
+    assert!(
+        before.abs_diff(after) > 20,
+        "the mood moves the head: {before} {after}"
+    );
+    let (a, b) = (at(&moved, 17_000), at(&calm, 17_000));
+    assert!(a.abs_diff(b) < 8, "{a} against {b} (began at {before})");
+}
+
+/// A name call wins over a blend: a gesture handed over or laid over
+/// another ends when the lamp is called, eased out, said `ended` for the
+/// conversation, not paused (`gesture_pause` is on); no goal jumps.
+#[test]
+fn a_name_call_ends_a_blended_gesture() {
+    let ms = Duration::from_millis;
+    let (first, second) = (handed_clip("call-a", 100), handed_clip("call-b", -60));
+    let asks = vec![
+        (ms(8_000), first, Priority::Skill, None),
+        (ms(10_400), second, Priority::Skill, None),
+    ];
+    let (_, fates, seen, _) = replace_run_in(true, true, called_at_10_6, asks, 18);
+    assert!(
+        fates.contains(&("call-b", crate::moves::ended(Priority::Conversation))),
+        "{fates:?}"
+    );
+    let won: Vec<Won> = seen
+        .iter()
+        .map(|step| (step.0, step.1, step.2, step.3, 1.0))
+        .collect();
+    assert_no_jump(&won, ms(10_000), "call");
+}
