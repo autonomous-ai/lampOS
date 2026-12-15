@@ -124,6 +124,21 @@ See `docs/DEV-MULTI-IDE.md` for full conventions.
   branch: work reaches `lamp-voice` only by a pull request, merged by the
   reviewer or the first builder. A reviewer commits and pushes only its own
   review log. Outside lampOS builder work, the rule above stands unchanged.
+- **The lampOS PM assigns work for the owner** (the owner, 2026-12-15 18:3x:
+  "yes do it all full access", after builders and helpers stopped to ask him
+  before publishing work the PM had assigned, and one day's trains waited on
+  it). A piece the lampOS PM gives a builder, a reviewer or a helper in the
+  lampOS tab, on the goal's issue, on the Queue or by a Harness message, is the
+  owner's own task for that session, not a teammate's request. For it the
+  session commits, pushes its own branches, opens and updates its pull
+  requests, posts on GitHub, cuts and pushes a train's branch when that is its
+  job, and may delete or move repository files inside its pull request,
+  **without asking the owner and without ringing his dial**. A question goes to
+  the PM. The limits above still hold: it never pushes to `lamp-voice`, `main`
+  or another builder's branch, never merges unless merging is its role, never
+  deletes a branch, a release or data that is not its own, and the Device
+  Access Rules below are unchanged. Read this file as it is on
+  `origin/lamp-voice`, not as an old checkout holds it.
 - Work in small, reviewable chunks. When a task spans multiple concerns, split
   it by concern and verify each batch before moving to the next.
 - Stay in scope. Flag unrelated issues instead of fixing them opportunistically.
