@@ -25,14 +25,12 @@ A lamp put to sleep won't nod: tap its head first.
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-uv pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.104/lampos_kit-0.1.104-py3-none-any.whl
+uv pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.106/lampos_kit-0.1.106-py3-none-any.whl
 ```
 
 Other ways to get Python 3.10+: [Python setup](lampOS/dev/python-setup.md).
 
-**2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
-
-**3. If you have a lamp, find it by the name on its label:**
+**2. Have a lamp?** In the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
 
 <!-- checked: read-only -->
 ```sh
@@ -49,7 +47,7 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**4. No lamp?** In a second terminal, run:
+**3. No lamp?** In a second terminal, run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
@@ -58,11 +56,11 @@ curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 It starts a simulated lamp on your computer. Then paste the `export LAMP=…` line it prints into your
 first terminal. `lm mirror` shows it in 3D. Port taken? End with `| bash -s -- --kit=PORT`.
 
-Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 3.
+Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 2.
 
 **For the simulated lamp, to hear and talk, get a key** at https://www.autonomous.ai/api-keys/lamp-hackathon: your
 email, the link it sends you, **Get my key**. Copy it; it shows once. Put it in a `.env` file in the folder you
-run step 4 from (the virtual lamp of kit 0.1.99 and newer; a real lamp needs no `.env`):
+run step 3 from (the virtual lamp of kit 0.1.99 and newer; a real lamp needs no `.env`):
 
 ```text
 LAMP_RELAY_KEY=your-key
