@@ -101,7 +101,7 @@ fn a_run_with_no_stamp_too_few_points_or_points_off_the_frame_is_refused() {
 }
 
 #[test]
-fn the_topic_is_kept_ten_a_second_and_good_for_one() {
+fn the_topic_is_kept_with_no_period_and_good_for_one_second() {
     let declared = Bodies::declaration();
     assert_eq!(declared.type_name, "lamp_msgs/Bodies");
     assert_eq!(declared.kind, Kind::Latest);

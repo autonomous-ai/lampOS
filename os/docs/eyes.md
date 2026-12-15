@@ -3418,7 +3418,15 @@ face is out of view: standing at the desk, a back turned) and the gestures
   2,672 (lamp-6baf's 70 such looks were all within 20 s of a face). A silent
   person turned away whose shoulders are not both seen is followed only
   for `someone`'s 20 s. With nobody there nothing is fitted, asked or
-  said.
+  said. The bar has little to spare and is not proven beyond those looks:
+  on lamp-6baf's empty desk both shoulders reached 0.3 on 395 of the 832
+  looks, at most 0.132 of the frame apart against the 0.15 asked, and the
+  bar was chosen on those same looks; many of AMI's looks have no MoveNet
+  points at all; lamp-6baf's 70 looks with someone and no face never test
+  the hold, all being within 20 s of a face; a poster or a screen showing a
+  person is untested. Nothing reads the body into `room/presence` yet, so
+  the hold changes only when the body is run and said, nothing the lamp
+  does.
 - **On each look's own picture, no second decode:** the 320 by 240 the
   look already decoded for its faces (the detector's planes,
   `bodies::from_picture`), at most one each 100 ms (`Bodies::EVERY`), so at
@@ -3439,9 +3447,13 @@ face is out of view: standing at the desk, a back turned) and the gestures
   nothing for that picture, and nothing more is offered for as long as
   lamp-npu asked (its `retry_ms`: 2 s while the model is fetched, the rest
   of its rate or the NPU's share), or with no wait said, 1 s doubled with
-  each failure in a row up to 512 s (`bodies::back_off`): with no model
-  source, no NPU or no lamp-npu, an ask about each 8.5 minutes, never 2 to 4
-  a second.
+  each such failure in a row up to 512 s (`bodies::back_off`): with no
+  model source, no NPU or no lamp-npu, an ask about each 8.5 minutes, never
+  2 to 4 a second. A refusal that says its wait starts that count again
+  (`bodies::failed_in_a_row`), so a slow first load after twelve
+  `preparing` waits 1 s, not 512 s. lamp-npu drops unrun a body ask that
+  waited 300 ms for its thread (`faces::POSE_STALE`): the eyes have given
+  up on it by then.
 - **On** wherever the eyes ask the NPU for their faces (`LAMP_EYES_NPU=on`,
   the product's) and say `room/presence` (`LAMP_PRESENCE=on`) on the bus:
   no switch of its own. A minute line in the journal counts runs, said,

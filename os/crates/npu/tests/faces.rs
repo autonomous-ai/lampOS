@@ -576,14 +576,11 @@ fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
 }
 
-/// The body runs on a thread of its own: while one takes 800 ms in the
-/// service (a first load of MoveNet, an app's run, a model swap), a look is
-/// read, run and answered as ever, well under the eyes' 150 ms; one more body
-/// waits for that thread, and the one after it is `busy` at once.
-#[test]
-fn a_look_is_answered_at_once_while_a_slow_body_runs() {
-    let dir = tempfile::tempdir().unwrap();
-    let (path, config) = model(dir.path());
+/// A socket served with a stand-in service `pose` that takes `delay` a run,
+/// the detector loaded: the faces, the detector's fake, the socket and how
+/// many bodies ran.
+fn posing(dir: &Path, delay: Duration) -> (Arc<Faces>, Fake, PathBuf, Arc<AtomicUsize>) {
+    let (path, config) = model(dir);
     let detector = fake();
     let faces = Faces::new(config, path, Box::new(detector.clone()));
     faces.preload(Instant::now()).unwrap();
@@ -591,10 +588,10 @@ fn a_look_is_answered_at_once_while_a_slow_body_runs() {
     let counted = running.clone();
     let pose: faces::Pose = Arc::new(move |_rgb, _now, _conditions| {
         counted.fetch_add(1, Ordering::SeqCst);
-        std::thread::sleep(Duration::from_millis(800));
+        std::thread::sleep(delay);
         Ok(json!({"ok": true, "pose": null, "model": "movenet-lightning-i16-1"}))
     });
-    let socket = dir.path().join("faces.sock");
+    let socket = dir.join("faces.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     let serving = faces.clone();
     std::thread::spawn(move || {
@@ -607,19 +604,34 @@ fn a_look_is_answered_at_once_while_a_slow_body_runs() {
             Some(pose),
         )
     });
-    // Connected here, so the socket takes them in this order.
-    let body = |socket: &Path| {
-        let stream = UnixStream::connect(socket).unwrap();
-        std::thread::spawn(move || {
-            ask_on(
-                stream,
-                &faces::pose_ask_line(),
-                &vec![7u8; faces::POSE_BYTES],
-            )
-            .unwrap()
-        })
-    };
-    let first = body(&socket);
+    (faces, detector, socket, running)
+}
+
+/// A body's ask, connected here (so the socket takes asks in the order
+/// made) and sent on a thread of its own: its answer, none if it was
+/// dropped.
+fn body_ask(socket: &Path) -> std::thread::JoinHandle<Option<(Value, Vec<u8>)>> {
+    let stream = UnixStream::connect(socket).unwrap();
+    std::thread::spawn(move || {
+        ask_on(
+            stream,
+            &faces::pose_ask_line(),
+            &vec![7u8; faces::POSE_BYTES],
+        )
+    })
+}
+
+/// The body runs on a thread of its own: while one takes 800 ms in the
+/// service (a first load of MoveNet, an app's run, a model swap), a look is
+/// read, run and answered as ever, well under the eyes' 150 ms. One more body
+/// waits for that thread, and the one after it is `busy` at once; the one
+/// that waited is dropped unrun when its turn comes, past the 300 ms the eyes
+/// wait (`POSE_STALE`), so it spends no budget for nobody.
+#[test]
+fn a_look_is_answered_at_once_while_a_slow_body_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, detector, socket, running) = posing(dir.path(), Duration::from_millis(800));
+    let first = body_ask(&socket);
     let started = Instant::now();
     while running.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(2));
@@ -643,7 +655,7 @@ fn a_look_is_answered_at_once_while_a_slow_body_runs() {
         "the looks were all asked while the body ran"
     );
     // A second body waits for the thread; a third is told `busy` at once.
-    let second = body(&socket);
+    let second = body_ask(&socket);
     let asked = Instant::now();
     let (third, _) = ask(
         &socket,
@@ -654,9 +666,29 @@ fn a_look_is_answered_at_once_while_a_slow_body_runs() {
     assert_eq!(third["code"], "busy", "{third}");
     assert_eq!(third["retry_ms"], 100, "{third}");
     assert!(asked.elapsed() < Duration::from_millis(150));
-    assert_eq!(first.join().unwrap().0["ok"], true);
-    assert_eq!(second.join().unwrap().0["ok"], true);
+    assert_eq!(first.join().unwrap().unwrap().0["ok"], true);
+    // The second waited out the first's 800 ms: dropped unrun, unanswered.
+    assert!(second.join().unwrap().is_none());
+    assert_eq!(running.load(Ordering::SeqCst), 1);
+    assert_eq!(faces.counts.pose_stale.load(Ordering::SeqCst), 1);
+}
+
+/// A body that waited less than `POSE_STALE` for the thread is run.
+#[test]
+fn a_body_that_waited_briefly_is_still_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, _, socket, running) = posing(dir.path(), Duration::from_millis(50));
+    let first = body_ask(&socket);
+    // Asked once the first runs: it waits the rest of the first's 50 ms.
+    let started = Instant::now();
+    while running.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let second = body_ask(&socket);
+    assert_eq!(first.join().unwrap().unwrap().0["ok"], true);
+    assert_eq!(second.join().unwrap().unwrap().0["ok"], true);
     assert_eq!(running.load(Ordering::SeqCst), 2);
+    assert_eq!(faces.counts.pose_stale.load(Ordering::SeqCst), 0);
 }
 
 /// Without the service's `pose` (a socket served without it), the body's ask

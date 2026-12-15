@@ -804,6 +804,9 @@ pub struct Counts {
     /// The eyes' body asks answered `unavailable` because its thread has
     /// stopped.
     pub pose_stopped: AtomicU64,
+    /// The eyes' body asks dropped unrun, having waited [`POSE_STALE`] for
+    /// the body's thread.
+    pub pose_stale: AtomicU64,
     pub peers_refused: AtomicU64,
 }
 
@@ -1451,6 +1454,11 @@ pub const ASD_QUEUE: usize = 3;
 pub const POSE_QUEUE: usize = 1;
 /// How long a body ask told `busy` is told to wait.
 pub const POSE_BUSY_RETRY: Duration = Duration::from_millis(100);
+/// A body ask that waited this long for the body's thread is dropped there,
+/// unread and unrun: the eyes give up on a run at 300 ms
+/// (`pai_eyes::bodies::WAIT`), and one run for nobody would still spend
+/// their rate and apps' share of the NPU.
+pub const POSE_STALE: Duration = Duration::from_millis(300);
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -1585,7 +1593,8 @@ pub fn serve_within(
 /// [`serve_within`], and with `pose`, [`POSE_OP`] too: the eyes' body
 /// input, its line checked on this socket's thread, then handed to a thread
 /// of its own (`faces-pose`, at most [`POSE_QUEUE`] waiting, `busy` past
-/// that) that reads its bytes and runs it by the service's `pose`. A body's
+/// that) that reads its bytes and runs it by the service's `pose`; one that
+/// waited [`POSE_STALE`] for it is dropped unrun. A body's
 /// run can wait on the service (a first load of MoveNet, an app's run, a
 /// model swap): a look's ask is never read or run behind it.
 pub fn serve_posing(
@@ -1619,6 +1628,18 @@ pub fn serve_posing(
             .name("faces-pose".to_owned())
             .spawn(move || {
                 for pending in receive {
+                    // One the eyes have given up on is never run.
+                    if pending.began.elapsed() >= POSE_STALE {
+                        let stale = worker.counts.pose_stale.fetch_add(1, Ordering::Relaxed) + 1;
+                        // The first, then each hundredth.
+                        if stale == 1 || stale.is_multiple_of(100) {
+                            eprintln!(
+                                "[lamp-npu] faces: {stale} body ask(s) dropped unrun, each waited {} ms for the body's thread",
+                                POSE_STALE.as_millis()
+                            );
+                        }
+                        continue;
+                    }
                     // Its bytes' wait starts now, after the ask before it.
                     let until = Instant::now() + pending.wait;
                     if let Some(answered) =
@@ -1688,7 +1709,8 @@ fn one(
 ) {
     let _ = stream.set_write_timeout(Some(wait));
     // A look's whole ask, its line and its frame, has `wait` from now.
-    let until = Instant::now() + wait;
+    let began = Instant::now();
+    let until = began + wait;
     let (line, leftover) = {
         let mut reader = BufReader::new(Within {
             stream: &stream,
@@ -1722,6 +1744,7 @@ fn one(
         asked,
         leftover,
         wait,
+        began,
     };
     if pending.asked["op"].as_str() == Some(POSE_OP) {
         pose_handed(pending, faces, pose);
@@ -1866,6 +1889,8 @@ struct Pending {
     /// from when its thread takes it (after the asks before it); a look's
     /// frame has what is left of its line's.
     wait: Duration,
+    /// When its connection was taken.
+    began: Instant,
 }
 
 impl Pending {
