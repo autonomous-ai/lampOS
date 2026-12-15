@@ -4614,14 +4614,23 @@ gone ([switches.md](switches.md)). What happens:
      model's, as before. Behind a clock opener "tell me" is a fetch only in
      one of two shapes (`make_skill_asked::clock_fetch`); anything else is
      left to the model. A clause: "if", "whether", "who", "which", "how many"
-     or "how much" (`FETCHED`) first, and after it none of the closed class
-     `CLAUSE_REFUSED` ("to", "can", "could", "will", "would", "shall",
-     "should", "may", "might", "must", "ought", "need", "needs", "needed",
-     "gotta", and the person as subject: "I", "I'm", "I've", "we", "we're",
-     "we've") nor a word ending "'ll" or "'d" ("tell me if Anna emailed me",
-     "tell me which emails are urgent"; never "tell me which pills to take",
-     "tell me whether I should take my pills", "tell me how many unread emails
-     I have"). An object: one to three words before a fetch noun, each from
+     or "how much" (`FETCHED`) first, then forced only when it holds a fetch
+     anchor, a fetch noun (`FETCH_NOUNS`), a corpus event ("emailed",
+     "messaged", "texted", "called", "replied", "merged", "failed", "opened":
+     `FETCH_EVENTS`) or a price move ("drops", "dropped", "rises", "rose",
+     "goes", then "over", "under", "above" or "below", then a number: `MOVES`,
+     `BOUNDS`), and none of the closed class `CLAUSE_REFUSED` ("to", the
+     modals "can", "could", "will", "would", "shall", "should", "may",
+     "might", "must", "ought", "need(s/ed)", "gotta", their contracted
+     negatives "can't", "won't", "shouldn't", "mustn't", "couldn't",
+     "wouldn't", "don't", "doesn't", "didn't", "isn't", "aren't", and the
+     person as subject "I", "I'm", "I've", "we", "we're", "we've") nor a word
+     ending "'ll" or "'d" ("tell me if Anna emailed me", "tell me if Litecoin
+     drops under thirty", "tell me which emails are urgent"; never "tell me
+     which pills are due", "tell me if lunch is ready", "tell me whether I
+     should take my pills", a bare "tell me which", and "tell me whether it
+     rains" is a fetch missed safely). An object: one to three words before a
+     fetch noun, each from
      the closed list `OBJECT_WORDS` ("my", "the", "any", "new", "next",
      "open", "unread", "top", "first", "failing", "latest", "local", "big",
      "daily", "on", "pull", "BBC", "GitHub", "Bitcoin", from the kit-10046

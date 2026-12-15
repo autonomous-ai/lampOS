@@ -1001,14 +1001,24 @@ sau:
      "tell me" chỉ là việc lấy dữ liệu ở một trong hai dạng
      (`make_skill_asked::clock_fetch`); mọi dạng khác để cho mô hình. Mệnh đề:
      mở đầu bằng "if", "whether", "who", "which", "how many" hoặc "how much"
-     (`FETCHED`), và phía sau không có từ nào thuộc lớp đóng `CLAUSE_REFUSED`
-     ("to", "can", "could", "will", "would", "shall", "should", "may",
-     "might", "must", "ought", "need", "needs", "needed", "gotta", và người
-     nói làm chủ ngữ: "I", "I'm", "I've", "we", "we're", "we've") hay từ kết
-     thúc bằng "'ll" hoặc "'d" ("tell me if Anna emailed me", "tell me which
-     emails are urgent"; không bao giờ "tell me which pills to take", "tell me
-     whether I should take my pills", "tell me how many unread emails I
-     have"). Đối tượng: một đến ba từ trước một danh từ lấy dữ liệu, mỗi từ
+     (`FETCHED`), chỉ bị ép khi có một mốc lấy dữ liệu, tức một danh từ lấy dữ
+     liệu (`FETCH_NOUNS`), một sự kiện trong corpus ("emailed", "messaged",
+     "texted", "called", "replied", "merged", "failed", "opened":
+     `FETCH_EVENTS`) hoặc một biến động giá ("drops", "dropped", "rises",
+     "rose", "goes", rồi "over", "under", "above" hoặc "below", rồi một con
+     số: `MOVES`, `BOUNDS`), và không có từ nào thuộc lớp đóng
+     `CLAUSE_REFUSED` ("to", các trợ động từ khuyết thiếu "can", "could",
+     "will", "would", "shall", "should", "may", "might", "must", "ought",
+     "need(s/ed)", "gotta", dạng phủ định rút gọn "can't", "won't",
+     "shouldn't", "mustn't", "couldn't", "wouldn't", "don't", "doesn't",
+     "didn't", "isn't", "aren't", và người nói làm chủ ngữ "I", "I'm", "I've",
+     "we", "we're", "we've") hay từ kết thúc bằng "'ll" hoặc "'d" ("tell me if
+     Anna emailed me", "tell me if Litecoin drops under thirty", "tell me
+     which emails are urgent"; không bao giờ "tell me which pills are due",
+     "tell me if lunch is ready", "tell me whether I should take my pills",
+     một "tell me which" trơ trọi, còn "tell me whether it rains" là việc lấy
+     dữ liệu bị bỏ sót an toàn). Đối tượng: một đến ba từ trước một danh từ
+     lấy dữ liệu, mỗi từ
      thuộc danh sách đóng `OBJECT_WORDS` ("my", "the", "any", "new", "next",
      "open", "unread", "top", "first", "failing", "latest", "local", "big",
      "daily", "on", "pull", "BBC", "GitHub", "Bitcoin", lấy từ các câu hỏi

@@ -349,8 +349,8 @@ const TOLD_BACK: &[&[&str]] = &[
 /// the model, so a repeat reminder the person may mean ("tell me lunch
 /// time", "tell me my meeting starts at ten", "tell me which pills to
 /// take") is never made a skill (#10680 review). A clause: one of these
-/// first and no word of [`CLAUSE_REFUSED`] after it, nor one ending "'ll" or
-/// "'d" ("tell me if Anna emailed", "tell me which emails are urgent"; never
+/// first, then an anchor ([`FETCH_EVENTS`]) and no word of
+/// [`CLAUSE_REFUSED`], nor one ending "'ll" or "'d" ("tell me if Anna emailed", "tell me which emails are urgent"; never
 /// "tell me who to call", "tell me which pills I should take").
 const FETCHED: &[&[&str]] = &[
     &["if"],
@@ -365,8 +365,82 @@ const FETCHED: &[&[&str]] = &[
 /// one is a reminder the person may mean ("tell me whether I should take
 /// my pills").
 const CLAUSE_REFUSED: &[&str] = &[
-    "to", "can", "could", "will", "would", "shall", "should", "may", "might", "must", "ought",
-    "need", "needs", "needed", "gotta", "i", "i'm", "i've", "we", "we're", "we've",
+    "to",
+    "can",
+    "could",
+    "will",
+    "would",
+    "shall",
+    "should",
+    "may",
+    "might",
+    "must",
+    "ought",
+    "need",
+    "needs",
+    "needed",
+    "gotta",
+    "i",
+    "i'm",
+    "i've",
+    "we",
+    "we're",
+    "we've",
+    "can't",
+    "won't",
+    "shouldn't",
+    "mustn't",
+    "couldn't",
+    "wouldn't",
+    "don't",
+    "doesn't",
+    "didn't",
+    "isn't",
+    "aren't",
+];
+/// A clause is a fetch only with an anchor: a [`FETCH_NOUNS`] word, one of
+/// these events (from the kit-10046 corpus: "if Anna emailed me", "who
+/// emailed me today"), or a [`MOVES`] word, then [`BOUNDS`], then a number
+/// ("if Litecoin drops under thirty"). With none, it is left to the model
+/// ("tell me which pills are due", "tell me if lunch is ready").
+const FETCH_EVENTS: &[&str] = &[
+    "emailed", "messaged", "texted", "called", "replied", "merged", "failed", "opened",
+];
+/// A price's move a clause may ask about, before [`BOUNDS`] and a number.
+const MOVES: &[&str] = &["drops", "dropped", "rises", "rose", "goes"];
+const BOUNDS: &[&str] = &["over", "under", "above", "below"];
+/// The number words a [`MOVES`] bound may name; digits count too ("$30"
+/// is heard "30").
+const NUMBER_WORDS: &[&str] = &[
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+    "sixty",
+    "seventy",
+    "eighty",
+    "ninety",
+    "hundred",
+    "thousand",
 ];
 /// An object: one to three words, each one of these, an owner's "'s"
 /// (never one of [`NOT_OWNING`]) or a number, then a [`FETCH_NOUNS`] word,
@@ -460,9 +534,25 @@ const REMINDING: &[&str] = &["remind", "reminds", "reminder", "reminders"];
 /// ([`FETCHED`]'s clause or [`OBJECT_WORDS`]' object).
 fn clock_fetch(told: &[String]) -> bool {
     if let Some(taken) = phrase_at(told, 0, FETCHED) {
-        return !told[taken..].iter().any(|word| {
-            CLAUSE_REFUSED.contains(&word.as_str()) || word.ends_with("'ll") || word.ends_with("'d")
+        let clause = &told[taken..];
+        let number = |word: &String| {
+            NUMBER_WORDS.contains(&word.as_str()) || word.starts_with(|c: char| c.is_ascii_digit())
+        };
+        let anchored = clause.iter().enumerate().any(|(at, word)| {
+            FETCH_NOUNS.contains(&word.as_str())
+                || FETCH_EVENTS.contains(&word.as_str())
+                || MOVES.contains(&word.as_str())
+                    && clause
+                        .get(at + 1)
+                        .is_some_and(|bound| BOUNDS.contains(&bound.as_str()))
+                    && clause.get(at + 2).is_some_and(number)
         });
+        return anchored
+            && !clause.iter().any(|word| {
+                CLAUSE_REFUSED.contains(&word.as_str())
+                    || word.ends_with("'ll")
+                    || word.ends_with("'d")
+            });
     }
     let before_the_noun = |word: &String| {
         OBJECT_WORDS.contains(&word.as_str())
@@ -996,7 +1086,6 @@ mod tests {
             "Every Sunday, at ten am, hum something cheerful.",
             "Every day, at noon, tell me my unread email count.",
             // A fetch's object after "tell me" behind a clock.
-            "Every hour, tell me whether it rains.",
             "Every hour, tell me which emails are urgent.",
             "Every hour, tell me any new emails.",
             // The kit-10046 corpus's standing clock "tell me" asks: f07,
@@ -1039,7 +1128,6 @@ mod tests {
             "Every morning, read me my reminders.",
             "Every morning, list my reminders.",
             "Every morning at eight, tell me what's on my calendar.",
-            "Every day at five, tell me how much Bitcoin moved.",
         ] {
             assert!(asks_standing(said), "{said}");
         }
@@ -1093,6 +1181,35 @@ mod tests {
             "Every evening at six, tell me an affirmation.",
             "Every day at noon, tell me a joke.",
             "Every morning at eight, read my calendar and remind me to stretch.",
+            // RL HOLD c7736960681: a clause with no fetch anchor.
+            "Every Tuesday night, tell me which bin goes out.",
+            "Every Tuesday night, tell me which bins go out.",
+            "Every Friday, tell me whether the trash goes out.",
+            "Every Friday, tell me if the trash goes out today.",
+            "Every day at noon, tell me whether lunch is ready.",
+            "Every day at noon, tell me if lunch is served.",
+            "Every day at noon, tell me if it is noon.",
+            "Every day at noon, tell me if it's lunch.",
+            "Every night at ten, tell me if it is time for bed.",
+            "Every night at ten, tell me if it is bedtime.",
+            "Every night at ten, tell me whether it's bedtime.",
+            "Every morning, tell me whether it is time for school.",
+            "Every morning, tell me whether it is school time.",
+            "Every morning, tell me which pills are due.",
+            "Every morning, tell me which pills are due today.",
+            "Every morning, tell me which pills go with breakfast.",
+            "Every morning, tell me which pills are for today.",
+            "Every morning, tell me if it's time for my pills.",
+            "Every morning, tell me which pills shouldn't be missed.",
+            "Every morning, tell me which pills can't be skipped.",
+            "Every morning, tell me which.",
+            "Every morning, tell me if.",
+            "Every morning, tell me how many.",
+            "Every morning, tell me who.",
+            // Fetches with no corpus anchor, missed safely.
+            "Every hour, tell me whether it rains.",
+            "Every day at five, tell me how much Bitcoin moved.",
+            "Every hour, tell me if Litecoin drops a lot.",
             // RL HOLD c7736308517: a modal or the person in a clause.
             "Every morning, tell me which pills I should take.",
             "Every day at noon, tell me how much water I should drink.",
