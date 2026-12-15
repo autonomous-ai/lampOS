@@ -85,7 +85,6 @@ pub(super) async fn answer(
         answered: &AtomicBool::new(false),
         words_out: &AtomicUsize::new(0),
         first_reply_ms: &Mutex::new(None),
-        carrying: None,
     };
     let monitor = shared.exchanges.is_some() && lamp_ipc::monitor::on();
     let tools = Mutex::new(TurnTools {

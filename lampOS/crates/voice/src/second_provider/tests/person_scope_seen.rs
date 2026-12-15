@@ -6693,9 +6693,11 @@ async fn carried_ask_cut_by(
 /// room's: "nothing in my memory says that". The cut words keep the scope
 /// their own line settled: A's recall, note and hits.
 #[tokio::test]
-async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
+async fn a_wordless_cut_never_repeats_a_private_recall() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by("cm-cut-empty", "", false, None).await;
+    assert_eq!(got.rounds.len(), 1);
+    assert!(got.calls.is_empty());
     // A fresh round must use the same settled memory scope.
     assert!(
         got.calls.iter().all(|call| call.as_ref() == Some(&a)),
@@ -6728,7 +6730,13 @@ async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
 #[tokio::test]
 async fn a_fresh_round_keeps_the_admitted_scope() {
     let a = crate::remember::person_id("A");
-    let got = carried_ask_cut_by("ps-new-round", "", false, None).await;
+    let got = carried_ask_cut_by(
+        "ps-new-round",
+        "Lamp, what did I say about my doctor?",
+        false,
+        None,
+    )
+    .await;
     assert_eq!(got.rounds.len(), 3);
     assert_eq!(
         got.asked.last(),
@@ -6741,7 +6749,7 @@ async fn a_fresh_round_keeps_the_admitted_scope() {
 /// rule never heard its voice" on the 0-word line leaks no narrow into the
 /// cut words' answer either.
 #[tokio::test]
-async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
+async fn a_wordless_cut_with_past_silent_never_repeats_a_recall() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by(
         "ps-cut-empty",
@@ -6753,7 +6761,8 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
         )),
     )
     .await;
-    // A fresh round must use the same settled memory scope.
+    assert_eq!(got.rounds.len(), 1);
+    assert!(got.calls.is_empty());
     assert!(
         got.calls.iter().all(|call| call.as_ref() == Some(&a)),
         "every recall is A's: {:?}",
@@ -6775,7 +6784,7 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
 /// answer to A's own seen words the room's thread; now line 2 stays carried
 /// in A's conversation. Another voice shown still makes it the room's.
 #[tokio::test]
-async fn past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_conversation() {
+async fn a_wordless_cut_never_replays_a_seen_persons_question() {
     let a = crate::remember::person_id("A");
     for (what, another) in [("ps-seen-cut", false), ("ps-seen-cut-another", true)] {
         CUT_FIRST.with(|cut| cut.set(Some(("Let me look.", false))));
@@ -6812,12 +6821,12 @@ async fn past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_co
             Message::system(format!("for {:?}", Some(a.as_str()))),
             "{what}: line 1 is A's, seen"
         );
-        let whose = if another { None } else { Some(a.as_str()) };
         assert_eq!(
-            got.asked.last(),
-            Some(&Message::system(format!("for {whose:?}"))),
-            "{what}: the cut words' answer"
+            got.rounds.len(),
+            1,
+            "{what}: no second chat, even with another voice"
         );
+        assert!(got.calls.is_empty(), "{what}: no tool on silence");
     }
 }
 
@@ -6825,7 +6834,7 @@ async fn past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_co
 /// the room's when it answers cut words in its place: only a line with no
 /// words of its own adds no doubt to whose they are.
 #[tokio::test]
-async fn with_carried_memory_cut_words_answered_by_a_held_line_with_words_are_the_rooms() {
+async fn a_held_line_does_not_replay_the_previous_speakers_private_question() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by("cm-cut-held", "¿Qué?", true, None).await;
     assert!(

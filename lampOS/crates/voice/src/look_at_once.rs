@@ -26,21 +26,6 @@
 
 use crate::speak_up::{LookOpening, look_opening};
 
-/// The switch: `on`, and nothing else; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_LOOK_SAYS_AT_ONCE";
-
-/// Whether `value` (the switch's) turns it on.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether the route says the phrase at once: the switch `on`, with the
-/// look's force (`forced`, `LAMP_LOOK_ASKED_FORCED`) and the look by call
-/// (`by_call`), without which nothing is forced to look.
-pub fn wanted(on: bool, forced: bool, by_call: bool) -> bool {
-    on && forced && by_call
-}
-
 /// The most of an answer's opening held while it may still be the lamp's
 /// words for a look, as the coordinator reads them (`record_look_intent`).
 const OPENING_MOST: usize = 64;
@@ -139,25 +124,6 @@ mod tests {
             .filter_map(|piece| look.piece((*piece).to_owned()))
             .collect();
         (said, look)
-    }
-
-    #[test]
-    fn only_the_exact_on_turns_it_on() {
-        assert!(on(Some("on")));
-        for value in [
-            None,
-            Some(""),
-            Some("1"),
-            Some("ON"),
-            Some("true"),
-            Some("off"),
-        ] {
-            assert!(!on(value), "{value:?}");
-        }
-        assert!(wanted(true, true, true));
-        assert!(!wanted(true, false, true), "never without the look's force");
-        assert!(!wanted(true, true, false), "never without the look by call");
-        assert!(!wanted(false, true, true));
     }
 
     /// Tonight's "Let me look. Let me look." (the look turn's answer

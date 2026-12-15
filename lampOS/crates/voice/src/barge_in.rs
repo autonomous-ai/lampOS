@@ -65,6 +65,19 @@ pub(crate) fn interrupt(
     if !admitted && !bare {
         return None;
     }
+    // In quiet, an unaddressed line can end a run only as a command.
+    // The stop vocabulary also contains nouns and their modifiers.
+    if !playing && !admitted {
+        let words = crate::not_speech::plain_words(words);
+        let command = words.iter().map(String::as_str).find(|w| {
+            !crate::wait_words::FILLERS.contains(w)
+                && !crate::wait_words::ACKNOWLEDGEMENTS.contains(w)
+                && *w != "please"
+        });
+        if !command.is_some_and(crate::stop_words::stop_word) {
+            return None;
+        }
+    }
     let run = take_run();
     (run || playing || (admitted && just_after)).then_some(run && !playing)
 }
@@ -133,6 +146,34 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn quiet_work_needs_a_command_to_interrupt_it() {
+        assert_eq!(
+            interrupt(
+                "The stop.",
+                false,
+                false,
+                false,
+                false,
+                || false,
+                || panic!("not a command")
+            ),
+            None
+        );
+        assert_eq!(
+            interrupt(
+                "Okay, please stop.",
+                false,
+                false,
+                false,
+                false,
+                || false,
+                || true
+            ),
+            Some(true)
+        );
+    }
+
     #[test]
     fn sleeping_needs_a_wake_control() {
         assert!(can_sleep(Head::Sleep));
