@@ -3944,9 +3944,8 @@ mod tests {
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
                     || name == lamp_msgs::chosen_voice::ENVIRONMENT
+                    || name == crate::care_line::ENVIRONMENT
                 {
-                    "on"
-                } else if name == crate::care_line::ENVIRONMENT {
                     "on"
                 } else if name == crate::care_line::REGION_ENVIRONMENT {
                     "VN"

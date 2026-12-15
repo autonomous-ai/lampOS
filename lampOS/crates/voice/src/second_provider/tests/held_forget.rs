@@ -2141,7 +2141,8 @@ fn another_persons_yes_note_never_names_the_held_thing() {
     }
 }
 
-/// A name-only event cannot authorize a forget, even if the transcript includes yes.
+/// A wake event alone grants nothing. The final words after the name
+/// can answer the pending face question, even when the event came first (#10887).
 #[tokio::test]
 async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     let called = Message::system(crate::provider_worker::CALLED_NOTE);
@@ -2149,7 +2150,7 @@ async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     let ask = ("A", "Who am I?", asks, 0);
     for (said, marked, told_a_call, runs) in [
         ("Lamp, yes.", false, false, 1),
-        ("Lamp, yes.", true, false, 0),
+        ("Lamp, yes.", true, false, 1),
         ("Lamp, no.", true, false, 0),
         ("Lamp.", true, true, 0),
     ] {
