@@ -68,7 +68,7 @@ pub const NAMES: [&str; 3] = [CONNECTED, READ, WRITE];
 pub const DEADLINE: Duration = Duration::from_secs(20);
 /// How long a prepared write waits for its "send", as `lamp-services`
 /// keeps it.
-pub const PENDING_FOR: Duration = crate::confirmation::WRITE;
+pub const PENDING_FOR: Duration = crate::consent::WRITE;
 /// The most of a services answer read from the socket; what reaches the
 /// model is held to what the link carries ([`crate::tools::sendable`]).
 const MAX_ANSWER_BYTES: u64 = 16_384;
@@ -711,7 +711,7 @@ pub fn sends_waiting(call: &ToolCall, request: u64, yes: bool) -> bool {
     })
 }
 
-pub use crate::confirmation::plain_yes;
+pub use crate::consent::plain_yes;
 
 /// Whether the person's line in `request`, as this process's thread has it
 /// (`thread::Thread::heard_for`), is a plain yes ([`plain_yes`]).
@@ -1610,8 +1610,8 @@ fn confirmed(
         if turn.owner != Some(owner.as_str()) {
             return None;
         }
-        crate::confirmation::Pending::new(
-            crate::confirmation::Kind::Service,
+        crate::consent::Pending::new(
+            crate::consent::Kind::Service,
             asked,
             at,
             PENDING_FOR,
@@ -2955,7 +2955,7 @@ mod tests {
         ] {
             let mut pending = waiting(now);
             let turn = Turn { owner, ..heard() };
-            crate::confirmation::exchange(10, 11, words);
+            crate::consent::exchange(10, 11, words);
             let result = confirmed(&mut pending, &send("s1"), 11, &turn, at(now));
             assert_eq!(result.is_ok(), allowed);
             assert!(pending.is_none());

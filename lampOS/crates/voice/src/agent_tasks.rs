@@ -256,7 +256,7 @@ pub fn is_task_tool(name: &str) -> bool {
 /// [`START`]'s parameter that names who does the work.
 pub const WHO: &str = "who";
 /// A yes counts this long after the task was prepared.
-pub const CONFIRM_WITHIN: Duration = crate::confirmation::WRITE;
+pub const CONFIRM_WITHIN: Duration = crate::consent::WRITE;
 /// The longest task text the tasks part takes (lamp-tasks'
 /// `MAX_PROMPT_BYTES`, 2,000 since #2813: a made skill's repair carries its
 /// brief, the request and the check's lines; #7245, 18 Nov: 3,000, the
@@ -4280,7 +4280,7 @@ fn read_back_heard(pending: &Pending, read_back: Option<(&str, Duration, bool)>)
 ///
 /// - [`may_confirm`]'s rule, heard: a later request than the prepare,
 ///   within [`CONFIRM_WITHIN`], and not typed in the app;
-/// - the words are a whole plain yes (`confirmation::task_yes`, the one
+/// - the words are a whole plain yes (`consent::task_yes`, the one
 ///   deterministic test, no word added): "Yes, but make it six fruits." is
 ///   the model's to judge;
 /// - no session was named for it ([`REPLY_NAMED_FLAG`]): which session a
@@ -4385,8 +4385,8 @@ fn same_work(waiting: &str, task: &str) -> bool {
             && dropped_from_ask(waiting, task).is_none())
 }
 
-use crate::confirmation::task_yes as plain_yes;
-pub(crate) use crate::confirmation::{plain_words, plain_yes_with};
+use crate::consent::task_yes as plain_yes;
+pub(crate) use crate::consent::{plain_words, plain_yes_with};
 
 /// Whether the lamp's `line` ends with a question.
 pub(crate) fn asks(line: &str) -> bool {
@@ -6042,7 +6042,7 @@ fn run_for_asked(
                     );
                 }
             }
-            use crate::confirmation::{Kind, Pending as Confirmation};
+            use crate::consent::{Kind, Pending as Confirmation};
             let confirmation = if same_turn {
                 Confirmation::read_back(Kind::Task, CONFIRM_WITHIN, pending)
             } else {
@@ -10315,7 +10315,7 @@ pub(crate) mod tests {
         );
         thread.line_of(request, words);
         drop(thread);
-        crate::confirmation::exchange(asked, request, words);
+        crate::consent::exchange(asked, request, words);
     }
 
     #[test]
@@ -10462,7 +10462,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(told["prepared"] == json!(true), "{told}");
-        crate::confirmation::typed(text + 1, "Yes.");
+        crate::consent::typed(text + 1, "Yes.");
         let (told, _) = run(
             &place,
             &call(CONFIRM, json!({})),
@@ -18360,7 +18360,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert_eq!(told["next"], ALREADY_YES, "{told}");
-        crate::confirmation::exchange(8, 9, "Yes.");
+        crate::consent::exchange(8, 9, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 9, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let ops: Vec<String> = seen
@@ -18472,7 +18472,7 @@ pub(crate) mod tests {
 
     /// #7027: what code takes as the person's yes to a read-back, on a
     /// later request than the prepare: a whole plain yes
-    /// (`confirmation::task_yes`), heard, within [`CONFIRM_WITHIN`], with the
+    /// (`consent::task_yes`), heard, within [`CONFIRM_WITHIN`], with the
     /// lamp's line just before it the read-back, said whole, uncut, and
     /// asking. Anything else is left to the model, as before.
     #[test]
@@ -18616,7 +18616,7 @@ pub(crate) mod tests {
         // With task rows on, the person whose yes it was is the row's.
         crate::service_records::on_for_test(true);
         crate::service_records::task_rows::on_for_test(true);
-        crate::confirmation::exchange(8, 9, "Yes.");
+        crate::consent::exchange(8, 9, "Yes.");
         let note = yes_taken(&place, 9, "Yes.", Some("p-0123456789abcdef"))
             .expect("the yes is taken in code");
         let rows = crate::service_records::linked::waiting();

@@ -10114,7 +10114,7 @@ light = { dim = 1 }
         let writes = made_skill::writes_of(&keeping.directory, &sha256);
         assert_eq!(writes[0]["text"], "I'm leaving now.");
         let mut approved = None;
-        crate::confirmation::exchange(7, 9, "Yes.");
+        crate::consent::exchange(7, 9, "Yes.");
         let told = crate::skill_write_yes::approve(&id, 9, true, true, now, |asks| {
             approved = Some(asks.clone());
             Ok(json!({"approved": 1, "public": []}))
@@ -10257,7 +10257,7 @@ light = { dim = 1 }
             .to_owned();
         let writes = made_skill::writes_of(&keeping.directory, &sha256);
         let mut approved = None;
-        crate::confirmation::exchange(20, 22, "Yes.");
+        crate::consent::exchange(20, 22, "Yes.");
         let told = crate::skill_write_yes::approve(&id, 22, true, true, now, |asks| {
             approved = Some(asks.clone());
             Ok(json!({"approved": 1, "public": []}))
@@ -10625,7 +10625,7 @@ light = { dim = 1 }
             first["next"].as_str().unwrap().split('"').nth(1).unwrap(),
         );
         let mut approved = false;
-        crate::confirmation::exchange(20, 31, "Yes.");
+        crate::consent::exchange(20, 31, "Yes.");
         let told = crate::skill_write_yes::approve(&id, 31, true, true, now, |_| {
             approved = true;
             Ok(json!({"approved": 1, "public": []}))
@@ -15078,7 +15078,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // as it went on, with exactly the grants said back.
         let folder = "cd".repeat(32);
         let kept = std::cell::RefCell::new(None);
-        crate::confirmation::exchange(7, 9, "Yes.");
+        crate::consent::exchange(7, 9, "Yes.");
         let agreed = crate::skill_write_yes::approve(&id, 9, true, true, now, |asks| {
             assert!(asks.code && asks.writes.is_empty(), "{asks:?}");
             assert_eq!(asks.grants, Some(vec!["camera".to_owned()]));

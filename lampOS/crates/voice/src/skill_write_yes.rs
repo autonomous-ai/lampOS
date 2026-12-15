@@ -887,7 +887,7 @@ pub fn line_heard(request: u64, name_only: bool, line: &str) {
     });
 }
 
-pub use crate::confirmation::{YES_SAID, plain_answer};
+pub use crate::consent::{YES_SAID, plain_answer};
 
 pub(crate) fn agrees_to_removal(line: &str) -> bool {
     kept::waiting(|wait| {
@@ -1591,11 +1591,11 @@ pub fn approve(
         if not_a_plain_yes(&waiting, request).is_some() {
             return json!({ "error": REMOVE_NOT_TAKEN });
         }
-        crate::confirmation::Kind::Remove
+        crate::consent::Kind::Remove
     } else {
-        crate::confirmation::Kind::Skill
+        crate::consent::Kind::Skill
     };
-    let pending = crate::confirmation::Pending::new(kind, asked, waiting.at, YES_WITHIN, waiting);
+    let pending = crate::consent::Pending::new(kind, asked, waiting.at, YES_WITHIN, waiting);
     let Some(waiting) = pending.take(request, now) else {
         return json!({ "error": NOT_APPROVED });
     };
@@ -1745,7 +1745,7 @@ mod tests {
         let id = said_back("leaving-mail", &[mail()], 4, now);
         assert!(awaited(now));
         let mut asked = None;
-        crate::confirmation::exchange(4, 5, "Yes.");
+        crate::consent::exchange(4, 5, "Yes.");
         let told = approve(&id, 5, true, true, now, |asks| {
             asked = Some(asks.clone());
             Ok(json!({"approved": 1, "public": []}))
@@ -1759,7 +1759,7 @@ mod tests {
         assert_eq!(again["error"], NOT_APPROVED);
         // A public repository is said.
         let id = said_back("standup", &[json!({"service": "github"})], 7, now);
-        crate::confirmation::exchange(7, 8, "Yes.");
+        crate::consent::exchange(7, 8, "Yes.");
         let told = approve(&id, 8, true, true, now, |_| {
             Ok(json!({"approved": 1, "public": ["acme/site"]}))
         });
@@ -1838,7 +1838,7 @@ mod tests {
             };
             let id = wait_for_yes(task, 4, now);
             lamp_said(4, SAY_BACK);
-            crate::confirmation::exchange(4, 5, "Yes.");
+            crate::consent::exchange(4, 5, "Yes.");
             let told = approve(&id, 5, true, true, now, |_| {
                 Ok(json!({"approved": 1, "task": true}))
             });
@@ -1865,7 +1865,7 @@ mod tests {
                 "{note}"
             );
             // A write's yes notes nothing after it.
-            crate::confirmation::exchange(7, 8, "Yes.");
+            crate::consent::exchange(7, 8, "Yes.");
             approve(&id, 8, true, true, now, |_| Ok(json!({"public": []})));
             assert!(waiting_note(9, now).is_none());
         }
@@ -1882,7 +1882,7 @@ mod tests {
         let next = waiting_note(5, now).unwrap();
         assert!(next.contains(&format!("approve_id \"{id}\"")), "{next}");
         assert!(next.contains("before it sends anything"), "{next}");
-        crate::confirmation::exchange(4, 5, "Yes.");
+        crate::consent::exchange(4, 5, "Yes.");
         let told = approve(&id, 5, true, true, now, |_| {
             Ok(json!({"approved": 1, "public": []}))
         });
@@ -2208,7 +2208,7 @@ mod tests {
         );
         // Said again whole in that answer, a later yes approves.
         lamp_said(5, SAY_BACK);
-        crate::confirmation::exchange(5, 6, "Yes.");
+        crate::consent::exchange(5, 6, "Yes.");
         let told = approve(&id, 6, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
         // Said whole only in the yes's own answer: not before it.
@@ -2307,7 +2307,7 @@ mod tests {
         assert_eq!(approve(&id, 4, true, false, now, never)["error"], NOT_HERE);
         // A refusal by lamp-services is told, nothing approved.
         let id = said_back("leaving-mail", &[mail()], 3, now);
-        crate::confirmation::exchange(3, 4, "Yes.");
+        crate::consent::exchange(3, 4, "Yes.");
         let told = approve(&id, 4, true, true, now, |_| {
             Err("the skill on the lamp is not the one said back: nothing was approved".into())
         });
@@ -2527,7 +2527,7 @@ mod tests {
         line_heard(3, false, "Yes.");
         assert_eq!(answered(&id, 3, Some("yes"), Some(NAMED_NONE)), None);
         let mut removed = false;
-        crate::confirmation::exchange(2, 3, "Yes.");
+        crate::consent::exchange(2, 3, "Yes.");
         let told = approve(&id, 3, true, true, now, |asks| {
             removed = true;
             Ok(json!({ "removed": asks.skill }))

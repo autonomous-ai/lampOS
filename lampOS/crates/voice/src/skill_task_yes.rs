@@ -1555,7 +1555,7 @@ mod tests {
         assert_eq!(early["error"], skill_write_yes::NOT_SAID_WHOLE);
         skill_write_yes::lamp_said(5, &line(&booth(false)));
         let mut kept = None;
-        crate::confirmation::exchange(5, 6, "Yes.");
+        crate::consent::exchange(5, 6, "Yes.");
         let told = skill_write_yes::approve(&id, 6, true, true, now, |asks| {
             kept = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -1676,7 +1676,7 @@ mod tests {
         assert!(skill_write_yes::answer_awaited(11, now));
         assert!(skill_write_yes::approve_forced_now(now));
         let mut kept = None;
-        crate::confirmation::exchange(10, 11, "Yes.");
+        crate::consent::exchange(10, 11, "Yes.");
         let told = skill_write_yes::approve(&id, 11, true, true, now, |asks| {
             kept = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -1701,7 +1701,7 @@ mod tests {
         assert!(!skill_write_yes::waits(&first));
         assert_eq!(quoted(&told), whole);
         skill_write_yes::lamp_said(22, &whole);
-        crate::confirmation::exchange(22, 23, "Yes.");
+        crate::consent::exchange(22, 23, "Yes.");
         let told =
             skill_write_yes::approve(&id, 23, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
@@ -2080,7 +2080,7 @@ mod tests {
         // The owner's yes: not refused, and it approves exactly this.
         assert!(crate::make_skill_local::not_owners_yes_refused(&id, || true).is_none());
         let mut approved = None;
-        crate::confirmation::exchange(5, 6, "Yes.");
+        crate::consent::exchange(5, 6, "Yes.");
         let told = skill_write_yes::approve(&id, 6, true, true, now, |asks| {
             approved = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -2125,7 +2125,7 @@ mod tests {
         // yes is taken.
         skill_write_yes::lamp_said(5, &line(&booth(false)));
         assert!(skill_write_yes::waiting_note(6, now).unwrap().contains(&id));
-        crate::confirmation::exchange(5, 6, "Yes.");
+        crate::consent::exchange(5, 6, "Yes.");
         let told =
             skill_write_yes::approve(&id, 6, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
@@ -2311,7 +2311,7 @@ mod tests {
         );
         // The first's yes: approved, the wait over.
         skill_write_yes::lamp_said(5, &line(&booth(false)));
-        crate::confirmation::exchange(5, 7, "Yes.");
+        crate::consent::exchange(5, 7, "Yes.");
         let approved = skill_write_yes::approve(&id, 7, true, true, now, |asks| {
             assert_eq!(asks.skill, "photo-booth");
             Ok(json!({"approved": 1}))

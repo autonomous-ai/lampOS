@@ -84,7 +84,7 @@ const NAME_WAIT_US: u64 = 2 * FACE_SAVE_WAIT_US;
 /// voice holds it (`second_provider::HELD_SAVE_FOR`). The face wait above
 /// does not end the step meanwhile: on Fifth's A/B runs (5 Nov) it closed
 /// 15 s after the read-back while the yes came 13.4 s after the close.
-pub(crate) const FACE_SAVE_HELD_US: u64 = crate::confirmation::FACE.as_micros() as u64;
+pub(crate) const FACE_SAVE_HELD_US: u64 = crate::consent::FACE.as_micros() as u64;
 /// A held face save let go before its yes ([`face_save_let_go`]): "who you
 /// are" closes no later than this after the let-go, once quiet, unless the
 /// person answers the lamp's retry meanwhile. The lamp's "Look toward me and
@@ -6705,7 +6705,7 @@ const ARRIVED_RADIANS: f64 = 6.0 * std::f64::consts::TAU / 4_096.0;
 /// Slower than this is not turning (the full look's line).
 const STILL_RADIANS_A_SECOND: f64 = 25.0 * std::f64::consts::TAU / 4_096.0;
 
-use crate::confirmation::setup::{
+use crate::consent::setup::{
     NO, READ_BACK_NO, READ_BACK_YES_PHRASES, SHORT_ANSWER_WORDS, YES, agrees, refuses,
     without_yes_phrases, yes_or_no, yes_phrase_at,
 };

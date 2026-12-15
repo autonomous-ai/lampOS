@@ -135,10 +135,10 @@ impl Said {
     }
 }
 
-use crate::confirmation::face::{
+use crate::consent::face::{
     BESIDE_THE_SAVE, DISAGREE, agrees, plain_yes, plain_yes_beside, pleasantries, takes_back,
 };
-pub(crate) use crate::confirmation::face::{
+pub(crate) use crate::consent::face::{
     plain_agreement, plain_agreement_to_keep, unclear_answer_to_keep,
 };
 pub(crate) fn lower_words(text: &str) -> Vec<String> {
@@ -321,31 +321,6 @@ pub(crate) fn agreed_to(name: &str, said: &Said) -> bool {
             .is_some_and(|(_, lamp)| said_by_them(name, lamp))
 }
 
-/// Words that take a rename's yes back besides [`DISAGREE`]: "Yes, but
-/// it's Kess.", "Okay, actually it's Kess.", "Sure, it's Kess though." (the
-/// reviewer on #1208), and a maybe: "Có lẽ." ("maybe", whose "có" is a
-/// yes word), "Yes, maybe.", "Perhaps."; a hesitant yes, asked once more
-/// as #5572 asks an unclear one: "Okay, wait.", "Yes, hold on.", "Okay,
-/// let me think."; and the Vietnamese "nhưng" (but) and "khoan" (wait):
-/// "Ừ, nhưng thôi.", "Khoan đã." (Thirteen on #5586). Whole words or
-/// phrases of them in a row ([`lower_words`], accents kept, so "nhưng" is
-/// not "nhung"), never part of a word: "holding" or "think" alone take
-/// nothing back.
-const TAKE_BACK: &[&[&str]] = &[
-    &["but"],
-    &["actually"],
-    &["though"],
-    &["maybe"],
-    &["perhaps"],
-    &["lẽ"],
-    &["wait"],
-    &["hold", "on"],
-    &["hang", "on"],
-    &["let", "me", "think"],
-    &["nhưng"],
-    &["khoan"],
-];
-
 /// Whether the lamp said `name` back in its last answer and the turn in
 /// hand agrees to it, judged by its guards, not by a word list
 /// (`LAMP_NAMES_RENAME_YES`, #5485): some sentence of it that is no
@@ -369,19 +344,10 @@ pub(crate) fn rename_agreed(name: &str, said: &Said) -> bool {
         .split_inclusive(['.', '!', '?'])
         .filter(|sentence| !sentence.trim_end().ends_with('?'))
         .any(agrees);
-    let words = lower_words(turn);
-    let taken_back = (0..words.len()).any(|at| {
-        TAKE_BACK.iter().any(|phrase| {
-            phrase
-                .iter()
-                .enumerate()
-                .all(|(next, word)| words.get(at + next).is_some_and(|said| said == word))
-        })
-    });
     said_back
         && agrees(turn)
         && a_statement_agrees
-        && !taken_back
+        && !crate::consent::face::takes_rename_back(turn)
         && !names_someone_else(name, turn)
 }
 

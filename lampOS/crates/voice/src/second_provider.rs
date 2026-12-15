@@ -5000,6 +5000,7 @@ impl Engine {
         tools: ToolRunner,
         clock: Clock,
     ) -> Self {
+        crate::consent::begin_worker();
         let (out, output) = mpsc::channel(OUTPUT_QUEUE);
         Self {
             shared: Arc::new(Shared {
@@ -13755,7 +13756,13 @@ async fn spoken(
     // And a write read back and waiting for its "send", with what it holds
     // (#5962): never asked for again.
     // A plain no to a task read back drops it at once (#6582).
-    crate::confirmation::addressed(request, turn.session, scope.as_ref(), &text);
+    crate::consent::addressed(
+        request,
+        turn.session,
+        scope.as_ref(),
+        &text,
+        (shared.clock)(),
+    );
     let declined = shared
         .task_declined
         .as_ref()
@@ -13776,7 +13783,7 @@ async fn spoken(
         (None, Some(yes))
             if began_clear
                 && crate::agent_tasks::awaits_yes(Instant::now())
-                && crate::confirmation::task_yes(&text) =>
+                && crate::consent::task_yes(&text) =>
         {
             let (yes, words) = (yes.clone(), text.clone());
             let person = crate::services::owner_of(scope.as_ref());
@@ -19022,8 +19029,8 @@ fn take_held_forget(
                             "lamp-voice second: request {request}: their plain yes runs the one-face forget held in request {} before round 1 ({how}, LAMP_PERSON_SCOPE_ONE_FACE_READS)",
                             held.request
                         );
-                        crate::confirmation::Pending::new(
-                            crate::confirmation::Kind::Forget,
+                        crate::consent::Pending::new(
+                            crate::consent::Kind::Forget,
                             held.request,
                             held.at,
                             crate::remember::ONE_FACE_FORGET_YES_FOR,
@@ -19045,8 +19052,8 @@ fn take_held_forget(
                             "lamp-voice second: request {request}: the one-face forget held in request {} runs on the model's forget call on this line, naming nothing else ({how})",
                             held.request
                         );
-                        crate::confirmation::Pending::new(
-                            crate::confirmation::Kind::Forget,
+                        crate::consent::Pending::new(
+                            crate::consent::Kind::Forget,
                             held.request,
                             held.at,
                             crate::remember::ONE_FACE_FORGET_YES_FOR,
@@ -19228,7 +19235,7 @@ fn take_held_forget(
             // A call held for a yes by their face (seen saying it too) is
             // marked agreed by its held run, so it passes the one-face
             // refusal ([`one_face_refused`]) on a line theirs by one face.
-            use crate::confirmation::{Kind, Pending};
+            use crate::consent::{Kind, Pending};
             let kind = if held.call.name == crate::remember::REMEMBER {
                 Kind::Keep
             } else {
@@ -19367,6 +19374,17 @@ fn take_held_save(
     scope: Option<&crate::memory_scope::ScopeLease>,
     now: Instant,
 ) -> Option<SetupSave> {
+    take_held_save_with(shared, request, heard, scope, now, let_the_walk_go)
+}
+
+fn take_held_save_with(
+    shared: &Shared,
+    request: u64,
+    heard: bool,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    now: Instant,
+    release: impl FnOnce(),
+) -> Option<SetupSave> {
     let mut hold = shared.held_save.lock().ok()?;
     let taken = hold.take();
     let (held, called) = match taken {
@@ -19439,36 +19457,40 @@ fn take_held_save(
             crate::known_faces::HeldSaveVerdict::Runs
                 if !called || crate::known_faces::face_agreed(&name, &said) =>
             {
-                if save_by_face {
-                    let how = if seen_speaking
-                        .as_ref()
-                        .is_some_and(|line| !line.speakers.is_empty())
-                    {
-                        "their face was seen saying it"
-                    } else {
-                        "no face was seen saying it, their face the one face in view or the line carried"
-                    };
-                    eprintln!(
-                        "lamp-voice second: request {request}: their yes to the face runs the setup face save on a line theirs by the face: {how} (LAMP_KEEP_QUIETLY_ONE_FACE)"
-                    );
-                }
-                if called {
-                    eprintln!(
-                        "lamp-voice second: request {request}: their yes to the face runs the setup face save held in request {}",
-                        held.request
-                    );
-                } else {
-                    eprintln!(
-                        "lamp-voice second: request {request}: their yes to the face runs the setup face save no call asked for"
-                    );
-                }
-                use crate::confirmation::{Kind, Pending};
+                use crate::consent::{Kind, Pending};
                 let confirmation = if called {
                     Pending::new(Kind::Face, held.request, held.at, HELD_SAVE_FOR, held.call)
                 } else {
                     Pending::read_back(Kind::Face, HELD_SAVE_FOR, held.call)
                 };
-                return confirmation.take(request, now).map(SetupSave::Runs);
+                if let Some(call) = confirmation.take(request, now) {
+                    if save_by_face {
+                        let how = if seen_speaking
+                            .as_ref()
+                            .is_some_and(|line| !line.speakers.is_empty())
+                        {
+                            "their face was seen saying it"
+                        } else {
+                            "no face was seen saying it, their face the one face in view or the line carried"
+                        };
+                        eprintln!(
+                            "lamp-voice second: request {request}: their yes to the face runs the setup face save on a line theirs by the face: {how} (LAMP_KEEP_QUIETLY_ONE_FACE)"
+                        );
+                    }
+                    if called {
+                        eprintln!(
+                            "lamp-voice second: request {request}: their yes to the face runs the setup face save held in request {}",
+                            held.request
+                        );
+                    } else {
+                        eprintln!(
+                            "lamp-voice second: request {request}: their yes to the face runs the setup face save no call asked for"
+                        );
+                    }
+                    return Some(SetupSave::Runs(call));
+                }
+                told = called;
+                "the reply did not confirm this face save"
             }
             // A yes to the name alone: the save waits on, for the yes to
             // the face question the model is now told to ask.
@@ -19494,7 +19516,7 @@ fn take_held_save(
             "lamp-voice second: request {request}: dropped the held setup face save (held in request {}): {why}",
             held.request
         );
-        let_the_walk_go();
+        release();
     } else {
         // Nothing was held, so the walk was never told to wait for it.
         eprintln!(

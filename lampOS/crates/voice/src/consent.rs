@@ -43,7 +43,7 @@ impl Agreement {
         Self {
             plain: task_yes(line),
             send: plain_yes(line),
-            face: !question && face::agrees(line),
+            face: !question && face::agrees(line) && !face::takes_rename_back(line),
             keep: !question && (face::plain_agreement(line) || face::plain_agreement_to_keep(line)),
             forget: !question && (task_yes(line) || face::plain_agreement(line)),
             // The named skill is checked against the held package at approval.
@@ -97,12 +97,19 @@ fn with_voice<T>(apply: impl FnOnce(&mut Dialogue) -> T) -> Option<T> {
     }
 }
 
+/// A replacement voice worker starts a new request number space.
+pub(crate) fn begin_worker() {
+    with_voice(|voice| *voice = Dialogue::new());
+}
+
 #[cfg(test)]
 pub(crate) fn exchange(asked: u64, request: u64, line: &str) {
-    with_voice(|voice| *voice = Dialogue::new());
-    addressed(asked, 1, None, "");
-    addressed(request, 1, None, line);
+    begin_worker();
+    let now = Instant::now();
+    addressed(asked, 1, None, "", now);
+    addressed(request, 1, None, line, now);
 }
+
 static CHAT: Mutex<Dialogue> = Mutex::new(Dialogue::new());
 
 impl Dialogue {
@@ -198,6 +205,7 @@ pub(crate) fn addressed(
     session: u64,
     scope: Option<&crate::memory_scope::ScopeLease>,
     line: &str,
+    now: Instant,
 ) {
     let who = scope
         .is_none_or(|s| s.is_current() && s.key().session == session)
@@ -211,7 +219,7 @@ pub(crate) fn addressed(
     let turn = Turn {
         request,
         who,
-        at: Instant::now(),
+        at: now,
         agrees: Agreement::from_line(line),
         spent: false,
     };
@@ -221,6 +229,13 @@ pub(crate) fn addressed(
 // Text requests run serially. Each chat has its own block of request numbers.
 pub(crate) fn typed(request: u64, line: &str) {
     if let Ok(mut chat) = CHAT.lock() {
+        if chat
+            .current
+            .as_ref()
+            .is_some_and(|last| last.request == request)
+        {
+            return;
+        }
         chat.current = Some(Turn {
             request,
             who: None,
@@ -459,6 +474,36 @@ pub(crate) mod face {
         &["do", "not", "mind"],
     ];
 
+    /// Words that take a rename's yes back besides [`DISAGREE`]: "Yes, but
+    /// it's Kess.", "Okay, actually it's Kess.", "Sure, it's Kess though." (the
+    /// reviewer on #1208), and a maybe: "Có lẽ." ("maybe", whose "có" is a
+    /// yes word), "Yes, maybe.", "Perhaps."; a hesitant yes, asked once more
+    /// as #5572 asks an unclear one: "Okay, wait.", "Yes, hold on.", "Okay,
+    /// let me think."; and the Vietnamese "nhưng" (but) and "khoan" (wait):
+    /// "Ừ, nhưng thôi.", "Khoan đã." (Thirteen on #5586). Whole words or
+    /// phrases of them in a row ([`lower_words`], accents kept, so "nhưng" is
+    /// not "nhung"), never part of a word: "holding" or "think" alone take
+    /// nothing back.
+    const TAKE_BACK: &[&[&str]] = &[
+        &["but"],
+        &["actually"],
+        &["though"],
+        &["maybe"],
+        &["perhaps"],
+        &["lẽ"],
+        &["wait"],
+        &["hold", "on"],
+        &["hang", "on"],
+        &["let", "me", "think"],
+        &["nhưng"],
+        &["khoan"],
+    ];
+
+    pub(crate) fn takes_rename_back(turn: &str) -> bool {
+        let words = lower_words(turn);
+        (0..words.len()).any(|at| TAKE_BACK.iter().any(|phrase| phrase_at(&words, at, phrase)))
+    }
+
     /// Whether the turn agrees to what the lamp said back: something that
     /// agrees ([`AGREE`]), and nothing anywhere in it that takes it back
     /// ([`DISAGREE`]) but in a yes that holds one ([`AGREE_WITH_A_NO`]).
@@ -536,16 +581,10 @@ pub(crate) mod face {
 
     /// Which of `words` are a yes's own ([`AGREE`], [`AGREE_WITH_A_NO`]).
     fn agreeing_words(words: &[String]) -> Vec<bool> {
-        let phrase_at = |at: usize, phrase: &[&str]| {
-            phrase
-                .iter()
-                .enumerate()
-                .all(|(next, word)| words.get(at + next).is_some_and(|said| said == word))
-        };
         let mut covered = vec![false; words.len()];
         for at in 0..words.len() {
             for phrase in AGREE.iter().chain(AGREE_WITH_A_NO) {
-                if phrase_at(at, phrase) {
+                if phrase_at(words, at, phrase) {
                     covered[at..at + phrase.len()].fill(true);
                 }
             }

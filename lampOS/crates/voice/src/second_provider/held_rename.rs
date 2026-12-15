@@ -423,8 +423,8 @@ pub(super) fn take(
     match verdict(&turn) {
         Ok(()) => {
             eprintln!("{}", runs_line(request, held.request, scope));
-            crate::confirmation::Pending::new(
-                crate::confirmation::Kind::Face,
+            crate::consent::Pending::new(
+                crate::consent::Kind::Face,
                 held.request,
                 held.at,
                 HELD_RENAME_FOR,
