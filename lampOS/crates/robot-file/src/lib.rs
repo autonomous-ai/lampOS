@@ -126,7 +126,18 @@ fn spi_device(path: &str) -> bool {
 
 impl RobotFile {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let file: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        // Serde can decode a struct from a positional array. Only tables
+        // declare hardware, including empty and inline tables.
+        let table = text.parse::<toml::Table>().map_err(|e| e.to_string())?;
+        for part in Part::ALL {
+            let name = part.as_str();
+            if table.get(name).is_some_and(|value| !value.is_table()) {
+                return Err(format!("{name} must be a table"));
+            }
+        }
+        let file: Self = table
+            .try_into()
+            .map_err(|e: toml::de::Error| e.to_string())?;
         file.validate()?;
         Ok(file)
     }
@@ -294,6 +305,25 @@ angle = 0.5
         assert_eq!(robot.eyes.unwrap().driver.as_deref(), Some("rpicam"));
         assert_eq!(robot.body.unwrap().program.as_deref(), Some("body/run"));
         assert_eq!(robot.limits.unwrap()["speed"], 1.0);
+    }
+
+    #[test]
+    fn only_tables_can_declare_hardware() {
+        let header = MINIMAL.split("[voice]").next().unwrap();
+        for declaration in [
+            "voice = ['mic', 'speaker']",
+            "ears = ['mic']\n[voice]",
+            "[[voice]]",
+            "[voice]\n[[eyes]]",
+        ] {
+            assert!(
+                RobotFile::parse(&format!("{header}{declaration}")).is_err(),
+                "{declaration}"
+            );
+        }
+        let inline =
+            RobotFile::parse(&format!("{header}voice = {{}}\nears = {{device='mic'}}")).unwrap();
+        assert_eq!(inline.ears.unwrap().device.as_deref(), Some("mic"));
     }
 
     #[test]
