@@ -1524,6 +1524,9 @@ fn serve(
             let skill = event.skill.clone();
             let unwritten = lamp_skills::service_write::waiting(&event.why);
             let ended_unsaid = lamp_skills::ended_unsaid(&event.why);
+            // A moment the brain left unsaid was decided (#10683): its start
+            // is kept, never given back to ask the brain again.
+            let brain_silent = lamp_skills::brain_silent(&event.why);
             publish_finished(&mut out, event);
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
@@ -1538,7 +1541,7 @@ fn serve(
             // all its start spent, as an unsent write does. Behind the
             // privacy slide or a mute, a wellbeing line is let pass instead:
             // nothing given back, never tried again (#9053).
-            if runs.unsaid(&skill) {
+            if runs.unsaid(&skill) && !brain_silent {
                 let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
                 if lets_pass(&mut engine, &skill, lease.as_ref()) {
                     eprintln!(

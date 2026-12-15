@@ -28,8 +28,12 @@
 //! - **Spoken** only on the proof a reminder's acknowledgement takes: the
 //!   turn completed with the model's audio played whole. Anything else once
 //!   begun is `dropped`, never tried again here: the asker decides.
-//! - **The Policy is not asked here.** Whoever asks the voice to speak has
-//!   asked the Policy's gate first (`docs/skills.md`).
+//! - **A moment is the brain's to decide** (#10683): a skill's note
+//!   nobody asked for is written as a moment ([`moment_turn`]): the brain
+//!   says one line, uses a skill, or says nothing. It is begun only at its
+//!   first audio, so a silence moves no body and no light, and a silence is
+//!   answered `unsaid` with [`BRAIN_SILENT`]. [`ALWAYS_SPOKEN`]'s notes are
+//!   no moment. No Policy is asked anywhere before it (`docs/skills.md`).
 //! - **What the voice keeps** (#939, (c), the first builder's 12:32): in
 //!   place of `note` or `text`, `from` asks for words the voice keeps
 //!   itself, `schedule` (the reminder due) or `tasks` (the news of work
@@ -685,6 +689,50 @@ impl Words {
             | Self::TaskYes => None,
         }
     }
+}
+
+/// The skills whose note is always spoken, the brain wording it but never
+/// declining it (#10683, the Lead's Q2, provisional): a safety warning.
+/// A reminder the person set (`from = "schedule"`) and Smoky air's exact
+/// line are no note, so they are never a moment and always spoken already.
+/// Flip the decision here, in this one place.
+pub const ALWAYS_SPOKEN: &[&str] = &["dusty-air"];
+
+/// What a moment the brain chose to leave unsaid is answered
+/// (`unsaid (the brain chose silence)`, #10683): lamp-skills counts the
+/// moment decided, its start spent, never given back and asked again.
+pub const BRAIN_SILENT: &str = "the brain chose silence";
+
+/// Whether `request`, a say nobody asked for, is a moment the brain decides
+/// (#10683): a skill's note, but for [`ALWAYS_SPOKEN`]'s.
+fn is_moment(request: &Request) -> bool {
+    matches!(request.words, Words::Note(_)) && !ALWAYS_SPOKEN.contains(&request.skill.as_str())
+}
+
+/// How [`moment_turn`] opens, before the skill's name: [`moment_skill`]
+/// reads the skill back from it.
+const MOMENT_TURN_OPENS: &str = "A moment for your skill \"";
+
+/// The written turn for a moment the lamp's own skill found (#10683): the
+/// brain is the one judge of it. Told the skill and its note, it says one
+/// short line, uses a skill, or says nothing at all. Its functions are
+/// offered as for any turn the lamp writes.
+pub fn moment_turn(skill: &str, note: &str) -> String {
+    format!(
+        "{MOMENT_TURN_OPENS}{skill}\": nobody asked for it; the lamp noticed it itself. What \
+         the skill would have you do: {note}\n\nYou decide whether this fits now, from the \
+         conversation, the room, the time and what you know of the person and the rules they \
+         kept: say one short line as the skill asks, use a skill if that is better, or, if it \
+         does not fit, reply with nothing at all: no words."
+    )
+}
+
+/// The skill of a moment's turn ([`moment_turn`]); `None` for any other
+/// turn. For the journal's one line a moment
+/// (`moment <skill>: the brain spoke | stayed silent | called <tool>`).
+pub fn moment_skill(turn: &str) -> Option<&str> {
+    let (skill, _) = turn.strip_prefix(MOMENT_TURN_OPENS)?.split_once('"')?;
+    (!skill.is_empty()).then_some(skill)
 }
 
 /// The written turn for an add-on's line: quoted, marked untrusted and never
@@ -1871,6 +1919,12 @@ pub struct Ticket {
     /// ([`asked_for`] false when it was taken): the care hold
     /// (#7689) cuts it if it is under way.
     unasked: bool,
+    /// A moment the brain decides ([`moment_turn`], #10683): begun only
+    /// at its first audio, and its silence answered [`BRAIN_SILENT`].
+    moment: bool,
+    /// A hello moment's person ([`crate::person::hello_facts`]): their
+    /// known name, or `someone`; counted as greeted once it is spoken.
+    hello_of: Option<String>,
 }
 
 impl Ticket {
@@ -1944,6 +1998,22 @@ impl Ticket {
         self.unasked
     }
 
+    /// Whether it is a moment the brain decides ([`moment_turn`],
+    /// #10683): begun only at its first audio.
+    pub fn moment(&self) -> bool {
+        self.moment
+    }
+
+    /// A hello moment's person, counted as greeted once it is spoken.
+    pub fn hello_of(&self) -> Option<&str> {
+        self.hello_of.as_deref()
+    }
+
+    /// Marks it a hello moment to `person` ([`Self::hello_of`]).
+    pub fn set_hello_of(&mut self, person: String) {
+        self.hello_of = Some(person);
+    }
+
     /// Whether it is the shutdown's last words ([`is_last_words`]).
     pub fn last_words(&self) -> bool {
         self.skill == SHUTDOWN_SKILL
@@ -1977,6 +2047,8 @@ impl Ticket {
                 said: None,
                 pieces: None,
                 unasked: false,
+                moment: false,
+                hello_of: None,
             },
             answered,
         )
@@ -2040,6 +2112,15 @@ pub(crate) fn app_ticket_for_test(words: &str) -> Ticket {
         "Gym Coach".into(),
     )));
     ticket
+}
+
+/// A ticket of a moment the brain decides ([`Ticket::moment`], #10683),
+/// for a test of its begun at first audio and its silence.
+#[cfg(test)]
+pub(crate) fn moment_ticket_for_test(skill: &str) -> (Ticket, mpsc::Receiver<Answer>) {
+    let (mut ticket, answered) = unasked_ticket_for_test(skill);
+    ticket.moment = true;
+    (ticket, answered)
 }
 
 /// A ticket of a skill's say nobody asked for ([`Ticket::unasked`]), for a
@@ -2953,6 +3034,8 @@ impl Says {
                 said: None,
                 pieces: None,
                 unasked: false,
+                moment: false,
+                hello_of: None,
             },
         ))
     }
@@ -2980,6 +3063,8 @@ impl Says {
                 said: None,
                 pieces: None,
                 unasked,
+                moment: false,
+                hello_of: None,
             },
         ))
     }
@@ -3038,6 +3123,8 @@ impl Says {
             said: None,
             pieces: None,
             unasked,
+            moment: false,
+            hello_of: None,
         };
         let why = match may_play_exact(now) {
             ExactNow::Play => return Some(self.open_stream(by, ticket, at_us)),
@@ -3054,7 +3141,11 @@ impl Says {
         if let Some(answer) = ticket.answer.as_ref() {
             let _ = answer.send(Answer::Stream(Arc::clone(&feed)));
         }
-        Admitted::Opened { by, ticket, feed }
+        Admitted::Opened {
+            by,
+            ticket: Box::new(ticket),
+            feed,
+        }
     }
 
     /// Whether an exact line waits to be said, without taking it: one a
@@ -3094,6 +3185,8 @@ impl Says {
                 said: text,
                 pieces,
                 unasked,
+                moment: false,
+                hello_of: None,
             },
         ))
     }
@@ -3287,10 +3380,12 @@ impl Says {
         );
         let (who, question) = (waiting.request.who, waiting.request.question);
         let unasked = !asked_for(&waiting.request, std::time::Instant::now());
+        let moment = unasked && is_moment(&waiting.request);
         let turn = match &waiting.request.words {
             Words::Text(text) if matches!(taking, Taking::Refused | Taking::NearDayEnd) => {
                 crate::onboarding::said_as_is(text)
             }
+            Words::Note(note) if moment => Some(moment_turn(&waiting.request.skill, note)),
             words => words.turn(),
         }?;
         self.begun_after_hold(&waiting);
@@ -3308,6 +3403,8 @@ impl Says {
                 said: None,
                 pieces: None,
                 unasked,
+                moment,
+                hello_of: None,
             },
             quoted,
         ))
@@ -3361,6 +3458,8 @@ impl Says {
             said: None,
             pieces: None,
             unasked: false,
+            moment: false,
+            hello_of: None,
         })
     }
 
@@ -3388,6 +3487,8 @@ impl Says {
             said: None,
             pieces: None,
             unasked: false,
+            moment: false,
+            hello_of: None,
         })
     }
 
@@ -4406,7 +4507,7 @@ pub enum Admitted {
     /// sound has played or was cut, and the feed its sound comes through.
     Opened {
         by: String,
-        ticket: Ticket,
+        ticket: Box<Ticket>,
         feed: Arc<crate::speaker_stream::Feed>,
     },
     /// Refused, with why, in the words its computer is told.
@@ -4491,6 +4592,28 @@ pub fn may_play_last_words(now: &SoundNow) -> Result<(), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10683: a skill's note nobody asked for is taken as a moment for the
+    /// brain: its skill, its note, and the choice of a line, a skill or no
+    /// words; a moment's ticket. [`ALWAYS_SPOKEN`]'s note is taken as the
+    /// order it always was.
+    #[test]
+    fn a_skills_note_nobody_asked_for_is_a_moment_for_the_brain() {
+        let note = "They are back at their desk. Say a hello.";
+        let (mut says, _answered) = Says::note_for_test("welcome-back", note, NORMAL_PRIORITY);
+        let (turn, _, ticket, _) = says.take(u64::MAX / 2).unwrap();
+        assert!(ticket.moment());
+        assert_eq!(moment_skill(&turn), Some("welcome-back"));
+        assert!(turn.contains(note), "{turn}");
+        assert!(
+            turn.contains("use a skill") && turn.contains("nothing at all"),
+            "{turn}"
+        );
+        let (mut says, _answered) = Says::note_for_test("dusty-air", note, NORMAL_PRIORITY);
+        let (turn, _, ticket, _) = says.take(u64::MAX / 2).unwrap();
+        assert!(!ticket.moment());
+        assert_eq!(turn, note);
+    }
     use std::io::{BufRead as _, BufReader};
 
     /// A WAV of `samples`, as `spec` says.
@@ -5996,7 +6119,10 @@ mod tests {
         let (turn, _, ticket, _) = says.take(1_000_000).unwrap();
         assert_eq!(
             (ticket.skill(), turn.as_str()),
-            ("task-news", "task-news's note")
+            (
+                "task-news",
+                moment_turn("task-news", "task-news's note").as_str()
+            )
         );
         ticket.answer(Outcome::Spoken);
         assert_eq!(news_answer.try_recv(), Ok(Answer::Done(Outcome::Spoken)));

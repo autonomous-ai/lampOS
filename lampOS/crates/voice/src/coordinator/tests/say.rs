@@ -522,6 +522,49 @@ fn a_say_the_model_left_silent_is_dropped() {
     );
 }
 
+/// #10683: a moment the brain decides, its say swapped in for the test's.
+fn moment() -> Test {
+    let mut test = Test::writing_for("welcome-back", "A moment.");
+    let (ticket, answered) = crate::say::moment_ticket_for_test("welcome-back");
+    test.reply.as_mut().unwrap().say = Some(ticket);
+    test.answered = answered;
+    test
+}
+
+/// #10683: a moment the brain answers with nothing is begun never, so its
+/// skill moves no body and no light, and is answered `unsaid` with
+/// [`crate::say::BRAIN_SILENT`], which lamp-skills counts as decided.
+#[test]
+fn a_moment_the_brain_left_silent_is_unsaid_and_never_begun() {
+    let mut test = moment();
+    test.provider_complete();
+    assert!(test.finish_if_settled());
+    assert_eq!(
+        test.answered.try_recv(),
+        Ok(Answer::Done(Outcome::Unsaid(
+            crate::say::BRAIN_SILENT.into()
+        )))
+    );
+}
+
+/// #10683: a moment the brain speaks is begun at its first audio, not at
+/// the turn's start, and then spoken.
+#[test]
+fn a_moment_the_brain_spoke_is_begun_at_its_first_audio() {
+    let mut test = moment();
+    assert!(
+        test.answered.try_recv().is_err(),
+        "not begun at the turn's start"
+    );
+    let first = test.generation(17);
+    test.provider_complete();
+    test.accept(&first, 240);
+    assert!(matches!(test.answered.try_recv(), Ok(Answer::Begun(_))));
+    test.retire(&first);
+    assert!(test.finish_if_settled());
+    assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+}
+
 /// The news a turn told: two tasks told together, as `tell_together` gives
 /// them, put on the turn by the news branch's own `news_on` (the reviewer
 /// on #1425: with that a no-op, no harness would ever close).

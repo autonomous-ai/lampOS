@@ -6822,6 +6822,19 @@ Kiểm thử (`crates/skills/tests/it/group_day.rs`): `a_groups_day_caps_its_run
 
 Bảng đầy đủ các khóa `do.say` ở [skills.md](../skills.md).
 
+## Một khoảnh khắc do bộ não quyết định (#10683)
+
+Ghi chú của một kỹ năng mà không ai yêu cầu (trigger giữ: Welcome back, Stuffy air, một lời nhắc sức khỏe) không còn là lệnh phải nói. Giọng nói viết nó thành một khoảnh khắc cho bộ não (`lamp_voice::say::moment_turn`): tên kỹ năng, ghi chú của nó, và quyền chọn nói một câu ngắn, dùng một kỹ năng (`use_skill` và các hàm khác của lượt), hoặc không nói gì. Bộ não là người phán xét duy nhất; không hỏi Policy nào trước đó.
+
+- **Luôn được nói** (`say::ALWAYS_SPOKEN`, Q2 của Lead, tạm thời): ghi chú của Dusty air do bộ não diễn đạt nhưng không phải khoảnh khắc, nên không thể bị từ chối. Lời nhắc người dùng đặt (`from = "schedule"`) và câu nguyên văn của Smoky air không phải ghi chú, nên chưa bao giờ là khoảnh khắc.
+- **Phản xạ** (Q1 của Lead, tạm thời): startle (Expression) và Head pat wiggle không có say, nên không có lượt của bộ não.
+- **Sự thật về lời chào** (Q3 của Lead, tạm thời): khoảnh khắc của Welcome back được cho biết, như sự thật, lần cuối bộ não chào người này (theo khuôn mặt quen, hoặc một khóa chung cho mặt lạ) so với một lời chào mỗi giờ (`person::HELLO_EVERY`), và rằng các quy tắc họ đã giữ về việc đèn nói trước vẫn có hiệu lực. Cooldown 20 phút và việc say chờ cuộc trò chuyện vẫn là quy tắc.
+- **Thân và đèn chỉ đi cùng lời.** Say của một khoảnh khắc được `begun` ở âm thanh đầu tiên, không phải khi lượt được viết, nên chọn im lặng thì không nhìn, không sáng, không cử chỉ.
+- **Im lặng** được trả lời `{"outcome":"unsaid","why":"the brain chose silence"}` (`say::BRAIN_SILENT`). lamp-skills tính khoảnh khắc đó là đã quyết (`lamp_skills::brain_silent`): lần bắt đầu vẫn bị tiêu, không bao giờ được trả lại để hỏi bộ não lần nữa.
+- **Đo lường** (n trên N): tuyến thứ hai ghi một dòng mỗi khoảnh khắc, `lamp-voice: moment <skill>: the brain spoke | stayed silent | called <tool>`, từ các lệnh gọi của chính lượt và âm thanh trả lời đầu tiên.
+
+Bảng đầy đủ ở [skills.md](../skills.md).
+
 ## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`LAMP_SKILL_SAY_WAITS=on`, #8773, bật trong sản phẩm)
 
 Theo quyết định của chủ sản phẩm trên #9053 (30/11/2026: "want 1min after I

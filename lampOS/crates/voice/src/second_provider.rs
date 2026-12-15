@@ -21474,6 +21474,10 @@ async fn answer(
         drop_refused_forget_talk("before the memory");
     }
     let heard = asked == Asker::Spoken;
+    // A moment the lamp's own skill found (#10683): its verdict's one line.
+    let moment = (!heard)
+        .then(|| crate::say::moment_skill(&said).map(str::to_owned))
+        .flatten();
     // The look's force reads a person's line only (`LAMP_LOOK_ASKED_FORCED`).
     if let Some(spoken) = &shared.look_spoken {
         spoken.store(heard, Ordering::SeqCst);
@@ -27362,6 +27366,15 @@ async fn answer(
         ));
     }
     report_reply(&playback, &ended, &ran, &turn_tools).await;
+    if let Some(skill) = &moment
+        && let Ok(noted) = turn_tools.lock()
+    {
+        let calls: Vec<&str> = noted.calls.keys().map(String::as_str).collect();
+        eprintln!(
+            "{}",
+            moment_line(skill, answered.load(Ordering::Relaxed), &calls)
+        );
+    }
     // A forget held in this turn stands only on its answer said whole; one
     // held for a yes by their face whose answer asked nothing runs anyway
     // (the memory owner's call Q1 of 1 Dec on #8654), through the held
@@ -27753,6 +27766,20 @@ impl Playback<'_> {
         }
         Ok(whole)
     }
+}
+
+/// The journal's one line a moment (#10683, its n of N): what the brain
+/// did with it, `called <tool>` when it called any (names only), else
+/// whether its words played.
+fn moment_line(skill: &str, spoke: bool, calls: &[&str]) -> String {
+    let verdict = if !calls.is_empty() {
+        format!("called {}", calls.join(","))
+    } else if spoke {
+        "the brain spoke".to_owned()
+    } else {
+        "stayed silent".to_owned()
+    };
+    format!("lamp-voice: moment {skill}: {verdict}")
 }
 
 async fn report_reply(

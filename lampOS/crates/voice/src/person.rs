@@ -917,9 +917,95 @@ pub fn told_record(
     }
 }
 
+/// The hello's hard rules, told to the brain as facts with a hello moment
+/// (#10683, the Lead's Q3, provisional), in place of the Policy's gate
+/// that decided by them (`lamp-policy --hello-by-rule`): when it last
+/// greeted this person, against one hello an hour to the same person, and
+/// that the rules they kept about speaking first hold. The brain judges.
+/// The other two rules are no fact: nothing is said over a talk (the
+/// say's own wait), and Welcome back's 20-minute cooldown stays.
+pub const HELLO_EVERY: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Whom a hello moment is to: a known face's name, or one key every face
+/// not known shares, as the Policy's rule did.
+pub const SOMEONE: &str = "someone";
+
+/// When each person was last greeted with a hello moment spoken, by
+/// [`hello_person`]'s key. Kept for the voice's life, as the Policy kept it.
+static GREETED: std::sync::Mutex<std::collections::BTreeMap<String, std::time::Instant>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// The key a hello moment counts its person by: the known face's name, or
+/// [`SOMEONE`].
+pub fn hello_person(known: Option<&str>) -> String {
+    known.unwrap_or(SOMEONE).to_owned()
+}
+
+/// A hello moment to `person` was spoken at `now`.
+pub fn greeted(person: &str, now: std::time::Instant) {
+    if let Ok(mut greeted) = GREETED.lock() {
+        greeted.insert(person.to_owned(), now);
+    }
+}
+
+/// A hello moment's turn, told the hello's facts ([`HELLO_EVERY`]) as of
+/// `now` for `person`.
+pub fn hello_facts(turn: String, person: &str, now: std::time::Instant) -> String {
+    let last = GREETED
+        .lock()
+        .ok()
+        .and_then(|greeted| greeted.get(person).copied());
+    turn + &hello_facts_since(last.map(|at| now.saturating_duration_since(at)))
+}
+
+/// The facts' words, for a person last greeted `since` ago (none: never
+/// since the voice started).
+fn hello_facts_since(since: Option<std::time::Duration>) -> String {
+    let greeted = match since.filter(|since| *since < HELLO_EVERY) {
+        Some(since) => format!(
+            "you greeted this person {} minutes ago, and the lamp's way is one hello an hour \
+             to the same person",
+            since.as_secs() / 60
+        ),
+        None => "you have not greeted this person in the last hour".to_owned(),
+    };
+    format!(
+        "\n\n(Facts for this moment: {greeted}. Any rule they or the room kept about you \
+         speaking first holds.)"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10683, the Lead's Q3: the hello's rules reach the brain as facts.
+    /// Greeted within the hour, it is told how long ago and the one-an-hour
+    /// way; past the hour, or never, that it has not; kept rules always.
+    #[test]
+    fn a_hello_moment_is_told_the_hellos_rules_as_facts() {
+        let minute = std::time::Duration::from_secs(60);
+        let recent = hello_facts_since(Some(25 * minute));
+        assert!(recent.contains("25 minutes ago"), "{recent}");
+        assert!(recent.contains("one hello an hour"), "{recent}");
+        for old in [None, Some(61 * minute)] {
+            let told = hello_facts_since(old);
+            assert!(
+                told.contains("not greeted this person in the last hour"),
+                "{told}"
+            );
+        }
+        assert!(recent.contains("rule they or the room kept"));
+        let now = std::time::Instant::now();
+        greeted("a-test-person", now);
+        let told = hello_facts("turn".into(), "a-test-person", now + 2 * minute);
+        assert!(
+            told.starts_with("turn") && told.contains("2 minutes ago"),
+            "{told}"
+        );
+        assert_eq!(hello_person(None), SOMEONE);
+        assert_eq!(hello_person(Some("Ana")), "Ana");
+    }
 
     /// #2831: the record says a who-skill's note was told, with Mood's
     /// level; any other say, or nobody at the lamp, false and null. The

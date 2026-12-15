@@ -1375,10 +1375,21 @@ pub const AFTER_TALK_US: u64 = 60_000_000;
 /// Whether a run's outcome, as lamp-skills writes it, holds its note let go
 /// unsaid by the voice, never begun, as the moment for it passed
 /// (`say.may_end_unsaid`, #6543): `say: unsaid (why)`.
+/// A moment the brain chose to leave unsaid (#10683) is no such note: it
+/// was decided ([`brain_silent`]).
 pub fn ended_unsaid(outcome: &str) -> bool {
-    outcome
-        .split("; ")
-        .any(|part| part == UNSAID || part.starts_with("say: unsaid ("))
+    !brain_silent(outcome)
+        && outcome
+            .split("; ")
+            .any(|part| part == UNSAID || part.starts_with("say: unsaid ("))
+}
+
+/// Whether a run's outcome holds a moment the brain left unsaid
+/// (`say: unsaid (the brain chose silence)`, #10683): the moment was
+/// decided, so its start stays spent, never given back and asked again.
+pub fn brain_silent(outcome: &str) -> bool {
+    let silent = format!("say: unsaid ({})", lamp_voice::say::BRAIN_SILENT);
+    outcome.split("; ").any(|part| part == silent)
 }
 
 /// The longest a news say (`say = { from = "tasks" }`) refused because the
@@ -15050,6 +15061,10 @@ not a name!
             );
         }
         assert!(!ended_unsaid("say: spoken"));
+        // #10683: the brain's silence is a decision, not a note let go.
+        let silent = "light: warm; say: unsaid (the brain chose silence)";
+        assert!(!ended_unsaid(silent) && brain_silent(silent));
+        assert!(!brain_silent("say: unsaid (the person turned away)"));
         assert!(!ended_unsaid("say: expired"));
         assert!(ended_unsaid(
             "light: warm; say: unsaid (the person turned away)"

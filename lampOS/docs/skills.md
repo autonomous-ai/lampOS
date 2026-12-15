@@ -1187,6 +1187,43 @@ completion and carries the original transition's `start_before_us`. Its
 authored `expires` cannot extend that deadline, and changed definitions or
 an expired permit refuse the request before the Say socket write.
 
+### A moment is the brain's to decide (#10683)
+
+A skill's note that nobody asked for (a trigger held: Welcome back, Stuffy
+air, a wellbeing nudge) is no order to speak. The voice writes it as a
+moment for the brain (`lamp_voice::say::moment_turn`): the skill's name,
+its note, and the choice to say one short line, use a skill (`use_skill`
+and the rest of the turn's functions), or say nothing at all. The brain is
+the one judge; no Policy is asked before it.
+
+- **Always spoken** (`say::ALWAYS_SPOKEN`, the Lead's Q2, provisional):
+  Dusty air's note is worded by the brain but is no moment, so it cannot be
+  declined. A reminder the person set (`from = "schedule"`) and Smoky air's
+  exact line are no note, so they were never moments.
+- **Reflexes** (the Lead's Q1, provisional): startle (Expression) and Head
+  pat wiggle make no say, so no brain turn.
+- **The hello's facts** (the Lead's Q3, provisional): Welcome back's moment
+  is told, as facts, when the brain last greeted this person (by known face,
+  or one key for faces not known) against one hello an hour
+  (`person::HELLO_EVERY`), and that the rules they kept about speaking first
+  hold. Its 20-minute cooldown and the say's wait for a talk stay as rules.
+- **Body and light only with words.** A moment's say is `begun` at its
+  first audio, not when the turn is written, so a silent choice makes no
+  look, glow or gesture.
+- **A silence** is answered `{"outcome":"unsaid","why":"the brain chose
+  silence"}` (`say::BRAIN_SILENT`). lamp-skills counts that moment decided
+  (`lamp_skills::brain_silent`): its start stays spent and is never given
+  back to ask the brain again.
+- **The measure** (n of N): the second route writes one line a moment,
+  `lamp-voice: moment <skill>: the brain spoke | stayed silent | called
+  <tool>`, from the turn's own calls and its first answer audio.
+
+Tests: `say::tests::a_skills_note_nobody_asked_for_is_a_moment_for_the_brain`,
+`coordinator::tests::say::a_moment_the_brain_left_silent_is_unsaid_and_never_begun`,
+`coordinator::tests::say::a_moment_the_brain_spoke_is_begun_at_its_first_audio`,
+`second_provider::tests::moment_turn::*`,
+`person::tests::a_hello_moment_is_told_the_hellos_rules_as_facts`.
+
 ### A number from the reading in a note (#6543, B3)
 
 A say table's `note` may name one field of the topic whose reading fired

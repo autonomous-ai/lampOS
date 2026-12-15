@@ -1364,8 +1364,15 @@ impl Reply {
             thread.lamp(self.owner.turn(), text, std::time::Instant::now());
         }
         let skill = spoken.then(|| say.skill().to_owned());
+        if spoken && let Some(person) = say.hello_of() {
+            crate::person::greeted(person, std::time::Instant::now());
+        }
+        let moment = say.moment();
         say.answer(if spoken {
             crate::say::Outcome::Spoken
+        } else if moment && !self.sounded {
+            // The brain left the moment unsaid (#10683).
+            crate::say::Outcome::Unsaid(crate::say::BRAIN_SILENT.to_owned())
         } else {
             let why = if played_whole && !reminder_complete {
                 "reminder_completion_unconfirmed"
@@ -3806,6 +3813,10 @@ fn service_speaker_control_inner(
                         let token = owner.playback_started(now(), pending.permit)?;
                         current.playback = Some(token);
                         current.sounded = true;
+                        // A moment's say is begun at its first audio (#10683).
+                        if let Some(say) = current.say.as_ref().filter(|say| say.moment()) {
+                            say.begun(monotonic_us());
+                        }
                         // The news this turn tells has begun: its finished
                         // task's harness is closed now, not once the turn is
                         // heard whole (#6530).
@@ -13118,6 +13129,13 @@ fn conversation_with_gate_inner(
                     trace,
                     json!({"kind":"skill_says","at_us":say_now_us,"skill":ticket.skill(),"priority":priority,"provider_session":provider_session,"told_who":told_who,"familiar":familiar}),
                 )?;
+                // A hello moment (#10683, the Lead's Q3) is told the
+                // hello's rules as facts, for this person: the brain judges.
+                let hello_of = (ticket.moment() && ticket.told_who()).then(|| {
+                    crate::person::hello_person(
+                        here.as_ref().and_then(|(known, _)| known.as_deref()),
+                    )
+                });
                 let turn = crate::person::told_who(turn, ticket.told_who(), here);
                 // And the part of the day from the lamp's own time, and a
                 // hello and the name only (the first builder, 30 Oct, on the
@@ -13128,6 +13146,16 @@ fn conversation_with_gate_inner(
                     ticket.asks_question(),
                     crate::local_time::hello_told_here,
                 );
+                let mut ticket = ticket;
+                let turn = match hello_of {
+                    Some(person) => {
+                        let turn =
+                            crate::person::hello_facts(turn, &person, std::time::Instant::now());
+                        ticket.set_hello_of(person);
+                        turn
+                    }
+                    None => turn,
+                };
                 snapshot = commit_written_turn(
                     owner,
                     reply,
@@ -13152,7 +13180,11 @@ fn conversation_with_gate_inner(
                     *written_quoted = true;
                 }
                 // Begun: the asker may move the body and the light with it.
-                ticket.begun(monotonic_us());
+                // A moment only at its first audio (#10683): the brain may
+                // keep silent, and a silence moves nothing.
+                if !ticket.moment() {
+                    ticket.begun(monotonic_us());
+                }
                 if let Some(current) = reply.as_mut() {
                     current.say = Some(ticket);
                 }
@@ -15315,7 +15347,7 @@ fn play_stream(
             )?;
             return Ok(None);
         }
-        crate::say::Admitted::Opened { by, ticket, feed } => (by, ticket, feed),
+        crate::say::Admitted::Opened { by, ticket, feed } => (by, *ticket, feed),
     };
     record(
         trace,
@@ -18873,7 +18905,14 @@ fn record_cancelled_reply(
         } else {
             reason
         };
-        say.answer(crate::say::Outcome::Dropped(why.to_owned()));
+        // A moment the brain answered with no word (#10683) was left unsaid
+        // by it, not dropped.
+        let silent = reason == "nothing_said" && say.moment() && !current.sounded;
+        say.answer(if silent {
+            crate::say::Outcome::Unsaid(crate::say::BRAIN_SILENT.to_owned())
+        } else {
+            crate::say::Outcome::Dropped(why.to_owned())
+        });
     }
     if !current.news.is_empty() {
         // Cut short once begun, its finished task's harness is closed all
