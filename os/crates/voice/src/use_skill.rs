@@ -358,7 +358,8 @@ fn short_line(skill: &Tool) -> String {
 
 /// A skill's line from its tools file's `when` ([`section_told`]): its name
 /// and `when`, then its choice's name and words, its yes-or-no's name and a
-/// stop's kinds ([`kind`]), as on a short line, so a call can give them
+/// stop's kinds ([`kind`]); this one line is both its whole and short
+/// line, so a call can give them
 /// (#10682: told no kinds, the model made no call for "no wind-down droop
 /// tonight" on every kit run).
 fn when_line(skill: &Tool, when: &str) -> String {
