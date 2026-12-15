@@ -3184,17 +3184,7 @@ pub fn serve(
             );
             rename_asks(known, bus)
         });
-    // A line that plainly asks the lamp to keep something must call
-    // remember, so the lamp never says it kept what it didn't
-    // (`LAMP_MEMORY_KEEP_ASKED`).
-    let keep = crate::remember::asked::on().then(|| {
-        eprintln!(
-            "lamp-voice second: a line that plainly asks the lamp to keep something must call {} in its first round ({})",
-            crate::remember::REMEMBER,
-            crate::remember::asked::ENVIRONMENT
-        );
-        crate::remember::asked::force()
-    });
+    let keep = Some(crate::remember::asked::force());
     // A line that plainly asks for a timer or a reminder must call the
     // function that sets it (`LAMP_SCHEDULE_ASKED`).
     let set = crate::tools::schedule_asked::on().then(|| {
@@ -3943,6 +3933,9 @@ pub fn serve(
     // Words cut short in talk between people are never answered in a held
     // line's place (#3945).
     .letting_go_cut_words_said_to_a_person(true);
+    if let Some(root) = files.bus_root.as_deref() {
+        engine.shared.estimates.open(root);
+    }
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
     }
@@ -4289,31 +4282,6 @@ pub fn serve(
     } else {
         None
     };
-    // A name confirmed this session reused for the same near face's save
-    // (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
-    // above, or a reader of its own.
-    let _track_reader = if crate::known_faces::face_question_not_ask_on() {
-        let mut reader = None;
-        let eyes = enrollment_eyes
-            .clone()
-            .or_else(|| wordless_eyes.clone())
-            .or_else(|| {
-                files.bus_root.as_deref().and_then(|root| {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    reader = Some(crate::speaking_faces::read_from(eyes.clone(), root)?);
-                    Some(eyes)
-                })
-            });
-        if eyes.is_none() {
-            eprintln!(
-                "lamp-voice second: a confirmed name is not reused for a face save: no faces to read (LAMP_FACE_QUESTION_NOT_ASK)"
-            );
-        }
-        crate::known_faces::sees_tracks_with(eyes);
-        reader
-    } else {
-        None
-    };
     engine = engine.asking_wordless_only_seen_speaking(wordless_eyes);
     engine = engine.remembering_speaker(remember_speaker, enrollment_eyes);
     if let (Some(early), Some(search)) = (early, search) {
@@ -4579,39 +4547,7 @@ pub fn serve(
     if crate::known_faces::face_no_ask_on() && renames_checked {
         engine = engine.keeping_faces_unasked(true);
     }
-    // A reply that says it saved their face with no remember_my_face call
-    // is judged as a keep claim with no keep (`LAMP_MEMORY_KEEP_ASKED`,
-    // #5141 row 8).
-    if crate::remember::asked::on() {
-        engine = engine.claiming_faces(true);
-    }
-    // A keep the round right after it doubts is taken back and held for
-    // their yes (`LAMP_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
-    // needs the Days memory.
-    if crate::remember::doubted::undoes_on() {
-        let by_id = crate::remember::days_from_environment();
-        if by_id {
-            eprintln!(
-                "lamp-voice second: a keep the round after it doubts is taken back, kept again on their yes ({})",
-                crate::remember::doubted::UNDOES_ENVIRONMENT
-            );
-        } else {
-            eprintln!(
-                "lamp-voice second: a doubted keep is not taken back: {} needs the Days memory",
-                crate::remember::doubted::UNDOES_ENVIRONMENT
-            );
-        }
-        engine = engine.undoing_doubted_keeps(by_id);
-    }
-    // An unsure line is simply not kept, and nothing is asked
-    // (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739).
-    if crate::remember::doubted::unsure_not_kept_on() {
-        eprintln!(
-            "lamp-voice second: {} is on: a doubted keep is not kept, and nothing is asked",
-            crate::remember::doubted::UNSURE_ENVIRONMENT
-        );
-        engine = engine.not_keeping_unsure(true);
-    }
+    engine = engine.claiming_faces(true);
     if reads_back_by_words {
         engine = engine.reading_back_by_words(Arc::new(crate::make_skill_local::read_back_heard));
     }

@@ -1,37 +1,23 @@
-//! Nothing personal kept while nobody is known (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`,
-//! the owner's question 1, option (b)). On lamp-c0a4 "the user's favourite
-//! colour is blue", said with no face known, was kept as the room's, so
-//! every later visitor's sessions carried it. With the switch, and nobody
-//! known, a `remember` and the observation pass's proposals keep nothing
-//! that the room-after-forget rule's detector
-//! ([`super::about_someone`]) marks as about a person. A room fact ("the
-//! plant needs water on Fridays") is kept as before, and a known face's own
-//! is kept to them. A conversation nobody known was seen in is not given to
-//! the observation pass at all ([`observes`]): the room's would keep a
-//! guest's news worded without a pronoun (reviewer-three's P2 on #3450).
-//! Off, all three are what they were.
+//! Personal facts belong to an identified speaker. Shared facts may be
+//! kept for the room. Never infer a personal profile from room chatter.
 use lamp_gemini::ToolCall;
 use serde_json::{Value, json};
-
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_PERSONAL_NEEDS_FACE";
 
 #[cfg(test)]
 thread_local! {
     static ON_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// Whether the switch is on.
+/// Personal scope protection is always enabled.
 pub fn on() -> bool {
     #[cfg(test)]
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
-/// This thread's [`ENVIRONMENT`], for a test; `None` reads the environment
-/// again.
+/// Override the scope check for one test thread.
 #[cfg(test)]
 pub(crate) fn set_on_for_test(on: Option<bool>) {
     ON_FOR_TEST.with(|cell| cell.set(on));

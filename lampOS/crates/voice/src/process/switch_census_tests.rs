@@ -97,7 +97,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "LAMP_EYES_WHO_SOCKET",
         "the coordinator's, given as an argument",
     ),
-    ("LAMP_NAMES", "the coordinator's, given as an argument"),
     ("LAMP_ONBOARDING", "the coordinator's, given as an argument"),
     (
         "LAMP_ONBOARDING_FILE",

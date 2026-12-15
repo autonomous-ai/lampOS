@@ -779,7 +779,6 @@ async fn lines_known(
         None => engine,
     };
     let engine = engine
-        .undoing_doubted_keeps(doubt_undoes)
         .naming_by_one_face(name_one_face)
         .reading_by_one_face(ONE_FACE_READS.with(|reads| reads.replace(false)))
         .in_language(LANGUAGE.with(std::cell::Cell::take));

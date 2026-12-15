@@ -98,10 +98,6 @@ pub fn forget_everything_unseen() -> serde_json::Value {
         "note": "Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."
     })
 }
-/// `off` lets a forget run whatever the person said; any other value, or
-/// none, runs one only when the turn's own words ask to forget
-/// ([`asks_to_forget`]).
-pub const FORGET_ASKED_ENVIRONMENT: &str = "LAMP_FORGET_ASKED";
 /// What the model is told of a forget nobody asked for (lamp-4ace, 20 Oct
 /// 21:31: "Lamp, what's my name?" was answered with `recall`, then
 /// `forget_my_face` and `forget`).
@@ -437,9 +433,6 @@ const FORGET_EVERYTHING_HELD: &str = "Call this only when the person asks to for
 /// [`HELD_DESCRIBED`], unless `LAMP_FORGET_ASKED=off`, where they are as
 /// before. Texts, where a typed yes confirms nothing, keep theirs.
 pub fn held_forgets_described(mut tools: Vec<Tool>) -> Vec<Tool> {
-    if forget_unguarded() {
-        return tools;
-    }
     for tool in tools.iter_mut().filter(|tool| is_forget(&tool.name)) {
         if tool.name == FORGET_EVERYTHING {
             FORGET_EVERYTHING_HELD.clone_into(&mut tool.description);
@@ -468,12 +461,7 @@ pub fn is_forget(name: &str) -> bool {
 /// that removes someone's face or what they told the lamp is not undone,
 /// so a word too few costs a repeat, and a guess costs what was kept.
 pub fn forget_may_run(heard: bool, asks: bool) -> bool {
-    forget_unguarded() || (heard && asks)
-}
-
-/// `LAMP_FORGET_ASKED=off`: every forget runs, as before.
-pub fn forget_unguarded() -> bool {
-    std::env::var(FORGET_ASKED_ENVIRONMENT).as_deref() == Ok("off")
+    heard && asks
 }
 
 /// The words that ask to forget, folded ([`asks_to_forget`]).
@@ -2054,101 +2042,6 @@ pub fn offers_a_keep(sentence: &str) -> bool {
     (has("m\u{ec}nh") || has("t\u{f4}i") || has("em"))
         && (has("nh\u{1edb}") || has("l\u{1b0}u"))
         && (has("nh\u{e9}") || has("kh\u{f4}ng") || lower.contains("c\u{f3} mu\u{1ed1}n"))
-}
-
-/// Whether a sentence still being written (`pending`, no end yet) could
-/// still become an offer to keep ([`offers_a_keep`]): the early cut of a
-/// reply's first words waits on it, so "Want me to keep that as the
-/// change?" is not said as "Want me to keep" before its end is known (the
-/// Reviewer-lead's and Reviewer-two's P2 on #4076). Only such openings
-/// wait: "Let me check", "Can I help" and "It is warm and" are cut as
-/// before.
-pub fn may_offer_a_keep(pending: &str) -> bool {
-    const ASKS: &[&str] = &["should", "shall", "can", "may"];
-    const VERBS: &[&str] = &["keep", "save", "remember", "note"];
-    // The words that may yet lead to an asker: "Do you want", "Would you like".
-    const LEADS: &[&str] = &[
-        "want", "like", "should", "shall", "can", "may", "would", "do", "you",
-    ];
-    let lower = pending.to_lowercase().replace('\u{2019}', "'");
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|word| !word.is_empty())
-        .collect();
-    let has = |word: &str| words.contains(&word);
-    if (has("m\u{ec}nh") || has("t\u{f4}i") || has("em")) && (has("nh\u{1edb}") || has("l\u{1b0}u"))
-    {
-        return true;
-    }
-    // The last word may be cut mid-word: "Want me to ke".
-    let whole = pending.ends_with(char::is_whitespace);
-    let asker = words
-        .iter()
-        .position(|word| *word == "me")
-        .map(|at| at + 1)
-        .or_else(|| {
-            words
-                .windows(2)
-                .position(|pair| ASKS.contains(&pair[0]) && pair[1] == "i")
-                .map(|at| at + 2)
-        });
-    let Some(after) = asker else {
-        return words.last().is_some_and(|last| {
-            LEADS.contains(last) || (!whole && LEADS.iter().any(|lead| lead.starts_with(last)))
-        });
-    };
-    let rest = &words[after..];
-    let rest = rest.strip_prefix(&["to"][..]).unwrap_or(rest);
-    match rest {
-        [] => true,
-        [verb] if !whole => VERBS.iter().any(|known| known.starts_with(verb)),
-        [verb, ..] => VERBS.contains(verb),
-    }
-}
-
-/// A reply's sentences from its first offer to keep ([`offers_a_keep`]),
-/// held to its round's end, when the round's calls are known (finding K2
-/// on #3504). Beside a `remember` call, or after one this request ran, the
-/// offer is not said; the sentences after it are, in their order. With
-/// none, all are said as they came. An offer is most often the reply's
-/// last sentence, so holding it delays nothing else.
-#[derive(Debug, Default)]
-pub struct OfferHold {
-    held: Vec<(String, bool)>,
-    left_out: usize,
-}
-
-impl OfferHold {
-    /// What of `sentence` to say now: nothing while an offer is held, and
-    /// nothing of an offer once `remembered` (a `remember` of this request
-    /// ran).
-    pub fn say(&mut self, sentence: String, remembered: bool) -> Option<String> {
-        let offer = offers_a_keep(&sentence);
-        if offer && remembered {
-            self.left_out += 1;
-            return None;
-        }
-        if offer || !self.held.is_empty() {
-            self.held.push((sentence, offer));
-            return None;
-        }
-        Some(sentence)
-    }
-
-    /// At a round's end: the sentences held, but the offers when
-    /// `remembered`, and how many offers were left out since the last end.
-    pub fn release(&mut self, remembered: bool) -> (Vec<String>, usize) {
-        let mut left_out = std::mem::take(&mut self.left_out);
-        let mut said = Vec::new();
-        for (sentence, offer) in self.held.drain(..) {
-            if offer && remembered {
-                left_out += 1;
-            } else {
-                said.push(sentence);
-            }
-        }
-        (said, left_out)
-    }
 }
 
 /// Whether `said` asks to forget, by its words: the English ones folded as
@@ -4254,6 +4147,14 @@ pub fn tools_with(rules: bool) -> Vec<Tool> {
     if role::on() {
         tools.extend(role::tools());
     }
+    tools.retain(|tool| tool.name != FORGET_EVERYTHING);
+    for tool in &mut tools {
+        match tool.name.as_str() {
+            REMEMBER => tool.description = "Save a fact only when the speaker explicitly asks. Use their words.".into(),
+            FORGET => tool.description = "Identify one memory the speaker asks to forget. Use its recalled source_id or name the subject. Wait for confirmation before reporting deletion.".into(),
+            _ => {}
+        }
+    }
     tools
 }
 
@@ -5065,17 +4966,7 @@ pub fn named_forget(
         Some(lease) => lease.scope()?.person().map(str::to_owned),
         None => person_now(),
     };
-    let named = named_forget_with(call, said, person.as_deref(), carry());
-    // The second route taking back its own new keep runs by that id alone
-    // (`ScopeLease::undoes_own_keep`): no subject is added to it.
-    if named
-        .as_ref()
-        .is_some_and(|named| named.args.get(HEARD_ABOUT).is_some())
-        && lease.is_some_and(|lease| lease.undoes_own_keep(&call.args))
-    {
-        return None;
-    }
-    named
+    named_forget_with(call, said, person.as_deref(), carry())
 }
 
 /// [`named_forget_with`] for a typed text from the app, whose memory is the
@@ -23243,52 +23134,6 @@ mod tests {
         ] {
             assert!(!super::offers_a_keep(other), "{other}");
         }
-    }
-
-    /// The P2 on #4076: an opening that may yet offer to keep waits for its
-    /// end; others are cut early as before.
-    #[test]
-    fn an_opening_that_may_yet_offer_to_keep_waits() {
-        for maybe in [
-            "Want ",
-            "Do you want ",
-            "Want me ",
-            "Want me to ke",
-            "Want me to keep ",
-            "Want me to keep that as ",
-            "Should I ",
-            "Shall I remember ",
-            "M\u{ec}nh nh\u{1edb} ",
-        ] {
-            assert!(super::may_offer_a_keep(maybe), "{maybe}");
-        }
-        for not in [
-            "It is warm and ",
-            "Let me check the ",
-            "Can I help with ",
-            "Do you want to hear ",
-            "Sure, here's a ",
-        ] {
-            assert!(!super::may_offer_a_keep(not), "{not}");
-        }
-    }
-
-    /// An offer held with what follows it; beside a keep, only the offer
-    /// is left out.
-    #[test]
-    fn an_offer_held_to_the_round_end_is_left_out_only_beside_a_keep() {
-        let mut hold = super::OfferHold::default();
-        assert_eq!(hold.say("Nice.".into(), false).as_deref(), Some("Nice."));
-        assert_eq!(hold.say("Want me to keep that?".into(), false), None);
-        assert_eq!(hold.say("It sounds fun.".into(), false), None);
-        assert_eq!(hold.release(true), (vec!["It sounds fun.".to_owned()], 1));
-        assert_eq!(hold.say("Shall I save it?".into(), false), None);
-        assert_eq!(
-            hold.release(false),
-            (vec!["Shall I save it?".to_owned()], 0)
-        );
-        assert_eq!(hold.say("Shall I save it?".into(), true), None);
-        assert_eq!(hold.release(true), (Vec::new(), 1));
     }
 
     /// #5141 row 8 (lamp-9adf, 4 Nov, Fourteen's check on #4710): after

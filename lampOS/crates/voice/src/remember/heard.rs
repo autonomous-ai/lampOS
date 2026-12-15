@@ -28,12 +28,11 @@
 //! ([`yes_alone`]).
 use lamp_gemini::ToolCall;
 use serde_json::{Value, json};
-use std::{sync::OnceLock, time::Instant};
+use std::time::Instant;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// Only the exact value `on`. Off, `remember` keeps the model's text.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_KEEP_HEARD";
-static ON: OnceLock<bool> = OnceLock::new();
 
 /// The memory's own cap on a kept text (`lamp_memory::store::TEXT_BYTES`).
 const TEXT_BYTES: usize = 300;
@@ -53,7 +52,7 @@ pub fn on() -> bool {
     if ON_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    false
 }
 
 /// The switch on or off for the calling test's thread alone.
@@ -69,7 +68,6 @@ pub(crate) fn set_on_for_test(on: bool) {
 /// "Forgotten." its turn says, so the action-claim check never asks it
 /// again (`second_provider`, lamp-06c1 req 467). Off, both as before.
 pub const DONE_YES_AGAIN_ENVIRONMENT: &str = "LAMP_MEMORY_DONE_YES_AGAIN";
-static DONE_YES_AGAIN: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
@@ -87,8 +85,7 @@ pub fn done_yes_again_on() -> bool {
     if DONE_YES_AGAIN_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *DONE_YES_AGAIN
-        .get_or_init(|| std::env::var(DONE_YES_AGAIN_ENVIRONMENT).ok().as_deref() == Some("on"))
+    false
 }
 
 /// [`done_yes_again_on`] on or off for the calling test's thread alone.

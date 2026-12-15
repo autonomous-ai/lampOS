@@ -1,23 +1,6 @@
-//! A line that plainly asks the lamp to keep something calls `remember`
-//! (`LAMP_MEMORY_KEEP_ASKED`). On lamp-4ace on 25 Oct (16:23, the
-//! product unit, a played line), "Lamp, remember that I take my coffee
-//! black." was answered "Noted: black, no sugar. That's in my head now."
-//! with no call at all, so nothing was kept and the next session didn't
-//! know it, though the character says never to pretend to remember. With
-//! the switch, such a line's first chat round must call [`super::REMEMBER`]
-//! (`tool_choice`), so what it says follows what the memory did: kept, or,
-//! with nobody known, not kept and said so (`needs_face::NOT_KEPT`). A
-//! round after the call ends with its result and is asked as before. Off,
-//! nothing is forced.
+//! Recognize an explicit request to save in the current line.
+//! The same check selects the tool and authorizes its write.
 use crate::known_faces::lower_words;
-
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_KEEP_ASKED";
-
-/// Whether the switch is on.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
 
 /// What may stand before the ask at a sentence's start, past a greeting.
 const BEFORE: &[&str] = &[

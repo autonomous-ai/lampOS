@@ -3423,3 +3423,15 @@ Cùng lúc, hàm nhìn nhận hai đối số tuỳ chọn do model viết,
 trước ghi chú, kèm các mục bộ nhớ (`LAMP_SECOND_MEMORY_HITS`) cho câu hỏi trong
 phạm vi người hỏi; người được giữ nhờ khoảng trống không nhận mục nào. Model tự
 phán đoán ý nghĩa, không có danh sách từ.
+
+## Người nói và bộ nhớ trong bản dựng lại phần giọng nói
+
+Với mỗi câu đã xét, tiến trình giọng nói thứ hai phát sự kiện `voice/speaker`
+kiểu `lamp_msgs/VoiceSpeaker` phiên bản 1. Sự kiện chỉ gồm `request` và `scope`
+(`seen_speaking`, `in_view` hoặc `room`). Danh tính được giữ trong tiến trình.
+Nếu có người khác nói, đèn không gán câu đó cho người đang ở trước camera.
+
+Đèn chỉ lưu khi có yêu cầu rõ ràng và tra cứu trong phạm vi hiện tại. Đèn
+xác định một mục cần quên, hỏi lại rồi chỉ xóa đúng mã đó khi chính người ấy
+đồng ý kịp thời bằng lời nói. Tin nhắn không thay cho lời xác nhận. Đèn không
+lọc lời đề nghị lưu trong câu trả lời hay tự hủy lần lưu dựa vào câu sau.

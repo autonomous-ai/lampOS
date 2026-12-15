@@ -224,8 +224,6 @@ async fn run_full(
             })),
         )
         .announcing(false)
-        .undoing_doubted_keeps(doubt_undoes)
-        .not_keeping_unsure(UNSURE.with(|on| on.replace(false)))
         .judging_call_words(CALL_WORDS.with(|on| on.replace(false)))
         .checking_live_facts(LIVE.with(|on| on.replace(false)))
         .carrying_the_name(carries);
@@ -365,9 +363,7 @@ async fn run_full(
 }
 
 thread_local! {
-    /// `LAMP_MEMORY_UNSURE_NOT_KEPT` ([`Engine::not_keeping_unsure`], #7739)
-    /// for the next [`run_full`] on this thread, once.
-    static UNSURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
     /// `LAMP_CALL_WORDS_OVER_WAIT` ([`Engine::judging_call_words`], #8073)
     /// for the next [`run_full`] on this thread, once.
     static CALL_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -1544,268 +1540,39 @@ async fn a_face_forgets_partial_cleanup_reaches_the_next_model_request() {
     );
 }
 
-/// C37 (lamp-06c1, 5 Nov): round 1 was a bare `remember`, and round 2 said
-/// "Was that 'rhinodulus' right? I want to be sure", the word already
-/// kept. With `LAMP_MEMORY_DOUBT_UNDOES` that keep is forgotten by its id
-/// at once and held for their yes, which keeps it again as called.
+/// An answer can ask a question without issuing a second write.
 #[tokio::test]
-async fn a_keep_the_next_round_doubts_is_taken_back_until_their_yes() {
-    const REMEMBER: &str = crate::remember::REMEMBER;
-    const FORGET: &str = crate::remember::FORGET;
-    let doubted = Lamp::Calls(
-        REMEMBER,
-        "Kept. Was that 'rhinodulus' right? I want to be sure.",
-    );
-    let a: Sight = (&["A"], true);
-    let kept_again = [
-        (REMEMBER.to_owned(), json!({"name": "A"})),
-        (FORGET.to_owned(), json!({"source_id": 391})),
-        (REMEMBER.to_owned(), json!({"name": "A"})),
-    ];
-    let undone = &kept_again[..2];
-    let kept = &kept_again[..1];
-    let flower = "My favorite flower is a ranunculus.";
-    /// The turns, their eyes, the switch, the calls run, and the case.
-    type Case<'a> = (
-        &'a [Turn],
-        &'a [Sight],
-        bool,
-        &'a [(String, Value)],
-        &'a str,
-    );
-    let cases: &[Case] = &[
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Kept."), 5),
-            ],
-            &[a, a],
-            true,
-            &kept_again,
-            "their yes keeps it again",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "No, ranunculus.", Lamp::Says("Ranunculus, got it."), 5),
-            ],
-            &[a, a],
-            true,
-            undone,
-            "no yes: stays taken back",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, (&["B"], true)],
-            true,
-            undone,
-            "someone else's yes",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 90),
-            ],
-            &[a, a],
-            true,
-            undone,
-            "a yes too late",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            false,
-            kept,
-            "switch off: as before",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    flower,
-                    Lamp::Calls(REMEMBER, "Kept: your favorite flower is the ranunculus."),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            true,
-            kept,
-            "a plain say-back",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    flower,
-                    Lamp::Calls(
-                        REMEMBER,
-                        "Kept. Was that the day you went to Hanoi? Right, the trip.",
-                    ),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            true,
-            kept,
-            "a question about something else",
-        ),
-        (
-            &[
-                ("", flower, doubted, 0),
-                ("", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[(&[], false), (&[], false)],
-            true,
-            &[(REMEMBER.to_owned(), json!({"name": ""}))],
-            "nobody known: the room's keep stays",
-        ),
-    ];
-    for (at, (turns, sight, on, calls, case)) in cases.iter().enumerate() {
+async fn a_follow_up_question_never_undoes_a_save() {
+    for (index, lamp) in [
+        Lamp::Keeps("ranunculus", "Was that rhinodulus right?"),
+        Lamp::KeepsAsking("ranunculus", "Did you mean ranunculus?"),
+        Lamp::Keeps("ranunculus", "Saved."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let ran = run_full(
-            turns,
-            Some(sight),
-            9101 + 10 * at as u64,
-            *on,
-            json!({"ok": true}),
+            &[(
+                "A",
+                "Remember that my favorite flower is a ranunculus.",
+                lamp,
+                0,
+            )],
+            Some(&[(&["A"], true)]),
+            9300 + index as u64,
+            true,
+            json!({"remembered":true}),
         )
         .await;
-        assert_eq!(ran.calls, *calls, "{case}");
+        assert_eq!(
+            ran.calls,
+            [(
+                crate::remember::REMEMBER.to_owned(),
+                json!({"text":"ranunculus"})
+            )]
+        );
+        assert!(ran.released.iter().all(Option::is_none));
     }
-}
-
-/// C37, the memory owner's call A (11 Nov). On lamp-06c1 on 10 Nov, twice,
-/// "ranunculus" was heard as "renunctinus", kept in round 1, and round 2
-/// asked "Kept as you said it … is that ranunculus?". That keep is taken
-/// back at once, nothing of the misheard word stays kept, and their yes
-/// keeps the word asked. A no keeps nothing; a reply asking nothing, or a
-/// keep someone else made, is never taken back.
-#[tokio::test]
-async fn a_keep_its_next_round_offers_another_word_for_waits_for_their_yes_to_that_word() {
-    const REMEMBER: &str = crate::remember::REMEMBER;
-    const FORGET: &str = crate::remember::FORGET;
-    const MISHEARD: &str = "Their favorite flower is a renunctinus.";
-    const SAID: &str = "Remember that my favorite flower is a renunctinus.";
-    let asks = Lamp::Keeps(MISHEARD, "Kept as you said it \u{2026} is that ranunculus?");
-    let a: Sight = (&["A"], true);
-    let b: Sight = (&["B"], true);
-    let keep = |text: &str| (REMEMBER.to_owned(), json!({ "text": text }));
-    let undo = (FORGET.to_owned(), json!({"source_id": 391}));
-    let kept_misheard = vec![keep(MISHEARD)];
-    let undone = vec![keep(MISHEARD), undo.clone()];
-    let kept_asked = vec![
-        keep(MISHEARD),
-        undo,
-        keep("Their favorite flower is a ranunculus."),
-    ];
-    /// The turns, their eyes, the calls run, and the case.
-    type Case<'a> = (&'a [Turn], &'a [Sight], &'a [(String, Value)], &'a str);
-    let cases: &[Case] = &[
-        (
-            &[("A", SAID, asks, 0)],
-            &[a],
-            &undone,
-            "the 06c1 sequence: renunctinus is not left kept",
-        ),
-        (
-            &[("A", SAID, asks, 0), ("A", "Yes.", Lamp::Says("Kept."), 5)],
-            &[a, a],
-            &kept_asked,
-            "their yes keeps ranunculus",
-        ),
-        (
-            &[
-                ("A", SAID, asks, 0),
-                ("A", "No.", Lamp::Says("Okay, how is it said?"), 5),
-            ],
-            &[a, a],
-            &undone,
-            "their no keeps nothing",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    SAID,
-                    Lamp::Keeps(MISHEARD, "Kept: your favorite flower is a renunctinus."),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            &kept_misheard,
-            "no confirm question: nothing undone",
-        ),
-        (
-            &[
-                ("B", SAID, Lamp::Keeps(MISHEARD, "Kept."), 0),
-                (
-                    "A",
-                    "What's my favorite flower?",
-                    Lamp::Says("Is that ranunculus?"),
-                    5,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[b, a, a],
-            &kept_misheard,
-            "another person's keep is never undone",
-        ),
-    ];
-    for (at, (turns, sight, calls, case)) in cases.iter().enumerate() {
-        let ran = run_full(
-            turns,
-            Some(sight),
-            9501 + 10 * at as u64,
-            true,
-            json!({"ok": true}),
-        )
-        .await;
-        assert_eq!(ran.calls, *calls, "{case}");
-        // Their yes is a yes to the lamp's question about those words, so
-        // the memory's route keeps them for a line that is only "Yes."
-        // (`remember::heard::yes_alone`, `LAMP_MEMORY_KEEP_HEARD`).
-        if *calls == kept_asked {
-            assert_eq!(
-                ran.released,
-                [
-                    None,
-                    Some("Their favorite flower is a ranunculus.".to_owned())
-                ],
-                "{case}"
-            );
-        }
-    }
-}
-
-/// The same question beside the keep, in its own round: the keep is not
-/// run (#3504 finding N5), so nothing misheard is kept.
-#[tokio::test]
-async fn a_keep_beside_a_question_offering_another_word_is_not_run() {
-    let ran = run_full(
-        &[(
-            "A",
-            "Remember that my favorite flower is a renunctinus.",
-            Lamp::KeepsAsking(
-                "Their favorite flower is a renunctinus.",
-                "Is that ranunculus?",
-            ),
-            0,
-        )],
-        Some(&[(&["A"], true)]),
-        9601,
-        true,
-        json!({"ok": true}),
-    )
-    .await;
-    assert_eq!(ran.calls, []);
 }
 
 /// Without the eyes' sight no yes could keep it again, so nothing is taken
@@ -2128,232 +1895,6 @@ fn a_late_one_face_yes_reads_too_late_whoever_says_it() {
     }
 }
 
-/// #7739, the product owner's no-asks rule (18 Nov): "An unsure line is
-/// simply not acted on, with no 'did you say…?'". With
-/// `LAMP_MEMORY_UNSURE_NOT_KEPT` a doubted keep is not kept and nothing is
-/// asked: a keep its own round doubts, a keep the round right after it
-/// doubts (taken back, never held for a yes, with or without the eyes).
-/// The model is told never to say it was. A clear keep is kept as
-/// before, and "forget everything" still asks "sure?" first. Off, each asks
-/// as before.
-#[tokio::test]
-async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
-    const REMEMBER: &str = crate::remember::REMEMBER;
-    const FORGET: &str = crate::remember::FORGET;
-    const NEAR_SAID: &str = "Remember that my favourite flower is a renunculus.";
-    const CODE_SAID: &str = "Remember my code is 4417.";
-    const CODE: &str = "Their code is 4417.";
-    const A: Sight = (&["A"], true);
-    let keep = |text: &str| (REMEMBER.to_owned(), json!({ "text": text }));
-    const DOUBTED: Lamp = Lamp::Calls(
-        REMEMBER,
-        "Kept. Was that 'rhinodulus' right? I want to be sure.",
-    );
-    const NAME_SAID: &str = "Remember that my friend's name is Ngok.";
-    const NAME: &str = "Their friend's name is Ngoc.";
-    // What the lamp said, piece by piece, as [`turn`] labels it ("said:…",
-    // a piece after the first led by a space).
-    let said = |events: &[String]| -> Vec<String> {
-        events
-            .iter()
-            .filter_map(|event| event.strip_prefix("said:"))
-            .map(|piece| piece.trim().to_owned())
-            .collect()
-    };
-    let taken_back = crate::remember::doubted::TAKEN_BACK_LINE;
-    let undone = vec![
-        (REMEMBER.to_owned(), json!({"name": "A"})),
-        (FORGET.to_owned(), json!({"source_id": 391})),
-    ];
-    /// The turns, their eyes, (doubt undoes, unsure), the calls
-    /// run, what the model must be told (empty: nothing checked), and the
-    /// case.
-    type Case<'a> = (
-        &'a [Turn],
-        Option<&'a [Sight]>,
-        (bool, bool),
-        Vec<(String, Value)>,
-        &'a str,
-        &'a str,
-    );
-    let cases: Vec<Case> = vec![
-        (
-            &[(
-                "A",
-                NAME_SAID,
-                Lamp::Keeps(NAME, "Kept: your friend is Ngoc."),
-                0,
-            )],
-            Some(&[A]),
-            (false, true),
-            vec![keep(NAME)],
-            "",
-            "a near-spelled name is kept as before (Twelve’s P2)",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    NEAR_SAID,
-                    Lamp::KeepsAsking(
-                        "Their favorite flower is a renunculus.",
-                        "I may have misheard that.",
-                    ),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            Some(&[A, A]),
-            (false, true),
-            vec![],
-            "with no question",
-            "its own round doubts: not run, not asked",
-        ),
-        (
-            &[(
-                "A",
-                NEAR_SAID,
-                Lamp::KeepsAsking(
-                    "Their favorite flower is a renunculus.",
-                    "I may have misheard that.",
-                ),
-                0,
-            )],
-            Some(&[A]),
-            (false, false),
-            vec![],
-            "Ask them, in a few words, to say it again",
-            "off: its own round doubts and asks again, as before",
-        ),
-        (
-            &[
-                ("A", "My favorite flower is a rhinodulus.", DOUBTED, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            Some(&[A, A]),
-            (true, true),
-            undone.clone(),
-            "",
-            "the round after doubts: taken back, and a yes keeps nothing",
-        ),
-        (
-            &[("A", "My favorite flower is a rhinodulus.", DOUBTED, 0)],
-            None,
-            (true, true),
-            undone.clone(),
-            "",
-            "the round after doubts, without the eyes: taken back too",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    CODE_SAID,
-                    Lamp::Keeps(CODE, "Kept: your code is 4417."),
-                    0,
-                ),
-                ("A", "Thanks.", Lamp::Says("Anytime."), 5),
-            ],
-            Some(&[A, A]),
-            (false, true),
-            vec![keep(CODE)],
-            "",
-            "a clear keep is kept as before",
-        ),
-    ];
-    for (at, (turns, sight, (undoes, unsure), calls, told, case)) in cases.into_iter().enumerate() {
-        UNSURE.with(|on| on.set(unsure));
-        let ran = run_full(
-            turns,
-            sight,
-            9801 + 10 * at as u64,
-            undoes,
-            json!({"remembered": true}),
-        )
-        .await;
-        assert_eq!(ran.calls, calls, "{case}");
-        let asked = format!("{:?}", ran.asked);
-        if !told.is_empty() {
-            assert!(asked.contains(told), "{case}: {asked}");
-        }
-        if unsure && told == "with no question" {
-            // The person hears it wasn't kept, in a line that asks nothing
-            // (Twelve's P1 on #7966).
-            assert!(
-                asked.contains(crate::remember::doubted::NOT_CAUGHT_LINE),
-                "{case}"
-            );
-        }
-        let pieces = said(&ran.events);
-        if case.starts_with("the round after") {
-            // Its keep was said back: the lamp says plainly it isn't kept,
-            // as the first turn's last line, after the round's own words.
-            let first: Vec<&String> = ran
-                .events
-                .iter()
-                .take_while(|event| *event != "complete")
-                .collect();
-            let last = first
-                .iter()
-                .rev()
-                .find_map(|event| event.strip_prefix("said:"))
-                .map(str::trim);
-            assert_eq!(last, Some(taken_back), "{case}: {:?}", ran.events);
-            assert_eq!(
-                pieces.iter().filter(|piece| *piece == taken_back).count(),
-                1,
-                "{case}"
-            );
-        } else {
-            assert!(!pieces.iter().any(|piece| piece == taken_back), "{case}");
-        }
-        if unsure {
-            // Never told to ask, and told never to say it was kept.
-            for ask in ["Not kept yet", "Ask them", "kept again only"] {
-                assert!(!asked.contains(ask), "{case}: {ask}");
-            }
-            if !told.is_empty() {
-                assert!(
-                    asked.contains("never say it was kept")
-                        || asked.contains("never say it is kept"),
-                    "{case}"
-                );
-            }
-            // Nothing held: no yes releases a keep.
-            assert!(ran.released.iter().all(Option::is_none), "{case}");
-        }
-    }
-    // The one carve-out: "forget everything" is still held for their yes.
-    let asks = Lamp::Calls(EVERYTHING, "Sure? Shall I forget everything about you?");
-    UNSURE.with(|on| on.set(true));
-    let ran = run_full(
-        &[("A", "Forget everything about me.", asks, 0)],
-        Some(&[A]),
-        9901,
-        false,
-        json!({"ok": true}),
-    )
-    .await;
-    assert!(ran.forgets.is_empty(), "held for their yes");
-    UNSURE.with(|on| on.set(true));
-    let ran = run_full(
-        &[
-            ("A", "Forget everything about me.", asks, 0),
-            ("A", "Yes.", Lamp::Says("Done."), 5),
-        ],
-        Some(&[A, A]),
-        9911,
-        false,
-        json!({"ok": true}),
-    )
-    .await;
-    assert_eq!(
-        ran.forgets,
-        [(EVERYTHING.to_owned(), json!({"name": "A"}))],
-        "their yes runs it"
-    );
-}
-
 /// #7478: `take_held_forget` on "Yes.", with a held `name` forget asked of
 /// A in session 3, one-face as given, and the line `line`'s
 /// (both the session's asker and the line's person) `after` the hold.
@@ -2669,13 +2210,8 @@ async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     }
 }
 
-/// #7605's order: the take-back is said before a held live figure's
-/// block, which asks again (`continue`) or ends the turn. A round that
-/// doubts the keep just before it and also gives a made-up price says the
-/// take-back, then the round asked again; the price is never said. Were
-/// the live block first, its ask again would skip the take-back.
 #[tokio::test]
-async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
+async fn a_live_figure_still_waits_without_undoing_a_save() {
     let taken_back = crate::remember::doubted::TAKEN_BACK_LINE;
     let again = "Sorry, I couldn't find the gold price.";
     let lamp = Lamp::CallsAskedAgain(
@@ -2683,7 +2219,7 @@ async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
         "Was that 'rhinodulus' right? Gold is around $4,050 an ounce today.",
         again,
     );
-    UNSURE.with(|on| on.set(true));
+
     LIVE.with(|on| on.set(true));
     let ran = run_full(
         &[("A", "My favorite flower is a rhinodulus.", lamp, 0)],
@@ -2703,12 +2239,8 @@ async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
         !said.iter().any(|piece| piece.contains("4,050")),
         "{said:?}"
     );
-    let back = said.iter().position(|piece| *piece == taken_back);
-    let after = said.iter().position(|piece| *piece == again);
-    assert!(
-        back.is_some() && after.is_some() && back < after,
-        "{said:?}"
-    );
+    assert!(!said.contains(&taken_back));
+    assert!(said.contains(&again));
     assert!(
         format!("{:?}", ran.asked).contains(crate::live_fact::NOTE_OPENS),
         "asked again for the figure"

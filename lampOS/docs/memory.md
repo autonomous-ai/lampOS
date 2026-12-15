@@ -6647,3 +6647,17 @@ network I/O and no waiting for the cache mutex. Privacy invalidation is atomic
 and an in-flight refresh cannot restore an invalidated observation. This is a
 design target, not a measured lamp latency result; target-hardware first-use
 and repeated-admission measurements remain outstanding.
+
+## Speaker and memory in the voice rebuild
+
+The second voice worker publishes one `voice/speaker` event per judged line.
+`lamp_msgs/VoiceSpeaker` version 1 carries `request` and `scope` only. Scope is
+`seen_speaking`, `in_view` or `room`. The worker keeps the person's identity
+local. Another speaker rules out attributing a line to a face in view.
+
+A save needs an explicit request in that line or the original held line.
+Recall uses the current scope. A spoken forget resolves one memory, asks for
+confirmation and removes only that ID on the same person's timely yes.
+A new subject or a different speaker cannot confirm it. Text chat cannot
+supply that spoken confirmation. The voice worker passes answer sentences
+through without suppressing offers or undoing saves based on a later reply.
