@@ -6127,7 +6127,10 @@ fn run_for_asked(
                             store,
                             pending.id,
                             asker.person.as_deref(),
-                            &format!("{}: {}", pending.who, pending.text),
+                            (
+                                &format!("{}: {}", pending.who, pending.text),
+                                pending.request,
+                            ),
                         );
                     }
                     // Its linked record, for the person whose yes it was
