@@ -77,6 +77,20 @@ fn read_one(
     let ((lx, ly), (rx, ry)) = (face.marks[0], face.marks[1]);
     let eyes_px = (rx - lx).hypot(ry - ly);
     let tall = face.height / picture.filled.1.max(1) as f32;
+    // With SEEMS_DUMP_ALIGNED=<dir>, the near face as the eyes cut it for the
+    // face print (`who::align`, 112 by 112, red, green and blue planes, each
+    // value rounded to a byte) is written as <dir>/<photo's stem>.rgb: the
+    // input an expression model on the NPU would take. Dataset photos only.
+    if let Some(dir) = std::env::var_os("SEEMS_DUMP_ALIGNED")
+        && let Some(aligned) = lamp_eyes::who::align(&picture, &face.marks)
+    {
+        let stem = Path::new(path).file_stem().unwrap_or_default();
+        let bytes: Vec<u8> = aligned
+            .iter()
+            .map(|v| v.round().clamp(0.0, 255.0) as u8)
+            .collect();
+        let _ = std::fs::write(Path::new(&dir).join(stem).with_extension("rgb"), bytes);
+    }
     let scored = mesh::crop(&picture, face)
         .zip(mesh::eye_line(face))
         .ok_or_else(|| "no crop".to_string())
