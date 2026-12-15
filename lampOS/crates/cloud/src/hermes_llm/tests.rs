@@ -1526,3 +1526,55 @@ async fn a_messages_stream_cut_upstream_is_an_error_event() {
     assert!(answer.contains("event: error\n"), "{answer}");
     assert!(!answer.contains("message_stop"), "{answer}");
 }
+
+/// #10724 step 5: each request the forwarder answers is said on
+/// `cloud/model_calls` by its route and status, never its token, body or
+/// query; a search's path (which holds its token) is named `search` only.
+#[tokio::test]
+async fn each_answered_request_is_said_on_model_calls_without_its_words() {
+    let root = std::env::temp_dir().join(format!("model-calls-{}", std::process::id()));
+    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let mut seen = bus
+        .subscribe_typed(
+            lamp_msgs::ModelCall::TOPIC,
+            "check",
+            lamp_msgs::ModelCall::TYPE,
+        )
+        .unwrap();
+    receipts_on(&bus).unwrap();
+    let (base, _) = relay("{\"data\":[]}", "application/json").await;
+    let address = forwarder(&base).await;
+    let raw = format!("GET {MODELS_PATH} HTTP/1.1\r\nAuthorization: Bearer {TOKEN}\r\n\r\n");
+    assert_eq!(ask(address, raw.as_bytes()).await.0, 200);
+    let (status, _, _) = ask(address, &chat(Some("short"), "{\"secret\":\"words\"}")).await;
+    assert_eq!(status, 401);
+    let mut told = Vec::new();
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until
+        && !(told.iter().any(|(r, s)| r == "models" && *s == 200)
+            && told.iter().any(|(r, s)| r == "chat" && *s == 401))
+    {
+        // The test's one runtime thread is the forwarder's too: never
+        // block it, so the refusal's task can end and say its receipt.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        if let Some(message) = seen.recv(Duration::ZERO).unwrap() {
+            let text = String::from_utf8_lossy(&message.payload).into_owned();
+            assert!(!text.contains(TOKEN) && !text.contains("secret"), "{text}");
+            let call: lamp_msgs::ModelCall = message.parse().unwrap();
+            told.push((call.route, call.status));
+        }
+    }
+    assert!(
+        told.iter().any(|(r, s)| r == "models" && *s == 200),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().any(|(r, s)| r == "chat" && *s == 401),
+        "{told:?}"
+    );
+    assert_eq!(route_of("/v1/search/…"), "search");
+    assert_eq!(route_of(RESPONSES_PATH), "responses");
+    assert_eq!(route_of(MESSAGES_PATH), "messages");
+    drop(seen);
+    let _ = std::fs::remove_dir_all(root);
+}

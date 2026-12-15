@@ -182,6 +182,13 @@ fn main() -> ExitCode {
         Some(root) => lamp_bus::Bus::new(&root).ok(),
         None => lamp_bus::Bus::from_environment().ok(),
     };
+    // Each model call and search through the forwarder said on
+    // `cloud/model_calls` (#10724 step 5), off the request's path.
+    if let Some(bus) = &bus
+        && let Err(error) = lamp_cloud::hermes_llm::receipts_on(bus)
+    {
+        eprintln!("lamp-cloud: model call receipts off: {error}");
+    }
     // The build the lamp runs now, for the ping, the app and the reports
     // alike (#8874, #8884): lamp-update's word on the bus, the credential's
     // until it says one.

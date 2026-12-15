@@ -4900,6 +4900,17 @@ fn keep_engines(targets: &Path, known: &Known, said: &mut String, targets_due: &
             Ok(written) => {
                 if written.changed {
                     *targets_due = Instant::now();
+                    // The computers' engines, read from the machines: said
+                    // on `brain/calls` with the file's size (#10724 step 6).
+                    let bytes = std::fs::metadata(engines_path(targets)).map_or(0, |m| m.len());
+                    crate::brain_bus::call(
+                        lamp_msgs::BrainCallKind::HarnessEngines,
+                        "tasks",
+                        "written",
+                        0,
+                        bytes as usize,
+                        Duration::ZERO,
+                    );
                 }
                 written.said
             }
@@ -6380,7 +6391,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     let bus = Bus::new(&config.bus_root)?;
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
-    if let Err(error) = crate::brain_bus::start(&bus) {
+    if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
         eprintln!("tasks: brain mirrors off: {error}");
     }
     let mut diagnostic =

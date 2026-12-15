@@ -2543,6 +2543,7 @@ dependencies = [
  "libc",
  "nix 0.29.0",
  "rustix",
+ "serde",
  "serde_json",
  "sha2",
 ]

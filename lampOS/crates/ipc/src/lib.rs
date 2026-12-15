@@ -27,6 +27,7 @@ mod clock;
 pub mod log_relay;
 pub mod monitor;
 pub mod private_store;
+pub mod receipts;
 mod wait;
 pub use clock::clock_synced;
 pub use wait::readable;
