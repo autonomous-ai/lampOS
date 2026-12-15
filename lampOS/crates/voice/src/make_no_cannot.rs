@@ -2172,6 +2172,8 @@ mod tests {
     #[test]
     fn a_timed_task_for_the_agent_is_kept_with_net_only_with_its_switch() {
         let all = |on: Option<bool>| {
+            // Exercise the net-only path without the gateway's separate grant.
+            crate::skill_task_yes::set_gateway_net_here(on.map(|_| false));
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
             crate::upload_agent::set_on_here(on);
