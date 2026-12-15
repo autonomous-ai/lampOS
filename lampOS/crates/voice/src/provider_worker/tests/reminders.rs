@@ -880,6 +880,8 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
     tasks_voice.set_nonblocking(true).unwrap();
     let mut chosen = options(true);
     chosen.tools = crate::tools::Settings {
+        language_asked: false,
+        voice_asked: false,
         seen_activity: false,
         seen_posture: false,
         seen_voice_offer: false,

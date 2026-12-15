@@ -19,14 +19,17 @@ lamp answers ([policy.md](policy.md)). It is not a gate: on the first
 measurement it missed two or three calls in twenty and was set off by half
 of the lines addressed to a similar name.
 
+[Train and screen a new call on a Mac](train-call.md)
+
 ## The process
 
-    lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]
-    lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] FILE...
+    lamp-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]
+    lamp-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...
 
 | Option | What it is | If left out |
 |---|---|---|
-| `--models` | A directory holding `melspectrogram.onnx`, `embedding_model.onnx` and `name.onnx` | required |
+| `--models` | A directory holding `melspectrogram.onnx`, `embedding_model.onnx` and, by default, `name.onnx` | required |
+| `--name-model` | Absolute path to one robot’s ONNX wake classifier, also accepted by `check` before the sound files | `name.onnx` in the models directory |
 | `--microphone` | Whose sound to listen to: the topic `mic1/audio` or `mic2/audio` | `mic2` |
 | `--least` | The score from which the name counts as heard, from 0.5 to 1 | 0.9 |
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
@@ -34,6 +37,15 @@ of the lines addressed to a similar name.
 | `--near` | Publish scores from a lower threshold (0.05 to below `--least`) on `name/near` for diagnostics. This does not change transcripts or wake the lamp. | off |
 | `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`LAMP_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
 | `--bus-root` | The bus's directory | `LAMP_BUS_ROOT`, or `/run/lampos-bus` |
+
+For a different call, pass the trained classifier at launch. For example,
+`lamp-name check /opt/lampOS/name/models --name-model /opt/robot/call.onnx sample.wav`
+uses the same two front-end files and replaces only the final model
+(float32 `[1,16,96]` to one score in `[0,1]`). Loading and the silence
+check happen once at startup. A missing or invalid override fails startup
+without falling back to the default. The product unit omits this option.
+Changing a robot’s display name alone leaves the call unchanged.
+[Tiếng Việt](vi/name_vi.md)
 
 It is its own process: with it gone the lamp talks on as before, and
 nothing waits for it. A wrong option prints the usage and exits with 2.

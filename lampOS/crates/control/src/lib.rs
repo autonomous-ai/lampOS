@@ -33,6 +33,7 @@ pub mod body_lease;
 pub mod body_state;
 pub mod build;
 pub mod camera;
+pub mod camera_topic;
 pub mod cert;
 pub mod feelings;
 pub mod hands;

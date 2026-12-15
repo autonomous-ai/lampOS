@@ -21,7 +21,6 @@ use crate::{
     gather::{Gather, Lamp, Utterance},
     hello::{self, Hello},
     outcome::{Begun, Watch, sent_at},
-    pictures::{self, Pictures},
     progress::{self, Progress},
     record::Record,
 };
@@ -981,8 +980,6 @@ struct Policy<'a> {
     hello: Option<Hello>,
     /// Skills' asks of an act not judged here yet, to be answered `wait`.
     not_judged: Vec<u64>,
-    /// The picture's askings (`--images`, #871), if started.
-    pictures: Option<Pictures>,
     /// The loop's own waits ([`Timing`]).
     timing: Timing,
 }
@@ -1071,17 +1068,7 @@ impl Policy<'_> {
                 self.asker.states.try_send(Ask::About(state))
             };
             match sent {
-                Ok(()) => {
-                    // The picture's askings, if they are free: never waited for.
-                    if let Some(pictures) = &self.pictures {
-                        pictures.offer(pictures::Job {
-                            context: waiting.context.clone(),
-                            seen: waiting.seen,
-                            sent_at_unix_ms: unix_ms(),
-                        });
-                    }
-                    self.asking = Some((waiting, now));
-                }
+                Ok(()) => self.asking = Some((waiting, now)),
                 // The thread has not come back for its next question yet.
                 Err(mpsc::TrySendError::Full(_)) => {
                     self.waiting.push_front(waiting);
@@ -1131,7 +1118,6 @@ impl Policy<'_> {
         sent: Instant,
     ) {
         let certain = answer.is_none();
-        let answer = answer.unwrap_or(Err(Failed::Withdrawn));
         let Waiting {
             utterance,
             mut context,
@@ -1145,11 +1131,14 @@ impl Policy<'_> {
         if context.like_asker.is_none() {
             context.like_asker = self.like_asker(utterance.request);
         }
-        let connection = answer.as_ref().ok().and_then(|asked| asked.connection);
+        let connection = answer
+            .as_ref()
+            .and_then(|answer| answer.as_ref().ok())
+            .and_then(|asked| asked.connection);
         // The second judgement, in shadow, only from a model's answers.
         let mut next = None;
         let (judgement, answers, by, failed, usage) = match answer {
-            Ok(asked) => match Answers::of(&asked.answers) {
+            Some(Ok(asked)) => match Answers::of(&asked.answers) {
                 Ok(answers) => {
                     if self.attention_next {
                         next = Some(attention::combine_next(&answers, &context));
@@ -1171,14 +1160,14 @@ impl Policy<'_> {
                     asked.usage,
                 ),
             },
-            Err(_) if certain => (
+            None => (
                 attention::fallback(&context),
                 BTreeMap::new(),
                 RULE.to_owned(),
                 None,
                 None,
             ),
-            Err(failed) => (
+            Some(Err(failed)) => (
                 attention::fallback(&context),
                 BTreeMap::new(),
                 RULE.to_owned(),
@@ -1871,15 +1860,11 @@ pub fn run_with_questions<D: Decider + Send + 'static>(
 }
 
 /// What may run beside the attention question, each only if given: the
-/// questions that may speak first, and the picture's askings
-/// ([`crate::pictures`], #871), which each attention question is also
-/// handed to as it is sent, if they are free, and which write their own
-/// lines. Shadow: the decision never waits for them.
+/// questions that may speak first.
 #[derive(Default)]
 pub struct Beside {
     pub progress: Option<Progress>,
     pub hello: Option<Hello>,
-    pub pictures: Option<Pictures>,
     /// The second attention judgement proposed on #1040
     /// ([`attention::combine_next`], `--attention-next`): written on each
     /// decision's line as `next` and counted, never published and never
@@ -1938,7 +1923,6 @@ fn run_inner<D: Decider + Send + 'static>(
     let Beside {
         progress,
         hello,
-        pictures,
         attention_next,
         rule_decides,
         timing,
@@ -2055,7 +2039,6 @@ fn run_inner<D: Decider + Send + 'static>(
         rule_decides,
         hello,
         not_judged: Vec::new(),
-        pictures,
         timing,
     };
     policy.second();
@@ -2181,19 +2164,12 @@ fn run_inner<D: Decider + Send + 'static>(
                 judges.faces(&faces, now);
             }
             policy.seen = Some((counted(&faces), now));
-            // What the picture's askings look at as they go (#871).
-            if let Some(pictures) = policy.pictures.as_ref() {
-                pictures.presence().saw(counted(&faces).0, now);
-            }
         }
         if eyes.source(policy.say) {
             if let Some(judges) = policy.judges.as_mut() {
                 judges.eyes_gone(now);
             }
             policy.seen = None;
-            if let Some(pictures) = policy.pictures.as_ref() {
-                pictures.presence().gone();
-            }
         }
         // Each hearing of the lamp's name, dated from when it began.
         for heard in names.take::<NameHeard>(Duration::ZERO, unreadable, policy.say) {

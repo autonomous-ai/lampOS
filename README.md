@@ -58,17 +58,11 @@ first terminal. `lm mirror` shows it in 3D. Port taken? End with `| bash -s -- -
 
 Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 2.
 
-**For the simulated lamp, to hear and talk, get a key** at https://www.autonomous.ai/api-keys/lamp-hackathon: your
-email, the link it sends you, **Get my key**. Copy it; it shows once. Put it in a `.env` file in the folder you
-run step 3 from (the virtual lamp of kit 0.1.99 and newer; a real lamp needs no `.env`):
+In extra, follow steps [here](https://www.autonomous.ai/api-keys/lamp-hackathon) to get a relay api key, set it in the .env then your simulated lamp is now alive like a real one once it's restarted.
 
 ```text
 LAMP_RELAY_KEY=your-key
 ```
-
-Never commit `.env` or share the key. Your daily limit, when it resets and when your key ends are on the
-usage page: https://www.autonomous.ai/api-keys/usage. Lost the key? Register again with the same email; the
-old one stops in a minute.
 
 ## How your lamp works
 

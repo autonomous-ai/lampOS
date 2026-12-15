@@ -9,42 +9,59 @@ name: lampOS required checks
 #   files, waits for its run on the head and passes only if it succeeded;
 #   otherwise passes without it;
 # - a merge group: waits for both runs on the group's commit.
-# It polls the API every 30 s on a small runner; it builds nothing.
+# Evaluate once at submission and on build transitions. The required
+# context belongs to the tested SHA, not workflow_run's default-branch SHA.
 on:
   pull_request:
     branches: ['lamp-voice']
   merge_group:
     types: [checks_requested]
+  workflow_run:
+    workflows: ['lampOS on ARM64', 'lampOS clippy']
+    types: [in_progress, completed]
 
 permissions:
   actions: read
   contents: read
   pull-requests: read
-
-concurrency:
-  group: lampos-required-${{ github.event.pull_request.number || github.event.merge_group.head_ref }}
-  cancel-in-progress: true
+  statuses: write
 
 jobs:
   required:
-    name: lampOS required checks
+    name: evaluate lampOS build results
+    if: >-
+      github.event_name != 'workflow_run' ||
+      ((github.event.action == 'completed' || github.event.workflow_run.run_attempt > 1) &&
+       (github.event.workflow_run.event == 'pull_request' ||
+        github.event.workflow_run.event == 'merge_group'))
+    concurrency:
+      group: lampos-required-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 170  # legacy base only, until this workflow lands
     steps:
       - uses: actions/checkout@v4
         with:
           ref: lamp-voice
           sparse-checkout: .github
           persist-credentials: false
-      - name: the ARM64 and clippy runs this needs
+      - name: report the latest results on the tested commit
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          GROUP_SHA: ${{ github.event.merge_group.head_sha }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            python3 -B -I .github/scripts/lampos-required.py --merge-group --sha "$GROUP_SHA"
-          else
-            python3 -B -I .github/scripts/lampos-required.py --pr "$PR" --sha "$HEAD"
+          script=.github/scripts/lampos-required.py
+          if grep -q '^def evaluate(' "$script"; then
+            exec python3 -B -I "$script"
           fi
+          # Only the rollout PR/train sees the old trusted base. Its completion
+          # events cannot reach this workflow until the default branch has it.
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then exit 1; fi
+          args=(--merge-group)
+          if [ -n "$PR" ]; then args=(--pr "$PR"); fi
+          state=failure
+          if python3 -B -I "$script" "${args[@]}" --sha "$SHA"; then state=success; fi
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+            -f 'context=lampOS required checks' -f "state=$state"
+          test "$state" = success
