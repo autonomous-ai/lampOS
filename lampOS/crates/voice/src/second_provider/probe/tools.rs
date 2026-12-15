@@ -10,7 +10,7 @@
 //!
 //! Each line is asked with the lines before it as **right** history: the
 //! right call, the actions part's own result line for it (short, as
-//! `LAMP_SHORT_DONE=on` on the lamps), and a word or two. So each line is
+//! lamp-actions gives it), and a word or two. So each line is
 //! judged on its own. Each arm asks each line `RUNS` times, on DeepSeek's
 //! own API (`hosted.deepseek_model`, thinking off, the unit's
 //! `deepseek.key`, as `probe-cache` takes it):
@@ -135,7 +135,7 @@ impl Arm {
 }
 
 /// What the actions part tells the model after a light or volume change
-/// it asked for, with `LAMP_SHORT_DONE=on` (`lamp_actions::SHORT_NEXT`; a
+/// it asked for (`lamp_actions::SHORT_NEXT`; a
 /// test holds the two the same).
 pub const SHORT_NEXT: &str = "It is done. About this change, say only a word or two, in your own words and not the same each time. Answer anything else they asked as you would.";
 
@@ -1395,7 +1395,7 @@ mod tests {
         assert_eq!(
             done_line("light_dimmer", "My light is a step dimmer."),
             lamp_actions::Outcome::Done("My light is a step dimmer.".into())
-                .line_for("light_dimmer", true)
+                .line_for("light_dimmer")
         );
         for function in lamp_actions::catalog(true, true) {
             assert_eq!(

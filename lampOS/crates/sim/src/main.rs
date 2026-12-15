@@ -1278,7 +1278,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 Some((program, given)) => children.push(
                     watched_group(program)
                         .args(given)
-                        .env("LAMP_SHORT_DONE", "on")
                         .envs(lamp_sim::kit_parts::actions_environment(&bin, dir))
                         .spawn()?,
                 ),

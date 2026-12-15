@@ -304,7 +304,7 @@ export const topics = Object.freeze({
   voice_turn_record: new Topic("voice/turn_record"),
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   voice_turn_time: new Topic("voice/turn_time"),
-  /** One snapshot of the moment from lamp-world (world.md, #9154), enabled by the product unit with `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
+  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
   world_state: new Topic("world/state"),
 });
 

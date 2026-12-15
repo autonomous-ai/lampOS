@@ -1,8 +1,7 @@
 //! lamp-world: reads the senses' topics, keeps one snapshot of the moment
 //! and says it on `world/state`, at once on a change and once a second
-//! (`docs/world.md`, #9154). Off unless `LAMP_WORLD=on`: it then exits at
-//! once with nothing touched. On, it runs until SIGTERM or SIGINT, and then
-//! says that it stops on purpose.
+//! (`docs/world.md`, #9154). It runs until SIGTERM or SIGINT, and then says
+//! that it stops on purpose.
 use lamp_bus::{Bus, kernel_boot_id, monotonic_us};
 use lamp_local_time::{LocalTime, quiet_hours};
 use lamp_msgs::{Diagnostic, Level, WorldState};
@@ -19,8 +18,7 @@ use std::time::Duration;
 const HEALTH_NAME: &str = "world";
 const USAGE: &str = "usage: lamp-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE]\n\
   --bus-root  the bus's directory (default LAMP_BUS_ROOT, or /run/lampos-bus)\n\
-  --zone      the lamp's zone for its quiet hours (default system)\n\
-Off unless LAMP_WORLD=on.";
+  --zone      the lamp's zone for its quiet hours (default system)";
 /// Nothing waiting on any topic: rest this long before looking again.
 const REST: Duration = Duration::from_millis(50);
 /// How often lamp-world says how it is on `diagnostics`: once a second, as
@@ -124,10 +122,6 @@ fn main() -> ExitCode {
     if !root.is_absolute() {
         eprintln!("lamp-world: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
-    }
-    if std::env::var("LAMP_WORLD").as_deref() != Ok("on") {
-        eprintln!("lamp-world: off (LAMP_WORLD is not on); nothing started");
-        return ExitCode::SUCCESS;
     }
     match run(root, &zone) {
         Ok(()) => ExitCode::SUCCESS,

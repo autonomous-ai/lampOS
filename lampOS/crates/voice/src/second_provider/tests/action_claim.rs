@@ -6,8 +6,8 @@
 //! claims nothing, go on byte for byte as without the switch.
 use super::*;
 
-/// What lamp-actions tells the voice of each call here, with
-/// `LAMP_SHORT_DONE` on (as `short_done.rs`'s `told`).
+/// What lamp-actions tells the voice of each call here (as `short_done.rs`'s
+/// `told`).
 fn told(name: &str) -> Value {
     let short = |result: &str, say: &str| json!({"result": result, "next": crate::second_provider::probe::tools::SHORT_NEXT, "say": say});
     match name {
@@ -36,8 +36,8 @@ struct Went {
 }
 
 /// One turn: `heard` asked with round 1's `first` events and the rounds
-/// `later`, as the product runs (`LAMP_SHORT_DONE` and
-/// `LAMP_SECOND_SAY_WITH_CALL` on), the claim switch `on`.
+/// `later`, as the product runs
+/// (`LAMP_SECOND_SAY_WITH_CALL` on), the claim switch `on`.
 fn claimed(
     on: bool,
     heard: &str,
@@ -142,7 +142,6 @@ fn went_doing(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .answering_short(product)
     .saying_at_once(product)
     .checking_action_claims(on)
     .checking_worded_claims(worded_on)
@@ -1544,7 +1543,6 @@ fn named_turn(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .answering_short(product)
     .saying_at_once(product)
     .checking_action_claims(on)
     .checking_worded_claims(worded_on)
@@ -1960,7 +1958,6 @@ fn unplug_turn(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .answering_short(true)
     .saying_at_once(true)
     .checking_action_claims(true);
     let labels = tokio::runtime::Builder::new_current_thread()

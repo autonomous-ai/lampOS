@@ -1,11 +1,9 @@
-//! `LAMP_SHORT_DONE` on the second route (#2877): a turn whose every call
-//! is a light or volume change lamp-actions answered short is said with the
-//! calls' own line when the round after them adds nothing; a request that
-//! held more (the Reviewer-lead's P2 on #2930) gets its full answer.
+//! Light and volume changes lamp-actions answered short, and timers, on the
+//! second route (#2877, #2135): said at once by the part that acted.
 use super::*;
 
 /// What lamp-actions tells the voice of each call here, as its socket
-/// answers with the switch on (`lamp_actions::Outcome::line_for`): a done
+/// answers (`lamp_actions::Outcome::line_for`): a done
 /// change with `"next"` and `"say"`, a refusal, an "already", and anyone
 /// else's call.
 fn told(name: &str) -> Value {
@@ -46,42 +44,28 @@ struct Went {
 }
 
 /// One turn: `heard` asked with round 1's `first` events and the rounds
-/// `later`, the switch `on`.
-fn short_turn(
-    on: bool,
-    heard: &str,
-    first: Vec<net::Result<ChatEvent>>,
-    later: Vec<Vec<net::Result<ChatEvent>>>,
-) -> Went {
-    turn_with(on, false, heard, first, later)
-}
-
-/// [`short_turn`], with `LAMP_SHORT_DONE` as `short` and
-/// `LAMP_SECOND_SAY_WITH_CALL`'s answer at once as `at_once`.
+/// `later`, `LAMP_SECOND_SAY_WITH_CALL`'s answer at once as `at_once`.
 fn turn_with(
-    short: bool,
     at_once: bool,
     heard: &str,
     first: Vec<net::Result<ChatEvent>>,
     later: Vec<Vec<net::Result<ChatEvent>>>,
 ) -> Went {
-    turn_noted(short, at_once, heard, first, later).0
+    turn_noted(at_once, heard, first, later).0
 }
 
 /// [`turn_with`], and every note the rounds were asked with.
 fn turn_noted(
-    short: bool,
     at_once: bool,
     heard: &str,
     first: Vec<net::Result<ChatEvent>>,
     later: Vec<Vec<net::Result<ChatEvent>>>,
 ) -> (Went, Vec<String>) {
-    turn_noted_with(short, at_once, heard, first, later, told)
+    turn_noted_with(at_once, heard, first, later, told)
 }
 
 /// [`turn_noted`], with the tool's result supplied by the case.
 fn turn_noted_with(
-    short: bool,
     at_once: bool,
     heard: &str,
     first: Vec<net::Result<ChatEvent>>,
@@ -109,7 +93,6 @@ fn turn_noted_with(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .answering_short(short)
     .saying_at_once(at_once);
     let labels = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -163,19 +146,6 @@ fn turn_noted_with(
     (went, notes)
 }
 
-/// "Make it brighter." with round 2's words as today's.
-fn brighter(on: bool, first: Vec<net::Result<ChatEvent>>) -> Went {
-    short_turn(
-        on,
-        "Make it brighter.",
-        first,
-        vec![vec![
-            text("There, a little brighter now."),
-            Ok(ChatEvent::Done),
-        ]],
-    )
-}
-
 fn calling(names: &[&str]) -> Vec<net::Result<ChatEvent>> {
     let calls = names
         .iter()
@@ -185,152 +155,8 @@ fn calling(names: &[&str]) -> Vec<net::Result<ChatEvent>> {
     vec![Ok(ChatEvent::ToolCalls(calls)), Ok(ChatEvent::Done)]
 }
 
-/// A round that adds nothing: no words, no calls.
-fn nothing() -> Vec<net::Result<ChatEvent>> {
-    vec![Ok(ChatEvent::Done)]
-}
-
-const TODAY: &str = "said:There, a little brighter now.";
-
 fn said(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| format!("said:{line}")).collect()
-}
-
-/// One short call, and round 2 adds nothing: its own line is said, and
-/// round 2 was told the change is answered.
-#[test]
-fn one_short_call_is_answered_with_its_own_line_when_nothing_more_was_asked() {
-    for (heard, name, line) in [
-        ("Make it brighter.", "light_brighter", "Brighter."),
-        ("Dim the light.", "light_dimmer", "Dimmer."),
-    ] {
-        assert_eq!(
-            short_turn(true, heard, calling(&[name]), vec![nothing()]),
-            Went {
-                said: said(&[line]),
-                asked: 2,
-                ran: 1,
-                noted: true
-            },
-            "{heard}"
-        );
-    }
-}
-
-/// The Reviewer-lead's P2 on #2930: "dim the light and tell me a joke" is
-/// the call alone in round 1; round 2 tells the joke, and the joke is the
-/// answer, never "Dimmer." in its place. Round 2 calling more goes on too.
-#[test]
-fn a_short_call_with_more_asked_gets_its_full_answer() {
-    let joke = "The lamp went to school to get brighter.";
-    assert_eq!(
-        short_turn(
-            true,
-            "Dim the light and tell me a joke.",
-            calling(&["light_dimmer"]),
-            vec![vec![text(joke), Ok(ChatEvent::Done)]],
-        ),
-        Went {
-            said: said(&[joke]),
-            asked: 2,
-            ran: 1,
-            noted: true
-        }
-    );
-    let went = short_turn(
-        true,
-        "Brighter, and what's the weather?",
-        calling(&["light_brighter"]),
-        vec![
-            calling(&["get_weather"]),
-            vec![text("It is sunny."), Ok(ChatEvent::Done)],
-        ],
-    );
-    assert_eq!((went.ran, went.noted), (2, true), "{went:?}");
-    assert!(
-        !went.said.iter().any(|said| said.contains("Brighter.")),
-        "{went:?}"
-    );
-}
-
-/// Two short calls: one line, theirs when they agree, "Done." when they
-/// differ, never two.
-#[test]
-fn two_short_calls_are_answered_with_one_line() {
-    for (names, line) in [
-        (["light_brighter", "volume_down"], "Done."),
-        (["light_brighter", "light_brighter"], "Brighter."),
-    ] {
-        assert_eq!(
-            short_turn(true, "Make it brighter.", calling(&names), vec![nothing()]),
-            Went {
-                said: said(&[line]),
-                asked: 2,
-                ran: 2,
-                noted: true
-            },
-            "{names:?}"
-        );
-    }
-}
-
-/// A refused call, an "already", a mixed turn, the model's own words beside
-/// the call, and the switch off: round 2 is asked untold and said, as today.
-#[test]
-fn anything_but_every_call_short_goes_on_as_today() {
-    let mut worded = vec![text("Sure.")];
-    worded.extend(calling(&["light_brighter"]));
-    for (why, on, first, ran) in [
-        ("refused", true, calling(&["light_warmer"]), 1),
-        (
-            "refused beside a short one",
-            true,
-            calling(&["light_brighter", "light_warmer"]),
-            2,
-        ),
-        ("already", true, calling(&["light_colour"]), 1),
-        ("mixed", true, calling(&["light_brighter", "set_timer"]), 2),
-        ("off", false, calling(&["light_brighter"]), 1),
-    ] {
-        assert_eq!(
-            brighter(on, first),
-            Went {
-                said: vec![TODAY.to_owned()],
-                asked: 2,
-                ran,
-                noted: false
-            },
-            "{why}"
-        );
-    }
-    assert_eq!(
-        brighter(true, worded),
-        Went {
-            said: vec![
-                "said:Sure.".to_owned(),
-                "said: There, a little brighter now.".to_owned()
-            ],
-            asked: 2,
-            ran: 1,
-            noted: false
-        },
-        "worded"
-    );
-    // Off, a round 2 that adds nothing says nothing, as today.
-    assert_eq!(
-        short_turn(
-            false,
-            "Make it brighter.",
-            calling(&["light_brighter"]),
-            vec![nothing()]
-        ),
-        Went {
-            said: Vec::new(),
-            asked: 2,
-            ran: 1,
-            noted: false
-        }
-    );
 }
 
 /// The line itself: each call's `"say"` behind its `"next"`, or none.
@@ -357,7 +183,6 @@ fn the_short_line_needs_every_call_marked_and_worded() {
     );
     assert_eq!(short_done_line(&[short(" ")]), None);
     assert_eq!(short_done_line(&[json!({"error": "no"})]), None);
-    assert!(short_done_note("Dimmer.").contains("\"Dimmer.\""));
 }
 
 /// `LAMP_SECOND_SAY_WITH_CALL` (#2135): the acting part's own words are
@@ -372,7 +197,6 @@ fn with_say_at_once_the_parts_own_words_come_first_and_the_next_rounds_follow() 
     let again = || vec![vec![text("Brighter it is!"), Ok(ChatEvent::Done)]];
     assert_eq!(
         turn_with(
-            true,
             true,
             "Make it brighter.",
             calling(&["light_brighter"]),
@@ -392,7 +216,6 @@ fn with_say_at_once_the_parts_own_words_come_first_and_the_next_rounds_follow() 
     assert_eq!(
         turn_with(
             true,
-            true,
             "Brighter, and is it sunny?",
             calling(&["light_brighter"]),
             more()
@@ -407,7 +230,6 @@ fn with_say_at_once_the_parts_own_words_come_first_and_the_next_rounds_follow() 
     );
     assert_eq!(
         turn_with(
-            true,
             false,
             "Brighter, and is it sunny?",
             calling(&["light_brighter"]),
@@ -416,35 +238,32 @@ fn with_say_at_once_the_parts_own_words_come_first_and_the_next_rounds_follow() 
         .said,
         said(&[sunny])
     );
-    // A timer: its own clock, said with or without LAMP_SHORT_DONE, and a
+    // A timer: its own clock, and a
     // reminder named as one; with one ask the turn ends with it.
-    for short in [false, true] {
-        for (heard, line) in [
-            (
-                "Set a timer for ten minutes.",
-                "Timer set. It rings at 7:52 am.",
-            ),
-            (
-                "Remind me in ten minutes to stretch.",
-                "I'll remind you at 7:52 am.",
-            ),
-        ] {
-            assert_eq!(
-                turn_with(short, true, heard, calling(&["set_timer"]), again()),
-                Went {
-                    said: said(&[line]),
-                    asked: 1,
-                    ran: 1,
-                    noted: false
-                },
-                "short {short}: {heard}"
-            );
-        }
+    for (heard, line) in [
+        (
+            "Set a timer for ten minutes.",
+            "Timer set. It rings at 7:52 am.",
+        ),
+        (
+            "Remind me in ten minutes to stretch.",
+            "I'll remind you at 7:52 am.",
+        ),
+    ] {
+        assert_eq!(
+            turn_with(true, heard, calling(&["set_timer"]), again()),
+            Went {
+                said: said(&[line]),
+                asked: 1,
+                ran: 1,
+                noted: false
+            },
+            "{heard}"
+        );
     }
     // A timer and more: the next round answers the rest.
     assert_eq!(
         turn_with(
-            false,
             true,
             "Set a timer for ten minutes and is it sunny?",
             calling(&["set_timer"]),
@@ -463,7 +282,6 @@ fn with_say_at_once_the_parts_own_words_come_first_and_the_next_rounds_follow() 
     // Off: a timer's turn waits for round 2's words, as today.
     assert_eq!(
         turn_with(
-            false,
             false,
             "Set a timer for ten minutes.",
             calling(&["set_timer"]),
@@ -499,7 +317,7 @@ fn say_at_once_never_answers_a_keep_a_refusal_or_the_models_own_words() {
         ("two timers", calling(&["set_timer", "set_timer"])),
         ("its own words first", worded()),
     ] {
-        let went = turn_with(true, true, "Do it.", first, okay());
+        let went = turn_with(true, "Do it.", first, okay());
         assert!(!went.noted, "{why}: {went:?}");
         assert!(
             !went
@@ -530,7 +348,6 @@ fn the_models_own_words_with_calls_that_did_what_was_asked_end_a_single_ask() {
     assert_eq!(
         turn_with(
             true,
-            true,
             "Make it brighter.",
             worded("Brighter it is.", &["light_brighter"]),
             again()
@@ -544,7 +361,6 @@ fn the_models_own_words_with_calls_that_did_what_was_asked_end_a_single_ask() {
     );
     assert_eq!(
         turn_with(
-            false,
             true,
             "Set a timer for two and a half minutes.",
             worded("Two and a half minutes.", &["set_timer"]),
@@ -556,7 +372,6 @@ fn the_models_own_words_with_calls_that_did_what_was_asked_end_a_single_ask() {
     // Already orange: the change didn't happen, and the next round says so.
     let already = vec![vec![text("It's already orange."), Ok(ChatEvent::Done)]];
     let went = turn_with(
-        true,
         true,
         "Make it orange.",
         worded("Orange it is.", &["light_colour"]),
@@ -572,7 +387,6 @@ fn the_models_own_words_with_calls_that_did_what_was_asked_end_a_single_ask() {
     let sunny = vec![vec![text("And yes, it is sunny."), Ok(ChatEvent::Done)]];
     let went = turn_with(
         true,
-        true,
         "Brighter, and is it sunny?",
         worded("Brighter it is.", &["light_brighter"]),
         sunny,
@@ -581,7 +395,6 @@ fn the_models_own_words_with_calls_that_did_what_was_asked_end_a_single_ask() {
     // Without the switch, as today: the next round runs.
     assert_eq!(
         turn_with(
-            true,
             false,
             "Make it brighter.",
             worded("Brighter it is.", &["light_brighter"]),
@@ -606,13 +419,7 @@ fn a_light_that_cant_change_says_so_at_once_but_never_ends_on_the_models_words()
         ]]
     };
     assert_eq!(
-        turn_with(
-            true,
-            true,
-            "Make it cooler.",
-            calling(&["light_cooler"]),
-            again()
-        ),
+        turn_with(true, "Make it cooler.", calling(&["light_cooler"]), again()),
         Went {
             said: said(&["I'm already as cool as I go."]),
             asked: 1,
@@ -622,10 +429,9 @@ fn a_light_that_cant_change_says_so_at_once_but_never_ends_on_the_models_words()
     );
     let mut worded = vec![text("Cooler it is.")];
     worded.extend(calling(&["light_cooler"]));
-    let went = turn_with(true, true, "Make it cooler.", worded, again());
+    let went = turn_with(true, "Make it cooler.", worded, again());
     assert_eq!(went.asked, 2, "{went:?}");
     let went = turn_with(
-        true,
         true,
         "Make it brighter and cooler.",
         calling(&["light_brighter", "light_cooler"]),
@@ -874,7 +680,7 @@ fn an_already_said_at_once_is_said_once() {
         "Okay Lamb, make it cooler.",
     ] {
         assert_eq!(
-            turn_with(true, true, heard, calling(&["light_cooler"]), again()),
+            turn_with(true, heard, calling(&["light_cooler"]), again()),
             Went {
                 said: said(&[line]),
                 asked: 1,
@@ -887,7 +693,6 @@ fn an_already_said_at_once_is_said_once() {
     // "It's freezing in here" asks no change, so the round is asked, told
     // the line was said.
     let (went, notes) = turn_noted(
-        true,
         true,
         "Make it cooler, it's freezing in here.",
         calling(&["light_cooler"]),
@@ -910,22 +715,6 @@ fn an_already_said_at_once_is_said_once() {
             .any(|note| note.contains("the lamp itself says")),
         "{notes:?}"
     );
-    // Without the answer at once the line still waits for the round, which
-    // is told the lamp says it.
-    let (went, notes) = turn_noted(
-        true,
-        false,
-        "Make it cooler, it's freezing in here.",
-        calling(&["light_cooler"]),
-        again(),
-    );
-    assert_eq!(went.asked, 2, "{went:?}");
-    assert!(
-        notes
-            .iter()
-            .any(|note| note.contains("the lamp itself says")),
-        "{notes:?}"
-    );
 }
 
 /// The exact heard line from the lamp-4ace case (`rUX4789-2245`, 31 Oct
@@ -938,14 +727,13 @@ fn the_recorded_warmer_line_can_end_after_its_already_answer() {
             lamp_actions::Outcome::Already(
                 "My light is already as warm as it goes, orange.".to_owned(),
             )
-            .line_for(name, true)["result"]
+            .line_for(name)["result"]
                 .clone()
         } else {
             told(name)
         }
     }
     let (went, notes) = turn_noted_with(
-        true,
         true,
         "Make it warmer. It's freezing in here.",
         calling(&["light_warmer"]),
@@ -986,7 +774,6 @@ fn an_answer_at_once_can_end_without_speaking_its_silence() {
         assert_eq!(
             turn_with(
                 true,
-                true,
                 "Make it cooler. It's freezing in here.",
                 calling(&["light_cooler"]),
                 vec![reply]
@@ -1019,7 +806,6 @@ fn an_answer_at_once_can_end_without_speaking_its_silence() {
             .collect();
         let went = turn_with(
             true,
-            true,
             "Make it cooler and tell me what else I owe.",
             calling(&["light_cooler"]),
             vec![reply],
@@ -1035,7 +821,6 @@ fn an_answer_at_once_can_end_without_speaking_its_silence() {
     // The switch off does not give an ordinary reply a new control marker;
     // as markup it is not said either (29e7 item 5).
     let went = turn_with(
-        false,
         false,
         "Tell me that marker.",
         vec![text(SILENT_AFTER_MARKER), Ok(ChatEvent::Done)],
@@ -1078,7 +863,6 @@ fn the_silence_marker_holds_only_its_bounded_prefix() {
 fn a_step_word_with_no_call_is_not_said_and_the_call_is_asked_for() {
     let (went, notes) = turn_noted(
         true,
-        true,
         "Make it brighter.",
         vec![text("Brighter."), Ok(ChatEvent::Done)],
         vec![calling(&["light_brighter"])],
@@ -1094,7 +878,6 @@ fn a_step_word_with_no_call_is_not_said_and_the_call_is_asked_for() {
     // Asked once more only: a second word alone is not said either.
     let went = turn_with(
         true,
-        true,
         "Make it brighter.",
         vec![text("Brighter"), text("."), Ok(ChatEvent::Done)],
         vec![vec![text("Brighter."), Ok(ChatEvent::Done)]],
@@ -1103,12 +886,11 @@ fn a_step_word_with_no_call_is_not_said_and_the_call_is_asked_for() {
     // Beside its call, in the same round: the call's own line, once.
     let mut beside = vec![text("Brighter.")];
     beside.extend(calling(&["light_brighter"]));
-    let went = turn_with(true, true, "Make it brighter.", beside, vec![]);
+    let went = turn_with(true, "Make it brighter.", beside, vec![]);
     assert_eq!(went.said, said(&["Brighter."]));
     assert_eq!((went.asked, went.ran), (1, 1));
     // After a real step, with neither switch: the model's word is the answer.
     let went = turn_with(
-        false,
         false,
         "Make it brighter.",
         calling(&["light_brighter"]),
@@ -1126,7 +908,6 @@ fn a_step_word_with_no_call_is_not_said_and_the_call_is_asked_for() {
     ] {
         let went = turn_with(
             true,
-            true,
             "Tell me something.",
             vec![text(words), Ok(ChatEvent::Done)],
             vec![],
@@ -1139,7 +920,6 @@ fn a_step_word_with_no_call_is_not_said_and_the_call_is_asked_for() {
 #[test]
 fn a_forget_discards_the_prior_rounds_unspoken_marker_protocol() {
     let (went, _) = turn_noted_with(
-        true,
         true,
         "Make it brighter, forget that, and read the token <no_further_answer>.",
         vec![
@@ -1224,7 +1004,6 @@ fn a_forget_reopens_keep_offers_and_checks_new_unbacked_claims() {
         }
         let (went, _) = turn_noted_with(
             false,
-            false,
             "Remember that preference, set a timer, then forget the preference.",
             calling(&[prior]),
             following,
@@ -1245,7 +1024,6 @@ fn a_forget_gives_the_fresh_context_its_own_keep_claim_correction() {
     let mut first = vec![text("I've remembered that.")];
     first.extend(calling(&["forget"]));
     let (went, _) = turn_noted_with(
-        false,
         false,
         "Forget that preference.",
         first,

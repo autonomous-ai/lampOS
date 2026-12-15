@@ -299,7 +299,7 @@ export declare const topics: {
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
-  /** One snapshot of the moment from lamp-world (world.md, #9154), enabled by the product unit with `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
+  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
   readonly world_state: Topic<"world/state", WorldState>;
 };
 

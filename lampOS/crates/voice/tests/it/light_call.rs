@@ -67,7 +67,6 @@ fn twenty_light_calls_are_each_answered_once_the_ring_says_it_shows_them() {
     let mut executive = Executive {
         sound: None::<Volume<NoMixer>>,
         light: Some(BusLight::new(lamp_bus::Bus::new(&root).unwrap()).unwrap()),
-        short: false,
     };
     let mut took = Vec::new();
     for call in 0..20 {

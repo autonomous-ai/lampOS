@@ -953,16 +953,6 @@ impl Told {
     }
 }
 
-/// Where the worker reads whether a turn whose every call is a light or
-/// volume change lamp-actions answered short is answered with the calls'
-/// own line when the round after them adds nothing
-/// ([`Engine::answering_short`]):
-/// `on`, and nothing else. The same switch as lamp-actions' short answer
-/// (`lamp_actions::SHORT_ENVIRONMENT`, #1520): on the second route the
-/// model still spoke about ten words after it, a median of 10 off and 10 on
-/// (Fifth's row 24 on lamp-52e6, #2877).
-pub const SHORT_DONE_ENVIRONMENT: &str = "LAMP_SHORT_DONE";
-
 /// What the model is told when its answer to a line said to the lamp by name
 /// had no words and called nothing (retry after an empty reply).
 pub(crate) const NO_WORDS_AGAIN_NOTE: &str = "(For you to know: they called you by name and your answer had no words, so they heard nothing. Answer them now, in a few words. If you can't, say so briefly.)";
@@ -1217,7 +1207,7 @@ pub(crate) fn said_once_note(said: &str) -> String {
 }
 
 /// The line a round's calls are answered with when every one of them was
-/// answered short (`LAMP_SHORT_DONE`, #2877): `told` holds what each call
+/// answered short (#2877): `told` holds what each call
 /// was told, one for each. lamp-actions marks a light or volume change it
 /// made with `"next"` and gives its own words in `"say"` ("Brighter.");
 /// a call refused, failed, held or anyone else's carries no `"say"`, and
@@ -1425,19 +1415,10 @@ pub(crate) fn spoken_clock(clock: &str) -> Option<String> {
     Some(format!("{hour}:{minute:02} {half}"))
 }
 
-/// The note after a round's calls all answered short (`LAMP_SHORT_DONE`,
-/// #2877): the lamp answers the change itself with `line`, so the next
-/// round adds only what else was asked, or nothing at all.
-pub(crate) fn short_done_note(line: &str) -> String {
-    format!(
-        "(For you to know, not to answer: the lamp itself says \"{line}\" for this change, so say nothing about it. If they asked for anything else in the same words, answer only that. If they asked for nothing else, reply with nothing at all: no words.)"
-    )
-}
-
 /// The note the round after an answer at once is asked with
 /// (`LAMP_SECOND_SAY_WITH_CALL`): the acting part's `line` was already said
 /// aloud and heard, as [`said_once_note`] tells the model's own words. Told
-/// only that the lamp "says" it ([`short_done_note`]), round 2 said each of
+/// only that the lamp "says" it, round 2 said each of
 /// three "already"s again in its own words on candidate 9276 ("Already as
 /// warm as I go — that's my limit.", the first builder on #4710, 21:4x).
 pub(crate) fn said_at_once_note(line: &str) -> String {
@@ -1870,8 +1851,6 @@ struct Shared {
     /// the voice is given and the lamp's words; `Some(true)` when the voice
     /// reads tags.
     speech_tags: Option<bool>,
-    /// [`Engine::answering_short`] (#2877).
-    short_done: bool,
     /// [`Engine::saying_checking`] (#4684).
     checking_line: bool,
     /// [`Engine::saying_while_recalling`] (#9784).
@@ -5072,7 +5051,6 @@ impl Engine {
                 declines_in_words: false,
                 declines_silent: false,
                 speech_tags: None,
-                short_done: false,
                 checking_line: false,
                 recall_line: false,
                 say_at_once: false,
@@ -7084,21 +7062,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SHORT_DONE=on` ([`SHORT_DONE_ENVIRONMENT`], #2877): a turn
-    /// whose every call is the light's or the volume's, each done and
-    /// answered short by lamp-actions (its `"say"`), with no words of the
-    /// model's before them, asks the next round told the lamp says the
-    /// calls' own line ([`short_done_note`]), and says that line
-    /// ([`short_done_line`]) only when the round gives no words and no
-    /// calls; otherwise the turn goes on as without the switch (the
-    /// Reviewer-lead's P2 on #2930). Before any turn only.
-    pub fn answering_short(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.short_done = on;
-        }
-        self
-    }
-
     /// `LAMP_SECOND_CHECKING_LINE=on` ([`CHECKING_LINE_ENVIRONMENT`],
     /// #4684): a round with no words of its own that calls `web_search` or
     /// `fetch_page`, with nothing said yet in the turn, is begun with the
@@ -7128,7 +7091,7 @@ impl Engine {
     /// Said with the call (#2135): a round with no words of its own whose calls all give a short
     /// result for a light, the volume or one timer is answered at once by
     /// the part that acted: the calls' own short line ([`short_done_line`],
-    /// lamp-actions' `"say"` with `LAMP_SHORT_DONE`), or the timer's
+    /// lamp-actions' `"say"`), or the timer's
     /// [`timer_line`] from its own answer. A marked `already` result with
     /// its own words is eligible too. A single ask ends there; for anything
     /// else asked, the next round runs with [`said_at_once_note`], which
@@ -22838,7 +22801,7 @@ async fn answer(
         let mut aloud_asked_again = false;
         // Whether an earlier round of the turn called anything: a turn
         // answered with its calls' own line is one whose first calls are
-        // all short (`LAMP_SHORT_DONE`, #2877).
+        // all short (#2877).
         let mut called_earlier = false;
         // `LAMP_LOOK_BEFORE_WORDS`: whether a round before called anything
         // but a `not_for_me` not taken: a round asked again after a named
@@ -22849,10 +22812,6 @@ async fn answer(
         // Whether the coordinator was told this request called a linked
         // service (`ProviderOutput::ServiceCalled`): once a request.
         let mut service_told = false;
-        // The calls' own line, kept while the round after them is asked
-        // whether the request held more (the Reviewer-lead's P2 on #2930):
-        // said only if that round adds no words and no calls.
-        let mut short_line: Option<String> = None;
         // Only rounds told that the acting part already answered may use
         // the nonspoken marker. It never changes an ordinary first round.
         let mut answered_at_once = false;
@@ -25694,21 +25653,6 @@ async fn answer(
                 .iter()
                 .any(|call| crate::made_not_on::approves(&call.name, &call.args));
             said_made_not_on(shared, &mut queue, approves).await?;
-            // The round after a turn's calls were all answered short
-            // (`LAMP_SHORT_DONE`, #2877): with no words and no calls, the
-            // request held nothing more, and the calls' own line is the
-            // answer. Words ("dim the light and tell me a joke") or calls
-            // go on as without the switch, the line unsaid.
-            if let Some(line) = short_line.take()
-                && calls.is_empty()
-                && !text.chars().any(char::is_alphanumeric)
-            {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round} added nothing to the calls answered short; said \"{line}\" (LAMP_SHORT_DONE)"
-                );
-                queue.push(line).await?;
-                return Ok(());
-            }
             // No words and no call, after nothing said or called in the
             // turn, to a line that began with the lamp's name: never silence
             // (`LAMP_NO_WORDS_AGAIN`, #3704). Asked once more; with no words
@@ -25852,11 +25796,11 @@ async fn answer(
                 && !crate::not_speech::names_a_function(&text))
             .then(|| said_once_note(&text));
             // A turn that may be answered with its calls' own line
-            // (`LAMP_SHORT_DONE`, #2877): these are its first calls, no held
+            // (#2877): these are its first calls, no held
             // forget ran before them, and the model said no words beside
             // them. Any word is beyond the ask (a call written as words
-            // too), and the turn goes on as without the switch.
-            let may_answer_short = (shared.short_done || shared.say_at_once)
+            // too), and the turn goes on to its next round.
+            let may_answer_short = shared.say_at_once
                 && first_calls
                 && !held_forget_ran
                 && !text.chars().any(char::is_alphanumeric);
@@ -26911,7 +26855,6 @@ async fn answer(
                     seeing = false;
                     live.unseen();
                     prepared = None;
-                    short_line = None;
                     answered_at_once = false;
                     kept_now = confirmed_other_call;
                     recall_found.clear();
@@ -27299,13 +27242,9 @@ async fn answer(
                 return Ok(());
             }
             // Every call a light or volume change answered short: the calls'
-            // own line is kept, and the next round is told the change is
-            // answered, to add only what else was asked, or nothing
-            // (`LAMP_SHORT_DONE`, #2877). The request may hold more than its
-            // calls ("dim the light and tell me a joke": round 1 is the call
-            // alone), so the round is asked, never assumed (the
-            // Reviewer-lead's P2 on #2930). A call held, refused or run by
-            // anyone else told nothing short, so the count falls short.
+            // own line is said at once (#2877, #2135). A call held, refused
+            // or run by anyone else told nothing short, so the count falls
+            // short.
             let short = (may_answer_short && short_told.len() == calls.len())
                 .then(|| short_done_line(&short_told).map(str::to_owned))
                 .flatten();
@@ -27327,12 +27266,6 @@ async fn answer(
                 );
                 messages.push(Message::system(said_at_once_note(line)));
                 answered_at_once = true;
-            } else if let Some(line) = short {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: every call answered short; \"{line}\" kept while the next round says whether more was asked (LAMP_SHORT_DONE)"
-                );
-                messages.push(Message::system(short_done_note(&line)));
-                short_line = Some(line);
             } else if shared.say_at_once
                 && may_answer_short
                 && short_told.len() == calls.len()

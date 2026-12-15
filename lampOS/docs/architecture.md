@@ -164,7 +164,7 @@ flowchart TB
 
 | Program | What it does | Doc |
 |---|---|---|
-| lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Enabled by the product unit (`LAMP_WORLD=on`) | world.md (#9161) |
+| lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Run by the product unit | world.md (#9161) |
 | lamp-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. The core loop's trial adds the runs that triggers start, except add-ons (their judge decides) and the lamp's own sleep, and the person's goals (`LAMP_SKILLS_ASK=policy`, `--gate-by-rule`; #9160, not merged) | [policy.md](policy.md) |
 | lamp-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
 
