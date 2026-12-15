@@ -309,7 +309,7 @@ describe = "You are a desktop robot."
             ("openclaw", AgentKind::Openclaw),
         ] {
             let text = format!("{MINIMAL}\n[agent]\ndefault = '{name}'");
-            let robot = RobotFile::parse(&text).unwrap();
+            let robot = parse(&text).unwrap();
             assert_eq!(robot.parts().collect::<Vec<_>>(), [Part::Voice]);
             assert_eq!(robot.agent.unwrap().default, kind);
         }
