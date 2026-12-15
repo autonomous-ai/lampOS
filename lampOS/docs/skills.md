@@ -4628,7 +4628,7 @@ gone ([switches.md](switches.md)). What happens:
      there's a meeting", "…, tell me the meeting is over", "…, tell me a
      joke" and "…, tell me a reminder to drink water" stay
      repeat_reminder's or the model's. A
-     reminder worded with a fetch noun ("…, tell me the news is on") is
+     reminder worded with a fetch noun ("…, tell me the news at nine") is
      still forced: a wrong make, not measured. English only: a
      clock said in another language is never read. Not yet measured on a
      lamp. Misses that fail safe (asked as before): other

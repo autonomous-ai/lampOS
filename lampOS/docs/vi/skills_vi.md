@@ -1014,7 +1014,7 @@ sau:
      my pills", "…, tell me when to leave", "…, tell me there's a meeting",
      "…, tell me the meeting is over", "…, tell me a joke" và "…, tell me a
      reminder to drink water" vẫn là việc của repeat_reminder hay mô hình. Lời nhắc có danh từ
-     lấy dữ liệu ("…, tell me the news is on") vẫn bị ép: một lần tạo sai,
+     lấy dữ liệu ("…, tell me the news at nine") vẫn bị ép: một lần tạo sai,
      chưa đo. Chỉ tiếng Anh: mốc giờ nói
      bằng ngôn ngữ khác không bao giờ được đọc. Chưa đo trên đèn. Những
      chỗ bỏ sót an toàn (được hỏi như trước): lời chào khác trước phần mở
