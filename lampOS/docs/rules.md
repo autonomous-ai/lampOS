@@ -9,9 +9,9 @@ Tests in pending rows are acceptance cases. No real-person runs are claimed here
 |---|---|---|---|---|
 | `for_me` | Admit a call, follow-up or touch using the speech start time | 20 s after words, 15 s after an unanswered call | [Pending #10829 · for_me.rs](https://github.com/autonomous-ai/lampOS/blob/2bba6b0671/lampOS/crates/voice/src/for_me.rs) | `only_an_answer_renews_the_twenty_seconds` |
 | `barge_in` | Interrupt playback and active work together. Stop clears the unanswered call. Audible words renew the 20 s window and sleep mutes | One path, no reply to an empty interruption | [Pending #10829 · barge_in.rs](https://github.com/autonomous-ai/lampOS/blob/2bba6b0671/lampOS/crates/voice/src/barge_in.rs) | `stop_checks_for_work_once_over_playback_or_in_quiet` |
-| `sentence` | Keep first words, end a sentence and reject playback echo using the signal | Score after 200 ms quiet, fallback 600 ms, bound 1,200 ms, pre-roll ≤1,600 ms | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738535673) | Gap, pure echo, real overlap and first words |
-| `gesture` | Distinguish tap, stroke and hold so a stroke cannot trigger sleep | Qualify 20 ms, tap 120–<1,000 ms, release gap 150 ms, two pads 40 ms each, head hold 3 s, button hold 2–<5 s, setup 1–<4 s, reset ≥5 s, shutdown 5–15 s | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738539744) | Slow stroke and movement at the hold boundary |
-| `confirmation` | Check one addressed reply against the pending action, asker and conversation | 120 s service, skill or task, 60 s rename or forget, 45 s setup face save | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7739077877) | Mismatch, replay, expiry and cancellation |
+| `sentence` | Keep first words, end a sentence and reject playback echo using the signal | Score after 200 ms quiet, confident end 400 ms, fallback 600 ms, bound 1,200 ms, pre-roll ≤1,600 ms | [Pending #10841 · voice/src/sentence.rs](https://github.com/autonomous-ai/lampOS/blob/f7bd85703/lampOS/crates/voice/src/sentence.rs) | `matched_playback_is_silent_and_overlap_survives` |
+| `gesture` | Distinguish tap, stroke and hold so a stroke cannot trigger sleep | Qualify 20 ms, tap 120–<1,000 ms, release gap 150 ms, two pads 40 ms each, head hold 3 s, button hold 2–<5 s, setup 1–<4 s, reset ≥5 s, shutdown 5–15 s | [Pending #10837 · controls/src/gesture.rs](https://github.com/autonomous-ai/lampOS/blob/23349644284/lampOS/crates/controls/src/gesture.rs) | `slow_strokes_and_a_turn_straddling_three_seconds_never_hold` |
+| `confirmation` | Check one addressed reply against the pending action, asker and conversation | 120 s service, skill or task, 60 s rename or forget, 45 s setup face save, 30 s one-face check | [Pending #10839 · voice/src/consent.rs](https://github.com/autonomous-ai/lampOS/blob/99252bb28/lampOS/crates/voice/src/consent.rs) | `a_reply_releases_the_held_action_once_across_tools` |
 | `speaker` | Estimate who is speaking for personal operations | Pending | Pending | Pending |
 | `memory` | Decide which personal facts can be kept and for whom | Pending | Pending | Pending |
 | `tool_result` | Use the tool result for confirmation so speech cannot announce a second outcome | No extra call, wait or sentence check | [Pending #10834 · confirmation.rs](https://github.com/autonomous-ai/lampOS/blob/73b6b92648/lampOS/crates/voice/src/confirmation.rs) | `a_tool_owns_the_line_and_every_call_needs_a_result` |
@@ -23,17 +23,17 @@ Tests in pending rows are acceptance cases. No real-person runs are claimed here
 | `speak_now` | Arbitrate unsolicited speech and ringing | Pending | Pending | Pending |
 | `body_skills` | Choose motion from joint state in the existing tick | 20 ms tick, 2 s name response, 10 s cooldown, 120 s presence grace, two 120 s activity steps | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7739105942) | Compare motion on the same input trace |
 | `safety` | Keep reach, speed, load and cooling limits with the body | Always active, no extra tick | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7739105942) | Give way, limp, strain, cooling and output limits |
-| `light_skills` | Choose eye, ring and motion behaviours at existing frame boundaries | 3 s away before arrival, no extra ticks | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738887595) | Compare virtual ring frames and motion traces |
-| `status` | Map status to light or sound and restore after expiry | Slow cue uses sound only at 1.5 s first, 1 s later | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738887595) | Darkness, expiry, restore and slow cue |
+| `light_skills` | Choose eye, ring and motion behaviours at existing frame boundaries | 3 s away before arrival, no extra ticks | [Pending #10840 · skills/src/reflex](https://github.com/autonomous-ai/lampOS/tree/32dc8718eb/lampOS/crates/skills/src/reflex) | `orbit_and_decline_match_the_product_trace` |
+| `status` | Map status to light or sound and restore after expiry | Audio cue 1.5 s first, 1 s later, update cycle 10 s, save interval 1 s, refresh 10 s, hold 15 s, reset blink 500 ms | [Pending #10840 · expression/src/status.rs](https://github.com/autonomous-ai/lampOS/blob/32dc8718eb/lampOS/crates/expression/src/status.rs) | `setup_and_reset_do_not_overlap` |
 
 The [tool-use probe](https://github.com/autonomous-ai/lampOS/pull/10833)
 checks 160 requests for tools and 40 plain-chat controls. Up to 40 simulated
 failures test the next answer. Report unsupported claims before the first
 call, without a call and after failure separately.
 
-The [conversation proof](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738861701)
-plans eight checks for each group covering a call, tool use, follow-up within
-20 s, room speech after 21 s, interruption, stop, confirmation and a ringing
+The [conversation proof](https://github.com/autonomous-ai/lampOS/pull/10838)
+uses scripted speech and playback with the voice engine to check a call,
+timer, follow-up at 19 s, room speech after 21 s, interruption, stop, confirmation and a ringing
 reminder. These checks exercise the components without owning any decisions.
 
 ## Build check
