@@ -181,7 +181,7 @@ if [ -x /usr/local/bin/lamp-actions ]; then
   mkdir -p -m 700 "$dir/actions"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" \
-    LAMP_SHORT_DONE=on LAMP_REQUESTED_AUDIO=on \
+    LAMP_REQUESTED_AUDIO=on \
     exec /usr/local/bin/lamp-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
   ACTIONSPID=$!
 fi

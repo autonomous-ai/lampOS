@@ -3012,8 +3012,6 @@ fn second_route_worker_environment(
         crate::live_fact::SEEN_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
         // A plain due reminder said as a fixed line (#9784).
-        // A light or volume turn answered with the call's own line (#2877).
-        crate::second_provider::SHORT_DONE_ENVIRONMENT,
         // An empty answer to a line said by name asked again (#3704).
         // A wordless cut-in that ended the answer asks a short question.
         crate::cut_in_wordless::ENVIRONMENT,
@@ -3382,7 +3380,6 @@ mod tests {
             crate::action_claim::NUDGE_ENVIRONMENT,
             crate::live_fact::ENVIRONMENT,
             crate::live_fact::SEEN_ENVIRONMENT,
-            crate::second_provider::SHORT_DONE_ENVIRONMENT,
             crate::cut_in_wordless::ENVIRONMENT,
             crate::cut_in_prompt_log::ENVIRONMENT,
             crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
@@ -4406,7 +4403,6 @@ mod tests {
                     || name == crate::action_claim::NUDGE_ENVIRONMENT
                     || name == crate::live_fact::ENVIRONMENT
                     || name == crate::live_fact::SEEN_ENVIRONMENT
-                    || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
                     || name == crate::cut_in_wordless::ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
                     || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
@@ -4722,7 +4718,6 @@ mod tests {
                     "LAMP_SERVICE_RECORDS_TOLD=on",
                     "LAMP_SERVICE_REDO=on",
                     "LAMP_SESSION_PERSON=on",
-                    "LAMP_SHORT_DONE=on",
                     "LAMP_SHORT_LINE_TEXT=on",
                     "LAMP_SIMPLE_CALL=on",
                     "LAMP_SKILL_ASKED=on",

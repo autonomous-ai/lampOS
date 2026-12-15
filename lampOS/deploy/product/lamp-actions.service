@@ -36,10 +36,6 @@ Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
 # on lamp-9adf on 3 Nov "remind me to drink water every fifteen minutes" was set and came due on time.
 # The room's reminder list says how many more belong to someone, a count only, never what or whose
 # (the memory owner's option 2, 4 Nov): never told as the whole list.
-# A light or volume change it made is answered short, with its own words ("Warmer."), which the voice says at once
-# (#2135, #4700). Here only: the voice's own unit leaves LAMP_SHORT_DONE off, so with an
-# owner's language chosen it never says these English words.
-Environment=LAMP_SHORT_DONE=on
 # Music to relax (#1685, #5749): a spoken request for a skill's checked local recording plays it after the
 # confirmation; Stop, an interruption, the privacy slide or mute ends it, and nothing resumes (requested-audio.md).
 # The same line in lamp-voice, lamp-skills and lamp-actions; played on lamp-4ace on 6963 (#2793). Installing

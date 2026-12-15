@@ -103,7 +103,6 @@ fn the_list_is_there_a_call_changes_the_control_and_anything_else_is_refused_in_
             let mut executive = Executive {
                 sound: Some(Volume::new(Shared(level), 100)),
                 light: None::<NoLight>,
-                short: false,
             };
             serve(&home, &mut executive, &stop)
         })
@@ -118,7 +117,7 @@ fn the_list_is_there_a_call_changes_the_control_and_anything_else_is_refused_in_
             &home,
             b"{\"op\":\"call\",\"name\":\"volume_up\",\"args\":{}}\n"
         ),
-        json!({"ok":true,"result":{"result":"My volume is now 70 out of 100; it was 50."}})
+        json!({"ok":true,"result":{"result":"My volume is now 70 out of 100; it was 50.","next":lamp_actions::SHORT_NEXT,"say":"Louder."}})
     );
     assert_eq!(level.load(Ordering::Acquire), 70);
     assert_eq!(
@@ -235,13 +234,13 @@ fn the_list_is_there_a_call_changes_the_control_and_anything_else_is_refused_in_
     std::fs::remove_dir_all(home).unwrap();
 }
 
-/// `LAMP_SHORT_DONE` (the first builder on #705, 13:4x): with it, a volume
+/// The first builder on #705, 13:4x: a volume
 /// change the model asked for is answered with what was established and
 /// told to say only a word or two after it, and one at its end with its own
 /// words that it already is. A call not done, and the app's numbers, are
-/// answered as without it.
+/// answered with no such words.
 #[test]
-fn with_the_switch_a_volume_change_is_answered_short_and_nothing_else_changes() {
+fn a_volume_change_is_answered_short_and_nothing_else_is() {
     let home = directory("short");
     let level = Arc::new(AtomicU8::new(50));
     let stop = Arc::new(AtomicBool::new(false));
@@ -251,7 +250,6 @@ fn with_the_switch_a_volume_change_is_answered_short_and_nothing_else_changes() 
             let mut executive = Executive {
                 sound: Some(Volume::new(Shared(level), 100)),
                 light: None::<NoLight>,
-                short: true,
             };
             serve(&home, &mut executive, &stop)
         })
@@ -346,7 +344,6 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
             let mut executive = Executive {
                 sound: None::<Volume<Shared>>,
                 light: Some(BusLight::graced(bus, Duration::from_millis(300)).unwrap()),
-                short: false,
             };
             let now = move || base + Duration::from_millis(ahead_ms.load(Ordering::Acquire));
             serve_with_clock(&home, &mut executive, &stop, None, None, &now)
@@ -394,7 +391,7 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
     until("the light is offered", || names(&home).len() == 7);
     assert_eq!(
         ask(&home, b"{\"op\":\"call\",\"name\":\"light_on\"}\n"),
-        json!({"ok":true,"result":{"result":"My light is on, purple."}})
+        json!({"ok":true,"result":{"result":"My light is on, purple.","next":lamp_actions::SHORT_NEXT,"say":"Done."}})
     );
     assert_eq!(
         ask(
@@ -475,7 +472,6 @@ fn one_executive_to_a_directory() {
             let mut executive = Executive {
                 sound: None::<Volume<Shared>>,
                 light: None::<NoLight>,
-                short: false,
             };
             serve(&home, &mut executive, &stop)
         })
@@ -484,7 +480,6 @@ fn one_executive_to_a_directory() {
     let mut second = Executive {
         sound: None::<Volume<Shared>>,
         light: None::<NoLight>,
-        short: false,
     };
     let refused = serve(&home, &mut second, &AtomicBool::new(true)).unwrap_err();
     assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
@@ -553,7 +548,6 @@ fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
             let mut executive = Executive {
                 sound: Some(Volume::new(Shared(level), 100)),
                 light: None::<NoLight>,
-                short: false,
             };
             let now = move || base + Duration::from_millis(ahead_ms.load(Ordering::Acquire));
             serve_with_clock(&home, &mut executive, &stop, Some(health), None, &now)
@@ -671,7 +665,6 @@ fn caps_held_back_leave_the_server_serving_with_a_warning() {
             let mut executive = Executive {
                 sound: Some(Volume::new(Shared(Arc::new(AtomicU8::new(50))), 100)),
                 light: None::<NoLight>,
-                short: false,
             };
             serve_with_clock_and_caps(
                 &home,

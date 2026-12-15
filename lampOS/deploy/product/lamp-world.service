@@ -18,7 +18,6 @@ User=lampos
 Group=lampos
 Slice=lampos-parts.slice
 Nice=10
-Environment=LAMP_WORLD=on
 # The lamp's own zone, followed as it changes, for its quiet hours.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/lampos-eyes-image

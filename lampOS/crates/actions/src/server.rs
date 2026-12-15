@@ -169,7 +169,7 @@ fn answer<S: Mixer, L: Light>(
                 }
                 (Some((name, args)), _) => {
                     let outcome = executive.call(name, args);
-                    let line = outcome.line_for(name, executive.short);
+                    let line = outcome.line_for(name);
                     (name.to_owned(), line, Some(outcome))
                 }
                 (None, _) => {
