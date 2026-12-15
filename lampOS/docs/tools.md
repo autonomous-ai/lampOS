@@ -341,13 +341,15 @@ and none of the skills' own (`crate::use_skill`):
     it never runs on a reply, its answer may ask for a look, and the request
     counts as one in which the lamp acted.
   - **A shared stop's scope, from the person's words** (#7473, the owner's
-    call): a shared stop offering kinds (`wellbeing_nudges`) called with
+    call): a shared stop offering kinds (`wellbeing_nudges`; never the seen
+    reactions' `seen_remarks`, whose kinds name what the lamp saw, #10682) called with
     `snooze`, `off` or `on` for a line a person said, through `use_skill` or
     by its own name, goes to the skills' socket with the `kind` or `all` that
     turn's own words set (`stop_scope`, its word map in `KIND_WORDS`), over
     the model's, only when they give a clear scope (a kind's word right after
     "about", "about my" or "for my", the nudges in general, or a kind's
-    word right before "nudge", "reminder" or "one"); anything
+    word right before "nudge", "reminder", "one", "hint", "suggestion",
+    "tip", "prompt" or "alert"); anything
     else, "it" and "that one" among it, leaves the model's. English only
     for now. Read only for
     such a call, from the skills' tools file, with no model call; the
@@ -736,9 +738,12 @@ a skill cut for it is named on the setup line (#1706).
 
 The switch declares two functions, `reports_stop` and `reports_state`
 (below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 52 of the lamp's own
+unit sets it: a product lamp's chat request offers 56 of the lamp's own
 functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
-voice's own 34 with these two among them (and `desk_time` since
+voice's own 36 with these two among them (and `change_language` and
+`change_voice`, the language and the voice asked out loud, declared
+wherever root's change helper's socket is, `change_voice` only with
+`LAMP_CHOSEN_VOICE=on` too, on in the product, #10737, and `desk_time` since
 `LAMP_DESK_TIME` is on in the product, #7694, and `change_skill` beside
 `make_skill` since #8008, and lamp-services' three since
 `LAMP_SERVICES` is on in the product, `set_role` and `end_role`

@@ -922,14 +922,19 @@ shows, and the lead's agent checks:
   the lamp;
 - a **calibration abort**, so it stops if the lamp is not calibrated;
 - a **dead-man**, so it ends and lets the lamp go if the script dies;
-- the **put-back**, which returns the lamp to the product's state; and
+- the **put-back**, which returns the lamp to the product's state;
 - a **DRY run of the launch line** with stubs, so the first real run is not
-  the first run.
+  the first run; and
+- a **real replay of its judge**, `REAL-REPLAY-<sha12>.txt`: the kit's judge
+  run on real product-path journals, one per question kind. A kit freezes
+  only with it, and there is no KIT READ-OK and no yes without it (the lead,
+  15 December 2026: wrong kit judges keep costing lamp slots; kit-10676
+  expected `ask_agent` where the product routes `start_agent_task`).
 
 A kit is right the first time: 30 minutes of lamp time is a guide, not a
 cap. Reusable pieces and the traps already met are in `~/lamp-rows/KITS.md`
 on the lead's Mac. Camera conditions are judged from the lamp's own eyes (the
-journal's "a face in N"; `sight.jpg` viewed locally, never posted), never from
+journal's "a face in N"; `camera/image`'s frame, `/run/lampos-eyes-image/camera.jpg`, viewed locally, never posted), never from
 the Mac's camera, which sees behind the lamp.
 A kit with audio or images publishes its generated media with
 `lampOS/tools/test-assets.sh` and fetches it by manifest and sha256, never

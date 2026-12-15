@@ -937,14 +937,17 @@ impl Lamp for Real {
 
     fn skills(&self) -> Option<crate::skills::Places> {
         let mut places = self.skills.clone()?;
-        // The parts this lamp lacks, read as lamp-skills reads them (#9668).
-        if std::env::var(lamp_skills::NEEDS_ENVIRONMENT).is_ok_and(|value| value == "on")
-            && let Some(health) = self
-                .latest(lamp_msgs::Health::TOPIC)
-                .and_then(|message| message.parse::<lamp_msgs::Health>().ok())
-        {
-            places.lacked = lamp_skills::parts_lacked(&health);
-        }
+        // Markers apply even before the first health message. The legacy
+        // setting only controls the app's additional health-based check.
+        let health = std::env::var(lamp_skills::NEEDS_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
+            .then(|| self.latest(lamp_msgs::Health::TOPIC))
+            .flatten()
+            .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
+        places.parts = lamp_skills::Parts::read(
+            std::path::Path::new(lamp_skills::PARTS_DIR),
+            health.as_ref(),
+        );
         Some(places)
     }
 

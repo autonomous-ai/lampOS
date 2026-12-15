@@ -75,6 +75,21 @@ pub(crate) fn discard<T, P>(commands: &mut std::collections::VecDeque<T>, pendin
 
 pub(super) const FIRST_WORDS: usize = 4;
 
+/// A complete tag leaves its suffix. An unclosed tag can still arrive
+/// until the round ends or we have held 24 bytes after the bracket.
+pub(crate) enum Tag<'a> {
+    Closed(&'a str),
+    Invalid,
+}
+
+pub(crate) fn after_open_bracket(tag: &str, ended: bool) -> Option<Tag<'_>> {
+    match tag.split_once(']') {
+        Some((_, rest)) => Some(Tag::Closed(rest)),
+        None if !ended && tag.len() < 24 => None,
+        None => Some(Tag::Invalid),
+    }
+}
+
 pub(super) fn first(split: &mut Sentences, checking_numbers: bool) -> Option<String> {
     // A period at the stream boundary can still be a decimal point or
     // abbreviation. Let the sentence reader resolve it on the next event

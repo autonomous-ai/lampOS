@@ -114,6 +114,7 @@ pub mod keep_quietly;
 pub mod known_faces;
 pub mod lamp_lines_owner;
 pub mod language;
+pub mod language_asked;
 pub mod light_told;
 pub mod listen_gaps;
 pub mod live_fact;

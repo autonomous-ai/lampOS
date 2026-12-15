@@ -25205,7 +25205,7 @@ async fn answer(
             }
             // An add-on's quoted line calls nothing, though none was
             // declared: what it said is said, and the turn ends.
-            if queue.speaker == Speaker::Quote {
+            if quoted {
                 eprintln!(
                     "lamp-voice second: request {request} is an add-on's quoted line: its {} call(s) are refused, a quoted add-on turn calls nothing",
                     calls.len()

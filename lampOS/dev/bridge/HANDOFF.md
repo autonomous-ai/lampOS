@@ -12,7 +12,7 @@ product owner's rule). The contract is the developer kit's design,
 
 ## Run it
 
-    lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET] [--apps DIR]
+    lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET] [--apps DIR] [--kit-flag FILE] [--boot-id ID]
 
 Build it with `LAMP_BRIDGE_COMMIT=<commit>` to name the commit it is built from;
 without, a build in a git checkout names its `HEAD`, and one outside git says
@@ -20,12 +20,22 @@ without, a build in a git checkout names its `HEAD`, and one outside git says
 
 `--bus-root` defaults to `LAMP_BUS_ROOT`, else `/run/lampos-bus`. `--run` (default
 `/run`) is where the lamp's runtime folders are: every service socket and the
-eyes' sight file are found under it as the product's units name them (so a
-simulator's folder works too). `--think-fast` (or `LAMP_BRIDGE_THINK_FAST`)
+eyes' folder for `camera/image`'s frame (`lampos-eyes-image`) are found under
+it as the product's units name them (so a simulator's folder works too, a
+folder there that is a link to its own included). `--think-fast` (or `LAMP_BRIDGE_THINK_FAST`)
 names think/fast's socket. `--apps` (or `LAMP_BRIDGE_APPS`) is where deployed
 apps live, `/var/lib/lampos-bridge/apps` unless said: the kit's unit (#9438)
 gives the bridge `StateDirectory=lampos-bridge` and sets that variable, and the
 bridge makes the folder itself, mode 0700, on first use when it is missing.
+`--kit-flag` names the kit's switch in a file of the bridge's own user, as a
+simulator writes it (lamp-sim's `DIR/kit-switch/on/developer.conf`, the one its
+lamp-control reads with the same flag); without it the bridge reads the lamp's
+own, root's `/etc/systemd/system/lamp-control.service.d/developer.conf`
+(`lamp_msgs::kit::on`), and the product's unit never passes it. Either is read
+at every look of the camera ("The camera", below). `--boot-id` names the boot's
+clock the ring's camera mark is asked on, else
+`/proc/sys/kernel/random/boot_id` (macOS's boot session uuid); lamp-sim passes
+its own.
 SIGTERM or SIGINT stops it: the apps calls under way first (up to 1 s), then
 its apps, each app's whole process group (SIGTERM, SIGKILL 2 s later to what is
 left), then its bus sockets, within a second. Run as user `lampos` (bus group), as the
@@ -34,9 +44,10 @@ design says.
 Under the product unit (`deploy/product/lamp-bridge.service`, #9438) the
 direct paths to other parts' state, settings and credentials are hidden from
 the bridge and all it runs, a deployed app included (`InaccessiblePaths=`);
-it keeps the bus, the sockets its services call, the eyes' sight file, its
-own store, the lamp's skills folders (read only) and the Connect SDK setting
-its condition reads. Together they share at most 1 GiB of memory, 512 tasks
+it keeps the bus, the sockets its services call, the eyes' `camera/image`
+folder (`/run/lampos-eyes-image`, since #10152: "The camera", below, says
+what that costs in privacy), its own store, the lamp's skills folders (read
+only) and the Connect SDK setting its condition reads. Together they share at most 1 GiB of memory, 512 tasks
 and two of the lamp's 8 cores, and Unix and IP sockets only.
 `OOMPolicy=continue` leaves survivors running after an OOM kill; it does not
 choose the victim or provide per-app memory isolation. lamp-update's test
@@ -67,7 +78,9 @@ See the [lifecycle boundary](../../docs/developer-kit-product.md).
   an old event to a new listener (the library's HOLD on #9427). A channel id
   stays with its topic, type and kind; a change of either is a new channel.
   Bridge-made (both `lamp_kind` `event`): `camera/jpeg`
-  (`foxglove.CompressedImage` with Foxglove's own JSON schema, base64 JPEG) and
+  (`foxglove.CompressedImage` with Foxglove's own JSON schema, base64 JPEG: the
+  eyes' newest `camera/image` frame, as the camera made it, only while the kit
+  is on, the lamp is not private and the ring shows the camera's mark) and
   `think/slow/events` (JSON, from `slow::publish_event`). A bus topic with one of
   those two names is hidden.
 - **Subscribe**: one bus subscriber per topic (named `bridge`), shared by all
@@ -349,13 +362,25 @@ refused at once: on Linux one sender's own buffer runs out first, which is why
 the first version of this test passed on the Mac and failed on the ARM64
 runner, the Reviewer's HOLD on #9431) failed within its deadline, three calls
 one after another and seventeen at once, while another call still answers;
-`camera/jpeg` from a sight file (base64 decodes to the JPEG);
+`camera/jpeg` from the eyes' `camera/image` frame (1280 by 960, sent as its
+own bytes with its capture time; the kit on, and a stand-in ring saying it drew
+the camera's mark, as the voice's ring worker does); none from another publisher's message, a file
+outside the eyes' folder, a link in the file's place, a frame of another size
+or a file written after its message, each watched for 300 ms (15 looks), with
+the run folder's `lampos-eyes-image` a link to the eyes' folder, as a virtual
+lamp has it; the eyes' own then sent once;
 `think/slow/events`; a plain GET of `/` and a 404. The tungstenite client
 refuses a server that does not say the subprotocol back, so that is checked
 too. The unit tests add: a value published as a feed starts given once and
 after the kept one (20 rounds), an expired kept value not given, nothing at or
-below the kept count following it, capture stamps no clock can hold (1e30,
-`f64::MAX`) falling back to the file's time, the most feeds held exactly while
+below the kept count following it, the camera's frame refused for each of its
+checks (not the eyes', not `jpeg`, another file in the folder or the file in
+another folder, a link or a folder in its place, captured over 1 s before, a
+stamp that is no time, another size, cut short, over 512 KiB, gone, the folder
+hidden, written after its message, progressive) and taken through a folder
+reached by a link, a 1280 by 960 frame and a 320 by 240 one each sent as the
+file's own bytes, a stamp later than its message sent at the message's
+time, no frame without a message and each frame once, the most feeds held exactly while
 let-go threads end (4 held, the fifth refused, 4 other topics waiting for
 places, never more than 4 threads), a let-go feed taken back, and every
 channel's and service's schema an object at its root. At the last head the
@@ -542,16 +567,100 @@ the run (57 files built in) and taken out again: not committed on this branch.
   `apps/logs` is the library's ask, not in DESIGN.md.
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
-- The camera reads the file `camera/image` names while its kept value is
-  current and `jpeg`, and only when that file is in the eyes' own runtime
-  folder, `/run/lampos-eyes` (every link followed: none out of it), else
-  `/run/lampos-eyes/sight.jpg` (the eyes' and lamp-control's); each new frame once, at most 5 a second, only a whole JPEG
-  (start and end markers) under 2 s old and at most 256 KiB, as lamp-control
-  reads it, read through the opened file with a cap. A capture stamp is taken
-  only when it is a time the clock can hold (else the file's time), so no stamp
-  can end the shared camera feed. The bridge adds no privacy gate of its own
-  (fully open): the eyes remove the file when the camera closes, which they do
-  for the privacy switch.
+- The camera (`camera/jpeg`) is the eyes' newest `camera/image` frame
+  (#10152, the product owner's rule: the eyes alone own the camera and say
+  each frame on that topic, and every other program takes its pictures from
+  it). The eyes' private still is read no more. At each look, every 200 ms
+  while a client holds the feed, the bridge reads the topic's kept message
+  (`Bus::latest`: it subscribes to nothing) and takes its frame only if the
+  message is not expired, its source is exactly `eyes`, `ImageRef::check`
+  passes, its encoding is `jpeg`, it names `camera.jpg` in
+  `RUN/lampos-eyes-image` (`/run/lampos-eyes-image` on a lamp; the message's
+  folder and the bridge's compared with every link in them followed, so a
+  virtual lamp's `kit-run` link and macOS's `/tmp` still match) and the frame
+  was captured no more than 1 s before (its stamp against when it was said, on
+  this boot's monotonic clock, as lamp-control and the voice judge it). The
+  file itself is opened never through a link and never waiting
+  (`O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC`), and taken only if it is a regular file
+  of at most 512 KiB (lamp-control's most), read with a cap, a whole JPEG (a
+  start and an end of image) whose frame header says the message's width and
+  height, baseline or extended sequential (a progressive one is not a camera
+  frame), and written no later than 1 ms after its message was said: a file
+  renamed over it since is the next frame, tried again at the next look with
+  its own message. Each frame goes once, by its capture stamp, at most 5 a
+  second, its timestamp the capture's (never later than its message). These
+  are lamp-control's checks for its fast stream (`src/camera_topic.rs`, from
+  `lamp_control::camera_topic`). The eyes say `camera/image` only while the
+  camera is open, and remove the file when it closes, which they do for the
+  privacy switch.
+- Each look holds to the PM's three conditions for the lift (Queue/PR comment
+  c7719145864, ruling 2), in this order (`src/feeds.rs`, `look`):
+  - **The kit on**, asked before anything else (`KitGate`): the Connect SDK
+    switch, validated as lamp-control validates it (`lamp_msgs::kit`), the
+    lamp's own or the file `--kit-flag` names. Off, nothing is read
+    (`camera/image`'s message or its file), nothing sent and no mark asked.
+    Test: `with_the_kit_off_no_frame_is_opened_or_sent_and_no_mark_asked_until_it_is_on`
+    (files opened counted, as lamp-control's `Topic::reads`).
+  - **Not private**, as lamp-control's watch judges it (`feeds::private`,
+    from `watch.rs`'s `kept_of` and `lapse`): `voice/privacy`'s kept lease
+    says capture is not permitted or the switch is closed, or it was said 1 s
+    ago or more by its header's time (a voice that stalled), and the lamp is
+    private: nothing is read or sent and the mark is not renewed, so it lapses.
+    A lamp whose voice never said a lease (no privacy worker) is not private;
+    one that can't be read is. Test:
+    `a_private_or_stale_lease_opens_and_sends_nothing_and_no_lease_is_not_private`.
+  - **The ring's mark**, as lamp-control asks it for a computer's camera
+    stream (`feeds::Mark`): `light/mark` (`lamp_msgs::RingMark`, declared as
+    lamp-control declares it, source `bridge`), kind `camera`, claim source
+    `bridge:camera`, priority skill, until 2 s on, each second while the feed
+    runs; and a frame is read and sent only within 1 s of the ring's
+    `light/mark_drawn` for `bridge:camera` (its own source,
+    `voice_ring_mark`, on this boot's clock, at or after the first ask). It
+    fails closed: the first second is held back while the ring starts
+    drawing, and a ring that never says it drew it leaves the camera unread
+    and nothing sent while the mark is still asked. Once the last client lets
+    go the feed's thread ends within its next look, the mark is asked no more
+    and lapses within 2 s. Tests:
+    `the_camera_mark_is_asked_each_second_while_subscribed_and_stops_after`,
+    `without_the_ring_s_word_nothing_is_opened_or_sent_and_with_it_frames_flow`
+    and `a_word_not_the_ring_s_or_not_this_mark_s_is_no_word`.
+  The kit and privacy are asked again once a frame is read, before it goes.
+- A frame sent is the camera's own, as it made it: the file's bytes, 1280 by
+  960 on the product, with no decode or encode. Scaling it to 320 across, as
+  the eyes' still was, was the first design and is not done. libjpeg-turbo's
+  1/4 decode in the DCT and an encode again took p50 2.49 and 2.21 ms a
+  recorded 1280 by 960 frame on the builders' M1 Max (p95 3.21 and 3.13, best
+  of 5, load 70 to 112, two recordings of 4,343 and 1,613 frames:
+  `docs/verification/eyes-sight-gone-20261215/`, the Mac measurement of the
+  path not taken). On the lamp, halving each frame in lamp-control cost 41.5%
+  of a core against 7.0% passed through (#10547's lamp check), about 15 ms a
+  frame, some 5 times the Mac's time; by that ratio the bridge's scaling
+  would have cost about 5 to 6 points of a lamp core at its 5 frames a
+  second (an estimate; not measured on a lamp). #10547 moved lamp-control to
+  pass-through at every size, and the bridge, a developer's tool alone, does
+  the same.
+- What developers lose and gain with it: a frame is about 104 to 136 kB (the
+  means of the two recordings,
+  `docs/verification/control-camera-topic-20261214/frame-bytes.txt`), where
+  320 across was 11 to 17.5 kB, so at 5 a second `camera/jpeg` is about
+  0.7 to 0.9 MB/s of base64 to the developer's computer. `lamp.thumbnail` decodes
+  more data, so it costs more on the developer's side. An agent's
+  `"picture": true` gets the full frame. The lamp still reads, base64-encodes
+  and sends each frame, now of about 8 to 9 times the bytes, but decodes and
+  encodes nothing (not measured on a lamp). A client's 8 MiB queue (below)
+  holds about 45 such frames, some 9 s of them.
+- What the camera costs in privacy: the product unit no longer hides
+  `/run/lampos-eyes-image` (`InaccessiblePaths=`, as it had since #10303).
+  The unit runs as `lampos` and, while Connect SDK is on, runs programs anyone
+  on the lamp's network deploys, so it can read every camera frame the eyes
+  write while the camera is open, at full size (1280 by 960), where before it
+  could read only the eyes' still, 320 across. The bridge itself reads one
+  frame only while a client subscribes to `camera/jpeg`, at most 5 a second,
+  and sends it as the camera made it, at full size: what any program deployed
+  under the unit could read from that folder anyway. The PM ruled yes
+  (c7719145864, ruling 2: the kit is fully open, as ROS is, and developer
+  mode is its only switch), with the three conditions above, and the unit's
+  comment says why and names their tests.
 - Limits: 64 connections (page loads included), 256 topics, 192
   subscriptions, 128 published channels and 16 calls per client (each until
   its reply is written), 1,024 messages and 8 MiB of topics' messages and
@@ -586,12 +695,18 @@ the run (57 files built in) and taken out again: not committed on this branch.
   camera feed, let-go threads past the cap, schemas without an object root),
   Builder #3's expired kept value, and the coordinator's datagram deadline and
   older-after-kept ordering. Not done (leads from a source audit, not
-  findings): a frame path swapped for a FIFO could block the camera thread's
-  open; `tools.json`'s read on a blocking thread cannot be cut short.
+  findings): `tools.json`'s read on a blocking thread cannot be cut short. (A
+  frame path swapped for a FIFO no longer blocks the camera thread: since
+  #10152 its file is opened `O_NONBLOCK` and taken only as a regular file.)
 - Dependencies: `lamp-bus`, `lamp-msgs`, `serde`, `serde_json`, `base64` 0.22,
   `tokio` =1.53.1 (its `process` too, for deploy), `tokio-tungstenite` =0.30.0,
   `futures-util` =0.3.34 and `rustix` 1.1 (`process`: a deployed app's group
   signalled with safe calls), all already locked; `Cargo.lock` gained only this
   crate's entry and its dependency list (unchanged by the move to `dev/`).
+  Since #10152 also `libc` 0.2 (`O_NOFOLLOW`, `O_NONBLOCK`: the frame's file
+  opened as lamp-control opens it) and, for the tests' frames only, the
+  dev-dependency `jpeg-encoder` =0.7.1, both already locked for lamp-control:
+  the lock's change is two names in this crate's list. No code of the crate's
+  is unsafe.
   `lamp-ipc` was not needed.
 - No `docs/bridge.md` was written (not asked; the design is the contract).

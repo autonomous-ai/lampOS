@@ -512,15 +512,11 @@ pub fn opens_not_for_me(text: &str, ended: bool) -> Option<bool> {
         let Some(tag) = rest.strip_prefix('[') else {
             break;
         };
-        rest = match tag.find(']') {
-            Some(close) => &tag[close + 1..],
-            // A tag still open waits, as the voice's own cut holds it; one
-            // too long to be a tag is none, and the reply is said.
-            None if !ended && tag.len() < 24 => {
-                return None;
-            }
-            None => return Some(false),
-        };
+        use crate::second_provider::output::{Tag, after_open_bracket};
+        match after_open_bracket(tag, ended)? {
+            Tag::Closed(after) => rest = after,
+            Tag::Invalid => return Some(false),
+        }
     }
     for want in WORDS {
         let (word, after, open) = next_word(rest, ended);
@@ -596,12 +592,10 @@ fn sentence_ends(after: &str, ended: bool) -> Option<bool> {
         let Some(tag) = rest.strip_prefix('[') else {
             break;
         };
-        match tag.find(']') {
-            Some(close) => rest = &tag[close + 1..],
-            None if !ended && tag.len() < 24 => {
-                return None;
-            }
-            None => return Some(false),
+        use crate::second_provider::output::{Tag, after_open_bracket};
+        match after_open_bracket(tag, ended)? {
+            Tag::Closed(after) => rest = after,
+            Tag::Invalid => return Some(false),
         }
     }
     match rest.chars().next() {

@@ -3360,7 +3360,7 @@ pub mod tests {
             seen_more: false,
             desk_noticing: std::path::PathBuf::from("/nowhere/seen-activity.json"),
             link: None,
-            lacked: Default::default(),
+            parts: Default::default(),
         }
     }
 

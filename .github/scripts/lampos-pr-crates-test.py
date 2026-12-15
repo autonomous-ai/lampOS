@@ -209,8 +209,8 @@ class Contracts(unittest.TestCase):
             paths = re.findall(r"^      - '([^']+)'$", workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
             for path in reads:
                 excluded = "!lampOS/builders/**" if "/builders/" in path else "!lampOS/docs/**/*.md"
-                self.assertIn(path, paths)
-                self.assertGreater(paths.index(path), paths.index(excluded))
+                self.assertIn(excluded, paths)
+                self.assertNotIn(path, paths)
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
         self.assertTrue(reads <= selector.READ_DOCS)
 

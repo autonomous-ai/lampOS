@@ -3,7 +3,7 @@
 //! come from this closed list, never from a downloaded skill.
 use std::{env, fs, path::PathBuf};
 
-fn main() {
+pub fn main() {
     let host = env::var("CARGO_PKG_NAME").unwrap();
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let compile = |name: &str, event: &str, keys: &[(&str, &str)]| {

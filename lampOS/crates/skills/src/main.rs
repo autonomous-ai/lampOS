@@ -1189,6 +1189,28 @@ fn serve(
     }
     let mut out =
         bus.publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")?;
+    // Where the voice reads the skills' tools (#10709): said once, the
+    // file written and removed in that folder from now on.
+    if let Some(tools) = tools {
+        let file = tools.join("tools.json");
+        if let Err(error) = bus
+            .publisher_declared(
+                lamp_msgs::SkillTools::TOPIC,
+                &lamp_msgs::SkillTools::declaration(),
+                "skills",
+            )
+            .and_then(|mut said| {
+                said.publish_json(
+                    lamp_ipc::monotonic_us(),
+                    &lamp_msgs::SkillTools {
+                        file: file.to_string_lossy().into_owned(),
+                    },
+                )
+            })
+        {
+            eprintln!("lamp-skills: skills/tools not published: {error}");
+        }
+    }
     // A skill's answer at its gate (#7873), beside the runs lamp-tasks
     // tells there: for lamp-peek. Not declared, nothing else changes.
     match bus.publisher_declared(
@@ -1289,10 +1311,20 @@ fn serve(
             Err(error) => eprintln!("lamp-skills: the skills turned off not read: {error}"),
         }
     }
-    // A long held trigger kept across a short restart (an update's), in the
-    // runtime folder beside the tools: tmpfs, so never across a reboot, and
-    // taken back only on the same boot (`lamp_skills::holds`).
+    // A long held trigger kept across a short restart (an update's), on the
+    // bus's `skills/holds` (#10709): tmpfs, so never across a reboot, and
+    // taken back only on the same boot (`lamp_skills::holds`). Only with a
+    // tools folder, as before, which a lamp's program always has.
     if let Some(tools) = tools {
+        // For one release: the file the holds were kept in before #10709,
+        // never read again (an update loses the long holds once), removed.
+        match std::fs::remove_file(tools.join("holds.json")) {
+            Ok(()) => eprintln!(
+                "lamp-skills: holds.json from before skills/holds removed: its long holds begin again once"
+            ),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => eprintln!("lamp-skills: holds.json from before not removed: {error}"),
+        }
         let boot = match options.boot_id.as_deref() {
             Some(id) => Ok(id.to_owned()),
             None => std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
@@ -1306,19 +1338,16 @@ fn serve(
                 Ok(boot)
             }
         }) {
-            Ok(boot) => {
-                let file = tools.join(lamp_skills::holds::FILE);
-                match engine.keep_holds_in(file.clone(), boot, clock::now_us()) {
-                    Ok(read) => eprintln!(
-                        "lamp-skills: the long holds kept in {}: {read} read from before",
-                        file.display()
-                    ),
-                    Err(error) => eprintln!(
-                        "lamp-skills: the long holds kept in {}; none read: {error}",
-                        file.display()
-                    ),
-                }
-            }
+            Ok(boot) => match engine.keep_holds_on(&bus, boot, clock::now_us()) {
+                Ok(read) => eprintln!(
+                    "lamp-skills: the long holds kept on {}: {read} read from before",
+                    lamp_msgs::SkillHolds::TOPIC
+                ),
+                Err(error) => eprintln!(
+                    "lamp-skills: the long holds kept on {}; none read: {error}",
+                    lamp_msgs::SkillHolds::TOPIC
+                ),
+            },
             Err(error) => {
                 eprintln!("lamp-skills: the long holds not kept across a restart: {error}")
             }
@@ -1619,22 +1648,12 @@ fn serve(
                     None,
                 )
             }));
-            // The parts lamp/health says this lamp lacks (#9668): a part
-            // that comes or goes loads the skills again.
-            let health = runner
-                .bus
-                .latest(lamp_msgs::Health::TOPIC)
-                .ok()
-                .flatten()
-                .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
-            print.extend(
-                health
-                    .iter()
-                    .flat_map(lamp_skills::parts_lacked)
-                    .map(|part| (PathBuf::from(format!("lacks:{part}")), 0, None)),
-            );
-            if !accepted || seen.as_ref() != Some(&print) {
-                seen = Some(print);
+            // Reload on marker changes even when lamp/health is absent or unchanged.
+            let parts =
+                lamp_skills::Parts::on_bus(Path::new(lamp_skills::PARTS_DIR), Some(&runner.bus));
+            let snapshot = (print, parts);
+            if !accepted || seen.as_ref() != Some(&snapshot) {
+                let (_, parts) = &snapshot;
                 let pushed = options.dev_dir.as_deref().map(|dir| lamp_skills::Pushed {
                     dir,
                     picture_yes: &picture_yes,
@@ -1652,11 +1671,12 @@ fn serve(
                     }
                     kept
                 });
-                for line in lamp_skills::keep_by_needs(&mut skills, health.as_ref()) {
+                for line in parts.keep_by_needs(&mut skills) {
                     if needs_said.insert(line.clone()) {
                         eprintln!("lamp-skills: {line}");
                     }
                 }
+                seen = Some(snapshot);
                 for error in errors {
                     eprintln!("lamp-skills: not loaded: {error}");
                 }

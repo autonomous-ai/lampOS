@@ -1,5 +1,4 @@
 [package]
-build = "../skills/src/reflex/build.rs"
 name = "lamp-voice"
 version.workspace = true
 edition.workspace = true
@@ -7,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [build-dependencies]
+lamp-voice-rule-check = { path = "rule-check" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [dependencies]
@@ -28,6 +28,7 @@ lamp-gemini = { path = "../gemini" }
 lamp-turn-end-wire = { path = "../turn-end-wire" }
 lamp-bus = { path = "../bus" }
 lamp-msgs = { path = "../msgs" }
+lamp-robot-file = { path = "../robot-file" }
 # The real light functions for `provider-check --tool-turns` (#6456).
 lamp-actions = { path = "../actions" }
 # A made skill's read (#5288): the services it may read and how it is

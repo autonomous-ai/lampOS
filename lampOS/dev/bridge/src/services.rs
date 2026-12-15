@@ -86,8 +86,9 @@ pub struct Sockets {
     pub tasks: PathBuf,
     /// lamp-tasks' think socket, `think/fast`'s.
     pub think_fast: PathBuf,
-    /// The eyes' newest frame (`lamp-eyes --sight-file`).
-    pub sight: PathBuf,
+    /// The eyes' folder for `camera/image`'s file, `camera.jpg`: the frame
+    /// `camera/jpeg` sends (`crate::camera_topic`).
+    pub camera_image: PathBuf,
     /// Root's skills manage helper (`lamp-skills-manage.socket`): the kit's
     /// skills ([`crate::skills`]).
     pub skills_manage: PathBuf,
@@ -107,7 +108,7 @@ impl Sockets {
             who: run.join("lampos-eyes/who.sock"),
             tasks: run.join("lampos-tasks"),
             think_fast: run.join("lampos-tasks/think.sock"),
-            sight: run.join("lampos-eyes/sight.jpg"),
+            camera_image: run.join(crate::camera_topic::FOLDER),
             skills_manage: run.join("lampos-skills-manage/manage.sock"),
         }
     }
@@ -647,7 +648,7 @@ mod tests {
             sockets.think_fast,
             Path::new("/run/lampos-tasks/think.sock")
         );
-        assert_eq!(sockets.sight, Path::new("/run/lampos-eyes/sight.jpg"));
+        assert_eq!(sockets.camera_image, Path::new("/run/lampos-eyes-image"));
         assert_eq!(
             sockets.skills_manage,
             Path::new("/run/lampos-skills-manage/manage.sock")
