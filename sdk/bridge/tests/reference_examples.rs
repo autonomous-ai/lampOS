@@ -56,7 +56,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::HandTrack>(&mut failed, "topics.md humans/hands/tracked", r#"{"x": 0.5, "y": 0.5, "size": 0.5, "open": true, "confidence": 0.5}"#);
     check::<pai_msgs::HandsWanted>(&mut failed, "topics.md humans/hands/wanted", r#"{"wanted": true}"#);
     check::<pai_msgs::HumanPosture>(&mut failed, "topics.md humans/posture", r#"{"window_s": 1, "bad_share": 0.5, "region": "neck"}"#);
-    check::<pai_msgs::HumanSeems>(&mut failed, "topics.md humans/seems", r#"{"kind": "positive", "confidence": 0.5, "from": "fer_plus"}"#);
     check::<pai_msgs::RoomActivity>(&mut failed, "topics.md room/activity", r#"{"state": "away", "for_s": 1, "sitting_s": 1, "baseline": true, "yawns": 1}"#);
     check::<pai_msgs::RoomPresence>(&mut failed, "topics.md room/presence", r#"{"someone": true, "nobody_s": 1, "by": "face"}"#);
     check::<pai_msgs::RoomState>(&mut failed, "topics.md room/state", r#"{"state": "unknown", "another_voice": true}"#);

@@ -597,10 +597,16 @@ topic catalogue. Neither carries any sound.
 | `AppSaid` | `apps/said` | event | none / none | An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinator, where it played, to its second-route worker, which keeps it in RAM for 2 min under its own privacy reading and tells it as a quoted note on the owner's turn (`app_context::played` / `heard`, `PAI_APP_MEMORY` only, #8422). A say cut short is never sent |
 
 `STAYS_ON_THE_LAMP` names the topics whose messages never leave the lamp:
-`ears/body`, a person's body sounds (#7685), and `robot/did`, what the lamp
-did and why (#7757). A part that carries the bus off the lamp, the developer
-kit's bridge to laptops (`sdk/bridge`), never lists or forwards one, whether
-or not it is switched on.
+`ears/body`, a person's body sounds (#7685), `robot/did`, what the lamp
+did and why (#7757), and `humans/seems`, how the near face seems (#1671: a
+mood is read on the lamp and never sent out). A part that carries the bus off
+the lamp, the developer kit's bridge to laptops (`sdk/bridge`), never lists or
+forwards one, whether or not it is switched on, and no client publishes on
+one. `FIELDS_STAY_ON_THE_LAMP` names the fields that stay though their topic
+leaves: `mood/state`'s `felt`, which a face read can start; such a part sends
+each message as `leaving_the_lamp` makes it, without them (a message that is
+not a JSON object goes as `{}`). A skill sees `felt` only with the
+face-expressions yes (`MoodState::for_skills`, beside `Faces::for_skills`).
 
 Levels are dBFS from -120 (digital silence) to 0; `check()` refuses
 anything else, and a peak under its quiet.

@@ -72,8 +72,11 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
 
 - **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but
   those that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`: a person's body
-  sounds, #7685, and what the lamp did, #7757), never channels, so no client
-  reads one, switched on or not; schema
+  sounds, #7685, what the lamp did, #7757, and how a face seems,
+  `humans/seems`, #1671), never channels, so no client reads one, switched on
+  or not; the fields that stay on the lamp (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`:
+  `mood/state`'s `felt`) taken out of each message sent (`channels::payload`,
+  `pai_msgs::leaving_the_lamp`); schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
   Foxglove requires a JSON schema's root to be an object; a payload that is not
   an object is still sent as it is). Each channel also says `lamp_kind`, an
