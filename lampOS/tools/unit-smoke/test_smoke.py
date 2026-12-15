@@ -36,6 +36,7 @@ class Startup(unittest.TestCase):
         self.assertIn("lamp-play.service", once)
         self.assertIn("lamp-apps-manage.socket", sockets)
         self.assertIn("ttyACM0", excluded["lamp-body.service"])
+        self.assertIn("invocation ID", excluded["lamp-records.service"])
         self.assertTrue(all(excluded.values()))
 
     def test_inventory_drift(self):

@@ -11,7 +11,7 @@ ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
 DAEMONS = """actions control expression health memory mood npu
 policy schedule seen skills tasks update world""".split()
-ONESHOTS = "apps-folders apps-start records region".split()
+ONESHOTS = "apps-folders apps-start region".split()
 # addons and peek are disabled without owner drop-ins. play is a compatibility stub.
 CLEAN_EXIT = {"lamp-addons.service", "lamp-peek.service", "lamp-play.service"}
 EXCLUDED = {
@@ -33,6 +33,7 @@ EXCLUDED = {
     "setup-recover": "provisioned Wi-Fi hotspot",
     "setup-reset": "device-specific reset plan",
     "setup-wifi-restore": "saved WLAN configuration",
+    "records": "requires a real lamp-voice.service invocation ID even when inactive",
     "selftest": "first-boot board diagnostic waits for voice and reads /dev/kmsg",
     "update-apply": "requires a staged update transaction",
     "update-back": "requires a rollback transaction",
@@ -186,7 +187,7 @@ def main():
     start = subprocess.run(["systemctl", "start", *services], timeout=60)
     failed.update(monitor(names))
     for name in sorted(failed):
-        subprocess.run(["journalctl", "-b", "-u", name, "-n", "12", "--no-pager"], timeout=10)
+        subprocess.run(["journalctl", "-b", "-u", name, "-n", "100", "--no-pager"], timeout=10)
     if failed or start.returncode:
         raise SystemExit("product unit smoke failed")
     (ROOT / "passed").touch(exist_ok=False)
