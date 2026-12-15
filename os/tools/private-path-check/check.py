@@ -21,12 +21,11 @@ path and that kind (a kept file moved to another place, as the PM ruled for came
 move entry that becomes keep (a service the PM ruled stays a direct ask and answer, c7688637392). It prints the goal's number: moved / (move + moved), with keep beside.
 Exit 0 when it passes, 1 when it doesn't, 2 on an error.
 
-    check.py --brain [--branch-ref REF] [--repo DIR]
+    check.py --brain [--repo DIR]
 
 The goal "brain data over bus topics" (#10724): checks brain-paths.tsv beside this script, one row per path of data
 between the lamp and its brain, against the code (every anchor still there; a bus row's anchor names its topic), and
-prints bus n / all rows not ruled out, overall and per engine. Rows of code not merged yet (source branch) are read
-at --branch-ref and flagged in the output.
+prints bus n / all rows not ruled out, overall and per engine.
 """
 import argparse
 import pathlib
@@ -162,9 +161,7 @@ def socket_problems(current, previous):
 
 
 BRAIN = HERE / "brain-paths.tsv"
-BRANCH_REF = "a1e9f0d91eb11b50c9099fb77ded454705772b19"   # agent-builder/10528-adapter-ab, the adapter (#10528)
 STATES = ("bus", "not", "out")
-SOURCES = ("tip", "branch")
 DIRECTIONS = ("in", "out", "both")
 
 
@@ -175,36 +172,34 @@ def brain_rows(text):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if (len(fields) != 7 or fields[4] not in STATES or fields[5] not in SOURCES or fields[2] not in DIRECTIONS
-                or not all(fields)):
+        if len(fields) != 6 or fields[4] not in STATES or fields[2] not in DIRECTIONS or not all(fields):
             raise ValueError(f"brain-paths.tsv line {number}: want engine, path, direction {DIRECTIONS}, transport, "
-                             f"state {STATES}, source {SOURCES}, anchors: {line!r}")
-        anchors = [tuple(a.split(":", 1)) for a in fields[6].split(" && ")]
+                             f"state {STATES}, anchors: {line!r}")
+        anchors = [tuple(a.split(":", 1)) for a in fields[5].split(" && ")]
         if not all(len(a) == 2 and all(a) for a in anchors):
-            raise ValueError(f"brain-paths.tsv line {number}: an anchor is file:string: {fields[6]!r}")
-        rows.append(dict(engine=fields[0], path=fields[1], transport=fields[3], state=fields[4],
-                         source=fields[5], anchors=anchors))
+            raise ValueError(f"brain-paths.tsv line {number}: an anchor is file:string: {fields[5]!r}")
+        rows.append(dict(engine=fields[0], path=fields[1], transport=fields[3], state=fields[4], anchors=anchors))
     return rows
 
 
 def brain_problems(rows, read):
-    """Stale anchors, and bus rows whose anchors don't name their topic. read(source, file) gives the text or None."""
+    """Stale anchors, and bus rows whose anchors don't name their topic. read(file) gives the text or None."""
     why = []
     for row in rows:
         name = f"{row['engine']} / {row['path']}"
         for file, string in row["anchors"]:
-            text = read(row["source"], file)
+            text = read(file)
             if text is None:
-                why.append(f"{name}: {file} not found ({row['source']})")
+                why.append(f"{name}: {file} not found")
             elif string not in text:
-                why.append(f"{name}: {string!r} no longer in {file} ({row['source']}): update the row")
+                why.append(f"{name}: {string!r} no longer in {file}: update the row")
         if row["state"] == "bus" and not any(row["transport"] in s for _, s in row["anchors"]):
             why.append(f"{name}: state bus, but no anchor names the topic {row['transport']!r}")
     return why
 
 
-def brain_number(rows, ref=BRANCH_REF):
-    """The goal's lines: bus / counted (rows not ruled out), overall, then per engine, branch rows flagged."""
+def brain_number(rows):
+    """The goal's lines: bus / counted (rows not ruled out), overall, then per engine."""
     def share(part):
         counted = [r for r in part if r["state"] != "out"]
         bus = sum(r["state"] == "bus" for r in counted)
@@ -212,33 +207,23 @@ def brain_number(rows, ref=BRANCH_REF):
     out = sum(r["state"] == "out" for r in rows)
     lines = [f"brain over bus topics: bus {share(rows)}; {len(rows)} rows, {out} out (ruled out of the count)"]
     for engine in dict.fromkeys(r["engine"] for r in rows):
-        part = [r for r in rows if r["engine"] == engine]
-        flag = f"  [source=branch at {ref[:10]}, not merged]" if any(r["source"] == "branch" for r in part) else ""
-        lines.append(f"  {engine}: {share(part)}{flag}")
-    if any(r["source"] == "branch" for r in rows):
-        lines.append(f"  merged tip only: {share([r for r in rows if r['source'] == 'tip'])}")
+        lines.append(f"  {engine}: {share([r for r in rows if r['engine'] == engine])}")
     return lines
 
 
-def brain(repo, ref):
-    def read(source, file):
-        if source == "tip":
-            try:
-                return (pathlib.Path(repo) / file).read_text(encoding="utf-8")
-            except FileNotFoundError:
-                return None
-        shown = subprocess.run(["git", "-C", repo, "show", f"{ref}:{file}"], capture_output=True, text=True)
-        return shown.stdout if shown.returncode == 0 else None
+def brain(repo):
+    def read(file):
+        try:
+            return (pathlib.Path(repo) / file).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
     try:
         rows = brain_rows(BRAIN.read_text(encoding="utf-8"))
-        if any(r["source"] == "branch" for r in rows) and subprocess.run(
-                ["git", "-C", repo, "cat-file", "-e", f"{ref}^{{commit}}"], capture_output=True).returncode:
-            raise ValueError(f"--branch-ref {ref} is not in {repo}: fetch it (git fetch origin {ref})")
         why = brain_problems(rows, read)
     except (OSError, ValueError) as error:
         print(f"private-path-check: {error}", file=sys.stderr)
         return 2
-    print("\n".join(brain_number(rows, ref)))
+    print("\n".join(brain_number(rows)))
     for line in why:
         print(f"  {line}")
     return 1 if why else 0
@@ -249,10 +234,9 @@ def main():
     parser.add_argument("--repo", default=str(HERE.parents[2]), help="the repository's root (default: this one)")
     parser.add_argument("--base", help="the base ref whose paths.tsv this one may only shrink from")
     parser.add_argument("--brain", action="store_true", help="score brain-paths.tsv instead (#10724)")
-    parser.add_argument("--branch-ref", default=BRANCH_REF, help="where source=branch rows are read (--brain)")
     args = parser.parse_args()
     if args.brain:
-        return brain(args.repo, args.branch_ref)
+        return brain(args.repo)
     try:
         entries = parse(LIST.read_text(encoding="utf-8"))
         base = None

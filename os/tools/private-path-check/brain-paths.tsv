@@ -1,96 +1,78 @@
-# Every path of data between the lamp and its brain (#10724): the agent adapter and each engine lamp-tasks runs.
-# Baseline 14/78 at lamp-voice 3204458d9f (14/83 before ruling 3: c7724522178 on 753273d2b74d); one row per path and direction.
-# engine<TAB>path<TAB>direction<TAB>transport<TAB>state<TAB>source<TAB>anchors
+# Every path of data between the lamp and its brain (#10724): each engine lamp-tasks runs (the agent adapter, #10528, is not adopted: Leo 15 Dec).
+# Baseline 13/62 at lamp-voice 3204458d9f; one row per path and direction.
+# engine<TAB>path<TAB>direction<TAB>transport<TAB>state<TAB>anchors
 # - direction: in (lamp to brain), out (brain to lamp), both.
 # - state: bus (every hop a lamp bus topic; transport is that topic's name), not (another transport), out (left out
 #   of the count by a ruling).
-# - source: tip (the merged tree) or branch (code not merged yet, read at check.py --branch-ref; the adapter,
-#   agent-builder/10528-adapter-ab a1e9f0d91e).
 # - anchors: file:string, several joined by " && "; each string must be in its file, so a stale row fails. A bus
 #   row counts only when one of its anchors names its topic.
 # The Lead's rulings (#10724 c7726772248, the PM's rules of 14 Dec): (1) a mirror, and a kept service that says each
-# call on a topic, count as bus; (2) no words on brain topics, numbers and ids only; (3) the 5 credential rows are
-# out of the count (state out), so the denominator is 78.
-adapter	turn in (words, picture, history)	in	HTTP POST /v1/chat/completions	not	branch	lampOS/minds/agent-adapter/adapter.py:post and path.endswith("/chat/completions")
-adapter	reply stream out	out	HTTP SSE	not	branch	lampOS/minds/agent-adapter/adapter.py:self.send_header("Content-Type", "text/event-stream")
-adapter	adapter to Claude Code turn	in	CLI stdin stream-json	not	branch	lampOS/minds/agent-adapter/adapter.py:self.process.stdin.write(json.dumps(message).encode()
-adapter	Claude Code to adapter output	out	CLI stdout stream-json	not	branch	lampOS/minds/agent-adapter/adapter.py:def read_events(process, events):
-adapter	tool call out (lamp function)	out	HTTP MCP /mcp/<token>, then SSE tool_calls	not	branch	lampOS/minds/agent-adapter/adapter.py:def mcp(self, engine, generation=None): && lampOS/minds/agent-adapter/adapter.py:finish = "tool_calls" if calls else "stop"
-adapter	tool result in	in	HTTP POST, role tool	not	branch	lampOS/minds/agent-adapter/adapter.py:messages[-1].get("role") == "tool"
-adapter	skill run (use_skill)	out	HTTP function route	not	branch	lampOS/minds/agent-adapter/adapter.py:def permitted(params, tools):
-adapter	lamp state in (28 state topics)	in	world/state	bus	branch	lampOS/minds/agent-adapter/read-world:tasks/status schedule/due world/state && lampOS/minds/agent-adapter/read-world:--root /run/lampos-bus latest "$t"
-adapter	background result / hand-off out	out	HTTP GET /events, POST /events/ack	not	branch	lampOS/minds/agent-adapter/adapter.py:not post and path == "/events" && lampOS/minds/agent-adapter/adapter.py:path == "/events/ack"
-adapter	cut-in	in	HTTP client close, then stdin interrupt	not	branch	lampOS/minds/agent-adapter/adapter.py:self.connection.recv(1, socket.MSG_PEEK)
-adapter	memory	both	Claude Code's own files (lamp memory functions not offered)	not	branch	lampOS/minds/agent-adapter/adapter.py:skill-making, memory, agent-task and sleep functions never reach it
-adapter	health / not ready	out	HTTP GET /health, 503	not	branch	lampOS/minds/agent-adapter/adapter.py:not post and path == "/health"
-adapter	engine choice	in	file through a reader CLI	not	branch	lampOS/minds/agent-adapter/adapter.py:subprocess.run([ENGINE_READER, ENGINE]
-adapter	config	in	CLI args + instruction file	not	branch	lampOS/minds/agent-adapter/adapter.py:def instruction():
-adapter	credentials	in	Claude Code's own sign-in under CLAUDE_CONFIG_DIR	out	branch	lampOS/minds/agent-adapter/adapter.py:config = Path(os.environ.get("CLAUDE_CONFIG_DIR")
-adapter	logs / evidence	out	adapter.log file + stderr journal	not	branch	lampOS/minds/agent-adapter/adapter.py:(ROOT / "adapter.log").open("a")
-adapter	version update	in	update-claude CLI	not	branch	lampOS/minds/agent-adapter/update-claude:update-claude: bring Claude Code in this account up to date
-openclaw	task hand-over in	in	request.sock, then WS chat.send	not	tip	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/openclaw/frames.rs:CHAT_SEND: &str = "chat.send"
-openclaw	run stream / reply out	out	WS agent events, then request.sock	not	tip	lampOS/crates/agent-gateway/src/openclaw/frames.rs:AGENT: &str = "agent" && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
-openclaw	tool events (start/done)	out	inside the run stream	not	tip	lampOS/crates/agent-gateway/src/openclaw/frames.rs:vec!["tool-events"]
-openclaw	task status / progress	out	tasks/status	bus	tip	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
-openclaw	skill run status	out	skills/tasks	bus	tip	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
-openclaw	diagnostics	out	diagnostics	bus	tip	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
-openclaw	run steps (monitor mode only)	out	tasks/step	bus	tip	lampOS/crates/tasks/src/runtime.rs:.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks") && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/step" && lampOS/crates/tasks/src/steps.rs:Read only while lamp-peek is in monitor mode.
-openclaw	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	tip	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
-openclaw	skill start	in	unix socket start.sock	not	tip	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
-openclaw	model calls	both	HTTP loopback forwarder :7741/v1/deepseek	not	tip	lampOS/crates/tasks/src/openclaw_config.rs:at `http://127.0.0.1:<port>/v1/deepseek` && lampOS/crates/cloud/src/hermes_llm.rs:127.0.0.1:7741/v1/deepseek
-openclaw	approvals	both	WS exec.approval.resolve	not	tip	lampOS/crates/agent-gateway/src/openclaw/frames.rs:EXEC_APPROVAL_RESOLVE: &str = "exec.approval.resolve"
-openclaw	cut-in / abort	in	WS chat.abort	not	tip	lampOS/crates/agent-gateway/src/openclaw/frames.rs:CHAT_ABORT: &str = "chat.abort"
-openclaw	readiness / health	out	WS connect	not	tip	lampOS/crates/agent-gateway/src/openclaw.rs:fn connect_once( && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
-openclaw	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	tip	lampOS/crates/tasks/src/openclaw_config.rs:where OpenClaw reads its `AGENTS.md`
-openclaw	config	in	file openclaw.json	not	tip	lampOS/crates/tasks/src/openclaw_config.rs:OpenClaw's own settings on the lamp
-openclaw	credentials	in	token file	out	tip	lampOS/crates/agent-gateway/src/openclaw.rs:TOKEN_PATH: &str = "/var/lib/lampos-openclaw/gateway-token"
-openclaw	memory	both	engine's own (memory-core)	not	tip	lampOS/crates/tasks/src/openclaw_config.rs:"memory-core"
-openclaw	logs / evidence	out	journal + SQLite store	not	tip	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
-hermes	task hand-over in	in	request.sock, then HTTP POST /v1/runs	not	tip	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/hermes.rs:Req::new("POST", "/v1/runs")
-hermes	run stream / reply out	out	SSE /v1/runs/{id}/events, then request.sock	not	tip	lampOS/crates/agent-gateway/src/hermes/follow.rs:format!("/v1/runs/{}/events" && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
-hermes	tool events (start/done)	out	inside the run stream	not	tip	lampOS/crates/agent-gateway/src/hermes/runs.rs:"tool.started" | "subagent.start"
-hermes	task status / progress	out	tasks/status	bus	tip	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
-hermes	skill run status	out	skills/tasks	bus	tip	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
-hermes	diagnostics	out	diagnostics	bus	tip	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
-hermes	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	tip	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
-hermes	skill start	in	unix socket start.sock	not	tip	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
-hermes	connectors (MCP)	both	lamp-services mcp stdio, then control.sock WS	not	tip	lampOS/crates/tasks/src/hermes_config.rs:AGENT_SERVICES_SWITCH: &str = "LAMP_AGENT_SERVICES" && lampOS/crates/tasks/src/skill_task.rs:CONTROL_SOCKET: &str = "/run/lampos-control/control.sock"
-hermes	model calls	both	HTTP loopback forwarder :7741/v1/deepseek	not	tip	lampOS/crates/tasks/src/hermes_config.rs:`providers.lamp`: the forwarder at `http://127.0.0.1:<port>/v1/deepseek` && lampOS/crates/cloud/src/hermes_llm.rs:127.0.0.1:7741/v1/deepseek
-hermes	approvals	both	HTTP POST /v1/runs/{id}/approval	not	tip	lampOS/crates/agent-gateway/src/hermes/follow.rs:format!("/v1/runs/{}/approval"
-hermes	cut-in / abort	in	HTTP POST /v1/runs/{id}/stop	not	tip	lampOS/crates/agent-gateway/src/hermes.rs:format!("/v1/runs/{}/stop"
-hermes	readiness / health	out	HTTP GET /health	not	tip	lampOS/crates/agent-gateway/src/hermes.rs:Req::new("GET", "/health") && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
-hermes	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	tip	lampOS/crates/tasks/src/hermes_config.rs:SKILLS_DIR: &str = "/var/lib/lampOS/skills"
-hermes	config	in	files config.yaml + .env	not	tip	lampOS/crates/tasks/src/hermes_config.rs:Hermes' own settings on the lamp
-hermes	credentials	in	key file	out	tip	lampOS/crates/agent-gateway/src/hermes.rs:KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key"
-hermes	memory	both	engine's own (HERMES_HOME)	not	tip	lampOS/crates/tasks/src/hermes_config.rs:hermes_home: &Path,
-hermes	logs / evidence	out	journal + SQLite store	not	tip	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
-codex	task hand-over in	in	request.sock, then CLI args	not	tip	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/codex.rs:["exec", "--json", "--skip-git-repo-check"]
-codex	run stream / reply out	out	stdout JSON lines, then request.sock	not	tip	lampOS/crates/agent-gateway/src/codex.rs:pub fn translate(line: &Value, seen: &mut Seen) && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
-codex	tool events (start/done)	out	inside the run stream	not	tip	lampOS/crates/agent-gateway/src/codex.rs:"item.started" | "item.updated" | "item.completed"
-codex	task status / progress	out	tasks/status	bus	tip	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
-codex	skill run status	out	skills/tasks	bus	tip	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
-codex	diagnostics	out	diagnostics	bus	tip	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
-codex	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	tip	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
-codex	skill start	in	unix socket start.sock	not	tip	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
-codex	cut-in / abort	in	SIGTERM to the process group	not	tip	lampOS/crates/agent-gateway/src/process.rs:kill_process_group(child.group, signal)
-codex	readiness / health	out	process check + targets.engines.json	not	tip	lampOS/crates/agent-gateway/src/process.rs:fn ready(&mut self, _within: Duration) && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
-codex	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	tip	lampOS/crates/agent-gateway/src/process.rs:lamp-tasks' work folder, the skills and the skill-start launcher
-codex	config	in	namespaced wrapper	not	tip	lampOS/crates/agent-gateway/src/process.rs:which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`
-codex	credentials	in	the engine's own sign-in	out	tip	lampOS/crates/agent-gateway/src/process.rs:its own user, mount and PID namespace
-codex	memory	both	none kept (fresh per task)	not	tip	lampOS/crates/agent-gateway/src/process.rs:conversation: every task starts fresh
-codex	logs / evidence	out	journal + SQLite store	not	tip	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
-claude	task hand-over in	in	request.sock, then CLI args	not	tip	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/claude.rs:"--output-format", "stream-json"
-claude	run stream / reply out	out	stdout JSON lines, then request.sock	not	tip	lampOS/crates/agent-gateway/src/claude.rs:pub fn translate(line: &Value, seen: &mut Seen) && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
-claude	tool events (start/done)	out	inside the run stream	not	tip	lampOS/crates/agent-gateway/src/claude.rs:"tool_use" => {
-claude	task status / progress	out	tasks/status	bus	tip	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
-claude	skill run status	out	skills/tasks	bus	tip	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
-claude	diagnostics	out	diagnostics	bus	tip	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
-claude	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	tip	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
-claude	skill start	in	unix socket start.sock	not	tip	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
-claude	cut-in / abort	in	SIGTERM to the process group	not	tip	lampOS/crates/agent-gateway/src/process.rs:kill_process_group(child.group, signal)
-claude	readiness / health	out	process check + targets.engines.json	not	tip	lampOS/crates/agent-gateway/src/process.rs:fn ready(&mut self, _within: Duration) && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
-claude	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	tip	lampOS/crates/agent-gateway/src/process.rs:lamp-tasks' work folder, the skills and the skill-start launcher
-claude	config	in	namespaced wrapper	not	tip	lampOS/crates/agent-gateway/src/process.rs:which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`
-claude	credentials	in	the engine's own sign-in	out	tip	lampOS/crates/agent-gateway/src/process.rs:its own user, mount and PID namespace
-claude	memory	both	none kept (fresh per task)	not	tip	lampOS/crates/agent-gateway/src/process.rs:conversation: every task starts fresh
-claude	logs / evidence	out	journal + SQLite store	not	tip	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
+# call on a topic, count as bus; (2) no words on brain topics, numbers and ids only; (3) the 4 credential rows are
+# out of the count (state out).
+openclaw	task hand-over in	in	request.sock, then WS chat.send	not	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/openclaw/frames.rs:CHAT_SEND: &str = "chat.send"
+openclaw	run stream / reply out	out	WS agent events, then request.sock	not	lampOS/crates/agent-gateway/src/openclaw/frames.rs:AGENT: &str = "agent" && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+openclaw	tool events (start/done)	out	inside the run stream	not	lampOS/crates/agent-gateway/src/openclaw/frames.rs:vec!["tool-events"]
+openclaw	task status / progress	out	tasks/status	bus	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
+openclaw	skill run status	out	skills/tasks	bus	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
+openclaw	diagnostics	out	diagnostics	bus	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+openclaw	run steps (monitor mode only)	out	tasks/step	bus	lampOS/crates/tasks/src/runtime.rs:.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks") && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/step" && lampOS/crates/tasks/src/steps.rs:Read only while lamp-peek is in monitor mode.
+openclaw	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+openclaw	skill start	in	unix socket start.sock	not	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
+openclaw	model calls	both	HTTP loopback forwarder :7741/v1/deepseek	not	lampOS/crates/tasks/src/openclaw_config.rs:at `http://127.0.0.1:<port>/v1/deepseek` && lampOS/crates/cloud/src/hermes_llm.rs:127.0.0.1:7741/v1/deepseek
+openclaw	approvals	both	WS exec.approval.resolve	not	lampOS/crates/agent-gateway/src/openclaw/frames.rs:EXEC_APPROVAL_RESOLVE: &str = "exec.approval.resolve"
+openclaw	cut-in / abort	in	WS chat.abort	not	lampOS/crates/agent-gateway/src/openclaw/frames.rs:CHAT_ABORT: &str = "chat.abort"
+openclaw	readiness / health	out	WS connect	not	lampOS/crates/agent-gateway/src/openclaw.rs:fn connect_once( && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+openclaw	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	lampOS/crates/tasks/src/openclaw_config.rs:where OpenClaw reads its `AGENTS.md`
+openclaw	config	in	file openclaw.json	not	lampOS/crates/tasks/src/openclaw_config.rs:OpenClaw's own settings on the lamp
+openclaw	credentials	in	token file	out	lampOS/crates/agent-gateway/src/openclaw.rs:TOKEN_PATH: &str = "/var/lib/lampos-openclaw/gateway-token"
+openclaw	memory	both	engine's own (memory-core)	not	lampOS/crates/tasks/src/openclaw_config.rs:"memory-core"
+openclaw	logs / evidence	out	journal + SQLite store	not	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
+hermes	task hand-over in	in	request.sock, then HTTP POST /v1/runs	not	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/hermes.rs:Req::new("POST", "/v1/runs")
+hermes	run stream / reply out	out	SSE /v1/runs/{id}/events, then request.sock	not	lampOS/crates/agent-gateway/src/hermes/follow.rs:format!("/v1/runs/{}/events" && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+hermes	tool events (start/done)	out	inside the run stream	not	lampOS/crates/agent-gateway/src/hermes/runs.rs:"tool.started" | "subagent.start"
+hermes	task status / progress	out	tasks/status	bus	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
+hermes	skill run status	out	skills/tasks	bus	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
+hermes	diagnostics	out	diagnostics	bus	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+hermes	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+hermes	skill start	in	unix socket start.sock	not	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
+hermes	connectors (MCP)	both	lamp-services mcp stdio, then control.sock WS	not	lampOS/crates/tasks/src/hermes_config.rs:AGENT_SERVICES_SWITCH: &str = "LAMP_AGENT_SERVICES" && lampOS/crates/tasks/src/skill_task.rs:CONTROL_SOCKET: &str = "/run/lampos-control/control.sock"
+hermes	model calls	both	HTTP loopback forwarder :7741/v1/deepseek	not	lampOS/crates/tasks/src/hermes_config.rs:`providers.lamp`: the forwarder at `http://127.0.0.1:<port>/v1/deepseek` && lampOS/crates/cloud/src/hermes_llm.rs:127.0.0.1:7741/v1/deepseek
+hermes	approvals	both	HTTP POST /v1/runs/{id}/approval	not	lampOS/crates/agent-gateway/src/hermes/follow.rs:format!("/v1/runs/{}/approval"
+hermes	cut-in / abort	in	HTTP POST /v1/runs/{id}/stop	not	lampOS/crates/agent-gateway/src/hermes.rs:format!("/v1/runs/{}/stop"
+hermes	readiness / health	out	HTTP GET /health	not	lampOS/crates/agent-gateway/src/hermes.rs:Req::new("GET", "/health") && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+hermes	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	lampOS/crates/tasks/src/hermes_config.rs:SKILLS_DIR: &str = "/var/lib/lampOS/skills"
+hermes	config	in	files config.yaml + .env	not	lampOS/crates/tasks/src/hermes_config.rs:Hermes' own settings on the lamp
+hermes	credentials	in	key file	out	lampOS/crates/agent-gateway/src/hermes.rs:KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key"
+hermes	memory	both	engine's own (HERMES_HOME)	not	lampOS/crates/tasks/src/hermes_config.rs:hermes_home: &Path,
+hermes	logs / evidence	out	journal + SQLite store	not	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
+codex	task hand-over in	in	request.sock, then CLI args	not	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/codex.rs:["exec", "--json", "--skip-git-repo-check"]
+codex	run stream / reply out	out	stdout JSON lines, then request.sock	not	lampOS/crates/agent-gateway/src/codex.rs:pub fn translate(line: &Value, seen: &mut Seen) && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+codex	tool events (start/done)	out	inside the run stream	not	lampOS/crates/agent-gateway/src/codex.rs:"item.started" | "item.updated" | "item.completed"
+codex	task status / progress	out	tasks/status	bus	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
+codex	skill run status	out	skills/tasks	bus	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
+codex	diagnostics	out	diagnostics	bus	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+codex	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+codex	skill start	in	unix socket start.sock	not	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
+codex	cut-in / abort	in	SIGTERM to the process group	not	lampOS/crates/agent-gateway/src/process.rs:kill_process_group(child.group, signal)
+codex	readiness / health	out	process check + targets.engines.json	not	lampOS/crates/agent-gateway/src/process.rs:fn ready(&mut self, _within: Duration) && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+codex	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	lampOS/crates/agent-gateway/src/process.rs:lamp-tasks' work folder, the skills and the skill-start launcher
+codex	config	in	namespaced wrapper	not	lampOS/crates/agent-gateway/src/process.rs:which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`
+codex	credentials	in	the engine's own sign-in	out	lampOS/crates/agent-gateway/src/process.rs:its own user, mount and PID namespace
+codex	memory	both	none kept (fresh per task)	not	lampOS/crates/agent-gateway/src/process.rs:conversation: every task starts fresh
+codex	logs / evidence	out	journal + SQLite store	not	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
+claude	task hand-over in	in	request.sock, then CLI args	not	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/claude.rs:"--output-format", "stream-json"
+claude	run stream / reply out	out	stdout JSON lines, then request.sock	not	lampOS/crates/agent-gateway/src/claude.rs:pub fn translate(line: &Value, seen: &mut Seen) && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+claude	tool events (start/done)	out	inside the run stream	not	lampOS/crates/agent-gateway/src/claude.rs:"tool_use" => {
+claude	task status / progress	out	tasks/status	bus	lampOS/crates/tasks/src/runtime.rs:TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks" && lampOS/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status"
+claude	skill run status	out	skills/tasks	bus	lampOS/crates/tasks/src/runtime.rs:lamp_msgs::SkillTask::TOPIC && lampOS/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks"
+claude	diagnostics	out	diagnostics	bus	lampOS/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && lampOS/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+claude	skill tool call + result	both	lamp-tasks skill, then unix socket call.sock	not	lampOS/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+claude	skill start	in	unix socket start.sock	not	lampOS/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/lampos-skill-start/start.sock"
+claude	cut-in / abort	in	SIGTERM to the process group	not	lampOS/crates/agent-gateway/src/process.rs:kill_process_group(child.group, signal)
+claude	readiness / health	out	process check + targets.engines.json	not	lampOS/crates/agent-gateway/src/process.rs:fn ready(&mut self, _within: Duration) && lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+claude	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	lampOS/crates/agent-gateway/src/process.rs:lamp-tasks' work folder, the skills and the skill-start launcher
+claude	config	in	namespaced wrapper	not	lampOS/crates/agent-gateway/src/process.rs:which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`
+claude	credentials	in	the engine's own sign-in	out	lampOS/crates/agent-gateway/src/process.rs:its own user, mount and PID namespace
+claude	memory	both	none kept (fresh per task)	not	lampOS/crates/agent-gateway/src/process.rs:conversation: every task starts fresh
+claude	logs / evidence	out	journal + SQLite store	not	lampOS/crates/tasks/src/store.rs:use rusqlite::{Connection
+
