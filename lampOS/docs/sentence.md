@@ -4,6 +4,9 @@
 `voice/src/sentence.rs`. Both the product unit and the keeper profile use it.
 Directed replay can still measure separate endpoint profiles.
 
+The second worker publishes Ready and its initial provider link before
+rendering the stop and cancellation clips. Neither render gates listening.
+
 - Capture, admission and the wake-name reader compare adjacent source stamps.
   A skipped sequence, backwards time or interval over 50 ms breaks history.
   The live input lease is strictly under 100 ms. The microphone publisher
