@@ -727,7 +727,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     let config = serve_config(&config_path)?;
     // Only lamp-cloud may ask on the socket, as for the keys, lamp-skills
     // for the unplug's turn-off alone (#5747), and lamp-voice for the
-    // language or the voice asked out loud alone: any other peer is refused
+    // language asked out loud alone: any other peer is refused
     // before its line is read.
     let not_the_cloud = lamp_setup::keys::socket_peer_refused();
     let turn_off_only = not_the_cloud && lamp_setup::keys::peer_is_turn_off_asker();

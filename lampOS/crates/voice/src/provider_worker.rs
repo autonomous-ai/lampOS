@@ -4153,7 +4153,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked to change the language or the voice"
+                    "lamp-voice provider: request {request}: the model asked to change the language"
                 );
             }
             Route::DeskTime => {

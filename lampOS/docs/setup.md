@@ -969,12 +969,13 @@ request itself, whoever connects: exactly one of `{"person_name": s}`,
 `{"display_name": s}`, `{"timezone": s}`, `{"language": s}`,
 `{"owner_place": …}` or `{"control": bool}` (the table below).
 Without `--enable` every request is refused, "changes after setup are off",
-and nothing is written. **Only `lamp-cloud` may ask:** the socket's group lets
+and nothing is written. **`lamp-cloud`, and two other peers by cgroup, may
+ask:** the socket's group lets
 a `lampos` process connect, and the helper then takes its peer's credentials
 (`SO_PEERCRED`) and refuses any peer outside `lamp-cloud.service`'s cgroup,
 before its line is read, with `{"refused": "only the app's link may change the
 lamp's settings"}` and nothing changed (`keys::socket_peer_refused`, as the keys
-helper does). The one other peer is `lamp-skills.service`, by its cgroup
+helper does). The second peer is `lamp-skills.service`, by its cgroup
 (`keys::TURN_OFF_CGROUP`), for the unplug's turn-off alone (#5747,
 unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart

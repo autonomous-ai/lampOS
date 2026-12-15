@@ -335,7 +335,7 @@ pub struct Settings {
     /// The person may put the lamp to sleep by voice
     /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
-    /// The person at the lamp may change its language or voice by voice
+    /// The person at the lamp may change its language by voice
     /// ([`crate::language_asked`]): on a lamp with root's change helper.
     pub language_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
@@ -1125,7 +1125,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.sleep_asked {
         tools.push(crate::sleep_asked::tool());
     }
-    // "Speak Spanish from now on": the language or the voice, to root's
+    // "Speak Spanish from now on": the language, to root's
     // change helper as the app's are (`language_asked`).
     if settings.language_asked {
         tools.push(crate::language_asked::tool());
@@ -1360,7 +1360,7 @@ pub enum Route {
     /// answered here, at once, with the line to say, or not now while
     /// onboarding is under way.
     Sleep,
-    /// The language or the voice changed from now on
+    /// The language changed from now on
     /// ([`crate::language_asked`]): answered here, at once.
     Language,
     /// The owner's yes to seen activity kept, or any "stop looking" taking
