@@ -46,6 +46,15 @@ sát, dữ liệu cũ, tắt tiếng hoặc đóng công tắc. Mất tín hiệ
 một giây khi phát cũng dừng máy Mac. Dừng bằng tay nếu có người ngoài
 tầm nhìn của camera.
 
+Trước khi kết nối SSH với trình giám sát, máy Mac kiểm tra âm lượng và
+trạng thái tắt tiếng bằng AppleScript và CoreAudio. Khi giám sát, máy đọc
+trực tiếp CoreAudio mỗi hai giây và kiểm tra đầu ra mặc định trước và sau
+khi đọc. Mẫu hết hiệu lực sau năm giây kể từ lúc bắt đầu đọc. Nếu thiếu
+thuộc tính âm lượng chính hoặc tắt tiếng, máy cũng dừng. Thời điểm quan
+sát phải dương và quyền thu âm chỉ có hiệu lực tối đa 50 ms từ lúc đó.
+Cả `privacy-stale` (hết hạn trước khi đọc) và `privacy-expired-during-read`
+(hết hạn trong khi đọc) đều buộc dừng ngay, không thử lại.
+
 Đọc nhật ký mỗi 15 giây. Chỉ gửi trạng thái và tổng số. Đếm từng lần
 nghe tên với điểm ≥0,900 từ tín hiệu sẵn sàng đến lúc xác nhận phát xong, có sai
 lệch do SSH và khởi động afplay. Giữ khóa và giám sát đến khi nhận báo cáo đầu tiên bao trùm thời điểm phát xong (tối đa 80 giây). Nếu mất mẫu thì hủy kết quả. Chờ thêm 10 giây cho câu trả lời muộn.

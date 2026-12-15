@@ -1,6 +1,7 @@
 """Mac runner for #10792. See room-leg.md. Never writes device settings."""
 
 import argparse
+import ctypes as C
 import hashlib
 import json
 import os
@@ -68,23 +69,44 @@ def verify(folder, pin):
     return plan, wav
 
 
+def output_state(device_id):
+    """CoreAudio output scope, main element only. Never infer from one channel."""
+    audio = C.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+    read = audio.AudioObjectGetPropertyData
+    u32 = C.c_uint32
+    read.argtypes = [u32, C.POINTER(u32), u32, C.c_void_p, C.POINTER(u32), C.c_void_p]
+    read.restype = C.c_int32
+
+    def value(selector, kind):
+        address = (u32 * 3)(
+            int.from_bytes(selector, "big"), int.from_bytes(b"outp", "big"), 0
+        )
+        result = kind()
+        size = u32(C.sizeof(result))
+        status = read(device_id, address, 0, None, C.byref(size), C.byref(result))
+        require(status == 0 and size.value == C.sizeof(result), "speaker unavailable")
+        return result.value
+
+    return value(b"vmvc", C.c_float), value(b"mute", u32)
+
+
 def speaker(volume):
     import speaker_device
-    import speaker_state
 
     device = speaker_device.identity()
-    require(
-        speaker_state.parse(speaker_state.invoke("get")) == ("STATE", volume, False),
-        "speaker level or mute",
-    )
+    level, mute = output_state(device["device_id"])
+    require(abs(level - volume / 100) < 0.000001 and mute == 0, "speaker level or mute")
+    require(speaker_device.identity() == device, "output changed")
     return device
 
 
 def check_speaker(volume, device, failed, checked):
     try:
         while not failed.is_set():
+            # A blocked read must never make an old sample look new.
+            started = time.monotonic()
             require(speaker(volume) == device, "output changed")
-            checked[0] = time.monotonic()
+            checked[0] = started
             failed.wait(2)
     except Exception:  # noqa: BLE001 - fail closed without exposing device details.
         failed.set()
@@ -172,7 +194,14 @@ def locked(args, booked):
     require(0 <= time.time() - booked < 60, "slot expired")
     plan, wav = verify(args.folder, args.pin)
     sys.path.insert(0, str(HERE.parent / "experience-eval/kit-9199"))
-    device = speaker(plan["volume"])
+    import speaker_state
+
+    volume = plan["volume"]
+    require(
+        speaker_state.parse(speaker_state.invoke("get")) == ("STATE", volume, False),
+        "speaker level or mute",
+    )
+    device = speaker(volume)
     ssh = shlex.split(
         os.getenv("LAMP_SSH", "ssh -o BatchMode=yes -o ConnectTimeout=15")
     )

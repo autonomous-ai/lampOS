@@ -74,6 +74,15 @@ Loss of the watch heartbeat for one second during playback also stops
 the Mac player. This checks camera coverage only. Stop manually on any
 other intrusion. A watch failure voids the run. Never override it.
 
+Before SSH to the observer, the Mac checks the sealed volume and mute with
+AppleScript and CoreAudio. During monitoring it reads CoreAudio directly
+every two seconds, checking the default route before and after. A sample
+ages from the start of the read. At five seconds it is unusable. A missing
+main output volume or mute property also stops the run. The observer
+requires a positive observation and a lease lasting at most 50 ms from
+that observation. Both `privacy-stale` (expired before the read) and
+`privacy-expired-during-read` stop immediately without retry.
+
 The observer follows journal cursors every 15 s. Only status and totals
 leave the lamp. Count each lamp-name hearing at score ≥0.900 from the
 ready signal through confirmation of player exit. The Mac starts afplay on receipt, so the boundary

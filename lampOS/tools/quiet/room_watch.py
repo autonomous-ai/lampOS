@@ -41,14 +41,23 @@ def guard(previous):
     boot, seq = header["boot"], header["seq"]
     if previous:
         require(previous[0] == boot and seq - previous[1] in (0, 1), "eyes-gap")
+    before = time.monotonic_ns() // 1000
     _, lease = latest("voice/privacy")
     require(lease["physical_muted"] is False, "slide-closed-or-unknown")
     require(lease["permitted"] is True, "muted-or-denied")
     now = time.monotonic_ns() // 1000
+    observed, expires = lease["observed_us"], lease["expires_at_us"]
     require(
-        lease["observed_us"] <= now < lease["expires_at_us"] <= now + 50000,
-        "privacy-stale",
+        type(observed) is int
+        and type(expires) is int
+        and 0 < observed <= now
+        and 0 < expires - observed <= 50000,
+        "privacy-invalid",
     )
+    # Distinguish expiry during the local read from an already expired lease.
+    # Both stop immediately. Never retry a missed permit or extend its lifetime.
+    require(before < expires, "privacy-stale")
+    require(now < expires, "privacy-expired-during-read")
     return boot, seq
 
 
@@ -236,5 +245,7 @@ if __name__ == "__main__":
         send_status(json.dumps(report))
         os._exit(0)
     except Exception as error:  # noqa: BLE001 - stop on any fault without exporting journal or bus data.
-        send_status(str(error) if isinstance(error, Invalid) else "evidence-unavailable")
+        send_status(
+            str(error) if isinstance(error, Invalid) else "evidence-unavailable"
+        )
         sys.exit(1)

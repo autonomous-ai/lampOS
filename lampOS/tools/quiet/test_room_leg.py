@@ -1,6 +1,7 @@
 """Host only. No lamp, mic, speaker or recording needed."""
 
 import json
+import sys
 import tempfile
 import unittest
 import wave
@@ -77,6 +78,68 @@ class Leg(unittest.TestCase):
         with self.assertRaises(watch.Invalid):
             watch.journal("old")
 
+    def test_speaker_snapshot(self):
+        device = {"device_id": 1}
+        with (
+            patch.dict(sys.modules, speaker_device=Mock()) as modules,
+            patch("room_leg.output_state") as output,
+        ):
+            identity = modules["speaker_device"].identity
+            identity.return_value = device
+            output.return_value = (0.699999988, 0)
+            self.assertEqual(leg.speaker(70), device)
+            output.assert_called_once_with(1)
+            for output.return_value in [(0.71, 0), (0.7, 1), (float("nan"), 0)]:
+                with self.assertRaises(watch.Invalid):
+                    leg.speaker(70)
+            output.return_value = (0.7, 0)
+            identity.side_effect = [device, {"device_id": 2}]
+            with self.assertRaisesRegex(watch.Invalid, "output changed"):
+                leg.speaker(70)
+
+    def test_slow_probe_keeps_start_time(self):
+        failed = Mock()
+        failed.is_set.side_effect = [False, True]
+        checked = [0]
+        with (
+            patch("room_leg.time.monotonic", side_effect=[10, 16]),
+            patch("room_leg.speaker", return_value={}),
+        ):
+            leg.check_speaker(70, {}, failed, checked)
+        failed.set.assert_not_called()
+        self.assertEqual(checked, [10])
+
+    def test_expiry_at_either_edge_stops_without_retry(self):
+        header = {"at_unix_ms": 9900, "seq": 3, "boot": "a"}
+        lease = {
+            "physical_muted": False,
+            "permitted": True,
+            "observed_us": 1,
+            "expires_at_us": 50001,
+        }
+        for before, now, reason in [
+            (50001, 50002, "privacy-stale"),
+            (50000, 50001, "privacy-expired-during-read"),
+            (50000, 50000, None),
+        ]:
+            with (
+                patch(
+                    "room_watch.latest",
+                    side_effect=[(header, {"faces": []}), ({}, lease)],
+                ) as latest,
+                patch(
+                    "room_watch.time.monotonic_ns",
+                    side_effect=[before * 1000, now * 1000],
+                ),
+                patch("room_watch.time.time", return_value=10),
+            ):
+                if reason:
+                    with self.assertRaisesRegex(watch.Invalid, reason):
+                        watch.guard(None)
+                else:
+                    self.assertEqual(watch.guard(None), ("a", 3))
+                self.assertEqual(latest.call_count, 2)
+
     @patch("room_watch.time.monotonic_ns", return_value=1000000)
     @patch("room_watch.time.time", return_value=10)
     def test_guard(self, *_):
@@ -94,6 +157,9 @@ class Leg(unittest.TestCase):
             ({}, [], {"permitted": False}),
             ({}, [], {"physical_muted": True}),
             ({}, [], {"expires_at_us": 999}),
+            ({}, [], {"expires_at_us": 50901}),
+            ({}, [], {"observed_us": 0}),
+            ({}, [], {"observed_us": 1001}),
             ({}, [], {}),
         ]:
             with patch(
@@ -135,6 +201,29 @@ class Leg(unittest.TestCase):
             self.assertRaisesRegex(watch.Invalid, "face"),
         ):
             leg.play(link, "unused", 70, {})
+        player.return_value.kill.assert_called_once()
+
+    def test_stalled_speaker_kills_player_even_with_heartbeats(self):
+        def probe(*, target, args, daemon):
+            args[-1][0] = 900
+            return Mock()
+
+        ticks = [0] + [v for i in range(20, 901, 20) for v in (i, i)] + [900]
+        ticks += [v for i in range(1, 11) for v in (900 + i / 2, 900 + i / 2)]
+        with (
+            patch("room_leg.time.monotonic", side_effect=ticks),
+            patch("room_leg.select.select", return_value=([1], [], [])),
+            patch(
+                "room_leg.os.read",
+                side_effect=[b"watch\n"] * 44 + [b"ready\n"] + [b"watch\n"] * 10,
+            ),
+            patch("room_leg.threading.Thread", side_effect=probe),
+            patch("room_leg.subprocess.Popen") as player,
+            patch("builtins.print"),
+            self.assertRaisesRegex(watch.Invalid, "speaker probe stalled"),
+        ):
+            player.return_value.poll.return_value = None
+            leg.play(Mock(), "unused", 70, {})
         player.return_value.kill.assert_called_once()
 
     @patch("room_leg.FRAMES", 16)
