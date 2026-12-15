@@ -13050,7 +13050,7 @@ fn journal_told_up_to(
 }
 
 /// [`journal_told_up_to`], with each entry of the answer it leaves out
-/// pushed to `dropped` with the rule that left it out ([`told_drop_lines`]):
+/// pushed to `dropped` with the rule that left it out (`told_drop_texts`):
 /// "kind" (not an exchange, nor a noticed promise, thread or preference),
 /// "noticed-no-word", "noticed-private", "conversation-going-on",
 /// "keep-window", "overall-question-or-secret", "private", "kept-told" (it
@@ -13146,7 +13146,7 @@ fn journal_told_traced(
             let id = entry.get("id")?.as_u64()?;
             let at = entry.get("at_unix_ms")?.as_u64()?;
             let day = local_day(at, zone);
-            // Left out, named for [`told_drop_lines`].
+            // Left out, named for `told_drop_texts` (tests).
             macro_rules! drop_as {
                 ($rule:expr) => {{
                     if trace {
@@ -35778,7 +35778,84 @@ mod tests {
         );
     }
 
-    /// The told lines' drops ([`told_drop_lines`]): none recorded with
+    /// `name`'s body in `source`, from its `fn name(` line to the closing
+    /// brace at the same indent, comment lines dropped, whitespace removed.
+    fn fn_body_code(source: &str, name: &str) -> String {
+        let sig = format!("fn {name}(");
+        let mut lines = source.lines().skip_while(|line| !line.contains(&sig));
+        let first = lines.next().unwrap_or_else(|| panic!("no {sig}"));
+        let end = format!("{}}}", &first[..first.len() - first.trim_start().len()]);
+        lines
+            .take_while(|line| *line != end)
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .flat_map(str::split_whitespace)
+            .collect()
+    }
+
+    /// `name` in `source` still makes `call` (whitespace ignored): the
+    /// ids-only journal lines are said from the real paths, not only
+    /// formatted (853e1bd57c cut every call and left the formatters' tests
+    /// green; #10869).
+    #[track_caller]
+    fn assert_calls(source: &str, name: &str, call: &str) {
+        let call: String = call.split_whitespace().collect();
+        assert!(
+            fn_body_code(source, name).contains(&call),
+            "{name} no longer calls {call}"
+        );
+    }
+
+    #[test]
+    fn every_lookup_is_journalled_with_ids_only() {
+        for name in ["legacy_exchange", "exchange_guarded"] {
+            assert_calls(
+                include_str!("remember.rs"),
+                name,
+                "log_lookup(line, answer.as_ref(), started.elapsed().min(budget));",
+            );
+        }
+    }
+
+    #[test]
+    fn the_told_ids_line_is_said_on_the_second_route() {
+        assert_calls(
+            include_str!("second_provider/worker.rs"),
+            "serve",
+            r#"eprintln!("lamp-voice second: {}", crate::remember::told_ids_text(request, &ids));"#,
+        );
+    }
+
+    #[test]
+    fn the_note_ids_line_is_said_from_both_opens() {
+        let source = include_str!("remember.rs");
+        assert_calls(
+            source,
+            "adopt",
+            "say(held.opened.as_ref().map(note_ids_line));",
+        );
+        assert_calls(
+            source,
+            "open_fresh_session_why",
+            "if accepted.is_ok() { say(Some(note_ids_line(&opened))); }",
+        );
+    }
+
+    #[test]
+    fn a_lost_exchange_is_journalled_with_its_reason() {
+        assert_calls(
+            include_str!("remember.rs"),
+            "lose",
+            r#"eprintln!("lamp-voice provider: {}", exchange_lost_text(request, text));"#,
+        );
+        assert_calls(
+            include_str!("thread.rs"),
+            "record_lamp",
+            r#"eprintln!("lamp-voice provider: {}", crate::remember::exchange_lost_text(Some(request), "its answer opened with a function's name",));"#,
+        );
+    }
+
+    /// The told lines' drops (`told_drop_texts`): none recorded with
     /// the debug switch off; with it, a line their own search left out
     /// (here the conversation going on) but the room's lines then told is
     /// no drop.

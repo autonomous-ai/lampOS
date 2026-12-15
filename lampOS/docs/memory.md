@@ -2109,7 +2109,14 @@ person id or a word heard.
 The told drop trace (`told drop id=… rule=…`) stays tests only. Tested in
 `remember::tests::a_lookup_is_logged_with_ids_and_no_entry_text` and the
 exact-line asserts beside `told_ids_text`, `note_ids_line` and
-`exchange_lost_text`.
+`exchange_lost_text`. Each call site is held by a test that fails when the
+call is cut (#10869): `remember::tests::every_lookup_is_journalled_with_ids_only`
+(`legacy_exchange`, `exchange_guarded`),
+`remember::tests::the_told_ids_line_is_said_on_the_second_route` (worker
+`serve`), `remember::tests::the_note_ids_line_is_said_from_both_opens`
+(`adopt`, `open_fresh_session_why`) and
+`remember::tests::a_lost_exchange_is_journalled_with_its_reason` (`lose`,
+`thread.rs` `record_lamp`).
 
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
