@@ -1607,7 +1607,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
     ("/var/lib/lampos-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/lampos-hermes.old", "reset::forget_agents"),
@@ -1629,6 +1629,8 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
     // Codex's and Claude Code's folders, a tap's installs (#9646, #9647).
     ("/var/lib/lampos-codex", "reset::forget_agents"),
     ("/var/lib/lampos-claude", "reset::forget_agents"),
+    // Gemini CLI's folder, a tap's install (#10676).
+    ("/var/lib/lampos-gemini", "reset::forget_agents"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
     (
@@ -3715,6 +3717,8 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             lamp_update::codex_install::HOME,
             lamp_update::claude_install::PLACE,
             lamp_update::claude_install::HOME,
+            lamp_update::gemini_install::PLACE,
+            lamp_update::gemini_install::HOME,
         ]
     );
     // The agents' work folder (`hermes_install::WORK`) is the plan's, and
@@ -3892,6 +3896,15 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         // A turn's folder in the work root (#9671): gone, the root kept.
         ("var/lib/lampos-codex/work/turn-1/notes.md", false),
         ("var/lib/lampos-claude/work/turn-1/CLAUDE.md", false),
+        // Gemini CLI's (#10676): its program and system settings kept, a
+        // person's sign-in and a turn's folder gone.
+        (
+            "var/lib/lampos-gemini/npm/node_modules/@google/gemini-cli/bundle/gemini.js",
+            true,
+        ),
+        ("var/lib/lampos-gemini/home/settings.json", true),
+        ("var/lib/lampos-gemini/home/.gemini/oauth_creds.json", false),
+        ("var/lib/lampos-gemini/work/turn-1/GEMINI.md", false),
     ];
     for (file, _) in files {
         let path = root.path(file);
@@ -3910,9 +3923,14 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         fs::read_to_string(root.path("var/lib/lampos-claude/home/.claude.json")).unwrap(),
         lamp_update::claude_install::SEED_TEXT
     );
+    assert_eq!(
+        fs::read_to_string(root.path("var/lib/lampos-gemini/home/settings.json")).unwrap(),
+        lamp_update::gemini_install::CONFIG_TEXT
+    );
     for work in [
         lamp_update::codex_install::WORK,
         lamp_update::claude_install::WORK,
+        lamp_update::gemini_install::WORK,
     ] {
         let work = root.path(work.trim_start_matches('/'));
         assert!(work.is_dir(), "{}", work.display());

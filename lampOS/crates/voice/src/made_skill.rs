@@ -473,17 +473,20 @@ pub enum MadeWith {
     Codex,
     /// The lamp's agent, Claude Code, on its direct path (#9647).
     ClaudeCode,
+    /// The lamp's agent, Gemini CLI, on its direct path (#10676).
+    GeminiCli,
 }
 
 impl MadeWith {
     /// The engine `crate::make_skill_agent` names (`Hermes`, `OpenClaw`,
-    /// `Codex`, `Claude Code`): any other is the lamp's own model's.
+    /// `Codex`, `Claude Code`, `Gemini CLI`): any other is the lamp's own model's.
     pub fn of_engine(engine: &str) -> Self {
         match engine.to_ascii_lowercase().as_str() {
             "hermes" => Self::Hermes,
             "openclaw" => Self::OpenClaw,
             "codex" => Self::Codex,
             "claude code" | "claude" => Self::ClaudeCode,
+            "gemini cli" | "gemini" => Self::GeminiCli,
             _ => Self::DeepSeek,
         }
     }
@@ -496,6 +499,7 @@ impl MadeWith {
             Self::OpenClaw => "openclaw",
             Self::Codex => "codex",
             Self::ClaudeCode => "claude",
+            Self::GeminiCli => "gemini",
         }
     }
 }
@@ -23013,6 +23017,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             (MadeWith::OpenClaw, "openclaw"),
             (MadeWith::Codex, "codex"),
             (MadeWith::ClaudeCode, "claude"),
+            (MadeWith::GeminiCli, "gemini"),
         ] {
             assert_eq!(with.key(), key);
             let marked = card_asked(&written, "said", Maker::Voice, false, Some(with))
@@ -23030,6 +23035,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert_eq!(MadeWith::of_engine("Hermes"), MadeWith::Hermes);
         assert_eq!(MadeWith::of_engine("OpenClaw"), MadeWith::OpenClaw);
         assert_eq!(MadeWith::of_engine("Codex"), MadeWith::Codex);
+        assert_eq!(MadeWith::of_engine("Gemini CLI"), MadeWith::GeminiCli);
         assert_eq!(MadeWith::of_engine("Claude Code"), MadeWith::ClaudeCode);
         assert_eq!(MadeWith::of_engine("other"), MadeWith::DeepSeek);
         let unmarked = card_asked(&written, "said", Maker::Voice, false, None)

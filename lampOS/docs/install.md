@@ -3379,7 +3379,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      as `lampos` with `RuntimeDirectory=lampos-skill-start`, 0755, kept
      past a stop, before lamp-tasks) and starts it while the folder is
      missing, so lamp-tasks' skill-start server binds on a lamp that runs
-     neither gateway. Once neither agent is there the unit is taken out;
+     neither gateway. Once no agent of the tap's is there the unit is taken out;
      the empty folder stays until the next boot.
    - **Model route:** lamp-cloud's forwarder,
      `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's
@@ -3428,6 +3428,69 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      skill-start folder on a tap-only lamp; the config pinned read-only
      and the home fresh; only the folder a turn starts in writable, links
      and `..` resolved).
+
+   **Gemini CLI on the lamp** (#10676, step 1 of Gemini as the brain:
+   install on the app's tap; `crates/update/src/gemini_install.rs`, one
+   more `tap_install` engine). Installed, removed, recorded, refreshed and
+   namespaced exactly as Codex and Claude Code above; only what differs:
+   - **No switch** (the owner's no-new-flags rule, #10584;
+     `Engine::switch` empty, `tap_install::switched_on`): the person's tap
+     is its one gate, with OpenClaw on for its Node. Never installed by a
+     round on its own. With no switch to turn off, a round takes it out
+     (the same one-shot removal) only when OpenClaw is off for that `serve`,
+     which happens only with no Harness: `LAMP_HARNESS_AT_ONBOARDING` off
+     (`main.rs`). With it on (the product default), nothing takes it out, and a
+     factory reset keeps its program (`npm/`) and settings (`setup.md`). An
+     uninstall from the app needs a new `engines.uninstall` (#9648), not
+     built here. Its ROW
+     (install by tap on a test lamp) is owed before it ships. The app's
+     `engines.install` for `gemini` (Harness's engine id) marks it pending;
+     lamp-cloud's `update::INSTALLABLE` and `update::TAP_ONLY` name it, and
+     `engines` lists it for the app (`not_installed` until a tap), as Codex
+     and Claude Code. `engines.default` takes `gemini` as any engine
+     (lamp-cloud keeps no list; lamp-tasks decides).
+   - **Pinned:** `@google/gemini-cli` 0.73.0 (the bundle, entry
+     `bundle/gemini.js`; 98,895,589 B unpacked, the npm registry's
+     `dist.unpackedSize` for 0.73.0)
+     and `@lydell/node-pty-linux-arm64` 1.1.0, the prebuilt linux-arm64
+     build of its terminal library (no install script needed), from
+     `crates/update/gemini/`'s lockfile (its other optional packages,
+     `node-pty`, `@github/keytar` and the other platforms' builds, are
+     left unbuilt or skipped by `--ignore-scripts` and npm's platform
+     check; Gemini CLI runs without them). Run by OpenClaw's Node, shown
+     read-only, as Codex's. Same floors (2 GiB of disk: a floor above the
+     package's 98,895,589 B unpacked, by the registry's `dist.unpackedSize`
+     for 0.73.0; the install itself not yet measured on a lamp).
+   - **Where:** `/var/lib/lampos-gemini` (`npm/`, `home/`, `work/`),
+     `/usr/local/bin/gemini`, `/usr/local/lib/lampos/gemini-ns`; records
+     `gemini-install.json`, `gemini-ask.json`, `gemini.lock`. It came with
+     its namespace, so it has no earlier wrapper to replace.
+   - **Signs in through the lamp's forwarder, no personal key** (the Lead
+     on #10676; the route is #10688, which this needs): its namespace reads
+     lamp-cloud's forwarder token before `/var/lib` is hidden, exactly as
+     Codex's and Claude Code's, and gives it as `GEMINI_API_KEY`
+     (`Engine::token_env`), never in a file; `GOOGLE_GEMINI_BASE_URL` is
+     the forwarder (`http://127.0.0.1:7741/v1/deepseek`), whose route checks
+     `x-goog-api-key` against that token as Codex's and Claude Code's check
+     their bearer; `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT` and
+     `GOOGLE_GENAI_USE_VERTEXAI` are unset. With no token the namespace
+     fails (`no forwarder token`), as theirs. Its system settings,
+     `home/settings.json` (root's, written from the script's own text into
+     the fresh home and bound read-only, named by
+     `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, which wins over anything in the
+     home), select the API-key sign-in (`security.auth.selectedType`
+     `gemini-api-key`), set `model.compressionThreshold` to 0.1, and turn
+     off auto-update and its notice, usage statistics and telemetry;
+     `GEMINI_TELEMETRY_ENABLED=false` too. Why 0.1: Gemini CLI takes the
+     model for a Gemini one with about a million tokens of context and
+     compresses the conversation at that fraction of it, about 105K
+     tokens, under the ~128K DeepSeek has behind the forwarder (#10688's
+     review).
+   - **Runs tasks** (step 2): lamp-tasks' direct Gemini CLI engine
+     (`EngineKind::Gemini`, `lamp_agent_gateway::gemini`; docs/tasks.md,
+     "Gemini CLI runs directly") runs each turn through this wrapper, so
+     once installed the app may make it the lamp's default agent. An
+     uninstall tap is #9648's, as for Codex and Claude Code.
 
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the
