@@ -2674,7 +2674,7 @@ report counts. It is held to what the generator promises the clips:
 - `step_ms` from 40 to 1000, and 1.5 to 10 s in all;
 - the first and the last frame nothing;
 - no joint farther than 200, 200, the lamp's own yaw reach (`--reach`'s
-  last figure, 250 counts, about 22 degrees, on lamp-75c9 and lamp-a63e; 150
+  last figure, 250 counts, about 22 degrees, on our test lamp and lamp-a63e; 150
   without `--reach`; never past the 250 any lamp may be given), 350 and 350
   counts, nor asked to go faster than 900, 1,300, 1,000, 800 and 800 counts a
   second (with a count of rounding at each end of a step). A wider sway is
@@ -2891,7 +2891,7 @@ with why and closed. Lines of JSON each way
 
 **A holder's look** (`lease::Looking`, the protocol's `look`): degrees become
 counts, 4,096 a turn, the base right with more and the head up with fewer
-(every measured `--gaze` yaw is positive; lamp-75c9's base turned away from a
+(every measured `--gaze` yaw is positive; our test lamp's base turned away from a
 hand on the right with the sign the other way, 28 Oct). They are
 cut to `--reach`'s yaw (or `--gaze-reach`'s, if larger) and to `--reach`'s up
 and down, and said `clamped` when cut. The body eases the head there as the
@@ -2903,7 +2903,7 @@ head and base are within 6 counts (`THERE_WITHIN`) and have not moved for 10
 steps (`THERE_STEPS`, 0.2 s); `there` too, from where they stopped and
 `clamped` past half a degree, once stopped within `REST_SLACK` (24 counts) and
 still for 50 steps (`REST_STOPPED_STEPS`, 1 s), as a resting head stops short
-against its weight (lamp-75c9 on 7 Nov: 17 counts at load 80, cut short after
+against its weight (our test lamp on 7 Nov: 17 counts at load 80, cut short after
 5 s before this). A look not there in 5 s (`LONGEST_LOOK`; said with how many
 counts short when past the slack), another look, a
 conversation or the lease's end cuts it short. A conversation keeps the aim for
@@ -2965,7 +2965,7 @@ the roll, the shoulder and the elbow is within 6 counts of its goal, or has
 stopped (its position still within a count) within 50 counts of it for the
 shoulder and the elbow (`POSE_SAG_WITHIN`) and within 20 for the roll
 (`ROLL_SETTLE_WITHIN`: lamp-52e6's roll captures end 16 short, still; a roll
-30 short that has not moved is on its way or held, #9093): a standing arm sags under its own load (lamp-75c9 on
+30 short that has not moved is on its way or held, #9093): a standing arm sags under its own load (our test lamp on
 2 Nov, at its stand: goals 2,639 and 2,570, positions 2,620 and 2,535, loads
 88 and 152). One stopped farther short is held by something: the pose stays
 owed and is cut short in time. `there` says the degrees the positions
@@ -2974,7 +2974,7 @@ goal by more than half a degree, or when a joint stopped more than 2 degrees
 (`POSE_SHORT_WITHIN`) short of what was asked, measured from where it reached, for the joints the line named
 (an arm joint not named is not judged: a standing arm sags on its own weight; a
 roll whose goal still moves is not settled)
-(lamp-75c9: an elbow asked 43.0 degrees stood at 39.5 and was said unclamped
+(our test lamp: an elbow asked 43.0 degrees stood at 39.5 and was said unclamped
 before: a `there` that says reached while short is a silent failure).
 `a_pose_that_stopped_short_of_what_was_asked_says_clamped`. A pose not there in 6 s (`LONGEST_POSE`) is
 cut short, "something holds the arm". A conversation keeps it for when the lease is
@@ -3800,7 +3800,7 @@ numbers:
 - A head whose own make holds more than 100 to stand is given its own
   bound for its pitch, in its `lamp.env`: `--head-stall-load LOAD`, 100 to
   230, under the head's own load bound (240 for six steps), so a head pushed
-  hard is still stopped by that. lamp-75c9's head stood up holds 140 short
+  hard is still stopped by that. our test lamp's head stood up holds 140 short
   of its goal: at 100 it was told to stop pushing 20 counts low each time it
   stood (28 Oct, 11:01 to 11:22), and at 230 it reached its goals with no
   stall in 18 minutes of following a hand (18:13 to 18:31). The same bound

@@ -5497,6 +5497,17 @@ impl Stall {
 /// is the pitch, roll and yaw every gesture is an offset from; without one
 /// it is the pose found at start. With one, the head first eases there from
 /// where it is found, at the same speed as everything else.
+/// The most the arm's lead may add in the look-ahead: only a move is led, and
+/// only the way "up" goes on this lamp (`lead::direction`).
+fn lead_most_for(clip: &Clip, standing: Option<&Standing>) -> [f32; 2] {
+    match standing {
+        Some(up) if crate::moves::is_move(clip) => crate::lead::most_added(
+            [0, 1].map(|index| crate::lead::direction(up.pose[3 + index], up.folded[index])),
+        ),
+        _ => [0.0; 2],
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn run(
     io: &mut impl PortIo,
@@ -7228,6 +7239,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // with the time it began.
     let mut blend_wanted = false;
     let mut carry: Option<(crate::blend::Carry, Duration, crate::blend::Looked)> = None;
+    // The blend's clip worked out at each tick once, and a re-look under way
+    // (a few ticks a step, so that no step pays for the whole clip).
+    let mut blend_table = crate::blend::Table::default();
+    let mut relook: Option<crate::blend::Relook> = None;
+    // What the arm's lead added to the arm's goals as last written: the pose
+    // without the gesture takes off what was written, not what is now.
+    let mut lead_written = [0.0f32; 2];
     // The gesture waiting stood a folded lamp up; and what to say of a
     // gesture asked from outside, on the next glimpse.
     let mut pending_woke = false;
@@ -8531,7 +8549,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     [written[0], written[1], written[2]],
                     arm_written,
                     gesture_now,
-                    arm_lead.added(),
+                    lead_written,
                 );
                 let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
                 let play = crate::blend::Playback { clip, stretch };
@@ -8542,13 +8560,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     map: limits
                         .reach_map
                         .filter(|_| standing.is_some() && stand >= 1.0),
+                    // Only a move is led, and only the way "up" goes on this lamp.
+                    lead_most: lead_most_for(clip, standing.as_ref()),
                 };
                 // Never without a fresh reading of the motors: the speed it
                 // would start from is not known on a blind step.
                 if upright && !yielding && paused.is_none() && !blind {
                     match crate::blend::fade_for(gesture_now, speed, &play, &frame) {
-                        Ok(fade) => {
+                        Ok((fade, table)) => {
                             report.blends.taken += 1;
+                            blend_table = table;
+                            relook = None;
                             blended = Some((
                                 fade,
                                 crate::blend::Looked {
@@ -8799,6 +8821,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         if playing.is_none() {
             carry = None;
+            relook = None;
         }
         // The held pose can move under a playing blend (the lamp hears its
         // name, a mood): when it has moved more than a little since the
@@ -8810,7 +8833,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 [written[0], written[1], written[2]],
                 arm_written,
                 gesture_now,
-                arm_lead.added(),
+                lead_written,
             );
             let map = limits
                 .reach_map
@@ -8822,18 +8845,26 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 mapped: map.is_some(),
                 at: now,
             };
-            if was.stale(&looked) {
-                let play = crate::blend::Playback { clip, stretch };
-                let t0 = now.saturating_sub(began).as_secs_f32();
+            let t0 = (now.saturating_sub(began).as_secs_f32() / TICK.as_secs_f32()) as usize;
+            if relook.is_none() && was.stale(&looked) {
+                relook = Some(crate::blend::Relook::new(looked, t0));
+            }
+            if let Some(look) = relook.as_mut() {
                 let frame = crate::blend::Frame {
-                    base,
-                    low: gesture_low,
-                    high: gesture_high,
+                    base: look.against.base,
+                    low: look.against.low,
+                    high: look.against.high,
                     map,
+                    lead_most: lead_most_for(clip, standing.as_ref()),
                 };
-                match crate::blend::still_fits(&fade, &play, t0, &frame) {
-                    Ok(()) => carry = Some((fade, began, looked)),
-                    Err(why) => {
+                match look.walk(&fade, &blend_table, &frame) {
+                    None => {}
+                    Some(Ok(())) => {
+                        carry = Some((fade, began, look.against));
+                        relook = None;
+                    }
+                    Some(Err(why)) => {
+                        relook = None;
                         playing = None;
                         carry = None;
                         yielding = true;
@@ -8991,8 +9022,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     for ((goal, lead), way) in arm_goals.iter_mut().zip(led).zip(way) {
                         *goal = (f32::from(*goal) + lead * way).round().clamp(0.0, 4_095.0) as u16;
                     }
+                    lead_written = arm_lead.added();
                 }
-                _ => arm_lead.clear(),
+                _ => {
+                    arm_lead.clear();
+                    lead_written = [0.0; 2];
+                }
             }
         }
         // Speaking or reading, standing up and doing nothing else with its

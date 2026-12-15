@@ -78,25 +78,6 @@ impl Why {
     }
 }
 
-/// The most the arm's command may be led above the pose by the sag rule
-/// (counts): the look-ahead allows for it on the shoulder and the elbow.
-pub const ARM_LEAD_MOST: f32 = 40.0;
-
-/// The leads the look-ahead tries, shoulder and elbow: the lead is signed
-/// ('up' is from the folded count toward the stand count, which is not always
-/// the larger count), so it allows both ways, and none.
-const LEADS: [(f32, f32); 9] = [
-    (0.0, 0.0),
-    (ARM_LEAD_MOST, ARM_LEAD_MOST),
-    (-ARM_LEAD_MOST, -ARM_LEAD_MOST),
-    (ARM_LEAD_MOST, 0.0),
-    (-ARM_LEAD_MOST, 0.0),
-    (0.0, ARM_LEAD_MOST),
-    (0.0, -ARM_LEAD_MOST),
-    (ARM_LEAD_MOST, -ARM_LEAD_MOST),
-    (-ARM_LEAD_MOST, ARM_LEAD_MOST),
-];
-
 /// The pose without the gesture and without the arm's lead: what was written
 /// (head pitch, roll, yaw, shoulder, elbow) less the gesture's offsets and the
 /// lead the arm's command carries (`arm_lead`, shoulder and elbow). The one
@@ -130,6 +111,9 @@ pub struct Frame<'a> {
     pub low: [f32; 5],
     pub high: [f32; 5],
     pub map: Option<&'a ReachMap>,
+    /// The most the arm's lead may add to the shoulder and the elbow, signed
+    /// as written (`lead::most_added`), or zero when the gesture is not a move.
+    pub lead_most: [f32; 2],
 }
 
 /// What a blend was last looked at against, so that it is looked at again
@@ -239,29 +223,71 @@ pub struct Playback<'a> {
 
 /// The body's own rate: the look-ahead takes the clip at each of its ticks.
 const TICK: f32 = 0.02;
+/// The map and the anti-tip rule are asked at every this many ticks (100 ms):
+/// the reach is looked at at every tick, they are the costly ones.
+const COARSE: usize = 5;
+/// Ticks a re-look walks in one step: five coarse samples, well under a
+/// millisecond on the lamp's processor (`blend_cost` measures it).
+pub const SLICE_TICKS: usize = 25;
+
+/// A clip at each tick of the body, nothing past its end: worked out once,
+/// then walked with an index, never searched (a clip of 251 frames at every
+/// one of 500 ticks was most of the cost).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Table(Vec<[f32; 5]>);
+
+impl Table {
+    /// Ticks in the table, the last at the clip's end.
+    pub fn ticks(&self) -> usize {
+        self.0.len()
+    }
+
+    fn at(&self, tick: usize) -> [f32; 5] {
+        self.0.get(tick).copied().unwrap_or([0.0; 5])
+    }
+
+    fn over(&self, carry: &Carry, tick: usize) -> [f32; 5] {
+        let (own, over) = (self.at(tick), carry.at(tick as f32 * TICK));
+        std::array::from_fn(|joint| own[joint] + over[joint])
+    }
+}
 
 impl Playback<'_> {
     fn seconds(&self) -> f32 {
         self.clip.duration_within_us(self.stretch) as f32 / 1e6
     }
 
-    /// The clip's offsets `t` seconds in, nothing past its end.
-    fn at(&self, t: f32) -> [f32; 5] {
-        self.clip
-            .at_within((t.max(0.0) * 1e6) as u64, self.stretch)
-            .unwrap_or([0.0; 5])
-    }
-
-    /// The clip over a carry at `t`.
-    fn over(&self, carry: &Carry, t: f32) -> [f32; 5] {
-        let (own, over) = (self.at(t), carry.at(t));
-        std::array::from_fn(|joint| own[joint] + over[joint])
-    }
-
-    fn ticks(&self, from: f32) -> impl Iterator<Item = f32> + use<> {
-        let last = (self.seconds() / TICK).ceil() as usize;
-        let first = (from / TICK).floor().max(0.0) as usize;
-        (first..=last).map(|k| k as f32 * TICK)
+    /// The clip at each tick, linear between frames as `Clip::at_within` plays it.
+    pub fn table(&self) -> Table {
+        let frames = self.clip.frames;
+        let ceiling = self.stretch.unwrap_or(f32::MAX);
+        let steps: Vec<u64> = (0..frames.len().saturating_sub(1))
+            .map(|frame| self.clip.step_within_us(frame, ceiling))
+            .collect();
+        let total: u64 = steps.iter().sum();
+        let ticks = (total as f64 / 1e6 / f64::from(TICK)).ceil() as usize + 1;
+        let (mut index, mut start) = (0usize, 0u64);
+        let mut out = Vec::with_capacity(ticks);
+        for tick in 0..ticks {
+            let at = (tick as f64 * f64::from(TICK) * 1e6) as u64;
+            if at >= total {
+                out.push([0.0; 5]);
+                continue;
+            }
+            while index + 1 < steps.len() && at >= start + steps[index] {
+                start += steps[index];
+                index += 1;
+            }
+            let share = (at - start) as f32 / steps[index].max(1) as f32;
+            out.push(std::array::from_fn(|joint| {
+                let (a, b) = (
+                    f32::from(frames[index][joint]),
+                    f32::from(frames[index + 1][joint]),
+                );
+                a + (b - a) * share
+            }));
+        }
+        Table(out)
     }
 }
 
@@ -283,18 +309,18 @@ pub fn past_hand_over(clip: &Clip, stretch: Option<f32>, elapsed: Duration) -> b
     hand_over_real(clip, stretch).is_some_and(|at| elapsed >= at)
 }
 
-/// The fastest speed of each joint and the largest acceleration of a clip
-/// played over `carry`, at the body's 20 ms rate.
-fn peaks(play: &Playback, carry: &Carry) -> ([f32; 5], f32) {
-    let mut before = play.over(carry, 0.0);
+/// The fastest speed of each joint and the largest acceleration of the
+/// table played over `carry`, at the body's 20 ms rate.
+fn peaks(table: &Table, carry: &Carry) -> ([f32; 5], f32) {
+    let mut before = table.over(carry, 0);
     let (mut fastest, mut most) = ([0.0f32; 5], 0.0f32);
     let mut last = [0.0f32; 5];
-    for (k, t) in play.ticks(0.0).enumerate().skip(1) {
-        let now = play.over(carry, t);
+    for tick in 1..table.ticks() {
+        let now = table.over(carry, tick);
         for joint in 0..5 {
             let speed = (now[joint] - before[joint]) / TICK;
             fastest[joint] = fastest[joint].max(speed.abs());
-            if k > 1 {
+            if tick > 1 {
                 most = most.max(((speed - last[joint]) / TICK).abs());
             }
             last[joint] = speed;
@@ -304,61 +330,68 @@ fn peaks(play: &Playback, carry: &Carry) -> ([f32; 5], f32) {
     (fastest, most)
 }
 
-/// The reach, the lamp's reach map and the anti-tip share, for the part of
-/// the sum of `carry` and the clip from `from` seconds on.
-fn fits(carry: &Carry, play: &Playback, from: f32, frame: &Frame) -> Result<(), Why> {
-    let sum: Vec<[i16; 5]> = play
-        .ticks(from)
-        .map(|t| play.over(carry, t).map(|x| x.round() as i16))
-        .collect();
-    for offsets in &sum {
-        for (joint, offset) in offsets.iter().enumerate() {
-            let side = if *offset < 0 {
-                frame.low[joint]
-            } else {
-                frame.high[joint]
-            };
-            if f32::from(offset.unsigned_abs()) > side {
-                return Err(Why::Reach);
-            }
+/// The leads the look-ahead tries on the arm: none, and the most the lead may
+/// add (signed, from `Frame::lead_most`), each joint alone and both. A clip
+/// that is not a move, or the lamp with no arm lead, has none to try.
+fn leads(frame: &Frame) -> impl Iterator<Item = (f32, f32)> + use<> {
+    let (s, e) = (frame.lead_most[0], frame.lead_most[1]);
+    let mut all = vec![(0.0, 0.0)];
+    for (ls, le) in [(s, 0.0), (0.0, e), (s, e)] {
+        if (ls, le) != (0.0, 0.0) {
+            all.push((ls, le));
         }
+    }
+    all.into_iter()
+}
+
+/// One tick of the sum judged: the reach every tick, the map and the
+/// anti-tip share on the coarse ticks and the last.
+fn check_tick(carry: &Carry, table: &Table, tick: usize, frame: &Frame) -> Result<(), Why> {
+    let offsets = table.over(carry, tick).map(|x| x.round() as i16);
+    for (joint, offset) in offsets.iter().enumerate() {
+        let side = if *offset < 0 {
+            frame.low[joint]
+        } else {
+            frame.high[joint]
+        };
+        if f32::from(offset.unsigned_abs()) > side {
+            return Err(Why::Reach);
+        }
+    }
+    if !tick.is_multiple_of(COARSE) && tick + 1 != table.ticks() {
+        return Ok(());
+    }
+    for (ls, le) in leads(frame) {
         if let Some(map) = frame.map {
             // Head pitch, shoulder and elbow in the lamp's own counts, as the
             // body's per-step judge takes them.
             let pose = Pose {
-                shoulder: f64::from(frame.base[3]) + f64::from(offsets[3]),
-                elbow: f64::from(frame.base[4]) + f64::from(offsets[4]),
+                shoulder: f64::from(frame.base[3]) + f64::from(offsets[3]) + f64::from(ls),
+                elbow: f64::from(frame.base[4]) + f64::from(offsets[4]) + f64::from(le),
                 pitch: f64::from(frame.base[0]) + f64::from(offsets[0]),
             };
-            for (ls, le) in LEADS {
-                let led = Pose {
-                    shoulder: pose.shoulder + f64::from(ls),
-                    elbow: pose.elbow + f64::from(le),
-                    ..pose
-                };
-                if map.outside(led) {
-                    return Err(Why::Map);
-                }
+            if map.outside(pose) {
+                return Err(Why::Map);
             }
         }
-    }
-    if !sum.is_empty() {
-        let mut worst = 0.0f64;
-        for (ls, le) in LEADS {
-            let led = [
-                frame.base[0],
-                frame.base[1],
-                frame.base[2],
-                (f32::from(frame.base[3]) + ls).max(0.0) as u16,
-                (f32::from(frame.base[4]) + le).max(0.0) as u16,
-            ];
-            worst = worst.max(cog::worst_frame(led, &sum).1);
-        }
-        if worst > cog::CLIP_MM * TIP_SHARE {
+        let led = [
+            frame.base[0],
+            frame.base[1],
+            frame.base[2],
+            (f32::from(frame.base[3]) + ls).max(0.0) as u16,
+            (f32::from(frame.base[4]) + le).max(0.0) as u16,
+        ];
+        if cog::worst_frame(led, &[offsets]).1 > cog::CLIP_MM * TIP_SHARE {
             return Err(Why::Tip);
         }
     }
     Ok(())
+}
+
+/// The reach, the lamp's reach map and the anti-tip share, for the sum of
+/// `carry` and the table from tick `first` on.
+fn fits(carry: &Carry, table: &Table, first: usize, frame: &Frame) -> Result<(), Why> {
+    (first..table.ticks()).try_for_each(|tick| check_tick(carry, table, tick, frame))
 }
 
 /// Looks the whole blend up before it begins: the carry that fades the
@@ -369,22 +402,24 @@ fn fits(carry: &Carry, play: &Playback, from: f32, frame: &Frame) -> Result<(), 
 /// ask (6000 counts a second squared, or 1.25 times its own), or take the
 /// centre of gravity past 85% of the anti-tip limit from `frame.base` (the
 /// pose without the gesture). `Err` when no fade keeps the sum inside, with
-/// the rule the quickest fade broke: the caller then plays the old way.
+/// the rule the quickest fade broke: the caller then plays the old way. The
+/// table it walked goes back with the carry, for the re-looks.
 pub fn fade_for(
     from: [f32; 5],
     speed: [f32; 5],
     play: &Playback,
     frame: &Frame,
-) -> Result<Carry, Why> {
+) -> Result<(Carry, Table), Why> {
+    let table = play.table();
     // A fade that outlasted the clip would end in a jump to nothing.
     let longest = USUAL_FADE.min(play.seconds());
-    let own = peaks(play, &Carry::none());
+    let own = peaks(&table, &Carry::none());
     let mut len = longest;
     let mut why = Why::Reach;
     while len >= QUICKEST_FADE - 1e-3 {
         let carry = Carry { from, speed, len };
-        match inside(&carry, play, frame, own) {
-            Ok(()) => return Ok(carry),
+        match inside(&carry, &table, frame, own) {
+            Ok(()) => return Ok((carry, table)),
             Err(broken) => why = broken,
         }
         len -= FADE_STEP;
@@ -392,10 +427,10 @@ pub fn fade_for(
     Err(why)
 }
 
-/// Whether the sum of `carry` and the clip stays inside (see [`fade_for`]).
-fn inside(carry: &Carry, play: &Playback, frame: &Frame, own: ([f32; 5], f32)) -> Result<(), Why> {
-    fits(carry, play, 0.0, frame)?;
-    let (fastest, most) = peaks(play, carry);
+/// Whether the sum of `carry` and the table stays inside (see [`fade_for`]).
+fn inside(carry: &Carry, table: &Table, frame: &Frame, own: ([f32; 5], f32)) -> Result<(), Why> {
+    fits(carry, table, 0, frame)?;
+    let (fastest, most) = peaks(table, carry);
     for ((fast, limit), alone) in fastest.iter().zip(crate::moves::FASTEST).zip(own.0) {
         if *fast > (limit * SPEED_SHARE).max(alone * 1.1) {
             return Err(Why::Speed);
@@ -407,12 +442,42 @@ fn inside(carry: &Carry, play: &Playback, frame: &Frame, own: ([f32; 5], f32)) -
     Ok(())
 }
 
-/// Whether the rest of a blend, `t0` seconds in, still stays inside the reach,
-/// the reach map and the anti-tip share with the pose without the gesture as
-/// it is now: the held pose, the reach or the map's standing can change under
-/// a playing gesture, and the look-ahead made at the start no longer holds.
-pub fn still_fits(carry: &Carry, play: &Playback, t0: f32, frame: &Frame) -> Result<(), Why> {
-    fits(carry, play, t0, frame)
+/// A re-look under way: the rest of a blend judged against what the held
+/// pose, the reach and the map are now, a few ticks a step so that no step
+/// pays for the whole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Relook {
+    pub against: Looked,
+    pub next: usize,
+}
+
+impl Relook {
+    /// Begins a re-look at tick `from` against `looked`.
+    pub fn new(looked: Looked, from: usize) -> Self {
+        Relook {
+            against: looked,
+            next: from,
+        }
+    }
+
+    /// Walks up to [`SLICE_TICKS`] ticks. `None` while there is more to walk,
+    /// `Some` when it has seen the end of the clip (or a rule broken).
+    pub fn walk(&mut self, carry: &Carry, table: &Table, frame: &Frame) -> Option<Result<(), Why>> {
+        let end = (self.next + SLICE_TICKS).min(table.ticks());
+        for tick in self.next..end {
+            if let Err(why) = check_tick(carry, table, tick, frame) {
+                return Some(Err(why));
+            }
+        }
+        self.next = end;
+        (end >= table.ticks()).then_some(Ok(()))
+    }
+}
+
+/// Whether the rest of a blend, from tick `first`, still stays inside, all at
+/// once (what a slice-by-slice [`Relook`] comes to; for tests and the timing).
+pub fn still_fits(carry: &Carry, table: &Table, first: usize, frame: &Frame) -> Result<(), Why> {
+    fits(carry, table, first.min(table.ticks()), frame)
 }
 
 #[cfg(test)]
@@ -428,6 +493,7 @@ mod tests {
             low: high,
             high,
             map: None,
+            lead_most: [0.0; 2],
         }
     }
 
@@ -508,10 +574,20 @@ mod tests {
             speed: [0.0; 5],
             len: 1.0,
         };
-        let was = still_fits(&carry, &play(arm.clone(), 50), 0.0, &frame(BASE, REACH));
+        let was = still_fits(
+            &carry,
+            &play(arm.clone(), 50).table(),
+            0,
+            &frame(BASE, REACH),
+        );
         // The head 100 counts lower: the same arm swing now leans farther.
         let moved = [BASE[0] + 100, BASE[1], BASE[2], BASE[3], BASE[4]];
-        let now = still_fits(&carry, &play(arm.clone(), 50), 0.0, &frame(moved, REACH));
+        let now = still_fits(
+            &carry,
+            &play(arm.clone(), 50).table(),
+            0,
+            &frame(moved, REACH),
+        );
         assert!(was.is_ok() || now.is_err(), "{was:?} {now:?}");
         // A carry past the reach is looked at too, said as the reach.
         let wide = Carry {
@@ -520,7 +596,12 @@ mod tests {
             len: 1.0,
         };
         assert_eq!(
-            still_fits(&wide, &play(arm.clone(), 50), 0.0, &frame(BASE, REACH)),
+            still_fits(
+                &wide,
+                &play(arm.clone(), 50).table(),
+                0,
+                &frame(BASE, REACH)
+            ),
             Err(Why::Reach)
         );
     }
@@ -528,13 +609,13 @@ mod tests {
     #[test]
     fn the_sum_is_looked_at_before_it_begins() {
         let held = [-60.0, 0.0, 30.0, 0.0, 0.0];
-        let slow = fade_for(held, [0.0; 5], &play(nod(), 50), &frame(BASE, REACH)).unwrap();
+        let (slow, _) = fade_for(held, [0.0; 5], &play(nod(), 50), &frame(BASE, REACH)).unwrap();
         // The usual fade that fits is taken: here the whole clip.
         assert!((slow.len - 2.0).abs() < 0.01, "{slow:?}");
         // A tighter reach needs the old pose gone sooner.
         let tight = [120.0, 200.0, 150.0, 350.0, 350.0];
         let near = [100.0, 0.0, 0.0, 0.0, 0.0];
-        let quick = fade_for(near, [0.0; 5], &play(nod(), 50), &frame(BASE, tight)).unwrap();
+        let (quick, _) = fade_for(near, [0.0; 5], &play(nod(), 50), &frame(BASE, tight)).unwrap();
         assert!(quick.len < slow.len, "{quick:?}");
         // One already past the reach is not blended at all, and says why.
         let beyond = [190.0, 0.0, 0.0, 0.0, 0.0];
@@ -555,6 +636,7 @@ mod tests {
             low: REACH,
             high: REACH,
             map: Some(&map),
+            lead_most: [0.0; 2],
         };
         let swing: Vec<[i16; 5]> = (0..=40)
             .map(|k| {
@@ -647,11 +729,12 @@ mod tests {
             })
             .collect();
         let base = [BASE[0], BASE[1], BASE[2], BASE[3] - 120, BASE[4] - 100];
-        let framed = frame(base, REACH);
+        let mut framed = frame(base, REACH);
+        framed.lead_most = [40.0, -40.0];
         let verdict = fade_for([0.0; 5], [0.0; 5], &play(arm_up.clone(), 50), &framed);
-        // Whatever the geometry, the look-ahead takes the worst of the leads,
-        // either way.
-        let worst = LEADS
+        // Whatever the geometry, the look-ahead takes the worst of the leads
+        // the lamp can add: none, each joint alone, both.
+        let worst = [(0.0f32, 0.0f32), (40.0, 0.0), (0.0, -40.0), (40.0, -40.0)]
             .iter()
             .map(|(ls, le)| {
                 let led = [
@@ -669,5 +752,92 @@ mod tests {
             worst <= cog::CLIP_MM * TIP_SHARE,
             "{worst:.1} {verdict:?}"
         );
+    }
+
+    #[test]
+    fn the_table_is_the_clip_at_each_tick() {
+        let table = play(nod(), 50).table();
+        let clip = play(nod(), 50);
+        for tick in 0..table.ticks() {
+            let want = clip.clip.at_within((tick as u64) * 20_000, clip.stretch);
+            let want = want.unwrap_or([0.0; 5]);
+            for (joint, want) in want.iter().enumerate() {
+                assert!(
+                    (table.at(tick)[joint] - want).abs() < 0.6,
+                    "tick {tick} joint {joint}: {} against {want}",
+                    table.at(tick)[joint]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_re_look_in_slices_comes_to_what_the_whole_look_does() {
+        let table = play(nod(), 50).table();
+        let carry = Carry {
+            from: [0.0; 5],
+            speed: [0.0; 5],
+            len: 1.0,
+        };
+        let framed = frame(BASE, REACH);
+        let looked = Looked {
+            base: BASE,
+            low: REACH,
+            high: REACH,
+            mapped: false,
+            at: Duration::ZERO,
+        };
+        let mut look = Relook::new(looked, 0);
+        let mut slices = 0;
+        let verdict = loop {
+            slices += 1;
+            if let Some(done) = look.walk(&carry, &table, &framed) {
+                break done;
+            }
+        };
+        assert_eq!(verdict, still_fits(&carry, &table, 0, &framed));
+        assert!(slices >= table.ticks() / SLICE_TICKS);
+    }
+
+    #[test]
+    fn a_blend_looked_at_for_the_longest_move_costs_little() {
+        // The longest move the door allows (10 s) at the body's rate; the
+        // whole look-ahead, and one slice of a re-look, in release the lamp
+        // may take several times what a build box does, so the bound is loose
+        // here and `blend_cost` on the lamp is what counts.
+        let long: Vec<[i16; 5]> = (0..=250)
+            .map(|k| {
+                let x = (k as f32 / 250.0 * std::f32::consts::PI).sin();
+                [
+                    (80.0 * x) as i16,
+                    0,
+                    0,
+                    (120.0 * x) as i16,
+                    (100.0 * x) as i16,
+                ]
+            })
+            .collect();
+        let play = play(long, 40);
+        let mut framed = frame(BASE, REACH);
+        framed.lead_most = [40.0, -40.0];
+        let start = std::time::Instant::now();
+        let (carry, table) = fade_for([0.0; 5], [0.0; 5], &play, &framed).unwrap();
+        let whole = start.elapsed();
+        let looked = Looked {
+            base: BASE,
+            low: REACH,
+            high: REACH,
+            mapped: false,
+            at: Duration::ZERO,
+        };
+        let start = std::time::Instant::now();
+        Relook::new(looked, 0).walk(&carry, &table, &framed);
+        let slice = start.elapsed();
+        eprintln!(
+            "blend_cost whole {whole:?} slice {slice:?} ticks {}",
+            table.ticks()
+        );
+        assert!(slice < Duration::from_millis(5), "{slice:?}");
+        assert!(whole < Duration::from_millis(60), "{whole:?}");
     }
 }
