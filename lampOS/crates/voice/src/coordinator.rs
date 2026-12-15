@@ -15359,14 +15359,13 @@ fn renew_words_look(
     let waited = Duration::from_micros(now_us.saturating_sub(*asked_us));
     let again = waited >= AT_ONCE_STILL_AGAIN_AFTER && look.ask_afresh(request);
     eprintln!(
-        "lamp-voice: request {request}'s look asked by its words is asked now, {} ms on: its wait to begin counts from here{} ({})",
+        "lamp-voice: request {request}'s look asked by its words is asked now, {} ms on: its wait to begin counts from here{} (look opener)",
         waited.as_millis(),
         if again {
             ", and its still is asked again"
         } else {
             ""
-        },
-        "look opener"
+        }
     );
     *asked_us = now_us;
     true
@@ -15401,8 +15400,7 @@ fn at_once_look_wanted(
     let now = monotonic_us();
     *look_wanted = Some((request, now));
     eprintln!(
-        "lamp-voice: request {request}'s look phrase was said at once: its look is wanted now ({})",
-        "look opener"
+        "lamp-voice: request {request}'s look phrase was said at once: its look is wanted now (look opener)"
     );
     record(
         trace,
