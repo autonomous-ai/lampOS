@@ -19,6 +19,8 @@ lamp answers ([policy.md](policy.md)). It is not a gate: on the first
 measurement it missed two or three calls in twenty and was set off by half
 of the lines addressed to a similar name.
 
+[Train and screen a new call on a Mac](train-call.md)
+
 ## The process
 
     lamp-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]
