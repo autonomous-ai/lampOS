@@ -10538,7 +10538,7 @@ async fn memory_round_trip() {
                 forgets_ran(&got),
                 [json!({"source_id":id,"about":"umbrella"})]
             );
-            assert_eq!(kept(), [bicycle.clone()]);
+            assert_eq!(kept(), std::slice::from_ref(bicycle));
         } else {
             assert!(forgets_ran(&got).is_empty());
             assert_eq!(kept(), both);
