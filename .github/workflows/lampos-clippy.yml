@@ -145,22 +145,11 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: test affected crates on ordinary pull requests
         if: github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' && !startsWith(github.head_ref, 'first/train-')
-        # The workspace fallback filled the hosted disk on run 49546567131.
-        # The PR never saves this cache. Drop Clippy output before linking
-        # tests, without changing assertions, package selection or test flags.
+        # Only direct owners here. ARM64 covers reverse users and shared inputs.
         env:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
-        shell: bash
-        run: |
-          plan=$(mktemp)
-          GITHUB_OUTPUT="$plan" python3 -B -I .github/scripts/lampos-pr-crates.py
-          read -ra args <<< "$(sed -n 's/^args=//p' "$plan")"
-          (( ${#args[@]} > 0 ))
-          cd lampOS
-          cargo clean --profile dev
-          df -h .
-          cargo test --locked "${args[@]}" -- --test-threads=1
+        run: python3 -B -I .github/scripts/lampos-pr-crates.py --quick
       - name: save the cache
         if: >-
           ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/lamp-voice'

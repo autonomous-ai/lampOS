@@ -237,30 +237,45 @@ class Contracts(unittest.TestCase):
                          ["ask", "route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
                           "publish", "promote-stable", "report-full-run-failure", "mirror-cdn"])
 
-    def test_quick_check_frees_space_and_preserves_selection(self):
+    def test_quick_check_only_runs_direct_owners(self):
         name = "test affected crates on ordinary pull requests"
         block = CLIPPY.split("      - name: " + name, 1)[1].split("\n      - ", 1)[0]
         self.assertIn("CARGO_INCREMENTAL: '0'", block)
         self.assertIn("CARGO_PROFILE_TEST_DEBUG: '0'", block)
         self.assertIn("github.base_ref == 'lamp-voice'", block)
-        script = step_script(CLIPPY, name)
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "lampOS").mkdir()
-            for tool, body in (("python3", 'echo "args=$PLAN" > "$GITHUB_OUTPUT"'),
-                               ("cargo", 'echo "$*" >> "$CALLS"')):
-                path = root / tool
-                path.write_text("#!/bin/sh\n" + body + "\n")
-                path.chmod(0o755)
-            for plan in ("--workspace", "-p lamp-voice -p lamp-update"):
-                calls = root / "calls"
-                calls.write_text("")
-                env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"],
-                           TMPDIR=directory, PLAN=plan, CALLS=str(calls))
-                subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=root, env=env,
-                               capture_output=True, check=True)
-                self.assertEqual(calls.read_text().splitlines(), [
-                    "clean --profile dev", f"test --locked {plan} -- --test-threads=1"])
+        self.assertIn("lampos-pr-crates.py --quick", block)
+        workflow = ("M", (".github/workflows/lampos-arm64.yml",))
+        promote = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
+        leaf = ("M", ("lampOS/crates/leaf/Cargo.toml",))
+        move = ("R100", ("lampOS/crates/user/a.rs", "lampOS/crates/leaf/a.rs"))
+        tool = (".", ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"])
+        with patch.object(selector, "changes") as changes, patch.object(
+                selector.subprocess, "check_output", return_value=json.dumps(metadata())) as cargo:
+            changes.return_value = [workflow]
+            self.assertEqual(list(selector.quick_tests([])), [])
+            changes.return_value = [workflow, promote]
+            self.assertEqual(list(selector.quick_tests([])), [tool])
+            cargo.assert_not_called()
+            changes.return_value = [workflow, promote, leaf, move]
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("lampOS", ["-p", "leaf", "-p", "user"]), tool])
+            cargo.side_effect = subprocess.CalledProcessError(1, "cargo")
+            with self.assertRaises(subprocess.CalledProcessError):
+                selector.main(["--quick"])
+
+    def test_quick_commands_keep_workspace_config_and_tool_manifest(self):
+        tool = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
+        targets = [("lampOS", ["-p", "lamp-bus"]), (".", tool)]
+        with patch.object(selector, "quick_tests", return_value=targets), patch.object(
+                selector.subprocess, "run") as run:
+            selector.main(["--quick"])
+        self.assertEqual([(c.args[0], c.kwargs) for c in run.call_args_list], [
+            (["cargo", "clean", "--profile", "dev"], dict(cwd="lampOS", check=True)),
+            (["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+             dict(cwd="lampOS", check=True)),
+            (["cargo", "test", "--locked", *tool, "--", "--test-threads=1"],
+             dict(cwd=".", check=True)),
+        ])
 
     def test_fake_nextest_consumer(self):
         script = step_script(ARM, "test (full run, every test one at a time; otherwise selected packages, including realtime)")

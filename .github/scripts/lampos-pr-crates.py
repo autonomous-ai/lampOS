@@ -152,22 +152,43 @@ def validate(plan):
         return full()
 
 
+def changes(argv, evidence):
+    if argv:
+        if len(argv) != 3 or argv[0] != "--diff":
+            raise UnsafePlan("invalid-arguments")
+        evidence["base"] = revision(argv[1])
+        evidence["head"] = revision(argv[2])
+    else:
+        evidence["head"] = revision("HEAD")
+        parents = git("rev-list", "--parents", "-n", "1", evidence["head"]).decode().split()
+        if len(parents) != 3 or parents[0] != evidence["head"]:
+            raise UnsafePlan("missing-merge-parent")
+        evidence["base"] = revision(parents[1])
+    records = parse_diff(git("diff", "--no-ext-diff", "--no-textconv", "--name-status",
+                             "-z", evidence["base"], evidence["head"], "--"))
+    evidence["changes"] = records
+    return records
+
+
+def quick_tests(argv):
+    """x86 checks only direct owners. ARM64 keeps the full fallback and reverse users."""
+    paths = {path for _, pair in changes(argv, {}) for path in pair}
+    if any(path.startswith("lampOS/") for path in paths):
+        raw = subprocess.check_output(
+            ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
+            cwd="lampOS", text=True)
+        by_dir, _ = workspace(json.loads(raw))
+        owners = sorted(name for directory, name in by_dir.items()
+                        if any(path.startswith(f"lampOS/{directory}/") for path in paths))
+        if owners:
+            yield "lampOS", [arg for name in owners for arg in ("-p", name)]
+    if any(path.startswith(".github/tools/lampos-promote/") for path in paths):
+        yield ".", ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
+
+
 def plan(argv, evidence):
     try:
-        if argv:
-            if len(argv) != 3 or argv[0] != "--diff":
-                raise UnsafePlan("invalid-arguments")
-            evidence["base"] = revision(argv[1])
-            evidence["head"] = revision(argv[2])
-        else:
-            evidence["head"] = revision("HEAD")
-            parents = git("rev-list", "--parents", "-n", "1", evidence["head"]).decode().split()
-            if len(parents) != 3 or parents[0] != evidence["head"]:
-                raise UnsafePlan("missing-merge-parent")
-            evidence["base"] = revision(parents[1])
-        records = parse_diff(git("diff", "--no-ext-diff", "--no-textconv", "--name-status",
-                                 "-z", evidence["base"], evidence["head"], "--"))
-        evidence["changes"] = records
+        records = changes(argv, evidence)
     except UnsafePlan as error:
         evidence["reason"] = str(error)
         return full()
@@ -231,6 +252,18 @@ def plan(argv, evidence):
 
 
 def main(argv):
+    if argv[:1] == ["--quick"]:
+        targets = list(quick_tests(argv[1:]))
+        if not targets:
+            print("No changed package. Shared inputs are tested on ARM64.")
+        for cwd, args in targets:
+            if cwd == "lampOS":
+                # Free the hosted runner's Clippy output before linking workspace tests.
+                subprocess.run(["cargo", "clean", "--profile", "dev"], cwd=cwd, check=True)
+            command = ["cargo", "test", "--locked", *args, "--", "--test-threads=1"]
+            print(cwd, *command, flush=True)
+            subprocess.run(command, cwd=cwd, check=True)
+        return
     if argv == ["--filter"]:
         result = validate({key: os.environ.get("PICKED_" + key.upper(), "")
                            for key in full()})
