@@ -1384,7 +1384,7 @@ the peaks' and the unseat reader's own;
 not yet on a lamp.
 
 The pose lamp-4ace is given is the old runtime's idle pose
-(`hal/recordings/idle.csv`, first frame): head pitch 1,772, shoulder 2,657,
+(`crates/body/recordings/idle.csv`, first frame): head pitch 1,772, shoulder 2,657,
 elbow 2,602, with this lamp's own roll and yaw. Its folded arm reads 2,048
 and 2,047. On 2026-10-09 the old runtime saved a pose of this lamp with the
 shoulder at 2,658 and the elbow at 2,650, so it has stood there; nothing
@@ -1560,7 +1560,7 @@ the voice, Expression and lamp-skills (each with `energy_in::EnergyIn`, the body
 
   Level 5 is almost V1 and never past it (the lead, 21 Nov): no joint swings, peak to peak over
   all a level plays, past V1's own swing of it over all of its recording (`clips::V1_SWING`, which
-  the generator writes from `hal/recordings`), and no safety bound is loosened for it. Each
+  the generator writes from `crates/body/recordings`), and no safety bound is loosened for it. Each
   joint's gain is the least of the level's size; what takes the farthest frame of the stretch V2
   cut, as that level plays it, to the reach (the rest of a longer recording held at the reach);
   what swings the joint as far as V1 did (never under x1: a joint the generator's own gains already
@@ -2357,7 +2357,7 @@ head, a greeting, a laugh, a shy dip, a stretch (`src/clips.rs`, with the
 frames in `src/clips/data.rs`). Each is frames of offsets in encoder counts
 for head pitch, head roll, base yaw, shoulder and elbow, a fixed time apart,
 beginning and ending at nothing. They were recorded on the old runtime
-(`hal/recordings/NAME.csv`) and are generated from those files by
+(`crates/body/recordings/NAME.csv`) and are generated from those files by
 `crates/body/tools/generate_clips.py`. These seven keep 35 to 60% of each one's size, and every clip is
 slowed until no joint is asked to go faster than 900, 1,300, 1,000, 800
 and 800 counts a second:
