@@ -109,6 +109,12 @@ fn probe_options(
 
 fn run() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if matches!(
+        args.first().map(String::as_str),
+        Some("serve" | "worker" | "directed" | "stt-check" | "probe-cascade")
+    ) {
+        lamp_voice::call_name::load()?;
+    }
     // The voice runs only as a command on its list, and a worker only in a
     // role on it: the lists the records guard knows too
     // (lamp-voice-processes, #1071).

@@ -1075,9 +1075,10 @@ impl Catalog {
         if let Some(found) = exact(heard) {
             return Some(found);
         }
-        let words = lower_words(heard);
+        let request = crate::call_name::without_call(heard);
+        let words = lower_words(request);
         let body = speech::after_greeting(&words);
-        if body.len() < words.len() {
+        if request.len() < heard.len() || body.len() < words.len() {
             let line = body.join(" ");
             if let Some(found) = exact(&line) {
                 return ask_refused(&line).is_none().then_some(found);

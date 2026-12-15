@@ -60,8 +60,6 @@ const MAX_MESSAGE: usize = 1 << 20;
 /// key term as V1 boosts it: without it, on lamp-52e6 on 2026-10-15, "Hey
 /// Lamp" came back as "Palin", "Palan" and "Len", and the model took the
 /// question for other people's talk.
-// ponytail: the name is the character's own ("Lamp"); a lamp renamed
-// would pass its name here.
 /// The unit's own key terms follow the name ([`SecondConfig::stt_key_terms`]).
 /// With `fillers`, the service keeps "um" and "uh" in its words
 /// ([`SttStream::connect_hearing_fillers`]).
@@ -87,7 +85,7 @@ fn query<'a>(
     if fillers {
         query.push(("filler_words", "true"));
     }
-    query.push(("keyterm", "Lamp"));
+    query.push(("keyterm", crate::call_name::name()));
     query.extend(key_terms.iter().map(|term| ("keyterm", term.as_str())));
     query
 }
@@ -1871,6 +1869,17 @@ mod tests {
         };
         assert_eq!(offers(PauseChat::default()), 2);
         assert_eq!(offers(PauseChat::soon()), 3);
+    }
+
+    #[test]
+    fn robot_call_name_is_the_first_speech_hint() {
+        crate::call_name::reachy();
+        let query = query(None, &[], false);
+        assert_eq!(
+            query.iter().find(|(key, _)| *key == "keyterm"),
+            Some(&("keyterm", "Reachy Mini"))
+        );
+        assert!(!query.contains(&("keyterm", "Lamp")));
     }
 
     const QUERY: &str = "model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1\

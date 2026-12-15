@@ -1772,3 +1772,27 @@ fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_agai
         );
     }
 }
+
+#[test]
+fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
+    let _one = crate::provider_worker::tests::one_thread();
+    crate::call_name::reachy();
+    for (line, admitted) in [
+        ("Hey Reachy Mini, what time is it?", true),
+        ("Hi, Reachy Mini!", true),
+        ("Hello Reachy Mini", true),
+        ("Hey Lamp, what time is it?", false),
+        ("Hey Reachy Miniature", false),
+        ("Tell me about Hello Reachy Mini", false),
+        ("Reachy Mini, what time is it?", false),
+    ] {
+        let verdict = judged(
+            &mut heeding(true, None),
+            9,
+            monotonic_us(),
+            line,
+            signs(None, crate::room_told::Room::Unknown, vec![]),
+        );
+        assert_eq!(verdict.is_none(), admitted, "{line}: {verdict:?}");
+    }
+}
