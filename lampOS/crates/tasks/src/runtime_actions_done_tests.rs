@@ -119,6 +119,7 @@ impl ReceiptOwner {
         )
         .unwrap();
         let current = Arc::new(Mutex::new(Report {
+            actions: BTreeMap::new(),
             updated: Instant::now(),
             summary: engine.summary(),
             requests: 0,

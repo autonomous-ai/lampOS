@@ -49,6 +49,7 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 sim-paths = ["lamp-agent-gateway/sim-paths"]
 
 [dev-dependencies]
+lamp-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 # The direct path's tests against the real Hermes adapter and its scripted
 # API server (`lamp_agent_gateway::hermes::fake`).

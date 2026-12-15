@@ -6542,11 +6542,8 @@ fn with_the_switch_the_eyes_camera_is_permitted_with_the_microphone_through_the_
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
-        let permit = directory.join("permit.sock");
-        let _eyes = std::os::unix::net::UnixDatagram::bind(&permit).unwrap();
-        TEST_EYES.with(|eyes| {
-            *eyes.borrow_mut() = Some(crate::body_link::EyesLink::to(permit).unwrap())
-        });
+        let bus = lamp_bus::Bus::new(directory.join("bus")).unwrap();
+        TEST_EYES.with(|eyes| *eyes.borrow_mut() = Some(crate::body_link::EyesLink::on(bus)));
         TEST_CAMERA_FOLLOWS_EYES.with(|follows| follows.set(on));
         let run = run(Script::question(Live::Answer(12)));
         TEST_CAMERA_FOLLOWS_EYES.with(|follows| follows.set(false));

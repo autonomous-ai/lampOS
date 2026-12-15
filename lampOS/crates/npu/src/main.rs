@@ -221,6 +221,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             .as_ref()
             .map_or("not set", |source| source.base.as_str())
     );
+    let bus = lamp_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> lamp_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
     // `faces`, for lamp-eyes alone, on its own socket and thread (#8964).
@@ -242,6 +243,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             conditions.clone(),
         )?),
     };
+    lamp_npu::services::start(bus, service.clone(), faces.clone(), conditions.clone())
+        .map_err(|e| format!("NPU bus services: {e}"))?;
     let ticking = service.clone();
     std::thread::spawn(move || {
         let mut apps_at: Option<Instant> = None;
