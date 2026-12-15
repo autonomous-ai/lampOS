@@ -125,3 +125,6 @@ test = true
 [[example]]
 name = "stop_words_stt_replay"
 test = true
+
+[build-dependencies]
+lamp-voice-rule-check = { path = "rule-check" }
