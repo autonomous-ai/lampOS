@@ -101,6 +101,11 @@ const LOST_US: u64 = 6_000_000;
 const FACE_SIDE: f32 = 0.1;
 /// It goes back to the pose's own direction at this many counts a second.
 const RETURN: f32 = 60.0;
+/// Resting this long after the last listening, thinking or speaking, the
+/// gaze lets go even with the face still in view: a person who sits there
+/// quietly is not stared at. Thinking is not the end of a talk: the lamp
+/// looks at them while it thinks and answers.
+const LET_GO_US: u64 = 2_500_000;
 
 #[derive(Clone, Debug)]
 pub struct Gaze {
@@ -115,6 +120,8 @@ pub struct Gaze {
     /// Where across the picture the last face was, with `face_at`.
     face_x: Option<f32>,
     last_us: Option<u64>,
+    /// When the mood last was listening, thinking or speaking.
+    attended_at: Option<u64>,
 }
 
 impl Gaze {
@@ -127,6 +134,7 @@ impl Gaze {
             face_at: None,
             face_x: None,
             last_us: None,
+            attended_at: None,
         }
     }
 
@@ -161,6 +169,13 @@ impl Gaze {
             None => {}
         }
         let attending = matches!(mood, Mood::Listening | Mood::Speaking);
+        if attending || mood == Mood::Thinking {
+            self.attended_at = Some(now_us);
+        }
+        let done = mood == Mood::Resting
+            && self
+                .attended_at
+                .is_some_and(|at| now_us.saturating_sub(at) > LET_GO_US);
         // Sights are kept while the head is still, listened to or not, so
         // the turn to somebody who begins to talk is made at once and not
         // after the listening pose and three new looks. Nothing moves until
@@ -191,7 +206,7 @@ impl Gaze {
         let lost = self
             .face_at
             .is_none_or(|at| now_us.saturating_sub(at) > LOST_US);
-        if lost || !awake {
+        if lost || !awake || done {
             for offset in &mut self.offset {
                 *offset -= offset.clamp(-RETURN * step, RETURN * step);
             }
@@ -504,6 +519,43 @@ mod tests {
             gaze.step(None, Mood::Listening, true, 20_000, now),
             [0.0; 2]
         );
+    }
+
+    #[test]
+    fn it_lets_go_a_moment_after_the_talk_even_with_the_person_still_there() {
+        let face = Some(Seen {
+            face: Some(Sight {
+                x: 0.6,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        });
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        let mut offset = [0.0; 2];
+        for _ in 0..3 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Listening, true, 5_000_000, now);
+        }
+        assert!(offset[0] > 100.0, "{offset:?}");
+        // Thinking, as long as it takes, is still looking at them.
+        for _ in 0..60 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Thinking, true, 5_000_000, now);
+        }
+        assert!(offset[0] > 100.0, "{offset:?}");
+        // At rest the head stays a moment, then goes back, face or not.
+        let turned = offset[0];
+        for _ in 0..10 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Resting, true, 5_000_000, now);
+        }
+        assert_eq!(offset[0], turned, "not at once");
+        for _ in 0..40 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Resting, true, 5_000_000, now);
+        }
+        assert_eq!(offset, [0.0; 2]);
     }
 }
 
