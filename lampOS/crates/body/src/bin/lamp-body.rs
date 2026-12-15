@@ -2181,6 +2181,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         // The app's reach reads the servos' own ranges, so it turns them on, only where it is taken (the map read and
         // holding): the switch alone changes nothing (the reviewer-lead's P1 on #8983).
         own_ranges: own_ranges_on,
+        rest_lets_go: lamp_body::body::rest_lets_go_from(
+            std::env::var(lamp_body::body::REST_LETS_GO).ok().as_deref(),
+        ),
         // #7513's switch-on: the wide reach only behind the map's guard, and only for the joints it holds.
         app_reach: app_reach_on,
         strain_guard: lamp_body::body::strain_guard_from(

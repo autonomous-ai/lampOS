@@ -1220,6 +1220,29 @@ started again, and the arm may need looking at" (`Glimpse::cannot_lift`).
 The voice doesn't say this line; it shows on the lamp's health. A sit-down
 of an arm that did lift is as before: nothing let go, no count.
 
+### Let go at rest (`LAMP_BODY_REST_LETS_GO=on`, lamp body v2)
+
+Off unless exactly `on`; no product unit sets it. A lamp folded for two
+seconds (`REST_LET_GO_STEPS`) with nothing asked of it has torque off on all
+five servos, so that they cool (the hardware lead, 15 Dec 2026: "rest mode
+always release servo to reduce heat"). From a second on Expression's breath
+and glances are not followed, so the head is home and still first, and it
+does not breathe while let go. Only a lamp that lies on its stops is let go:
+the arm within `LET_GO_NEAR` (20) of folded and the head's pitch of its home;
+else it holds, and the journal says so once. Not while a program holds it
+(lamp-control's lease), while it prepares to be unplugged or while it talks.
+
+Let go, every joint is one left as it is (`Bus::left`): read and watched
+every step, its heat and the seat's cooling counted as before, and written
+nothing, since a goal would turn its torque back on. A mood, its name,
+somebody in front of it, a tap, a gesture or a lease takes it up again
+(`take_hold`: each goal where the joint lies, then torque on, read back after
+100 ms), and it goes on from there; the ask is not lost. Moved by a hand
+meanwhile (the arm more than 20 from folded, the base or the head more than
+`REST_MOVED`, 60, from where it lay), it starts again from where it lies, as
+after a power cut: it folds first, wakes, and stands if it was asked up. A
+stop leaves it let go. The report counts each (`rest_releases`).
+
 ### A stand the arm can't reach is eased (#7289)
 
 Always on. Fully stood up (`stand` 1.0) and asked its stand goal and nothing

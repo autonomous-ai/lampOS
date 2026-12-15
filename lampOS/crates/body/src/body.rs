@@ -513,6 +513,30 @@ pub fn seat_cools_from(value: Option<&str>) -> bool {
 /// it may stand again after its minute, as before.
 pub const STRAIN_REST_COOLS: &str = "LAMP_BODY_STRAIN_REST_COOLS";
 
+/// `LAMP_BODY_REST_LETS_GO=on` (lamp body v2, the hardware lead on 15 Dec
+/// 2026: "rest mode always release servo to reduce heat"): a lamp folded and
+/// still with nothing asked of it for [`REST_LET_GO_STEPS`] has torque off on
+/// all five until something is asked of it. Folded, the arm lies on its stops
+/// and the head beside the base, so nothing falls. Off: it holds, as before.
+pub const REST_LETS_GO: &str = "LAMP_BODY_REST_LETS_GO";
+
+/// Whether a value of [`REST_LETS_GO`] turns it on.
+pub fn rest_lets_go_from(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// Whether a count is none, so that a report without one is as it was.
+fn never(count: &u32) -> bool {
+    *count == 0
+}
+
+/// Steps folded and still, nothing asked, before the lamp is let go at rest:
+/// two seconds. Expression is not followed from half of them on, so that the
+/// head comes home and lies still first.
+const REST_LET_GO_STEPS: u16 = 100;
+/// Steps before a let-go at rest whose torque-off failed is tried again.
+const REST_LET_GO_AGAIN: u16 = 500;
+
 /// Whether a value of [`STRAIN_REST_COOLS`] turns it on.
 pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
     value == Some("on")
@@ -1426,6 +1450,9 @@ pub struct Limits {
     /// the lamp held. The product's unit never passes it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub let_go_at_stop: bool,
+    /// [`REST_LETS_GO`]: torque off on all five while it rests folded.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rest_lets_go: bool,
     /// `--folded-arm` given alone with `let_go_at_stop` (#1682): the
     /// shoulder and elbow counts a person confirmed folded, never this run's
     /// own read of where the arm is. A let-go run found outside its start
@@ -1693,6 +1720,7 @@ impl Limits {
         give_way: None,
         limp: false,
         let_go_at_stop: false,
+        rest_lets_go: false,
         let_go_folded_arm: None,
         refused_let_go: false,
         rest_glance: false,
@@ -2113,6 +2141,13 @@ pub struct BodyReport {
     /// Times a folded arm was let go and taken back where it lay after a
     /// sit-down for a strain (#4390).
     pub arm_releases: u16,
+    /// Times all five were let go at rest (`Limits::rest_lets_go`).
+    #[serde(skip_serializing_if = "never")]
+    pub rest_releases: u32,
+    /// Let go at rest and moved by a hand meanwhile: it starts again from
+    /// where it lies (`run_until_stopped`).
+    #[serde(skip)]
+    moved_at_rest: bool,
     /// The arm joint it gave up standing for (`Glimpse::cannot_lift`).
     pub cannot_lift: Option<&'static str>,
     /// What waking did, if it had to.
@@ -2458,6 +2493,9 @@ const ARM_GOAL_STEP: u16 = 50;
 /// already a surprise, so that an arm a little short of folded (40 counts
 /// up, say) keeps holding rather than dropping (the reviewer on #1776).
 const LET_GO_NEAR: u16 = 20;
+/// A head or base joint this far from where it lay when the lamp was let go
+/// at rest was moved by a hand: the start's own way brings it home.
+const REST_MOVED: u16 = 60;
 
 /// The arm is down: shoulder and elbow each within `LET_GO_NEAR` of their
 /// folded counts. The one bound every let-go uses (#1682).
@@ -2647,6 +2685,9 @@ struct Bus<'a, P, R> {
     /// start is the same recovery, and brings the head and the base home
     /// from anywhere (`RECOVER_REACH`) as a start that folded the arm does.
     after_arm_wait: bool,
+    /// Moved by a hand while let go at rest and then asked up: the run that
+    /// starts again folds it first, and stands it once it has.
+    asked_up: bool,
     /// The farthest from the last written goal an arm goal is eased toward
     /// (`ARM_EASE_REACH`, more with a move's app reach).
     ease_reach: u16,
@@ -2727,6 +2768,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             runtime,
             arm_windows: arm_windows(standing),
             after_arm_wait: false,
+            asked_up: false,
             ease_reach: ARM_EASE_REACH,
             windows: [(0, 4_095); 5],
             ranges: [(0, 4_095); 5],
@@ -5785,9 +5827,27 @@ fn run_until_stopped(
     // so and starts again once the pose is in range, until asked to stop.
     let mut said = None;
     let mut asked_since = None;
+    let mut rest_releases = 0u32;
     while matches!(report.stop, Stop::Refused { .. })
-        && let Some(wait) = report.pose_wait.take()
+        && (report.moved_at_rest || report.pose_wait.is_some())
     {
+        rest_releases = rest_releases.saturating_add(report.rest_releases);
+        let Some(wait) = report.pose_wait.take() else {
+            // Moved by a hand while it was let go at rest: the start folds
+            // it and wakes it from wherever it lies, as after a power cut.
+            report = run_on(
+                &mut bus,
+                limits,
+                home,
+                standing,
+                looking,
+                &mut news,
+                &mut asked,
+                &mut watch,
+                report.steps,
+            );
+            continue;
+        };
         said = Some(wait.say);
         let since = *asked_since.get_or_insert_with(|| bus.runtime.now());
         if let Err(stop) = wait_in_range(
@@ -5815,6 +5875,7 @@ fn run_until_stopped(
         );
     }
     report.refused_let_go = said;
+    report.rest_releases = report.rest_releases.saturating_add(rest_releases);
     report.bad_reads = bus.bad_reads;
     report.bad_temperatures = bus.bad_temperatures;
     report.temperature_flaps = bus.temperature_flaps;
@@ -5893,6 +5954,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         torque_writes: 0,
         torque_given: Vec::new(),
         arm_releases: 0,
+        rest_releases: 0,
+        moved_at_rest: false,
         cannot_lift: None,
         woke: None,
         force_writes: 0,
@@ -7343,6 +7406,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // its own protection: only then does taking it back clear the mark
     // (the local leader's P2 on #5047).
     let mut limp_left = false;
+    // Let go at rest (`Limits::rest_lets_go`): which joints were already left
+    // as they were when it was, and where each lay; the steps to wait after a failed let-go, and
+    // whether why it is not let go was said.
+    let mut rest_off: Option<([bool; 5], [u16; 5])> = None;
+    let mut rest_off_wait = 0u16;
+    let mut rest_held_said = false;
     // Looks in a row in which its eyes reported a face.
     let mut faces_running = 0u8;
     // When a lamp standing at rest next shifts by itself, what draws when
@@ -7565,6 +7634,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Found standing: it stays up as if it had just been spoken to.
         awake_until = Some(started + up.awake);
     }
+    if std::mem::take(&mut bus.asked_up)
+        && let Some(up) = standing
+    {
+        awake_until = Some(started + up.awake);
+    }
 
     let mut unplug_latched = false;
     let mut unplug_previous: Option<[u16; 5]> = None;
@@ -7586,6 +7660,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, asked_by, asked_source) = asked();
         test_misses = test_misses.max(asked_now.missed_by_test);
+        // About to be let go at rest, or let go: Expression's breath and
+        // glances are not followed, so the head lies home and still.
+        if limits.rest_lets_go && down_steps >= REST_LET_GO_STEPS / 2 && !asked_now.held {
+            asked_now.expression = None;
+        }
         // A new energy level only once settled, so that a cap never drops
         // under a joint still moving: no gesture playing or waiting, the
         // pose's filter still and the arm up or down.
@@ -8270,6 +8349,158 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 resting_steps = 0;
                 glance_from = None;
                 asleep = [false; 3];
+            }
+        }
+        // Let go at rest (`Limits::rest_lets_go`): torque off on all five while
+        // it lies folded with nothing asked of it. Each is then a joint left as
+        // it is (`Bus::left`): read and followed every step, written nothing.
+        let rest_ends = awake_now
+            || stand > 0.0
+            || stand_velocity != 0.0
+            || mood != Mood::Resting
+            || asked_now.held
+            || unplug_latched
+            || test_held;
+        rest_off_wait = rest_off_wait.saturating_sub(1);
+        if let Some((left, lay)) = rest_off
+            && (rest_ends || leaving.is_some())
+            && let Some(up) = standing
+            && let Some(last) = report.last
+        {
+            if leaving.is_some() {
+                // Asked to stop: it is down and stays let go.
+                left_as_is = true;
+                report.let_go_at_stop = true;
+                break leave_for.take().unwrap_or(Stop::Cancelled);
+            }
+            (rest_off, bus.left) = (None, left);
+            let moved = !arm_folded(&last, up.folded)
+                || COMMANDED.into_iter().any(|joint| {
+                    !left[joint.index()]
+                        && last[joint.index()].position.abs_diff(lay[joint.index()]) > REST_MOVED
+                });
+            let joints: Vec<Joint> = Joint::ALL
+                .into_iter()
+                .filter(|joint| !left[joint.index()])
+                .collect();
+            let taken = if moved {
+                Err(Stop::Refused {
+                    why: "moved while it was let go at rest".into(),
+                })
+            } else {
+                // Judged from where each lies, not from the goal it had.
+                for joint in &joints {
+                    bus.goals[joint.index()] = None;
+                }
+                take_hold(bus, &mut report, &joints, &last)
+            };
+            let now = match taken {
+                Ok(now) => now,
+                // By a hand, before or as its torque came on: started again
+                // from where it lies.
+                Err(Stop::Refused { why }) => {
+                    eprintln!(
+                        "lamp-body: step {}: let go at rest and not where it was ({why}): it starts again from where it lies",
+                        report.steps
+                    );
+                    left_as_is = true;
+                    report.moved_at_rest = true;
+                    bus.asked_up = awake_now;
+                    break Stop::Refused { why };
+                }
+                Err(stop) => break stop,
+            };
+            // Torque off and on may clear a flag, never raise one.
+            if let Some(joint) = joints.iter().find(|joint| {
+                let (was, is) = (found[joint.index()].status, now[joint.index()].status);
+                is != 0 && is != was
+            }) {
+                break Stop::Status {
+                    joint: joint.id(),
+                    found: found[joint.index()].status,
+                    now: now[joint.index()].status,
+                };
+            }
+            for index in 0..5 {
+                found[index].status = now[index].status;
+            }
+            written = COMMANDED.map(|joint| now[joint.index()].position);
+            commanded = written.map(f32::from);
+            (wanted_of, velocity, goals) = (commanded, [0.0; 3], written);
+            arm_written = ARM.map(|joint| now[joint.index()].position);
+            if arm_rests {
+                arm_goals = arm_written;
+            }
+            (resting_steps, relaxed, asleep, arriving) = (0, false, [false; 3], [0; 3]);
+            stalls = [Stall::default(); 5];
+            eprintln!(
+                "lamp-body: step {}: taken up again from its rest (torque on)",
+                report.steps
+            );
+        } else if limits.rest_lets_go
+            && rest_off.is_none()
+            && !rest_ends
+            && leaving.is_none()
+            && !blind
+            && !slumped
+            && !limp_base
+            && arm_rests
+            && down_steps >= REST_LET_GO_STEPS
+            && rest_off_wait == 0
+            && playing.is_none()
+            && pending.is_none()
+            && slump_again.is_none()
+            && easing.iter().all(|left| *left == 0)
+            && velocity.iter().all(|speed| speed.abs() < 3.0)
+            && let Some(up) = standing
+            && let Some(last) = report.last
+        {
+            // Only what lies on its stops is let go: the arm folded, and the
+            // head, which its own weight turns down, no higher than a hair
+            // over its home. Yaw and roll carry nothing.
+            let head = last[Joint::WristPitch.index()].position;
+            if !arm_folded(&last, up.folded)
+                || (home_now[0] - f32::from(head)).abs() > f32::from(LET_GO_NEAR)
+            {
+                if !rest_held_said && down_steps >= REST_LET_GO_STEPS * 5 {
+                    rest_held_said = true;
+                    eprintln!(
+                        "lamp-body: step {}: not let go at rest: shoulder {}, elbow {} and head pitch {head} for a fold at {:?} and a home at {:.0}",
+                        report.steps,
+                        last[ARM[0].index()].position,
+                        last[ARM[1].index()].position,
+                        up.folded,
+                        home_now[0]
+                    );
+                }
+            } else {
+                let left = bus.left;
+                let joints: Vec<Joint> = Joint::ALL
+                    .into_iter()
+                    .filter(|joint| !left[joint.index()])
+                    .collect();
+                if let Some(detail) = torque_off(bus, &mut report, &mut joints.clone()) {
+                    // As `release_arm`: a joint whose answer was lost may be
+                    // limp, and torque on to one still holding does nothing.
+                    for joint in joints {
+                        report.torque_writes = report.torque_writes.saturating_add(1);
+                        let _ = bus.write_patiently(joint, &torque_write(joint, 1));
+                    }
+                    rest_off_wait = REST_LET_GO_AGAIN;
+                    eprintln!(
+                        "lamp-body: step {}: letting it go at rest failed: {detail}",
+                        report.steps
+                    );
+                } else {
+                    rest_off = Some((left, last.map(|sample| sample.position)));
+                    bus.left = [true; 5];
+                    rest_held_said = false;
+                    report.rest_releases = report.rest_releases.saturating_add(1);
+                    eprintln!(
+                        "lamp-body: step {}: let go at rest (torque off on all five)",
+                        report.steps
+                    );
+                }
             }
         }
         if resting_steps == 0 {
@@ -9657,6 +9888,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         reach_releasing |= reach_holds;
+        // Let go at rest, nothing is asked: a goal would turn torque on.
+        if rest_off.is_some() {
+            (goals, arm_goals) = (written, arm_written);
+        }
         still_steps = if goals != written || arm_goals != arm_written {
             0
         } else {
@@ -9742,6 +9977,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let at = samples[joint.index()].position;
                 (written[index], commanded[index], velocity[index]) = (at, f32::from(at), 0.0);
             }
+        }
+        if rest_off.is_some() {
+            arm_written = ARM.map(|joint| samples[joint.index()].position);
         }
         // A write below that fails changes nothing and is tried again.
         let mut failed: Option<String> = None;
