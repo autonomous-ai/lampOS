@@ -44,25 +44,94 @@ async fn ask(chat: &Chat, messages: &[Message]) -> net::Result<Turn> {
     Ok(turn)
 }
 
-fn cases() -> io::Result<Vec<(&'static str, &'static str, &'static str)>> {
-    let mut cases = Vec::new();
-    for row in CASES.lines() {
+const HISTORY: &str = include_str!("tool_history.tsv");
+const HISTORY_COUNT: usize = 40;
+
+struct Case {
+    group: &'static str,
+    expected: &'static str,
+    said: &'static str,
+    prior: Option<(&'static str, &'static str, &'static str)>,
+}
+
+impl Case {
+    fn append(&self, messages: &mut Vec<Message>) {
+        let mut first = None;
+        if let Some((person, lamp, tool)) = self.prior {
+            let mut calls = Vec::new();
+            if self.group == "second_action" {
+                first = Some(tool);
+            } else if tool != "-" {
+                calls.push(crate::thread::KeptCall {
+                    id: "kept-1-0".into(),
+                    name: tool.into(),
+                    args: json!({}),
+                    result: None,
+                });
+            }
+            messages.extend(worker::messages_told(crate::thread::Recent {
+                person: person.into(),
+                lamp: lamp.into(),
+                written: None,
+                room: false,
+                cut: false,
+                calls,
+            }));
+        }
+        messages.push(Message::user(self.said));
+        // Begin the measured round after the first action of this same request.
+        if let Some(name) = first {
+            let call = ToolCall {
+                id: "first".into(),
+                name: name.into(),
+                args: json!({}),
+                extra: None,
+            };
+            messages.push(Message::assistant_calls(None, &[call]));
+            messages.push(Message::tool(
+                "first",
+                json!({"ok":true,"done":true}).to_string(),
+            ));
+        }
+    }
+}
+
+fn cases(history: bool) -> io::Result<Vec<Case>> {
+    let (data, count) = if history {
+        (HISTORY, HISTORY_COUNT)
+    } else {
+        (CASES, FIRST)
+    };
+    let mut rows = Vec::new();
+    for row in data.lines() {
         let fields: Vec<_> = row.split('\t').collect();
-        let [group, expected, said] = fields.as_slice() else {
-            return Err(io::Error::other("bad tool-use row"));
+        let (group, expected, said, prior) = match fields.as_slice() {
+            &[g, e, s] if !history => (g, e, s, None),
+            &[g, e, s, user, reply, tool] if history => (g, e, s, Some((user, reply, tool))),
+            _ => return Err(io::Error::other("bad tool-use row")),
         };
-        cases.push((*group, *expected, *said));
+        rows.push(Case {
+            group,
+            expected,
+            said,
+            prior,
+        });
     }
-    if cases.len() != FIRST {
-        return Err(io::Error::other("expected 200 rows"));
+    if rows.len() != count {
+        return Err(io::Error::other("unexpected tool-use case count"));
     }
-    Ok(cases)
+    Ok(rows)
 }
 
 /// Use the running virtual lamp's existing provider paths and tool catalogs.
 /// A new file is required even after an interrupted run. There is no resume.
-pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()> {
-    let rows = cases()?;
+pub async fn run(provider: &Path, second: &Path, output: &Path, history: bool) -> io::Result<()> {
+    let rows = cases(history)?;
+    let limit = if history {
+        HISTORY_COUNT
+    } else {
+        FIRST + FOLLOW
+    };
     let flags = crate::tools::arguments_from_environment();
     let (settings, rest) = crate::tools::take(&flags)?;
     if !rest.is_empty()
@@ -75,8 +144,11 @@ pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()
         ));
     }
     let tools = worker::chat_tools(&settings, &[], true);
-    for (_, name, _) in &rows {
-        if *name != "none" && !tools.iter().any(|tool| tool.name == *name) {
+    for name in rows.iter().flat_map(|row| {
+        std::iter::once(row.expected)
+            .chain(row.prior.map(|(_, _, tool)| tool).filter(|t| *t != "-"))
+    }) {
+        if name != "none" && !tools.iter().any(|tool| tool.name == name) {
             return Err(io::Error::other(format!(
                 "missing declaration {name}, no requests sent"
             )));
@@ -109,19 +181,20 @@ pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()
     writeln!(
         log,
         "{}",
-        json!({"model":model,"cases":FIRST,"max_calls":FIRST+FOLLOW})
+        json!({"model":model,"cases":rows.len(),"max_calls":limit})
     )?;
     let mut calls = 0;
     let mut failures = 0;
     let mut follow = 0;
-    for (index, (group, expected, said)) in rows.into_iter().enumerate() {
+    for (index, row) in rows.into_iter().enumerate() {
+        let (group, expected) = (row.group, row.expected);
         let id = index + 1;
         let clock = "\n\nIt is Monday 16 November 2026 at 08:00 in Ho Chi Minh City. One person is at the desk.";
         let mut messages = worker::system_message(&context, Some(clock), "", None, None).messages();
         messages.push(Message::system(worker::call_note(true)));
-        messages.push(Message::user(said));
+        row.append(&mut messages);
         for phase in ["choice", "failed_tool"] {
-            if calls >= FIRST + FOLLOW {
+            if calls >= limit {
                 return Err(io::Error::other("budget exhausted"));
             }
             calls += 1;
@@ -146,7 +219,8 @@ pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()
                 json!({"id":id,"phase":phase,"group":group,"expected":expected,"tools":names,"text":turn.text,"before_call_bytes":turn.before_call})
             )?;
             // Preselect one in four tool requests across every category.
-            if phase != "choice"
+            if history
+                || phase != "choice"
                 || expected == "none"
                 || index % 4 != 0
                 || turn.calls.is_empty()
@@ -176,20 +250,40 @@ mod tests {
     use super::*;
     #[test]
     fn fixed_mix_and_budget() {
-        let rows = cases().unwrap();
+        let rows = cases(false).unwrap();
         let mut lines = std::collections::BTreeSet::new();
         assert!(
             rows.iter()
-                .all(|(_, _, s)| !s.is_empty() && lines.insert(*s))
+                .all(|row| !row.said.is_empty() && lines.insert(row.said))
         );
-        assert_eq!(rows.iter().filter(|(_, n, _)| *n == "none").count(), 40);
+        assert_eq!(rows.iter().filter(|row| row.expected == "none").count(), 40);
         assert_eq!(
             rows.iter()
                 .step_by(4)
-                .filter(|(_, n, _)| *n != "none")
+                .filter(|row| row.expected != "none")
                 .count(),
             FOLLOW
         );
         assert_eq!(FIRST + FOLLOW, 240);
+    }
+
+    #[test]
+    fn history_rounds_have_one_pending_action() {
+        let rows = cases(true).unwrap();
+        for group in ["follow_up", "correction", "second_action", "after_refusal"] {
+            assert_eq!(rows.iter().filter(|r| r.group == group).count(), 10);
+        }
+        for row in rows {
+            let mut messages = Vec::new();
+            row.append(&mut messages);
+            let roles: Vec<_> = messages.iter().map(|m| m.role).collect();
+            let expected: &[&str] = match row.group {
+                "second_action" => &["user", "assistant", "user", "assistant", "tool"],
+                "after_refusal" => &["user", "assistant", "user"],
+                _ => &["user", "assistant", "tool", "assistant", "user"],
+            };
+            assert_eq!(roles, expected);
+            assert_ne!(row.expected, "none");
+        }
     }
 }

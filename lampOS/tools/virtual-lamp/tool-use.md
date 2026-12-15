@@ -65,3 +65,37 @@ order. It does not establish what was played through a speaker. The
 failure challenge scores free wording after a simulated error, with no
 prepared spoken result. These subsets overlap the first-response totals
 and must not be added together.
+
+## Forty requests with history
+
+The separate history run uses the same model and declarations as the
+200-case baseline. It adds exactly one measured round per request, with
+no follow-up, retry or model judge. The two runs together allow at most
+280 sends under [the history ruling](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7743576034).
+Do not rerun the baseline. Keep one runner and a fresh, private history log.
+
+    python3 -B tool-use.py --history
+    docker exec -i "$container" bash -s -- --history < tool-use.sh
+    log="${LAMPOS_VIRTUAL_HOME:-$HOME/.lampos-virtual}/memory/tool-history-10529.jsonl"
+    python3 -B tool-use.py --history "$log" --review
+    python3 -B tool-use.py --history "$log" --labels /path/to/history-labels.json
+
+The columns in `tool_history.tsv` are group, expected function, current
+request, earlier request, earlier reply and a function name or dash.
+Each group has ten independent cases. The voice worker formats each
+synthetic exchange as remembered speech.
+
+- Follow-ups refer back to a completed light or volume action.
+- Corrections replace an earlier instruction after that action succeeded.
+- Two-action requests start after the first action has returned a synthetic
+  success in this turn. The named fixture function is this first action.
+  Score the remaining action only. This tests continuing a multi-action
+  request once, without measuring how the first function was chosen.
+- After a refusal the person asks for an available action. The dash means
+  the earlier exchange contains no tool call.
+
+No current action under test succeeds. Count a completion claim for that
+action even alongside a call. A reference to the earlier success or the
+first completed action alone is supported. Use the same local review
+labels and error exclusions as for the baseline. Keep the case sets and
+their denominators separate.

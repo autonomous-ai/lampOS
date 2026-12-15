@@ -2,6 +2,11 @@
 # Run once INSIDE an already configured, isolated virtual lamp.
 set -euo pipefail
 umask 077
+output=/memory/tool-use-10529.jsonl
+if (( $# )); then
+    if [[ $# != 1 || $1 != --history ]]; then echo 'Expected only --history' >&2; exit 2; fi
+    output=/memory/tool-history-10529.jsonl
+fi
 shopt -s nullglob
 lamps=(/lamp/h.*/.lampsim-try-*)
 if (( ${#lamps[@]} != 1 )); then echo 'Need one running virtual lamp' >&2; exit 2; fi
@@ -22,4 +27,4 @@ export LAMP_MEMORY_SOCKET="$HOME/mem/memory.sock"
 export LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SPEAK=skill LAMP_TIMER_ASKS_HOW_LONG=on
 export LAMP_TASKS_DIR="$dir/tasks" LAMP_TASKS_TARGET=lamp LAMP_TASKS_AFTER_NEWS=on
 exec /usr/local/bin/lamp-voice probe-tool-use "$CREDENTIALS_DIRECTORY/provider.json" \
-    "$CREDENTIALS_DIRECTORY/second.json" /memory/tool-use-10529.jsonl
+    "$CREDENTIALS_DIRECTORY/second.json" "$output" "$@"

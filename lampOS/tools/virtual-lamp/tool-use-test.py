@@ -16,6 +16,30 @@ class Probe(unittest.TestCase):
         self.assertEqual(len(set(group for group, _, _ in rows.values())), 9)
         self.assertEqual(sum(i % 4 == 1 and name != 'none' for i, (_,name,_) in rows.items()), 40)
 
+    def test_history_budget_and_order(self):
+        cases = probe['cases'](True)
+        self.assertEqual(len(cases), 40)
+        with TemporaryDirectory() as d:
+            path = Path(d)/'log'
+            log = [dict(cases=40, max_calls=40)]
+            for i, (group, expected, _) in cases.items():
+                log.append(dict(attempt=i, id=i, phase='choice'))
+                log.append(dict(id=i, phase='choice', group=group, expected=expected,
+                                tools=[expected], text='', before_call_bytes=0))
+            path.write_text('\n'.join(map(json.dumps, log)))
+            results = probe['read_log'](path, cases)
+            output = StringIO()
+            with redirect_stdout(output):
+                probe['report'](results, cases, {})
+            self.assertIn('right 40/40', output.getvalue())
+            self.assertIn('missing when needed 0/40', output.getvalue())
+            self.assertNotIn('failed_tool', output.getvalue())
+            for change in [dict(phase='failed_tool'), dict(id=1)]:
+                bad = log[:3] + [dict(log[3], **change)]
+                path.write_text('\n'.join(map(json.dumps, bad)))
+                with self.assertRaises(ValueError):
+                    probe['read_log'](path, cases)
+
     def test_choice(self):
         score = probe['classify']
         self.assertEqual(score('none', []), 'right')
