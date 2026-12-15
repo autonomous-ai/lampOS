@@ -145,7 +145,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     vec![
         function(
             NAMES[0],
-            "Set a relative timer or reminder. Requires a label and a duration supplied by the person, converted to whole seconds. Use set_reminder for local clock times.",
+            "Set a timer or a relative reminder. Require a duration from now and a label from the person. For 'in two minutes', 'in ten minutes', or 'in an hour', supply the requested label and whole seconds (120, 600, or 3600 respectively), never round to a clock time. Use set_reminder for local clock times.",
             json!({"text":text,"seconds":seconds}),
             json!(["text", "seconds"]),
         ),

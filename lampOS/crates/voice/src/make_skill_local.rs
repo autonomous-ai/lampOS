@@ -1818,7 +1818,6 @@ fn make_in_heard(
     // ([`with_heard_kept`]).
     let heard = (made_in != 0).then(|| {
         heard_lines
-            .clone()
             .or_else(|| {
                 crate::thread::THREAD
                     .lock()
@@ -1827,18 +1826,6 @@ fn make_in_heard(
                     .or_else(kept_heard)
             })
             .unwrap_or_default()
-    });
-    // The person's own line alone, for the judge of a made skill with no
-    // word of the ask (#7621): never the newest words heard, another
-    // utterance's, since a false refusal is worse than no check (#6537).
-    let _own = (made_in != 0).then(|| {
-        OwnLine::set(heard_lines.or_else(|| {
-            crate::thread::THREAD
-                .lock()
-                .ok()
-                .and_then(|thread| own_line_for_make(made_in, &thread))
-                .or_else(kept_heard)
-        }))
     });
     make_with_by(
         made_in,
@@ -1929,12 +1916,6 @@ fn kept_heard() -> Option<String> {
 /// make that waited its turn ([`with_heard_kept`]), else the thread's.
 fn heard_for_make(made_in: u64, thread: &crate::thread::Thread) -> Option<String> {
     kept_heard().or_else(|| thread.heard_for(made_in, std::time::Instant::now()))
-}
-
-/// The person's own line for `made_in`, as [`make_in`] reads it: the kept
-/// line of a make that waited its turn, else the thread's own line.
-fn own_line_for_make(made_in: u64, thread: &crate::thread::Thread) -> Option<String> {
-    kept_heard().or_else(|| thread.heard_in_own_line(made_in))
 }
 
 /// [`make_in`], with the line `heard` for it (`None` for no request of the
@@ -2074,13 +2055,6 @@ fn make_with_by(
                     "lamp-voice: a skill made here was changed while it was made: not put on, made again with the change (#7912)"
                 );
                 CHANGED_HERE.set(true);
-                // The judge of a made skill with no word of the ask
-                // (#7621) reads the change's line too.
-                OWN_LINE.with(|own| {
-                    if let Some(Some(line)) = own.borrow_mut().as_mut() {
-                        line.clone_from(&again.heard);
-                    }
-                });
                 request = again.request;
                 heard = Some(again.heard);
             }
@@ -4360,9 +4334,6 @@ fn made_and_journaled_by(
     // within one runs at night without quiet hours (Thirteen's HOLD on
     // #6103); and a write's words and recipients (#6066), with what is
     // linked now for their own address.
-    // The judge of a made skill with no word of the ask (#7621): the
-    // person's own line ([`OwnLine`], or the line given for a make called
-    // here directly), asked of the make's own chat in one short call.
     let given = GIVEN.with(std::cell::RefCell::take);
     let asked = made_skill::Asked {
         request,
@@ -4511,9 +4482,6 @@ fn made_and_journaled_by(
             crate::make_skill_agent::service_asked(&words, || linked_services())
         })
         .flatten();
-    // A make the agent was handed first, as it stands after it: judged not
-    // what was asked (#7621) asked again; else the internet's task and the
-    // model's cannot as any make's.
     let agents_made = |made: Result<Made, Refused>| {
         let made = net_made(
             made,
@@ -5333,30 +5301,6 @@ fn named_make<T>(given: Option<String>, make: impl FnOnce() -> T) -> T {
     make()
 }
 
-thread_local! {
-    /// The person's own line for the voice's make on this thread
-    /// ([`OwnLine`]): `Some(None)` when it isn't known.
-    static OWN_LINE: std::cell::RefCell<Option<Option<String>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// The person's own line for a voice make, held while it runs, then
-/// cleared, so no later make on this thread is judged by it.
-struct OwnLine;
-
-impl OwnLine {
-    fn set(line: Option<String>) -> Self {
-        OWN_LINE.with(|own| own.replace(Some(line)));
-        Self
-    }
-}
-
-impl Drop for OwnLine {
-    fn drop(&mut self) {
-        OWN_LINE.with(|own| own.replace(None));
-    }
-}
-
 /// The model's answer to `brief`, asked on a thread of its own with a
 /// runtime of its own, under the make's [`system`] prompt, made on this
 /// thread with this thread's switches, as is whether its `internet:` line
@@ -5971,7 +5915,6 @@ pub(crate) mod tests {
         let start = std::time::Instant::now();
         thread.person(ASKED, true, start);
         thread.lamp(4, "I'll make the gold one next.", start);
-        assert_eq!(own_line_for_make(4, &thread).as_deref(), Some(ASKED));
         for request in 5..19 {
             thread.person(
                 &format!("what is the weather like, number {request}"),
@@ -5981,15 +5924,13 @@ pub(crate) mod tests {
             thread.lamp(request, "Sunny.", start);
         }
         // The thread has lost it: none, or another line's words.
-        assert_eq!(own_line_for_make(4, &thread), None);
         assert_ne!(heard_for_make(4, &thread).as_deref(), Some(ASKED));
         // Kept at the ask: its own line, for both readings.
         with_heard_kept(Some(ASKED.to_owned()), || {
             assert_eq!(heard_for_make(4, &thread).as_deref(), Some(ASKED));
-            assert_eq!(own_line_for_make(4, &thread).as_deref(), Some(ASKED));
         });
         // Cleared once it ran: any other make reads the thread as before.
-        assert_eq!(own_line_for_make(4, &thread), None);
+        assert_ne!(heard_for_make(4, &thread).as_deref(), Some(ASKED));
     }
 
     /// #7679 with #7660: the owner's queued make, run with no lease, is kept
@@ -6452,14 +6393,7 @@ light = { dim = 1 }
                     };
                     let body = std::str::from_utf8(&body).expect("authenticated chat body is UTF-8");
                     sent.push(body.to_owned());
-                    // A make's brief, its judge's question (#7621), or the
-                    // judgement of a web watch (#9798).
-                    assert!(
-                        body.contains(made_skill::BRIEF_HEAD)
-                            || body.contains("Does the made skill do what was asked?")
-                            || body.contains("You judge, for a desk lamp"),
-                        "{body}"
-                    );
+                    assert!(body.contains(made_skill::BRIEF_HEAD), "{body}");
                     assert!(!body.contains("\"tools\""), "{body}");
                     let reply = if [200, BROKEN, STOPPED_AT_LENGTH].contains(&status) {
                         let (first, rest) = text.split_at(text.len() / 2);
@@ -6490,15 +6424,6 @@ light = { dim = 1 }
             })
         });
         (url, served)
-    }
-
-    /// The bodies a make sent its maker, its judge's questions (#7621)
-    /// left out.
-    pub(crate) fn made_bodies(bodies: Vec<String>) -> Vec<String> {
-        bodies
-            .into_iter()
-            .filter(|body| !body.contains("Does the made skill do what was asked?"))
-            .collect()
     }
 
     #[test]
@@ -6738,20 +6663,6 @@ light = { dim = 1 }
 
     const REQUEST: &str = "make me a skill that dims the light at 10 pm";
 
-    /// #7621: the line heard on c0a4, transcribed whole.
-    pub(crate) const FOURTEEN: &str = "Lamp, make a skill: every day at four fifteen in the morning, look \
-                            up the title of the example dot com web page and tell me what it says.";
-    /// The moon-time DeepSeek made from an old ask in `request`.
-    pub(crate) const MOON_TIME: &str = "```skill.toml\nasks = [\"moon time\"]\nkind = \"installable\"\n\
-                             version = \"1.0.0\"\n[permissions]\nspeak = true\n[[do]]\nsay = { \
-                             text = \"The moon is moving away from Earth, a little more each \
-                             year.\" }\n```\n\n```SKILL.md\n---\nname: moon-time\ndescription: \
-                             A moon fact.\n---\n\n# Moon time\n```\n";
-
-    /// What a voice make with Fourteen's line should have asked.
-    pub(crate) const FOURTEEN_ASK: &str = "every day at 4:15 in the morning, look up the title of the \
-                                example.com web page and tell me what it says";
-
     const NOW: u64 = 1_800_000_000_000;
 
     /// Whether any kept skill in `directory` is on.
@@ -6888,9 +6799,7 @@ light = { dim = 1 }
     #[test]
     fn a_cut_ask_carried_into_the_next_line_makes_one_skill() {
         let (root, keeping) = keeping("one-ask");
-        // The fixture's evening-dim shares no word with the blink ask, so
-        // the make's judge is asked too (#7621, always on): its yes keeps it.
-        let (url, served) = service(vec![(200, good()), (200, "Yes.".to_owned())]);
+        let (url, served) = service(vec![(200, good())]);
         let url_gone = url.clone();
         let asked = manage_helper(&keeping.manage);
         let heard = "make me a skill: when I come back to my desk, blink the light green twice.";
@@ -6929,11 +6838,7 @@ light = { dim = 1 }
             "{second}"
         );
         assert_eq!(take_said_line(), None, "nothing new to say for a cut turn");
-        assert_eq!(
-            served.join().unwrap(),
-            2,
-            "the model was asked once, and its judge once"
-        );
+        assert_eq!(served.join().unwrap(), 1, "a single call to the maker");
         assert_eq!(made_skill::entries(&keeping.directory).len(), 1);
         // Past the window, the same ask is asked of the model again (gone
         // here, so not made).
@@ -7552,14 +7457,7 @@ light = { dim = 1 }
             ("change-only-unheard", None, 7_936_201),
         ] {
             let (root, keeping) = keeping(name);
-            // Each make's judge (#7621, always on) is asked after it, and
-            // says yes: the fixture's evening-dim shares no word with the ask.
-            let (url, served) = service_sent(vec![
-                (200, good()),
-                (200, "Yes.".to_owned()),
-                (200, good()),
-                (200, "Yes.".to_owned()),
-            ]);
+            let (url, served) = service_sent(vec![(200, good()), (200, good())]);
             let helper = manage_helper(&keeping.manage);
             let directory = keeping.directory.clone();
             let chat = chat_at(url);
@@ -7595,7 +7493,7 @@ light = { dim = 1 }
             );
             let changed = changed.get().unwrap();
             assert_eq!(changed["changed"], true, "{name}: {changed}");
-            let bodies = made_bodies(served.join().unwrap());
+            let bodies = served.join().unwrap();
             assert_eq!(bodies.len(), 2, "{name}: made again with the change");
             // The first ask's trigger and task survive the fragment.
             assert!(bodies[1].contains(FIRST), "{name}: {}", bodies[1]);
@@ -7636,13 +7534,7 @@ light = { dim = 1 }
         // The change's line: a request no other test's.
         const LINE: u64 = 7_936_077;
         let (root, keeping) = keeping("changed-whole-while-made");
-        // Each make's judge (#7621, always on) says yes, as above.
-        let (url, served) = service_sent(vec![
-            (200, good()),
-            (200, "Yes.".to_owned()),
-            (200, good()),
-            (200, "Yes.".to_owned()),
-        ]);
+        let (url, served) = service_sent(vec![(200, good()), (200, good())]);
         let helper = manage_helper(&keeping.manage);
         let directory = keeping.directory.clone();
         let chat = chat_at(url);
@@ -7680,7 +7572,7 @@ light = { dim = 1 }
         );
         let changed = changed.get().unwrap();
         assert_eq!(changed["changed"], true, "{changed}");
-        let bodies = made_bodies(served.join().unwrap());
+        let bodies = served.join().unwrap();
         assert_eq!(bodies.len(), 2, "made again with the change");
         assert!(bodies[0].contains(FIRST), "{}", bodies[0]);
         // The remake: the first ask as its earlier wording, the ask as it
@@ -11962,8 +11854,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 .into_iter()
                 .find(|tool| tool.name == made_skill::MAKE)
                 .unwrap();
-            assert!(make.description.contains("you'll make it now"));
-            assert!(make.description.contains("put on the lamp at once"));
+            assert!(make.description.contains("only when the person asks"));
+            assert!(make.description.contains("time, trigger, or phrase"));
             assert!(!make.description.contains("yes"), "{}", make.description);
             assert!(!make.description.contains("confirm_agent_task"));
         }
@@ -13286,7 +13178,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert_eq!(entry["uses"]["grants"], json!(["camera"]));
         let sha256 = entry["sha256"].as_str().unwrap().to_owned();
         let said = take_said_line().unwrap();
-        assert!(said.ends_with("so it isn't on."), "{said}");
+        assert!(said.ends_with(made_skill::CUT_ASK_AGAIN), "{said}");
         let id = told[crate::skill_write_yes::APPROVE_ID]
             .as_str()
             .unwrap()
@@ -15317,11 +15209,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_code_at_once_here(None);
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Whether a chat `body` sent asks `judge` (its quotes escaped).
-    fn asks(body: &str, judge: &str) -> bool {
-        body.contains(serde_json::to_string(judge).unwrap().trim_matches('"'))
     }
 
     /// OpenClaw's answer for a web make written as code granted `net`

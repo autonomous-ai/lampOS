@@ -878,19 +878,7 @@ fn a_make_near_a_skill_kept_aside_is_made_anew() {
         let told = removing(&kept.replace('-', " "), &keeping, || true, |_| Ok(()));
         assert_eq!(told["removed"], kept, "{kept}: {told}");
         let _ = fs::remove_dir_all(keeping.installed.join(kept));
-        // Only the good morning song's and the flip a coin glow's words,
-        // three or more and none the fixture's evening-dim has, are asked of
-        // the make's judge (#7621, always on), which says yes.
-        let judged = [
-            "play a good morning song at seven",
-            "make a skill that glows blue when I say flip a coin",
-        ]
-        .contains(&words);
-        let mut replies = vec![(200, good())];
-        if judged {
-            replies.push((200, "Yes.".to_owned()));
-        }
-        let (url, served) = service(replies);
+        let (url, served) = service(vec![(200, good())]);
         let asked = helper(&keeping.manage, 1);
         let told = make_with(
             20 + at as u64,
@@ -901,11 +889,7 @@ fn a_make_near_a_skill_kept_aside_is_made_anew() {
             NOW,
             || None,
         );
-        assert_eq!(
-            served.join().unwrap(),
-            1 + usize::from(judged),
-            "{words}: {told}"
-        );
+        assert_eq!(served.join().unwrap(), 1, "{words}: {told}");
         assert!(told.get("put_back").is_none(), "{words}: {told}");
         assert_eq!(told["made"], "evening-dim", "{words}: {told}");
         asked.join().unwrap();
