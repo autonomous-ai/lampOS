@@ -1,5 +1,5 @@
 # Every path of data between the lamp and its brain (#10724): each engine lamp-tasks runs and the Harness path (the agent adapter, #10528, is not adopted: Leo 15 Dec).
-# Baseline 13/79 at lamp-voice 3204458d9f; one row per path and direction.
+# Baseline 13/83 at lamp-voice 3204458d9f; one row per path and direction.
 # engine<TAB>path<TAB>direction<TAB>transport<TAB>state<TAB>anchors
 # - direction: in (lamp to brain), out (brain to lamp), both.
 # - state: bus (every hop a lamp bus topic; transport is that topic's name), not (another transport), out (left out
@@ -10,7 +10,7 @@
 # The Lead's rulings (#10724 c7726772248, the PM's rules of 14 Dec): (1) a mirror, and a kept service that says each
 # call on a topic, count as bus; (2) no words on brain topics, numbers and ids only; (3) the 4 credential rows are
 # out of the count (state out); (4) the Harness path: IN for the lamp's own hops (hand-off, reply, result and
-# progress back, status), OUT for the computer's session (c7728352461). A state out row cites its ruling (ruled c<id>).
+# progress back, status, close, readiness) c7728591337, OUT for the computer's session (c7728352461). A state out row cites its ruling (ruled c<id>, an id listed in brain-rulings.tsv).
 openclaw	task hand-over in	in	request.sock, then WS chat.send	not	lampOS/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && lampOS/crates/agent-gateway/src/openclaw/frames.rs:CHAT_SEND: &str = "chat.send"
 openclaw	run stream / reply out	out	WS agent events, then request.sock	not	lampOS/crates/agent-gateway/src/openclaw/frames.rs:AGENT: &str = "agent" && lampOS/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
 openclaw	tool events (start/done)	out	inside the run stream	not	lampOS/crates/agent-gateway/src/openclaw/frames.rs:vec!["tool-events"]
@@ -94,4 +94,8 @@ harness	reply / cut-in out (harness reply)	in	lamp-tasks runs `harness reply`	no
 harness	result back (harness show / wait)	out	lamp-tasks runs `harness show` and `harness wait`	not	lampOS/crates/tasks/src/harness.rs:"show".into(), && lampOS/crates/tasks/src/harness.rs:"wait".into(),
 harness	progress back (harness watch)	out	lamp-tasks holds `harness watch` per task	not	lampOS/crates/tasks/src/harness.rs:"watch".into(), && lampOS/crates/tasks/src/follow.rs:pub trait WatchLane: Send + Sync + 'static {
 harness	status (harness ps)	out	lamp-tasks runs `harness ps`	not	lampOS/crates/tasks/src/harness.rs:"ps".into(), && lampOS/crates/tasks/src/harness.rs:pub fn parse_ps(bytes: &[u8])
+harness	close on told / cancel (harness close)	in	lamp-tasks runs `harness close`	not	lampOS/crates/tasks/src/harness.rs:"close".into(),
+harness	readiness: machines	out	lamp-tasks runs `harness machines --json`	not	lampOS/crates/tasks/src/harness.rs:&["machines".into(), "--json".into()],
+harness	readiness: engines	out	targets.engines.json read from the machines	not	lampOS/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path) && lampOS/crates/tasks/src/main.rs:"--engines-from-machines"
+harness	readiness: auth (sign-in)	both	lamp-tasks runs `harness login`, the sign-in read by the run	not	lampOS/crates/tasks/src/harness.rs:"login", && lampOS/crates/tasks/src/runtime.rs:crate::skill_task::harness_sign_in_read(Some(sign_in))
 harness	computer-side session (its tools, files, own model calls)	both	inside the computer's Claude Code session (ruled c7728352461)	out	lampOS/crates/tasks/src/harness.rs:launch.target.engine.argument().into(),

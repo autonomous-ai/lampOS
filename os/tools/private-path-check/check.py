@@ -161,6 +161,7 @@ def socket_problems(current, previous):
 
 
 BRAIN = HERE / "brain-paths.tsv"
+BRAIN_RULINGS = HERE / "brain-rulings.tsv"
 STATES = ("bus", "not", "out")
 DIRECTIONS = ("in", "out", "both")
 
@@ -183,9 +184,11 @@ def brain_rows(text):
     return rows
 
 
-def brain_problems(rows, read):
-    """Stale anchors; a bus row needs its topic quoted on a code line and a publisher anchor; no duplicate row;
-    an out row cites its ruling. read(file) gives the text or None."""
+def brain_problems(rows, read, rulings=None):
+    """Stale anchors; a bus row needs its topic quoted on a code line and a publisher anchor of the same type;
+    no duplicate row; an out row cites a listed ruling. read(file) gives the text or None; rulings is the set of
+    comment ids brain-rulings.tsv lists (None: the file's)."""
+    rulings = brain_rulings() if rulings is None else rulings
     why = []
     seen = set()
     for row in rows:
@@ -202,24 +205,81 @@ def brain_problems(rows, read):
                 why.append(f"{name}: {string!r} no longer in {file}: update the row")
         if row["state"] == "bus":
             quoted = f'"{row["transport"]}"'
-            if not any(quoted in s and code_line(read(f), s, quoted) for f, s in row["anchors"]):
+            topics = [(f, s) for f, s in row["anchors"] if quoted in s and code_line(read(f), s, quoted)]
+            if not topics:
                 why.append(f"{name}: state bus, but no anchor has {quoted} on a code line")
-            if not any("publisher_declared" in s and code_line(read(f), s) for f, s in row["anchors"]):
-                why.append(f"{name}: state bus, but no anchor is the publisher (publisher_declared)")
-        if row["state"] == "out" and not RULED.search(row["path"] + " " + row["transport"]):
-            why.append(f"{name}: state out needs 'ruled c<comment id>' in its path or transport")
+                continue
+            owner = owner_type(read(topics[0][0]), quoted)
+            if owner is None:
+                why.append(f"{name}: {quoted} is not in an impl block, so its publisher cannot be tied to it")
+            elif not any("publisher_declared" in s and f"{owner}::TOPIC" in code_window(read(f), s)
+                         for f, s in row["anchors"]):
+                why.append(f"{name}: state bus, but no publisher_declared anchor names {owner}::TOPIC")
+        if row["state"] == "out":
+            cited = RULED.search(row["path"] + " " + row["transport"])
+            if not cited or cited.group(1) not in rulings:
+                why.append(f"{name}: state out needs 'ruled c<id>' with an id listed in brain-rulings.tsv")
     return why
 
 
-def code_line(text, string, needle=None):
-    """True when string is on a code line of text: not a comment line, not after a trailing //, not in the
-    #[cfg(test)] part. ponytail: a topic inside a block comment's later lines is not seen."""
+def brain_rulings():
+    """The comment ids brain-rulings.tsv lists: id<TAB>issue<TAB>what it ruled."""
+    return {line.split("\t")[0] for line in BRAIN_RULINGS.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")}
+
+
+def code_only(text):
+    """text with comments blanked, newlines kept: // to the line's end (not after ':'), and /* ... */ across lines,
+    and the #[cfg(test)] mod cut away."""
     text = re.split(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\b", text or "")[0]
-    for line in text.splitlines():
-        at = line.find(needle or string)
-        if string in line and at >= 0 and not line.lstrip().startswith(("//", "/*", "#", "*")) and (not (comment := re.search(r"(?<!:)//", line)) or at < comment.start()):
-            return True
-    return False
+    out, i, block = [], 0, False
+    while i < len(text):
+        if block:
+            end = text.find("*/", i)
+            stop = len(text) if end < 0 else end + 2
+            out.append("".join(c for c in text[i:stop] if c == "\n"))
+            block, i = end < 0, stop
+        elif text.startswith("/*", i):
+            block, i = True, i + 2
+        elif text.startswith("//", i) and (i == 0 or text[i - 1] != ":"):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def code_line(text, string, needle=None):
+    """True when the line of text holding string has needle (default string) in its code, not in a comment or the
+    #[cfg(test)] mod. ponytail: a string literal holding // or /* ends the code early."""
+    raw, code = (text or "").splitlines(), code_only(text).splitlines()
+    return any(string in line and needle_in(code, n, needle or string) for n, line in enumerate(raw))
+
+
+def needle_in(code, n, needle):
+    return n < len(code) and needle in code[n]
+
+
+def code_window(text, string):
+    """The code of the line holding string and the two after it."""
+    raw, code = (text or "").splitlines(), code_only(text).splitlines()
+    for n, line in enumerate(raw):
+        if string in line and n < len(code):
+            return "\n".join(code[n:n + 3])
+    return ""
+
+
+def owner_type(text, quoted):
+    """The type of the nearest `impl X {` / `impl T for X {` above the line holding quoted, or None."""
+    lines = code_only(text).splitlines()
+    for n, line in enumerate(lines):
+        if quoted in line:
+            for above in reversed(lines[:n]):
+                found = re.match(r"\s*impl\b.*?(\w+)\s*(?:<[^>]*>)?\s*\{", above)
+                if found:
+                    return found.group(1)
+    return None
 
 
 def brain_number(rows):
