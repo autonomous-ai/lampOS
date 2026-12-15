@@ -2741,8 +2741,9 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   không bao giờ quay lại qua tin báo; tin như vậy không được đọc. `nightly_prepare`
   đưa nó thành bản ghi có `heard` rỗng, câu đèn đã nói ở `said` và các điều
   nhờ ở `asked` (nối bằng "; "); không bản ghi nào khác có `asked`. Câu trả
-  lời của agent không bao giờ được ghi vào memory, nên đêm không bao giờ đọc
-  nó; prompt chỉ giữ tin thành một dòng việc trong episode (điều đã nhờ và
+  lời gốc của agent không bao giờ được ghi vào memory, nhưng câu đèn kể lại
+  tin ở `said` có thể nhắc lại nó, và đêm đọc câu đó: rào chắn duy nhất là
+  luật trong prompt, không code nào so khớp từ; prompt chỉ giữ tin thành một dòng việc trong episode (điều đã nhờ và
   việc xong hay chưa, hoặc vì sao không xong), và sau đêm không có so khớp
   từ nào với tin báo (#10529). Fact hay dòng hồ sơ dẫn tới tin báo vẫn bị bỏ
   `lamp_words` (`tidy::said_by_the_person`: không có lời nào của người đó). `category` khác, `asks` không có `category`, `category` không có

@@ -6357,8 +6357,9 @@ longer, in its asker's scope only:
   episode's task line:
   what they asked the agent for and whether it finished.
 - The night's input for a news is the line the lamp said and what the
-  person asked the agent for (`asked`, from `agent_asks`); the agent's
-  answer itself is never written to memory, so the night never reads it.
+  person asked the agent for (`asked`, from `agent_asks`). The agent's raw
+  answer is never written to memory, but the lamp's own telling of the
+  news (`said`) may restate it, and the night reads that line.
   What it keeps of the news is the prompt's rule (what was asked and
   whether it finished, or why it could not; never what the agent came
   back with), with no word matching after the night (#10529). A fact or
