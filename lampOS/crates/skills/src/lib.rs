@@ -131,8 +131,20 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// is the voice's own to keep, and a skill triggered by it would be triggered
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
-/// on the bus), shown by the owner's dev monitor only.
-pub const NEVER_READ: [&str; 4] = ["tasks/step", "voice/decision", "lamp/did", "voice/exchange"];
+/// on the bus), shown by the owner's dev monitor only. The brain's mirrors
+/// (#10724) are the rest: `brain/turn`, `brain/reply` and `tasks/run` (a
+/// run's phases and its tools' names, the same kind of data as `tasks/step`),
+/// and a skill's own `do.task` publishes all three, so a skill triggered by
+/// them would be triggered by its own runs.
+pub const NEVER_READ: [&str; 7] = [
+    "tasks/step",
+    "voice/decision",
+    "lamp/did",
+    "voice/exchange",
+    lamp_msgs::BrainTurn::TOPIC,
+    lamp_msgs::BrainReply::TOPIC,
+    lamp_msgs::TaskRun::TOPIC,
+];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
 /// ([`breaks`]): words heard, the lamp's name heard, a new push on the

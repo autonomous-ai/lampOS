@@ -6712,7 +6712,7 @@ của Lead trên #10724).
 hàng đợi 64 bản (`try_send`) sau khi bước đã xảy ra; một luồng worker, khởi
 động khi `serve` bắt đầu, giữ ba publisher và làm mọi lần ghi. Hàng đợi đầy,
 bus chậm hoặc không có bus (worker chưa chạy) thì bản chép bị bỏ và không bao
-giờ chờ (worker ghi số bản bị bỏ vào journal mỗi khi số đó đổi): lượt vẫn được giao và trả lời như trước
+giờ chờ (worker ghi số bản bị bỏ vào journal vào giây yên đầu tiên sau khi số đó đổi): lượt vẫn được giao và trả lời như trước
 (`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
 Khai báo topic lỗi lúc khởi động thì tắt các bản chép, phần vẫn chạy.
 

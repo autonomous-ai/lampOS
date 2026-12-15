@@ -832,6 +832,14 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"lamp/did\"]",
             "[permissions] topics: lamp/did is never a skill's to read",
         ),
+        // A run's phases and its tools' names, which a skill's own do.task
+        // makes (#10724): the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"tasks/run\"]",
+            "[permissions] topics: tasks/run is never a skill's to read",
+        ),
         (
             "welcome-back",
             "speak = true\n",

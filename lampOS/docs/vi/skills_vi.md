@@ -8010,8 +8010,11 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `lamp-seen` sẽ phát 
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
 `voice/decision` (các tool mà một lượt nói đã gọi), `lamp/did` (đèn đã làm gì
 và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với model: các
-tool theo thứ tự gọi và thời gian từng chặng, #9211) nằm trong `NEVER_READ`
-(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong bốn chủ đề
+tool theo thứ tự gọi và thời gian từng chặng, #9211) cùng các bản sao của
+bộ não `brain/turn`, `brain/reply` và `tasks/run` (#10724, chính `do.task` của
+một kỹ năng tạo ra cả ba, nên kỹ năng bị chúng kích sẽ bị chính lượt chạy
+của mình kích) nằm trong `NEVER_READ`
+(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
