@@ -114,17 +114,78 @@ fn a_hand_that_moves_is_not_holding_a_gesture() {
 
 #[test]
 fn an_open_palm_below_the_neck_over_the_face_or_at_the_mouth_is_not_raised() {
-    // At the chest; over the face; at the mouth; another pose beside the head.
+    // At the chest; over the face; at the mouth.
     for seen in [
         hand(0.62, 0.62, Some(Pose::OpenPalm)),
         hand(0.5, 0.4, Some(Pose::OpenPalm)),
         hand(0.52, 0.47, Some(Pose::OpenPalm)),
-        hand(0.62, 0.35, Some(Pose::ThumbsUp)),
-        hand(0.62, 0.35, Some(Pose::Point)),
     ] {
         let mut gestures = Gestures::default();
         assert!(looks(&mut gestures, 0, 10, &[seen]).is_empty(), "{seen:?}");
     }
+}
+
+#[test]
+fn a_thumbs_up_or_an_index_up_held_four_looks_is_said_once_as_itself() {
+    for (pose, kind, word) in [
+        (Pose::ThumbsUp, Kind::ThumbsUp, "thumbs_up"),
+        (Pose::IndexUp, Kind::IndexUp, "index_up"),
+    ] {
+        // Beside the head, and at the chest: anywhere in reach.
+        for (x, y) in [(0.62, 0.35), (0.55, 0.62)] {
+            let mut gestures = Gestures::default();
+            let seen = [hand(x, y, Some(pose))];
+            assert!(looks(&mut gestures, 0, 3, &seen).is_empty());
+            let said = gestures.look(3 * LOOK, &seen, Some(face()), ASPECT);
+            assert_eq!(said.len(), 1, "{pose:?} at {x}, {y}");
+            assert_eq!(said[0].kind, kind);
+            assert_eq!(said[0].kind.word(), word);
+            assert_eq!((said[0].x, said[0].y), (x, y));
+            // Held on: said once.
+            assert!(looks(&mut gestures, 4 * LOOK, 6, &seen).is_empty());
+        }
+    }
+    // A thumbs-up turned into an index up is each, once.
+    let mut gestures = Gestures::default();
+    let mut said = looks(
+        &mut gestures,
+        0,
+        4,
+        &[hand(0.62, 0.35, Some(Pose::ThumbsUp))],
+    );
+    said.extend(looks(
+        &mut gestures,
+        4 * LOOK,
+        4,
+        &[hand(0.62, 0.35, Some(Pose::IndexUp))],
+    ));
+    assert_eq!(
+        said.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::ThumbsUp, Kind::IndexUp]
+    );
+}
+
+#[test]
+fn a_thumbs_up_or_an_index_up_at_the_chin_or_the_mouth_is_not_one() {
+    // At the mouth, at the chin, over the face: a hand resting there, thinking.
+    for (x, y) in [(0.52, 0.47), (0.5, 0.5), (0.48, 0.38)] {
+        for pose in [Pose::ThumbsUp, Pose::IndexUp] {
+            let mut gestures = Gestures::default();
+            let seen = [hand(x, y, Some(pose))];
+            assert!(
+                looks(&mut gestures, 0, 10, &seen).is_empty(),
+                "{pose:?} at {x}, {y}"
+            );
+        }
+    }
+    // A raised hand's open palm is no thumbs-up or index up, nor are they
+    // a raised hand: each is said as itself only.
+    let mut gestures = Gestures::default();
+    let said = looks(&mut gestures, 0, 10, &[raised()]);
+    assert_eq!(
+        said.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::RaisedHand]
+    );
 }
 
 #[test]
