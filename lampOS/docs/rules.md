@@ -14,22 +14,28 @@ Tests in pending rows are acceptance cases. No real-person runs are claimed here
 | `confirmation` | Check one addressed reply against the pending action, asker and conversation | 120 s service, skill or task, 60 s rename or forget, 45 s setup face save, 30 s one-face check | [Pending #10839 · voice/src/consent.rs](https://github.com/autonomous-ai/lampOS/blob/99252bb28/lampOS/crates/voice/src/consent.rs) | `a_reply_releases_the_held_action_once_across_tools` |
 | `speaker` | Estimate who is speaking for personal operations | Pending | Pending | Pending |
 | `memory` | Decide which personal facts can be kept and for whom | Pending | Pending | Pending |
-| `tool_result` | Use the tool result for confirmation so speech cannot announce a second outcome | No extra call, wait or sentence check | [Pending #10834 · confirmation.rs](https://github.com/autonomous-ai/lampOS/blob/73b6b92648/lampOS/crates/voice/src/confirmation.rs) | `a_tool_owns_the_line_and_every_call_needs_a_result` |
-| `tool_choice` | Describe tool inputs so the model chooses the tool | 5 general sentences, no keyword routes | [Pending #10836 · tool_choice.rs](https://github.com/autonomous-ai/lampOS/blob/eebaf866f365/lampOS/crates/voice/src/tool_choice.rs) | `timers_require_a_duration` |
-| `turn_snapshot` | Give the model the current context within its access scope | Read once per turn | [Pending #10835 · second_provider/turn_state.rs](https://github.com/autonomous-ai/lampOS/blob/ede510d5a/lampOS/crates/voice/src/second_provider/turn_state.rs) | `one_note_includes_only_the_current_speakers_facts` |
-| `response_budget` | Bound the wait and report failure without repeating an effect | One cue at 1.5 s, 12 s total across ≤4 rounds, one failure line | [Pending #10835 · second_provider/response_policy.rs](https://github.com/autonomous-ai/lampOS/blob/ede510d5a/lampOS/crates/voice/src/second_provider/response_policy.rs) | `one_cue_and_one_deadline_across_rounds` |
-| `output` | Speak clean text in order and revoke the speaker on stop | One owner, first clause or four whole words, then sentences | [Pending #10832 · second_provider/output.rs](https://github.com/autonomous-ai/lampOS/blob/b4e289fbded0/lampOS/crates/voice/src/second_provider/output.rs) | `a_reply_cut_into_two_pieces_anywhere_is_staged_as_whole` |
+| `tool_result` | Use the tool result for confirmation so speech cannot announce a second outcome | No extra call, wait or sentence check | [Pending #10834 · confirmation.rs](https://github.com/autonomous-ai/lampOS/blob/380064890b/lampOS/crates/voice/src/confirmation.rs) | `a_tool_owns_the_line_and_every_call_needs_a_result` |
+| `tool_choice` | Describe tool inputs so the model chooses the tool | 5 general sentences, no keyword routes | [Pending #10836 · tool_choice.rs](https://github.com/autonomous-ai/lampOS/blob/583c48be88/lampOS/crates/voice/src/tool_choice.rs) | `timers_require_a_duration` |
+| `turn_snapshot` | Give the model the current context within its access scope | Read once per turn | [Pending #10835 · second_provider/turn_state.rs](https://github.com/autonomous-ai/lampOS/blob/8f5fa0b2c8/lampOS/crates/voice/src/second_provider/turn_state.rs) | `one_note_includes_only_the_current_speakers_facts` |
+| `response_budget` | Bound the wait and report failure without repeating an effect | One cue at 1.5 s, 12 s total across ≤4 rounds, one failure line | [Pending #10835 · second_provider/response_policy.rs](https://github.com/autonomous-ai/lampOS/blob/8f5fa0b2c8/lampOS/crates/voice/src/second_provider/response_policy.rs) | `one_cue_and_one_deadline_across_rounds` |
+| `output` | Speak clean text in order and revoke the speaker on stop | One owner, first clause or four whole words, then sentences | [Pending #10832 · second_provider/output.rs](https://github.com/autonomous-ai/lampOS/blob/6f0dd4d85f/lampOS/crates/voice/src/second_provider/output.rs) | `a_reply_cut_into_two_pieces_anywhere_is_staged_as_whole` |
 | `interrupted` | Cancel the answer and tell the model where speech stopped | Pending | Pending | Pending |
 | `speak_now` | Arbitrate unsolicited speech and ringing | Pending | Pending | Pending |
 | `body_skills` | Choose motion from joint state in the existing tick | 20 ms tick, 2 s name response, 10 s cooldown, 120 s presence grace, two 120 s activity steps | [Pending #10842 · skills/reflexes/src/lib.rs](https://github.com/autonomous-ai/lampOS/blob/1c068417d3/lampOS/crates/skills/reflexes/src/lib.rs) | `the_skill_preserves_the_seeded_waits_and_moves` |
 | `safety` | Keep reach, speed, load and cooling limits with the body | Always active, no extra tick | [Pending #10842 · body/src/bin/lamp-body.rs](https://github.com/autonomous-ai/lampOS/blob/1c068417d3/lampOS/crates/body/src/bin/lamp-body.rs) | `the_lease_door_refuses_a_look_while_the_base_is_limp` |
-| `light_skills` | Choose eye, ring and motion behaviours at existing frame boundaries | 3 s away before arrival, no extra ticks | [Pending #10840 · skills/src/reflex](https://github.com/autonomous-ai/lampOS/tree/32dc8718eb/lampOS/crates/skills/src/reflex) | `orbit_and_decline_match_the_product_trace` |
-| `status` | Map status to light or sound and restore after expiry | Audio cue 1.5 s first, 1 s later, update cycle 10 s, save interval 1 s, refresh 10 s, hold 15 s, reset blink 500 ms | [Pending #10840 · expression/src/status.rs](https://github.com/autonomous-ai/lampOS/blob/32dc8718eb/lampOS/crates/expression/src/status.rs) | `setup_and_reset_do_not_overlap` |
+| `light_skills` | Choose eye, ring and motion behaviours at existing frame boundaries | 3 s away before arrival, no extra ticks | [Pending #10840 · skills/src/reflex](https://github.com/autonomous-ai/lampOS/tree/0a1a47c10c/lampOS/crates/skills/src/reflex) | `orbit_and_decline_match_the_product_trace` |
+| `status` | Map status to light or sound and restore after expiry | Audio cue 1.5 s first, 1 s later, update cycle 10 s, save interval 1 s, refresh 10 s, hold 15 s, reset blink 500 ms | [Pending #10840 · expression/src/status.rs](https://github.com/autonomous-ai/lampOS/blob/0a1a47c10c/lampOS/crates/expression/src/status.rs) | `setup_and_reset_do_not_overlap` |
 
 The [tool-use probe](https://github.com/autonomous-ai/lampOS/pull/10833)
 checks 160 requests for tools and 40 plain-chat controls. Up to 40 simulated
 failures test the next answer. Report unsupported claims before the first
 call, without a call and after failure separately.
+
+In the [15 December baseline](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7740778889),
+all 160 tool requests chose the expected function. One of 40 plain questions
+triggered a skill call. None of the 40 simulated failures drew a claim of
+success. This measures function names before voice corrections. A correct
+name alone tells us nothing about the arguments or whether a task finished.
 
 The [conversation proof](https://github.com/autonomous-ai/lampOS/pull/10838)
 uses scripted speech and playback with the voice engine to check a call,
