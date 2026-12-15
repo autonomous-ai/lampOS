@@ -22688,8 +22688,20 @@ async fn the_words_so_far_are_told_only_with_the_switch() {
 /// every result before it was read.
 #[tokio::test(start_paused = true)]
 async fn words_naming_a_phrase_are_told_only_when_they_open_the_line() {
-    use crate::unfinished_words::Trailing::{Filler, SayTrigger};
+    use crate::unfinished_words::Trailing::{ClockOpener, Filler, SayTrigger};
     for (said, finals, heard, expected) in [
+        // #10680: a clock opener is told the same way, and finished when
+        // the act follows.
+        (
+            vec![
+                "Every morning",
+                "Every morning at eight,",
+                "Every morning at eight, read me my new emails.",
+            ],
+            vec![],
+            "Every morning at eight, read me my new emails.",
+            vec![Some(ClockOpener), None],
+        ),
         (
             vec![
                 "When I say",

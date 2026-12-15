@@ -20,7 +20,9 @@
 //! is told in the journal, counts only: the trailing word's class, how long
 //! it waited, and whether more speech came.
 //!
-//! One rule looks at more than the last word (#10046, no switch of its
+//! Two rules look at more than the last word: this one ([`names_a_phrase`])
+//! and the clock opener below ([`only_a_clock`], #10680). The first
+//! (#10046, no switch of its
 //! own, the product owner's yes on #9961): the line's words so far, all its
 //! segments, that open it with "when", "whenever" or "if", then "I say",
 //! then at most [`SAY_PHRASE_MOST`] words, with only a greeting, the lamp's
@@ -36,6 +38,28 @@
 //! and the act was asked alone. A person who did stop there waits the same
 //! [`WAIT_BLOCKS`] at most, and so does a short ask with none of those
 //! marks ("When I say night lights off.").
+//!
+//! A line opened by a clock is unfinished the same way (#10680, no switch
+//! of its own, the fix is the product's): words so far that, past a
+//! greeting, the lamp's name or a filler, are only a clock phrase opened by
+//! "every", "everyday", "each", "at", "daily", "weekday" or a plural day
+//! ("Every morning at eight,", "At noon each day,", "Sundays at six pm,")
+//! are [`Trailing::ClockOpener`]: when comes first and what comes next. The
+//! first word that is not a clock word ("read") makes the line whole.
+//! English words only. On 14 Dec s01 and s06 (Hermes, Finn) were cut at
+//! the comma, a pause of 0.30 and 0.34 s on their clips
+//! (kit-10046-report/gap-1214-hermes-gmail.md:36), and the act was asked
+//! alone with no make (try-2-s01, try-7-s06). Over all Gmail runs 11-14
+//! Dec, both arms (base and art), Jade and Finn, they split 7 of 11 (s01)
+//! and 4 of 6 (s06) tries; the art arm alone 2 of 4 and 2 of 3
+//! (kit-10046c-jade/out-*-121[134]-*, gap-1214-hermes-gmail.md:66). That the
+//! 1.3 s bound covers this pause is not measured on a lamp, and the clips
+//! are a TTS voice (ElevenLabs): a person's pause may differ. The 1.06 to
+//! 1.33 s gap mark on those splits is the worker's clock, not the pause.
+//! Its cost: a person who did stop there ("At noon.", or "At eight." said
+//! in answer to the lamp's question) is answered at most [`WAIT_BLOCKS`]
+//! later, and so is a short answer that only looks like one ("At 50%.",
+//! "At $5.", "Each one.").
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -76,6 +100,9 @@ pub enum Trailing {
     /// A line opened by "when I say" and at most [`SAY_PHRASE_MOST`]
     /// words ([`trailing`], #10046).
     SayTrigger,
+    /// A line opened by a clock phrase and nothing more yet ([`trailing`],
+    /// #10680).
+    ClockOpener,
 }
 
 impl Trailing {
@@ -85,6 +112,7 @@ impl Trailing {
             Self::Joining => "joining",
             Self::Filler => "filler",
             Self::SayTrigger => "say_trigger",
+            Self::ClockOpener => "clock_opener",
         }
     }
 }
@@ -95,7 +123,7 @@ impl Trailing {
 /// why", "show me how" or "you know what" are whole requests (El on #3045).
 /// A rule by the words before one would be one more guess; none is simpler,
 /// but for the one the product owner said yes to ([`names_a_phrase`],
-/// #10046).
+/// #10046) and the clock opener ([`only_a_clock`], #10680).
 pub const UNFINISHED_WORDS: &[(&str, Trailing)] = &[
     ("about", Trailing::Joining),
     ("the", Trailing::Joining),
@@ -126,13 +154,126 @@ pub const UNFINISHED_WORDS: &[(&str, Trailing)] = &[
 /// are only the service's formatting and are ignored. Both sides are compared composed (NFC), so a
 /// service's decomposed "và" (a, then the grave accent) is "và". Words that
 /// only name a phrase so far ([`names_a_phrase`]) are
-/// [`Trailing::SayTrigger`] when the last word has no class of its own.
+/// [`Trailing::SayTrigger`], and words that are only a clock phrase so far
+/// ([`only_a_clock`]) [`Trailing::ClockOpener`], when the last word has no
+/// class of its own.
 pub fn trailing(words: &str) -> Option<Trailing> {
     let last = words.split_whitespace().last()?;
     if last.ends_with(['?', '!']) {
         return None;
     }
-    class(last).or_else(|| names_a_phrase(words).then_some(Trailing::SayTrigger))
+    class(last)
+        .or_else(|| names_a_phrase(words).then_some(Trailing::SayTrigger))
+        .or_else(|| only_a_clock(words).then_some(Trailing::ClockOpener))
+}
+
+/// The words a clock phrase may open with ([`only_a_clock`]).
+const CLOCK_OPENS: &[&str] = &[
+    "every",
+    "everyday",
+    "each",
+    "at",
+    "daily",
+    "weekday",
+    "weekdays",
+    "weekends",
+    "mondays",
+    "tuesdays",
+    "wednesdays",
+    "thursdays",
+    "fridays",
+    "saturdays",
+    "sundays",
+];
+
+/// The words a clock phrase may go on with, besides [`CLOCK_OPENS`] and
+/// numbers ("8", "6:30", "3pm").
+const CLOCK_WORDS: &[&str] = &[
+    "the",
+    "around",
+    "other",
+    "on",
+    "in",
+    "day",
+    "days",
+    "morning",
+    "mornings",
+    "afternoon",
+    "afternoons",
+    "evening",
+    "evenings",
+    "night",
+    "nights",
+    "noon",
+    "midnight",
+    "hour",
+    "hours",
+    "minute",
+    "minutes",
+    "week",
+    "weekday",
+    "weekend",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "am",
+    "pm",
+    "a.m",
+    "p.m",
+    "o'clock",
+    "oclock",
+    "half",
+    "past",
+    "quarter",
+    "oh",
+    "and",
+    "hundred",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+];
+
+/// `words` are, past any greeting, the lamp's name or a filler
+/// ([`opens_a_call`]), a word of [`CLOCK_OPENS`] and then clock words only
+/// ([`CLOCK_WORDS`], numbers, fillers): a clock phrase opens the line and
+/// its act has not begun. English only.
+fn only_a_clock(words: &str) -> bool {
+    let bare: Vec<String> = words.split_whitespace().map(bare).collect();
+    let at = bare.iter().take_while(|word| opens_a_call(word)).count();
+    let Some((first, rest)) = bare.get(at..).and_then(<[String]>::split_first) else {
+        return false;
+    };
+    CLOCK_OPENS.contains(&first.as_str())
+        && rest.iter().all(|word| {
+            class(word) == Some(Trailing::Filler)
+                || word.split('-').all(|part| {
+                    CLOCK_OPENS.contains(&part) || CLOCK_WORDS.contains(&part) || is_a_time(part)
+                })
+        })
 }
 
 /// `words` are, past any greeting, the lamp's name or a filler
@@ -179,6 +320,17 @@ fn opens_a_call(word: &str) -> bool {
     crate::attention::is_greeting(word)
         || crate::attention::written_for_the_name(word)
         || class(word) == Some(Trailing::Filler)
+}
+
+/// Whether `word` (bare) is a number the service wrote for a time: "8",
+/// "6:30", "3pm".
+fn is_a_time(word: &str) -> bool {
+    let number = word
+        .strip_suffix("am")
+        .or_else(|| word.strip_suffix("pm"))
+        .unwrap_or(word);
+    number.starts_with(|c: char| c.is_ascii_digit())
+        && number.chars().all(|c| c.is_ascii_digit() || c == ':')
 }
 
 /// `word` composed, lower case, any punctuation around it aside.
@@ -442,6 +594,138 @@ mod tests {
         assert_eq!(trailing("when I say so."), Some(Trailing::Joining));
     }
 
+    /// #10680: the first half of each corpus clock ask (s01 s03 s06 s07
+    /// s09 s12 s14 s16 s19 s21 s23 s26 s27 s29 s32 s34 s36 s38, f19-f30,
+    /// o02 o04 o07 o09, w02), as cut at the comma and listed below as said,
+    /// is unfinished, alone or
+    /// after a greeting, the lamp's name or a filler, and so are the words
+    /// so far before it is whole ("Every", "Every morning at"), so its end
+    /// waits for the act. On 14 Dec s01 and s06 were cut there and the act
+    /// was answered alone (try-2-s01, try-7-s06: `forced=none`, no make).
+    #[test]
+    fn a_line_opened_by_a_clock_is_unfinished() {
+        for opener in [
+            "Every morning at eight,",
+            "Every hour,",
+            "At six every evening,",
+            "At nine each weekday,",
+            "At noon,",
+            "Every night at nine,",
+            "At eight each evening,",
+            "Every weekday at nine,",
+            "At one pm,",
+            "Sundays at six pm,",
+            "Every morning at eight thirty,",
+            "Weekdays at five,",
+            "At seven pm,",
+            "Every day at ten,",
+            "Every night at ten,",
+            "Every weekday at six pm,",
+            "At noon each day,",
+            "Every day at three pm,",
+            "At eleven every night,",
+            "Every Sunday at ten am,",
+            "At half past five every day,",
+            "Every night at midnight,",
+            "At seven thirty each evening,",
+            "Every morning at seven,",
+            "Every morning at nine,",
+            "Every day at eight,",
+            "Every day at nine,",
+            "At six pm,",
+            "At nine every night,",
+            // Not in the corpus: one word for "every day", a singular
+            // weekday opener, and "around".
+            "Everyday at eight,",
+            "Weekday mornings at seven,",
+            "Every morning around eight,",
+            // As the service may write the time.
+            "Every morning at 8,",
+            "Every Sunday at 10 a.m.,",
+            "At 6:30 p.m. every day,",
+            "Every day at 3pm,",
+            "At seven o'clock,",
+            "Every day at five forty-five,",
+            // Teen minutes and hours, and days joined by "and".
+            "Every day at seven nineteen,",
+            "At thirteen hundred,",
+            "Every thirteen minutes,",
+            "Every Monday and Wednesday at nine,",
+            "Mondays and Thursdays at nine,",
+            // Openers and words no other case uses.
+            "Each Monday at nine,",
+            "Daily at eight,",
+            "Weekends at ten,",
+            "Every other day at two,",
+            "Every afternoon at four,",
+            "Every evening on the hour,",
+            "Every quarter past twelve,",
+            "Every day at eight oh five,",
+            "Every day at 8am,",
+            // Words so far, before the clock phrase is whole.
+            "Every",
+            "Every morning at",
+            "At",
+        ] {
+            for words in [
+                opener.to_owned(),
+                format!("Hey Lamp, {}", opener.to_lowercase()),
+                format!("Lamp, {}", opener.to_lowercase()),
+                format!("Um, {}", opener.to_lowercase()),
+            ] {
+                assert_eq!(
+                    trailing(&words).map(Trailing::name),
+                    Some("clock_opener"),
+                    "{words}"
+                );
+            }
+        }
+    }
+
+    /// A clock ask whose act has begun is whole, and so is a line where a
+    /// clock word comes after anything but a greeting, the name or a
+    /// filler, or a clock phrase asked as a question.
+    #[test]
+    fn a_clock_ask_with_its_act_is_finished() {
+        for words in [
+            "Every morning at eight, read me my new emails.",
+            "Every hour, tell me if Anna emailed me.",
+            "Every Sunday at ten am, hum something cheerful.",
+            "At noon, tell me how many emails came this morning.",
+            "Every morning at eight, read",
+            "Every hour tell me",
+            "Remind me every morning at eight",
+            "Turn the light off at ten pm",
+            "What's on at noon",
+            "At noon?",
+            "Every day?",
+            "Everyone,",
+            "Good morning",
+            "Morning,",
+        ] {
+            assert_ne!(
+                trailing(words).map(Trailing::name),
+                Some("clock_opener"),
+                "{words}"
+            );
+        }
+        // "and" before an act is whole, like any other act word.
+        assert_eq!(
+            trailing("Every Monday and Wednesday at nine, read my inbox."),
+            None
+        );
+        // The documented cost: a clock-only answer is held.
+        assert_eq!(
+            trailing("At eight.").map(Trailing::name),
+            Some("clock_opener")
+        );
+        // A last word with a class of its own keeps it.
+        assert_eq!(
+            trailing("Every morning at eight and"),
+            Some(Trailing::Joining)
+        );
+    }
+
     /// The class as the worker and the journal write it.
     #[test]
     fn the_say_trigger_class_is_named_say_trigger() {
@@ -450,6 +734,11 @@ mod tests {
             "\"say_trigger\""
         );
         assert_eq!(Trailing::SayTrigger.name(), "say_trigger");
+        assert_eq!(
+            serde_json::to_string(&Trailing::ClockOpener).unwrap(),
+            "\"clock_opener\""
+        );
+        assert_eq!(Trailing::ClockOpener.name(), "clock_opener");
     }
 
     #[test]
