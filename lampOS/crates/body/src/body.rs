@@ -837,6 +837,30 @@ fn outside_own_ranges(
     })
 }
 
+/// The head's floor for a lamp that stands with its pitch at `pitch`, under
+/// `Limits::pitch_floor`, which was tuned for lamp-4ace's head (lamp body
+/// v2's stands, lamp-f76a, 14 Dec 2026): its reach up from that pose,
+/// `pitch_up`, and never nearer the servo's own stored limit than
+/// `OWN_RANGE_MARGIN`. Only under a servo that stores a range of its own,
+/// with the pose inside it; else why not. Over the pose the floor would
+/// cross the head's bounds partway up, and the body would panic there.
+fn stand_floor(pitch: u16, pitch_up: f32, range: (u16, u16)) -> Result<u16, String> {
+    let (min, max) = range;
+    if range == (0, ENCODER_MAX) {
+        return Err(format!(
+            "stand pitch {pitch} is under the head's floor, {}, and its head pitch servo stores no limits of its own",
+            Limits::FOLDED.pitch_floor
+        ));
+    }
+    let (low, high) = own_window(range);
+    if max > ENCODER_MAX || !(low..=high).contains(&pitch) {
+        return Err(format!(
+            "stand pitch {pitch} is outside its head pitch servo's own {min}..={max}, less {OWN_RANGE_MARGIN}"
+        ));
+    }
+    Ok(pitch.saturating_sub(pitch_up as u16).max(low))
+}
+
 /// A gesture paused at offsets `from`, moving `speed` a step, `held` into
 /// its pause (#2602): where it is, eased as the ease out does but to a
 /// stop a third of the way it would carry on, so it neither snaps still
@@ -1339,6 +1363,7 @@ pub struct Limits {
     /// The head's pitch is never asked to go under this, folded or stood
     /// up, whatever a mood, the eyes and a gesture add up to: the servo's
     /// own limit is just below it and a goal past that is never reached.
+    /// A stand pitched under it brings it down (`stand_floor`).
     pub pitch_floor: u16,
     /// The farthest a goal may be from the found pose: up, down, roll, yaw.
     pub pitch_up: f32,
@@ -6075,6 +6100,33 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
     }
+    // A stand that takes the head's pitch under its floor brings the floor
+    // down with it, inside the servo's own limits (`stand_floor`).
+    let limits = match standing.map(|up| up.pose[0]) {
+        Some(pitch) if pitch < limits.pitch_floor => {
+            let read = match pitch_limits {
+                Some(range) => Ok(range),
+                None => bus.position_limits(Joint::WristPitch),
+            };
+            let floor = read
+                .map_err(|detail| format!("first read: {detail}"))
+                .and_then(|range| {
+                    pitch_limits = Some(range);
+                    stand_floor(pitch, limits.pitch_up, range)
+                });
+            match floor {
+                Ok(pitch_floor) => Limits {
+                    pitch_floor,
+                    ..limits
+                },
+                Err(why) => {
+                    report.stop = refused(why);
+                    return report;
+                }
+            }
+        }
+        _ => limits,
+    };
     // #3558: each joint's own stored limits, read-only, bound the poses
     // given and every head and base goal, as V1's calibration does.
     if limits.own_ranges {
@@ -8876,6 +8928,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         } else if !blind {
             lean_kept = [None; 2];
+        }
+        // Folded, the arm lies on its stops, so nothing it makes (a gesture,
+        // a lean) asks a joint under its fold: an elbow that stands on its
+        // fold (lamp body v2's lower stand) has no room there. Lamp-f76a's
+        // greeting on 14 Dec asked it there, it pushed to load 600 and the
+        // lamp sat down for a strain. A resting arm's goal is where it lies.
+        if let Some(up) = standing.filter(|_| !arm_rests && (gesturing || lean > 0.0)) {
+            for (index, goal) in arm_goals.iter_mut().enumerate() {
+                *goal = (*goal).max(up.folded[index].min(up.pose[3 + index]));
+            }
         }
         let mut face = None;
         let looks_dropped = if gaze.is_none() {

@@ -1127,7 +1127,19 @@ the shoulder (servo 2) and the elbow (servo 3):
   round head's own, so nothing is seen from outside and only the camera's
   picture rolls, by about nine degrees. The
   head's pitch is never asked for less than 1,670, just above that servo's
-  own limit, whatever a mood, the eyes and a gesture add up to.
+  own limit, whatever a mood, the eyes and a gesture add up to. A `--stand`
+  whose own pitch is under 1,670 brings that floor down with it, to the
+  head's reach up from the stand and never nearer the pitch servo's own
+  stored limit than 20 counts (`stand_floor`). That servo's limits are then
+  read at start, and the run is refused, with nothing written, if it stores
+  none (0 to 4,095) or the stand is not inside them. Before, the floor stayed
+  above such a stand, the head's bounds crossed partway up and the body
+  panicked.
+- Nothing the arm makes (a gesture, a lean) asks the shoulder or the elbow
+  under its fold, where it lies on its stops. It matters to a stand that
+  leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
+  the elbow under its stop, it pushed to load 600 and the lamp sat down for a
+  strain.
 - The goals of all five joints go out in one sync write.
 - An overload flag (`0x20`) latched on the shoulder or the elbow before the
   run leaves that servo holding with a fraction of its torque. Such a joint
@@ -3125,7 +3137,7 @@ four rows, "Without it" is what `off` leaves.
 | `--speed N` | fastest the commanded pose moves, counts a second | 50 | 300 |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
-| `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded |
+| `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
 | `--stand-share N` | how much of the way up it goes, percent | 100 | 1 to 100 |
 | `--stand-seconds N` | fastest the whole way is travelled | 5 | 2 to 20 |
 | `--awake-seconds N` | how long it stays up after the last mood that was not rest | 90 | 5 to 3,600 |
