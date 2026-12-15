@@ -6,7 +6,10 @@ use crate::{
     store::Store,
     time::ClockSample,
 };
-use lamp_bus::{Bus, Publisher};
+use lamp_bus::{
+    Bus, Publisher, StampClock,
+    service::{Server, Writer},
+};
 use lamp_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue};
 use serde_json::Value;
 use std::{
@@ -393,13 +396,17 @@ fn read_line(stream: &mut UnixStream, deadline: Instant) -> io::Result<Vec<u8>> 
     }
 }
 
+fn too_long_reply() -> Value {
+    refusal(
+        "too_long",
+        "The reply exceeded its bound; request a smaller page.",
+    )
+}
+
 fn write_line(stream: &mut UnixStream, value: &Value, deadline: Instant) -> io::Result<()> {
     let mut bytes = serde_json::to_vec(value)?;
     if bytes.len() > MAX_REPLY_BYTES {
-        bytes = serde_json::to_vec(&refusal(
-            "too_long",
-            "The reply exceeded its bound; request a smaller page.",
-        ))?;
+        bytes = serde_json::to_vec(&too_long_reply())?;
     }
     bytes.push(b'\n');
     let mut written = 0;
@@ -432,44 +439,8 @@ fn serve_client(
         return;
     }
     let answer = match read_line(&mut stream, accepted + READ_DEADLINE) {
-        Ok(line) => match Request::parse(&line) {
-            Ok(request) => {
-                let (tx, rx) = mpsc::sync_channel(1);
-                let deadline = accepted + request_deadline;
-                let queued = Work {
-                    request,
-                    deadline,
-                    response: tx,
-                };
-                match owner.try_send(queued) {
-                    Ok(()) => match remaining(deadline)
-                        .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
-                    {
-                        Ok(Ok(reply)) => reply,
-                        Ok(Err(error)) => refusal(error.code, error.message),
-                        Err(_) => refusal(
-                            "uncertain",
-                            "No receipt arrived. Read status and retry only the exact guarded request; it may have committed.",
-                        ),
-                    },
-                    Err(TrySendError::Full(_)) => refusal(
-                        "busy",
-                        "Schedule's request queue is full; this request did not start.",
-                    ),
-                    Err(TrySendError::Disconnected(_)) => refusal(
-                        "unavailable",
-                        "Schedule's store is unavailable; this request did not start.",
-                    ),
-                }
-            }
-            Err(code) => refusal(
-                code,
-                "Send one bounded JSON object with a recognized operation and fields.",
-            ),
-        },
-        Err(e) if e.kind() == io::ErrorKind::InvalidInput => {
-            refusal("too_long", "Request exceeds 8192 bytes.")
-        }
+        Ok(line) => answer(&line, accepted + request_deadline, owner),
+        Err(e) if e.kind() == io::ErrorKind::InvalidInput => too_long_request(),
         Err(_) => refusal(
             "incomplete",
             "A complete request line did not arrive within 300 ms.",
@@ -480,6 +451,101 @@ fn serve_client(
         &answer,
         reply_deadline(accepted, request_deadline),
     );
+}
+
+fn too_long_request() -> Value {
+    refusal("too_long", "Request exceeds 8192 bytes.")
+}
+
+fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
+    match Request::parse(line) {
+        Err("too_long") => too_long_request(),
+        Ok(request) => {
+            let (tx, rx) = mpsc::sync_channel(1);
+            let queued = Work {
+                request,
+                deadline,
+                response: tx,
+            };
+            match owner.try_send(queued) {
+                Ok(()) => match remaining(deadline)
+                    .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
+                {
+                    Ok(Ok(reply)) => reply,
+                    Ok(Err(error)) => refusal(error.code, error.message),
+                    Err(_) => refusal(
+                        "uncertain",
+                        "No receipt arrived. Read status and retry only the exact guarded request; it may have committed.",
+                    ),
+                },
+                Err(TrySendError::Full(_)) => refusal(
+                    "busy",
+                    "Schedule's request queue is full; this request did not start.",
+                ),
+                Err(TrySendError::Disconnected(_)) => refusal(
+                    "unavailable",
+                    "Schedule's store is unavailable; this request did not start.",
+                ),
+            }
+        }
+        Err(code) => refusal(
+            code,
+            "Send one bounded JSON object with a recognized operation and fields.",
+        ),
+    }
+}
+
+const SERVICE: &str = "schedule/call";
+const TYPE: &str = "lamp_msgs/ScheduleCall";
+const CALLERS: &[Writer] = &[
+    Writer::new("lamp-actions.service", "lampos"),
+    Writer::new("lamp-voice.service", "root"),
+    Writer::new("lamp-cloud.service", "lampos"),
+];
+
+// A request can expire while queued behind a commit. Give the store the
+// earlier deadline so it cannot start a late mutation.
+fn budget(header: &lamp_bus::Header, now: lamp_bus::Now<'_>, limit: Duration) -> Duration {
+    let age = match header.stamp_clock(&now) {
+        StampClock::Monotonic => {
+            Duration::from_micros(now.monotonic_us.saturating_sub(header.at_us))
+        }
+        StampClock::Wall => Duration::from_millis(now.unix_ms.saturating_sub(header.at_unix_ms)),
+        StampClock::OtherBoot => return Duration::ZERO,
+    };
+    Duration::from_millis(header.expires_ms.unwrap_or_default())
+        .saturating_sub(age)
+        .min(limit)
+}
+
+fn serve_calls(
+    mut server: Server,
+    bus: Bus,
+    limit: Duration,
+    owner: SyncSender<Work>,
+    stop: Arc<AtomicBool>,
+) -> io::Result<()> {
+    while !stop.load(Ordering::Acquire) {
+        let call = match server.recv(TICK) {
+            Ok(Some(call)) => call,
+            Ok(None) => continue,
+            // recv can also send a cached answer to a caller that has left.
+            // Keep a failed exchange from stopping the store and socket.
+            Err(_) => {
+                thread::sleep(TICK);
+                continue;
+            }
+        };
+        let deadline = Instant::now() + budget(&call.header, bus.now(), limit);
+        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner);
+        if serde_json::to_vec(&reply)?.len() > MAX_REPLY_BYTES {
+            reply = too_long_reply();
+        }
+        // A domain refusal is a complete answer. Losing the caller after
+        // a commit is not a reason to stop serving or repeat the change.
+        let _ = server.reply(call, Ok(reply));
+    }
+    Ok(())
 }
 
 /// When a reply must be written by: [`CLIENT_DEADLINE`] after the accept on a
@@ -500,6 +566,17 @@ fn publish(out: &mut Publisher, at_us: u64, value: &impl serde::Serialize, error
 /// With `enabled=false`, return before reading the clock or touching a file,
 /// socket, bus topic or worker. Signal setup belongs to the enabled CLI path.
 pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::Result<()> {
+    serve_bound(config, clock, stop, |bus| {
+        Server::bind_private(bus, SERVICE, TYPE, "schedule", CALLERS)
+    })
+}
+
+fn serve_bound<C: Clock>(
+    config: Config,
+    clock: C,
+    stop: Arc<AtomicBool>,
+    bind_calls: impl FnOnce(&Bus) -> io::Result<Server>,
+) -> io::Result<()> {
     if !config.enabled {
         return Ok(());
     }
@@ -525,6 +602,7 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
         bus.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
     let mut diagnostic =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
+    let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
     let owner_current = current.clone();
@@ -537,6 +615,11 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
     let rejected = Arc::new(AtomicU64::new(0));
     let mut workers = Vec::new();
     let request_deadline = config.request_deadline;
+    let writer = owner_tx.clone();
+    let stopped = stop.clone();
+    let calls = thread::Builder::new()
+        .name("schedule-call".into())
+        .spawn(move || serve_calls(server, bus, request_deadline, writer, stopped))?;
     for number in 0..WORKERS {
         let incoming = clients_rx.clone();
         let writer = owner_tx.clone();
@@ -565,6 +648,9 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| started.elapsed() < limit)
     {
+        if calls.is_finished() {
+            break;
+        }
         for _ in 0..(WORKERS + CLIENT_QUEUE) {
             match listener.accept() {
                 Ok((client, _)) => {
@@ -684,6 +770,9 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
     for worker in workers {
         let _ = worker.join();
     }
+    calls
+        .join()
+        .map_err(|_| io::Error::other("Schedule service panicked"))??;
     let shutdown = Instant::now();
     while !owner.is_finished() && shutdown.elapsed() < Duration::from_millis(200) {
         thread::sleep(Duration::from_millis(5));
@@ -757,6 +846,113 @@ mod tests {
                 wall_trusted: true,
             })
         }
+    }
+
+    #[test]
+    fn queued_work_only_gets_the_time_left_on_the_call() {
+        let now = lamp_bus::Now {
+            unix_ms: 10_000,
+            monotonic_us: 3_000_000,
+            boot_id: Some("boot"),
+        };
+        let mut header: lamp_bus::Header = serde_json::from_value(serde_json::json!({
+            "topic":"schedule/call/request", "kind":"event", "enc":"json",
+            "source":"voice", "boot":"0123456789abcdef", "seq":1,
+            "at_us":2_900_000, "at_unix_ms":9_800, "expires_ms":300, "clock":"boot"
+        }))
+        .unwrap();
+        assert_eq!(
+            budget(&header, now, REQUEST_DEADLINE),
+            Duration::from_millis(200)
+        );
+        header.clock = None;
+        assert_eq!(
+            budget(&header, now, REQUEST_DEADLINE),
+            Duration::from_millis(100)
+        );
+        header.expires_ms = Some(200);
+        assert_eq!(budget(&header, now, REQUEST_DEADLINE), Duration::ZERO);
+        header.expires_ms = Some(10_000);
+        assert_eq!(budget(&header, now, REQUEST_DEADLINE), REQUEST_DEADLINE);
+        header.clock = Some("old".into());
+        assert_eq!(budget(&header, now, REQUEST_DEADLINE), Duration::ZERO);
+    }
+
+    #[test]
+    fn private_calls_and_socket_share_guards_items_and_refusals() {
+        use lamp_bus::service::{Caller, Client};
+        use serde_json::json;
+        let root = tempfile::tempdir_in(fs::canonicalize("/tmp").unwrap()).unwrap();
+        let socket = root.path().join("run/s.sock");
+        let config = Config {
+            enabled: true,
+            dir: root.path().join("data"),
+            socket: socket.clone(),
+            bus_root: root.path().join("b"),
+            zone: "Etc/UTC".into(),
+            utc_offset_minutes: None,
+            run_for: Some(Duration::from_secs(10)),
+            report_every: REPORT_EVERY,
+            request_deadline: REQUEST_DEADLINE,
+        };
+        let bus = Bus::new(&config.bus_root).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let (ready, bound) = mpsc::sync_channel(1);
+        let handle = thread::spawn(move || {
+            let clock = Test {
+                failing: Arc::new(AtomicBool::new(false)),
+            };
+            serve_bound(config, clock, stopped, |bus| {
+                let caller = Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some("lamp-voice.service".into()),
+                };
+                let server =
+                    Server::bind_private_for_test(bus, SERVICE, TYPE, "schedule", CALLERS, caller)?;
+                ready.send(()).unwrap();
+                Ok(server)
+            })
+        });
+        let wait = Duration::from_secs(3);
+        bound.recv_timeout(wait).unwrap();
+        let mut client = Client::new_private(&bus, SERVICE, TYPE, "voice").unwrap();
+        let ask =
+            |body: &Value| crate::client::exchange(&socket, body, Instant::now() + wait).unwrap();
+        let status = json!({"op":"status"});
+        let before = ask(&status);
+        assert_eq!(before["items"], 0);
+        let set = json!({
+            "op":"set",
+            "guard":{"store_id":before["store_id"],"revision":before["revision"],"request_id":"r1"},
+            "text":"test timer", "when":{"kind":"after","seconds":60}
+        });
+        let reply = client.call("create", &set, wait).unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(client.call("create", &set, wait).unwrap(), reply);
+        assert_eq!(ask(&status)["items"], 1);
+        let mut stale = set;
+        stale["guard"]["request_id"] = json!("r2");
+        for (id, body) in [
+            ("stale", stale),
+            ("list", json!({"op":"list"})),
+            ("bad", json!({"op":"status","extra":true})),
+            (
+                "large",
+                json!({"op":"status","padding":"x".repeat(MAX_LINE_BYTES)}),
+            ),
+        ] {
+            let receipt = client.call(id, &body, wait).unwrap();
+            assert_eq!(receipt["ok"], id == "list");
+            if id == "large" {
+                assert_eq!(receipt, too_long_request());
+            } else {
+                assert_eq!(receipt, ask(&body));
+            }
+        }
+        stop.store(true, Ordering::Release);
+        handle.join().unwrap().unwrap();
     }
 
     /// The service in its own thread with `hook` before each look at its

@@ -20,6 +20,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 base64 = "0.22"
+# Share the camera reference, pixel conversion and face decoder with the socket client.
+lamp-eyes = { path = "../eyes" }
 lamp-bus = { path = "../bus" }
 lamp-msgs = { path = "../msgs" }
 # Who connects to the `faces` socket, as the kernel names it (SO_PEERCRED and

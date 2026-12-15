@@ -18,8 +18,19 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 # CLOCK_MONOTONIC, the clock a stamp with a `clock` is judged by: the same
-# call and version as lamp-ipc's, so no new package.
-rustix = { version = "1.1", features = ["net", "time", "fs"] }
+# call and version as lamp-ipc's, so no new package. `process` for who
+# sent a message (`caller`): the kernel's pid and uid.
+rustix = { version = "1.1", features = ["net", "time", "fs", "process"] }
+# A stream peer's uid and pid on macOS (`caller::of_stream`): the same
+# version lamp-ipc used before `caller` moved here, so no new package.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[features]
+# `Bus::subscribe_from_naming`: a test names each sender in the kernel's
+# place. Only tests turn it on (the eyes' dev-dependency); no part's build
+# has it, so no part can name its own writers.
+test-seam = []
 
 [lints]
 workspace = true

@@ -127,6 +127,24 @@ def number(entries):
     return f"moved {moved} of {total} ({share}); keep {keep}; own {kinds.count('own')}"
 
 
+def product_sockets(repo, ref=None):
+    """Count each path once, even in comments. Socket activation units are a separate inventory."""
+    result = subprocess.run(
+        ["git", "-C", repo, "grep", "-h", "-F", ".sock",
+         *([ref] if ref else []), "--", "lampOS/deploy/product/*.service"],
+        text=True, capture_output=True)
+    if result.returncode not in (0, 1):  # git grep exits 1 for no matches
+        raise ValueError(result.stderr.strip())
+    return set(re.findall(r"/[\w./@%+-]+[.]sock\b", result.stdout))
+
+
+def socket_problems(current, previous):
+    if len(current) <= len(previous):
+        return []
+    return [f"product service sockets rose from {len(previous)} to {len(current)}. "
+            f"New paths: {', '.join(sorted(current - previous))}"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", default=str(HERE.parents[2]), help="the repository's root (default: this one)")
@@ -141,6 +159,10 @@ def main():
             base = parse(shown.stdout) if shown.returncode == 0 else None   # no list at the base yet: nothing to shrink
         ruled = rulings(RULINGS.read_text(encoding="utf-8")) if RULINGS.exists() else set()
         why = problems(named(args.repo), entries, base, ruled)
+        current = product_sockets(args.repo)
+        previous = product_sockets(args.repo, args.base or "HEAD")
+        print(f"product service sockets: {len(current)} (base {len(previous)})")
+        why.extend(socket_problems(current, previous))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"private-path-check: {error}", file=sys.stderr)
         return 2

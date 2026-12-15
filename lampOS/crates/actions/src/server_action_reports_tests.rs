@@ -45,7 +45,7 @@ fn socket_call_answers_once_then_reports_without_private_input() {
         let (mut client, server) = UnixStream::pair().unwrap();
         client.write_all(request).unwrap();
         let mut executive = Executive { sound: Some(crate::sound::Volume::new(Sound(50, None), 100)), light: None::<NoLight> };
-        answer(server, &mut executive, None, None, None, &Instant::now, &reports);
+        answer(Incoming::Socket(server), &mut executive, None, None, None, &Instant::now, &reports);
         let mut line = String::new();
         BufReader::new(client).read_line(&mut line).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["ok"], state == ActionOutcome::Done);
@@ -69,7 +69,7 @@ fn socket_call_answers_once_then_reports_without_private_input() {
         light: None::<NoLight>,
     };
     answer(
-        server,
+        Incoming::Socket(server),
         &mut executive,
         None,
         None,
@@ -117,7 +117,7 @@ fn owner_effect_survives_reply_failure_beside_unchanged_legacy_receipt() {
         light: None::<NoLight>,
     };
     answer(
-        server,
+        Incoming::Socket(server),
         &mut executive,
         None,
         None,
@@ -216,4 +216,71 @@ fn owner_effect_survives_apps_additional_level_read_failure() {
     );
     assert_eq!(observation.v2.effect.volume_direction, VolumeDirection::Up);
     assert!(input.recv(Duration::from_millis(25)).unwrap().is_none());
+}
+
+#[test]
+fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
+    use lamp_bus::service::{Caller, Client};
+    use serde_json::json;
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = lamp_bus::Bus::new(root.path().join("b")).unwrap();
+    let dir = root.path().join("actions");
+    let caller = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some("lamp-voice.service".into()),
+    };
+    let server =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "actions", CALLERS, caller).unwrap();
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let stopped = stop.clone();
+    let home = dir.clone();
+    let handle = std::thread::spawn(move || {
+        let mut executive = Executive {
+            sound: Some(crate::sound::Volume::new(Sound(50, None), 100)),
+            light: None::<NoLight>,
+        };
+        serve_with_calls(
+            &home,
+            &mut executive,
+            &stopped,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(server),
+        )
+    });
+    let mut client = Client::new_private(&bus, SERVICE, TYPE, "voice").unwrap();
+    let wait = Duration::from_secs(3);
+    let ask = |body: &Value| {
+        lamp_schedule::client::exchange(&dir.join(CALL_SOCKET), body, Instant::now() + wait)
+            .unwrap()
+    };
+    let up = json!({"op":"call","name":"volume_up","args":{}});
+    let reply = client.call("raise", &up, wait).unwrap();
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(client.call("raise", &up, wait).unwrap(), reply);
+    let level = json!({"op":"call","name":"volume_level","args":{}});
+    assert_eq!(ask(&level)["level"]["volume"], 70);
+    assert_eq!(client.call("read", &level, wait).unwrap(), ask(&level));
+    for (id, body) in [
+        ("bad", json!({"op":"invalid"})),
+        ("caps", json!({"op":"caps_get"})),
+        ("forget", json!({"op":"schedule_forget","person":"test"})),
+        (
+            "args",
+            json!({"op":"call","name":"volume_up","args":{"by":50}}),
+        ),
+    ] {
+        let receipt = client.call(id, &body, wait).unwrap();
+        assert_eq!(receipt["ok"], false);
+        assert_eq!(receipt, ask(&body));
+    }
+    let large = json!({"op":"call","name":"volume_up","args":{},"extra":"x".repeat(MAX_REQUEST_BYTES as usize)});
+    assert_eq!(client.call("large", &large, wait).unwrap(), ask(&json!({})));
+    assert_eq!(ask(&level)["level"]["volume"], 70);
+    stop.store(true, Ordering::Release);
+    handle.join().unwrap().unwrap();
 }

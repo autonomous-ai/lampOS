@@ -747,16 +747,7 @@ fn mood_of(datagram: &[u8]) -> Option<(lamp_body::gesture::Mood, u8)> {
     mood_message(datagram).map(|message| (message.mood, message.level))
 }
 
-/// A mood datagram: the mood, its level, and with `reading` the place
-/// across the picture a skill turns it toward (`toward`, #1679).
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MoodMessage {
-    mood: lamp_body::gesture::Mood,
-    level: u8,
-    #[serde(default)]
-    toward: Option<f32>,
-}
+use lamp_body::targets::MoodCommand as MoodMessage;
 
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn mood_message(datagram: &[u8]) -> Option<MoodMessage> {
@@ -784,12 +775,7 @@ fn quiet_of(datagram: &[u8]) -> Option<bool> {
 /// nothing for another mood, none given, or a place off the picture.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn toward_of(datagram: &[u8]) -> Option<f32> {
-    let message = mood_message(datagram)?;
-    message.toward.filter(|toward| {
-        message.mood == lamp_body::gesture::Mood::Reading
-            && toward.is_finite()
-            && toward.abs() <= 1.0
-    })
+    mood_message(datagram)?.reading_toward()
 }
 
 /// Which of the moods heard in one step counts, in the order they came,
@@ -1813,10 +1799,24 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut reading_at: Option<std::time::Instant> = None;
     // Where the newest `reading` turns the lamp, if anywhere (#1679).
     let reading_toward: std::cell::Cell<Option<f32>> = std::cell::Cell::new(None);
+    // Subscribe independently: a missing or conflicting topic must leave
+    // both sockets and the other command path available.
+    use lamp_body::targets::Targets;
+    let mut mood_targets = lamp_bus::Bus::from_environment()
+        .and_then(|bus| Targets::moods(&bus))
+        .inspect_err(|error| eprintln!("lamp-body: mood command topic unavailable: {error}"))
+        .ok();
     let news = || {
         paused.set(pause.as_mut().is_some_and(|pause| pause.paused()));
         // Everything waiting; which of it counts is `of_this_step`'s.
         let mut moods_heard = Vec::new();
+        // A socket target wins a same-step tie. Reading still has its usual hold.
+        if let Some(target) = mood_targets.as_mut().and_then(Targets::newest) {
+            if target.mood == lamp_body::gesture::Mood::Reading {
+                reading_toward.set(target.reading_toward());
+            }
+            moods_heard.push((target.mood, target.level));
+        }
         for _ in 0..32 {
             let held = gesture_asked.get();
             let received = moods.mood(&mut datagram, &moves, &mut moves_sent, arbitration, held);
@@ -2508,10 +2508,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
         None => (None, None),
     };
-    let eyes = || {
+    let mut gaze_targets = sights.as_ref().and_then(|_| {
+        lamp_bus::Bus::from_environment()
+            .and_then(|bus| Targets::gaze(&bus))
+            .inspect_err(|error| eprintln!("lamp-body: gaze command topic unavailable: {error}"))
+            .ok()
+    });
+    let mut eyes = || {
         // Everything waiting, and only the newest of it counts.
         let sights = sights.as_ref()?;
-        let mut latest = None;
+        let mut latest = gaze_targets.as_mut().and_then(Targets::newest);
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
             match sights.gaze(&mut datagram) {
