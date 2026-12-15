@@ -33,6 +33,7 @@ name = "glance_replay"
 test = true
 
 [dependencies]
+lamp-robot-file = { path = "../robot-file" }
 lamp-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json.workspace = true

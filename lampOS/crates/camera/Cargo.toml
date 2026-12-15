@@ -6,13 +6,13 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+lamp-ipc = { path = "../ipc" }
 lamp-turn-owner = { path = "../turn-owner" }
 rustix = { version = "=1.1.5", features = ["fs", "net", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-lamp-ipc = { path = "../ipc" }
 v4l2r = "=0.0.8"
 
 [build-dependencies]

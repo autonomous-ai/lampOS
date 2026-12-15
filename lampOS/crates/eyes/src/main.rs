@@ -14,14 +14,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "lamp-eyes (--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT) --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off]] [--full-look WIDTHxHEIGHT] [--mouth-model ABSOLUTE_PATH] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --record on, each look's frame is kept as the camera made it,
+const USAGE: &str = "lamp-eyes [--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT] --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off]] [--full-look WIDTHxHEIGHT] [--mouth-model ABSOLUTE_PATH] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --record on, each look's frame is kept as the camera made it,
 under /var/lib/lampos-eyes/record/START_UNIX_MS/frames (that place only, the one a reset
 wipes; owner-only folders, 0600 files), with one JSON line per look in looks.jsonl: the
 faces' boxes and scores, the near face, a recognition check's likeness to each known
 person, the path it took and the name held after the look; a writer thread does the disk
 work and a frame it cannot take is dropped and counted, never waited for; it stops after
 90 minutes or 8 GB. For measuring vision (docs/vision-eval.md); a test flag: no unit
-lampOS deploys passes it (off unless given). Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (lamp_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce; a no with close_receipt N asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each is taken only from\nlamp-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nLAMP_BUS=on (camera/image, below) and LAMP_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nLAMP_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith LAMP_EYES_SPEAKING_HEARD=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith LAMP_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/lampOS/eyes/models/silero_vad_16k_op15.onnx or LAMP_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith LAMP_EYES_SPEAKING_ASD=on too (with LAMP_EYES_NPU's ,asd and LAMP_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to lamp-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (LAMP_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it.\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_BUS=on and LAMP_EYES_SPEAKING=on, as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (#1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(lamp_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith LAMP_EYES_NPU=shadow, each look also sends its 320x256 picture to lamp-npu's faces socket\n(/run/lampos-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with LAMP_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by lamp-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by lamp-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), lamp-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nLAMP_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With LAMP_EYES_MESH_SMALL_SKIP=on (with\nLAMP_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
+lampOS deploys passes it (off unless given).
+The camera needs --usb unless robot.toml supplies [eyes] usb or driver = \"rpicam\".
+The latter runs rpicam-vid at 1280x720 without USB discovery or reset. Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (lamp_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce; a no with close_receipt N asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each is taken only from\nlamp-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nLAMP_BUS=on (camera/image, below) and LAMP_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nLAMP_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith LAMP_EYES_SPEAKING_HEARD=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith LAMP_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/lampOS/eyes/models/silero_vad_16k_op15.onnx or LAMP_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith LAMP_EYES_SPEAKING_ASD=on too (with LAMP_EYES_NPU's ,asd and LAMP_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to lamp-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (LAMP_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it.\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_BUS=on and LAMP_EYES_SPEAKING=on, as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (#1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(lamp_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith LAMP_EYES_NPU=shadow, each look also sends its 320x256 picture to lamp-npu's faces socket\n(/run/lampos-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with LAMP_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by lamp-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by lamp-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), lamp-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nLAMP_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With LAMP_EYES_MESH_SMALL_SKIP=on (with\nLAMP_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Usb {
@@ -39,7 +41,8 @@ struct Arguments {
     /// at its port when it names one (#3504).
     device: Option<PathBuf>,
     lock_directory: PathBuf,
-    usb: Usb,
+    /// None only for an explicitly declared CSI camera.
+    usb: Option<Usb>,
     model: PathBuf,
     body_socket: PathBuf,
     /// The recogniser, the people's file and the request socket: all three
@@ -152,7 +155,15 @@ fn size_of(value: &str) -> Option<(u32, u32)> {
         .then_some((width, height))
 }
 
+#[cfg(test)]
 fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, &'static str> {
+    parse_for(args, None)
+}
+
+fn parse_for(
+    args: impl IntoIterator<Item = OsString>,
+    robot: Option<&lamp_robot_file::RobotFile>,
+) -> Result<Option<Arguments>, &'static str> {
     let mut args = args.into_iter();
     let (mut device, mut lock_directory, mut usb) = (None, None, None);
     let (mut model, mut body_socket) = (None, None);
@@ -312,10 +323,45 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             _ => return Err("unknown or duplicate option"),
         }
     }
+    // Existing units pass the lamp's USB defaults on every robot. A CSI
+    // declaration supersedes those defaults and never uses USB recovery.
+    let eyes = robot
+        .map(|file| file.eyes.as_ref().ok_or("robot has no [eyes]"))
+        .transpose()?;
+    let usb = match eyes.and_then(|e| e.driver.as_deref()) {
+        Some("rpicam") => {
+            if device.is_some() || eyes.is_some_and(|e| e.usb.is_some()) {
+                return Err("rpicam cannot select a USB device");
+            }
+            camera_helper = None;
+            full_look = Some((1280, 720));
+            None
+        }
+        None | Some("uvc") => Some(match eyes.and_then(|e| e.usb.as_deref()) {
+            Some(id) => {
+                let configured = usb_of(id).ok_or("invalid [eyes] usb")?;
+                match usb {
+                    Some(explicit) if !explicit.topology.is_empty() => {
+                        if explicit.vendor != configured.vendor
+                            || explicit.product != configured.product
+                            || (!configured.topology.is_empty()
+                                && configured.topology != explicit.topology)
+                        {
+                            return Err("explicit USB port conflicts with [eyes] usb");
+                        }
+                        explicit
+                    }
+                    _ => configured,
+                }
+            }
+            None => usb.ok_or("--usb is required")?,
+        }),
+        _ => return Err("unknown [eyes] driver"),
+    };
     let result = Arguments {
         device,
         lock_directory: lock_directory.ok_or("--lock-directory is required")?,
-        usb: usb.ok_or("--usb is required")?,
+        usb,
         model: model.ok_or("--model is required")?,
         body_socket: body_socket.ok_or("--body-socket is required")?,
         who: match (recogniser, people, who_socket) {
@@ -337,7 +383,12 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     // Without --device the camera is found by --usb, at its port when it
     // names one (#3504): a second camera that enumerated first as video0 is
     // not taken in its place.
-    if result.device.is_some() && result.usb.topology.is_empty() {
+    if result.device.is_some()
+        && result
+            .usb
+            .as_ref()
+            .is_none_or(|usb| usb.topology.is_empty())
+    {
         return Err(
             "--usb VENDOR:PRODUCT finds the camera on any port; leave out --device, or name the port",
         );
@@ -472,7 +523,14 @@ fn main() -> std::process::ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(REAUTHORIZE)) {
         return reauthorize_camera(std::env::args_os().skip(2));
     }
-    let arguments = match parse(std::env::args_os().skip(1)) {
+    let robot = match lamp_robot_file::RobotFile::installed() {
+        Ok(robot) => robot,
+        Err(error) => {
+            eprintln!("lamp-eyes: cannot read robot.toml: {error}");
+            return std::process::ExitCode::from(2);
+        }
+    };
+    let arguments = match parse_for(std::env::args_os().skip(1), robot.as_ref()) {
         Ok(None) => {
             print!("{USAGE}");
             return std::process::ExitCode::SUCCESS;
@@ -601,6 +659,23 @@ fn frame_dequeue_hold(before: Option<u64>, after: Option<u64>) -> Option<u64> {
     before.filter(|hold| after == Some(*hold))
 }
 
+#[cfg(target_os = "linux")]
+trait CameraPort: lamp_camera::PortIo {
+    fn fault(&self) -> Option<&lamp_camera::linux::BackendFault> {
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl CameraPort for lamp_camera::linux::LinuxPort {
+    fn fault(&self) -> Option<&lamp_camera::linux::BackendFault> {
+        self.diagnostics().fault.as_ref()
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl CameraPort for lamp_camera::rpicam::RpicamPort {}
+
 #[cfg(not(target_os = "linux"))]
 fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = arguments;
@@ -624,7 +699,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     use lamp_camera::{
         CaptureConfig, CaptureId, DRIVER_TEARDOWN_BUDGET_US, FrameInterval, MAX_FRAME_BYTES,
-        OPEN_BUDGET_US, OperationBudget, PortIo, READ_BUDGET_US, SourceId,
+        OPEN_BUDGET_US, OperationBudget, READ_BUDGET_US, SourceId,
         linux::{LinuxConfig, LinuxPort, UsbIdentity},
     };
     use lamp_eyes::{
@@ -1432,7 +1507,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         .as_ref()
         .and_then(|_| lamp_bus::Bus::from_environment().ok());
     let mut epoch = 0u64;
-    let mut port: Option<LinuxPort> = None;
+    let mut port: Option<Box<dyn CameraPort>> = None;
     let permit = std::sync::Arc::new(lamp_eyes::permit::Permit::hear(permits)?);
     let mut who_service = lamp_eyes::services::start(permit.clone(), who.is_some())?;
     // The receipt the voice asked for a close, said once the camera is shut.
@@ -2012,121 +2087,126 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
             }
-            // The node and port: as given, or the one camera with the ids,
-            // at --usb's port when it names one (#3504) or else on any port,
-            // found now, since a reset or a replug may move it (#2190).
-            let (device, usb_port) = match &arguments.device {
-                Some(device) => (device.clone(), arguments.usb.topology.clone()),
-                None => match lamp_camera::linux::find_camera(
-                    arguments.usb.vendor,
-                    arguments.usb.product,
-                    &arguments.usb.topology,
-                ) {
-                    Ok(Ok(found)) => found,
-                    other => {
-                        let why = match &other {
-                            Ok(Err(lamp_camera::linux::NotFound::None))
-                                if arguments.usb.topology.is_empty() =>
-                            {
-                                "no camera with those ids".to_owned()
-                            }
-                            Ok(Err(lamp_camera::linux::NotFound::None)) => format!(
-                                "no camera with those ids at port {}",
-                                arguments.usb.topology
-                            ),
-                            Ok(Err(lamp_camera::linux::NotFound::Several(ports)))
-                                if !arguments.usb.topology.is_empty() =>
-                            {
-                                format!(
-                                    "{} capture nodes with those ids at port {}",
+            let (mut opening, reset): (Box<dyn CameraPort>, _) = if let Some(usb) = &arguments.usb {
+                // The node and port: as given, or the one camera with the ids,
+                // at --usb's port when it names one (#3504) or else on any port,
+                // found now, since a reset or a replug may move it (#2190).
+                let (device, usb_port) = match &arguments.device {
+                    Some(device) => (device.clone(), usb.topology.clone()),
+                    None => match lamp_camera::linux::find_camera(
+                        usb.vendor,
+                        usb.product,
+                        &usb.topology,
+                    ) {
+                        Ok(Ok(found)) => found,
+                        other => {
+                            let why = match &other {
+                                Ok(Err(lamp_camera::linux::NotFound::None))
+                                    if usb.topology.is_empty() =>
+                                {
+                                    "no camera with those ids".to_owned()
+                                }
+                                Ok(Err(lamp_camera::linux::NotFound::None)) => {
+                                    format!("no camera with those ids at port {}", usb.topology)
+                                }
+                                Ok(Err(lamp_camera::linux::NotFound::Several(ports)))
+                                    if !usb.topology.is_empty() =>
+                                {
+                                    format!(
+                                        "{} capture nodes with those ids at port {}",
+                                        ports.len(),
+                                        usb.topology
+                                    )
+                                }
+                                Ok(Err(lamp_camera::linux::NotFound::Several(ports))) => format!(
+                                    "{} cameras with those ids, on {}: name one's port in --usb",
                                     ports.len(),
-                                    arguments.usb.topology
-                                )
-                            }
-                            Ok(Err(lamp_camera::linux::NotFound::Several(ports))) => format!(
-                                "{} cameras with those ids, on {}: name one's port in --usb",
-                                ports.len(),
-                                ports.join(", ")
-                            ),
-                            Err(error) => format!("the cameras could not be listed: {error:?}"),
-                            Ok(Ok(_)) => unreachable!(),
-                        };
-                        if not_found.as_deref() != Some(why.as_str()) {
-                            eprintln!(
-                                "lamp-eyes: camera {:04x}:{:04x} not opened: {why}",
-                                arguments.usb.vendor, arguments.usb.product
-                            );
-                            not_found = Some(why);
-                        }
-                        camera = lamp_eyes::bus_out::Camera::NotOpening;
-                        retry_at = Instant::now() + RETRY;
-                        // Gone from its port's capture nodes but found
-                        // there before (a probe that failed after a reset):
-                        // a failed open at that port, so a stuck camera
-                        // without a node is reset too (the reviewer's P3 on
-                        // #2215). `reset_usb` checks the ids there.
-                        if let (Ok(Err(lamp_camera::linux::NotFound::None)), Some(at)) =
-                            (&other, found_on.as_deref())
-                        {
-                            let failed = reopen.failed(permit.holds());
-                            if failed.reset {
-                                reset_camera(&arguments.usb, at, &mut reopen);
-                            }
-                            if permit.holds() {
-                                ask_helper(
-                                    arguments.camera_helper.as_deref(),
-                                    failed.failed,
-                                    &mut helper_asked,
+                                    ports.join(", ")
+                                ),
+                                Err(error) => format!("the cameras could not be listed: {error:?}"),
+                                Ok(Ok(_)) => unreachable!(),
+                            };
+                            if not_found.as_deref() != Some(why.as_str()) {
+                                eprintln!(
+                                    "lamp-eyes: camera {:04x}:{:04x} not opened: {why}",
+                                    usb.vendor, usb.product
                                 );
+                                not_found = Some(why);
                             }
-                            retry_at = Instant::now() + failed.retry_after;
+                            camera = lamp_eyes::bus_out::Camera::NotOpening;
+                            retry_at = Instant::now() + RETRY;
+                            // Gone from its port's capture nodes but found
+                            // there before (a probe that failed after a reset):
+                            // a failed open at that port, so a stuck camera
+                            // without a node is reset too (the reviewer's P3 on
+                            // #2215). `reset_usb` checks the ids there.
+                            if let (Ok(Err(lamp_camera::linux::NotFound::None)), Some(at)) =
+                                (&other, found_on.as_deref())
+                            {
+                                let failed = reopen.failed(permit.holds());
+                                if failed.reset {
+                                    reset_camera(usb, at, &mut reopen);
+                                }
+                                if permit.holds() {
+                                    ask_helper(
+                                        arguments.camera_helper.as_deref(),
+                                        failed.failed,
+                                        &mut helper_asked,
+                                    );
+                                }
+                                retry_at = Instant::now() + failed.retry_after;
+                            }
+                            continue;
                         }
-                        continue;
+                    },
+                };
+                if not_found.take().is_some() || found_on.as_deref() != Some(usb_port.as_str()) {
+                    if arguments.device.is_none() {
+                        eprintln!(
+                            "lamp-eyes: camera found at {} on port {usb_port}",
+                            device.display()
+                        );
                     }
-                },
-            };
-            if not_found.take().is_some() || found_on.as_deref() != Some(usb_port.as_str()) {
-                if arguments.device.is_none() {
-                    eprintln!(
-                        "lamp-eyes: camera found at {} on port {usb_port}",
-                        device.display()
-                    );
+                    found_on = Some(usb_port.clone());
                 }
-                found_on = Some(usb_port.clone());
-            }
+                let config = LinuxConfig::new(
+                    device,
+                    arguments.lock_directory.clone(),
+                    source,
+                    UsbIdentity {
+                        vendor: usb.vendor,
+                        product: usb.product,
+                        topology: usb_port.clone(),
+                        serial: None,
+                        interface_number: 0,
+                        capture_index: 0,
+                    },
+                )
+                .map_err(|error| format!("camera configuration: {error:?}"))?;
+                (Box::new(LinuxPort::new(config)), Some((usb, usb_port)))
+            } else {
+                (Box::new(lamp_camera::rpicam::RpicamPort::new(source)), None)
+            };
             epoch += 1;
-            let config = LinuxConfig::new(
-                device,
-                arguments.lock_directory.clone(),
-                source,
-                UsbIdentity {
-                    vendor: arguments.usb.vendor,
-                    product: arguments.usb.product,
-                    topology: usb_port.clone(),
-                    serial: None,
-                    interface_number: 0,
-                    capture_index: 0,
-                },
-            )
-            .map_err(|error| format!("camera configuration: {error:?}"))?;
-            let mut opening = LinuxPort::new(config);
             // The eyes' own size, whoever reads the frames: every other
             // program takes them from camera/image (#10152).
             let (width, height) = opened_at(arguments.full_look, failures);
+            let opening_at = Instant::now();
             let started = opening.start(
                 CaptureConfig {
                     source,
                     width,
                     height,
-                    // One rate whoever reads it (#10152, c7630024261 point
-                    // 2): camera/image says every frame, and Light-ASD
-                    // crops every frame of a line heard, both at 25 a
-                    // second. It was 10 unless a reader or Light-ASD asked
-                    // for 25, which capped the topic at 10 in the product.
-                    interval: Some(
-                        FrameInterval::new(1, lamp_eyes::CAMERA_FPS)
-                            .map_err(|error| format!("{error:?}"))?,
-                    ),
+                    // UVC negotiates the stream rate. CSI requests 15 fps
+                    // but its MJPEG pipe carries no actual frame interval.
+                    interval: if arguments.usb.is_some() {
+                        Some(
+                            FrameInterval::new(1, lamp_eyes::CAMERA_FPS)
+                                .map_err(|error| format!("{error:?}"))?,
+                        )
+                    } else {
+                        None
+                    },
                     max_frame_bytes: MAX_FRAME_BYTES,
                     buffers: lamp_eyes::CAMERA_BUFFERS,
                 },
@@ -2139,13 +2219,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 // and checked again as soon as the start returns.
                 budget(OPEN_BUDGET_US),
             );
-            let took_ms = opening.diagnostics().start.map_or(0, |timing| {
-                timing
-                    .completed_at
-                    .as_micros()
-                    .saturating_sub(timing.started_at.as_micros())
-                    / 1_000
-            });
+            let took_ms = opening_at.elapsed().as_millis();
             match started {
                 Ok(mode) => {
                     // The open may outlast the permission, or it may be taken
@@ -2183,7 +2257,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 Err(error) => {
                     eprintln!(
                         "lamp-eyes: camera did not open: {error:?} {:?} after {took_ms} ms",
-                        opening.diagnostics().fault
+                        opening.fault()
                     );
                     receipt.stopped(opening.stop(budget(STOP)));
                     camera = lamp_eyes::bus_out::Camera::NotOpening;
@@ -2197,9 +2271,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             lamp_eyes::reopen::RETRY_STUCK.as_secs()
                         );
                     }
-                    if failed.reset {
+                    if failed.reset
+                        && let Some((usb, usb_port)) = reset
+                    {
                         // Closed above; nothing of ours holds the device.
-                        reset_camera(&arguments.usb, &usb_port, &mut reopen);
+                        reset_camera(usb, &usb_port, &mut reopen);
                     }
                     // Only while seeing is permitted, as the reset (the
                     // reviewer's P3 on #2129).
@@ -2297,7 +2373,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some((error, took_us)) = failed {
             eprintln!(
                 "lamp-eyes: camera failed: {error:?}; closing it (diagnostic: {:?}, the read {took_us} us)",
-                port.as_ref().map(|open| open.diagnostics().fault)
+                port.as_ref().map(|open| open.fault())
             );
             camera = lamp_eyes::bus_out::Camera::Failed;
             if let Some(mut open) = port.take() {
@@ -3338,15 +3414,55 @@ mod tests {
     }
 
     #[test]
+    fn csi_selects_no_usb_device_or_helper_and_never_falls_back() {
+        let file = |eyes: &str| {
+            lamp_robot_file::RobotFile::parse(
+                &format!("id = 'reachy-mini'\nname = 'Reachy'\n[voice]\n{eyes}"),
+                "Read robot.toml for the installed camera.",
+            )
+            .unwrap()
+        };
+        let csi = file("[eyes]\ndriver = 'rpicam'");
+        let minimal = [&FULL[2..4], &FULL[6..]].concat();
+        let product = [
+            &FULL[2..],
+            &[
+                "--camera-helper",
+                "/run/camera.sock",
+                "--full-look",
+                "1280x960",
+            ],
+        ]
+        .concat();
+        for argv in [minimal.as_slice(), product.as_slice()] {
+            let parsed = parse_for(args(argv), Some(&csi)).unwrap().unwrap();
+            assert_eq!(parsed.usb, None);
+            assert_eq!(parsed.camera_helper, None);
+            assert_eq!(parsed.full_look, Some((1280, 720)));
+        }
+        assert!(parse_for(args(&FULL), Some(&csi)).is_err());
+        for bad in [
+            "",
+            "[eyes]\ndriver = 'unknown'",
+            "[eyes]\ndriver = 'rpicam'\nusb = '01da:5875'",
+        ] {
+            assert!(parse_for(args(&product), Some(&file(bad))).is_err());
+        }
+        let lamp = file("[eyes]\nusb = '01da:5875'");
+        let parsed = parse_for(args(&minimal), Some(&lamp)).unwrap().unwrap();
+        assert_eq!(parsed.usb, usb_of("01da:5875"));
+    }
+
+    #[test]
     fn every_path_and_the_camera_are_named_and_nothing_else_is_accepted() {
         let value = parse(args(&FULL)).unwrap().unwrap();
         assert_eq!(
             value.usb,
-            Usb {
+            Some(Usb {
                 vendor: 0x01da,
                 product: 0x5875,
                 topology: "3-1.1.4".into()
-            }
+            })
         );
         assert_eq!(
             value.body_socket,
@@ -3534,7 +3650,10 @@ mod tests {
         );
         let any = [&FULL[2..4], &["--usb", "01da:5875"], &FULL[6..]].concat();
         let value = parse(args(&any)).unwrap().unwrap();
-        assert_eq!((value.device, value.usb.topology.as_str()), (None, ""));
+        assert_eq!(
+            (value.device, value.usb.unwrap().topology.as_str()),
+            (None, "")
+        );
         // A device beside ids alone is refused: the port it is on would be
         // chosen by the device and not checked.
         let both = [&FULL[..4], &["--usb", "01da:5875"], &FULL[6..]].concat();
@@ -3542,7 +3661,7 @@ mod tests {
         // With a port and no device: found at that port (#3504).
         let at_port = parse(args(&FULL[2..])).unwrap().unwrap();
         assert_eq!(
-            (at_port.device, at_port.usb.topology.as_str()),
+            (at_port.device, at_port.usb.unwrap().topology.as_str()),
             (None, "3-1.1.4")
         );
         assert_eq!(

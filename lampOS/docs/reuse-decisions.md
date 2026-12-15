@@ -1,5 +1,15 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Reachy Mini camera (#10751 R1)
+
+Keep the V1 Pi driver’s MJPEG stdout transport and 15 fps active request
+(`hal/drivers/camera/rpicam_capture_device.py` on `main`). Use Rust's
+`Child`, the existing rustix nonblocking flags and the eyes' JPEG header
+reader inside a second `PortIo`. The eyes already own permission, reconnect,
+face detection and `camera/image`. The port therefore has no decoder,
+restart thread or independent image cache. Host pipe tests cover partial
+and stalled writes. Hardware cadence and camera handover need a robot.
+
 ## Robot file (#10751)
 
 Use the skills reader's existing serde and TOML dependencies for one
