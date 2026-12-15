@@ -1,0 +1,358 @@
+//! Offline conversation for tools/virtual-lamp/rebuild-proof.py. The driver
+//! scripts recognition, model, TTS, playback and cross-service events. No host devices.
+use super::super::worker::Heeding;
+use super::*;
+use std::path::Path;
+
+const STORY: &str = "Once upon a time.";
+const TIMER: &str = "Stretch";
+const READBACK: &str = "Send a note to Ann saying hello.";
+const SECOND: u64 = 1_000_000;
+
+fn exchange(socket: &Path, request: Value) -> Value {
+    lamp_schedule::client::exchange(socket, &request, Instant::now() + Duration::from_secs(5))
+        .expect("local service reply")
+}
+
+fn report(step: &str, input: &str, outcome: &str, reason: &str) {
+    println!(
+        "PROOF {}",
+        json!({"step":step,"input":input,"outcome":outcome,"reason":reason})
+    );
+}
+
+fn spoken(engine: &mut Engine, id: u64, over: bool) {
+    engine.submit(start_marked(id, over, false, false));
+    engine.submit(audio(id, 1));
+    engine.submit(end(id));
+}
+
+async fn answer(engine: &mut Engine, id: u64, line: &str) -> Vec<String> {
+    spoken(engine, id, false);
+    let out = turn_within(engine, Duration::from_secs(10)).await;
+    assert!(out.contains(&format!("heard:{line}")), "{out:?}");
+    assert!(
+        out.iter().any(|s| s.starts_with("audio:")) && out.last().unwrap() == "complete",
+        "{out:?}"
+    );
+    out
+}
+
+// Start a never-ending speech stream, then revoke it at the virtual
+// speaker boundary. Observe both the packets and the stream lifetime.
+async fn interrupt(engine: &mut Engine, script: &Script, id: u64) {
+    spoken(engine, id, false);
+    loop {
+        match engine.next().await {
+            ProviderOutput::Audio {
+                request, samples, ..
+            } => {
+                assert_eq!(request, id);
+                assert_eq!(samples[0], 7);
+                break;
+            }
+            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => {
+                panic!("story never reached the speaker")
+            }
+            _ => {}
+        }
+    }
+    engine.retire_through(id);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(engine.try_output().is_none(), "stale output after cut");
+    assert_eq!(Arc::strong_count(&script.token), 1, "speech still running");
+}
+
+// Exercise the real one-use gate. There is deliberately no send transport.
+fn confirm(readback: &str, yes: &str) {
+    use crate::services::{Pending, Turn, WRITE, began_in, gate, plain_yes, said_in};
+    let now = Instant::now();
+    let mut kept = Pending::new("s1", 8, now, READBACK, "ann");
+    kept.service = "gmail".into();
+    let mut pending = Some(kept);
+    said_in(&mut pending, 8, readback, now);
+    began_in(&mut pending, now + Duration::from_secs(12));
+    let turn = Turn {
+        heard: true,
+        owner: Some("ann"),
+        sends: true,
+        seen_owner: true,
+        plain_yes: plain_yes(yes),
+        ..Turn::default()
+    };
+    assert!(turn.plain_yes);
+    let send = lamp_gemini::ToolCall {
+        id: "c1".into(),
+        name: WRITE.into(),
+        args: json!({"service":"gmail","send_id":"s1","said":"send"}),
+    };
+    let at = now + Duration::from_secs(13);
+    assert_eq!(
+        gate(&mut pending, &send, 9, &turn, at).unwrap().args["send_id"],
+        "s1"
+    );
+    assert!(
+        gate(&mut pending, &send, 10, &turn, at).is_err(),
+        "replayed consent"
+    );
+}
+
+async fn due(root: &Path, id: u64) -> String {
+    let bus = lamp_bus::Bus::new(root.join("bus")).unwrap();
+    loop {
+        if let Some(msg) = bus.latest(lamp_msgs::ScheduleDue::TOPIC).unwrap()
+            && !msg.expired
+        {
+            let state: lamp_msgs::ScheduleDue = serde_json::from_slice(&msg.payload).unwrap();
+            state.check().unwrap();
+            if let Some(notice) = state.oldest {
+                assert!(state.enabled && state.ready);
+                assert_eq!(notice.id, id);
+                let actual = exchange(
+                    &root.join("schedule/call.sock"),
+                    json!({"op":"get","id":id}),
+                );
+                assert_eq!(actual["store_id"], state.store_id);
+                let item = &actual["item"];
+                assert_eq!(item["id"], id);
+                assert_eq!(item["delivery"], notice.delivery);
+                assert_eq!(item["state"], "pending");
+                assert_eq!(item["text"], TIMER);
+                return item["text"].as_str().unwrap().to_owned();
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py with isolated product programs"]
+async fn rebuild_conversation() {
+    let root = std::path::PathBuf::from(std::env::var_os("PROOF_ROOT").unwrap());
+    let lines = [
+        "Hey Lamp, are you there?",
+        "Hey Lamp, set a timer for two seconds to stretch.",
+        "How long was that?",
+        "Could you pass the tea?",
+        "Hey Lamp, tell me a story.",
+        "Hey Lamp, tell it again.",
+        "Stop.",
+        "Hey Lamp, send a note to Ann saying hello.",
+        "Yes.",
+    ];
+    let say = |line: &str| vec![text(line), Ok(ChatEvent::Done)];
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            lines
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != 6)
+                .map(|(_, s)| Ok(s.to_string()))
+                .collect(),
+        ),
+        chats: Mutex::new(
+            [
+                say("I am here."),
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "timer",
+                        "set_timer",
+                        json!({"text":TIMER,"seconds":2}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                say("Timer set."),
+                say("Two seconds."),
+                say(STORY),
+                say(STORY),
+                say(READBACK),
+                say("Thank you."),
+            ]
+            .into(),
+        ),
+        endless: Some(STORY),
+        ..Script::default()
+    });
+    let socket = root.join("actions/call.sock");
+    let committed = Arc::new(Mutex::new(None));
+    let receipt = committed.clone();
+    let tools: ToolRunner = Arc::new(move |id, heard, name, args| {
+        assert_eq!(id, 2);
+        assert!(heard);
+        assert_eq!(name, "set_timer");
+        let reply = exchange(
+            &socket,
+            json!({"op":"call","name":name,"args":args,"caller":{"asker":{"owner":true}}}),
+        );
+        let result = reply["result"].clone();
+        assert_eq!(result["status"], "committed", "{reply}");
+        assert!(
+            receipt
+                .lock()
+                .unwrap()
+                .replace(result["id"].as_u64().unwrap())
+                .is_none(),
+            "duplicate tool"
+        );
+        Box::pin(async move { result })
+    });
+    let mut rule = Heeding::new(true, false, None, None);
+    rule.as_the_only_voice(true, false);
+    rule.hearing_only_said_to_me();
+    rule.taking_simple_calls();
+    let rule = Arc::new(Mutex::new(rule));
+    let judge = rule.clone();
+    let base = lamp_ipc::monotonic_us();
+    let verdicts = Arc::new(Mutex::new(Vec::new()));
+    let record = verdicts.clone();
+    // Virtual seconds. Playback ends below are committed only after audio.
+    let starts = [0, 4, 25, 48, 52, 56, 57, 62, 76];
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        tools,
+        Arc::new(Instant::now),
+    )
+    .announcing(false)
+    .taking_simple_calls()
+    .telling_cut_ins(true)
+    .saying_reminders(true)
+    .saying_reminders_fixed(true)
+    .heeding(Arc::new(move |id, _, heard, from, _| {
+        let start = base + starts[id as usize - 1] * SECOND;
+        let held = judge
+            .lock()
+            .unwrap()
+            .heed(id, (start, start + SECOND), heard, from);
+        record.lock().unwrap().push((id, held));
+        held
+    }));
+    let played = |id, seconds: u64| {
+        rule.lock()
+            .unwrap()
+            .lamp_did(Did::Said(id, base + seconds * SECOND))
+    };
+    answer(&mut engine, 1, lines[0]).await;
+    played(1, 2);
+    report(
+        "call",
+        lines[0],
+        "answered",
+        "opening address admitted, audio emitted",
+    );
+    answer(&mut engine, 2, lines[1]).await;
+    let timer = committed.lock().unwrap().expect("timer missing");
+    played(2, 6);
+    report(
+        "tool",
+        lines[1],
+        "answered",
+        "set_timer committed by Actions and Schedule",
+    );
+    answer(&mut engine, 3, lines[2]).await;
+    played(3, 27);
+    report(
+        "follow-up",
+        lines[2],
+        "answered",
+        "19 s after playback, no new call",
+    );
+    spoken(&mut engine, 4, false);
+    let room = turn(&mut engine).await;
+    assert_eq!(
+        room,
+        [
+            "started:4".to_owned(),
+            format!("heard:{}", lines[3]),
+            "complete".into()
+        ]
+    );
+    let held = verdicts
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|v| v.0 == 4)
+        .unwrap()
+        .1
+        .unwrap();
+    report(
+        "room",
+        lines[3],
+        "held",
+        &format!("21 s after playback: {held}"),
+    );
+    interrupt(&mut engine, &script, 5).await;
+    report(
+        "interrupt",
+        lines[4],
+        "interrupted",
+        "first audio then retirement, no stale packets",
+    );
+    interrupt(&mut engine, &script, 6).await;
+    // Use the same marked overlap and stop handler as the product stop test.
+    let (_, stop, _, _) = told_at_a_spoken_stop(lines[6], true, None).await;
+    assert!(
+        stop.contains(&format!("said:{}", crate::spoken_stop::LINE))
+            && stop.iter().any(|x| x.starts_with("audio:")),
+        "{stop:?}"
+    );
+    report(
+        "stop",
+        &format!("{} / {}", lines[5], lines[6]),
+        "answered",
+        "cut playback and received the spoken stop acknowledgement",
+    );
+    let prompt = answer(&mut engine, 8, lines[7]).await;
+    played(8, 64);
+    let yes = answer(&mut engine, 9, lines[8]).await;
+    let extract = |out: &[String], tag: &str| {
+        out.iter()
+            .filter_map(|s| s.strip_prefix(tag))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    confirm(&extract(&prompt, "said:"), &extract(&yes, "heard:"));
+    report(
+        "confirmation",
+        &format!("{} / {}", lines[7], lines[8]),
+        "answered",
+        "read-back authorized once, replay refused, nothing sent",
+    );
+    let words = tokio::time::timeout(Duration::from_secs(10), due(&root, timer))
+        .await
+        .expect("no schedule/due");
+    // Deliver at the virtual deadline. Unknown lateness requires a model
+    // turn, whereas a single on-time timer uses the product's fixed line.
+    engine.submit(ProviderInput::Reminder {
+        request: 10,
+        session: 1,
+        privacy_generation: 1,
+        text: words.clone(),
+        late: false,
+        late_by_ms: Some(0),
+        also: Vec::new(),
+        again: false,
+        ids: Vec::new(),
+        timer: true,
+    });
+    let ring = turn(&mut engine).await;
+    let line = format!("{} {words}", crate::language::ring_words(None, true));
+    assert_eq!(
+        ring,
+        [
+            "started:10".to_owned(),
+            format!("said:{line}"),
+            format!("audio:{}", line.len()),
+            "generated".into(),
+            "complete".into(),
+        ]
+    );
+    report(
+        "reminder",
+        &words,
+        "answered",
+        "fresh schedule/due, matching pending delivery, reminder audio",
+    );
+    assert!(script.chats.lock().unwrap().is_empty());
+    assert!(script.heard.lock().unwrap().is_empty());
+}
