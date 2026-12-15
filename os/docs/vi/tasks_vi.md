@@ -6905,6 +6905,10 @@ topic của brain):
   Một message bus làm rơi của subscription này cũng đánh thức lần đọc.
   Publisher mất (lamp-tasks dừng hoặc đang khởi động lại) thì giọng nói đọc
   ngay và quay lại đọc mỗi 10 giây. Lời vẫn nằm trên socket của phần tasks.
+- **Không kỹ năng nào được đọc:** cả hai topic nằm trong `NEVER_READ` của
+  `lamp-skills` ([skills_vi.md](skills_vi.md)). Các engine và việc giao cho
+  chúng là trạng thái brain của chủ, và kỹ năng nào có lần chạy giao việc cho
+  brain sẽ bị chính lần giao việc và kết quả của nó trên `brain/events` đánh thức.
 
 ## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
 

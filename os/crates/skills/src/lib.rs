@@ -134,8 +134,18 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// is the voice's own to keep, and a skill triggered by it would be triggered
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
-/// on the bus), shown by the owner's dev monitor only.
-pub const NEVER_READ: [&str; 4] = ["tasks/step", "voice/decision", "lamp/did", "voice/exchange"];
+/// on the bus), shown by the owner's dev monitor only. `brain/events` and
+/// `tasks/engines` are the fifth and sixth (#10724): a task handed to a
+/// brain and the engines' readiness are the owner's brain state, and a skill
+/// whose run hands work to a brain would be woken by its own hand-over.
+pub const NEVER_READ: [&str; 6] = [
+    "tasks/step",
+    "voice/decision",
+    "lamp/did",
+    "voice/exchange",
+    "brain/events",
+    "tasks/engines",
+];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
 /// ([`breaks`]): words heard, the lamp's name heard, a new push on the

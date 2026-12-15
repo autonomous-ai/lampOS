@@ -3380,11 +3380,14 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `lamp-skills: not loaded: /var/lib/lampOS/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are four: `tasks/step`, an agent's
+  whatever it lists (#7267). There are six: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `lamp/did`, what the lamp did and
   why (#7757); and `voice/exchange`, a turn's exchange with the model, its
-  tools in order and its stages' times (#9211). Since #9211 none of them
+  tools in order and its stages' times (#9211); `brain/events` and
+  `tasks/engines`, the tasks handed to a brain and the engines' readiness,
+  the owner's brain state, which a skill whose run hands work over would be
+  woken by (#10724). Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   lamp-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
