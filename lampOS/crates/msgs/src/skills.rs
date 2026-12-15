@@ -301,6 +301,27 @@ impl SkillHolds {
     }
 }
 
+/// Where `lamp-skills` keeps its tool catalog for the voice
+/// (`skills/tools`, #10709): the path of its `tools.json`, never the file,
+/// which may be over the bus's cap (65,536 bytes). Said at its start; the
+/// file is there only while a skill has a tool.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillTools {
+    /// The absolute path of the tools file.
+    pub file: String,
+}
+
+impl SkillTools {
+    pub const TYPE: &str = "lamp_msgs/SkillTools";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/tools";
+
+    /// A setting, said once a start; never stale.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+}
+
 /// The skills part's optional topics, apart from the first topics.
 pub fn skills_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -308,5 +329,6 @@ pub fn skills_topics() -> Vec<(&'static str, Declaration)> {
         (SkillTask::TOPIC, SkillTask::declaration()),
         (SkillCatalog::TOPIC, SkillCatalog::declaration()),
         (SkillHolds::TOPIC, SkillHolds::declaration()),
+        (SkillTools::TOPIC, SkillTools::declaration()),
     ]
 }

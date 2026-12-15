@@ -1327,7 +1327,13 @@ lamp): `tool = "check_my_work"` in `skill.toml`, described to the model with
 (the units give `/run/lampos-skills`, lamp-skills' own `RuntimeDirectory`),
 `lamp-skills` keeps `DIR/tools.json`, written whole at each load and
 removed when no skill has a tool, and answers on `DIR/call.sock` the way
-the actions part does ([tools.md](tools.md#the-skills)). Beside `tools`,
+the actions part does ([tools.md](tools.md#the-skills)). At its start it
+says where the file is on the bus's `skills/tools` (#10709, the path, never
+the file, which may be over the bus's cap), and the voice reads the skills'
+tools from that path (`tools::skills_catalog`): in its skills folder only,
+never a file another folder names; with nothing said (a `lamp-skills` from
+before the topic, for one release), the folder's own `tools.json`. The
+executive's and the services' catalogs stay in their own folders. Beside `tools`,
 the file's `body` names the tools whose skill asks for the body
 (`[permissions] body`), when any does: a text from the Autonomous app never
 runs one (#1673, [messages.md](messages.md)). Primary declared tools of disabled

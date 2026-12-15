@@ -999,7 +999,7 @@ fn skills_after(settings: &Settings, told: &[Tool]) -> Vec<Tool> {
     // a name the skills' own folder gives is its ([`skills_folders`]).
     let mut skills: Vec<Tool> = Vec::new();
     for folder in skills_folders(settings) {
-        for tool in catalog(&folder.join(CATALOG_FILE)) {
+        for tool in catalog(&skills_catalog(&folder)) {
             if !voices_own(&tool.name)
                 && !is_schedule_tool(&tool.name)
                 && !told.iter().any(|earlier| earlier.name == tool.name)
@@ -1165,6 +1165,35 @@ pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The skills' tools file in the skills folder `folder` (#10709): where
+/// `lamp-skills` says on `skills/tools` it keeps it, when that is in
+/// `folder`; none (a path never there) when it says another folder, so a
+/// folder it no longer writes is never read. With nothing said (a
+/// `lamp-skills` from before the topic, for one release), `folder`'s own.
+/// The executive's and the services' catalogs are not the skills': they
+/// stay `CATALOG_FILE` in their own folders.
+pub fn skills_catalog(folder: &Path) -> PathBuf {
+    skills_catalog_on(lamp_bus::Bus::from_environment().ok().as_ref(), folder)
+}
+
+/// [`skills_catalog`] with the bus `bus`.
+pub fn skills_catalog_on(bus: Option<&lamp_bus::Bus>, folder: &Path) -> PathBuf {
+    let said = bus
+        .and_then(|bus| bus.latest(lamp_msgs::SkillTools::TOPIC).ok().flatten())
+        .and_then(|message| message.parse::<lamp_msgs::SkillTools>().ok());
+    match said {
+        None => folder.join(CATALOG_FILE),
+        Some(said) => {
+            let file = PathBuf::from(said.file);
+            if file.parent() == Some(folder) {
+                file
+            } else {
+                folder.join(".not-lamp-skills-tools.json")
+            }
+        }
+    }
+}
+
 /// Both of the skills' folders, their own first, whether or not each is
 /// read now: what is looked at for a change, and what counts as a skills'
 /// route.
@@ -1219,7 +1248,7 @@ fn skills_for(settings: &Settings, name: &str) -> Option<PathBuf> {
     }
     skills_folders(settings)
         .into_iter()
-        .find(|folder| has(folder.join(CATALOG_FILE)))
+        .find(|folder| has(skills_catalog(folder)))
 }
 
 /// The executive's list, or nothing: a missing file, one too large, one
@@ -2071,7 +2100,7 @@ fn tools_files(settings: &Settings) -> Vec<Value> {
     for folder in skills_folders(settings) {
         // As one regular file in the tools' folder, of at most its bound (`others_file`).
         let Ok(Some(text)) =
-            crate::others_file::read_text(&folder.join(CATALOG_FILE), MAX_CATALOG_BYTES)
+            crate::others_file::read_text(&skills_catalog(&folder), MAX_CATALOG_BYTES)
         else {
             continue;
         };
@@ -3721,6 +3750,48 @@ fn fault(tool: &Tool, described: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10709: the skills' tools file is where lamp-skills says on
+    /// `skills/tools`, in the skills folder; another folder's is never
+    /// read; with nothing said (an older lamp-skills), the folder's own.
+    #[test]
+    fn the_skills_tools_file_is_where_skills_tools_says() {
+        let dir = std::env::temp_dir().join(format!("lv-skills-tools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let folder = dir.join("skills");
+        assert_eq!(
+            skills_catalog_on(Some(&bus), &folder),
+            folder.join(CATALOG_FILE)
+        );
+        assert_eq!(skills_catalog_on(None, &folder), folder.join(CATALOG_FILE));
+        let mut said = bus
+            .publisher_declared(
+                lamp_msgs::SkillTools::TOPIC,
+                &lamp_msgs::SkillTools::declaration(),
+                "skills",
+            )
+            .unwrap();
+        let say = |said: &mut lamp_bus::Publisher, file: &Path| {
+            said.publish_json(
+                1,
+                &lamp_msgs::SkillTools {
+                    file: file.to_string_lossy().into_owned(),
+                },
+            )
+            .unwrap();
+        };
+        say(&mut said, &folder.join("tools.json"));
+        assert_eq!(
+            skills_catalog_on(Some(&bus), &folder),
+            folder.join("tools.json")
+        );
+        say(&mut said, &dir.join("elsewhere/tools.json"));
+        let read = skills_catalog_on(Some(&bus), &folder);
+        assert_ne!(read, folder.join(CATALOG_FILE));
+        assert_ne!(read, dir.join("elsewhere/tools.json"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Unset, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off; the product unit
     /// turns it on with the memory stack (#9390).

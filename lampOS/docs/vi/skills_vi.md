@@ -8426,3 +8426,14 @@ rồi bỏ các thư mục cuối, đếm trong `left_out`. Mỗi thư mục cũ
 `lamp-cloud` đếm kỹ năng từ danh mục này, và giọng nói tìm kỹ năng mà một
 hàm được nghe gọi tên (cho các lời hỏi nói ra trong giờ yên tĩnh,
 `told_when_asked::skill_of`) cũng từ đó, thay vì duyệt thư mục.
+
+### Đường dẫn danh sách công cụ trên bus (`skills/tools`, #10709)
+
+Khi khởi động với `--tools-dir DIR`, `lamp-skills` báo trên topic
+`skills/tools` của bus đường dẫn tệp `DIR/tools.json` (chỉ đường dẫn, không
+phải tệp, vì tệp có thể vượt giới hạn của bus). Giọng nói đọc công cụ của các
+kỹ năng từ đường dẫn đó (`tools::skills_catalog`): chỉ khi nó nằm trong thư
+mục kỹ năng của giọng nói, không bao giờ đọc tệp mà một thư mục khác chỉ tới;
+khi chưa có gì được báo (một `lamp-skills` cũ hơn topic này, trong một bản
+phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
+executive và của các dịch vụ vẫn ở thư mục riêng của chúng.

@@ -1192,6 +1192,28 @@ fn serve(
     }
     let mut out =
         bus.publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")?;
+    // Where the voice reads the skills' tools (#10709): said once, the
+    // file written and removed in that folder from now on.
+    if let Some(tools) = tools {
+        let file = tools.join("tools.json");
+        if let Err(error) = bus
+            .publisher_declared(
+                lamp_msgs::SkillTools::TOPIC,
+                &lamp_msgs::SkillTools::declaration(),
+                "skills",
+            )
+            .and_then(|mut said| {
+                said.publish_json(
+                    lamp_ipc::monotonic_us(),
+                    &lamp_msgs::SkillTools {
+                        file: file.to_string_lossy().into_owned(),
+                    },
+                )
+            })
+        {
+            eprintln!("lamp-skills: skills/tools not published: {error}");
+        }
+    }
     // What skills are on the lamp (#10709), said at each load below.
     let mut catalog = bus.publisher_declared(
         lamp_msgs::SkillCatalog::TOPIC,

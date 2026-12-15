@@ -79,6 +79,7 @@ fn the_catalog_is_said_at_the_start_and_again_after_an_install_and_a_remove() {
         .unwrap();
     let root = dir.path();
     fs::create_dir(root.join("state")).unwrap();
+    fs::create_dir(root.join("tools")).unwrap();
     skill(root, "tea-time", "tea_time");
     let bus = Bus::new(root.join("bus")).unwrap();
     let _child = Running(
@@ -93,6 +94,8 @@ fn the_catalog_is_said_at_the_start_and_again_after_an_install_and_a_remove() {
             .arg(root.join("skills"))
             .arg("--bus-root")
             .arg(root.join("bus"))
+            .arg("--tools-dir")
+            .arg(root.join("tools"))
             .arg("--clock-control")
             .arg(root.join("clock.sock"))
             .arg("--say-socket")
@@ -110,6 +113,14 @@ fn the_catalog_is_said_at_the_start_and_again_after_an_install_and_a_remove() {
     );
     // At the start: the one folder, its metadata and where it is.
     let first = catalog_when(root, &bus, |names| names == ["tea-time"]);
+    // Said before it: where the voice reads the skills' tools (#10709).
+    let tools = bus
+        .latest(lamp_msgs::SkillTools::TOPIC)
+        .unwrap()
+        .unwrap()
+        .parse::<lamp_msgs::SkillTools>()
+        .unwrap();
+    assert_eq!(Path::new(&tools.file), root.join("tools/tools.json"));
     let tea = &first.skills[0];
     assert!(tea.loads && tea.enabled && !tea.pushed, "{tea:?}");
     assert_eq!(tea.tool.as_deref(), Some("tea_time"));
