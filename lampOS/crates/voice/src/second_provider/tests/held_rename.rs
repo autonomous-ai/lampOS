@@ -344,12 +344,10 @@ fn last_notes(ran: &Ran) -> Vec<String> {
         .collect()
 }
 
-/// The 29e7 yeses, replayed: the rename asked by the eyes' `known_as`
-/// (request 18), or by a `replace` before the yes (request 61, when the
-/// model then made no call), runs on the yes with no model call, once, and
-/// the model is told it is done.
+/// A reply agreeing to the rename runs it once. A request to repeat a
+/// name is a question, even if the speaker opens with "Okay".
 #[tokio::test]
-async fn the_29e7_yeses_run_the_held_rename_with_no_call() {
+async fn a_rename_runs_on_agreement_but_not_a_question() {
     let request_18: [Turn; 2] = [
         ASKS,
         (
@@ -382,7 +380,7 @@ async fn the_29e7_yeses_run_the_held_rename_with_no_call() {
             &["f1"],
         ),
     ];
-    assert_eq!(run(&request_61, true).await.sent, renamed());
+    assert!(run(&request_61, true).await.sent.is_empty());
 }
 
 /// `LAMP_SAID_TO_ME` (#7442): the rule judging the yes to a held rename is
@@ -595,57 +593,6 @@ async fn an_unproven_askers_turn_is_told_no_rename_ran_without_the_old_name() {
 #[tokio::test]
 async fn a_rename_the_trigger_asks_is_held_and_a_yes_renames_and_a_no_does_not() {
     const GIVES: &str = "Call me Marisol.";
-    let root = std::env::temp_dir().join(format!("lvr-asked-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
-    let mut eyes = bus
-        .publisher_declared(
-            lamp_msgs::Faces::TOPIC,
-            &lamp_msgs::Faces::declaration(),
-            "eyes",
-        )
-        .unwrap();
-    let face = lamp_msgs::Face {
-        pitch: None,
-        looking: None,
-        id: "f1".into(),
-        xmin: 0.4,
-        ymin: 0.0,
-        xmax: 0.7,
-        ymax: 0.3,
-        confidence: 0.9,
-        yaw: None,
-        facing: None,
-        speaking: None,
-        follows: None,
-    };
-    eyes.publish_json(
-        crate::scenario_clock::monotonic_us(),
-        &lamp_msgs::Faces { faces: vec![face] },
-    )
-    .unwrap();
-    let known = crate::known_faces::known_file_of(&root.join("who.sock"));
-    std::fs::write(&known, "Tove\n").unwrap();
-    let declared = crate::known_faces::tools_checked(true);
-    let chat = crate::second_provider::net::Chat::deepseek(
-        "deepseek-chat",
-        "k",
-        Arc::new(move || declared.clone()),
-        false,
-    )
-    .unwrap();
-    chat.forcing(crate::second_provider::worker::rename_asks(
-        known,
-        lamp_bus::Bus::new(&root).unwrap(),
-    ));
-    let line = [Message::system("You are a lamp."), Message::user(GIVES)];
-    assert_eq!(
-        chat.wire(&line).2.get("tool_choice").cloned(),
-        Some(json!({"type": "function", "function": {"name": REMEMBER}}))
-    );
-    std::fs::remove_dir_all(root).unwrap();
-    // The forced call, run through the held rename.
     let asks: Turn = (GIVES, Lamp::Saves(Value::Null, ASKED), &["f1"]);
     let yes: [Turn; 2] = [asks.clone(), ("Yes, please.", Lamp::Says("Okay."), &["f1"])];
     assert_eq!(run(&yes, true).await.sent, renamed());

@@ -94,9 +94,6 @@ pub struct Waiting {
     /// The person's answer to it was read as unclear once ([`answered`]):
     /// a second unclear keeps nothing and ends the wait.
     pub unclear: bool,
-    /// How many heard turns past [`YES_WITHIN`] have been guarded against
-    /// saying it is on (#7270, [`late_guarded`]).
-    pub late_guarded: u8,
     /// Later requests whose line, as the model was asked it, was only the
     /// lamp's name or no words at all ([`line_heard`]), at most
     /// [`SAID_KEPT`]: no answer is taken in one, and the wait goes on.
@@ -260,7 +257,6 @@ fn wait_for_yes_with(asks: Asks, request: u64, now: Instant, noted: bool) -> Str
             said: VecDeque::new(),
             noted,
             unclear: false,
-            late_guarded: 0,
             name_only: Vec::new(),
             newest_line: 0,
             played: VecDeque::new(),
@@ -590,47 +586,8 @@ pub fn code_yes_awaited(sha256: &str, now: Instant) -> bool {
     })
 }
 
-/// The made skill with code of its own that is not on and whose yes was
-/// asked before `request` (#7270, `crate::made_not_on`): its name, and
-/// whether its yes is past [`YES_WITHIN`] at `now`, so no yes takes it any
-/// more. Only within `within` of its wait's start; never a remove's, a
-/// skill's task's or a write's wait (a skill that writes is on already),
-/// and none once the wait is answered, dropped or taken by its yes.
-pub fn code_not_on(request: u64, now: Instant, within: Duration) -> Option<(String, bool)> {
-    kept::waiting(|waiting| {
-        let waiting = waiting.as_ref().filter(|waiting| {
-            waiting.asks.code
-                && !waiting.asks.remove
-                && request > waiting.request
-                && now.saturating_duration_since(waiting.at) <= within
-        })?;
-        Some((
-            waiting.asks.skill.clone(),
-            now.saturating_duration_since(waiting.at) > YES_WITHIN,
-        ))
-    })
-}
-
-/// The made skill with code of its own that [`code_not_on`] names, past
-/// its [`YES_WITHIN`], for the heard turn `request` at `now`: its name, for
-/// the first `most` such turns only, each counted once (#7270,
-/// `crate::made_not_on::Guard`). None within its wait, or past `most`.
-pub fn late_guarded(request: u64, now: Instant, within: Duration, most: u8) -> Option<String> {
-    kept::waiting(|waiting| {
-        let waiting = waiting.as_mut().filter(|waiting| {
-            waiting.asks.code
-                && !waiting.asks.remove
-                && request > waiting.request
-                && now.saturating_duration_since(waiting.at) > YES_WITHIN
-                && now.saturating_duration_since(waiting.at) <= within
-                && waiting.late_guarded < most
-        })?;
-        waiting.late_guarded += 1;
-        Some(waiting.asks.skill.clone())
-    })
-}
-
-/// Whether a made skill's writes still await agreement.
+/// Whether a made skill's writes wait for the yes at `now`: the echo hold
+/// is on ([`crate::second_provider`]).
 pub fn awaited(now: Instant) -> bool {
     kept::waiting(|waiting| {
         waiting
@@ -875,124 +832,20 @@ pub fn line_heard(request: u64, name_only: bool, line: &str) {
     });
 }
 
-// A fixed set of words, by ruling: a remove (#6960) or a clash's replace
-// (#6593) takes skills off the lamp, so the code itself must see a plain
-// yes, as a "type DELETE to confirm" box does. The first builder ruled
-// this list on #7683 (18 Nov, 12:51), after Twelve's HOLD: the owner's
-// rule against yes/no word lists (13 Nov) keeps holding everywhere else,
-// and here the model's own `yes` is still needed first; this is only the
-// last gate, and it can only ever leave a skill on the lamp.
+pub use crate::consent::{YES_SAID, plain_answer};
 
-/// The answers that confirm a remove, each as its words: the only ones the
-/// code takes ([`plain_answer`]). English and Vietnamese.
-pub const YES_SAID: &[&[&str]] = &[
-    &["yes"],
-    &["yeah"],
-    &["yep"],
-    &["yup"],
-    &["sure"],
-    &["ok"],
-    &["okay"],
-    &["go", "ahead"],
-    &["do", "it"],
-    &["remove", "it"],
-    &["delete", "it"],
-    &["vâng"],
-    &["ừ"],
-    &["xoá", "đi"],
-    &["xóa", "đi"],
-    &["xoá", "nó", "đi"],
-    &["xóa", "nó", "đi"],
-];
-
-/// Words that may stand beside a plain answer and add nothing: please,
-/// the call's "hey" and Vietnamese "ơi", and the words around a skill's
-/// name ("the moon fact skill", "my one").
-const SAID_BESIDE: &[&str] = &["please", "hey", "ơi", "the", "my", "skill"];
-
-/// Words that make a line a question, whatever else it holds.
-const ASKING: &[&str] = &[
-    "what", "which", "who", "whom", "whose", "why", "how", "where", "when", "gì", "nào", "sao",
-    "không",
-];
-
-/// The words of `line`, lower case, cut at anything not a letter or digit
-/// ("what's" is "what", "s"), the lamp's own name left out.
-fn plain_words(line: &str) -> Vec<String> {
-    let name = crate::second_provider::net::key_terms::NAME.to_lowercase();
-    line.split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .filter(|word| *word != name)
-        .collect()
-}
-
-/// Whether `line`, as the code reads it, is only a plain answer: no "?",
-/// no word that asks ([`ASKING`]), and every word, past the lamp's name
-/// and the words said beside ([`SAID_BESIDE`]), one of `answers` (one at
-/// least), `also` (words that may come with one, never alone), or a
-/// skill's own name of `names`, as its folder's name is written
-/// ("moon-fact": "moon fact"). "Hey Lamp, yes, remove it" and "Yes
-/// please" are; "Sure, and make me a skill that …", "Is it the moon
-/// one?" and "Hey Lamp, what?" are not.
-pub fn plain_answer(line: &str, answers: &[&[&str]], also: &[&[&str]], names: &[String]) -> bool {
-    if line.contains(['?', '？']) {
-        return false;
-    }
-    let words: Vec<String> = plain_words(line)
-        .into_iter()
-        .filter(|word| !SAID_BESIDE.contains(&word.as_str()))
-        .collect();
-    if words.iter().any(|word| ASKING.contains(&word.as_str())) {
-        return false;
-    }
-    let names: Vec<Vec<String>> = names
-        .iter()
-        .map(|name| {
-            name.split(['-', '_', ' '])
-                .filter(|word| !word.is_empty())
-                .map(str::to_lowercase)
-                .collect::<Vec<_>>()
+pub(crate) fn agrees_to_removal(line: &str) -> bool {
+    kept::waiting(|wait| {
+        wait.as_ref().is_some_and(|w| {
+            w.asks.remove
+                && plain_answer(
+                    line,
+                    YES_SAID,
+                    REMOVE_ALSO,
+                    std::slice::from_ref(&w.asks.skill),
+                )
         })
-        .filter(|name| !name.is_empty())
-        .collect();
-    let starts = |at: usize, phrase: &[&str]| {
-        words.len() >= at + phrase.len()
-            && phrase
-                .iter()
-                .zip(&words[at..])
-                .all(|(said, word)| *said == word.as_str())
-    };
-    let mut answered = false;
-    let mut at = 0;
-    while at < words.len() {
-        // The longest phrase that begins here.
-        let answer = answers
-            .iter()
-            .filter(|phrase| starts(at, phrase))
-            .map(|phrase| phrase.len())
-            .max();
-        let with = also
-            .iter()
-            .filter(|phrase| starts(at, phrase))
-            .map(|phrase| phrase.len())
-            .max();
-        let name = names
-            .iter()
-            .filter(|name| {
-                words.len() >= at + name.len()
-                    && name.iter().zip(&words[at..]).all(|(one, word)| one == word)
-            })
-            .map(Vec::len)
-            .max();
-        let longest = [answer, with, name].into_iter().flatten().max();
-        let Some(longest) = longest else {
-            return false;
-        };
-        answered |= answer == Some(longest);
-        at += longest;
-    }
-    answered
+    })
 }
 
 /// What may come with a remove's yes: its verb, so "Yes, remove moon
@@ -1660,6 +1513,21 @@ pub fn approve(
         );
         return json!({ "error": if remove { REMOVE_NOT_HERE } else { NOT_HERE } });
     }
+    let Some(asked) = say_back_before(&waiting, request, now) else {
+        return json!({ "error": NOT_APPROVED });
+    };
+    let kind = if remove {
+        if not_a_plain_yes(&waiting, request).is_some() {
+            return json!({ "error": REMOVE_NOT_TAKEN });
+        }
+        crate::consent::Kind::Remove
+    } else {
+        crate::consent::Kind::Skill
+    };
+    let pending = crate::consent::Pending::new(kind, asked, waiting.at, YES_WITHIN, waiting);
+    let Some(waiting) = pending.take(request, now) else {
+        return json!({ "error": NOT_APPROVED });
+    };
     match approve(&waiting.asks) {
         // A remove (#6960): the made skill taken off and dropped.
         Ok(result) if remove => {
@@ -1806,6 +1674,7 @@ mod tests {
         let id = said_back("leaving-mail", &[mail()], 4, now);
         assert!(awaited(now));
         let mut asked = None;
+        crate::consent::exchange(4, 5, "Yes.");
         let told = approve(&id, 5, true, true, now, |asks| {
             asked = Some(asks.clone());
             Ok(json!({"approved": 1, "public": []}))
@@ -1819,6 +1688,7 @@ mod tests {
         assert_eq!(again["error"], NOT_APPROVED);
         // A public repository is said.
         let id = said_back("standup", &[json!({"service": "github"})], 7, now);
+        crate::consent::exchange(7, 8, "Yes.");
         let told = approve(&id, 8, true, true, now, |_| {
             Ok(json!({"approved": 1, "public": ["acme/site"]}))
         });
@@ -1897,6 +1767,7 @@ mod tests {
             };
             let id = wait_for_yes(task, 4, now);
             lamp_said(4, SAY_BACK);
+            crate::consent::exchange(4, 5, "Yes.");
             let told = approve(&id, 5, true, true, now, |_| {
                 Ok(json!({"approved": 1, "task": true}))
             });
@@ -1923,6 +1794,7 @@ mod tests {
                 "{note}"
             );
             // A write's yes notes nothing after it.
+            crate::consent::exchange(7, 8, "Yes.");
             approve(&id, 8, true, true, now, |_| Ok(json!({"public": []})));
             assert!(waiting_note(9, now).is_none());
         }
@@ -1939,6 +1811,7 @@ mod tests {
         let next = waiting_note(5, now).unwrap();
         assert!(next.contains(&format!("approve_id \"{id}\"")), "{next}");
         assert!(next.contains("before it sends anything"), "{next}");
+        crate::consent::exchange(4, 5, "Yes.");
         let told = approve(&id, 5, true, true, now, |_| {
             Ok(json!({"approved": 1, "public": []}))
         });
@@ -2264,6 +2137,7 @@ mod tests {
         );
         // Said again whole in that answer, a later yes approves.
         lamp_said(5, SAY_BACK);
+        crate::consent::exchange(5, 6, "Yes.");
         let told = approve(&id, 6, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
         // Said whole only in the yes's own answer: not before it.
@@ -2357,6 +2231,7 @@ mod tests {
         assert_eq!(approve(&id, 4, true, false, now, never)["error"], NOT_HERE);
         // A refusal by lamp-services is told, nothing approved.
         let id = said_back("leaving-mail", &[mail()], 3, now);
+        crate::consent::exchange(3, 4, "Yes.");
         let told = approve(&id, 4, true, true, now, |_| {
             Err("the skill on the lamp is not the one said back: nothing was approved".into())
         });
@@ -2576,6 +2451,7 @@ mod tests {
         line_heard(3, false, "Yes.");
         assert_eq!(answered(&id, 3, Some("yes"), Some(NAMED_NONE)), None);
         let mut removed = false;
+        crate::consent::exchange(2, 3, "Yes.");
         let told = approve(&id, 3, true, true, now, |asks| {
             removed = true;
             Ok(json!({ "removed": asks.skill }))

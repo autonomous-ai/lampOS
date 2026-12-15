@@ -417,7 +417,6 @@ pub struct Files {
     /// [`ProviderConfig::with_patience`]).
     pub provider_patience: bool,
     /// Whether a holding-only answer is reported for one continuation.
-    pub holding_answer: bool,
     /// Whether a line goes only into a session opened for the person it was
     /// admitted for (`--live-scoped-session`, [`crate::scoped_session`]).
     pub scoped_session: bool,
@@ -503,9 +502,7 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (follows_run, flags) = crate::policy_holds::take_follows(flags);
     let (staff_note, flags) = crate::staff_note::take(flags);
     let (provider_patience, flags) = crate::config::take_patience(flags);
-    let (cut_in_told, flags) = crate::cut_in_told::take(flags);
     let (misheard_hum, flags) = crate::misheard_hum::take(flags);
-    let (holding_answer, flags) = crate::holding_answer::take(flags);
     let (messages, flags) = crate::messages::take(flags);
     let (going_on_same_one, flags) = crate::going_on_same_one::take(flags);
     let (turned_away, flags) = crate::turned_away::take(flags);
@@ -555,9 +552,8 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         follows_run,
         staff_note,
         provider_patience,
-        cut_in_told,
+        cut_in_told: true,
         misheard_hum,
-        holding_answer,
         messages,
         going_on_same_one,
         turned_away,
@@ -1153,7 +1149,6 @@ pub enum ProviderOutput {
         proofs: Vec<lamp_msgs::doctor::Proof>,
     },
     /// A holding answer (a short wait phrase, or a last sentence promising
-    /// a check, `holding_answer::holding_only`) with no function call.
     /// Observed before its idle TurnComplete; no input or speech is granted.
     HoldingAnswer {
         request: u64,
@@ -1583,7 +1578,6 @@ pub enum Reporting {
 
 pub(crate) struct Options {
     pub(crate) reporting: Reporting,
-    pub(crate) holding_answer: bool,
     /// What the model may do other than speak.
     pub(crate) tools: crate::tools::Settings,
     /// The lamp's own rule for whom it answers ([`crate::attention`]), with
@@ -1657,7 +1651,6 @@ impl Options {
     pub(crate) fn reporting(reporting: Reporting) -> Self {
         Self {
             reporting,
-            holding_answer: false,
             tools: crate::tools::Settings::default(),
             attention: None,
             sounds_checked: false,
@@ -1994,7 +1987,6 @@ pub async fn run_with_continuation(
     });
     let options = Options {
         reporting,
-        holding_answer: files.holding_answer,
         tools: files.tools,
         attention: files.attention.then_some(attention_now),
         sounds_checked: files.attention && files.sounds_checked,
@@ -2111,9 +2103,6 @@ async fn serve_with_visual<C: Connect>(
     let mut urgent: VecDeque<Outbound> = VecDeque::with_capacity(4);
     let mut output = VecDeque::with_capacity(MAX_QUEUED_OUTPUT);
     let mut output_sequence = 0u64;
-    let mut holding_answer = options
-        .holding_answer
-        .then(crate::holding_answer::Tracker::default);
     let mut discards = DiscardLog::default();
     let mut renewed_at = Instant::now();
     // Until when a skill tool's look may still be owed (#941).
@@ -2155,13 +2144,7 @@ async fn serve_with_visual<C: Connect>(
         .tools
         .services
         .clone()
-        .filter(|_| crate::services_told::on_from_environment())
-        .map(|folder| {
-            eprintln!(
-                "lamp-voice provider: the owner's line is told what is linked in the app's Connectors, once a session, in the private room only; no other line is (LAMP_SERVICES_TOLD)"
-            );
-            crate::services::Linked::new(folder)
-        });
+        .map(crate::services::Linked::new);
     let mut services_told = crate::services_told::LiveTold::default();
     let mut services_read_at: Option<Instant> = None;
     // The typed name, with LAMP_PERSON_NAME_OWNER_ONLY=on (#2602): out of
@@ -2425,9 +2408,6 @@ async fn serve_with_visual<C: Connect>(
                 // while no provider event is being taken.
                 service_link(&mut provider, link_clock.as_mut(), &mut link_status, |link|
                     channels.control.send(WorkerEvent::ProviderLink { link }))?;
-                if !provider.is_connected() && let Some(answer) = holding_answer.as_mut() {
-                    answer.clear();
-                }
                 // The lamp's actions kept for the Policy's decision (#800),
                 // each let go if its turn was retired meanwhile.
                 desk.spoken = intake.handoff.requested_audio_origin(monotonic_us());
@@ -3165,13 +3145,6 @@ async fn serve_with_visual<C: Connect>(
                 {
                     crate::person::live_answered(lineage.session.get(), lineage.request.get());
                 }
-                // Count even silent or withheld functions before any policy
-                // can consume them. A kept notice may repeat this mark safely.
-                if let (Some(answer), Ok(Notice::Event(Event::ToolCall { lineage, .. }))) =
-                    (holding_answer.as_mut(), &notice)
-                {
-                    answer.called(*lineage);
-                }
                 if let Ok(notice) = &notice
                     && reminder_notice(&intake.handoff, notice, &provider)
                 {
@@ -3180,26 +3153,6 @@ async fn serve_with_visual<C: Connect>(
                 let reminder_origin = notice.as_ref().ok()
                     .and_then(reminder_policy::lineage)
                     .is_some_and(|lineage| intake.handoff.reminders.is_reminder(lineage));
-                if let Some(answer) = holding_answer.as_mut() {
-                    match &notice {
-                        Ok(notice) => {
-                            if let Some(lineage) = answer.observe(notice)
-                                && !reminder_origin
-                                && provider.live_session() == Some(lineage.session)
-                                && !intake.handoff.retired(lineage.request.get())
-                                && !desk.declined(lineage.request)
-                                && !desk.quieted(lineage.request)
-                                && !attention.holds(lineage.request.get())
-                            {
-                                output.push_back(Outbound::Output(ProviderOutput::HoldingAnswer {
-                                    request: lineage.request.get(),
-                                    session: lineage.session.get(),
-                                }));
-                            }
-                        }
-                        Err(_) => answer.clear(),
-                    }
-                }
                 // A request whose words name the staff: the model is told so
                 // beside its sound while its input is open, the note changed
                 // if a later piece names more (`crate::staff_note`). One that
@@ -6794,7 +6747,6 @@ pub(crate) mod seen_in_tests {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    mod holding_answer;
     mod reminders;
 
     use super::*;
@@ -10696,7 +10648,6 @@ pub(crate) mod tests {
     fn typed_with(tools: crate::tools::Settings) -> Options {
         Options {
             reporting: Reporting::Typed,
-            holding_answer: false,
             tools,
             attention: None,
             sounds_checked: false,
@@ -10733,7 +10684,6 @@ pub(crate) mod tests {
             quick_policy(),
             Options {
                 reporting: Reporting::Typed,
-                holding_answer: false,
                 tools: crate::tools::Settings::default(),
                 attention: Some(busy),
                 sounds_checked: false,
@@ -10889,8 +10839,7 @@ pub(crate) mod tests {
                 directory: home.path.clone(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: noted,
                 named_only: false,
@@ -11041,8 +10990,7 @@ pub(crate) mod tests {
                 directory: home.path.clone(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: true,
                 named_only: false,
@@ -11740,7 +11688,6 @@ pub(crate) mod tests {
             quick_policy(),
             Options {
                 reporting: Reporting::Typed,
-                holding_answer: false,
                 tools: crate::tools::Settings {
                     decline: false,
                     exec: Some(home.path.clone()),
@@ -15328,7 +15275,6 @@ pub(crate) mod tests {
                 quick_policy(),
                 Options {
                     reporting: Reporting::Typed,
-                    holding_answer: false,
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
                     sounds_checked: false,
@@ -15403,7 +15349,6 @@ pub(crate) mod tests {
                 quick_policy(),
                 Options {
                     reporting: Reporting::Typed,
-                    holding_answer: false,
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
                     sounds_checked: false,

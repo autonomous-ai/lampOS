@@ -84,7 +84,7 @@ const NAME_WAIT_US: u64 = 2 * FACE_SAVE_WAIT_US;
 /// voice holds it (`second_provider::HELD_SAVE_FOR`). The face wait above
 /// does not end the step meanwhile: on Fifth's A/B runs (5 Nov) it closed
 /// 15 s after the read-back while the yes came 13.4 s after the close.
-pub(crate) const FACE_SAVE_HELD_US: u64 = 45_000_000;
+pub(crate) const FACE_SAVE_HELD_US: u64 = crate::consent::FACE.as_micros() as u64;
 /// A held face save let go before its yes ([`face_save_let_go`]): "who you
 /// are" closes no later than this after the let-go, once quiet, unless the
 /// person answers the lamp's retry meanwhile. The lamp's "Look toward me and
@@ -6705,123 +6705,10 @@ const ARRIVED_RADIANS: f64 = 6.0 * std::f64::consts::TAU / 4_096.0;
 /// Slower than this is not turning (the full look's line).
 const STILL_RADIANS_A_SECOND: f64 = 25.0 * std::f64::consts::TAU / 4_096.0;
 
-/// "yup", "exactly", "perfect", "uh-huh", "mm-hmm" and "mhm" too: common
-/// answers to the name's read-back that were read as a new name (the
-/// first builder's P2 on #5677).
-const YES: [&str; 17] = [
-    "yes", "yeah", "yep", "sure", "ok", "okay", "fine", "right", "correct", "please", "alright",
-    "yup", "exactly", "perfect", "uh-huh", "mm-hmm", "mhm",
-];
-/// "wrong" and "incorrect" too: with the read-back's yes phrases, "You got it
-/// wrong." must stay a no (the Reviewer-lead's P2 on #5677). "didn't" is no no
-/// of its own: "I didn't catch that." asks again. "uh-uh", "mm-mm" and
-/// "nuh-uh" too: they were kept as a name (Jarvis's P2 on #5677).
-const NO: [&str; 11] = [
-    "no",
-    "nope",
-    "not",
-    "don't",
-    "never",
-    "none",
-    "wrong",
-    "incorrect",
-    "uh-uh",
-    "mm-mm",
-    "nuh-uh",
-];
-
-/// Common ways of saying yes that hold a no word or none of [`YES`]: "No
-/// problem", "I don't mind", "Of course", "Go ahead". On lamp-29e7 on 27 Oct
-/// "who you are" took 5 minutes (#3883); a "no problem" there also cleared
-/// the name heard.
-const YES_PHRASES: [&[&str]; 7] = [
-    &["no", "problem"],
-    &["don't", "mind"],
-    &["do", "not", "mind"],
-    // "Yes, I wouldn't mind" (Third's P3 on #4529).
-    &["wouldn't", "mind"],
-    &["would", "not", "mind"],
-    &["of", "course"],
-    &["go", "ahead"],
-];
-
-/// Answers to the name's read-back (the first builder's P2 on #5677), a yes
-/// there only: beside [`YES_PHRASES`] they would reach the consents, and
-/// "That's it, forget it." would be a yes to face expressions.
-const READ_BACK_YES_PHRASES: [&[&str]; 4] = [
-    &["you", "got", "it"],
-    &["that's", "it"],
-    &["you", "did"],
-    &["that's", "me"],
-];
-
-/// The read-back's no beside [`NO`] and any "…n't": the "…n't" words
-/// written without their apostrophe, and "nah" (the Reviewer-lead's P3s at
-/// e659c04e5b on #5768).
-const READ_BACK_NO: [&str; 8] = [
-    "not", "nah", "isnt", "wasnt", "didnt", "doesnt", "arent", "dont",
-];
-
-/// Lines no longer than this are an answer as a whole: "Sure, go ahead."
-const SHORT_ANSWER_WORDS: usize = 4;
-
-/// Yes phrases that are a yes only as the whole answer, after yes words
-/// alone, or followed by "right" or "exactly": "You got it!", "Yep, you
-/// did.", "You got it right." but never "You got it backwards." nor "You
-/// did it backwards." (Jarvis's P2 on #5677).
-const WHOLE_YES_PHRASES: [&[&str]; 2] = [&["you", "got", "it"], &["you", "did"]];
-
-/// Where a [`YES_PHRASES`] phrase, or one of `more`, starting at `at` in
-/// `words` ends, when one counts there as an answer.
-fn yes_phrase_at(words: &[String], at: usize, more: &[&[&str]]) -> Option<usize> {
-    YES_PHRASES.iter().chain(more).find_map(|phrase| {
-        let end = at + phrase.len();
-        let said = end <= words.len()
-            && words[at..end]
-                .iter()
-                .zip(phrase.iter())
-                .all(|(w, p)| w == p);
-        let whole = !WHOLE_YES_PHRASES.contains(phrase)
-            || (words[..at].iter().all(|w| YES.contains(&w.as_str()))
-                && words
-                    .get(end)
-                    .is_none_or(|next| next == "right" || next == "exactly"));
-        (said && whole).then_some(end)
-    })
-}
-
-/// A line's words with its [`YES_PHRASES`] (and `more`) taken out, and
-/// whether it had one. A phrase counts only as an answer: leading the line,
-/// or in a short one. In a statement ("I'll go ahead and sit down", "There is
-/// no problem with the wifi") it is only words (Fourteen's P2 on #3893).
-fn without_yes_phrases<'a>(words: &'a [String], more: &[&[&str]]) -> (Vec<&'a str>, bool) {
-    let mut rest = Vec::with_capacity(words.len());
-    let mut found = false;
-    let mut at = 0;
-    let short = words.len() <= SHORT_ANSWER_WORDS;
-    while at < words.len() {
-        if let Some(end) = yes_phrase_at(words, at, more).filter(|_| short || at == 0) {
-            found = true;
-            at = end;
-            continue;
-        }
-        rest.push(words[at].as_str());
-        at += 1;
-    }
-    (rest, found)
-}
-
-/// A yes, with no no word; `more` yes phrases count too: the read-back's.
-fn agrees(words: &[String], more: &[&[&str]]) -> bool {
-    let (rest, phrase) = without_yes_phrases(words, more);
-    (phrase || rest.iter().any(|word| YES.contains(word)))
-        && !rest.iter().any(|word| NO.contains(word))
-}
-
-fn refuses(words: &[String]) -> bool {
-    let (rest, _) = without_yes_phrases(words, &[]);
-    rest.iter().any(|word| NO.contains(word))
-}
+use crate::consent::setup::{
+    NO, READ_BACK_NO, READ_BACK_YES_PHRASES, SHORT_ANSWER_WORDS, YES, agrees, refuses,
+    without_yes_phrases, yes_or_no, yes_phrase_at,
+};
 
 /// Words that follow "I'm", "it's", "call me" or "my name is" without
 /// being a name: "I'm fine", "it's okay", "I'm not sure" (the first
@@ -7208,7 +7095,7 @@ fn head_still(joints: &lamp_msgs::JointState, asked: &mut Option<Asked>, now_us:
 }
 
 /// Words of a line, lower case, without the marks around them.
-fn words_of(text: &str) -> Vec<String> {
+pub(crate) fn words_of(text: &str) -> Vec<String> {
     text.split_whitespace()
         .map(|word| {
             // A curly apostrophe reads as a straight one, so "don’t mind"
@@ -7310,31 +7197,6 @@ fn reading_with(
         // ([`puts_off_the_hello`]) is the walk's to wait for (Reviewer-three's
         // P2s on #4480).
         holds_hello: again || text.contains('?') || puts_off_the_hello(&words),
-    }
-}
-
-/// A short line's yes or no; anything else is neither.
-fn yes_or_no(text: &str) -> Option<bool> {
-    let words = words_of(text);
-    if words.is_empty() || words.len() > 4 {
-        return None;
-    }
-    let (rest, phrase) = without_yes_phrases(&words, &[]);
-    let has = |set: &[&str]| rest.iter().any(|word| set.contains(word));
-    // A "…n't" left once the yes phrases are out ("don't mind" is one) is a
-    // no: "Right, I don't." and "Yeah, I won't." were a yes, and a consent
-    // with them (Fourth's P3 on #4469).
-    if has(&["no", "nope", "nah", "not", "wrong"]) || rest.iter().any(|word| word.ends_with("n't"))
-    {
-        Some(false)
-    } else if phrase
-        || has(&[
-            "yes", "yeah", "yep", "yup", "right", "correct", "exactly", "sure",
-        ])
-    {
-        Some(true)
-    } else {
-        None
     }
 }
 

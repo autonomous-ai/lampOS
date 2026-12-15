@@ -17,24 +17,11 @@
 //! `ring_light::STATE_LASTS`), one with no lifetime, one that is no light
 //! there is, or none at all, says nothing: never a guess.
 //!
-//! Off unless the service's environment says exactly `on`.
 use lamp_bus::Bus;
 use lamp_msgs::Light;
 
-/// Where the second worker reads whether the light is told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_LIGHT_TOLD";
-
 /// What the model is told of a light that is off: never a colour.
 pub const OFF: &str = "Your light now: off.";
-
-/// Whether the switch is on in this process's environment.
-pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// What the model is told of `light`: off, or on with its colour and its
 /// level; nothing for one that is no light there is (a colour not in
@@ -169,15 +156,9 @@ mod tests {
         }
     }
 
-    /// The switch off gives no bus to read, and the system message is byte
-    /// for byte as before; on only with exactly `on`.
     #[test]
-    fn the_switch_off_adds_nothing() {
+    fn a_missing_bus_adds_nothing() {
         assert_eq!(fact(None), "");
-        assert!(on(Some("on")));
-        for value in [None, Some(""), Some("yes"), Some("ON"), Some("on ")] {
-            assert!(!on(value), "{value:?}");
-        }
         for level in 1..=Light::BRIGHTEST {
             assert!(line(&light(true, "blue", level)).is_some());
         }

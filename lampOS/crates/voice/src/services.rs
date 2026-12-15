@@ -67,7 +67,7 @@ pub const NAMES: [&str; 3] = [CONNECTED, READ, WRITE];
 pub const DEADLINE: Duration = Duration::from_secs(20);
 /// How long a prepared write waits for its "send", as `lamp-services`
 /// keeps it.
-pub const PENDING_FOR: Duration = Duration::from_secs(120);
+pub const PENDING_FOR: Duration = crate::consent::WRITE;
 /// The most of a services answer read from the socket; what reaches the
 /// model is held to what the link carries ([`crate::tools::sendable`]).
 const MAX_ANSWER_BYTES: u64 = 16_384;
@@ -216,13 +216,6 @@ pub fn reads_only(name: &str) -> bool {
 /// with no file, or one that can't be read. [`WRITE`]'s `said` is never the
 /// model's to give ([`gate`]), so it is not offered.
 pub fn tools(folder: &Path) -> Vec<Tool> {
-    tools_told(folder, None)
-}
-
-/// [`tools`], with [`READ`] told `read` first, before [`RULE`], when given
-/// (`LAMP_SKILL_RECURRING_TOLD`, [`crate::skill_recurring::READ_TOLD`]): a
-/// part of its rule, so never the part cut.
-pub fn tools_told(folder: &Path, read: Option<&str>) -> Vec<Tool> {
     // Off until this read lists it: a file that can't be read, or no longer
     // lists `service_write`, never keeps an earlier read's yes.
     crate::service_records::redo::drafts_listed(false);
@@ -243,8 +236,6 @@ pub fn tools_told(folder: &Path, read: Option<&str>) -> Vec<Tool> {
             }
             let rule = if tool.name == WRITE {
                 format!("{WRITE_RULE} {RULE}")
-            } else if let Some(read) = read.filter(|_| tool.name == READ) {
-                format!("{read} {RULE}")
             } else {
                 RULE.to_owned()
             };
@@ -689,23 +680,7 @@ pub fn sends_waiting(call: &ToolCall, request: u64, yes: bool) -> bool {
     })
 }
 
-/// The yes words a read-back's own question invites, beside
-/// `agent_tasks`' plain yes ([`plain_yes`]).
-const SEND_YES: [&str; 3] = ["gửi", "có", "ừ"];
-/// The yes phrases a read-back's own question invites ("go ahead" is
-/// `agent_tasks`' already).
-const SEND_PHRASES: [&[&str]; 2] = [&["send", "it"], &["gửi", "đi"]];
-
-/// Whether `words` are a plain yes and nothing else: `agent_tasks`' one
-/// deterministic test (`agent_tasks::plain_yes_with`: at most six words, no
-/// question, only yes words beside "please", "lamp" or "hey"), with the
-/// read-back's own "send it", "gửi đi", "gửi", "có" and "ừ". Only such a
-/// line keeps a waiting write past a read in its request and lets its send
-/// through after it ([`gate`], [`sends_waiting`]); no word list decides the
-/// send itself, which stays the model's.
-pub fn plain_yes(words: &str) -> bool {
-    crate::agent_tasks::plain_yes_with(words, &SEND_YES, &SEND_PHRASES)
-}
+pub use crate::consent::plain_yes;
 
 /// Whether the person's line in `request`, as this process's thread has it
 /// (`thread::Thread::heard_for`), is a plain yes ([`plain_yes`]).
@@ -1348,8 +1323,7 @@ pub fn gate(
         refused_send(pending, send_id, "not heard live at the lamp");
         return Err(json!({ "error": NOT_HEARD }));
     }
-    // The send of a waiting write is anyone's yes; everything else is the
-    // owner's alone.
+    // A send still needs the original owner at the confirmation boundary.
     let answers_waiting = send_id.is_some() && pending.is_some();
     if turn.owner.is_none() && !answers_waiting {
         refused_send(pending, send_id, "not asked by the lamp's owner");
@@ -1450,7 +1424,7 @@ pub fn gate(
     // In the echo tail of the lamp's words, the line may be
     // the lamp's own heard back: the asker's voice says it is theirs, a known
     // other voice or another face seen saying it cancels it, and no print yet
-    // keeps it for one more try. Past the tail, whoever says it agrees.
+    // keeps it for one more try. The owner check also applies past the tail.
     if turn.in_echo_tail {
         let kept_id = kept.send_id.clone();
         let other = |why: &str| {
@@ -1517,6 +1491,35 @@ pub fn gate(
     // Sent exactly as prepared, to its own service.
     call.args = json!({ "service": kept.service, "send_id": kept.send_id, "said": "send" });
     Ok(call)
+}
+
+/// Check read-back, echo and owner evidence before consuming the reply.
+/// Keep the same lock across both steps, including re-prompts after echo.
+fn confirmed(
+    pending: &mut Option<Pending>,
+    call: &ToolCall,
+    request: u64,
+    turn: &Turn,
+    now: Instant,
+) -> Result<ToolCall, Value> {
+    let sending = given_send_id(call).is_some();
+    let asked = pending
+        .as_ref()
+        .map(|p| (p.asked_again.unwrap_or(p.request), p.at, p.person.clone()));
+    let call = gate(pending, call, request, turn, now)?;
+    if !sending {
+        return Ok(call);
+    }
+    let grant = asked.and_then(|(asked, at, owner)| {
+        if turn.owner != Some(owner.as_str()) {
+            return None;
+        }
+        crate::consent::Pending::new(crate::consent::Kind::Service, asked, at, PENDING_FOR, call)
+            .take(request, now)
+    });
+    grant.ok_or_else(
+        || json!({"error": "Not sent. The person who asked must confirm the read-back."}),
+    )
 }
 
 /// After the service answered `call` for `owner`: a prepared write is kept
@@ -2162,8 +2165,7 @@ pub fn run(
     // A send, with the model's id.
     let send_id = given_send_id(call).is_some();
     // A read in full is held to the owner's voice ([`owner_likeness`]). A
-    // send is held to no voice, whoever agrees sends what waits (the owner,
-    // 10 Nov), except near playback, when the asker's voice is required.
+    // send requires the original owner and checks speaker evidence near playback.
     let seen_owner = owner_seen_saying(heard, private_room, owner.as_deref(), |owner| {
         seen_saying_owner(request, owner).0
     });
@@ -2234,7 +2236,7 @@ pub fn run(
         plain_yes,
         run_owner_likeness,
     };
-    let gated = kept::pending(|pending| gate(pending, call, request, &turn, now));
+    let gated = kept::pending(|pending| confirmed(pending, call, request, &turn, now));
     let mut call = match gated {
         Ok(call) => call,
         Err(told) => {
@@ -2833,30 +2835,26 @@ mod tests {
         call(WRITE, json!({"service":"gmail","send_id":id,"said":"send"}))
     }
 
-    /// The owner, 10 Nov: whoever agrees sends what waits. A known other's
-    /// yes, a line no known face holds, and one not seen said by the owner
-    /// all send the waiting write; with nothing waiting, a line that is not
-    /// the owner's still reaches no service.
     #[test]
-    fn a_known_others_or_a_different_speakers_yes_sends_the_waiting_write() {
+    fn the_send_needs_its_askers_next_plain_yes() {
         let now = Instant::now();
-        for (why, owner, seen_owner) in [
-            ("a known other", None, false),
-            ("another owner id", Some("bob"), false),
-            ("the asker unseen", Some("ann"), false),
+        for (owner, words, allowed) in [
+            (None, "Yes.", false),
+            (Some("bob"), "Yes.", false),
+            (Some("ann"), "No.", false),
+            (Some("ann"), "Yes, but change the date.", false),
+            (Some("ann"), "Send it.", true),
         ] {
-            for said in ["Yes.", "Ok, go ahead.", "Được."] {
-                let mut pending = waiting(now);
-                let turn = Turn {
-                    owner,
-                    seen_owner,
-                    ..heard()
-                };
-                let sent = gate(&mut pending, &send("s1"), 11, &turn, at(now))
-                    .unwrap_or_else(|told| panic!("{why} {said}: {told}"));
-                assert_eq!(sent.args["said"], "send", "{why} {said}");
-                assert_eq!(sent.args["send_id"], "s1", "{why} {said}");
-                assert_eq!(pending, None, "{why} {said}: sent once");
+            let mut pending = waiting(now);
+            let turn = Turn { owner, ..heard() };
+            crate::consent::exchange(10, 11, words);
+            let result = confirmed(&mut pending, &send("s1"), 11, &turn, at(now));
+            assert_eq!(result.is_ok(), allowed);
+            assert!(pending.is_none());
+            if let Ok(sent) = result {
+                assert_eq!(sent.args["said"], "send");
+                assert_eq!(sent.args["send_id"], "s1");
+                assert!(confirmed(&mut pending, &send("s1"), 11, &turn, at(now)).is_err());
             }
         }
         let mut pending = None;
@@ -3132,45 +3130,6 @@ mod tests {
         );
         assert!(read.description.len() <= MOST_DESCRIPTION_BYTES);
         assert!(parameters.to_string().len() <= MOST_PARAMETERS_BYTES);
-    }
-
-    /// With `LAMP_SKILL_RECURRING_TOLD`, the read alone is told first that
-    /// a read later or on a repeat is a skill's make, before its rule and
-    /// within the link's most; its service's words keep their list and
-    /// their security mail sentence. Without, it is as it was.
-    #[test]
-    fn a_read_told_a_repeat_is_a_skills_make_keeps_its_own_words() {
-        let dir =
-            std::env::temp_dir().join(format!("lamp-services-recurring-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
-        let before = tools(&dir);
-        let none = tools_told(&dir, None);
-        let told = tools_told(&dir, Some(crate::skill_recurring::READ_TOLD));
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(before, none);
-        for (was, now) in before.iter().zip(&told) {
-            if now.name != READ {
-                assert_eq!(was, now);
-                continue;
-            }
-            assert!(
-                now.description
-                    .starts_with(&format!("{} {RULE}", crate::skill_recurring::READ_TOLD)),
-                "{}",
-                now.description
-            );
-            assert!(now.description.len() <= MOST_DESCRIPTION_BYTES);
-            assert!(
-                now.description
-                    .contains("Say a security mail or message as it comes"),
-                "{}",
-                now.description
-            );
-            let everywhere = format!("{} {}", now.description, now.parameters.clone().unwrap());
-            assert!(everywhere.contains(", by service:"), "{everywhere}");
-        }
     }
 
     /// The few words the model is told to say before a service call never

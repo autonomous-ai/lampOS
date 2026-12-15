@@ -792,7 +792,7 @@ pub fn use_skill_off_here(
         heard,
         lease,
         skills,
-        crate::tools::spoken_ask_here(call),
+        Some(false),
     ))
 }
 

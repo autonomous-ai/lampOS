@@ -238,12 +238,9 @@ async fn a_round_with_no_look_call_still_looks_after_the_phrase() {
     }
 }
 
-/// The forced round not begun in time, or failed before any word: after the
-/// phrase it ends in the look, asked as the call would ask it, never in
-/// silence or a failed turn. Off, the turn ends unanswered or failed, with
-/// nothing said, as before.
+/// A timeout cannot authorize a new look after the response budget.
 #[tokio::test(start_paused = true)]
-async fn a_round_that_fails_or_never_begins_ends_in_the_look() {
+async fn a_forced_look_stops_at_the_deadline_but_can_start_on_an_early_failure() {
     let late = || {
         script_first_after(
             true,
@@ -252,13 +249,22 @@ async fn a_round_that_fails_or_never_begins_ends_in_the_look() {
         )
     };
     let failed = || script(true, vec![vec![Err(net::Error::Status(503))]]);
-    for (name, script) in [("late", late()), ("failed", failed())] {
-        let mut engine = engine_with(script, true, true);
-        let went = spoken(&mut engine, 1).await;
-        assert_eq!(went.words(), [PHRASE], "{name}: {went:?}");
-        assert_eq!(went.looked, Some(None), "{name}: the look is asked");
-        assert!(!went.failed, "{name}");
-    }
+    let mut engine = engine_with(late(), true, true);
+    let start = tokio::time::Instant::now();
+    let went = spoken(&mut engine, 1).await;
+    assert_eq!(went.words(), [PHRASE]);
+    assert_eq!(went.looked, None);
+    assert!(!went.failed);
+    assert!(
+        (response_policy::BUDGET..response_policy::BUDGET + Duration::from_millis(100))
+            .contains(&start.elapsed())
+    );
+
+    let mut engine = engine_with(failed(), true, true);
+    let went = spoken(&mut engine, 1).await;
+    assert_eq!(went.words(), [PHRASE]);
+    assert_eq!(went.looked, Some(None));
+    assert!(!went.failed);
     for (name, script) in [("late", late()), ("failed", failed())] {
         let mut engine = engine_with(script, false, true);
         let went = spoken(&mut engine, 1).await;
@@ -554,7 +560,7 @@ async fn engine_down(script: Arc<Script>) -> Engine {
             .down
             .as_ref()
             .unwrap()
-            .limit
+            .cannot
             .lock()
             .unwrap()
             .is_none()

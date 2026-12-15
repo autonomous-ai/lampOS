@@ -2409,29 +2409,6 @@ fn the_product_loosens_a_made_skill_alike_in_its_three_units() {
     }
 }
 
-/// A holding-only answer is asked once to go on in the product (#7458, the
-/// "Let me check." dead-end): `LAMP_HOLDING_ANSWER=on` once in
-/// `lamp-voice.service`, the one unit that reads it (`holding_answer::on`,
-/// and `--holding-answer` to its provider and second workers), and no other
-/// product unit names it.
-#[test]
-fn the_product_asks_a_holding_answer_to_go_on_in_the_voice_alone() {
-    let owner = "lamp-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=LAMP_HOLDING_ANSWER=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("LAMP_HOLDING_ANSWER"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
 #[test]
 fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
     for (unit, text) in install::PRODUCT {
@@ -2439,38 +2416,6 @@ fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
             assert!(!line.contains("LAMP_MAKE_NO_ASKS"), "{unit}: {line}");
             assert!(!line.contains("LAMP_PROGRESS_NEWS"), "{unit}: {line}");
         }
-    }
-}
-
-/// A made skill started on a request said to the lamp (#6526,
-/// `LAMP_MADE_SKILL_SAID`): `on` once in the two units that read it,
-/// `lamp-voice` (makes the skill, both routes) and `lamp-skills`' manage
-/// helper (holds its said start as it is put on,
-/// `made_skill::written_capped`), and in no other product unit: with it on
-/// in the voice alone, such a skill would be refused at install.
-#[test]
-fn the_product_turns_a_said_start_on_in_its_two_units() {
-    let name = lamp_voice::made_skill::SAID_ENVIRONMENT;
-    assert_eq!(name, "LAMP_MADE_SKILL_SAID");
-    let owners = ["lamp-voice.service", "lamp-skills-manage@.service"];
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
     }
 }
 
@@ -2776,42 +2721,22 @@ fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
     );
 }
 
-/// The make flow's five switches (the first builder's DEFAULT-ON, 19 Nov
-/// 21:42, on #7814), each `on` once in lamp-voice, whose part reads it, and
-/// in no other unit but lamp-control for made code's (its no-yes mint and
-/// check, #8180): a make the lamp can't build itself made a task for its
-/// agent (`LAMP_MAKE_NO_CANNOT`, #7234), made code on at once with its
-/// declared grants and no yes (`LAMP_MADE_CODE_ON_AT_ONCE`), a skill the lamp has
-/// but is off turned on for a make asking for it (`LAMP_MAKE_CORE_OFFER`),
-/// "make a skill" listened for (`LAMP_SKILL_KEYTERM`) with a thing to do on
-/// a repeat told as a skill, never a reminder
-/// (`LAMP_SKILL_RECURRING_TOLD`). Each beside the companions its row
-/// names, on in the same unit.
 #[test]
-fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
+fn the_product_enables_code_and_skill_keyterms_where_read() {
     let voice: &[&str] = &["lamp-voice.service"];
-    let switches: [(&str, &[&str]); 5] = [
-        (lamp_voice::make_no_cannot::ENVIRONMENT, voice),
+    let switches: [(&str, &[&str]); 2] = [
         (
             lamp_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT,
             &["lamp-voice.service", "lamp-control.service"],
         ),
-        (lamp_voice::make_core_offer::ENVIRONMENT, voice),
         (
             lamp_voice::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             voice,
         ),
-        (lamp_voice::skill_recurring::ENVIRONMENT, voice),
     ];
     assert_eq!(
         switches.map(|(name, _)| name),
-        [
-            "LAMP_MAKE_NO_CANNOT",
-            "LAMP_MADE_CODE_ON_AT_ONCE",
-            "LAMP_MAKE_CORE_OFFER",
-            "LAMP_SKILL_KEYTERM",
-            "LAMP_SKILL_RECURRING_TOLD",
-        ]
+        ["LAMP_MADE_CODE_ON_AT_ONCE", "LAMP_SKILL_KEYTERM",]
     );
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
@@ -3158,155 +3083,6 @@ fn the_product_takes_a_skills_keys_in_the_app() {
     }
 }
 
-/// A skill asked about by voice is answered from the lamp's own records
-/// (`LAMP_SKILL_STATE_TOLD`, #7335), and with it the voice tells a skill on
-/// by its `[present]` spacing as lamp-skills runs it (`LAMP_NUDGES_PRESENT`,
-/// #5207): both `on`, once each, in lamp-voice, the only part of the voice
-/// that reads them (Twelve's P2 on #7364).
-#[test]
-fn the_voice_tells_a_skills_state_and_its_present_spacing() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for name in [
-        lamp_voice::skill_about::ENVIRONMENT,
-        lamp_voice::skill_about::PRESENT_ENVIRONMENT,
-    ] {
-        let line = format!("Environment={name}=on");
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice sets {line} once"
-        );
-    }
-    assert_eq!(
-        [
-            lamp_voice::skill_about::ENVIRONMENT,
-            lamp_voice::skill_about::PRESENT_ENVIRONMENT,
-        ],
-        ["LAMP_SKILL_STATE_TOLD", "LAMP_NUDGES_PRESENT"]
-    );
-}
-
-/// A skill the person made is turned off and back on by voice, never
-/// removed for it (`LAMP_MADE_SKILL_OFF_SAID`, #7445): on lamp-9adf, 17 Nov
-/// 18:11, with it off in every unit, "turn off the mail count skill" was
-/// asked "Remove mail count?". `on`, once, in lamp-voice, the only part
-/// that reads it.
-#[test]
-fn the_voice_turns_a_made_skill_off_never_removing_it() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = format!(
-        "Environment={}=on",
-        lamp_voice::made_skill::OFF_SAID_ENVIRONMENT
-    );
-    assert_eq!(
-        service.iter().filter(|set| **set == line).count(),
-        1,
-        "the voice sets {line} once"
-    );
-    assert_eq!(
-        lamp_voice::made_skill::OFF_SAID_ENVIRONMENT,
-        "LAMP_MADE_SKILL_OFF_SAID"
-    );
-}
-
-/// Each second-route turn is told the light as `light/state` says it now
-/// (`LAMP_LIGHT_TOLD`): on lamp-52e6 at 9928 (4 Nov), "what colour is the
-/// light?" was answered "White" three times while the light was warm at
-/// level 1, the voice having no way to read it.
-#[test]
-fn the_product_tells_each_turn_the_light() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_LIGHT_TOLD=on"),
-        "the voice lacks LAMP_LIGHT_TOLD"
-    );
-}
-
-/// A reply saying a made skill was removed, turned off or on, with no call
-/// that did it, is asked again, never said (`LAMP_SKILL_CLAIM_CHECKED`,
-/// #7730): on lamp-9adf a false "Space facts is off." came with no call.
-/// `on` once in `lamp-voice.service`, the one unit that reads it (passed to
-/// its second worker alone), and no other product unit names it.
-#[test]
-fn the_product_never_says_a_made_skill_change_no_call_made() {
-    let owner = "lamp-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=LAMP_SKILL_CLAIM_CHECKED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("LAMP_SKILL_CLAIM_CHECKED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
-/// A live figure (a price, a rate, a score, the weather) said with no
-/// lookup in its turn is asked again with the lookup required, never said
-/// as it is (`LAMP_LIVE_FACT_CHECKED`, #7605, #7719): on lamp-9adf "what is
-/// the gold price today?" got "around $4,050 an ounce" with no search.
-/// `on` once in `lamp-voice.service`, the one unit that reads it (passed to
-/// its second worker alone), and no other product unit names it.
-#[test]
-fn the_product_never_gives_a_live_figure_it_did_not_look_up() {
-    let owner = "lamp-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=LAMP_LIVE_FACT_CHECKED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("LAMP_LIVE_FACT_CHECKED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
-/// A line that is only an installed skill's name said plainly ("photo
-/// booth", "run photo booth") calls that skill in code as round 1
-/// (`LAMP_SKILL_NAMED`, #6772, #6782): on lamp-52e6 at 12587 (13 Nov)
-/// "photo booth" was answered "I don't have a camera" over the photo-booth
-/// skill it was offered, with no call. On in lamp-voice alone, once, whose
-/// second route's worker reads it, and named by no other product unit.
-#[test]
-fn the_product_runs_a_skill_named_plainly() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service
-            .iter()
-            .filter(|line| **line == "Environment=LAMP_SKILL_NAMED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("LAMP_SKILL_NAMED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == "lamp-voice.service"), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-}
-
 /// A thing the person already keeps, said again, is that kept thing, not a
 /// second one (`LAMP_MEMORY_REMEMBER_ONCE`, #2176): on lamp-06c1 on 28 Oct
 /// the product unit, without it, kept "the meeting room is called orange"
@@ -3341,24 +3117,6 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
     let service = section(voice, "Service");
     let line = "Environment=LAMP_SECOND_SPEAKING_FACE=on";
     assert!(service.contains(&line), "the voice lacks {line}");
-}
-
-/// A later "go on" is told where a cut answer stopped (`LAMP_CUT_IN_TOLD`;
-/// the answer itself is always kept as the words that were played, #4547):
-/// probe-cut-in on lamp-06c1 on 30 Oct took resume from 19/20 to 20/20, and
-/// two played demos picked up from the cut 2 of 2.
-#[test]
-fn the_product_keeps_a_cut_answer_as_heard() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_CUT_IN_TOLD=on"),
-        "the voice lacks LAMP_CUT_IN_TOLD=on"
-    );
 }
 
 /// The stop words heard while the lamp speaks
@@ -10231,4 +9989,37 @@ fn the_product_voice_unit_names_no_9303_switch() {
         !voice.contains("LAMP_ONE_FACE_FORGETS_ON_YES"),
         "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
     );
+}
+
+#[test]
+fn voice_turn_state_and_response_policy_need_no_switches() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    let present = format!(
+        "Environment={}=on",
+        lamp_voice::skill_about::PRESENT_ENVIRONMENT
+    );
+    assert_eq!(service.iter().filter(|line| **line == present).count(), 1);
+    for setting in [
+        "LAMP_LIGHT_TOLD",
+        "LAMP_SERVICES_TOLD",
+        "LAMP_SKILL_STATE_TOLD",
+        "LAMP_CUT_IN_TOLD",
+        "LAMP_LOOK_SAYS_CANT_TELL",
+        "LAMP_LOOK_WAITS_LONGER",
+        "LAMP_HOLDING_ANSWER",
+    ] {
+        for (unit, text) in install::PRODUCT {
+            assert!(
+                section(text, "Service")
+                    .iter()
+                    .all(|line| !line.contains(setting)),
+                "{unit} still sets {setting}"
+            );
+        }
+    }
 }
