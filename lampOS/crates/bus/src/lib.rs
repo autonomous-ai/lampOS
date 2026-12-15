@@ -349,8 +349,10 @@ impl Bus {
 
     /// [`Self::subscribe_from`] with each sender named by `name_sender`, given
     /// what the kernel named (nothing off Linux), before the writer list is
-    /// applied: a test's seam, on a Mac or as a unit it is not. A lamp's part
-    /// never uses it.
+    /// applied: a test's seam, on a Mac or as a unit it is not. Only with
+    /// the `test-seam` feature, which only tests turn on: no part's build has
+    /// it.
+    #[cfg(any(test, feature = "test-seam"))]
     pub fn subscribe_from_naming(
         &self,
         topic: &str,
