@@ -2856,7 +2856,9 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, with
   `LAMP_MEMORY_ABOUT_ME_MORE=on` in lamp-memory's environment, the first 6
   the same) of the person's own active kept things and
-  observations of category `preference` or `profile`, newest first, no
+  observations of category `preference` or `profile` (each such
+  observation with its `"category"` too, which the voice reads to tell it
+  without when it was said), newest first, no
   app's fact; with `LAMP_MEMORY_ABOUT_ME_THREADS=on` in lamp-memory's
   environment, then up to 24 (`summaries::ABOUT_ME_FACT_LINES`) of their
   active nightly `fact` observations they said with no end day (strength
