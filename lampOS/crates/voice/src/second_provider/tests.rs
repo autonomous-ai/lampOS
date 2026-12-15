@@ -17895,7 +17895,7 @@ async fn a_called_line_with_more_words_than_the_name_is_not_told_it_was_only_the
 async fn a_chat_begun_on_a_cut_ins_early_words_carries_its_note() {
     for (called, asked) in [(false, 1), (true, 2)] {
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("What happens next?".to_owned())].into()),
+            heard: Mutex::new([Ok("What happens next".to_owned())].into()),
             early: Mutex::new([vec![net::Early::Words("what happens next".to_owned())]].into()),
             finish_after: Some(Duration::from_millis(400)),
             first_event_after: Some(Duration::from_millis(600)),

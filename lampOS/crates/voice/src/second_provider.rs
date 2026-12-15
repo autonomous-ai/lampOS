@@ -10169,9 +10169,12 @@ async fn spoken(
     };
     // No words of the person's in it, however it is asked below.
     let heard_none = text.trim().is_empty();
+    // A final name-only mark can arrive after speculative words. Keep it
+    // for incomplete transcripts so the changed note invalidates prepared tools.
+    let marked_call = marks.called.load(Ordering::Acquire);
     let called = if heard_none {
         let window = said.lock().map_or((0, 0), |said| *said);
-        marks.called.load(Ordering::Acquire)
+        marked_call
             || called_at_its_start(
                 shared.name_in_line.as_ref(),
                 window,
@@ -10180,7 +10183,7 @@ async fn spoken(
             )
             .is_some()
     } else {
-        crate::attention::only_the_name(&text)
+        marked_call || crate::attention::only_the_name(&text)
     };
     // The call word put in for a line with no words below is the
     // coordinator's, not the person's: the
