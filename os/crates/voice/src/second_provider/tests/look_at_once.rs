@@ -115,6 +115,7 @@ fn look_turn(request: u64) -> ProviderInput {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     }
 }
@@ -521,6 +522,7 @@ async fn a_wordless_line_during_round_1_parks_the_look_and_it_resumes() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(1),
     });
     let went = turn_went(&mut engine).await;

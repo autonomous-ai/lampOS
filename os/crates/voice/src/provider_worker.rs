@@ -942,6 +942,14 @@ pub enum ProviderInput {
         /// (the say service refuses it there). Sent only when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quoted: bool,
+        /// A finished task's news, the lamp telling it (`lamp_tells_news`):
+        /// the second route waits [`crate::second_provider::WRITTEN_NEWS_BEGIN_WITHIN`]
+        /// for its first round, with no switch; given up, the news is lost
+        /// (#10162, lamp-b028 on 11 Dec: task 70's news ended unanswered at
+        /// 3006 ms). The Live worker reads nothing from it. Sent only when
+        /// true.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        news: bool,
     },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
@@ -6895,6 +6903,7 @@ pub(crate) mod tests {
                             look: false,
                             search: false,
                             quoted: false,
+                            news: false,
                             look_of: None,
                         },
                         NOW,

@@ -19803,6 +19803,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
@@ -19973,6 +19974,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         };
         let said = [
@@ -20933,6 +20935,7 @@ mod tests {
             look: false,
             search: false,
             quoted: true,
+            news: false,
             look_of: None,
         };
         {
@@ -21003,6 +21006,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         };
         let window = std::time::Duration::from_secs(300);
@@ -21078,6 +21082,7 @@ mod tests {
             look: false,
             search: false,
             quoted,
+            news: false,
             look_of: None,
         };
         let said = [

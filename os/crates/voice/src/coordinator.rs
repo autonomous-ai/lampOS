@@ -14231,7 +14231,7 @@ fn conversation_with_gate_inner(
                 &mut provider_queue,
                 note,
                 false,
-                "lamp_tells_news",
+                crate::task_news::BASIS,
                 provider_session,
                 rig.playout_start_now(),
                 trace,
@@ -14324,7 +14324,7 @@ fn conversation_with_gate_inner(
                 &mut provider_queue,
                 &told.note,
                 false,
-                "lamp_tells_news",
+                crate::task_news::BASIS,
                 provider_session,
                 rig.playout_start_now(),
                 trace,
@@ -17039,6 +17039,8 @@ fn commit_written_turn(
         search: false,
         look_of: None,
         quoted: false,
+        // A task's news, its short line or the whole (#10162).
+        news: basis == crate::task_news::BASIS,
     });
     let current = Reply {
         owner: turn,
@@ -22975,6 +22977,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
