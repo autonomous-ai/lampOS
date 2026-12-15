@@ -165,7 +165,7 @@ class Brain(unittest.TestCase):
 
     def test_a_partial_trailing_comment_or_test_topic_does_not_count(self):
         pub = "publisher_declared"
-        for source in ('goes on "tasks/turn"', 'x(); // "turn"', '#[cfg(test)]\n"turn"', '/* "turn"'):
+        for source in ('goes on "tasks/turn"', 'x(); // "turn"', '#[cfg(test)]\nmod tests {\n"turn"', '/* "turn"'):
             rows = C.brain_rows(f"e\tp\tout\tturn\tbus\ta.rs:{source.splitlines()[-1]} && a.rs:{pub}\n")
             files = {"a.rs": source + "\n" + pub}
             why = C.brain_problems(rows, files.get)
