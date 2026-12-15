@@ -355,6 +355,16 @@ On a lamp with the switches above, the office empty, nothing played:
   still face keeps the light on (the reviewer on #1721).
 - A voice from a call or a television counts as someone: the light stays on
   then, which is the safe way to be wrong.
+- A voice anywhere in the room counts as someone, not only one at the desk:
+  with `LAMP_PRESENCE_VOICE=addressed` a turn taken as said to the lamp
+  from across an office keeps `someone` (20 s) and `someone_now` (5 s)
+  true with nobody at the desk. In the presence kit's lamp run of 15 Dec
+  (17:46, the material muted), the office's voices held 279 of the 383
+  false-present seconds of `someone` and 100 of the 116 of `someone_now`;
+  the faces alone, replayed on the same looks, gave 82.4% and 95.7%
+  (`lamp-vision-evals` `data/presence-20261215/runs/presence-branch-1215-1746`,
+  `evidence-replay.txt`). Not changed yet: a voice's direction, or only a
+  near voice, would make it the desk's.
 - `light/reached` is said 350 ms into a fade, before the light is there; no
   reader waits for it on this skill.
 - A restart of `lamp-skills` while the light is out lets the ask lapse
