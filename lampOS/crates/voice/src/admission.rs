@@ -343,6 +343,10 @@ impl InputAdmission {
             Phase::Idle | Phase::Draining(None) => Ok(None),
         }
     }
+    pub(crate) fn has_candidate(&self) -> bool {
+        matches!(self.phase, Phase::Pending(_))
+    }
+
     pub fn owns_stream(&self) -> bool {
         matches!(self.phase, Phase::Streaming(_) | Phase::Draining(Some(_)))
     }
