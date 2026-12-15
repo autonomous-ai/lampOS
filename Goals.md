@@ -72,11 +72,12 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 ## Cloud brains
 
-**A personal assistant in the cloud can be the lamp's brain**
+**Personal assistants in the cloud can be the lamp's brain**
 
 | Goal | Target | Current | Owner | Detail |
 |---|---|---|---|---|
 | Manus integrated as a cloud brain | Fri 18 Dec | not started | ??? (69tc) | **Key result:** the lamp uses a person's Manus as its brain through Manus's public API (v2): each thing the person says becomes a task message (task.create, then task.sendMessage), the lamp reads the replies (task.listMessages, or a webhook) and speaks them, answers Manus's questions with the person, and offers the lamp's own tools (speak, move, light, see, remember); on a released build by Fri 18 Dec. **Progress:** not started. Chosen 15 Dec by the product owner as the one cloud brain: a personal assistant with an open API, unlike cloud sandbox agents (OpenAI Agents, Claude Managed Agents) and the always-on assistants with no API yet (OpenAI dots, Meta Muse, Grok Bot, Gemini Spark, Instinct). **Next:** Elvis names the agent and posts the plan on #9674 |
+| Devin integrated as a cloud brain | Fri 18 Dec | not started | ??? (69tc) | **Key result:** a person talks to the lamp and their Devin, a software-engineer assistant, takes the work: the lamp starts a Devin session through its open API (POST /v1/sessions, then messages to the session), passes on what the person says, reads Devin's replies and speaks them, and tells the person when the work is done; on a released build by Fri 18 Dec. **Progress:** not started. Added 15 Dec: the product owner counts Devin as a personal assistant, for software work. **Next:** Elvis names the agent; it shares the cloud-brain adapter with Manus |
 
 ## Memory
 
