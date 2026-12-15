@@ -104,9 +104,7 @@ excluding its end.
 Evening and morning each have one daily chance and require Voice to
 have reported resting for 30 seconds. They ask no Policy (#10683); a
 morning's say is a moment the brain decides at the voice. There is no reminder exception or relaxed Policy
-rule for this skill. With neither mode, no automatic presentation starts.
-Record the ask mode in the lamp comparison; the policy-mode night path is
-not qualified by the host tests.
+rule for this skill. No ask or policy mode exists since #10683.
 
 Evening and morning may wait up to one minute for admission, and bedtime
 up to 15 minutes (`wait = "15m"`, #1672): on lamp-06c1 the empty desk
@@ -196,8 +194,8 @@ greeting is the welcome back.
   far for the other.
 - **The morning fires.** Its run is the face's greeting, and Welcome back's
   chance for that face is done: `welcome-back done: bedtime-morning's
-  morning greeting was this face's hello`. With the Policy asked, a no to
-  the hum is still the morning's chance taken.
+  morning greeting was this face's hello`. A silent moment is still the
+  morning's chance taken.
 - **The morning is dropped or let go.** Its conditions did not hold within
   its minute's `wait`, or someone spoke to the lamp since 06:00: Welcome
   back greets as before, at its trigger's next message while the face is
@@ -218,7 +216,7 @@ greeting is the welcome back.
   (the rest manager's `rested_day`, kept in `rested` across a restart), 06:00
   to 11:00, on a day the morning has not yet been claimed in the daily
   journal, with this skill enabled and `LAMP_SKILL_ROUTINES` on, and able
-  to act (an ask mode, a journal). Otherwise Welcome back behaves exactly as
+  to act (a journal). Otherwise Welcome back behaves exactly as
   before. A later face that morning, after Welcome back's five minutes
   away, is greeted by it as always.
 
