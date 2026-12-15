@@ -19,7 +19,10 @@ topics = [
     "controls/touch",
 ]
 body = true
-# The creature's own: asked of nobody, and its rest is all it does.
+# Its goodnight, a note for the brain (#10683): the say alone, nothing more.
+speak = true
+# The creature's own: no Policy is asked, and its rest is all it does but
+# that one note for the brain.
 core = ["sleep"]
 
 # Nobody seen for 15 minutes. The night is the skill's [active] hours, not
@@ -64,5 +67,11 @@ for = "15m"
 # Held until a reflex or the first face out of the night wakes it, as
 # Expression's sleep was: to 22:59, the rest's longest window, which
 # carries a rest still held at 22:58 into the next night with no lift.
+# A moment for the brain (#10683, Leo's ruling): one turn when it fires.
+# The lamp rests whatever it chooses; the rest waits for that choice.
 [[do]]
+say = "It is late and nobody has been near the lamp for a while, so the lamp goes to sleep now whatever you choose. Into an empty room say nothing: falling asleep is the whole of it. A short, soft goodnight only if someone is plainly there to hear it."
+
+[[do]]
+after = "say"
 rest = { op = "rest", during = { from = "23:00", to = "22:59" } }

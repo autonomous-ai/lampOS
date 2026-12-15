@@ -7,8 +7,9 @@ This core skill holds when the lamp sleeps at night. It has no model tool
 and says nothing, lights nothing and plays nothing.
 
 From 23:00 to 06:00, once no face has been seen, the voice has rested and
-the lamp has been awake for fifteen minutes, it asks Expression for the
-night's rest. Expression settles into its sleeping bow and slow breath, as
+the lamp has been awake for fifteen minutes, it gives the brain a moment
+for a goodnight (#10683): a short one only if someone is plainly there,
+else none, and then, either way, asks Expression for the night's rest. Expression settles into its sleeping bow and slow breath, as
 it always has. Its name heard with speech, a touch, a tap on the head, a
 reminder coming due, a conversation, or the first face after 06:00 wakes
 it, as before. Woken at night, it sleeps again after the same fifteen

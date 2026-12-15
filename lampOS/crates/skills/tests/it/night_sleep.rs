@@ -281,6 +281,9 @@ impl Night {
                         self.during = rest.during;
                         self.rest(true);
                     }
+                    // Its goodnight's moment (#10683): the brain's choice
+                    // is the voice's, and the rest follows it, as here.
+                    Call::Say(_) | Call::AfterSay => {}
                     other => panic!("night sleep made {other:?}"),
                 }
             }
@@ -629,7 +632,8 @@ fn a_rest_always_refused_gives_the_night_to_the_fallback() {
     assert!(night.skill_seen.was_asleep);
 }
 
-/// The sleep grant is a core skill's, asks nobody, and allows only rest.
+/// The sleep grant is a core skill's, asks no Policy, and allows only rest
+/// and, since #10683, the one note for the brain before it.
 #[test]
 fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
     let dir = tempfile::tempdir().unwrap();
@@ -648,7 +652,7 @@ fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
             "asks nobody",
         ),
         (
-            text.replace("body = true", "body = true\nspeak = true") + "\n[[do]]\ncue = \"hum\"\n",
+            text + "\n[[do]]\nbody = { gesture = \"nod\" }\n",
             "only rest steps",
         ),
     ] {

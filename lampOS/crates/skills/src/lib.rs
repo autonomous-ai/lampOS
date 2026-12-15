@@ -6337,13 +6337,21 @@ fn manifest(
     };
     // The night's sleep is its rest alone: nothing a person sees or hears
     // comes from it beyond what Expression's sleep does (#940).
+    // Since #10683 it may hold one note for the brain before its rest, which
+    // waits for the brain's choice (`after = "say"`): a goodnight, or none.
     if file.permissions.grants("sleep")
         && (file.tool.is_some()
-            || steps
-                .iter()
-                .any(|(_, step)| !matches!(step, Step::Call(Call::Rest(_)))))
+            || steps.iter().any(|(_, step)| {
+                !matches!(
+                    step,
+                    Step::Call(Call::Rest(_) | Call::Say(_) | Call::AfterSay)
+                )
+            }))
     {
-        return Err("a skill granted core = [\"sleep\"] has only rest steps and no tool".into());
+        return Err(
+            "a skill granted core = [\"sleep\"] has only rest steps, a note before them and no tool"
+                .into(),
+        );
     }
     let mut skill = Skill {
         name,
@@ -12222,7 +12230,7 @@ fn decide(
     });
     let why = match (skill.kind, skill.permissions.grants("sleep")) {
         (SkillKind::Addon, _) => "an add-on: its proposals go to the judge on addon/proposal",
-        (_, true) => "the lamp's own sleep: asked of nobody",
+        (_, true) if !moment => "the lamp's own sleep: asked of nobody",
         // Its moment is the brain's: asked of it at the voice, as a turn.
         // Without a note for the brain nobody is asked; the stage stays, so
         // a run's events are as many either way.

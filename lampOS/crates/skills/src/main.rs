@@ -2921,6 +2921,42 @@ fn start(
             });
             return;
         }
+        // A rest after the say (Night sleep's moment, #10683): the brain
+        // chooses first, and the rest is asked only once it has, with its
+        // goodnight said whole or its silence chosen. Any other end of the
+        // say (expired, refused, let go) rests nothing.
+        let mut said_first = None;
+        let calls = match calls.iter().position(|call| *call == Call::AfterSay) {
+            Some(at)
+                if calls[at + 1..]
+                    .iter()
+                    .any(|call| matches!(call, Call::Rest(_))) =>
+            {
+                let said = perform(
+                    &skill,
+                    (&calls[..at], &[], &[]),
+                    &sockets,
+                    &bus,
+                    before.clone(),
+                    (glows.as_ref(), asks_body),
+                    (made.clone(), None),
+                );
+                let chosen = said.split("; ").any(|part| part == "say: spoken")
+                    || lamp_skills::brain_silent(&said);
+                if !chosen {
+                    let _ = finished.send(SkillEvent {
+                        skill,
+                        stage: SkillStage::Done,
+                        why: format!("{said}; no rest: the brain made no choice"),
+                        allowed: None,
+                    });
+                    return;
+                }
+                said_first = Some(said);
+                calls[at + 1..].to_vec()
+            }
+            _ => calls,
+        };
         // Rest admission, or completion of the owner's planned wake,
         // precedes accompanying sound/light. Say can change the Voice
         // owner, so starting its hum during the stretch would cancel it.
@@ -2991,6 +3027,11 @@ fn start(
             (glows.as_ref(), asks_body),
             (made, end),
         );
+        let why = match said_first {
+            Some(said) if why.is_empty() => said,
+            Some(said) => format!("{said}; {why}"),
+            None => why,
+        };
         let _ = finished.send(SkillEvent {
             skill,
             stage: SkillStage::Done,
@@ -9492,6 +9533,179 @@ mod tests {
             } else {
                 assert!(hum.is_none(), "no hum after a dropped stretch: {said}");
                 assert!(said.contains("nothing after it is made"), "{said}");
+            }
+        }
+    }
+
+    /// #10683, Leo's ruling on Night sleep: its rest waits for the brain's
+    /// choice on its goodnight. Its silence chosen rests the lamp with no
+    /// words; a goodnight said whole rests it after the words; a say let go
+    /// for any other reason rests nothing. No rest is asked before the voice
+    /// answers.
+    #[test]
+    fn night_sleeps_rest_follows_the_brains_choice_with_or_without_a_goodnight() {
+        use lamp_msgs::ExpressionRestOp as Op;
+        use lamp_skills::{daily::Window, routine};
+
+        for (answer, rests) in [
+            (
+                &[r#"{"outcome":"unsaid","why":"the brain chose silence"}"#][..],
+                true,
+            ),
+            (
+                &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#][..],
+                true,
+            ),
+            (&[r#"{"outcome":"expired"}"#][..], false),
+        ] {
+            let root = tempfile::Builder::new()
+                .prefix("night-moment-")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let bus = Bus::new(root.path().join("bus")).unwrap();
+            let (mut manager, rest_client) =
+                routine::Manager::new(bus.clone(), "night-host".into()).unwrap();
+            manager.reload(vec!["test".into()], lamp_ipc::monotonic_us());
+            let mut requests = bus
+                .subscribe(lamp_msgs::ExpressionRestRequest::TOPIC, "night_probe")
+                .unwrap();
+            let mut out = bus
+                .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+                .unwrap();
+            let voice = UnixListener::bind(root.path().join("say.sock")).unwrap();
+            let (go, answer_now) = mpsc::channel::<()>();
+            let lines: Vec<String> = answer.iter().map(|line| (*line).to_owned()).collect();
+            let voice = std::thread::spawn(move || {
+                let (stream, _) = voice.accept().unwrap();
+                let mut asked = String::new();
+                BufReader::new(&stream).read_line(&mut asked).unwrap();
+                answer_now.recv().unwrap();
+                for line in lines {
+                    writeln!(&stream, "{line}").unwrap();
+                }
+                asked
+            });
+            let (_woken, waker) = wake_pipe().unwrap();
+            let (finished, done) = waking(&Arc::new(waker));
+            let runner_bus = bus.clone();
+            let runner = Runner {
+                sockets: nowhere(root.path(), Permissions::default()),
+                finished,
+                bus,
+                glows: None,
+                body_requests: false,
+                ends: RefCell::default(),
+                unplug: RefCell::default(),
+                made: RefCell::default(),
+                lively: RefCell::default(),
+                energy: Cell::new(1),
+                tasks: RefCell::default(),
+                local_time: None,
+                trust_clock: false,
+                clock_waiting: Cell::new(false),
+                rest_client: Some(rest_client),
+                runs: RefCell::default(),
+                permissions: RefCell::new(HashMap::from([(
+                    "test".into(),
+                    Permissions {
+                        body: true,
+                        speak: true,
+                        core: vec!["sleep".into()],
+                        ..Permissions::default()
+                    },
+                )])),
+                looks: RefCell::default(),
+                watching: RefCell::new(Watching {
+                    watches: Watches::default(),
+                    marks: HashMap::new(),
+                    texts: None,
+                    known_file: None,
+                    signs: None,
+                    retaken: HashMap::new(),
+                }),
+                proposals: None,
+            };
+            let _told = start(
+                "test".into(),
+                vec![
+                    Call::Say("A goodnight, or none.".into()),
+                    Call::AfterSay,
+                    Call::Rest(routine::Rest {
+                        op: Op::Rest,
+                        resettle: None,
+                        during: Some(Window::parse("23:00", "22:59").unwrap()),
+                    }),
+                ],
+                None,
+                &mut HashSet::new(),
+                &mut out,
+                &runner,
+            );
+            // Asked of the voice, unanswered: no rest yet.
+            // Expression, fresh and enabled, on the manager's clock.
+            let mut expression = runner_bus
+                .publisher_declared(
+                    lamp_msgs::ExpressionState::TOPIC,
+                    &lamp_msgs::ExpressionState::declaration(),
+                    "expression",
+                )
+                .unwrap();
+            let mut sequence = 0;
+            // A trusted clock at 23:30 UTC, inside the night's window.
+            let mut tick = |manager: &mut routine::Manager| {
+                let now = lamp_ipc::monotonic_us();
+                sequence += 1;
+                expression
+                    .publish_json(
+                        now,
+                        &lamp_msgs::ExpressionState {
+                            stamp: lamp_msgs::ClockStamp {
+                                clock_id: "night-host".into(),
+                                at_us: now,
+                                sequence,
+                            },
+                            enabled: true,
+                            turn: None,
+                            request: None,
+                            behaviours: vec![],
+                            missing: vec![],
+                            warnings: vec![],
+                            body: false,
+                            light: false,
+                            asleep: None,
+                        },
+                    )
+                    .unwrap();
+                manager.tick(
+                    now,
+                    now,
+                    Some(&lamp_local_time::LocalTime::Offset(0)),
+                    1_765_841_400_000,
+                );
+            };
+            tick(&mut manager);
+            let quiet_until = Instant::now() + Duration::from_millis(300);
+            while Instant::now() < quiet_until {
+                tick(&mut manager);
+                assert!(requests.recv(Duration::from_millis(20)).unwrap().is_none());
+            }
+            go.send(()).unwrap();
+            assert!(voice.join().unwrap().contains("A goodnight, or none."));
+            let deadline = Instant::now() + Duration::from_secs(2);
+            let mut rested = false;
+            while Instant::now() < deadline && !rested {
+                tick(&mut manager);
+                rested = requests.recv(Duration::from_millis(20)).unwrap().is_some();
+            }
+            assert_eq!(
+                rested,
+                rests,
+                "{answer:?}: {:?}",
+                done.recv_timeout(Duration::from_millis(500))
+            );
+            if !rests {
+                let event = done.recv_timeout(Duration::from_secs(2)).unwrap();
+                assert!(event.why.contains("no rest"), "{event:?}");
             }
         }
     }
