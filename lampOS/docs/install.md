@@ -80,7 +80,7 @@ differs. Folders are what the unit makes or names.
 | bridge | `lamp-bridge` (port 8765, existing developer setting only) | lampos | `/var/lib/lampos-bridge` (0700) | validated Connect SDK setting | bus and local service sockets |
 | voice | `lamp-voice serve` | root | `/var/lib/lampOS/voice/` (sessions, first output, reminder delivery); `/run/lampos-voice/` (0700, kept across restarts) | `/etc/lampOS/voice/provider.json` and the credential it names; the character file | the thread `/run/lampos-voice/thread.json` |
 | body | `lamp-body` | orangepi, `dialout` | `/run/lampos-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
-| eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`, `sight.jpg` |
+| eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`; `camera/image`'s file, `/run/lampos-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `lamp-name` | orangepi | none | models, `/opt/lampOS/name/models`, outside the build's folder | the bus |
 | expression | `lamp-expression serve` | orangepi | none | a catalogue; the product's is `/etc/lampOS/expression/expression.json` (install's, then each build's settings) | the bus |
 | actions | `lamp-actions` | orangepi, `audio` (product: lampos, `audio`) | `/run/lampos-actions/` (0755, kept across restarts); product: `/var/lib/lampos-output-caps/` (0700) | none | its folder; the bus |
@@ -1863,12 +1863,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      runs shell commands the model chooses. As plain `lampos` they could
      reach every lamp service run as `lampos`: lamp-cloud's relay key (its
      systemd credential under `/run/credentials`, and lamp-cloud's state
-     folder), the eyes' `/run/lampos-eyes/permit.sock` (it turns the
-     camera on; the eyes now drop every datagram there that the kernel
-     does not name as from `lamp-voice.service` run as root, by its
-     credentials and its pid's cgroup, so a `lampos` process can no
-     longer open the camera through it: eyes.md, "When the camera is
-     open") and `/var/lib/lampos-eyes/people.json` (the face prints),
+     folder), the camera's grant (the bus's `voice/camera_permit`, which
+     turns the camera on; the eyes drop every message there that the
+     kernel does not name as from `lamp-voice.service` run as root, by its
+     credentials and its pid's cgroup, so a `lampos` process can't open
+     the camera through it: eyes.md, "When the camera is open"; until
+     #10152 the eyes' own `permit.sock`, under the same check) and
+     `/var/lib/lampos-eyes/people.json` (the face prints),
      the body's motors under `/run/lampos-body`, the person's asks in
      `/var/lib/lampos-tasks/store`, and, through `lampos`'s groups
      (`video`, `audio`, `dialout`, `i2c`), the camera, mic and serial

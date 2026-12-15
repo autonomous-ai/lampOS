@@ -557,22 +557,6 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
     assert_eq!(state["installed"]["sequence"], 188, "{state}");
 }
 
-/// The fast camera stream (#5894): the eyes serve their frames to lamp-control
-/// only with `LAMP_EYES_FAST_STREAM=on`, so the product sets it in the eyes'
-/// unit.
-#[test]
-fn the_product_serves_the_fast_camera_stream_from_the_eyes() {
-    let unit = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-eyes.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(unit, "Service").contains(&"Environment=LAMP_EYES_FAST_STREAM=on"),
-        "lamp-eyes.service lacks LAMP_EYES_FAST_STREAM=on"
-    );
-}
-
 /// The voice's memory kept from reclaim (#7383): `MemoryMin` on lamp-voice's
 /// unit holds only with the same on every ancestor slice but the root, so
 /// its cgroup `/lampos.slice/lampos-voice.slice/lamp-voice.service` has it
@@ -3881,10 +3865,15 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
-/// own change. Two do: lamp-seen (#10152), and the voice, whose take a look
+/// own change. Four do: lamp-seen (#10152); the voice, whose take a look
 /// takes its picture from the frame `camera/image` names (#10242; root, so
 /// its whole unit can read every frame while the camera is open, and it
-/// subscribes only while a look waits). A reader's unit names the folder in
+/// subscribes only while a look waits); lamp-control, whose fast camera
+/// stream is that frame (#10547, the PM's c7688637392; it subscribes and
+/// reads only while a computer's stream runs); and the developer bridge,
+/// whose `camera/jpeg` is that frame (#10152, the PM's c7719145864, ruling
+/// 2; it reads only while a client subscribes, the kit is on, the lamp is
+/// not private and the ring shows its mark). A reader's unit names the folder in
 /// no `InaccessiblePaths=` line, however written. The eyes' unit empties it
 /// after every stop and before a start.
 #[test]
@@ -4001,9 +3990,17 @@ fn only_the_eyes_see_camera_images_folder() {
             .find_map(|line| line.strip_prefix("User="))
             .unwrap_or("root");
         let runs_as_a_part = user == "lampos" || user == "lampos-memory";
-        if matches!(*unit, "lamp-seen.service" | "lamp-voice.service") {
-            // The readers of camera/image: lamp-seen (#10152) and the voice's
-            // take a look (#10242).
+        if matches!(
+            *unit,
+            "lamp-seen.service"
+                | "lamp-voice.service"
+                | "lamp-control.service"
+                | "lamp-bridge.service"
+        ) {
+            // The readers of camera/image: lamp-seen (#10152), the voice's
+            // take a look (#10242), lamp-control's fast camera stream
+            // (#10547) and the developer bridge's camera/jpeg (#10152,
+            // c7719145864 ruling 2).
             assert!(!hides(text), "{unit} reads camera/image's file");
             readers.push(*unit);
         } else if *unit == "lamp-eyes.service" {
@@ -4023,7 +4020,15 @@ fn only_the_eyes_see_camera_images_folder() {
         }
     }
     readers.sort_unstable();
-    assert_eq!(readers, ["lamp-seen.service", "lamp-voice.service"]);
+    assert_eq!(
+        readers,
+        [
+            "lamp-bridge.service",
+            "lamp-control.service",
+            "lamp-seen.service",
+            "lamp-voice.service"
+        ]
+    );
     assert!(seen.len() >= 20, "{seen:?}");
 }
 
@@ -5155,9 +5160,9 @@ fn the_skills_tools_are_in_their_own_folder_which_the_voice_reads() {
     };
     let skills = unit("lamp-skills.service");
     assert!(skills.contains("\nRuntimeDirectory=lampos-skills\n"));
-    // Kept through a restart (an update's), never a stop: its holds.json
-    // keeps a long held trigger's start (`docs/skills.md`, "A hold kept
-    // across a restart"); tmpfs, so never across a reboot.
+    // Kept through a restart (an update's), never a stop; tmpfs, so never
+    // across a reboot. The long holds are on the bus's `skills/holds` since
+    // #10709 (`docs/skills.md`, "A hold kept across a restart").
     assert!(skills.contains("\nRuntimeDirectoryPreserve=restart\n"));
     // The skills a person turned off are kept across a restart in its own
     // state folder (#1685), the one #1732's daily journal shares.
@@ -8231,12 +8236,13 @@ fn the_plans_install_shipped_are_listed() {
 }
 
 /// #2791's product half: a product lamp's camera runs at the full look's
-/// size, 1280 by 960, and the sight file is encoded from the look's picture.
-/// Take a look's picture is that size's `camera/image` frame, taken by the
-/// voice (#10152, #10242): its unit names no file of the eyes' for a look,
-/// only the eyes' socket, and the eyes write no look file: the unit passes
-/// no `--full-look-file` and no `--full-look-movement`, and names neither
-/// `/run/lampos-eyes/look.jpg` nor `/run/lampos-eyes/full-look.jpg`.
+/// size, 1280 by 960. Take a look's picture is that size's `camera/image`
+/// frame, taken by the voice (#10152, #10242): its unit names no file of the
+/// eyes' for a look, and the eyes write no look file
+/// and no sight file (every reader takes `camera/image`): the unit passes no
+/// `--full-look-file`, no `--full-look-movement`, no `--permit-socket`, no `--sight-file` and no
+/// `--sight-from-look`, and names none of `/run/lampos-eyes/look.jpg`,
+/// `/run/lampos-eyes/full-look.jpg` and `/run/lampos-eyes/sight.jpg`.
 #[test]
 fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
@@ -8245,30 +8251,29 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
         .lines()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
-    assert!(
-        exec.contains(" --full-look 1280x960 --sight-from-look on "),
-        "{exec}"
-    );
+    assert!(exec.contains(" --full-look 1280x960 "), "{exec}");
     for line in eyes.lines().filter(|line| !line.starts_with('#')) {
         for name in [
             "--full-look-file",
             "--full-look-movement",
+            "--sight-file",
+            "--sight-from-look",
             "/run/lampos-eyes/look.jpg",
             "/run/lampos-eyes/full-look.jpg",
+            "--permit-socket",
+            "permit.sock",
+            "/run/lampos-eyes/sight.jpg",
         ] {
             assert!(!line.contains(name), "{line}");
         }
     }
-    assert!(
-        exec.contains(" --sight-file /run/lampos-eyes/sight.jpg "),
-        "{exec}"
-    );
     for line in voice.lines().filter(|line| !line.starts_with('#')) {
         for name in [
             "LAMP_EYES_LOOK_FILE",
             "LAMP_EYES_FULL_LOOK_FILE",
             "LAMP_EYES_SIGHT_FILE",
             "LAMP_LOOK_FROM_TOPIC",
+            "permit.sock",
         ] {
             assert!(!line.contains(name), "{line}");
         }
@@ -8276,8 +8281,87 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     assert!(
         voice
             .lines()
-            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock")
+            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit")
     );
+}
+
+/// The eyes' permit socket is gone from the product's units and the
+/// package's (#10764): the camera's grant is `voice/camera_permit`, and
+/// every unit through `current` runs builds that say and take it there. A
+/// dev lamp's own units that still name the socket (lamp-4ace's and
+/// lamp-52e6's, carried for those lamps by every build) must pin both their
+/// eyes and their voice by build, never through `current`, and name the same
+/// socket in both: the two October builds then still pair over it, as before,
+/// until their owners re-pin both parts together. A new eyes under such a
+/// unit takes `--permit-socket` once and ignores it, so re-pinning one part
+/// alone would leave that lamp's camera shut.
+#[test]
+fn only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket() {
+    let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
+    for unit in [
+        "product/lamp-eyes.service",
+        "product/lamp-voice.service",
+        "units/lamp-eyes.service",
+        "units/lamp-voice.service",
+    ] {
+        let text = fs::read_to_string(deploy.join(unit)).unwrap();
+        for line in text.lines().filter(|line| !line.starts_with('#')) {
+            assert!(
+                !line.contains("permit.sock") && !line.contains("--permit-socket"),
+                "{unit}: {line}"
+            );
+        }
+    }
+    let exec = |text: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut pinned_pairs = Vec::new();
+    for entry in fs::read_dir(&deploy).unwrap() {
+        let folder = entry.unwrap().path();
+        if !folder.join("LAMP.md").is_file() {
+            continue;
+        }
+        let read = |name: &str| fs::read_to_string(folder.join(name)).ok();
+        let (Some(eyes), Some(voice)) = (read("lamp-eyes.service"), read("lamp-voice.service"))
+        else {
+            continue;
+        };
+        let lamp = folder.file_name().unwrap().to_string_lossy().into_owned();
+        let eyes_exec = exec(&eyes);
+        let socket = eyes_exec
+            .split_whitespace()
+            .skip_while(|word| *word != "--permit-socket")
+            .nth(1);
+        let named = voice
+            .lines()
+            .find_map(|line| line.strip_prefix("Environment=LAMP_EYES_PERMIT_SOCKET="));
+        let Some(socket) = socket else {
+            // A dev lamp moved onto the topic: its voice names no socket.
+            assert!(
+                named.is_none_or(|named| !named.starts_with('/')),
+                "{lamp}: the voice names {named:?}, the eyes none"
+            );
+            continue;
+        };
+        assert_eq!(
+            named,
+            Some(socket),
+            "{lamp}: the voice and the eyes name one socket"
+        );
+        for (part, text) in [("eyes", &eyes), ("voice", &voice)] {
+            let program = lamp_update::unit::program(text);
+            assert!(
+                program.is_some() && lamp_update::unit::linked(text).is_none(),
+                "{lamp}'s {part} must pin its build while its units name the permit socket"
+            );
+        }
+        pinned_pairs.push(lamp);
+    }
+    pinned_pairs.sort();
+    assert_eq!(pinned_pairs, ["lamp-4ace", "lamp-52e6"]);
 }
 
 // Independent #2948 install admission controls, appended without changing

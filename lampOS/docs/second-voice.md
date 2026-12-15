@@ -7087,7 +7087,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   path over 200 bytes) and the `/run` paths used instead; by any other
   build, that the variable is ignored. Gone from the eyes since (#10152):
   their own still for a look. A `{"look_full":ID}` (or
-  `{"look_full":ID,"side":N}`) on their permit socket asks nothing, and
+  `{"look_full":ID,"side":N}`) on their permit socket (itself gone since
+  #10152: the grant is `voice/camera_permit`) asked nothing, and
   `--full-look-file PATH` and `--full-look-movement on|off`, which units
   from before pass, are each taken once and ignored with one journal line
   at start; the eyes write neither `/run/lampos-eyes/look.jpg` nor
@@ -7095,12 +7096,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   product's) alone sets the camera's size: `camera/image`'s frame, so the
   look's picture. Gone from the voice with it: `LAMP_LOOK_FULL_SIDE`, which
   set every look's still side and only shaped the eyes' still; a unit that
-  still sets it changes nothing. Kept, each a follow-up of the topic rule:
+  still sets it changes nothing. Gone from the voice too (#10152):
   `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the eyes' sight file offered as
-  someone begins to speak, off in the product), and the sight file
-  (`/run/lampos-eyes/sight.jpg`, which other parts read) with
-  `tools/played/full-look-row.sh`, which measures its `--sight-from-look`
-  cost; and a skill's `look = { side = N }` (#941), which is not made: the
+  someone begins to speak, which no unit set); a unit that still sets it
+  changes nothing. Gone from the eyes since (#10152): the sight file itself
+  (`--sight-file`, `--sight-from-look`), whose last readers take
+  `camera/image` now, with `tools/played/full-look-row.sh`, which measured
+  its cost. Kept: a skill's `look = { side = N }` (#941), which is not made: the
   frame is the camera's own size, and the journal says a side was asked. As the coordinator asks for the still (`ask_for_still`,
   at the same moments as before), a thread of the voice's
   (`look_topic::TopicLook`) subscribes to `camera/image` as `voice_look`
@@ -8336,7 +8338,8 @@ not the lamp's end-of-speech-to-sound time, which also has speech to text's
 last words and the playout hold. Any other OpenAI-compatible endpoint is
 timed by giving it a configuration of its own as `SECOND_CONFIG`. It reads
 the credential files the configurations name and the unit's credentials,
-so on a lamp it runs under systemd with them:
+so on a lamp it runs under systemd with them (the JPEG is one of your own:
+the eyes' sight file this once named is gone, #10152):
 
 ```sh
 systemd-run --pty --wait \
@@ -8344,7 +8347,7 @@ systemd-run --pty --wait \
   -p LoadCredential=deepseek.key:/etc/lampOS/voice/deepseek.key \
   -p LoadCredential=gemini.key:/etc/lampOS/voice/gemini.key \
   /opt/lampOS/voice/current/lamp-voice probe-cascade \
-  /etc/lampOS/voice/provider.json /etc/lampOS/voice/second.json 20 --look /run/lampos-eyes/sight.jpg
+  /etc/lampOS/voice/provider.json /etc/lampOS/voice/second.json 20 --look /root/probe-look.jpg
 ```
 
 ### Where the relay's time goes (`probe-cascade --wire`)

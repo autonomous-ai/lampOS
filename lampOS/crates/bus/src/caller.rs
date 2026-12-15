@@ -11,10 +11,12 @@
 //!   names no unit there.
 //! - A datagram socket is told to pass credentials ([`pass_credentials`],
 //!   `SO_PASSCRED`) and each datagram is received with its sender's
-//!   ([`recv_with_caller`], `SCM_CREDENTIALS`): the eyes' `permit.sock`
-//!   (bound so from before its bind, [`bind_passing_credentials`]),
-//!   `mood.sock`, `gaze.sock`, and a bus subscriber, since the bus is a
-//!   socket per subscriber with no process in the middle (`docs/bus.md`).
+//!   ([`recv_with_caller`], `SCM_CREDENTIALS`): `mood.sock`, `gaze.sock`,
+//!   and a bus subscriber that takes its topic from named writers only
+//!   (`Bus::subscribe_from`, bound so from before its bind), since the bus
+//!   is a socket per subscriber with no process in the middle
+//!   (`docs/bus.md`, "Writers checked"). It lives in the bus for that, and
+//!   `lamp_ipc::caller` is this same module.
 //! - The unit is the system service the pid's cgroup names ([`unit_of`]):
 //!   only one under `/system.slice/` or `/lampos.slice/`, as `lamp-skills`'
 //!   manage helper anchors its paths (`crates/skills/src/package.rs`), so a

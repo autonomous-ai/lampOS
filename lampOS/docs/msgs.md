@@ -291,14 +291,18 @@ the coordinated opt-in across Controls, Voice and Ears.
 
 ## Optional microphone permission contract (#755)
 
-`privacy_topics()` declares two new topics, separate from the original
+`privacy_topics()` declares three new topics, separate from the original
 seventeen. Only Voice's selected privacy worker publishes `voice/privacy`;
-only the eyes publish `eyes/camera_closed`.
+only the eyes publish `eyes/camera_closed`; only Voice's service run as root
+writes `voice/camera_permit`, and the eyes take it from nobody else
+(`CameraPermit::WRITERS`, checked by the kernel's naming of each sender:
+[bus.md](bus.md), "Writers checked").
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `MicrophonePrivacy` | `voice/privacy` | latest | 10 / 50 ms | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
-| `CameraClosed` | `eyes/camera_closed` | latest | on ask | The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a fault; said only once the camera is shut |
+| `CameraClosed` | `eyes/camera_closed` | latest | on ask | The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a fault; said only once the camera is shut |
+| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no asks the eyes for a receipt (#1802). The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `lamp-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
 
 Version 1 of `lamp_msgs/MicrophonePrivacy` carries a publication `ClockStamp`,
 16-character hexadecimal Bus `session_id`, 32-character hexadecimal
@@ -637,6 +641,8 @@ Added by the seventh builder on 2026-10-16 (#938). The type lives in
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `SkillEvent` | `skills/events` | event | none / none | One stage of a run of a physical skill ([skills.md](skills.md)): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allowed` it |
+| `SkillHolds` | `skills/holds` | latest | none / none | `lamp-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no holds when it can't be kept (over `PAYLOAD_MOST`, 59,000 bytes, or not published). Read by `lamp-skills` at its start on the same boot and by the voice's `skill_about` |
+| `SkillTools` | `skills/tools` | latest | none / none | Where `lamp-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. Said once at its start with `--tools-dir`. The voice reads the skills' tools there when it is in its skills folder |
 | `SkillTask` | `skills/tasks` | event | none / none | A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. `lamp-tasks` (with `serve --progress`) says `started` with the run's id (`task-<ms>-<pid>-<n>`, as its journal names it) and the engine it began on, then `ran` or `failed`; `lamp-skills` says `held` with the gate's own reason (`not alone`, `a voice heard`, `private`), then `told` or `dropped`. `run` only with `started`/`ran`/`failed`, `engine` only with `started`, `gate` only with `held`. Never a word of the task's, the agent's or the answer's: a skill's run is no task in the store, so `tasks/status` never lists it |
 
 Published by `lamp-skills` only. `check()` holds the name to 1 to 64

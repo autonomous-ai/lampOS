@@ -1,6 +1,8 @@
 //! The host's camera as the eyes' sight: the newest frame in one JPEG file
-//! (`--sight-file` of lamp-control), kept while the camera is wanted (and for a
-//! while after), and removed when the camera closes. The host's camera is
+//! (`DIR/sight.jpg`, the simulator's own picture, which only the stand-in eyes
+//! read: they say it on `camera/image` for lamp-control and every other reader,
+//! eyes.rs), kept while the camera is wanted (and for a while after), and
+//! removed when the camera closes. The host's camera is
 //! opened by `ffmpeg`, so one path serves every OS; its frames come through a
 //! pipe, and each is warped to what the lamp's camera would see at the pose of
 //! the head (`pose.rs`, `warp.rs`) before it is written: facing the person, the

@@ -91,16 +91,22 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
   `9c28367f6`'s logic put back, the debt test fails at "the failed first
   write's frame stayed beside the file".
 
-## Where `sight.jpg` comes from, and why the stream has its own file
+## Where `sight.jpg` came from, and why the stream has its own file
 
-`--sight-file /run/lampos-eyes/sight.jpg` (product unit) is written by the
+> **15 Dec: the sight file is gone (#10152).** Every reader takes
+> `camera/image` now, and the eyes write no `sight.jpg`: `--sight-file` and
+> `--sight-from-look` are taken once and ignored, and no unit in
+> `deploy/product` or `deploy/units` passes them (docs/eyes.md, "What the
+> model sees"). What follows is how it was at the handoff.
+
+`--sight-file /run/lampos-eyes/sight.jpg` (product unit) was written by the
 look (`main.rs`, the `kept.keep` calls in the look), mode 0600, at most
-64 KiB: every 250 ms with a face in view, 600 ms with nobody there. In the product it is a
+64 KiB: every 250 ms with a face in view, 600 ms with nobody there. In the product it was a
 320-across JPEG encoded from the look's own picture (`--sight-from-look on`
-with `--full-look 1280x960`); without a full look it is the camera's own
+with `--full-look 1280x960`); without a full look it was the camera's own
 320 by 240 frame; with a full look and without that flag, `full_look::working`
-decodes, shrinks and encodes again. It is removed when the camera closes.
-600 ms misses the topic's 500 ms, and it is the voice's private file, so the
+decoded, shrank and encoded again. It was removed when the camera closed.
+600 ms misses the topic's 500 ms, and it was the voice's private file, so the
 stream writes the camera's raw frame to a file of its own instead: no encode
 at all, so nothing is encoded twice.
 
@@ -147,7 +153,8 @@ at all, so nothing is encoded twice.
    do, eyes.md): then insert the standard tables (JPEG Annex K.3) before the
    scan, a byte splice, still no encode.
 5. The developer bridge reads the path from `camera/image` instead of
-   `sight.jpg`.
+   `sight.jpg`: done with #10152, which retired the sight file (lamp-bridge's
+   `camera/jpeg` sends `camera/image`'s frame as the camera made it).
 
 ## Risks on a real lamp
 

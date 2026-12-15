@@ -331,6 +331,78 @@ The queue is where this differs from ROS on purpose for now: each
 subscriber's socket is its own queue and the kernel cannot evict from it, so
 a full one loses the newest message, where ROS drops the oldest.
 
+## Writers checked
+
+Every process in the bus's group can publish on any topic and write any
+`latest` file, and a header's `source` is its publisher's own word. For a
+topic whose writer matters, a subscriber names the units it takes the topic
+from, and the kernel names each message's sender (#10152, the first of the
+features that carry the vision sockets onto topics, F1):
+
+    let mut grant = bus.subscribe_from("voice/camera_permit", "eyes_permit",
+        "lamp_msgs/CameraPermit", &[Writer::new("lamp-voice.service", "root")])?;
+
+- **Its socket passes credentials** (`SO_PASSCRED`) from before it is bound,
+  so every datagram, the first included, comes with its sender's pid and uid
+  (`SCM_CREDENTIALS`). A datagram queued before the option was set would come
+  as pid 0 and uid 0, which name no sender and must never read as root.
+  Only root may attach credentials other than its own.
+- **The sender's unit** is the system service its pid's cgroup names when
+  the datagram is read (`/proc/<pid>/cgroup`; only one under
+  `/system.slice/` or `/lampos.slice/`, so a login user's own unit of that
+  name is not it). A writer is a unit and the user it runs as, both
+  (`Writer::new(unit, user)`, the user's uid read from `/etc/passwd` as the
+  subscriber is made, root's 0). This is `lamp_bus::caller`, which moved
+  here from `lamp-ipc` (`lamp_ipc::caller` is the same module).
+- **Anyone else's datagram is passed over before it is parsed**, and
+  counted (`Subscriber::refused`). The first from each sender, by unit and
+  uid, up to 16 senders, is said once on standard error, a unit's name and
+  numbers only:
+
+      lamp-bus: voice/camera_permit: a message from lamp-skills.service as uid 990 refused: only lamp-voice.service as root may write it (1 refused so far)
+
+  A datagram longer than any message is consumed whole and counted as
+  malformed. One refused shows in the next message taken as a gap, as any
+  message not received does.
+- **The `latest` file is never read** by such a subscriber, in `recv` or in
+  `latest()`: any group member can write it, and it says nothing of who did.
+  A `latest` topic's newest value comes with its publisher's next message.
+- **Publishers don't change**, in any language: the kernel attaches the
+  credentials whenever the receiving socket asks for them. A topic
+  subscribed without a writer list (`subscribe`, `subscribe_typed`) is as it
+  always was, nothing read or refused.
+- **The lists are compiled in** by the subscriber (a type's
+  `lamp_msgs::...::WRITERS`), never read from the topic's folder, which any
+  group member can write.
+- **Linux only.** Elsewhere the kernel names no sender, so such a subscriber
+  takes nothing. A test names each sender itself in the kernel's place
+  (`Bus::subscribe_from_naming`, only with the bus's `test-seam` feature,
+  which only tests turn on); a lamp's part never can.
+- **What it can't stop**, as for any caller check (#10557): a child process
+  in an allowed unit's cgroup, a same-user process that can trace an allowed
+  one, and root. A sender that has exited before its datagram is read names
+  no unit and is refused. The subscriber's unit must not set
+  `ProtectProc=invisible`, or no sender is named. Any group member can still
+  deny the topic to its subscriber, as on any topic: delete the subscriber's
+  socket file, or bind 64 live subscribers first, the most a publisher sends
+  to (`MOST_SUBSCRIBERS`; past them "the rest get nothing", said once in the
+  publisher's journal, as `lamp-voice: the camera's grant: …` for the
+  camera's). On `voice/camera_permit` either keeps the camera shut, never
+  open: a denial of service, not a grant or a read. Bounding it needs the
+  publisher to know who listens, which a datagram's connect doesn't say:
+  closed topics (F2, #10152's plan), whose publisher names each reader by
+  the kernel before it sends, are where it closes.
+- **The cost** is one small `/proc` read per datagram, on top of the
+  `recvmsg`: `voice/camera_permit`'s two a second.
+
+Readers are not limited: any group member may still subscribe and read the
+kept file. A topic whose readers matter needs another feature (a closed
+topic, F2 of #10152's plan) that this one does not provide.
+
+| Topic | Writers taken | Subscriber |
+|---|---|---|
+| `voice/camera_permit` | `lamp-voice.service` as root | lamp-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
+
 ## The tool
 
     lamp-bus topics                                 # body/joint_states subscribers=2 latest=yes type=lamp_msgs/JointState
@@ -459,8 +531,9 @@ so, the crate does not do it yet.**
 
 Not taken: negotiation of delivery settings between each pair of ends,
 a binary encoding with generated code, renaming topics at start-up,
-security beyond file ownership and modes, and a replaceable clock. One
-machine and one team do not need them yet.
+security beyond file ownership and modes (but for a subscriber that names
+the units it takes a topic from, "Writers checked" above, #10152), and a
+replaceable clock. One machine and one team do not need them yet.
 
 ### The first topics
 
@@ -472,7 +545,7 @@ of each, and its kind and period as a declaration, are in
 | Topic | What it carries | Kind | Published by | How often |
 |---|---|---|---|---|
 | `mic1/audio`, `mic2/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: what the voice hears after its echo canceller | stream | The voice, only with `LAMP_BUS=on` and `LAMP_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
-| `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by lamp-seen | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
+| `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by lamp-seen, and by lamp-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by lamp-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the lamp is not private and the ring shows its mark: the PM's c7719145864 ruling 2; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
 | `body/joint_states` | Each joint: where it is, how fast, how loaded (ROS's `JointState`) | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes (when built), only while a hand is wanted | One a look while a hand is wanted and seen |
@@ -496,14 +569,15 @@ of each, and its kind and period as a declaration, are in
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `LAMP_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `LAMP_ACTIVITY=on` | Once each time |
 | `eyes/camera_closed` | The camera is shut for a close the voice asked a receipt for, and whether the device's last stop released it (#1802, [onboarding.md](onboarding.md)) | latched | Eyes | Once per asked close, after the stop |
-| `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). Read by `lamp-ears`, which captures only under a fresh lease, and by Expression, `lamp-skills`, the add-ons and `lamp-cloud` | latched | Voice, only with `LAMP_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
+| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no, with a close's token when a no asks the eyes for a receipt (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`LAMP_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
+| `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). Read by `lamp-ears`, which captures only under a fresh lease, and by Expression, `lamp-skills`, the add-ons and `lamp-cloud`; and by lamp-bridge (its kept lease at each look of `camera/jpeg`: private, or said 1 s ago or more, and the camera is not read) | latched | Voice, only with `LAMP_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `lamp-cloud`, with `LAMP_SERVICES=on` | When it changes, and every 5 s |
 | `character/energy` | How lively the lamp moves, 1 to 5, kept with the character words (`Energy`, [msgs.md](msgs.md), #6893) | latched | `lamp-cloud`, always (inert data) | On a change (file read every 0.5 s, #7438), else every 5 s |
 | `light/command`, `light/state` | The light asked for, and the light shown | latched | The executive and `lamp-cloud` (the app's Light row); the ring's owner | When it changes, and once a second |
 | `light/test`, `light/drawn` | A self-test's colour, shown for 2 s at most; the light the ring actually drew | latched | The self-test; the ring's owner | Asked once a colour; drawn when it changes, and once a second |
 | `light/request` | A light asked for that lapses, with its asker, priority and time, how it moves (`pattern`: breathe, candle or one pulse, #940), and how slowly it is faded into (`fade_ms`, #1677) | event | Skills and other parts (`lamp-cloud`'s preview, [cloud.md](cloud.md)) | Asked, and asked again to keep it, at most 30 s ahead |
 | `light/reached` | A requested light the ring has shown at rest for 350 ms, with its asker (#1146) | event | The ring's owner, with `LAMP_LIGHT_REQUESTS=on` | When a request's light has been shown 350 ms, and again after each renewal while it is; never inside a turn |
-| `light/mark` | A computer seeing or hearing through the lamp: its asker, `camera` or `microphone`, and a `blink` for a snapshot ([control.md](control.md), "The camera"); and `lamp-seen`'s camera blink before each frame ([seen.md](seen.md)) | event | `lamp-control`; `lamp-seen` | Each second while a stream runs, at most 3 s ahead; once for a snapshot; `lamp-seen`, once for each frame it would send, 1 s ahead, and again each second while not drawn |
+| `light/mark` | A computer seeing or hearing through the lamp: its asker, `camera` or `microphone`, and a `blink` for a snapshot ([control.md](control.md), "The camera"); `lamp-seen`'s camera blink before each frame ([seen.md](seen.md)); and lamp-bridge's camera mark while a kit client reads `camera/jpeg` (asker `bridge:camera`, [developer-kit-product.md](developer-kit-product.md)) | event | `lamp-control`; `lamp-seen`; `lamp-bridge` (source `bridge`) | Each second while a stream runs, at most 3 s ahead; once for a snapshot; `lamp-seen`, once for each frame it would send, 1 s ahead, and again each second while not drawn; `lamp-bridge`, each second, 2 s ahead, while `camera/jpeg` has a client, the kit is on and the lamp is not private |
 | `light/mark_drawn` | The ring drew an asker's mark: its `source` and when, on the boot's clock | event | the voice's ring worker | At most every 250 ms each, only after a frame with the mark is shown |
 | `light/outranked` | A request the ring holds but doesn't show: its asker, and `by`, the asker shown over it or `person` (#940) | event | The ring's owner, with `LAMP_LIGHT_REQUESTS=on` | When it is taken hidden, loses its place, or what is over it changes, and again after each renewal while it stays hidden |
 | `diagnostics` | Each part's health: ok, warning, error or stale | stream | Every part | Once a second |
@@ -587,8 +661,8 @@ that owns it:
 | `light/drawn` | the voice's ring worker, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test |
 | `light/request` | `lamp-skills`, a skill's light, with `LAMP_LIGHT_REQUESTS=on` ([skills.md](skills.md)); `lamp-cloud`, the app's preview ([cloud.md](cloud.md)) | the voice's ring worker, with `LAMP_LIGHT_REQUESTS=on` |
 | `light/reached` | the voice's ring worker, with `LAMP_LIGHT_REQUESTS=on` ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | nothing yet; `lamp-skills`, to wait for a skill's light before its look (#1146) |
-| `light/mark` | `lamp-control`, while a computer streams the camera or the microphone, and once for each snapshot ([control.md](control.md), "The camera", "The microphone"); `lamp-seen`, a camera blink before each frame it would send ([seen.md](seen.md)) | the voice's ring worker, whenever it has the bus: one small steady red dot over every face, a turn's included |
-| `light/mark_drawn` | the voice's ring worker, after each frame it shows with the mark | `lamp-control`: a camera frame or a microphone block goes only within 1 s of one for its computer, so an undrawn mark stops the pictures and the sound; `lamp-seen`: no frame is asked for or passed unless the ring drew its mark after its ask and within 1 s ([seen.md](seen.md)) |
+| `light/mark` | `lamp-control`, while a computer streams the camera or the microphone, and once for each snapshot ([control.md](control.md), "The camera", "The microphone"); `lamp-seen`, a camera blink before each frame it would send ([seen.md](seen.md)); `lamp-bridge`, while a kit client reads `camera/jpeg` (`bridge:camera`, [developer-kit-product.md](developer-kit-product.md)) | the voice's ring worker, whenever it has the bus: one small steady red dot over every face, a turn's included |
+| `light/mark_drawn` | the voice's ring worker, after each frame it shows with the mark | `lamp-control`: a camera frame or a microphone block goes only within 1 s of one for its computer, so an undrawn mark stops the pictures and the sound; `lamp-seen`: no frame is asked for or passed unless the ring drew its mark after its ask and within 1 s ([seen.md](seen.md)); `lamp-bridge`: a `camera/jpeg` frame is read and sent only within 1 s of one for `bridge:camera`, at or after its first ask ([developer-kit-product.md](developer-kit-product.md)) |
 | `light/outranked` | the voice's ring worker, with `LAMP_LIGHT_REQUESTS=on` ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | `lamp-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back ([skills.md](skills.md)) |
 | `diagnostics` | every part that says how it is: the voice, the eyes, the body, the policy, and the board through the health program | the health program |
 | `lamp/health`, `board/state` | the health program ([health.md](health.md)) | `lamp-health`, the command; `lamp-skills` (Not feeling well reads `lamp/health`'s `level` and `quiet_ms`, [skills.md](skills.md)) |
@@ -741,6 +815,8 @@ publisher is switched and off unless set. The task's number is the same one
 |---|---|---|---|
 | `skills/events` | event, no period, no lifespan | `lamp-skills` | People and the lamp's app: what each physical skill did and why ([skills.md](skills.md)); `lamp-peek`'s timeline, skill and stage only ([peek.md](peek.md)) |
 | `skills/tasks` | event, no period, no lifespan | `lamp-tasks` (with `--progress`), `lamp-skills` | `lamp-peek`'s Tasks and Timeline (#7873): each skill's `do.task` run, its engine and end, and its answer held for its gate, then told or dropped ([msgs.md](msgs.md) `SkillTask`, [peek.md](peek.md)) |
+| `skills/holds` | latest, no period, no lifespan | `lamp-skills`, at a change and every 30 s while a hold is kept (#10709; `holds.json` in its runtime folder before) | `lamp-skills` itself at its start, to take back a long held trigger and the nudges' limits on the same boot; the voice, for a skill's snooze, rest and last run (`skill_about`). Said `"unknown": true` when the holds can't be kept ([msgs.md](msgs.md) `SkillHolds`, [skills.md](skills.md), "A hold kept across a restart") |
+| `skills/tools` | latest, no period, no lifespan | `lamp-skills` with `--tools-dir`, once at its start (#10709) | The voice: the path of the skills' `tools.json`, read at each session and look (`tools::skills_catalog`); the file itself may be over the bus's cap ([msgs.md](msgs.md) `SkillTools`, [skills.md](skills.md), "Tools for the model") |
 
 The [`SkillEvent` message](msgs.md#the-skills-contract) says one stage of a
 run: triggered, asked, answered (with whether it was allowed) and done,

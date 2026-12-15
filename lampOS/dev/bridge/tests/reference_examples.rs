@@ -67,6 +67,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<lamp_msgs::Audio>(&mut failed, "topics.md speaker1/play", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<lamp_msgs::PersonActivity>(&mut failed, "topics.md voice/activity", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "speaking": true}"#);
     check::<lamp_msgs::VoiceArrival>(&mut failed, "topics.md voice/arrival", r#"{"arrival": 1, "away_min": 1, "there_s": 1, "quiet_s": 1, "since_hello_min": 1}"#);
+    check::<lamp_msgs::CameraPermit>(&mut failed, "topics.md voice/camera_permit", r#"{"allowed": true, "close_receipt": 1}"#);
     check::<lamp_msgs::VoiceDecision>(&mut failed, "topics.md voice/decision", r#"{"request": 1, "kind": "answered", "tools": ["example"], "task": 1, "engine": "example", "stage": "prepared", "first_reply_ms": 1, "host_request": 1, "error": "example"}"#);
     check::<lamp_msgs::VoiceExchange>(&mut failed, "topics.md voice/exchange", r#"{"request": 1, "calls": [{"name": "example", "args": {"text": "example", "cut": true}, "result": {"text": "example", "cut": true}}], "words_ms": 1, "cue_ms": 1, "chat_first_ms": 1, "first_answer_audio_ms": 1, "sent": {"text": "example", "cut": true}, "reply": {"text": "example", "cut": true}}"#);
     check::<lamp_msgs::Speech>(&mut failed, "topics.md voice/heard", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);

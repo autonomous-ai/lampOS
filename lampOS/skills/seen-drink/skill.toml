@@ -76,13 +76,20 @@ equals = true
 drops_kept = true
 
 # One function for the four seen reactions, shared by its `group` (no
-# limit with it): it stops the one that came last, or with all, every one.
-# Kept off until asked on again.
+# limit with it): it stops the one that came last, with all every one, or
+# with a kind the one of it. Kept off until asked on again. Each kind is
+# the skill's own name (kit-10682 run 1, #10682: with no kind "stop
+# commenting when you see me celebrate" stopped all four), so the journal,
+# which hides these names (the privacy read on #8375), names no kind; the
+# about says what each one is (told only "Remarks: snooze, off or on.",
+# the model took keep_rule or wellbeing_nudges for "stop saying I look
+# tired").
 [stop]
 tool = "seen_remarks"
 group = "seen-remarks"
-about = "Remarks: snooze, off or on."
-when = "Its remarks only; the looking: stop_looking_at_my_desk."
+kind = "seen-drink"
+about = "When someone asks to stop, snooze or have again the lamp's remarks on what it sees them do at the desk. Kinds: seen-drink, its remarks when they drink; seen-eat, when they eat; seen-tired, when they yawn, stretch or look tired; seen-celebrate, when they celebrate ('stop telling me to drink', 'no comments on my eating'). all = true for every remark. This, never keep_rule or wellbeing_nudges, for these remarks; the looking itself: stop_looking_at_my_desk."
+when = "When asked to stop, snooze or have again the lamp's remarks on a drink, eating, tiredness or celebrating it saw; not keep_rule. The looking: stop_looking_at_my_desk."
 
 # One wellbeing line an hour, whichever kind (#9053: the boss, "the lamp
 # speaks too much"; the owner, 30 Nov, "yes both please"): the wellbeing

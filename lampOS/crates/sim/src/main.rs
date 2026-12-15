@@ -369,8 +369,8 @@ struct VoicePlan {
     bus_root: PathBuf,
     /// `--region CN`: written to `DIR/voice/region` after every preparation (a start makes the folder new).
     region: Option<&'static str>,
-    /// The lamp has the camera grant (`--camera`): the voice is given the stand-in eyes (eyes.rs), whose `camera/image` frames it takes a
-    /// look's picture from.
+    /// The lamp has the camera grant (`--camera`): the voice is told of the stand-in eyes (eyes.rs, which run on every lamp), whose
+    /// `camera/image` frames it takes a look's picture from.
     eyes: bool,
     /// lamp-tasks' sockets' folder, when the real lamp-tasks serves it (`--tasks-outside`): the voice hands spoken work to it.
     tasks_folder: Option<PathBuf>,
@@ -497,7 +497,7 @@ impl VoicePlan {
                     .extend(lamp_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // Only with the camera grant: as the product's lamp-voice.service names the eyes' socket, so the voice takes a look, whose picture
+        // Only with the camera grant: the voice grants access on `voice/camera_permit` and takes a look, whose picture
         // is the first `camera/image` frame after the head settles (#10152). `lamp_sim::eyes` says those frames from the lamp's picture
         // into the lamp's own `/run` (`DIR/run`), which a `sim-paths` voice is told (`LAMP_SIM_RUN_DIR`) and keeps its still in.
         if self.eyes {
@@ -625,6 +625,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and frame live as long as `run` does: any way out of it removes them, and the voice's still (eyes.rs `Eyes`).
+    // Started below, before lamp-control, whose camera they are.
     let mut _eyes = None;
     let (mut real_voice, mut voice_plan) = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
@@ -664,12 +665,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 lamp_sim::real_voice::key_home(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
             if !home.in_memory {
                 eprintln!("lamp-sim: {}", lamp_sim::real_voice::on_disk_line(&home));
-            }
-            if args
-                .iter()
-                .any(|a| a == "--camera" || a == "--camera=always")
-            {
-                _eyes = Some(lamp_sim::eyes::start(dir, &bus_root)?);
             }
             // The same-voice check, on with the second route as the product has it: the model is there (fetched once) and its program is beside
             // the voice, before it starts. Without either the voice runs with no check, and says why. Only for a voice that will run: with no
@@ -1059,16 +1054,31 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::bus_speaker::run(&bus);
         }));
     }
-    // A kit program that reads the camera counts as looking, with `--page` (the browser's camera) and with a MuJoCo world (the
-    // simulated head's): the kit's bridge writes this file while one does.
-    let kit_wanted_here =
-        ((page_camera || head_camera) && kit_port.is_some()).then(|| dir.join("camera.wanted"));
+    // The kit's test card (kit_stand_ins.rs `test_card`): with `--kit` and no camera asked for, nor a head camera to draw (with `--page`,
+    // while no page holds a camera), the stand-in eyes say it on `camera/image` while a kit program reads the camera.
+    let kit_card =
+        kit_port.is_some() && !head_camera && (page_camera || (!camera_on_mark && !camera_always));
+    // A kit program that reads the camera counts as looking, with `--page` (the browser's camera), with a MuJoCo world (the
+    // simulated head's) and for the test card: the kit's bridge writes this file while one does.
+    let kit_wanted_here = (kit_port.is_some() && (page_camera || head_camera || kit_card))
+        .then(|| dir.join("camera.wanted"));
     if let Some(file) = &kit_wanted_here {
         let _ = std::fs::remove_file(file);
     }
     let kit_camera = std::env::var_os(lamp_sim::eyes::KIT_WANTED_ENVIRONMENT)
         .map(std::path::PathBuf::from)
         .or_else(|| kit_wanted_here.clone());
+    // The stand-in eyes (eyes.rs), for every lamp and its whole run: lamp-control's camera, the real voice's look and the kit's
+    // `camera/jpeg` take every picture from their `camera/image` (#10152), never from the lamp's own picture file (`DIR/sight.jpg`).
+    // Their folder is made here, before lamp-control is given it. They say a frame while the voice permits, the ring sees a mark or the
+    // always switch, or the kit asks (the ring's ticks below).
+    _eyes = Some(lamp_sim::eyes::start(
+        dir,
+        &bus_root,
+        kit_card
+            .then(lamp_sim::kit_stand_ins::test_card)
+            .transpose()?,
+    )?);
     threads.push(spawn_named("ring", move || {
         let mut tick = 0u32;
         loop {
@@ -1081,7 +1091,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let eyes_looking = eyes_on_page && lamp_sim::page::connected();
             let marked = ring.camera_marked_us != 0
                 && lamp_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
-            // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (the eyes' socket) opens only the SIMULATED head
+            // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
             // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark or `--camera=always`.
             let (head_open, host_open) = lamp_sim::eyes::camera_open(
                 camera_always,
@@ -1091,6 +1101,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 kit_looking,
             );
             lamp_sim::eyes::note_host(host_open);
+            lamp_sim::eyes::note_kit(kit_looking);
             match world.as_ref().filter(|_| head_camera) {
                 // The simulated head also draws for a kit program that listens, with no `--camera`: it is nobody's webcam.
                 Some(world) => {
@@ -1207,7 +1218,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 "--actions-socket",
                 &d("act.sock"),
             ])
-            .args(["--sight-file", &d("sight.jpg")])
+            // The camera is the stand-in eyes' `camera/image`, its file read only from their folder (eyes.rs).
+            .arg("--camera-image-folder")
+            .arg(lamp_sim::eyes::image_folder(dir))
             .args(
                 tasks_on
                     .then(|| {
@@ -1236,8 +1249,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     );
     // The kit's door, under the same watcher; "up" is said once it takes a connection.
     let mut kit: Option<Child> = None;
-    // The kit's own copy of the picture goes at the lamp's end, on every way out.
-    let mut _kit_picture = None;
     // Parts the lamp goes on without (kit_parts.rs).
     let mut extras: Vec<(&str, Child)> = Vec::new();
     if let Some(port) = kit_port {
@@ -1272,7 +1283,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
         }
         // What the container's entrypoint starts for itself (it never passes `--kit`): the lamp's own lamp-actions, and stand-ins for the
-        // think sockets and, with no camera asked for, the picture (kit_stand_ins.rs).
+        // think sockets (kit_stand_ins.rs). The picture with no camera asked for is the stand-in eyes' (`kit_card` above).
         if !lamp_sim::real_voice::services_outside(args) {
             match lamp_sim::kit::actions(&bin, &bus_root, dir)? {
                 Some((program, given)) => children.push(
@@ -1341,15 +1352,18 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             );
         }
-        if !head_camera && (page_camera || (!camera_on_mark && !camera_always)) {
-            _kit_picture = Some(lamp_sim::kit_stand_ins::picture(&run)?);
-        }
         if !recognising && let Err(error) = lamp_sim::kit_stand_ins::who(&run) {
             eprintln!("lamp-sim: eyes/who has no stand-in: {error}");
         }
         kit = Some(
             watched(bin.join(lamp_sim::kit::PROGRAM))
-                .args(lamp_sim::kit::arguments(port, &bus_root, &run))
+                .args(lamp_sim::kit::arguments(
+                    port,
+                    &bus_root,
+                    &run,
+                    &lamp_sim::kit_skills::control_flag(dir)?,
+                    &boot_id,
+                ))
                 .envs(
                     kit_wanted_here
                         .as_ref()
@@ -1447,7 +1461,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // said; more than five times in ten minutes, or the door or a part of lamp-sim
     // ending, ends the lamp.
     let mut restarts: Vec<std::time::Instant> = Vec::new();
-    // An interrupt or a TERM ends the lamp the orderly way (the parts, the still and the eyes' socket go), not by being cut off.
+    // An interrupt or a TERM ends the lamp the orderly way (the parts stop and the still goes), not by being cut off.
     let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     for signal in [
         signal_hook::consts::SIGINT,
