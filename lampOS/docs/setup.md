@@ -989,8 +989,9 @@ only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
 app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
 it, two keys or the character included, gets the same refusal with nothing
 changed. `LAMP_SETTINGS_CHANGE` does not gate
-the voice's asks: the function is declared wherever this socket is (a set-up
-lamp). The voice sends at most 3 changes in 10 minutes, the language and the voice
+the voice's asks: `change_language` is declared wherever this socket is (a
+set-up lamp), and `change_voice` only there with `LAMP_CHOSEN_VOICE=on` too,
+as the app's `voice.set`. The voice sends at most 3 changes in 10 minutes, the language and the voice
 counted together (kept in
 `/var/lib/lampOS/voice/language-asked` across the restart each makes), far
 under `lamp-voice.service`'s 10 starts in 600 s, and only for a line heard at

@@ -740,7 +740,8 @@ unit sets it: a product lamp's chat request offers 56 of the lamp's own
 functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
 voice's own 36 with these two among them (and `change_language` and
 `change_voice`, the language and the voice asked out loud, declared
-wherever root's change helper's socket is, #10737, and `desk_time` since
+wherever root's change helper's socket is, `change_voice` only with
+`LAMP_CHOSEN_VOICE=on` too, on in the product, #10737, and `desk_time` since
 `LAMP_DESK_TIME` is on in the product, #7694, and `change_skill` beside
 `make_skill` since #8008, and lamp-services' three since
 `LAMP_SERVICES` is on in the product, `set_role` and `end_role`
