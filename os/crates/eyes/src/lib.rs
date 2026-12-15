@@ -34,8 +34,9 @@
 //! With the NPU, [`hands_look`] finds the hands of a person near the lamp
 //! (pai-npu's `palm` and `hand` on the same socket, [`hands`]: crops cut
 //! from the look's frame, kept by neither side past the ask) and
-//! [`gestures`] judges a raised hand from them, said on `humans/gestures`;
-//! never a picture.
+//! [`gestures`] judges a raised hand, a thumbs-up and an index finger held
+//! up from them ([`hands::pose_net`] for the latter two), said on
+//! `humans/gestures`; never a picture.
 pub mod activity;
 pub mod answered;
 pub mod asd;

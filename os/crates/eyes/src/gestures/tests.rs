@@ -14,13 +14,29 @@ fn face() -> Face {
     }
 }
 
+/// A hand with `pose`, the pose net sure of a thumbs-up or an index up.
 fn hand(x: f32, y: f32, pose: Option<Pose>) -> HandSeen {
+    let signs = match pose {
+        Some(Pose::ThumbsUp) => [0.99, 0.0],
+        Some(Pose::IndexUp) => [0.0, 0.99],
+        _ => [0.0; 2],
+    };
     HandSeen {
         x,
         y,
         palm: 0.06,
         pose,
+        signs,
         presence: 0.9,
+    }
+}
+
+/// A hand the pose net gives an index up `chance` of, under its bar: no
+/// pose.
+fn index_at(x: f32, y: f32, chance: f32) -> HandSeen {
+    HandSeen {
+        signs: [0.0, chance],
+        ..hand(x, y, None)
     }
 }
 
@@ -163,6 +179,67 @@ fn a_thumbs_up_or_an_index_up_held_four_looks_is_said_once_as_itself() {
         said.iter().map(|said| said.kind).collect::<Vec<_>>(),
         [Kind::ThumbsUp, Kind::IndexUp]
     );
+}
+
+#[test]
+fn a_held_index_up_whose_chance_dips_is_said_once_and_again_only_once_let_go() {
+    let mut gestures = Gestures::default();
+    let up = [hand(0.62, 0.35, Some(Pose::IndexUp))];
+    let dip = [index_at(0.62, 0.35, 0.7)];
+    let gone = [index_at(0.62, 0.35, 0.2)];
+    assert_eq!(looks(&mut gestures, 0, 4, &up).len(), 1);
+    // Held on, its chance dipping under the net's bar but not under
+    // LET_GO_CHANCE, many looks: still held, never said again.
+    let mut at = 4 * LOOK;
+    for (hands, n) in [(&dip, 3), (&up, 1), (&dip, 5), (&up, 6), (&dip, 2)] {
+        assert!(looks(&mut gestures, at, n, hands).is_empty());
+        at += n * LOOK;
+    }
+    // Let go three looks, then up again: not yet said again (a thumbs-up
+    // or an index up wants four).
+    assert!(looks(&mut gestures, at, 3, &gone).is_empty());
+    assert!(looks(&mut gestures, at + 3 * LOOK, 6, &up).is_empty());
+    at += 9 * LOOK;
+    // Let go four looks (one in between, under the bar but over
+    // LET_GO_CHANCE, neither holds nor lets go), then up again: said again.
+    assert!(looks(&mut gestures, at, 2, &gone).is_empty());
+    assert!(looks(&mut gestures, at + 2 * LOOK, 1, &dip).is_empty());
+    assert!(looks(&mut gestures, at + 3 * LOOK, 2, &gone).is_empty());
+    assert_eq!(
+        looks(&mut gestures, at + 5 * LOOK, 4, &up)
+            .iter()
+            .map(|said| said.kind)
+            .collect::<Vec<_>>(),
+        [Kind::IndexUp]
+    );
+}
+
+#[test]
+fn the_chin_zone_ends_at_half_a_face_width_across_and_one_point_three_down() {
+    // The face's middle is at (0.5, 0.385), a face width 0.1 across and
+    // 0.1 * 4 / 3 down.
+    let place = |across: f32, down: f32| (0.5 + across * 0.1, 0.385 + down * 0.1 * ASPECT);
+    for (across, down, said) in [
+        (CHIN_ACROSS - 0.02, 0.0, false),
+        (CHIN_ACROSS + 0.02, 0.0, true),
+        (-(CHIN_ACROSS - 0.02), 0.0, false),
+        (-(CHIN_ACROSS + 0.02), 0.0, true),
+        (0.0, CHIN_DOWN - 0.02, false),
+        (0.0, CHIN_DOWN + 0.02, true),
+        // Above the face's middle, over the face: at the chin's column.
+        (0.3, -0.5, false),
+    ] {
+        let (x, y) = place(across, down);
+        for pose in [Pose::ThumbsUp, Pose::IndexUp] {
+            let mut gestures = Gestures::default();
+            let seen = looks(&mut gestures, 0, 4, &[hand(x, y, Some(pose))]);
+            assert_eq!(
+                seen.len(),
+                usize::from(said),
+                "{pose:?} {across} across, {down} down"
+            );
+        }
+    }
 }
 
 #[test]

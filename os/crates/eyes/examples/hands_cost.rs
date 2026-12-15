@@ -87,11 +87,13 @@ fn main() {
             kept += input[look % input.len()] as usize;
             if let Ok(Some(hand)) = hands::decode_hand(&landmarks, 0.9, crop) {
                 let (x, y) = hand.centre();
+                let (pose, signs) = hands::read(&hand);
                 seen.push(HandSeen {
                     x: x / width as f32,
                     y: y / height as f32,
                     palm: hand.palm() / width as f32,
-                    pose: hands::pose(&hand),
+                    pose,
+                    signs,
                     presence: hand.presence,
                 });
                 let _ = hands::open(&hand);

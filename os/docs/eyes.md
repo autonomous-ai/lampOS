@@ -3278,9 +3278,16 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   at the chin: less than half a face width across from the face's middle
   and less than 1.3 face widths below it (`CHIN_ACROSS`, `CHIN_DOWN`), a
   hand at the mouth or the chin, thinking, is not one. Each gesture is said
-  once, again only after the hand is seen without it three looks in a row
-  (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice) or is
-  gone for 0.7 s; a hand missed for a look keeps what it said. A hand outside the square
+  once, again only after the hand is seen without it three looks
+  (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice), four
+  for a thumbs-up or an index up (`HAND_SIGN_RE_ARM_LOOKS`), or is gone
+  for 0.7 s; a hand missed for a look keeps what it said. A thumbs-up or an
+  index up is seen without only on a look where the net's chance of it is
+  under 0.5 (`LET_GO_CHANCE`): a held one whose chance dips under 0.95 as
+  its landmarks jitter neither holds nor lets go (offline, HaGRID's held
+  thumbs-ups and index fingers up, each landmark moved 2 to 6% of the palm
+  a look for 10 s: 0 of 291 said twice, against 2 to 9 without this,
+  `tools/gestures/jitter_hold.py`). A hand outside the square
   around the near face is not theirs. At four looks a second a raised hand
   is said 1 to 1.25 s after the hand is first seen raised, a thumbs-up or an
   index up 0.75 to 1 s after it is first seen.

@@ -11,8 +11,12 @@
 //!   thumbs-up or an index up [`HAND_SIGN_HOLD_LOOKS`]), moving no more than
 //!   [`STILL_PALMS`] of its palm from look to look: about 1 s at four looks
 //!   a second. Once, and again only after the hand is seen without it
-//!   [`RE_ARM_LOOKS`] looks in a row or is gone: a finger misread for a look
-//!   while the hand stays up says nothing twice.
+//!   [`Kind::re_arm_looks`] looks (a raised hand [`RE_ARM_LOOKS`], a
+//!   thumbs-up or an index up [`HAND_SIGN_RE_ARM_LOOKS`]) or is gone: a
+//!   finger misread for a look while the hand stays up says nothing twice.
+//!   A thumbs-up or an index up counts as let go only on a look where the
+//!   net's chance of it is under [`LET_GO_CHANCE`]: one that dips under the
+//!   net's bar, as held fingers jitter, is still held.
 //! - **Where a person shows it.** A raised hand is an open, upright palm
 //!   above the neck and beside the head ([`RAISED_BESIDE`] face widths or
 //!   more from the face's middle): not a hand over the face, at the mouth
@@ -42,9 +46,19 @@ pub const CHIN_DOWN: f32 = 1.3;
 /// A hold starts again when the hand moved more than this share of its
 /// palm since the look before: a gesture shown is held still.
 pub const STILL_PALMS: f32 = 0.5;
-/// A gesture said is said again only after the hand was seen without it
-/// this many looks in a row.
+/// A raised hand said is said again only after the hand was seen without
+/// it this many looks.
 pub const RE_ARM_LOOKS: u32 = 3;
+/// A thumbs-up or an index up said is said again only after the hand was
+/// seen without it this many looks (1 s at four looks a second): with
+/// three, a held thumbs-up whose landmarks jittered 4% of the palm a look
+/// was said twice in 1 of 148 holds of 10 s, offline.
+pub const HAND_SIGN_RE_ARM_LOOKS: u32 = 4;
+/// A thumbs-up or an index up said is seen without only on a look where
+/// the pose net's chance of it is under this, well under its bar
+/// (`hands::pose_net::LEAST_SURE`): a look in between neither holds it nor
+/// lets it go.
+pub const LET_GO_CHANCE: f32 = 0.5;
 /// A raised hand's centre is at least this many face widths across from
 /// the face's middle: beside the head, not over the face.
 pub const RAISED_BESIDE: f32 = 0.8;
@@ -80,17 +94,28 @@ impl Kind {
             Self::RaisedHand => HOLD_LOOKS,
         }
     }
+
+    /// The looks without it before it is said again.
+    pub fn re_arm_looks(self) -> u32 {
+        match self {
+            Self::ThumbsUp | Self::IndexUp => HAND_SIGN_RE_ARM_LOOKS,
+            Self::RaisedHand => RE_ARM_LOOKS,
+        }
+    }
 }
 
 /// One hand a look found, in shares of the frame: its centre, its palm's
 /// length (the wrist to the middle finger's root) as a share of the
-/// frame's width, its still gesture, and how sure the model is of it.
+/// frame's width, its still gesture, the pose net's chances of a
+/// thumbs-up and of an index up (`hands::read`), and how sure the model is
+/// it is a hand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HandSeen {
     pub x: f32,
     pub y: f32,
     pub palm: f32,
     pub pose: Option<Pose>,
+    pub signs: [f32; 2],
     pub presence: f32,
 }
 
@@ -253,12 +278,23 @@ impl Gestures {
                 hand.pose == Some(Pose::IndexUp) && !at_chin,
                 raised,
             ];
+            // A look without it: a thumbs-up or an index up only when the
+            // net's chance of it fell well under its bar (or the hand is at
+            // the chin), not when it only dipped under it.
+            let under = |chance: f32| chance.is_nan() || chance < LET_GO_CHANCE;
+            let let_go = [
+                under(hand.signs[0]) || at_chin,
+                under(hand.signs[1]) || at_chin,
+                !raised,
+            ];
             for (k, &holds) in now.iter().enumerate() {
                 if !holds {
                     track.runs[k] = 0;
-                    track.without[k] += 1;
-                    if track.without[k] >= RE_ARM_LOOKS {
-                        track.said[k] = false;
+                    if let_go[k] {
+                        track.without[k] += 1;
+                        if track.without[k] >= STILL[k].re_arm_looks() {
+                            track.said[k] = false;
+                        }
                     }
                     continue;
                 }

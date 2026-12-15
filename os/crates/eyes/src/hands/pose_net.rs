@@ -87,11 +87,20 @@ pub fn chances(features: &[f32; 63]) -> [f32; 4] {
     out
 }
 
+/// The net's chances for a hand, `None` for one with no palm length.
+pub fn read(hand: &Hand) -> Option<[f32; 4]> {
+    Some(chances(&features(&hand.points)?))
+}
+
 /// A thumbs-up or an index up, when the net's likeliest class is one of
 /// them at [`LEAST_SURE`] or more; else `None` (an open palm is the
 /// rules', [`super::pose`]).
 pub fn pose(hand: &Hand) -> Option<Pose> {
-    let chances = chances(&features(&hand.points)?);
+    sign(&read(hand)?)
+}
+
+/// [`pose`] from the net's `chances`.
+pub fn sign(chances: &[f32; 4]) -> Option<Pose> {
     let (best, sure) = chances
         .iter()
         .copied()
