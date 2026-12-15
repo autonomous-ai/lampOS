@@ -182,6 +182,9 @@ const ONCE_MORE: &str = "not completed: given up before it was proven said, \
 /// many times for each item, without counting toward the once more; the
 /// next is held ([`NO_AUDIO_HELD`]).
 const NO_AUDIO_RETRIES: u8 = 5;
+/// The journal's line for a reminder the brain left unsaid (#10683).
+const DECLINED_HELD: &str = "held: the brain left it unsaid (heard, acknowledged or muted, as it \
+     judged), settled once and not offered again";
 /// Its journal line, the `n`th time of [`NO_AUDIO_RETRIES`].
 fn no_audio_again(n: u8) -> String {
     format!(
@@ -551,6 +554,7 @@ impl<P: Persistence> Consumer<P> {
             ToWorker::Complete { token, .. }
             | ToWorker::Retire { token, .. }
             | ToWorker::Abandon { token, .. }
+            | ToWorker::Declined { token }
             | ToWorker::RungOffline { token } => token,
             ToWorker::Noticed {} => {
                 self.notice_owed = true;
@@ -645,6 +649,12 @@ impl<P: Persistence> Consumer<P> {
                     self.rung_offline(joined.token);
                 }
                 self.rung_offline(token.clone());
+            }
+            ToWorker::Declined { .. } => {
+                for joined in joined {
+                    self.declined(joined.token);
+                }
+                self.declined(token.clone());
             }
             ToWorker::Noticed {} | ToWorker::RingStopped { .. } | ToWorker::LinkBack {} => {
                 unreachable!("answered above")
@@ -761,6 +771,15 @@ impl<P: Persistence> Consumer<P> {
             },
         );
         self.retry.insert(token.key.clone(), (token, proof));
+    }
+    /// The brain left `token`'s reminder unsaid (#10683): its decision,
+    /// settled once. Held, never put on the retry: one line in the journal,
+    /// and no further offer from this voice.
+    fn declined(&mut self, token: PreparedToken) {
+        self.prune_abandoned();
+        self.retry.remove(&token.key);
+        self.abandoned.insert(token.key.clone());
+        self.journal.item(&token.key, DECLINED_HELD);
     }
     fn abandoned(&mut self, token: PreparedToken, no_audio: bool, stopped: bool) {
         self.prune_abandoned();

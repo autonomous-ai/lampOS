@@ -13,7 +13,8 @@ kind = "core"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: the room's sound scores, the
-# voice's state, and the body. It never speaks or lights.
+# voice's state, and the body. It never lights. A moment for the brain
+# (#10683): it may word it or stay silent; the sway follows either way.
 [permissions]
 speak = true
 topics = ["ears/classes", "voice/state", "body/hand"]

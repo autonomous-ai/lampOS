@@ -15,7 +15,8 @@ kind = "core"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: whether anyone is at the lamp,
-# the voice's state, and the light. It never speaks or moves.
+# the voice's state, and the light. It never moves. A moment for the brain
+# (#10683): it may word it or stay silent; the light goes out either way.
 [permissions]
 speak = true
 topics = ["room/presence", "voice/state", "memory/rules"]

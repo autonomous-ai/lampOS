@@ -15,7 +15,8 @@ most_a_day = 6
 
 # What it may read and use, and nothing more: Mood's state, the voice's
 # state, what the person at the desk is doing, the faces, a hand on the
-# head, a small move of its own and its light. It never speaks.
+# head, a small move of its own and its light. A moment for the brain
+# (#10683): it may word it or stay silent; the move and light follow either way.
 [permissions]
 speak = true
 topics = ["mood/state", "voice/state", "room/activity", "humans/faces/tracked", "body/hand"]

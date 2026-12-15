@@ -574,6 +574,12 @@ pub(crate) enum ToWorker {
     /// (`LAMP_OFFLINE_RINGS`, #8708): it is kept "rung, not told" and
     /// offered again, said in its words once the link is back.
     RungOffline { token: PreparedToken },
+    /// The brain left the reminder `token`'s moment unsaid (#10683, Leo's
+    /// ruling on Q2: told unless heard, acknowledged or muted): its turn
+    /// ended with no audio and no fault, or its answer was cut as meaning
+    /// nothing. A decision, settled once: held, never offered again by this
+    /// voice (the HOLD's P1 on #10721), as a ring the person stopped is.
+    Declined { token: PreparedToken },
     /// The link is back after a ring was sent as [`Self::RungOffline`]: the
     /// rings waiting for it are offered again, said in their words (the
     /// Reviewer-lead's P2 on #8800).
@@ -818,6 +824,22 @@ impl Receipt {
     /// `heard_some`). Without it, a cut after some audio is a light one.
     pub fn share_heard_at_cut(&mut self) {
         self.0.borrow_mut().heard_share = true;
+    }
+
+    /// The brain left this reminder's moment unsaid (#10683): no audio of
+    /// it came, and its turn ended with no fault, or was cut as meaning
+    /// nothing. Settled once as [`ToWorker::Declined`]; a receipt with
+    /// audio, already settled, invalidated or no longer live changes
+    /// nothing. Whether it was settled so.
+    pub fn declined_by_the_brain(&mut self) -> bool {
+        let mut state = self.0.borrow_mut();
+        if !state.live || !state.qualified || state.had_audio || state.settlement.is_some() {
+            return false;
+        }
+        state.settlement = Some(ToWorker::Declined {
+            token: state.token.clone(),
+        });
+        true
     }
 
     pub fn interrupted_after_owner_fenced(&mut self, cut_by: Option<u64>) {

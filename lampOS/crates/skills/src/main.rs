@@ -174,6 +174,11 @@ struct May {
     /// gestures and moves say `"lively": true`, so the body drops them while
     /// lamp-control holds it.
     lively: bool,
+    /// A trigger's run, a moment for the brain (#10683): the steps after
+    /// its say are the skill's own act, made on every end of the say (the
+    /// brain's words or silence, a say refused, dropped or expired, the
+    /// voice down), never a no-op. False for a tool's run.
+    moment: bool,
 }
 
 impl May {
@@ -1988,7 +1993,15 @@ impl Runs {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
                     let skill = run.skill.clone();
-                    let begun = start(run.skill, calls, run.held, &mut self.busy, out, runner);
+                    let moment = run.from.is_some();
+                    let begun = start(
+                        run.skill,
+                        calls,
+                        (run.held, moment),
+                        &mut self.busy,
+                        out,
+                        runner,
+                    );
                     self.begun.insert(skill, begun);
                     return;
                 }
@@ -2022,7 +2035,15 @@ fn start_or_queue(
         // say began is kept for when it is done ([`Runs::unsaid`]).
         let starts = !runs.busy.contains(&run.skill);
         let skill = run.skill.clone();
-        let begun = start(run.skill, calls, run.held, &mut runs.busy, out, runner);
+        let moment = run.from.is_some();
+        let begun = start(
+            run.skill,
+            calls,
+            (run.held, moment),
+            &mut runs.busy,
+            out,
+            runner,
+        );
         if starts {
             runs.begun.insert(skill, begun);
         }
@@ -2662,6 +2683,7 @@ impl Runner {
             unplug: self.unplug.borrow().get(skill).cloned(),
             made: self.made.borrow().contains(skill),
             lively: self.energy.get() > 1 && self.lively.borrow().contains(skill),
+            moment: false,
         };
         sockets
     }
@@ -2735,7 +2757,7 @@ fn unix_ms() -> u64 {
 fn start(
     skill: String,
     calls: Vec<Call>,
-    held: Option<String>,
+    (held, moment): (Option<String>, bool),
     busy: &mut HashSet<String>,
     out: &mut Publisher,
     runner: &Runner,
@@ -2871,7 +2893,7 @@ fn start(
     // a line) or a light's for (at most 10 min): its own thread, one a
     // skill, so the skills go on listening.
     // ponytail: a skill removed meanwhile still finishes its run.
-    let (sockets, finished, bus, glows, asks_body, rest_client) = (
+    let (mut sockets, finished, bus, glows, asks_body, rest_client) = (
         runner.sockets_for(&skill),
         runner.finished.clone(),
         runner.bus.clone(),
@@ -2882,6 +2904,7 @@ fn start(
             .as_ref()
             .map(lamp_skills::routine::Client::for_run),
     );
+    sockets.may.moment = moment;
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
     let end = calls.iter().any(Call::held_until_ends).then(|| {
@@ -2922,9 +2945,11 @@ fn start(
             return;
         }
         // A rest after the say (Night sleep's moment, #10683): the brain
-        // chooses first, and the rest is asked only once it has, with its
-        // goodnight said whole or its silence chosen. Any other end of the
-        // say (expired, refused, let go) rests nothing.
+        // chooses first, and the rest is asked only once the say has ended,
+        // its goodnight said whole or its silence chosen. A trigger's run
+        // rests on any other end too (refused, dropped, expired, the voice
+        // down): the lamp's own sleep is never a no-op (the HOLD's P1 on
+        // #10721). A tool's run rests only on the brain's choice.
         let mut said_first = None;
         let calls = match calls.iter().position(|call| *call == Call::AfterSay) {
             Some(at)
@@ -2941,7 +2966,8 @@ fn start(
                     (glows.as_ref(), asks_body),
                     (made.clone(), None),
                 );
-                let chosen = said.split("; ").any(|part| part == "say: spoken")
+                let chosen = sockets.may.moment
+                    || said.split("; ").any(|part| part == "say: spoken")
                     || lamp_skills::brain_silent(&said);
                 if !chosen {
                     let _ = finished.send(SkillEvent {
@@ -3234,7 +3260,15 @@ fn run_now_call(
     if asked_aloud {
         lamp_skills::task::named_ask(&skill);
     }
-    let _ = start(run.skill, run.calls, run.held, &mut runs.busy, out, runner);
+    let moment = run.from.is_some();
+    let _ = start(
+        run.skill,
+        run.calls,
+        (run.held, moment),
+        &mut runs.busy,
+        out,
+        runner,
+    );
     lamp_skills::task::forget_named_ask(&skill);
 }
 
@@ -3621,7 +3655,7 @@ fn tool_call(
         if asked_aloud {
             lamp_skills::task::named_ask(&skill);
         }
-        let made = start(run.skill, made, None, busy, out, runner);
+        let made = start(run.skill, made, (None, false), busy, out, runner);
         // Taken by its task's hand-over as it began; one the start never
         // reached goes now, never left for a later run of the skill.
         lamp_skills::task::forget_named_ask(&skill);
@@ -4809,11 +4843,13 @@ fn perform(
             said.extend(begun);
             // A moment the brain left unsaid (#10683) is a choice made: the
             // steps after the say are made without words (Light out into an
-            // empty room). Nothing else never begun makes them.
+            // empty room). A trigger's moment makes them on any end of its
+            // say, the voice unable to take it too (refused, dropped,
+            // expired, down): the skill's own act, never a no-op (the HOLD's
+            // P1 on #10721). A tool's run, nothing after a say never begun.
             let chosen_silence = lamp_skills::brain_silent(&outcome);
             said.push(outcome);
-            // Nothing after a say never begun, as nothing with it.
-            if was_begun || chosen_silence {
+            if was_begun || chosen_silence || sockets.may.moment {
                 act(
                     &after,
                     sockets,
@@ -4824,6 +4860,11 @@ fn perform(
                     &mut glow,
                     &mut said,
                 );
+                // Made with no words: the run acted, so its start is kept,
+                // never given back as a line unheard to be tried again.
+                if !was_begun && !after.is_empty() {
+                    let _ = made.send(());
+                }
             }
         }
         None => {
@@ -8322,6 +8363,7 @@ mod tests {
                 unplug: Some(unplug_lines()),
                 made: false,
                 lively: false,
+                moment: false,
             },
         }
     }
@@ -9358,76 +9400,101 @@ mod tests {
 
     /// #10683, Leo's ruling on the body and light skills: a moment the brain
     /// left unsaid is a choice made, so the steps after the say are made
-    /// with no words (a move; Light out into an empty room); a say let go
-    /// for any other reason makes none of them.
+    /// with no words (a move; Light out into an empty room). A trigger's
+    /// moment makes them on every other end of its say too: someone talking,
+    /// refused (muted, private), dropped (a failed turn), expired, or the
+    /// voice down (the HOLD's P1 on #10721: Light out goes dark, Not feeling
+    /// well droops). A tool's run makes them on the brain's choice alone.
     #[test]
     fn a_silent_moment_still_acts_after_its_say_and_light_out_goes_out_wordless() {
-        for (outcome, acts) in [
+        let outcomes: [(Option<&str>, bool); 6] = [
             (
-                r#"{"outcome":"unsaid","why":"the brain chose silence"}"#,
+                Some(r#"{"outcome":"unsaid","why":"the brain chose silence"}"#),
                 true,
             ),
             (
-                r#"{"outcome":"unsaid","why":"someone started talking"}"#,
+                Some(r#"{"outcome":"unsaid","why":"someone started talking"}"#),
                 false,
             ),
-            (r#"{"outcome":"expired"}"#, false),
-        ] {
-            for (step, made) in [
-                (Call::Gesture("nod".into()), "nod"),
-                (
-                    Call::Out {
-                        over_ms: Some(30_000),
-                        until_ends: false,
-                    },
-                    "light out",
-                ),
-            ] {
-                // Short: a socket's whole path has to fit a Unix address.
-                let dir = tempfile::Builder::new()
-                    .prefix("ms")
-                    .tempdir_in("/tmp")
-                    .unwrap();
-                let bus = Bus::new(dir.path().join("bus")).unwrap();
-                let voice = UnixListener::bind(dir.path().join("say.sock")).unwrap();
-                let answer = outcome.to_owned();
-                let voice = std::thread::spawn(move || {
-                    let (stream, _) = voice.accept().unwrap();
-                    let mut line = String::new();
-                    BufReader::new(&stream).read_line(&mut line).unwrap();
-                    writeln!(&stream, "{answer}").unwrap();
-                    line
-                });
-                let sockets = nowhere(
-                    dir.path(),
-                    Permissions {
-                        body: true,
-                        speak: true,
-                        light: true,
-                        ..Permissions::default()
-                    },
-                );
-                let (sent, _) = mpsc::channel();
-                let said = perform(
-                    "test",
+            (Some(r#"{"outcome":"expired"}"#), false),
+            (
+                Some(r#"{"outcome":"refused","why":"the lamp is muted"}"#),
+                false,
+            ),
+            (
+                Some(r#"{"outcome":"dropped","why":"provider_failed"}"#),
+                false,
+            ),
+            // The voice down: nothing listens on its say socket.
+            (None, false),
+        ];
+        for (outcome, chosen) in outcomes {
+            for moment in [true, false] {
+                for (step, made) in [
+                    (Call::Gesture("nod".into()), "nod"),
                     (
-                        &[Call::Say("A moment.".into()), Call::AfterSay, step.clone()],
-                        &[],
-                        &[],
+                        Call::Out {
+                            over_ms: Some(30_000),
+                            until_ends: false,
+                        },
+                        "light out",
                     ),
-                    &sockets,
-                    &bus,
-                    // The light shown, so a light step may be made.
-                    Some(Light {
-                        on: true,
-                        colour: "white".into(),
-                        level: 3,
-                    }),
-                    (None, false),
-                    (sent, None),
-                );
-                assert!(voice.join().unwrap().contains("A moment."));
-                assert_eq!(said.contains(made), acts, "{outcome}: {said}");
+                ] {
+                    // Short: a socket's whole path has to fit a Unix address.
+                    let dir = tempfile::Builder::new()
+                        .prefix("ms")
+                        .tempdir_in("/tmp")
+                        .unwrap();
+                    let bus = Bus::new(dir.path().join("bus")).unwrap();
+                    let voice = outcome.map(|answer| {
+                        let voice = UnixListener::bind(dir.path().join("say.sock")).unwrap();
+                        let answer = answer.to_owned();
+                        std::thread::spawn(move || {
+                            let (stream, _) = voice.accept().unwrap();
+                            let mut line = String::new();
+                            BufReader::new(&stream).read_line(&mut line).unwrap();
+                            writeln!(&stream, "{answer}").unwrap();
+                            line
+                        })
+                    });
+                    let mut sockets = nowhere(
+                        dir.path(),
+                        Permissions {
+                            body: true,
+                            speak: true,
+                            light: true,
+                            ..Permissions::default()
+                        },
+                    );
+                    sockets.may.moment = moment;
+                    let (sent, _) = mpsc::channel();
+                    let said = perform(
+                        "test",
+                        (
+                            &[Call::Say("A moment.".into()), Call::AfterSay, step.clone()],
+                            &[],
+                            &[],
+                        ),
+                        &sockets,
+                        &bus,
+                        // The light shown, so a light step may be made.
+                        Some(Light {
+                            on: true,
+                            colour: "white".into(),
+                            level: 3,
+                        }),
+                        (None, false),
+                        (sent, None),
+                    );
+                    if let Some(voice) = voice {
+                        assert!(voice.join().unwrap().contains("A moment."));
+                    }
+                    assert_eq!(
+                        said.contains(made),
+                        chosen || moment,
+                        "{outcome:?} moment {moment}: {said}"
+                    );
+                }
             }
         }
     }
@@ -9537,27 +9604,43 @@ mod tests {
         }
     }
 
-    /// #10683, Leo's ruling on Night sleep: its rest waits for the brain's
-    /// choice on its goodnight. Its silence chosen rests the lamp with no
-    /// words; a goodnight said whole rests it after the words; a say let go
-    /// for any other reason rests nothing. No rest is asked before the voice
-    /// answers.
+    /// #10683, Leo's ruling on Night sleep: its rest waits for the end of
+    /// its goodnight's say, never asked before the voice answers. Its silence
+    /// chosen rests the lamp with no words; a goodnight said whole rests it
+    /// after the words. A trigger's run rests on every other end too (a say
+    /// refused, dropped, expired, or the voice down: the HOLD's P1 on
+    /// #10721); a tool's run rests only on the brain's choice.
     #[test]
     fn night_sleeps_rest_follows_the_brains_choice_with_or_without_a_goodnight() {
         use lamp_msgs::ExpressionRestOp as Op;
         use lamp_skills::{daily::Window, routine};
 
-        for (answer, rests) in [
+        let cases: [(Option<&[&str]>, bool); 6] = [
             (
-                &[r#"{"outcome":"unsaid","why":"the brain chose silence"}"#][..],
+                Some(&[r#"{"outcome":"unsaid","why":"the brain chose silence"}"#]),
                 true,
             ),
             (
-                &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#][..],
+                Some(&[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#]),
                 true,
             ),
-            (&[r#"{"outcome":"expired"}"#][..], false),
-        ] {
+            (Some(&[r#"{"outcome":"expired"}"#]), false),
+            (
+                Some(&[r#"{"outcome":"refused","why":"the lamp is muted"}"#]),
+                false,
+            ),
+            (
+                Some(&[r#"{"outcome":"dropped","why":"provider_failed"}"#]),
+                false,
+            ),
+            // The voice down: nothing listens on its say socket.
+            (None, false),
+        ];
+        for ((answer, chosen), moment) in cases
+            .into_iter()
+            .flat_map(|case| [(case, true), (case, false)])
+        {
+            let rests = chosen || moment;
             let root = tempfile::Builder::new()
                 .prefix("night-moment-")
                 .tempdir_in("/tmp")
@@ -9572,18 +9655,20 @@ mod tests {
             let mut out = bus
                 .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
                 .unwrap();
-            let voice = UnixListener::bind(root.path().join("say.sock")).unwrap();
             let (go, answer_now) = mpsc::channel::<()>();
-            let lines: Vec<String> = answer.iter().map(|line| (*line).to_owned()).collect();
-            let voice = std::thread::spawn(move || {
-                let (stream, _) = voice.accept().unwrap();
-                let mut asked = String::new();
-                BufReader::new(&stream).read_line(&mut asked).unwrap();
-                answer_now.recv().unwrap();
-                for line in lines {
-                    writeln!(&stream, "{line}").unwrap();
-                }
-                asked
+            let voice = answer.map(|answer| {
+                let voice = UnixListener::bind(root.path().join("say.sock")).unwrap();
+                let lines: Vec<String> = answer.iter().map(|line| (*line).to_owned()).collect();
+                std::thread::spawn(move || {
+                    let (stream, _) = voice.accept().unwrap();
+                    let mut asked = String::new();
+                    BufReader::new(&stream).read_line(&mut asked).unwrap();
+                    answer_now.recv().unwrap();
+                    for line in lines {
+                        writeln!(&stream, "{line}").unwrap();
+                    }
+                    asked
+                })
             });
             let (_woken, waker) = wake_pipe().unwrap();
             let (finished, done) = waking(&Arc::new(waker));
@@ -9636,7 +9721,7 @@ mod tests {
                         during: Some(Window::parse("23:00", "22:59").unwrap()),
                     }),
                 ],
-                None,
+                (None, moment),
                 &mut HashSet::new(),
                 &mut out,
                 &runner,
@@ -9684,13 +9769,15 @@ mod tests {
                 );
             };
             tick(&mut manager);
-            let quiet_until = Instant::now() + Duration::from_millis(300);
-            while Instant::now() < quiet_until {
-                tick(&mut manager);
-                assert!(requests.recv(Duration::from_millis(20)).unwrap().is_none());
+            if let Some(voice) = voice {
+                let quiet_until = Instant::now() + Duration::from_millis(300);
+                while Instant::now() < quiet_until {
+                    tick(&mut manager);
+                    assert!(requests.recv(Duration::from_millis(20)).unwrap().is_none());
+                }
+                go.send(()).unwrap();
+                assert!(voice.join().unwrap().contains("A goodnight, or none."));
             }
-            go.send(()).unwrap();
-            assert!(voice.join().unwrap().contains("A goodnight, or none."));
             let deadline = Instant::now() + Duration::from_secs(2);
             let mut rested = false;
             while Instant::now() < deadline && !rested {
@@ -9700,7 +9787,7 @@ mod tests {
             assert_eq!(
                 rested,
                 rests,
-                "{answer:?}: {:?}",
+                "{answer:?} moment {moment}: {:?}",
                 done.recv_timeout(Duration::from_millis(500))
             );
             if !rests {
@@ -9797,7 +9884,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    None,
+                    (None, false),
                     &mut HashSet::new(),
                     &mut out,
                     &runner,
@@ -9961,7 +10048,7 @@ mod tests {
         let told = start(
             "study".into(),
             vec![task()],
-            None,
+            (None, false),
             &mut HashSet::new(),
             &mut out,
             &runner,

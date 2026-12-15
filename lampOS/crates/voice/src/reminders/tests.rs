@@ -949,3 +949,22 @@ fn the_voice_start_clears_the_clips_with_schedule_speech_off() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(clear_clips_without_speech(None, &clips), 0);
 }
+
+/// #10683: a reminder's receipt with no audio is settled `Declined` once
+/// when the brain left it unsaid; one with audio, or settled already, is not.
+#[test]
+fn a_receipt_the_brain_left_unsaid_is_declined_once_and_never_with_audio() {
+    let (turn, privacy) = owner(1);
+    let (mut receipt, probe) = super::receipt_for_test(turn, privacy, 7);
+    assert!(receipt.declined_by_the_brain());
+    assert!(!receipt.declined_by_the_brain(), "settled once");
+    assert!(matches!(
+        probe.settlement(),
+        Some(ToWorker::Declined { .. })
+    ));
+    let (mut heard, probe) = super::receipt_for_test(turn, privacy, 7);
+    heard.audio();
+    assert!(!heard.declined_by_the_brain());
+    drop(heard);
+    assert!(matches!(probe.settlement(), Some(ToWorker::Abandon { .. })));
+}

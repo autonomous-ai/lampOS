@@ -1097,10 +1097,22 @@ fn no_audio_or_provider_failure_stays_pending_and_selects_no_failure_recording()
                     Some(ToWorker::Complete { .. })
                 ));
                 assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+            } else if !had_audio && !failed {
+                // #10683: the reminder's moment came back whole with no
+                // audio: the brain left it unsaid, settled once, never
+                // offered again.
+                assert!(
+                    matches!(test.probe.settlement(), Some(ToWorker::Declined { .. })),
+                    "{:?}",
+                    test.probe.settlement()
+                );
+                assert_eq!(
+                    answered.try_recv(),
+                    Ok(Answer::Done(Outcome::Dropped("no_audio_answer".into())))
+                );
             } else {
-                // A turn that ended with none of its audio (lamp-9adf,
-                // #5219: `no_audio_answer`) tells the consumer so: it was
-                // certainly not heard.
+                // A turn that failed (lamp-9adf, #5219) is no verdict: it
+                // tells the consumer whether any audio came.
                 assert!(
                     matches!(
                         test.probe.settlement(),
@@ -2319,4 +2331,26 @@ fn a_generic_offline_ring_played_whole_is_settled_rung_not_told() {
         "{:?}",
         test.probe.settlement()
     );
+}
+
+/// #10683 (the HOLD's P1 on #10721): a reminder's moment answered with no
+/// word in it, cut as `nothing_said`, is the brain leaving it unsaid:
+/// settled once as declined. Any other cut is no verdict: abandoned as
+/// before.
+#[test]
+fn a_reminder_cut_as_nothing_said_is_declined_and_any_other_cut_is_not() {
+    let clock = crate::scenario_clock::Scope::enter(Duration::from_secs(24)).unwrap();
+    clock.set_pump(|_| Ok(())).unwrap();
+    for (reason, declined) in [("nothing_said", true), ("user_interrupted", false)] {
+        let mut test = Test::new();
+        let _answered = test.ask_skill();
+        let reply = test.reply.take().unwrap();
+        record_cancelled_reply(reply, &mut test.trace, reason, monotonic_us()).unwrap();
+        assert_eq!(
+            matches!(test.probe.settlement(), Some(ToWorker::Declined { .. })),
+            declined,
+            "{reason}: {:?}",
+            test.probe.settlement()
+        );
+    }
 }

@@ -3,7 +3,8 @@
 # minute, or a part that came up well has been unheard for 5 minutes (a
 # crashed part, `quiet_ms`), it droops once, sleepily, and its light goes
 # pale and low and breathes slowly until that ends: a creature that is a
-# little unwell, never a status light. It never speaks of it; what is wrong
+# little unwell, never a status light. It speaks of it only as the brain
+# chooses (#10683), in one plain line at most; what is wrong
 # is `lamp/health`'s, for `lamp-health` and the app. Written to lamp-skills'
 # schema (docs/skills.md, "The schema, as
 # lamp-skills reads it").
@@ -15,7 +16,8 @@ kind = "core"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: the lamp's health, the voice's
-# state, the droop and a pale breath. It never speaks.
+# state, the droop and a pale breath. A moment for the brain (#10683): it
+# may say one plain line or stay silent; the droop and breath follow either way.
 [permissions]
 speak = true
 topics = ["lamp/health", "voice/state"]

@@ -50,7 +50,8 @@ about = "The side of the camera's picture the person left by."
 one_of = ["left", "right"]
 field = "side"
 
-# No gate asks it (#10683): its steps make no say, so no moment for the brain.
+# No gate asks it. A moment for the brain (#10683): it may say a short goodbye
+# or stay silent; the glance follows the say either way.
 [ask]
 policy = "nudge"
 

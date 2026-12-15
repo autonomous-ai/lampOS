@@ -807,14 +807,38 @@ const SILENT_ANSWERS: &[&str] = &[
     "saying nothing",
     "no words",
     "no reply",
+    "no reply needed",
     "no response",
+    "no response needed",
     "none",
+    "quiet",
+    "stay quiet",
+    "stays quiet",
+    "says nothing",
+    "nothing to say",
+    "pass",
+    "skip",
+    "im lặng",
 ];
 
 /// Whether a moment's answer means silence (#10683): no letter or digit
 /// at all (\"...\"), or only a word for it (\"Nothing.\", \"(silence)\"),
 /// which the brain wrote in place of leaving the answer empty.
 pub fn says_silence(text: &str) -> bool {
+    // A stage direction, wholly in brackets or asterisks ("(nods)", "*stays
+    // quiet*", "[silent]"), is no line: TTS would read it aloud.
+    let trimmed = text.trim().trim_end_matches(['.', '!']);
+    let directed = [('(', ')'), ('[', ']'), ('*', '*'), ('_', '_')]
+        .iter()
+        .any(|(open, close)| {
+            trimmed.len() > 1
+                && trimmed.starts_with(*open)
+                && trimmed.ends_with(*close)
+                && !trimmed[1..trimmed.len() - 1].contains([*open, *close])
+        });
+    if directed {
+        return true;
+    }
     let kept: String = text
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
@@ -4709,11 +4733,28 @@ mod tests {
         for silent in [
             "",
             "...",
+            "—",
             "Nothing.",
+            "Silence.",
             "(silence)",
+            "(no reply)",
+            "[silent]",
             "*stays silent*",
             "[No words]",
             "None",
+            // The HOLD's P2 on #10721: stage directions and their kin.
+            "(stays quiet)",
+            "*quiet*",
+            "(says nothing)",
+            "*says nothing*",
+            "(I'll stay silent)",
+            "(no response needed)",
+            "Nothing to say.",
+            "(nods)",
+            "*nods*",
+            "Pass.",
+            "Skip.",
+            "(im lặng)",
         ] {
             assert!(says_silence(silent), "{silent:?}");
         }
@@ -4722,6 +4763,13 @@ mod tests {
             "Nothing new here, Ana!",
             "Hi",
             "Silence is golden, isn't it?",
+            // A reply is never taken for silence: "Okay." may answer.
+            "Okay.",
+            "Okay, I'll be quiet now.",
+            "(Ana), welcome back.",
+            "Pass me the salt, would you?",
+            "Quiet day today?",
+            "The air reads like smoke (please check).",
         ] {
             assert!(!says_silence(said), "{said:?}");
         }

@@ -1,6 +1,6 @@
 ---
 name: music-sway
-description: When music has been playing in the room for a while, the lamp sways its head a little from side to side, once, like someone enjoying the song; never while it is speaking or listening, never at night, and at most twice an hour.
+description: When music has been playing in the room for a while, the lamp sways its head a little from side to side, once, like someone enjoying the song; never while it is speaking or listening, never at night, and at most twice an hour. It is a moment for the brain (#10683): usually no words; the sway comes either way.
 ---
 
 # Music sway

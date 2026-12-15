@@ -27387,12 +27387,10 @@ async fn answer(
     {
         let calls: Vec<&str> = noted.calls.keys().map(String::as_str).collect();
         let line = match &ended {
-            Ok((_, whole)) => moment_line(
-                skill,
-                *kind,
-                answered.load(Ordering::Relaxed) && !crate::say::says_silence(whole),
-                &calls,
-            ),
+            // By the audio that played alone (the HOLD's P2 on #10721): a
+            // word for silence cut before it played is silence; one played
+            // was heard.
+            Ok(_) => moment_line(skill, *kind, answered.load(Ordering::Relaxed), &calls),
             Err(stop) => moment_no_verdict(skill, *kind, &stopped_why(stop)),
         };
         eprintln!("{line}");

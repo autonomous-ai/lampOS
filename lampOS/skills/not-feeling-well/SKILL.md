@@ -1,6 +1,6 @@
 ---
 name: not-feeling-well
-description: When a part of the lamp has failed for half a minute, or a part that came up well has stopped answering for five minutes, the lamp droops sleepily once and its light goes pale and breathes slowly until it is well again, like a creature feeling a little unwell; never at night, never while someone talks to it, and it never speaks about it unasked.
+description: When a part of the lamp has failed for half a minute, or a part that came up well has stopped answering for five minutes, the lamp droops sleepily once and its light goes pale and breathes slowly until it is well again, like a creature feeling a little unwell; never at night, never while someone talks to it. It is a moment for the brain (#10683): one plain line about it only if someone is there and it fits; the droop and the pale breath come either way, also when the voice itself is the part that failed.
 ---
 
 # Not feeling well

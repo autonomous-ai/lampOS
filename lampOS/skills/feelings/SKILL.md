@@ -1,6 +1,6 @@
 ---
 name: feelings
-description: When the lamp feels glad at a smile or a kind touch, lively at a lively voice, or low beside someone who seems low, it shows it in a small head move and its light, once; never while it is speaking or listening, over someone at work, asleep or at night, and at most twice an hour.
+description: When the lamp feels glad at a smile or a kind touch, lively at a lively voice, or low beside someone who seems low, it shows it in a small head move and its light, once; never while it is speaking or listening, over someone at work, asleep or at night, and at most twice an hour. It is a moment for the brain (#10683): a short warm line only if it truly fits; the move and the light come either way.
 ---
 
 # Feelings

@@ -1228,6 +1228,18 @@ impl Reply {
                 );
             }
             reminder.completed();
+            return;
+        }
+        // A reminder's moment the brain left unsaid (#10683): its turn came
+        // back whole with no audio at all. Its decision, settled once, never
+        // offered again (the HOLD's P1 on #10721). A failed turn is no
+        // verdict: its receipt is abandoned as before.
+        if !self.had_audio
+            && self.notice.origin() == SpeechOrigin::Provider
+            && matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
+            && let Some(reminder) = &mut self.reminder
+        {
+            reminder.declined_by_the_brain();
         }
     }
 
@@ -18875,6 +18887,14 @@ fn record_cancelled_reply(
     cancelled_at_us: u64,
 ) -> Result<()> {
     let mut current = current;
+    // A reminder's moment answered with nothing (#10683, `nothing_said`):
+    // the brain's decision, settled once, never offered again.
+    if reason == "nothing_said"
+        && !current.sounded
+        && let Some(reminder) = current.reminder.as_mut()
+    {
+        reminder.declined_by_the_brain();
+    }
     if let Some(say) = current.say.take() {
         // A turn its asker cancelled is told so in the asker's words.
         let why = if reason == crate::say::ASKER_STOPPED {

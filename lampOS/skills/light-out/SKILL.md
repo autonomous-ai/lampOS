@@ -1,6 +1,6 @@
 ---
 name: light-out
-description: When nobody has been at the lamp for ten minutes, its light dims slowly over about thirty seconds and goes out, like falling asleep, and comes back as it was the moment someone sits down or speaks; never at night, never in the middle of a conversation, and it never says a word about it.
+description: When nobody has been at the lamp for ten minutes, its light dims slowly over about thirty seconds and goes out, like falling asleep, and comes back as it was the moment someone sits down or speaks; never at night, never in the middle of a conversation. It is a moment for the brain (#10683): it says a word only if someone is plainly there, and the light goes out either way, also when the voice cannot take the turn.
 ---
 
 # Light out when you leave

@@ -1,5 +1,5 @@
 # lampOS policy: what it would decide about each thing heard, beside what the lamp did
-# (lampOS/docs/policy.md). Only its hello decisions act (--act hello), as Welcome back's gate.
+# (lampOS/docs/policy.md). Nothing of it acts since #10683: every question is in shadow.
 # Template: replace every @NAME@ (README.md here).
 # Type=simple until it calls the keeper's helper.
 [Unit]

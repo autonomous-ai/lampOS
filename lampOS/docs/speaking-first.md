@@ -26,7 +26,7 @@ What the voice's hello did, and where it went:
 |---|---|
 | a face at least 0.14 of the picture's height, there 3 s, after 5 minutes with nobody | Welcome back's trigger: `near = 0.14`, `for = "3s"`, `absent_for = "5m"` |
 | at most one hello in 20 minutes | Welcome back's `cooldown = "20m"` |
-| nothing said to the lamp or by it for 30 s | Welcome back's two `voice/state` conditions: resting for 5 s, and the lamp not speaking for 30 s (#1140, [skills.md](skills.md)) |
+| nothing said to the lamp or by it for 30 s | no talk hold since #10683: the moment goes to the brain at once; a talking room is told to it, and it greets by a glance or a nod ([skills.md](skills.md)) |
 | the keeper's pause | the say service's gates (below) |
 | the Policy asked first (`LAMP_HELLO_ASKS_POLICY`, `voice/arrival`) | nothing asks the Policy (#10683): Welcome back's note is a moment the brain decides at the voice, told the hello's rules as facts ([skills.md](skills.md#a-moment-is-the-brains-to-decide-10683)) |
 | by the name typed at setup | the name is in the model's instruction (`person::told`, below), and the skill's note says "their name if you know it" |

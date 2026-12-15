@@ -1,6 +1,6 @@
 ---
 name: watch-you-leave
-description: When the person who sat at the desk gets up and leaves, the lamp turns a little toward the side they went, holds a moment and turns back, as a pet watches you go; once a departure, at most once in ten minutes, never at night, while it speaks or with a hand on it.
+description: When the person who sat at the desk gets up and leaves, the lamp turns a little toward the side they went, holds a moment and turns back, as a pet watches you go; once a departure, at most once in ten minutes, never at night, while it speaks or with a hand on it. It is a moment for the brain (#10683): a short goodbye only if it fits; the glance comes either way.
 ---
 
 # Watch you leave

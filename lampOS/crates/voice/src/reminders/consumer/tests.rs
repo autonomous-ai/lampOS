@@ -1006,6 +1006,38 @@ fn stopped_over_its_ring_it_is_held_at_once_and_never_rung_again() {
     );
 }
 
+/// #10683 (the HOLD's P1 on #10721): a reminder's moment the brain left
+/// unsaid is its decision, settled once: held at once with one journal
+/// line, never offered again, never acknowledged as said.
+#[test]
+fn a_reminder_the_brain_left_unsaid_is_settled_once_and_never_offered_again() {
+    let (engine, socket) = served(1);
+    let mut worker = consumer(Disk::default());
+    let first = begin(&mut worker, &engine, &socket);
+    worker
+        .command(
+            ToWorker::Declined {
+                token: first.token.clone(),
+            },
+            lamp_ipc::monotonic_us(),
+        )
+        .unwrap();
+    let declined = worker
+        .journal
+        .lines
+        .iter()
+        .filter(|line| line.contains(DECLINED_HELD))
+        .count();
+    assert_eq!(declined, 1, "{:?}", worker.journal.lines);
+    ticks_offer_nothing(&mut worker, &engine, &socket, 6);
+    assert!(
+        !socket
+            .requests()
+            .iter()
+            .any(|r| matches!(r, Request::Ack { .. }))
+    );
+}
+
 /// The Reviewer-lead's P2 on #5351: on a product lamp, "Stop." said over a
 /// ring is a cut-in, which retires the attempt (`OwnerFenced`) for a retry
 /// 5 s later; the second route then answers the line as a stop. That stop

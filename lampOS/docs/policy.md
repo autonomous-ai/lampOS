@@ -1239,10 +1239,11 @@ and test were not changed by this task.
 ## The core loop's goals and nudge budget (#9152)
 
 The core loop (#9152; its terms and target are `core-loop.md`, #9156) makes the
-policy the one chooser for everything the lamp starts itself. The skills already
-propose on `skills/ask` and wait for the decision that names their ask
-(`LAMP_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
-moment question decides those asks by rules, in milliseconds, with no model asked.
+policy the one chooser for everything the lamp starts itself. No product part
+asks it since #10683: lamp-skills publishes nothing on `skills/ask`, and
+`LAMP_SKILLS_ASK` is read nowhere ([skills.md](skills.md)). As built, with
+`--gate-by-rule` the moment question decides such asks by rules, in
+milliseconds, with no model asked; no publisher of them remains.
 It reads the person's goals and keeps a budget of nudges, and the hello question
 holds a greeting by the same goals.
 
