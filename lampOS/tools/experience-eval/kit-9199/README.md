@@ -44,8 +44,9 @@ prints per arm `scene A held, by rule: LAMP_SIMPLE_CALL n, …` (an untagged hol
 It also prints, per arm, each bare call (B, G) the body moved for by 1 s after its end (`gesture called`, the
 body's own line, not the voice's), and the A/B compared per scripted line with McNemar's exact sign test (#10173).
 Its goal line counts a line meant for an answer bad when it is not answered within 5 s of its end (`ANSWER_WITHIN_S`:
-held, not heard, late, or a first sound more than 5.0 s after it); an answered line with no `latency_s` (none
-measured, or excluded such as `before_play_end`) is unknown, never guessed, unless the lamp spoke over it and did not yield.
+held, not heard, late, or a first sound more than 5.0 s after it). An answer begun before its line ended
+(`before_play_end`) is in time. Any other answered line with no `latency_s` (none measured, or `missing_question_start`)
+is unknown, never guessed, unless the lamp spoke over it and did not yield. A hold line answered, at once or late, is bad.
 
 Only validated lamp-voice event grammars create request records; chat byte sizes
 are not request IDs. Process IDs separate request epochs. Each request is owned
