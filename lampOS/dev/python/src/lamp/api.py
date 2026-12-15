@@ -123,7 +123,7 @@ class topics:
     expression_unplug_state = Topic("expression/unplug_state")
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     eyes_camera_closed = Topic("eyes/camera_closed")
-    """The eyes' receipt for a camera close the voice asked about (`{'close_receipt':N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f…"""
+    """The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r…"""
     eyes_near = Topic("eyes/near")
     """The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,…"""
     goals_set = Topic("goals/set")
@@ -266,6 +266,8 @@ class topics:
     """Actual admitted human speech or pause, with session and turn"""
     voice_arrival = Topic("voice/arrival")
     """A hello is due and held for the policy: published by the voice until #2825 removed its own hello, published by nobody now; the policy puts a skill's hello ask as one (speaking-first.md): the arriva…"""
+    voice_camera_permit = Topic("voice/camera_permit")
+    """Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no ask…"""
     voice_decision = Topic("voice/decision")
     """What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`…"""
     voice_exchange = Topic("voice/exchange")
@@ -307,7 +309,7 @@ class topics:
     voice_turn_time = Topic("voice/turn_time")
     """One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, 'Report counters')"""
     world_state = Topic("world/state")
-    """One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`…"""
+    """One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking`…"""
 
 
 class services:

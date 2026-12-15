@@ -109,6 +109,12 @@ fn probe_options(
 
 fn run() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if matches!(
+        args.first().map(String::as_str),
+        Some("serve" | "worker" | "directed" | "stt-check" | "probe-cascade")
+    ) {
+        lamp_voice::call_name::load()?;
+    }
     // The voice runs only as a command on its list, and a worker only in a
     // role on it: the lists the records guard knows too
     // (lamp-voice-processes, #1071).
@@ -700,9 +706,9 @@ fn run() -> Result<()> {
             channels.connect(Path::new(dir), role, true)?;
             match role.as_str() {
                 "provider" => {
-                    let (continuation, sight, files, visual) = lamp_voice::provider_worker::parse_flags(Path::new(dir), flags)?;
+                    let (continuation, files, visual) = lamp_voice::provider_worker::parse_flags(Path::new(dir), flags)?;
                     let visual = visual.map(|source| (source, worker));
-                    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(lamp_voice::provider_worker::run_with_continuation(channels,parent,Path::new(extra),lamp_voice::provider_worker::Reporting::Coordinated,visual,continuation,sight,files))?;
+                    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(lamp_voice::provider_worker::run_with_continuation(channels,parent,Path::new(extra),lamp_voice::provider_worker::Reporting::Coordinated,visual,continuation,files))?;
                 },
                 _ => return Err(io::Error::other("unknown worker role").into()),
             }
@@ -710,7 +716,7 @@ fn run() -> Result<()> {
         // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--wait-cue] [--down-line] [--only-voice] [--gemini-chat] [--gemini-speech] [the provider worker's flags but --keep-link]
         [command, role, dir, parent, worker, provider_config, second_config, flags @ ..] if command == "worker" && role == "second" => {
             let (route, flags) = lamp_voice::second_provider::worker::RouteFlags::take(flags);
-            let (_, _, files, _) = lamp_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
+            let (_, files, _) = lamp_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;

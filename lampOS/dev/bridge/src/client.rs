@@ -549,7 +549,17 @@ impl Client {
             return;
         }
         let bus = self.shared.config.bus.clone();
-        let declared = bus.declaration(&channel.topic).ok().flatten();
+        // The body takes only typed, short-lived targets. Even a first
+        // advertisement must use the product declaration, never ClientJson.
+        use lamp_msgs::body_command;
+        let target = match channel.topic.as_str() {
+            body_command::GAZE_TOPIC => Some(body_command::gaze()),
+            body_command::MOOD_TOPIC => Some(body_command::mood()),
+            _ => None,
+        };
+        let declared = target
+            .clone()
+            .or_else(|| bus.declaration(&channel.topic).ok().flatten());
         let undeclared = declared.is_none();
         let kind = match (
             channel.lamp_kind.as_deref(),
@@ -606,7 +616,9 @@ impl Client {
         // bridge bound for any client's subscribe before this message hears
         // it. Rc2's tutorial 04 lost one `listen` in twenty to that 200 ms.
         let bus = self.shared.config.bus.clone().rescan_every(Duration::ZERO);
-        let made = if declare {
+        let made = if let Some(target) = target {
+            bus.publisher_declared(&channel.topic, &target, feeds::NAME)
+        } else if declare {
             let declaration = Declaration::new(crate::channels::CLIENT_TYPE, 1, kind);
             bus.publisher_declared(&channel.topic, &declaration, feeds::NAME)
         } else {

@@ -1,8 +1,55 @@
 # Giao việc: kỹ năng tạo bằng giọng nói
 
-Trang này chỉ dịch phần mới về việc giao một kỹ năng để tạo. Toàn bộ tài
+Trang này dịch phần giao việc qua bus và tạo kỹ năng. Toàn bộ tài
 liệu giao việc là [tasks.md](../tasks.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
+
+## Hướng dẫn cho robot đã cài đặt (#10751)
+
+Hermes và OpenClaw đọc nội dung của `/etc/lampOS/ROBOT.md` trong tệp
+`AGENTS.md` của dự án, sau phần hướng dẫn thông thường. Khi chạy trực tiếp,
+Codex và Claude Code nhận cùng nội dung trong thư mục cấu hình mới của mỗi
+lần chạy, lần lượt trong `AGENTS.md` và `CLAUDE.md`. Mỗi hướng dẫn đều chỉ
+đến `/etc/lampOS/robot.toml` để đọc các bộ phận và giới hạn. Trong thư mục
+`/etc/lampOS`, tác tử chỉ thấy hai tệp này và chỉ có quyền đọc. Đèn chưa
+cài cả hai tệp vẫn dùng nguyên hướng dẫn cũ.
+
+## Giao việc qua bus
+
+Các socket hiện có vẫn hoạt động. Dịch vụ và yêu cầu bắt đầu hành động
+`tasks/run` dùng kênh riêng (#10152). Mỗi lần gọi mới cần một `call_id`
+mới. Khi thử lại, dùng chính mã đó. Bus kiểm tra đơn vị systemd và tài
+khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có thể bỏ
+`op` nếu tên dịch vụ đã xác định thao tác.
+
+1. Voice đọc `tasks/status` để lấy mã kho, phiên bản và mã phiên, rồi
+   gửi đề xuất kèm `guard` tới `tasks/prepare`. Việc chưa chạy ở bước này.
+2. Sau khi người dùng xác nhận, Voice gửi yêu cầu `confirm` tới
+   `tasks/run`, kèm mã việc, `prepared_digest`, `guard` mới và mã phiên.
+   Phải bật chế độ theo dõi. Bộ quản lý từ chối xác nhận còn trong hàng đợi
+   khi hết hạn ban đầu. Nếu đã bắt đầu ghi đúng hạn, hãy thử lại với cùng
+   `call_id` để nhận quyết định và mã việc `goal_id` nếu được chấp nhận.
+3. Phản hồi cho biết trạng thái, mã việc `id`, số liệu tiến độ và
+   `observation_id` khi có. Trạng thái `question` vẫn giữ việc mở. Dùng
+   cả hai mã để đọc riêng câu hỏi qua `tasks/get_observation`. Khi nhận
+   kết quả `answered`, đọc câu trả lời theo cách đó. Câu trả lời của tác
+   tử vẫn cần được kiểm chứng.
+4. Dùng `goal_id` để yêu cầu dừng. Nếu yêu cầu bị từ chối, việc vẫn mở.
+   `tasks/cancel` rút đề xuất. `tasks/stop` cũng dùng được với việc bắt
+   đầu qua socket.
+
+Khi bật giao việc từ kỹ năng, lamp-skills gửi `skill_task`, `skill_run`
+hoặc `skill_write` đã bật tới cùng hành động. Hai đường dùng chung bộ
+chạy, giới hạn số việc và thủ tục thu hồi quyền. Dùng `tasks/answer` với
+`{"goal_id":"…"}` để đọc riêng kết quả. Tiến trình giữ 16 kết quả kỹ năng
+gần nhất. Các chủ đề công khai không chứa lời yêu cầu, câu hỏi hay câu trả lời.
+
+Các dịch vụ riêng khác dưới `tasks/` gồm `targets`, `list`, `get_task`,
+`get_progress`, `tasks_now`, `work`, `work_list`, `session`, `forget_sessions`,
+`observe`, `claim_speech`, `ack_speech`, `told`, `remote_default` và
+`remote_default_clear`. Khi bật socket ứng dụng, lamp-cloud có thể gọi
+`app_engine_default` và `app_engine_default_state`. Các đơn vị cập nhật
+chỉ được đọc qua dịch vụ thứ hai. Đăng nhập vẫn dùng socket.
 
 ## Kỹ năng tạo bằng giọng nói (#1685): không qua phần tasks
 

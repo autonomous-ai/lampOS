@@ -25,6 +25,70 @@ use tokio_tungstenite::{
 };
 
 const WAIT: Duration = Duration::from_secs(10);
+/// The boot's clock id the bridge's camera mark is asked on here.
+const CLOCK: &str = "lbr-it-boot";
+
+/// The ring's stand-in while it is held: says on `light/mark_drawn`, as the
+/// ring's own source, every 100 ms, that it drew each camera mark asked on
+/// `light/mark` and still held, as the voice's ring worker does; without it
+/// `camera/jpeg` sends nothing.
+struct Ring {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Ring {
+    fn start(bus: &Bus) -> Self {
+        use lamp_msgs::{RingMark, RingMarkDrawn};
+        let mut asked = bus
+            .subscribe_typed(RingMark::TOPIC, "ring", RingMark::TYPE)
+            .unwrap();
+        let mut said = bus
+            .publisher_declared(
+                RingMarkDrawn::TOPIC,
+                &RingMarkDrawn::declaration(),
+                RingMarkDrawn::SOURCE,
+            )
+            .unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let thread = thread::spawn({
+            let stop = stop.clone();
+            move || {
+                let mut held = std::collections::HashMap::new();
+                while !stop.load(Ordering::Acquire) {
+                    while let Ok(Some(message)) = asked.recv(Duration::from_millis(100)) {
+                        if let Ok(mark) = message.parse::<RingMark>() {
+                            held.insert(mark.claim.source, mark.claim.until_us);
+                        }
+                    }
+                    let now_us = lamp_bus::monotonic_us();
+                    held.retain(|_, until| *until > now_us);
+                    for source in held.keys() {
+                        let word = RingMarkDrawn {
+                            source: source.clone(),
+                            clock_id: CLOCK.to_owned(),
+                            at_us: now_us,
+                        };
+                        let _ = said.publish_json(now_us, &word);
+                    }
+                }
+            }
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Ring {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
 
 /// A bridge on a port of its own, its bus and its lamp's runtime folder in a
 /// scratch folder of its own.
@@ -86,6 +150,10 @@ impl Lamp {
         let mut config = Config::new(bus.clone(), Sockets::under(&run));
         config.rescan = Duration::from_millis(100);
         config.camera_every = Duration::from_millis(20);
+        // The kit on, and the ring's mark on this test's clock (a camera
+        // test starts the ring's stand-in, `Ring`).
+        config.kit = lamp_bridge::KitGate::new(|| true);
+        config.clock_id = CLOCK.to_owned();
         config.apps.root = root.join("apps");
         config.unpublished_for = Duration::from_millis(300);
         configure(&mut config);
@@ -856,6 +924,31 @@ async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
 }
 
 #[tokio::test]
+async fn body_targets_have_the_product_type_and_age_even_on_first_advertisement() {
+    use lamp_msgs::body_command::{GAZE_TOPIC, MOOD_TOPIC};
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    for (id, topic, payload) in [
+        (1, GAZE_TOPIC, json!({"face":null})),
+        (2, MOOD_TOPIC, json!({"mood":"reading","level":0})),
+    ] {
+        let mut heard = lamp.bus.subscribe(topic, "fixture").unwrap();
+        client.send(advertise(id, topic, None)).await;
+        client.publish(id, payload.clone()).await;
+        let msg = tokio::task::spawn_blocking(move || heard.recv(WAIT).unwrap().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(msg.header.kind, Kind::Latest);
+        assert_eq!(msg.header.expires_ms, Some(250));
+        assert_eq!(
+            msg.header.type_name,
+            Some(lamp_msgs::declaration_of(topic).unwrap().type_name)
+        );
+        assert_eq!(msg.json().unwrap(), payload);
+    }
+}
+
+#[tokio::test]
 async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     let lamp = Lamp::start(|bus, _| {
         // Declared latest: what the client sends there is kept.
@@ -1127,24 +1220,91 @@ async fn the_bridge_fails_a_call_it_cannot_carry() {
     );
 }
 
+/// `camera/image` said now as `publisher` says it, for `path` of `size`,
+/// captured 5 ms before: its stamp.
+fn say_image(publisher: &mut lamp_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64()
+        - 0.005;
+    publisher
+        .publish_json(
+            lamp_bus::monotonic_us(),
+            &json!({"path": path, "width": size.0, "height": size.1, "encoding": "jpeg", "stamp": stamp}),
+        )
+        .unwrap();
+    stamp
+}
+
+fn image_publisher(bus: &Bus, source: &str) -> lamp_bus::Publisher {
+    bus.publisher_declared(
+        lamp_msgs::ImageRef::TOPIC,
+        &lamp_msgs::ImageRef::declaration(),
+        source,
+    )
+    .unwrap()
+}
+
+/// A JPEG `width` by `height` of a smooth pattern, baseline, as lamp-control's
+/// tests make one: the camera's frame, for a test that has no camera.
+fn camera_frame(width: u32, height: u32) -> Vec<u8> {
+    let mut pixels = Vec::with_capacity((width * height * 3) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            pixels.extend([
+                ((x + y) % 256) as u8,
+                64 + (x % 128) as u8,
+                64 + (y % 128) as u8,
+            ]);
+        }
+    }
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, 77)
+        .encode(
+            &pixels,
+            width as u16,
+            height as u16,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .unwrap();
+    out
+}
+
+/// A `camera/jpeg` message's JPEG.
+fn jpeg_of(image: &Value) -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD
+        .decode(image["data"].as_str().unwrap())
+        .unwrap()
+}
+
 #[tokio::test]
-async fn the_camera_channel_carries_the_eyes_newest_frame_as_base64_jpeg() {
+async fn the_camera_channel_carries_the_eyes_newest_frame_as_the_camera_made_it_as_base64_jpeg() {
     let lamp = Lamp::start(|_, _| {}).await;
-    let sight = Sockets::under(&lamp.run).sight;
-    std::fs::create_dir_all(sight.parent().unwrap()).unwrap();
-    let jpeg = [0xff, 0xd8, 0x01, 0x02, 0x03, 0xff, 0xd9];
-    std::fs::write(&sight, jpeg).unwrap();
+    let _ring = Ring::start(&lamp.bus);
+    let folder = Sockets::under(&lamp.run).camera_image;
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join(lamp_bridge::camera_topic::FILE);
+    let frame = camera_frame(1_280, 960);
+    std::fs::write(&file, &frame).unwrap();
+    let mut eyes = image_publisher(&lamp.bus, "eyes");
+    let stamp = say_image(&mut eyes, &file, (1_280, 960));
     let mut client = Client::connect(&lamp).await;
     client.subscribe(7, "camera/jpeg").await;
     let image = client.data(7).await;
     assert_eq!(image["format"], "jpeg");
     assert_eq!(image["frame_id"], "camera");
-    assert!(image["timestamp"]["sec"].as_u64().unwrap() > 0);
-    assert!(image["timestamp"]["nsec"].is_u64());
-    let data = base64::engine::general_purpose::STANDARD
-        .decode(image["data"].as_str().unwrap())
-        .unwrap();
-    assert_eq!(data, jpeg);
+    // When the camera took it.
+    let at = image["timestamp"]["sec"].as_f64().unwrap()
+        + image["timestamp"]["nsec"].as_f64().unwrap() / 1e9;
+    assert!((at - stamp).abs() < 2e-6, "{at} {stamp}");
+    // The camera's own bytes, at its own 1280 by 960.
+    let data = jpeg_of(&image);
+    assert_eq!(data, frame);
+    assert_eq!(
+        lamp_bridge::camera_topic::jpeg_size(&data),
+        Some((1_280, 960))
+    );
 }
 
 /// The next status message the bridge sends this client, its words.
@@ -1326,76 +1486,78 @@ async fn a_client_that_never_reads_has_its_replies_held_to_its_budget() {
     );
 }
 
+/// The next message of `subscription` within `time`, if one comes.
+async fn data_within(client: &mut Client, subscription: u32, time: Duration) -> Option<Value> {
+    tokio::time::timeout(time, client.data(subscription))
+        .await
+        .ok()
+}
+
 #[tokio::test]
-async fn the_camera_reads_only_the_eyes_folder_and_no_client_names_its_frame() {
-    use base64::Engine as _;
-    let lamp = Lamp::start(|_, _| {}).await;
-    let sight = Sockets::under(&lamp.run).sight;
-    let eyes = sight.parent().unwrap().to_path_buf();
-    std::fs::create_dir_all(&eyes).unwrap();
-    let jpeg = |n: u8| vec![0xff, 0xd8, n, 0xff, 0xd9];
-    std::fs::write(&sight, jpeg(1)).unwrap();
-    let outside = lamp.root.join("elsewhere.jpg");
-    std::fs::write(&outside, jpeg(2)).unwrap();
-    let linked = eyes.join("linked.jpg");
-    std::os::unix::fs::symlink(&outside, &linked).unwrap();
-    let inside = eyes.join("camera.jpg");
-    let mut eyes_publisher = lamp
-        .bus
-        .publisher_declared(
-            lamp_msgs::ImageRef::TOPIC,
-            &lamp_msgs::ImageRef::declaration(),
-            "fixture",
-        )
-        .unwrap();
+async fn the_camera_sends_only_the_eyes_own_frame_and_no_client_names_one() {
+    // The lamp's folder for camera/image a link to the eyes' own, as a
+    // virtual lamp's kit-run has it: the same folder.
+    let lamp = Lamp::start(|_, run| {
+        let real = run.parent().unwrap().join("eyes-image");
+        std::fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, run.join("lampos-eyes-image")).unwrap();
+    })
+    .await;
+    let _ring = Ring::start(&lamp.bus);
+    let folder = lamp.root.join("eyes-image");
+    let file = folder.join("camera.jpg");
+    let frame = camera_frame(640, 480);
+    let outside = lamp.root.join("camera.jpg");
+    std::fs::write(&outside, &frame).unwrap();
+    let mut eyes = image_publisher(&lamp.bus, "eyes");
+    let mut fixture = image_publisher(&lamp.bus, "fixture");
     let mut client = Client::connect(&lamp).await;
     client.subscribe(7, "camera/jpeg").await;
-    let mut name = |path: &Path| {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs_f64();
-        eyes_publisher
-            .publish_json(
-                1,
-                &json!({"path": path, "width": 320, "height": 240, "encoding": "jpeg", "stamp": now}),
-            )
-            .unwrap();
-    };
-    let frame = |image: &Value| {
-        base64::engine::general_purpose::STANDARD
-            .decode(image["data"].as_str().unwrap())
-            .unwrap()
-    };
-    // A frame named outside the eyes' folder, straight or through a link in
-    // it, fresh: never read. The sight file is: each case writes a new one
-    // and waits until it comes, so each case sees a frame.
-    for (named, fallback) in [(&outside, 10), (&linked, 11)] {
-        std::fs::write(&outside, jpeg(2)).unwrap();
-        name(named);
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        std::fs::write(&sight, jpeg(fallback)).unwrap();
-        let until = Instant::now() + WAIT;
-        loop {
-            let image = frame(&client.data(7).await);
-            assert_ne!(image, jpeg(2), "{} was read", named.display());
-            if image == jpeg(fallback) {
-                break;
-            }
-            assert!(
-                Instant::now() < until,
-                "no sight frame with {}",
-                named.display()
-            );
-        }
-    }
-    // One in it is.
-    std::fs::write(&inside, jpeg(3)).unwrap();
-    name(&inside);
-    let until = Instant::now() + WAIT;
-    while frame(&client.data(7).await) != jpeg(3) {
-        assert!(Instant::now() < until, "the eyes' own frame never came");
-    }
+    // No message: nothing, though the file is there.
+    std::fs::write(&file, &frame).unwrap();
+    let quiet = Duration::from_millis(300);
+    assert!(data_within(&mut client, 7, quiet).await.is_none());
+    // Another publisher's message for the eyes' own file; the eyes' for a
+    // file outside their folder; for their file's place holding a link to
+    // it; for a frame of another size; for a file written after the
+    // message (a frame replaced). Each looked at for 15 looks, and none sent.
+    say_image(&mut fixture, &file, (640, 480));
+    assert!(
+        data_within(&mut client, 7, quiet).await.is_none(),
+        "another's"
+    );
+    say_image(&mut eyes, &outside, (640, 480));
+    assert!(
+        data_within(&mut client, 7, quiet).await.is_none(),
+        "outside"
+    );
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(&outside, &file).unwrap();
+    say_image(&mut eyes, &file, (640, 480));
+    assert!(data_within(&mut client, 7, quiet).await.is_none(), "a link");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::write(&file, &frame).unwrap();
+    say_image(&mut eyes, &file, (1_280, 960));
+    assert!(
+        data_within(&mut client, 7, quiet).await.is_none(),
+        "the size"
+    );
+    // Gone as it is said (no file), then a new one in its place.
+    std::fs::remove_file(&file).unwrap();
+    say_image(&mut eyes, &file, (640, 480));
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    std::fs::write(&file, &frame).unwrap();
+    assert!(
+        data_within(&mut client, 7, quiet).await.is_none(),
+        "replaced"
+    );
+    // The eyes' own: sent once, as the camera made it.
+    say_image(&mut eyes, &file, (640, 480));
+    let image = data_within(&mut client, 7, WAIT)
+        .await
+        .expect("the eyes' frame");
+    assert_eq!(jpeg_of(&image), frame);
+    assert!(data_within(&mut client, 7, quiet).await.is_none(), "once");
     // A client may not publish on the eyes' topic.
     client
         .send(json!({"op": "advertise", "channels": [{"id": 1, "topic": "camera/image", "encoding": "json", "schemaName": "lamp_msgs/ImageRef"}]}))

@@ -22,6 +22,7 @@ lamp-gemini = { path = "../gemini" }
 lamp-turn-end-wire = { path = "../turn-end-wire" }
 lamp-bus = { path = "../bus" }
 lamp-msgs = { path = "../msgs" }
+lamp-robot-file = { path = "../robot-file" }
 # The real light functions for `provider-check --tool-turns` (#6456).
 lamp-actions = { path = "../actions" }
 # A made skill's read (#5288): the services it may read and how it is
@@ -95,6 +96,8 @@ sim-paths = []
 workspace = true
 
 [dev-dependencies]
+# Only host tests name the authenticated caller of a private say goal.
+lamp-bus = { path = "../bus", features = ["test-seam"] }
 # Exercise the actual app erase writer in setup privacy regressions.
 lamp-eyes = { path = "../eyes" }
 lamp-ears = { path = "../ears" }

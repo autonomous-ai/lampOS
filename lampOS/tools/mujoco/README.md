@@ -62,8 +62,9 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
   `--stand-in` is given**: nobody walks in, `DIR/people` stays 0 and presence comes from the voice. With `--stand-in` it walks in at
   `--walk FROM,STOP` simulated seconds and stops 1.6 m in front of the lamp, 0.55 m to its right; `DIR/people` says 1
   while it is in the room (lamp-sim's eyes' stand-in reads it). `world/run.sh` (the demo) starts it with `--stand-in`.
-- **Sight:** the head camera's render goes to `DIR/sight.jpg` (lamp-control's `--sight-file`) about 10 times a second,
-  only while lamp-sim says the eyes want a picture.
+- **Sight:** the head camera's render goes to `DIR/sight.jpg` (lamp-sim's own picture file) about 10 times a second,
+  only while lamp-sim says the eyes want a picture. lamp-sim's stand-in eyes say each one on `camera/image`, where
+  lamp-control, the voice's look and the developer kit's `camera/jpeg` take it; none of them reads the file.
 - **The world stream** (`DIR/world-stream.sock`): the room for the twin page. One JSON line per frame at 25 Hz to every
   client, the newest at once on connect:
   `{"v":1,"t":ms,"person":null|{"x","z","yaw","height"},"objects":[{"id","kind","size","x","y","z","yaw","color"}],"screen":{"on":false}}`.

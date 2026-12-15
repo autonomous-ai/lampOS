@@ -351,7 +351,7 @@ pub struct Chat {
     /// own Gemini alone (#8420).
     key_400: bool,
     /// Chat requests go gzip-compressed, the relay's alone
-    /// (`LAMP_SECOND_CHAT_GZIP`, #9658): the latch set once the service has
+    /// (#9658): the latch set once the service has
     /// refused a compressed body. `None`: always plain.
     gzip: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// Anthropic's: its warm asks `models` with `x-api-key`, never a
@@ -609,10 +609,8 @@ impl Chat {
         let _ = self.force.set(force);
     }
 
-    /// This client is the company relay's: with `on`
-    /// (`LAMP_SECOND_CHAT_GZIP`, [`super::chat_gzip_on`]) its requests go
-    /// compressed until the relay refuses one. Never for a person's own-key
-    /// service.
+    /// Only company relay requests use gzip. A successful plain retry
+    /// after a refusal disables compression for the rest of this client’s life.
     pub fn on_the_relay(mut self, on: bool) -> Self {
         self.gzip = on.then(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
         self

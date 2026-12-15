@@ -27,7 +27,7 @@ pairing, grants, leases, rates, refusals) touches the rest of the lamp ONLY thro
 datagram sockets and the bus directory, never hardware. Its flags: `--mood-socket` (body
 gesture/move), `--lease-socket` (body lease, look), `--say-socket` (voice say/sound/stop/
 turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/request` out),
-`--frames-socket` + `--sight-file` (camera), `--manage-socket` (skills).
+`--camera-image-folder` (camera: the eyes' `camera/image` frames, their file read from that folder), `--manage-socket` (skills).
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
@@ -75,7 +75,8 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   - lamp-sim sends `{"goals": [5 counts], "torque": [5 bools], "camera": bool}`, where `goals` is each servo's target: the step its own profile (speed cap, acceleration, stored range) takes it to, at most 60 counts ahead of the world's joint, not the bare goal register;
   - the world answers `{"positions": [5 counts], "loads": [5, 0.1% of the drive]}`.
   - `camera` says whether the eyes want a picture. With `--mujoco`, lamp-sim does not open the host's camera; the
-    world writes its head camera's render to `DIR/sight.jpg` (lamp-control's `--sight-file`) while it is wanted.
+    world writes its head camera's render to `DIR/sight.jpg` (lamp-sim's own picture file, which its stand-in eyes say on `camera/image`)
+    while it is wanted.
   - With no answer for 500 ms (`mujoco::FRESH`: the world answers in a few ms; a late answer means lamp-sim's own link thread was starved), the servos follow lamp-sim's own model again, and lamp-sim says
     so once in its log. A late answer is waited for on the same link; the link is dropped only when the world
     ends it, on a real error, or when no whole answer has come 2 s after the ask (`mujoco::SILENT`, however its
@@ -137,19 +138,44 @@ All three plug in at the bus, so the real consumers (lamp-control's `camera.snap
 stream`, `microphone.stream`, privacy rules) run on them unchanged.
 - Camera: `lamp-sim` captures the host webcam (v1: Linux V4L2 via the existing `lamp-camera`
   Linux backend, macOS AVFoundation, through one small capture helper; or ffmpeg as a child
-  process, which is one code path for all OSes) and does what eyes does at the edge: writes
-  the newest JPEG to the file `camera/image` points at, publishes `camera/image` (2-4/s) and
-  feeds `--frames-socket`. lamp-control already refuses it while private. Pictures with
+  process, which is one code path for all OSes) into lamp-sim's own picture file (`DIR/sight.jpg`;
+  the MuJoCo head camera and the page's camera write there too), and lamp-sim's stand-in eyes
+  (`crates/sim/src/eyes.rs`) do what eyes does at the edge (#10152): each new picture, whole and at most
+  a second old, is written to the eyes' file under the lamp's own `/run`
+  (`DIR/run/lampos-eyes-image/camera.jpg`, beside it and renamed over it, 0640) and said on
+  `camera/image` by `eyes`. Every reader takes its pictures from that topic and nothing reads
+  `DIR/sight.jpg` but the stand-in eyes: lamp-control is given their folder
+  (`--camera-image-folder DIR/run/lampos-eyes-image`, made before it starts) and takes a snapshot's
+  frame and a stream's frames from it as on a lamp (control.md, "The camera"), the real voice its
+  look, the developer kit's bridge `camera/jpeg` (`DIR/kit-run/lampos-eyes-image` leads to the same
+  folder; it reads only while the kit's switch lamp-sim gives it, lamp-control's
+  `--kit-flag DIR/kit-switch/on/developer.conf`, is on and the lamp is not private, and sends a frame
+  only within a second of the ring stand-in saying it drew the bridge's camera mark, `bridge:camera`,
+  as it says for every asker's). The stand-in eyes run on every lamp-sim lamp, and say a frame only while a permission to
+  see is in force: the real voice's yes on their socket, a client's camera mark on the ring
+  (`--camera`, `--page`), `--camera=always`, or a kit program reading `camera/jpeg` (the bridge's
+  `LAMP_BRIDGE_CAMERA_WANTED` file, with `--kit` and `--page`, a MuJoCo head camera or no camera
+  asked for; the container's `LAMP_SIM_CAMERA_WANTED`). Without one nothing is written or said, and
+  the file goes the moment it ends. lamp-control already refuses the camera while private. Pictures with
   people: local only, never committed. The camera is off unless `--camera=always` or `--camera`
   is given. `--camera=always` keeps it open for the lamp's whole life, as the eyes' is (the host's
-  camera light stays on). `--camera` opens it only while a computer's camera mark is on the ring
+  camera light stays on). `--camera` opens it only while a computer's camera mark (or, with `--kit`,
+  the bridge's while a kit program reads `camera/jpeg`) is on the ring
   (closed about 10 to 11.5 s after the last: a mark counts for 1.5 s after it was drawn, then the
   camera's own 10 s hold), so the host's camera light means someone is looking. That needed one
-  change in lamp-control's own `camera.rs`: it read the sight file before it asked the ring for the
+  change in lamp-control's own `camera.rs`: it looked for a picture before it asked the ring for the
   mark, so a closed camera could never be asked to open. The change is
   `--camera-opens-on-demand` (#6095), off by default so real lamps behave as before; lamp-sim
   passes it with `--camera`. Each picture still goes to a computer only while the ring shows the
   camera's mark.
+- The kit's test card (`--kit` with no camera asked for: no `--camera`, `--camera=always` or MuJoCo
+  head camera; with `--page`, while no page holds a camera): `lm sim`'s still test picture
+  (`crates/sim/src/kit_stand_ins.rs`), said by the stand-in eyes on `camera/image` as their own
+  frame (source `eyes`, their file in `DIR/run/lampos-eyes-image`, written beside it and renamed,
+  its time the write's, twice a second) only while a kit program reads `camera/jpeg`, and removed
+  the moment it stops. While the kit watches, the card is the simulated lamp's camera picture for
+  every reader: lamp-control's snapshot and stream and the voice's look get it as the kit does. The
+  host's camera is not opened for it, and `DIR/sight.jpg` stays unwritten.
 - Real faces (`--faces[=mouth,seems,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
   face (people.rs) stays the default. With the flag, the lamp's own picture (`sight.jpg`, the host's webcam)
   is read about five times a second by the eyes' own code, as a lamp's eyes read their camera: YuNet finds the
@@ -255,9 +281,9 @@ not in the image or the repository: it is fetched once, on first use, from the p
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.
 
-Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes'
-socket (`DIR/eyes.sock`), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
-head settles (#10152). lamp-sim's stand-in eyes (`crates/sim/src/eyes.rs`) say those frames with the eyes' own code (`lamp_eyes::camera_image`):
+Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes
+(`LAMP_EYES_PERMIT_SOCKET=voice/camera_permit`: its camera grant on the lamp's bus, which they subscribe to with no writer list, #10152), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
+head settles (#10152). lamp-sim's stand-in eyes (`crates/sim/src/eyes.rs`, on every lamp) say those frames with the eyes' own code (`lamp_eyes::camera_image`):
 while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
 written to `DIR/run/lampos-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs
 the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and

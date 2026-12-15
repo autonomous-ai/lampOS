@@ -98,10 +98,14 @@ person); and a `look` on a resting lamp, which on 10579 and 10824 could end
 `cut_short`, "not there in time: something holds the head", now ends
 `finished` or `clamped` with where the head stopped.
 
-The camera's fast frame path is on in the product (`LAMP_EYES_FAST_STREAM=on`
-in `lamp-eyes.service`; shown on 12587, `fast: true`), so `camera.stream` sends
-every frame at 640x480 or 1280x720 as asked; on a lamp without it the stream
-is the working frames, about 1 to 2 a second. The microphone's audio is merged
+The camera's fast frame path reads the bus's `camera/image` (#10152): where
+lamp-control can see the eyes' folder for its file, `camera.stream` sends
+every frame the camera makes (`fast: true`), the camera's own frame at
+either size asked (1280x960 on the product),
+each frame's header giving its own `width`, `height` and `age_ms`; elsewhere
+the stream is the working frames, about 1 to 2 a second. Before #10152 the
+path was the eyes' frames socket, on in the product (shown on 12587); the new
+path is not yet run on a lamp. The microphone's audio is merged
 but off by default (`--microphone`), so it is not on a customer lamp. `look`
 at `name` is "not in this release" on every build; `look` at `face` is
 "not in this release" on 11091 and older; on a customer lamp (stable 12587, no `--gaze` in
@@ -264,7 +268,7 @@ Python names first, JavaScript where it differs.
 | Someone arrives, leaves, stands, faces it | `person.*` | `on("person.arrived")`… | `lamp_events` | done | Nine | not yet |
 | A hand in view | `hand` | `on("hand")` | `lamp_events` | done | Nine | not yet |
 | One person's pose in a JPEG of its own, local only, off unless `LAMP_NPU=on` | `pose` | `pose` / `pose` | — (an agent has no JPEG of its own) | in review (#7415) | App Only | not yet (unit tests, 19 Nov) |
-| A camera frame, a frame stream, local only | `camera.snapshot`, `camera.stream` | `camera_snapshot`, `camera_stream` / `cameraSnapshot`, `cameraStream` | `lamp_camera_snapshot` | done; the fast frame path isn't on customer lamps | Ten | 75c9, 3 Nov 17:46, by the local leader: snapshot 0.14 s; stream at 640x480 and 1280x720, about 15 fps; 4 Nov 10:22, the fast path at 1280x720, 62 frames in 6 s. The ring's mark not seen by eye |
+| A camera frame, a frame stream, local only | `camera.snapshot`, `camera.stream` | `camera_snapshot`, `camera_stream` / `cameraSnapshot`, `cameraStream` | `lamp_camera_snapshot` | done; the fast frame path reads `camera/image` since #10152, not yet run on a lamp | Ten | 75c9, 3 Nov 17:46, by the local leader: snapshot 0.14 s; stream at 640x480 and 1280x720, about 15 fps; 4 Nov 10:22, the fast path (then the eyes' frames socket) at 1280x720, 62 frames in 6 s. The ring's mark not seen by eye |
 
 ### Touch and controls
 

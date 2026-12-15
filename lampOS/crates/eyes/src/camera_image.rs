@@ -9,7 +9,7 @@
 //! file the eyes keep. While the camera is open, its newest frame, as the
 //! camera made it (MJPEG: never decoded or encoded for this, so it costs the
 //! eyes one file write), replaces [`PATH`] with every frame the camera makes,
-//! at its one rate ([`crate::tap::FAST_FPS`], 25 a second): written
+//! at its one rate ([`crate::CAMERA_FPS`], 25 a second): written
 //! beside it and renamed over it ([`Kept`]), so a reader gets one whole frame
 //! or the one before, mode 0640, so the `lampos` group may read it. Each new
 //! frame is then said on `camera/image` as [`ImageRef`], declared as
@@ -31,6 +31,16 @@
 use crate::kept::Kept;
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::ImageRef;
+use sha2::{Digest, Sha256};
+
+/// A reader can detect replacement between the atomic rename and publication.
+/// Existing ImageRef readers ignore the extra field.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct PublishedFrame {
+    #[serde(flatten)]
+    pub image: ImageRef,
+    pub sha256: String,
+}
 use std::{
     io,
     path::Path,
@@ -207,6 +217,7 @@ impl CameraImage {
             ));
             return false;
         };
+        let sha256 = format!("{:x}", Sha256::digest(jpeg));
         let still = || held() == Some(hold);
         // From the write on, whatever it leaves on the disk is this hold's,
         // put in place or not: a failed write that could not remove its
@@ -242,7 +253,11 @@ impl CameraImage {
             encoding: "jpeg".into(),
             stamp: stamp(captured_us, now_us, now_unix_us),
         };
-        if let Err(error) = self.out.publish_json(now_us, &image) {
+        let published = PublishedFrame {
+            image: image.clone(),
+            sha256,
+        };
+        if let Err(error) = self.out.publish_json(now_us, &published) {
             self.tell(&error);
             return false;
         }
@@ -544,8 +559,28 @@ mod tests {
             return;
         }
         let mut at = place("lci-debt");
-        let (voice, eyes) = std::os::unix::net::UnixDatagram::pair().unwrap();
-        let permit = crate::permit::Permit::listen_allowing(eyes, Box::new(|_| true)).unwrap();
+        // The voice's grant on the test's bus, every message taken.
+        use lamp_msgs::CameraPermit;
+        let permits = at
+            .bus
+            .subscribe_typed(CameraPermit::TOPIC, "eyes_permit", CameraPermit::TYPE)
+            .unwrap();
+        let permit = crate::permit::Permit::hear(permits).unwrap();
+        let mut voice = at
+            .bus
+            .publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
+            .unwrap();
+        let mut say = |allowed| {
+            voice
+                .publish_json(
+                    lamp_bus::monotonic_us(),
+                    &CameraPermit {
+                        allowed,
+                        close_receipt: None,
+                    },
+                )
+                .unwrap();
+        };
         let until = |wanted: &dyn Fn(Option<u64>) -> bool| {
             let waited = std::time::Instant::now();
             loop {
@@ -557,7 +592,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(1));
             }
         };
-        voice.send(br#"{"camera":true}"#).unwrap();
+        say(true);
         let first = until(&|held| held.is_some()).unwrap();
         let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
         let frame = jpeg(16, 16);
@@ -576,8 +611,8 @@ mod tests {
         assert_eq!(fs::read(&at.beside).unwrap(), frame);
         assert!(image.pending() && !at.path.exists());
         // Taken back and given again between two turns, as another hold.
-        voice.send(br#"{"camera":false}"#).unwrap();
-        voice.send(br#"{"camera":true}"#).unwrap();
+        say(false);
+        say(true);
         let second = until(&|held| held.is_some_and(|hold| hold != first)).unwrap();
         folder(0o700).unwrap();
         image.alive(permit.held());
@@ -611,7 +646,7 @@ mod tests {
             "the frame in place stays"
         );
         // Taken back: everything goes at the next turn.
-        voice.send(br#"{"camera":false}"#).unwrap();
+        say(false);
         until(&|held| held.is_none());
         image.alive(permit.held());
         assert!(!at.path.exists() && !at.beside.exists() && !image.pending());

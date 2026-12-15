@@ -1,0 +1,35 @@
+name: lampOS robot compliance
+
+# A robot-only PR does not trigger the lampOS workspace build.
+on:
+  push:
+    paths:
+      - 'robots/**'
+      - 'lampOS/crates/robot-file/**'
+      - 'lampOS/deploy/robots/**'
+      - 'lampOS/crates/selftest/**'
+      - '.github/workflows/lampos-robot-cts.yml'
+  pull_request:
+    paths:
+      - 'robots/**'
+      - 'lampOS/crates/robot-file/**'
+      - 'lampOS/deploy/robots/**'
+      - 'lampOS/crates/selftest/**'
+      - '.github/workflows/lampos-robot-cts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  robots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check every v2 robot and the passive runtime check
+        working-directory: lampOS
+        run: |
+          cargo test --locked -p lamp-robot-file
+          cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest

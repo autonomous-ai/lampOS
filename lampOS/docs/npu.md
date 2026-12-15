@@ -1,5 +1,7 @@
 # The NPU service (`lamp-npu`)
 
+[Camera and inference services](eyes-npu-services.md) describes the bus calls available alongside the sockets.
+
 The lamp's NPU has one owner: `lamp-npu` (`crates/npu`), the only process that
 opens `/dev/vipcore`. Its first op is `pose`; its second, `faces`, runs the
 eyes' face detector (YuNet) for lamp-eyes alone, and `mesh` and `print`

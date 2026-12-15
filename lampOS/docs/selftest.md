@@ -157,3 +157,44 @@ A signal, the timeout and the watchdog also end the unit failed and are reported
   touch were `not_checked` for the two reasons mended above.
 
 The speaker check is built on both sides. Until #968 the voice played a tone (#895; played and passed on lamp-4ace by the first builder on 2026-10-16 at 03:46); it now reads the lamp's own speech instead (shown on lamp-52e6, [verification/echo-lamp-52e6-20261016](verification/echo-lamp-52e6-20261016/README.md)). The head's small move is built and passes against a body faked on a bus in its tests as lamp-52e6's (a lifting goal written 40 ahead, the roll cut to one count), which follows, sticks, takes nothing, folds, or is asked by Expression too; it has not run on a lamp yet (lamp-75c9 runs no lamp-body).
+
+## Robot body compliance
+
+After the robot starts, run the following check while it is awake.
+
+```sh
+lamp-selftest --check-parts --bus-root /run/lampos-bus
+```
+
+This mode prints one result. It never moves the robot, plays sound, writes
+a report or publishes on `lamp/selftest`. The normal self-test is unchanged.
+
+- The [robot reader](robot-file.md) requires both `/etc/lampOS/robot.toml`
+  and `/etc/lampOS/ROBOT.md`. The latest unexpired `lamp/health` from
+  `health` must contain each declared part.
+  A missing or stale diagnostic, or one already five seconds old at the
+  time of that snapshot, fails. A fresh warning or error counts as a
+  report. Use `lamp-health show` to assess the fault itself.
+- Light shares the voice service. It needs both the voice diagnostic and a
+  valid `light/state` at most three seconds old. A sleeping lamp may stop
+  sending light state. Run the check again when awake.
+- A running `lamp-<part>.service` for an absent part fails. The check also
+  covers the body port helper, air clock and camera service instances.
+  The read-only systemctl query gets three seconds and another second to
+  exit. Unrelated services are ignored.
+
+Exit 0 means pass, 1 means a mismatch, 2 means invalid arguments or an
+unavailable bus, and 3 means the check lacked usable input, including a
+legacy installation without a robot file.
+
+From the full repository's `lampOS` directory, run
+`cargo test --locked -p lamp-robot-file` and
+`cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest`.
+CI reads each `robots/*/robot.toml` and its sibling `ROBOT.md` with the
+product reader and compares both standalone lamp files byte for byte.
+The instructions in `ROBOT.md` must mention `robot.toml` and fit in 4096
+UTF-8 bytes including whitespace. The TOML file names its folder in
+`id`, supplies `name` and declares a part by including its table.
+Every robot needs `[voice]`. The lamp has all eight parts, Reachy
+Mini has voice, ears, eyes and body, and Unitree Go2-W has voice only
+pending hardware design.

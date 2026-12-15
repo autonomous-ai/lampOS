@@ -52,6 +52,8 @@ pub use lamp_bus::logging::{Log, LogLevel};
 
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
+mod service_call;
+pub use service_call::{ServiceCall, ServiceResult};
 
 mod expression;
 pub use expression::*;
@@ -2703,11 +2705,34 @@ impl Rules {
     }
 }
 
+/// The bridge and the body agree on both latest-target headers even when
+/// the first publisher is a developer client.
+pub mod body_command {
+    use super::{Declaration, Kind};
+    use std::time::Duration;
+
+    pub const MAX_AGE_MS: u64 = 250;
+    pub const GAZE_TOPIC: &str = "body/gaze_command";
+    pub const MOOD_TOPIC: &str = "body/mood_command";
+    pub const GAZE_TYPE: &str = "lamp_msgs/BodyGazeCommand";
+    pub const MOOD_TYPE: &str = "lamp_msgs/BodyMoodCommand";
+
+    pub fn gaze() -> Declaration {
+        Declaration::new(GAZE_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+    }
+
+    pub fn mood() -> Declaration {
+        Declaration::new(MOOD_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+    }
+}
+
 /// The body's topics beside the first ones.
 pub fn body_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Hand::TOPIC, Hand::declaration()),
         (BodyGesture::TOPIC, BodyGesture::declaration()),
+        (body_command::GAZE_TOPIC, body_command::gaze()),
+        (body_command::MOOD_TOPIC, body_command::mood()),
         (StandAsked::TOPIC, StandAsked::declaration()),
         (BodyLimits::TOPIC, BodyLimits::declaration()),
     ]
@@ -2867,6 +2892,7 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Rules::TOPIC, Rules::declaration()),
         (MemoryForgot::TOPIC, MemoryForgot::declaration()),
+        (ServiceCall::MEMORY_FORGET, ServiceCall::declaration()),
     ]
 }
 
@@ -3079,19 +3105,19 @@ mod tests {
     #[test]
     fn an_image_reference_names_a_file_every_process_can_find() {
         let image = ImageRef {
-            path: "/run/lampos-eyes/sight.jpg".into(),
+            path: "/run/lampos-eyes-image/camera.jpg".into(),
             width: 640,
             height: 480,
             encoding: "jpeg".into(),
             stamp: 1_791_878_400.125,
         };
-        let text = "{\"path\":\"/run/lampos-eyes/sight.jpg\",\"width\":640,\"height\":480,\
+        let text = "{\"path\":\"/run/lampos-eyes-image/camera.jpg\",\"width\":640,\"height\":480,\
                     \"encoding\":\"jpeg\",\"stamp\":1791878400.125}";
         round_trip(&image, text);
         needs::<ImageRef>(text, "stamp");
         assert_eq!(image.check(), Ok(()));
         let relative = ImageRef {
-            path: "sight.jpg".into(),
+            path: "camera.jpg".into(),
             ..image.clone()
         };
         assert!(relative.check().unwrap_err().0.contains("not absolute"));

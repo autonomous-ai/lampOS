@@ -25,8 +25,9 @@ should have happened, one JSON line each: {\"at_unix_ms\": N, \"should\": \"answ
 lines, and counts on the other half, 200 times, beside the day's weights on the same halves;\n\
 --cost-ratio N (1 to 20, default 1) makes an answer that was not for the lamp cost N times\n\
 an ignored request, in the fit and in the counts' cost.\n\
---pictures counts the lines lamp-policy --images wrote (pictures-YYYY-MM-DD.jsonl), a label\n\
-taken for the line nearest it within 3 s, and asks nothing.\n\
+--pictures counts the lines an older lamp-policy --images wrote (pictures-YYYY-MM-DD.jsonl;\n\
+the shadow is gone since #10152), a label taken for the line nearest it within 3 s, and asks\n\
+nothing.\n\
 --agreement sets each decision a model made beside what the rule would have said of the same\n\
 context, counted by kind (room, conversation, the lamp speaking, the name's score), and names\n\
 the kinds of at least 20 decisions with no disagreement; it asks nothing (#705). --from and\n\

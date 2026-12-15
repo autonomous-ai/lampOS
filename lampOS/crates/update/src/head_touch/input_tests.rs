@@ -277,7 +277,8 @@ fn rejecting_an_early_override_does_not_consume_a_later_directory_error() {
     let mut inputs = Early {
         yielded: yielded.clone(),
     };
-    let error = no_mode_overrides(&mut inputs, Path::new("/fixture"), VOICE).unwrap_err();
+    let error =
+        no_mode_overrides(&mut inputs, Path::new("/fixture"), VOICE, &BTreeMap::new()).unwrap_err();
     assert!(error.contains("local override"));
     assert!(!error.contains("later directory error"));
     assert_eq!(yielded.load(Ordering::SeqCst), 1);

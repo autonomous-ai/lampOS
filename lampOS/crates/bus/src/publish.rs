@@ -115,7 +115,7 @@ enum Sent {
 
 /// Whether a send to a link's connected socket says nobody holds it any more:
 /// refused on Linux; on macOS reset, then no destination.
-fn gone(error: &io::Error) -> bool {
+pub(crate) fn gone(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::ConnectionRefused
@@ -772,12 +772,41 @@ impl Publisher {
                 datagram.push(b'\n');
                 payload(&mut datagram)
             })
-            .and_then(|()| self.deliver(&datagram));
+            .and_then(|()| self.deliver(&datagram, false));
         self.datagram = datagram;
         done
     }
 
-    fn deliver(&mut self, datagram: &[u8]) -> io::Result<Published> {
+    /// Send one event directly. Only ordinary requests also get a copy
+    /// for observers, after the server has actually accepted the datagram.
+    pub(crate) fn directed(
+        &mut self,
+        at_us: u64,
+        payload: &[u8],
+        observe: bool,
+        send: impl FnOnce(&[u8]) -> io::Result<()>,
+    ) -> io::Result<wire::Header> {
+        let mut header = self.header.clone();
+        header.seq = self.seq + 1;
+        header.at_us = at_us;
+        header.at_unix_ms = self.clocks.wall_ms();
+        header.enc = wire::JSON.into();
+        let mut datagram = SensitiveDatagram::new();
+        datagram.encode(&header, payload).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "service message too large")
+        })?;
+        send(datagram.as_bytes())?;
+        if observe {
+            // A failed observer cannot turn an accepted call into a failed send.
+            let _ = self.deliver(datagram.as_bytes(), true);
+        } else {
+            self.seq = header.seq;
+            let _ = self.alive();
+        }
+        Ok(header)
+    }
+
+    fn deliver(&mut self, datagram: &[u8], observers: bool) -> io::Result<Published> {
         if datagram.len() > wire::MOST_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -806,12 +835,12 @@ impl Publisher {
             self.trouble.get_or_insert(error);
         }
         let mut outcome = Published::default();
-        self.send(datagram, 0, &mut outcome)?;
+        self.send(datagram, 0, &mut outcome, observers)?;
         if outcome.removed > 0 {
             // Whatever replaced the dead one may already be there, and
             // should not wait for the next look to hear this message.
             let found = self.scan(now);
-            self.send(datagram, self.links.len() - found, &mut outcome)?;
+            self.send(datagram, self.links.len() - found, &mut outcome, observers)?;
         }
         outcome.removed += std::mem::take(&mut self.cleared);
         self.seq += 1;
@@ -975,9 +1004,19 @@ impl Publisher {
 
     /// Send to every subscriber from `from` on. An error is the message's
     /// own: the operating system takes no datagram this long.
-    fn send(&mut self, datagram: &[u8], from: usize, outcome: &mut Published) -> io::Result<()> {
+    fn send(
+        &mut self,
+        datagram: &[u8],
+        from: usize,
+        outcome: &mut Published,
+        observers: bool,
+    ) -> io::Result<()> {
         let mut at = from;
         while let Some(link) = self.links.get_mut(at) {
+            if observers && link.name == "service.sock" {
+                at += 1;
+                continue;
+            }
             match link.send(datagram) {
                 Sent::Delivered => {
                     link.delivered += 1;

@@ -99,7 +99,7 @@ pub const DEEPSEEK_BASE_URL: &str = lamp_msgs::own_model::DEEPSEEK_API;
 pub(crate) const COMPANY_RELAY_HOST: &str = "campaign-api.autonomous.ai";
 
 /// Whether `url` is the company relay's (`https` on [`COMPANY_RELAY_HOST`]):
-/// only such a chat may go compressed (`LAMP_SECOND_CHAT_GZIP`, #9658), never
+/// only such a chat may go compressed (#9658), never
 /// a developer's own key set as `llm_base_url` (lamp-sim's own-keys mode).
 pub(crate) fn on_company_relay(url: &str) -> bool {
     url.strip_prefix("https://")

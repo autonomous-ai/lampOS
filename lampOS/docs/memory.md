@@ -432,6 +432,17 @@ socket is refused before the eyes forget anything.
   `{"ok":false,"error":"not_allowed",...}`, and a bad id `bad_person`,
   without the store being asked anything. Both sockets are served by the
   one loop, a request at a time.
+- With `--bus-root`, each request on the narrow socket that produces an
+  answer also produces a numeric `memory/forget_calls` event. Timing starts
+  when the server has a whole line or an overlong request and ends after
+  the reply write attempt. Idle waits and incomplete requests dropped
+  without an answer are excluded. A failed write takes precedence over
+  the operation result and cannot tell you whether data changed.
+  The shared `lamp_ipc::service_call` worker publishes in order from a
+  bounded queue of 64. A full queue, shutdown or bus failure can lose
+  events. When the worker drains again it logs the number of queue drops.
+  Never infer a successful deletion or a complete count from this
+  best-effort feed. See [the message fields](msgs.md).
 - **Told:** a `forget_person` that was done is told on `memory/forgot` with
   the person's `p-` id, as a `forget_all` of that id is
   ([below](#forgets-told-on-the-bus-memoryforgot)). Its rules scope went in
@@ -1498,7 +1509,20 @@ conversation beyond its exchanges, and for how long:
   (the rest of the conversation folded in) is **kept on disk** in the lamp's
   memory as the conversation's talk note, in the same scope: a known
   person's in theirs, the room's in the room's. A conversation too short to
-  have a running note keeps none.
+  have a running note keeps none, and says so with a count only
+  (`talk note: none kept ... (no_note=N)`). A conversation ends 45 s after
+  its last line, a remember line included: such a line is never
+  journalled, but it moves the writer's idle clock as a journalled line
+  does, so a talk that goes quiet on "remember that ..." keeps its note
+  (#10486; before, it was cut 45 s after its last journalled line, before
+  its note existed, and kept none). That remember line's words fold into
+  the note like any other line's, as mid-talk ones always did. Only
+  `remember` does this, and only for its own scope: a `forget` or
+  `forget_everything` does not (it ends the talk, or would carry later
+  lines into a talk that keeps no note), nor a rule or role call, nor a
+  person's remember in a room talk, nor a remember in a request that
+  also forgets, or is a reminder, app call or care line. A talk ended by a
+  forget still keeps no note.
 - **How long:** **until it is forgotten. Talk notes never expire**, not even
   after their own exchanges age out at 30 days (the lamp-memory owner's
   decision 1a).

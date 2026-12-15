@@ -4,7 +4,8 @@ The camera comes through lamp-control with the `camera` grant. On a lamp
 without it, the calls are refused, or the `camera` grant can't be given.
 
 - **A picture:** Python `await lamp.camera_snapshot()` returns the JPEG
-  bytes, about 320 across, of the eyes' newest frame. JS
+  bytes of the camera's newest frame, as the camera made it (1280x960 on
+  the product; about 320 across from the eyes' sight file before #10152). JS
   `await lamp.cameraSnapshot()` returns a Buffer.
 - **From lamp-mcp:** `lamp_camera_snapshot()` returns the picture as an
   image. The stream has no tool: its frames are for a program, not an
@@ -19,19 +20,24 @@ without it, the calls are refused, or the `camera` grant can't be given.
   come with the stream you asked for. Listen with
   `lamp.on("camera.frame", handler)`.
 - **Two paths, and the lamp picks:** the answer says which.
-  - **`fast: true`** (where the eyes serve every frame, Ten's fast stream):
-    each frame as the camera made it, `size` `640x480` (the default when you
-    give none) or `1280x720`, the JPEG as bytes in `data`.
-  - **Otherwise:** the eyes' newest frame, about 1 to 2 a second, the JPEG
-    as base64 `jpeg`. On older stables (11450 and before) this is the only
-    path; the fast path is in the product's lamp-eyes unit from build 12104 (shown on
-    12587), so `fast` is true there.
+  - **`fast: true`** (every frame the camera makes, from the lamp's
+    `camera/image`, where lamp-control can see the eyes' folder for its
+    file; #10152): either `size`, `640x480` (the default when you give
+    none) or `1280x720`, gets the camera's own frame as it made it
+    (1280x960 on the product). The JPEG comes as bytes in `data`; read
+    the frame's size from its own `width` and `height`, and `age_ms`, the
+    time from its capture to its sending.
+  - **Otherwise:** each new `camera/image` frame as the camera made it
+    (#10152), the JPEG as base64 `jpeg`. On older stables this was the
+    eyes' sight file, about 1 to 2 new frames a second, and on 11450 and
+    before it is the only path.
 
-  The answer and each frame carry `fps_now`, the rate the lamp is actually
-  sending. Measured on lamp-75c9 with the fast path: asked 24 fps at 640×480, the lamp said
-  `fps_now` 24–25, and a laptop on Wi-Fi received 14.4 fps at about
-  730 KB/s. Pick the size and rate for what your program does with the
-  picture, not the largest.
+  The answer and each frame carry `fps_now`, the rate new frames come at.
+  Measured on lamp-75c9 before #10152, when the fast path was the eyes'
+  frames socket: asked 24 fps at 640×480, the lamp said `fps_now` 24–25,
+  and a laptop on Wi-Fi received 14.4 fps at about 730 KB/s. The
+  `camera/image` path is not yet measured on a lamp. Pick the size and
+  rate for what your program does with the picture, not the largest.
 - **Never while private:** a stream ends (`camera.ended`, "the lamp is
   private") and a snapshot is refused `private` while the person has set the
   lamp private.

@@ -5,6 +5,9 @@
 # speaker real-time.
 [Unit]
 Description=lampOS voice (lamp-voice serve)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/voice
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done
@@ -95,8 +98,6 @@ Environment=LAMP_BUS=on
 Environment=LAMP_PRIVACY_CONTROLS=on
 # LAMP_PRIVACY_RIDES_STALL: its why and rules are its row in docs/switches.md (#5611, #5224).
 Environment=LAMP_PRIVACY_RIDES_STALL=on
-# LAMP_VOICE_UNSTARTED_FRAME_DROP: its why and rules are its row in docs/switches.md (#7224).
-Environment=LAMP_VOICE_UNSTARTED_FRAME_DROP=on
 # LAMP_PRIVACY_LIGHT: #8696, the privacy light red, dim or off as the person picks in the app; on in the product by the
 # lead's call (c7207644723, 27 Nov). The same line in lamp-cloud.service; its rules are its row in docs/switches.md.
 Environment=LAMP_PRIVACY_LIGHT=on
@@ -117,14 +118,10 @@ Environment=LAMP_SECOND_CHAT=deepseek
 Environment=LAMP_SECOND_SEARCH=deepseek
 Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (LAMP_OWN_KEYS) (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
-# A spoken turn's first chat round may begin up to 7 s after the wait's sound, not 3 s: its row in docs/switches.md (#10262, #10046).
-Environment=LAMP_SECOND_CHAT_WAIT_LONGER=on
 Environment=LAMP_SECOND_LOOK=on
 # A skill's look on this route (Look for things, in the Skills Store): without it the lamp says it will look and never
 # does. On lamp-9adf on 3 Nov "can you find my glasses?" looked five places and said what it saw at each (#4710).
 Environment=LAMP_SECOND_SKILL_LOOK=on
-# LAMP_SECOND_CHAT_GZIP: its why and rules are its row in docs/switches.md (#9658).
-Environment=LAMP_SECOND_CHAT_GZIP=on
 # LAMP_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_NAME_CARRIES=on
 # LAMP_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
@@ -135,7 +132,6 @@ Environment=LAMP_SIMPLE_CALL=on
 Environment=LAMP_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
 Environment=LAMP_CUT_ASK_ANSWERED=on
-Environment=LAMP_REPLY_END_REACH=on
 # Its own voice heard back, a cut-in told as one, words said once, and a reply that is not for it.
 Environment=LAMP_SECOND_OWN_ECHO=on
 Environment=LAMP_CUT_IN_TOLD=on
@@ -259,8 +255,6 @@ Environment=LAMP_SPEAKING_READ_LOOKS=on
 # LAMP_ONE_AS_LAMP: its why and rules are its row in docs/switches.md (#4710).
 Environment=LAMP_ONE_AS_LAMP=on
 Environment=LAMP_FIRST_WORDS=kept
-# LAMP_SOFT_START: its why and rules are its row in docs/switches.md (#3411).
-Environment=LAMP_SOFT_START=on
 # LAMP_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
 # Its why and rules are its row in docs/switches.md.
 Environment=LAMP_TASKS_AFTER_NEWS=on
@@ -508,7 +502,9 @@ Environment=LAMP_SERVICE_REDO=on
 # LAMP_SERVICE_READ_IDS_KEPT: its why and rules are its row in docs/switches.md (#6546).
 Environment=LAMP_SERVICE_READ_IDS_KEPT=on
 Environment=LAMP_BODY_MOOD_SOCKET=/run/lampos-body/mood.sock
-Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
+# The camera's grant to the eyes, said on the bus (lamp_msgs::CameraPermit; the eyes take it from this
+# service as root alone, #10152). Set: this voice is given eyes. Until #10152 the eyes' permit socket's path.
+Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit
 Environment=LAMP_EYES_WHO_SOCKET=/run/lampos-eyes/who.sock
 # LAMP_PHOTO_FACES: its why and rules are its row in docs/switches.md (#1968, #5750).
 Environment=LAMP_PHOTO_FACES=on

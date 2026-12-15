@@ -1,0 +1,9 @@
+# 2026-12-15 06:25 +0700, Apple M1 Max, load 111.75 91.75 66.42
+# BEST=5 camera_quarter_bench data/two-person-20261204/1796379548829/frames data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames
+data/two-person-20261204/1796379548829/frames: 4344 frames, 1 not read or not scaled, 0 sent as they are
+  1280x960: 4343 frames, kB mean 135.91 p50 137.30 p95 154.63
+  1280x960 scaled to 320x240: 4343 frames, ms mean 2.67 p50 2.49 p95 3.21, kB mean 17.47 p50 17.61 p95 19.19
+data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames: 1613 frames, 0 not read or not scaled, 0 sent as they are
+  1280x960: 1613 frames, kB mean 104.33 p50 104.32 p95 125.37
+  1280x960 scaled to 320x240: 1613 frames, ms mean 2.29 p50 2.21 p95 3.13, kB mean 11.03 p50 9.55 p95 14.87
+# after: load 69.78 84.26 71.91

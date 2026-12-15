@@ -87,7 +87,7 @@ light/outranked light/reached light/request light/state light/test logs mood/nud
 name/near name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
 reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request skills/events
 speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
-voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress voice/remarked
+voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress voice/remarked
 voice/sound voice/state voice/timing voice/turn voice/turn_accounting voice/turn_record voice/turn_time
 """.split())
 PRIVATE_TOPICS = frozenset("""
@@ -101,7 +101,7 @@ voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world
 """.split())
 
 # Publishing on these grants or takes away what the lamp may see and hear.
-PERMISSION_TOPICS = ("privacy/", "voice/permission")
+PERMISSION_TOPICS = ("privacy/", "voice/permission", "voice/camera_permit")
 # camera/jpeg is the one topic whose picture lamp_read gives, and so many of them at most.
 PICTURE_TOPIC = "camera/jpeg"
 MOST_PICTURES = 4

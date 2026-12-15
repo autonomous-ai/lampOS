@@ -108,7 +108,7 @@ enum Act {
     /// authority (#7224): the reopened epoch counts from 1 again, and its
     /// first frames were cancelled against a clock not yet started.
     CaptureReopenUnclocked,
-    /// As the capture worker with `LAMP_VOICE_UNSTARTED_FRAME_DROP=on`
+    /// As in the capture worker
     /// (#7224): a 400 ms stall's reopen whose speaker clock starts only
     /// this long after it (`None`: never). Capture holds every frame back;
     /// 800 ms after the reopen it closes the microphone as
@@ -2360,83 +2360,53 @@ fn a_held_turn_is_not_cut_by_a_slow_pass_while_frames_come_on_time() {
 /// re-primed on the fresh authority while capture reopened under it, and
 /// the reopened epoch's first frame came before the clock had started
 /// again: the voice exited 1 on "capture frame preceded certified running
-/// reference clock". With `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` that frame
-/// is a gap's dropped frame, the reply is cut once and the voice goes on;
-/// off, it still ends there.
+/// reference clock". That frame
+/// is a gap's dropped frame, the reply is cut once and the voice goes on.
 #[test]
-fn a_held_turn_cut_then_a_reopen_before_the_clock_restarts_goes_on_with_the_switch() {
+fn a_held_turn_cut_then_a_reopen_before_the_clock_restarts_goes_on() {
     let _one = one_session();
-    for on in [true, false] {
-        TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(on));
-        let run = run(Script {
-            actions: vec![
-                (When::Accepted(3), Act::CaptureReopenUnclocked),
-                (When::Block(400), Act::Mute),
-            ],
-            ..Script::question(Answer::Hold(40))
-        });
-        TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(false));
-        if !on {
-            assert!(
-                run.result.as_ref().is_err_and(|error| error
-                    .to_string()
-                    .contains("capture frame preceded certified running reference clock")),
-                "off: {:?}",
-                run.result
-            );
-            continue;
-        }
-        run.assert_invariants();
-        assert!(is_mute(&run.result), "{:?}", run.result);
-        let cancels = run.events("hand_control_cancel");
-        assert_eq!(cancels.len(), 1, "{cancels:?}");
-        assert_eq!(cancels[0]["reason"], "capture_gap");
-        let gaps = run.events("capture_gap");
-        assert_eq!(gaps.len(), 1, "{gaps:?}");
-        assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
-    }
+    let run = run(Script {
+        actions: vec![
+            (When::Accepted(3), Act::CaptureReopenUnclocked),
+            (When::Block(400), Act::Mute),
+        ],
+        ..Script::question(Answer::Hold(40))
+    });
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let cancels = run.events("hand_control_cancel");
+    assert_eq!(cancels.len(), 1, "{cancels:?}");
+    assert_eq!(cancels[0]["reason"], "capture_gap");
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
 }
 
 /// #7224, Heron's P2 on #8011: the coordinator's 1.5 s retention heartbeat
 /// counted from the last kept frame came before the reopen hold's two
 /// steps. A held turn's capture stalls 400 ms and reopens, and the
 /// speaker's clock starts 1.2 s after the reopen, 1.6 s after the last kept
-/// frame: with the switch the recovery's `ClockNotStarted` moves the
-/// heartbeat, so the voice goes on and hears again; off, the heartbeat
-/// ends it as today.
+/// frame: the recovery's `ClockNotStarted` moves the
+/// heartbeat, so the voice goes on and hears again.
 #[test]
-fn a_reprime_taking_1_2_s_after_a_reopen_goes_on_with_the_switch() {
+fn a_reprime_taking_1_2_s_after_a_reopen_goes_on() {
     let _one = one_session();
-    for on in [true, false] {
-        TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(on));
-        let run = run(Script {
-            actions: vec![
-                (When::Accepted(3), Act::CaptureClockLate(Some(1_200))),
-                (When::Block(500), Act::Mute),
-            ],
-            ..Script::question(Answer::Hold(40))
-        });
-        TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(false));
-        if !on {
-            assert!(
-                run.result.as_ref().is_err_and(|error| error
-                    .to_string()
-                    .contains("microphone retention heartbeat expired")),
-                "off: {:?}",
-                run.result
-            );
-            continue;
-        }
-        assert!(is_mute(&run.result), "{:?}", run.result);
-        let reasons: Vec<_> = run
-            .events("capture_gap_closed")
-            .iter()
-            .map(|event| event["details"]["reason"].as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(reasons, ["AuthorityExpired", "ClockNotStarted"]);
-        let cancels = run.events("hand_control_cancel");
-        assert_eq!(cancels.len(), 1, "{cancels:?}");
-    }
+    let run = run(Script {
+        actions: vec![
+            (When::Accepted(3), Act::CaptureClockLate(Some(1_200))),
+            (When::Block(500), Act::Mute),
+        ],
+        ..Script::question(Answer::Hold(40))
+    });
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let reasons: Vec<_> = run
+        .events("capture_gap_closed")
+        .iter()
+        .map(|event| event["details"]["reason"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(reasons, ["AuthorityExpired", "ClockNotStarted"]);
+    let cancels = run.events("hand_control_cancel");
+    assert_eq!(cancels.len(), 1, "{cancels:?}");
 }
 
 /// The same with a clock that never starts: the hold's second step, the
@@ -2445,7 +2415,6 @@ fn a_reprime_taking_1_2_s_after_a_reopen_goes_on_with_the_switch() {
 #[test]
 fn a_clock_that_never_starts_after_a_reopen_ends_in_the_holds_exit() {
     let _one = one_session();
-    TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(true));
     let run = run(Script {
         actions: vec![
             (When::Accepted(3), Act::CaptureClockLate(None)),
@@ -2453,7 +2422,6 @@ fn a_clock_that_never_starts_after_a_reopen_ends_in_the_holds_exit() {
         ],
         ..Script::question(Answer::Hold(40))
     });
-    TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(false));
     assert!(
         run.result.as_ref().is_err_and(|error| error
             .to_string()
@@ -2464,16 +2432,14 @@ fn a_clock_that_never_starts_after_a_reopen_ends_in_the_holds_exit() {
     assert_eq!(run.events("capture_gap_closed").len(), 2);
 }
 
-/// #7224, fault 4: the boot's barrier is unchanged with the switch on.
+/// #7224, fault 4: the boot's barrier is unchanged.
 /// A first frame before the speaker's clock has ever started still ends
 /// the voice: nothing has been certified yet.
 #[test]
-fn a_boots_first_frame_before_the_clock_still_ends_the_voice_with_the_switch() {
+fn a_boots_first_frame_before_the_clock_still_ends_the_voice() {
     let _one = one_session();
-    TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(true));
     let run =
         run(Script::question(Answer::Complete(12)).then(When::Block(0), Act::CaptureUnclocked));
-    TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(false));
     assert!(
         run.result.as_ref().is_err_and(|error| error
             .to_string()

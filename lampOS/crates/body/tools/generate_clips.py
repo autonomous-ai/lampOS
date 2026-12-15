@@ -10,8 +10,8 @@ usage: python3 lampOS/crates/body/tools/generate_clips.py > lampOS/crates/body/s
 """
 import csv, hashlib, sys
 import os
-# V1's recordings, at the repository's root: lampOS/crates/body/tools/ is four levels down.
-REC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'hal', 'recordings')
+# The body crate keeps the original recordings alongside its generator.
+REC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'recordings')
 RANGE = {'base_yaw': (847, 3275), 'base_pitch': (0, 4095), 'elbow_pitch': (0, 4095), 'wrist_roll': (621, 3254), 'wrist_pitch': (1464, 3071)}
 ORDER = ['wrist_pitch', 'wrist_roll', 'base_yaw', 'base_pitch', 'elbow_pitch']
 FASTEST = [900.0, 1300.0, 1000.0, 800.0, 800.0]

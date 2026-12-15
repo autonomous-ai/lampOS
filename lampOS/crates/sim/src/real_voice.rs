@@ -767,10 +767,6 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         // lease and ends the voice with "privacy switch unreadable"; with them it is ridden (privacy_gap.rs).
         ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
         (
-            "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
-            "on".to_owned(),
-        ),
-        (
             "LAMP_LANGUAGE_FILE".to_owned(),
             language.display().to_string(),
         ),
@@ -847,7 +843,7 @@ pub enum Speech {
 }
 
 impl Speech {
-    /// `tts_provider` and `LAMP_SECOND_SPEECH` as lamp-voice names it.
+    /// `tts_provider` as lamp-voice names it.
     fn name(self) -> &'static str {
         match self {
             Self::ElevenLabs => "elevenlabs",
@@ -1082,10 +1078,6 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
         ),
         ("LAMP_OWN_KEYS".to_owned(), "on".to_owned()),
         ("LAMP_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
-        (
-            "LAMP_SECOND_SPEECH".to_owned(),
-            keys.speech.name().to_owned(),
-        ),
         (
             "CREDENTIALS_DIRECTORY".to_owned(),
             home.path.display().to_string(),
@@ -2048,17 +2040,13 @@ mod tests {
             &home,
         )
         .unwrap();
-        for key in [
-            "LAMP_PRIVACY_RIDES_STALL",
-            "LAMP_VOICE_UNSTARTED_FRAME_DROP",
-        ] {
-            let line = unit
-                .lines()
-                .find_map(|line| line.strip_prefix(&format!("Environment={key}=")))
-                .unwrap_or_else(|| panic!("{key} is not in the product unit"));
-            let ours = launch.set.iter().find(|(name, _)| name == key);
-            assert_eq!(ours.map(|(_, value)| value.as_str()), Some(line), "{key}");
-        }
+        let key = "LAMP_PRIVACY_RIDES_STALL";
+        let line = unit
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("Environment={key}=")))
+            .unwrap_or_else(|| panic!("{key} is not in the product unit"));
+        let ours = launch.set.iter().find(|(name, _)| name == key);
+        assert_eq!(ours.map(|(_, value)| value.as_str()), Some(line), "{key}");
         let exec = unit
             .lines()
             .find(|line| line.starts_with("ExecStart="))
@@ -2143,10 +2131,6 @@ mod tests {
                 ("LAMP_BUS_ROOT".to_owned(), "/lamp/bus".to_owned()),
                 ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
                 ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
-                (
-                    "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
-                    "on".to_owned()
-                ),
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
@@ -2615,7 +2599,6 @@ mod tests {
         );
         assert_eq!(set["LAMP_OWN_KEYS"], "on");
         assert_eq!(set["LAMP_SECOND_CHAT"], "deepseek");
-        assert_eq!(set["LAMP_SECOND_SPEECH"], "elevenlabs");
         assert_eq!(
             set["CREDENTIALS_DIRECTORY"],
             home.path.display().to_string()

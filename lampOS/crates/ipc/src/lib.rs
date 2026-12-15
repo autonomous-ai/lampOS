@@ -21,12 +21,16 @@
 
 pub mod action_evidence;
 pub mod actions_done;
-pub mod caller;
+/// Who is asking, from the kernel ([`lamp_bus::caller`]): it lives in the bus,
+/// whose writer-checked topics read it too (`docs/bus.md`), and is the same
+/// module here.
+pub use lamp_bus::caller;
 pub mod camera_authority;
 mod clock;
 pub mod log_relay;
 pub mod monitor;
 pub mod private_store;
+pub mod service_call;
 mod wait;
 pub use clock::clock_synced;
 pub use wait::readable;

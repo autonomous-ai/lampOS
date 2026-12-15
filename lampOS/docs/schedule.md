@@ -1,5 +1,17 @@
 # Schedule: timers and reminders that survive a restart
 
+## Calling Schedule
+
+When enabled, Schedule answers both `call.sock` and the private bus service
+`schedule/call` (`lamp_msgs/ScheduleCall`). Actions and cloud (lampos) and
+voice (root) send the same JSON object on either path. The reply body keeps
+the socket's exact answer, including refusals and uncertain outcomes. Both
+paths share one store queue, the same guards and the same size bounds.
+On a bus retry keep the same `call_id` and the original guarded request.
+A queued change must start before both the call and store deadlines.
+Only the receipt on `schedule/call/done` is public. Existing callers still
+use the socket.
+
 ## Evaluation request observation
 
 `cargo build -p lamp-schedule --example recovery_timer` builds a separate

@@ -3,17 +3,16 @@
 //! [`picture`] turns a camera frame into what the detector takes, [`faces`]
 //! runs the detector and makes its outputs into boxes, and [`sight`] picks
 //! the one face the lamp should look at and says where it is. `lamp-eyes`
-//! (`src/main.rs`) owns the camera and sends that to the body. No frame
-//! leaves the process unless it is started with `--sight-file`: then
-//! [`kept`] holds the newest one in a private file for the voice service to
-//! show the model, and no other. With `LAMP_BUS=on`, [`bus_out`] publishes
+//! (`src/main.rs`) owns the camera and sends that to the body. The one file
+//! it keeps a frame in for other programs is `camera/image`'s (below, with
+//! [`kept`]); the sight file it kept for the voice is gone (#10152). With
+//! `LAMP_BUS=on`, [`bus_out`] publishes
 //! the faces in view on the lamp's bus: boxes and whether each is turned to
 //! the lamp, never a picture. [`who`] says whose face it is, for the people
 //! who asked the lamp to remember them, and nobody else. With
 //! `--full-look`, [`full_look`] keeps the camera's stream at that larger
-//! size (`camera/image`'s frame, take a look's picture) and the sight file's
-//! working frame at 320 across; the eyes make no still of their own
-//! (#10152). [`permit`] says
+//! size (`camera/image`'s frame, take a look's picture); the eyes make no
+//! still of their own (#10152). [`permit`] says
 //! whether the camera may be open. With
 //! `LAMP_PRESENCE=on`, [`away`] says whether anyone is at the lamp, from the
 //! faces and the voice's lines, on `room/presence` (#1677).
@@ -55,8 +54,17 @@ pub mod repair_writer;
 pub mod required_face;
 pub mod seems;
 pub mod seems_log;
+pub mod services;
 pub mod sight;
 pub mod sitting;
 pub mod speaking;
-pub mod tap;
 pub mod who;
+
+/// The camera's one capture rate, whoever reads its frames (#10152): the
+/// eyes, Light-ASD and `camera/image` alike. Every other program on the lamp
+/// takes its frames from `camera/image` (lamp-control's fast stream since
+/// the eyes' frames socket went).
+pub const CAMERA_FPS: u32 = 25;
+/// Buffers queued at that rate: a frame every 40 ms with room for a slow
+/// look.
+pub const CAMERA_BUFFERS: u8 = 4;

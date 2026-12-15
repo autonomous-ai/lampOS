@@ -18,6 +18,8 @@
 //! is kept ([`settings`]). A kept drop-in or setting that turns a product
 //! switch off (`LAMP_CLOUD=off`) is kept as well, and named
 //! ([`switches_off`]).
+mod profile;
+
 use crate::{
     fetch::{Channel, Fetch},
     manifest::{self, Manifest},
@@ -2245,6 +2247,17 @@ pub fn install(
     host: &mut dyn Host,
     say: &mut dyn FnMut(&str),
 ) -> Result<Installed, String> {
+    install_with_robot(config, None, channel, host, say)
+}
+
+/// Select a robot by its source robot.toml, or preserve the installed profile.
+pub fn install_with_robot(
+    config: &Install,
+    source: Option<&Path>,
+    channel: &mut dyn Channel,
+    host: &mut dyn Host,
+    say: &mut dyn FnMut(&str),
+) -> Result<Installed, String> {
     // Everything before the units, in one place: a run that ends there (no
     // build, the records locked, a refused head reader, a user, a part's
     // file or link) wrote no unit, and its error says so, so a lamp left
@@ -2259,7 +2272,8 @@ pub fn install(
         mut changed,
         made,
         own,
-    } = before_units(config, channel, host, say)
+        profile,
+    } = before_units(config, source, channel, host, say)
         .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
 
     // The units below are this program's own (`PRODUCT`), not the build's.
@@ -2287,6 +2301,10 @@ pub fn install(
         }
         say(&line);
     }
+
+    profile
+        .place(config, &mut changed)
+        .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
 
     // The units, their exit-note drop-ins and the tmpfiles. systemd must be
     // told of any of them written, so that is recorded before the first is:
@@ -2619,6 +2637,7 @@ pub fn not_the_builds_updater(
 /// What install has when it comes to the units: the build, the records
 /// and their lock, held to the end, the state, and what it changed.
 struct Early {
+    profile: profile::Profile,
     manifest: Manifest,
     records: Records,
     lock: crate::records::Lock,
@@ -2636,6 +2655,7 @@ struct Early {
 /// lamp-update-back. Nothing here writes a unit.
 fn before_units(
     config: &Install,
+    source: Option<&Path>,
     channel: &mut dyn Channel,
     host: &mut dyn Host,
     say: &mut dyn FnMut(&str),
@@ -2645,6 +2665,7 @@ fn before_units(
     let lock = records
         .lock()
         .map_err(|error| format!("another lamp-update is running: {error}"))?;
+    let profile = profile::Profile::load(config, source)?;
     // The base units below replace the installed ones, but local drop-ins
     // survive. Refuse an unknown or conflicting head reader before any
     // state migration, user, binary link, unit or pins write.
@@ -2776,6 +2797,7 @@ fn before_units(
     }
 
     Ok(Early {
+        profile,
         manifest,
         records,
         lock,

@@ -1245,6 +1245,33 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         shown,
         allowed.iter().map(String::as_str).collect::<Vec<_>>()
     );
+    if !skills && !tasks && !net {
+        let facts = at("/etc/lampOS/robot.toml");
+        let words = at("/etc/lampOS/ROBOT.md");
+        fs::write(&facts, "id='robot'").unwrap();
+        let (partial, _) = run("");
+        assert!(!partial.status.success());
+        fs::write(&words, "See robot.toml").unwrap();
+        let (out, paired) = run("");
+        assert!(out.status.success(), "{out:?}");
+        let index = |step: &str| paired.iter().position(|line| line == step).unwrap();
+        let overlay = index(&format!(
+            "mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none {}",
+            at("/etc/lampOS")
+        ));
+        for (name, path) in [("robot.toml", &facts), ("ROBOT.md", &words)] {
+            let bind = index(&format!("mount --bind {path} {stage}/{name}"));
+            let restore = index(&format!("mount --move {stage}/{name} {path}"));
+            let pin = format!("mount -o remount,bind,ro,nosuid,nodev,relatime {path}");
+            assert!(bind < overlay && overlay < restore && restore < index(&pin));
+            assert!(!run(&pin).0.status.success());
+        }
+        fs::remove_file(&words).unwrap();
+        std::os::unix::fs::symlink(&facts, &words).unwrap();
+        assert!(!run("").0.status.success());
+        fs::remove_file(&words).unwrap();
+        fs::remove_file(&facts).unwrap();
+    }
     // Each step failing ends it before Hermes runs.
     let socket_steps = [
         format!("--bind {socket}"),

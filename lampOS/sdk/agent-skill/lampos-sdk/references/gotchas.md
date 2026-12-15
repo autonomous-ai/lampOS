@@ -52,8 +52,9 @@ And on older stables (10824 and before):
   something holds the head", with no hand on it. From 11048 it ends `finished`
   or `clamped` with where the head stopped.
 - **The camera** sent the eyes' newest frame, about 1 to 2 a second; the fast
-  path (`fast: true`) is in the product's lamp-eyes unit from build 12104 and
-  shown on 12587 (about 16 to 17 a second over Wi-Fi).
+  path (`fast: true`) was in the product's lamp-eyes unit from build 12104 and
+  shown on 12587 (about 16 to 17 a second over Wi-Fi), through the eyes'
+  frames socket, which #10152 replaced with `camera/image` ([camera.md](camera.md)).
 
 `lamp fake` refuses every `look` (but with `--hands`) and every `joints` by
 default, which a customer lamp takes in part; and it takes a skill push and

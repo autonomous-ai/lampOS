@@ -442,6 +442,27 @@ fn the_eyes_keep_their_cpu_models_and_never_depend_on_lamp_npu() {
 }
 
 #[test]
+fn the_bus_face_answer_is_bounded_and_withholds_raw_tensors() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let faces = Faces::new(config, path, Box::new(fake()));
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, 80)
+        .encode(&[90; 16 * 16 * 3], 16, 16, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
+    let private = || Conditions {
+        private: true,
+        ..OPEN
+    };
+    assert_eq!(
+        lamp_npu::services::detect(&faces, &jpeg, &private).unwrap_err(),
+        "private"
+    );
+    let result = lamp_npu::services::detect(&faces, &jpeg, &|| OPEN).unwrap();
+    assert_eq!(result, json!({"width":320,"height":256,"faces":[]}));
+}
+
+#[test]
 fn a_frame_in_gives_the_twelve_raw_tensors_out_in_order() {
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());

@@ -126,6 +126,7 @@ publishers declare them with their own `declaration()`.
 | `RingMarkDrawn` | `light/mark_drawn` | event | none | The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. lamp-control sends a camera frame or a microphone block only within 1 s of one for that computer, so a mark asked but never drawn stops the pictures and the sound ([control.md](control.md), "The camera"). `arbitration_topics()` lists it |
 | `LightReached` | `light/reached` | event | none | A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and the `light` (#1146). Nothing is said inside a turn, whose face never shows the lamp's light, nor for a light never shown that long ([ring-choreography.md](ring-choreography.md), "The lamp's own light"). `arbitration_topics()` lists it |
 | `Rules` | `memory/rules` | latest | none | What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, [memory.md](memory.md#what-a-person-teaches-and-corrects-813)): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked never to speak first, unprompted), `quiet_mornings` (asked not to speak first in the mornings, before noon local time, or never), `rules`, how many rules of every kind the room's and theirs hold, and `hello` / `news` (`Unprompted`: `never`, `not_before_minute`, `not_from_minute`, local minute of the day, `not_while_talking`; absent in an older message, nothing held), the greeting's and the unasked news's limits, every typed rule merged, the strictest winning; and `keep_light_on` (#1677), the room's rule to keep the light on, whoever asked (written only when true; absent, as in an older message: not asked). Said by the voice with `LAMP_MEMORY_RULES=on` at each session open and each rule kept or forgotten; kept until the next. Never a rule's words |
+| `ServiceCall` | `memory/forget_calls` | event | none | One completed request on the restricted forget socket. Monotonic `started_us`, `duration_us` through the reply write attempt, and `result` (0 success, 1 refusal, 2 storage error, 3 reply write failed). No request or reply data. |
 | `MemoryForgot` | `memory/forgot` | event | none | Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person ([memory.md](memory.md#forgets-told-on-the-bus-memoryforgot)). Said by memory with `--bus-root`, after the asker's answer; read by the second route for conversation summaries. `check()` takes memory's own ids only (`p-…`, its `r-…` twin, `everyone`), never another slug, which could be a name. `memory_topics()` lists it |
 | `Decision` | `policy/decisions` | event | none | What the policy decided ([policy.md](policy.md)): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whether anything acts on it, the request's number if known, for a `progress` decision the work it was about (`task`, `<store>:<task>:<change>@<run>`), and for a `hello` decision the arrival (`arrival`), both added 2026-10-15 as optional fields; for an answer to a skill's ask, the ask (`ask`, 2026-10-16, optional); for an answer to an add-on's say (`about` `addon`), its proposal (`proposal`, 2026-10-21, optional, #2530). Not what was heard |
 
@@ -141,7 +142,7 @@ the bus's lease needs its publisher to call `alive()`.
 added after that table was written and are not in it: this table is where
 they are listed. `lamp/pause` is not one of the first topics either:
 `keeper_topics()` lists it, and `declaration_of()` recognizes it. Nor is
-`memory/rules` or `memory/forgot`: `memory_topics()` lists them; nor `name/rising` or `name/near`, which
+`memory/rules`, `memory/forget_calls` or `memory/forgot`: `memory_topics()` lists them; nor `name/rising` or `name/near`, which
 `name_topics()` lists; nor `stop/heard`, which `stop_topics()` lists; nor `mic2/sleep_audio`, which `sleep_audio_topics()` lists; nor `speaker/audio`, which `speaker_audio_topics()` lists.
 `first_topics()` has them with the others. `lamp/health` and
 `board/state` are the only first topics with a lifespan: a kept report of
@@ -290,14 +291,18 @@ the coordinated opt-in across Controls, Voice and Ears.
 
 ## Optional microphone permission contract (#755)
 
-`privacy_topics()` declares two new topics, separate from the original
+`privacy_topics()` declares three new topics, separate from the original
 seventeen. Only Voice's selected privacy worker publishes `voice/privacy`;
-only the eyes publish `eyes/camera_closed`.
+only the eyes publish `eyes/camera_closed`; only Voice's service run as root
+writes `voice/camera_permit`, and the eyes take it from nobody else
+(`CameraPermit::WRITERS`, checked by the kernel's naming of each sender:
+[bus.md](bus.md), "Writers checked").
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `MicrophonePrivacy` | `voice/privacy` | latest | 10 / 50 ms | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
-| `CameraClosed` | `eyes/camera_closed` | latest | on ask | The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a fault; said only once the camera is shut |
+| `CameraClosed` | `eyes/camera_closed` | latest | on ask | The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a fault; said only once the camera is shut |
+| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no asks the eyes for a receipt (#1802). The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `lamp-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
 
 Version 1 of `lamp_msgs/MicrophonePrivacy` carries a publication `ClockStamp`,
 16-character hexadecimal Bus `session_id`, 32-character hexadecimal
@@ -636,6 +641,8 @@ Added by the seventh builder on 2026-10-16 (#938). The type lives in
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `SkillEvent` | `skills/events` | event | none / none | One stage of a run of a physical skill ([skills.md](skills.md)): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allowed` it |
+| `SkillHolds` | `skills/holds` | latest | none / none | `lamp-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no holds when it can't be kept (over `PAYLOAD_MOST`, 59,000 bytes, or not published). Read by `lamp-skills` at its start on the same boot and by the voice's `skill_about` |
+| `SkillTools` | `skills/tools` | latest | none / none | Where `lamp-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. Said once at its start with `--tools-dir`. The voice reads the skills' tools there when it is in its skills folder |
 | `SkillTask` | `skills/tasks` | event | none / none | A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. `lamp-tasks` (with `serve --progress`) says `started` with the run's id (`task-<ms>-<pid>-<n>`, as its journal names it) and the engine it began on, then `ran` or `failed`; `lamp-skills` says `held` with the gate's own reason (`not alone`, `a voice heard`, `private`), then `told` or `dropped`. `run` only with `started`/`ran`/`failed`, `engine` only with `started`, `gate` only with `held`. Never a word of the task's, the agent's or the answer's: a skill's run is no task in the store, so `tasks/status` never lists it |
 
 Published by `lamp-skills` only. `check()` holds the name to 1 to 64
