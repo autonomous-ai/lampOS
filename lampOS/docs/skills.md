@@ -1155,6 +1155,17 @@ the one judge; no Policy is asked before it.
   brain chooses only how, and leaves one unsaid only if the person already
   heard or acknowledged it, or muted the lamp (`say::MomentKind`). Nothing
   forces them out.
+- **A reminder is never said to nobody** (Leo's UX intent): while the eyes,
+  fresh, see nobody near (`speak_up::Presence::known_empty`), a due reminder
+  is held, still offered, and said as a moment, in its "earlier" words,
+  once someone is back (`coordinator::reminder_held_for_nobody`). Eyes not
+  known hold nothing.
+- **A safety warning may come into a talk; everything else waits.** Dusty,
+  Stuffy and Smoky air are never held for a talk (`LAMP_SKILL_SAY_WAITS`):
+  they come at the talk's first pause, the brain told to say them briefly.
+  Every other moment waits the talk out, and its turn tells the brain never
+  to talk over people: a gesture first, a glance or a nod, words only at a
+  pause. Nothing cuts a person mid-sentence.
 - **Reflexes** (the Lead's Q1, provisional): startle (Expression) and Head
   pat wiggle make no say, so no brain turn.
 - **The body and light skills are moments too** (Leo's ruling): Feelings,

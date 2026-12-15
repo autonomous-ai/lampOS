@@ -246,6 +246,22 @@ impl Presence {
         })
     }
 
+    /// Whether the eyes, fresh, see nobody near the lamp now: a room known
+    /// empty (#10683: a due reminder is held for the person's return, never
+    /// said to nobody). Eyes not known are no empty room.
+    pub fn known_empty(&self) -> bool {
+        self.near == Some(false)
+    }
+
+    /// A presence whose fresh eyes see nobody near (`empty`) or someone,
+    /// for a test of what an empty room holds.
+    #[cfg(test)]
+    pub(crate) fn known_empty_for_test(empty: bool) -> Self {
+        let mut presence = Self::new(None);
+        presence.near = Some(!empty);
+        presence
+    }
+
     /// Whether someone has been at the lamp for a moment now.
     pub fn present(&self, now_us: u64) -> bool {
         self.there_since
@@ -259,6 +275,18 @@ mod tests {
     use std::{path::PathBuf, time::Duration};
 
     const S: u64 = 1_000_000;
+
+    /// #10683: only fresh eyes that see nobody near make a room known empty;
+    /// someone near, or eyes not known, never do.
+    #[test]
+    fn a_room_is_known_empty_only_by_fresh_eyes_seeing_nobody() {
+        let mut presence = Presence::new(None);
+        assert!(!presence.known_empty(), "eyes not known");
+        presence.near = Some(false);
+        assert!(presence.known_empty());
+        presence.near = Some(true);
+        assert!(!presence.known_empty());
+    }
 
     /// #2825: the hello on an arrival is Welcome back's alone. Fails if the
     /// voice grows a hello of its own again, which could speak to the same

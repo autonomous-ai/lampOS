@@ -663,6 +663,18 @@ fn a_moment_the_brain_spoke_is_begun_at_its_first_audio() {
     assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
 }
 
+/// #10683, Leo's UX intent: a due reminder is held while the room is known
+/// empty (fresh eyes, nobody near) and never while it is not known or
+/// someone is there; held, it stays offered for their return.
+#[test]
+fn a_reminder_is_held_for_nobody_only_in_a_room_known_empty() {
+    assert!(!reminder_held_for_nobody(None), "no eyes: nothing held");
+    let empty = crate::speak_up::Presence::known_empty_for_test(true);
+    assert!(reminder_held_for_nobody(Some(&empty)));
+    let there = crate::speak_up::Presence::known_empty_for_test(false);
+    assert!(!reminder_held_for_nobody(Some(&there)));
+}
+
 /// The news a turn told: two tasks told together, as `tell_together` gives
 /// them, put on the turn by the news branch's own `news_on` (the reviewer
 /// on #1425: with that a no-op, no harness would ever close).

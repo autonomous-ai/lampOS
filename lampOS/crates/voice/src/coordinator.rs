@@ -12781,6 +12781,9 @@ fn conversation_with_gate_inner(
         }
         if let Some(reminders) = reminders.as_mut()
             && reply.is_none()
+            // Never said into an empty room (#10683): held, still offered,
+            // and said as a moment when someone is back.
+            && !reminder_held_for_nobody(presence.as_ref())
             && provider_queue.is_empty()
             && speaker_pending.is_none()
             && admission.idle_for_reminder()
@@ -15811,6 +15814,14 @@ fn told_hello_facts(
     let turn = crate::person::hello_facts(turn, &person, now, room_talks());
     ticket.set_hello_of(person);
     turn
+}
+
+/// Whether a due reminder is held now because the room is known empty
+/// (#10683, Leo's UX intent): the eyes, fresh, see nobody near. It stays
+/// offered and is said, as a moment, once someone is back; eyes not known
+/// hold nothing.
+fn reminder_held_for_nobody(presence: Option<&crate::speak_up::Presence>) -> bool {
+    presence.is_some_and(crate::speak_up::Presence::known_empty)
 }
 
 /// The key a reminder offer is held by for its skill: its store, item and

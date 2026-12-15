@@ -777,7 +777,8 @@ pub fn moment_turn_of(skill: &str, kind: MomentKind, note: &str) -> String {
             "{opens}this is a reminder the person set, {SHOULD_BE_TOLD}\n\nThe reminder: {note}"
         ),
         MomentKind::Safety => format!(
-            "{opens}this is a safety warning, {SHOULD_BE_TOLD}\n\nWhat the skill would have \
+            "{opens}this is a safety warning, {SHOULD_BE_TOLD} It may come into a \
+             conversation: say it at its first pause, briefly.\n\nWhat the skill would have \
              you say: {note}"
         ),
         MomentKind::Other => format!(
@@ -785,7 +786,9 @@ pub fn moment_turn_of(skill: &str, kind: MomentKind, note: &str) -> String {
              you do: {note}\n\nYou decide whether this fits now, from the conversation, the \
              room, the time and what you know of the person and the rules they kept: say one \
              short line as the skill asks, use a skill if that is better, or, if it does not \
-             fit, reply with nothing at all: no words, not even \"nothing\" or \"(silence)\"."
+             fit, reply with nothing at all: no words, not even \"nothing\" or \"(silence)\". \
+             If people are talking, never talk over them: a gesture first (a glance or a nod \
+             with your body functions), words only at a pause."
         ),
     }
 }
@@ -3041,10 +3044,14 @@ pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
 /// paired computer's line never are.
 /// Never a hello's moment (`who`, Welcome back alone; #10683, Leo's ruling on
 /// Q3): it goes to the brain at once, told whether the room talks
-/// ([`crate::person::hello_facts`]).
+/// ([`crate::person::hello_facts`]). Nor a safety warning
+/// ([`SAFETY_SKILLS`]): it may come into a talk at its first pause, where
+/// everything else waits the talk out.
 fn waits_out_talk(request: &Request, now: std::time::Instant) -> bool {
     request.priority < URGENT_FROM
         && !request.who
+        // A safety warning may come into a talk, at its first pause (#10683).
+        && !SAFETY_SKILLS.contains(&request.skill.as_str())
         && (taken_as_a_turn(request)
             || request.quiet && matches!(request.words, Words::ExactSound { .. }))
         && !asked_for(request, now)
@@ -4776,6 +4783,22 @@ mod tests {
         let now = std::time::Instant::now();
         assert!(!waits_out_talk(&hello, now));
         assert!(waits_out_talk(&other, now));
+        // An urgent safety warning may come into a talk, at its first pause;
+        // everything else waits it out and gestures first.
+        for skill in ["dusty-air", "stuffy-air", "smoky-air"] {
+            let safety = parse(&format!(
+                r#"{{"skill":"{skill}","note":"The air.","expires_in_ms":60000}}"#
+            ))
+            .unwrap();
+            assert!(!waits_out_talk(&safety, now), "{skill}");
+        }
+        let safety = moment_turn("dusty-air", "The air is dusty.");
+        assert!(safety.contains("say it at its first pause"), "{safety}");
+        let other = moment_turn("stretch", "Stretch.");
+        assert!(
+            other.contains("never talk over them: a gesture first"),
+            "{other}"
+        );
     }
 
     /// #10683, Leo's ruling on Q2: a due reminder's moment says it is a
@@ -6486,7 +6509,7 @@ mod tests {
     #[test]
     fn a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends() {
         let (mut says, ask) = Says::by_hand();
-        let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
+        let (note, answered) = asked("stretch-break", NORMAL_PRIORITY, 600 * S);
         ask.send(note).unwrap();
         let (mut talk, last_turn) = (Talk::default(), 100 * S);
         talk.voice(lamp_msgs::Voice::Listening, true, 91 * S);
@@ -6497,11 +6520,11 @@ mod tests {
             assert_eq!(says.waiting(), 1, "{now}: it stays waiting");
             assert!(answered.try_recv().is_err(), "{now}: and is told nothing");
         }
-        assert_eq!(says.newly_held(), ["stuffy-air"], "named as first held");
+        assert_eq!(says.newly_held(), ["stretch-break"], "named as first held");
         assert!(says.newly_held().is_empty(), "named once");
         assert_eq!(
             pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
-            Some("stuffy-air"),
+            Some("stretch-break"),
             "a minute after the talk's end"
         );
         assert_eq!(answered.try_recv(), Ok(Answer::Begun(160 * S)));
@@ -6509,7 +6532,7 @@ mod tests {
         assert_eq!(
             says.held_ended(),
             [HeldEnd::Begun {
-                skill: "stuffy-air".into(),
+                skill: "stretch-break".into(),
                 held_since_us: 95 * S
             }]
         );
@@ -6664,13 +6687,13 @@ mod tests {
             assert!(!waits_for(off), "{off:?}");
         }
         let (mut says, ask) = Says::by_hand();
-        let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
+        let (note, answered) = asked("stretch-break", NORMAL_PRIORITY, 600 * S);
         ask.send(note).unwrap();
         let (talk, last_turn) = talk_ended_at_100();
         assert_eq!(pass(&mut says, &talk, false, last_turn, 115 * S - 1), None);
         assert_eq!(
             pass(&mut says, &talk, false, last_turn, 115 * S).as_deref(),
-            Some("stuffy-air")
+            Some("stretch-break")
         );
         assert_eq!(answered.try_recv(), Ok(Answer::Begun(115 * S)));
         assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
@@ -6690,7 +6713,7 @@ mod tests {
     fn a_held_say_is_told_nothing_while_held_and_is_begun_once_the_minute_is_over() {
         let (talk, last_turn) = talk_ended_at_100();
         let (mut says, ask) = Says::by_hand();
-        let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
+        let (note, answered) = asked("stretch-break", NORMAL_PRIORITY, 600 * S);
         let (short, short_answered) = asked("seen-drink", NORMAL_PRIORITY, 130 * S);
         ask.send(note).unwrap();
         ask.send(short).unwrap();
@@ -6706,7 +6729,7 @@ mod tests {
         assert!(says.held_ended().is_empty(), "none ended while held");
         assert_eq!(
             pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
-            Some("stuffy-air")
+            Some("stretch-break")
         );
         assert_eq!(
             answered.try_iter().collect::<Vec<_>>(),
@@ -6725,7 +6748,7 @@ mod tests {
             says.held_ended(),
             [
                 HeldEnd::Begun {
-                    skill: "stuffy-air".into(),
+                    skill: "stretch-break".into(),
                     held_since_us: 100 * S
                 },
                 HeldEnd::Begun {
@@ -6791,7 +6814,7 @@ mod tests {
     fn a_held_say_with_its_default_life_is_begun_as_the_hold_lets_it_go() {
         let (talk, last_turn) = talk_ended_at_100();
         let (mut says, ask) = Says::by_hand();
-        let (line, answered) = skills_ask("stuffy-air", SKILLS_LIFE_MS, 105 * S);
+        let (line, answered) = skills_ask("stretch-break", SKILLS_LIFE_MS, 105 * S);
         assert_eq!(line.expires_at_us, 135 * S, "its own life: 30 s");
         ask.send(line).unwrap();
         for second in 105..160 {
@@ -6805,18 +6828,18 @@ mod tests {
         assert_eq!(pass(&mut says, &talk, true, last_turn, 160 * S - 1), None);
         assert_eq!(
             pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
-            Some("stuffy-air"),
+            Some("stretch-break"),
             "as the hold lets it go"
         );
         assert_eq!(
             answered.try_iter().collect::<Vec<_>>(),
             [Answer::Begun(160 * S), Answer::Done(Outcome::Spoken)]
         );
-        assert_eq!(says.newly_held(), ["stuffy-air"]);
+        assert_eq!(says.newly_held(), ["stretch-break"]);
         assert_eq!(
             says.held_ended(),
             [HeldEnd::Begun {
-                skill: "stuffy-air".into(),
+                skill: "stretch-break".into(),
                 held_since_us: 105 * S
             }]
         );
@@ -6886,7 +6909,7 @@ mod tests {
         use lamp_msgs::Voice;
         let (mut talk, _) = talk_ended_at_100();
         let (mut says, ask) = Says::by_hand();
-        let (line, answered) = skills_ask("stuffy-air", SKILLS_LIFE_MS, 105 * S);
+        let (line, answered) = skills_ask("stretch-break", SKILLS_LIFE_MS, 105 * S);
         ask.send(line).unwrap();
         // Held from 105 s with 30 s left, let go at 160 s: alive to 190 s.
         for second in 105..170 {
@@ -6915,11 +6938,11 @@ mod tests {
             answered.try_iter().collect::<Vec<_>>(),
             [Answer::Done(Outcome::Expired)]
         );
-        assert_eq!(says.newly_held(), ["stuffy-air"], "named once");
+        assert_eq!(says.newly_held(), ["stretch-break"], "named once");
         assert_eq!(
             says.held_ended(),
             [HeldEnd::Expired {
-                skill: "stuffy-air".into(),
+                skill: "stretch-break".into(),
                 held_since_us: 105 * S
             }]
         );
@@ -6991,8 +7014,8 @@ mod tests {
     fn a_say_no_talk_holds_expires_at_its_own_expiry_as_before() {
         let (talk, _) = talk_ended_at_100();
         for (skill, priority, waits, talk) in [
-            ("stuffy-air", NORMAL_PRIORITY, false, talk),
-            ("stuffy-air", NORMAL_PRIORITY, true, Talk::default()),
+            ("stretch-break", NORMAL_PRIORITY, false, talk),
+            ("stretch-break", NORMAL_PRIORITY, true, Talk::default()),
             ("smoky-air", URGENT_FROM, true, talk),
             (AGENT_SKILL, NORMAL_PRIORITY, true, talk),
         ] {
@@ -7065,7 +7088,7 @@ mod tests {
 
     /// Its asker cancels it ([`CANCEL_LINE`]) at 130 s, inside the minute.
     fn cancelled_by_its_asker() -> LetGo {
-        let (line, answered) = skills_ask("stuffy-air", 600_000, 105 * S);
+        let (line, answered) = skills_ask("stretch-break", 600_000, 105 * S);
         let cancel = Arc::clone(&line.cancel);
         LetGo {
             ask: (line, answered),
@@ -7114,7 +7137,7 @@ mod tests {
     /// Dusty air's fixed line asked `quiet` (#5999), which a talk holds as a
     /// note, refused by the care hold (#7689).
     fn refused_by_the_care_hold() -> LetGo {
-        let (mut line, answered) = skills_ask("dusty-air", 600_000, 105 * S);
+        let (mut line, answered) = skills_ask("sit-back", 600_000, 105 * S);
         line.request.words = Words::ExactSound {
             samples: vec![1; 8],
             text: None,
@@ -7157,7 +7180,7 @@ mod tests {
     fn a_held_say_cancelled_by_its_asker_is_journaled_dropped_once() {
         assert_eq!(
             held_ends(cancelled_by_its_asker(), true),
-            [dropped("stuffy-air", STOPPED_BY_ASKER)]
+            [dropped("stretch-break", STOPPED_BY_ASKER)]
         );
     }
 
@@ -7188,7 +7211,7 @@ mod tests {
     fn a_held_line_the_care_hold_refuses_is_journaled_dropped_once() {
         assert_eq!(
             held_ends(refused_by_the_care_hold(), true),
-            [dropped("dusty-air", CARE_HELD)]
+            [dropped("sit-back", CARE_HELD)]
         );
     }
 
@@ -7236,7 +7259,7 @@ mod tests {
         };
         let (talk, _) = talk_ended_at_100();
         let (mut says, ask) = Says::by_hand();
-        let (dusty, _dusty_answered) = exact("dusty-air", NORMAL_PRIORITY, true);
+        let (dusty, _dusty_answered) = exact("sit-back", NORMAL_PRIORITY, true);
         ask.send(dusty).unwrap();
         says.poll(130 * S);
         says.hold_for_talk(talk.holds(130 * S), 130 * S);
@@ -7256,10 +7279,10 @@ mod tests {
         // The minute over: Dusty air's line is played.
         says.hold_for_talk(talk.holds(160 * S), 160 * S);
         assert_eq!(says.exact_quiet_us(), Some(QUIET_US));
-        assert_eq!(says.take_exact(160 * S).unwrap().1.skill(), "dusty-air");
+        assert_eq!(says.take_exact(160 * S).unwrap().1.skill(), "sit-back");
         assert!(matches!(
             says.held_ended().as_slice(),
-            [HeldEnd::Begun { skill, .. }] if skill == "dusty-air"
+            [HeldEnd::Begun { skill, .. }] if skill == "sit-back"
         ));
     }
 
@@ -7309,7 +7332,7 @@ mod tests {
         ] {
             assert_eq!(waits_out_talk(&request, now), held, "{request:?}");
         }
-        let mut quiet = request("dusty-air", NORMAL_PRIORITY, exact());
+        let mut quiet = request("sit-back", NORMAL_PRIORITY, exact());
         quiet.quiet = true;
         assert!(waits_out_talk(&quiet, now));
         let mut answers = request("fig-facts", NORMAL_PRIORITY, note());

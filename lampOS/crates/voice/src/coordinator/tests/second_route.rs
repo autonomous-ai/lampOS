@@ -4546,7 +4546,8 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
 }
 
 /// #8773, the P1 on #9078, through the loop, on the second route alone:
-/// Stuffy air's line as lamp-skills asks it, at priority 5 with the 30 s
+/// A nudge's line (Stuffy air's, before #10683 made it a safety warning that
+/// waits no talk out) as lamp-skills asks it, at priority 5 with the 30 s
 /// life of a skill that names no `expires` (`lamp_skills::SAY_EXPIRES_MS`),
 /// read some 5 s after the lamp's answer to the person's question ends the
 /// talk (its `[[while]]` waits for 5 s of rest). With the switch off it is
@@ -4555,14 +4556,14 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
 /// more than its 30 s after it was asked: never `expired` inside the
 /// minute, unsaid, as it was. It is `begun`, then `spoken`, each time.
 #[test]
-fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop() {
+fn a_nudges_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop() {
     use crate::say::{Answer, Outcome};
     let _one = super::pilot_faults::one_session();
     const MINUTE: u64 = crate::say::HOLD_AFTER_TALK_US;
     const LIFE_US: u64 = 30_000_000;
     let said = |waits: bool| {
         let (says, line, answered) = crate::say::Says::line_for_test(
-            r#"{"skill":"stuffy-air","note":"Suggest letting some fresh air in.","priority":5,"expires_in_ms":30000}"#,
+            r#"{"skill":"stretch-break","note":"Suggest letting some fresh air in.","priority":5,"expires_in_ms":30000}"#,
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
@@ -4585,7 +4586,7 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
         let begun: Vec<u64> = run
             .events("skill_says")
             .into_iter()
-            .filter(|event| event["skill"] == "stuffy-air")
+            .filter(|event| event["skill"] == "stretch-break")
             .map(|event| event["at_us"].as_u64().unwrap())
             .collect();
         assert_eq!(begun.len(), 1, "{}", run.summary());
@@ -4737,7 +4738,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
     // Capture frames are 10 ms: muted at `mute_at`, bounded 20 s past it.
     let said = |waits: bool, speak_at: &'static [u64], mute_at: u64| {
         let (says, answered) =
-            crate::say::Says::note_for_test("stuffy-air", NOTE, crate::say::NORMAL_PRIORITY);
+            crate::say::Says::note_for_test("stretch-break", NOTE, crate::say::NORMAL_PRIORITY);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
@@ -4760,7 +4761,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
         let begun: Vec<u64> = run
             .events("skill_says")
             .into_iter()
-            .filter(|event| event["skill"] == "stuffy-air")
+            .filter(|event| event["skill"] == "stretch-break")
             .map(|event| event["at_us"].as_u64().unwrap())
             .collect();
         assert_eq!(begun.len(), 1, "{}", run.summary());
@@ -4778,7 +4779,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
     let talk_ended = |run: &Run, finished: u64| {
         let ended = run.events("skill_say_held_ended");
         assert_eq!(ended.len(), 1, "{}", run.summary());
-        assert_eq!(ended[0]["skill"], "stuffy-air");
+        assert_eq!(ended[0]["skill"], "stretch-break");
         assert_eq!(ended[0]["begun"], true);
         let at = ended[0]["talk_ended_us"].as_u64().unwrap();
         assert!(
@@ -4822,7 +4823,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
     );
     let held = run.events("skill_say_held");
     assert_eq!(held.len(), 1, "{}", run.summary());
-    assert_eq!(held[0]["skill"], "stuffy-air");
+    assert_eq!(held[0]["skill"], "stretch-break");
     // A line inside the minute (at 40 s), unanswered: a new talk, and the
     // minute again from its end.
     let (run, answered) = said(true, &[4_000], 11_500);
