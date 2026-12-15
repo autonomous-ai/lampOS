@@ -1,0 +1,51 @@
+# Voice decisions
+
+[Rebuild plan](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738422818) · [190 original rows and deletion PRs](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738546469)
+
+One row per component. A pending location describes the builder's plan and grants no build exception.
+Tests in pending rows are acceptance cases. No real-person runs are claimed here.
+
+| Component | Decision and reason | Limits | Source under lampOS | Test |
+|---|---|---|---|---|
+| `for_me` | Admit a call, follow-up or touch using the speech start time | 20 s after words, 15 s after an unanswered call | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738490883) | Either side of each window, including app tools |
+| `barge_in` | Interrupt playback and active work together. Stop closes the window and sleep mutes | One path, no reply to an empty interruption | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738490883) | Stop, silence and sleep during playback |
+| `sentence` | Keep first words, end a sentence and reject playback echo using the signal | Score after 200 ms quiet, fallback 600 ms, bound 1,200 ms, pre-roll ≤1,600 ms | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738535673) | Gap, pure echo, real overlap and first words |
+| `gesture` | Distinguish tap, stroke and hold so a stroke cannot trigger sleep | Qualify 20 ms, tap 120–<1,000 ms, release gap 150 ms, two pads 40 ms each, head hold 3 s, button hold 2–<5 s, setup 1–<4 s, reset ≥5 s, shutdown 5–15 s | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738539744) | Slow stroke and movement at the hold boundary |
+| `confirmation` | Check consent for the pending tool operation | Pending | Pending | Pending |
+| `speaker` | Estimate who is speaking for personal operations | Pending | Pending | Pending |
+| `memory` | Decide which personal facts can be kept and for whom | Pending | Pending | Pending |
+| `tool_result` | Use the tool result for confirmation so speech cannot announce a second outcome | No extra call or wait planned | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738489668) | Missing, pending, failed, multiple and cancelled results |
+| `tool_choice` | Describe tool inputs so the model chooses the tool | ≤6 general sentences, no keyword routes | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738482977) | Required duration and ordinary model choice |
+| `turn_snapshot` | Give the model the current context within its access scope | Read once per turn | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738488575) | Private context and uncertainty |
+| `response_budget` | Bound the wait and report failure without repeating an effect | One cue at 1.5 s, 12 s total across ≤4 rounds, one failure line | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738488575) | Timeout and restart during a tool call |
+| `output` | Speak clean text in order and revoke the speaker on stop | One owner, first clause or four whole words, then sentences | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738492890) | Split text, stale output, stop and handoff |
+| `interrupted` | Cancel the answer and tell the model where speech stopped | Pending | Pending | Pending |
+| `speak_now` | Arbitrate unsolicited speech and ringing | Pending | Pending | Pending |
+| `body_skills` | Choose a body behaviour | Pending | Pending | Pending |
+| `safety` | Enforce physical limits | Pending | Pending | Pending |
+| `light_skills` | Choose a light behaviour | Pending | Pending | Pending |
+| `status` | Show the current status | Pending | Pending | Pending |
+
+## Build check
+
+The `lamp-voice` build reads the Source column. Use an exact file path such
+as `crates/voice/src/for_me.rs` only after the module exists. A directory or
+a pending note cannot authorize another file. Keep the decision in the
+component and call it from the worker.
+
+The check parses Rust under `crates/voice/src`. It looks for refusal and hold
+verdicts, reason variants, silent returns in answer handlers, named policy
+operations and edits to answer text. The migration inventory in
+`crates/voice/rule-check/legacy.txt` fingerprints existing expressions by
+file, function, effect and enclosing conditions. Each entry covers one
+occurrence. Remove entries as their sites disappear. Never add a new
+decision there. To list just the surviving entries, run
+`cargo run --locked -p lamp-voice-rule-check --example prune` from
+`lampOS`. Compare its output with the inventory before replacing the file.
+These are syntax matches, so a rule may account for several entries and
+ordinary text handling can match too.
+
+The check cannot infer intent from arbitrary code, expand macros or follow
+aliases through helpers. Reviewers must also check indirect decisions and
+the code inside each component. Run `cargo test --locked -p lamp-voice-rule-check`
+for the guard fixtures and `cargo check --locked -p lamp-voice` for the build.

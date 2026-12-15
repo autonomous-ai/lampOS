@@ -54,7 +54,7 @@ COPY lampOS/vendor ./vendor
 COPY lampOS/third_party ./third_party
 COPY lampOS/deploy ./deploy
 COPY lampOS/skills ./skills
-COPY lampOS/docs/lamp.model.json lampOS/docs/skill-format.md ./docs/
+COPY lampOS/docs/lamp.model.json lampOS/docs/skill-format.md lampOS/docs/rules.md ./docs/
 COPY lampOS/sdk/python/src ./sdk/python/src
 COPY lampOS/sdk/python/README.md ./sdk/python/README.md
 COPY lampOS/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach-map-4ace-v2.json
