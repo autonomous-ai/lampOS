@@ -1,9 +1,9 @@
-//! Schema 1 of robots/<id>/body.toml. Presence comes from parts, never a setting.
+//! Schema 1 of robots/<id>/robot.toml. Each part is declared by its table.
 use serde::Deserialize;
-use std::{fs, io, path::Path};
+use std::{collections::BTreeMap, fs, io, path::Path};
 
-pub const BODY_PATH: &str = "/etc/lampOS/body.toml";
-pub const SOUL_PATH: &str = "/etc/lampOS/SOUL.md";
+pub const ROBOT_PATH: &str = "/etc/lampOS/robot.toml";
+
 pub const PARTS_DIR: &str = "/etc/lampOS/parts";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -47,13 +47,14 @@ impl Part {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct BodyFile {
+pub struct RobotFile {
+    #[serde(default = "schema_one")]
     pub schema: u8,
     pub id: String,
     pub name: String,
-    pub parts: Vec<Part>,
-    pub soul: String,
-    pub voice: Option<Voice>,
+    pub describe: String,
+    pub limits: Option<BTreeMap<String, f64>>,
+    pub voice: Voice,
     pub ears: Option<Ears>,
     pub eyes: Option<Eyes>,
     pub body: Option<Body>,
@@ -77,11 +78,13 @@ pub struct Ears {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Eyes {
+    pub driver: Option<String>,
     pub usb: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Body {
+    pub program: Option<String>,
     pub device: Option<String>,
 }
 #[derive(Debug, Deserialize)]
@@ -106,6 +109,10 @@ pub struct Controls {
     pub pins: Option<String>,
 }
 
+fn schema_one() -> u8 {
+    1
+}
+
 fn plain(value: &str) -> bool {
     !value.trim().is_empty() && !value.contains(char::is_control)
 }
@@ -117,7 +124,7 @@ fn spi_device(path: &str) -> bool {
         .is_some_and(|(bus, device)| digits(bus) && digits(device))
 }
 
-impl BodyFile {
+impl RobotFile {
     pub fn parse(text: &str) -> Result<Self, String> {
         let file: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         file.validate()?;
@@ -134,7 +141,7 @@ impl BodyFile {
     }
 
     pub fn installed() -> io::Result<Option<Self>> {
-        Self::optional(Path::new(BODY_PATH))
+        Self::optional(Path::new(ROBOT_PATH))
     }
 
     fn optional(path: &Path) -> io::Result<Option<Self>> {
@@ -146,7 +153,7 @@ impl BodyFile {
     }
 
     pub fn read_robot(dir: &Path) -> Result<Self, String> {
-        let file = Self::read(&dir.join("body.toml"))?;
+        let file = Self::read(&dir.join("robot.toml"))?;
         file.check_folder(dir)?;
         Ok(file)
     }
@@ -159,7 +166,20 @@ impl BodyFile {
     }
 
     pub fn has(&self, part: Part) -> bool {
-        self.parts.contains(&part)
+        match part {
+            Part::Voice => true,
+            Part::Ears => self.ears.is_some(),
+            Part::Eyes => self.eyes.is_some(),
+            Part::Body => self.body.is_some(),
+            Part::Light => self.light.is_some(),
+            Part::Air => self.air.is_some(),
+            Part::Expression => self.expression.is_some(),
+            Part::Controls => self.controls.is_some(),
+        }
+    }
+
+    pub fn parts(&self) -> impl Iterator<Item = Part> + '_ {
+        Part::ALL.into_iter().filter(|&part| self.has(part))
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -179,33 +199,21 @@ impl BodyFile {
         if !plain(&self.name) {
             return Err("invalid name".into());
         }
-        if !plain(&self.soul)
-            || self.soul.contains(['/', '\\'])
-            || matches!(self.soul.as_str(), "." | "..")
-        {
-            return Err("soul must be a sibling filename".into());
+        if !plain(&self.describe) || self.describe.chars().count() > 512 {
+            return Err("describe must be a short description (1–512 characters)".into());
         }
-        for (part, present) in [
-            (Part::Voice, self.voice.is_some()),
-            (Part::Ears, self.ears.is_some()),
-            (Part::Eyes, self.eyes.is_some()),
-            (Part::Body, self.body.is_some()),
-            (Part::Light, self.light.is_some()),
-            (Part::Air, self.air.is_some()),
-            (Part::Expression, self.expression.is_some()),
-            (Part::Controls, self.controls.is_some()),
-        ] {
-            let count = self.parts.iter().filter(|&&p| p == part).count();
-            if count != usize::from(present) {
-                return Err(format!(
-                    "{} must occur once in both parts and tables or in neither",
-                    part.as_str()
-                ));
+        if let Some(limits) = &self.limits {
+            for (name, value) in limits {
+                if !plain(name) || !value.is_finite() {
+                    return Err("limits must have names and finite numeric values".into());
+                }
             }
         }
         for value in [
-            self.voice.as_ref().and_then(|s| s.microphone.as_deref()),
-            self.voice.as_ref().and_then(|s| s.speaker.as_deref()),
+            self.voice.microphone.as_deref(),
+            self.voice.speaker.as_deref(),
+            self.eyes.as_ref().and_then(|s| s.driver.as_deref()),
+            self.body.as_ref().and_then(|s| s.program.as_deref()),
             self.ears.as_ref().and_then(|s| s.device.as_deref()),
             self.eyes.as_ref().and_then(|s| s.usb.as_deref()),
             self.body.as_ref().and_then(|s| s.device.as_deref()),
@@ -236,79 +244,94 @@ impl BodyFile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const SMALL: &str = r#"
-schema = 1
-id = "intern-v2"
-name = "Intern"
-parts = ["light"]
-soul = "SOUL-v2.md"
-[light]
-pixels = 16
-spi = "/dev/spidev10.2"
+    const MINIMAL: &str = r#"
+id = "reachy-mini"
+name = "Reachy Mini"
+describe = "You are a desktop robot."
+[voice]
 "#;
 
     #[test]
     fn product_lamp_declares_every_part() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/bodies/lamp");
-        let lamp = BodyFile::read_robot(&dir).unwrap();
-        assert_eq!(lamp.parts, Part::ALL);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/robots/lamp");
+        let lamp = RobotFile::read_robot(&dir).unwrap();
+        assert_eq!(lamp.parts().collect::<Vec<_>>(), Part::ALL);
         for part in Part::ALL {
-            assert!(lamp.has(part));
             assert_eq!(part.as_str(), format!("{part:?}").to_lowercase());
         }
         assert_eq!(lamp.light.unwrap().pixels, Some(32));
-        assert!(BodyFile::optional(&dir.join("absent")).unwrap().is_none());
-        assert!(BodyFile::optional(&dir).is_err());
+        assert!(RobotFile::optional(&dir.join("absent")).unwrap().is_none());
+        assert!(RobotFile::optional(&dir).is_err());
     }
 
     #[test]
-    fn sparse_robot_and_defaults() {
-        let robot = BodyFile::parse(SMALL).unwrap();
-        assert!(robot.check_folder(Path::new("robots/intern-v2")).is_ok());
+    fn voice_is_required_and_sufficient() {
+        let robot = RobotFile::parse(MINIMAL).unwrap();
+        assert_eq!(robot.parts().collect::<Vec<_>>(), [Part::Voice]);
+        assert!(robot.check_folder(Path::new("robots/reachy-mini")).is_ok());
         assert!(robot.check_folder(Path::new("robots/lamp")).is_err());
-        assert!(!robot.has(Part::Body));
-        assert_eq!(robot.light.unwrap().pixels, Some(16));
-        assert!(
-            BodyFile::parse(SMALL.split("pixels").next().unwrap())
-                .unwrap()
-                .light
-                .unwrap()
-                .pixels
-                .is_none()
+        assert!(RobotFile::parse(&MINIMAL.replace("[voice]", "[eyes]")).is_err());
+    }
+
+    #[test]
+    fn only_part_tables_add_markers() {
+        let text = format!(
+            r#"{MINIMAL}
+[eyes]
+driver = "rpicam"
+[body]
+program = "body/run"
+[limits]
+speed = 1
+angle = 0.5
+"#
         );
-        assert!(BodyFile::parse(&SMALL.replace("16", "159")).is_ok());
+        let robot = RobotFile::parse(&text).unwrap();
+        assert_eq!(
+            robot.parts().collect::<Vec<_>>(),
+            [Part::Voice, Part::Eyes, Part::Body]
+        );
+        assert_eq!(robot.eyes.unwrap().driver.as_deref(), Some("rpicam"));
+        assert_eq!(robot.body.unwrap().program.as_deref(), Some("body/run"));
+        assert_eq!(robot.limits.unwrap()["speed"], 1.0);
     }
 
     #[test]
     fn reject_schema_drift_and_invalid_settings() {
-        for (from, to) in [
-            ("schema = 1", "schema = 2"),
-            ("schema = 1", "extra = true\nschema = 1"),
-            ("intern-v2", "../a"),
-            ("Intern", " "),
-            ("SOUL-v2.md", "../SOUL.md"),
-            ("SOUL-v2.md", "/etc/passwd"),
-            ("SOUL-v2.md", ".."),
-            ("\"light\"", "\"ring\""),
-            ("\"light\"", "\"light\",\"light\""),
-            ("\"light\"", ""),
-            ("[light]", "[body]"),
-            ("pixels", "enabled"),
-            ("16", "true"),
-            ("16", "0"),
-            ("16", "160"),
-            ("spidev10.2", "spidev0.a"),
-            ("spidev10.2", "spidev.0"),
-            ("spidev10.2", "spidev1.2/.."),
+        for top in [
+            "schema = 2",
+            "parts = ['voice']",
+            "soul = 'SOUL.md'",
+            "extra = true",
         ] {
             assert!(
-                BodyFile::parse(&SMALL.replace(from, to)).is_err(),
-                "{from} -> {to}"
+                RobotFile::parse(&format!("{top}\n{MINIMAL}")).is_err(),
+                "{top}"
             );
         }
-        assert!(BodyFile::parse(SMALL.split("[light]").next().unwrap()).is_err());
-        for extra in ["[voice]", "pixels=2", "enabled=true"] {
-            assert!(BodyFile::parse(&format!("{SMALL}{extra}")).is_err());
+        for (from, to) in [
+            ("reachy-mini", "../a"),
+            ("Reachy Mini", " "),
+            ("You are a desktop robot.", ""),
+        ] {
+            assert!(RobotFile::parse(&MINIMAL.replace(from, to)).is_err());
+        }
+        for extra in [
+            "[voice]",
+            "enabled=true",
+            "[body]\nprogram = ''",
+            "[eyes]\ndriver = 1",
+            "[limits]\na = nan",
+            "[limits]\na = true",
+            "[light]\npixels=0",
+            "[light]\npixels=160",
+            "[light]\nspi='/dev/spidev.2'",
+            "[wings]",
+        ] {
+            assert!(
+                RobotFile::parse(&format!("{MINIMAL}{extra}")).is_err(),
+                "{extra}"
+            );
         }
     }
 }

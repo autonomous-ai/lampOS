@@ -1,11 +1,11 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
-## Robot body file (#10751)
+## Robot file (#10751)
 
-Keep v1's robot folder, identity, capability list and sibling soul reference.
-Use the skills reader's existing serde and TOML dependencies for a single
-typed schema. The product units supply Lamp's wiring defaults. The runtime
-needs neither the v1 front matter loader nor a ROS device registry.
+Use the skills reader's existing serde and TOML dependencies for one
+typed robot schema. Each device table supplies its own presence and
+settings. The product units supply Lamp's wiring defaults. No v1 runtime,
+device files or ROS device registry are required.
 
 ## Evaluation timer request observation (#10173, 2026-12-13)
 
