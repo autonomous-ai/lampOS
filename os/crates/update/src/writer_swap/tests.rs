@@ -64,7 +64,7 @@ fn a_round_asks_only_when_the_writer_is_not_the_running_build_and_it_is_ready() 
     assert!(!lamp.records.join(REQUEST).exists());
     // A switch of lamp-update's own waiting: not ready, nothing asked.
     fs::write(on_root(lamp.root.path(), BACK), "old").unwrap();
-    own::begin(&lamp.records, OTHER, BUILD).unwrap();
+    own::begin(&lamp.records, OTHER, BUILD, 123).unwrap();
     let why = ask(lamp.root.path(), &held, b"new", NOW).unwrap_err();
     assert!(why.contains("waits to be confirmed"), "{why}");
     assert!(!lamp.records.join(REQUEST).exists());

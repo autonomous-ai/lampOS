@@ -47,7 +47,7 @@ fn the_confirmed_build_running_with_no_switch_waiting_is_ready() {
 #[test]
 fn a_switch_waiting_or_one_that_cannot_be_read_is_not_settled() {
     let lamp = lamp(b"new");
-    own::begin(&lamp.records, OTHER, BUILD).unwrap();
+    own::begin(&lamp.records, OTHER, BUILD, 123).unwrap();
     let why = ready(lamp.root.path(), &lamp.lock, b"new").unwrap_err();
     assert!(why.contains("waits to be confirmed"), "{why}");
 

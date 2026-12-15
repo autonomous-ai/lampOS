@@ -97,6 +97,14 @@ pub fn status_with(
 /// may name paths.
 pub fn result(outcome: &Outcome, at_unix_ms: u64) -> UpdateResult {
     UpdateResult {
+        cause: matches!(
+            outcome,
+            Outcome::Failed(_)
+                | Outcome::Refused(_)
+                | Outcome::WaitsForModels(_)
+                | Outcome::RolledBack { .. }
+        )
+        .then_some(pai_msgs::UpdateCause::Other),
         outcome: outcome.kind().to_owned(),
         sequence: outcome.sequence(),
         at_unix_ms,
@@ -136,14 +144,7 @@ pub fn ended(
 
 /// The last round's end, as the records' log has it.
 pub fn last_in_records(records: &Path) -> Option<UpdateResult> {
-    let (outcome, sequence, at_unix_ms) = Records::new(records.to_owned()).last_round()?;
-    Some(UpdateResult {
-        outcome,
-        sequence,
-        at_unix_ms,
-        reason: None,
-        started_at_unix_ms: None,
-    })
+    Records::new(records.to_owned()).last_result()
 }
 
 /// What `lamp-update serve` and `once` say on `update/status`: `idle` with
@@ -368,12 +369,15 @@ impl Telling {
 
     /// A round ended: `idle`, with how, where it stopped and when it began.
     pub fn ended(&mut self, outcome: &Outcome, at_unix_ms: u64) {
-        self.last = Some(ended(
-            outcome,
-            at_unix_ms,
-            self.phase.take(),
-            self.began_unix_ms.take(),
-        ));
+        self.finish(outcome, ended(outcome, at_unix_ms, self.phase, None));
+    }
+
+    /// Publish the same identity and decision as the synced end, including
+    /// when the updater restarts between this write and the next check.
+    pub fn finish(&mut self, outcome: &Outcome, mut result: UpdateResult) {
+        self.phase = None;
+        result.started_at_unix_ms = self.began_unix_ms.take();
+        self.last = Some(result);
         // Auto update off (#8769): the build that waits for the owner's
         // Update now is the end's `sequence`, so the app's banner can show it.
         if let (Some(last), Outcome::NotQuiet(why), Some(target)) =
@@ -613,8 +617,22 @@ mod tests {
         // The next round has its own start, and says where it stopped.
         telling.phase("checking");
         telling.phase("fetching");
-        telling.ended(&Outcome::Failed("the disk is full".into()), 8);
+        let failure = Outcome::Failed("the disk is full".into());
+        let mut decision = super::ended(&failure, 8, Some("fetching"), None);
+        decision.sequence = Some(3313);
+        log.log_result(&decision, &failure.kept());
+        telling.finish(&failure, decision);
         let failed = kept().last.unwrap();
+        assert_eq!(failed.cause, Some(pai_msgs::UpdateCause::Other));
+        assert_eq!(failed.sequence, Some(3313));
+        let replay = super::last_in_records(records.path()).unwrap();
+        assert_eq!(
+            replay,
+            UpdateResult {
+                started_at_unix_ms: None,
+                ..failed.clone()
+            }
+        );
         assert_eq!(failed.reason.as_deref(), Some("fetching"));
         assert!(failed.started_at_unix_ms.unwrap() >= began);
         // A round that ends before its first phase (its lock taken, #4490:

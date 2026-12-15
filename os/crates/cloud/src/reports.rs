@@ -8,7 +8,7 @@
 //! only. Every field is typed so: a part's or a unit's name is one of
 //! [`PARTS`] or [`UNITS`] (a `&'static str` taken from the list, never the
 //! name as given), a build is hex digits and `+`, and no field of any type
-//! here holds text that came in. So no message, reason or journal line can
+//! here holds text that came in. No diagnostic text or journal line can
 //! reach a report, whatever a part writes on the bus or in an exit note; a
 //! canary test plants secrets in every input to show it.
 //!
@@ -33,6 +33,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub mod counters;
 mod query;
 pub mod skills;
+pub mod updates;
 
 /// `on` sends reports, with `LAMP_CLOUD=on` and the person's yes. Anything
 /// else: nothing of this runs.
@@ -410,6 +411,9 @@ pub struct HealthBody {
     /// otherwise, so a report without it is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metrics: Option<counters::Metrics>,
+    /// Update outcomes use normal sharing consent, independently of timing metrics.
+    #[serde(skip_serializing_if = "updates::Counts::empty")]
+    pub updates: updates::Counts,
 }
 
 /// The self-update switch, as `lamp-update.service` reads it (#2709). Set
@@ -740,6 +744,7 @@ pub fn health_body(seen: &Seen) -> HealthBody {
         waits: seen.waits.clone(),
         skills: None,
         metrics: None,
+        updates: updates::Counts::default(),
     }
 }
 
@@ -1068,6 +1073,7 @@ struct Entry {
     skill_day: Option<u64>,
     /// The report counters a health carries: taken away on its ack.
     carried: counters::Counts,
+    updates: updates::Counts,
 }
 
 /// The state the queue keeps beside the crashes. A field a newer build
@@ -1094,6 +1100,7 @@ struct Kept {
     /// in memory as they come, on flash with the state's next write (a
     /// report put or acknowledged), so no count adds a write of its own.
     counts: counters::Counts,
+    updates: updates::Pending,
     /// Setup's Wi-Fi totals already in `counts`.
     wifi_base: [u64; 5],
 }
@@ -1227,6 +1234,7 @@ impl Reports {
                         acks: 0,
                         skill_day: None,
                         carried: counters::Counts::default(),
+                        updates: updates::Counts::default(),
                     }),
                     Queued::Later(what) => {
                         reports.later.push(seq);
@@ -1487,6 +1495,7 @@ impl Reports {
         self.kept.forget_skill_counts = true;
         // The report counters too; setup's Wi-Fi joins so far are never sent.
         self.kept.counts = counters::Counts::default();
+        self.kept.updates = updates::Pending::default();
         if let Some(wifi) = &self.counting {
             self.kept.wifi_base = counters::read_wifi(wifi);
         }
@@ -1552,6 +1561,7 @@ impl Reports {
             acks: 0,
             skill_day: None,
             carried: counters::Counts::default(),
+            updates: updates::Counts::default(),
         });
         self.bound(at_s);
         self.keep();
@@ -1613,27 +1623,38 @@ impl Reports {
                 day: day.map(|(day, _)| day),
             });
         }
+        body.updates = self.kept.updates.counts.clone();
+        for entry in self.queue.iter().filter(|e| e.handed) {
+            body.updates.subtract(&entry.updates);
+        }
         let carried = self.counters_for(&mut body);
         let mut report = self.report(now_s, build, seen, Body::Health(Box::new(body)));
-        // Within [`MOST_BYTES`]: the Store list cut first, then the day.
+        // Trim the Store list and day first, then defer update rows until a later report.
         while !fits(&report) {
             let Body::Health(body) = &mut report.body else {
                 break;
             };
-            let Some(skills) = &mut body.skills else {
-                break;
-            };
-            if !skills.cut() {
-                break;
+            if let Some(skills) = &mut body.skills
+                && skills.cut()
+            {
+                if skills.day.is_none() {
+                    skill_day = None;
+                }
+                continue;
             }
-            if skills.day.is_none() {
-                skill_day = None;
+            if !body.updates.trim() {
+                break;
             }
         }
+        let Body::Health(body) = &report.body else {
+            unreachable!()
+        };
+        let updates = body.updates.clone();
         let seq = self.put(report)?;
         if let Some(entry) = self.queue.iter_mut().find(|entry| entry.seq == seq) {
             entry.skill_day = skill_day;
             entry.carried = carried;
+            entry.updates = updates;
         }
         Some(seq)
     }
@@ -1713,13 +1734,23 @@ impl Reports {
         }
     }
 
-    /// `update/status` looked at, for `ota_download_s`.
+    /// Observe the retained end independently of the optional timing histogram.
+    /// Persist once per new failure, never once per bus refresh.
     pub fn update_seen(&mut self, status: &pai_msgs::UpdateStatus) {
-        if self.counting.is_none() {
+        let consent = self.consent();
+        if !consent.share {
             return;
         }
-        if let Some(seconds) = self.fetching.look(status)
-            && self.consent().share
+        if let Some(end) = &status.last
+            && self
+                .kept
+                .updates
+                .observe(end, consent.since.as_deref().and_then(seconds_of))
+        {
+            self.keep();
+        }
+        if self.counting.is_some()
+            && let Some(seconds) = self.fetching.look(status)
         {
             self.kept.counts.ota_download(seconds);
         }
@@ -1871,6 +1902,7 @@ impl Reports {
         entry.acks += 1;
         let day = entry.skill_day.take();
         let carried = std::mem::take(&mut entry.carried);
+        let updates = std::mem::take(&mut entry.updates);
         let once_more = entry.kind == Kind::Stopped && entry.acks < 2;
         if once_more {
             entry.once_more = true;
@@ -1880,7 +1912,8 @@ impl Reports {
             self.kept.skills.acked(day);
             self.keep();
         }
-        if carried != counters::Counts::default() {
+        if !updates.empty() || carried != counters::Counts::default() {
+            self.kept.updates.counts.subtract(&updates);
             self.kept.counts.take_away(&carried);
             self.keep();
         }
@@ -2149,15 +2182,15 @@ pub fn step(
     // either way, and counted only with the yes ([`Reports::voice_turn`]).
     if shared.with(|reports| reports.counting.is_some()) {
         let turns = sources.voice_turns();
-        let status = if share { sources.update_status() } else { None };
+
         shared.with(|reports| {
             for after_ms in turns {
                 reports.voice_turn(after_ms);
             }
-            if let Some(status) = &status {
-                reports.update_seen(status);
-            }
         });
+    }
+    if share && let Some(status) = sources.update_status() {
+        shared.with(|reports| reports.update_seen(&status));
     }
     let mut seen = if share {
         sources.seen()
@@ -3116,6 +3149,65 @@ pub(crate) mod tests {
         assert_eq!(reports.kept.counts, counters::Counts::default());
         assert!(reports.health(NOW, None, &Seen::default()).is_none());
         let _ = fs::remove_dir_all(no_yes.own.parent().unwrap());
+    }
+
+    fn update_end(ms: u64) -> pai_msgs::UpdateStatus {
+        serde_json::from_value(json!({
+            "running": null, "now": "idle",
+            "last": {"at_unix_ms": ms, "sequence": 21161, "outcome": "refused",
+                     "reason": "fetching", "cause": "skill_incompatible"}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn update_counts_survive_refresh_and_restart_and_only_ack_what_was_sent() {
+        let paths = places("update-counts");
+        let mut reports = Reports::open(paths.clone());
+        reports.set(true, NOW - 1).unwrap();
+        let end = update_end(NOW * 1000);
+        reports.update_seen(&end);
+        reports.update_seen(&end);
+        drop(reports);
+        let mut reports = Reports::open(paths.clone());
+        reports.update_seen(&end);
+        let first = reports.health(NOW, None, &Seen::default()).unwrap();
+        let sent = reports.due(ID);
+        let body: Value = serde_json::from_str(&sent[0].1).unwrap();
+        assert_eq!(
+            body["updates"]["rows"],
+            json!([{
+                "target": 21161, "outcome": "refused", "cause": "skill_incompatible", "count": 1
+            }])
+        );
+        assert!(body.get("metrics").is_none());
+        reports.update_seen(&update_end(NOW * 1000 + 1));
+        let second = reports.health(NOW + 1, None, &Seen::default()).unwrap();
+        let next = reports.due(ID);
+        let body: Value = serde_json::from_str(&next[0].1).unwrap();
+        assert_eq!(body["updates"]["rows"][0]["count"], 1);
+        reports.acked(first);
+        reports.acked(second);
+        reports.update_seen(&update_end(NOW * 1000 + 1));
+        assert!(reports.kept.updates.counts.empty());
+        let _ = fs::remove_dir_all(paths.own.parent().unwrap());
+    }
+
+    #[test]
+    fn a_no_drops_counts_and_a_later_yes_never_replays_the_intervening_end() {
+        let paths = places("update-stop");
+        let mut reports = Reports::open(paths.clone());
+        reports.set(true, NOW - 1).unwrap();
+        reports.update_seen(&update_end(NOW * 1000));
+        reports.set(false, NOW + 1).unwrap();
+        let private = update_end((NOW + 2) * 1000);
+        reports.update_seen(&private);
+        reports.set(true, NOW + 3).unwrap();
+        reports.update_seen(&private);
+        assert!(reports.kept.updates.counts.empty());
+        reports.update_seen(&update_end((NOW + 4) * 1000));
+        assert!(!reports.kept.updates.counts.empty());
+        let _ = fs::remove_dir_all(paths.own.parent().unwrap());
     }
 
     #[test]

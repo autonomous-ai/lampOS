@@ -2354,9 +2354,38 @@ pub struct UpdateBuild {
     pub commit: String,
 }
 
+/// Only these fixed decision codes may cross the update boundary. The local
+/// explanation can include file names, skill names and journal output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateCause {
+    SkillIncompatible,
+    PartUnwell,
+    CutShort,
+    SelfUnconfirmed,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+impl UpdateCause {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SkillIncompatible => "skill_incompatible",
+            Self::PartUnwell => "part_unwell",
+            Self::CutShort => "cut_short",
+            Self::SelfUnconfirmed => "self_unconfirmed",
+            Self::Other => "other",
+        }
+    }
+}
+
 /// One round's end.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateResult {
+    /// Why the attempt stopped, independent of the phase in `reason`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<UpdateCause>,
     pub outcome: String,
     pub sequence: Option<u64>,
     pub at_unix_ms: u64,
@@ -2364,8 +2393,7 @@ pub struct UpdateResult {
     /// found no quiet moment, a fixed name for where it stopped, one of
     /// [`UpdateResult::REASONS`]: never the reason's text, which may carry
     /// paths. None for a round that switched or had nothing to do, for one
-    /// that ended before its first phase, and for one read back from the
-    /// records at start (#1683's update alerts).
+    /// that ended before its first phase, and for legacy records without a phase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// When the round began, its `checking`, in Unix milliseconds. None for

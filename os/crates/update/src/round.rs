@@ -448,9 +448,23 @@ impl Placing {
 
 /// One round. What goes wrong in the world is the outcome, never a panic.
 pub fn round(config: &Config, world: &mut World) -> Outcome {
+    round_with_result(config, world, &mut None)
+}
+
+/// Pass the exact end to the live publisher too. A CDN fallback replaces
+/// the first attempt, and a dry check never records an end.
+pub fn round_with_result(
+    config: &Config,
+    world: &mut World,
+    result: &mut Option<pai_msgs::UpdateResult>,
+) -> Outcome {
+    *result = None;
     let records = Records::new(config.on(&config.records));
     let quiet = Quiet::new(world.clock.now_ms());
     let mut run = Run {
+        phase: None,
+        cause: pai_msgs::UpdateCause::Other,
+        verified: None,
         config,
         world,
         records,
@@ -516,7 +530,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
         }
         Err(error) => return Outcome::Failed(error.to_string()),
     });
-    (run.world.phase)("checking");
+    run.phase("checking");
     // An Update now that started this round (#7517).
     run.hear_now();
     // A switch of lamp-update's own not yet confirmed: no round acts, so
@@ -547,8 +561,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
     };
     if let Some(why) = waits {
         let outcome = Outcome::Refused(why);
-        run.records
-            .log_round(outcome.kind(), &outcome.kept(), outcome.sequence());
+        *result = Some(run.record(&outcome));
         return outcome;
     }
     let developer = crate::developer::Paths::under(&config.root);
@@ -636,8 +649,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
     // What the round said, before its end (which `update/status` reads back).
     run.keep_lines(&outcome);
     if crate::first_update::kept(crate::first_update::before_setup(config), &outcome) {
-        run.records
-            .log_round(outcome.kind(), &outcome.kept(), outcome.sequence());
+        *result = Some(run.record(&outcome));
     } else {
         run.records.log(outcome.kind(), &outcome.kept());
     }
@@ -645,6 +657,9 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
 }
 
 struct Run<'r, 'w> {
+    phase: Option<&'static str>,
+    cause: pai_msgs::UpdateCause,
+    verified: Option<u64>,
     config: &'r Config,
     world: &'r mut World<'w>,
     records: Records,
@@ -721,6 +736,21 @@ struct Back {
 }
 
 impl Run<'_, '_> {
+    fn phase(&mut self, phase: &'static str) {
+        self.phase = Some(phase);
+        (self.world.phase)(phase);
+    }
+
+    fn record(&self, outcome: &Outcome) -> pai_msgs::UpdateResult {
+        let mut end = crate::status::ended(outcome, records::unix_ms(), self.phase, None);
+        if end.cause.is_some() {
+            end.sequence = end.sequence.or(self.verified);
+            end.cause = Some(self.cause);
+        }
+        self.records.log_result(&end, &outcome.kept());
+        end
+    }
+
     /// The settings writer refreshed from this lamp-update (#3689,
     /// crate::writer_swap), before the round looks at a build, so this
     /// round's settings are written by it. Asked under the round's lock
@@ -1056,14 +1086,14 @@ impl Run<'_, '_> {
             }
             Err(why) => return Outcome::Failed(format!("systemd cannot be asked: {why}")),
         }
-        (self.world.phase)("fetching");
+        self.phase("fetching");
         if let Err(outcome) = self.install(&mut state, &manifest, &changes) {
             return outcome;
         }
         if let Err(outcome) = self.skills_still_load(&manifest, &changes, placing.as_ref()) {
             return outcome;
         }
-        (self.world.phase)("switching");
+        self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
@@ -1174,6 +1204,7 @@ impl Run<'_, '_> {
                 manifest.channel, self.config.channel
             )));
         }
+        self.verified = Some(manifest.sequence);
         self.seen = Some(manifest.clone());
         if let Some(installed) = &state.installed {
             if manifest.sequence == installed.sequence {
@@ -1198,6 +1229,11 @@ impl Run<'_, '_> {
             ));
         }
         if let Some(refusal) = state.refusal(manifest.sequence) {
+            self.cause = match refusal.kind.as_deref() {
+                Some("part_unwell") => pai_msgs::UpdateCause::PartUnwell,
+                Some("cut_short") => pai_msgs::UpdateCause::CutShort,
+                _ => pai_msgs::UpdateCause::Other,
+            };
             return Err(Outcome::Refused(format!(
                 "build {} was put back on this lamp ({}); waiting for a newer one",
                 manifest.sequence, refusal.why
@@ -2412,6 +2448,8 @@ impl Run<'_, '_> {
             }
             return Ok(());
         }
+        // Only blockers from the typed SkillRefusal match reach here.
+        self.cause = pai_msgs::UpdateCause::SkillIncompatible;
         Err(Outcome::Refused(format!(
             "build {}'s lamp-skills would not load these skills of {dir}, which load now: {}; \
              nothing is switched until they load under it (a round places the build's product \
@@ -3303,7 +3341,7 @@ impl Run<'_, '_> {
                     .conditions_unchanged(unchanged),
             );
         }
-        (self.world.phase)("watching");
+        self.phase("watching");
         let watched = self.watch(&mut watches);
         let held = watches.iter().find_map(|watch| watch.held.clone());
         if let Err((unit, why, judged)) = watched {
@@ -3634,6 +3672,13 @@ impl Run<'_, '_> {
         told: String,
         cut_short: bool,
     ) -> Outcome {
+        self.cause = if cut_short {
+            pai_msgs::UpdateCause::CutShort
+        } else if failed.is_some() {
+            pai_msgs::UpdateCause::PartUnwell
+        } else {
+            pai_msgs::UpdateCause::Other
+        };
         // `told` carries a unit's own last journal line: it is said, never
         // kept in the log (the log keeps `why` alone, as the refusal does).
         self.say_apart(
@@ -3810,7 +3855,7 @@ impl Run<'_, '_> {
             }
         }
         let mut told = String::new();
-        (self.world.phase)("restoring");
+        self.phase("restoring");
         if let Err((unit, why, judged)) = self.watch(&mut watches) {
             if judged {
                 told = self.told(&unit);
@@ -3980,6 +4025,9 @@ impl Run<'_, '_> {
     /// lamp runs and not put back before, that one alone is taken: then
     /// `check` says so and a round with `--apply on` switches to it.
     fn too_old(&mut self, state: &State, too_old: TooOld) -> Outcome {
+        if too_old.channel.as_deref() == Some(self.config.channel.as_str()) {
+            self.verified = too_old.sequence;
+        }
         let why = too_old.why();
         let Some(carried) = too_old.carried.as_ref() else {
             return Outcome::Refused(why);
@@ -4147,7 +4195,7 @@ impl Run<'_, '_> {
         }
         own::note_began(self.records.folder(), &self.config.root, &file.sha256)
             .map_err(|error| format!("self-began cannot be written: {error}"))?;
-        own::begin(self.records.folder(), &old, &file.sha256)
+        own::begin(self.records.folder(), &old, &file.sha256, manifest.sequence)
             .map_err(|error| format!("self.json cannot be written: {error}"))?;
         replace_link(&link, &file.sha256).map_err(|error| {
             format!(

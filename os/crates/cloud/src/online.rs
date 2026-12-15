@@ -3499,6 +3499,7 @@ mod tests {
             running: Some(build(running)),
             now: now.into(),
             last: last.map(|(outcome, round)| pai_msgs::UpdateResult {
+                cause: None,
                 outcome: outcome.into(),
                 sequence: Some(813),
                 at_unix_ms: round + 60_000,

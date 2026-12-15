@@ -705,8 +705,10 @@ models switch. A round's end says when it began, `started_at_unix_ms`. A
 round that ends before its first phase, such as one that finds the update's
 lock taken, has neither. A new lamp-update's confirmation of its own
 switch is an end too, `self-confirmed`, after the `self-switched` that
-began it. Both are absent from a value read back from the
-records at start, and from an older lamp-update. lamp-cloud answers from that value and never
+began it. A restart restores the phase and verified target when recorded,
+but omits the start time. A refused, failed, rolled-back or self-put-back
+end also carries an optional fixed `last.cause` (see [update counts](#update-counts)).
+Older records may lack these fields. lamp-cloud answers from that value and never
 reads lamp-update's records, which stay root's alone (0700). Before
 lamp-update has said anything, `now` is `unknown`. Only a round that acts
 (`--apply on`) says it. The last result is read back from lamp-update's own
@@ -2502,6 +2504,31 @@ Core dumps and backtraces are never sent; step 2's panic hook
 (`{file, line}` only) comes after step 1 has run
 a week.
 
+### Update counts
+
+With health reporting permitted, the health report can carry `updates`
+independently of the optional timing metrics. For example,
+
+```json
+{"updates":{"rows":[{"target":21161,"outcome":"refused","cause":"skill_incompatible","count":2}],"overflow":0}}
+```
+
+Each row counts observed ends for one verified target sequence (null if
+unknown), outcome (`refused`, `failed`, `rolled-back`, `self-put-back`) and
+cause (`skill_incompatible`, `part_unwell`, `cut_short`, `self_unconfirmed`
+or `other`). Older ends without a cause count as `other`. Eight groups fit
+in the accumulator. Additional groups contribute only their number of
+attempts to `overflow`. Rows that exceed the report byte limit wait for a
+later report. The lamp remembers the last observed end across restarts,
+counts repeated attempts even when alerts are suppressed, subtracts sent
+counts on acknowledgement and clears pending counts on opt-out. A round
+overwritten before lamp-cloud observes it cannot be counted.
+
+After normal report deduplication, sum `count` for rounds. Count distinct
+values of the existing device field `id` per group for affected lamps. Two
+refusals by one lamp count as two rounds and one lamp. No extra identifier,
+skill name, path, diagnostic or utterance is sent.
+
 ### Software update alerts
 
 When the lamp updates itself, the company is told at each stage, so a
@@ -2510,8 +2537,7 @@ a report kind: `lamp-cloud` posts to the backend's alert endpoint, the
 `/v1/alert` under the account's `llm_base_url`, whether that ends in `/v1`
 or not, with the voice's key as the bearer and the body
 `{"device_id", "type": "ops", "message", "ts", "alert_id"}`
-(`crates/cloud/src/update_alerts.rs`). Health and crash reports are
-untouched.
+(`crates/cloud/src/update_alerts.rs`). The health counts above travel separately.
 
 **Off unless set,** by the same three gates as the reports: `LAMP_CLOUD=on`,
 `LAMP_REPORTS=on`, and the person's choice (on unless they kept a no),
@@ -2591,16 +2617,16 @@ time (the end's time less `last.started_at_unix_ms`, the round's
 `checking`, in whole seconds, never negative) come from lamp-update's
 `last.reason` and `last.started_at_unix_ms` when it says them; absent, the
 lines are left out. A reason that is not on `update_alerts::REASONS` is not
-told. Every value is
+told. An optional `cause:` line gives the fixed decision code beside the phase. Every value is
 typed so that no text that came in can reach an alert (the part, a build,
 a stage, a number); a canary test plants secrets in every input.
 
 **A repeat is told once.** A lamp that keeps being refused, failing, or
 talked to through every update window would send the same alert each round.
-A `refused`, `failed` or `not-switched` end is told once per stage, build
-and code (a missing build or code counts as its own value), and told again
+A `refused`, `failed` or `not-switched` end is told once per stage, build,
+code and cause (a missing field counts as its own value), and told again
 only after a round ends some other way (`done`, `rolled-back`,
-`self-switched`, or a different stage, build or code). While such a streak
+`self-switched`, or a different stage, build, code or cause). While such a streak
 holds, the `started` of the next rounds is not told either, since its end
 would not be. The streak is kept in `update-alerts.json` too, so a restart
 mid-streak tells nothing again; a file from before this field loads as no
