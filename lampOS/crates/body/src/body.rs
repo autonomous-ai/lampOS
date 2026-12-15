@@ -8526,12 +8526,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let mut blended = None;
             if blend_wanted {
                 blend_wanted = false;
-                // `[0.0; 2]`: the arm's lead (sim-1's lead.rs) is taken off here.
+                // The arm's lead is taken off the pose it was written at (one step old here, at most 2 counts).
                 let base = crate::blend::base_pose(
                     [written[0], written[1], written[2]],
                     arm_written,
                     gesture_now,
-                    [0.0; 2],
+                    arm_lead.added(),
                 );
                 let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
                 let play = crate::blend::Playback { clip, stretch };
@@ -8810,7 +8810,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 [written[0], written[1], written[2]],
                 arm_written,
                 gesture_now,
-                [0.0; 2],
+                arm_lead.added(),
             );
             let map = limits
                 .reach_map
