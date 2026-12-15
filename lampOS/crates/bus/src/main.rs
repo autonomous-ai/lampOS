@@ -506,7 +506,7 @@ fn endpoints(bus: &Bus, actions: bool) -> Result<ExitCode, Failure> {
         if !name.contains('/')
             || request.kind != Event
             || request.version != 1
-            || stem.ends_with('/')
+            || !matches!(stem.rsplit_once('/'), Some(("lamp_msgs", ty)) if !ty.is_empty())
         {
             continue;
         }

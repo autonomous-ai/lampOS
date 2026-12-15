@@ -1254,6 +1254,16 @@ fn services_and_actions_discover_only_complete_typed_declarations() {
     declare("misc/kind/reply", "lamp_msgs/OtherReply", 1, Kind::Latest);
     event("misc/request", "lamp_msgs/Request");
     event("misc/reply", "lamp_msgs/Reply");
+    // A matching pair or a whole action in another package is unrelated.
+    event("demo/ping/request", "lamp_msgs/other/PingRequest");
+    event("demo/ping/reply", "lamp_msgs/other/PingReply");
+    event("demo/run/goal/request", "other/RunGoalRequest");
+    event("demo/run/goal/reply", "other/RunGoalReply");
+    event("demo/run/cancel/request", "other/RunCancelRequest");
+    event("demo/run/cancel/reply", "other/RunCancelReply");
+    event("demo/run/feedback", "other/RunFeedback");
+    event("demo/run/result", "other/RunResult");
+    declare("demo/run/status", "other/RunStatus", 1, Kind::Latest);
     event("misc/broken/request", "lamp_msgs/BrokenRequest");
     event("misc/broken/reply", "lamp_msgs/BrokenReply");
     fs::write(root.0.join("misc/broken/reply/declaration"), "{").unwrap();
