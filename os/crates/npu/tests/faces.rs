@@ -194,6 +194,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             print_model: None,
             asd_models: None,
             gaze_model: None,
+            hands_models: Some((Origin::Store, Origin::Store)),
         }))
     );
     assert_eq!(
@@ -205,6 +206,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             print_model: None,
             asd_models: None,
             gaze_model: None,
+            hands_models: Some((Origin::Store, Origin::Store)),
         }))
     );
     // Development: files by path, the flags alone deciding, as before.
@@ -218,6 +220,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 print_model: None,
                 asd_models: None,
                 gaze_model: None,
+                hands_models: None,
             }))
         );
         assert_eq!(
@@ -235,6 +238,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 print_model: None,
                 asd_models: None,
                 gaze_model: None,
+                hands_models: None,
             }))
         );
     }
@@ -390,6 +394,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
             print_model: Some(Origin::Store),
             asd_models: Some((Origin::Store, Origin::Store)),
             gaze_model: Some(Origin::Store),
+            hands_models: Some((Origin::Store, Origin::Store)),
         }))
     );
     // Off again (a drop-in's `off`, or the line removed): nothing of faces
@@ -1558,13 +1563,21 @@ fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Pinned to the two stand-ins.
+/// The hands' two stand-in files on the Store's shelf.
+const PALM_FILE: &[u8] = b"a stand-in for the converted palm detector";
+const HAND_FILE: &[u8] = b"a stand-in for the converted hand landmarks";
+
+/// Pinned to the stand-ins.
 fn pinned() -> Config {
     Config {
         model_bytes: DETECTOR_FILE.len() as u64,
         model_sha256: sha256(DETECTOR_FILE),
         mesh_bytes: MESH_FILE.len() as u64,
         mesh_sha256: sha256(MESH_FILE),
+        palm_bytes: PALM_FILE.len() as u64,
+        palm_sha256: sha256(PALM_FILE),
+        hand_bytes: HAND_FILE.len() as u64,
+        hand_sha256: sha256(HAND_FILE),
         ..Config::default()
     }
 }
@@ -1578,11 +1591,27 @@ struct StoreRig {
 }
 
 /// `faces` as the product runs it with `wanted`, its models from `shelf`
-/// checked with `keys`, kept under `state`.
+/// checked with `keys`, kept under `state`; the hands' two left out (their
+/// own Store test is `the_hands_models_come_from_the_store_with_the_faces`).
 fn from_store(state: &Path, shelf: &Shelf, keys: Vec<[u8; 32]>, wanted: Wanted) -> StoreRig {
-    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, wanted)
+    from_store_with(state, shelf, keys, wanted, false)
+}
+
+/// [`from_store`], with the hands' two models from the Store too when
+/// `hands`, as the product has them.
+fn from_store_with(
+    state: &Path,
+    shelf: &Shelf,
+    keys: Vec<[u8; 32]>,
+    wanted: Wanted,
+    hands: bool,
+) -> StoreRig {
+    let mut settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, wanted)
         .unwrap()
         .unwrap();
+    if !hands {
+        settings.hands_models = None;
+    }
     let jobs: Jobs = Arc::default();
     let queued = jobs.clone();
     let channel = shelf.clone();
@@ -1599,6 +1628,14 @@ fn from_store(state: &Path, shelf: &Shelf, keys: Vec<[u8; 32]>, wanted: Wanted) 
             (
                 models.join("mesh/face_mesh_v2_256_int16_hard.nb"),
                 mesh.clone(),
+            ),
+            (
+                models.join(format!("palm/{}", faces::PALM_MODEL_FILE)),
+                Fake::new(PALM_INPUT, palm_outputs()),
+            ),
+            (
+                models.join(format!("hand/{}", faces::HAND_MODEL_FILE)),
+                Fake::new(HAND_INPUT, hand_outputs()),
             ),
         ])),
         Some(faces::FromStore {
@@ -3156,4 +3193,389 @@ fn a_looks_line_and_frame_share_one_wait_from_its_connection() {
     let (answer, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(answer["ok"], true, "{answer}");
     assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
+}
+
+/// The palm detector's two outputs and the hand landmarks' three, as the
+/// int16 models give them.
+fn palm_outputs() -> Vec<Tensor> {
+    vec![
+        Tensor {
+            dims: vec![1, 2016, 18],
+            format: Format::I16,
+            quant: Quant::Dfp { pos: 4 },
+            data: (0..2016 * 18)
+                .flat_map(|value| (value as i16).to_le_bytes())
+                .collect(),
+        },
+        Tensor {
+            dims: vec![1, 2016, 1],
+            format: Format::I16,
+            quant: Quant::Dfp { pos: 8 },
+            data: (0..2016)
+                .flat_map(|value| (value as i16).to_le_bytes())
+                .collect(),
+        },
+    ]
+}
+
+fn hand_outputs() -> Vec<Tensor> {
+    vec![
+        Tensor {
+            dims: vec![1, 63],
+            format: Format::I16,
+            quant: Quant::Dfp { pos: 6 },
+            data: (0..63i16).flat_map(|value| value.to_le_bytes()).collect(),
+        },
+        Tensor {
+            dims: vec![1, 1],
+            format: Format::I16,
+            quant: Quant::Dfp { pos: 14 },
+            data: 15_000i16.to_le_bytes().to_vec(),
+        },
+        Tensor {
+            dims: vec![1, 1],
+            format: Format::I16,
+            quant: Quant::Dfp { pos: 14 },
+            data: 100i16.to_le_bytes().to_vec(),
+        },
+    ]
+}
+
+const PALM_INPUT: Input = Input {
+    width: 192,
+    height: 192,
+    planar: false,
+    half: false,
+    raw: None,
+};
+
+const HAND_INPUT: Input = Input {
+    width: 224,
+    height: 224,
+    planar: false,
+    half: false,
+    raw: None,
+};
+
+/// A model file of its own in `dir`: its path, size and SHA-256.
+fn pinned_file(dir: &Path, name: &str) -> (PathBuf, u64, String) {
+    let path = dir.join(name);
+    let bytes = format!("a stand-in for {name}").into_bytes();
+    std::fs::write(&path, &bytes).unwrap();
+    (path, bytes.len() as u64, sha256(&bytes))
+}
+
+/// `faces` with the palm detector and the hand landmarks, each by path with
+/// its own pin, stand-ins for all three nets.
+fn with_hands(dir: &Path, palm_input: Input) -> (Arc<Faces>, Fake, Fake) {
+    let (path, config) = model(dir);
+    let (palm_path, palm_bytes, palm_sha256) = pinned_file(dir, "palm.nb");
+    let (hand_path, hand_bytes, hand_sha256) = pinned_file(dir, "hand.nb");
+    let config = Config {
+        palm_bytes,
+        palm_sha256,
+        hand_bytes,
+        hand_sha256,
+        ..config
+    };
+    let (palm, hand) = (
+        Fake::new(palm_input, palm_outputs()),
+        Fake::new(HAND_INPUT, hand_outputs()),
+    );
+    let faces = Faces::with_hands(
+        config,
+        path.clone(),
+        Some((palm_path.clone(), hand_path.clone())),
+        Box::new(ByPath(vec![
+            (path, fake()),
+            (palm_path, palm.clone()),
+            (hand_path, hand.clone()),
+        ])),
+    );
+    (faces, palm, hand)
+}
+
+#[test]
+fn a_palm_square_and_a_hand_crop_in_give_their_raw_outputs_on_the_same_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, palm, hand) = with_hands(dir.path(), PALM_INPUT);
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    assert_eq!(
+        faces::palm_ask_line(),
+        json!({"op": "palm", "width": 192, "height": 192, "layout": "rgb_interleaved", "bytes": 110_592})
+    );
+    assert_eq!(
+        faces::hand_ask_line(),
+        json!({"op": "hand", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
+    );
+    let square = vec![7u8; faces::PALM_BYTES];
+    let (line, bytes) = ask(&socket, &faces::palm_ask_line(), &square).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "palm");
+    assert_eq!(
+        line["tensors"],
+        json!([
+            {"dims": [1, 2016, 18], "format": "i16", "quant": {"dfp": 4}},
+            {"dims": [1, 2016, 1], "format": "i16", "quant": {"dfp": 8}},
+        ])
+    );
+    let palm_outputs = palm_outputs();
+    assert_eq!(
+        bytes,
+        [palm_outputs[0].data.clone(), palm_outputs[1].data.clone()].concat()
+    );
+    let crop = vec![9u8; faces::HAND_BYTES];
+    let (line, bytes) = ask(&socket, &faces::hand_ask_line(), &crop).unwrap();
+    assert_eq!(line["op"], "hand", "{line}");
+    assert_eq!(bytes.len(), 2 * (63 + 1 + 1));
+    // The detector answers on the same socket, as before.
+    let (line, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    assert_eq!(line["op"], "faces");
+    assert_eq!(
+        (
+            palm.runs.load(Ordering::SeqCst),
+            hand.runs.load(Ordering::SeqCst)
+        ),
+        (1, 1)
+    );
+}
+
+#[test]
+fn without_their_models_palm_and_hand_are_refused_unrun_and_a_palm_model_of_another_input_never_runs()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::new(config, path, Box::new(fake.clone()));
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    for line in [faces::palm_ask_line(), faces::hand_ask_line()] {
+        let (answer, bytes) = ask(&socket, &line, &[]).unwrap();
+        assert_eq!(answer["code"], "bad_request");
+        assert!(
+            answer["why"].as_str().unwrap().contains("not served here"),
+            "{answer}"
+        );
+        assert!(bytes.is_empty());
+    }
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+    // A palm model taking planes, not the interleaved bytes asked: refused
+    // at its load, never run.
+    let other = tempfile::tempdir().unwrap();
+    let (faces, palm, _) = with_hands(
+        other.path(),
+        Input {
+            planar: true,
+            ..PALM_INPUT
+        },
+    );
+    let refused = faces
+        .ask(
+            &faces::palm_ask_line(),
+            &vec![0u8; faces::PALM_BYTES],
+            Instant::now(),
+            &|| OPEN,
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, "unavailable");
+    assert_eq!(palm.runs.load(Ordering::SeqCst), 0);
+    // An ask of another size is refused unrun.
+    let mut line = faces::hand_ask_line();
+    line["width"] = json!(256);
+    let refused = faces
+        .ask(
+            &line,
+            &vec![0u8; faces::HAND_BYTES],
+            Instant::now(),
+            &|| OPEN,
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, "bad_request");
+}
+
+#[test]
+fn the_hands_have_their_own_heat_budget_two_a_window_and_are_refused_while_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, palm, _) = with_hands(dir.path(), PALM_INPUT);
+    let at = Instant::now();
+    let square = vec![0u8; faces::PALM_BYTES];
+    let ask_at = |when: Instant| faces.ask(&faces::palm_ask_line(), &square, when, &|| OPEN);
+    // Two in a window of 250 ms at ok, a third told rate.
+    assert!(ask_at(at).is_ok());
+    assert!(ask_at(at + Duration::from_millis(10)).is_ok());
+    let third = ask_at(at + Duration::from_millis(20)).unwrap_err();
+    assert_eq!(third.code, "rate");
+    assert!(ask_at(at + Duration::from_millis(260)).is_ok());
+    // Private: refused, unrun.
+    let runs = palm.runs.load(Ordering::SeqCst);
+    let private = Conditions {
+        private: true,
+        heat: HeatLevel::Ok,
+    };
+    let refused = faces
+        .ask(
+            &faces::palm_ask_line(),
+            &square,
+            at + Duration::from_secs(5),
+            &|| private,
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, "private");
+    assert_eq!(palm.runs.load(Ordering::SeqCst), runs);
+}
+
+#[test]
+fn the_hands_come_from_the_store_wherever_faces_does_or_both_by_path() {
+    let socket = Some("/run/x.sock");
+    // From the Store with the faces, no token of their own.
+    let store = Settings::from_flags(socket, None, None, None, ON)
+        .unwrap()
+        .unwrap();
+    assert_eq!(store.hands_models, Some((Origin::Store, Origin::Store)));
+    // Off: nothing.
+    assert_eq!(
+        Settings::from_flags(socket, None, None, None, Wanted::OFF),
+        Ok(None)
+    );
+    // By path, both, beside the Store's faces (a lamp check) or the faces by path.
+    for settings in [
+        Settings::from_flags(socket, None, None, None, ON).unwrap(),
+        Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
+    ] {
+        let by_path = Settings::with_hands_paths(settings, Some("/opt/p.nb"), Some("/opt/h.nb"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            by_path.hands_models,
+            Some((
+                Origin::Path("/opt/p.nb".into()),
+                Origin::Path("/opt/h.nb".into())
+            ))
+        );
+    }
+    // The faces by path and no hands given: none.
+    let dev = || Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap();
+    assert_eq!(dev().unwrap().hands_models, None);
+    assert_eq!(
+        Settings::with_hands_paths(dev(), None, None).unwrap(),
+        dev()
+    );
+    // One without the other, or without faces served: refused.
+    assert!(Settings::with_hands_paths(dev(), Some("/opt/p.nb"), None).is_err());
+    assert!(Settings::with_hands_paths(dev(), None, Some("/opt/h.nb")).is_err());
+    assert!(Settings::with_hands_paths(None, Some("/opt/p.nb"), Some("/opt/h.nb")).is_err());
+    // The Store's heads for the two ops.
+    assert_eq!(model::heads_for("palm"), ["palm-mediapipe"]);
+    assert_eq!(model::heads_for("hand"), ["hand-mediapipe"]);
+    let manifest = |op: &str, head: &str| {
+        model::manifest_for(
+            "m.nb",
+            b"bytes",
+            "id-1",
+            op,
+            head,
+            pai_npu::BOARD,
+            "Apache-2.0",
+        )
+    };
+    assert_eq!(
+        manifest("palm", "palm-mediapipe").check("palm", pai_npu::BOARD),
+        Ok(())
+    );
+    assert!(
+        manifest("hand", "palm-mediapipe")
+            .check("hand", pai_npu::BOARD)
+            .is_err()
+    );
+}
+
+#[test]
+fn the_hands_models_come_from_the_store_with_the_faces() {
+    let state = tempfile::tempdir().unwrap();
+    let (key, public) = store_key();
+    let shelf = Shelf::default();
+    shelve_both(&shelf, &key);
+    shelf.shelve(
+        &key,
+        "palm",
+        faces::PALM_HEAD,
+        faces::PALM_MODEL_FILE,
+        PALM_FILE,
+    );
+    shelf.shelve(
+        &key,
+        "hand",
+        faces::HAND_HEAD,
+        faces::HAND_MODEL_FILE,
+        HAND_FILE,
+    );
+    // The product's `on`, no token for the hands: theirs are fetched too.
+    let rig = from_store_with(state.path(), &shelf, vec![public], ON, true);
+    let started = Instant::now();
+    assert!(rig.faces.preload(started).is_err());
+    let waiting = rig
+        .faces
+        .ask(
+            &faces::palm_ask_line(),
+            &vec![0u8; faces::PALM_BYTES],
+            started,
+            &|| OPEN,
+        )
+        .unwrap_err();
+    assert_eq!(waiting.code, "unavailable");
+    // The detector's and the hands' two, each on its own thread.
+    assert_eq!(run(&rig.jobs), 3);
+    for (op, name, bytes) in [
+        ("palm", faces::PALM_MODEL_FILE, PALM_FILE),
+        ("hand", faces::HAND_MODEL_FILE, HAND_FILE),
+    ] {
+        let folder = state.path().join("models").join(op);
+        assert_eq!(std::fs::read(folder.join(name)).unwrap(), bytes);
+    }
+    let later = started + Duration::from_secs(3);
+    let palm = rig
+        .faces
+        .ask(
+            &faces::palm_ask_line(),
+            &vec![0u8; faces::PALM_BYTES],
+            later,
+            &|| OPEN,
+        )
+        .unwrap();
+    assert_eq!(palm.line["op"], "palm", "{}", palm.line);
+    let hand = rig
+        .faces
+        .ask(
+            &faces::hand_ask_line(),
+            &vec![0u8; faces::HAND_BYTES],
+            later,
+            &|| OPEN,
+        )
+        .unwrap();
+    assert_eq!(hand.line["op"], "hand", "{}", hand.line);
+    // A Store without them: the faces as before, the hands unavailable
+    // (the eyes then have no hands), fetched again later.
+    let bare = tempfile::tempdir().unwrap();
+    let shelf = Shelf::default();
+    shelve_both(&shelf, &key);
+    let rig = from_store_with(bare.path(), &shelf, vec![public], ON, true);
+    let _ = rig.faces.preload(Instant::now());
+    run(&rig.jobs);
+    let later = Instant::now() + Duration::from_secs(3);
+    assert_eq!(
+        rig.faces
+            .ask(&faces::ask_line(), &frame(), later, &|| OPEN)
+            .unwrap()
+            .line["ok"],
+        true
+    );
+    let refused = rig
+        .faces
+        .ask(
+            &faces::hand_ask_line(),
+            &vec![0u8; faces::HAND_BYTES],
+            later,
+            &|| OPEN,
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, "unavailable");
 }

@@ -150,6 +150,8 @@ class topics:
     """A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout…"""
     humans_familiar = Topic("humans/familiar")
     """How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised."""
+    humans_gestures = Topic("humans/gestures")
+    """A gesture seen: a person near the lamp raised a hand."""
     humans_hands_tracked = Topic("humans/hands/tracked")
     """A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints."""
     humans_hands_wanted = Topic("humans/hands/wanted")

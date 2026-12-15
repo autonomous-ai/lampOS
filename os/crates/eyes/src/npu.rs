@@ -510,7 +510,7 @@ pub fn faces_asker(socket: PathBuf, next_look: Option<NextLook>) -> Asker {
 
 /// One tensor's numbers from its raw little-endian bytes, through its
 /// quantisation (`q / 2^dfp`, `(q - zero) * scale`, or as they are).
-fn dequantise(described: &Value, raw: &[u8]) -> Result<Vec<f32>, String> {
+pub(crate) fn dequantise(described: &Value, raw: &[u8]) -> Result<Vec<f32>, String> {
     let (size, read): (usize, fn(&[u8]) -> f32) = match described["format"].as_str() {
         Some("i16") => (2, |b| f32::from(i16::from_le_bytes([b[0], b[1]]))),
         Some("u8") => (1, |b| f32::from(b[0])),
@@ -663,7 +663,7 @@ pub fn connect_now(socket: &Path) -> std::io::Result<UnixStream> {
 
 /// One ask on the socket at `socket`: `line`, then `bytes`; the answer's
 /// line and the bytes after it, all within `wait`.
-fn exchange(
+pub(crate) fn exchange(
     socket: &Path,
     line: &Value,
     bytes: &[u8],

@@ -1023,7 +1023,9 @@ heard", below); without that switch the eyes ask nothing of the encoders.
 
 **When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
 back to the eyes' own CPU model for that look, face or check, whatever the
-failure; no look is skipped. The CPU models (the detector, `--mouth-model`,
+failure; no look is skipped. The hands' two (`palm`, `hand`) have no CPU
+model: a failure leaves that look without hands, behind breakers of the
+same kind ("Gestures"). The CPU models (the detector, `--mouth-model`,
 `--recogniser`) are loaded at start in every mode and kept, as before: the
 eyes do not start without them, so a fallback never waits for a load. Each
 op also has its own breaker (`npu::Breaker`):
@@ -3212,6 +3214,83 @@ off nothing is declared, written or said. Code:
   camera/image` should show a message at least every 500 ms, the file at its
   path should decode as a JPEG of that moment, and the eyes' ten-second line
   should show no change in their time a look.
+
+### Gestures: `humans/gestures` and `humans/hands/tracked` (the hands on the NPU)
+
+A person near the lamp who raises a hand to it is said on `humans/gestures`
+(`pai_msgs::HumanGesture`: the kind, where the hand is and how large, how
+sure, never the picture or who), for the parts that answer it (the body,
+skills, attention). The eyes only say what they saw. Code:
+`crates/eyes/src/hands.rs` (the models' inputs and outputs, the fingers'
+rules), `gestures.rs` (the judging) and `hands_look.rs` (when, the asks, the
+bus). No switch: it runs wherever the NPU runs the faces (`PAI_EYES_NPU`, on
+in the product). The thumbs-up, the point and the wave come later: on the
+desk video below, the thumbs-up's rules said 1.9 an hour and the point's 12
+(the bar is 1), and the wave needs the body's points
+(`humans/bodies/tracked`) faster than the looks.
+
+- **Only while someone is near.** A look searches for hands only when it
+  found a near face (`who::NEAR_ENOUGH`, a face a tenth of the picture tall
+  or more), or while a computer wants a hand followed
+  (`humans/hands/wanted`). With nobody near, a look does nothing of this:
+  no input cut, no ask.
+- **On the NPU, never the CPU.** pai-npu's `palm` (MediaPipe's palm
+  detector, 192 square) and `hand` (its 21 hand landmarks, 224 square) on
+  the faces socket (npu.md, "`palm` and `hand`"). The palm detector looks at
+  a square 5.5 face widths across around the near face (from above the head
+  to the chest), cut from the look's own decoded frame at its full size: a
+  hand at the desk is three to five times larger in it than in the whole
+  frame. While a computer wants a hand, the whole frame too. Landmarks are
+  asked for the two surest palms at most. A failed or refused ask leaves the
+  look without hands, each op behind its own breaker (three failures in a
+  row, then one ask each 30 s); there is no CPU path.
+- **The fingers' rules** (`hands::pose`): an open palm is the four fingers
+  out (each bent under 40 degrees, its tip past 1.15 times its middle
+  joint's reach from the wrist) with the hand within 45 degrees of upright.
+  `hands::pose` also knows a thumbs-up and a point, which are not said yet.
+- **The judging** (`gestures::Gestures`): the same hand is followed from
+  look to look (within 2.5 palms). A raised hand is an open palm above the
+  neck (the face's bottom plus a quarter of its height) and beside the head,
+  its centre at least 0.8 face widths across from the face's middle
+  (`RAISED_BESIDE`): a hand over the face, at the mouth or in the hair is
+  not one. It is said when held five looks in a row (`HOLD_LOOKS`), the hand
+  moving no more than half its palm from look to look (`STILL_PALMS`): a
+  raised hand is held still, one passing on its way, or waving, is not.
+  Once, again only after the hand is seen without it three looks in a row
+  (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice) or is
+  gone for 0.7 s; a hand missed for a look keeps what it said. A hand outside the square
+  around the near face is not theirs. At four looks a second it is said 1 to
+  1.25 s after the hand is first seen raised.
+- **`humans/hands/tracked`** (`pai_msgs::HandTrack`, the hand a computer's
+  `look` at `hand` follows, control.md): one a look while a hand is wanted
+  and one is seen, the hand with the widest palm: its palm's centre (the
+  wrist and the four fingers' roots), the palm's width, whether it is open,
+  how sure. Nothing while none is wanted. While one is wanted the eyes look
+  four times a second, face or none (pai-control lets a hand go after a
+  second unheard).
+- **After the body is told.** The hands run at the end of the look, after
+  the face's place is sent to the body, so a face to follow is never late
+  for them; the look's next frame waits for them instead (a few
+  milliseconds of CPU and up to three asks of the NPU, each within 150 ms).
+- **The journal**, once a minute after a look that searched: `pai-eyes:
+  hands: N of M looks searched, P palms, H hands; gestures said: ...; NPU
+  failures: ...; CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50
+  ... ms`.
+- **Measured offline** (`lamp-vision-evals/data/gestures-baseline-20261215`,
+  the same models in float on the Mac and `tools/gestures/lamp_rules.py`,
+  this judging in Python, its numbers set on HaGRID's dev split and half the
+  AMI and HMDB video): on HaGRID's test stills with a near face, a raised
+  hand (an open palm or a stop) was said on 306 of 330 (92.7%; 306 of 400,
+  76.5%, of all, the rest without a near face); of 346 stills of other
+  gestures with a near face, none. On 5.3 hours of people at a desk or a
+  table who don't gesture at it, it was never said (the bar is 1 an hour):
+  133 minutes of AMI's close-ups (ES2004a, IS1009a), 56 of HMDB51's talk,
+  eat, drink, chew, smile, laugh and smoke, and 130 of this lamp's own
+  recordings of people at its desk (seated, working, head down, in dim
+  light, covering their face, arriving, an empty seat). The CPU around the
+  asks (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the
+  rules) took 1.6 ms a searching look on the office Mac, about 0.6% of a core
+  at four looks a second; nothing with nobody near.
 
 ### Who counts as someone at the lamp (`PAI_FACES_AT_DESK_ONLY=on`)
 
