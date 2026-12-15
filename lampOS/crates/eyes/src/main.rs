@@ -1434,6 +1434,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut epoch = 0u64;
     let mut port: Option<LinuxPort> = None;
     let permit = std::sync::Arc::new(lamp_eyes::permit::Permit::hear(permits)?);
+    let mut who_service = lamp_eyes::services::start(permit.clone(), who.is_some())?;
     // The receipt the voice asked for a close, said once the camera is shut.
     let mut receipt = lamp_eyes::permit::CloseReceipt::default();
     let mut retry_at = Instant::now();
@@ -1587,6 +1588,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // What the voice service asks: one line. Remembering is answered
         // once the prints are taken.
         if let Some(who) = who.as_mut() {
+            if let Some(server) = &mut who_service {
+                lamp_eyes::services::poll(server, &permit, who.known.as_ref(), KNOWN_FOR);
+            }
             for _ in 0..4 {
                 let Ok((mut stream, _)) = who.listener.accept() else {
                     break;
@@ -1633,16 +1637,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
                 let ask = ask_of(line.trim_ascii());
                 let reply = match ask {
-                    Some(Ask::Who) => match who
-                        .known
-                        .as_ref()
-                        .filter(|known| known.2.elapsed() < KNOWN_FOR)
-                    {
-                        Some((name, likeness, _)) => {
-                            serde_json::json!({"who": name, "likeness": likeness})
-                        }
-                        None => serde_json::json!({"who": null}),
-                    },
+                    Some(Ask::Who) => lamp_eyes::services::identity(who.known.as_ref(), KNOWN_FOR),
                     Some(Ask::List) => serde_json::json!({"people": who.people.names()}),
                     // Only lamp-cloud's ask, for the owner's page that sent
                     // them (`face.list`, #2192): with --photo-dir, the faces
