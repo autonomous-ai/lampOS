@@ -6,7 +6,7 @@
 //! servo port. This side only names a mood and a voice level; what moves, how
 //! far and whether at all is decided there.
 use crate::ring_wire::RingPhase;
-use std::{io, os::unix::net::UnixDatagram, path::PathBuf};
+use std::{io, path::PathBuf};
 
 /// The body's socket, when the service is to tell one. Unset: nothing is sent.
 pub const ENVIRONMENT: &str = "LAMP_BODY_MOOD_SOCKET";
@@ -765,6 +765,7 @@ impl Drop for EyesLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::net::UnixDatagram;
 
     /// #7689 (b): the care hold tells the body `{"quiet":true}` as often as
     /// a mood and `{"quiet":false}` once as it ends; with no hold, nothing.
