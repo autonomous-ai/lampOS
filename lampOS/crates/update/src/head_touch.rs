@@ -313,6 +313,17 @@ fn no_mode_overrides(
                 // Only where the round moves it aside from (sim-2's P2 on
                 // #7950): lamp-body's own folder under /etc.
                 if name == BODY && base == "etc/systemd/system" && folder == format!("{BODY}.d") {
+                    // Reachy has no head pads. Only this exact product override,
+                    // gated on the media unit, body marker and absent controls,
+                    // can substitute its Python body for the serial driver.
+                    if path.file_name() == Some("reachy.conf".as_ref())
+                        && text == include_str!("../../../deploy/robots/reachy-mini/body.conf")
+                        && inputs
+                            .text(&root.join("etc/systemd/system/lampos-reachy-media.service"))?
+                            .is_some()
+                    {
+                        continue;
+                    }
                     if installed.is_none() {
                         installed = Some(inputs.text(&root.join("etc/systemd/system").join(name))?);
                     }

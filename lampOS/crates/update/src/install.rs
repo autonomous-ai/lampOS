@@ -1118,6 +1118,13 @@ pub fn body_port(
     )
 }
 
+// R3 installs the media unit before the first signed install. Pollen owns
+// networking, time and accounting on this host, including on a later boot,
+// update round or reinstall with no explicit robot argument.
+fn pollen_host(root: &Path) -> bool {
+    on(root, "/etc/systemd/system/lampos-reachy-media.service").exists()
+}
+
 /// The name and time servers for the region the backend places the lamp
 /// in (#6256, #6414), read from [`REGION_FILE`]. `CN`: [`NAME_SERVERS`]
 /// in [`RESOLVCONF_PATH`] and [`TIMESYNCD`] written. Anything else, or a
@@ -1134,6 +1141,9 @@ pub fn region_servers(
     changed: &mut Vec<String>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
+    if pollen_host(root) {
+        return Ok(());
+    }
     // As the voice's `in_china`: only `CN`, trimmed.
     let china = fs::read_to_string(on(root, REGION_FILE)).is_ok_and(|text| text.trim() == "CN");
     match fs::read_to_string(on(root, RESOLVCONF_PATH)) {
@@ -1213,6 +1223,9 @@ pub fn sysstat_quiet(
     changed: &mut Vec<String>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
+    if pollen_host(root) {
+        return Ok(());
+    }
     let wrote = changed.len();
     for path in SYSSTAT_DROPINS {
         put(root, path, SYSSTAT_DROPIN.as_bytes(), 0o644, changed)?;
@@ -1267,6 +1280,9 @@ pub fn fast_time_sync(
     changed: &mut Vec<String>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
+    if pollen_host(root) {
+        return Ok(());
+    }
     let wrote = changed.len();
     put(root, FAST_TIME_PATH, FAST_TIME.as_bytes(), 0o644, changed)?;
     if changed.len() > wrote
@@ -1323,6 +1339,9 @@ pub fn sysstat_kept_removed(
     systemd_run: &mut dyn FnMut(&[&str]) -> Result<(), String>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Vec<String>, String> {
+    if pollen_host(root) {
+        return Ok(Vec::new());
+    }
     if fs::symlink_metadata(on(root, SYSSTAT_ON_PATH)).is_ok() {
         return Ok(Vec::new());
     }

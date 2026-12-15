@@ -10276,3 +10276,40 @@ fn the_product_voice_unit_names_no_9303_switch() {
         "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
     );
 }
+
+#[test]
+fn pollen_keeps_its_network_time_and_statistics_on_reinstall() {
+    let mut lamp = Lamp::new(188, &[]);
+    let unit = lamp.on("/etc/systemd/system/lampos-reachy-media.service");
+    fs::create_dir_all(unit.parent().unwrap()).unwrap();
+    let body = lamp.on("/etc/systemd/system/lamp-body.service.d/reachy.conf");
+    fs::create_dir_all(body.parent().unwrap()).unwrap();
+    let override_text = include_str!("../../../deploy/robots/reachy-mini/body.conf");
+    fs::write(&body, override_text).unwrap();
+    assert!(lamp.install().unwrap_err().contains("local override"));
+    fs::write(unit, "[Service]\n").unwrap();
+    let log = lamp.on("/var/log/sysstat/sa01");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    fs::write(&log, "keep").unwrap();
+    fs::write(lamp.on(install::RESOLVCONF_PATH), "Pollen\n").unwrap();
+    for _ in 0..2 {
+        lamp.install().unwrap();
+        assert_eq!(fs::read_to_string(&log).unwrap(), "keep");
+        assert_eq!(
+            fs::read_to_string(lamp.on(install::RESOLVCONF_PATH)).unwrap(),
+            "Pollen\n"
+        );
+        for path in [
+            install::TIMESYNCD_PATH,
+            install::FAST_TIME_PATH,
+            install::LEASE_HOOK_PATH,
+        ]
+        .into_iter()
+        .chain(install::SYSSTAT_DROPINS)
+        {
+            assert!(!lamp.on(path).exists(), "{path}");
+        }
+    }
+    fs::write(body, format!("{override_text}ExecStart=/bin/false\n")).unwrap();
+    assert!(lamp.install().unwrap_err().contains("local override"));
+}
