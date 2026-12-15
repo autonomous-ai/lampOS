@@ -32,11 +32,6 @@ Environment=PAI_SKILL_NEEDS=on
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
-# The eyes' known file: beside it, their `tellable`, read just before guard mode's named text
-# goes to the broker, so a yes taken back while it waited names nobody (#2562). Read only, as
-# lampos, under ProtectSystem=strict (/run/pai-eyes is 0755, `tellable` the eyes' 0600 file
-# of the same user); missing or unreadable, the text goes unnamed.
-Environment=PAI_CLOUD_KNOWN_FILE=/run/pai-eyes/known
 # What the app's Lamp 2 pages change after setup (25 Oct, for the first customer lamps: the app's setup
 # sends no time zone or name). Each passed from the app on lamp-0c89 (docs/lamp-runs.md): the time zone,
 # the person's name and the rename, through root's `pai-setup change` helper (#2851: the hello used the
@@ -50,7 +45,7 @@ Environment=PAI_SETTINGS_CHANGE=on
 Environment=PAI_CLOUD_TLS=on
 Environment=PAI_SETTINGS_WIFI=on
 # So the skills page loads skills as pai-skills does: its list loads each skill in this process
-# (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's
+# (pai_skills::load_each), and these four of pai-skills' switches change what loads. A connector's
 # grants (`gmail-read`, PAI_AGENT_SERVICES, task::grants_of), a made skill's own code (PAI_MADE_SCRIPTS,
 # task::origin_refuses), a write step (PAI_SKILL_WRITES) and a made skill's lamp-written limits left out
 # (PAI_MADE_SKILL_LOOSE): without them the page said "Doesn't load" of a skill pai-skills runs (16 Nov,
@@ -119,6 +114,9 @@ Environment=PAI_TASKS_SIGN_IN_APP=on
 # photo folder, the eyes asked, and the file removed after, answered or not; nothing of a photo leaves the lamp.
 Environment=PAI_PHOTO_FACES=on
 Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos
+# The eyes' who socket is asked, too, just before a named text (from an older sender) goes to the broker, whether each
+# one it names still said yes ({"tellable_check":[ids]}: a yes or no, no name), so a yes taken back while
+# it waited names nobody (#2562, #10152); no answer, the text goes unnamed.
 Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # Memory's narrow socket (A8, #6852; cloud.md "The faces it knows"): face.remove forgets the person's memories
 # too, never reading them. pai-memory.service opens it for this group.

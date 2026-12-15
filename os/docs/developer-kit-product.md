@@ -153,7 +153,8 @@ kit documents: `remember` (its `one_face` form too, which only narrows how
 the face is kept), `forget`, `list` and `who`. A program the kit
 deploys runs in the bridge's unit and is taken as the bridge is. With the
 kit off, or for any other request (a face from a photo and its questions,
-the waiting names, a visitor's yes), the eyes answer `{"error":"authority"}`.
+the waiting names, a visitor's yes, who is known and a check of a yes to
+being named, #10152), the eyes answer `{"error":"authority"}`.
 The eyes check only that the bridge asks, never who asked the bridge: while
 the kit is on, anyone who reaches the bridge's port (8765, no pairing), or any
 process on the lamp that can, may remember, forget, list and ask who through

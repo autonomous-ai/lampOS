@@ -48,7 +48,7 @@ measured yet: the dry run tested the tools, not the lamp.
   `passer_behind`, `screen_face` (a face on a poster or screen).
 - **The lamp's answer** is the name it holds at the end of each second,
   read from the recording's decision log (the same decision the voice
-  reads from the eyes' known-face file), or none.
+  reads from the eyes' answer to `{"known":true}`, #10152), or none.
 
 ### The rubric, defined
 
@@ -316,8 +316,9 @@ with the room as it is then: the "Ghosts" row is read from it.
    the product's arguments and environment and changes three: `--record
    on` added, `--people /var/lib/pai-eyes/eval-people.json` and
    `--who-socket /run/pai-eyes/eval-who.sock` in place of the lamp's
-   own, and `--known-file` left out so the voice is told no participant's
-   name. It restarts the eyes and waits for the journal to say they are
+   own, so the voice, asking the lamp's own who socket who is known
+   (#10152), finds no eyes there and is told no participant's name; a `--known-file` an older
+   unit still passes is left out. It restarts the eyes and waits for the journal to say they are
    recording (`vision-session-test.sh` checks it with stand-ins).
 3. Run the session as root, so it can reach the socket and the folder, and
    the eyes take its remembering: by hand they take a request from root in

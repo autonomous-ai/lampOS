@@ -959,7 +959,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         refusals_said: Instant,
         /// The one known at the lamp and the names that may be said, as the
         /// who socket answers them (`{"known":true}`, `{"tellable_check":…}`,
-        /// #10152): in memory alone, in place of the known file and its
+        /// #10152): in memory alone, in place of the old known file and its
         /// siblings.
         known_now: pai_eyes::known_now::KnownNow,
     }

@@ -3873,6 +3873,21 @@ started when none will. An older pai-cloud never says a check, and a newer
 lamp-update waits as before. Even when one is taken, the app follows the
 round on `update.status`, not on the check's reply.
 
+Who is known at the lamp (#10152) is another. The eyes no longer write
+their known file and its siblings in `/run/pai-eyes`; they answer
+`{"known":true}` and `{"tellable_check":[ids]}` on their who socket
+([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
+voice, pai-skills or pai-cloud: the old readers find no file and read
+nobody known, and the cloud sends guard mode's named text unnamed, until
+they are switched too. An older unit that still passes `--known-file` to
+new eyes starts them: the flag is taken and ignored, with a journal line.
+A new voice, pai-skills or pai-cloud beside older eyes: the eyes answer
+both asks with an error (`{"error":"not_understood"}`; or `authority` to
+pai-skills, from eyes that check callers but took nothing from it), which
+reads as nobody known and nothing tellable, never a stale name, and the voice's journal says
+the eyes refuse the ask or are too old to know it. Either way a known
+person is not named for that while, and nobody is named who should not be.
+
 Dependency order changes which side moves first; it does not remove the
 compatibility rule. The updater reads the managed base service files:
 drop-ins, aliases, symlinked units and dependency paths through external,

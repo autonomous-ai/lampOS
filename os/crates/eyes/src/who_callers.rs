@@ -222,7 +222,7 @@ pub fn takes(asker: Option<Asker>, ask: Option<&Ask>) -> bool {
 /// the hold, the one held unsure and the v2 record with the name): the
 /// voice's and root's by hand. The skills are given the name, its id and
 /// its age alone ([`pai_msgs::known::KnownAnswer::for_skills`]), as they
-/// read the known file.
+/// read the old known file.
 pub fn known_in_full(asker: Option<Asker>) -> bool {
     matches!(asker, Some(Asker::Voice | Asker::ByHand))
 }
