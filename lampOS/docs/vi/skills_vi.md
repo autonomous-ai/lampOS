@@ -6,6 +6,17 @@ Trang này chỉ dịch phần mới về kỹ năng tạo bằng giọng nói. 
 kế kỹ năng là [skills.md](../skills.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
 
+## Kiểm tra kỹ năng trước khi cập nhật
+
+`lamp-skills list --refusals` xuất JSON theo tên thư mục. Ví dụ,
+`{"room-humidity":{"missing_part":"air"}}` cho biết kỹ năng hợp lệ nhưng
+đèn thiếu cảm biến. Lỗi khi nạp có dạng `{"dance":{"other":"lý do"}}`.
+Bản cập nhật sản phẩm yêu cầu trình cập nhật cấp 16. Đèn cài trình cập nhật
+trước nếu cần. Khi chỉ thiếu bộ phận đã biết, đèn ghi tên kỹ năng và bộ phận
+rồi tiếp tục cập nhật. Nếu có lỗi khác khiến kỹ năng đang dùng không nạp
+được, đèn từ chối và chỉ nêu các lỗi đó. Thông báo dạng văn bản của phiên
+bản cũ không được miễn kiểm tra.
+
 ## Tạo bằng giọng nói (#1685, `LAMP_MAKE_SKILL=on`, bật trong sản phẩm)
 
 Từ fourteen-P15 (first builder đồng ý, 30/10 15:5x), `LAMP_MAKE_SKILL` bật trong sản phẩm. Kỹ năng do chính mô hình của đèn

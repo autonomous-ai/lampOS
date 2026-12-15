@@ -14544,6 +14544,18 @@ not a name!
         assert_eq!(invalid.missing(&["../voice".into()]), Some("../voice"));
     }
 
+    #[test]
+    fn skill_refusals_distinguish_missing_air_from_invalid_skills() {
+        let dir = tempfile::tempdir().unwrap();
+        needing(dir.path(), "dusty", r#"["air"]"#);
+        write_skill(dir.path(), "broken", "needs = [\"air\"]\nnot valid toml");
+        let parts = Parts::read(&dir.path().join("parts"), Some(&health_without_air()));
+        let listed = package::refusals_with_parts(dir.path(), &parts).unwrap();
+        let reasons: serde_json::Value = serde_json::from_str(&listed).unwrap();
+        assert_eq!(reasons["dusty"]["missing_part"], "air");
+        assert!(reasons["broken"]["other"].is_string(), "{listed}");
+    }
+
     /// #9668: with `LAMP_SKILL_NEEDS` on, a skill that needs a part the
     /// lamp's health says is not fitted is not loaded, and the journal is
     /// told why; its folder stays as it is.
