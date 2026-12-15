@@ -76,6 +76,12 @@ pub(crate) fn discard<T, P>(commands: &mut std::collections::VecDeque<T>, pendin
 pub(super) const FIRST_WORDS: usize = 4;
 
 pub(super) fn first(split: &mut Sentences, checking_numbers: bool) -> Option<String> {
+    // A period at the stream boundary can still be a decimal point or
+    // abbreviation. Let the sentence reader resolve it on the next event
+    // or at end of stream instead of slicing a complete line into two.
+    if !checking_numbers && split.pending().ends_with('.') {
+        return None;
+    }
     if checking_numbers {
         split
             .clause_unless(crate::live_fact::is_number)

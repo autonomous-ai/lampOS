@@ -9155,7 +9155,7 @@ async fn a_held_said_start_is_not_run_and_the_model_is_told_so() {
 
 /// #1712: with the first words cut, the answer's first piece is said once
 /// that many words have come, before its sentence ends; the rest of the
-/// sentence follows. Without it, the whole sentence.
+/// sentence follows. A sentence delivered whole stays together.
 #[tokio::test]
 async fn the_first_words_are_said_before_the_first_sentence_ends() {
     let pieces = || {
@@ -9174,11 +9174,19 @@ async fn the_first_words_are_said_before_the_first_sentence_ends() {
             ]
             .into(),
         ),
-        chats: Mutex::new([pieces(), pieces()].into()),
+        chats: Mutex::new(
+            [
+                pieces(),
+                vec![
+                    text("It is warm and sunny in Hanoi today."),
+                    Ok(ChatEvent::Done),
+                ],
+            ]
+            .into(),
+        ),
         ..Script::default()
     });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine;
+    let (mut engine, _, _) = scripted(script.clone());
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));

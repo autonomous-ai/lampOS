@@ -1167,7 +1167,9 @@ order is kept. A written turn is the same from the chat on.
 - **One output per turn** (#10529). The same cleaner removes tool syntax
   and bracketed directions across streaming boundaries. Every voice can
   begin at a clause, a closing question or exclamation mark, or four
-  complete words. Later pieces follow sentence order. No timer is added.
+  complete words. When a whole line arrives ending in a period, the
+  sentence reader resolves the period on the next event or stream end.
+  The live number check still runs before speech. No timer is added.
   A tool result goes back to the chat. The output path adds no canned
   completion, step-word retry, or second answer after a speaking handoff.
   An app or speaking skill that takes the turn owns its speech. A quoted

@@ -8415,4 +8415,6 @@ một câu trả lời. Bản ghi do người dùng yêu cầu và lời xác nh
 quyền phát của lượt đó. Không cần bật thêm công tắc. Văn bản truyền dần
 được lọc chỉ dẫn sân khấu và cú pháp gọi công cụ trước khi đọc. Đoạn đầu
 có thể bắt đầu ở ranh giới mệnh đề hoặc sau bốn từ hoàn chỉnh. Các đoạn
-sau phát theo thứ tự. Khi dừng, hệ thống bỏ ngay âm thanh đang chờ.
+sau phát theo thứ tự. Nếu đoạn đến trọn câu và kết thúc bằng dấu chấm,
+bộ tách câu đợi sự kiện kế tiếp hoặc kết thúc luồng để phân biệt dấu chấm
+với dấu thập phân. Khi dừng, hệ thống bỏ ngay âm thanh đang chờ.
