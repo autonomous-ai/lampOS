@@ -2799,6 +2799,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamp-robot-file"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "lamp-same-voice"
 version = "0.1.0"
 dependencies = [
