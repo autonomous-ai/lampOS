@@ -200,6 +200,31 @@ pub fn care_gesture(
     cue.filter(|&(gesture, lively)| !care_holds || (!lively && gesture == "nod"))
 }
 
+/// What one answer's gesture came to, decided once: what the body is asked
+/// for, and why. No word of the answer is kept, so it can go to the journal.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Reply {
+    pub gesture: Option<(&'static str, bool)>,
+    why: &'static str,
+    /// The gesture the care hold kept from the body.
+    held_back: Option<&'static str>,
+}
+
+impl Reply {
+    /// The answer's one journal line (goal 3: how many answers get a
+    /// gesture, and by which rule).
+    pub fn line(&self, turn: u64) -> String {
+        let name = self.gesture.map_or("none", |(name, _)| name);
+        let was = self
+            .held_back
+            .map_or(String::new(), |name| format!(", was {name}"));
+        format!(
+            "lamp-voice: reply gesture: turn {turn} {name} ({}{was})",
+            self.why
+        )
+    }
+}
+
 /// The gesture that goes with how an answer begins, as a person's head does:
 /// a nod with "yes", a shake with "no", a greeting with "hello", in English
 /// or Vietnamese. Most answers begin with none of these and get none.
@@ -416,6 +441,40 @@ impl Cue {
         }
         self.decided = true;
         cue_for(&self.opening)
+    }
+
+    /// As [`Cue::heard_lively`], answering once per turn, when the answer's
+    /// gesture is decided, also when it is none: what the body is asked for
+    /// after the care hold ([`care_gesture`]) and why.
+    pub fn decide(
+        &mut self,
+        turn: u64,
+        text: &str,
+        finished: bool,
+        now_us: u64,
+        care_holds: bool,
+    ) -> Option<Reply> {
+        let undecided = self.turn != Some(turn) || !self.decided;
+        let cue = self.heard_lively(turn, text, finished, now_us);
+        if !(undecided && self.decided) {
+            return None;
+        }
+        let gesture = care_gesture(care_holds, cue);
+        let held_back = match gesture {
+            None => cue.map(|(name, _)| name),
+            Some(_) => None,
+        };
+        let why = match cue {
+            Some(_) if held_back.is_some() => "care hold",
+            Some((_, true)) => "fill",
+            Some(_) => "opening",
+            None => "no cue",
+        };
+        Some(Reply {
+            gesture,
+            why,
+            held_back,
+        })
     }
 
     /// Fills drawn from `seed`.
@@ -1003,6 +1062,33 @@ mod tests {
             // Decided once: the rest of the answer gets nothing more.
             assert_eq!(cue.heard_lively(1, " More.", true, 0), None);
         }
+    }
+
+    #[test]
+    fn each_answer_is_decided_once_for_the_journal_also_when_it_gets_no_gesture() {
+        let mut cue = super::Cue::default();
+        assert_eq!(cue.decide(1, "Yes", false, 0, false), None);
+        let nod = cue.decide(1, ", I can", false, 0, false).unwrap();
+        assert_eq!(nod.gesture, Some(("nod", false)));
+        assert_eq!(
+            nod.line(1),
+            "lamp-voice: reply gesture: turn 1 nod (opening)"
+        );
+        assert_eq!(cue.decide(1, " do that.", true, 0, false), None);
+
+        let none = cue.decide(2, "The kettle is on.", true, 0, false).unwrap();
+        assert_eq!(none.gesture, None);
+        assert_eq!(
+            none.line(2),
+            "lamp-voice: reply gesture: turn 2 none (no cue)"
+        );
+
+        let held = cue.decide(3, "Hello to you.", true, 0, true).unwrap();
+        assert_eq!(held.gesture, None);
+        assert_eq!(
+            held.line(3),
+            "lamp-voice: reply gesture: turn 3 none (care hold, was greeting)"
+        );
     }
 
     #[test]

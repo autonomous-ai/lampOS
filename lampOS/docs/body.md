@@ -2424,6 +2424,12 @@ with "hihi"; the shy dip with "cảm ơn"; none for "không sao" and "không có
 gì", nor for a bare "có", which begins too many sentences that are not a
 yes.
 
+On a lamp with a body the voice writes one journal line when an answer's
+gesture is decided, with no word of the answer: `lamp-voice: reply gesture:
+turn 12 nod (opening)`, `turn 13 none (no cue)`, `turn 14 curious (fill)`,
+or `turn 15 none (care hold, was greeting)`. Counting them gives how many
+answers ask for a move; whether the move fits is for people to judge.
+
 Since 16 October (#985) the kept V1 emotions (above) are asked for the same
 way, checked before the nod and the shake: `surprised` with "wow", "whoa",
 "no way", "trời ơi"; `caring` with "oh no", "I'm sorry", "sorry to hear",
