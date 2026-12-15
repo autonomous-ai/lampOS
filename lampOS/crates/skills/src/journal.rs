@@ -78,14 +78,55 @@ pub fn hidden_now() -> BTreeSet<String> {
         .clone()
 }
 
+fn functions() -> &'static Mutex<BTreeSet<String>> {
+    static FUNCTIONS: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
+    FUNCTIONS.get_or_init(|| Mutex::new(BTreeSet::new()))
+}
+
+/// The functions of hidden skills (`seen_remarks`): a line naming one
+/// has its kinds blanked ([`redact`]), though the name itself says no kind
+/// and stays.
+pub fn hide_functions<'a>(names: impl IntoIterator<Item = &'a str>) {
+    let mut functions = functions()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    functions.extend(names.into_iter().map(str::to_owned));
+}
+
+/// The hidden skills' functions now.
+pub fn hidden_functions_now() -> BTreeSet<String> {
+    functions()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+/// Said in place of a kind on a line that names a hidden skill or its
+/// function.
+pub const KIND: &str = "\"<kind>\"";
+/// What a kind follows on a line: a call's `"kind":` and a stop's refusal
+/// of a kind none of them is (`none of these is "tired"`).
+const KIND_LEADS: [&str; 2] = ["\"kind\":", "none of these is "];
+
 /// `line` as the journal says it: as it is with `labels`, else with each of
-/// `hidden` as [`NEUTRAL`] and, on a line that named one or names
-/// `humans/doing_more`, each of [`READINGS`] as a whole word as [`READING`].
-pub fn redact(line: &str, hidden: &BTreeSet<String>, labels: bool) -> String {
+/// `hidden` as [`NEUTRAL`] and, on a line that named one, names one of
+/// `functions` or names `humans/doing_more`, each of [`READINGS`] as a
+/// whole word as [`READING`] and each kind given as [`KIND`]: a kind in
+/// another form than a hidden name ("seen drink", "Seen-Eat", "tired")
+/// still says what was seen (the RL HOLD on #10750).
+pub fn redact(
+    line: &str,
+    hidden: &BTreeSet<String>,
+    functions: &BTreeSet<String>,
+    labels: bool,
+) -> String {
     if labels {
         return line.to_owned();
     }
-    let named = hidden.iter().any(|name| line.contains(name.as_str()));
+    let named = hidden
+        .iter()
+        .chain(functions)
+        .any(|name| line.contains(name.as_str()));
     if !named && !line.contains(crate::SEEN_MORE_TOPIC) {
         return line.to_owned();
     }
@@ -98,7 +139,71 @@ pub fn redact(line: &str, hidden: &BTreeSet<String>, labels: bool) -> String {
     for word in READINGS {
         out = whole_words(&out, word, READING);
     }
+    for lead in KIND_LEADS {
+        out = kinds_blanked(&out, lead);
+    }
     out
+}
+
+/// `text` with the value after each `lead`, a quoted string or a list, as
+/// [`KIND`].
+fn kinds_blanked(text: &str, lead: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(lead) {
+        let after = at + lead.len();
+        out.push_str(&rest[..after]);
+        let value = &rest[after..];
+        let gap = value.len() - value.trim_start().len();
+        let end = match value[gap..].chars().next() {
+            Some('"' | '[') => value_end(&value[gap..]).map(|end| gap + end),
+            _ => None,
+        };
+        match end {
+            Some(end) => {
+                out.push_str(KIND);
+                rest = &value[end..];
+            }
+            None => rest = value,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where the quoted string or the list `value` begins with ends (just
+/// past it), or none when it never closes.
+fn value_end(value: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut escaped = false;
+    for (at, c) in value.char_indices() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                quoted = false;
+                if depth == 0 {
+                    return Some(at + 1);
+                }
+            }
+            continue;
+        }
+        match c {
+            '"' => quoted = true,
+            '[' => depth += 1,
+            ']' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(at + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// `text` with each `word` that stands alone (no letter, digit or `_` on
@@ -134,7 +239,10 @@ pub fn line(text: String) {
         let hidden = hidden()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        redact(&text, &hidden, false)
+        let functions = functions()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        redact(&text, &hidden, &functions, false)
     };
     std::eprintln!("{said}");
 }
@@ -150,6 +258,51 @@ mod tests {
             .collect()
     }
 
+    fn none() -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+
+    /// The RL HOLD on #10750: a kind sent in another form than a hidden
+    /// name, or a plain word, is blanked on a line naming a hidden skill
+    /// or its function, in a call's args and in a refusal.
+    #[test]
+    fn a_kind_in_any_form_is_never_named_with_the_switch_off() {
+        let functions: BTreeSet<String> = ["seen_remarks".to_owned()].into();
+        for kind in ["seen drink", "seen_tired", "Seen-Eat", "tired", "drinking"] {
+            let args = format!(r#"{{"how":"off","kind":"{kind}"}}"#);
+            let list = format!(r#"{{"how":"off","kind":["{kind}", "seen-celebrate"]}}"#);
+            let lines = [
+                format!(
+                    "lamp-skills: seen-tired Triggered: the model called seen_remarks with {args}, for [\"seen-tired\"]"
+                ),
+                format!(
+                    "lamp-skills: seen_remarks with {args} not run: Nothing changed: none of these is {kind:?}. The kinds are seen-celebrate, seen-drink; or leave the kind out."
+                ),
+                format!(
+                    "lamp-skills: seen_remarks with {args} not run: Say how: snooze, off or on."
+                ),
+                format!("lamp-skills: seen_remarks with {list} not run: Say how."),
+            ];
+            for line in &lines {
+                let said = redact(line, &four(), &functions, false);
+                for word in ["drink", "eat", "tired", "celebrat"] {
+                    assert!(!said.contains(word), "{word}: {said}");
+                }
+                assert!(said.contains(KIND), "{said}");
+                assert_eq!(redact(line, &four(), &functions, true), *line);
+            }
+        }
+        // Another skill's kind is as it was.
+        let other =
+            r#"lamp-skills: wellbeing_nudges with {"how":"off","kind":"water"} not run: Say how."#;
+        assert_eq!(redact(other, &four(), &functions, false), other);
+        // A kind that never closes is left as it is.
+        assert_eq!(
+            kinds_blanked(r#"seen_remarks "kind":"wat"#, "\"kind\":"),
+            r#"seen_remarks "kind":"wat"#
+        );
+    }
+
     #[test]
     fn a_seen_reaction_is_never_named_with_the_switch_off() {
         let lines = [
@@ -160,7 +313,7 @@ mod tests {
             "lamp-skills: seen-celebrate Asked: celebrate_seen rose",
         ];
         for line in lines {
-            let said = redact(line, &four(), false);
+            let said = redact(line, &four(), &none(), false);
             for word in crate::SEEN_PRODUCT
                 .iter()
                 .chain(["yawn", "yawn_seen", "celebrate_seen"].iter())
@@ -169,15 +322,15 @@ mod tests {
             }
             assert!(said.contains(NEUTRAL), "{said}");
             // On, as it was.
-            assert_eq!(redact(line, &four(), true), line);
+            assert_eq!(redact(line, &four(), &none(), true), line);
         }
         assert_eq!(
-            redact(lines[0], &four(), false),
+            redact(lines[0], &four(), &none(), false),
             "lamp-skills: a seen reaction Triggered: humans/doing_more has held for 0 s"
         );
         // Another skill's line is as it was, readings and all.
         let other = "lamp-skills: comfort-break Triggered: drank_seen above 1; yawn";
-        assert_eq!(redact(other, &four(), false), other);
+        assert_eq!(redact(other, &four(), &none(), false), other);
         // A word that only holds a reading's is left.
         assert_eq!(
             whole_words("yawning yawn_seen_x yawn.", "yawn", READING),
@@ -192,7 +345,12 @@ mod tests {
         for name in crate::SEEN_PRODUCT.iter().chain(["tired-glow"].iter()) {
             assert!(hidden.contains(*name), "{name}");
         }
-        let said = redact("lamp-skills: tired-glow Done: light: shown", &hidden, false);
+        let said = redact(
+            "lamp-skills: tired-glow Done: light: shown",
+            &hidden,
+            &none(),
+            false,
+        );
         assert_eq!(said, "lamp-skills: a seen reaction Done: light: shown");
     }
 }

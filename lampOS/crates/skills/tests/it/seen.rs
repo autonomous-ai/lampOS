@@ -283,6 +283,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         assert!(about.contains(word), "{word}: {about}");
     }
     assert!(about.ends_with(lamp_skills::STOP_KIND_LEAD), "{about}");
+    let functions: std::collections::BTreeSet<String> = ["seen_remarks".to_owned()].into();
     for kind in SEEN {
         let mut engine = Engine::new(seen(&SEEN), true);
         let run = engine
@@ -300,6 +301,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
             let line = lamp_skills::journal::redact(
                 &format!("lamp-skills: {} Triggered: {}", event.skill, event.why),
                 &hidden,
+                &functions,
                 false,
             );
             for word in ["drink", "eat", "tired", "celebrat"] {
@@ -311,20 +313,59 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
     // lamp-skills journals that refusal (main.rs, "not run: {why}") through
     // `journal::redact`: the kinds it lists are hidden names, so the line
     // names none of them (the pre-review's P3 on #10682).
-    let args = serde_json::json!({"how": "off", "kind": "dancing"});
-    let why = Engine::new(seen(&SEEN), true)
-        .tool("seen_remarks", &args, 0)
-        .err()
-        .unwrap();
-    assert!(why.starts_with("Nothing changed"), "{why}");
-    let hidden = SEEN.iter().map(|name| (*name).to_owned()).collect();
-    let line = lamp_skills::journal::redact(
-        &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
-        &hidden,
-        false,
-    );
-    for word in ["drink", "eat", "tired", "celebrat"] {
-        assert!(!line.contains(word), "{word}: {line}");
+    // A plain word ("tired", "drinking") is refused too, and neither the
+    // args nor the refusal's echo of it is journaled by name (the RL HOLD
+    // on #10750).
+    let hidden: std::collections::BTreeSet<String> =
+        SEEN.iter().map(|name| (*name).to_owned()).collect();
+    for kind in ["dancing", "tired", "drinking"] {
+        let args = serde_json::json!({"how": "off", "kind": kind});
+        let why = Engine::new(seen(&SEEN), true)
+            .tool("seen_remarks", &args, 0)
+            .err()
+            .unwrap();
+        assert!(why.starts_with("Nothing changed"), "{why}");
+        let line = lamp_skills::journal::redact(
+            &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
+            &hidden,
+            &functions,
+            false,
+        );
+        for word in ["drink", "eat", "tired", "celebrat"] {
+            assert!(!line.contains(word), "{word}: {line}");
+        }
+    }
+    // A variant of a kind ("seen drink", "seen_tired", "Seen-Eat") stops
+    // that kind, and its line journals the declared kind, hidden, never the
+    // variant (the RL HOLD on #10750).
+    for (variant, kind) in [
+        ("seen drink", "seen-drink"),
+        ("seen_tired", "seen-tired"),
+        ("Seen-Eat", "seen-eat"),
+    ] {
+        let mut engine = Engine::new(seen(&SEEN), true);
+        let run = engine
+            .tool(
+                "seen_remarks",
+                &serde_json::json!({"how": "off", "kind": variant}),
+                0,
+            )
+            .unwrap();
+        for name in SEEN {
+            assert_eq!(engine.stopped(name, 0), name == kind, "{variant}: {name}");
+        }
+        for event in &run.events {
+            assert!(!event.why.contains(variant), "{}", event.why);
+            let line = lamp_skills::journal::redact(
+                &format!("lamp-skills: {} Triggered: {}", event.skill, event.why),
+                &hidden,
+                &functions,
+                false,
+            );
+            for word in ["drink", "eat", "tired", "celebrat"] {
+                assert!(!line.contains(word), "{word}: {line}");
+            }
+        }
     }
 }
 

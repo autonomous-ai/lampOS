@@ -8129,6 +8129,24 @@ fn event(skill: &str, stage: SkillStage, why: String, allowed: Option<bool>) -> 
     }
 }
 
+/// The functions of each of `skills` the journal hides, its own and its
+/// stop's, kept out of the journal's kinds ([`journal::hide_functions`]).
+fn hide_functions_of(skills: &[Skill]) {
+    let hidden = journal::hidden_now();
+    journal::hide_functions(
+        skills
+            .iter()
+            .filter(|skill| hidden.contains(&skill.name))
+            .flat_map(|skill| {
+                skill
+                    .tool
+                    .as_deref()
+                    .into_iter()
+                    .chain(skill.stop.as_ref().map(|stop| stop.tool.as_str()))
+            }),
+    );
+}
+
 impl Engine {
     /// `skip_ask`: act without asking the Policy (`LAMP_SKILLS_ASK=skip`),
     /// but for a skill whose `[ask]` is the Policy's `hello`, which is
@@ -8149,6 +8167,7 @@ impl Engine {
                 })
                 .map(|skill| skill.name.as_str()),
         );
+        hide_functions_of(&skills);
         Self {
             generation: Arc::new(()),
             skills: skills.into_iter().filter(|skill| skill.enabled).collect(),
@@ -8733,6 +8752,7 @@ impl Engine {
             BTreeSet::new()
         });
         journal::hide(self.seen_more.iter().map(String::as_str));
+        hide_functions_of(&self.skills);
         self.carry_posture_once(dir);
         Ok(self.off.iter().cloned().collect())
     }
@@ -8851,6 +8871,7 @@ impl Engine {
     /// it lets go of what it held on the topic (the runs returned).
     fn hearing_changed(&mut self, kept: BTreeSet<String>, desk: bool) -> Vec<Run> {
         journal::hide(kept.iter().map(String::as_str));
+        hide_functions_of(&self.skills);
         let before = self.hearing_more();
         self.seen_more = kept;
         self.desk_noticing = desk;
@@ -9129,6 +9150,24 @@ impl Engine {
         let targets: Vec<String> = match &named {
             Some(named) => named.clone(),
             None => last.map_or_else(|| sharing.to_vec(), |one| vec![one]),
+        };
+        // The journal's line names each stopped skill's declared kind (else
+        // its name), never the kind as the model sent it: a variant ("seen
+        // drink", "Seen-Eat") is no hidden name (the RL HOLD on #10750).
+        let journaled;
+        let args = match (&named, args) {
+            (Some(_), Value::Object(given)) => {
+                let mut given = given.clone();
+                let words: Vec<&str> = kinds
+                    .iter()
+                    .filter(|(skill, _)| targets.contains(skill))
+                    .map(|(skill, declared)| declared.as_deref().unwrap_or(skill))
+                    .collect();
+                given.insert(STOP_KIND.into(), json!(words));
+                journaled = Value::Object(given);
+                &journaled
+            }
+            _ => args,
         };
         // What the person hears it is about: "these" for a skill's own, else
         // the one by its name, the kind named, or the group's.

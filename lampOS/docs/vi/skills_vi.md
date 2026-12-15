@@ -7772,7 +7772,12 @@ câu khác) trước khi lời gọi tới lamp-skills, không gọi mô hình l
   "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one", hoặc (từ
   kit-10682 lượt 1, #10682: "the posture hints" và "the break suggestions"
   đã dừng cả tám) "hint", "suggestion", "tip", "prompt" hay "alert"
-  (số ít hay số nhiều, `NOUNS`), hoặc trước từ của một loại khác như vậy,
+  (số ít hay số nhiều, `NOUNS`; giới hạn đã biết: cảnh báo của ứng dụng
+  khác mang từ của một loại, "mute the stand-up alerts from slack", "stop
+  the dinner alerts from doordash", "turn off the focus alerts", được đọc
+  là loại đó; việc này chỉ thu hẹp một lần dừng `wellbeing_nudges` mô hình
+  đã gọi, nên tác hại nhỏ, và `another_apps_alerts_name_no_kind` chỉ phủ
+  cảnh báo không có từ chỉ loại), hoặc trước từ của một loại khác như vậy,
   sau "and" hay "or" ("the water and eye nudges", danh sách cả hai,
   `["water","eyes"]`). Chỉ các loại hàm có, trọn từ, không phân biệt hoa
   thường. Cho `kind` đó, bỏ `all`. Từ chỉ loại ở chỗ khác không gọi tên gì
@@ -8032,7 +8037,7 @@ phản ứng với điều thấy được đọc nó, là kỹ năng sản ph�
 trong tệp `seen_more` của `--state-dir`, như lời đồng ý camera (tệp
 `camera`). Chưa có lời đồng ý, kể cả kỹ năng lõi, không trigger nào trên chủ
 đề này đúng, không `[[while]]` hay `sooner` nào đọc nó: nó như một chủ đề
-chưa nói gì, nên `unknown = "holds"` đúng trên nó. **Tên trong nhật ký** (bài đọc quyền riêng tư trên #8375): tên kỹ năng nói điều đã thấy, và nhật ký còn lại sau một lần quên, nên trừ khi `LAMP_SEEN_JOURNAL_LABELS=on` có trong môi trường của lamp-skills (đọc một lần lúc khởi động; không có trong unit nào), mọi dòng nhật ký của lamp-skills (Triggered, Asked, Answered, Done, từ chối, dừng hay tắt, lỗi) ghi `a seen reaction` thay cho kỹ năng đọc chủ đề này (bốn phản ứng với điều thấy, mọi kỹ năng được nạp có ghi nó, mọi tên có lời đồng ý `seen_more`), và trên dòng như vậy hay dòng nêu `humans/doing_more`, các số đọc nêu loại (`drank_seen`, `yawn`, …) ghi `a reading` (`lamp_skills::journal`; test `a_seen_reaction_is_never_named_with_the_switch_off`). Bus vẫn như trước. Nhật ký ghi `skill:NAME:
+chưa nói gì, nên `unknown = "holds"` đúng trên nó. **Tên trong nhật ký** (bài đọc quyền riêng tư trên #8375): tên kỹ năng nói điều đã thấy, và nhật ký còn lại sau một lần quên, nên trừ khi `LAMP_SEEN_JOURNAL_LABELS=on` có trong môi trường của lamp-skills (đọc một lần lúc khởi động; không có trong unit nào), mọi dòng nhật ký của lamp-skills (Triggered, Asked, Answered, Done, từ chối, dừng hay tắt, lỗi) ghi `a seen reaction` thay cho kỹ năng đọc chủ đề này (bốn phản ứng với điều thấy, mọi kỹ năng được nạp có ghi nó, mọi tên có lời đồng ý `seen_more`), và trên dòng như vậy hay dòng nêu `humans/doing_more`, các số đọc nêu loại (`drank_seen`, `yawn`, …) ghi `a reading` (`lamp_skills::journal`; test `a_seen_reaction_is_never_named_with_the_switch_off`). Trên dòng nêu kỹ năng như vậy hay hàm của nó (`seen_remarks`), mọi loại được đưa ghi là `"<kind>"`: giá trị `"kind":` của lời gọi (một từ hay danh sách) và lời từ chối "none of these is …" của hàm dừng, nên một loại gửi dưới dạng khác tên bị ẩn ("seen drink", "seen_tired", "Seen-Eat") hay một từ thường ("tired", "drinking") không bao giờ bị ghi tên vào nhật ký; và dòng Triggered của hàm dừng ghi loại đã khai của từng kỹ năng bị dừng, không bao giờ ghi chữ mô hình gửi (HOLD của RL trên #10750; test `a_kind_in_any_form_is_never_named_with_the_switch_off`, `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`). Bus vẫn như trước. Nhật ký ghi `skill:NAME:
 humans/doing_more not given to it: the owner hasn't said yes to its
 seen_more` một lần cho mỗi kỹ năng như vậy, chỉ ghi lại sau một lần đồng ý.
 Các lời đồng ý được đọc lúc khởi động và đọc lại cùng tệp off, trong vòng

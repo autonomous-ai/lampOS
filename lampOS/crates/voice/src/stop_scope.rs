@@ -645,7 +645,10 @@ mod tests {
     #[test]
     fn another_apps_alerts_name_no_kind() {
         let heard = "turn off the price alerts and the evening alerts";
-        assert_eq!(read(heard, &EVERY), Some(Scope::Kinds(vec!["wind-down".into()])));
+        assert_eq!(
+            read(heard, &EVERY),
+            Some(Scope::Kinds(vec!["wind-down".into()]))
+        );
         assert_eq!(
             set(heard, json!({"how":"off","all":true})),
             json!({"how":"off","kind":"wind-down"})
