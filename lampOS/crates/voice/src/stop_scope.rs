@@ -33,10 +33,11 @@
 //! kind only as "the dinner nudges" would; the journal line names it.
 //!
 //! A clear scope replaces the model's; a call the person did not speak, or
-//! the seen reactions' `seen_remarks` (#10682), is as the model made it. Whole words, any case, **English only for now**: a
-//! line in another language reads as nothing, so a Vietnamese lamp keeps
-//! the model's call until the owner has reviewed the map and its words are
-//! added. `lamp-skills` does what the call then carries.
+//! the seen reactions' `seen_remarks` (#10682), is as the model made it.
+//! Whole words, any case, **English only for now**: a line in another
+//! language reads as nothing, so a Vietnamese lamp keeps the model's call
+//! until the owner has reviewed the map and its words are added.
+//! `lamp-skills` does what the call then carries.
 
 use lamp_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
@@ -635,6 +636,24 @@ mod tests {
             let sent = json!({"how":"off","all":true});
             assert_eq!(set(heard, sent.clone()), sent, "{heard}");
         }
+    }
+
+    /// "alerts" is a noun other apps use too (the pre-review's P3 on
+    /// #10682): an alert of no kind's word names nothing, so in a line
+    /// naming another app's alerts beside a nudge's, only the nudge's kind
+    /// is read, never all.
+    #[test]
+    fn another_apps_alerts_name_no_kind() {
+        let heard = "turn off the price alerts and the evening alerts";
+        assert_eq!(read(heard, &EVERY), Some(Scope::Kinds(vec!["wind-down".into()])));
+        assert_eq!(
+            set(heard, json!({"how":"off","all":true})),
+            json!({"how":"off","kind":"wind-down"})
+        );
+        let heard = "turn off the price alerts";
+        assert_eq!(read(heard, &EVERY), None);
+        let sent = json!({"how":"off"});
+        assert_eq!(set(heard, sent.clone()), sent);
     }
 
     /// kit-10682 (#10682): the seen reactions' `seen_remarks` offers its

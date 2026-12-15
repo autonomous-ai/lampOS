@@ -307,6 +307,25 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
             }
         }
     }
+    // A kind not in the enum is refused with the kinds there are, and
+    // lamp-skills journals that refusal (main.rs, "not run: {why}") through
+    // `journal::redact`: the kinds it lists are hidden names, so the line
+    // names none of them (the pre-review's P3 on #10682).
+    let args = serde_json::json!({"how": "off", "kind": "dancing"});
+    let why = Engine::new(seen(&SEEN), true)
+        .tool("seen_remarks", &args, 0)
+        .err()
+        .unwrap();
+    assert!(why.starts_with("Nothing changed"), "{why}");
+    let hidden = SEEN.iter().map(|name| (*name).to_owned()).collect();
+    let line = lamp_skills::journal::redact(
+        &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
+        &hidden,
+        false,
+    );
+    for word in ["drink", "eat", "tired", "celebrat"] {
+        assert!(!line.contains(word), "{word}: {line}");
+    }
 }
 
 /// Nothing seen leaves the lamp through the reactions (#7668, the first
