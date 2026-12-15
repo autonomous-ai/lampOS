@@ -29,7 +29,7 @@ RX = {
                               r"the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS\))"),
     # #9992: a due reminder said as the lamp's fixed line (journal_counts keeps it count-only).
     "reminder_fixed": re.compile(r"request \d+: a due reminder is said as the lamp's own line, no chat asked \(LAMP_REMINDER_SAID_FIXED\)"),
-    "name_carried": re.compile(r"request \d+ is said by the name of request \d+ \(LAMP_SECOND_NAME_CARRIES\)"),
+    "name_carried": re.compile(r"request \d+ is said by the name of request \d+(?:: [^()]+)? \(LAMP_SECOND_NAME_CARRIES\)"),   # the why kept or not
     "name_joined": re.compile(r"request \d+ is said by the name of request \d+ \(LAMP_CALLED_NAME_JOINS\)"),   # #10108
     # #10108 (Reviewer 3, 11 Dec): one face in view at each line, a room not quiet: not joined, by design.
     "name_one_face_not_joined": re.compile(r"request \d+ is not said by the name of request \d+: one face in view at each, "

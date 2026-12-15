@@ -14,6 +14,10 @@ GRAMMAR = {
     "heard": re.compile(PREFIX + r"request (\d+) heard (\d+) words(?:, the last (\d+) ms after the line ended)?$"),
     "answered": re.compile(PREFIX + r"request (\d+): its answer is played: (.+)$"),
     "held": re.compile(PREFIX + r"request (\d+): its answer is held back: (.+)$"),
+    # A carried line let out over the one rule's hold writes no played/held line; this fixed line is its verdict
+    # (second_provider.rs, `heeded = None`; journal_counts keeps it whole since #10671).
+    "let_out": re.compile(PREFIX + r"request (\d+): (?:said by a called name held with the look|after a called name held "
+                          r"with the look, within the call's carry): the call's line, let out \(LAMP_NAME_ALONE_LOOKS\)$"),
     "first_audio": re.compile(PREFIX + r"request (\d+) first answer audio (\d+) ms(?: after the words were heard)?$"),
     "speaker": re.compile(PREFIX + r"request (\d+) piece (\d+) handed to the speaker: (\d+) ms of audio$"),
 }
@@ -110,6 +114,8 @@ def requests(events):
                 q["heard_at"], q["words"] = ts, int(match[2])
                 if match[3] is not None:
                     q["input_end"] = ts - int(match[3]) / 1000.0
+        elif kind == "let_out":
+            q["verdicts"].append((ts, "answered", "call"))
         elif kind in ("answered", "held"):
             reason = kind_of(match[2]) if kind == "answered" else "held"
             q["verdicts"].append((ts, kind, reason))

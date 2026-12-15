@@ -41,6 +41,14 @@ Which rule held a line meant for an answer (#10173): `journal_counts.py` keeps a
 alone (`(LAMP_SIMPLE_CALL)`, `(#4285)`: a switch name or an issue number the voice writes, never the reason's
 words; anything after the tag keeps plain `held`), each scored line carries it as `held_by`, and `ab_report.py`
 prints per arm `scene A held, by rule: LAMP_SIMPLE_CALL n, …` (an untagged hold is `other`).
+A name's join (`LAMP_SECOND_NAME_CARRIES`) keeps its why whole, both `request N is said by the name of request M:
+{why}` and `… is not said by …: {why}; it is judged as its own`, but only when the why is in the closed grammar of
+the voice's own phrases (face counts, cosines, request numbers and ms; `journal_counts.CARRIES_WHY` / `_NOT`). Any
+other said-by why keeps the count-only line, and any other not-said line is dropped. A line let out after a called
+name held with the look (`… the call's line, let out (LAMP_NAME_ALONE_LOOKS)`) is kept whole. It is that line's only
+verdict, because the voice writes no `its answer is played` or `held back` line for it, so evaluation scores it as
+answered, its reason `call` (#10671). Journals exported before this change lack the line, and such a line stays
+`unknown` there.
 It also prints, per arm, each bare call (B, G) the body moved for by 1 s after its end (`gesture called`, the
 body's own line, not the voice's), and the A/B compared per scripted line with McNemar's exact sign test (#10173).
 Its goal line counts a line meant for an answer bad when it is not answered within 5 s of its end (`ANSWER_WITHIN_S`:
