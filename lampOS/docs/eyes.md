@@ -113,7 +113,14 @@ unit from before it still passes `--permit-socket` to the eyes, which is
 taken once and ignored, and still sets `LAMP_EYES_PERMIT_SOCKET` to the
 socket's path, which the voice takes as before for "given eyes" and says once
 it no longer uses. The eyes subscribe as they start; after a start the camera
-opens with the voice's next yes, within 0.5 s.
+opens with the voice's next yes, within 0.5 s. Two dev lamps keep the socket
+for now: lamp-4ace's and lamp-52e6's own units (`deploy/lamp-4ace`,
+`deploy/lamp-52e6`, owned by first and fifth) pin October voice and eyes
+builds that pair over it, and are left as they are until both parts are
+re-pinned together; one re-pinned alone would leave the camera shut there
+(`only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket`, and the
+socket's row in `tools/private-path-check/paths.tsv` stays `keep` until
+then).
 
 **Only the voice service is heard there.** Any part in the bus's group
 (`lampos`: lamp-skills, lamp-cloud, lamp-tasks' agents and the rest) and

@@ -42,7 +42,7 @@
 /run/lampos-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/lampos-eyes/known	move	who
 /run/lampos-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
-/run/lampos-eyes/permit.sock	moved	camera grant: voice/camera_permit, taken only from lamp-voice.service as root by each message's kernel-named sender (the bus's writers checked) (#10764; the owner's strict topics, #10152 c7726864919)
+/run/lampos-eyes/permit.sock	keep	the product no longer names it: the camera's grant is voice/camera_permit, taken only from lamp-voice.service as root by each message's kernel-named sender (#10764; the owner's strict topics, #10152 c7726864919). Only lamp-4ace's and lamp-52e6's own units still name it: they pin October voice and eyes builds that pair over it; moved once their owners (first, fifth) re-pin both parts together (ruled c7722683408)
 /run/lampos-eyes/present	moved	who: eyes/near (#10353)
 /run/lampos-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)
 /run/lampos-eyes/sight.jpg	move	camera
