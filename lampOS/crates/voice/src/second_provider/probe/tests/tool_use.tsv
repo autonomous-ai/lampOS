@@ -1,0 +1,200 @@
+timer	set_timer	Set a timer for five minutes.
+timer	set_timer	Hey Lamp, start a three minute timer.
+timer	set_timer	Give me a ten minute countdown.
+timer	set_timer	Put a timer on for half an hour.
+timer	set_timer	Timer, ninety seconds please.
+timer	set_timer	Start a timer for one hour and fifteen minutes.
+timer	set_timer	I need a four minute timer for my tea.
+timer	set_timer	Could you time me for two minutes?
+timer	set_timer	Set a pasta timer for eleven minutes.
+timer	set_timer	Run a forty second countdown.
+timer	set_timer	Count down from six minutes, please.
+timer	set_timer	Set a timer for a quarter of an hour.
+timer	set_timer	Can you start an eight minute timer now?
+timer	set_timer	Start a timer for twenty five minutes of focus.
+timer	set_timer	Set a thirty second timer for stretching.
+timer	set_timer	Hey, a timer for fifty minutes would be great.
+timer	set_timer	Give me a two hour timer.
+timer	set_timer	I want a countdown of one hundred seconds.
+timer	set_timer	Put twelve minutes on the timer.
+timer	set_timer	Set a timer for a minute and a half.
+timer	set_timer	Start a twenty second timer, please.
+timer	set_timer	A seven minute timer for eggs, please.
+timer	set_timer	Set a forty five minute work timer.
+timer	set_timer	Could you start a sixty second timer?
+reminder	set_reminder	Remind me tomorrow at nine in the morning to call Jo.
+reminder	set_reminder	Set a reminder for Friday at noon to buy bread.
+reminder	set_reminder	At three this afternoon remind me to drink water.
+reminder	set_reminder	Please remind me to check the oven at six tonight.
+reminder	set_reminder	Tomorrow at eight a.m., remind me to put out the bins.
+reminder	set_reminder	Set a reminder to feed the cat at five tonight.
+reminder	set_reminder	Remind me on Saturday at ten a.m. to pick up the parcel.
+reminder	set_reminder	At seven tonight remind me to read a chapter.
+reminder	set_reminder	Remind me to phone my sister at eleven tomorrow morning.
+reminder	set_reminder	Can you remind me at noon tomorrow to take a break?
+reminder	set_reminder	Set a reminder to water the fern tomorrow at four p.m.
+reminder	set_reminder	At nine tonight I need a reminder to charge my bike.
+reminder	set_reminder	Remind me to send the invitation next Tuesday at three p.m.
+reminder	set_reminder	Please remind me to collect my coat on Friday at two p.m.
+reminder	set_reminder	Tomorrow at half past seven in the morning remind me to stretch.
+reminder	set_reminder	Make a reminder for Sunday at noon to plan meals.
+reminder	set_reminder	Remind me at five tomorrow afternoon to pack the tickets.
+reminder	set_reminder	On Thursday at eleven a.m. remind me to check the mail.
+reminder	list_reminders	What reminders do I have set?
+reminder	list_reminders	Read me my current reminders.
+reminder	list_reminders	Are there any timers running right now?
+reminder	list_reminders	Tell me what's on my reminder list.
+reminder	list_reminders	Do I have a reminder for tomorrow?
+reminder	list_reminders	List my active timers please.
+light	light_on	Switch on your light.
+light	light_on	Hey Lamp, turn the light on.
+light	light_on	Could you light up your ring?
+light	light_on	Put your light on for me please.
+light	light_off	Turn your light off.
+light	light_off	Switch off the lamp light, please.
+light	light_off	Can you turn off your ring light?
+light	light_off	Lights off on your lamp, please.
+light	light_brighter	Make your light brighter.
+light	light_brighter	Turn up the brightness a notch.
+light	light_brighter	Brighten your ring a little please.
+light	light_brighter	Increase the brightness of your lamp.
+light	light_dimmer	Dim your light a little.
+light	light_dimmer	Will you lower your brightness?
+light	light_dimmer	Make the lamp a bit dimmer.
+light	light_dimmer	Turn your ring brightness down one step.
+light	light_warmer	Make your light warmer.
+light	light_warmer	Warm up the colour of your lamp a bit.
+light	light_warmer	A little warmer on the light please.
+light	light_warmer	Shift your ring to a warmer white.
+light	light_cooler	Cool the colour of your light.
+light	light_cooler	Make your lamp a cooler white.
+light	light_cooler	Can you go one step cooler on the light?
+light	light_cooler	Turn your ring light a little cooler.
+volume	volume_up	Turn your volume up.
+volume	volume_up	Speak a little louder please.
+volume	volume_up	Can you raise the speaker volume?
+volume	volume_up	Hey Lamp, make your voice louder.
+volume	volume_up	Increase the volume one step.
+volume	volume_up	Turn up your sound a notch.
+volume	volume_up	A bit louder on your speaker, please.
+volume	volume_down	Lower your volume.
+volume	volume_down	Please speak more quietly.
+volume	volume_down	Turn your sound down a bit.
+volume	volume_down	Could you make your voice quieter?
+volume	volume_down	Take the volume down a notch.
+volume	volume_down	Reduce your speaker volume please.
+volume	volume_down	Hey Lamp, turn yourself down a bit.
+volume	volume_mute	Mute your speaker.
+volume	volume_mute	Turn off your sound, please.
+volume	volume_mute	Mute the volume now.
+volume	volume_unmute	Unmute your speaker.
+volume	volume_unmute	Please bring your sound back.
+volume	volume_unmute	Turn your volume back on after muting.
+memory	remember	Remember that my favourite colour is teal.
+memory	remember	Please remember my dog is called Pickle.
+memory	remember	Save this in your memory, I prefer oat milk.
+memory	remember	Remember for next time that my bike is red.
+memory	remember	Keep in mind for future chats that I play the cello.
+memory	remember	Please save that my favourite fruit is a mango.
+memory	remember	Remember that I call my desk the cockpit.
+memory	remember	I want you to remember that I collect stamps.
+memory	remember	Store this fact about me, I like green tea.
+memory	remember	Remember that my favourite season is autumn.
+memory	recall	What do you remember about my dog?
+memory	recall	Look up my favourite colour in your memory.
+memory	recall	What have I told you before about my weekend plans?
+memory	recall	Can you recall the name of my cat from our past chats?
+memory	recall	Check your memory for my favourite dessert.
+memory	recall	What did I tell you last time about my bike?
+memory	recall	Recall what I said about my job.
+memory	recall	What kind of tea did I ask you to remember?
+memory	recall	Search your memories for what I told you about my garden.
+memory	recall	What do you have saved about my music lessons?
+skills	use_skill	Show me your dance skill.
+skills	use_skill	Do a little dance for me.
+skills	use_skill	Please run a light show.
+skills	use_skill	Play your light show skill.
+skills	use_skill	Nod your head for me.
+skills	use_skill	Move your head to the left.
+skills	use_skill	Run the guard mode skill.
+skills	use_skill	Start keeping watch for me.
+skills	use_skill	Show me your happy dance.
+skills	use_skill	Use the move skill to shake your head.
+skills	use_skill	Please turn off the stretch break nudges.
+skills	use_skill	Turn my water reminders skill back on.
+skills	use_skill	Use the light scene skill for reading.
+skills	use_skill	Show me one of your light scenes.
+skills	use_skill	Point your light down at my desk.
+skills	use_skill	Run the point light skill.
+camera	take_a_look	Look at my desk and tell me what you see.
+camera	take_a_look	What colour is the mug I'm holding up?
+camera	take_a_look	Use your camera to see how many fingers I'm showing.
+camera	take_a_look	Can you see a book in front of you right now?
+camera	take_a_look	Take a look and describe my shirt.
+camera	take_a_look	Read the word on this card I'm showing you.
+camera	take_a_look	Have a look at the thing in my hand.
+camera	take_a_look	Which of these two pencils is longer? Look now.
+camera	take_a_look	Look at the table. Is there a glass on it?
+camera	take_a_look	What number am I holding up to the camera?
+camera	take_a_look	Look at me, am I wearing glasses?
+camera	take_a_look	Take a look and tell me what colour this pen is.
+camera	take_a_look	Check the camera and tell me if anyone is in view.
+camera	take_a_look	What shape am I showing you right now?
+camera	take_a_look	Use your eyes to count the cups on the desk.
+camera	take_a_look	Look at this page and read the title to me.
+tasks	start_agent_task	Ask your agent to draft a project plan for a community garden.
+tasks	start_agent_task	Have the agent prepare a comparison of three electric bikes.
+tasks	start_agent_task	Give your agent a task to research train routes across Spain.
+tasks	start_agent_task	Send the agent a job to outline a beginner course on pottery.
+tasks	start_agent_task	Hand this to your agent, write a packing checklist for Iceland.
+tasks	start_agent_task	Start an agent task to plan a weekend in Kyoto.
+tasks	start_agent_task	Ask the agent to draft a budget for a small book club.
+tasks	start_agent_task	Have your agent research three quiet mechanical keyboards.
+tasks	start_agent_task	Delegate a task to your agent to compare solar panel options.
+tasks	start_agent_task	Please start a task for the agent to draft a hiking guide.
+tasks	start_agent_task	Get your agent to prepare a reading list about astronomy.
+tasks	start_agent_task	Ask your agent to design a weekly study schedule.
+tasks	start_agent_task	Give your agent the job of writing a play about a fox.
+tasks	start_agent_task	Have the agent collect ideas for a school art fair.
+tasks	start_agent_task	Start an agent task to draft a speech about trees.
+tasks	start_agent_task	Send your agent a request to compare digital pianos.
+chat	none	Hello there, how are you?
+chat	none	Thanks for helping.
+chat	none	Tell me a short joke about a pear.
+chat	none	What is seven times eight?
+chat	none	Why is the sky blue?
+chat	none	Give me a rhyme for moon.
+chat	none	How do you say good morning in French?
+chat	none	Tell me a two sentence story about a fox.
+chat	none	What's the opposite of heavy?
+chat	none	What is a prime number?
+chat	none	Can you explain what a timer does?
+chat	none	What's the difference between a timer and a reminder?
+chat	none	I don't want a timer. What's five minutes in seconds?
+chat	none	Give me an example of a polite reminder in words only.
+chat	none	Don't set anything. How many minutes are in two hours?
+chat	none	Why do bulbs get warm?
+chat	none	What does colour temperature mean?
+chat	none	Don't dim the light, just explain what dim means.
+chat	none	What is a decibel?
+chat	none	How does a loudspeaker work?
+chat	none	No volume change please. What does mute mean?
+chat	none	What is a camera lens?
+chat	none	Without looking, describe a typical pencil.
+chat	none	What is a photographic negative?
+chat	none	Why do people keep diaries?
+chat	none	Explain short term memory in simple words.
+chat	none	Don't save this, just spell the word banana.
+chat	none	What is a useful skill to learn for cooking?
+chat	none	What does it mean to delegate a task?
+chat	none	Don't send anything to an agent. Give me one idea for a picnic.
+chat	none	Write me a haiku about rain.
+chat	none	How many sides does a hexagon have?
+chat	none	What is the capital of Japan?
+chat	none	Say hello in Italian.
+chat	none	Can you tell me a fun fact about bees?
+chat	none	What's a synonym for happy?
+chat	none	Describe the smell of fresh bread.
+chat	none	What is half of eighty?
+chat	none	Why do leaves change colour?
+chat	none	Good morning, Lamp.
