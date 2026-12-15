@@ -46,6 +46,14 @@ The installer starts the target only after provisioning has created
 and owner settings separately, then start `sudo systemctl start lampos.target`.
 Do not fake setup completion. The Lamp Wi-Fi hotspot is disabled here.
 
+Reachy has no microphone slide. `lampos-reachy-privacy.service` runs the
+product `lamp-controls` publisher without pins, touch input or a physical
+Controls marker. Voice and Ears use the existing `no-slide` route. Voice
+requires fresh `controls/state` and its controller's permission. It keeps
+software mute in `/var/lib/lampOS/voice/mute/record.json`. Ears requires
+Voice's fresh lease. A stopped publisher or a mute closes capture. Service
+status alone cannot confirm microphone access.
+
 Voice and ears use private ALSA aliases on card Audio. The camera and both
 audio streams wait for Pollen to confirm release. The body runs separately
 using the local daemon. To return the devices, run

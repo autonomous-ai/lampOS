@@ -42,6 +42,14 @@ Trình cài chỉ khởi động các dịch vụ sau khi thiết lập tạo
 nói và chủ sở hữu riêng, sau đó chạy `sudo systemctl start lampos.target`.
 Không tự tạo tệp báo hoàn tất. Điểm phát Wi-Fi của Lamp bị vô hiệu hóa.
 
+Reachy không có công tắc micrô. Dịch vụ `lampos-reachy-privacy.service`
+chạy `lamp-controls` để phát trạng thái mà không đọc GPIO hay cảm ứng.
+Voice và Ears cùng dùng chế độ `no-slide`. Voice cần bản tin `controls/state`
+còn hiệu lực và sự cho phép của bộ điều khiển. Trạng thái tắt micrô được lưu
+tại `/var/lib/lampOS/voice/mute/record.json`. Ears chỉ thu khi Voice còn cấp
+quyền. Khi tắt micrô hoặc mất bản tin mới, cả hai ngừng thu. Chỉ xem trạng
+thái dịch vụ chưa đủ để xác nhận micrô hoạt động.
+
 Giọng nói và tai dùng bí danh ALSA riêng cho thẻ Audio. Camera và âm thanh
 chờ Pollen xác nhận bàn giao. Để trả thiết bị, chạy
 `sudo systemctl stop lampos.target` và kiểm tra `released: false` bằng

@@ -19,7 +19,7 @@ systemctl cat "$daemon" >/dev/null || die "Pollen daemon missing"
 exec 9>/run/lock/lampos-reachy-install
 flock -n 9 || die "another installation is running"
 if systemctl is-active --quiet lampos.target lamp-voice.service lamp-eyes.service \
-    lamp-ears.service lamp-body.service lampos-reachy-media.service; then
+    lamp-ears.service lamp-body.service lampos-reachy-media.service lampos-reachy-privacy.service; then
     die "stop lampos.target before reinstalling"
 fi
 [[ -s $key && -x $bin/lamp-update ]] || die "missing public key or updater"
@@ -79,15 +79,16 @@ fi
 if [[ ! -e $etc/update/key.pub ]]; then install -m644 "$key" "$etc/update/key.pub"; fi
 install -m644 "$here"/reachy/{media.py,asound.conf} "$home/"
 # The media unit also identifies this Pollen-managed host to lamp-update.
-install -m644 "$here/reachy/lampos-reachy-media.service" "$units/"
+install -m644 "$here"/reachy/lampos-reachy-{media,privacy}.service "$units/"
+deploy=$here/../../lampOS/deploy/robots/reachy-mini
 dropin() {
     install -d "$units/$1.d"
-    local dest="$units/$1.d/reachy.conf"
+    local dest="$units/$1.d/${2:-reachy}.conf"
     cat >"$dest.new"
     mv -f "$dest.new" "$dest"
 }
 if has body; then
-    dropin lamp-body.service <"$here/../../lampOS/deploy/robots/reachy-mini/body.conf"
+    dropin lamp-body.service <"$deploy/body.conf"
 else
     printf '[Unit]\nConditionPathExists=%s/parts/body\n' "$etc" | dropin lamp-body.service
 fi
@@ -102,8 +103,10 @@ for part in voice ears eyes; do
             ears) echo 'ExecStartPre=' ;;
             eyes) echo 'UnsetEnvironment=LAMP_EYES_NPU' ;;
         esac
-        if [[ $part != eyes ]]; then echo "Environment=ALSA_CONFIG_PATH=$home/asound.conf"; fi
     } | dropin "lamp-$part.service"
+done
+for part in voice ears; do
+    dropin "lamp-$part.service" reachy-privacy <"$deploy/privacy.conf"
 done
 # No Lamp serial driver, UVC reset, NPU, setup AP or Lamp board peripherals.
 for unit in body-port eyes-camera@ npu setup setup-recover setup-wifi-restore \
@@ -117,6 +120,9 @@ systemctl daemon-reload
 "$bin/lamp-update" install --channel-url "$channel" --key-file "$etc/update/key.pub" \
     --setup off --robot "$profile"
 cmp "$profile" "$etc/robot.toml"
+arm64 /opt/lampOS/controls/current/lamp-controls
+grep -q -- ' --controls-mute /var/lib/lampOS/voice/mute/record.json ' "$units/lamp-voice.service" ||
+    die "voice lacks its persistent mute record"
 for part in voice ears eyes body light air controls expression; do
     marker=$etc/parts/$part
     if has "$part"; then
@@ -134,6 +140,7 @@ if [[ ! -f /var/lib/lampos-setup/done ]]; then
 fi
 start_robot() {
     systemctl start lampos.target || return 1
+    systemctl is-active --quiet lampos-reachy-privacy.service || return 1
     for part in $parts; do
         systemctl is-active --quiet "lamp-$part.service" || return 1
     done

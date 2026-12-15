@@ -38,6 +38,9 @@ for name in ("voice", "eyes", "ears", "body"):
         shutil.copy("/bin/true", dest / ("lamp-" + name))
     else:
         (parts / name).unlink(missing_ok=True)
+controls = Path("/opt/lampOS/controls/current")
+controls.mkdir(parents=True, exist_ok=True)
+shutil.copy("/bin/true", controls / "lamp-controls")
 for pattern in ("*.service", "*.target", "*.slice", "*.socket"):
     for unit in Path("/src/lampOS/deploy/product").glob(pattern):
         shutil.copy(unit, "/etc/systemd/system")
@@ -47,7 +50,8 @@ cat >/tmp/tools/systemctl <<'SH'
 echo "$*" >>/tmp/calls
 case $1 in
     cat) [[ $2 == reachy-mini-daemon.service ]] ;;
-    is-active) [[ $3 != lampos.target && -f /etc/lampOS/parts/${3:5:-8} && ! -f /tmp/fail ]] ;;
+    is-active) [[ $3 != lampos.target && ! -f /tmp/fail &&
+        ( $3 == lampos-reachy-privacy.service || -f /etc/lampOS/parts/${3:5:-8} ) ]] ;;
     daemon-reload|start|stop) exit 0 ;;
     *) exit 1 ;;
 esac
@@ -80,18 +84,30 @@ for p in voice ears eyes; do
     grep -q '^Requires=lampos-reachy-media.service' "/etc/systemd/system/lamp-$p.service.d/reachy.conf"
 done
 grep -qx '# preserve' /etc/asound.conf
-export ALSA_CONFIG_PATH=/opt/lampOS/robots/reachy-mini/asound.conf
+privacy=/etc/systemd/system/lampos-reachy-privacy.service
+grep -qx 'Environment=LAMP_PRIVACY_CONTROLS=no-slide' "$privacy"
+grep -qx 'ExecStart=/opt/lampOS/controls/current/lamp-controls serve --enable --bus-root /run/lampos-bus' "$privacy"
+for p in voice ears; do
+    file=/etc/systemd/system/lamp-$p.service.d/reachy-privacy.conf
+    grep -qx 'Requires=lampos-reachy-privacy.service' "$file"
+    grep -qx 'Environment=LAMP_PRIVACY_CONTROLS=no-slide' "$file"
+    grep -qx 'BindReadOnlyPaths=/opt/lampOS/robots/reachy-mini/asound.conf:/etc/asound.conf' "$file"
+done
+# Mirror the private bind in a test ALSA config without changing Pollen's file.
+printf '</usr/share/alsa/alsa.conf>\n</opt/lampOS/robots/reachy-mini/asound.conf>\n' >/tmp/private-alsa.conf
+export ALSA_CONFIG_PATH=/tmp/private-alsa.conf
 aplay -L >/tmp/alsa
 for pcm in device_micro1 device_micro2 device_speaker; do
     grep -qx "$pcm" /tmp/alsa
 done
-/usr/bin/systemd-analyze verify /etc/systemd/system/lampos-reachy-media.service
+/usr/bin/systemd-analyze verify /etc/systemd/system/lampos-reachy-media.service "$privacy"
 touch /tmp/fail
 if run; then exit 1; fi
 [[ $(tail -1 /tmp/calls) == 'stop lampos.target' ]]
-mkdir -p /tmp/reachy-mini
-cp -R install.sh reachy /tmp/reachy-mini/
-cd /tmp/reachy-mini
+mkdir -p /tmp/robots/reachy-mini
+ln -s /src/lampOS /tmp/lampOS
+cp -R install.sh reachy /tmp/robots/reachy-mini/
+cd /tmp/robots/reachy-mini
 printf 'id="reachy-mini"\nname="Reachy"\ndescribe="Test"\n[voice]\n' >robot.toml
 mv /tmp/fail /tmp/recovered
 run

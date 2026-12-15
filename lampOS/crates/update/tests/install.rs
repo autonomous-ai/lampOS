@@ -10287,6 +10287,10 @@ fn pollen_keeps_its_network_time_and_statistics_on_reinstall() {
     let override_text = include_str!("../../../deploy/robots/reachy-mini/body.conf");
     fs::write(&body, override_text).unwrap();
     assert!(lamp.install().unwrap_err().contains("local override"));
+    let voice = lamp.on("/etc/systemd/system/lamp-voice.service.d/reachy-privacy.conf");
+    fs::create_dir_all(voice.parent().unwrap()).unwrap();
+    let privacy = include_str!("../../../deploy/robots/reachy-mini/privacy.conf");
+    fs::write(&voice, privacy).unwrap();
     fs::write(unit, "[Service]\n").unwrap();
     let log = lamp.on("/var/log/sysstat/sa01");
     fs::create_dir_all(log.parent().unwrap()).unwrap();
@@ -10310,6 +10314,9 @@ fn pollen_keeps_its_network_time_and_statistics_on_reinstall() {
             assert!(!lamp.on(path).exists(), "{path}");
         }
     }
+    fs::write(&voice, privacy.replace("no-slide", "off")).unwrap();
+    assert!(lamp.install().unwrap_err().contains("local override"));
+    fs::write(voice, privacy).unwrap();
     fs::write(body, format!("{override_text}ExecStart=/bin/false\n")).unwrap();
     assert!(lamp.install().unwrap_err().contains("local override"));
 }
