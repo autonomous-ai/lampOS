@@ -582,6 +582,24 @@ mod tests {
         }
     }
 
+    /// kit-10682 (#10682): the seen reactions' `seen_remarks` offers its
+    /// kinds, each a reaction's own name, which lamp-skills' journal hides
+    /// and this one does not; the words are never read for it, so no line
+    /// here names what the lamp saw, and its call is as the model sent it.
+    #[test]
+    fn the_seen_remarks_words_are_not_read() {
+        let mut seen = stop(&["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"]);
+        seen.name = "seen_remarks".into();
+        for heard in ["stop all of them", "stop the remarks about everything"] {
+            let mut sent = call(json!({"how":"off","kind":"seen-drink"}));
+            sent.name = "seen_remarks".into();
+            assert!(
+                scoped(&sent, &[seen.clone()], Some(heard)).is_none(),
+                "{heard}"
+            );
+        }
+    }
+
     /// Two kinds naming the nudges: both, as a list.
     #[test]
     fn two_kinds_named_are_both() {
