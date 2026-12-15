@@ -11459,11 +11459,15 @@ async fn spoken(
     // Room sound never consumes a receipt. Only the next admitted line
     // of this owner in this session may recover the exact attempts.
     if let Some(audience) = receipt_audience(&shared, request, scope.as_ref()) {
-        match sent_for_owner(&shared, request, &audience).await {
-            SentWith::Cut => return,
-            SentWith::Nothing | SentWith::Told(None) => {}
-            SentWith::Told(Some(note)) => {
-                notes.insert(notes.len() - cut_in_told, note.to_owned());
+        match sent_for_owner(&shared, request, &audience, scope.as_ref()).await {
+            SentWith::Cut(lost) => return lost.report(),
+            SentWith::Nothing => {}
+            SentWith::Told(note) => {
+                // A speculative chat started before the receipt arrived.
+                prepared.take();
+                if let Some(note) = note {
+                    notes.insert(notes.len() - cut_in_told, note.to_owned());
+                }
             }
         }
     }
@@ -11857,7 +11861,7 @@ enum SentWith {
     Nothing,
     /// A newer line cut `request` while it waited for the send's answer:
     /// the words, and the send's record, are that line's now.
-    Cut,
+    Cut(crate::interrupted_answer::LostReceipt),
     /// The send's call and result went with the words; the note to tell,
     /// if any.
     Told(Option<&'static str>),
@@ -11865,7 +11869,13 @@ enum SentWith {
 
 #[cfg(test)]
 async fn sent_with_words(shared: &Shared, origins: &[u64], request: u64) -> SentWith {
-    recover_attempts(shared, request, |sent| origins.contains(&sent.request)).await
+    recover_attempts(
+        shared,
+        request,
+        |sent| origins.contains(&sent.request),
+        || true,
+    )
+    .await
 }
 
 fn receipt_audience(
@@ -11880,10 +11890,14 @@ async fn sent_for_owner(
     shared: &Shared,
     request: u64,
     audience: &crate::interrupted_answer::Audience,
+    scope: Option<&crate::memory_scope::ScopeLease>,
 ) -> SentWith {
-    recover_attempts(shared, request, |sent| {
-        sent.request < request && sent.audience.as_ref() == Some(audience)
-    })
+    recover_attempts(
+        shared,
+        request,
+        |sent| sent.request < request && sent.audience.as_ref() == Some(audience),
+        || receipt_audience(shared, request, scope).as_ref() == Some(audience),
+    )
     .await
 }
 
@@ -11891,6 +11905,7 @@ async fn recover_attempts(
     shared: &Shared,
     request: u64,
     eligible: impl Fn(&SentWrite) -> bool,
+    still_theirs: impl FnOnce() -> bool,
 ) -> SentWith {
     // The newest of the words' requests that made a send: its tries.
     let kept: Vec<_> = shared
@@ -11934,12 +11949,17 @@ async fn recover_attempts(
     }
     // Serialize the final payload decision and publication with admission.
     // Never hold this guard while waiting for a runner or receipt.
-    let Ok(mut publication) = shared.in_flight.lock() else {
-        return SentWith::Cut;
-    };
-    let Some(held) = publication.as_mut().filter(|held| held.request == request) else {
-        return SentWith::Cut;
-    };
+    let same_owner = still_theirs();
+    let mut publication = shared.in_flight.lock().ok();
+    let held = publication.as_deref_mut().and_then(Option::as_mut);
+    if let Err(lost) = crate::interrupted_answer::publication(
+        request,
+        held.as_ref().map(|turn| turn.request),
+        same_owner,
+    ) {
+        return SentWith::Cut(lost);
+    }
+    let held = held.expect("publication checked the current turn under this lock");
     // Each try with its own result (Second's HOLD on #5863: never another
     // try's): the route's answer, or, fenced to "not running" as a cut
     // turn's lease is no longer current, where the services got to with

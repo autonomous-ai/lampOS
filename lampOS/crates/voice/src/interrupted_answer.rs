@@ -129,3 +129,37 @@ impl Audience {
         })
     }
 }
+
+/// A late service completion can settle its receipt without authorizing
+/// speech on the turn that was waiting for it.
+#[derive(Debug)]
+pub(crate) struct LostReceipt(u64);
+
+impl LostReceipt {
+    pub(crate) fn report(self) {
+        eprintln!(
+            "lamp-voice second: request {} lost the turn while waiting for a receipt",
+            self.0
+        );
+    }
+}
+
+pub(crate) fn publication(
+    request: u64,
+    current: Option<u64>,
+    same_owner: bool,
+) -> Result<(), LostReceipt> {
+    if current == Some(request) && same_owner {
+        Ok(())
+    } else {
+        Err(LostReceipt(request))
+    }
+}
+
+#[test]
+fn a_late_receipt_belongs_to_its_turn_and_owner() {
+    assert!(publication(3, Some(3), true).is_ok());
+    assert!(publication(3, Some(4), true).is_err());
+    assert!(publication(3, None, true).is_err());
+    assert!(publication(3, Some(3), false).is_err());
+}
