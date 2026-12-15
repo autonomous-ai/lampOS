@@ -1,0 +1,7 @@
+attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585/frames: (1280, 960) n=1613 kB mean 104.3 p50 104.3 p95 125.4
+two-person-20261204/1796379548829/frames: (1280, 960) n=4343 kB mean 135.9 p50 137.3 p95 154.6
+two-person-20261204/1796379548829/frames: None n=1 kB mean 1.3 p50 1.3 p95 1.3
+solo-20261202/1796205543281/frames: (1280, 960) n=4953 kB mean 135.2 p50 134.9 p95 161.7
+attention-live-monitor-20261209/capture/run-20261209-002341/attn-mon-1796750634453/frames25.bin: (640, 480) n=20692 kB mean 31.6 p50 30.8 p95 41.9
+attention-live-monitor-20261209/capture/run-20261209-002341/1796750629610/frames: (1280, 960) n=12 kB mean 228.9 p50 240.9 p95 244.7
+attention-live-monitor-20261209/capture/run-20261209-002341/1796750629610/frames: (640, 480) n=3291 kB mean 31.1 p50 30.8 p95 41.6

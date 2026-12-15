@@ -929,7 +929,7 @@ shows, and the lead's agent checks:
 A kit is right the first time: 30 minutes of lamp time is a guide, not a
 cap. Reusable pieces and the traps already met are in `~/lamp-rows/KITS.md`
 on the lead's Mac. Camera conditions are judged from the lamp's own eyes (the
-journal's "a face in N"; `sight.jpg` viewed locally, never posted), never from
+journal's "a face in N"; `camera/image`'s frame, `/run/lampos-eyes-image/camera.jpg`, viewed locally, never posted), never from
 the Mac's camera, which sees behind the lamp.
 A kit with audio or images publishes its generated media with
 `lampOS/tools/test-assets.sh` and fetches it by manifest and sha256, never
