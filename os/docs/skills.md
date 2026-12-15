@@ -1695,6 +1695,15 @@ lamp-voice's unit (`/lampos.slice/lampos-voice.slice/lamp-voice.service`,
   not open, as the voice itself treats it (Thirteen's P2 on #6159). The voice's own calls are not held here: it holds its
   turns to privacy itself.
 
+Each `call` from a peer that is not the voice (a brain's `lamp-tasks skill
+call`) is said on `brain/calls` once answered (#10724 step 4,
+`skill_call`): who called by its unit (`openclaw`, `hermes`, `tasks`,
+`other`), `ok`, `refused`, `timeout` or `failed`, the bytes in and out and
+the milliseconds; never the tool's name, its arguments or its answer. A
+64-receipt queue and one worker (`pai_ipc::receipts`) keep it off the
+call's path: a full queue drops the receipt, never the call
+(`tests/it/brain_calls.rs`).
+
 Peer credentials are read on Linux only; elsewhere no peer is the voice.
 `LAMP_SKILLS_ANY_ASKER=on` in lamp-skills' own environment (no unit sets
 it) takes any peer as the voice, for the tests that drive the socket.

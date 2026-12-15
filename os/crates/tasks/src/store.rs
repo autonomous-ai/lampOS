@@ -21,7 +21,7 @@ const MAX_DATABASE_BYTES: u64 = 32 * 1_048_576;
 const PAGE_SIZE: u64 = 4_096;
 // Rollback journals may contain database pages plus one complete snapshot.
 const MAX_JOURNAL_BYTES: u64 = MAX_DATABASE_BYTES + MAX_STATE_BYTES as u64;
-const DATABASE: &str = "tasks.sqlite3";
+pub(crate) const DATABASE: &str = "tasks.sqlite3";
 const INITIALIZING: &str = ".tasks.sqlite3.init";
 const SCHEMA: &str = "CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), snapshot BLOB NOT NULL CHECK (length(snapshot) BETWEEN 1 AND 8388608)) STRICT";
 

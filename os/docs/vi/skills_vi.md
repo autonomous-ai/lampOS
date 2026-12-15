@@ -7148,6 +7148,14 @@ của lamp-voice (`/lampos.slice/lampos-voice.slice/lamp-voice.service`,
   nói coi nó (P2 của Thirteen trên #6159). Lệnh gọi của chính giọng nói không bị chặn ở
   đây: giọng nói tự giữ các lượt của nó theo quyền riêng tư.
 
+Mỗi `call` từ một bên không phải giọng nói (lệnh `lamp-tasks skill call` của
+một brain) được báo trên `brain/calls` sau khi đã trả lời (#10724 bước 4,
+`skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
+`other`), `ok`, `refused`, `timeout` hoặc `failed`, số byte vào và ra và số
+mili giây; không bao giờ có tên công cụ, tham số hay câu trả lời. Một hàng đợi
+64 biên nhận và một worker (`pai_ipc::receipts`) giữ việc này ngoài đường đi
+của lệnh gọi: hàng đợi đầy thì bỏ biên nhận, không bao giờ bỏ lệnh gọi.
+
 Danh tính bên gọi chỉ đọc được trên Linux; ở nơi khác không bên nào là giọng
 nói. `LAMP_SKILLS_ANY_ASKER=on` trong môi trường của chính lamp-skills (không
 unit nào đặt nó) coi mọi bên là giọng nói, chỉ dùng cho các bài kiểm thử.

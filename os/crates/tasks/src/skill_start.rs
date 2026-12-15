@@ -865,6 +865,17 @@ impl Server {
     /// run's id was read, any refusal ends that run's start
     /// ([`Starts::refuse`]).
     pub fn one(&self, stream: UnixStream) {
+        // Said on `brain/calls` as the connection ends (#10724 step 4):
+        // `refused` unless the grant was sent.
+        let mut receipt = StartReceipt {
+            began: std::time::Instant::now(),
+            caller: pai_msgs::brain_caller(
+                pai_ipc::caller::of_stream(&stream)
+                    .and_then(|caller| caller.unit)
+                    .as_deref(),
+            ),
+            outcome: "refused",
+        };
         if stream.set_nonblocking(false).is_err()
             || stream.set_read_timeout(Some(LINE_WITHIN)).is_err()
             || stream.set_write_timeout(Some(LINE_WITHIN)).is_err()
@@ -971,16 +982,39 @@ impl Server {
         if send_with(&stream, &line, egress.as_ref()).is_err() {
             return;
         }
+        receipt.outcome = "claimed";
         drop(egress);
         drop(line);
         if stream.set_read_timeout(Some(self.started_within)).is_ok()
             && read_line(&stream, STARTED.len()).is_ok_and(|line| line == STARTED)
         {
             self.starts.started(&id);
+            receipt.outcome = "started";
             eprintln!("[lamp-tasks] skill start: run {id}'s script started");
         } else {
             eprintln!("[lamp-tasks] skill start: run {id}'s fence never said it started");
         }
+    }
+}
+
+/// One launcher's connection said on `brain/calls` when it ends
+/// ([`Server::one`]): how it went and how long it took, nothing it sent.
+struct StartReceipt {
+    began: std::time::Instant,
+    caller: &'static str,
+    outcome: &'static str,
+}
+
+impl Drop for StartReceipt {
+    fn drop(&mut self) {
+        crate::brain_bus::call(
+            pai_msgs::BrainCallKind::SkillStart,
+            self.caller,
+            self.outcome,
+            0,
+            0,
+            self.began.elapsed(),
+        );
     }
 }
 
