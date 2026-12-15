@@ -45,7 +45,7 @@
 /run/lampos-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate: lamp-eyes takes a grant only from lamp-voice.service as root, read from each datagram's credentials and the sender's cgroup (#10556) (ruled c7722683408)
 /run/lampos-eyes/present	moved	who: eyes/near (#10353)
 /run/lampos-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)
-/run/lampos-eyes/sight.jpg	move	camera
+/run/lampos-eyes/sight.jpg	moved	camera: every reader takes camera/image, and the eyes write no sight file; the per-lamp units dropped it too (#10669; the PM's c7719145864)
 /run/lampos-eyes/who.sock	move	who
 /run/lampos-gateway-bin	own	a folder
 /run/lampos-gateway-bin/skill-start	own	one program's own
