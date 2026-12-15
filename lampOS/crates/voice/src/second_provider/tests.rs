@@ -12642,18 +12642,12 @@ async fn a_print_still_to_come_is_waited_for_before_the_lines_are_joined() {
     );
 }
 
-/// The Reviewer on #2657: a third line begun while the second line's join
-/// waits for its print is a cut like any other, so it carries the words in
-/// flight. A held second line holds the first one's words through the wait,
-/// an answered one its own. Then the third line, held, answers them in its
-/// place, where before the wait had taken them out of every slot and they
-/// were lost.
+/// B70: a held line cannot answer an earlier question. An admitted line
+/// still waits for its speaker check. A held third line that interrupts
+/// that wait must not answer either question.
 #[tokio::test]
-async fn a_line_begun_while_a_join_waits_for_a_print_still_carries_the_words() {
-    for (second_held, kept) in [
-        (true, "What's the weather like"),
-        (false, "in Saigon this weekend?"),
-    ] {
+async fn a_held_line_does_not_replay_a_search_or_an_interrupted_join() {
+    for second_held in [true, false] {
         let script = Arc::new(Script {
             heard: Mutex::new(
                 [
@@ -12712,36 +12706,61 @@ async fn a_line_begun_while_a_join_waits_for_a_print_still_carries_the_words() {
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
-        while searched.try_recv().is_err() {
-            let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
-        }
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while searched.try_recv().is_err() {
+                let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
+            }
+        })
+        .await
+        .expect("the original search starts");
         *now.lock().unwrap() += Duration::from_millis(600);
         engine.submit(start(2));
         engine.retire_through(1);
         engine.submit(audio(2, 1));
         engine.submit(end(2));
-        // Until the second line's join is waiting for its print.
-        while waits.try_recv().is_err() {
-            let _ = tokio::time::timeout(Duration::from_millis(5), engine.next()).await;
-        }
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if waits.try_recv().is_ok() {
+                    assert!(!second_held, "a held line must not wait for a print");
+                    break;
+                }
+                match tokio::time::timeout(Duration::from_millis(5), engine.next()).await {
+                    Ok(ProviderOutput::TurnComplete { request: 2, .. }) => {
+                        assert!(second_held, "the admitted line must await its print");
+                        assert!(waits.try_recv().is_err());
+                        break;
+                    }
+                    Ok(ProviderOutput::Audio { .. }) => panic!("a cut search must stay silent"),
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("the second line completes or waits for a print");
         engine.submit(start(3));
         engine.retire_through(2);
         engine.submit(audio(3, 1));
         engine.submit(end(3));
-        loop {
-            let event = tokio::time::timeout(Duration::from_secs(3), engine.next())
-                .await
-                .expect("the third line's turn ends");
-            if matches!(event, ProviderOutput::TurnComplete { request: 3, .. }) {
-                break;
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                match engine.next().await {
+                    ProviderOutput::TurnComplete { request: 3, .. } => break,
+                    ProviderOutput::Audio { .. } => panic!("a held line must stay silent"),
+                    _ => {}
+                }
             }
-        }
-        let asked = script.asked.lock().unwrap().clone();
-        assert_eq!(asked.len(), 2, "second held: {second_held}: {asked:?}");
+        })
+        .await
+        .expect("the third line ends");
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "second held: {second_held}: {asked:?}");
         assert_eq!(
-            asked[1].last().unwrap(),
-            &Message::user(kept),
-            "second held: {second_held}"
+            asked[0].last(),
+            Some(&Message::user("What's the weather like"))
+        );
+        assert!(
+            searched.try_recv().is_err(),
+            "the search must not run twice"
         );
     }
 }
