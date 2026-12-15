@@ -5,15 +5,39 @@ use crate::{
     gaze::{Seen, Sight},
     gesture::Mood,
 };
-use lamp_bus::{Bus, Declaration, Kind, Message, Subscriber};
+use lamp_bus::{Bus, Declaration, Header, Kind, Message, Now, StampClock, Subscriber, Writer};
+use lamp_msgs::body_command;
 use serde::{Deserialize, Serialize};
 use std::{
     io,
     time::{Duration, Instant},
 };
 
-/// Leave room for a few missed control steps, never an enduring instruction.
-const MAX_AGE_MS: u64 = 250;
+// The Connect SDK bridge is started only in developer mode. Its clients
+// may publish both targets, but only the bridge itself has this identity.
+const BRIDGE: Writer = Writer::new("lamp-bridge.service", "lampos");
+const SKILLS: Writer = Writer::new("lamp-skills.service", "lampos");
+const GAZE: &[Writer] = &[Writer::new("lamp-eyes.service", "lampos"), SKILLS, BRIDGE];
+const MOOD: &[Writer] = &[Writer::new("lamp-voice.service", "root"), SKILLS, BRIDGE];
+
+/// The bus tolerates 50 ms of skew. Commands must still be within their
+/// own lifetime at intake, on the clock selected by the bus.
+fn fresh(header: &Header, now: Now<'_>) -> bool {
+    let Some(lifetime @ 1..=body_command::MAX_AGE_MS) = header.expires_ms else {
+        return false;
+    };
+    match header.stamp_clock(&now) {
+        StampClock::Monotonic => now
+            .monotonic_us
+            .checked_sub(header.at_us)
+            .is_some_and(|age| age <= lifetime * 1_000),
+        StampClock::Wall => now
+            .unix_ms
+            .checked_sub(header.at_unix_ms)
+            .is_some_and(|age| age <= lifetime),
+        StampClock::OtherBoot => false,
+    }
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -25,11 +49,11 @@ pub struct MoodCommand {
 }
 
 impl MoodCommand {
-    pub const TOPIC: &'static str = "body/mood_command";
-    pub const TYPE: &'static str = "lamp_msgs/BodyMoodCommand";
+    pub const TOPIC: &'static str = body_command::MOOD_TOPIC;
+    pub const TYPE: &'static str = body_command::MOOD_TYPE;
 
     pub fn declaration() -> Declaration {
-        command(Self::TYPE)
+        body_command::mood()
     }
 
     pub fn reading_toward(self) -> Option<f32> {
@@ -39,16 +63,12 @@ impl MoodCommand {
 }
 
 impl Seen {
-    pub const TOPIC: &'static str = "body/gaze_command";
-    pub const TYPE: &'static str = "lamp_msgs/BodyGazeCommand";
+    pub const TOPIC: &'static str = body_command::GAZE_TOPIC;
+    pub const TYPE: &'static str = body_command::GAZE_TYPE;
 
     pub fn declaration() -> Declaration {
-        command(Self::TYPE)
+        body_command::gaze()
     }
-}
-
-fn command(name: &str) -> Declaration {
-    Declaration::new(name, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
 }
 
 pub struct Targets<T> {
@@ -59,7 +79,7 @@ pub struct Targets<T> {
 
 impl Targets<MoodCommand> {
     pub fn moods(bus: &Bus) -> io::Result<Self> {
-        Self::on(bus, MoodCommand::TOPIC, MoodCommand::TYPE, |m| {
+        Self::on(bus, MoodCommand::TOPIC, MoodCommand::TYPE, MOOD, |m| {
             m.parse().ok()
         })
     }
@@ -74,7 +94,7 @@ impl Targets<Seen> {
             #[serde(deserialize_with = "Deserialize::deserialize")]
             face: Option<Sight>,
         }
-        Self::on(bus, Seen::TOPIC, Seen::TYPE, |m| {
+        Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m| {
             let Command { face } = m.parse().ok()?;
             Some(Seen { face })
         })
@@ -86,11 +106,11 @@ impl<T> Targets<T> {
         bus: &Bus,
         topic: &str,
         expected: &'static str,
+        writers: &'static [Writer],
         decode: fn(&Message) -> Option<T>,
     ) -> io::Result<Self> {
-        let mut input = bus.subscribe_typed(topic, crate::ask::SOURCE, expected)?;
-        // A retained pose from before this body started is not a new request.
-        let _ = input.latest()?;
+        // Checked subscriptions never read the unauthenticated retained file.
+        let input = bus.subscribe_from(topic, crate::ask::SOURCE, expected, writers)?;
         Ok(Self {
             input,
             expected,
@@ -110,7 +130,7 @@ impl<T> Targets<T> {
             let h = &message.header;
             if h.kind == Kind::Latest
                 && h.type_name.as_deref() == Some(self.expected)
-                && matches!(h.expires_ms, Some(1..=MAX_AGE_MS))
+                && fresh(h, self.input.now())
                 && message.payload.len() <= 512
                 && let Some(value) = (self.decode)(&message)
             {
@@ -149,11 +169,132 @@ mod tests {
         }
     }
 
+    // The host need not have a lampos account. Substitute root for that
+    // account only in the fixture, after checking the actual subscription.
+    fn fixture<T>(bus: &Bus, mut targets: Targets<T>, unit: &'static str, uid: u32) -> Targets<T> {
+        const TEST_GAZE: &[Writer] = &[
+            Writer::new(GAZE[0].unit, "root"),
+            Writer::new(GAZE[1].unit, "root"),
+            Writer::new(GAZE[2].unit, "root"),
+        ];
+        let writers = targets.input.writers().unwrap();
+        let listed = if targets.input.topic() == Seen::TOPIC {
+            assert_eq!(
+                writers,
+                &[
+                    Writer::new("lamp-eyes.service", "lampos"),
+                    Writer::new("lamp-skills.service", "lampos"),
+                    Writer::new("lamp-bridge.service", "lampos"),
+                ]
+            );
+            TEST_GAZE
+        } else {
+            assert_eq!(
+                writers,
+                &[
+                    Writer::new("lamp-voice.service", "root"),
+                    Writer::new("lamp-skills.service", "lampos"),
+                    Writer::new("lamp-bridge.service", "lampos"),
+                ]
+            );
+            MOOD
+        };
+        targets.input = bus
+            .subscribe_from_naming(
+                targets.input.topic(),
+                "fixture",
+                targets.expected,
+                listed,
+                Box::new(move |_| {
+                    Some(lamp_bus::caller::Caller {
+                        unit: Some(unit.into()),
+                        uid,
+                        pid: std::process::id(),
+                    })
+                }),
+            )
+            .unwrap();
+        targets
+    }
+
+    #[test]
+    fn commands_need_the_right_unit_and_uid_even_with_a_plausible_source() {
+        for (gaze_unit, mood_unit, uid) in [
+            ("lamp-voice.service", "lamp-eyes.service", 0),
+            ("lamp-eyes.service", "lamp-voice.service", 1),
+            ("lamp-other.service", "lamp-other.service", 0),
+        ] {
+            let root = Scratch::new();
+            let bus = Bus::new(&root.0).unwrap();
+            let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), gaze_unit, uid);
+            let mut mood = fixture(&bus, Targets::moods(&bus).unwrap(), mood_unit, uid);
+            let mut eyes = bus
+                .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
+                .unwrap();
+            let mut voice = bus
+                .publisher_declared(MoodCommand::TOPIC, &MoodCommand::declaration(), "voice")
+                .unwrap();
+            eyes.publish_json(1, &Seen { face: None }).unwrap();
+            voice
+                .publish_json(1, &json!({"mood":"reading","level":0}))
+                .unwrap();
+            assert_eq!(gaze.newest(), None);
+            assert_eq!(mood.newest(), None);
+            assert_eq!((gaze.input.refused(), mood.input.refused()), (1, 1));
+        }
+    }
+
+    #[test]
+    fn no_sender_identity_never_falls_back_to_the_retained_file() {
+        let root = Scratch::new();
+        let bus = Bus::new(&root.0).unwrap();
+        let mut gaze = Targets::gaze(&bus).unwrap();
+        let mut eyes = bus
+            .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
+            .unwrap();
+        eyes.publish_json(1, &Seen { face: None }).unwrap();
+        assert_eq!(gaze.newest(), None);
+        assert_eq!(gaze.input.refused(), 1);
+        assert_eq!(gaze.newest(), None);
+    }
+
+    #[test]
+    fn intake_has_no_grace_on_either_clock() {
+        for age in [250_u64, 251, 275] {
+            let root = Scratch::new();
+            let bus = Bus::new(&root.0)
+                .unwrap()
+                .boot_id(Some("boot"))
+                .clocks(|| 1000, || 1_000_000);
+            let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "lamp-bridge.service", 0);
+            let mut mood = fixture(&bus, Targets::moods(&bus).unwrap(), "lamp-voice.service", 0);
+            let earlier = Bus::new(&root.0)
+                .unwrap()
+                .boot_id(Some("boot"))
+                .clocks(move || 1000 - age, || 0);
+            let mut eyes = earlier
+                .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
+                .unwrap();
+            // Keep wall time current so the monotonic check cannot pass
+            // accidentally by using the wall time of the same sample.
+            let mut voice = bus
+                .publisher_declared(MoodCommand::TOPIC, &MoodCommand::declaration(), "voice")
+                .unwrap();
+            assert!(voice.stamp_monotonic_clock());
+            eyes.publish_json(1, &Seen { face: None }).unwrap();
+            voice
+                .publish_json(1_000_000 - age * 1000, &json!({"mood":"reading","level":0}))
+                .unwrap();
+            assert_eq!(gaze.newest().is_some(), age == 250);
+            assert_eq!(mood.newest().is_some(), age == 250);
+        }
+    }
+
     #[test]
     fn latest_gaze_is_one_observation_and_null_is_a_real_release() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap();
-        let mut input = Targets::gaze(&bus).unwrap();
+        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "lamp-eyes.service", 0);
         let mut eyes = bus
             .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
             .unwrap();
@@ -194,7 +335,7 @@ mod tests {
             toward: Some(-0.5),
         };
         voice.publish_json(1, &pose).unwrap();
-        let mut input = Targets::moods(&bus).unwrap();
+        let mut input = fixture(&bus, Targets::moods(&bus).unwrap(), "lamp-voice.service", 0);
         assert_eq!(input.newest(), None);
         // Start a publisher after subscription so discovery needs no sleep.
         let mut skill = bus
@@ -230,7 +371,7 @@ mod tests {
     fn wrong_kind_or_missing_type_cannot_command_a_body() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap();
-        let mut gaze = Targets::gaze(&bus).unwrap();
+        let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "lamp-eyes.service", 0);
         let mut eyes = bus
             .publisher_declared(
                 Seen::TOPIC,
@@ -240,7 +381,7 @@ mod tests {
             .unwrap();
         eyes.publish_json(1, &Seen { face: None }).unwrap();
         assert_eq!(gaze.newest(), None);
-        let mut moods = Targets::moods(&bus).unwrap();
+        let mut moods = fixture(&bus, Targets::moods(&bus).unwrap(), "lamp-voice.service", 0);
         let mut raw = bus
             .publisher(MoodCommand::TOPIC, Kind::Latest, "raw")
             .unwrap();

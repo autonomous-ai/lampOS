@@ -1798,7 +1798,11 @@ calls nothing:
 The body also accepts two streams of targets on the bus. Existing callers
 still use their sockets. Publishers use version 1, kind `latest`, JSON
 up to 512 bytes and a 250 ms lifespan. The body rejects an absent, zero
-or longer lifespan and uses the bus expiry check. The declarations are
+or longer lifespan. Intake accepts ages from zero through the declared
+lifetime inclusive. With 250 ms declared, 250 ms passes and 251 ms fails.
+There is no 50 ms bus grace here. A same-boot stamp uses monotonic time,
+another boot is refused, and a header without a shared clock uses wall time.
+The declarations are
 `lamp_body::gaze::Seen::declaration()` and
 `lamp_body::targets::MoodCommand::declaration()`.
 
@@ -1807,7 +1811,17 @@ or longer lifespan and uses the bus expiry check. The declarations are
 | `body/gaze_command` · `lamp_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured. |
 | `body/mood_command` · `lamp_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
 
-The body skips the retained value at subscription. Each 20 ms step
+The body checks each datagram's kernel credentials against both the systemd
+unit and its user. Gaze accepts lamp-eyes and lamp-skills as `lampos`.
+Mood accepts lamp-voice as `root` and lamp-skills as `lampos`. Control and
+Addons send moves or gestures on the socket, outside these target streams.
+In developer mode the Connect SDK bridge (lamp-bridge.service as `lampos`)
+can publish both, using the same type and lifetime even on the first send.
+A claimed source alone grants nothing. An unknown sender or unavailable
+credential check leaves the command sockets working. Checked subscriptions
+never read retained files.
+
+Each 20 ms step
 takes the newest valid target from each bounded drain (up to 32 messages
 and a 500 µs deadline per topic), then reads the sockets. The socket wins
 a same-step tie and reading retains its usual priority. A topic failure
