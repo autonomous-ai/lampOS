@@ -5089,3 +5089,88 @@ fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
     assert!(owner.hold_owed.is_none(), "dropped: onboarding");
     assert!(!owed_note_path(&directory).exists(), "dropped: no note");
 }
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn touch_input() {
+    use lamp_controls::{
+        input::Level,
+        touch::{GpioSample, TouchConfig, TouchEngine},
+    };
+    let mut pets = Vec::new();
+    for moving in [true, false] {
+        let directory = Directory::new();
+        let (mut owner, sender) = fixture(head_options(Some(&directory)));
+        let config = TouchConfig {
+            enabled: true,
+            head_pads: (1..=4).map(|n| format!("head{n}")).collect(),
+            ..Default::default()
+        };
+        let mut engine = TouchEngine::new(config, CLOCK, "controls").unwrap();
+        let mut slept = Vec::new();
+        for tick in 0..=430u64 {
+            let at = START + tick * 10_000;
+            let mask = match tick {
+                51..=370 if moving => 4 << (((tick - 51) / 20) % 2),
+                51..=351 => 4,
+                _ => 0,
+            };
+            engine
+                .ingest_gpio(
+                    at,
+                    GpioSample {
+                        stamp: ClockStamp {
+                            clock_id: CLOCK.into(),
+                            at_us: at,
+                            sequence: tick + 1,
+                        },
+                        session_id: "gpio".into(),
+                        primary: None,
+                        reset: None,
+                        head_pads: (0..4)
+                            .map(|pad| Level {
+                                name: format!("head{}", pad + 1),
+                                active: mask & (1 << pad) != 0,
+                            })
+                            .collect(),
+                    },
+                )
+                .unwrap();
+            let out = engine.tick(at);
+            for pet in out.pets {
+                assert!(moving);
+                pet.check().unwrap();
+                pets.push((at - START, pet));
+            }
+            if moving {
+                assert!(
+                    out.events
+                        .iter()
+                        .all(|e| e.gesture != lamp_msgs::TouchGesture::Hold)
+                );
+            }
+            let (_, seen, _) = feed(
+                &mut owner,
+                &sender,
+                vec![(at, out.state, out.events)],
+                false,
+            )[0];
+            if seen.mute_changed {
+                assert!(seen.asleep && seen.muted);
+                slept.push(at);
+            }
+            assert_eq!(seen.asleep, !moving && tick >= 351);
+        }
+        if moving {
+            assert!(slept.is_empty() && pets.iter().any(|(_, p)| !p.ended));
+        } else {
+            assert_eq!(slept, [START + 3_510_000]);
+        }
+    }
+    let root = std::env::var("PROOF_ROOT").unwrap();
+    fs::write(
+        Path::new(&root).join("pets.json"),
+        serde_json::to_vec(&pets).unwrap(),
+    )
+    .unwrap();
+}

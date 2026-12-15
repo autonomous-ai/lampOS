@@ -2321,3 +2321,56 @@ fn a_generic_offline_ring_played_whole_is_settled_rung_not_told() {
         test.probe.settlement()
     );
 }
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn reminder_after_pause() {
+    let clock = crate::scenario_clock::Scope::enter(Duration::from_secs(24)).unwrap();
+    clock.set_pump(|_| Ok(())).unwrap();
+    let mut fixture = RoundtripFixture::of_reminders();
+    let due = fixture.offer();
+    let speech = monotonic_us();
+    let mut look = crate::second_look::SecondLook::default();
+    let mut pause = crate::reminders::TalkPause::default();
+    // Keep publishing the same due item across its short offer lease.
+    for elapsed in [0, 500_000, 999_999, 1_000_000] {
+        crate::scenario_clock::elapse_in_pass(Duration::from_micros(
+            speech + elapsed - monotonic_us(),
+        ))
+        .unwrap();
+        fixture.tick();
+        let at = monotonic_us();
+        assert!(fixture.pending());
+        assert!(fixture.received().is_empty());
+        if !reminder_quiet(at, speech, speech, Some(at)) {
+            assert!(elapsed < 1_000_000, "reminder lost at the pause");
+            continue;
+        }
+        assert_eq!(
+            elapsed, 1_000_000,
+            "reminder began over speech or too early"
+        );
+        let offer = idle_reminder_offer(fixture.parent(), &None, None, &mut look, at).unwrap();
+        assert_eq!(offer.token, due.token);
+        assert!(pause.may_begin(&offer, Some(speech), at));
+        let mut test = Test::new();
+        let current = test.reply.as_mut().unwrap();
+        current.reminder = Some(fixture.parent().admitted(
+            offer,
+            current.owner,
+            test.snapshot.microphone_generation(),
+            1,
+        ));
+        let audio = test.generation(17);
+        test.provider_complete();
+        test.accept(&audio, 240);
+        assert!(!test.finish_if_settled());
+        test.retire(&audio);
+        assert!(test.finish_if_settled());
+    }
+    assert_eq!(fixture.settle_parent(), 1);
+    assert!(matches!(fixture.received(), [ToWorker::Complete { .. }]));
+    assert!(fixture.view(&due.token).completion.is_some());
+    fixture.tick();
+    assert!(fixture.parent().offer(monotonic_us()).is_none());
+}

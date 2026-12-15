@@ -10900,3 +10900,145 @@ fn a_line_with_no_face_named_keeps_for_the_owner_away_only_where_nothing_else_sp
         assert_eq!(keeps, [expected], "{what}");
     }
 }
+
+#[tokio::test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+async fn memory_round_trip() {
+    use crate::remember::{RECALL, REMEMBER};
+    let socket =
+        std::path::PathBuf::from(std::env::var("PROOF_ROOT").unwrap()).join("memory/m.sock");
+    let kept = || {
+        let reply = lamp_schedule::client::exchange(
+            &socket,
+            &json!({"op":"kept","person":crate::remember::person_id("A"),"max_bytes":4096}),
+            Instant::now() + Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        reply["entries"].as_array().unwrap().clone()
+    };
+    // Use the product's ID-capable Days store. Start with no IDs shown.
+    crate::remember::days_forget_all_for_test(socket.clone(), "A", &[]);
+    assert!(kept().is_empty());
+    crate::person::set_private_room_for_test(Some(true));
+    crate::remember::heard::set_on_for_test(true);
+    let mut real = Real {
+        socket: socket.clone(),
+        said: vec!["Okay.", "Blue."],
+        base: 99_000_000,
+    };
+    let mut chats = one_call(REMEMBER, json!({"text":"My umbrella is blue."}));
+    chats.extend(one_call(RECALL, json!({"about":"umbrella"})));
+    *chats.last_mut().unwrap() = vec![text("Blue."), Ok(ChatEvent::Done)];
+    let got = lines_known(
+        "proof-save",
+        vec![
+            line(
+                "Lamp, remember that my umbrella is blue.",
+                vec![("f1", true)],
+                0,
+            ),
+            line("What color is my umbrella?", vec![("f1", true)], 3),
+        ],
+        chats,
+        (BOOT, true, true),
+        None,
+        None,
+        true,
+        true,
+        None,
+        Voice::One,
+        (false, &[]),
+        |_, _| {},
+        (true, None, Some(&real)),
+    )
+    .await;
+    assert_eq!(
+        got.ran.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        [REMEMBER, RECALL]
+    );
+    let entries = kept();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert!(entries[0]["text"].as_str().unwrap().contains("blue"));
+    let id = entries[0]["id"].as_u64().unwrap();
+    let result = got
+        .rounds
+        .last()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|m| m.role == "tool")
+        .unwrap();
+    assert!(
+        result
+            .content
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .contains("blue"),
+        "recall tool reply: {result:?}"
+    );
+    assert!(
+        got.labels.iter().any(|s| s == "said:Blue."),
+        "{:?}",
+        got.labels
+    );
+    // A newer unrelated fact must survive. This catches both a last-item
+    // delete and a wholesale clear, even if the requested ID disappears.
+    let other = lamp_schedule::client::exchange(
+        &socket,
+        &json!({"op":"remember","person":crate::remember::person_id("A"),
+            "at_unix_ms":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64,
+            "text":"My bicycle is red."}),
+        Instant::now() + Duration::from_secs(5),
+    ).unwrap();
+    assert_eq!(other["ok"], true, "{other}");
+    let both = kept();
+    assert_eq!(both.len(), 2);
+    let bicycle = both.iter().find(|entry| entry["id"] != id).unwrap();
+    assert_eq!(bicycle["text"], "My bicycle is red.");
+    for (reply, agree) in [("No.", false), ("Yes.", true)] {
+        real.base += 10;
+        real.said = vec![ASKS_UMBRELLA, if agree { "Done." } else { "Okay." }];
+        ONE_FACE_READS.with(|on| on.set(true));
+        let got = lines_known(
+            "proof-forget",
+            vec![
+                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
+                line(reply, vec![("f1", true)], 4),
+            ],
+            if agree {
+                forget_umbrella_agreed()
+            } else {
+                forget_umbrella_then(&["Okay."])
+            },
+            (BOOT, true, true),
+            None,
+            None,
+            true,
+            true,
+            None,
+            Voice::One,
+            (false, &[]),
+            |_, _| {},
+            (true, None, Some(&real)),
+        )
+        .await;
+        assert!(
+            got.labels.contains(&format!("said:{ASKS_UMBRELLA}")),
+            "{:?}",
+            got.labels
+        );
+        if agree {
+            assert_eq!(
+                forgets_ran(&got),
+                [json!({"source_id":id,"about":"umbrella"})]
+            );
+            assert_eq!(kept(), [bicycle.clone()]);
+        } else {
+            assert!(forgets_ran(&got).is_empty());
+            assert_eq!(kept(), both);
+        }
+    }
+    crate::person::set_private_room_for_test(None);
+}
