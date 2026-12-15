@@ -44,6 +44,7 @@ tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy
 workspace = true
 
 [dev-dependencies]
+lamp-bus = { path = "../bus", features = ["test-seam"] }
 # Exercise Voice's actual client through this process's real temporary store.
 # Runtime ownership stays separate; Memory does not link Voice in production.
 lamp-voice = { path = "../voice" }

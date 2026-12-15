@@ -26,6 +26,7 @@
 //! is taking requests. Both are removed when the server ends in good order.
 //! A process that is killed leaves both; the next one clears them as it
 //! starts.
+mod services;
 use crate::{
     forgot::ForgotOut,
     protocol::{self, MOST_LINE_BYTES},
@@ -34,6 +35,7 @@ use crate::{
 use lamp_ipc::service_call::ServiceCalls;
 use lamp_msgs::{ServiceCall, ServiceResult};
 use rustix::event::{PollFd, PollFlags};
+use services::Operation;
 use std::{
     fs::{self, DirBuilder, OpenOptions, Permissions},
     io::{self, Read, Write},
@@ -98,7 +100,13 @@ impl Memory for crate::days::Days {
     }
 }
 
+enum Ready {
+    Socket(io::Result<(UnixStream, SocketAddr)>, Door),
+    Service(usize),
+}
+
 pub struct Server {
+    services: Vec<(Operation, lamp_bus::service::Server)>,
     listener: UnixListener,
     socket: PathBuf,
     ready: PathBuf,
@@ -237,6 +245,7 @@ impl Server {
         })?;
         Ok(Self {
             listener,
+            services: Vec::new(),
             socket: socket.into(),
             ready,
             patience: PATIENCE,
@@ -331,7 +340,7 @@ impl Server {
     }
 
     pub fn run_reporting(
-        self,
+        mut self,
         store: &mut (impl Memory + ?Sized),
         clock: &mut dyn FnMut() -> u64,
         log: &mut dyn FnMut(&str),
@@ -354,50 +363,67 @@ impl Server {
         if let Some(health) = health {
             health.serving();
         }
+        let mut first = 0;
         loop {
-            let (accepted, door) = self.accept()?;
+            let ready = self.accept(&mut first)?;
             if self.stop.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            match accepted {
-                Ok((stream, _)) => {
+            match ready {
+                Ready::Service(index) => self.call(index, store, clock, log, health),
+                Ready::Socket(Ok((stream, _)), door) => {
                     self.serve(&stream, door == Door::Forget, store, clock, log, health);
                 }
-                Err(error)
+                Ready::Socket(Err(error), _)
                     if matches!(
                         error.kind(),
                         io::ErrorKind::Interrupted
                             | io::ErrorKind::ConnectionAborted
                             | io::ErrorKind::WouldBlock
                     ) => {}
-                Err(error) => return Err(error),
+                Ready::Socket(Err(error), _) => return Err(error),
             }
         }
     }
 
     /// The next client, and which socket it came on. With one socket, a
     /// plain blocking accept; with more, whichever is ready first.
-    fn accept(&self) -> io::Result<(io::Result<(UnixStream, SocketAddr)>, Door)> {
-        if self.narrows.is_empty() {
-            return Ok((self.listener.accept(), Door::Main));
+    fn accept(&self, first: &mut usize) -> io::Result<Ready> {
+        if self.narrows.is_empty() && self.services.is_empty() {
+            return Ok(Ready::Socket(self.listener.accept(), Door::Main));
         }
         let mut fds: Vec<PollFd<'_>> = std::iter::once(&self.listener)
             .chain(self.narrows.iter().map(|(listener, _, _)| listener))
             .map(|listener| PollFd::new(listener, PollFlags::IN))
             .collect();
+        let sockets = fds.len();
+        fds.extend(
+            self.services
+                .iter()
+                .map(|(_, service)| PollFd::new(service, PollFlags::IN)),
+        );
         match rustix::event::poll(&mut fds, None) {
             Ok(_) => {}
             Err(rustix::io::Errno::INTR) => {
-                return Ok((Err(io::ErrorKind::Interrupted.into()), Door::Main));
+                return Ok(Ready::Socket(
+                    Err(io::ErrorKind::Interrupted.into()),
+                    Door::Main,
+                ));
             }
             Err(error) => return Err(error.into()),
         }
-        // The main socket first: the stopper knocks there. Then the narrow
-        // ones in the order they were opened.
-        let ready = fds
-            .iter()
-            .position(|fd| !fd.revents().is_empty())
+        // Rotate after each ready descriptor so a stream of bus calls
+        // cannot starve the sockets, or one service the others.
+        let ready = (0..fds.len())
+            .map(|offset| (*first + offset) % fds.len())
+            .find(|&i| !fds[i].revents().is_empty())
             .unwrap_or(0);
+        if !self.services.is_empty() {
+            *first = (ready + 1) % fds.len();
+        }
+        if ready >= sockets {
+            return Ok(Ready::Service(ready - sockets));
+        }
         let (listener, door) = match ready {
             0 => (&self.listener, Door::Main),
             n => {
@@ -413,13 +439,13 @@ impl Server {
             stream.set_nonblocking(false)?;
             Ok((stream, address))
         });
-        Ok((accepted, door))
+        Ok(Ready::Socket(accepted, door))
     }
 
     /// Answer this client's requests until it closes, goes quiet or stops
     /// reading.
     fn serve(
-        &self,
+        &mut self,
         stream: &UnixStream,
         narrow: bool,
         store: &mut (impl Memory + ?Sized),
@@ -462,15 +488,10 @@ impl Server {
             }
             // Done either way, so told either way: after the answer, so the
             // asker never waits for the bus.
-            if let (Some(forgot), Some(out)) = (forgot, self.forgot.as_ref()) {
-                let told = out
-                    .lock()
-                    .map_err(|_| io::Error::other("poisoned"))
-                    .and_then(|mut out| out.tell(&forgot));
-                if told.is_err() {
-                    log("a forget could not be told on the bus (memory/forgot)");
-                }
-            }
+            self.tell(forgot, log);
+            // The sockets also carry selective erases and corrections. Drop
+            // cached reads across a socket transaction, never write receipts.
+            self.clear_recalls();
             // What was asked has been done either way; only the answer is
             // lost.
             match sent.map_err(|error| error.kind()) {
@@ -483,6 +504,18 @@ impl Server {
                     log("a client left before its answer");
                     return;
                 }
+            }
+        }
+    }
+
+    fn tell(&self, forgot: Option<protocol::Forgot>, log: &mut dyn FnMut(&str)) {
+        if let (Some(forgot), Some(out)) = (forgot, self.forgot.as_ref()) {
+            let told = out
+                .lock()
+                .map_err(|_| io::Error::other("poisoned"))
+                .and_then(|mut out| out.tell(&forgot));
+            if told.is_err() {
+                log("a forget could not be told on the bus (memory/forgot)");
             }
         }
     }
