@@ -626,16 +626,20 @@ impl InputAdmission {
         {
             return Ok(Decision::Ignored);
         }
-        let Some(frame) = pending
+        let Some(_) = pending
             .audio
             .iter()
             .find(|frame| frame.sequence == evidence.through_sequence)
+            .filter(|frame| {
+                crate::sentence::capture::accepts_evidence(
+                    frame.stamp(),
+                    evidence.produced_at_us,
+                    at_us,
+                )
+            })
         else {
             return Ok(Decision::Ignored);
         };
-        if evidence.produced_at_us < frame.captured_at_us || !frame.stamp().live(at_us) {
-            return Ok(Decision::Ignored);
-        }
         let Verdict::Accept(basis) = evidence.verdict else {
             return Ok(Decision::Rejected(self.reject(RejectReason::Policy)));
         };

@@ -9,6 +9,11 @@ use std::time::Duration;
 
 pub(crate) const CALL_CARRIES_FOR: Duration = Duration::from_secs(15);
 
+/// A detector-only call supplies no recognized words for admission.
+pub(crate) fn judged_words(wordless_call: bool, words: &str) -> &str {
+    if wordless_call { "" } else { words }
+}
+
 pub(crate) fn admit(
     detector: bool,
     touch: bool,

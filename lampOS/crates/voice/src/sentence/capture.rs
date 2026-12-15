@@ -7,6 +7,11 @@ use lamp_msgs::audio_continuity::Stamp;
 use lamp_turn_owner::Snapshot;
 use std::io;
 
+/// Evidence cannot describe a future frame or renew a stale microphone lease.
+pub(crate) fn accepts_evidence(frame: Stamp, produced_at_us: u64, now_us: u64) -> bool {
+    produced_at_us >= frame.at_us && frame.live(now_us)
+}
+
 /// A capture that stops for less than this is a gap, not the end of the
 /// voice: its late frames are dropped and it goes on. On lamp-4ace the
 /// kernel re-tuning the SD/MMC hosts held the microphone's USB reads for

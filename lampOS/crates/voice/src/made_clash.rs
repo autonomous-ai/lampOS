@@ -1012,18 +1012,18 @@ pub fn chosen(
                 "next": format!("Ask them again, in a few words: {again}.")
             }));
         };
-        let why = if !heard {
-            Some("no one spoke it")
+        let authorization = if !heard {
+            Err("no one spoke it")
         } else if request <= waiting.request {
-            Some("it came in the make's own request")
+            Err("it came in the make's own request")
         } else if choice != "cancel" && !here {
-            Some("this route cannot approve changes")
+            Err("this route cannot approve changes")
         } else if !owners() {
-            Some("not the owner's own line")
+            Err("not the owner's own line")
         } else {
-            None
+            Ok(())
         };
-        if let Some(why) = why {
+        if let Err(why) = authorization {
             eprintln!("lamp-voice: request {request}: a made skill's clash wasn't answered: {why}");
             return Took::Refused(json!({
                 "error": format!("only the lamp's owner can choose, out loud: {why}"),

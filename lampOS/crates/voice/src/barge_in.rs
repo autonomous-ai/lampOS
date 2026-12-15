@@ -2,6 +2,42 @@
 //! active run. Sleep is requested by the voice tool and needs a way back.
 use crate::without_a_tool::Head;
 
+/// Losing ownership during a speaker match cancels the old join.
+/// The caller holds the in-flight lock until it has updated the thread.
+#[derive(Debug)]
+pub(crate) struct LostJoin(u64);
+
+impl LostJoin {
+    pub(crate) fn report(self) {
+        eprintln!(
+            "lamp-voice second: request {} no longer owns the pending join",
+            self.0
+        );
+    }
+}
+
+pub(crate) fn check_join(request: u64, joining: bool, owner: Option<u64>) -> Result<(), LostJoin> {
+    if joining && owner != Some(request) {
+        return Err(LostJoin(request));
+    }
+    Ok(())
+}
+
+/// A newer turn survives retirement of an older one. Release the look
+/// before the caller drops the retired turn.
+pub(crate) fn retire(
+    engine: &crate::second_provider::Engine,
+    current: Option<u64>,
+    through: u64,
+) -> bool {
+    if current.is_some_and(|id| id <= through) {
+        engine.look_answer_cut("a newer turn took over");
+        true
+    } else {
+        false
+    }
+}
+
 pub(crate) fn can_sleep(head: Head) -> bool {
     head == Head::Sleep
 }
@@ -35,6 +71,15 @@ pub(crate) fn interrupt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_join_requires_the_original_owner() {
+        assert!(check_join(4, true, Some(4)).is_ok());
+        assert!(check_join(4, true, Some(5)).is_err());
+        assert!(check_join(4, true, None).is_err());
+        assert!(check_join(4, false, None).is_ok());
+    }
+
     #[test]
     fn stop_checks_for_work_once_over_playback_or_in_quiet() {
         for playing in [true, false] {

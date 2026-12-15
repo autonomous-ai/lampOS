@@ -6292,7 +6292,7 @@ impl Engine {
     /// an answer first cut more than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`]
     /// before, as the coordinator counts it, lets them go instead. A turn
     /// over already is nothing here. Called just before the turn is dropped.
-    fn look_answer_cut(&self, by: &str) {
+    pub(crate) fn look_answer_cut(&self, by: &str) {
         let Some(answering) = self
             .shared
             .look_answering
@@ -8880,10 +8880,7 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
-        // `LAMP_NAME_WORDS`: the retired turns' second reads end here, at
-        // the retirement itself and not only when the turn is dropped: a
-        // turn kept running for its coming name (`keep_a_coming_name`) is
-        // never dropped here (Reviewer-three's P2 on #9732).
+        // Retire second reads at the same boundary as their turns.
         // A line whose rule waits on its read keeps it, as at a newer
         // line's start; a stop retired it already (`stop_through`).
         if let Some(rule) = &self.shared.name_rule {
@@ -8920,12 +8917,11 @@ impl Engine {
             // One owed by a line put back earlier (a refused still), now cut
             // before it answered: told now.
             .or_else(|| self.shared.take_put_back_owed(through));
-        if self
-            .turn
-            .as_ref()
-            .is_some_and(|turn| turn.request <= self.retired_through)
-        {
-            self.look_answer_cut("a newer turn took over");
+        if crate::barge_in::retire(
+            self,
+            self.turn.as_ref().map(|turn| turn.request),
+            self.retired_through,
+        ) {
             self.turn = None;
         }
         let retired = self.retired_through;
@@ -11290,7 +11286,7 @@ async fn spoken(
             // A reply to a yes or no the lamp waits for is said to it
             // (`LAMP_SAID_TO_ME`, #7442).
             crate::said_to_me::awaiting_yes(a_yes_held(&shared), || {
-                let judged: &str = if wordless_call { "" } else { &text };
+                let judged = crate::for_me::judged_words(wordless_call, &text);
                 heed(request, window, judged, continues_from, lead_us)
             })
         }
@@ -11536,7 +11532,7 @@ async fn spoken(
         // the call rule: the rule hears of the stop as of a hand's, at
         // the stop, and the stop's own line counts from it.
         shared.stop_said();
-        say_fixed(
+        return say_fixed(
             &shared,
             request,
             line,
@@ -11547,7 +11543,6 @@ async fn spoken(
             },
         )
         .await;
-        return;
     }
     // Only the lamp's name, answered as a call, while the lamp is asleep
     // for the night and rests through sounds (`LAMP_REST_THROUGH_SOUNDS`,
@@ -11780,8 +11775,8 @@ async fn spoken(
                     text.clone(),
                 )
                 .await;
-                if !asked_unsaying(&shared, (request, joining), &joined.2) {
-                    return;
+                if let Err(lost) = asked_unsaying(&shared, (request, joining), &joined.2) {
+                    return lost.report();
                 }
                 match joined {
                     (joined, None, parts) => {
@@ -11857,7 +11852,7 @@ async fn spoken(
         }
         // Held as unclear: the coordinator asks again, or hums, as for the
         // Live route (#926, #828). Told once, before the turn completes.
-        if heeded.is_some()
+        let delivered = if heeded.is_some()
             && let Some((_, ask)) = &shared.ask_again
             && let Some((why, cut_in)) = ask(request)
         {
@@ -11877,11 +11872,11 @@ async fn spoken(
                 why: why.to_owned(),
                 cut_in,
             };
-            if !shared.emit(unclear).await {
-                return;
-            }
-        }
-        if shared.stages(request, &times).await {
+            shared.emit(unclear).await
+        } else {
+            true
+        };
+        if delivered && shared.stages(request, &times).await {
             shared
                 .emit(ProviderOutput::TurnComplete {
                     request,
@@ -11999,8 +11994,8 @@ async fn spoken(
             let bound = tokio::time::Instant::now() + JOIN_WAIT;
             let joined =
                 joined_with_cut(&shared, (request, true, bound), &marks, carried, text).await;
-            if !asked_unsaying(&shared, (request, joining), &joined.2) {
-                return;
+            if let Err(lost) = asked_unsaying(&shared, (request, joining), &joined.2) {
+                return lost.report();
             }
             joined
         }
@@ -13428,20 +13423,22 @@ fn still_holding(shared: &Shared, request: u64) -> bool {
 /// there. Checked and unsaid under the lock a newer line's cut takes the
 /// words with, so a line whose chain is taken unsays nothing: its cut
 /// exchanges stay, and the person's question is not lost (El's P2 on
-/// #3129, #2145's P2). `false`: the line stops, its words the newer line's.
-fn asked_unsaying(shared: &Shared, (request, joining): (u64, bool), parts: &[Part]) -> bool {
+/// #3129, #2145's P2). A lost join ends the old line.
+fn asked_unsaying(
+    shared: &Shared,
+    (request, joining): (u64, bool),
+    parts: &[Part],
+) -> Result<(), crate::barge_in::LostJoin> {
     let Ok(in_flight) = shared.in_flight.lock() else {
-        return !joining;
+        return crate::barge_in::check_join(request, joining, None);
     };
-    if joining
-        && in_flight
-            .as_ref()
-            .is_none_or(|held| held.request != request)
-    {
-        return false;
-    }
+    crate::barge_in::check_join(
+        request,
+        joining,
+        in_flight.as_ref().map(|held| held.request),
+    )?;
     let Some(unsay) = shared.unsay_joined.as_ref() else {
-        return true;
+        return Ok(());
     };
     let unsaid: Vec<u64> = parts
         .iter()
@@ -13450,7 +13447,7 @@ fn asked_unsaying(shared: &Shared, (request, joining): (u64, bool), parts: &[Par
         .filter(|piece| *piece != request)
         .collect();
     if unsaid.is_empty() {
-        return true;
+        return Ok(());
     }
     for piece in &unsaid {
         unsay(*piece);
@@ -13460,7 +13457,7 @@ fn asked_unsaying(shared: &Shared, (request, joining): (u64, bool), parts: &[Par
         "lamp-voice second: request {request}: {} lines joined into it had none of their answers played; those answers are not kept as the lamp's words (LAMP_JOIN_CUT_WORDS)",
         unsaid.len()
     );
-    true
+    Ok(())
 }
 
 /// `request`'s own words in a chain: two lines when its words
