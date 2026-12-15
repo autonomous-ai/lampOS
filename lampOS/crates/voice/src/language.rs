@@ -559,20 +559,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Perdón, ¿me lo repites?",
         ],
     ),
-    // What it says when a reply claims again an action no call made
-    // (`LAMP_ACTION_CLAIM_CHECKED`, #5215).
-    (
-        crate::action_claim::NOT_DONE_LINE,
-        [
-            "Xin lỗi, mình chưa làm việc đó. Bạn nhờ lại mình được không?",
-            "ごめんね、それはまだやっていないんだ。もう一度頼んでくれる？",
-            "抱歉，我还没有做那件事。你能再跟我说一次吗？",
-            "미안해요, 그건 아직 안 했어요. 다시 한 번 부탁해 줄래요?",
-            "Désolée, je ne l'ai pas fait. Vous pouvez me redemander ?",
-            "Undskyld, det har jeg ikke gjort. Vil du bede mig om det igen?",
-            "Perdón, eso todavía no lo hice. ¿Me lo pides otra vez?",
-        ],
-    ),
     // What it says when a request ends at a set held after a cancel of the
     // same request took its old one away (#9003, the first builder's words).
     (
@@ -585,60 +571,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "J'ai annulé l'ancien, mais je n'ai pas réglé le nouveau.",
             "Jeg har annulleret den gamle, men jeg har ikke sat den nye.",
             "Cancelé el anterior, pero todavía no programé el nuevo.",
-        ],
-    ),
-    // What it says when a live figure could not be looked up
-    // (`LAMP_LIVE_FACT_CHECKED`, #7605).
-    (
-        crate::live_fact::COULD_NOT_LINE,
-        [
-            "Xin lỗi, giờ mình chưa tra được thông tin đó.",
-            "ごめんね、今それを調べられなかった。",
-            "抱歉，我现在没能查到这个。",
-            "미안해요, 지금은 그걸 찾아보지 못했어요.",
-            "Désolée, je n'ai pas pu trouver ça pour le moment.",
-            "Undskyld, det kunne jeg ikke slå op lige nu.",
-            "Perdón, ahora no pude buscar eso.",
-        ],
-    ),
-    // What it says when a look's figure asked again from the picture alone
-    // came to nothing (`LAMP_LOOK_FIGURES_SEEN`, #9900).
-    (
-        crate::live_fact::CANT_READ_LINE,
-        [
-            "Xin lỗi, từ đây mình không đọc được.",
-            "ごめんね、ここからは読めないよ。",
-            "抱歉，我从这里看不清楚。",
-            "미안해요, 여기서는 읽을 수가 없어요.",
-            "Désolée, je n'arrive pas à le lire d'ici.",
-            "Undskyld, jeg kan ikke læse det herfra.",
-            "Perdón, desde aquí no alcanzo a leerlo.",
-        ],
-    ),
-    // What it says in place of a reply claiming a made skill not on is on
-    // (`crate::made_not_on`, #7270), its yes still taken, then too late.
-    (
-        crate::made_not_on::NOT_ON_YET,
-        [
-            "Kỹ năng đó chưa bật đâu: bạn ở cạnh đèn và nói đồng ý với mình, mình sẽ bật nó lên.",
-            "まだオンになっていないよ。ランプのそばで「はい」って言ってくれたら、オンにするね。",
-            "它还没有打开：你在台灯旁边对我说“好”，我就把它打开。",
-            "아직 켜지지 않았어요. 램프 앞에서 저에게 좋다고 말해 주시면 켤게요.",
-            "Ce n'est pas encore activé : dites-moi oui près de la lampe, et je l'activerai.",
-            "Den er ikke slået til endnu: sig ja til mig, mens du er ved lampen, så slår jeg den til.",
-            "Todavía no está activada: dime que sí cuando estés cerca de la lámpara, y la activo.",
-        ],
-    ),
-    (
-        crate::made_not_on::NOT_ON_LATE,
-        [
-            "Kỹ năng đó chưa bật đâu: lời đồng ý của bạn đến muộn quá, nên bạn nhờ mình làm lại nhé.",
-            "まだオンになっていないよ。返事が間に合わなかったから、もう一度作ってって頼んでね。",
-            "它还没有打开：你的回答来得太晚了，请再让我做一次。",
-            "아직 켜지지 않았어요. 대답이 너무 늦게 와서, 다시 만들어 달라고 해 주세요.",
-            "Ce n'est pas encore activé : votre oui est arrivé trop tard, alors redemandez-moi de le créer.",
-            "Den er ikke slået til endnu: dit ja kom for sent, så bed mig om at lave den igen.",
-            "Todavía no está activada: tu sí llegó demasiado tarde, así que pídeme que la haga otra vez.",
         ],
     ),
     // What the second route says when every sentence of a reply was an

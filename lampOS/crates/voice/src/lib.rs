@@ -41,7 +41,6 @@ macro_rules! worker_global {
     };
 }
 
-pub mod action_claim;
 mod action_evidence;
 pub mod activity;
 pub mod addressed;
@@ -62,6 +61,7 @@ pub mod attention;
 pub mod body_ask;
 pub mod body_link;
 pub mod bus_out;
+mod confirmation;
 pub mod history_forget;
 pub mod history_privacy;
 mod others_file;
@@ -91,7 +91,6 @@ pub mod day_tally;
 pub mod desk_time;
 pub mod diagnostic_control;
 pub mod diagnostics;
-pub mod dont_know;
 pub mod early_words;
 pub mod expression_out;
 pub mod faq_now;
@@ -115,10 +114,8 @@ pub mod lamp_lines_owner;
 pub mod language;
 pub mod light_told;
 pub mod listen_gaps;
-pub mod live_fact;
 pub mod local_time;
 pub mod long_make;
-pub mod look_asked;
 pub mod look_at_once;
 pub mod look_first;
 pub mod look_told;
@@ -127,12 +124,12 @@ pub mod made_change;
 pub mod made_clash;
 pub mod made_counts;
 pub mod made_list;
-pub mod made_not_on;
 pub mod made_remove;
 pub mod made_run;
 pub mod made_skill;
 pub mod made_turn;
-pub mod make_core_offer;
+mod tool_choice;
+
 pub mod make_no_asks;
 pub mod make_no_cannot;
 pub mod make_queue;
@@ -249,7 +246,7 @@ pub mod sight;
 pub mod sim_state;
 pub mod skill_about;
 pub mod skill_named;
-pub mod skill_recurring;
+
 pub mod skill_task_yes;
 pub mod skill_words;
 pub mod skill_write_yes;

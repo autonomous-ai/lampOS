@@ -2179,16 +2179,6 @@ fn already_known_marked(socket: &Path, name: &str, marks: bool) -> Option<String
     known_now(&known).filter(|known| folded_words(known) == asked)
 }
 
-/// Where the second route reads whether a known face giving another name
-/// must call [`REMEMBER`], so the lamp asks before renaming them (`on`
-/// only; [`gives_another_name`], #5485).
-pub const RENAME_ASKED_ENVIRONMENT: &str = "LAMP_NAMES_RENAME_ASKED";
-
-/// Whether [`RENAME_ASKED_ENVIRONMENT`] is exactly `on`.
-pub fn rename_asked_on() -> bool {
-    std::env::var(RENAME_ASKED_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// Whether what the person said gives a name ([`gives_a_name`]) that is not
 /// the one the eyes know them by, while they are the one face at the lamp:
 /// `known` is the known file's name, `faces` the faces in the eyes' newest

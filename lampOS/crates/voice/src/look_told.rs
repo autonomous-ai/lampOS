@@ -27,27 +27,6 @@ pub const TOLD_ENVIRONMENT: &str = "LAMP_LOOK_TOLD";
 /// kept only while `process.rs` still names it in its pass list.
 pub const KEPT_ENVIRONMENT: &str = "LAMP_LOOK_KEPT_WITH_ASK";
 
-/// The switch for the look's description naming a question about a thing
-/// in view (what it is, its colour, how many, what it says or costs):
-/// `on`, and nothing else.
-pub const ABOUT_ENVIRONMENT: &str = "LAMP_LOOK_ASKED_ABOUT";
-
-/// Whether [`ABOUT_ENVIRONMENT`] is on in this process.
-pub fn about_on() -> bool {
-    switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
-}
-
-/// The switch for the look's description reading a question about this or
-/// these, garbled by the ears, as one about what is in front of the lamp
-/// (`worker::LOOK_ODD_WORDS_NOTE`): `on`, and nothing else; only with
-/// [`ABOUT_ENVIRONMENT`].
-pub const ODD_WORDS_ENVIRONMENT: &str = "LAMP_LOOK_ODD_WORDS";
-
-/// Whether [`ODD_WORDS_ENVIRONMENT`] is on in this process.
-pub fn odd_words_on() -> bool {
-    switch(std::env::var(ODD_WORDS_ENVIRONMENT).ok().as_deref())
-}
-
 /// Said after any look turn of the route's own (a look call's or one the
 /// words began; never a skill's) that has a picture, when it names a thing only when it sees enough of
 /// it to be sure; glare, ripples, blur, a reflection or only part of it in

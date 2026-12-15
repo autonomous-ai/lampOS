@@ -64,16 +64,6 @@ use tokio::{
 mod after_forget;
 mod agent_reply;
 
-/// Tests: the status a turn keeps of a `make_skill` call answered as queued
-/// (`LAMP_MAKE_QUEUE`, #7679), as `after_forget::status` keeps it.
-#[cfg(test)]
-pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
-    after_forget::status(
-        crate::made_skill::MAKE,
-        &crate::make_queue::queued_told(1, "q1", "gold price"),
-    )
-}
-
 mod held_rename;
 mod kept_round;
 pub mod limit_local;
@@ -1037,11 +1027,6 @@ pub(crate) fn drop_refused_forget_talk(why: &str) {
     );
 }
 
-/// What each call of a round is answered when the person's words named an
-/// agent for the work and the round called the lamp's own tools instead of
-/// handing it over (#6547, V2's P1 on 12587): none was run.
-const NAMED_AGENT_NOT_RUN: &str = "Not run: the person asked another agent to do this. Hand it over with start_agent_task instead.";
-
 /// What a `not_for_me` is answered in a turn named to a face
 /// (#2191): the model is asked once more.
 pub(crate) const NAMED_TO_A_FACE_ANSWER: &str =
@@ -1063,68 +1048,9 @@ pub(crate) fn said_once_note(said: &str) -> String {
     )
 }
 
-/// The line a round's calls are answered with when every one of them was
-/// answered short (#2877): `told` holds what each call
-/// was told, one for each. lamp-actions marks a light or volume change it
-/// made with `"next"` and gives its own words in `"say"` ("Brighter.");
-/// a call refused, failed, held or anyone else's carries no `"say"`, and
-/// then there is no line and the turn goes on as without the switch. One
-/// that changed nothing is marked `"already"`, with its own words that it
-/// already is ("I'm already as warm as I go.", the first builder on #4710
-/// at 17:35); an older lamp-actions gave it none. One line for the round:
-/// the calls' own when they agree, [`SHORT_DONE_TOGETHER`] when they differ
-/// and each made its change, none when they differ and one changed nothing.
-pub(crate) fn short_done_line(told: &[Value]) -> Option<&str> {
-    let mut says = told.iter().map(|told| {
-        told["next"]
-            .is_string()
-            .then(|| told["say"].as_str())
-            .flatten()
-            .filter(|say| say.chars().any(char::is_alphanumeric))
-    });
-    let first = says.next()??;
-    let mut line = first;
-    for say in says {
-        if say? != first {
-            // "Done." for calls that differ, never over one that changed
-            // nothing.
-            if told.iter().any(|told| told["already"] == true) {
-                return None;
-            }
-            line = SHORT_DONE_TOGETHER;
-        }
-    }
-    Some(line)
-}
-
-/// The timer's own line for a round whose one call set a timer
-/// (`LAMP_SECOND_SAY_WITH_CALL`, #2135): its time is the `clock` the
-/// schedule answered, the local HH:MM it rings, so the time said is the
-/// time set, said on a 12-hour clock as the lamp's other words are
-/// ("7:52 pm", Thirteen's P3 on #4700). `None` unless the one call is
-/// `set_timer` and its answer is committed with a clock.
-/// A timer the person asked for as a reminder (`reminded`: their words
-/// said "remind") is named as one, "I'll remind you at 12:03 pm.", never a
-/// timer (lamp-4ace on 31 Oct: "Remind me in two minutes to stretch." got
-/// "Timer set. …", the first builder on #4710).
-pub(crate) fn timer_line(
-    calls: &[net::ToolCall],
-    told: &[Value],
-    reminded: bool,
-) -> Option<String> {
-    let ([call], [told]) = (calls, told) else {
-        return None;
-    };
-    if call.name != "set_timer" || told["status"] != "committed" {
-        return None;
-    }
-    let clock = spoken_clock(told["clock"].as_str()?)?;
-    Some(if reminded {
-        format!("I'll remind you at {clock}.")
-    } else {
-        format!("Timer set. It rings at {clock}.")
-    })
-}
+use crate::confirmation::short_done_line;
+#[cfg(test)]
+pub(crate) use crate::confirmation::timer_line;
 
 /// Whether `said` plainly holds more than one ask, so the round after an
 /// answer at once is still asked (`LAMP_SECOND_SAY_WITH_CALL`, #2135). A
@@ -1469,9 +1395,6 @@ pub type Look = Arc<dyn Fn() -> Result<Vec<u8>, &'static str> + Send + Sync>;
 pub type LookWithin = Arc<dyn Fn(Duration) -> Result<Vec<u8>, &'static str> + Send + Sync>;
 /// The engine's clock, for the announcement's spell.
 pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
-/// The skills the person made, as `made.json` keeps them, each with
-/// whether it is on now ([`Engine::reading_made_names`], #7683).
-pub type MadeNames = Arc<dyn Fn() -> Vec<crate::action_claim::MadeSkill> + Send + Sync>;
 /// The note a spoken request's words earn when they name one of the staff
 /// (`worker::staff_noting`, `crate::staff_note`): `(request, heard)` to the
 /// note, or nothing.
@@ -1487,22 +1410,10 @@ pub type Remembered = Arc<
 /// began (`worker::Heeding::telling_the_name`, `crate::called`): asked
 /// after the request is judged, with its request.
 pub type NameNote = Arc<dyn Fn(u64) -> Option<&'static str> + Send + Sync>;
-/// The skill a heard line asks what it uses, by name, or none
-/// (`crate::make_skill_local::read_back_heard`, V2 on #6413).
-pub type ReadBackAsked = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
-/// The call a heard line plainly asks for by an installed skill's name, as
-/// its name and arguments, or none (`crate::skill_named::heard`, #6772).
-pub type SkillNamed = Arc<dyn Fn(&str) -> Option<(String, Value)> + Send + Sync>;
-/// Whether words (the lamp's own) name a skill made on the lamp by its
-/// name, as words in a row (`crate::skill_named::Heard::names_made`).
-pub type MadeNamed = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 /// An installed skill's own ask phrases, by its function's name
 /// (`crate::tools::skill_asks`, #5749): what a called skill's recording
 /// may play for besides a line that asks to play.
 pub type SkillAsks = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
-/// The agent a spoken line's own words name to do the work, as the person
-/// calls it, or none (#6547 (1b), `crate::agent_tasks::named_for_work`).
-pub type NamedAgent = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 /// The note a spoken request gets while a task this voice prepared waits
 /// for the person's yes (`crate::agent_tasks::pending_note`): with its
 /// request, to the note or nothing.
@@ -1714,27 +1625,8 @@ struct Shared {
     say_at_once: bool,
     /// [`Engine::rendering_make_opening`] (#7554).
     make_opening_ahead: bool,
-    /// [`Engine::checking_action_claims`] (#5215).
-    action_claims: bool,
-    /// [`Engine::checking_worded_claims`] (#5215).
-    worded_claims: bool,
-    /// [`Engine::telling_made_not_on`] (#7270).
-    made_not_on: bool,
     /// [`Engine::telling_desk_noticing`] (#7767): seen activity's file.
     desk_noticing: Option<std::path::PathBuf>,
-    /// [`Engine::checking_doing_claims`] (#7285).
-    doing_claims: bool,
-    /// [`Engine::checking_keep_claims_whole`] (#7878).
-    keep_whole: bool,
-    /// [`Engine::checking_nudge_claims`] (#7878).
-    nudge_claims: bool,
-    /// [`Engine::reading_made_names`] (#7683).
-    made_names: Option<MadeNames>,
-    /// [`Engine::checking_live_facts`] (#7605).
-    live_facts: bool,
-    /// `LAMP_LOOK_FIGURES_SEEN=on`
-    /// ([`Engine::asking_figures_off_the_picture`]).
-    look_figures_seen: bool,
     /// [`Engine::asking_again_for_no_words`] (#3704).
     no_words_again: bool,
     /// [`Engine::answering_cut_words_a_decline_leaves`] (#5961).
@@ -1851,10 +1743,6 @@ struct Shared {
     /// What memory holds that may fit a spoken request's words
     /// ([`Engine::remembering`]).
     remembered: Option<Remembered>,
-    /// With `LAMP_MEMORY_DONT_KNOW_RECALLS=on`: the person's own kept
-    /// things that fit a spoken request's words, searched when its reply
-    /// opens with a don't-know ([`Engine::recalling_before_a_dont_know`]).
-    dont_know: Option<Remembered>,
     /// With `LAMP_MEMORY_EVENTS`: the line a session's first turn, a
     /// greeting alone, is given for a dated follow-up
     /// ([`Engine::asking_after_events`], #2805, #2602 22 Oct 22:17).
@@ -1878,33 +1766,9 @@ struct Shared {
     /// Whether a line is an unnamed follow-up to words that asked nothing
     /// ([`Engine::telling_unasked_follow_ups`]).
     unasked_follow_up: Option<Busy>,
-    /// Which skill a heard line asks what it uses: read back in code
-    /// before round 1 ([`Engine::reading_back_by_words`]).
-    read_back_asked: Option<ReadBackAsked>,
-    /// The skill a heard line plainly asks for by its name: called in code
-    /// as round 1 ([`Engine::calling_skills_named`]).
-    skill_named: Option<SkillNamed>,
-    /// Whether words name one of the skills made on the lamp, by its name
-    /// ([`Engine::knowing_made_names`]).
-    made_named: Option<MadeNamed>,
-    /// Whether a made skill, by its name, is among those the matcher reads
-    /// ([`Engine::knowing_made_read`]), for the made-skill miss line.
-    made_read: Option<MadeNamed>,
     /// A called skill's own ask phrases: a line that holds one that asks to
     /// play is an ask for its recording ([`Engine::playing_for_skill_asks`]).
     skill_asks: Option<SkillAsks>,
-    /// With the tasks part: the agent a spoken line's words name for the
-    /// work, whose round 1 answered in words alone is asked again once
-    /// ([`Engine::catching_named_agents`], #6547 (1b)).
-    named_agent: Option<NamedAgent>,
-    /// Whether such a line is handed to that agent in code as round 1
-    /// ([`Engine::handing_named_agents_the_line`], #7269).
-    named_agent_takes_line: bool,
-    /// The requests so asked again: once each, never a loop.
-    named_asked_again: crate::agent_tasks::AskedAgain,
-    /// A test's copy of each named-ask journal line ([`Shared::named_ask_said`]).
-    #[cfg(test)]
-    named_ask_journal: Option<Arc<Mutex<Vec<String>>>>,
     /// A test's copy of each end-of-request line for a make refused for
     /// the person's own words ([`Shared::their_ask_after_said`], #8451).
     #[cfg(test)]
@@ -1923,7 +1787,6 @@ struct Shared {
     name_fired: Option<NameFired>,
     /// Whether lamp-name heard the name as a request's line began
     /// ([`Engine::knowing_the_name_led`]).
-    name_led: Option<NameFired>,
     /// With the tasks part: the note that a prepared task waits for a yes.
     task_waiting: Option<WaitingNote>,
     /// With the tasks part: a heard plain no drops the task waiting (#6582).
@@ -1970,10 +1833,6 @@ struct Shared {
     /// by its answer ([`said_at_once_for`]): set as it is begun, before its
     /// task, so the answer never races the mark.
     look_turn_at_once: Mutex<Option<u64>>,
-    /// `LAMP_LOOK_ASKED_FORCED=on` ([`Engine::telling_spoken_turns`]):
-    /// whether the request asked now is a person's spoken line, which alone
-    /// the look's force reads.
-    look_spoken: Option<Arc<AtomicBool>>,
     /// A skill's answer with `"look": true` asks for the turn's look
     /// ([`Engine::looking_for_skills`]): which calls go to the skills.
     skill_look: Option<SkillCall>,
@@ -2273,10 +2132,6 @@ struct Shared {
         Arc<crate::speaking_faces::SpeakingFaces>,
         std::path::PathBuf,
     )>,
-    /// A reply that says it saved their face with no `remember_my_face`
-    /// call is a keep claim with no keep (`LAMP_MEMORY_KEEP_ASKED`, #5141
-    /// row 8, [`Engine::claiming_faces`]).
-    face_claims: bool,
     /// A keep the round right after it doubts is taken back and held for
     /// their yes (`LAMP_MEMORY_DOUBT_UNDOES`, C37,
     /// [`Engine::undoing_doubted_keeps`]).
@@ -3032,32 +2887,6 @@ pub(crate) fn past_the_name_heard_as(said: &str, named: bool) -> Option<&str> {
             .then(|| wake_heard_as(said))
             .flatten()
             .map(|(_, rest)| rest)
-    })
-}
-
-/// [`past_the_name_heard_as`] for a person's line as the first round's
-/// forces see it, `named` as `answer` kept it by the line's exact words
-/// (`crate::tools::make_skill_asked::heard_named`): a force sees only the
-/// messages.
-pub(crate) fn past_the_name(said: &str) -> Option<&str> {
-    past_the_name_heard_as(said, crate::tools::make_skill_asked::named(said))
-}
-
-/// `force` read on the person's line as said or, when that forces nothing,
-/// on the line past the lamp's name ([`past_the_name`]): "Hey Lamp. Remind
-/// me in ten minutes to stretch.", or "Hey, Lynn, remind me …" on a line
-/// that names the lamp. On lamp-52e6 on 20 Nov (#8022) the gates' timer
-/// and reminder asks said `calls=none`. Every first-round force that reads
-/// its ask at the line's opening goes through this one reading, so none
-/// drifts from another; a line said to a person ("Hey, Anna, …") is read
-/// as said. The line past the name is asked alone: these forces read only
-/// the last message.
-pub(crate) fn forced_past_the_name(force: net::Force) -> net::Force {
-    Arc::new(move |messages: &[Message]| {
-        force(messages).or_else(|| {
-            let last = messages.last().filter(|message| message.role == "user")?;
-            force(&[Message::user(past_the_name(last.words()?)?)])
-        })
     })
 }
 
@@ -4794,16 +4623,7 @@ impl Engine {
                 speech_tags: None,
                 say_at_once: false,
                 make_opening_ahead: false,
-                action_claims: false,
-                worded_claims: false,
-                made_not_on: false,
                 desk_noticing: None,
-                doing_claims: false,
-                keep_whole: false,
-                nudge_claims: false,
-                made_names: None,
-                live_facts: false,
-                look_figures_seen: false,
                 no_words_again: false,
                 cut_ask_answered: false,
                 declined_in_place: Mutex::new(None),
@@ -4843,7 +4663,6 @@ impl Engine {
                 linked: None,
                 records: None,
                 remembered: None,
-                dont_know: None,
                 event_turn: None,
                 event_withheld: None,
                 note_ahead: None,
@@ -4852,16 +4671,7 @@ impl Engine {
                 after_news: None,
                 someone_elses: None,
                 unasked_follow_up: None,
-                read_back_asked: None,
-                skill_named: None,
-                made_named: None,
-                made_read: None,
                 skill_asks: None,
-                named_agent: None,
-                named_agent_takes_line: false,
-                named_asked_again: crate::agent_tasks::AskedAgain::default(),
-                #[cfg(test)]
-                named_ask_journal: None,
                 #[cfg(test)]
                 their_ask_journal: None,
                 busy: None,
@@ -4870,7 +4680,6 @@ impl Engine {
                 call_note: None,
                 name_sounded: None,
                 name_fired: None,
-                name_led: None,
                 task_waiting: None,
                 task_declined: None,
                 task_yes: None,
@@ -4888,7 +4697,6 @@ impl Engine {
                 look_says_at_once: false,
                 look_said_at_once: Mutex::new(None),
                 look_turn_at_once: Mutex::new(None),
-                look_spoken: None,
                 skill_look: None,
                 search_pushed: None,
                 prepare: false,
@@ -4968,7 +4776,6 @@ impl Engine {
                 setup_open: None,
                 face_no_ask: false,
                 forget_sight: None,
-                face_claims: false,
                 doubt_undoes: false,
                 forget_target: None,
                 unsure_not_kept: false,
@@ -6056,16 +5863,6 @@ impl Engine {
         self
     }
 
-    /// A reply that says it saved their face ("Hold still while I take your
-    /// face in.") with no `remember_my_face` call is a keep claim with no
-    /// keep, judged as one (`LAMP_MEMORY_KEEP_ASKED`, #5141 row 8). Off,
-    /// only the memory's keep claims are.
-    pub fn claiming_faces(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.face_claims = on;
-        self
-    }
-
     /// Opt-in enrollment uses only the face seen speaking the exact audio
     /// interval. Missing eyes leaves it enabled but unable to save a face.
     pub fn remembering_speaker(
@@ -6805,52 +6602,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_ACTION_CLAIM_CHECKED=on` ([`crate::action_claim`], #5215): a
-    /// reply that is or opens with the acting part's own line for a light,
-    /// volume or Schedule action ("Louder.", "Timer set. It rings at 9:39
-    /// am."), in a turn that made no call of that kind, is not said: the
-    /// model is asked once more ([`crate::action_claim::NOTE`]), and a
-    /// second such claim is said as [`crate::action_claim::NOT_DONE_LINE`].
-    /// A step word alone, held without the switch too, takes the same one
-    /// ask and then the line. Before any turn only.
-    pub fn checking_action_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.action_claims = on;
-        }
-        self
-    }
-
-    /// `LAMP_ACTION_CLAIM_WORDED=on` ([`crate::action_claim::claim_as`],
-    /// #5215), beside [`Engine::checking_action_claims`]: a reply that
-    /// claims a timer, light or volume action in other words ("I've set a
-    /// timer for one minute.", "I've kept the light on until ten.", "Okay,
-    /// louder.") is held and judged as one in the acting part's own words,
-    /// in a turn with no call at all, or beside calls when it says a limit
-    /// ("until ten", "for one minute") none of its kind carried
-    /// ([`crate::action_claim::stands`]); never on a line the person asked
-    /// as a question ([`crate::action_claim::asked_as_a_question`]).
-    /// Nothing without the claim check. Before any turn only.
-    pub fn checking_worded_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.worded_claims = on;
-        }
-        self
-    }
-
-    /// `LAMP_MADE_NOT_ON_TOLD=on` ([`crate::made_not_on`], #7270): while a
-    /// made skill with code of its own is not on after its say-back, a
-    /// heard line's model is told so past its wait, and each round's reply
-    /// is held to the round's end and judged by the chat model, in one short
-    /// call: one that says it is on, or will run, is said as
-    /// [`crate::made_not_on::NOT_ON_YET`] (or, its yes too late,
-    /// [`crate::made_not_on::NOT_ON_LATE`]). Before any turn only.
-    pub fn telling_made_not_on(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.made_not_on = on;
-        }
-        self
-    }
-
     /// With `LAMP_NOTICING_BY_DEFAULT` on and seen activity declared
     /// (#7767), `path`, seen activity's file: a heard line naming the
     /// looking is told the desk noticing's state read just then
@@ -6860,98 +6611,6 @@ impl Engine {
     pub fn telling_desk_noticing(mut self, path: Option<std::path::PathBuf>) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.desk_noticing = path;
-        }
-        self
-    }
-
-    /// `LAMP_ACTION_CLAIM_DOING=on` ([`crate::action_claim::doing_claim`],
-    /// #7285), beside [`Engine::checking_action_claims`]: a reply whose
-    /// first sentence tells one of the light's acts as under way ("Warming
-    /// that up.", "Switching to blue.") is held and judged as a light claim:
-    /// with no call in the turn, asked again once, then said not done.
-    /// Only the reply is read. Nothing without the claim check. Before any
-    /// turn only.
-    pub fn checking_doing_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.doing_claims = on;
-        }
-        self
-    }
-
-    /// `LAMP_KEEP_CLAIM_WHOLE=on` ([`crate::remember::WHOLE_ENVIRONMENT`],
-    /// #7878): on a turn whose spoken line is a statement about the person
-    /// (`remember::about_someone`, never a question), while no `remember`
-    /// of the turn has run, a reply is held to its round's end and judged
-    /// whole for a keep, replace or update said done
-    /// (`remember::claims_a_change`), not only by its opening. With such a
-    /// claim and no `remember`, it is asked again once, then said not kept,
-    /// as an opening's claim is. Every other turn streams as before. Before
-    /// any turn only.
-    pub fn checking_keep_claims_whole(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.keep_whole = on;
-        }
-        self
-    }
-
-    /// `LAMP_NUDGE_CLAIM_CHECKED=on` ([`crate::action_claim::nudge_claim`],
-    /// #7878), beside [`Engine::checking_action_claims`]: a reply that opens
-    /// by saying a wellbeing nudge was stopped, snoozed or turned off ("I've
-    /// turned off the water nudge for today.") is held and judged: it
-    /// stands only beside a `wellbeing_nudges` that ran in the turn; with no
-    /// call, asked again once, then said not done. Nothing without the claim
-    /// check. Before any turn only.
-    pub fn checking_nudge_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.nudge_claims = on;
-        }
-        self
-    }
-
-    /// `LAMP_SKILL_CLAIM_CHECKED=on` ([`crate::action_claim::SKILL_ENVIRONMENT`],
-    /// #7683), with [`Engine::checking_action_claims`] and a voice make
-    /// offered (`LAMP_MAKE_SKILL=on`): the skills the person made, with
-    /// whether each is on, read once as each turn begins (`made`:
-    /// `made.json` and lamp-skills' `off` file, two small local files, 0.2
-    /// to 0.4 ms together on a Mac, `crate::action_claim::made_skills`), so a
-    /// reply that says one removed, turned off or on in the lamp's own
-    /// result words ("Planet fact is removed.") that no `make_skill` of the
-    /// turn did, and that isn't its true state, is held and asked again
-    /// once, then said not done ([`crate::action_claim::skill_claim`],
-    /// [`crate::action_claim::skill_stands`]). A `make_skill` that removed,
-    /// asked a remove's question or turned one is kept for a later turn's
-    /// history then too ([`kept_made`]). None: no such claim is read, and
-    /// the history is as before. Before any turn only.
-    pub fn reading_made_names(mut self, made: Option<MadeNames>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.made_names = made;
-        }
-        self
-    }
-
-    /// `LAMP_LIVE_FACT_CHECKED=on` ([`crate::live_fact`], #7605): a
-    /// sentence of a reply stating a live figure ("around $4,050 an
-    /// ounce") that no lookup in the turn found is not said, judged by the
-    /// reply's own words; the model is asked again once with the lookup
-    /// required, then the lamp says it couldn't look it up. Before any turn
-    /// only.
-    pub fn checking_live_facts(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.live_facts = on;
-        }
-        self
-    }
-
-    /// `LAMP_LOOK_FIGURES_SEEN=on`
-    /// ([`crate::live_fact::SEEN_ENVIRONMENT`]), with
-    /// [`Self::checking_live_facts`]: in a look turn whose own still is in
-    /// the chat, a held figure that needs no lookup
-    /// ([`crate::live_fact::needs_lookup`]) is asked again once from the
-    /// picture alone ([`crate::live_fact::PICTURE_NOTE`]); nothing in a
-    /// reply's words backs it. Before any turn only.
-    pub fn asking_figures_off_the_picture(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.look_figures_seen = on;
         }
         self
     }
@@ -7218,19 +6877,6 @@ impl Engine {
         self
     }
 
-    /// With `LAMP_MEMORY_DONT_KNOW_RECALLS=on` (`crate::dont_know`, task
-    /// C57): a spoken request about the person whose reply opens with a
-    /// don't-know is searched with `found`, given the request's lease; with
-    /// kept things found, the don't-know is not said and the model is asked
-    /// once more with them. `found` gives only the request's own person's
-    /// kept things, never the room's or anyone else's. Before any turn only.
-    pub fn recalling_before_a_dont_know(mut self, found: Remembered) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.dont_know = Some(found);
-        }
-        self
-    }
-
     /// With `LAMP_MEMORY_EVENTS` (the first builder on #2805, 22 Oct
     /// 20:28, and on #2602, 22 Oct 22:17): a spoken request, not one held
     /// only by a gap, is asked with `note`'s line last among its notes, its
@@ -7314,18 +6960,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_LOOK_ASKED_FORCED`: `led` says whether lamp-name heard the name
-    /// as a request's line began. Told to the look's force alone
-    /// ([`crate::look_asked::name_led`]), which then passes over a leading
-    /// word heard as another ("Palen. What is this?"); nothing the model is
-    /// told changes. Before any turn only.
-    pub fn knowing_the_name_led(mut self, led: NameFired) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.name_led = Some(led);
-        }
-        self
-    }
-
     pub fn knowing_the_name_heard(mut self, heard: NameSounded) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_sounded = Some(heard);
@@ -7392,62 +7026,6 @@ impl Engine {
         self
     }
 
-    /// A heard line that asks what a skill on the lamp uses, needs, does or
-    /// reaches by its name (`asked`: "what does desk check use?") has that
-    /// skill read back in code before round 1, as a `make_skill` call with
-    /// `read_back` alone through the turn's own runner, and round 1 is told
-    /// its result to say; a `use_skill` or `make_skill` read-back of the same
-    /// skill the model calls after it is not run (V2 on #6413: on lamp-52e6
-    /// at 12337 the model ran the skill, or called nothing). Before any turn
-    /// only.
-    pub fn reading_back_by_words(mut self, asked: ReadBackAsked) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.read_back_asked = Some(asked);
-        }
-        self
-    }
-
-    /// A heard line that plainly asks for an installed skill by its name
-    /// (`named`: "photo booth", "run photo booth", `LAMP_SKILL_NAMED`) has
-    /// that skill's function called in code as round 1, asked of no chat:
-    /// the call goes the way a model's round-1 call goes, the rule's hold
-    /// and the Policy's (a hold ends the turn, nothing run), the pause's
-    /// grace, the turn's runner, and what its answer asks for (a look, a
-    /// search walked on, a recording); round 2 words its answer, and the
-    /// model's own call of the same skill after it is not run twice (#6772:
-    /// on lamp-52e6 at 12587 the model answered "I don't have a camera"
-    /// over the pushed photo-booth skill, with no call). Before any turn
-    /// only.
-    pub fn calling_skills_named(mut self, named: SkillNamed) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.skill_named = Some(named);
-        }
-        self
-    }
-
-    /// With [`Self::calling_skills_named`]: whether the lamp's last words
-    /// name a skill made on the lamp (`named`), so the lamp was talking of
-    /// its made skills and a made skill's name said next answers it
-    /// ([`lamp_awaits_answer_for`]). Before any turn only.
-    pub fn knowing_made_names(mut self, named: MadeNamed) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.made_named = Some(named);
-        }
-        self
-    }
-
-    /// With [`Self::calling_skills_named`]: whether a made skill (its name)
-    /// is among those the matcher reads (`read`,
-    /// `crate::skill_named::Heard::reads_made`), counted on a line that
-    /// named no skill while one was made in this conversation (#8022).
-    /// Before any turn only.
-    pub fn knowing_made_read(mut self, read: MadeNamed) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.made_read = Some(read);
-        }
-        self
-    }
-
     /// With the skills' files: a called skill's recording also plays for a
     /// line that holds one of that skill's own ask phrases that asks to
     /// play (`crate::requested_audio::asks_to_play_or_skill_ask`, #5749).
@@ -7455,43 +7033,6 @@ impl Engine {
     pub fn playing_for_skill_asks(mut self, asks: SkillAsks) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.skill_asks = Some(asks);
-        }
-        self
-    }
-
-    /// With the tasks part (#6547 (1b)): a spoken line whose own words
-    /// name an agent to do the work (`named`, as
-    /// `crate::agent_tasks::named_for_work` reads them: the doer, never a
-    /// mention) has its round 1 words held to the round's end. Answered in
-    /// words alone, with no call, they are not said: the turn is asked
-    /// again once, told the person asked that agent and to call
-    /// `start_agent_task`, and the journal says so and what came of it. A
-    /// round 1 that calls only the lamp's own tools is asked again the same
-    /// way, none of them run (V2's P1 on 12587); one that calls an
-    /// agent-task tool (`crate::agent_tasks::is_task_tool`) or `not_for_me`,
-    /// and a second such answer in the same request, go on as before. Either
-    /// is asked again only once the join window has passed. Before any turn
-    /// only.
-    pub fn catching_named_agents(mut self, named: NamedAgent) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_agent = Some(named);
-        }
-        self
-    }
-
-    /// With [`Engine::catching_named_agents`] (`LAMP_NAMED_AGENT_TAKES_LINE`,
-    /// #7269): a spoken line whose own words name an agent for the work has
-    /// round 1 called in code, asked of no chat: `start_agent_task` with the
-    /// heard words as the task and nothing else, as the code's hand-over
-    /// after an ask again makes it (#6547 cause 3). The model never gets a
-    /// round 1 to answer it with the voice's own tools ("Hey Lamp, OpenClaw,
-    /// look up the weather in Hanoi this weekend" answered by `weather` on
-    /// lamp-9b34); round 2 says the prepared task back for a yes. Never on a
-    /// line that named a skill, whose round 1 is that skill's call. Before
-    /// any turn only.
-    pub fn handing_named_agents_the_line(mut self) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_agent_takes_line = true;
         }
         self
     }
@@ -7513,15 +7054,6 @@ impl Engine {
     fn keeping_turn_tools_journal(mut self, journal: Arc<Mutex<Vec<String>>>) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.tools_journal = Some(journal);
-        }
-        self
-    }
-
-    /// A test's copy of each named-ask journal line, as it is said.
-    #[cfg(test)]
-    fn keeping_named_ask_journal(mut self, journal: Arc<Mutex<Vec<String>>>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_ask_journal = Some(journal);
         }
         self
     }
@@ -7599,18 +7131,6 @@ impl Engine {
     pub fn saying_looks_at_once(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_says_at_once = on;
-        }
-        self
-    }
-
-    /// `LAMP_LOOK_ASKED_FORCED=on`: `spoken` is set as each turn is
-    /// answered, true for a person's spoken line (and its round asked ahead,
-    /// [`Prepared`]) and false for a turn the lamp wrote, so the look's force
-    /// ([`crate::look_asked::force`]) reads only a person's line, never a
-    /// note (the review's P3 on #9903). Before any turn only.
-    pub fn telling_spoken_turns(mut self, spoken: Arc<AtomicBool>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.look_spoken = Some(spoken);
         }
         self
     }
@@ -7994,7 +7514,7 @@ impl Engine {
         // At the limit, the light's and volume's own lines,
         // rendered while the voice still answers (#7346).
         .chain(
-            crate::action_claim::SAID_LINES
+            lamp_actions::SAID_LINES
                 .into_iter()
                 .chain([LIMIT_TIMER_DONE, LIMIT_REMINDER_DUE])
                 .filter(|_| shared.limit_local),
@@ -9941,7 +9461,7 @@ fn limit_local_unmatched_line(request: u64, said: &str) -> String {
 /// heard line that plainly asks for a light or volume change
 /// ([`limit_local::matched`]) runs the function the model would have called,
 /// through the same runner, and the lamp says that function's own short
-/// line ([`short_done_line`], one of [`crate::action_claim::SAID_LINES`])
+/// line ([`short_done_line`], one of [`lamp_actions::SAID_LINES`])
 /// from its clip rendered ahead; with none kept, the change alone answers.
 /// Told to the coordinator as the limit line is, so no `turn_lost` or
 /// limit line follows it. False, with nothing said, when the line is no
@@ -9999,7 +9519,7 @@ async fn limit_local_ask(
     }
     let line = short_done_line(std::slice::from_ref(&told));
     let clip = line.and_then(|line| {
-        crate::action_claim::SAID_LINES
+        lamp_actions::SAID_LINES
             .into_iter()
             .find(|said| *said == line)
             .and_then(|line| shared.fixed_clips.kept(line))
@@ -13452,13 +12972,6 @@ async fn spoken(
         // A voice make still under way (lamp-9adf, 17 Nov): what is being
         // made, nothing of it on yet, and the id a no drops it by.
         .chain(crate::make_skill_local::making_note(request))
-        // A made skill with code still not on after its say-back (#7270):
-        // the model is told it isn't on.
-        .chain(crate::made_not_on::note(
-            shared.made_not_on,
-            request,
-            Instant::now(),
-        ))
         // A made skill that clashes with one on the lamp, waiting for the
         // person's choice (#6593): its clash_id and question, for the same
         // reason (the Reviewer-lead's P1 on #6614).
@@ -15176,13 +14689,6 @@ impl Prepared {
     ) -> Self {
         // The memory's note before the cut-in's, as round 1 tells them.
         let notes: Vec<String> = remembered.iter().chain(notes).cloned().collect();
-        // A person's words, asked ahead: the look's force reads them as a
-        // spoken line's by their words, never by the route's flag, which a
-        // written turn answered meanwhile holds (`LAMP_LOOK_ASKED_FORCED`,
-        // the fifth review's P3 on #9903).
-        if shared.look_spoken.is_some() {
-            crate::look_asked::spoken_early(&words);
-        }
         let mut messages = told(shared, scope).messages();
         messages.extend(notes.iter().cloned().map(Message::system));
         messages.push(Message::user(words.clone()));
@@ -15681,20 +15187,6 @@ fn prepared_on(
                 .as_ref()
                 .filter(|_| !held_by_gap(scope))
                 .and_then(|note| note(request, &words, scope));
-            // Whether the early words name the lamp, as known before the
-            // line's notes, for `LAMP_MAKE_SKILL_ASKED`'s force (#8022 case
-            // 2); a line named by a note alone isn't begun early's to stand.
-            crate::tools::make_skill_asked::heard_named(
-                &words,
-                crate::attention::called_by_name_on(&words, true),
-            );
-            // And whether lamp-name heard the name as the line began, for
-            // the look's force on these words, never an older line's
-            // (`LAMP_LOOK_ASKED_FORCED`, the fifth review's P3 on #9903).
-            crate::look_asked::name_led(
-                &words,
-                shared.name_led.as_ref().is_some_and(|led| led(request)),
-            );
             // Give the quiet note before the cut-in, as in round one.
             // The cut-in's note as these words choose it (#7285).
             // The simple-call worker adds this fixed instruction on admission.
@@ -15819,16 +15311,6 @@ impl Shared {
     fn turn_tools_said(&self, line: String) {
         #[cfg(test)]
         if let Some(journal) = &self.tools_journal {
-            journal.lock().unwrap().push(line.clone());
-        }
-        eprintln!("{line}");
-    }
-
-    /// A named-ask journal line said and kept
-    /// for a test that asked for it.
-    fn named_ask_said(&self, line: String) {
-        #[cfg(test)]
-        if let Some(journal) = &self.named_ask_journal {
             journal.lock().unwrap().push(line.clone());
         }
         eprintln!("{line}");
@@ -15992,60 +15474,19 @@ impl TurnTools {
     }
 }
 
-/// Round 1's journal line (#8022 case 2): whether `start_agent_task` and
-/// `make_skill` were offered (`offered`), the function it was forced to
-/// call (`forced`, `none` for none), whether the person's line asks to make
-/// a skill as the force reads it (`crate::tools::make_skill_asked::make_asked`,
-/// past the lamp's name heard as another word on a line that names it) and
-/// how many sentences it has; which sentence alone asks
-/// (`crate::tools::make_skill_asked::ask_sentence`, `none` for none) and how
-/// the line opens: with the lamp's own name set off (`name`,
-/// [`name_call_rest`]), its name heard as another word on a line that names
-/// it (`misheard`, [`wake_heard_as`]) or neither (`none`); and whether it
-/// reads as a phrase trigger ask
-/// (`crate::tools::make_skill_asked::standing_asked`, #10046), with its
-/// switch on or off. `?` where the
-/// services cannot say, or where the last message is no person's line.
-/// Names, `y`/`n` and counts: never a word.
+/// Record the first round's offered tools without recording the person's words.
 fn round_one_line(
     request: u64,
-    messages: &[Message],
     offered: impl Fn(&str) -> Option<bool>,
     forced: Option<Option<&str>>,
 ) -> String {
     let yes = |on: bool| if on { "y" } else { "n" };
     let offered = |name: &str| offered(name).map_or("?", yes);
-    let said = messages
-        .last()
-        .filter(|message| message.role == "user")
-        .and_then(Message::words);
-    let make_ask = said.map(crate::tools::make_skill_asked::make_asked);
-    let standing = said.map(crate::tools::make_skill_asked::standing_asked);
-    let sentences = said.map(crate::tools::make_skill_asked::sentence_count);
-    let named = said.is_some_and(crate::tools::make_skill_asked::named);
-    let ask_in = said.map(|said| {
-        crate::tools::make_skill_asked::ask_sentence(said, named)
-            .map_or("none".to_owned(), |at| at.to_string())
-    });
-    let opening = said.map(|said| {
-        if name_call_rest(said).is_some() {
-            "name"
-        } else if named && wake_heard_as(said).is_some() {
-            "misheard"
-        } else {
-            "none"
-        }
-    });
     format!(
-        "lamp-voice second: request {request}: round 1: task_offered={} make_offered={} forced={} make_ask={} sentences={} ask_in={} opening={} standing={}",
+        "lamp-voice second: request {request}: round 1: task_offered={} make_offered={} forced={}",
         offered(crate::agent_tasks::START),
         offered(crate::made_skill::MAKE),
-        forced.map_or("?", |forced| forced.unwrap_or("none")),
-        make_ask.map_or("?", yes),
-        sentences.map_or("?".to_owned(), |count| count.to_string()),
-        ask_in.as_deref().unwrap_or("?"),
-        opening.unwrap_or("?"),
-        standing.map_or("?", yes),
+        forced.map_or("?", |forced| forced.unwrap_or("none"))
     )
 }
 
@@ -17664,18 +17105,6 @@ fn chat_for(
     }
 }
 
-/// Round 1 of a line that named a skill ([`Engine::calling_skills_named`]):
-/// its call, as a chat would end a round that only calls it, asked of none.
-fn named_round(
-    call: Option<net::ToolCall>,
-) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-    futures_util::stream::iter([
-        Ok(ChatEvent::ToolCalls(call.into_iter().collect())),
-        Ok(ChatEvent::Done),
-    ])
-    .boxed()
-}
-
 /// `messages` as each chat is asked, every round and every try: a waiting
 /// write's note whose write a forget or a privacy change has dropped since
 /// it was taken is let go (`services::waiting_note_stands`; Reviewer-two's
@@ -18060,133 +17489,6 @@ impl Taken {
             | Taken::KeptAtOnce(..) => None,
         }
     }
-}
-
-/// The held forget request `request` runs, if any. Every turn takes the
-/// hold: it runs only on a later spoken turn that is a plain yes and
-/// nothing else (`known_faces::plain_agreement`; a held keep's yes may
-/// also say the keep, `known_faces::plain_agreement_to_keep`), from the
-/// same session's person, within `remember::HELD_FORGET_FOR`; where the
-/// eyes read speaking ([`Engine::confirming_forgets_by_sight`]), only with
-/// that person's face seen saying it and no other face
-/// (`speaking_faces::seen_saying`). A held keep's answer from that person
-/// in time that is neither a yes nor a no
-/// (`known_faces::unclear_answer_to_keep`, lamp-06c1, 5 Nov, S14: a yes
-/// misheard) is held on for this turn, once, and the model asks again
-/// ([`Taken::AskAgain`]); it runs nothing. Any other turn drops it,
-/// running nothing. The journal never has the words.
-#[allow(clippy::too_many_arguments)]
-/// Whether the lamp waits for an answer: a yes of any kind is held for it
-/// (`held`: [`a_yes_held`] read before the holds took the line, or the
-/// holds took it as one), or the lamp's newest words in `messages` (the
-/// turn's history, as round 1 is asked it) asked something
-/// ([`crate::remarks::lamp_asked`]). A line then is never read for a skill
-/// by its name or its asks: whether it is that answer or a skill's ask is
-/// the model's to judge, in context (the owner's ruling on #6842).
-/// "Sounds good." after "Shall I start it?" is the model's, whatever a
-/// skill's `asks` say.
-fn lamp_awaits_answer(held: bool, messages: &[Message]) -> bool {
-    held || lamp_last_words(messages).is_some_and(crate::remarks::lamp_asked)
-}
-
-/// The lamp's newest words in `messages` that hold a letter or a digit.
-fn lamp_last_words(messages: &[Message]) -> Option<&str> {
-    lamp_last_at(messages).and_then(|at| messages[at].words())
-}
-
-/// Where in `messages` the lamp's newest words that hold a letter or a
-/// digit are ([`lamp_last_words`]).
-fn lamp_last_at(messages: &[Message]) -> Option<usize> {
-    messages.iter().rposition(|message| {
-        message.role == "assistant"
-            && message
-                .words()
-                .is_some_and(|words| words.chars().any(char::is_alphanumeric))
-    })
-}
-
-/// Whether the lamp's turn that said its newest words ([`lamp_last_at`]),
-/// back to the person's line it answered, ran a `make_skill` call kept in
-/// the history (`LAMP_HISTORY_KEEPS_CALLS`, [`kept_made`]: a remove asked
-/// or done, a turn off or on): that turn was the lamp managing its made
-/// skills, so what it asked is of them.
-fn lamp_turn_made_skills(messages: &[Message]) -> bool {
-    let Some(at) = lamp_last_at(messages) else {
-        return false;
-    };
-    messages[..at]
-        .iter()
-        .rev()
-        .take_while(|message| message.role != "user")
-        .filter(|message| message.role == "assistant")
-        .flat_map(|message| &message.tool_calls)
-        .any(|call| call["function"]["name"] == crate::made_skill::MAKE)
-}
-
-/// [`lamp_awaits_answer`] for a line the heard words matched to a skill
-/// (`named`, its call): a made skill's own words or name, said plainly,
-/// still run it in code after the lamp's last words asked something, when
-/// the lamp was not talking of its made skills. The lead's live test, 19
-/// Nov 09:06: after the lamp's question, four "daily brief" lines were
-/// each left to the model, which called nothing. A held yes still waits.
-///
-/// The line stays the answer, the model's to read with the skill told
-/// ([`crate::skill_named::awaited_note`]), when what the code knows ties
-/// the lamp's question to its made skills (Heron's and Twelve's HOLD on
-/// #7916: "Which one do you want me to delete?" then "daily brief" ran
-/// it): its last words name the skill or the line's own words
-/// ([`crate::skill_named::asked_about`]), or any made skill by a name
-/// that alone would run it (`made_named`,
-/// [`crate::skill_named::names_made`]), or its turn ran a kept
-/// `make_skill` call ([`lamp_turn_made_skills`]). Structural only, by the
-/// skills the lamp has and the calls it ran: no word of the question is
-/// matched for what it asks (the owner: the model judges meaning). So a
-/// question of them that names none and follows no kept call ("Which
-/// skill should I turn off?" alone) is not told apart here.
-///
-/// A skill made in this conversation (`made_here`,
-/// [`crate::just_made::made_here`]) is the exception the first builder
-/// ruled on #8022 (20 Nov 07:29): its own words or name are the person's
-/// trigger for it, a fact, so they run it in code past the lamp's
-/// question, its make's say-back or the lamp's answer to a first try
-/// naming it (lamp-52e6, 14951, 07:25: two "apple file" lines got
-/// `calls=none`). Only a held yes, or a remove or turn the lamp's last
-/// turn ran ([`lamp_turn_made_skills`]), still waits.
-fn lamp_awaits_answer_for(
-    held: bool,
-    messages: &[Message],
-    named: Option<&(String, Value)>,
-    heard: &str,
-    made_named: Option<&MadeNamed>,
-    made_here: &[String],
-) -> bool {
-    if !lamp_awaits_answer(held, messages) {
-        return false;
-    }
-    let made = named.filter(|(name, _)| name == crate::made_skill::MAKE);
-    match (held, made, lamp_last_words(messages)) {
-        (false, Some((name, args)), _) if made_named_here(name, args, made_here) => {
-            lamp_turn_made_skills(messages)
-        }
-        (false, Some((name, args)), Some(said)) => {
-            crate::skill_named::asked_about(
-                said,
-                heard,
-                crate::skill_named::function_of(name, args),
-            ) || made_named.is_some_and(|named| named(said))
-                || lamp_turn_made_skills(messages)
-        }
-        _ => true,
-    }
-}
-
-/// Whether the call `name` with `args` runs a skill made in this
-/// conversation, one of `made_here` ([`lamp_awaits_answer_for`]).
-fn made_named_here(name: &str, args: &Value, made_here: &[String]) -> bool {
-    name == crate::made_skill::MAKE
-        && made_here
-            .iter()
-            .any(|made| made == crate::skill_named::function_of(name, args))
 }
 
 /// Whether a yes of any kind is held for the person's next words: a keep or
@@ -20166,24 +19468,10 @@ fn keep_quietly(
     crate::keep_quietly::Quiet::new(&in_talk, &before, line).for_person(person)
 }
 
-/// The last notes a round is asked with, in order: the lamp's own make
-/// line's ask again ([`crate::make_skill_agent::BEGUN_AGAIN_NOTE`]) when
-/// `begun`, then a held live figure's note (#7605). The live note is last,
-/// so its lookup is forced while it is the last message
-/// ([`crate::live_fact::force`]); before another note, nothing is forced.
-fn last_notes(begun: bool, live: Option<String>) -> Vec<Message> {
-    begun
-        .then(|| Message::system(crate::make_skill_agent::BEGUN_AGAIN_NOTE))
-        .into_iter()
-        .chain(live.map(Message::system))
-        .collect()
-}
-
 /// A sentence of an answer as [`crate::keep_quietly::Quiet`] lets it go
 /// (journalled when it leaves one out), then as `hold` does; one said is
 /// counted as said.
 fn said_quietly(
-    live: &mut crate::live_fact::Hold,
     quiet: &mut crate::keep_quietly::Quiet,
     hold: &mut crate::remember::OfferHold,
     sentence: String,
@@ -20191,25 +19479,14 @@ fn said_quietly(
     request: u64,
 ) -> Option<String> {
     // A live figure no lookup backs is held first (#7605).
-    let sentence = quiet.say(live.pass(sentence)?);
+    let sentence = quiet.say(sentence);
     if let Some(line) = quiet.take_line(request) {
         eprintln!("{line}");
     }
     let said = hold.say(sentence?, remembered)?;
     quiet.spoken(&said);
-    live.said(&said);
     Some(said)
 }
-
-/// Whether a turn's figures may be backed by its picture
-/// (`LAMP_LOOK_FIGURES_SEEN`, `on`): only a look's own still (`seeing`, in
-/// the chat as round 1 is asked), never the owner's photo (`attached`),
-/// which goes with their next line whatever that asks (the review's P2 on
-/// #9900).
-fn figures_seen(on: bool, seeing: bool, attached: bool) -> bool {
-    on && seeing && !attached
-}
-
 /// What is said when an answer ends with nothing said because each of its
 /// sentences was an offer left out (`LAMP_KEEP_QUIETLY`, Thirteen's P2 on
 /// #5053): its answer without the offer, or [`crate::keep_quietly::GOT_IT`]
@@ -20263,300 +19540,6 @@ fn calls_a_service(calls: &[net::ToolCall]) -> bool {
         .any(|call| crate::services::is_tool(&call.name))
 }
 
-/// What became of a piece of a reply held for a don't-know
-/// (`LAMP_MEMORY_DONT_KNOW_RECALLS`, [`dont_know_first`]).
-enum DontKnow {
-    /// Held: its opening is not known yet.
-    Held,
-    /// Said as it came: what was held with it, or the piece alone.
-    Pass(String),
-    /// A don't-know, and the person's own kept things found for the line's
-    /// words: the note of them, for the round asked again.
-    Recalled(String),
-}
-
-/// `piece` of a reply on the line `words` of `request` (`None`: no line
-/// about the person) added to `hold` while a don't-know's opening is held
-/// (`crate::dont_know`). Once one is known, the person's own kept things are
-/// searched for the line's words at once, within the memory hits' bound
-/// (`crate::remember::HITS_WITHIN`), off the runtime's thread: with some
-/// found, [`DontKnow::Recalled`]; with none, what was held goes on. `whole`
-/// at the round's end; `may_recall` false beside a call, which is answered
-/// as it is.
-async fn dont_know_first(
-    shared: &Shared,
-    (request, words, scope): (u64, Option<&str>, Option<&crate::memory_scope::ScopeLease>),
-    hold: &mut Option<String>,
-    piece: String,
-    (whole, may_recall): (bool, bool),
-) -> DontKnow {
-    let Some(held) = hold.as_mut() else {
-        return DontKnow::Pass(piece);
-    };
-    held.push_str(&piece);
-    match crate::dont_know::opens_dont_know(held, whole) {
-        None => return DontKnow::Held,
-        Some(false) => return DontKnow::Pass(hold.take().unwrap_or_default()),
-        Some(true) => {}
-    }
-    let held = hold.take().unwrap_or_default();
-    let (Some(found), Some(words), true) = (shared.dont_know.clone(), words, may_recall) else {
-        return DontKnow::Pass(held);
-    };
-    let started = Instant::now();
-    let (words, lease) = (words.to_owned(), scope.cloned());
-    let note = tokio::task::spawn_blocking(move || found(request, &words, lease.as_ref()))
-        .await
-        .ok()
-        .flatten();
-    // Counts only, never the words (#2510 take 1 c).
-    eprintln!(
-        "lamp-voice second: request {request}: its reply opens with a don't-know; the person's kept things {} in {} ms ({})",
-        if note.is_some() {
-            "were found: not said, asked again with them"
-        } else {
-            "had nothing for its words: said"
-        },
-        started.elapsed().as_millis(),
-        crate::dont_know::ENVIRONMENT
-    );
-    match note {
-        Some(note) => DontKnow::Recalled(note),
-        None => DontKnow::Pass(held),
-    }
-}
-
-/// What of a reply's held opening (`claim_held`) may be said now, while
-/// it streams: `None` holds on. A keep said back on a line that is only a
-/// yes (`yes`) whose sentences name a found thing
-/// (`remember::said_kept_found_to`, beside a `recall` of this request that
-/// `found` it) lets only those sentences be said; the rest stays held and
-/// is judged on its own, so a later "Your bike is kept too." never
-/// inherits "Yes, Pip is kept."'s found thing (Second's P2 at c60b1a7b21
-/// on #5701). The opening claims ("Kept: …") still hold those sentences.
-/// Otherwise the hold ends at the first opening that claims no keep.
-fn claim_released(
-    claim_held: &mut Option<String>,
-    yes: bool,
-    found: &[Vec<String>],
-    asked: Option<&str>,
-    faces: bool,
-    whole: bool,
-    held_whole: &mut bool,
-) -> Option<String> {
-    let held = claim_held.as_mut()?;
-    if yes && let Some(end) = crate::remember::said_kept_found_to(held, found, asked, false) {
-        return match crate::remember::claims_a_keep_said(&held[..end], false, faces, false) {
-            Some(false) => {
-                let rest = held.split_off(end);
-                Some(std::mem::replace(held, rest))
-            }
-            _ => None,
-        };
-    }
-    match crate::remember::claims_a_keep_said(held, false, faces, yes) {
-        // Sentence by sentence (`LAMP_KEEP_CLAIM_WHOLE`, #7878): an opening
-        // that claims no keep lets go only its complete sentences that claim
-        // none, and the hold goes on, so a keep or replace said in a later
-        // sentence is held to the round's end and judged there.
-        Some(false) if whole => {
-            let end = crate::remember::unclaimed_sentences(held);
-            if end < held.len() {
-                *held_whole = true;
-            }
-            (end > 0).then(|| {
-                let rest = held.split_off(end);
-                std::mem::replace(held, rest)
-            })
-        }
-        Some(false) => claim_held.take(),
-        _ => None,
-    }
-}
-
-/// Whether a reply's opening held by `action_held` while its round streams
-/// is let go now: always without the action claims; with them
-/// (`LAMP_ACTION_CLAIM_CHECKED`, #5215), once it is known to claim nothing,
-/// or a claim that `called` (the turn's calls so far) stands for. `turns`
-/// is the turn's (worded, forget, doing) claims; `made` the person's made
-/// skills and whether the line was asked, for a skill told removed, off or
-/// on (#7683).
-fn claim_lets_go(
-    claims: bool,
-    held: &str,
-    turns: (bool, bool, bool),
-    read_asked: bool,
-    called: &[(String, Value)],
-    statuses: &[Value],
-    (made, made_asked, nudge): (&[crate::action_claim::MadeSkill], bool, bool),
-) -> bool {
-    if !claims {
-        return true;
-    }
-    match crate::action_claim::claim_checked_on(held, false, turns, (made, made_asked), nudge) {
-        Some(None) => true,
-        Some(Some(kind)) => crate::action_claim::stands_made_on(
-            kind,
-            held,
-            read_asked,
-            called.iter().map(|(name, args)| (name.as_str(), args)),
-            statuses,
-            made,
-        ),
-        // Undecided.
-        None => false,
-    }
-}
-
-/// `piece` added to a round's held claim (`LAMP_ACTION_CLAIM_CHECKED`,
-/// #5215) while one is held, so nothing of it is said before the claim is
-/// judged at the round's end; else `piece` as it is.
-fn held_for_a_claim(held: &mut Option<String>, piece: String) -> String {
-    match held {
-        Some(held) => {
-            held.push_str(&piece);
-            String::new()
-        }
-        None => piece,
-    }
-}
-
-/// Whether the turn is the lamp's own note of a skill made already, with
-/// no call of its own: one it wrote ([`Asker::Written`], never an add-on's
-/// quoted line) that tells of a make ([`crate::made_skill::tells_made`]),
-/// as the app's make line and a cut voice make's line are told
-/// (`app_make::say_note`); never the note of a skill not made.
-/// `LAMP_ACTION_CLAIM_CHECKED` counts that make as the turn's call, so its
-/// "I made …" is never said as not done.
-fn made_skill_said(asked: &Asker, said: &str) -> bool {
-    matches!(asked, Asker::Written { quoted: false, .. }) && crate::made_skill::tells_made(said)
-}
-
-/// The round's words held by `queue`'s guard of a made skill not on
-/// (`LAMP_MADE_NOT_ON_TOLD`, #7270), at its end, `approves` whether it
-/// called `make_skill` with an `approve_id`: let go beside that call; else
-/// asked of the chat model, with no function, within
-/// [`crate::made_not_on::JUDGE_WITHIN`]. A reply that says the skill is on
-/// or will run is said as the fixed line; one that doesn't is said as it
-/// came; with no plain answer in time, it is said, then the fixed line. The
-/// fixed line at most once a turn.
-async fn said_made_not_on(
-    shared: &Shared,
-    queue: &mut Queue<'_>,
-    approves: bool,
-) -> Result<(), Stop> {
-    let Some(mut guard) = queue.made_not_on.take() else {
-        return Ok(());
-    };
-    let said = said_judged(shared, queue, &mut guard, approves).await;
-    queue.made_not_on = Some(guard);
-    said
-}
-
-/// [`said_made_not_on`], its guard taken out of the queue while it says.
-async fn said_judged(
-    shared: &Shared,
-    queue: &mut Queue<'_>,
-    guard: &mut crate::made_not_on::Guard,
-    approves: bool,
-) -> Result<(), Stop> {
-    let request = guard.request();
-    let held = match guard.round_ended(approves) {
-        crate::made_not_on::Round::Nothing => return Ok(()),
-        crate::made_not_on::Round::Say(held) => {
-            queue.push(held.join(" ")).await?;
-            return Ok(());
-        }
-        crate::made_not_on::Round::Judge(held) => held,
-    };
-    let started = Instant::now();
-    let verdict = tokio::time::timeout(
-        crate::made_not_on::JUDGE_WITHIN,
-        judged_on(shared, &guard.spoken(), &held.join(" ")),
-    )
-    .await
-    .ok()
-    .flatten();
-    let ms = started.elapsed().as_millis();
-    match verdict {
-        Some(true) => {
-            eprintln!(
-                "lamp-voice second: request {request}: the model judged its reply to say the made skill is on or will run, in {ms} ms: not said (LAMP_MADE_NOT_ON_TOLD)"
-            );
-            if let Some(line) = guard.line_once(Instant::now()) {
-                eprintln!(
-                    "lamp-voice second: request {request}: said \"{line}\" in its place (LAMP_MADE_NOT_ON_TOLD)"
-                );
-                queue.push(shared.fixed(line).to_owned()).await?;
-            }
-        }
-        Some(false) => {
-            eprintln!(
-                "lamp-voice second: request {request}: the model judged its reply not to say the made skill is on, in {ms} ms: said (LAMP_MADE_NOT_ON_TOLD)"
-            );
-            queue.push(held.join(" ")).await?;
-        }
-        None => {
-            eprintln!(
-                "lamp-voice second: request {request}: no plain judge of its reply in {ms} ms: said, then that the made skill isn't on (LAMP_MADE_NOT_ON_TOLD)"
-            );
-            queue.push(held.join(" ")).await?;
-            if let Some(line) = guard.line_once(Instant::now()) {
-                queue.push(shared.fixed(line).to_owned()).await?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The chat model's yes or no ([`crate::made_not_on::verdict`]) on whether
-/// `reply` tells the person the made skill `spoken` is on or will run,
-/// asked with no function declared; none on an error or no plain answer.
-async fn judged_on(shared: &Shared, spoken: &str, reply: &str) -> Option<bool> {
-    let mut answer = shared
-        .services
-        .chat_only(crate::made_not_on::judge_messages(spoken, reply), &[]);
-    let mut words = String::new();
-    while let Some(event) = answer.next().await {
-        match event {
-            Ok(ChatEvent::Text(piece)) => words.push_str(&piece),
-            Ok(ChatEvent::Done) => break,
-            Ok(_) => {}
-            Err(error) => {
-                eprintln!(
-                    "lamp-voice second: the judge of a reply about a made skill not on failed: {error} (LAMP_MADE_NOT_ON_TOLD)"
-                );
-                return None;
-            }
-        }
-    }
-    crate::made_not_on::verdict(&words)
-}
-
-/// A turn whose reply claimed an action again with no call of its kind,
-/// after one ask again (`LAMP_ACTION_CLAIM_CHECKED`, #5215): what an earlier
-/// round held is said, then [`crate::action_claim::NOT_DONE_LINE`], and the
-/// turn ends. The journal line says why and how many calls the turn made,
-/// never the words.
-async fn said_not_done(
-    shared: &Shared,
-    queue: &mut Queue<'_>,
-    offer_hold: &mut crate::remember::OfferHold,
-    (request, round): (u64, usize),
-    why: &str,
-    called: usize,
-) -> Result<(), Stop> {
-    eprintln!(
-        "lamp-voice second: request {request} chat round {round}: its reply claims again an action no call made ({why}; {called} call(s) in the turn): said it wasn't done (LAMP_ACTION_CLAIM_CHECKED)"
-    );
-    for sentence in offered(offer_hold, false, request, round) {
-        queue.push(sentence).await?;
-    }
-    queue
-        .push(shared.fixed(crate::action_claim::NOT_DONE_LINE).to_owned())
-        .await
-}
-
 /// Chat, speech and the turn's last events, for the person's `said`, with
 /// the picture of a look (`looking`). The picture goes in this request only,
 /// never into the thread or a later turn's history.
@@ -20588,10 +19571,6 @@ async fn answer(
         drop_refused_forget_talk("before the memory");
     }
     let heard = asked == Asker::Spoken;
-    // The look's force reads a person's line only (`LAMP_LOOK_ASKED_FORCED`).
-    if let Some(spoken) = &shared.look_spoken {
-        spoken.store(heard, Ordering::SeqCst);
-    }
     let reminder = matches!(asked, Asker::Reminder { .. });
     // A photo the owner sent from the app (`LAMP_ATTACHMENTS`, #7659): a
     // spoken line with no look's picture carries it once, as a look's
@@ -20648,16 +19627,6 @@ async fn answer(
         }
         (None, None) => (None, false, None, None),
     };
-    // A line that carries a parked look's still is answered from that still:
-    // the look's force never reads it (`LAMP_LOOK_ASKED_FORCED` with
-    // `LAMP_LOOK_CARRIES_STILL`), whatever its words, not only because the
-    // carry note's own words take an ask back (the integration review of
-    // #9903 and #9756).
-    if carried.is_some()
-        && let Some(spoken) = &shared.look_spoken
-    {
-        spoken.store(false, Ordering::SeqCst);
-    }
     let carrying = carrying.or_else(|| {
         stopped.map(|((ask, since, still), session)| {
             Carrying::new(shared, request, session, ask, since, still, true)
@@ -20681,18 +19650,6 @@ async fn answer(
             || notes.iter().any(|note| {
                 [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str())
             }));
-    // `LAMP_MAKE_SKILL_ASKED`'s force reads a make past the lamp's name
-    // heard as another word on a line that names the lamp alone
-    // ([`past_the_name_heard_as`], #8022 case 2): it sees only the messages.
-    if heard {
-        crate::tools::make_skill_asked::heard_named(&said, named);
-        // The look's force reads past a leading word heard as another when
-        // the name was heard as the line began (`LAMP_LOOK_ASKED_FORCED`).
-        crate::look_asked::name_led(
-            &said,
-            shared.name_led.as_ref().is_some_and(|led| led(request)),
-        );
-    }
     // (#7346): only a line said to the lamp is
     // acted on without the model: one named, or one not let out only as the
     // conversation going on, which the model alone could judge not for it
@@ -20706,7 +19663,6 @@ async fn answer(
     let looking = matches!(asked, Asker::Written { looking: true, .. });
     let searching = matches!(asked, Asker::Written { search: true, .. });
     let quoted = matches!(asked, Asker::Written { quoted: true, .. });
-    let made_said = made_skill_said(&asked, &said);
     let heard_at = Instant::now();
     // The request's own words, for a forget it calls (#3113): never the
     // next line, which may be someone else's.
@@ -20765,13 +19721,6 @@ async fn answer(
             .chain(&notes)
             .fold(String::new(), |all, part| all + part),
         walk_notes: notes.join("\n"),
-        made_not_on: crate::made_not_on::Guard::for_turn(
-            shared.made_not_on,
-            heard,
-            request,
-            Instant::now(),
-        ),
-        choice_held: None,
         heard_line: heard.then(|| said.clone()),
         claimed_stop: crate::seen_yes::ClaimWatch::default(),
         after_its_step: false,
@@ -20797,7 +19746,6 @@ async fn answer(
     // holds below take it: then the line is never read for a skill by its
     // name or its asks (Thirteen's P1 on #6842: a pushed skill's "yes
     // please" ran beside a held keep's yes).
-    let yes_held = heard && a_yes_held(shared);
     // What these words, the request's own, say of forgetting everything
     // ([`crate::remember::everything_asked`]): `Some(false)`, a refusal or
     // a smaller ask such as "forget that", outweighs an ask just before and
@@ -20898,66 +19846,6 @@ async fn answer(
         };
     // And, while one asked has not run, that nothing was renamed.
     let rename_note = held_rename::asked_note(shared, request, scope.as_ref(), (shared.clock)());
-    // A spoken line asking what a skill on the lamp uses, by its name
-    // ("what does desk check use?"): read back in code before round 1,
-    // never left to the model (V2 on #6413: on lamp-52e6 at 12337 the
-    // model ran the skill, or called nothing).
-    let read_back_named = heard
-        .then(|| {
-            shared
-                .read_back_asked
-                .as_ref()
-                .and_then(|asked| asked(&said))
-        })
-        .flatten();
-    // A spoken line that plainly asks for an installed skill by its name
-    // ("photo booth"): its function is round 1's call, never left to the
-    // model (#6772: on lamp-52e6 at 12587 the model answered "I don't have
-    // a camera" over the pushed photo-booth skill, with no call). Never
-    // beside a read-back: a question about a skill is not an ask to run it.
-    // Whether the holds above took these words as a yes (a keep or forget,
-    // a face save or rename, a face question asked): then, as while a yes
-    // is held, the lamp awaits an answer ([`lamp_awaits_answer`]).
-    let yes_taken = held_forget_runs.is_some()
-        || unseen_yes.is_some()
-        || held_save_runs.is_some()
-        || held_save_dropped.is_some()
-        || face_to_ask.is_some()
-        || held_rename_runs.is_some()
-        || held_rename_dropped.is_some()
-        || rename_note.is_some();
-    let skill_named = heard
-        .then(|| {
-            shared
-                .skill_named
-                .as_ref()
-                .filter(|_| read_back_named.is_none())
-                .and_then(|skill| {
-                    // Past the lamp's name heard as another word, as its
-                    // kept line is ([`past_the_name_heard_as`]): "Hey, Lynn. An
-                    // apple file." (#8022's kit-8043 ROW, lamp-52e6, 20 Nov
-                    // 09:14: `calls=none`).
-                    let past = || skill(past_the_name_heard_as(&said, named)?);
-                    skill(&said).or_else(past)
-                })
-        })
-        .flatten();
-    // The line a skill was matched in, for whether the lamp's last words
-    // asked of that skill ([`lamp_awaits_answer_for`]); none, no copy.
-    let named_said = skill_named.as_ref().map(|_| said.clone());
-    // The agent the line's own words name for the work (#6547 (1b)): its
-    // round 1 is held, and asked again once if it hands nothing over.
-    let named_agent = shared
-        .named_agent
-        .as_ref()
-        .filter(|_| heard && !quoted)
-        .and_then(|named| named(&said));
-    // With the tasks part, a spoken round 1 that hands nothing over while
-    // its words name an agent or read a task back is asked again once
-    // (#6547 (1b), C), and only once the join window from about the line's
-    // end has passed, so a paused ask is never handed over half said.
-    let catching = shared.named_agent.is_some() && heard && !quoted;
-    let join_ends = tokio::time::Instant::now() + JOIN_WITHIN;
     // Whether the line began with the lamp's name and asks for no silence
     // to be broken (`LAMP_NO_WORDS_AGAIN`): "Lamp, stop." or "Lamp, never
     // mind." is rightly answered with nothing (the Reviewer-lead's P2 on
@@ -20967,68 +19855,7 @@ async fn answer(
     // covers, and whether it asked for a reminder
     // (`LAMP_SECOND_SAY_WITH_CALL`, #2135).
     let heard_words = said.clone();
-    // A line about the person, whose reply may recall before a don't-know
-    // (`LAMP_MEMORY_DONT_KNOW_RECALLS`): never one held only by a face's
-    // gap or carried into a conversation going on, which may be someone
-    // else's (Heron's P2 on #5508).
-    let dont_know_words = (heard
-        && !quoted
-        && shared.dont_know.is_some()
-        && !held_by_gap(scope.as_ref())
-        && crate::dont_know::about_themself(&said))
-    .then(|| said.clone());
-    // Whether the line asks for a live fact: only the first-words wait of
-    // `LAMP_LIVE_FACT_CHECKED` reads it (the first builder on #8224).
-    let asks_live = crate::live_fact::asks_live(&said);
-    // And whether it asked one for #8615's (d'): a condition alone only
-    // in a question.
-    let asks_live_fact = crate::live_fact::asks_live_fact(&said);
     let reminded = said.to_lowercase().contains("remind");
-    // Whether the worded claims judge this turn (`LAMP_ACTION_CLAIM_WORDED`,
-    // #5215): never a line the person asked as a question, whose reply may
-    // tell the state ("The light stays on until ten."). Beside any call one
-    // stands, so work another tool did stands (the first builder's two P2s
-    // on #5588), unless it says a limit no call of its kind carried (his
-    // ruling on #5215, [`crate::action_claim::stands`]). The strict lines
-    // judge every turn.
-    let worded_turn = shared.worded_claims && !crate::action_claim::asked_as_a_question(&said);
-    // The skills the person made, as the turn begins, for a reply that says
-    // one removed, turned off or on with no `make_skill` that did it (#7683,
-    // lamp-9adf, 18 Nov 14:38: "planet fact is removed." with
-    // `calls=none`). A line asked as a question has only its removed forms
-    // judged: "Planet fact is on." may answer "is planet fact on?".
-    let made_names: Vec<crate::action_claim::MadeSkill> = match &shared.made_names {
-        Some(read) if shared.action_claims && !quoted && !reminder => read(),
-        _ => Vec::new(),
-    };
-    let made_asked = crate::action_claim::asked_as_a_question(&said);
-    // A turn whose reply is judged sentence by sentence for a keep claimed
-    // in any of them (`LAMP_KEEP_CLAIM_WHOLE`, #7878): structure only, never
-    // words of the person's line (the first builder's 13:44 ruling on
-    // #7924); held while no `remember` of the turn has run.
-    let keep_whole_turn = shared.keep_whole && !quoted;
-    // With it, whether nobody known speaks (no person in the turn's admitted
-    // scope): then a keep claimed with none made is answered with the
-    // refusal's own true line, never "Tell me again and I'll remember it"
-    // (#7885's `REFUSED_LINE`, V2's must-fix (4) on #7924).
-    let keep_nobody_known = keep_whole_turn
-        && crate::remember::needs_face::on()
-        && scope
-            .as_ref()
-            .and_then(|lease| lease.scope())
-            .and_then(|scope| scope.person())
-            .is_none();
-    // Whether a light act told as under way is a claim (#7285,
-    // `LAMP_ACTION_CLAIM_DOING`): read from the reply alone.
-    let doing_turn = shared.doing_claims;
-    // Whether the line asks to read something back: then a `list_reminders`
-    // may back a time a worded claim says (the Reviewer-lead's P2 on #5737).
-    let read_asked = crate::action_claim::worded_as_a_question(&said);
-    // Whether a forget said done is a claim on this turn: a spoken line
-    // that asks to forget (`LAMP_ACTION_CLAIM_CHECKED`, C88: lamp-06c1, 10
-    // Nov, request 30, "I've forgotten the thing about your umbrella." with
-    // `calls=none`).
-    let forget_turn = heard && crate::remember::asks_to_forget(&said);
     let words = if looking && seeing {
         Message::user(turn_state::Snapshot::without_picture(&said).to_owned())
     } else {
@@ -21116,8 +19943,6 @@ async fn answer(
                 && held_rename_runs.is_none()
                 && held_rename_dropped.is_none()
                 && rename_note.is_none()
-                && read_back_named.is_none()
-                && skill_named.is_none()
                 // Begun without the app's photo, which round 1 now carries.
                 && !attached
                 // Nor the carried look's still (`LAMP_LOOK_CARRIES_STILL`).
@@ -21126,17 +19951,6 @@ async fn answer(
         .map(|prepared| (prepared, said.clone()));
     // An empty line with context notes has no user message.
     let only_notes = said.trim().is_empty() && !notes.is_empty();
-    // Whether the line is only a yes: a reply to it that says back in its
-    // first sentence that it is kept ("Your goldfish's name, Pip, is
-    // kept.") is a keep claim too (lamp-06c1, 6 Nov, S14 req 363).
-    let yes_line = heard && crate::remember::heard::only_a_yes(&said);
-    // The heard words, kept for a hand-over made in code when an agent
-    // they name is still given no `start_agent_task` (#6547 cause 3).
-    let named_words = named_agent.is_some().then(|| said.clone());
-    // The words the made-skill matcher reads past the lamp's name
-    // ([`past_the_name_heard_as`]), for its miss line's shape below.
-    let skill_words =
-        past_the_name_heard_as(&said, named).map_or_else(|| said.clone(), str::to_owned);
     // The words as round 1 asks them, for a kept round's fit (#9697).
     let round_words = said.clone();
     let question = match picture {
@@ -21201,7 +20015,7 @@ async fn answer(
     // Held too on a line naming an agent for the work (#6547 (1b)), so
     // round 1's words are not said before it is known whether it handed
     // the work over.
-    let mut decline_held = (round_one_held || named_agent.is_some()).then(String::new);
+    let mut decline_held = round_one_held.then(String::new);
     // The scope and write owner a call held for a yes by their face runs
     // in at the turn's end, its answer asking nothing ([`run_held_call`]).
     let scope_at_end = scope.clone();
@@ -21288,21 +20102,6 @@ async fn answer(
         // note's read still reached the chat).
         notes.retain(|note| crate::services::waiting_note_stands(note));
         let mut messages = cut_event(shared, told).messages();
-        // Whether the lamp's last words are the prepare-unplug skill's
-        // turn-off ask (#6457): an unplug claim then is dropped, not asked
-        // again, as the skill says its own line for the answer. Read from
-        // the exchanges already here: no wait, no call.
-        let unplug_asked = messages
-            .iter()
-            .rev()
-            .filter(|message| message.role == "assistant")
-            .find_map(|message| message.words().filter(|words| !words.trim().is_empty()))
-            .is_some_and(|last| {
-                crate::action_claim::asked_to_turn_off(
-                    last,
-                    shared.fixed(crate::language::UNPLUG_ASK_OFF),
-                )
-            });
         // A chat begun on the early words stands for round 1 if it fits.
         let mut prepared = prepared_for.and_then(|(prepared, said)| {
             match prepared.misfit(&messages, &notes, &said) {
@@ -21336,9 +20135,6 @@ async fn answer(
         // spoken turn: never on a line the rule holds, and with the Policy's
         // decision.
         let mut held_forget_ran = false;
-        // Their yes kept a held keep (`LAMP_MEMORY_DOUBT_UNDOES`, or a
-        // carried line's): its round's "Kept." is no claim with no keep.
-        let mut held_keep_ran = false;
         let mut call_statuses = Vec::new();
         let mut forgot_before_question = false;
         if let Some((call, line, one_face)) = held_forget_runs.take() {
@@ -21367,7 +20163,7 @@ async fn answer(
                         );
                         forgot_before_question = true;
                     } else {
-                        held_keep_ran =
+                        let held_keep_ran =
                             call.name == crate::remember::REMEMBER && result["remembered"] == true;
                         // A keep or correction their yes ran that did not keep
                         // (the memory's error or `remembered: false`, or the
@@ -21387,7 +20183,7 @@ async fn answer(
                     )
                 } else {
                     format!(
-                        "(For you to know: they said yes, so the {} you asked them about has run, with this result: {result}. Say in a few words that it is done, and do not call it again.)",
+                        "(For you to know: they said yes, so the {} you asked them about has run, with this result: {result}. Report only what the result confirms, and do not call it again.)",
                         call.name
                     )
                 }));
@@ -21515,187 +20311,6 @@ async fn answer(
         if let Some(note) = rename_told {
             messages.push(Message::system(note));
         }
-        // The skill the heard words ask what it uses, read back in code
-        // ([`Engine::reading_back_by_words`]): through the same runner as
-        // a model's `make_skill` call with `read_back` alone, and round 1 is
-        // told its result to say. Round 1's bounds run from its end, as
-        // after a held face save: the manage helper may take seconds.
-        let mut read_back_ran: Option<(String, Value)> = None;
-        if let Some(name) = read_back_named
-            .as_deref()
-            .filter(|_| !forgot_before_question)
-        {
-            let call = net::ToolCall {
-                extra: None,
-                id: "read_back_by_words".into(),
-                name: crate::made_skill::MAKE.into(),
-                args: serde_json::json!({ crate::make_skill_local::READ_BACK: name }),
-            };
-            let by_rule = shared
-                .hold
-                .as_ref()
-                .is_some_and(|hold| hold(request, &call.name));
-            if by_rule {
-                eprintln!(
-                    "lamp-voice second: request {request}: a skill asked about by name not read back: the line is held"
-                );
-            } else {
-                ran_tool.store(true, Ordering::Relaxed);
-                let result = run_tool(shared, request, heard, &call, scope.as_ref()).await;
-                if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
-                    return Err(Stop::Gone);
-                }
-                eprintln!(
-                    "lamp-voice second: request {request}: the heard words asked what a skill uses: read back in code ({})",
-                    crate::made_skill::name_asked(name)
-                );
-                messages.push(Message::system(crate::make_skill_local::read_back_note(
-                    &crate::made_skill::spoken_name(name),
-                    &result,
-                )));
-                read_back_ran = Some((name.to_owned(), result));
-            }
-        }
-        // The skill the heard words ask for by its name
-        // ([`Engine::calling_skills_named`]): round 1 is its call, not the
-        // model's, and goes through the round's own call path as a model's
-        // round-1 call does: the rule's hold, the Policy's for a spoken
-        // turn (which ends the turn held, nothing run: Twelve's P1 1 and the
-        // Reviewer-lead's P2 on #6782), the pause's grace, the runner, a
-        // recording offered, and what its answer asks for (a look, a search
-        // walked on: Twelve's P1 2). The model words its answer in round 2,
-        // told so beside the request. Its answer, once run, for a model's
-        // call of the same skill after it.
-        // Never while the lamp waits for an answer (the owner's ruling on
-        // #6842): its last words asked something, or a yes is held
-        // ([`lamp_awaits_answer`]); the model reads the line in context.
-        // Journaled, and after a question the model is told what the line
-        // also reads as, to judge (#5749's on5, lamp-52e6, 14 Nov: a new
-        // ask after a question was dropped silently and only talked about).
-        let held = yes_held || yes_taken;
-        let awaits = lamp_awaits_answer(held, &messages);
-        // Words two skills give, one made on the lamp, start neither
-        // (`LAMP_MADE_SKILL_ASKS`, the first builder's answer 2 on #7249):
-        // nothing is called, and the model is told each skill, to say so;
-        // while the lamp waits for an answer, the model reads the line.
-        // Told only to the owner (`services::owner_hears`, as `made_run`
-        // names no skill to anyone else: sim-2's P2 on #7249): for another
-        // line, nothing is told and nothing named. The private room
-        // answers at once; outside it the owner's check may wait for the
-        // voice judge (`services::PRINT_WAIT`), off the turn's thread, and
-        // only for such a line.
-        let (skill_named, shared_words) = match skill_named {
-            Some((name, args)) if name == crate::skill_named::SHARED => (None, Some(args)),
-            named => (named, None),
-        };
-        if let Some(args) = shared_words.filter(|_| !forgot_before_question && !awaits) {
-            let owner_hears = crate::person::private_room() || {
-                let lease = scope.clone();
-                tokio::task::spawn_blocking(move || {
-                    crate::services::owner_hears(request, heard, lease.as_ref())
-                })
-                .await
-                .unwrap_or(false)
-            };
-            if owner_hears {
-                eprintln!(
-                    "lamp-voice second: request {request}: the heard words start more than one skill, none called: {}",
-                    args["skills"]
-                );
-                messages.push(Message::system(crate::skill_named::shared_note(&args)));
-            } else {
-                eprintln!(
-                    "lamp-voice second: request {request}: the heard words start more than one skill, none called, none named: not the owner's line"
-                );
-            }
-        }
-        // A made skill's words or name run it past a question that is not
-        // of the made skills ([`lamp_awaits_answer_for`], the lead's live
-        // test, 19 Nov; Heron's and Twelve's HOLD on #7916), and one made
-        // in this conversation past any question but a held yes or a remove
-        // or turn just run (#8022).
-        let made_here = if heard {
-            crate::just_made::made_here(scope.as_ref(), Instant::now())
-        } else {
-            Vec::new()
-        };
-        let named_made_here = skill_named
-            .as_ref()
-            .is_some_and(|(name, args)| made_named_here(name, args, &made_here));
-        let awaits_named = lamp_awaits_answer_for(
-            held,
-            &messages,
-            skill_named.as_ref(),
-            named_said.as_deref().unwrap_or_default(),
-            shared.made_named.as_ref(),
-            &made_here,
-        );
-        if awaits && !awaits_named {
-            let of = if named_made_here {
-                "it is the skill made in this conversation"
-            } else {
-                "not of the made skill the heard words named"
-            };
-            eprintln!(
-                "lamp-voice second: request {request}: the lamp's last words asked something, but {of}: called in code"
-            );
-        }
-        // Whether the matcher knew a skill made in this conversation, for a
-        // line that named none (#8022: "apple file" twice, no line at all):
-        // the made skills it reads ([`Engine::knowing_made_read`]) hold it
-        // or not, whatever its name's length (lamp-52e6, 12:11: a one-word
-        // "applefile" read as 0, its name never counted as the lamp's
-        // words are). No word of the line, and no skill's name.
-        if heard && skill_named.is_none() && !made_here.is_empty() {
-            let read = shared.made_read.as_ref().map_or(0, |read| {
-                made_here.iter().filter(|made| read(made.as_str())).count()
-            });
-            // The matcher's input shape, no word of it: its own words past
-            // those said around an ask, and how far the nearest made name is.
-            let line = skill_words.as_str();
-            let own = crate::skill_named::own_words_of(line);
-            let off = made_here
-                .iter()
-                .map(|made| crate::skill_named::words_off(line, &crate::skill_named::spoken(made)))
-                .min()
-                .unwrap_or_default();
-            eprintln!(
-                "lamp-voice second: request {request}: the heard words named no skill; {} made in this conversation, {read} of them among the made skills the heard words are read for; {own} word(s) of its own, nearest: name, {off} word(s) off",
-                made_here.len()
-            );
-        }
-        let awaits = awaits_named;
-        if let Some((name, args)) = skill_named
-            .as_ref()
-            .filter(|_| !forgot_before_question && awaits)
-        {
-            let function = crate::skill_named::function_of(name, args);
-            let why = if held {
-                "a yes is held"
-            } else if named_made_here {
-                "made in this conversation, but the lamp's last turn removed or turned a made skill"
-            } else {
-                "the lamp's last words asked something"
-            };
-            eprintln!(
-                "lamp-voice second: request {request}: the heard words named a skill ({function}), not called in code: {why}"
-            );
-            if !held {
-                messages.push(Message::system(crate::skill_named::awaited_note(
-                    &crate::skill_named::spoken(function),
-                )));
-            }
-        }
-        let mut named_call: Option<net::ToolCall> = skill_named
-            .filter(|_| !forgot_before_question && !awaits)
-            .map(|(name, args)| net::ToolCall {
-                extra: None,
-                id: crate::skill_named::CALL_ID.into(),
-                name,
-                args,
-            });
-        let named_by_words = named_call.is_some();
-        let mut skill_ran: Option<((String, Value), Value)> = None;
         // A make refused for the person's own words for its start (#8469,
         // [`crate::make_skill_local::their_ask_told`]), and what the model
         // was told: the person spoke once, so a later make in this request
@@ -21706,15 +20321,6 @@ async fn answer(
         // (`LAMP_MADE_SKILL_OFF_SAID`), and what the model was told of it: a
         // model's call of it after is given this answer, never run again.
         let mut on_ran: Option<((String, Value), Value)> = None;
-        if let Some(call) = &named_call {
-            let function = crate::skill_named::function_of(&call.name, &call.args);
-            eprintln!(
-                "lamp-voice second: request {request}: the heard words named a skill: round 1 calls it in code ({function})"
-            );
-            messages.push(Message::system(crate::skill_named::ran_note(
-                &crate::skill_named::spoken(function),
-            )));
-        }
         // A skill they made or added turned off (`LAMP_MADE_SKILL_OFF_SAID`,
         // #7562's row on lamp-9adf, 18 Nov 03:2x): turned back on only by
         // `make_skill`'s `turn_on`, never said on without it. Two small
@@ -21722,60 +20328,6 @@ async fn answer(
         if let Some(note) = crate::made_turn::off_note_here(request, heard) {
             messages.push(Message::system(note));
         }
-        // The owner's own spoken ask of the skill, kept so its task's first
-        // yes may be asked in the lamp's quiet hours (#7180,
-        // `LAMP_TOLD_WHEN_ASKED`): only the owner heard saying it, judged
-        // on a thread of its own and never waited for here, so the named
-        // call runs as soon as it would without the switch; the say
-        // service's ask waits a little for it instead
-        // (`told_when_asked::ASKED_WAIT`).
-        // Keep the name for skill admission, independently of write approval.
-        if let Some(call) = &named_call {
-            let skill = crate::skill_named::function_of(&call.name, &call.args).to_owned();
-            let lease = scope.clone();
-            // On the boot clock (#8475): a wall clock set never makes an
-            // old ask new.
-            let now_ms = lamp_services::task_no_yes::boot_ms();
-            drop(tokio::task::spawn_blocking(move || {
-                if !crate::services::owner_hears(request, heard, lease.as_ref()) {
-                    return;
-                }
-                // Under the function the call named and under its skill's
-                // own name, which lamp-services looks a run's send up by
-                // (#8475, the first builder's P2 on #8550).
-                let folders = crate::told_when_asked::SKILLS_FOLDERS.map(std::path::Path::new);
-                if let Err(error) = crate::told_when_asked::keep_asked(
-                    std::path::Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
-                    &folders,
-                    &skill,
-                    now_ms,
-                ) {
-                    eprintln!("lamp-voice second: request {request}: {error}");
-                }
-            }));
-        }
-        // `LAMP_NAMED_AGENT_TAKES_LINE` (#7269): the line's own words named
-        // an agent for the work, and no skill: round 1 hands the heard words
-        // to it in code, asked of no chat, so the voice's own tools (the
-        // weather) never answer it. Round 2 says the prepared task back.
-        if shared.named_agent_takes_line
-            && named_call.is_none()
-            && catching
-            && !forgot_before_question
-            && let Some(agent) = named_agent.as_deref()
-            && let Some(words) = named_words.as_deref()
-        {
-            eprintln!(
-                "lamp-voice second: request {request}: the heard words named {agent} for the work: round 1 hands them over in code (LAMP_NAMED_AGENT_TAKES_LINE)"
-            );
-            named_call = Some(net::ToolCall {
-                id: format!("handed-{request}"),
-                name: crate::agent_tasks::START.to_owned(),
-                args: serde_json::json!({ "task": words }),
-                extra: None,
-            });
-        }
-        // Their yes did not count (#2377): told once, beside the request.
         if let Some(told) = unseen_yes {
             messages.push(Message::system(told));
         }
@@ -21801,79 +20353,12 @@ async fn answer(
         } else {
             carried_rounds(shared, request)
         };
-        // The functions the turn called, by name and with their arguments: a
-        // claim in the acting part's own words stands only beside one of its
-        // kind, and a limit a worded claim says only beside a call that
-        // carried it (`LAMP_ACTION_CLAIM_CHECKED`, #5215). A cut answer's
-        // finished rounds carried here are the turn's own.
-        let mut turn_called: Vec<(String, Value)> = rounds
-            .iter()
-            .flat_map(|message| &message.tool_calls)
-            .filter_map(|call| {
-                let args = call["function"]["arguments"]
-                    .as_str()
-                    .and_then(|args| serde_json::from_str(args).ok())
-                    .unwrap_or_default();
-                Some((call["function"]["name"].as_str()?.to_owned(), args))
-            })
-            .collect();
-        // They are the turn's own for keep claims too (C135, lamp-06c1, 12
-        // Nov, build 12226: request 26 kept the umbrella, a newer line cut
-        // it before its words, and request 27's "Kept: …" was said as
-        // `NOT_KEPT_LINE`), judged as the call loop judges its own calls.
         let carried = carried_done(&rounds);
-        // The read-back the heard words ran is the turn's own call.
-        if let Some((name, _)) = &read_back_ran {
-            turn_called.push((
-                crate::made_skill::MAKE.to_owned(),
-                serde_json::json!({ crate::make_skill_local::READ_BACK: name }),
-            ));
-        }
-        // So is the make the lamp's own note says is done
-        // ([`made_skill_said`]: an app's make, a voice make's line after its
-        // turn was cut): the skill was made outside the turn, so its line
-        // stands (lamp-9adf, 15 Nov, build 13162: "I made …" said as "Sorry,
-        // I didn't do that." after the app's MAKE IT, three of three).
-        if made_said {
-            turn_called.push((crate::made_skill::MAKE.to_owned(), Value::Null));
-        }
-        // A live figure said with no lookup behind it (#7605,
-        // `LAMP_LIVE_FACT_CHECKED`): judged a sentence at a time by the
-        // reply's own words, never the person's (the reviewer-lead's HOLD
-        // on #7719); a lookup carried from a cut answer's finished rounds is
-        // the turn's own when it found something. Never a quoted line or a
-        // reminder's ring.
-        let mut live = crate::live_fact::Hold::new(
-            shared.live_facts && !quoted && !matches!(asked, Asker::Reminder { .. }),
-            request,
-            &rounds,
-        )
-        .asking_live(asks_live, asks_live_fact)
-        .seeing(figures_seen(shared.look_figures_seen, seeing, attached));
-        let mut live_note: Option<String> = None;
-        // Whether a claim with no call (or a step word alone, with the
-        // switch) was asked again once already, and whether the next round
-        // is told one went unsaid beside other calls.
-        let mut action_claim_asked = false;
-        let mut action_claim_note: Option<String> = None;
         // The request's change of the schedule, kept whole across all its
         // rounds against the hearing rule's holds (`policy_holds::Change`,
         // Fifth's gate on lamp-52e6 at 16714: a cancel ran, its set was held
         // a round later, and no timer was left).
         let mut change = crate::policy_holds::Change::default();
-        // The lamp's own make lines, in English and the owner's language
-        // ([`crate::make_skill_agent::BEGUN_LINES`]): a reply that says one
-        // with no make_skill call in the turn copied it from the history
-        // (lamp-9adf, 18 Nov). Whether it was asked again once already, and
-        // whether the next round, after other calls, is told so.
-        let begun_lines: Vec<&'static str> = crate::make_skill_agent::BEGUN_LINES
-            .iter()
-            .flat_map(|line| [*line, shared.fixed(line)])
-            .collect();
-        let mut begun_asked = false;
-        let mut begun_note = false;
-        // When the round asked again began, for its journal line's ms.
-        let mut begun_again_at: Option<Instant> = None;
         // A skill the person made or added turned off and on by voice
         // (`LAMP_MADE_SKILL_OFF_SAID`, #7562's rows on lamp-9adf, 18 Nov):
         // whether a `turn_on` turned one on in this turn (its function's
@@ -21884,8 +20369,6 @@ async fn answer(
         // The made skill the model's own `turn_on` turned on in this turn:
         // its run now after is said with the undo line (#7562's request 9).
         let mut model_on: Option<String> = None;
-        let mut turn_unchosen: Option<String> = None;
-        let mut turn_unchosen_asked = false;
         if !rounds.is_empty() {
             eprintln!(
                 "lamp-voice second: request {request} goes on from {} messages of the cut answer's finished rounds",
@@ -21916,9 +20399,6 @@ async fn answer(
         // Only rounds told that the acting part already answered may use
         // the nonspoken marker. It never changes an ordinary first round.
         let mut answered_at_once = false;
-        // Whether a `remember` of this request kept something, and whether
-        // a reply that said it kept something with none was asked again
-        // once ([`crate::remember::claims_a_keep`], finding K on #3504).
         // A line that is only a yes, just after this scope's memory write
         // was done (lamp-06c1, build 10538, 6 Nov, S13 req 339: "Yes.
         // Please forget it." after a done forget was answered with a
@@ -21932,46 +20412,6 @@ async fn answer(
         if let Some((Some(note), _)) = &done_already {
             messages.push(Message::system(note.clone()));
         }
-        // A done forget told on this yes backs the turn's "Forgotten." as a
-        // forget that removed something would (`LAMP_MEMORY_DONE_YES_AGAIN`,
-        // #8570, lamp-06c1 req 467: told it is done, it said so, and the
-        // claim check asked it again). Outcome fields only, as every status,
-        // marked `already`: a forget run later in this turn starts its chat
-        // without it (`after_forget::context`), since no forget ran on this
-        // yes (the Reviewer-lead's and Jarvis's P3s on #8680).
-        if crate::remember::heard::done_backs_a_forget(done_already.as_ref()) {
-            call_statuses.push(after_forget::done_already());
-        }
-        // The done write backs the turn whether or not its note was told: a
-        // bare "Okay." gets no note, yet its "Pip is kept." is true
-        // (Thirteen's P2 on #5701).
-        let mut kept_now = held_keep_ran
-            || carried.kept
-            || crate::remember::heard::done_backs_a_keep(done_already.as_ref());
-        // What a `recall` of this request found, each thing's words: then
-        // a reply to a line that is only a yes may say back that one of
-        // them is kept ("Yes, Pip is kept."), true of what was found; a
-        // keep said of anything else stays a claim, and the opening claims
-        // stay (the first builder's P3 on #5607, as S13 req 339 answered a
-        // yes with a `recall`; Thirteen's P2 on #5701).
-        let mut recall_found: Vec<Vec<String>> = vec![];
-        // What this yes answers, which a found thing said kept must hold
-        // (Thirteen's P2 on #5701: blue asked, the old red found).
-        let yes_answers = yes_line
-            .then(|| crate::remember::heard::yes_answers(request, scope.as_ref()))
-            .flatten();
-        // A forget invalidates earlier memory-keep evidence, while completed
-        // non-memory actions may still have their content-free confirmation.
-        let mut confirmed_other_call = carried.other;
-        let mut keep_claim_asked = false;
-        // Whether the turn was asked again for a named agent or a read-back
-        // with no `start_agent_task` (#6547 (1b), C), and which: what came of
-        // it is journalled once.
-        let mut catch_owed: Option<&'static str> = None;
-        // Told before the round after one whose claim went unsaid beside
-        // other calls, once those calls are answered: what the model is
-        // told of a keep claim, or of a face claim (#5141 row 8).
-        let mut keep_claim_note: Option<&'static str> = None;
         // The last round's new keep, for the round right after it, and what
         // the model is told before its next round once a doubt took it back
         // (`LAMP_MEMORY_DOUBT_UNDOES`, C37).
@@ -21982,17 +20422,6 @@ async fn answer(
         // #3504), and whether a `remember` of this request ran.
         let mut offer_hold = crate::remember::OfferHold::default();
         let mut remember_ran = carried.remembered;
-        // Whether a `remember` of this turn came back refused with nobody
-        // known (`needs_face::refused`): a later claim is then answered with
-        // the refusal's own line at once (Friday's P2-2 on #7924).
-        let mut keep_refused = false;
-        // Whether a `remember` of this turn was held for their yes
-        // (`held_keep_told`): its own ask stands, so no refusal is said
-        // over it (Friday's P2 on #7924).
-        let mut keep_held = false;
-        // Whether a don't-know was recalled once already in this turn
-        // (`LAMP_MEMORY_DONT_KNOW_RECALLS`).
-        let mut dont_know_recalled = false;
         // (#7346): a spoken line is tried as an ask
         // with no model at the usage limit, at round 1 only.
         let limit_local = shared.limit_local && heard && !quoted;
@@ -22061,23 +20490,9 @@ async fn answer(
                 );
                 look_first_by = crate::look_first::ENVIRONMENT;
             }
-            if let Some(note) = keep_claim_note.take() {
-                messages.push(Message::system(note));
-            }
             if let Some(note) = doubt_note.take() {
                 messages.push(Message::system(note));
             }
-            if let Some(note) = action_claim_note.take() {
-                messages.push(Message::system(note));
-            }
-            // After other calls ran beside the lamp's own make line: this
-            // round is the one asked again, timed from here.
-            let begun_told = std::mem::take(&mut begun_note);
-            if begun_told {
-                begun_again_at = Some(Instant::now());
-            }
-            messages.extend(last_notes(begun_told, live_note.take()));
-            live.begin_round();
             if words_round {
                 past_cap_from = queue.pieces;
                 eprintln!(
@@ -22092,17 +20507,12 @@ async fn answer(
             // What the voice was given before this round: whether it said any.
             let pieces_before = queue.pieces;
             let mut refused = false;
-            // Round 1 of a line that named a skill: its call, asked of no
-            // chat ([`Engine::calling_skills_named`]).
-            let mut by_words = (round == 1 && !quoted && !words_round)
-                .then(|| named_call.take())
-                .flatten();
             let told = if quoted || words_round {
                 ChatTold::Only(&[])
             } else {
                 told_for(scope.as_ref())
             };
-            if logs_prompt && by_words.is_none() {
+            if logs_prompt {
                 // Round 1 begun early is asked as it was begun.
                 let asked = match &prepared {
                     Some(prepared) if round == 1 && !quoted => &prepared.messages,
@@ -22141,7 +20551,7 @@ async fn answer(
             // `LAMP_LOOK_SAYS_AT_ONCE`: the force makes this spoken line's
             // round 1 call the look.
             let mut forces_look = false;
-            if round == 1 && by_words.is_none() && !quoted {
+            if round == 1 && !quoted {
                 let asked = prepared
                     .as_ref()
                     .map_or(&messages, |prepared| &prepared.messages);
@@ -22150,7 +20560,6 @@ async fn answer(
                 let forced = services.forced(asked, without);
                 let line = round_one_line(
                     request,
-                    asked,
                     |name| services.declares(asked, without, name),
                     forced,
                 );
@@ -22167,15 +20576,8 @@ async fn answer(
                     );
                 }
                 // Which check refused a reminders line its force (#8181).
-                if crate::tools::reminders_asked::on()
-                    && let Some(line) = crate::tools::reminders_asked::declined_line(request, asked)
-                {
-                    eprintln!("{line}");
-                }
             }
             let mut stream = match prepared.take() {
-                // The skill the heard words named: its call alone, at once.
-                _ if by_words.is_some() => named_round(by_words.take()),
                 // Quoted lines and rounds beyond the cap declare no functions.
                 _ if quoted || words_round => shared.services.chat_only(messages.clone(), &[]),
                 Some(prepared) if round == 1 => {
@@ -22279,14 +20681,18 @@ async fn answer(
             let mut first = true;
             let mut split = Sentences::default();
             let mut text = String::new();
+            let mut calling_tool = false;
+            // A possible hearing veto must be resolved before the speaker
+            // can report a change. Reuse the hearing rule, without parsing
+            // the answer or waiting for another model decision.
+            let may_hold = !words_round
+                && shared.hold.as_ref().is_some_and(|hold| {
+                    crate::policy_holds::SETS_TO_COME
+                        .iter()
+                        .any(|name| hold(request, name))
+                });
+            let mut before_result = may_hold.then(String::new);
             // After a turn's candidates, the round's words wait for its end
-            // (`LAMP_MADE_SKILL_OFF_SAID`): never once it was asked again
-            // for them, nor in the last round.
-            queue.choice_held = (turn_unchosen.is_some()
-                && !turn_unchosen_asked
-                && round < MAX_ROUNDS
-                && !words_round)
-                .then(Vec::new);
             let mut calls = Vec::new();
             let mut reasoning = None;
             let mut called_us = 0;
@@ -22295,16 +20701,6 @@ async fn answer(
             // before anything reads it (29e7 item 5); a listed speech tag
             // stays for the queue's own `Tags`.
             let mut stage = speech_tags::Stage::new(shared.speech_tags.is_some());
-            // A reply's opening, held until it is known whether it says
-            // something was kept; one that does is held to the round's end,
-            // when its calls say whether it was. Not while something of
-            // this request was kept already, nor on a turn offered no
-            // function (a quoted add-on's or a reminder's).
-            let mut claim_held = (!kept_now && !quoted && !reminder).then(String::new);
-            // Whether a sentence of this round's reply claiming a keep or
-            // replace was held (`LAMP_KEEP_CLAIM_WHOLE`, #7878), said in the
-            // journal.
-            let mut held_whole = false;
             // A reply's opening, held until it is known whether it narrates
             // a call as words ("Calling not_for_me.", lamp-06c1, 30 Oct);
             // one that does is never said, nor kept as the lamp's words for
@@ -22315,85 +20711,12 @@ async fn answer(
             // The reply, when it was only a step's own word ("Louder.",
             // `not_speech::step_word_alone`): the same, told so.
             let mut step_alone: Option<String> = None;
-            // A reply's opening, held until it is known whether it claims an
-            // action in the acting part's own words ("Timer set.",
-            // "Louder."); one that does, with no call of its kind earlier in
-            // the turn, is held to the round's end, when its calls say
-            // whether it stands (`LAMP_ACTION_CLAIM_CHECKED`, #5215). Not on
-            // a turn offered no function.
-            // A reply's opening held too while it may say one of the lamp's
-            // own make lines with no make_skill call in the turn: only on a
-            // turn whose messages carry one already (the model copies it
-            // from there), so no other turn waits ([`begun_lines`]).
-            let begun_gate = !quoted
-                && !reminder
-                && !turn_called
-                    .iter()
-                    .any(|(name, _)| name == crate::made_skill::MAKE)
-                && messages.iter().any(|message| {
-                    message.words().is_some_and(|words| {
-                        crate::make_skill_agent::says_begun(words, &begun_lines)
-                    })
-                });
-            // A reply's opening held too while it may begin with the make's
-            // opening ([`crate::make_skill_agent::MAKE_OPENING`], in any of
-            // the lamp's languages) with no make_skill call in the turn
-            // (lamp-9adf, 18 Nov, #7554: after three makes, three new make
-            // asks were answered "I'll make it now. Done — … is on the
-            // lamp" with no call, nothing made). On every turn offered
-            // functions, the opening being kept out of the history; only a
-            // reply whose first words are the opening's waits, and it is
-            // let go as soon as the round names a make_skill call.
-            // The opening in the model's own words too ("I'll make that
-            // now.", #7554's ROW at 2e864a0, request 94:
-            // [`crate::make_skill_agent::opens_with_make_line`]).
-            let opening_gate = !quoted
-                && !reminder
-                && !turn_called
-                    .iter()
-                    .any(|(name, _)| name == crate::made_skill::MAKE);
-            // A reply's opening held too while it may ask the lamp's clash
-            // choice with no make_skill call in the turn (#7554's ROW at
-            // 2e864a0, request 94: a clash told for a skill never made):
-            // only on a turn just after a clash ended, none waiting (the
-            // history still carries its question, and the model copies it),
-            // so no other turn waits: not while one waits, whose question
-            // the lamp may ask again, nor once it is past (App Only's P1 and
-            // P2 on #7554; [`crate::make_skill_agent::clash_claimed`]).
-            let clash_gate = opening_gate && crate::made_clash::lately_ended(Instant::now());
-            // Whether a clash waits, read again as a held reply is judged.
-            let clash_waits = || crate::made_clash::waits(Instant::now());
-            let mut action_held =
-                ((shared.action_claims || begun_gate || opening_gate || clash_gate)
-                    && !quoted
-                    && !reminder)
-                    .then(String::new);
-            // The round named a make_skill call as it streamed (the reader
-            // El's HOLD on #7554: on lamp-9adf a make asked right after
-            // another called it, yet its opening was held to the round's
-            // end, first audio at 8539 ms against 1.6-2.1 s): the lamp's
-            // own make line stands, so nothing is held for it from then.
-            let mut begun_made = false;
             // The lamp's own make opening said for a bare make_skill call
             // in this round ([`crate::make_skill_agent::MAKE_OPENING`]).
             let mut make_opened = false;
             // The stream named a make_skill call's first argument in this
             // round: its decision on the opening stands.
             let mut make_argued = false;
-            // A reply's opening on a line about the person, held until it is
-            // known whether it says it doesn't know; one that does is
-            // searched for at once, and with the person's kept things found
-            // is not said: the model is asked again with them
-            // (`LAMP_MEMORY_DONT_KNOW_RECALLS`). Once a turn, never after
-            // the turn called recall itself, and never in its last round.
-            let mut dont_know_held = (dont_know_words.is_some()
-                && !dont_know_recalled
-                && round < MAX_ROUNDS
-                && !turn_called
-                    .iter()
-                    .any(|(name, _)| name == crate::remember::RECALL))
-            .then(String::new);
-            let mut recalled: Option<String> = None;
             loop {
                 let next = stream.next().await;
                 let Some(event) = next else { break };
@@ -22580,24 +20903,6 @@ async fn answer(
                             queue.push(shared.fixed(COULD_NOT_LOOK).to_owned()).await?;
                             return Ok(());
                         }
-                        // The round asked from the picture alone failed
-                        // (`LAMP_LOOK_FIGURES_SEEN`): before it said
-                        // anything, the lamp says it can't read it, never
-                        // silence; after, what it said is its reading, said
-                        // whole, with no can't-read line after it (the
-                        // review's P3 on #9900).
-                        if live.reading_now() {
-                            let said_any = queue.pieces > pieces_before;
-                            live.reading_failed(false, said_any);
-                            if !said_any {
-                                queue
-                                    .push(live.bridge(
-                                        shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned(),
-                                    ))
-                                    .await?;
-                            }
-                            return Ok(());
-                        }
                         // `LAMP_LOOK_SAYS_AT_ONCE`: the look turn after the
                         // phrase said at once, failed before any of its
                         // answer was said, says it could not look, as one
@@ -22625,58 +20930,6 @@ async fn answer(
                         "lamp-voice second: request {request} chat round {round} first event in {} ms",
                         began.elapsed().as_millis()
                     );
-                }
-                // A make_skill call named while the round streams: an opening
-                // held for the lamp's own make line is let go at once, before
-                // the round ends or the make answers; with the action claims
-                // it is judged with that call as the turn's.
-                let make_named = match &event {
-                    ChatEvent::Calling(name) => name == crate::made_skill::MAKE,
-                    ChatEvent::ToolCalls(asked) if !words_round => asked
-                        .iter()
-                        .any(|call| call.name == crate::made_skill::MAKE),
-                    _ => false,
-                };
-                if make_named
-                    && (begun_gate || opening_gate)
-                    && !std::mem::replace(&mut begun_made, true)
-                {
-                    let mut called = turn_called.clone();
-                    called.push((crate::made_skill::MAKE.to_owned(), Value::Null));
-                    if let Some(held) = action_held.take_if(|held| {
-                        !held.is_empty()
-                            && claim_lets_go(
-                                shared.action_claims,
-                                held,
-                                (worded_turn, forget_turn, doing_turn),
-                                read_asked,
-                                &called,
-                                &call_statuses,
-                                (&made_names, made_asked, shared.nudge_claims),
-                            )
-                    }) {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: a make_skill call named as it streams: its held opening said, {} ms in",
-                            began.elapsed().as_millis()
-                        );
-                        if held.chars().any(char::is_alphanumeric)
-                            && !crate::not_speech::names_a_function(&text)
-                        {
-                            queue.announce().await?;
-                        }
-                        for sentence in split.push(&held) {
-                            if let Some(sentence) = said_quietly(
-                                &mut live,
-                                &mut quiet,
-                                &mut offer_hold,
-                                sentence,
-                                remember_ran,
-                                request,
-                            ) {
-                                queue.push(sentence).await?;
-                            }
-                        }
-                    }
                 }
                 // Round 1 names a make_skill call for a new skill with no
                 // words before it and nothing said yet (lamp-9adf, 18 Nov,
@@ -22718,8 +20971,6 @@ async fn answer(
                     }
                     _ => false,
                 };
-                // The round asked again for a reply that said a make line
-                // with no call is the turn's first words too: the same.
                 // Not while another make is under way or waits
                 // (`LAMP_MAKE_QUEUE`, #7679; never with it off): this one
                 // waits its turn, and its one line is "I'll make it next",
@@ -22727,7 +20978,7 @@ async fn answer(
                 // Nor after a make refused for the person's own words for
                 // its start (#8469): a later one makes nothing.
                 if new_make
-                    && (round == 1 || begun_again_at.is_some())
+                    && round == 1
                     && their_ask_told.is_none()
                     && !queue.started
                     && !text.chars().any(char::is_alphanumeric)
@@ -22752,7 +21003,9 @@ async fn answer(
                     }
                 }
                 match event {
-                    ChatEvent::Calling(_) | ChatEvent::Argued(..) => {}
+                    ChatEvent::Calling(_) | ChatEvent::Argued(..) => calling_tool = !words_round,
+                    // Once a call starts, its outcome is still unknown.
+                    ChatEvent::Text(_) if calling_tool || !calls.is_empty() => continue,
                     ChatEvent::Text(piece) => {
                         let piece = match silent_after.as_mut() {
                             Some(silent) => silent.piece(piece),
@@ -22834,99 +21087,11 @@ async fn answer(
                             }
                         };
                         // `LAMP_DECLINE_SILENT`: held to the round's end.
-                        let piece = match decline_held.as_mut() {
+                        let piece = match decline_held.as_mut().or(before_result.as_mut()) {
                             None => piece,
                             Some(held) => {
                                 held.push_str(&piece);
                                 continue;
-                            }
-                        };
-                        let piece = match dont_know_first(
-                            shared,
-                            (request, dont_know_words.as_deref(), scope.as_ref()),
-                            &mut dont_know_held,
-                            piece,
-                            (false, calls.is_empty()),
-                        )
-                        .await
-                        {
-                            DontKnow::Held => continue,
-                            DontKnow::Pass(piece) => piece,
-                            DontKnow::Recalled(found) => {
-                                recalled = Some(found);
-                                break;
-                            }
-                        };
-                        let piece = match claim_held.as_mut() {
-                            None => piece,
-                            Some(held) => {
-                                held.push_str(&piece);
-                                match claim_released(
-                                    &mut claim_held,
-                                    yes_line,
-                                    &recall_found,
-                                    yes_answers.as_deref(),
-                                    shared.face_claims,
-                                    keep_whole_turn && !remember_ran,
-                                    &mut held_whole,
-                                ) {
-                                    Some(said) => said,
-                                    // Undecided, or a claim: held.
-                                    None => continue,
-                                }
-                            }
-                        };
-                        let piece = match action_held.as_mut() {
-                            None => piece,
-                            Some(held) => {
-                                held.push_str(&piece);
-                                // The lamp's own make line, or not known yet:
-                                // held until the round shows a make_skill
-                                // call, else to its end.
-                                if begun_gate
-                                    && !begun_made
-                                    && crate::make_skill_agent::opens_begun(
-                                        held,
-                                        false,
-                                        &begun_lines,
-                                    ) != Some(false)
-                                {
-                                    continue;
-                                }
-                                // The make's opening at its start, or not
-                                // known yet: held the same way.
-                                if opening_gate
-                                    && !begun_made
-                                    && crate::make_skill_agent::opens_with_make_line(held, false)
-                                        != Some(false)
-                                {
-                                    continue;
-                                }
-                                // The lamp's clash choice, or not known yet:
-                                // held the same way.
-                                if clash_gate
-                                    && !begun_made
-                                    && crate::make_skill_agent::clash_claimed(
-                                        held,
-                                        false,
-                                        clash_waits,
-                                    ) != Some(false)
-                                {
-                                    continue;
-                                }
-                                // Undecided, or a claim with no call yet: held.
-                                if !claim_lets_go(
-                                    shared.action_claims,
-                                    held,
-                                    (worded_turn, forget_turn, doing_turn),
-                                    read_asked,
-                                    &turn_called,
-                                    &call_statuses,
-                                    (&made_names, made_asked, shared.nudge_claims),
-                                ) {
-                                    continue;
-                                }
-                                action_held.take().unwrap_or_default()
                             }
                         };
                         // The model has chosen to speak: the announcement
@@ -22944,47 +21109,18 @@ async fn answer(
                         // would be said before its offer is known.
                         // So does a step word in the walk (#5890): its ask
                         // is read whole before it is said or dropped.
-                        // Nor while a made skill not on is guarded (#7270):
-                        // its claim is judged whole. Nor on a line asking a
-                        // live fact before a lookup found one
-                        // (`LAMP_LIVE_FACT_CHECKED`): its figure is judged
-                        // whole; any other line is cut as with it off.
                         if sentences.is_empty()
                             && !queue.started
-                            && queue.made_not_on.is_none()
-                            && !live.holds_back()
                             && !crate::remember::may_offer_a_keep(split.pending())
                             && !crate::onboarding::may_open_a_step(split.pending())
                         {
-                            // While live figures are judged, a first piece
-                            // is cut before its first number, never with it
-                            // (the 06c1 S1 leg on #8224).
-                            let number = crate::live_fact::is_number;
-                            // Never while live figures are judged: there a first
-                            // piece is cut before its first number, never with it.
-                            let marked = (shared.first_at_mark && !live.watching())
-                                .then(|| split.at_mark())
-                                .flatten();
-                            let clause = if marked.is_some() {
-                                marked
-                            } else if live.watching() {
-                                split.clause_unless(number)
-                            } else {
-                                split.clause()
-                            };
-                            sentences.extend(clause.or_else(|| {
-                                shared.first_words.and_then(|words| {
-                                    if live.watching() {
-                                        split.words_before(words, number)
-                                    } else {
-                                        split.words(words)
-                                    }
-                                })
+                            let marked = shared.first_at_mark.then(|| split.at_mark()).flatten();
+                            sentences.extend(marked.or_else(|| split.clause()).or_else(|| {
+                                shared.first_words.and_then(|words| split.words(words))
                             }));
                         }
                         for sentence in sentences {
                             if let Some(sentence) = said_quietly(
-                                &mut live,
                                 &mut quiet,
                                 &mut offer_hold,
                                 sentence,
@@ -23007,7 +21143,6 @@ async fn answer(
                     }
                     ChatEvent::Reasoning(details) => reasoning = Some(details),
                     ChatEvent::Searched => {
-                        live.searched();
                         eprintln!(
                             "lamp-voice second: request {request} chat round {round} searched the web in {} ms",
                             began.elapsed().as_millis()
@@ -23016,52 +21151,12 @@ async fn answer(
                     ChatEvent::Done => break,
                 }
             }
-            // Held only for the make's opening, and nothing of it came while
-            // the round streamed (all of it held elsewhere to the round's
-            // end): its end goes as without that hold.
-            if opening_gate
-                && !shared.action_claims
-                && !begun_gate
-                && action_held.as_deref() == Some("")
-            {
-                action_held = None;
-            }
             if refused {
                 // What the refused round wrote is not said.
                 if let Some(held) = decline_held.as_mut() {
                     held.clear();
                 }
                 continue;
-            }
-            // A don't-know with the person's kept things found: not said,
-            // asked again with them (`LAMP_MEMORY_DONT_KNOW_RECALLS`).
-            if let Some(found) = recalled.take() {
-                dont_know_recalled = true;
-                messages.push(Message::system(format!(
-                    "{}\n{found}",
-                    crate::dont_know::NOTE
-                )));
-                continue;
-            }
-            // A reply with no call after a turn offered the person's own
-            // skills to choose from (`LAMP_MADE_SKILL_OFF_SAID`, #7562's row
-            // on lamp-9adf, 18 Nov 10:57: "Bitcoin price is already off"
-            // while it was on): not said, asked once more with them. With a
-            // call, or once asked, its words are said as they came.
-            if let Some(held) = queue.choice_held.take() {
-                if calls.is_empty()
-                    && let Some(note) = turn_unchosen.take()
-                {
-                    turn_unchosen_asked = true;
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: its reply made no call after a turn offered their skills to choose from: not said, asked once more (LAMP_MADE_SKILL_OFF_SAID)"
-                    );
-                    messages.push(Message::system(note));
-                    continue;
-                }
-                for piece in held {
-                    queue.push(piece).await?;
-                }
             }
             // A partial marker has not reached the other opening filters
             // yet. Give it to their normal end-of-round path too.
@@ -23117,18 +21212,11 @@ async fn answer(
                         aloud = Some(name);
                     }
                     // No narration: on to the holds after it, else said.
-                    _ => match (
-                        opening.as_mut(),
-                        dont_know_held.as_mut(),
-                        claim_held.as_mut(),
-                    ) {
-                        (Some(opening), ..) => opening.push_str(&held),
-                        (None, Some(dont_know), _) => dont_know.push_str(&held),
-                        (None, None, Some(claim)) => claim.push_str(&held),
-                        (None, None, None) => {
-                            for sentence in split.push(&held_for_a_claim(&mut action_held, held)) {
+                    _ => match opening.as_mut() {
+                        Some(opening) => opening.push_str(&held),
+                        None => {
+                            for sentence in split.push(&held) {
                                 if let Some(sentence) = said_quietly(
-                                    &mut live,
                                     &mut quiet,
                                     &mut offer_hold,
                                     sentence,
@@ -23169,33 +21257,13 @@ async fn answer(
                     if name == NOT_FOR_ME && !named {
                         return Err(Stop::Declined);
                     }
-                    // With `LAMP_ACTION_CLAIM_CHECKED` a step word alone is a
-                    // claim with no call: it shares the turn's one ask again
-                    // with the other claims, and a second is said as the
-                    // plain line that it wasn't done (#5215).
-                    let claimed = shared.action_claims && step_alone.is_some();
-                    let asked_again = if claimed {
-                        &mut action_claim_asked
-                    } else {
-                        &mut aloud_asked_again
-                    };
+                    let asked_again = &mut aloud_asked_again;
                     if round < MAX_ROUNDS && !std::mem::replace(asked_again, true) {
                         messages.push(Message::system(match step_alone.take() {
                             Some(word) => step_alone_note(&word),
                             None => CALL_ALOUD_NOTE.to_owned(),
                         }));
                         continue;
-                    }
-                    if claimed {
-                        return said_not_done(
-                            shared,
-                            &mut queue,
-                            &mut offer_hold,
-                            (request, round),
-                            "a step word alone",
-                            turn_called.len(),
-                        )
-                        .await;
                     }
                 }
             }
@@ -23208,13 +21276,11 @@ async fn answer(
                     );
                     return Err(Stop::Declined);
                 }
-                match (decline_held.as_mut(), dont_know_held.as_mut()) {
-                    (Some(declined), _) => declined.push_str(&held),
-                    (None, Some(dont_know)) => dont_know.push_str(&held),
-                    (None, None) => {
-                        for sentence in split.push(&held_for_a_claim(&mut action_held, held)) {
+                match decline_held.as_mut().or(before_result.as_mut()) {
+                    Some(declined) => declined.push_str(&held),
+                    None => {
+                        for sentence in split.push(&held) {
                             if let Some(sentence) = said_quietly(
-                                &mut live,
                                 &mut quiet,
                                 &mut offer_hold,
                                 sentence,
@@ -23232,194 +21298,21 @@ async fn answer(
             // below or the model is asked once more; "not for me" written as
             // the reply is the decline itself. Else they go on as streamed,
             // now as one piece. Later rounds hold nothing.
-            // The line's words named an agent for the work (round 1's words
-            // held), or round 1's answer read a task back
-            // ([`crate::agent_tasks::speaks_a_read_back`]), and it called
-            // nothing (#6547 (1b), C): nothing is prepared, so a yes would
-            // start nothing. Once the join window has passed with no newer
-            // line begun (a paused ask's second half joins its first, never
-            // handed over half said: W3's P1 on #6572), the turn is asked
-            // again once to call `start_agent_task`; held words are not
-            // said. A newer line begun meanwhile ends this turn (what it
-            // said stands, so a yes in that line still finds a read-back
-            // said). Asked again
-            // and answered in words once more, the plain line that it wasn't
-            // done is said instead, and nothing loops. Once a request
-            // ([`crate::agent_tasks::AskedAgain`]).
-            let start = crate::agent_tasks::START;
-            // The words named an agent for the work and the model called its
-            // own tools instead ("Hermes, look up the weather" answered with
-            // `weather`: V2's P1 on 12587, Fifth's row-6547): none of them
-            // runs; each is answered as not run, and the turn is asked again
-            // once to hand it over. Its held words are not said. Never on a
-            // line that named a skill, whose round 1 is the code's call, not
-            // the model's (#6782).
-            if catching
-                && round == 1
-                && !named_by_words
-                && round < MAX_ROUNDS
-                && decline_held.is_some()
-                && !calls.is_empty()
-                && !calls.iter().any(|call| {
-                    crate::agent_tasks::is_task_tool(&call.name) || call.name == NOT_FOR_ME
+            if may_hold
+                && calls.iter().any(|call| {
+                    crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
+                        || crate::remember::is_forget(&call.name)
                 })
-                && let Some(agent) = named_agent.as_deref()
-                && shared.named_asked_again.first(request)
             {
-                let names: Vec<&str> = calls.iter().map(|call| call.name.as_str()).collect();
-                // Asked again only once the join window has passed, as the
-                // calls-empty catch below: a paused ask's second half joins
-                // its first, never handed over half said.
-                tokio::time::sleep_until(join_ends).await;
-                let newer = shared
-                    .begun
-                    .lock()
-                    .ok()
-                    .and_then(|begun| *begun)
-                    .is_some_and(|(latest, _)| latest > request);
-                if newer {
-                    shared.named_ask_said(format!(
-                        "lamp-voice second: request {request}: named agent, called {} not {start}: a newer line began within the join window: none run, not asked again",
-                        names.join(", ")
-                    ));
-                    return Ok(());
-                }
-                shared.named_ask_said(format!(
-                    "lamp-voice second: request {request}: named agent, called {} not {start}: none run, asked again",
-                    names.join(", ")
-                ));
-                messages.push(Message::assistant_calls_with(
-                    Some(std::mem::take(&mut text)),
-                    &calls,
-                    reasoning.take(),
-                ));
-                for call in &calls {
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        NAMED_AGENT_NOT_RUN.to_owned(),
-                    ));
-                }
-                messages.push(Message::system(crate::agent_tasks::named_no_start_note(
-                    agent,
-                )));
-                decline_held = Some(String::new());
-                catch_owed = Some("named agent");
-                continue;
+                // Neither the history nor the speaker gets a prediction.
+                text.clear();
+                before_result = None;
+                decline_held = None;
             }
-            // Never on a line that named a skill, whose round 1 is its call
-            // and whose words come after it (Twelve's P3 2 on #6782).
-            if catching && round == 1 && calls.is_empty() && !named_by_words {
-                let named_held = named_agent.is_some() && decline_held.is_some();
-                if named_held || crate::agent_tasks::speaks_a_read_back(&text) {
-                    let what = if named_held {
-                        "named agent"
-                    } else {
-                        "read back"
-                    };
-                    if round < MAX_ROUNDS && shared.named_asked_again.first(request) {
-                        // A read-back said as it streamed: its last words
-                        // ("Shall I start it?") go out now, before the wait,
-                        // as they would at the round's end.
-                        if decline_held.is_none()
-                            && let Some(rest) = split.finish()
-                            && let Some(rest) = said_quietly(
-                                &mut live,
-                                &mut quiet,
-                                &mut offer_hold,
-                                rest,
-                                remember_ran,
-                                request,
-                            )
-                        {
-                            queue.push(rest).await?;
-                        }
-                        tokio::time::sleep_until(join_ends).await;
-                        let newer = shared
-                            .begun
-                            .lock()
-                            .ok()
-                            .and_then(|begun| *begun)
-                            .is_some_and(|(latest, _)| latest > request);
-                        if newer {
-                            shared.named_ask_said(format!(
-                                "lamp-voice second: request {request}: {what}, no {start}: a newer line began within the join window: not asked again"
-                            ));
-                            // The turn ends with what was said; held words
-                            // are not. A joined line's turn is dropped
-                            // before this, as a pause's is.
-                            return Ok(());
-                        }
-                        shared.named_ask_said(format!(
-                            "lamp-voice second: request {request}: {what}, no {start}: asked again"
-                        ));
-                        let note = match named_agent.as_deref() {
-                            Some(agent) if named_held => {
-                                crate::agent_tasks::named_no_start_note(agent)
-                            }
-                            _ => {
-                                crate::agent_tasks::read_back_no_start_note(decline_held.is_none())
-                            }
-                        };
-                        // Round 2's words are held to its end too: said
-                        // beside a call, or else not at all.
-                        decline_held = Some(String::new());
-                        catch_owed = Some(what);
-                        messages.push(Message::system(note));
-                        continue;
-                    }
-                    shared.named_ask_said(format!(
-                        "lamp-voice second: request {request}: {what}, no {start}: asked again before, said as it came"
-                    ));
-                }
-            } else if let Some(what) = catch_owed.take() {
-                // An agent named for the work and still no call once asked
-                // again (#6547 cause 3, the first builder's yes): code calls
-                // `start_agent_task` itself with the heard words as the task
-                // and nothing else, so the tasks part sets the agent and its
-                // place from those words as for a model's call (a computer
-                // named with none paired is refused the same way, #6786).
-                // The call only prepares: its answer goes to the next round,
-                // which says the task back and asks for the person's yes;
-                // their no cancels it. This round's words are not said.
-                let handed = (what == "named agent" && calls.is_empty())
-                    .then_some(named_agent.as_deref())
-                    .flatten();
-                let came = if let Some(agent) = handed {
-                    // Issued now, as a model's call is when it comes
-                    // (#7203): a requested-audio context with
-                    // `issued_us` 0 is refused, and the tasks part is
-                    // never asked ("couldn't reach Claude Code").
-                    called_us = monotonic_us();
-                    calls.push(net::ToolCall {
-                        id: format!("handed-{request}"),
-                        name: start.to_owned(),
-                        args: serde_json::json!({ "task": named_words.as_deref().unwrap_or_default() }),
-                        extra: None,
-                    });
-                    decline_held = None;
-                    text.clear();
-                    format!(
-                        "still no call: the heard words are handed over in code to {agent}, said back for a yes"
-                    )
-                } else if calls.iter().any(|call| call.name == start) {
-                    format!("{start} called")
-                } else if calls.is_empty() {
-                    "still no call, said it wasn't done".to_owned()
-                } else {
-                    let names: Vec<&str> = calls.iter().map(|call| call.name.as_str()).collect();
-                    format!("called {}, not {start}", names.join(", "))
-                };
-                shared.named_ask_said(format!(
-                    "lamp-voice second: request {request}: {what}, no {start}: asked again: {came}"
-                ));
-                if calls.is_empty() {
-                    decline_held = None;
-                    queue
-                        .push(shared.fixed(crate::action_claim::NOT_DONE_LINE).to_owned())
-                        .await?;
-                }
-            }
-            if let Some(held) = decline_held.take() {
+            if let Some(held) = decline_held
+                .take()
+                .or(before_result.filter(|s| !s.is_empty()))
+            {
                 if calls.iter().any(|call| call.name == NOT_FOR_ME) {
                     if held.chars().any(char::is_alphanumeric) {
                         eprintln!(
@@ -23431,27 +21324,8 @@ async fn answer(
                         "lamp-voice second: request {request}: its reply is \"not for me\" on a line that may not be for the lamp: taken as not_for_me, nothing said (LAMP_DECLINE_SILENT)"
                     );
                     return Err(Stop::Declined);
-                } else if let Some(dont_know) = dont_know_held.as_mut() {
-                    dont_know.push_str(&held);
                 } else {
-                    let piece = match claim_held.as_mut() {
-                        None => held,
-                        Some(claim) => {
-                            claim.push_str(&held);
-                            // Undecided, or a claim: judged below.
-                            claim_released(
-                                &mut claim_held,
-                                yes_line,
-                                &recall_found,
-                                yes_answers.as_deref(),
-                                shared.face_claims,
-                                keep_whole_turn && !remember_ran,
-                                &mut held_whole,
-                            )
-                            .unwrap_or_default()
-                        }
-                    };
-                    let piece = held_for_a_claim(&mut action_held, piece);
+                    let piece = held;
                     if piece.chars().any(char::is_alphanumeric)
                         && !crate::not_speech::names_a_function(&text)
                     {
@@ -23459,7 +21333,6 @@ async fn answer(
                     }
                     for sentence in split.push(&piece) {
                         if let Some(sentence) = said_quietly(
-                            &mut live,
                             &mut quiet,
                             &mut offer_hold,
                             sentence,
@@ -23471,642 +21344,6 @@ async fn answer(
                     }
                 }
             }
-            // The round ended with a don't-know's opening still held, whole
-            // now (`LAMP_MEMORY_DONT_KNOW_RECALLS`): recalled as one streamed
-            // would be, beside no call; else it goes on to the holds after
-            // it and is said.
-            if dont_know_held.as_ref().is_some_and(|held| !held.is_empty()) {
-                match dont_know_first(
-                    shared,
-                    (request, dont_know_words.as_deref(), scope.as_ref()),
-                    &mut dont_know_held,
-                    String::new(),
-                    (true, calls.is_empty()),
-                )
-                .await
-                {
-                    DontKnow::Recalled(found) => {
-                        dont_know_recalled = true;
-                        messages.push(Message::system(format!(
-                            "{}\n{found}",
-                            crate::dont_know::NOTE
-                        )));
-                        continue;
-                    }
-                    DontKnow::Held => {}
-                    DontKnow::Pass(held) => {
-                        let piece = match claim_held.as_mut() {
-                            None => held,
-                            Some(claim) => {
-                                claim.push_str(&held);
-                                // Undecided, or a claim: judged below.
-                                claim_released(
-                                    &mut claim_held,
-                                    yes_line,
-                                    &recall_found,
-                                    yes_answers.as_deref(),
-                                    shared.face_claims,
-                                    keep_whole_turn && !remember_ran,
-                                    &mut held_whole,
-                                )
-                                .unwrap_or_default()
-                            }
-                        };
-                        let piece = held_for_a_claim(&mut action_held, piece);
-                        if piece.chars().any(char::is_alphanumeric)
-                            && !crate::not_speech::names_a_function(&text)
-                        {
-                            queue.announce().await?;
-                        }
-                        for sentence in split.push(&piece) {
-                            if let Some(sentence) = live.pass(sentence)
-                                && let Some(sentence) = offer_hold.say(sentence, remember_ran)
-                            {
-                                live.said(&sentence);
-                                queue.push(sentence).await?;
-                            }
-                        }
-                    }
-                }
-            }
-            // A reply that says it kept something (finding K on #3504:
-            // lamp-06c1, 27 Oct, "Kept: the meeting room is called Orange."
-            // with no call, 2 of 4): said only beside a `remember` call. With
-            // none, its words are not said. Beside other calls, those run
-            // and the next round is told nothing was kept (the reviewer-
-            // lead's P2 on #3628). Alone, the model is told once and asked
-            // again; a second such reply, or one in the last round, is said
-            // as the plain line that it was not kept.
-            if held_whole {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: a sentence of its reply says a keep or replace, held to the round's end (LAMP_KEEP_CLAIM_WHOLE)"
-                );
-            }
-            if let Some(mut held) = claim_held.take().filter(|held| !held.is_empty()) {
-                // Sentences whose said-back keeps name a found thing are
-                // said; what follows them is judged here on its own, never
-                // under their found thing (Second's P2 at c60b1a7b21 on
-                // #5701), as `claim_released` does while the reply streams.
-                if let Some(end) = yes_line
-                    .then(|| {
-                        crate::remember::said_kept_found_to(
-                            &held,
-                            &recall_found,
-                            yes_answers.as_deref(),
-                            true,
-                        )
-                    })
-                    .flatten()
-                    .filter(|end| {
-                        *end < held.len()
-                            && crate::remember::claims_a_keep_said(
-                                &held[..*end],
-                                true,
-                                shared.face_claims,
-                                false,
-                            ) == Some(false)
-                    })
-                {
-                    let rest = held.split_off(end);
-                    for sentence in split.push(&held_for_a_claim(&mut action_held, held)) {
-                        if let Some(sentence) = said_quietly(
-                            &mut live,
-                            &mut quiet,
-                            &mut offer_hold,
-                            sentence,
-                            remember_ran,
-                            request,
-                        ) {
-                            queue.push(sentence).await?;
-                        }
-                    }
-                    held = rest;
-                }
-                // A preference said saved beside a light's, volume's or
-                // rule's call of this round is that call's ("Done, your
-                // light preference is saved."), never a said-back keep
-                // (Thirteen's P3 on #5701).
-                let settings_saved = crate::remember::said_saved_preference(&held)
-                    && calls.iter().any(|call| {
-                        crate::tools::is_light_or_volume(&call.name)
-                            || call.name == crate::rules::KEEP_RULE
-                    });
-                let claim = crate::remember::keep_claim_said(
-                    &held,
-                    shared.face_claims,
-                    yes_line
-                        && !settings_saved
-                        && !crate::remember::said_kept_found(
-                            &held,
-                            &recall_found,
-                            yes_answers.as_deref(),
-                            true,
-                        ),
-                )
-                .or_else(|| {
-                    // Sentence by sentence (`LAMP_KEEP_CLAIM_WHOLE`, #7878):
-                    // a sentence held for a keep or replace said done, as a
-                    // hard claim ("Got it — your car is on Level B1, spot 7
-                    // now. That replaces wherever it was before."). A keep
-                    // in memory's own words ("I'll remember you're
-                    // vegetarian.") counts beside any call; a replace or
-                    // update only with no call at all, since beside a
-                    // light's or a reminder's it is that call's ("Done, I've
-                    // updated your light."; the Reviewer-lead's P2 and V2's
-                    // must-fix (3) on #7924).
-                    (keep_whole_turn
-                        && held_whole
-                        && !remember_ran
-                        && match crate::remember::change_claim(&held) {
-                            Some(crate::remember::Change::Keep) => true,
-                            Some(crate::remember::Change::Replace) => calls.is_empty(),
-                            None => false,
-                        })
-                    .then(|| {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: a held sentence of its reply says something was kept or replaced, with no remember (LAMP_KEEP_CLAIM_WHOLE)"
-                        );
-                        crate::remember::KeepClaim::Hard
-                    })
-                });
-                // A face said saved (`LAMP_MEMORY_KEEP_ASKED`, #5141 row 8:
-                // lamp-0c4e, 3 Nov, "hold still while I take your face in"
-                // with no call) is kept by `remember_my_face`: one in this
-                // round, or one the eyes answered ok earlier in the same
-                // request, which sets `kept_now`, so no later claim is held.
-                // A refused one (not theirs, not heard, not agreed, the eyes
-                // down) keeps nothing: a later claim is judged on its own
-                // round's calls (Friday's P1 on #5166). Otherwise it is the
-                // same miss, judged here with the same once-asked-again and
-                // journal line.
-                let face = claim == Some(crate::remember::KeepClaim::Face);
-                let (keeper, told, not_kept) = if face {
-                    (
-                        crate::known_faces::REMEMBER,
-                        crate::remember::FACE_CLAIMED_UNSAVED,
-                        crate::remember::FACE_NOT_SAVED_LINE,
-                    )
-                } else {
-                    (
-                        crate::remember::REMEMBER,
-                        crate::remember::KEEP_CLAIMED_UNKEPT,
-                        crate::remember::NOT_KEPT_LINE,
-                    )
-                };
-                let remembers = calls.iter().any(|call| call.name == keeper);
-                // A soft claim ("Noted — timer set for ten minutes.") beside
-                // any call confirms that call (Reviewer-three's and
-                // Reviewer-two's P2 on #4137): a claim only with none.
-                let claimed = match claim {
-                    Some(crate::remember::KeepClaim::Hard | crate::remember::KeepClaim::Face) => {
-                        true
-                    }
-                    Some(crate::remember::KeepClaim::Soft) => calls.is_empty(),
-                    None => false,
-                };
-                if claimed && !remembers {
-                    // A found keep's sentences said before this claim
-                    // ("Yes, Pip is kept.") go out now, whatever becomes of
-                    // the claim after them (Second's P2 at c60b1a7b21).
-                    if let Some(rest) = split.finish()
-                        && let Some(rest) = said_quietly(
-                            &mut live,
-                            &mut quiet,
-                            &mut offer_hold,
-                            rest,
-                            remember_ran,
-                            request,
-                        )
-                    {
-                        queue.push(rest).await?;
-                    }
-                    // A `remember` of this turn refused as nobody known: the
-                    // refusal's own line is said now, with no round asked to
-                    // call a `remember` that would be refused again
-                    // (`LAMP_KEEP_CLAIM_WHOLE`, V2's must-fix (4) and
-                    // Friday's P2-2 on #7924). Only on a real refusal: with
-                    // nobody known a room fact is still kept, so that case
-                    // keeps its one retry (Friday's P2 at 3410d5b787).
-                    if !face && keep_whole_turn && keep_refused && !keep_held {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says it kept something, nobody known: the refusal's line said (LAMP_KEEP_CLAIM_WHOLE)"
-                        );
-                        for sentence in offered(&mut offer_hold, false, request, round) {
-                            queue.push(sentence).await?;
-                        }
-                        queue
-                            .push(
-                                shared
-                                    .fixed(crate::remember::needs_face::REFUSED_LINE)
-                                    .to_owned(),
-                            )
-                            .await?;
-                        return Ok(());
-                    }
-                    if !calls.is_empty() {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says it kept something, with no {keeper} call: not said, its other calls run"
-                        );
-                        keep_claim_asked = true;
-                        keep_claim_note = Some(told);
-                        text.clear();
-                    } else if round < MAX_ROUNDS && !std::mem::replace(&mut keep_claim_asked, true)
-                    {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says it kept something, with no {keeper} call: not said, asked again"
-                        );
-                        messages.push(Message::system(told));
-                        continue;
-                    } else {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says again it kept something, with no {keeper} call: said it was not kept"
-                        );
-                        // What an earlier round held is said first: nothing
-                        // was kept (Reviewer-two's P3 on #4076).
-                        for sentence in offered(&mut offer_hold, false, request, round) {
-                            queue.push(sentence).await?;
-                        }
-                        // The second miss with nobody known: the refusal's
-                        // own line, never "Tell me again and I'll remember
-                        // it." (the first builder's 12:54 ruling).
-                        let line = if !face
-                            && keep_whole_turn
-                            && !keep_held
-                            && (keep_refused || keep_nobody_known)
-                        {
-                            shared.fixed(crate::remember::needs_face::REFUSED_LINE)
-                        } else {
-                            not_kept
-                        };
-                        queue.push(line.to_owned()).await?;
-                        return Ok(());
-                    }
-                } else {
-                    for sentence in split.push(&held_for_a_claim(&mut action_held, held)) {
-                        if let Some(sentence) = said_quietly(
-                            &mut live,
-                            &mut quiet,
-                            &mut offer_hold,
-                            sentence,
-                            remember_ran,
-                            request,
-                        ) {
-                            queue.push(sentence).await?;
-                        }
-                    }
-                }
-            }
-            // A reply that said one of the lamp's own make lines with no
-            // make_skill call in the turn (lamp-9adf, 18 Nov: copied from the
-            // history, nothing made): not said, and asked again once with
-            // make_skill offered, never forced: the model judges whether the
-            // person's line asks for a skill (El's guard on #7554). Beside
-            // other calls those run and the next round is so asked. The line
-            // said again, or in the last round, is said as the plain line
-            // that it wasn't done; the round asked again that calls nothing
-            // and says no such line is said as it came.
-            // So does a reply that begins with the make's opening, in any
-            // of the lamp's languages, with no make_skill call in the turn
-            // (#7554: "I'll make it now. Done — … is on the lamp" with none).
-            let begun_said = !calls
-                .iter()
-                .any(|call| call.name == crate::made_skill::MAKE)
-                && action_held.as_deref().is_some_and(|held| {
-                    (begun_gate
-                        && crate::make_skill_agent::opens_begun(held, true, &begun_lines)
-                            == Some(true))
-                        || (opening_gate
-                            && crate::make_skill_agent::opens_with_make_line(held, true)
-                                == Some(true))
-                        || (clash_gate
-                            && crate::make_skill_agent::clash_claimed(held, true, clash_waits)
-                                == Some(true))
-                });
-            // The round asked again, ended: what it cost the reply.
-            if let Some(at) = begun_again_at.take() {
-                let ended = if calls
-                    .iter()
-                    .any(|call| call.name == crate::made_skill::MAKE)
-                {
-                    "it called make_skill"
-                } else if begun_said {
-                    "it said the line again"
-                } else {
-                    "it answered in its own words"
-                };
-                eprintln!(
-                    "lamp-voice second: request {request}: the waiting line with no make call was not said; asked again with make_skill: {} ms, {ended}",
-                    at.elapsed().as_millis()
-                );
-            }
-            if begun_said {
-                action_held = None;
-                text.clear();
-                if round < MAX_ROUNDS && !std::mem::replace(&mut begun_asked, true) {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: its reply said the lamp's own make line with no make_skill call: not said, asked again with make_skill offered, {} other call(s) run first",
-                        calls.len()
-                    );
-                    if calls.is_empty() {
-                        messages.push(Message::system(crate::make_skill_agent::BEGUN_AGAIN_NOTE));
-                        begun_again_at = Some(Instant::now());
-                        continue;
-                    }
-                    begun_note = true;
-                } else {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: its reply said the lamp's own make line again with no make_skill call: said it wasn't done"
-                    );
-                    for sentence in offered(&mut offer_hold, false, request, round) {
-                        queue.push(sentence).await?;
-                    }
-                    return queue
-                        .push(shared.fixed(crate::action_claim::NOT_DONE_LINE).to_owned())
-                        .await;
-                }
-            }
-            // Without the action claims, only the make line held it: said.
-            if !shared.action_claims
-                && let Some(held) = action_held.take().filter(|held| !held.is_empty())
-            {
-                for sentence in split.push(&held) {
-                    if let Some(sentence) = offer_hold.say(sentence, remember_ran) {
-                        queue.push(sentence).await?;
-                    }
-                }
-            }
-            // A change of the schedule claimed beside one of this round's
-            // schedule calls that the hearing rule holds: whether it is true
-            // is known only once the calls ran, so its words wait for them,
-            // said if those calls ran and back it, never if one stays held
-            // (Reviewer-three's HOLD on #9003: "I swapped …" beside a cancel
-            // that cancelled nothing and the set it left held).
-            let mut claim_waits: Option<(String, crate::action_claim::Claim)> = None;
-            if let Some(words) = action_held.as_deref().filter(|held| !held.is_empty())
-                && calls.iter().any(|call| {
-                    crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
-                        && shared
-                            .hold
-                            .as_ref()
-                            .is_some_and(|hold| hold(request, &call.name))
-                })
-                && let Some(kind) = crate::action_claim::claim_checked_on(
-                    words,
-                    true,
-                    (worded_turn, forget_turn, doing_turn),
-                    (&made_names, made_asked),
-                    shared.nudge_claims,
-                )
-                .flatten()
-                .filter(|kind| kind.of_the_schedule())
-            {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: its reply claims a {} action beside a schedule call the hearing rule holds: not said until its calls ran (LAMP_ACTION_CLAIM_CHECKED)",
-                    kind.label()
-                );
-                claim_waits = action_held.take().map(|words| (words, kind));
-            }
-            // A reply that claims an action in the acting part's own words
-            // (#5215: lamp-52e6 at 9928, "Timer set. It rings at 9:39 am."
-            // with no call; earlier, "Louder.", "Brighter.", "Cooler." with
-            // none): said only beside a call of its kind, this round's or an
-            // earlier one's (`LAMP_ACTION_CLAIM_CHECKED`). Beside other calls
-            // its words are not said, those run, and the next round is told.
-            // Alone, the model is told once and asked again; a second such
-            // reply, or one in the last round, is said as the plain line that
-            // it wasn't done.
-            if let Some(held) = action_held.take().filter(|held| !held.is_empty()) {
-                let called = || {
-                    turn_called
-                        .iter()
-                        .map(|(name, args)| (name.as_str(), args))
-                        .chain(calls.iter().map(|call| (call.name.as_str(), &call.args)))
-                };
-                let unmade = crate::action_claim::claim_checked_on(
-                    &held,
-                    true,
-                    (worded_turn, forget_turn, doing_turn),
-                    (&made_names, made_asked),
-                    shared.nudge_claims,
-                )
-                .flatten()
-                .filter(|kind| {
-                    !crate::action_claim::stands_made_on(
-                        *kind,
-                        &held,
-                        read_asked,
-                        called(),
-                        &call_statuses,
-                        &made_names,
-                    )
-                });
-                // An unplug's act said (#6457): while the skill's turn-off
-                // ask is open its answer is the skill's own line, so the
-                // words are dropped with no ask again; said in the round
-                // that calls an unplug tool, they ran ahead of it, and the
-                // next round speaks from its answer. Beside a stay that
-                // ran they are dropped too: the skill says its own stay line
-                // (Twelve's P3 on #6532). Readiness ("Safe to unplug me
-                // now.") no call backs (his P2): held as the others are.
-                let unplug_said = matches!(
-                    unmade,
-                    Some(
-                        crate::action_claim::Claim::Unplug
-                            | crate::action_claim::Claim::UnplugReady
-                    )
-                );
-                let unplug_dropped =
-                    unplug_said && (unplug_asked || crate::action_claim::stayed_in(&call_statuses));
-                let unplug_calling = unplug_said
-                    && calls.iter().any(|call| {
-                        crate::action_claim::unplug_tool(&call.name, &call.args).is_some()
-                    });
-                // A wellbeing nudge said stopped in the round that calls
-                // `wellbeing_nudges` (to stop, snooze or turn off, never
-                // `how: "on"`): the words ran ahead of the call, so they are
-                // not said and no note is told; the next round speaks from
-                // its answer, as an unplug's and a forget's (Twelve's P1 on
-                // #7917).
-                let nudge_calling = unmade == Some(crate::action_claim::Claim::NudgeOff)
-                    && calls.iter().any(|call| {
-                        crate::action_claim::nudge_tool(&call.name, &call.args).is_some()
-                            && call.args["how"] != "on"
-                    });
-                // A forget said done is told its own note (C88).
-                let forget_said = unmade == Some(crate::action_claim::Claim::Forgot);
-                // So is a made skill's change said done (#7683).
-                let skill_said = matches!(
-                    unmade,
-                    Some(
-                        crate::action_claim::Claim::SkillRemoved
-                            | crate::action_claim::Claim::SkillOff
-                            | crate::action_claim::Claim::SkillOn
-                    )
-                );
-                // Said in the round of its own `make_skill` (the forced yes
-                // round's "Done, planet fact is removed." beside its
-                // `approve_id`), the words ran ahead of the call: not said,
-                // and no note, so the next round speaks from its answer, as
-                // a forget's (Twelve's and the Reviewer-lead's P2 on #7730).
-                // Only a call that can change a made skill: a yes, a turn or
-                // a clash's choice; a list or a remove that only asks its
-                // question changes nothing, so words beside it get the note
-                // (Twelve's P3 at c881d48f19).
-                let skill_calling = skill_said
-                    && calls.iter().any(|call| {
-                        call.name == crate::made_skill::MAKE
-                            && [
-                                crate::skill_write_yes::APPROVE_ID,
-                                crate::made_turn::TURN_OFF,
-                                crate::made_turn::TURN_ON,
-                                crate::made_clash::CLASH_ID,
-                            ]
-                            .iter()
-                            .any(|field| call.args[*field].is_string())
-                    });
-                // Said in the round that calls a forget, the words ran ahead
-                // of it: not said, and no note, so the next round speaks from
-                // its answer (Thirteen's P2-2 on #5942).
-                let forget_calling = forget_said
-                    && calls
-                        .iter()
-                        .any(|call| crate::action_claim::is_forget(&call.name));
-                // A worded claim beside calls is held only for a limit it
-                // said that none of them carried, a kept light's always (the
-                // first builder's ruling on #5215): its note says so, never
-                // that nothing ran.
-                let limited = !forget_said
-                    && !skill_said
-                    && unmade.is_some_and(|kind| {
-                        kind == crate::action_claim::Claim::LightKept
-                            || crate::action_claim::worded_limit(&held).is_some()
-                    })
-                    && called().next().is_some();
-                // Whether only the worded claims found it: the journal says so.
-                let worded = if limited {
-                    ", in other words: LAMP_ACTION_CLAIM_WORDED, a said limit no call carried"
-                } else if skill_said {
-                    ", a made skill's change in the lamp's own result words"
-                } else if doing_turn
-                    && !forget_said
-                    && crate::action_claim::claim_as(&held, true, worded_turn)
-                        .flatten()
-                        .is_none()
-                {
-                    ", an act told as under way: LAMP_ACTION_CLAIM_DOING"
-                } else if worded_turn
-                    && !forget_said
-                    && crate::action_claim::claim(&held, true).flatten().is_none()
-                {
-                    ", in other words: LAMP_ACTION_CLAIM_WORDED"
-                } else {
-                    ""
-                };
-                match unmade {
-                    None => {
-                        for sentence in split.push(&held) {
-                            if let Some(sentence) = live.pass(sentence)
-                                && let Some(sentence) = offer_hold.say(sentence, remember_ran)
-                            {
-                                live.said(&sentence);
-                                queue.push(sentence).await?;
-                            }
-                        }
-                    }
-                    Some(_) if unplug_dropped => {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply claims an unplug action while the skill's ask is open or after a stay ran: not said, its {} call(s) run (LAMP_ACTION_CLAIM_CHECKED)",
-                            calls.len()
-                        );
-                        text.clear();
-                        if calls.is_empty() {
-                            for sentence in offered(&mut offer_hold, false, request, round) {
-                                queue.push(sentence).await?;
-                            }
-                            return Ok(());
-                        }
-                    }
-                    Some(_) if unplug_calling => {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says an unplug action before its call ran: not said, its {} call(s) run, no note (LAMP_ACTION_CLAIM_CHECKED)",
-                            calls.len()
-                        );
-                        text.clear();
-                    }
-                    Some(_) if skill_calling => {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says a made skill's change before its make_skill ran: not said, its {} call(s) run, no note (LAMP_SKILL_CLAIM_CHECKED)",
-                            calls.len()
-                        );
-                        text.clear();
-                    }
-                    Some(_) if nudge_calling => {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says a wellbeing nudge stopped before its wellbeing_nudges ran: not said, its {} call(s) run, no note (LAMP_NUDGE_CLAIM_CHECKED)",
-                            calls.len()
-                        );
-                        text.clear();
-                    }
-                    Some(_) if forget_calling => {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply says a forget done before its forget ran: not said, its {} call(s) run, no note (LAMP_ACTION_CLAIM_CHECKED)",
-                            calls.len()
-                        );
-                        text.clear();
-                    }
-                    Some(kind) if !calls.is_empty() => {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply claims a {} action with no such call: not said, its {} other call(s) run (LAMP_ACTION_CLAIM_CHECKED{worded})",
-                            kind.label(),
-                            calls.len()
-                        );
-                        action_claim_asked = true;
-                        action_claim_note = Some(if forget_said {
-                            crate::action_claim::FORGET_NOTE.to_owned()
-                        } else if skill_said {
-                            crate::action_claim::SKILL_NOTE.to_owned()
-                        } else if limited {
-                            crate::action_claim::LIMIT_NOTE.to_owned()
-                        } else {
-                            crate::action_claim::beside_calls_note(kind)
-                        });
-                        text.clear();
-                    }
-                    Some(kind)
-                        if round < MAX_ROUNDS
-                            && !std::mem::replace(&mut action_claim_asked, true) =>
-                    {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: its reply claims a {} action no call made ({} call(s) in the turn): not said, asked again (LAMP_ACTION_CLAIM_CHECKED{worded})",
-                            kind.label(),
-                            turn_called.len()
-                        );
-                        messages.push(Message::system(if forget_said {
-                            crate::action_claim::FORGET_NOTE
-                        } else if skill_said {
-                            crate::action_claim::SKILL_NOTE
-                        } else if limited {
-                            crate::action_claim::LIMIT_NOTE
-                        } else {
-                            crate::action_claim::NOTE
-                        }));
-                        continue;
-                    }
-                    Some(kind) => {
-                        return said_not_done(
-                            shared,
-                            &mut queue,
-                            &mut offer_hold,
-                            (request, round),
-                            &format!("{}{worded}", kind.label()),
-                            turn_called.len(),
-                        )
-                        .await;
-                    }
-                }
-            }
-            // Asked on `messages` as they still are: what the round's chat
-            // was given, and what it called.
             if let Some(noted) = tools_noted
                 && let Ok(mut noted) = noted.lock()
             {
@@ -24236,23 +21473,9 @@ async fn answer(
             // hold for the rounds after: a named decline's round, whatever
             // else it called, ran none of it (the re-check's P3 on #9612).
             look_called_earlier |= !calls.is_empty();
-            // Only calls that go on to run back a claim: a round declined
-            // above and asked once more ran none, so none of it is kept
-            // (Reviewer-three's after-merge P2 on #5215: `[not_for_me,
-            // set_timer]` then "Timer set." was said with nothing set).
-            // Where this batch starts in the claim evidence, and how many of
-            // its entries were taken out since: a call's own entry is found
-            // by its place, never by its name (#5326).
-            let batch_start = turn_called.len();
-            let mut batch_dropped = 0;
             if !calls.is_empty() {
                 note_called(shared, request);
             }
-            turn_called.extend(
-                calls
-                    .iter()
-                    .map(|call| (call.name.clone(), call.args.clone())),
-            );
             // A look asked by its own call (#1712): the coordinator takes the
             // turn's full look, and the turn ends here; its picture comes in
             // the look turn after it. Only in a turn someone spoke.
@@ -24262,14 +21485,8 @@ async fn answer(
                     .any(|call| call.name == crate::remember::REMEMBER);
             if shared.look_by_call && calls.iter().any(|call| call.name == LOOK_CALL) {
                 if let Some(rest) = split.finish()
-                    && let Some(rest) = said_quietly(
-                        &mut live,
-                        &mut quiet,
-                        &mut offer_hold,
-                        rest,
-                        remember_ran,
-                        request,
-                    )
+                    && let Some(rest) =
+                        said_quietly(&mut quiet, &mut offer_hold, rest, remember_ran, request)
                 {
                     queue.push(rest).await?;
                 }
@@ -24311,24 +21528,11 @@ async fn answer(
                         look_first_by,
                     );
                 }
-                // The round asked from the picture alone looked instead
-                // ("Let me look." and its call): its end journalled here too
-                // (`LAMP_LOOK_FIGURES_SEEN`, the integration review's P3 on
-                // #9900).
-                if live.reading_now() {
-                    live.reading_called(calls.len());
-                }
                 return Ok(());
             }
             if let Some(rest) = split.finish()
-                && let Some(rest) = said_quietly(
-                    &mut live,
-                    &mut quiet,
-                    &mut offer_hold,
-                    rest,
-                    remember_ran,
-                    request,
-                )
+                && let Some(rest) =
+                    said_quietly(&mut quiet, &mut offer_hold, rest, remember_ran, request)
             {
                 queue.push(rest).await?;
             }
@@ -24351,100 +21555,6 @@ async fn answer(
                     )
                     .await?;
             }
-            // A live figure said with no lookup answered in the turn
-            // (#7605: lamp-9adf, 18 Nov, "around $4,050 an ounce" to "what
-            // is the gold price today?" with `calls=none`): its sentence and
-            // the rest of its round were not said, nor are they kept as the
-            // lamp's words (`LAMP_LIVE_FACT_CHECKED`).
-            if let Some((lookup, held)) = live.take() {
-                text.clear();
-                // The round asked from the picture alone held a figure that
-                // needs a lookup: its end journalled before the lookup's way.
-                if live.reading_now() {
-                    live.reading_held(held);
-                }
-                let looking_now = calls
-                    .iter()
-                    .any(|call| crate::live_fact::is_lookup(&call.name));
-                if looking_now {
-                    // Said ahead of its lookup: the next round speaks from
-                    // what it finds.
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a live figure before its lookup ran: not said, no note (LAMP_LIVE_FACT_CHECKED)"
-                    );
-                } else if calls.is_empty() && round < MAX_ROUNDS && live.picture_only_due() {
-                    // A look turn's own still is in the chat and no held
-                    // figure needs a lookup (`LAMP_LOOK_FIGURES_SEEN`): asked
-                    // once more to read only what the picture shows, never
-                    // to look it up.
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a figure no lookup backs in a look: not said, asked again to read only what the picture shows (LAMP_LOOK_FIGURES_SEEN)"
-                    );
-                    live.asking_picture_only();
-                    messages.push(Message::system(live.picture_note()));
-                    continue;
-                } else {
-                    // The lookup the note names, if declared: the weather's
-                    // for the weather, else the search's.
-                    let declared =
-                        |name: &str| shared.services.declares(&messages, &[], name) != Some(false);
-                    let tool = [lookup, crate::live_fact::Lookup::Search]
-                        .into_iter()
-                        .map(crate::live_fact::Lookup::name)
-                        .find(|name| declared(name));
-                    match tool {
-                        Some(tool) if !calls.is_empty() => {
-                            eprintln!(
-                                "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a live figure no lookup backs: not said, its {} other call(s) run, the next round must call {tool} (LAMP_LIVE_FACT_CHECKED)",
-                                calls.len()
-                            );
-                            live.asking_again();
-                            live_note = Some(live.note(tool));
-                        }
-                        Some(tool) if round < MAX_ROUNDS && !live.asked_again => {
-                            eprintln!(
-                                "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a live figure no lookup backs ({} call(s) in the turn): not said, asked again with {tool} required (LAMP_LIVE_FACT_CHECKED)",
-                                turn_called.len()
-                            );
-                            live.asking_again();
-                            messages.push(Message::system(live.note(tool)));
-                            continue;
-                        }
-                        _ if calls.is_empty() => {
-                            eprintln!(
-                                "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a live figure no lookup backs, {}: said it couldn't look it up (LAMP_LIVE_FACT_CHECKED)",
-                                if tool.is_none() {
-                                    "no lookup declared"
-                                } else {
-                                    "after its ask again"
-                                }
-                            );
-                            live.could_not();
-                            // A piece said before the hold is ended first
-                            // ("Silver's around … let me check. Sorry, …").
-                            queue
-                                .push(live.bridge(
-                                    shared.fixed(crate::live_fact::COULD_NOT_LINE).to_owned(),
-                                ))
-                                .await?;
-                            return Ok(());
-                        }
-                        // No lookup declared, beside other calls: those run,
-                        // and their next round is judged the same way.
-                        _ => eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a live figure no lookup backs, none declared: not said, its {} other call(s) run (LAMP_LIVE_FACT_CHECKED)",
-                            calls.len()
-                        ),
-                    }
-                }
-            }
-            // The round's words held while a made skill is not on (#7270):
-            // unsaid beside its yes's call, whose answer the next round
-            // speaks from; else judged by the model.
-            let approves = calls
-                .iter()
-                .any(|call| crate::made_not_on::approves(&call.name, &call.args));
-            said_made_not_on(shared, &mut queue, approves).await?;
             // No words and no call, after nothing said or called in the
             // turn, to a line that began with the lamp's name: never silence
             // (`LAMP_NO_WORDS_AGAIN`, #3704). Asked once more; with no words
@@ -24500,21 +21610,6 @@ async fn answer(
                 if asked_look && !queue.started {
                     queue.push(shared.fixed(LOOKING).to_owned()).await?;
                 }
-                return Ok(());
-            }
-            if !calls.is_empty() && live.reading_now() {
-                live.reading_called(calls.len());
-            }
-            // The round asked from the picture alone said nothing
-            // (`LAMP_LOOK_FIGURES_SEEN`): the lamp says it can't read it,
-            // never silence.
-            if calls.is_empty()
-                && live.reading_now()
-                && live.reading_ended(queue.pieces > pieces_before)
-            {
-                queue
-                    .push(live.bridge(shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned()))
-                    .await?;
                 return Ok(());
             }
             if calls.is_empty() {
@@ -24577,7 +21672,6 @@ async fn answer(
             }
             if std::mem::take(&mut seeing) {
                 messages[asked_at] = words.clone();
-                live.unseen();
             }
             // Words said before the calls, for the next round's note
             // (`LAMP_SECOND_SAID_ONCE`): never a call written as words, which
@@ -24596,7 +21690,7 @@ async fn answer(
                 && !held_forget_ran
                 && !text.chars().any(char::is_alphanumeric);
             // Or the model's own words came with those calls, though it is
-            // told to say nothing beside them (`worker::QUIET_WITH_CALL_NOTE`):
+            // told to say nothing beside them (`confirmation::with_instructions`):
             // when each call did what was asked, those words answered a single
             // ask, and the next round would only say it again
             // (`LAMP_SECOND_SAY_WITH_CALL`, the first builder's run on 31 Oct,
@@ -25048,19 +22142,6 @@ async fn answer(
                 }
                 // The skill the heard words read back already: never run
                 // by `use_skill`, nor read back twice (V2 on #6413).
-                if let Some((asked, told)) = &read_back_ran
-                    && crate::make_skill_local::same_skill_again(&call.name, &call.args, asked)
-                {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: {} not run: the heard words read that skill back already",
-                        call.name
-                    );
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        crate::make_skill_local::read_back_already(told).to_string(),
-                    ));
-                    continue;
-                }
                 // A make after one refused for the person's own words for
                 // its start (#8469): nothing made, the same answer given.
                 if let Some(told) = &their_ask_told
@@ -25075,19 +22156,6 @@ async fn answer(
                 }
                 // The skill the heard words ran by its name already: never
                 // run twice (#6772).
-                if let Some((named, told)) = &skill_ran
-                    && crate::skill_named::same_skill_again(&call.name, &call.args, named)
-                {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: {} not run: the heard words ran that skill by its name already",
-                        call.name
-                    );
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        crate::skill_named::ran_already(told).to_string(),
-                    ));
-                    continue;
-                }
                 // The skill turned off that the lamp turned on for the ask
                 // and ran (`LAMP_MADE_SKILL_OFF_SAID`): never run twice.
                 if let Some((ran, told)) = &on_ran
@@ -25519,23 +22587,13 @@ async fn answer(
                     answer.told = crate::made_turn::turned_on_for_ask(&spoken, &answer.told);
                     on_ran = Some(((call.name.clone(), call.args.clone()), answer.told.clone()));
                 }
-                if let Some(note) =
-                    crate::made_turn::unchosen_note(&call.name, &call.args, &answer.told)
-                {
-                    turn_unchosen = Some(note);
-                } else if crate::made_turn::turned(&call.name, &call.args, &answer.told) {
-                    turn_unchosen = None;
+                if crate::made_turn::turned(&call.name, &call.args, &answer.told) {
                     if answer.told["off"] == false {
                         turned_on_now = true;
                         model_on = answer.told[crate::made_turn::TURN_ON]
                             .as_str()
                             .map(str::to_owned);
                     }
-                }
-                // The skill the heard words named, run: a model's call of it
-                // after is given this answer, never run again.
-                if call.id == crate::skill_named::CALL_ID {
-                    skill_ran = Some(((call.name.clone(), call.args.clone()), answer.told.clone()));
                 }
                 // The first setup save refused only for the read-back's yes
                 // is held for that yes ([`HeldSave`]); any other answer to a
@@ -25560,21 +22618,7 @@ async fn answer(
                         scope.as_ref(),
                     );
                 }
-                if call.name == crate::remember::REMEMBER {
-                    keep_refused |= crate::remember::needs_face::refused(&answer.told);
-                    keep_held |= answer.told.get("held").is_some();
-                }
-                // A `use_skill` that ran an unplug tool, or the wellbeing
-                // nudges' own function, is kept under that tool's name, for
-                // its claim's outcome (#6457, #7878).
-                call_statuses.push(after_forget::status(
-                    crate::action_claim::unplug_tool(&call.name, &call.args)
-                        .or_else(|| crate::action_claim::nudge_tool(&call.name, &call.args))
-                        .unwrap_or(&call.name),
-                    &answer.told,
-                ));
-                // A lookup that answered backs the turn's live figures (#7605).
-                live.ran(&call.name, &answer.told);
+                call_statuses.push(after_forget::status(&call.name, &answer.told));
                 if crate::remember::is_forget(&call.name) {
                     context_epoch = shared.send_content_epoch.load(Ordering::Acquire);
                     messages = after_forget::context(
@@ -25585,29 +22629,12 @@ async fn answer(
                     );
                     asked_at = messages.len() - 1;
                     seeing = false;
-                    live.unseen();
                     prepared = None;
                     answered_at_once = false;
-                    kept_now = confirmed_other_call;
-                    recall_found.clear();
                     remember_ran = false;
-                    keep_claim_asked = false;
-                    keep_claim_note = None;
                     just_kept = None;
                     offer_hold = crate::remember::OfferHold::default();
                     forgot_this_round = true;
-                    // Words that waited for this round's calls were written
-                    // in the context just dropped, whatever the forget's
-                    // outcome: never said (Reviewer-three's P1 on #9003).
-                    if claim_waits.take().is_some() {
-                        eprintln!(
-                            "lamp-voice second: request {request} chat round {round}: the words that waited for its calls are dropped with the context before the forget"
-                        );
-                    }
-                    // Nor do they count as done: a dropped `set_timer` never
-                    // backs a "Timer set." in the clean round, and their
-                    // arguments are not kept (reviewer-three on #5326).
-                    turn_called.truncate(batch_start + call_index + 1 - batch_dropped);
                     // Later calls were planned from the context just discarded.
                     // Ask again from the person's words, never run those arguments.
                     break;
@@ -25673,19 +22700,7 @@ async fn answer(
                 if only_remember {
                     refused_told.push(answer.told.clone());
                 }
-                // Any call of this request that ran and was not refused (a
-                // remember, a reminder set, a skill's add): its confirmation
-                // in a later round, "I've saved that for five", is no false
-                // keep (reviewer-three and the reviewer-lead on #3628). A
-                // recall reads, and keeps nothing.
                 let did = answer.told["remembered"] != false && answer.told.get("error").is_none();
-                // A ring refused because the ledger can't ring it (#5560) was
-                // never set: not a call of its kind, so the claim check holds
-                // a "Timer set." after it (`LAMP_ACTION_CLAIM_CHECKED`).
-                if crate::reminders::is_cannot_ring(&answer.told) {
-                    turn_called.remove(batch_start + call_index - batch_dropped);
-                    batch_dropped += 1;
-                }
                 // A carried line's keep held for their yes (#4508): its ask
                 // is the code's own, and is said (`LAMP_KEEP_QUIETLY`).
                 if call.name == crate::remember::REMEMBER && answer.told.get("held").is_some() {
@@ -25706,13 +22721,8 @@ async fn answer(
                         asker: keep_asker(scope.as_ref()),
                     });
                 }
-                if call.name == crate::remember::RECALL {
-                    recall_found.extend(crate::remember::recall_found_words(&answer.told));
-                }
-                if call.name != crate::remember::RECALL && did {
-                    kept_now = true;
+                if did {
                     remember_ran |= call.name == crate::remember::REMEMBER;
-                    confirmed_other_call |= call.name != crate::remember::REMEMBER;
                 }
                 // What it did, for a later turn's history
                 // (`LAMP_HISTORY_KEEPS_CALLS`): never the call for the rest
@@ -25727,11 +22737,8 @@ async fn answer(
                 if did
                     && call.name != worker::MORE
                     && let Some(keep) = &shared.keeps_calls
-                    && let Some((args, result)) = shared
-                        .made_names
-                        .as_ref()
-                        .and_then(|_| kept_made(&call.name, &answer.told))
-                        .or_else(|| {
+                    && let Some((args, result)) =
+                        kept_made(&call.name, &answer.told).or_else(|| {
                             kept_args(&call.name, &call.args)
                                 .map(|args| (args, kept_result(&call.name, &answer.told)))
                         })
@@ -25823,49 +22830,6 @@ async fn answer(
             } else {
                 carry_round(shared, request, context_epoch, &messages[round_at..]);
             }
-            // The words that waited for this round's calls: never said once
-            // one of its schedule calls was held; said once they ran and
-            // back them; else not said, and the next round told so, as a
-            // claim beside other calls is.
-            if let Some((words, kind)) = claim_waits.take() {
-                let called = turn_called.iter().map(|(name, args)| (name.as_str(), args));
-                if hearing_held || policy_held {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: its reply's {} claim is not said: a schedule call beside it was held (LAMP_ACTION_CLAIM_CHECKED)",
-                        kind.label()
-                    );
-                } else if crate::action_claim::stands_made_on(
-                    kind,
-                    &words,
-                    read_asked,
-                    called,
-                    &call_statuses,
-                    &made_names,
-                ) {
-                    // Said whole now, as words with calls are before them.
-                    let whole = split.push(&words).into_iter().chain(split.finish());
-                    for sentence in whole.collect::<Vec<_>>() {
-                        if let Some(sentence) = said_quietly(
-                            &mut live,
-                            &mut quiet,
-                            &mut offer_hold,
-                            sentence,
-                            remember_ran,
-                            request,
-                        ) {
-                            queue.push(sentence).await?;
-                        }
-                    }
-                } else {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: its reply claims a {} action with no such call: not said, its {} other call(s) run (LAMP_ACTION_CLAIM_CHECKED)",
-                        kind.label(),
-                        calls.len()
-                    );
-                    action_claim_asked = true;
-                    action_claim_note = Some(crate::action_claim::beside_calls_note(kind));
-                }
-            }
             // A schedule call the hearing rule held ends the request here, as
             // a call the Policy holds does: the model is asked nothing more,
             // so no reply of its own can say the change was made, and with
@@ -25913,17 +22877,6 @@ async fn answer(
             // 16 Nov 15:36: the skill's line came 20 s after the call, the
             // say service's quiet after the lamp's own turn). Refused, or a
             // run that says nothing itself, round 2 says what happened.
-            if calls.len() == 1
-                && calls[0].id == crate::skill_named::CALL_ID
-                && skill_ran
-                    .as_ref()
-                    .is_some_and(|(_, told)| crate::made_run::speaks_itself(told))
-            {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: the heard words started a made skill that speaks itself; no round 2, its own words come first"
-                );
-                return Ok(());
-            }
             // Every keep of a line that only asks to keep refused for want
             // of a known face (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`, #7877):
             // the lamp says so itself, one true line that asks nothing, and
@@ -25973,67 +22926,27 @@ async fn answer(
                 }
                 return Ok(());
             }
-            // Every call a light or volume change answered short: the calls'
-            // own line is said at once (#2877, #2135). A call held, refused
-            // or run by anyone else told nothing short, so the count falls
-            // short.
-            let short = (may_answer_short && short_told.len() == calls.len())
-                .then(|| short_done_line(&short_told).map(str::to_owned))
-                .flatten();
-            if let Some(line) = short.as_deref()
-                && shared.say_at_once
-            {
-                // Said now, by the part that acted, not after the next round
-                // (`LAMP_SECOND_SAY_WITH_CALL`, #2135: on lamp-4ace on 31 Oct
-                // the model's own words came with the call 1 time in 8).
-                queue.push(line.to_owned()).await?;
-                if !asks_more(&heard_words, &calls) {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: every call answered short; \"{line}\" said at once, and nothing else was asked: the turn ends with it (LAMP_SECOND_SAY_WITH_CALL)"
-                    );
-                    return Ok(());
-                }
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: every call answered short; \"{line}\" said at once, and the next round is asked only for what else was asked (LAMP_SECOND_SAY_WITH_CALL)"
-                );
-                messages.push(Message::system(said_at_once_note(line)));
-                answered_at_once = true;
-            } else if shared.say_at_once
-                && may_answer_short
-                && short_told.len() == calls.len()
-                && let Some(line) = timer_line(&calls, &short_told, reminded)
-            {
-                queue.push(line.clone()).await?;
-                if !asks_more(&heard_words, &calls) {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: the timer is set; \"{line}\" said at once, and nothing else was asked: the turn ends with it (LAMP_SECOND_SAY_WITH_CALL)"
-                    );
-                    return Ok(());
-                }
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: the timer is set; \"{line}\" said at once, and the next round is asked only for what else was asked (LAMP_SECOND_SAY_WITH_CALL)"
-                );
-                messages.push(Message::system(said_at_once_note(&line)));
-                answered_at_once = true;
-            } else if may_end_worded
-                && short_told.len() == calls.len()
-                // Every call made its change: words over one that changed
-                // nothing ("Warmest it is." over "already") need the next
-                // round to say so.
-                && short_told.iter().all(|told| told["already"] != true)
-                && (short_done_line(&short_told).is_some()
-                    || timer_line(&calls, &short_told, reminded).is_some())
-                && !asks_more(&heard_words, &calls)
-            {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: its own words came with calls that each did what was asked, and nothing else was asked: the turn ends with them (LAMP_SECOND_SAY_WITH_CALL)"
-                );
-                if let Some(instead) =
-                    instead_of_silence(shared, &mut quiet, queue.started, request)
+            // Only results that survived the policy, hearing and forget boundaries
+            // above can close a round. No second prompt to judge the speaker.
+            if let Some(line) = crate::confirmation::line(&calls, &short_told, reminded) {
+                if may_answer_short {
+                    queue.push(line.clone()).await?;
+                    if !asks_more(&heard_words, &calls) {
+                        return Ok(());
+                    }
+                    messages.push(Message::system(said_at_once_note(&line)));
+                    answered_at_once = true;
+                } else if may_end_worded
+                    && short_told.iter().all(|told| told["already"] != true)
+                    && !asks_more(&heard_words, &calls)
                 {
-                    queue.push(instead).await?;
+                    if let Some(instead) =
+                        instead_of_silence(shared, &mut quiet, queue.started, request)
+                    {
+                        queue.push(instead).await?;
+                    }
+                    return Ok(());
                 }
-                return Ok(());
             }
             if let Some(note) = said_once {
                 eprintln!(
@@ -26732,13 +23645,6 @@ struct Queue<'a> {
     /// Trusted context alone may authorize an exact walk quote. The
     /// person's spoken or typed words in `line` never grant that exemption.
     walk_notes: String,
-    /// A made skill with code not on, whose claim to be on is never said
-    /// (`LAMP_MADE_NOT_ON_TOLD`, #7270).
-    made_not_on: Option<crate::made_not_on::Guard>,
-    /// The round's words, held to its end while a `make_skill` turn's
-    /// candidates wait for the model's choice (`LAMP_MADE_SKILL_OFF_SAID`,
-    /// [`crate::made_turn::unchosen_note`]); `None`, said as they come.
-    choice_held: Option<Vec<String>>,
     /// The person's line, for a turn they spoke (`Asker::Spoken`) alone, and
     /// the reply watched for a claim to have stopped looking with desk
     /// noticing on and no stop called ([`crate::seen_yes::ClaimWatch`],
@@ -26792,21 +23698,6 @@ impl Queue<'_> {
     /// [`ProviderOutput::MakeWaiting`] go just after its last audio, in
     /// order, from the saying half (#7371).
     async fn push_ending(&mut self, text: String, ends: bool) -> Result<(), Stop> {
-        // `LAMP_MADE_SKILL_OFF_SAID` (#7562): a round after a turn's
-        // candidates waits for its end, when its calls say whether it chose.
-        let walks_own = walk_owns_reply(&self.walk_notes, &text, self.own_words);
-        if !walks_own && let Some(held) = self.choice_held.as_mut() {
-            held.push(text);
-            return Ok(());
-        }
-        // `LAMP_MADE_NOT_ON_TOLD` (#7270): a claim that a made skill not on
-        // is on, and the rest of its round, wait for the round's end.
-        if !walks_own
-            && let Some(guard) = self.made_not_on.as_mut()
-            && guard.judge(&text, Instant::now()) == crate::made_not_on::Judged::Held
-        {
-            return Ok(());
-        }
         let Some(text) = walk_reply_piece(
             text,
             &self.line,

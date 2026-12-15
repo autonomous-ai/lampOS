@@ -10894,8 +10894,7 @@ pub(crate) mod tests {
                 directory: home.path.clone(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: noted,
                 named_only: false,
@@ -11046,8 +11045,7 @@ pub(crate) mod tests {
                 directory: home.path.clone(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: true,
                 named_only: false,
