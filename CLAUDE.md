@@ -6,82 +6,41 @@ When your person says **"open the lamp dashboard"**: open `goals/index.html` fro
 
 A session that opens with "you are <name>" is a lampOS builder's: read `lampOS/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
-## Multi-IDE Rules (Cursor + Claude Code)
+## Rust workspace
 
-This repo is developed in both **Cursor** and **Claude Code**. The following rules (from `.cursor/rules/`) apply to all code changes:
+Start in the repository root. Rustup selects the pinned toolchain when you
+enter `lampOS/` and run Cargo. On Debian or Ubuntu install `build-essential`,
+`pkg-config`, `clang`, `libclang-dev` and `libasound2-dev` for native builds.
 
-1. **Update docs on code change** — When you change code that affects behavior, architecture, or APIs, update **both** the English and Vietnamese docs to match. Keep numbers, flows, endpoints, and states 100% accurate with the code. Platform docs are in `docs/`; lamp-specific docs are in `robots/lamp/docs/`.
+```sh
+cd lampOS
+cargo build --workspace --locked
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
 
-   **Platform docs** (`docs/` + `docs/vi/`):
+For a focused check, replace `--workspace` with a package selector such as
+`-p lamp-body` in build, Clippy and test commands. Report the checks run and
+any skipped coverage. Portable tests on macOS leave Linux ARM64 and physical
+interaction checks to the appropriate runners and devices.
 
-   | Code area | English doc | Vietnamese doc |
-   |-----------|-------------|----------------|
-   | os-server, API, startup | `docs/os-server.md` | `docs/vi/os-server_vi.md` |
-   | Setup flow, provisioning | `docs/setup-flow.md` | `docs/vi/setup-flow_vi.md` |
-   | Web UI, configuration pages | `docs/web-ui.md` | `docs/vi/web-ui_vi.md` |
-   | Flow Monitor (turn pipeline, JSONL, SSE) | `docs/flow-monitor.md` | `docs/vi/flow-monitor_vi.md` |
-   | Overall structure | `docs/overview.md` | `docs/vi/overview_vi.md` |
-   | MQTT, dispatch, publish | `docs/mqtt.md` | `docs/vi/mqtt_vi.md` |
-   | OTA, bootstrap | `docs/bootstrap-ota.md` | `docs/vi/bootstrap-ota.md` |
-   | Speech emotion recognition (SER) | `docs/speech-emotion.md` | `docs/vi/speech-emotion_vi.md` |
-   | Laptop simulator (`make sim` / `os-dev` / `web-dev`, off-device env, config seeding) | `docs/simulator.md` | `docs/vi/simulator_vi.md` |
-   | Realtime voice agent (HAL `realtime`, Gemini Live / OpenAI Realtime, delegate) | `docs/realtime-voice.md` | `docs/vi/realtime-voice_vi.md` |
-   | Perception service (cloud DL inference), load balancer, encryption, models | `docs/perception-service.md` | `docs/vi/perception-service_vi.md` |
-   | Hermes agent backend (`agent_runtime`, runtimes/hermes) | `docs/agentic/hermes.md` | `docs/vi/agentic/hermes_vi.md` |
-   | PicoClaw agent backend (`agent_runtime`, runtimes/picoclaw, WebSocket) | `docs/agentic/picoclaw.md` | `docs/vi/agentic/picoclaw_vi.md` |
-   | Codex agent backend (`agent_runtime`, runtimes/codex, WS bridge) | `docs/agentic/codex.md` | `docs/vi/agentic/codex_vi.md` |
-   | Claude Code agent backend (`agent_runtime`, runtimes/claudecode, bridge WebSocket, native Telegram channel plugin) | `docs/agentic/claudecode.md` | `docs/vi/agentic/claudecode_vi.md` |
-   | OpenCode agent backend (`agent_runtime`, runtimes/opencode, bridge WebSocket, `opencode run --format json` per turn) | `docs/agentic/opencode.md` | `docs/vi/agentic/opencode_vi.md` |
-   | Adding/changing an agentic backend (AgentGateway contract, switch, install/presync, migration, skills, hooks, reset) | `docs/agentic/adding-agent-runtime.md` | `docs/vi/agentic/adding-agent-runtime_vi.md` |
-   | Remote Hermes over LAN (Intern 2 as voice frontend for a Hermes server on the user's Mac, setup script, URL/token, verify) | `docs/agentic/remote-hermes.md` | `docs/vi/agentic/remote-hermes_vi.md` |
-   | Safety engine (SAFETY.md bounds, deterministic enforcement gate) | `docs/safety.md` | `docs/vi/safety_vi.md` |
-   | Device telemetry (adding a tracker, `hal/telemetry`, `system/telemetry`, `/api/telemetry/event`) | `docs/telemetry.md` | `docs/vi/telemetry_vi.md` |
-   | Voice response metrics (`hal/telemetry`, `system/telemetry`, `/api/telemetry/event`) | `docs/voice-metrics.md` | `docs/vi/voice-metrics_vi.md` |
+Read [the workspace rules](lampOS/AGENTS.md), [architecture](lampOS/docs/architecture.md)
+and [joining guide](lampOS/docs/joining.md) before changing the runtime.
+The [developer guide](lampOS/dev/README.md) supplies the root tutorial.
+After editing the guide or its generator, run `python3 lampOS/dev/root_readme.py`
+from the repository root and check the generated `README.md`.
 
-   **Lamp-specific docs** (`robots/lamp/docs/` + `robots/lamp/docs/vi/`):
+## Development rules
 
-   | Code area | English doc | Vietnamese doc |
-   |-----------|-------------|----------------|
-   | LED, effects, states, animations | `robots/lamp/docs/led-control.md` | `robots/lamp/docs/vi/led-control_vi.md` |
-   | Sensing behavior, sound escalation, reactions | `robots/lamp/docs/sensing-behavior.md` | `robots/lamp/docs/vi/sensing-behavior_vi.md` |
-   | Sensing threshold tuning | `robots/lamp/docs/sensing-tuning.md` | `robots/lamp/docs/vi/sensing-tuning_vi.md` |
-   | Habit tracking, pattern building, habit-aware nudge phrasing | `robots/lamp/docs/habit-tracking.md` | `robots/lamp/docs/vi/habit-tracking_vi.md` |
-   | Servo recording playback (timing, resampling, speed limits) | `robots/lamp/docs/motion-playback.md` | `robots/lamp/docs/vi/motion-playback_vi.md` |
-   | Vision tracking, object follow, servo track | `robots/lamp/docs/vision-tracking.md` | `robots/lamp/docs/vi/vision-tracking_vi.md` |
-   | Physical controls (GPIO button, TTP223 touchpad, gestures, pet response) | `robots/lamp/docs/physical-controls.md` | `robots/lamp/docs/vi/physical-controls_vi.md` |
-   | Autonomous Buddy (Mac companion app) | `integrations/companions/autonomous-buddy/docs/autonomous-buddy.md`, `integrations/companions/autonomous-buddy/docs/autonomous-buddy-mvp.md`, `integrations/companions/autonomous-buddy/docs/release-signing.md` | `integrations/companions/autonomous-buddy/docs/vi/autonomous-buddy_vi.md`, `integrations/companions/autonomous-buddy/docs/vi/autonomous-buddy-mvp_vi.md`, `integrations/companions/autonomous-buddy/docs/vi/release-signing_vi.md` |
-   | Security test checklist | `robots/lamp/docs/security-test.md` | _(no vi version)_ |
-
-   **Reachy Mini docs** (`robots/reachy-mini/docs/` + `robots/reachy-mini/docs/vi/`):
-
-   | Code area | English doc | Vietnamese doc |
-   |-----------|-------------|----------------|
-   | Bring-up, motion driver, deploy, safety delta | `robots/reachy-mini/docs/runtime.md` | `robots/reachy-mini/docs/vi/runtime_vi.md` |
-   | Recovery (Pollen OS), SSH, WiFi impact | `robots/reachy-mini/docs/recovery.md` | `robots/reachy-mini/docs/vi/recovery_vi.md` |
-   | First-boot recon plan, setup.sh design, smoke tests | `robots/reachy-mini/docs/first-boot-plan.md` | `robots/reachy-mini/docs/vi/first-boot-plan_vi.md` |
-   | Pollen ecosystem reference (voice, tool registry, app distribution) | `robots/reachy-mini/docs/pollen-ecosystem-analysis.md` | `robots/reachy-mini/docs/vi/pollen-ecosystem-analysis_vi.md` |
-
+1. **Update docs on code change** — Keep behavior, APIs, and architecture in
+   sync with the implementation. Runtime documentation lives in `lampOS/docs/`.
 2. **Comments in English** — Project standard.
 3. **Code is the single source of truth** — Docs reflect code, not the other way around.
-4. **Do not commit binary artifacts** — Version is injected via ldflags at build time.
-
-5. **Web/TSX lint is a required quality gate** — For every change under
-   `system/web/`, work freely on the implementation but finish with both
-   `npm run lint` and `npm run build` from `system/web/`. Do not hand off a
-   change with ESLint warnings or errors, TypeScript errors, or a skipped
-   validation command. Fix React Hook diagnostics by restructuring the code;
-   do not silence them with `eslint-disable` unless the exception is narrowly
-   scoped, documented in English with why it is safe, and has no practical
-   compliant alternative. Report the exact commands run and any limitation.
-
-6. **Go validation must follow CI order** - For Go changes, run from the repo
-   root, sequentially: `go build ./...`, then `go vet ./...`, then
-   `go test ./...`. Fix a failed stage before advancing to the next. The vet
-   checks run implicitly by `go test` are only a subset and do not replace
-   the explicit `go vet ./...` gate. For concurrency changes, also run
-   `go test -race` on the affected packages. Complete these checks before
-   reporting the change ready to commit or push; report exact commands and
-   any failures or skipped checks. Device tests do not replace local gates.
+4. **Do not commit binary artifacts** — Keep local build output out of Git.
+5. **Use the pinned Rust toolchain** — Run Cargo from inside `lampOS/`.
+6. **Verify the affected crates** — Check formatting, run Clippy with warnings
+   as errors, and run the relevant tests. See [Rust workspace](#rust-workspace).
 
 7. **Design and verify latency when implementing features** - Treat response
    time as part of functional correctness, especially for touch, buttons, voice,
@@ -109,161 +68,7 @@ This repo is developed in both **Cursor** and **Claude Code**. The following rul
    around for my keys"). When a design passes its tests but would look odd,
    awkward, or robotic to someone in the room, it is not done.
 
-See `docs/DEV-MULTI-IDE.md` for full conventions.
-
-## Communication Language
-
-Use English by default for all user-facing communication, including progress
-updates, questions, and final responses. Switch to Vietnamese or another
-language only when the user explicitly requests it; do not infer a language
-switch solely from the language of their message.
-
-## Subagent Usage
-
-When work can be split across independent, file-scoped tasks, spawn subagents in parallel instead of doing them sequentially. Common cases in this repo:
-
-- **Repetitive edits across many files** (e.g. rebrand string across docs EN+VI): one subagent per file or per language, brief each with exact rules + verification grep
-- **Long-running builds / cross-compile checks** (`swift build`, `GOOS=linux GOARCH=arm64 go build`): spawn in background, continue other work, react on notification
-- **Repo-wide audits** (find stale paths after folder rename, find broken cross-refs): spawn an `Explore` subagent with audit-only scope (no edits), let it report back
-- **Independent doc updates** (English + Vietnamese counterparts after a code change): spawn two agents in parallel
-
-Rules:
-- Spawn multiple agents in a **single message with multiple tool calls** for parallelism. Sequential `Agent` calls don't parallelize.
-- Use `run_in_background: true` for builds/long tasks; foreground for "I need the result to continue".
-- Brief each agent like a smart colleague: goal + context + already-done + exact rules + verification step + report format/length cap.
-- Don't delegate when overhead > the work itself (e.g. 1–2 quick edits in files you've already read).
-- Trust but verify: each agent reports what it intended to do; spot-check the actual diff before marking task done.
-
-## Device Access Rules
-
-- **Always ask the user before running any `sshpass` or `ssh` command to the Pi.** Do not SSH automatically.
-- Pi SSH: `ssh pi@<IP>` (credentials stored in team password manager; IP varies per session).
-
-**Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
-permission for normal work"; 2026-12-13 09:05: "The team should never go to
-me. They should go to you and you approve it.").** A lampOS builder (a session
-working as a builder named in `lampOS/builders/`, as `lampOS/docs/joining.md`
-describes) **does not ask the owner**. It may `ssh` to its team's test lamp
-for its own reviewed work under the lamp's lock, with no one's yes, as
-joining.md's "How we work, every team" says. Anything beyond that (another
-lamp, a change the lamp's `LAMP.md` reserves, an approval of any kind) it asks
-of **the lampOS PM**, in one line on its goal's issue or the Queue, never of
-the owner and never by ringing the owner's dial. The PM's yes never replaces
-what a lamp's `LAMP.md` requires (a person at the lamp, another builder's
-turn) or the kept rules in joining.md (never undo a person's mute, reboot a
-lamp, restart journald, or post people's words). Outside lampOS builder work,
-the rule above stands unchanged.
-
-## Harness integration context
-
-Before changing `skills/harness-use`, `system/harness` or the OS Harness UI/API, read
-[the integration context and ownership](docs/harness.md) and its
-[Vietnamese counterpart](docs/vi/harness_vi.md). Harness app/device support is
-maintained by a separate team in `autonomous-harness` and
-`autonomous-harness-desktop`. This repo owns the OS client and skill only; keep
-implementation edits here. Verify cross-repository contract changes against the
-Harness team's current code and coordinate them rather than inventing another
-pairing flow, transport or credential. Buddy stays independent.
-
-## Project Overview
-
-Autonomous is an open-source OS for physical AI agents. The Go backend (`system`) provides device onboarding (WiFi, LLM provider, messaging channel setup), OTA updates, and agent gateway integration. The brain is a swappable agentic runtime (OpenClaw, Hermes, or any LLM + skills + memory).
-
-**Go module:** `go.autonomous.ai/os` (rooted at repo root — covers `system/` and `runtimes/`) | **Go 1.24** | **Target:** Linux ARM64
-
-## Build & Development Commands
-
-All targets run from the repo root via the top-level `Makefile`.
-
-```bash
-# Build Go services (cross-compiles to linux/arm64)
-make os-build                # Builds os-server binary
-make os-build-bootstrap      # Builds bootstrap-server binary
-
-# Code generation (Google Wire DI)
-make os-generate             # Runs from repo root: GOFLAGS=-mod=mod go generate ./...
-
-# Lint + tests (Go)
-make os-lint                 # golangci-lint run (repo root, covers runtimes/)
-make os-test                 # go test ./... (repo root, covers runtimes/)
-
-# HAL (Python hardware runtime, hal)
-make hal-dev                 # Install deps + run hal locally
-make hal-lint                # Catch broken local imports + undefined names (refactor leftovers)
-make hal-test                # Run HAL tests
-
-# Web frontend (React/Vite/Tailwind in system/web)
-make web-install             # npm install
-make web-dev                 # Vite dev server
-make web-build               # Production build → dist/
-cd system/web && npm run lint  # Required after every web/TSX change
-cd system/web && npm run build # Required type-check + production build
-```
-
-Go version is injected at build time via ldflags. HAL/web versions live in
-`system/VERSION_OS_SERVER` and `hal/VERSION_HAL` and are auto-bumped by the
-`make upload-*` release targets — do not hand-edit for releases.
-
-## Architecture
-
-### Two Executables
-
-- **`system/cmd/os-server/main.go`** — Main HTTP API server (Gin). Handles device setup, network management, LED control, health checks, and agent gateway integration.
-- **`system/cmd/bootstrap/main.go`** — OTA bootstrap worker. Periodically checks for and applies updates.
-
-### Dependency Injection
-
-Uses **Google Wire** for compile-time DI. After changing provider signatures, run `make os-generate` to regenerate `wire_gen.go` files.
-
-### Package Layout
-
-**Agentic runtimes — `runtimes/` (repo root):** the swappable backends, one folder per brain: `runtimes/{openclaw,hermes,picoclaw,codex,claudecode,opencode}`. Selected by `system/agent` (AgentGateway factory).
-
-**Go backend — `system/` (single Go module rooted at the repo root: `go.mod`, `go.sum`, `vendor/`):**
-
-- **`system/<domain>/`** — System managers, one folder per diagram chip (ambient, beclient, buddy, device, healthwatch, intent, monitor, network, skills, statusled, vision) plus `system/agent/` (AgentGateway factory + persona/config/channel/MCP migration).
-- **`system/server/`** — HTTP layer: Gin router, route handlers organized by domain. Each handler follows `delivery/http/handler.go` convention. `server/serializers/` (JSON wrapper), `server/config/` (config management).
-- **`system/bootstrap/`** — OTA worker: metadata fetching, update execution, state persistence.
-- **`system/domain/`** — Shared data structures.
-- **`system/lib/`** — Shared libraries (mqtt, core/system, i18n, logger, hal HAL client, safego, …).
-- **`system/web/`** — React 19 + TypeScript + Vite + Tailwind CSS 4 SPA.
-
-**HAL — `hal/` (Python hardware runtime, FastAPI on :5001):**
-
-- **`drivers/`** — Hardware drivers by subsystem (rgb, motors, voice, sensing, display, gpio_button, …).
-- **`board/`** — Per-board profiles (pin maps, debounce).
-- **`routes/`** — FastAPI route modules (servo, led, camera, audio, emotion, …).
-
-**OS-level dirs (repo root):** `skills/` (agent skills), `robots/` (per-device declarations + docs; `robots/contract/` device specs, `robots/contract/cts/` compliance tests), `scripts/imager/` (OrangePi image build), `scripts/` (setup + OTA upload), `integrations/perception-service/`, `integrations/companions/`.
-
-### API Response Format
-
-All HTTP endpoints return: `{"status": 1, "data": <payload>, "message": null}` on success, `{"status": 0, "data": null, "message": "error"}` on failure.
-
-### Configuration
-
-Config lives in `config/config.json` (path relative to the os-server working dir). Managed by `system/server/config/config.go`. Supports notification channel for config change propagation.
-
-## Coding Standards
-
-### Error Handling
-```go
-if err != nil {
-    return fmt.Errorf("operation: %w", err)  // Always wrap with context
-}
-```
-
-### Logging
-```go
-log.Println("[component] message")
-log.Printf("[component] formatted %v", var)
-```
-
-### Goroutines
-Always use `context.Context` for cancellation. Background goroutines must respect `ctx.Done()`.
-
-### Validation
-Use `go-playground/validator` for struct validation. Validate at HTTP handler level before passing to services.
+## Working Style
 
 ### Commit messages
 Keep them short — one line, imperative subject (`area: what changed`). No long bodies, no bullet lists, no verbose explanation.
@@ -296,8 +101,61 @@ never pushes to `lamp-voice`, `main` or another builder's branch. Work reaches
 `lamp-voice` only by a pull request, merged by the reviewer or the first
 builder. Outside lampOS builder work, the rule above stands unchanged.
 
-### Naming (paths under `system/`)
-- Handlers: `server/<domain>/delivery/http/handler.go`
-- Services: `<domain>/service.go` (system managers live at `system/<domain>/`, e.g. `ambient/service.go`)
-- Wire providers: `server/wire.go`, `bootstrap/wire.go`
-- Domain types: `domain/<type>.go`
+- **The lampOS PM assigns work for the owner** (the owner, 2026-12-15 18:3x:
+  "yes do it all full access", after builders and helpers stopped to ask him
+  before publishing work the PM had assigned, and one day's trains waited on
+  it). A piece the lampOS PM gives a builder, a reviewer or a helper in the
+  lampOS tab, on the goal's issue, on the Queue or by a Harness message, is the
+  owner's own task for that session, not a teammate's request. For it the
+  session commits, pushes its own branches, opens and updates its pull
+  requests, posts on GitHub, cuts and pushes a train's branch when that is its
+  job, and may delete or move repository files inside its pull request,
+  **without asking the owner and without ringing his dial**. A question goes to
+  the PM. The limits above still hold: it never pushes to `lamp-voice`, `main`
+  or another builder's branch, never merges unless merging is its role, never
+  deletes a branch, a release or data that is not its own, and the Device
+  Access Rules below are unchanged. Read this file as it is on
+  `origin/lamp-voice`, not as an old checkout holds it.
+
+## Communication Language
+
+Use English by default for all user-facing communication, including progress
+updates, questions, and final responses. Switch to Vietnamese or another
+language only when the user explicitly requests it; do not infer a language
+switch solely from the language of their message.
+
+## Subagent Usage
+
+When work can be split across independent, file-scoped tasks, spawn subagents in parallel instead of doing them sequentially. Common cases in this repo:
+
+- **Repetitive edits across many files** (e.g. rebrand string across docs EN+VI): one subagent per file or per language, brief each with exact rules + verification grep
+- **Long-running builds / cross-compile checks** (`cargo build --workspace --locked`): spawn in background, continue other work, react on notification
+- **Repo-wide audits** (find stale paths after folder rename, find broken cross-refs): spawn an `Explore` subagent with audit-only scope (no edits), let it report back
+- **Independent doc updates** (English + Vietnamese counterparts after a code change): spawn two agents in parallel
+
+Rules:
+- Spawn multiple agents in a **single message with multiple tool calls** for parallelism. Sequential `Agent` calls don't parallelize.
+- Use `run_in_background: true` for builds/long tasks; foreground for "I need the result to continue".
+- Brief each agent like a smart colleague: goal + context + already-done + exact rules + verification step + report format/length cap.
+- Don't delegate when overhead > the work itself (e.g. 1–2 quick edits in files you've already read).
+- Trust but verify: each agent reports what it intended to do; spot-check the actual diff before marking task done.
+
+## Device Access Rules
+
+- **Always ask the user before running any `sshpass` or `ssh` command to the Pi.** Do not SSH automatically.
+- Pi SSH: `ssh pi@<IP>` (credentials stored in team password manager; IP varies per session).
+
+**Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
+permission for normal work"; 2026-12-13 09:05: "The team should never go to
+me. They should go to you and you approve it.").** A lampOS builder (a session
+working as a builder named in `lampOS/builders/`, as `lampOS/docs/joining.md`
+describes) **does not ask the owner**. It may `ssh` to its team's test lamp
+for its own reviewed work under the lamp's lock, with no one's yes, as
+joining.md's "How we work, every team" says. Anything beyond that (another
+lamp, a change the lamp's `LAMP.md` reserves, an approval of any kind) it asks
+of **the lampOS PM**, in one line on its goal's issue or the Queue, never of
+the owner and never by ringing the owner's dial. The PM's yes never replaces
+what a lamp's `LAMP.md` requires (a person at the lamp, another builder's
+turn) or the kept rules in joining.md (never undo a person's mute, reboot a
+lamp, restart journald, or post people's words). Outside lampOS builder work,
+the rule above stands unchanged.

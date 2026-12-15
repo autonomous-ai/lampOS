@@ -1,135 +1,158 @@
-#!/usr/bin/env bash
-# install.sh — one-command Autonomous OS bring-up on a Reachy Mini (run on the robot).
-# Usage: curl -fsSL https://raw.githubusercontent.com/autonomous-ai/autonomous-os/main/robots/reachy-mini/install.sh | sudo bash [-s -- SPIKE_ARGS|--force]
-# Env: OTA_METADATA_URL, OTA_SIGNING_PUBLIC_KEY, DEVICE_TYPE.
+#!/bin/bash
+# Run on Reachy Mini Wireless. See INSTALL.md for the signed build and setup.
 set -euo pipefail
-
-DEVICE_TYPE="${DEVICE_TYPE:-reachy-mini}"
-OTA_METADATA_URL="${OTA_METADATA_URL:-https://cdn.autonomous.ai/os/ota/metadata.json}"
-
-tag() { printf '[install] %s\n' "$1" >&2; }
-fail() { printf '[install] ERROR: %s\n' "$1" >&2; exit 1; }
-
-# Filter --force out (do not blank it) so spike.sh does not see an unknown flag.
-FORCE=0
-ARGS=()
-for a in "$@"; do
-  if [ "$a" = "--force" ]; then FORCE=1; else ARGS+=("$a"); fi
-done
-set -- ${ARGS[@]+"${ARGS[@]}"}
-
-[ "$(id -u)" -eq 0 ] || fail "run as root — pipe to 'sudo bash', not 'bash'"
-
-# Guard: refuse to modify a non-Reachy host (detected via the Pollen daemon unit or port).
-if [ "$FORCE" = "0" ]; then
-  if systemctl list-unit-files reachy-mini-daemon.service >/dev/null 2>&1 \
-     && systemctl cat reachy-mini-daemon.service >/dev/null 2>&1; then
-    :
-  elif curl -sf -m 3 http://localhost:8000/api/media/status >/dev/null 2>&1; then
-    :
-  else
-    fail "this does not look like a Reachy Mini.
-No reachy-mini-daemon.service, and nothing answering on localhost:8000.
-
-Run it ON the robot, over SSH — not on your laptop:
-    ssh pollen@reachy-mini.local
-    curl -fsSL …/install.sh | sudo bash
-
-If you really mean to install here, re-run with --force."
-  fi
+umask 022
+die() { echo "Reachy install: $*" >&2; exit 1; }
+[[ $EUID == 0 && $# == 3 ]] || die "sudo ./install.sh ARM64_DIR CHANNEL_URL PUBLIC_KEY"
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+bin=$(realpath -- "$1")
+channel=$2
+key=$3
+profile=$here/robot.toml
+home=/opt/lampOS/robots/reachy-mini
+units=/etc/systemd/system
+etc=/etc/lampOS
+daemon=reachy-mini-daemon.service
+[[ $(dpkg --print-architecture) == arm64 && $(cat /etc/debian_version) == 13* ]] ||
+    die "expected Debian 13 arm64"
+systemctl cat "$daemon" >/dev/null || die "Pollen daemon missing"
+exec 9>/run/lock/lampos-reachy-install
+flock -n 9 || die "another installation is running"
+if systemctl is-active --quiet lampos.target lamp-voice.service lamp-eyes.service \
+    lamp-ears.service lamp-body.service lampos-reachy-media.service lampos-reachy-privacy.service; then
+    die "stop lampos.target before reinstalling"
 fi
-
-tag "device : $DEVICE_TYPE"
-tag "feed   : $OTA_METADATA_URL"
-
-missing=()
-for t in curl unzip jq; do command -v "$t" >/dev/null || missing+=("$t"); done
-if [ ${#missing[@]} -gt 0 ]; then
-  tag "installing: ${missing[*]}"
-  apt-get update -qq >&2
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}" >&2 \
-    || fail "could not install ${missing[*]}"
-fi
-
-# With a pinned key, consume only the verified .signed payload.
-BOOTSTRAP_JSON="/root/config/bootstrap.json"
-OTA_SIGNING_PUBLIC_KEY="${OTA_SIGNING_PUBLIC_KEY:-$(jq -r '.signing_public_key // empty' "$BOOTSTRAP_JSON" 2>/dev/null || true)}"
-verify_ota_metadata() {
-  local envelope="$1" payload="$2" public_der signature
-  command -v openssl >/dev/null || { apt-get update -qq >&2 && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssl >&2; } \
-    || fail "could not install openssl for OTA signature verification"
-  public_der="$(mktemp)"
-  signature="$(mktemp)"
-  trap 'rm -f "$public_der" "$signature"' RETURN
-  jq -er '(.signed // .) | .format == "autonomous-ota/v1" and .signature.algorithm == "ed25519" and (.payload | type == "string")' "$envelope" >/dev/null \
-    || fail "OTA metadata is unsigned or uses an unsupported format"
-  printf '\060\052\060\005\006\003\053\145\160\003\041\000' >"$public_der"
-  printf '%s' "$OTA_SIGNING_PUBLIC_KEY" | (base64 --decode 2>/dev/null || base64 -D) >>"$public_der" \
-    || fail "bootstrap signing_public_key is not base64"
-  [ "$(wc -c <"$public_der" | tr -d ' ')" = "44" ] \
-    || fail "bootstrap signing_public_key is not a 32-byte Ed25519 key"
-  jq -r '(.signed // .).payload' "$envelope" | (base64 --decode 2>/dev/null || base64 -D) >"$payload" \
-    || fail "OTA metadata payload is not valid base64"
-  jq -r '(.signed // .).signature.value' "$envelope" | (base64 --decode 2>/dev/null || base64 -D) >"$signature" \
-    || fail "OTA metadata signature is not valid base64"
-  openssl pkeyutl -verify -pubin -keyform DER -inkey "$public_der" -rawin -in "$payload" -sigfile "$signature" >/dev/null \
-    || fail "OTA metadata signature verification failed"
-  jq -e . "$payload" >/dev/null 2>&1 || fail "verified OTA metadata payload is not JSON"
+[[ -s $key && -x $bin/lamp-update ]] || die "missing public key or updater"
+[[ $channel == https://*/ || $channel == file:///*/ ]] || die "expected a channel folder URL"
+[[ ! -e $etc/update/key.pub ]] || cmp -s "$key" "$etc/update/key.pub" || die "update key differs"
+[[ $(df -Pk /opt | awk 'END {print $4}') -ge 2097152 ]] || die "less than 2 GiB free in /opt"
+# Check both the supplied bootstrap and the programs we will actually start.
+arm64() {
+    [[ -x $1 ]] || die "missing executable $1"
+    python3 - "$1" <<'PY'
+import sys
+with open(sys.argv[1], 'rb') as f:
+    h = f.read(20)
+if h[:6] != b'\x7fELF\x02\x01' or h[18:] != b'\xb7\x00':
+    sys.exit(f'{sys.argv[1]} is not an arm64 ELF')
+PY
 }
+arm64 "$bin/lamp-update"
+help=$("$bin/lamp-update" --help)
+[[ $help == *--robot* ]] || die "need the robot-aware lamp-update build"
 
-tag "reading the OTA feed"
-META="$(mktemp)"
-trap 'rm -f "$META"' EXIT
-# no-cache: CDN edge caching can serve a stale build.
-curl -fsSL -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' -o "$META" "$OTA_METADATA_URL" \
-  || fail "could not fetch $OTA_METADATA_URL"
-jq -e . "$META" >/dev/null 2>&1 || fail "$OTA_METADATA_URL did not return JSON (captive portal?)"
-
-if [ -n "$OTA_SIGNING_PUBLIC_KEY" ]; then
-  META_PAYLOAD="$(mktemp)"
-  trap 'rm -f "$META" "$META_PAYLOAD"' EXIT
-  verify_ota_metadata "$META" "$META_PAYLOAD"
-  mv "$META_PAYLOAD" "$META"
-  tag "OTA metadata signature: verified"
+# Validate the Reachy-specific mapping before touching systemd. Lane A is
+# authoritative for the full schema and writes the actual profile and markers.
+parts=$(python3 - "$profile" "$etc/robot.toml" <<'PY'
+import pathlib, sys, tomllib
+source, installed = map(pathlib.Path, sys.argv[1:])
+words = source.with_name("ROBOT.md")
+if not words.is_file() or words.is_symlink() or words.stat().st_size > 4096:
+    sys.exit('expected a regular ROBOT.md of at most 4096 bytes')
+instructions = words.read_text(encoding='utf-8')
+if not instructions.strip() or '\0' in instructions:
+    sys.exit('invalid ROBOT.md')
+r = tomllib.loads(source.read_text())
+if installed.exists() and tomllib.loads(installed.read_text()).get('id') != 'reachy-mini':
+    sys.exit('another robot is installed')
+if r.get('id') != 'reachy-mini' or not isinstance(r.get('voice'), dict):
+    sys.exit('expected Reachy Mini with voice')
+if set(r) - set('schema id name limits voice ears eyes body'.split()):
+    sys.exit('unsupported Reachy part')
+if 'eyes' in r and (r['eyes'].get('driver') != 'rpicam' or 'usb' in r['eyes']):
+    sys.exit('expected rpicam eyes')
+if 'body' in r and r['body'].get('program') != '/opt/lampOS/robots/reachy-mini/body/main.py':
+    sys.exit('unexpected body program')
+print(' '.join(p for p in ('voice','ears','eyes','body') if p in r))
+PY
+)
+has() { [[ " $parts " == *" $1 "* ]]; }
+if has eyes; then
+    [[ -x /usr/bin/rpicam-vid ]] || die "install rpicam-apps first"
+fi
+install -d "$home" "$etc/update"
+if has body; then
+    arm64 "$bin/lamp-bus"
+    [[ -f $here/body/main.py && -f $here/body/motion.py ]] || die "missing Reachy body"
+    # Offline wheels include the matching lampOS Python SDK. Never change Pollen's venv.
+    python3 -m venv "$home/venv"
+    "$home/venv/bin/python" -m pip install --no-index --find-links "$bin/wheels" \
+        lampos reachy-mini==1.16.0 numpy scipy
+    install -m755 "$bin/lamp-bus" "$home/lamp-bus"
+    install -d "$home/body"
+    install -m644 "$here"/body/{main,motion}.py "$home/body/"
+fi
+if [[ ! -e $etc/update/key.pub ]]; then install -m644 "$key" "$etc/update/key.pub"; fi
+install -m644 "$here"/reachy/{media.py,asound.conf} "$home/"
+# The media unit also identifies this Pollen-managed host to lamp-update.
+install -m644 "$here"/reachy/lampos-reachy-{media,privacy}.service "$units/"
+deploy=$here/../../lampOS/deploy/robots/reachy-mini
+dropin() {
+    install -d "$units/$1.d"
+    local dest="$units/$1.d/${2:-reachy}.conf"
+    cat >"$dest.new"
+    mv -f "$dest.new" "$dest"
+}
+if has body; then
+    dropin lamp-body.service <"$deploy/body.conf"
 else
-  tag "WARN: OTA signing is not configured; using legacy unsigned metadata"
+    printf '[Unit]\nConditionPathExists=%s/parts/body\n' "$etc" | dropin lamp-body.service
 fi
-
-PKG_URL="$(jq -r --arg t "$DEVICE_TYPE" '.devices[$t].url // empty' "$META")"
-PKG_VER="$(jq -r --arg t "$DEVICE_TYPE" '.devices[$t].version // empty' "$META")"
-PKG_SHA256="$(jq -r --arg t "$DEVICE_TYPE" '.devices[$t].sha256 // empty' "$META")"
-[ -n "$PKG_URL" ] || fail "the feed has no device profile for '$DEVICE_TYPE'
-Published profiles: $(jq -r '.devices | keys | join(", ")' "$META")"
-[ -z "$OTA_SIGNING_PUBLIC_KEY" ] || [[ "$PKG_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] \
-  || fail "verified OTA metadata has no valid SHA-256 for device profile '$DEVICE_TYPE'"
-
-tag "device package $DEVICE_TYPE $PKG_VER"
-STAGING="$(mktemp -d)"
-trap 'rm -f "$META"; rm -rf "$STAGING"' EXIT
-curl -fsSL -H 'Cache-Control: no-cache' -o "$STAGING/pkg.zip" "$PKG_URL" \
-  || fail "could not download the device package from $PKG_URL"
-[ -z "$OTA_SIGNING_PUBLIC_KEY" ] || echo "$PKG_SHA256  $STAGING/pkg.zip" | sha256sum -c - >/dev/null \
-  || fail "device package SHA-256 mismatch"
-unzip -o -q "$STAGING/pkg.zip" -d "$STAGING" || fail "the device package is not a readable zip"
-
-# spike-lib.sh marks the run-on-robot package generation; older ones ran from a Mac.
-if [ ! -f "$STAGING/spike-lib.sh" ]; then
-  [ -f "$STAGING/spike.sh" ] \
-    && fail "device package $PKG_VER ships the older Mac-side scripts, which cannot run here.
-Publish a current one:  make upload-device $DEVICE_TYPE" \
-    || fail "device package $PKG_VER predates the installer scripts.
-Publish a current one:  make upload-device $DEVICE_TYPE"
+for part in voice ears eyes; do
+    {
+        echo '[Unit]'
+        echo "ConditionPathExists=$etc/parts/$part"
+        echo 'Requires=lampos-reachy-media.service'
+        echo 'After=lampos-reachy-media.service'
+        echo '[Service]'
+        case $part in
+            ears) echo 'ExecStartPre=' ;;
+            eyes) echo 'UnsetEnvironment=LAMP_EYES_NPU' ;;
+        esac
+    } | dropin "lamp-$part.service"
+done
+for part in voice ears; do
+    dropin "lamp-$part.service" reachy-privacy <"$deploy/privacy.conf"
+done
+# No Lamp serial driver, UVC reset, NPU, setup AP or Lamp board peripherals.
+for unit in body-port eyes-camera@ npu setup setup-recover setup-wifi-restore \
+    setup-wifi@ controls waking air air-clock expression; do
+    printf '[Unit]\nConditionPathExists=!%s/lampos-reachy-media.service\n' "$units" | dropin "lamp-$unit.service"
+done
+for socket in eyes-camera setup-wifi; do
+    printf '[Unit]\nConditionPathExists=!%s/lampos-reachy-media.service\n' "$units" | dropin "lamp-$socket.socket"
+done
+systemctl daemon-reload
+"$bin/lamp-update" install --channel-url "$channel" --key-file "$etc/update/key.pub" \
+    --setup off --robot "$profile"
+cmp "$profile" "$etc/robot.toml"
+cmp "$here/ROBOT.md" "$etc/ROBOT.md"
+arm64 /opt/lampOS/controls/current/lamp-controls
+grep -q -- ' --controls-mute /var/lib/lampOS/voice/mute/record.json ' "$units/lamp-voice.service" ||
+    die "voice lacks its persistent mute record"
+for part in voice ears eyes body light air controls expression; do
+    marker=$etc/parts/$part
+    if has "$part"; then
+        [[ -f $marker && ! -s $marker ]] || die "missing or bad $part marker"
+        [[ -f $units/lamp-$part.service ]] || die "missing $part unit"
+        if [[ $part != body ]]; then arm64 "/opt/lampOS/$part/current/lamp-$part"; fi
+    else
+        [[ ! -e $marker ]] || die "unexpected $part marker"
+    fi
+done
+systemctl daemon-reload
+if [[ ! -f /var/lib/lampos-setup/done ]]; then
+    echo "Installed. Complete lampOS provisioning before starting lampos.target."
+    exit 0
 fi
-
-tag "handing over to spike.sh"
-echo >&2
-OTA_METADATA_URL="$OTA_METADATA_URL" OTA_SIGNING_PUBLIC_KEY="$OTA_SIGNING_PUBLIC_KEY" DEVICE_TYPE="$DEVICE_TYPE" \
-  bash "$STAGING/spike.sh" "$@"
-
-cat >&2 <<EOF
-
-[install] The scripts now live at /opt/devices/$DEVICE_TYPE/ — use them to
-[install] stop or remove the stack later:
-[install]     sudo bash /opt/devices/$DEVICE_TYPE/spike.sh --stop
-[install]     sudo bash /opt/devices/$DEVICE_TYPE/spike.sh --uninstall
-EOF
+start_robot() {
+    systemctl start lampos.target || return 1
+    systemctl is-active --quiet lampos-reachy-privacy.service || return 1
+    for part in $parts; do
+        systemctl is-active --quiet "lamp-$part.service" || return 1
+    done
+}
+if ! start_robot; then
+    systemctl stop lampos.target
+    die "start failed, stopped lampOS to return the devices"
+fi

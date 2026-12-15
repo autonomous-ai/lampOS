@@ -1123,6 +1123,14 @@ impl Thread {
             !goes_on_in_ask && self.exchanges.back().map(|last| last.request) != Some(request);
         if !agent && opening && crate::not_speech::names_a_function(text) {
             self.unsaid = Some(request);
+            // Nothing of this answer is kept: said so (#9674's no-answer rows).
+            eprintln!(
+                "lamp-voice provider: {}",
+                crate::remember::exchange_lost_text(
+                    Some(request),
+                    "its answer opened with a function's name",
+                )
+            );
             return;
         }
         // A whole call later in an answer is left out, in however many

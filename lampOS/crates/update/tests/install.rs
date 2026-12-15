@@ -9960,6 +9960,50 @@ fn a_removal_that_keeps_failing_is_said_once_for_each_error() {
     );
 }
 
+#[test]
+fn pollen_keeps_its_network_time_and_statistics_on_reinstall() {
+    let mut lamp = Lamp::new(188, &[]);
+    let unit = lamp.on("/etc/systemd/system/lampos-reachy-media.service");
+    fs::create_dir_all(unit.parent().unwrap()).unwrap();
+    let body = lamp.on("/etc/systemd/system/lamp-body.service.d/reachy.conf");
+    fs::create_dir_all(body.parent().unwrap()).unwrap();
+    let override_text = include_str!("../../../deploy/robots/reachy-mini/body.conf");
+    fs::write(&body, override_text).unwrap();
+    assert!(lamp.install().unwrap_err().contains("local override"));
+    let voice = lamp.on("/etc/systemd/system/lamp-voice.service.d/reachy-privacy.conf");
+    fs::create_dir_all(voice.parent().unwrap()).unwrap();
+    let privacy = include_str!("../../../deploy/robots/reachy-mini/privacy.conf");
+    fs::write(&voice, privacy).unwrap();
+    fs::write(unit, "[Service]\n").unwrap();
+    let log = lamp.on("/var/log/sysstat/sa01");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    fs::write(&log, "keep").unwrap();
+    fs::write(lamp.on(install::RESOLVCONF_PATH), "Pollen\n").unwrap();
+    for _ in 0..2 {
+        lamp.install().unwrap();
+        assert_eq!(fs::read_to_string(&log).unwrap(), "keep");
+        assert_eq!(
+            fs::read_to_string(lamp.on(install::RESOLVCONF_PATH)).unwrap(),
+            "Pollen\n"
+        );
+        for path in [
+            install::TIMESYNCD_PATH,
+            install::FAST_TIME_PATH,
+            install::LEASE_HOOK_PATH,
+        ]
+        .into_iter()
+        .chain(install::SYSSTAT_DROPINS)
+        {
+            assert!(!lamp.on(path).exists(), "{path}");
+        }
+    }
+    fs::write(&voice, privacy.replace("no-slide", "off")).unwrap();
+    assert!(lamp.install().unwrap_err().contains("local override"));
+    fs::write(voice, privacy).unwrap();
+    fs::write(body, format!("{override_text}ExecStart=/bin/false\n")).unwrap();
+    assert!(lamp.install().unwrap_err().contains("local override"));
+}
+
 /// #7254: install removes sysstat's kept files as the boot run does, so a
 /// lamp gets the journal's room at the update itself; a second install
 /// finds none, runs nothing and changes nothing.
