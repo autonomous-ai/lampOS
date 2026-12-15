@@ -15,8 +15,8 @@
 //!   whether lamp-control keeps a yes for exactly that ([`agreed_by`]).
 //! - **The yes covers exactly that, and lamp-control keeps it.** The yes
 //!   is taken as a made skill's write yes is ([`crate::skill_write_yes`]:
-//!   said whole and uncut first, a later heard line, the echo held, the
-//!   route with the echo judge). The voice reads the skill on the lamp
+//!   said whole and uncut first, a later heard line on the
+//!   second route). The voice reads the skill on the lamp
 //!   again, and only while its folder still has the SHA-256 and the grants
 //!   said back does it ask lamp-control to record the yes
 //!   (`{"task_yes_record": {"name", "sha256", "grants"}}` on its owner's
@@ -574,8 +574,7 @@ pub const QUIET_HOURS: &str = "the lamp's quiet hours: kept for later";
 pub const AGREED_ALREADY: &str = "its task is agreed already";
 /// Why not: no skill of that name has a `do.task` on the lamp.
 pub const NO_TASK: &str = "no skill of that name has a task on the lamp";
-/// Why a task's ask is refused on the Live route, which has no echo judge
-/// and so can't take a yes.
+/// Why a task's ask is refused on the Live route.
 pub const SECOND_ROUTE_ONLY: &str = "a task's yes is taken on the second route only";
 /// Why not: another skill's task ask is kept for its turn. The voice waits
 /// for one yes at a time, so a second ask said now would end the first's
@@ -1736,7 +1735,7 @@ mod tests {
         assert_eq!(told["task_waits_for_yes"], true);
     }
 
-    /// Unheard, on a route with no echo judge, or not the owner's line,
+    /// Unheard, on the Live route, or not the owner's line,
     /// nothing waits; a name with no task falls through to the made
     /// skills' read-back.
     #[test]

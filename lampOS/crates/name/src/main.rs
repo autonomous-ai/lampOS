@@ -1,7 +1,7 @@
 //! `lamp-name`: listen to what the microphone hears, on the bus, for the
 //! lamp's name, and say when it was heard. See `docs/name.md`.
 use lamp_bus::{Bus, Notice, Publisher};
-use lamp_msgs::{Audio, Diagnostic, Level, NameHeard};
+use lamp_msgs::{Audio, Diagnostic, Level, NameHeard, audio_continuity::Stamp};
 use lamp_name::{
     hear::Hearer,
     quiet::{self, Loudness, Quiet},
@@ -169,11 +169,10 @@ fn step_of(value: &str) -> Result<usize, String> {
 /// name and the boot it picked); a new one is a fresh start.
 #[derive(Default)]
 struct Source {
-    /// The publisher's name and boot, its next count, and when it sent the
+    /// The publisher's name and boot, its last count, and when it sent the
     /// last block, by its monotonic clock.
     epoch: Option<(String, String)>,
-    next: Option<u64>,
-    at_us: Option<u64>,
+    previous: Option<Stamp>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -181,7 +180,7 @@ enum Follows {
     On,
     /// The count skipped: sound was lost.
     Lost,
-    /// Sent [`GAP`] or more after the last by its owner's clock (the
+    /// Sent too long after the last by its owner's clock (the
     /// microphone was closed, or its owner stalled), or by another
     /// publisher, or with that clock gone back.
     Gap,
@@ -193,24 +192,20 @@ impl Source {
             .epoch
             .as_ref()
             .is_some_and(|(name, picked)| name == source && picked == boot);
-        let first = self.epoch.is_none();
+        let current = Stamp { sequence, at_us };
+        let previous = self.previous.replace(current);
         if !same {
             self.epoch = Some((source.to_owned(), boot.to_owned()));
+            return if previous.is_none() {
+                Follows::On
+            } else {
+                Follows::Gap
+            };
         }
-        let lost = same && self.next.is_some_and(|next| sequence != next);
-        let gap = !first
-            && (!same
-                || self
-                    .at_us
-                    .is_some_and(|at| at_us < at || at_us - at >= GAP.as_micros() as u64));
-        self.next = Some(sequence + 1);
-        self.at_us = Some(at_us);
-        if lost {
-            Follows::Lost
-        } else if gap {
-            Follows::Gap
-        } else {
-            Follows::On
+        match previous {
+            Some(last) if current.follows(last) => Follows::On,
+            Some(last) if last.sequence.checked_add(1) != Some(sequence) => Follows::Lost,
+            _ => Follows::Gap,
         }
     }
 }
@@ -1096,8 +1091,8 @@ mod tests {
 
     /// Reviewer-two's two P2s on #2759: blocks sent 20 ms apart by their
     /// owner's monotonic clock follow on however late they are read (a
-    /// wake's second of catch-up), and whatever the wall clock does; 500 ms
-    /// or more between two is a gap, so is the clock gone back or another
+    /// wake's second of catch-up), and whatever the wall clock does; over
+    /// 50 ms between two is a gap, so is the clock gone back or another
     /// publisher, and a skipped count is lost.
     #[test]
     fn a_block_follows_on_by_its_owners_clock_not_when_it_was_read() {
@@ -1112,6 +1107,13 @@ mod tests {
                 "{k}"
             );
         }
+        // One more microsecond than the sentence reader accepts also
+        // breaks name recognition, even while source health is still good.
+        let mut boundary = Source::default();
+        assert_eq!(boundary.block("voice", "b", 0, 10), Follows::On);
+        assert_eq!(boundary.block("voice", "b", 1, 50_010), Follows::On);
+        assert_eq!(boundary.block("voice", "b", 2, 100_011), Follows::Gap);
+        assert_eq!(boundary.block("voice", "b", 3, 120_011), Follows::On);
         // The owner stopped sending for half a second: a gap.
         assert_eq!(source.block("voice", "b1", 51, ms(2_500)), Follows::Gap);
         assert_eq!(source.block("voice", "b1", 52, ms(2_520)), Follows::On);

@@ -267,11 +267,6 @@ struct Script {
     /// holds a line that ends before its name (#2135); the requests after
     /// it are answered as usual.
     second_waits_first: bool,
-    /// The rig's `open_name` (#2135): always on a lamp, off unless a test
-    /// asks.
-    open_name: bool,
-    /// The call taking the next line in the rig.
-    call_takes_next: bool,
     /// The second route fails each turn before any audio, as its worker
     /// does when its speech to text or chat cannot be reached.
     second_fails: Option<Fault>,
@@ -390,8 +385,6 @@ impl Script {
             expression: false,
             second_holds: false,
             second_waits_first: false,
-            open_name: false,
-            call_takes_next: false,
             second_fails: None,
             second_fails_first: None,
             second_refuses_notes: 0,
@@ -542,13 +535,20 @@ fn whole_line(inputs: &[ProviderInput], request: u64) -> usize {
         matches!(mine.last(), Some(ProviderInput::End { .. })),
         "{mine:?}"
     );
-    for (index, input) in mine[1..mine.len() - 1].iter().enumerate() {
+    // The second worker gets one level summary immediately before End.
+    // Keep checking every audio sequence and reject metadata elsewhere.
+    let body = &mine[1..mine.len() - 1];
+    let audio = match body {
+        [audio @ .., ProviderInput::Voiced { .. }] => audio,
+        _ => body,
+    };
+    for (index, input) in audio.iter().enumerate() {
         match input {
             ProviderInput::Audio { sequence, .. } => assert_eq!(*sequence, index as u64 + 1),
             other => panic!("{other:?} inside a line"),
         }
     }
-    mine.len() - 2
+    audio.len()
 }
 
 fn request_of(input: &ProviderInput) -> u64 {
@@ -1975,8 +1975,6 @@ fn run(script: Script) -> Run {
     let mut rig = Rig {
         expression_out: None,
         second: None,
-        call_wait_blocks: None,
-        cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
         follows_on: false,
         paused: Box::new(|| false),
@@ -1984,9 +1982,6 @@ fn run(script: Script) -> Run {
         end_silence_blocks: None,
         early_end_blocks: script.early_end_blocks,
         early_finalize: false,
-        open_name: script.open_name,
-        call_takes_next: script.call_takes_next,
-        unfinished_wait: false,
         faint_level: script.faint_level,
         speaker: spawn("speaker"),
         capture: spawn("capture"),
@@ -3530,11 +3525,14 @@ fn the_second_route_alone_answers_a_spoken_request_and_no_gemini_worker_starts()
         ..Script::question(Live::Answer(12))
     });
     gemini.assert_clean();
+    // The second route publishes listening phases only for addressed turns.
+    TEST_NAMED_LINES.with(|named| named.set(1));
     let alone = run(Script {
         second: false,
         only: true,
         ..Script::question(Live::Answer(12))
     });
+    TEST_NAMED_LINES.with(|named| named.set(0));
     alone.assert_clean();
     assert!(alone.seen.live.is_empty(), "{:?}", alone.seen.live);
     assert!(
@@ -3544,7 +3542,17 @@ fn the_second_route_alone_answers_a_spoken_request_and_no_gemini_worker_starts()
     );
     assert!(alone.exits.contains(&("second", true)), "{:?}", alone.exits);
     whole_line(&alone.seen.second, 1);
-    assert_eq!(timeless(&gemini.seen.live), timeless(&alone.seen.second));
+    let mut second = alone.seen.second.clone();
+    let summary = second.len() - 2;
+    assert!(matches!(
+        second.remove(summary),
+        ProviderInput::Voiced {
+            request: 1,
+            blocks: 60,
+            ..
+        }
+    ));
+    assert_eq!(timeless(&gemini.seen.live), timeless(&second));
     assert_eq!(alone.played(1), vec![SECOND; 48]);
     assert_eq!(gemini.played(1), vec![LIVE; 48]);
     for kind in [
@@ -4703,6 +4711,9 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
             crate::say::Says::note_for_test("stuffy-air", NOTE, crate::say::NORMAL_PRIORITY);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        // Both the first turn and the later unanswered call must appear on
+        // voice/state to count as talk. Unaddressed room sound stays idle.
+        TEST_NAMED_LINES.with(|named| named.set(1 + speak_at.len() as u32));
         let run = run(Script {
             second: false,
             only: true,
@@ -4714,6 +4725,7 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
             limit: Duration::from_secs(mute_at / 100 + 20),
             ..Script::question(Live::Answer(12))
         });
+        TEST_NAMED_LINES.with(|named| named.set(0));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (run, answered.try_iter().collect::<Vec<_>>())
@@ -6221,6 +6233,7 @@ fn the_second_route_alone_with_its_services_refused_stays_up_past_the_startup_bu
 /// Services that refuse every call, and count each.
 #[derive(Default)]
 struct Refusing {
+    rendered: std::sync::Mutex<Vec<String>>,
     asked: std::sync::atomic::AtomicUsize,
 }
 
@@ -6254,10 +6267,11 @@ impl crate::second_provider::Services for Refusing {
     }
     fn speak(
         &self,
-        _: String,
+        line: String,
     ) -> futures_util::stream::BoxStream<'static, crate::second_provider::net::Result<Vec<i16>>>
     {
         use futures_util::StreamExt;
+        self.rendered.lock().unwrap().push(line);
         self.asked.fetch_add(1, Ordering::SeqCst);
         futures_util::stream::once(async {
             Err(crate::second_provider::net::Error::Transport("speech"))
@@ -6312,7 +6326,12 @@ fn the_second_workers_link_is_ready_before_any_service_is_asked() {
         }
         other => panic!("{other:?}"),
     }
-    assert_eq!(services.asked.load(Ordering::SeqCst), 0);
+    let fixed = [
+        crate::spoken_stop::LINE,
+        crate::make_skill_local::WONT_MAKE_LINE,
+    ];
+    assert_eq!(*services.rendered.lock().unwrap(), fixed);
+    assert_eq!(services.asked.load(Ordering::SeqCst), fixed.len());
 }
 
 /// #3755 part 3, the Reviewer-lead's P3 on #3790: with the wait sounds and
@@ -6359,12 +6378,30 @@ fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
     // No turn: only the start's renders ask the voice, once for each clip,
     // the wait sounds and the down lines both (the Reviewer-lead's P3
     // on #3814: one render dropped must fail this).
-    let clips = crate::second_provider::CUE_WORDS.len() + 1;
+    let fixed = [
+        crate::spoken_stop::LINE,
+        crate::make_skill_local::WONT_MAKE_LINE,
+    ];
+    let clips = crate::second_provider::CUE_WORDS.len()
+        + 1 // the single down line
+        + fixed.len();
     let started = Instant::now();
     while services.asked.load(Ordering::SeqCst) < clips
         && started.elapsed() < Duration::from_secs(2)
     {
         std::thread::sleep(Duration::from_millis(5));
+    }
+    for line in fixed {
+        assert_eq!(
+            services
+                .rendered
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|text| *text == line)
+                .count(),
+            1
+        );
     }
     // A moment more: nothing beyond them.
     std::thread::sleep(Duration::from_millis(50));
@@ -6462,12 +6499,15 @@ fn a_stop_during_a_slow_tool_call_lets_the_second_worker_exit_within_its_deadlin
 #[test]
 fn the_second_route_alone_gives_mood_what_was_heard_and_the_voices_phases() {
     let _one = super::pilot_faults::one_session();
+    // Only an addressed turn shows listening and waiting.
+    TEST_NAMED_LINES.with(|named| named.set(1));
     let alone = run(Script {
         second: false,
         only: true,
         second_hears: Some("what time is it"),
         ..Script::question(Live::Answer(12))
     });
+    TEST_NAMED_LINES.with(|named| named.set(0));
     alone.assert_clean();
     let heard: Vec<_> = alone
         .events("transcript")
@@ -6819,147 +6859,6 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
     assert_eq!(
         TEST_LINE_ENDS.with(|ends| ends.get()),
         1,
-        "{}",
-        run.summary()
-    );
-}
-
-/// #2135 (the first builder on #1722 at 02:16): with the second route
-/// alone, a line whose words end before a name ("Hey Lamp, my name is"), its
-/// answer held, and speech again as soon as its End is sent. The new line
-/// goes on from it: its Start says so (`continues_cut_off`), so the route
-/// asks the two as one, and its record says why.
-#[test]
-fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second: false,
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        turns: 2,
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let continues: Vec<(u64, bool)> = run
-        .seen
-        .second
-        .iter()
-        .filter_map(|input| match input {
-            ProviderInput::Start {
-                request,
-                continues_cut_off,
-                ..
-            } => Some((*request, *continues_cut_off)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(continues, [(1, false), (2, true)], "{}", run.summary());
-    assert_eq!(run.events("open_name").len(), 1);
-    let went_on = run
-        .events("input_admitted")
-        .into_iter()
-        .filter(|admitted| admitted["goes_on_from_its_name"] == true)
-        .count();
-    assert_eq!(went_on, 1, "{}", run.summary());
-    assert_eq!(
-        run.finished(1)["outcome"],
-        "user_interrupted",
-        "name continuation"
-    );
-}
-
-/// The call taking the next line (24 Oct): with the second route alone, a line
-/// that is only the lamp's name ("Lamp."), its answer held as the name's
-/// carry holds it, and speech again as soon as its End is sent. The new line
-/// takes the turn immediately. The second route joins the two itself.
-#[test]
-fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
-    let _one = super::pilot_faults::one_session();
-    for on in [false, true] {
-        let run = run(Script {
-            second: false,
-            only: true,
-            call_takes_next: on,
-            second_hears: Some("Lamp."),
-            second_waits_first: true,
-            speak_again: Some(When::Ended(1)),
-            turns: 2,
-            turn_taking: TurnTaking::VadOnly,
-            ..Script::question(Live::Answer(12))
-        });
-        run.assert_clean();
-        assert_eq!(
-            run.events("call_takes_next").len(),
-            usize::from(on),
-            "on {on}: {}",
-            run.summary()
-        );
-        let continues: Vec<(u64, bool)> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Start {
-                    request,
-                    continues_cut_off,
-                    ..
-                } => Some((*request, *continues_cut_off)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            continues,
-            [(1, false), (2, false)],
-            "on {on}: {}",
-            run.summary()
-        );
-        assert_eq!(run.finished(1)["outcome"], "user_interrupted", "on {on}");
-    }
-}
-
-/// The reviewer's P3s on #2355: in a room busy with other people's talk, a
-/// sound begun just after a line that ended before its name is still held
-/// by the busy-room floor, as the room's next voice is, never joined to the
-/// line as its name. The colleague's "…see you at lunch" never becomes the
-/// person's name.
-#[test]
-fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before() {
-    let _one = super::pilot_faults::one_session();
-    TEST_ROOM_BUSY.with(|busy| busy.set(true));
-    let run = run(Script {
-        second: false,
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        mute_at_frame: Some(300),
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_ROOM_BUSY.with(|busy| busy.set(false));
-    run.assert_clean();
-    assert_eq!(run.events("open_name").len(), 1, "{}", run.summary());
-    assert!(!run.events("floor_held").is_empty(), "{}", run.summary());
-    assert!(
-        !run.events("input_admitted")
-            .iter()
-            .any(|admitted| admitted["goes_on_from_its_name"] == true),
-        "{}",
-        run.summary()
-    );
-    assert!(
-        !run.seen.second.iter().any(|input| matches!(
-            input,
-            ProviderInput::Start {
-                continues_cut_off: true,
-                ..
-            }
-        )),
         "{}",
         run.summary()
     );

@@ -738,7 +738,7 @@ fn capture_loop<D: CaptureDevice>(
     // microphone sends nothing until the speaker's clock has started again,
     // as the first start waits for it: the speaker may re-prime on the
     // same fresh authority.
-    let mut reopen_hold = crate::unstarted_frames::ReopenHold::default();
+    let mut reopen_hold = crate::sentence::capture::ReopenHold::default();
     let mut last_tick = Instant::now();
     channels.control.send(WorkerEvent::Ready)?;
     // With LAMP_STALLS=on, a pass or an overrun wait of 50 ms or more is
@@ -1173,22 +1173,22 @@ fn capture_loop<D: CaptureDevice>(
         if gap.is_none() && waiting_gone.is_none() {
             match reopen_hold.due(&reference.timing(), monotonic_us()) {
                 None => {}
-                Some(crate::unstarted_frames::Recovery::Reopen(line)) => {
+                Some(crate::sentence::capture::Recovery::Reopen(line)) => {
                     eprintln!("{line}");
                     microphone.revoke()?;
                     let closed_at_us = monotonic_us();
                     channels.control.send(WorkerEvent::CaptureGap {
                         epoch: microphone.epoch(),
-                        reason: crate::unstarted_frames::CLOCK_NOT_STARTED.to_owned(),
+                        reason: crate::sentence::capture::CLOCK_NOT_STARTED.to_owned(),
                         closed_at_us,
                     })?;
                     hold = CaptureHold::new(hold.blocks())
                         .ok_or_else(|| io::Error::other("capture hold beyond its bound"))?;
                     gap = Some(closed_at_us);
                 }
-                Some(crate::unstarted_frames::Recovery::Exit(line)) => {
+                Some(crate::sentence::capture::Recovery::Exit(line)) => {
                     eprintln!("{line}");
-                    return Err(io::Error::other(crate::unstarted_frames::UNSTARTED_ERROR).into());
+                    return Err(io::Error::other(crate::sentence::capture::UNSTARTED_ERROR).into());
                 }
             }
         }

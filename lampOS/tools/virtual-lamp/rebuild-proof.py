@@ -10,8 +10,9 @@ import time
 from contextlib import ExitStack
 
 WORKSPACE = Path(__file__).resolve().parents[2]
-STEPS = ["call", "tool", "follow-up", "room", "interrupt", "stop", "confirmation", "reminder"]
-TEST = "second_provider::tests::rebuild_proof::rebuild_conversation"
+STEPS = ["call", "tool", "follow-up", "room", "interrupt", "stop", "confirmation", "reminder",
+         "name_pause_request"]
+MODULE = "second_provider::tests::rebuild_proof"
 
 
 def artifacts(command, *packages):
@@ -47,15 +48,15 @@ def ready(child, marker):
         time.sleep(0.05)
 
 
-def results(output):
+def results(output, expected=STEPS):
     rows = []
     for line in output.splitlines():
         if "PROOF {" in line:
             row = json.loads(line.split("PROOF ", 1)[1])
             rows.append(row["step"])
             print(json.dumps(row, ensure_ascii=False), flush=True)
-    if rows != STEPS:
-        raise RuntimeError(f"expected {STEPS}, observed {rows}")
+    if rows != expected:
+        raise RuntimeError(f"expected {expected}, observed {rows}")
 
 
 def run(root, bins, test):
@@ -78,12 +79,15 @@ def run(root, bins, test):
         actions = launch([bins["lamp-actions"], "--dir", root / "actions", "--bus-root", bus],
                          LAMP_SCHEDULE_TOOLS="on", LAMP_SCHEDULE_SOCKET=str(socket))
         ready(actions, root / "actions/ready")
-        proof = subprocess.run([test, TEST, "--exact", "--ignored", "--nocapture", "--test-threads=1"],
-                               cwd=root, env=env, stdout=subprocess.PIPE, text=True, timeout=60)
-        if proof.returncode:
-            print(proof.stdout, file=sys.stderr)
-            proof.check_returncode()
-        results(proof.stdout)
+        for case, expected in (("rebuild_conversation", STEPS[:8]), ("name_pause_request", STEPS[8:])):
+            proof = subprocess.run(
+                [test, f"{MODULE}::{case}", "--exact", "--ignored", "--nocapture", "--test-threads=1"],
+                cwd=root, env=env, stdout=subprocess.PIPE, text=True, timeout=60)
+            if proof.returncode:
+                print(proof.stdout, file=sys.stderr)
+                print(f"FAIL {case}", file=sys.stderr)
+                proof.check_returncode()
+            results(proof.stdout, expected)
         if any(p.poll() is not None for p in (schedule, actions)):
             raise RuntimeError("a product program exited during the conversation")
 
@@ -95,7 +99,7 @@ def main():
     test = artifacts("test", "lamp-voice")["lamp_voice"]
     with tempfile.TemporaryDirectory(prefix="lp-", dir="/tmp") as directory:
         run(Path(directory).resolve(), bins, test)
-    print("PASS 8/8")
+    print("PASS 9/9")
 
 
 if __name__ == "__main__":

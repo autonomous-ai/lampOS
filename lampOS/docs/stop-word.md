@@ -793,7 +793,7 @@ file for it.
 ## Step 2: the request's first words (16 October)
 
 A yield's request now begins at the person's first words said under the
-lamp's voice, with `LAMP_FIRST_WORDS=kept` ([duplex-listening.md](duplex-listening.md#first-words-kept-828)).
+lamp's voice, in duplex mode ([duplex-listening.md](duplex-listening.md#first-words-kept-828)).
 It doesn't make a short stop word stop the lamp. A pause has no words to
 judge, so that needs words heard during the pause. That's the next
 section.
@@ -1073,7 +1073,7 @@ sends more, everything heard while the lamp speaks, and stays off in the
 product ([In the product](#in-the-product-5905-11-november)); the condition
 holds with it.
 - **What:** the audio of a yield only. That's what was held for it (300 ms
-  before its onset, or with `LAMP_FIRST_WORDS=kept` up to 1.6 s), then each
+  before its onset, or in duplex mode up to 1.6 s), then each
   10 ms block while it is in force, until the words are asked for. Usually
   a second or two said over the lamp's voice, after the echo canceller.
   Nothing of a reply with no yield, and nothing when the lamp is not

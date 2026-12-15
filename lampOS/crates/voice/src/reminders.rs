@@ -760,7 +760,7 @@ impl Reminders {
     }
 
     /// The second route answered a line as a stop over the lamp's answer
-    /// (`LAMP_SPOKEN_STOP_ENDS`): if that line cut a ring within
+    /// (`voice stop`): if that line cut a ring within
     /// [`STOP_FOR_THE_CUT_US`], the ring is held, not rung once more
     /// (the Reviewer-lead's P2 on #5351).
     /// `request` is the stop's own request: a ring a known line cut is held

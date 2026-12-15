@@ -356,3 +356,152 @@ async fn rebuild_conversation() {
     assert!(script.chats.lock().unwrap().is_empty());
     assert!(script.heard.lock().unwrap().is_empty());
 }
+
+/// A slow greeting would reach the speaker during the request. Let the
+/// engine handle the new Start itself: no test-side cancellation or trim.
+#[tokio::test(start_paused = true)]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+async fn name_pause_request() {
+    use crate::activity::{Activity, ObservedAudio, TurnDetector};
+    const ASK: &str = "What is two plus two?";
+    const ANSWER: &str = "Four.";
+    let trace = ListenTrace::default();
+    let script = Arc::new(Script {
+        listen_trace: Some(trace.clone()),
+        heard: Mutex::new([Ok("Lamp.".into()), Ok(ASK.into())].into()),
+        reply_for: Some(|words| if words == ASK { ANSWER } else { "Yes?" }),
+        first_event_after: Some(Duration::from_millis(500)),
+        ..Script::default()
+    });
+    let mut detector = TurnDetector::default().with_end_silence(60).unwrap();
+    detector.duplex_history(true);
+    let mut rule = Heeding::new(true, false, None, None);
+    rule.as_the_only_voice(true, false);
+    rule.hearing_only_said_to_me();
+    rule.taking_simple_calls();
+    let judge = Mutex::new(rule);
+    let base = lamp_ipc::monotonic_us();
+    let (engine, _, clock) = scripted(script.clone());
+    let mut engine = engine
+        .announcing(false)
+        .taking_simple_calls()
+        .heeding(Arc::new(move |id, window, heard, _, _| {
+            judge.lock().unwrap().heed_with_detection(
+                id,
+                window,
+                heard,
+                (id == 1).then_some(base + 100_000),
+            )
+        }));
+    let mut id = 0;
+    let mut audio_out = Vec::new();
+    let mut said = Vec::new();
+    let mut completed = false;
+    // 10 ms blocks: 400 ms name, 900 ms quiet, 1 s question. Advance
+    // both clocks, then observe through the old wait and any late reply.
+    for tick in 0..800_u64 {
+        let sample = match tick {
+            0..40 => 111,
+            130..230 => 222,
+            _ => 0,
+        };
+        if tick < 300 {
+            let frame = ObservedAudio {
+                sequence: tick + 1,
+                captured_at_us: base + tick * 10_000,
+                samples: [sample; lamp_audio::CAPTURE_SAMPLES],
+            };
+            detector.lamp_silent(true);
+            let event = detector.push(frame, if sample == 0 { 0.0 } else { 1.0 });
+            let ended = matches!(event, Activity::End(_));
+            let frames = match event {
+                Activity::Start(frames) => {
+                    id += 1;
+                    engine.submit(start(id));
+                    frames
+                }
+                Activity::Continue(frame) | Activity::End(frame) => vec![frame],
+                Activity::Quiet => vec![],
+                Activity::Fault(why) => panic!("{why}"),
+            };
+            for frame in frames {
+                engine.submit(ProviderInput::Audio {
+                    request: id,
+                    privacy_generation: 1,
+                    sequence: frame.sequence,
+                    read_completed_at_us: frame.captured_at_us,
+                    samples: frame.samples.to_vec(),
+                });
+            }
+            if ended {
+                if id == 1 {
+                    engine.submit(ProviderInput::Called {
+                        request: id,
+                        privacy_generation: 1,
+                    });
+                }
+                engine.submit(end(id));
+            }
+        }
+        let step = Duration::from_millis(10);
+        *clock.lock().unwrap() += step;
+        tokio::time::advance(step).await;
+        tokio::task::yield_now().await;
+        while let Some(out) = engine.try_output() {
+            match out {
+                ProviderOutput::Audio {
+                    request, samples, ..
+                } => {
+                    assert_eq!(sample, 0, "lamp spoke over person at {} ms", tick * 10);
+                    audio_out.push((request, samples));
+                }
+                ProviderOutput::Transcript {
+                    request: Some(request),
+                    text,
+                    ..
+                } if !text.is_empty() => said.push((request, text)),
+                ProviderOutput::TurnComplete { request: 2, .. } => completed = true,
+                ProviderOutput::TurnFailed { reason, .. } => panic!("{reason:?}"),
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(id, 2, "two separate utterances");
+    let trace = trace.lock().unwrap();
+    let stream = |index| {
+        trace
+            .iter()
+            .filter(|(s, _)| *s == index)
+            .flat_map(|(_, pcm)| pcm.iter().copied())
+            .filter(|v| *v != 0)
+            .collect::<Vec<_>>()
+    };
+    let name = stream(0);
+    let request = stream(1);
+    assert!(name.contains(&111));
+    assert!(
+        request.contains(&222) && !request.contains(&111),
+        "request STT has {} call samples and {} request samples",
+        request.iter().filter(|s| **s == 111).count(),
+        request.iter().filter(|s| **s == 222).count()
+    );
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(
+        asked
+            .last()
+            .and_then(|round| round.iter().rev().find(|m| m.role == "user"))
+            .and_then(Message::words),
+        Some(ASK)
+    );
+    assert!(completed);
+    assert_eq!(said, [(2, ANSWER.to_owned())]);
+    // One scripted answer spans a full packet and a final partial packet.
+    let sample = ANSWER.len() as i16;
+    assert_eq!(audio_out, [(2, vec![sample; 960]), (2, vec![sample; 540])]);
+    report(
+        "name_pause_request",
+        "Lamp. / 900 ms quiet / What is two plus two?",
+        "answered",
+        "only the request answered, no overlap or carried call audio or text",
+    );
+}

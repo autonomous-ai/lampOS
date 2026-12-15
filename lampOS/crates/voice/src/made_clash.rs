@@ -25,15 +25,11 @@
 //!
 //! Replace takes a skill off the lamp, so the choice is guarded as a made
 //! skill's yes is (`crate::skill_write_yes`, Heron's P2 on #6614):
-//! - **The echo hold.** While a clash waits ([`awaited`]), a line made only
-//!   of the lamp's own words in its echo tail is held, even in the private
-//!   room (`second_provider`), and its request kept here ([`echo_held`]):
-//!   no choice in it is taken.
 //! - **Said whole first.** Replace or keep only once one of the lamp's
 //!   answers, as played and not cut ([`lamp_said`], [`lamp_cut`]), held
 //!   the whole question ([`crate::services::read_back_said`]); before that
 //!   the model is told to ask it again whole, and the clash waits on.
-//! - **Only the route with the echo judge** (`services::sends_here`) takes
+//! - **Only the second route** (`services::sends_here`) takes
 //!   a replace or a keep; a cancel changes nothing on the lamp.
 use crate::made_skill::{self, Keeping, Made};
 use serde_json::{Value, json};
@@ -379,8 +375,6 @@ struct Waiting {
     question: String,
     request: u64,
     at: Instant,
-    /// Later requests whose line was held as the lamp's own echo.
-    echoes: Vec<u64>,
     /// The lamp's words in each request from the make's on, and whether
     /// that answer was cut.
     said: VecDeque<(u64, String, bool)>,
@@ -508,7 +502,6 @@ pub fn asked(
             question: question.clone(),
             request,
             at: now,
-            echoes: Vec::new(),
             said: VecDeque::new(),
             answer_line: None,
             other_calls: Vec::new(),
@@ -609,9 +602,7 @@ fn let_go(waiting: &Waiting, why: &str) {
     made_skill::forget_unput(&waiting.keeping.directory, &waiting.sha256);
 }
 
-/// Whether a clash waits for the person's choice at `now`: the echo hold
-/// is on (`crate::second_provider`). One past [`CLASH_WITHIN`] is let go
-/// here, its made one dropped.
+/// Whether a clash still awaits a choice.
 pub fn awaited(now: Instant) -> bool {
     let (waits, expired) = kept::waiting(|waiting| {
         match waiting
@@ -627,19 +618,6 @@ pub fn awaited(now: Instant) -> bool {
         let_go(&expired, "no choice came in time");
     }
     waits
-}
-
-/// The line of `request` was held as the lamp's own echo while a clash
-/// waited: no choice in it.
-pub fn echo_held(request: u64) {
-    kept::waiting(|waiting| {
-        if let Some(waiting) = waiting.as_mut()
-            && request > waiting.request
-            && !waiting.echoes.contains(&request)
-        {
-            waiting.echoes.push(request);
-        }
-    });
 }
 
 /// The second route asks the model the person's line `line` of `request`
@@ -857,8 +835,7 @@ fn remove_said(socket: &Path, name: &str) -> Result<(), NotOff> {
 }
 
 /// A `make_skill` call answering a clash: its `id` and `choice`, in the
-/// voice's request `request` (`heard`: someone spoke it), on the route with
-/// the echo judge or not (`here`, `services::sends_here`).
+/// voice's request `request` (`heard` records speech, `here` allows changes).
 pub struct Answer<'a> {
     pub id: &'a str,
     pub choice: Option<&'a str>,
@@ -937,9 +914,8 @@ fn not_all_removed(
 
 /// The person's choice `answer` at `now`. Only the owner's line answers
 /// (`owners`, as for a yes: `LAMP_PRIVATE_ROOM` on, any heard line), only a
-/// later heard line than the one that made it, never one held as the
-/// lamp's own echo, within [`CLASH_WITHIN`]; a replace or a keep only on
-/// the route with the echo judge, once the question was said whole and
+/// later heard line within [`CLASH_WITHIN`]. Replace or keep requires
+/// the second route and the question must have been said whole and
 /// uncut. A choice refused leaves the clash waiting; one too late lets it
 /// go. What the model is told.
 pub fn chosen(
@@ -985,20 +961,18 @@ pub fn chosen(
                 "next": format!("Ask them again, in a few words: {again}.")
             }));
         };
-        let why = if !heard {
-            Some("no one spoke it")
+        let authorization = if !heard {
+            Err("no one spoke it")
         } else if request <= waiting.request {
-            Some("it came in the make's own request")
-        } else if waiting.echoes.contains(&request) {
-            Some("its line was the lamp's own words heard back")
+            Err("it came in the make's own request")
         } else if choice != "cancel" && !here {
-            Some("this route has no echo judge")
+            Err("this route cannot approve changes")
         } else if !owners() {
-            Some("not the owner's own line")
+            Err("not the owner's own line")
         } else {
-            None
+            Ok(())
         };
-        if let Some(why) = why {
+        if let Err(why) = authorization {
             eprintln!("lamp-voice: request {request}: a made skill's clash wasn't answered: {why}");
             return Took::Refused(json!({
                 "error": format!("only the lamp's owner can choose, out loud: {why}"),
@@ -1388,7 +1362,7 @@ pub(crate) mod tests {
         lamp_said(request, question);
     }
 
-    /// A choice in a heard line `request`, on the route with the echo judge
+    /// A choice in a heard line `request`, on the second route
     /// or not (`here`). A replace's line, the first after the question, is
     /// heard as a plain "Replace it." ([`line_heard`]).
     fn pick<'a>(id: &'a str, choice: &'a str, request: u64, here: bool) -> Answer<'a> {
@@ -1504,13 +1478,10 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Heron's P2 on #6614: the lamp's own question heard back is never the
-    /// person's replace, nor is a choice before the question was said whole
-    /// and uncut, nor one on the route with no echo judge. Each is refused,
-    /// nothing is taken off, and the clash still waits for the person.
+    /// No replacement before the question finishes or on the Live route.
     #[test]
-    fn an_echoed_unsaid_or_live_replace_is_refused() {
-        let (root, keeping) = keeping("clash-echo");
+    fn an_unsaid_or_live_replace_is_refused() {
+        let (root, keeping) = keeping("clash-live");
         let done: Mutex<Vec<String>> = Mutex::new(Vec::new());
         let remove = |_: &Keeping, name: &str| {
             done.lock().unwrap().push(format!("remove {name}"));
@@ -1538,7 +1509,7 @@ pub(crate) mod tests {
             now,
         );
         let id = told[CLASH_ID].as_str().unwrap().to_owned();
-        assert!(awaited(now), "the echo hold is on while a clash waits");
+        assert!(awaited(now), "the clash must still be pending");
 
         // The question cut: no choice changes the lamp yet, and the model
         // is told to ask it again whole.
@@ -1554,28 +1525,7 @@ pub(crate) mod tests {
             "{unsaid}"
         );
 
-        // Said whole in a later answer; then its own words heard back are
-        // held as the lamp's echo: that line's replace is refused.
         said_whole(&told, 4);
-        echo_held(5);
-        // A line held as the echo is never asked of the model, so it is no
-        // answer line ([`line_heard`]).
-        let echo = Answer {
-            id: &id,
-            choice: Some("replace"),
-            request: 5,
-            heard: true,
-            here: true,
-        };
-        let echoed = chosen(echo, || true, now, &hands);
-        assert!(
-            echoed["error"].as_str().unwrap().contains("own words"),
-            "{echoed}"
-        );
-        let echoed = chosen(pick(&id, "cancel", 5, true), || true, now, &hands);
-        assert!(echoed["error"].is_string(), "{echoed}");
-
-        // The Live route has no echo judge: no replace or keep there.
         let live = chosen(pick(&id, "replace", 6, false), || true, now, &hands);
         assert!(live["error"].is_string(), "{live}");
         assert!(done.lock().unwrap().is_empty(), "nothing taken off");

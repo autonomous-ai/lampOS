@@ -67,8 +67,7 @@ async fn cut_while(name: &str, after: Duration) -> Vec<String> {
         runner_under_way(began, Arc::new(Mutex::new(done))),
         Arc::new(move || *clock.lock().unwrap()),
     )
-    .announcing(false)
-    .asking_after_wordless_cut_ins(true);
+    .announcing(false);
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
@@ -118,24 +117,24 @@ async fn a_wordless_cut_while_a_skill_is_made_never_asks_if_someone_spoke() {
 /// can go on (`make_skill_local::MAKE_WITHIN`, 120 s), though its line may
 /// wait longer for a good moment: past it, a wordless cut is asked again.
 #[tokio::test]
-async fn past_the_makes_bound_a_wordless_cut_asks_again() {
+async fn past_the_makes_bound_a_wordless_cut_is_silent() {
     let out = cut_while(
         crate::made_skill::MAKE,
         crate::make_skill_local::MAKE_WITHIN,
     )
     .await;
     assert!(
-        out.contains(&format!("said:{}", crate::cut_in_wordless::LINE)),
+        !out.contains(&format!("said:{}", crate::cut_in_wordless::LINE)),
         "{out:?}"
     );
 }
 
 /// Control: the same cut while another call is under way is asked.
 #[tokio::test]
-async fn a_wordless_cut_while_another_call_runs_still_asks() {
+async fn a_wordless_cut_while_another_call_runs_is_silent() {
     let out = cut_while("the_time", Duration::ZERO).await;
     assert!(
-        out.contains(&format!("said:{}", crate::cut_in_wordless::LINE)),
+        !out.contains(&format!("said:{}", crate::cut_in_wordless::LINE)),
         "{out:?}"
     );
 }

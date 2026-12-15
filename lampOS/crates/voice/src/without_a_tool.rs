@@ -170,11 +170,11 @@ pub fn for_declared(tools: &[Tool], app: bool, head: Head) -> String {
 }
 
 /// [`told`] for the second route's turn: `go_to_sleep` with its flag
-/// ([`crate::tools::Settings::sleep_asked`]), `prepare_to_unplug` when the
+/// ([crate::barge_in::can_sleep]), `prepare_to_unplug` when the
 /// skills' catalogs offer it (`skills`, [`crate::tools::skill_tools`]).
 pub fn for_turn(settings: &crate::tools::Settings, skills: &[Tool]) -> String {
     told(
-        settings.sleep_asked,
+        crate::barge_in::can_sleep(settings.head),
         skills.iter().any(|tool| tool.name == UNPLUG_TOOL),
         settings.shutdown_from_app,
         settings.head,
@@ -285,7 +285,7 @@ mod tests {
     fn the_second_routes_turn_is_told_by_its_flags_and_catalog() {
         let off = crate::tools::Settings::default();
         let on = crate::tools::Settings {
-            sleep_asked: true,
+            head: Head::Sleep,
             ..Default::default()
         };
         let app = crate::tools::Settings {
@@ -295,15 +295,15 @@ mod tests {
         assert_eq!(for_turn(&off, &[]), told(false, false, false, Head::None));
         assert_eq!(
             for_turn(&on, &[tool("other"), tool(UNPLUG_TOOL)]),
-            HEAD_NONE
+            HEAD_SLEEPS
         );
         assert_eq!(
             for_turn(&on, &[tool("other")]),
-            format!("{NEVER_AGREE}{NO_UNPLUG}{HEAD_NONE}")
+            format!("{NEVER_AGREE}{NO_UNPLUG}{HEAD_SLEEPS}")
         );
         assert_eq!(
             for_turn(&app, &[tool("other")]),
-            format!("{NEVER_AGREE}{NO_UNPLUG_APP}{HEAD_NONE}")
+            format!("{NEVER_AGREE}{NO_UNPLUG_APP}{HEAD_SLEEPS}")
         );
     }
     /// #8635: the line is true for the lamp. With head sleep, the three
