@@ -1055,9 +1055,18 @@ fn a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap() {
 /// functions there, and a refused `seen_remarks` call says no kind.
 #[test]
 fn skills_loaded_by_replace_hide_their_function_in_the_journal() {
+    // A stop function no other test loads: the journal's state is the
+    // process's, so only this test's `replace` can have told it (the
+    // re-review on #10750).
+    const ONLY_HERE: &str = "seen_remarks_loaded_by_replace";
+    let mut drink = seen(&["seen-drink"]);
+    drink[0].stop.as_mut().unwrap().tool = ONLY_HERE.to_owned();
     let mut engine = Engine::new(Vec::new(), true);
-    engine.replace(seen(&SEEN));
+    engine.replace(drink);
     let hidden = lamp_skills::journal::hidden_now();
+    let functions = lamp_skills::journal::functions_of(&hidden);
+    assert!(functions.contains(ONLY_HERE), "{functions:?}");
+    engine.replace(seen(&SEEN));
     let functions = lamp_skills::journal::functions_of(&hidden);
     assert!(functions.contains("seen_remarks"), "{functions:?}");
     let args = serde_json::json!({"how": "stop", "kind": "tired"});

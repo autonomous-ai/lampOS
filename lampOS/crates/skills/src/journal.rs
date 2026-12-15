@@ -165,11 +165,16 @@ pub fn redact(
 fn values_blanked(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
+    // Where the next NONE_OF_THESE is in `text`, searched again only once
+    // passed, so a long line is read once, not once a key.
+    let mut next_none = text.find(NONE_OF_THESE);
     loop {
+        let read = text.len() - rest.len();
+        if next_none.is_some_and(|at| at < read) {
+            next_none = text[read..].find(NONE_OF_THESE).map(|at| read + at);
+        }
         let key = rest.find("\":").map(|at| (at, at + 2));
-        let none = rest
-            .find(NONE_OF_THESE)
-            .map(|at| (at, at + NONE_OF_THESE.len()));
+        let none = next_none.map(|at| (at - read, at - read + NONE_OF_THESE.len()));
         let Some((at, after)) = [key, none].into_iter().flatten().min() else {
             break;
         };
@@ -348,6 +353,22 @@ mod tests {
         let other =
             r#"lamp-skills: wellbeing_nudges with {"how":"off","kind":"water"} not run: Say how."#;
         assert_eq!(redact(other, &four(), &functions, false), other);
+        // A long line is read once (the re-review on #10750: the refusal's
+        // words were searched for again at every key).
+        let many: String = (0..20_000)
+            .map(|at| format!(r#""k{at}":"tired","#))
+            .collect();
+        let long = format!(
+            "lamp-skills: seen_remarks with {{{many}\"how\":\"off\"}} not run: none of these is \"tired\"."
+        );
+        let said = values_blanked(&long);
+        assert!(!said.contains("tired"));
+        assert_eq!(said.matches(VALUE).count(), 20_000);
+        assert!(
+            said.ends_with(r#""how":"off"} not run: none of these is "<kind>"."#),
+            "{}",
+            &said[said.len() - 80..]
+        );
         // A value that never closes is left as it is.
         assert_eq!(
             values_blanked(r#"seen_remarks "kind":"wat"#),
