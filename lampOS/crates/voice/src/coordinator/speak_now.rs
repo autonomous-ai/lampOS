@@ -1,6 +1,7 @@
 //! One first-audio decision for the coordinator. The coordinator serializes
 //! capture and dispatch. Its turn numbers increase within this session.
 //! Once playback starts the normal interruption path owns the rest.
+use super::{Controller, Reply, SessionState, Snapshot, cancel_reply, sleep_line_quiet_hours};
 use crate::task_news::{AFTER_LAMP_US, LAMP_TAIL_US, PAUSE_US, QUIET_US};
 
 pub(crate) fn reminder_quiet(
@@ -67,7 +68,53 @@ pub enum Source {
     Unasked,
 }
 
+impl Reply {
+    pub(super) fn may_begin(
+        &self,
+        arbiter: &Arbiter,
+        snapshot: Snapshot,
+    ) -> std::result::Result<(), &'static str> {
+        // A ticket may make a sound unsolicited, but never promotes a
+        // lamp-written invitation to an answer. Due alarms keep their slot.
+        let source = if self.reminder.is_some() {
+            Source::Reminder
+        } else if self.source == Source::Answer && self.say.as_ref().is_some_and(|t| t.unasked()) {
+            Source::Unasked
+        } else {
+            self.source
+        };
+        let night = matches!(source, Source::Unasked | Source::News) && sleep_line_quiet_hours();
+        arbiter.may_start(
+            self.owner.turn(),
+            source,
+            snapshot.playback().is_some(),
+            night,
+        )
+    }
+}
+
 impl Arbiter {
+    /// Revoke the grant before the first packet can leave the coordinator.
+    pub(super) fn cancel_denied(
+        &self,
+        owner: &mut Controller,
+        reply: &mut Option<Reply>,
+        trace: &mut SessionState,
+        snapshot: Snapshot,
+        pending: bool,
+    ) -> super::Result<bool> {
+        if let Some(current) = reply.as_ref()
+            && current.awaiting_start()
+            && !pending
+            && (current.has_speaker_chunk() || current.notice.has_chunk())
+            && let Err(why) = current.may_begin(self, snapshot)
+        {
+            cancel_reply(owner, reply, trace, why)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// Observe the echo-filtered microphone, including blocks before a
     /// complete line can be admitted. Only a closed input can be superseded.
     /// Keep the turn number even if the person finishes before audio arrives.

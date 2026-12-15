@@ -86,6 +86,7 @@ mod requested_media;
 use requested_media::RequestedMedia;
 mod second;
 mod service;
+pub mod speak_now;
 mod speaker_tone;
 use camera::{OptionalCamera, PreparedCamera, service_camera};
 use early_end::{EarlyEnd, Heard as HeardAfterEnd};
@@ -1457,30 +1458,6 @@ impl Reply {
 
     fn awaiting_start(&self) -> bool {
         self.local_input_ended && !self.reached_speaker() && self.handed == 0
-    }
-
-    fn may_begin(
-        &self,
-        arbiter: &crate::speak_now::Arbiter,
-        snapshot: Snapshot,
-    ) -> std::result::Result<(), &'static str> {
-        use crate::speak_now::Source;
-        // A ticket may make a sound unsolicited, but never promotes a
-        // lamp-written invitation to an answer. Due alarms keep their slot.
-        let source = if self.reminder.is_some() {
-            Source::Reminder
-        } else if self.source == Source::Answer && self.say.as_ref().is_some_and(|t| t.unasked()) {
-            Source::Unasked
-        } else {
-            self.source
-        };
-        let night = matches!(source, Source::Unasked | Source::News) && sleep_line_quiet_hours();
-        arbiter.may_start(
-            self.owner.turn(),
-            source,
-            snapshot.playback().is_some(),
-            night,
-        )
     }
 
     fn has_speaker_chunk(&self) -> bool {
@@ -11532,13 +11509,7 @@ fn conversation_with_gate_inner(
         }
         // Check after capture and all revocations, before issuing a permit.
         // A later silence must never release an old answer.
-        if let Some(current) = reply.as_ref()
-            && current.awaiting_start()
-            && speaker_pending.is_none()
-            && (current.has_speaker_chunk() || current.notice.has_chunk())
-            && let Err(why) = current.may_begin(&arbiter, snapshot)
-        {
-            cancel_reply(owner, reply, trace, why)?;
+        if arbiter.cancel_denied(owner, reply, trace, snapshot, speaker_pending.is_some())? {
             provider_queue.clear();
             snapshot = owner.snapshot(now())?;
             rig.publish(snapshot)?;
