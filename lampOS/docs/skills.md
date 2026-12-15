@@ -4611,9 +4611,13 @@ gone ([switches.md](switches.md)). What happens:
      purpose), nor a clock opener before an act outside the list ("…, remind
      me to stretch", "…, wake me up", "…, set a timer …", "…, tell me to
      stretch"): set_reminder's, repeat_reminder's, set_timer's or the
-     model's, as before. A clock opener before "tell me" and a word that is
-     no greeting is a fetch and forced: "Every day at noon, tell me lunch
-     time" makes a skill, not a reminder. Not yet measured on a lamp. Misses that fail safe (asked as before): other
+     model's, as before. Behind a clock opener "tell me" is a fetch only
+     before "my", "the", "if", "whether", "who", "what", "when", "where",
+     "which", "any", "new", "next", "a", "an", "how many", "how much" or a
+     word ending "'s" (`FETCHED`): "Every day at noon, tell me lunch time"
+     and "…, tell me it is bedtime" stay repeat_reminder's. English only: a
+     clock said in another language is never read. Not yet measured on a
+     lamp. Misses that fail safe (asked as before): other
      greetings before the opening, a `DOUBT` word inside the act ("stop the
      music", "make sure …", "…, not spam"), "keep the light bright", "tell me
      good news", "give me the …", "get me the …", "look at my calendar",

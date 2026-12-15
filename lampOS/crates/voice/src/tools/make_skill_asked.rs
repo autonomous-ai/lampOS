@@ -344,6 +344,29 @@ const TOLD_BACK: &[&[&str]] = &[
     &["how", "am"],
     &["a", "compliment"],
 ];
+/// Behind a standing clock opener, "tell me" is a fetch only before one of
+/// these or a word ending "'s" ("tell me my inbox", "tell me if Anna
+/// emailed", "tell me tomorrow's meetings"); any other words ("tell me lunch
+/// time", "tell me it is bedtime") are a repeat reminder the person may
+/// mean, left to the model (#10680 review).
+const FETCHED: &[&[&str]] = &[
+    &["my"],
+    &["the"],
+    &["if"],
+    &["whether"],
+    &["who"],
+    &["what"],
+    &["when"],
+    &["where"],
+    &["which"],
+    &["any"],
+    &["new"],
+    &["next"],
+    &["a"],
+    &["an"],
+    &["how", "many"],
+    &["how", "much"],
+];
 
 /// Whether `words`, the line's opening clauses, are only a standing clock
 /// time (#10680, kit-10046's f27 on lamp-9adf, 14 Dec: "Every Sunday at ten
@@ -383,7 +406,9 @@ fn clock_said(word: &str) -> bool {
 /// say stop, …" holds), nor a line heard with no comma. A clock opener's
 /// act is read the same way, so its alarms, reminders and words back ("every
 /// morning at seven, wake me up", "…, remind me to stretch", "…, tell me to
-/// stretch") stay the model's, and a one-off time is never read.
+/// stretch") stay the model's, and a one-off time is never read. Behind a
+/// clock opener "tell me" is a fetch only before one of [`FETCHED`] or a
+/// word ending "'s", so "…, tell me lunch time" stays repeat_reminder's.
 pub fn asks_standing(said: &str) -> bool {
     // "10 a.m." is a time, not the end of a sentence.
     let said = ["a.m.", "p.m.", "a.m", "p.m"].iter().fold(
@@ -405,7 +430,9 @@ pub fn asks_standing(said: &str) -> bool {
     };
     let before = opening.iter().take_while(|word| greeting(word)).count();
     opening.drain(..before);
-    if let Some(taken) = phrase_at(&opening, 0, SAYING) {
+    let phrase = phrase_at(&opening, 0, SAYING);
+    let clock = phrase.is_none();
+    if let Some(taken) = phrase {
         // "When I say, urgent, …": the phrase set off on its own.
         if opening.len() == taken && clauses.next().is_none() {
             return false;
@@ -425,8 +452,12 @@ pub fn asks_standing(said: &str) -> bool {
         let Some(taken) = taken else { break };
         act.drain(..taken);
     }
-    let fetch =
-        phrase_at(&act, 0, TOLD).is_some_and(|told| phrase_at(&act, told, TOLD_BACK).is_none());
+    let fetch = phrase_at(&act, 0, TOLD).is_some_and(|told| {
+        phrase_at(&act, told, TOLD_BACK).is_none()
+            && (!clock
+                || phrase_at(&act, told, FETCHED).is_some()
+                || act.get(told).is_some_and(|word| word.ends_with("'s")))
+    });
     let colour = phrase_at(&act, 0, &[&["make", "it"]]).is_some_and(|it| one_of(&act, it, COLOURS));
     (fetch || colour || phrase_at(&act, 0, ACTS).is_some())
         && phrase_at(&act, 0, REFUSED).is_none()
@@ -840,6 +871,11 @@ mod tests {
             // A clock opener set off by a second comma folds into it.
             "Every Sunday, at ten am, hum something cheerful.",
             "Every day, at noon, tell me my unread email count.",
+            // A fetch's object after "tell me" behind a clock.
+            "Every day at noon, tell me a joke.",
+            "Every hour, tell me whether it rains.",
+            "Every morning at eight, tell me what's on my calendar.",
+            "Every day at five, tell me how much Bitcoin moved.",
         ] {
             assert!(asks_standing(said), "{said}");
         }
@@ -870,6 +906,16 @@ mod tests {
             "Every morning, tell me good morning.",
             "Every night at ten, say good night.",
             "Every morning at seven, tell me I'm great.",
+            // "Tell me" behind a clock before no fetch's object: a repeat
+            // reminder the person may mean.
+            "Every day at noon, tell me it is lunch time.",
+            "Every day at noon, tell me its lunch time.",
+            "Every night at ten, tell me bedtime.",
+            "Every night at ten, tell me time to sleep.",
+            "Every day at noon, tell me lunch is ready.",
+            "Every evening at nine, tell me sleep well.",
+            "Every evening at nine, tell me nite.",
+            "Every day at noon, tell me lunch time.",
             // Not a clock time, or a doubt, a question, a second sentence.
             "Every time I sit down, turn the light on.",
             "Every one of these lights, turn them blue.",

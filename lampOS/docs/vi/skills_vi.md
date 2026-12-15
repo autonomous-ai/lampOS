@@ -997,10 +997,13 @@ sau:
      corpus được cố ý để cho mô hình), cũng không mốc giờ lặp trước một hành
      động ngoài danh sách ("…, remind me to stretch", "…, wake me up", "…, set
      a timer …", "…, tell me to stretch"): vẫn là việc của set_reminder,
-     repeat_reminder, set_timer hay mô hình như trước. Một mốc giờ lặp trước
-     "tell me" và một từ không phải lời chào là việc lấy dữ liệu và bị ép:
-     "Every day at noon, tell me lunch time" tạo một kỹ năng, không phải một
-     lời nhắc. Chưa đo trên đèn. Những
+     repeat_reminder, set_timer hay mô hình như trước. Sau một mốc giờ lặp,
+     "tell me" chỉ là việc lấy dữ liệu khi đứng trước "my", "the", "if",
+     "whether", "who", "what", "when", "where", "which", "any", "new",
+     "next", "a", "an", "how many", "how much" hoặc một từ kết thúc bằng "'s"
+     (`FETCHED`): "Every day at noon, tell me lunch time" và "…, tell me it
+     is bedtime" vẫn là việc của repeat_reminder. Chỉ tiếng Anh: mốc giờ nói
+     bằng ngôn ngữ khác không bao giờ được đọc. Chưa đo trên đèn. Những
      chỗ bỏ sót an toàn (được hỏi như trước): lời chào khác trước phần mở
      đầu, một từ `DOUBT` bên trong hành động ("stop the music", "make sure
      …", "…, not spam"), "keep the light bright", "tell me good news", "give
