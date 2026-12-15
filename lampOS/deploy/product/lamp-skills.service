@@ -27,8 +27,6 @@ Group=lampos
 Slice=lampos-parts.slice
 Nice=10
 Environment=LAMP_SKILLS_ASK=skip
-# Bedtime and Morning's night caps (#5753): its [limits] sent to Actions.
-Environment=LAMP_OUTPUT_CAPS=on
 # A made skill reads a linked service to its owner alone (#5288, #5303): a skill's read step, said behind its
 # gate (the owner's face alone, no voice, not private), through lamp-services' tools socket. Played on lamp-9adf 5 Nov.
 Environment=LAMP_SKILL_READS=on
@@ -100,11 +98,6 @@ Environment=LAMP_SKILLS_KNOWN_FILE=/run/lampos-eyes/known
 # manage helper alone writes it. An Environment= line, as an older
 # lamp-skills ignores it where it would end at an unknown flag (#2157).
 Environment=LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
-# Music to relax (#1685, #5749): a spoken request for a skill's checked local recording plays it after the
-# confirmation; Stop, an interruption, the privacy slide or mute ends it, and nothing resumes (requested-audio.md).
-# The same line in lamp-voice, lamp-skills and lamp-actions; played on lamp-4ace on 6963 (#2793). Installing
-# the skill (relaxing-music, a Store skill) is separate: with none installed nothing plays.
-Environment=LAMP_REQUESTED_AUDIO=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-voice.
 Environment=LAMP_DESK_TIME=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,

@@ -176,13 +176,12 @@ if [ "${LAMP_EXPRESSION_BODY:-}" = on ]; then
   EXPRPID=$!
 fi
 # The lamp's executive (lamp-actions, as lamp-actions.service runs it): the voice's light functions come from it, offered while the ring's owner says what it
-# shows (--bus-root). No mixer here (the volume is lamp-sim's own stand-in), so no volume functions; output caps off (no persistent caps folder).
+# shows (--bus-root). No mixer here (the volume is lamp-sim's own stand-in), so no volume functions; cap state is private to this simulation.
 if [ -x /usr/local/bin/lamp-actions ]; then
-  mkdir -p -m 700 "$dir/actions"
+  mkdir -p -m 700 "$dir/actions" "$dir/output-caps"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" \
-    LAMP_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/lamp-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
+    exec /usr/local/bin/lamp-actions --dir "$dir/actions" --caps-dir "$dir/output-caps" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
   ACTIONSPID=$!
 fi
 if [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
@@ -202,7 +201,7 @@ if [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/lampOS/skills
   fi
   ( [ "$runsteps" != yes ] || export LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
-    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_SKILL_READS=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_REQUESTED_AUDIO=on \
+    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_SKILL_READS=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on \
     exec /usr/local/bin/lamp-skills --boot-id "$(cat /proc/sys/kernel/random/boot_id)" --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
   SKILLSPID=$!

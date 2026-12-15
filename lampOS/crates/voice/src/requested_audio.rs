@@ -10,26 +10,8 @@ use std::path::Path;
 mod runtime;
 pub(crate) use runtime::{Service, Ticket};
 
-pub const ENVIRONMENT: &str = "LAMP_REQUESTED_AUDIO";
-pub const FLAG: &str = "--requested-audio";
 pub const MOST_FRAMES: u32 = crate::say::SOUND_RATE * 60;
 pub const MOST_BYTES: u64 = 44 + 2 * MOST_FRAMES as u64 + 4_096;
-
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if enabled(value) {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
 
 /// What the model is told when a recording offer is refused because the line
 /// that led to the call did not ask for one ([`asks_to_play`]).
@@ -366,20 +348,6 @@ mod tests {
             writer.finalize().unwrap();
         }
         out.into_inner()
-    }
-
-    #[test]
-    fn only_exact_on_is_forwarded_and_the_following_worker_flags_survive() {
-        for value in [None, Some(""), Some("true"), Some("ON"), Some("on ")] {
-            assert!(!enabled(value));
-            assert!(arguments(value).is_empty());
-        }
-        let mut flags = arguments(Some("on"));
-        flags.push("--after".to_owned());
-        let (settings, rest) = crate::tools::take(&flags).unwrap();
-        assert!(settings.requested_audio);
-        assert_eq!(rest, ["--after"]);
-        assert!(!crate::tools::Settings::default().requested_audio);
     }
 
     #[test]

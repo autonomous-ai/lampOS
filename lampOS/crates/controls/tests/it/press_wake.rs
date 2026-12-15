@@ -177,12 +177,12 @@ fn a_hold_asks_sleep_once_and_never_mutes_or_clears() {
     for muted in [false, true] {
         let mut rig = Rig::new(muted, true);
         let effect = rig.hold();
-        let (began, released) = effect.sleep_asked.expect("asks sleep");
+        let (_, began, released) = effect.released_hold.expect("asks sleep");
         assert_eq!(released - began, HOLD);
         assert_eq!(effect.software_muted, muted, "the record unchanged");
         assert!(!effect.stop && !effect.stop_requested && !effect.wake_requested);
         assert!(!rig.receiver.clear_pending(), "a hold never clears");
-        assert_eq!(rig.tick(rig.now + STEP).sleep_asked, None, "once");
+        assert_eq!(rig.tick(rig.now + STEP).released_hold, None, "once");
     }
 }
 
@@ -196,7 +196,7 @@ fn a_stale_hold_asks_no_sleep() {
     let publish = release + 500_000;
     rig.through(publish - STEP);
     assert_eq!(
-        rig.publish_hold(pressed, release, publish).sleep_asked,
+        rig.publish_hold(pressed, release, publish).released_hold,
         None
     );
 }
@@ -214,16 +214,16 @@ fn a_later_press_cancels_a_holds_sleep_and_an_older_one_does_not() {
     rig.sample.event_sequence = 1;
     rig.sample.latest_stop = Some(press(&rig, 1, release - STEP));
     let effect = rig.publish_hold(pressed, release, release);
-    assert!(effect.stop_requested && effect.sleep_asked.is_some());
+    assert!(effect.stop_requested && effect.released_hold.is_some());
     let later = rig.stop();
-    assert!(later.stop_requested && later.sleep_asked.is_none());
+    assert!(later.stop_requested && later.released_hold.is_none());
     rig.sample.event_sequence += 1;
     let sequence = rig.sample.event_sequence;
     rig.sample.latest_stop = Some(press(&rig, sequence, rig.now + STEP));
     let hold = rig.sample.latest_mute.as_mut().unwrap();
     hold.stamp.sequence = sequence - 1;
     let effect = rig.tick(rig.now + STEP);
-    assert!(effect.stop_requested && effect.sleep_asked.is_none());
+    assert!(effect.stop_requested && effect.released_hold.is_none());
 }
 
 fn press(rig: &Rig, sequence: u64, at_us: u64) -> ControlGesture {

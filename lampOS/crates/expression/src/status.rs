@@ -9,7 +9,6 @@ pub struct Status {
     pub keep_every_us: u64,
     pub request_refresh: Duration,
     pub request_hold_us: u64,
-    pub reset_from_us: u64,
     pub reset_blink_us: u64,
     pub sleep_window_us: (u64, u64),
     pub sleep_rgb: [u8; 3],
@@ -22,7 +21,6 @@ pub const STATUS: Status = Status {
     keep_every_us: 1_000_000,
     request_refresh: Duration::from_secs(10),
     request_hold_us: 15_000_000,
-    reset_from_us: 2_000_000,
     reset_blink_us: 500_000,
     sleep_window_us: (2_000_000, 5_000_000),
     sleep_rgb: [8, 24, 64],
@@ -34,15 +32,11 @@ pub enum Reset {
     Dark,
 }
 impl Status {
-    pub fn reset(&self, held: u64, setup: bool, reset_at: u64) -> Option<Reset> {
-        if setup && lamp_msgs::setup_press(held) {
+    pub fn reset(&self, held: u64, reset_at: u64) -> Option<Reset> {
+        if lamp_msgs::setup_press(held) {
             return Some(Reset::Setup);
         }
-        let from = if setup {
-            lamp_msgs::SETUP_PRESS_UNDER_US
-        } else {
-            self.reset_from_us
-        };
+        let from = lamp_msgs::SETUP_PRESS_UNDER_US;
         let elapsed = held.checked_sub(from)?;
         Some(
             if held >= reset_at || (elapsed / self.reset_blink_us).is_multiple_of(2) {
@@ -58,10 +52,10 @@ mod tests {
     use super::*;
     #[test]
     fn setup_and_reset_do_not_overlap() {
-        assert_eq!(STATUS.reset(999_999, true, 5_000_000), None);
-        assert_eq!(STATUS.reset(1_000_000, true, 5_000_000), Some(Reset::Setup));
-        assert_eq!(STATUS.reset(4_000_000, true, 5_000_000), Some(Reset::Red));
-        assert_eq!(STATUS.reset(4_500_000, true, 5_000_000), Some(Reset::Dark));
-        assert_eq!(STATUS.reset(5_000_000, true, 5_000_000), Some(Reset::Red));
+        assert_eq!(STATUS.reset(999_999, 5_000_000), None);
+        assert_eq!(STATUS.reset(1_000_000, 5_000_000), Some(Reset::Setup));
+        assert_eq!(STATUS.reset(4_000_000, 5_000_000), Some(Reset::Red));
+        assert_eq!(STATUS.reset(4_500_000, 5_000_000), Some(Reset::Dark));
+        assert_eq!(STATUS.reset(5_000_000, 5_000_000), Some(Reset::Red));
     }
 }

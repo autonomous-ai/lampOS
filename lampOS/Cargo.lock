@@ -2307,6 +2307,7 @@ dependencies = [
  "lamp-lean",
  "lamp-local-time",
  "lamp-msgs",
+ "lamp-skills-reflexes",
  "lamp-turn-owner",
  "nix 0.29.0",
  "rustix",
@@ -2988,6 +2989,14 @@ dependencies = [
  "sha2",
  "tar",
  "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "lamp-skills-reflexes"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "toml",
 ]
 

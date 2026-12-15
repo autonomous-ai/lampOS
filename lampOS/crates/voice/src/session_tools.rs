@@ -409,11 +409,7 @@ pub fn told_after(tools: &[Tool], settings: &Settings) -> Option<String> {
             &crate::tools::skill_whens(settings),
         ));
     }
-    told.push_str(&crate::without_a_tool::for_declared(
-        tools,
-        settings.shutdown_from_app,
-        settings.head,
-    ));
+    told.push_str(&crate::without_a_tool::for_declared(tools, settings.head));
     (!told.is_empty()).then_some(told)
 }
 

@@ -45,8 +45,7 @@ async fn answered_where(
         }))
         .noting_whether_called(Arc::new(move |_, _| Some(note)))
         .declining_in_words(true)
-        .declining_silently(on)
-        .cutting_first_words(4);
+        .declining_silently(on);
     let engine = match held {
         Some(held) => engine.holding_round_one_when(Arc::new(move |_| held)),
         None => engine,
@@ -210,8 +209,7 @@ async fn first_audio(on: bool, held: Option<bool>, note: &'static str, reply: &s
     let (engine, _, _) = scripted(script);
     let engine = engine
         .noting_whether_called(Arc::new(move |_, _| Some(note)))
-        .declining_silently(on)
-        .cutting_first_words(4);
+        .declining_silently(on);
     let mut engine = match held {
         Some(held) => engine.holding_round_one_when(Arc::new(move |_| held)),
         None => engine,

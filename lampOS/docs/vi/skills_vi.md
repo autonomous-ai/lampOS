@@ -8409,6 +8409,68 @@ Test: `crates/skills/tests/it/store.rs`
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
 
 
+## Giới hạn ánh sáng và âm lượng
+
+Skills luôn gửi các giới hạn của kỹ năng đã bật và được cấp quyền
+`output_limits` đến Actions qua socket riêng. Nếu không chỉ định múi giờ
+hoặc độ lệch UTC, riêng phần giới hạn dùng múi giờ hệ thống.
+Actions cần `--bus-root` và thư mục lưu trữ riêng, tách khỏi `--dir`.
+Bản cài đặt dùng `LAMP_OUTPUT_CAPS_DIR=/var/lib/lampos-output-caps`
+với quyền 0700. Tùy chọn `--caps-dir` được ưu tiên nếu có cả hai.
+
+Actions áp dụng giới hạn âm lượng và gửi toàn bộ trạng thái lên
+`output/caps` mỗi giây, kể cả khi không có giới hạn nào. Vòng đèn thông thường
+của Voice giữ tối đến khi nhận được bản tin hợp lệ. Khi mất liên lạc, vòng đèn
+vẫn giữ giới hạn đã nhận. Nếu có nhiều giới hạn, mức thấp nhất được áp dụng.
+
+## Bảy kỹ năng chuyển động lõi (#10529)
+
+Dịch vụ `lamp-skills` kiểm tra từng thư mục và quyền `body_reflex`.
+Thư viện `lamp-skills-reflexes` chạy các bảng đóng gói ngay trong tiến
+trình thân đèn, không đọc tệp hoặc chờ phản hồi trong nhịp 20 ms.
+Thân đèn giữ các động tác và giới hạn cơ học.
+
+- `body-wake` dùng vị trí gốc đã đo. `body-default-gaze` chỉ dùng
+  760 và 555 khi chưa có hiệu chuẩn riêng.
+- `body-look-at-name` lắng nghe 2 giây, cách hai lần gọi ít nhất 10 giây.
+  `body-rest-glance` nhận biểu cảm lúc nghỉ, nhường yêu cầu nhìn cụ thể.
+- `body-presence` giữ trạng thái có người khi vắng dưới 120 giây. Một lần
+  đến hoặc nói chuyện kéo dài thời gian đứng tối đa 900 giây. Tăng hai
+  mức hoạt động trong 120 giây rồi một mức trong 120 giây tiếp theo.
+- `body-energy` dùng mức 1 đến 5, mặc định 1. `body-idle` giữ cách chọn
+  ngẫu nhiên khoảng chờ 20–60 giây hoặc 40–180 giây theo cấu hình hiện diện,
+  điều chỉnh theo mức hoạt động.
+
+Đèn luôn nhường tay rồi trở lại, thả lỏng khi bị ép, bảo vệ khi quá tải và
+làm mát khi ngồi. Chế độ nhà máy không tự cử động. Sáu tùy chọn dòng lệnh
+cũ cho các hành vi này đã bỏ.
+
+## Giữ để ngủ
+
+Kỹ năng lõi `hold-to-sleep` dùng quyền `hold_to_sleep` và bảng
+`[hold_to_sleep]` đóng gói cùng Voice. Không có công cụ cho mô hình.
+Voice đọc bảng khi khởi động, bỏ qua thao tác giữ trong lúc hướng dẫn
+thiết lập và kiểm tra yêu cầu đánh thức trước khi lưu trạng thái ngủ.
+Nếu có lời báo, đèn nói khi tay đặt yên trên đầu đủ 3 giây. Với nút
+hoặc đế, đèn chỉ nói trong hội thoại khi thả sau từ 2 đến dưới 5 giây.
+
+Khi hai vùng cảm ứng lần lượt được chạm riêng ít nhất 40 ms mỗi vùng,
+lần đổi đầu tiên đã loại thao tác giữ cho đến lúc thả tay. Vuốt trong
+một vùng không phân biệt được với đặt tay yên. Ba lần đổi trong 1,2 giây
+vẫn kích hoạt hai kỹ năng `head-pat` và `head-pat-wiggle`. Đẩy đầu đèn
+hủy lần chạm. Nút chính từ 5 đến 15 giây yêu cầu tắt nguồn. Nút chìm
+từ 1 đến dưới 4 giây mở thiết lập, từ 5 giây yêu cầu đặt lại.
+### Một lượt chỉ có một nguồn phát lời (#10529)
+
+Nếu ứng dụng hoặc kỹ năng tự nói đã nhận lượt, giọng nói không đọc thêm
+một câu trả lời. Bản ghi do người dùng yêu cầu và lời xác nhận dùng chung
+quyền phát của lượt đó. Không cần bật thêm công tắc. Văn bản truyền dần
+được lọc chỉ dẫn sân khấu và cú pháp gọi công cụ trước khi đọc. Đoạn đầu
+có thể bắt đầu ở ranh giới mệnh đề hoặc sau bốn từ hoàn chỉnh. Các đoạn
+sau phát theo thứ tự. Nếu đoạn đến trọn câu và kết thúc bằng dấu chấm,
+bộ tách câu đợi sự kiện kế tiếp hoặc kết thúc luồng để phân biệt dấu chấm
+với dấu thập phân. Khi dừng, hệ thống bỏ ngay âm thanh đang chờ.
+
 ### Kỹ năng ánh sáng và chuyển động tích hợp (#10529)
 
 Bảy tệp `skill.toml` trong `crates/skills/src/reflex/` điều khiển ánh sáng

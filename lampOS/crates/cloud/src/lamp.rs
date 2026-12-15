@@ -102,8 +102,7 @@ pub struct Real {
     /// to restart the lamp (#2193,
     /// `system.reboot`).
     pub restart: Option<PathBuf>,
-    /// Setup's change helper asked to turn the lamp off, with
-    /// `LAMP_SHUTDOWN=on` (#3697, `system.shutdown`).
+    /// Setup's change helper asked to turn the lamp off (#3697, `system.shutdown`).
     pub shutdown: Option<Shutdown>,
     /// lamp-tasks' app socket, for Harness signed in from the owner's app,
     /// and the backend the code is handed to over HTTPS, with
@@ -164,18 +163,13 @@ pub struct Shutdown {
 /// #3735).
 pub const YES_KEPT: Duration = Duration::from_secs(60);
 
-/// `on` takes the app's `system.shutdown` (#3697): `lamp_setup::shutdown::SWITCH`,
-/// named here as lamp-cloud doesn't build `lamp-setup`.
-pub const SHUTDOWN_ENVIRONMENT: &str = "LAMP_SHUTDOWN";
-
 impl Shutdown {
-    /// Asked on setup's change helper's socket, with `LAMP_SHUTDOWN=on`.
-    pub fn from_environment() -> Option<Self> {
-        let value = std::env::var(SHUTDOWN_ENVIRONMENT).ok();
-        crate::reports::switched_on(value.as_deref()).then(|| Self {
+    /// Product requests go through setup's change helper.
+    pub fn product() -> Self {
+        Self {
             socket: crate::settings::SOCKET.into(),
             accepted: None,
-        })
+        }
     }
 }
 
@@ -1416,7 +1410,6 @@ mod tests {
         assert!(lamp.recovery());
         let _ = std::fs::remove_dir_all(root);
         assert_eq!(RECOVERY_ON, lamp_setup::recover::ON_FILE);
-        assert_eq!(SHUTDOWN_ENVIRONMENT, lamp_setup::shutdown::SWITCH);
     }
 
     /// #2937: the reset the app is told, from the controls' pins: `hold`

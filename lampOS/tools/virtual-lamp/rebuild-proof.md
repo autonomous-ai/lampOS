@@ -1,0 +1,25 @@
+# Voice rebuild proof
+
+From the repository root on the revision under test, run
+
+```sh
+python3 lampOS/tools/virtual-lamp/rebuild-proof.py
+```
+
+Use a Unix build host with Python 3 and the workspace Rust toolchain. Cargo builds
+the checked-out sources with the lockfile. Use a clean checkout to reproduce the
+printed revision. Expect eight ordered JSON records and `PASS 8/8`. Any nonzero
+exit blocks the proof. Keep the first failing assertion and the revision.
+
+The headless virtual lamp starts Actions and Schedule with private sockets,
+storage and bus under a temporary directory. A test binary runs the Voice engine
+with scripted recognition, model replies, synthesis and playback times. It checks
+a call, a timer tool, a follow-up 19 seconds after playback, room speech after
+21 seconds, an interrupted stream, a spoken stop, one-use consent and reminder
+audio for the same timer ID. The stop uses a separate overlap fixture. The
+consent gate uses the observed read-back and yes without sending a message.
+The driver delivers the pending timer to Voice at its virtual deadline and checks
+the fixed timer wording, audio and completion. This covers neither live
+microphone and speaker timing nor the full device supervisor.
+
+Actions uses a separate private `output-caps` directory (0700) under the temporary root. The proof passes it with `--caps-dir`.

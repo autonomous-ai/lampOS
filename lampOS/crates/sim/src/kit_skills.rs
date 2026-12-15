@@ -18,11 +18,9 @@ pub const FOLDER: &str = "builtin-skills";
 pub const SWITCHES: &[&str] = &[
     "LAMP_SKILLS_ASK=skip",
     "LAMP_SKILL_ROUTINES=on",
-    "LAMP_OUTPUT_CAPS=on",
     "LAMP_SKILL_READS=on",
     "LAMP_PRIVATE_ROOM=on",
     "LAMP_TOLD_WHEN_ASKED=on",
-    "LAMP_REQUESTED_AUDIO=on",
 ];
 
 /// What `lm skill check|push|ls|rm` needs on this computer.

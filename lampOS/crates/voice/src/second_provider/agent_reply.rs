@@ -124,7 +124,7 @@ async fn stream_reply(
     let mut stream = shared.services.agent_chat(said);
     let mut speech = JoinSet::new();
     let mut splitter = Pieces {
-        first: shared.first_words,
+        first: Some(output::FIRST_WORDS),
         ..Pieces::default()
     };
     loop {
@@ -268,7 +268,6 @@ mod tests {
         let tools: ToolRunner = Arc::new(|_, _, _, _| panic!("no local tools"));
         let mut engine = Engine::new(adapter.clone(), Told::default, tools)
             .holding_answers(true)
-            .speaking_tags(Some(true))
             .checking_live_facts(true);
         engine.begin(7, 3);
         (adapter, engine)

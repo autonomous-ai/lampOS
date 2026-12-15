@@ -421,7 +421,7 @@ taken by another, or its presentation changed, fades out over 200 ms instead
 of going black in one frame (#8615). The resting frame, or the next cue,
 paints over the fade, so a turn ends with no dark frame. A stop, privacy,
 input loss, a fault or lost authority still blanks at once. An output cap
-(`LAMP_OUTPUT_CAPS`) that changes is eased over 200 ms, and a tighter one dims
+from `output/caps` that changes is eased over 200 ms, and a tighter one dims
 the frame already shown instead of blanking it.
 
 lamp-voice journals each black and each cap change, at most 20 lines in 10 s

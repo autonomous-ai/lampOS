@@ -63,7 +63,7 @@ pub fn only_with_head_sleep(arguments: &mut Vec<String>, head_sleep: bool) {
     if !head_sleep && arguments.iter().any(|argument| argument == FLAG) {
         arguments.retain(|argument| argument != FLAG);
         eprintln!(
-            "lamp-voice: {ENVIRONMENT}=on, but head sleep is off (LAMP_HEAD_TOUCH and the durable mute): go_to_sleep is not declared"
+            "lamp-voice: {ENVIRONMENT}=on, but head sleep is off (head reader and durable mute): go_to_sleep is not declared"
         );
     }
 }

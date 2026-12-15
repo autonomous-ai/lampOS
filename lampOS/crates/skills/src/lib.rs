@@ -324,6 +324,9 @@ struct SkillFile {
     /// file and plays it as its reflex; here it is checked by Expression's
     /// own check, and the skill is never run.
     startle: Option<lamp_expression::startle::Startle>,
+    /// The body reads and runs its own reflexes. Check its definition here too.
+    body_reflex: Option<lamp_body::reflexes::Definition>,
+    hold_to_sleep: Option<lamp_voice::hold_to_sleep::Definition>,
     /// Local hours when the skill never starts itself.
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
@@ -2116,8 +2119,15 @@ pub struct Permissions {
 /// so its runs ask nobody, the Policy or `LAMP_SKILLS_ASK`, and its steps
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
-/// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "prepare_unplug", "sleep", "startle"];
+/// as a reflex. Likewise `body_reflex` grants only a checked body definition.
+pub const CORE_GRANTS: [&str; 6] = [
+    "hold_to_sleep",
+    "onboarding",
+    "prepare_unplug",
+    "sleep",
+    "startle",
+    "body_reflex",
+];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -4589,6 +4599,21 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let manifest_text = read("skill.toml")?;
     let mut table: toml::Table =
         toml::from_str(&manifest_text).map_err(|error| format!("skill.toml: {error}"))?;
+    // A body reflex is configuration only. Check the original keys before
+    // expanding [present] so an overlay cannot attach a trigger or steps.
+    if table.contains_key("body_reflex")
+        && (table.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "needs" | "kind" | "version" | "permissions" | "body_reflex"
+            )
+        }) || table
+            .get("permissions")
+            .and_then(toml::Value::as_table)
+            .is_none_or(|p| p.len() != 1 || !p.contains_key("core")))
+    {
+        return Err("[body_reflex] takes only needs, kind, version and [permissions] core".into());
+    }
     let texts = (description_text.as_str(), manifest_text.as_str());
     let read_file = |table: toml::Table| {
         toml::Value::Table(table)
@@ -4645,6 +4670,9 @@ fn manifest(
     }
     let kind = SkillKind::read(file.kind.as_deref())?;
     file.permissions.check_core(kind)?;
+    if file.permissions.grants("body_reflex") && file.body_reflex.is_none() {
+        return Err("the body_reflex grant requires [body_reflex]".into());
+    }
     file.permissions.check_say(kind)?;
     if kind == SkillKind::Addon {
         addon_file(&file, file.trigger.is_none())?;
@@ -4726,9 +4754,25 @@ fn manifest(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    // A watch is turned on and off by its tool alone, and does what its
-    // `[watch]` says: no trigger and no steps ([`watch`]).
-    if file.watch.is_some() {
+    if file.permissions.grants("hold_to_sleep")
+        || file.hold_to_sleep.is_some()
+        || name == "hold-to-sleep"
+    {
+        if name != "hold-to-sleep"
+            || file.permissions.core != ["hold_to_sleep"]
+            || file.hold_to_sleep != Some(lamp_voice::hold_to_sleep::Definition::shipped())
+            || file.startle.is_some()
+            || file.watch.is_some()
+            || !triggers.is_empty()
+            || file.tool.is_some()
+            || !file.steps.is_empty()
+            || file.ask.is_some()
+            || !file.conditions.is_empty()
+        {
+            return Err("hold-to-sleep requires its shipped core bindings alone".into());
+        }
+    } else if file.watch.is_some() {
+        // Only the watch tool may start its declared behavior.
         if !triggers.is_empty() {
             return Err(
                 "a watch is turned on only by its tool, when a person asks: never on its own, so no trigger"
@@ -4766,6 +4810,14 @@ fn manifest(
                 );
             }
         }
+    } else if let Some(definition) = &file.body_reflex {
+        if file.permissions.core != ["body_reflex"]
+            || file.needs != ["body"]
+            || file.version.as_deref() != Some("1.0.0")
+        {
+            return Err(r#"[body_reflex] requires core = ["body_reflex"], needs = ["body"] and version = "1.0.0""#.into());
+        }
+        lamp_body::reflexes::validate(&name, definition)?;
     } else if file.permissions.grants("startle") {
         // The startle (#2822) is Expression's reflex: its move is this
         // file's `[startle]`, and lamp-skills never runs it.
@@ -12652,7 +12704,7 @@ fn sitting_told(note: &str, told: Option<String>) -> String {
 /// Each is in the tools' names' order, whatever order `skills` is in, so
 /// the voice's cut past its bound, the last first, is by name.
 pub fn tools_file(skills: &[Skill]) -> Value {
-    tools_file_with_requested_audio(skills, requested_audio::from_environment())
+    tools_file_with_requested_audio(skills, true)
 }
 
 /// [`tools_file`] with requested audio said by the caller, for

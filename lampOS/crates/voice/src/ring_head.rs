@@ -9,8 +9,7 @@
 //! the voice's "hm?" ([`crate::ring_face::Face::hum_frame`]), so a tap the
 //! voice does not answer gets no face (First on #705, 17 Oct 07:26).
 //!
-//! Switched on with `LAMP_HEAD_TOUCH=on`, which the voice passes to its ring
-//! worker as `--head-touch`. Off unless set.
+//! The voice service passes `--head-touch` to its continuous ring worker.
 //!
 //! The bus is read by a thread of its own, never by the ring's loop, so a
 //! slow bus never stands between the loop and its Stop, Authority and
@@ -131,15 +130,6 @@ pub fn held_of(message: &Message, source: TouchSource) -> Option<(u64, u64)> {
         .find(|found| found.source == source)?
         .held_us?;
     Some((held, state.stamp.at_us.saturating_add(TOUCH_STATE_TTL_US)))
-}
-
-/// The ring worker's argument for the switch in the environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    if crate::hand_controls::head_touch_from_environment() {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
 }
 
 /// Take a leading `--head-touch` off the ring worker's flags.
