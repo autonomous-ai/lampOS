@@ -3823,6 +3823,7 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   Hermes' own ports (8642, 8645).
 - **What:** only `POST /v1/deepseek/chat/completions`, to
   `<relay>/chat/completions`, `POST /v1/deepseek/responses` (Codex, below),
+  Claude Code's and Gemini CLI's paths (below),
   and `GET /v1/deepseek/models`, to `<relay>/models`, with the voice's key
   as the bearer. The answer is sent
   back as it comes (chunked, so a streamed Server-Sent Events answer reaches
@@ -3881,6 +3882,70 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   is answered here, not upstream, as a guess: a token per four bytes of
   the system, messages and tools (Claude Code reads it for its context
   meter only).
+- **Gemini CLI** (Google's Gemini API, `lamp_cloud::hermes_llm::gemini`,
+  #10676): with `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:7741/v1/deepseek`
+  and the token as `GEMINI_API_KEY` (sent as `x-goog-api-key`; it, the
+  bearer or `x-api-key` holding the token is enough), Gemini CLI signs in
+  with no key of the person's own. Its paths carry the model, so they are
+  matched by the prefix `/v1/deepseek/v1beta/models/`: `POST
+  …/{model}:generateContent` (one JSON answer; Gemini CLI 0.73.0's model
+  router classifier) and `POST …/{model}:streamGenerateContent?alt=sse`
+  (the turn) are made a chat for `deepseek-flash` and sent as one, on the
+  same path as any chat (the relay or the person's own model, the
+  fallback, the bounds and the journal line); `POST …/{model}:countTokens`
+  (Gemini CLI asks it only for a turn carrying media) is answered here as
+  a guess, a token per four bytes of the contents, system instruction and
+  tools. Another method under the prefix is 404, another HTTP method 405.
+  Taken from the request: `systemInstruction`; `contents`' `text`,
+  `functionCall` and `functionResponse` parts (a call with no `id` gets
+  one, and its response is matched to it by name); a model turn's
+  `thought` text as DeepSeek's `reasoning_content`; `tools`'
+  `functionDeclarations` (`parametersJsonSchema`, else `parameters` with
+  Gemini's upper-case types made JSON Schema's; Google's own tools such as
+  search are dropped); `toolConfig`'s mode (`ANY` as `required`, or the one
+  allowed function; `NONE` as `none`); `generationConfig`'s `temperature`,
+  `topP`, `stopSequences` and `maxOutputTokens` (capped at 8192). A
+  `responseMimeType` of `application/json` (the classifier's) asks the
+  chat for `response_format: json_object`, its `responseJsonSchema` or
+  `responseSchema` written into the system message. Media parts are a
+  one-line note; `topK`, `thinkingConfig`, `candidateCount` and safety
+  settings are not passed. The answer: Gemini's `GenerateContentResponse`,
+  `candidates[0].content.parts` with the text as it comes and the
+  reasoning as `thought` parts; the function calls whole, with
+  `finishReason` (`stop` and `tool_calls` as `STOP`, `length` as
+  `MAX_TOKENS`, `content_filter` as `SAFETY`) and `usageMetadata`, in the
+  last chunk; the model asked said back as `modelVersion`. The reasoning
+  of a turn that calls a function is kept in the first call's
+  `thoughtSignature` (Gemini CLI keeps it in its history), so it goes
+  back as `reasoning_content`. A stream is `data:` lines; else one JSON.
+  U+2028 and U+2029 go out escaped (`\u2028`, `\u2029`): the SDK's
+  line regex `.` stops at them, so a raw one would stall the stream.
+  An upstream refusal is Google's error JSON (`code`, `message`,
+  `status`) with its status; an error in the stream, a cut answer or one
+  ending with no `finish_reason` is Google's `error` JSON sent bare, with
+  no `data:` (`@google/genai` 1.30.0 throws an API error for a read that
+  is that JSON alone, and throws an incomplete segment for one left in
+  its buffer; a `data:` line holding it would read as an empty answer, a
+  finished turn after a tool result), so it is never a finished turn. A
+  stream cut only after its `finish_reason` was all received and ends as
+  a finished one.
+  `streamGenerateContent` is always answered as Server-Sent Events, its
+  query dropped: one asked without `alt=sse` gets SSE too, not Google's
+  JSON array (Gemini CLI always asks `alt=sse`). Not served: the key as a
+  `?key=` query, and Gemini's other methods (embeddings, cached contents,
+  files, the model list). **Context:** Gemini CLI compresses its history
+  only at `model.compressionThreshold` (default 0.5) of its model's
+  context, 1,048,576 tokens for any Gemini model name, about 524K tokens,
+  while DeepSeek's chat holds about 128K (`HERMES_CONTEXT_TOKENS`,
+  `crates/tasks/src/direct.rs`) and the forwarder takes a body
+  of at most 2 MiB; so a long session's request would be refused before
+  Gemini CLI compresses. The lamp's Gemini CLI settings (`settings.json`,
+  #10685) set `"model": {"compressionThreshold": 0.1}` (about 104,858
+  tokens, under DeepSeek's context with room for the 8,192-token answer);
+  this route does not set it. Tests: `hermes_llm::gemini::tests`,
+  `gemini_clis_stream_goes_as_a_chat_and_comes_back_as_geminis`,
+  `gemini_clis_generate_content_is_one_json_answer`,
+  `gemini_count_tokens_is_answered_here_and_wrong_asks_are_refused`.
 - **Billing:** Hermes' requests go on the voice's key, so the relay bills
   and attributes them to the lamp exactly as it does the voice's own
   DeepSeek turns; it can't tell the two apart.
