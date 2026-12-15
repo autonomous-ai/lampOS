@@ -501,12 +501,13 @@ impl HandsLook {
             self.counts.hands += 1;
             let (cx, cy) = hand.centre();
             let (w, h) = (frame.width as f32, frame.height as f32);
-            let pose = hands::pose(&hand);
+            let (pose, signs) = hands::read(&hand);
             let hand_seen = HandSeen {
                 x: cx / w,
                 y: cy / h,
                 palm: hand.palm() / w,
                 pose,
+                signs,
                 presence: hand.presence,
             };
             let palm_width = (palm.edges[2] - palm.edges[0]) / w;

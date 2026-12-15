@@ -572,12 +572,22 @@ pub fn tilt(hand: &Hand) -> f32 {
 /// - else an open palm by the fingers' rules (`rules.py`'s
 ///   `hand_gesture`): the four out, within 45 degrees of upright.
 pub fn pose(hand: &Hand) -> Option<Pose> {
-    if let Some(pose) = pose_net::pose(hand) {
-        return Some(pose);
+    read(hand).0
+}
+
+/// The hand's [`pose`], and the pose net's chances of a thumbs-up and of
+/// an index up (0 when it could not read the hand): `gestures` lets a
+/// thumbs-up or an index up it said go only when its chance falls well
+/// under the net's bar, not on a look that only dipped under it.
+pub fn read(hand: &Hand) -> (Option<Pose>, [f32; 2]) {
+    let chances = pose_net::read(hand);
+    let signs = chances.map_or([0.0; 2], |chances| [chances[1], chances[2]]);
+    if let Some(pose) = chances.as_ref().and_then(pose_net::sign) {
+        return (Some(pose), signs);
     }
     let four = fingers(hand).four();
-    (four.iter().all(|&finger| finger == Finger::Out) && tilt(hand) < 45.0)
-        .then_some(Pose::OpenPalm)
+    let open_palm = four.iter().all(|&finger| finger == Finger::Out) && tilt(hand) < 45.0;
+    (open_palm.then_some(Pose::OpenPalm), signs)
 }
 
 /// Whether the hand is open enough and upright enough to be waving: three
