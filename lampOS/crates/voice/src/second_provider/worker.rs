@@ -2125,6 +2125,116 @@ impl Early {
             }
         }
     }
+
+    /// The answer to come of the search begun for `request`, left for the
+    /// model's own `web_search` to take: a spoken watch's mark reads its
+    /// price ([`crate::watch_mark`], #10680).
+    fn begun_for(
+        &self,
+        request: u64,
+    ) -> Option<
+        futures_util::future::Shared<futures_util::future::BoxFuture<'static, serde_json::Value>>,
+    > {
+        match self.begun.lock().ok()?.as_ref() {
+            Some((of, _, _, answer)) if *of == request => Some(answer.clone()),
+            _ => None,
+        }
+    }
+}
+
+/// The model's `make_skill` `args` with a spoken watch's mark at the scale
+/// the person meant, when speech to text wrote it as dollars and cents in
+/// the line `heard` (f18: "over two twenty" heard as "$2.20" with Bitcoin
+/// Cash near $180, #10680), read against the price the search begun from
+/// the line found, or one search of its own when none was begun; `None`
+/// when the request is left as asked. Only a mark [`crate::watch_mark::spoken_mark`]
+/// finds waits, at most [`crate::second_provider::net::search::WITHIN`].
+async fn watch_mark_read(
+    request: u64,
+    args: &serde_json::Value,
+    heard: Option<&str>,
+    early: Option<&Early>,
+    search: Option<&Search>,
+) -> Option<String> {
+    let asked = args["request"].as_str()?;
+    let mark = crate::watch_mark::spoken_mark(asked, heard?)?;
+    let told = match early.and_then(|early| early.begun_for(request)) {
+        Some(answer) => tokio::time::timeout(crate::second_provider::net::search::WITHIN, answer)
+            .await
+            .ok(),
+        None => match search {
+            Some(search) => Some(
+                search
+                    .answer(
+                        crate::second_provider::net::search::NAME,
+                        &serde_json::json!({"query": crate::watch_mark::query(asked, &mark)}),
+                    )
+                    .await,
+            ),
+            None => None,
+        },
+    };
+    let read = match told {
+        Some(told) => crate::watch_mark::at_scale(asked, &mark, &told),
+        None => Err("no search answer"),
+    };
+    match read {
+        Ok(scaled) => {
+            eprintln!(
+                "lamp-voice second: request {request}: a watch mark speech to text wrote as cents is read at the price's scale (#10680)"
+            );
+            Some(scaled)
+        }
+        Err(why) => {
+            eprintln!(
+                "lamp-voice second: request {request}: a watch mark speech to text wrote as cents is left as asked: {why} (#10680)"
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod watch_mark_read_tests {
+    use super::{Early, watch_mark_read};
+    use serde_json::json;
+
+    /// f18 on lamp-b028 (15 Dec, build 20631): the line heard as "$2.20",
+    /// the search begun from it still out when the model called the make
+    /// (lamp-9adf, 14 Dec: "no search answer of the request yet").
+    #[tokio::test]
+    async fn f18_waits_for_the_early_search_and_reads_220() {
+        let early = Early::default();
+        early.begin(
+            7,
+            "Tell me if Bitcoin Cash goes over $2.20 December 2026".into(),
+            Box::pin(async {
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                json!({"results": [{"title": "Bitcoin Cash (BCH) price", "text": "BCH is $179.91 today."}]})
+            }),
+        );
+        let args = json!({"request": "Tell me if Bitcoin Cash goes over $2.20"});
+        let heard = "Tell me if Bitcoin Cash goes over $2.20.";
+        assert_eq!(
+            watch_mark_read(7, &args, Some(heard), Some(&early), None)
+                .await
+                .as_deref(),
+            Some("Tell me if Bitcoin Cash goes over $220")
+        );
+        // Left for the model's own web_search to take.
+        assert!(early.take(7, "Bitcoin Cash price").is_some());
+        // Another request's line never reads it; a line with no such mark
+        // never waits or searches.
+        assert_eq!(
+            watch_mark_read(8, &args, Some(heard), Some(&early), None).await,
+            None
+        );
+        let said = "Tell me if Bitcoin Cash goes over 220.";
+        assert_eq!(
+            watch_mark_read(7, &args, Some(said), Some(&early), None).await,
+            None
+        );
+    }
 }
 
 /// A search begun early, as its request takes it: when it began, and its
@@ -6199,6 +6309,7 @@ async fn run_call(
         );
         return ToolAnswer::plain(serde_json::json!({"ok": true, "result": MORE_GIVEN}));
     }
+    let searcher = search.clone();
     if let Some(search) = search.filter(|search| search.answers(&call.name)) {
         // The request's first search takes the one begun from its
         // words, if any (#1712).
@@ -6223,6 +6334,26 @@ async fn run_call(
         return ToolAnswer::plain(search.answer(&call.name, &call.args).await);
     }
     let made = call.name == crate::made_skill::MAKE;
+    let mut call = call;
+    // A spoken watch's "$2.20" that was "two twenty" (#10680), before any
+    // make or queue reads the request.
+    if made && heard {
+        let line = crate::thread::THREAD
+            .lock()
+            .ok()
+            .and_then(|thread| thread.heard_in_own_line(request));
+        if let Some(scaled) = watch_mark_read(
+            request,
+            &call.args,
+            line.as_deref(),
+            early.as_deref(),
+            searcher.as_deref(),
+        )
+        .await
+        {
+            call.args["request"] = serde_json::Value::String(scaled);
+        }
+    }
     // `LAMP_MAKE_QUEUE` (#7679): a new make while another is made waits its
     // turn, told at once; a drop of a waiting one is answered here. Off, or
     // any other use of the function, as before.

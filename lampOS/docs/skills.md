@@ -8330,6 +8330,29 @@ the same code for both writers.
   `m4_the_agents_clock_task_that_fetches_is_made_the_middle_forms_watch`,
   `m4_the_agents_clock_task_whose_script_only_prints_is_made_the_middle_forms_watch`
   and `only_a_print_only_ungranted_clock_task_is_the_agents_hand_back`.
+- **A spoken watch's mark at the scale the person meant (#10680, f18):**
+  speech to text (`smart_format`) writes a spoken "two twenty" as "$2.20";
+  on lamp-b028 and lamp-74ff (11 to 15 Dec) "Tell me if Bitcoin Cash goes
+  over two twenty" was heard as 8 words (lamp-b028), the early search begun from them
+  was 53 characters (only "…over $2.20" with the month and year fits), and
+  the model made a watch on $2.20 with the coin near $180, told at once.
+  Before a spoken `make_skill` is made or queued
+  (`second_provider::worker::watch_mark_read`), a request whose one `$`
+  mark was written in the line heard with two digits after its point,
+  just after a level's word (over, above, past, exceed(s), beyond, under,
+  below) and with no change's word around it ("by", "in a day"), is read
+  against the price a search found (`watch_mark::at_scale`): the search
+  begun from the line, waited for up to `search::WITHIN` (3 s) and left
+  for the model's own `web_search` to take, or one search of its own
+  (`watch_mark::query`) when none was begun. The mark is read as 220 only
+  when a `$` figure in the results is within 10 times of 220, none is
+  within 10 times of 2.20, and at 220 the watch would not tell at once;
+  "XRP over two twenty" with XRP near $2.10 stays $2.20. Any other make
+  never waits or searches. Journal: `a watch mark speech to text wrote as
+  cents is read at the price's scale (#10680)` or `… is left as asked:
+  <reason> (#10680)`, fixed words, none of the person's. Tests:
+  `watch_mark::tests` and
+  `watch_mark_read_tests::f18_waits_for_the_early_search_and_reads_220`.
 - **A say of the make's own marker is never kept (lamp-9adf, 18 Nov:
   `zorbo-coin-price`, a say of "internet: current price of Zorbo coin"
   read aloud).** A `say` whose text begins, in any case after trimming,

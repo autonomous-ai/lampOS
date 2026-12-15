@@ -4514,6 +4514,28 @@ cả hai người viết.
   `a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
+- **Mốc của việc theo dõi nói bằng giọng theo đúng thang người nói muốn
+  (#10680, f18):** speech to text (`smart_format`) viết "two twenty" nói ra
+  thành "$2.20"; trên lamp-b028 và lamp-74ff (11 đến 15/12) "Tell me if
+  Bitcoin Cash goes over two twenty" được nghe thành 8 từ (lamp-b028), tìm kiếm sớm bắt
+  đầu từ chúng dài 53 ký tự (chỉ "…over $2.20" cộng tháng và năm là khớp),
+  và mô hình tạo việc theo dõi ở $2.20 khi đồng coin gần $180, nên báo ngay.
+  Trước khi một `make_skill` nói bằng giọng được tạo hay xếp hàng
+  (`second_provider::worker::watch_mark_read`), yêu cầu có đúng một mốc `$`
+  được viết trong dòng nghe được với hai chữ số sau dấu chấm, ngay sau một
+  từ chỉ mức (over, above, past, exceed(s), beyond, under, below) và không
+  có từ chỉ thay đổi quanh nó ("by", "in a day"), được đọc theo giá mà một
+  tìm kiếm đã thấy (`watch_mark::at_scale`): tìm kiếm bắt đầu từ dòng nghe
+  được, chờ tối đa `search::WITHIN` (3 s) và vẫn để `web_search` của mô
+  hình lấy, hoặc một tìm kiếm riêng (`watch_mark::query`) khi không có tìm
+  kiếm nào đã bắt đầu. Mốc chỉ được đọc thành 220 khi trong kết quả có một
+  số `$` trong khoảng 10 lần quanh 220, không số nào trong khoảng 10 lần
+  quanh 2.20, và ở 220 việc theo dõi không báo ngay; "XRP over two twenty"
+  khi XRP gần $2.10 vẫn là $2.20. Mọi lần tạo khác không chờ và không tìm
+  kiếm. Nhật ký: `a watch mark speech to text wrote as cents is read at the
+  price's scale (#10680)` hoặc `… is left as asked: <reason> (#10680)`, chữ
+  cố định, không có lời của người nói. Test: `watch_mark::tests` và
+  `watch_mark_read_tests::f18_waits_for_the_early_search_and_reads_220`.
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ
