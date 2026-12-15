@@ -819,11 +819,8 @@ async fn a_ninth_send_try_never_takes_the_first_ones_receipt() {
     );
 }
 
-/// The P3 on #5863: a finished clock call `call_0` is carried with its
-/// round, then a later round's send reuses the id `call_0` and is cut
-/// before it is carried. The held line still gets the send's own receipt
-/// under that id, beside the clock's, so the sent note matches what it is
-/// given.
+/// #5863: the clock and the send reuse a provider call id. Only the
+/// send receipt belongs to the fresh status request.
 #[tokio::test]
 async fn a_send_reusing_a_carried_calls_id_still_brings_its_receipt() {
     crate::person::set_private_room_for_test(Some(true));
@@ -907,13 +904,15 @@ async fn a_send_reusing_a_carried_calls_id_still_brings_its_receipt() {
             break;
         }
     }
-    let held = script.asked.lock().unwrap().last().cloned().unwrap();
-    assert!(
-        held.iter()
-            .any(|message| message.tool_call_id.as_deref() == Some("call_0")
-                && message.words().is_some_and(|told| told.contains("10:00"))),
-        "the clock's carried round stays: {held:?}"
-    );
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 3);
+    let clock = |message: &Message| {
+        message.tool_call_id.as_deref() == Some("call_0")
+            && message.words().is_some_and(|told| told.contains("10:00"))
+    };
+    assert!(asked[1].iter().any(clock), "the clock really used call_0");
+    let held = &asked[2];
+    assert!(!held.iter().any(clock), "the cut clock round stays dropped");
     assert!(
         held.iter()
             .any(|message| message.tool_call_id.as_deref() == Some("call_0")
@@ -944,8 +943,8 @@ async fn a_send_then_cut_forget_then_cut_never_restores_payload_or_repeats_send(
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
-                Ok("Go ahead and send it, then forget my face.".to_owned()),
-                Ok("Did it send?".to_owned()),
+                Ok("Go ahead and send it.".to_owned()),
+                Ok("Forget my face.".to_owned()),
                 Ok("Did it send?".to_owned()),
             ]
             .into(),
@@ -1046,7 +1045,7 @@ async fn a_send_then_cut_forget_then_cut_never_restores_payload_or_repeats_send(
         }
     })
     .await
-    .expect("the resumed words admit forget and block in its runner");
+    .expect("the fresh request admits forget and block in its runner");
     let before = script.asked.lock().unwrap().len();
     let prior = serde_json::to_string(&*script.asked.lock().unwrap()).unwrap();
     assert!(
@@ -1068,7 +1067,7 @@ async fn a_send_then_cut_forget_then_cut_never_restores_payload_or_repeats_send(
         }
     })
     .await
-    .expect("the second resumed turn completes");
+    .expect("the status request completes");
     assert_eq!(
         writes.load(Ordering::SeqCst),
         1,
@@ -1258,8 +1257,8 @@ async fn a_late_send_result_after_forget_updates_status_without_restoring_payloa
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
-                Ok("Go ahead and send it, then forget my face.".to_owned()),
-                Ok("Did it send?".to_owned()),
+                Ok("Go ahead and send it.".to_owned()),
+                Ok("Forget my face.".to_owned()),
                 Ok("Did it send?".to_owned()),
             ]
             .into(),
@@ -1367,7 +1366,7 @@ async fn a_late_send_result_after_forget_updates_status_without_restoring_payloa
         }
     })
     .await
-    .expect("the resumed words admit forget and block in its runner");
+    .expect("the fresh request admits forget and block in its runner");
     let before = script.asked.lock().unwrap().len();
     let prior = serde_json::to_string(&*script.asked.lock().unwrap()).unwrap();
     assert!(
@@ -1412,7 +1411,7 @@ async fn a_late_send_result_after_forget_updates_status_without_restoring_payloa
         }
     })
     .await
-    .expect("the second resumed turn completes");
+    .expect("the status request completes");
     assert_eq!(
         writes.load(Ordering::SeqCst),
         1,
@@ -1450,8 +1449,8 @@ async fn a_services_fallback_after_admitted_forget_keeps_status_without_private_
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
-                Ok("Go ahead and send it, then forget my face.".to_owned()),
-                Ok("Did it send?".to_owned()),
+                Ok("Go ahead and send it.".to_owned()),
+                Ok("Forget my face.".to_owned()),
                 Ok("Did it send?".to_owned()),
             ]
             .into(),
@@ -1579,7 +1578,7 @@ async fn a_services_fallback_after_admitted_forget_keeps_status_without_private_
         }
     })
     .await
-    .expect("the resumed words admit forget and block in its runner");
+    .expect("the fresh request admits forget and block in its runner");
     let before = script.asked.lock().unwrap().len();
     let prior = serde_json::to_string(&*script.asked.lock().unwrap()).unwrap();
     assert!(
@@ -1636,7 +1635,7 @@ async fn a_services_fallback_after_admitted_forget_keeps_status_without_private_
         }
     })
     .await
-    .expect("the second resumed turn completes");
+    .expect("the status request completes");
     assert_eq!(
         writes.load(Ordering::SeqCst),
         1,

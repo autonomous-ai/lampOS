@@ -9048,6 +9048,9 @@ async fn spoken(
     }
     // What was heard in this request is told as heard; the model is asked
     // with the words of the one it goes on from before them.
+    // A cut-off prefix can extend fresh words. A sound or detector-only
+    // call cannot replay the old request by itself.
+    let before = before.filter(|_| !text.trim().is_empty());
     let went_on = before
         .as_ref()
         .is_some_and(|before| !before.trim().is_empty());
@@ -9673,6 +9676,11 @@ async fn spoken(
             .as_ref()
             .is_some_and(|words| words.trim().is_empty())
     {
+        // The held turn drops the cut words without a replacement chat.
+        // Its unplayed answers must still leave the conversation history.
+        if let Some(cut) = &carried {
+            unsay_pieces(&shared, request, cut);
+        }
         if let Ok(mut last) = shared.held_last.lock() {
             *last = Some(request);
         }

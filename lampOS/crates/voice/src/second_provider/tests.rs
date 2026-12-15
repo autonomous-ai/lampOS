@@ -12311,11 +12311,8 @@ async fn stopped_words_are_never_joined_nor_answered_in_a_later_lines_place() {
             "the switch off: held after a stop, nothing answered either"
         );
     }
-    // As before without a stop: held, the cut words are answered.
-    assert_eq!(
-        asked_after(lines, soon, None, true, Comes::Cut).await,
-        Some(Message::user("Lamp, play some jazz"))
-    );
+    // A held line cannot substitute the interrupted request even without a stop.
+    assert_eq!(asked_after(lines, soon, None, true, Comes::Cut).await, None);
     for stop in [
         "Stop.",
         "Lamp, hold on.",
@@ -14598,17 +14595,14 @@ async fn a_wordless_interruption_never_replays_the_cut_round() {
                 text,
                 ..
             } if !text.is_empty() => said.push(text),
-            ProviderOutput::TurnComplete { request: 2, .. }
-            | ProviderOutput::TurnFailed { request: 2, .. } => break,
+            ProviderOutput::TurnComplete { request: 2, .. } => break,
+            ProviderOutput::TurnFailed { request: 2, .. }
+            | ProviderOutput::Audio { request: 2, .. } => panic!("expected a silent completion"),
             _ => {}
         }
     }
-    assert_eq!(
-        script.asked.lock().unwrap().len(),
-        2,
-        "a new round owns the answer"
-    );
-    assert_eq!(said.concat(), "It's ten.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "no replay");
+    assert!(said.is_empty(), "{said:?}");
 }
 
 /// #1712, item 4 (follows on): a line begun soon after the lamp's
@@ -17085,6 +17079,14 @@ async fn a_held_request_never_restarts_a_music_call() {
             ),
             ..Default::default()
         });
+        if called {
+            // The detector heard a new call, without any transcribed words.
+            script
+                .chats
+                .lock()
+                .unwrap()
+                .insert(1, vec![text("Hello."), Ok(ChatEvent::Done)]);
+        }
         let (engine, legacy, _) = scripted(script.clone());
         let boot = lamp_turn_owner::BootId::new([34; 16]).unwrap();
         let entered = Arc::new(tokio::sync::Notify::new());
@@ -17159,7 +17161,13 @@ async fn a_held_request_never_restarts_a_music_call() {
                 .any(|event| matches!(event, ProviderOutput::RequestedAudio { .. }))
         );
         assert_eq!(ordinary.load(Ordering::Relaxed), 0);
-        assert_eq!(script.asked.lock().unwrap().len(), 1);
+        {
+            let asked = script.asked.lock().unwrap();
+            assert_eq!(asked.len(), 1 + usize::from(called));
+            if called {
+                assert_eq!(asked[1].last(), Some(&Message::user(called_words())));
+            }
+        }
         engine.submit(start(3));
         engine.submit(audio(3, 1));
         engine.submit(end(3));
@@ -18529,12 +18537,12 @@ async fn unclear_music_handoff_cancels_the_pending_call_without_a_second_prompt(
     );
     let note = Message::system(crate::misheard_hum::NOTE);
     let asked = script.asked.lock().unwrap();
-    assert_eq!(asked.len(), 5);
+    assert_eq!(asked.len(), 3, "one cancelled chat and two fresh rounds");
     assert!(
         !asked.iter().any(|messages| messages.contains(&note)),
         "the carried branch never arms a hum note for the next request"
     );
-    assert_eq!(ordinary.load(Ordering::Relaxed), 1);
+    assert_eq!(ordinary.load(Ordering::Relaxed), 0);
     assert!(legacy.lock().unwrap().is_empty());
 }
 
@@ -19350,6 +19358,63 @@ fn only_the_routes_own_look_is_told_the_head_did_not_move() {
     let kept = super::look_turn_note(true, Some("the keys".into())).unwrap();
     assert!(kept.contains("the keys"));
     assert!(!kept.contains(super::HEAD_STILL_NOTE));
+}
+
+#[tokio::test]
+async fn a_cut_look_drops_its_still_and_note() {
+    const NOTE: &str = "private-picture-guidance";
+    let began = Arc::new(tokio::sync::Notify::new());
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![text("A mug."), Ok(ChatEvent::Done)],
+                vec![text("Three."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        chat_began: Some(began.clone()),
+        round_after: Mutex::new([Duration::from_secs(30), Duration::ZERO].into()),
+        ..Script::default()
+    });
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#).announcing(false);
+    *engine.shared.look_note.lock().unwrap() = Some((1, NOTE.to_owned()));
+    engine.submit(ProviderInput::Written {
+        search: false,
+        request: 2,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: Some(1),
+    });
+    tokio::time::timeout(Duration::from_secs(2), began.notified())
+        .await
+        .expect("picture sent");
+    assert!(engine.shared.look_answering.lock().unwrap().is_some());
+    engine.submit(start(3));
+    engine.retire_through(2);
+    assert!(engine.shared.look_answering.lock().unwrap().is_none());
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    let (look, words) = look_and_words(&mut engine).await;
+    assert!(look.is_none());
+    assert_eq!(words.concat(), "Three.");
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2);
+    let picture = serde_json::to_string(&asked[0]).unwrap();
+    let fresh = serde_json::to_string(&asked[1]).unwrap();
+    for private in [NOTE, "data:image/jpeg"] {
+        assert!(
+            picture.contains(private),
+            "missing original picture or note"
+        );
+        assert!(
+            !fresh.contains(private),
+            "interrupted look leaked to the next turn"
+        );
+    }
 }
 
 #[tokio::test]
