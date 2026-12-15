@@ -15,7 +15,7 @@ case_() {   # case_ NAME RC "+must|-mustnot ..." VAR=value ...
     case ${c:0:1} in +) grep -qF -- "${c:1}" <<<"$out" || ok=;; -) grep -qF -- "${c:1}" <<<"$out" && ok=;; esac; done <<<"$checks"
   if [[ -n $ok ]]; then PASS=$((PASS + 1)); echo "CASE $name: PASS"; else echo "CASE $name: FAIL (rc $r)"; echo "$out" | sed 's/^/    /'; fi; }
 rm -rf "$T/o"; case_ pair1-from-B 0 $'+restore-stable-lamp.sh 20631\n+hold 20631 17:15\n+pair 1 done\n-unrefuse' DRY_SEQ=20760 DRY_NOW=08:30 AB_ORDER=BA ONLY_PAIR=1
-case_ pair2-resume-unrefuses-before-climb 0 $'+unrefuse.sh 20760 20631\n+restore-stable-lamp.sh 20760\n+put-back OK: lamp-361f on 20760' DRY_SEQ=20631 DRY_HELD=1 DRY_REFUSED=20760 "DRY_NEXT=$DL" DRY_NOW=13:30 ONLY_PAIR=2 NOT_AFTER=16:45
+case_ pair2-resume-unrefuses-then-climbs 0 $'+unrefuse 20760\n+climbed: lamp-361f on 20760\n-restore-stable-lamp.sh 20760\n+put-back OK: lamp-361f on 20760' DRY_SEQ=20631 DRY_HELD=1 DRY_REFUSED=20760 "DRY_NEXT=$DL" DRY_NOW=13:30 ONLY_PAIR=2 NOT_AFTER=16:45
 rm -rf "$T/o"; case_ another-line-1 64 $'+REFUSED: \n-restore-stable' DRY_SEQ=20760 "DRY_NEXT=PUTBACK-STOP row-9784: look"
 rm -rf "$T/o"; case_ block-stopped-is-held 1 $'+HELD: block B1\n-put-back OK\n-release after' DRY_SEQ=20760 DRY_NOW=08:30 AB_ORDER=BA "DRY_BLOCK=STOPPED: put-back not OK"
 rm -rf "$T/o"; case_ restore-refused-is-held 1 $'+HELD: block A1 could not be put on 20631\n-row-9784.sh (plain' DRY_SEQ=20760 DRY_NOW=08:30 AB_ORDER=AB DRY_RESTORE_FAIL=1
@@ -23,4 +23,6 @@ rm -rf "$T/o"; case_ nap-before-move 1 $'+TIME: the move and block A1\n-restore-
 rm -rf "$T/o"; case_ hold-until-in-nap 64 '+is in the 12:30-13:30 nap' DRY_SEQ=20760 HOLD_UNTIL=12:45
 rm -rf "$T/o"; case_ found-held 64 '+already held' DRY_SEQ=20760 DRY_HELD=1
 rm -rf "$T/o"; case_ found-other-build 64 "+neither arm's build" DRY_SEQ=20500
+rm -rf "$T/o"; case_ climb-fails-is-held 1 $'+did not climb to 20760\n+HELD: block B1 could not be put on 20760\n-put-back OK' DRY_SEQ=20760 DRY_NOW=08:30 AB_ORDER=AB DRY_CLIMB_FAIL=1
+rm -rf "$T/o"; case_ stable-feed-not-B 64 $'+the stable feed names\n-restore-stable' DRY_SEQ=20760 DRY_STABLE=20800
 echo "DRY $PASS/$N PASS"; [[ $PASS == "$N" ]]

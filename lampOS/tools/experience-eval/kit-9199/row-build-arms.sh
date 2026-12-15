@@ -11,9 +11,12 @@
 #   PREP=1 (same OUT= later): draws the orders and makes only the first install (silent, before a nap).
 #   ONLY_PAIR=N (same OUT=): pair N alone. Between pairs the lamp stays pinned on its last build and -next line 1 stays
 #     the driver's, so nobody books it; the put-back and the report come after the last pair.
-#   DRY=1: prints every step, touches no lamp (DRY_SEQ, DRY_HELD, DRY_REFUSED, DRY_NEXT, DRY_NOW, DRY_BLOCK, DRY_RESTORE_FAIL stand in).
-# Builds (RL HOLD 15 Dec, P1-1): the stable feed names B. A drop to A uses FIFTH_REFUSE_FROM=1, so B is refused and
-# the updater does not climb back; before any climb to B, Fifth's unrefuse.sh drops that one .refused entry.
+#   DRY=1: prints every step, touches no lamp (DRY_SEQ, DRY_HELD, DRY_REFUSED, DRY_NEXT, DRY_NOW, DRY_BLOCK, DRY_RESTORE_FAIL, DRY_CLIMB_FAIL, DRY_STABLE stand in).
+# Builds (RL HOLDs 15 Dec): the stable feed must name B (checked at the start). A drop to A uses restore-stable-lamp.sh
+# with FIFTH_REFUSE_FROM=1, so B is refused and the updater does not climb back. A climb to B is the updater's own:
+# the pin released, Fifth's unrefuse.sh (under the lamp lock) drops the one .refused entry and restarts lamp-update,
+# then the driver waits up to CLIMB_CAP_MIN for installed = B with no switch under way (restore-stable-lamp.sh refuses
+# a climb, "older than").
 # Turn (P1-2): refuses unless -next line 1 is empty or the driver's; keeps line 1 "row-9784 (seventh) ... #10671"
 # (row-9784's turn guard reads it as its own); a block that does not end DONE leaves line 1 "HELD: row-build-arms
 # put-back STOP" and no put-back (a failed put-back stays held for a look, the Lead 13 Dec).
@@ -28,7 +31,9 @@ unset AB_BUILD_ARMS   # set only for this driver's own ab_report call, never for
 PAIRS=${PAIRS:-2} FIFTH=${FIFTH:-$HOME/lamp-rows/fifth} LOCK=${LOCK:-$HOME/lamp-rows/sixth/lamp-lock.sh}
 RESTORE=$FIFTH/kit-gate/restore-stable-lamp.sh FEED=$FIFTH/feedhold.sh UNREFUSE=$FIFTH/kit-ab-19649/unrefuse.sh
 HEX=${LAMP#lamp-} TURNF=${TURNF:-$HOME/lamp-rows/${LAMP#lamp-}-next}
-RESTORE_CAP_MIN=15 BLOCK_CAP_MIN=55   # a restore took under 10 min on Finn/Alex; a block of every scene ~40 min
+RESTORE_CAP_MIN=15 CLIMB_CAP_MIN=15   # a restore took under 10 min on Finn/Alex; the updater's own climb about as long
+export RUN_CAP_MIN=${RUN_CAP_MIN:-60}   # row-9784's hard cap for one block (a block of every scene ran ~37 min on Alex)
+BLOCK_CAP_MIN=$RUN_CAP_MIN
 [[ $PAIRS =~ ^[1-4]$ ]] || { echo "REFUSED: PAIRS=$PAIRS: 1..4"; exit 64; }
 [[ -z ${AB_ORDER:-} || $AB_ORDER == AB || $AB_ORDER == BA ]] || { echo "REFUSED: AB_ORDER is AB or BA"; exit 64; }
 for c in "$A_COMMIT" "$B_COMMIT"; do [[ $c =~ ^[0-9a-f]{40}$ ]] || { echo "REFUSED: a commit is 40 hex"; exit 64; }; done
@@ -45,6 +50,9 @@ mkdir -p "$OUT/blocks" || exit 1
 log() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/log.txt"; }
 do_() { log "+ $*"; [[ -n ${DRY:-} ]] && { [[ $1 != "$RESTORE" || -z ${DRY_RESTORE_FAIL:-} ]]; return; }; "$@"; }
 L() { ssh -o BatchMode=yes -o ConnectTimeout=8 "orangepi@$LAMP.local" "$@"; }
+stable_seq() { [[ -n ${DRY:-} ]] && { echo "${DRY_STABLE:-$B_SEQ}"; return; }
+  curl -fsS -m 15 https://cdn.autonomous.ai/lampos/stable/lampos-manifest.json | jq -r .manifest | base64 -d | jq -r .sequence; }
+switching() { [[ -n ${DRY:-} ]] && return 1; L 'test -e /var/lib/lampos-update/journal.json -o -e /var/lib/lampos-update/self.json'; }
 installed() { [[ -n ${DRY:-} ]] && { echo "${DRY_SEQ:-$B_SEQ}"; return; }; L 'sudo -n jq -r .installed.sequence /var/lib/lampos-update/state.json'; }
 refused() { [[ -n ${DRY:-} ]] && { [[ " ${DRY_REFUSED:-} " == *" $1 "* ]]; return; }
   L "sudo -n jq -e --argjson s $1 '[.refused[]? | .sequence] | index(\$s) != null' /var/lib/lampos-update/state.json" >/dev/null; }
@@ -59,24 +67,38 @@ in_time() {   # in_time CAP_MIN WHAT: refuse a step inside the nap or one that w
 DLINE="row-9784 (seventh) $LAMP: #10671 build arms, held by row-build-arms.sh between blocks (out $OUT)"
 turn_line() { [[ -n ${DRY:-} ]] && { echo "${DRY_NEXT:-}"; return; }; sed -n 1p "$TURNF" 2>/dev/null; }
 turn_set() { [[ -n ${DRY:-} ]] && { DRY_NEXT=$1; return; }; { echo "$1"; tail -n +2 "$TURNF" 2>/dev/null; } >"$TURNF.bam" && mv "$TURNF.bam" "$TURNF"; }
-turn_hold() { [[ $(turn_line) == "$DLINE" ]] || turn_set "$DLINE"; }
+turn_hold() {   # takes line 1 only when it is empty or the driver's (RL P2-1)
+  local t; t=$(turn_line); [[ $t == "$DLINE" ]] && return 0
+  [[ -z $t ]] && { turn_set "$DLINE"; return 0; }
+  LEAVE=; stop_held "line 1 became another's: '$t'"; return 1; }
 turn_free() { [[ $(turn_line) == "$DLINE" ]] || return 0; [[ -n ${DRY:-} ]] && { DRY_NEXT=; return; }
   tail -n +2 "$TURNF" >"$TURNF.bam"; mv "$TURNF.bam" "$TURNF"; }
 STOPPED=   # set when the lamp must stay as it is for a look
-stop_held() { STOPPED=1; turn_set "HELD: row-build-arms put-back STOP ($1): look at $LAMP before any row (out $OUT)"; log "HELD: $1"; }
+stop_held() {   # a non-driver line 1 is kept below the HELD line, as row-9784's turn_stop does
+  local t h="HELD: row-build-arms put-back STOP ($1): look at $LAMP before any row (out $OUT)"; STOPPED=1; t=$(turn_line)
+  if [[ -n ${DRY:-} ]]; then DRY_NEXT=$h
+  else { echo "$h"; [[ -n $t && $t != "$DLINE" ]] && echo "$t"; tail -n +2 "$TURNF" 2>/dev/null; } >"$TURNF.bam" && mv "$TURNF.bam" "$TURNF"; fi
+  log "HELD: $1"; }
 on_build() {   # on_build SEQ COMMIT: the lamp on SEQ, its feed pinned there, read back. rc 2 = not started (time)
   local now; now=$(installed)
   if [[ $now != "$1" ]]; then
-    in_time "$RESTORE_CAP_MIN" "the move to $1" || return 2
+    in_time $(( $1 < now ? RESTORE_CAP_MIN : CLIMB_CAP_MIN )) "the move to $1" || return 2
     if held; then do_ "$LOCK" "$LAMP" run seventh seventh "release for build $1" -- "$FEED" "$LAMP" release || return 1; dry_set hold 0; fi
     if (( $1 < now )); then   # a drop: refuse the build it leaves, so the stable feed cannot climb back mid-block
       ( cd "$FIFTH/kit-gate" && RESTORE_LAMP=$LAMP RESTORE_GW=$GW FIFTH_REFUSE_FROM=1 do_ "$RESTORE" "$1" "$2" ) || return 1
       dry_set refuse "$now"
-    else                      # a climb: the refused entry goes first, then the restore
+    else                      # a climb: the updater's own, to the stable feed's build
+      [[ $(stable_seq) == "$1" ]] || { log "REFUSED: the stable feed does not name $1"; return 1; }
       if refused "$1"; then
-        log "+ unrefuse.sh $1 $now on $LAMP"; [[ -n ${DRY:-} ]] || L "bash -s $1 $now" <"$UNREFUSE" >>"$OUT/log.txt" 2>&1 || return 1
-        dry_set unrefuse "$1"; fi
-      ( cd "$FIFTH/kit-gate" && RESTORE_LAMP=$LAMP RESTORE_GW=$GW FIFTH_REFUSE_FROM=0 do_ "$RESTORE" "$1" "$2" ) || return 1
+        do_ "$LOCK" "$LAMP" run seventh seventh "unrefuse $1" -- bash -c "ssh -o BatchMode=yes -o ConnectTimeout=8 orangepi@$LAMP.local 'bash -s $1 $now' <'$UNREFUSE'" || return 1
+        dry_set unrefuse "$1"
+      else do_ "$LOCK" "$LAMP" run seventh seventh "climb to $1" -- ssh -o BatchMode=yes -o ConnectTimeout=8 "orangepi@$LAMP.local" 'sudo -n systemctl restart lamp-update' || return 1; fi
+      local end=$(( SECONDS + (${DRY:+0}${DRY:-$CLIMB_CAP_MIN}) * 60 ))
+      [[ -n ${DRY:-} ]] && { [[ -z ${DRY_CLIMB_FAIL:-} ]] && DRY_SEQ=$1; }
+      until [[ $(installed) == "$1" ]] && ! switching; do
+        (( SECONDS < end )) || { log "REFUSED: $LAMP did not climb to $1 within $CLIMB_CAP_MIN min (on $(installed))"; return 1; }
+        sleep 15; done
+      log "climbed: $LAMP on $1 by its updater"
     fi
     dry_set seq "$1"
   fi
@@ -102,8 +124,9 @@ fi
 [[ $(grep -c . "$OUT/order.txt") == "$PAIRS" ]] || { log "REFUSED: $OUT/order.txt has not $PAIRS pairs"; exit 64; }
 [[ -z ${ONLY_PAIR:-} || ( $ONLY_PAIR =~ ^[1-4]$ && $ONLY_PAIR -le $PAIRS ) ]] || { log "REFUSED: ONLY_PAIR=$ONLY_PAIR"; exit 64; }
 FOUND_COMMIT=$([[ $FOUND == "$A_SEQ" ]] && echo "$A_COMMIT" || echo "$B_COMMIT")
+[[ $(stable_seq) == "$B_SEQ" ]] || { log "REFUSED: the stable feed names '$(stable_seq)', not B $B_SEQ"; exit 64; }
 log "#10671 build arms on $LAMP: A $A_SEQ ${A_COMMIT:0:10}, B $B_SEQ ${B_COMMIT:0:10}, found $FOUND, $PAIRS pairs, not after $NOT_AFTER"
-turn_hold
+turn_hold || exit 1
 putback() {   # back to the found build, unpinned, the turn line freed; never after a STOP
   [[ -n $STOPPED ]] && return 1
   local r; NOT_AFTER=23:59 on_build "$FOUND" "$FOUND_COMMIT"; r=$?
@@ -113,7 +136,7 @@ putback() {   # back to the found build, unpinned, the turn line freed; never af
 }
 # P2-3: a driver killed between blocks still puts back (or leaves the lamp HELD); a pause between pairs does not.
 LEAVE=putback
-trap '[[ $LEAVE == putback ]] && { LEAVE=; putback; }' EXIT
+trap '[[ $LEAVE == putback ]] && { LEAVE=; putback; }; [[ $LEAVE == held ]] && { LEAVE=; stop_held "the driver stopped during a block"; }' EXIT
 trap 'exit 130' INT TERM HUP
 if [[ -n ${PREP:-} ]]; then
   a=$(head -n 1 "$OUT/order.txt" | cut -c8)
@@ -134,21 +157,21 @@ for ((p = ${ONLY_PAIR:-1}; p <= ${ONLY_PAIR:-$PAIRS}; p++)); do
     in_time "$BLOCK_CAP_MIN" "block $a$p" || { RC=1; break 2; }
     log "block $a$p on $seq: row-9784.sh (plain, the installed build as is)"
     if [[ -n ${DRY:-} ]]; then r="RESULT: ${DRY_BLOCK:-DONE}: dry out /nonexistent"; log "+ LAMP=$LAMP $HERE/row-9784.sh"
-    else r=$(LAMP=$LAMP "$HERE/row-9784.sh" 2>&1 | tee -a "$OUT/rows.txt" | grep '^RESULT:' | tail -n 1); fi
+    else LEAVE=held; r=$(LAMP=$LAMP "$HERE/row-9784.sh" 2>&1 | tee -a "$OUT/rows.txt" | grep '^RESULT:' | tail -n 1); LEAVE=putback; fi
     log "block $a$p: $r"
     if [[ $r != "RESULT: DONE"* ]]; then
       RC=1; [[ $r == "RESULT: REFUSED"* ]] && break 2   # refused before its lock: nothing on the lamp moved
       LEAVE=; stop_held "block $a$p: ${r:8:120}"; break 2; fi
-    turn_hold   # row-9784 clears its line 1 at its end; the driver's comes straight back
+    turn_hold || { RC=1; break 2; }   # row-9784 clears its line 1 at its end; the driver's comes straight back
     [[ -n ${DRY:-} ]] && continue
     d=${r##* out }; j=$(ls "$d"/"$seq"-baseline-*.json 2>/dev/null | grep -v '\.plays\.json$' | head -n 1)
     [[ -n $j ]] || { log "VOID: block $a$p has no $seq-baseline block in $d"; RC=1; break 2; }
     s=${j##*-baseline-}; s=${s%.json}
     cp "$j" "$OUT/blocks/$seq-ab-$a$p-$s.json" && cp "${j%.json}.journal" "$OUT/blocks/$seq-ab-$a$p-$s.journal" || { RC=1; break 2; }
     # P2-4: B's call and question are one line; 0 answered of B's lines means the lamp did not take them as one.
-    nb=$(python3 -c 'import json,sys; l=[x for x in json.load(open(sys.argv[1])).get("lines",[]) if x.get("scene")=="B"]; print(sum(x.get("outcome")=="answered" for x in l), len(l))' "$j")
-    log "block $a$p scene B answered $nb"
-    [[ ${nb%% *} != 0 ]] || { log "VOID: scene B answered 0 of ${nb##* } on $seq: the call and its line were not taken as one"; RC=1; break 2; }
+    nb=$(python3 -c 'import json,sys,collections as c; l=[x for x in json.load(open(sys.argv[1])).get("lines",[]) if x.get("scene")=="B"]; n=c.Counter(x.get("outcome") for x in l); print(n["answered"]+n["late"], len(l), dict(n))' "$j")
+    log "block $a$p scene B answered or late $nb"
+    set -- $nb; (( $1 >= 5 )) || { log "VOID: scene B answered or late $1 of $2 on $seq (< 5): the call and its line were not taken as one"; RC=1; break 2; }
   done
 done
 if [[ $RC == 0 && -n ${ONLY_PAIR:-} && $ONLY_PAIR != "$PAIRS" ]]; then
