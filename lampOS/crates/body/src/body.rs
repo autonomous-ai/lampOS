@@ -5506,6 +5506,9 @@ struct Plan {
     old_since: Duration,
     replace: bool,
     source: Option<Source>,
+    /// The look is done: the carry is settled and taken in the next step, so
+    /// that no one step pays for the end of the look and the settling.
+    ready: Option<(crate::blend::Carry, crate::blend::Table)>,
 }
 
 /// The most the arm's lead may add in the look-ahead: only a move is led, and
@@ -8560,6 +8563,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             old_since,
                             replace,
                             source: asked_source,
+                            ready: None,
                         });
                     }
                     let earlier = pending;
@@ -8626,10 +8630,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     Some(Err(None))
                 } else if !(upright && !yielding && paused.is_none()) {
                     Some(Err(Some(crate::blend::Why::Interrupted)))
+                } else if let Some(ready) = plan.ready.take() {
+                    Some(Ok(ready))
                 } else {
-                    plan.look
-                        .walk(&frame, crate::blend::SLICE_TICKS)
-                        .map(|done| done.map_err(Some))
+                    match plan.look.walk(&frame, crate::blend::SLICE_TICKS) {
+                        Some(Ok(ready)) => {
+                            plan.ready = Some(ready);
+                            None
+                        }
+                        other => other.map(|done| done.map_err(Some)),
+                    }
                 };
                 match verdict {
                     None => planning = Some(plan),
