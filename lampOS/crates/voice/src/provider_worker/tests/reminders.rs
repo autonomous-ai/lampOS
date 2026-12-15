@@ -885,7 +885,6 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
         seen_posture: false,
         seen_voice_offer: false,
         desk_time: false,
-        shutdown_from_app: false,
         head: crate::without_a_tool::Head::None,
         services: None,
         decline: true,

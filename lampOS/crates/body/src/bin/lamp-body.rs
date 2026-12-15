@@ -1847,11 +1847,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .ok()
         .map(lamp_body::stand_in::StandIn::on);
     // Put to sleep by a hand on its head (`voice/mute`, #1362): it folds
-    // now and takes nothing new until woken. Only with `LAMP_HEAD_TOUCH=on`;
-    // looked at with the moods.
-    let mut sleep = lamp_body::sleep_in::enabled_from_environment()
-        .then(|| lamp_bus::Bus::from_environment().ok())
-        .flatten()
+    // now and takes nothing new until woken. Checked alongside the moods.
+    let mut sleep = lamp_bus::Bus::from_environment()
+        .ok()
         .map(lamp_body::sleep_in::SleepIn::on);
     let asleep = std::cell::Cell::new(false);
     // What the test input (`--sleep-from`) last said, so its journal line is written when it changes, not on every step

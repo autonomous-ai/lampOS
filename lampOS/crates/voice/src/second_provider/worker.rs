@@ -22331,7 +22331,6 @@ mod tests {
                     told.text.ends_with(&crate::without_a_tool::told(
                         false,
                         false,
-                        false,
                         crate::without_a_tool::Head::None
                     )),
                     "{}",

@@ -755,8 +755,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     // Spoken turns are always given the weather's function (#10210).
     search.push(super::super::net::weather::declaration());
     let declared = super::super::worker::chat_tools(&settings, &search, false);
-    let told =
-        crate::without_a_tool::for_declared(&declared, settings.shutdown_from_app, settings.head);
+    let told = crate::without_a_tool::for_declared(&declared, settings.head);
     let described = declared
         .iter()
         .find(|tool| tool.name == crate::made_skill::MAKE)

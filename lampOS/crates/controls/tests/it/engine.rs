@@ -233,9 +233,8 @@ fn two_and_five_second_tiers_are_feedback_until_genuine_release() {
         assert!(rig.events.is_empty());
     }
     rig.button(10_011_000, 0, false);
-    assert_eq!(rig.kinds(), vec![Gesture::LongPress]);
-    assert_eq!(rig.events[0].intent, ControlIntent::SoftwareMute);
-    assert_eq!(rig.events[0].duration_us, 10_001_000);
+    assert!(rig.events.is_empty(), "the touch path owns shutdown");
+    assert!(rig.engine.tick(10_011_000).state.latest_mute.is_none());
 }
 
 #[test]
@@ -1061,22 +1060,16 @@ fn delayed_base_sample_and_ticks_cannot_cross_a_hold_tier_without_acquisition() 
     assert!(stale.gestures.is_empty());
 }
 
-/// #3697: with the shutdown switch on, the legacy engine (the voice's mute
-/// in touch mode) asks no mute for a hold of 5 s or more, which is the touch
-/// path's shutdown or its cancel; under 5 s the mute is as before, and off,
-/// every hold of 2 s or more is.
+/// A long hold belongs to the power path, even when cancelled.
 #[test]
-fn with_the_shutdown_switch_a_hold_of_five_seconds_or_more_is_no_mute() {
-    for (on, held, mute) in [
-        (true, 1_000_000, false),
-        (true, 3_000_000, true),
-        (true, 6_000_000, false),
-        (true, 20_000_000, false),
-        (false, 6_000_000, true),
-        (false, 20_000_000, true),
+fn a_hold_of_five_seconds_or_more_is_no_mute() {
+    for (held, mute) in [
+        (1_000_000, false),
+        (3_000_000, true),
+        (6_000_000, false),
+        (20_000_000, false),
     ] {
         let mut rig = Rig::new(config());
-        rig.engine.set_shutdown(on);
         rig.button(10_000, 0, true);
         rig.to(9_000 + held);
         rig.button(10_000 + held, 0, false);
@@ -1085,6 +1078,6 @@ fn with_the_shutdown_switch_a_hold_of_five_seconds_or_more_is_no_mute() {
             .iter()
             .filter(|event| event.intent == ControlIntent::SoftwareMute)
             .count();
-        assert_eq!(mutes, usize::from(mute), "on {on}, held {held}");
+        assert_eq!(mutes, usize::from(mute), "held {held}");
     }
 }

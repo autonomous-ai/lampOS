@@ -8407,3 +8407,19 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+## Giữ để ngủ
+
+Kỹ năng lõi `hold-to-sleep` dùng quyền `hold_to_sleep` và bảng
+`[hold_to_sleep]` đóng gói cùng Voice. Không có công cụ cho mô hình.
+Voice đọc bảng khi khởi động, bỏ qua thao tác giữ trong lúc hướng dẫn
+thiết lập và kiểm tra yêu cầu đánh thức trước khi lưu trạng thái ngủ.
+Nếu có lời báo, đèn nói khi tay đặt yên trên đầu đủ 3 giây. Với nút
+hoặc đế, đèn chỉ nói trong hội thoại khi thả sau từ 2 đến dưới 5 giây.
+
+Khi hai vùng cảm ứng lần lượt được chạm riêng ít nhất 40 ms mỗi vùng,
+lần đổi đầu tiên đã loại thao tác giữ cho đến lúc thả tay. Vuốt trong
+một vùng không phân biệt được với đặt tay yên. Ba lần đổi trong 1,2 giây
+vẫn kích hoạt hai kỹ năng `head-pat` và `head-pat-wiggle`. Đẩy đầu đèn
+hủy lần chạm. Nút chính từ 5 đến 15 giây yêu cầu tắt nguồn. Nút chìm
+từ 1 đến dưới 4 giây mở thiết lập, từ 5 giây yêu cầu đặt lại.

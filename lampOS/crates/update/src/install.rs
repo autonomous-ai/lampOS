@@ -432,6 +432,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "bedtime-morning",
     // When the lamp sleeps at night (#940): Expression's built-in trigger,
     // moved into a skill. On, as the built-in sleep was.
+    "hold-to-sleep",
     "night-sleep",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -725,6 +726,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
+    skill_file!("hold-to-sleep", "skill.toml"),
+    skill_file!("hold-to-sleep", "SKILL.md"),
     skill_file!("night-sleep", "skill.toml"),
     skill_file!("night-sleep", "SKILL.md"),
     skill_file!("not-feeling-well", "skill.toml"),

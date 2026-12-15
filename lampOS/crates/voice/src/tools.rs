@@ -346,10 +346,6 @@ pub struct Settings {
     /// The person at the desk may ask how long they have sat there
     /// ([`crate::desk_time`], `LAMP_DESK_TIME=on`, #7694).
     pub desk_time: bool,
-    /// The app's off button turns the lamp off (`LAMP_SHUTDOWN=on`,
-    /// shutdown.md): only then is a model with no `prepare_to_unplug` told
-    /// to say so ([`crate::without_a_tool`], #4595).
-    pub shutdown_from_app: bool,
     /// What touching this lamp's head does, for the one line the model is
     /// told of it ([`crate::without_a_tool::Head`], #8635): set from the
     /// worker's `--head-touch` and `--head-sleep`, never by these flags.
@@ -420,9 +416,6 @@ pub fn arguments_from_environment() -> Vec<String> {
         std::env::var(crate::sleep_asked::ENVIRONMENT)
             .ok()
             .as_deref(),
-    ));
-    flags.extend(crate::without_a_tool::arguments(
-        std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
     flags.extend(crate::seen_yes::arguments_or(
         std::env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
@@ -662,12 +655,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::sleep_asked::FLAG
     {
         settings.sleep_asked = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::without_a_tool::SHUTDOWN_FLAG
-    {
-        settings.shutdown_from_app = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -4090,7 +4077,6 @@ mod tests {
             seen_posture: false,
             seen_voice_offer: false,
             desk_time: true,
-            shutdown_from_app: false,
             head: crate::without_a_tool::Head::None,
             services: None,
             decline: true,
@@ -4447,7 +4433,6 @@ mod tests {
                 seen_posture: false,
                 seen_voice_offer: false,
                 desk_time: false,
-                shutdown_from_app: false,
                 head: crate::without_a_tool::Head::None,
                 services: None,
                 decline: true,
@@ -7225,16 +7210,14 @@ mod tests {
     }
 
     /// #6543: the seen activity functions are declared and routed with their
-    /// flags, taken after the shutdown's,
-    /// and a yes with no offer just before keeps nothing.
+    /// flags, and a yes with no offer just before keeps nothing.
     #[test]
     fn the_seen_activity_yes_is_the_voices_own_and_only_the_owners() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
-        let mut flags = crate::without_a_tool::arguments(Some("on"));
-        flags.extend(crate::seen_yes::arguments(Some("on"), Some("on")));
+        let mut flags = crate::seen_yes::arguments(Some("on"), Some("on"));
         flags.extend(untouched.clone());
         let (on, rest) = take(&flags).unwrap();
-        assert!(on.seen_activity && on.seen_posture && on.seen_voice_offer && on.shutdown_from_app);
+        assert!(on.seen_activity && on.seen_posture && on.seen_voice_offer);
         assert_eq!(rest, untouched);
         let (off, _) = take(&untouched).unwrap();
         assert!(!off.seen_activity);

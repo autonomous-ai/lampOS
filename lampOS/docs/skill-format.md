@@ -176,8 +176,8 @@ or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in
 turn are a light show (`show`), or a `task` step's code.
 
-**The lamp's own tables.** `[unplug]`, `[onboarding]` and `[startle]`
-need a core grant (`prepare_unplug`, `onboarding`, `startle`), so only a
+**The lamp's own tables.** `[unplug]`, `[onboarding]`, `[hold_to_sleep]` and `[startle]`
+need a core grant (`prepare_unplug`, `onboarding`, `hold_to_sleep`, `startle`), so only a
 `kind = "core"` skill may have them. `[limits]` (needs `output_limits`),
 `[news]` and `[reminder]` (each with its `say = { from = … }`) are used
 only by the lamp's own skills today. Each is checked by the part that reads
@@ -440,7 +440,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
-- `core`: `onboarding`, `prepare_unplug`, `sleep` and `startle`, for core skills only.
+- `core`: `onboarding`, `prepare_unplug`, `sleep`, `hold_to_sleep` and `startle`, for core skills only.
 
 ### The gaps
 

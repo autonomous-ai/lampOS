@@ -44,7 +44,8 @@ Environment=LAMP_BUS=on
 Environment=LAMP_EXPRESSION_BODY=on
 # A hand held on the head puts the lamp to sleep (#711): while the voice says so (voice/mute), the
 # body folds now, whoever is in front of it (#1362).
-Environment=LAMP_HEAD_TOUCH=on
+# Reader version for the updater's pairing check.
+X-LampOS-HeadReader=1
 # A long strain or a fast-warming joint sits the arm down; twice within an hour seats it until a head hold (#4501, #4899).
 # A lamp seated hot stands again by itself once cool (50 for 5 min), once an hour; a seat says one line (#7281).
 # A strain sit-down's rest ends folded until someone asks it up, a hot one once it has cooled (#7344, body.md).

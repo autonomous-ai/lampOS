@@ -722,6 +722,10 @@
       "$ref": "#/$defs/core_table",
       "description": "The onboarding walk; needs the onboarding core grant; checked by lamp-voice."
     },
+    "hold_to_sleep": {
+      "$ref": "#/$defs/core_table",
+      "description": "Bundled hold bindings checked by Voice with the hold_to_sleep grant."
+    },
     "startle": {
       "$ref": "#/$defs/core_table",
       "description": "The startle's move; needs the startle core grant; checked by lamp-expression."
@@ -860,6 +864,7 @@
               "onboarding",
               "prepare_unplug",
               "sleep",
+              "hold_to_sleep",
               "startle"
             ]
           }
