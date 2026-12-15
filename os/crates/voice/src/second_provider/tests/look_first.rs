@@ -430,6 +430,7 @@ fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
                 look: true,
                 look_of: None,
                 quoted: false,
+                news: false,
             });
             asked_of(&mut engine).await;
             spoken
