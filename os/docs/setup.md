@@ -390,7 +390,7 @@ lamp-setup reset-now`). That unit, in this order:
    history, logins and anything else go; the work root `work` (each
    spoken turn's folder, #9671) is kept, emptied. Gemini CLI's
    (`/var/lib/lampos-gemini`, #10676) the same, `home` keeping only its
-   system settings `settings.json`, written again as the install's text
+   settings `.gemini/settings.json`, written again as the install's text
    (no sign-in is kept there: Gemini CLI signs in with the forwarder token
    its namespace gives it, #10688, and its home is a fresh tmpfs each run;
    anything else under `home` goes). The Hermes a pin

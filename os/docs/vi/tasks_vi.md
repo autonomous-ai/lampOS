@@ -3894,8 +3894,10 @@ nhập qua forwarder của đèn, không cần key cá nhân (Lead trên #10676;
 của forwarder là #10688): lamp-tasks không đưa gì cho nó, namespace của nó
 (`gemini-ns`) đọc token của forwarder như của Codex và Claude Code và đưa
 vào `GEMINI_API_KEY`, với forwarder là `GOOGLE_GEMINI_BASE_URL`, nên một lần
-chạy qua Harness cũng đăng nhập như vậy. Cài đặt hệ thống của nó chọn đăng
-nhập bằng API key đó và nén hội thoại ở 10% ngữ cảnh mà Gemini CLI tưởng là
+chạy qua Harness cũng đăng nhập như vậy. Cài đặt người dùng của nó
+(`~/.gemini/settings.json` trong home mới; không phải cài đặt hệ thống, vì
+Gemini CLI bỏ qua tệp đó khi chủ không phải uid 0, như trong user namespace
+của nó) chọn đăng nhập bằng API key đó và nén hội thoại ở 10% ngữ cảnh mà Gemini CLI tưởng là
 của model (`model.compressionThreshold` 0.1, khoảng 105K token, dưới ~128K
 của DeepSeek sau forwarder; docs/install.md, "Gemini CLI on the lamp").
 Store có việc của Gemini CLI được ghi là schema 10 (`SCHEMA` trong

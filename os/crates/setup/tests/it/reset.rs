@@ -3725,6 +3725,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             pai_update::claude_install::HOME,
             pai_update::gemini_install::PLACE,
             pai_update::gemini_install::HOME,
+            pai_update::gemini_install::SETTINGS_DIR,
         ]
     );
     // The agents' work folder (`hermes_install::WORK`) is the plan's, and
@@ -3902,14 +3903,16 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         // A turn's folder in the work root (#9671): gone, the root kept.
         ("var/lib/lampos-codex/work/turn-1/notes.md", false),
         ("var/lib/lampos-claude/work/turn-1/CLAUDE.md", false),
-        // Gemini CLI's (#10676): its program and system settings kept, a
-        // person's sign-in and a turn's folder gone.
+        // Gemini CLI's (#10676): its program and settings kept, a person's
+        // sign-in, a turn's folder and the settings of before #10685's fix
+        // gone.
         (
             "var/lib/lampos-gemini/npm/node_modules/@google/gemini-cli/bundle/gemini.js",
             true,
         ),
-        ("var/lib/lampos-gemini/home/settings.json", true),
+        ("var/lib/lampos-gemini/home/.gemini/settings.json", true),
         ("var/lib/lampos-gemini/home/.gemini/oauth_creds.json", false),
+        ("var/lib/lampos-gemini/home/settings.json", false),
         ("var/lib/lampos-gemini/work/turn-1/GEMINI.md", false),
     ];
     for (file, _) in files {
@@ -3930,7 +3933,8 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         pai_update::claude_install::SEED_TEXT
     );
     assert_eq!(
-        fs::read_to_string(root.path("var/lib/lampos-gemini/home/settings.json")).unwrap(),
+        fs::read_to_string(root.path(pai_update::gemini_install::CONFIG.trim_start_matches('/')))
+            .unwrap(),
         pai_update::gemini_install::CONFIG_TEXT
     );
     for work in [

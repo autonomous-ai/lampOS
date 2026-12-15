@@ -694,7 +694,9 @@ its own. It signs in through the lamp's forwarder with no personal key
 Code's, and gives it as `GEMINI_API_KEY`; its home is a fresh tmpfs each
 run. A round takes it out only when lamp-update has no
 Harness (`LAMP_HARNESS_AT_ONBOARDING` off), as only then is
-OpenClaw off; with it on (the product default) nothing takes it out, and a factory reset
+OpenClaw off; that round takes out every tap engine there (Codex, Claude
+Code and Gemini CLI alike) and, once none is left,
+`lamp-skill-start-dir.service`, by design; with it on (the product default) nothing takes it out, and a factory reset
 keeps its program (`npm/`) and settings. A Remove in the app
 (`engines.uninstall`, #9648) is not built yet. The package unpacks to
 98,895,589 B (the npm registry's `dist.unpackedSize` for 0.73.0); the 2 GiB

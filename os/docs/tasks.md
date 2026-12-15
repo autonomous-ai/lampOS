@@ -7188,7 +7188,9 @@ forwarder, with no personal key (the Lead on #10676; the forwarder's
 route is #10688): lamp-tasks gives it nothing, its namespace (`gemini-ns`)
 reads the forwarder token as Codex's and Claude Code's do and gives it as
 `GEMINI_API_KEY`, with the forwarder as `GOOGLE_GEMINI_BASE_URL`, so a
-run through Harness signs in the same way. Its system settings select
+run through Harness signs in the same way. Its user settings
+(`~/.gemini/settings.json` in its fresh home; not system settings, which
+Gemini CLI skips when not owned by uid 0, as in its user namespace) select
 that API-key sign-in and compress the conversation at 10% of what Gemini
 CLI takes for the model's context (`model.compressionThreshold` 0.1,
 about 105K tokens, under the ~128K DeepSeek has behind the forwarder;

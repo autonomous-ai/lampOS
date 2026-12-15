@@ -1594,7 +1594,9 @@ nào tự cài. Nó đăng nhập qua bộ chuyển tiếp của đèn, không c
 Claude Code, và đưa vào `GEMINI_API_KEY`; home của nó là một tmpfs mới mỗi
 lần chạy. Vòng cập nhật chỉ gỡ nó khi lamp-update
 không có Harness (`LAMP_HARNESS_AT_ONBOARDING` tắt), vì chỉ khi đó
-OpenClaw mới tắt; khi công tắc đó bật (mặc định của sản phẩm) thì không có gì gỡ nó, và khôi phục cài
+OpenClaw mới tắt; vòng đó gỡ mọi engine của nút bấm đang có (Codex, Claude
+Code và Gemini CLI như nhau) và, khi không còn engine nào,
+`lamp-skill-start-dir.service`, theo thiết kế; khi công tắc đó bật (mặc định của sản phẩm) thì không có gì gỡ nó, và khôi phục cài
 đặt gốc vẫn giữ chương trình (`npm/`) và tệp cài đặt. Nút gỡ trong ứng dụng
 (`engines.uninstall`, #9648) chưa có. Gói giải nén 98.895.589 B
 (`dist.unpackedSize` của npm cho 0.73.0); mức trống tối thiểu 2 GiB chưa đo

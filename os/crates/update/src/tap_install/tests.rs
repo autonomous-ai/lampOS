@@ -488,7 +488,7 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     // Gemini CLI (#10676): signs in through the lamp's forwarder (#10688),
     // its token read as Codex's and Claude Code's and given as
     // GEMINI_API_KEY, the forwarder its base URL; no other Google key. Its
-    // system settings (root's, read-only) take the API key, compress at
+    // user settings (root's, read-only) take the API key, compress at
     // 10% of the context, and turn off auto-update, its notice, usage
     // statistics and telemetry.
     let gemini = ns_text(&gemini_install::ENGINE, Shown::default());
@@ -501,10 +501,7 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     ] {
         assert!(gemini.contains(word), "{word}");
     }
-    assert!(gemini.contains(&format!(
-        " GEMINI_CLI_SYSTEM_SETTINGS_PATH={} GEMINI_TELEMETRY_ENABLED=false ",
-        gemini_install::CONFIG
-    )));
+    assert!(gemini.contains(" GEMINI_TELEMETRY_ENABLED=false "));
     let settings: serde_json::Value = serde_json::from_str(gemini_install::CONFIG_TEXT).unwrap();
     assert_eq!(
         settings,
@@ -1203,14 +1200,48 @@ fn the_agents_config_is_pinned_read_only_and_its_home_fresh() {
         claude_install::ENGINE.seeds,
         &[(claude_install::SEED, claude_install::SEED_TEXT)]
     );
-    // Gemini CLI's system settings are root's text, pinned, in its home.
+    // Gemini CLI's user settings are root's text, pinned, in its home.
     assert_eq!(
         gemini_install::ENGINE.config,
         &[(gemini_install::CONFIG, gemini_install::CONFIG_TEXT)]
     );
+}
+
+/// #10685's ROW: Gemini CLI 0.73.0 skips a system settings file not owned
+/// by uid 0 (`core/src/utils/security.ts`), and in the namespace's user
+/// namespace root's file is not, so the API-key sign-in was lost and
+/// `gemini -p` exited 41. Its settings are its user settings,
+/// `$HOME/.gemini/settings.json`, that folder made in the fresh home before
+/// they are written, and no `GEMINI_CLI_SYSTEM_SETTINGS_PATH` is given.
+#[test]
+fn gemini_reads_its_settings_from_its_home() {
     assert_eq!(
         gemini_install::CONFIG,
-        format!("{}/settings.json", gemini_install::HOME)
+        format!("{}/.gemini/settings.json", gemini_install::HOME)
+    );
+    assert_eq!(
+        gemini_install::CONFIG,
+        format!("{}/settings.json", gemini_install::SETTINGS_DIR)
+    );
+    assert!(!gemini_install::RUN_LINES.contains("GEMINI_CLI_SYSTEM_SETTINGS_PATH"));
+    let text = ns_text(&gemini_install::ENGINE, Shown::default());
+    assert!(!text.contains("GEMINI_CLI_SYSTEM_SETTINGS_PATH"));
+    let made = format!(
+        "mkdir -p {home}/.gemini || fail \"no {home}/.gemini\"\n",
+        home = gemini_install::HOME
+    );
+    let at = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("no {needle}"));
+    // Made in the fresh tmpfs home, not the lamp's own folder under it.
+    let fresh = format!(
+        "mount -t tmpfs -o size=256m,mode=0700,nosuid,nodev none {} ",
+        gemini_install::HOME
+    );
+    assert!(at(&fresh) < at(&made));
+    assert!(at(&made) < at(&format!("cat > {} <<", gemini_install::CONFIG)));
+    // Codex's config is in its home itself: no folder made for it.
+    assert!(
+        !ns_text(&codex_install::ENGINE, Shown::default())
+            .contains("mkdir -p /var/lib/lampos-codex/home")
     );
 }
 
