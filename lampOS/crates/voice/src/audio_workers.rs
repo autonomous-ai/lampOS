@@ -734,12 +734,11 @@ fn capture_loop<D: CaptureDevice>(
     // stays closed.
     let mut speaker_gone = false;
     let mut started = false;
-    // With LAMP_VOICE_UNSTARTED_FRAME_DROP=on (#7224), a reopened
+    // After a gap (#7224), a reopened
     // microphone sends nothing until the speaker's clock has started again,
     // as the first start waits for it: the speaker may re-prime on the
     // same fresh authority.
-    let mut reopen_hold =
-        crate::unstarted_frames::ReopenHold::new(crate::unstarted_frames::from_environment());
+    let mut reopen_hold = crate::unstarted_frames::ReopenHold::default();
     let mut last_tick = Instant::now();
     channels.control.send(WorkerEvent::Ready)?;
     // With LAMP_STALLS=on, a pass or an overrun wait of 50 ms or more is
