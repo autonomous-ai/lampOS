@@ -3627,10 +3627,12 @@ pub(crate) mod tests {
                 let _ = writeln!(stream, "{reply}");
             }
         });
+        let bus = page.off.with_file_name("bus");
+        crate::skills::tests::tell_catalog(&page, &bus);
         skills::Places {
             localtime: runs_file.with_file_name("no-localtime"),
             timezone: runs_file.with_file_name("no-timezone"),
-            folder: page.folder,
+            bus: Some(bus),
             off: page.off,
             runs: runs_file,
             voice,

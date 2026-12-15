@@ -2210,8 +2210,8 @@ Every report has:
   file or its service, which lamp-update checks too; a query that fails says
   nothing. Off (the switch unset), the field is left out and nothing is
   asked. An added field, so still `lamp-report/1`. Health also adds
-  `skills`, the skills counted, when the skills folder was read ("Skills,
-  counted", below).
+  `skills`, the skills counted, when `lamp-skills` keeps a
+  `skills/catalog` to count them from ("Skills, counted", below).
 - **`crash`** adds `unit`, `result` (systemd's `$SERVICE_RESULT`:
   `exit-code`, `signal`, `core-dump`, `watchdog`, `timeout`, `oom-kill`,
   `start-limit-hit`, or `other`), `exit_code` (with `$EXIT_CODE=exited`),
@@ -2301,7 +2301,7 @@ words or files, nor a made skill's SHA-256.
 
 | Field | What | Read from |
 |---|---|---|
-| `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | the skills folder with `lamp-skills`' own loader and its off file, as the skills page reads them; a made skill's maker from its own card |
+| `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | `lamp-skills`' kept `skills/catalog` (#10709): each folder of its own skills folder, loaded or not, with its source as its run counts name it (a made skill's maker from its own card), and its off file; never a walk of the folder |
 | `day.runs` | runs that day (the lamp's local day), by source | `lamp-skills`' running totals, `runs.json` in its `--state-dir` (`skills.md`, "Runs, counted"), made skills' by the maker on each card |
 | `day.store`, `day.store_rest` | the Store's runs that day by package SHA-256 (`installed_from`), the 50 most run, the rest summed | the same file |
 | `day.made_by_voice`, `day.made_by_app` | asks to make a skill that day, by voice and from the owner's app: `kept` (a made skill kept), `on` (put on, at once since #5977), `refused` (made nothing), `left_off` (kept and couldn't be put on, or asked about before #5977 and not put on) | the voice's running totals per maker (`counts.json` beside the made skills), asked on its app-make socket with `{"counts": {}}`, within 1 s; a voice from before it counted the app's says only `made_by_voice` |

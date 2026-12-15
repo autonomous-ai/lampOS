@@ -4,10 +4,11 @@
 //! enums and a Store package's SHA-256 only, never a skill's name, words or
 //! files. Read only with the person's yes, at a health report.
 //!
-//! - **On, and kept but not on**, by [`Source`]: read from the skills folder
-//!   with `lamp-skills`' own loader and its off file, as the skills page
-//!   reads them. A made skill's maker is the one on its own card
-//!   (`made_by`, [`lamp_skills::usage::made_by`]), so nothing else is asked.
+//! - **On, and kept but not on**, by [`Source`]: read from `lamp-skills`'
+//!   kept `skills/catalog` (#10709), each folder's source as its run counts
+//!   name it, and its off file. A made skill's maker is the one on its own
+//!   card (`made_by`, [`lamp_skills::usage::made_by`]), so nothing else is
+//!   asked.
 //! - **Runs**, by [`Source`], and by Store package: `lamp-skills`' running
 //!   totals ([`lamp_skills::usage::RUNS_FILE`] in its `--state-dir`), made
 //!   skills' split by the same card.
@@ -24,8 +25,6 @@
 //! never a day still going, so two reports never tell a run apart. The
 //! first reading only begins the count, so nothing from before it is put on
 //! one day; a total that went down (a file begun again) counts from 0.
-use lamp_skills::SkillKind;
-use lamp_skills::usage::{Maker, Source as Found};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,8 +150,9 @@ pub struct Reading {
 /// Where the lamp's skills and their counts are read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Places {
-    /// `lamp-skills`' folder.
-    pub folder: PathBuf,
+    /// The bus `lamp-skills` keeps `skills/catalog` on; the lamp's
+    /// (`Bus::from_environment`) when none.
+    pub bus: Option<PathBuf>,
     /// Its off file, in its `--state-dir`.
     pub off: PathBuf,
     /// Its runs' totals, in the same folder.
@@ -178,7 +178,7 @@ impl Places {
         let page = crate::skills::Places::product();
         Self {
             runs: page.off.with_file_name(lamp_skills::usage::RUNS_FILE),
-            folder: page.folder,
+            bus: None,
             off: page.off,
             voice: crate::make_skill::SOCKET.into(),
             manage: page.manage,
@@ -206,46 +206,40 @@ fn local_day(now_s: u64, offset_minutes: i32) -> u64 {
     u64::try_from(local.div_euclid(DAY_S as i64)).unwrap_or_default()
 }
 
-/// A reading of `places` at `now_s`; `None` when the skills folder can't
-/// be read.
+/// A reading of `places` at `now_s`; `None` when `lamp-skills` keeps no
+/// `skills/catalog` (#10709) to count the skills from.
 pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
-    fs::read_dir(&places.folder).ok()?;
-    let made = |maker: Maker| match maker {
-        Maker::Voice => Source::MadeVoice,
-        Maker::App => Source::MadeApp,
-        Maker::Unknown => Source::MadeUnknown,
+    let bus = match &places.bus {
+        Some(root) => lamp_bus::Bus::new(root),
+        None => lamp_bus::Bus::from_environment(),
     };
-    let of = |found: &Found| match found {
-        Found::Core => Source::Core,
-        Found::Store(_) => Source::Store,
-        Found::Made(maker) => made(*maker),
-        Found::Pushed => Source::Pushed,
-        Found::Other => Source::Other,
-    };
+    let catalog: lamp_msgs::SkillCatalog = bus
+        .ok()?
+        .latest(lamp_msgs::SkillCatalog::TOPIC)
+        .ok()??
+        .parse()
+        .ok()?;
     let off = off_names(&places.off);
     let mut reading = Reading {
         offset_minutes: offset_minutes(places, now_s),
         ..Reading::default()
     };
-    for (folder, loaded) in lamp_skills::load_each(&places.folder) {
-        let (source, on) = match &loaded {
-            Ok(skill) => (
-                of(&lamp_skills::usage::source_of(skill, &folder)),
-                skill.enabled
-                    && !off.contains(&skill.name)
-                    && (skill.kind != SkillKind::Addon || places.addons),
-            ),
-            // One that doesn't load is kept, and not on.
-            Err(_) => {
-                let installed = lamp_skills::package::installed_from(&folder);
-                let source = match (&installed, lamp_skills::usage::made_by(&folder)) {
-                    (Some(installed), _) if installed.from_store => Source::Store,
-                    (_, Some(maker)) => made(maker),
-                    _ => Source::Other,
-                };
-                (source, false)
-            }
+    // The lamp's own folder's skills: a pushed one is no skill of it.
+    for skill in catalog.skills.iter().filter(|skill| !skill.pushed) {
+        let source = match skill.source.as_deref() {
+            Some("core") => Source::Core,
+            Some("store") => Source::Store,
+            Some("made_voice") => Source::MadeVoice,
+            Some("made_app") => Source::MadeApp,
+            Some("made_unknown") => Source::MadeUnknown,
+            Some("pushed") => Source::Pushed,
+            _ => Source::Other,
         };
+        // One that doesn't load is kept, and not on.
+        let on = skill.loads
+            && skill.enabled
+            && !off.contains(&skill.name)
+            && (skill.kind.as_deref() != Some("addon") || places.addons);
         let counts = if on {
             &mut reading.on
         } else {
@@ -740,8 +734,9 @@ mod tests {
         use std::sync::atomic::Ordering;
         let page = crate::skills::tests::places("made-split");
         let runs = page.off.with_file_name(lamp_skills::usage::RUNS_FILE);
+        let bus = page.off.with_file_name("bus");
         let silent = Places {
-            folder: page.folder.clone(),
+            bus: Some(bus.clone()),
             off: page.off.clone(),
             runs: runs.clone(),
             // Nothing listens: the voice doesn't answer.
@@ -768,6 +763,8 @@ mod tests {
         });
         let make = |name: &str, front: &str| {
             crate::skills::tests::skill(&page, name, name, front, "[permissions]\nbody = true");
+            // lamp-skills says the folder at its next load.
+            crate::skills::tests::tell_catalog(&page, &bus);
         };
         let counting = lamp_skills::usage::Counting::default();
         let run = |name: &str, times: u64| {
@@ -786,6 +783,11 @@ mod tests {
             [Source::MadeApp, Source::MadeVoice, Source::MadeUnknown]
                 .map(|source| runs.by_source.get(&source).copied().unwrap_or_default())
         };
+        // A folder lamp-skills hasn't said yet is not counted: the counts
+        // are the catalog's, never a walk of the folder (#10709).
+        crate::skills::tests::skill(&page, "unsaid", "unsaid", "", "[permissions]\nbody = true");
+        assert_eq!(read(&answering, NOW), None);
+        fs::remove_dir_all(page.folder.join("unsaid")).unwrap();
         make("first-app", "made: here\nmade_by: app\n");
         make("from-before", "made: here\n");
         run("first-app", 3);

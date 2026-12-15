@@ -202,6 +202,11 @@ pub struct CatalogSkill {
     /// `skill.toml`'s `enabled`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enabled: bool,
+    /// Where it came from: `core`, `store`, `made_voice`, `made_app`,
+    /// `made_unknown`, `pushed` or `other`, as `lamp-skills`' run counts
+    /// name them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// `core`, `installable` or `addon`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,

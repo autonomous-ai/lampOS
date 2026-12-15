@@ -7052,6 +7052,7 @@ pub fn catalog_of(
                     folder: folder.to_string_lossy().into_owned(),
                     pushed: !folder.starts_with(root),
                     loads: loaded.is_ok(),
+                    source: Some(usage::folder_source(folder, loaded).key().to_owned()),
                     ..CatalogSkill::default()
                 };
                 match loaded {

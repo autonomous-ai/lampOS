@@ -95,6 +95,34 @@ pub fn source_of(skill: &crate::Skill, folder: &Path) -> Source {
     }
 }
 
+impl Source {
+    /// Its name on `skills/catalog` (#10709), as [`Totals`] names its counts.
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::Core => "core",
+            Self::Store(_) => "store",
+            Self::Made(Maker::Voice) => "made_voice",
+            Self::Made(Maker::App) => "made_app",
+            Self::Made(Maker::Unknown) => "made_unknown",
+            Self::Pushed => "pushed",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// A folder's source, loaded or not: [`source_of`] for one that loads; for
+/// one that does not, the Store's by its install record, else made here by
+/// its card, else other.
+pub fn folder_source(folder: &Path, loaded: &Result<crate::Skill, String>) -> Source {
+    match loaded {
+        Ok(skill) => source_of(skill, folder),
+        Err(_) => match crate::package::installed_from(folder) {
+            Some(installed) if installed.from_store => Source::Store(installed.sha256),
+            _ => made_by(folder).map_or(Source::Other, Source::Made),
+        },
+    }
+}
+
 /// A skill folder's maker, when its `SKILL.md` says `made: here` in its
 /// front matter: `made_by: voice` or `made_by: app` ([`Maker`]), or
 /// `written: app` (a skill written in the app); [`Maker::Unknown`] when it

@@ -1222,6 +1222,22 @@ pub mod tests {
         }
     }
 
+    /// What `lamp-skills` keeps on `skills/catalog` (#10709) for `places`'
+    /// folder, as its load says it, on the bus at `bus`.
+    pub fn tell_catalog(places: &Places, bus: &Path) {
+        let each = lamp_skills::load_each(&places.folder);
+        lamp_bus::Bus::new(bus)
+            .unwrap()
+            .publisher_declared(
+                lamp_msgs::SkillCatalog::TOPIC,
+                &lamp_msgs::SkillCatalog::declaration(),
+                "skills",
+            )
+            .unwrap()
+            .publish_json(1, &lamp_skills::catalog_of(&places.folder, &each))
+            .unwrap();
+    }
+
     /// The manage helper on `places.manage`, a real Unix socket on a short
     /// `/tmp` path: each connection answered by `lamp_skills::package::asked`
     /// over the folder, as systemd's `Accept=yes` hands one to `lamp-skills

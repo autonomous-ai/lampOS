@@ -114,6 +114,7 @@ fn the_catalog_is_said_at_the_start_and_again_after_an_install_and_a_remove() {
     assert!(tea.loads && tea.enabled && !tea.pushed, "{tea:?}");
     assert_eq!(tea.tool.as_deref(), Some("tea_time"));
     assert_eq!(tea.version.as_deref(), Some("1.2.0"));
+    assert_eq!(tea.source.as_deref(), Some("other"));
     assert_eq!(tea.description, "Says hello for tea-time.");
     assert_eq!(Path::new(&tea.folder), root.join("skills/tea-time"));
     // A folder put on, and one that does not load, are said at the next load.

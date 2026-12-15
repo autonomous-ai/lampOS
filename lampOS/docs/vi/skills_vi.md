@@ -8418,4 +8418,7 @@ byte), tool, và các topic mà trigger của nó theo dõi. Công bố lúc kh�
 và lại mỗi lần nạp thấy thư mục đổi, nên một lần cài, gỡ, cập nhật hay đẩy
 được báo trong vòng 2 giây. Thư mục vẫn là nơi lưu: ai cần một tệp thì đọc
 nó ở đường dẫn danh mục đưa. Danh mục quá giới hạn của bus bỏ mô tả trước,
-rồi bỏ các thư mục cuối, đếm trong `left_out`.
+rồi bỏ các thư mục cuối, đếm trong `left_out`. Mỗi thư mục cũng ghi
+`source` (nguồn) như bộ đếm lượt chạy gọi tên (`core`, `store`, `made_voice`,
+`made_app`, `made_unknown`, `pushed`, `other`). Báo cáo sức khoẻ của
+`lamp-cloud` đếm kỹ năng từ danh mục này thay vì duyệt thư mục.
