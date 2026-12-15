@@ -1219,3 +1219,77 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
         text(&wrong.stderr)
     );
 }
+
+#[test]
+fn services_and_actions_discover_only_complete_typed_declarations() {
+    let root = Root::new();
+    let bus = root.bus();
+    let list = |command: &str| {
+        let output = run(&root, &[command]);
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    for cmd in ["services", "actions"] {
+        assert_eq!(list(cmd), "");
+        assert_eq!(run(&root, &[cmd, "extra"]).status.code(), Some(2));
+        assert_eq!(run(&root, &[cmd, "--count", "2"]).status.code(), Some(2));
+    }
+    assert!(!root.0.exists());
+
+    // Declarations survive their publisher. No value, subscriber or
+    // running server is required to inspect the graph.
+    let declare = |topic: &str, ty: &str, version, kind| {
+        bus.publisher_declared(topic, &Declaration::new(ty, version, kind), "fixture")
+            .unwrap();
+    };
+    let event = |topic, ty| declare(topic, ty, 1, Kind::Event);
+    event("memory/recall/request", "lamp_msgs/RecallRequest");
+    event("memory/recall/reply", "lamp_msgs/RecallReply");
+    event("memory/remember/request", "lamp_msgs/RememberRequest");
+    event("misc/bad/request", "lamp_msgs/BadRequest");
+    event("misc/bad/reply", "lamp_msgs/OtherReply");
+    event("misc/version/request", "lamp_msgs/OlderRequest");
+    declare("misc/version/reply", "lamp_msgs/OlderReply", 2, Kind::Event);
+    event("misc/kind/request", "lamp_msgs/OtherRequest");
+    declare("misc/kind/reply", "lamp_msgs/OtherReply", 1, Kind::Latest);
+    event("misc/request", "lamp_msgs/Request");
+    event("misc/reply", "lamp_msgs/Reply");
+    // A matching pair or a whole action in another package is unrelated.
+    event("demo/ping/request", "lamp_msgs/other/PingRequest");
+    event("demo/ping/reply", "lamp_msgs/other/PingReply");
+    event("demo/run/goal/request", "other/RunGoalRequest");
+    event("demo/run/goal/reply", "other/RunGoalReply");
+    event("demo/run/cancel/request", "other/RunCancelRequest");
+    event("demo/run/cancel/reply", "other/RunCancelReply");
+    event("demo/run/feedback", "other/RunFeedback");
+    event("demo/run/result", "other/RunResult");
+    declare("demo/run/status", "other/RunStatus", 1, Kind::Latest);
+    event("misc/broken/request", "lamp_msgs/BrokenRequest");
+    event("misc/broken/reply", "lamp_msgs/BrokenReply");
+    fs::write(root.0.join("misc/broken/reply/declaration"), "{").unwrap();
+    assert_eq!(list("services"), "memory/recall type=lamp_msgs/Recall\n");
+
+    event("voice/say/goal/request", "lamp_msgs/SayGoalRequest");
+    event("voice/say/goal/reply", "lamp_msgs/SayGoalReply");
+    event("voice/say/cancel/request", "lamp_msgs/SayCancelRequest");
+    event("voice/say/cancel/reply", "lamp_msgs/SayCancelReply");
+    event("voice/say/feedback", "lamp_msgs/SayFeedback");
+    event("voice/say/result", "lamp_msgs/SayResult");
+    assert_eq!(list("actions"), "");
+    declare("voice/say/status", "lamp_msgs/SayStatus", 1, Kind::Latest);
+    assert_eq!(list("actions"), "voice/say type=lamp_msgs/Say\n");
+    assert_eq!(
+        list("services"),
+        "memory/recall type=lamp_msgs/Recall\nvoice/say/cancel type=lamp_msgs/SayCancel\nvoice/say/goal type=lamp_msgs/SayGoal\n"
+    );
+    // Seven paths alone do not make an action. The status must be
+    // latest, and every member must belong to the same action type.
+    let status = root.0.join("voice/say/status/declaration");
+    for wrong in [
+        Declaration::new("lamp_msgs/SayStatus", 1, Kind::Event),
+        Declaration::new("lamp_msgs/MoveStatus", 1, Kind::Latest),
+    ] {
+        fs::write(&status, serde_json::to_vec(&wrong).unwrap()).unwrap();
+        assert_eq!(list("actions"), "");
+    }
+}

@@ -218,3 +218,46 @@ fn a_lamp_with_no_slide_permits_only_with_its_marker_and_a_fresh_observation() {
         good
     );
 }
+
+/// The camera's grant (`voice/camera_permit`, #10152): its exact JSON, a
+/// receipt's token only with a no that asks for one, its declaration, and the
+/// one writer the eyes take it from (the permit socket's caller check, #10556).
+#[test]
+fn the_camera_permit_is_the_voices_alone_and_reads_as_sent() {
+    use lamp_msgs::CameraPermit;
+    let yes = CameraPermit {
+        allowed: true,
+        close_receipt: None,
+    };
+    assert_eq!(serde_json::to_string(&yes).unwrap(), r#"{"allowed":true}"#);
+    let close = CameraPermit {
+        allowed: false,
+        close_receipt: Some(7),
+    };
+    assert_eq!(
+        serde_json::to_string(&close).unwrap(),
+        r#"{"allowed":false,"close_receipt":7}"#
+    );
+    for value in [yes, close] {
+        assert_eq!(
+            serde_json::from_slice::<CameraPermit>(&serde_json::to_vec(&value).unwrap()).unwrap(),
+            value
+        );
+    }
+    assert!(serde_json::from_str::<CameraPermit>(r#"{"camera":true}"#).is_err());
+    assert_eq!(CameraPermit::TOPIC, "voice/camera_permit");
+    let declared = CameraPermit::declaration();
+    assert_eq!(
+        lamp_msgs::declaration_of(CameraPermit::TOPIC),
+        Some(declared.clone())
+    );
+    assert_eq!(declared.kind, lamp_bus::Kind::Latest);
+    assert_eq!(
+        (declared.period_ms, declared.lifespan_ms),
+        (Some(500), Some(1_500))
+    );
+    assert_eq!(
+        CameraPermit::WRITERS,
+        [lamp_bus::Writer::new("lamp-voice.service", "root")]
+    );
+}

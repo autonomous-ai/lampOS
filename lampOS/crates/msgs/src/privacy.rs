@@ -131,8 +131,55 @@ impl MicrophonePrivacy {
     }
 }
 
+/// Whether the camera may be open: the voice's grant to the eyes
+/// (`voice/camera_permit`, #10152; until then the datagrams on the eyes'
+/// `permit.sock`). The voice says `allowed` every 0.5 s while the microphone
+/// is permitted, and `allowed: false` once, at once, when it is not; the
+/// eyes close the camera on a no, or when no yes has come for 1.5 s. After a
+/// no it may ask the eyes for a receipt of that close (`close_receipt`, its
+/// token, #1802), which the eyes say on `eyes/camera_closed` once the camera
+/// is shut. Carries nothing of a person.
+///
+/// It is the camera's gate, so its writer is checked: the eyes take it only
+/// from [`CameraPermit::WRITERS`], as the kernel names each message's sender
+/// (`lamp_bus::Bus::subscribe_from`), and never from the kept file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CameraPermit {
+    /// Yes, the camera may be open now; no, it must close now.
+    pub allowed: bool,
+    /// With a no: the voice's token for this close, for the eyes' receipt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_receipt: Option<u64>,
+}
+
+impl CameraPermit {
+    pub const TYPE: &str = "lamp_msgs/CameraPermit";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/camera_permit";
+    /// A yes is said this often while it holds.
+    pub const PERIOD: Duration = Duration::from_millis(500);
+    /// A yes older than this has run out: the eyes close the camera.
+    pub const LIFESPAN: Duration = Duration::from_millis(1_500);
+    /// The one unit the eyes take it from: the voice's service run as root
+    /// (`deploy/product/lamp-voice.service`), as the permit socket's caller
+    /// check had it (#10556). Root in another unit, a part run as `lampos`,
+    /// a login shell and the voice's name in a login user's own units are
+    /// refused.
+    pub const WRITERS: &'static [lamp_bus::Writer] =
+        &[lamp_bus::Writer::new("lamp-voice.service", "root")];
+
+    /// Kept, said twice a second while it holds, and good for 1.5 s: the
+    /// eyes read only its datagrams, never the kept file, which any group
+    /// member could write.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::PERIOD)
+            .lasting(Self::LIFESPAN)
+    }
+}
+
 /// The eyes' receipt that the camera was closed for one close the voice
-/// asked about (`{"close_receipt":N}` on the permit socket, #1802): sent
+/// asked about (`close_receipt` on `voice/camera_permit`, #1802): sent
 /// once the camera is shut, never while it is open. `released` says that
 /// the last stop of the capture device returned without a fault (STREAMOFF,
 /// buffers freed, file closed); a camera never opened since start is
@@ -163,5 +210,6 @@ pub fn privacy_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (MicrophonePrivacy::TOPIC, MicrophonePrivacy::declaration()),
         (CameraClosed::TOPIC, CameraClosed::declaration()),
+        (CameraPermit::TOPIC, CameraPermit::declaration()),
     ]
 }

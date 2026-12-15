@@ -5762,7 +5762,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   path over 200 bytes) and the `/run` paths used instead; by any other
   build, that the variable is ignored. Gone from the eyes since (#10152):
   their own still for a look. A `{"look_full":ID}` (or
-  `{"look_full":ID,"side":N}`) on their permit socket asks nothing, and
+  `{"look_full":ID,"side":N}`) on their permit socket (itself gone since
+  #10152: the grant is `voice/camera_permit`) asked nothing, and
   `--full-look-file PATH` and `--full-look-movement on|off`, which units
   from before pass, are each taken once and ignored with one journal line
   at start; the eyes write neither `/run/lampos-eyes/look.jpg` nor

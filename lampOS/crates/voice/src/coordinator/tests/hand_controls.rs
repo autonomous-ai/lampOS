@@ -2770,11 +2770,10 @@ fn a_really_closed_reading_is_not_ridden() {
 #[test]
 fn a_ridden_gap_gives_the_camera_and_the_eyes_nothing_until_it_reopens() {
     let said = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let nobody = std::path::PathBuf::from(format!("/tmp/lvw-eyes-{}.sock", std::process::id()));
+    let nobody = std::path::PathBuf::from(format!("/tmp/lvw-eyes-{}", std::process::id()));
     TEST_EYES.with(|eyes| {
         *eyes.borrow_mut() = Some(
-            crate::body_link::EyesLink::to(nobody)
-                .unwrap()
+            crate::body_link::EyesLink::on(lamp_bus::Bus::new(&nobody).unwrap())
                 .logging(said.clone()),
         )
     });
@@ -2782,6 +2781,7 @@ fn a_ridden_gap_gives_the_camera_and_the_eyes_nothing_until_it_reopens() {
     let (ran, _) = gap_run(1_500_000, (300_000, 600_000), None);
     RIG_CAMERA.with(|on| on.set(false));
     TEST_EYES.with(|eyes| eyes.borrow_mut().take());
+    let _ = std::fs::remove_dir_all(&nobody);
     let (gap_at, _) = gap_marks(&ran, "began")[0];
     let (open_at, _) = gap_marks(&ran, "reopened")[0];
     let said = said.lock().unwrap().clone();
@@ -3346,6 +3346,17 @@ impl lamp_ring::FrameSink for DiscardFrames {
     }
 }
 
+// A thinking turn has neither queued samples nor active speaker authority.
+fn still_thinking() -> (Controller, Option<Reply>) {
+    let (mut owner, mut current, _) = active_reply();
+    owner
+        .playback_ended(now(), current.playback.take().unwrap())
+        .unwrap();
+    current.had_audio = false;
+    current.pcm.clear();
+    (owner, Some(current))
+}
+
 /// The reviewer on #1244: the ring's face after a head tap follows the
 /// voice's hum, so only the hum's own frames may be marked `listening`. A
 /// tap that hums: the first frame the ring is asked for is. A tap refused
@@ -3375,12 +3386,6 @@ fn only_the_hums_own_ring_frames_are_marked_listening() {
     assert_eq!(cue["plays"], true, "{cue}");
     let frames = listening(&hummed);
     assert_eq!(frames.first(), Some(&true), "{frames:?}");
-    let still_thinking = || {
-        let (owner, mut current, _) = active_reply();
-        current.had_audio = false;
-        current.playback = None;
-        (owner, Some(current))
-    };
     let refused = run_loop_ringed(
         head_tap,
         still_thinking,
@@ -4433,12 +4438,6 @@ fn a_wakes_capture_readiness_must_arrive_before_its_original_deadline() {
 #[test]
 fn a_tap_while_the_lamp_is_still_thinking_keeps_its_answer_and_does_not_hum() {
     // Still thinking: the tap is noted, the answer kept, no hum.
-    let still_thinking = || {
-        let (owner, mut current, _) = active_reply();
-        current.had_audio = false;
-        current.playback = None;
-        (owner, Some(current))
-    };
     let ran = run_loop_with(head_tap, still_thinking, false, Clocking::Stepped);
     let cue = ran
         .trace
@@ -4494,12 +4493,6 @@ fn head_tap_cue_decision_to_speaker_dispatch_latency() {
 #[test]
 fn a_head_touch_while_the_lamp_is_still_thinking_asks_nothing() {
     // Its answer has no sound yet: a pat on the head must not throw it away.
-    let still_thinking = || {
-        let (owner, mut current, _) = active_reply();
-        current.had_audio = false;
-        current.playback = None;
-        (owner, Some(current))
-    };
     let (trace, left, _) = run_until_fault(head_controls, still_thinking);
     assert!(left.is_some(), "the answer is kept");
     assert!(!trace.iter().any(|row| row["kind"] == "hand_control_cancel"));

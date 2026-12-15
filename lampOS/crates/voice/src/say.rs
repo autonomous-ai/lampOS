@@ -20,7 +20,7 @@
 //!   reminder has: the keeper's pause, nobody being heard and nothing owed
 //!   or under way, the speaker free; and a quiet since the last turn of
 //!   [`QUIET_US`], or [`URGENT_QUIET_US`] from [`URGENT_FROM`] up. With
-//!   [`WAITS_ENVIRONMENT`] (#8773), a say under [`URGENT_FROM`] nobody
+//!   the after-talk hold (#8773), a say under [`URGENT_FROM`] nobody
 //!   asked for also waits out a talk with the lamp, as `voice/state` says
 //!   it, and [`HOLD_AFTER_TALK_US`] after it ends ([`Talk`],
 //!   [`Says::hold_for_talk`]), told nothing meanwhile, its life paused, and
@@ -164,6 +164,7 @@
 //!
 //! Nothing of what is said is logged: the skill's name, the priority and
 //! the outcome only.
+mod action;
 mod alone_guard;
 mod observe;
 pub mod tts_cache;
@@ -248,32 +249,12 @@ pub const URGENT_FROM: u8 = 8;
 /// news (`crate::task_news::QUIET_US`).
 pub const QUIET_US: u64 = crate::task_news::QUIET_US;
 /// Quiet since the last turn before an urgent say.
-pub const URGENT_QUIET_US: u64 = 1_000_000;
+pub const URGENT_QUIET_US: u64 = crate::task_news::PAUSE_US;
 
-/// The quiet since the last turn a say at `priority` waits for.
-fn quiet_for(priority: u8) -> u64 {
-    if priority >= URGENT_FROM {
-        URGENT_QUIET_US
-    } else {
-        QUIET_US
-    }
-}
-
-/// Where the coordinator reads whether a skill's say nobody asked for
-/// waits out a talk with the lamp, and a minute after it (#8773). `on` only.
-pub const WAITS_ENVIRONMENT: &str = "LAMP_SKILL_SAY_WAITS";
-
-/// Whether [`WAITS_ENVIRONMENT`] is `on` in this process's environment.
-pub fn waits_on() -> bool {
-    waits_for(std::env::var(WAITS_ENVIRONMENT).ok().as_deref())
-}
-
-fn waits_for(value: Option<&str>) -> bool {
-    value == Some("on")
-}
+use crate::speak_now::quiet_for;
 
 /// How long after a person's talk with the lamp ends a skill's say nobody
-/// asked for, under [`URGENT_FROM`], still waits ([`WAITS_ENVIRONMENT`],
+/// asked for, under [`URGENT_FROM`], still waits (the after-talk hold,
 /// #8773): the product owner's minute (30 Nov 2026 on #9053, "want 1min
 /// after I finish only"), from the talk's end on `voice/state`, the clock
 /// lamp-skills counts its own wellbeing lines' wait from (`AFTER_TALK_US`,
@@ -281,7 +262,7 @@ fn waits_for(value: Option<&str>) -> bool {
 /// ([`QUIET_US`]) still holds beside it.
 pub const HOLD_AFTER_TALK_US: u64 = 60_000_000;
 
-/// A person's talk with the lamp ([`WAITS_ENVIRONMENT`], #8773), on the
+/// A person's talk with the lamp (the after-talk hold, #8773), on the
 /// clock of `voice/state`: the coordinator tells it, each pass, the state it
 /// publishes there (`crate::bus_out::voice_of`) and whether the turn it
 /// says it of is a person's. Only a person's line opens a talk: a turn the
@@ -2125,7 +2106,7 @@ pub struct Says {
     held: Held,
 
     /// Kept so that the socket goes with the voice.
-    _socket: Option<Bound>,
+    _socket: Option<Listener>,
     /// Bound at the voice's start ([`Says::start`]): a run that ends hands
     /// the socket back to [`PARKED`] instead of removing it.
     parks: bool,
@@ -2250,7 +2231,15 @@ impl Says {
             Path::new(DEFAULT_CLIPS),
             recordings,
         ) {
-            Ok(says) => {
+            Ok(mut says) => {
+                if std::env::var(crate::bus_out::ENVIRONMENT).as_deref() == Ok("on")
+                    && let Some(listener) = says._socket.as_mut()
+                {
+                    match action::Endpoint::start(listener.lines.clone()) {
+                        Ok(endpoint) => listener.action = Some(endpoint),
+                        Err(error) => eprintln!("lamp-voice: voice/say unavailable: {error}"),
+                    }
+                }
                 eprintln!("lamp-voice: the say service listens at {}", path.display());
                 Some(says)
             }
@@ -2335,6 +2324,12 @@ impl Says {
         });
         let recordings = Arc::new(recordings);
         let own = ask.clone();
+        let lines = action::Lines {
+            ask: own.clone(),
+            open: open.clone(),
+            recordings: recordings.clone(),
+            folders: sounds.clone(),
+        };
         thread::Builder::new()
             .name("lamp-voice-say".into())
             .spawn(move || {
@@ -2355,7 +2350,11 @@ impl Says {
             order: 0,
             last_sound_us: None,
             held: Held::default(),
-            _socket: Some(bound),
+            _socket: Some(Listener {
+                _bound: bound,
+                lines,
+                action: None,
+            }),
             parks: false,
         })
     }
@@ -3100,7 +3099,7 @@ impl Says {
 
     /// Told on every pass of the voice's loop at `now_us`, before anything
     /// is taken, whether a conversation with the lamp holds what waits it
-    /// out ([`WAITS_ENVIRONMENT`], [`Talk::holds`], [`waits_out_talk`]):
+    /// out (the after-talk hold, [`Talk::holds`], [`waits_out_talk`]):
     /// a skill's say under [`URGENT_FROM`] that nobody asked for. While it
     /// holds, such a say stays waiting, unanswered, as one waiting for its
     /// quiet does, until the talk and its minute are over; everything else
@@ -3407,6 +3406,13 @@ pub fn group_id(groups: &str, name: &str) -> Option<u32> {
     })
 }
 
+// Both endpoints follow the parked listener across voice runs.
+struct Listener {
+    _bound: Bound,
+    lines: action::Lines,
+    action: Option<action::Endpoint>,
+}
+
 /// The socket, removed when the voice ends if it is still the one made.
 pub(crate) struct Bound {
     path: PathBuf,
@@ -3575,6 +3581,70 @@ struct Folders {
     clips: PathBuf,
 }
 
+// Resolve a line only after the transport has established the caller.
+// Exact speech can render here, so this runs off the coordinator thread.
+fn prepare(
+    mut request: Request,
+    folders: &Folders,
+    recordings: &Recordings,
+) -> Result<Request, String> {
+    match &request.words {
+        Words::SoundAt(path) => {
+            request.words = Words::Sound(read_skill_sound(path, &folders.sounds)?);
+        }
+        Words::ClipAt(path) => {
+            request.words = Words::ExactSound {
+                samples: read_clip(path, &folders.clips)?,
+                text: None,
+                pieces: None,
+            };
+        }
+        Words::Recording(name) => {
+            request.words = Words::Sound(recordings.samples(name)?);
+        }
+        Words::Cached(text) => {
+            request.line.said = Some((text.clone(), lamp_msgs::LineSource::Cached));
+            request.words = Words::Sound(recordings.cached(text)?);
+        }
+        Words::Exact(text) => {
+            let (played, said) = recordings.played(text, request.line.voice.as_deref())?;
+            let (samples, pieces) = match played {
+                tts_cache::Played::Whole(samples) => (samples, None),
+                tts_cache::Played::Pieces(pieces) => (Vec::new(), Some(pieces)),
+            };
+            request.line.said = Some((said.to_owned(), lamp_msgs::LineSource::Exact));
+            request.words = Words::ExactSound {
+                samples,
+                text: crate::language::is_fixed(text).then(|| said.to_owned()),
+                pieces,
+            };
+        }
+        // A fixed line asked as text, the first stand's (#4710),
+        // in the owner's words (#4473 (c)).
+        Words::Text(text) => {
+            if let Some(owners) =
+                crate::language::at_start().and_then(|language| language.fixed(text))
+            {
+                request.words = Words::Text(owners.to_owned());
+            }
+        }
+        // A skill's task's read-back, asked unasked (#6071's V2):
+        // built here from the skill on the lamp, on this thread,
+        // never on the voice's loop; not said whole here, refused.
+        Words::TaskYes => {
+            request.words = Words::Note(crate::skill_task_yes::asked_aloud_here(&request.skill)?);
+            // Only the voice's recent spoken-ask record can mark this reply.
+            request.answers = crate::skill_task_yes::asked_aloud_on_lamp(&request.skill);
+            request.priority = task_yes_priority(request.priority, || request.answers);
+        }
+        Words::Quoted(_) if !ADDON_SAY.load(std::sync::atomic::Ordering::Relaxed) => {
+            return Err(format!("add-on says are off ({ADDON_SAY_ENVIRONMENT})"));
+        }
+        _ => {}
+    }
+    Ok(request)
+}
+
 /// One client: its line, checked, handed to the voice, and the answer
 /// written back when it comes. A sound is read here, on the client's
 /// thread, and its samples handed on: a slow or strange file never holds
@@ -3595,64 +3665,9 @@ fn serve_client(
     let mut watch = None;
     let outcome = match read_line_kept(&stream, READ_WITHIN, &mut kept) {
         Err(why) => Outcome::Refused(why.into()),
-        Ok(line) => match parse_from(&line, caller).and_then(|mut request| {
+        Ok(line) => match parse_from(&line, caller).and_then(|request| {
             observed.operation(&request);
-            match &request.words {
-                Words::SoundAt(path) => {
-                    request.words = Words::Sound(read_skill_sound(path, &folders.sounds)?);
-                }
-                Words::ClipAt(path) => {
-                    request.words = Words::ExactSound {
-                        samples: read_clip(path, &folders.clips)?,
-                        text: None,
-                        pieces: None,
-                    };
-                }
-                Words::Recording(name) => {
-                    request.words = Words::Sound(recordings.samples(name)?);
-                }
-                Words::Cached(text) => {
-                    request.line.said = Some((text.clone(), lamp_msgs::LineSource::Cached));
-                    request.words = Words::Sound(recordings.cached(text)?);
-                }
-                Words::Exact(text) => {
-                    let (played, said) = recordings.played(text, request.line.voice.as_deref())?;
-                    let (samples, pieces) = match played {
-                        tts_cache::Played::Whole(samples) => (samples, None),
-                        tts_cache::Played::Pieces(pieces) => (Vec::new(), Some(pieces)),
-                    };
-                    request.line.said = Some((said.to_owned(), lamp_msgs::LineSource::Exact));
-                    request.words = Words::ExactSound {
-                        samples,
-                        text: crate::language::is_fixed(text).then(|| said.to_owned()),
-                        pieces,
-                    };
-                }
-                // A fixed line asked as text, the first stand's (#4710),
-                // in the owner's words (#4473 (c)).
-                Words::Text(text) => {
-                    if let Some(owners) =
-                        crate::language::at_start().and_then(|language| language.fixed(text))
-                    {
-                        request.words = Words::Text(owners.to_owned());
-                    }
-                }
-                // A skill's task's read-back, asked unasked (#6071's V2):
-                // built here from the skill on the lamp, on this thread,
-                // never on the voice's loop; not said whole here, refused.
-                Words::TaskYes => {
-                    request.words =
-                        Words::Note(crate::skill_task_yes::asked_aloud_here(&request.skill)?);
-                    request.priority = task_yes_priority(request.priority, || {
-                        crate::skill_task_yes::asked_aloud_on_lamp(&request.skill)
-                    });
-                }
-                Words::Quoted(_) if !ADDON_SAY.load(std::sync::atomic::Ordering::Relaxed) => {
-                    return Err(format!("add-on says are off ({ADDON_SAY_ENVIRONMENT})"));
-                }
-                _ => {}
-            }
-            Ok(request)
+            prepare(request, folders, recordings)
         }) {
             Err(why) => Outcome::Refused(why),
             // The app's clear (#9036): taken at the hand controls' next poll.
@@ -6350,11 +6365,7 @@ mod tests {
     /// same talk is begun at 15 s of quiet since the last turn, as today,
     /// and is never held.
     #[test]
-    fn without_the_switch_a_skills_say_is_begun_at_its_quiet_as_today() {
-        assert!(waits_for(Some("on")));
-        for off in [None, Some(""), Some("On"), Some("1"), Some("off")] {
-            assert!(!waits_for(off), "{off:?}");
-        }
+    fn without_talk_history_a_skill_still_needs_the_normal_quiet_gap() {
         let (mut says, ask) = Says::by_hand();
         let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
         ask.send(note).unwrap();
