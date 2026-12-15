@@ -2382,7 +2382,12 @@ squared, or a centre of gravity past 85% of the anti-tip limit makes the fade
 shorter (down to 0.6 s); if none fits, the old way plays (the first eases to
 nothing, then the new one begins). The anti-tip rule and the reach map still
 judge every step. A hand, the stop, a pause and the strain guard end the
-blended gesture as they end any other. A lease let go and sleep do not: a
+blended gesture as they end any other, and so does the lamp's name heard (a
+conversation beginning): a gesture handed over or blended is ended and eased
+out, never paused. The held pose is taken fresh every step, and when it has
+moved more than 20 counts under a blend the sum is looked at again; if it no
+longer fits the reach or the anti-tip share the gesture ends, eased out, said
+`ended: the pose under it moved and it no longer fits`. A lease let go and sleep do not: a
 playing gesture, blended or not, plays to its end first.
 
 | Clip | Lasts | Mostly |
