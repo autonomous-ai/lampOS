@@ -7273,7 +7273,7 @@ Kiểm thử (`crates/skills/tests/it/holds.rs`):
 `another_boot_restores_nothing`, `another_days_count_is_dropped`,
 `a_reads_hold_is_not_kept_once_its_read_came_due_today`,
 `a_kept_folders_tools_list_is_written_again_at_the_start`; của chính tệp
-trong `src/holds.rs` (`a_failed_write_leaves_no_hold_to_take_back`,
+trong `src/holds.rs` (`holds_too_big_for_the_bus_are_said_unknown_and_none_taken_back`,
 `limits_written_at_a_change_and_an_older_file_read_without_them`). Bản
 đầy đủ ở [skills.md](../skills.md),
 "A hold kept across a restart".
