@@ -25,9 +25,7 @@ impl Lamp {
     fn name(&self) -> &'static str {
         match self {
             Lamp::Says(_) => "",
-            Lamp::Calls(name, _)
-            | Lamp::CallsWithStale(name, _)
-            | Lamp::CallsAskedAgain(name, ..) => name,
+            Lamp::Calls(name, _) | Lamp::CallsWithStale(name, _) => name,
             Lamp::Keeps(..) | Lamp::KeepsAsking(..) => crate::remember::REMEMBER,
         }
     }
