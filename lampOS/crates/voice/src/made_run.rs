@@ -1706,22 +1706,28 @@ mod tests {
         for on in [true, false] {
             crate::made_skill::set_writes_here(Some(on));
             crate::made_skill::set_scripts_here(Some(on));
-            let tool = crate::make_skill_local::tool();
-            assert!(
-                tool.description
-                    .contains("to run one they made now, run alone"),
-                "{}",
-                tool.description
-            );
-            assert!(
-                tool.description.len() <= 1_024,
-                "{}",
-                tool.description.len()
-            );
-            assert!(!tool.description.contains("yes"), "{}", tool.description);
-            let parameters = tool.parameters.unwrap();
-            assert!(parameters["properties"][RUN].is_object(), "{parameters}");
-            assert!(parameters.to_string().len() <= 4_096);
+            for (controls, instruction) in [
+                (true, "run now: run"),
+                (false, "to run one they made now, run alone"),
+            ] {
+                crate::made_skill::set_off_said_here(Some(controls));
+                let tool = crate::make_skill_local::tool();
+                assert!(
+                    tool.description.contains(instruction),
+                    "{}",
+                    tool.description
+                );
+                assert!(
+                    tool.description.len() <= 1_024,
+                    "{}",
+                    tool.description.len()
+                );
+                assert!(!tool.description.contains("yes"), "{}", tool.description);
+                let parameters = tool.parameters.unwrap();
+                assert!(parameters["properties"][RUN].is_object(), "{parameters}");
+                assert!(parameters.to_string().len() <= 4_096);
+            }
+            crate::made_skill::set_off_said_here(None);
         }
         crate::made_skill::set_scripts_here(None);
         crate::made_skill::set_writes_here(None);
