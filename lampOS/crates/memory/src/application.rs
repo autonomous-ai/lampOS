@@ -190,23 +190,6 @@ fn run(
     {
         eprintln!("lamp-memory: the forget socket is not open: {error}");
     }
-    // A second live owner must not start. Other bus failures leave the
-    // sockets serving, as with the health and forget publishers.
-    if let Some(root) = arguments.bus_root.as_ref() {
-        if server.report_forget_calls(root).is_err() {
-            log("forget call reporting could not start");
-        }
-        match lamp_memory::forgot::ForgotOut::on(root) {
-            Ok(out) => server = server.telling_forgets(out),
-            Err(_) => log("forgets are not told: the bus could not be opened"),
-        }
-        if let Err(error) = server.bind_services(root) {
-            if error.kind() == io::ErrorKind::AddrInUse {
-                return Err(error);
-            }
-            log("memory bus services unavailable; serving sockets");
-        }
-    }
     let mut reporter = arguments.bus_root.as_ref().and_then(|root| {
         start_reporter(
             root.clone(),
@@ -250,6 +233,28 @@ fn days_start_line(arguments: &Arguments) -> String {
     format!("started memory_days=true{zone}; the model adapter is not configured")
 }
 
+/// Claim the bus only after the selected store opens and before readiness.
+fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
+    // A second live owner must not start. Other bus failures leave the
+    // sockets serving, as with the health and forget publishers.
+    if let Some(root) = arguments.bus_root.as_ref() {
+        if server.report_forget_calls(root).is_err() {
+            log("forget call reporting could not start");
+        }
+        match lamp_memory::forgot::ForgotOut::on(root) {
+            Ok(out) => server = server.telling_forgets(out),
+            Err(_) => log("forgets are not told: the bus could not be opened"),
+        }
+        if let Err(error) = server.bind_services(root) {
+            if error.kind() == io::ErrorKind::AddrInUse {
+                return Err(error);
+            }
+            log("memory bus services unavailable; serving sockets");
+        }
+    }
+    Ok(server)
+}
+
 fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::Result<()> {
     if arguments.memory_days {
         let mut store = lamp_memory::days::Days::open(
@@ -261,6 +266,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             now_unix_ms(),
         )
         .map_err(io::Error::other)?;
+        let server = bind_bus(arguments, server)?;
         // #9762: word searches rank by match count.
         store.enable_rank_match_first();
         // #9388: about_me answers up to 24 lines, off unless exactly `on`.
@@ -342,6 +348,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         },
         now_unix_ms(),
     )?;
+    let server = bind_bus(arguments, server)?;
     let found = store.found();
     log(&format!(
         "started dir={} socket={} keep_days={} {} people={} skipped_lines={} expired_days={} unfinished_files={}",

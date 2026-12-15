@@ -124,3 +124,19 @@ fn the_selected_factory_gets_the_original_root_and_source_once_after_socket_bind
         assert!(!arguments.socket.exists());
     }
 }
+
+#[test]
+fn a_second_bus_owner_is_refused_even_with_a_different_socket() {
+    let first = Scratch::new();
+    let second = Scratch::new();
+    let owner = first.arguments(true, true);
+    let mut other = second.arguments(false, true);
+    other.bus_root.clone_from(&owner.bus_root);
+    let live = bind_bus(&owner, Server::bind(&owner.socket).unwrap()).unwrap();
+    let result = bind_bus(&other, Server::bind(&other.socket).unwrap());
+    assert!(matches!(result, Err(error) if error.kind() == io::ErrorKind::AddrInUse));
+    assert!(!other.socket.exists());
+    assert!(!second.0.join("ready").exists());
+    drop(live);
+    bind_bus(&other, Server::bind(&other.socket).unwrap()).unwrap();
+}
