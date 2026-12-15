@@ -38,3 +38,10 @@ c7648232790).
 Limits: a path built at run time from parts (`format!`) isn't seen, and a
 reader that uses another crate's constant isn't counted as a reader; the
 first list (12 Dec) was sorted by hand from which programs name each path.
+
+The same check counts distinct absolute `.sock` paths in tracked
+`lampOS/deploy/product/**/*.service` files, including comments and excluding
+socket activation units. It fails on an increase over `--base` (locally,
+`HEAD` by default). The starting count was 27 at 8b8a146f06. Each reduction
+becomes the ceiling for the next pull request, even for paths already on the
+private path list.

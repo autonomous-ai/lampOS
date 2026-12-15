@@ -403,6 +403,43 @@ topic, F2 of #10152's plan) that this one does not provide.
 |---|---|---|
 | `voice/camera_permit` | `lamp-voice.service` as root | lamp-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
 
+## Actions
+
+Use `lamp_bus::action` for work that can outlive the first answer. One
+server owns both services. For an action with stem `lamp_msgs/Work`, all
+declarations use version 1. Clients and servers check the action name
+and type before opening either service. Use at least two path components
+(such as `voice/say`) and a type directly in `lamp_msgs`. Leave room for
+`/cancel/request` and `CancelRequest` in the topic and type length limits.
+
+| Suffix | Type after the stem | What travels |
+| --- | --- | --- |
+| `/goal` | GoalRequest, GoalReply | The work, then either accepted with a server-issued `goal_id` or refused with a reason |
+| `/cancel` | CancelRequest, CancelReply | A `goal_id`, then a confirmed stop or a service error |
+| `/feedback` | Feedback | Event with `goal_id` and `body` |
+| `/result` | Result | One event with `goal_id`, `body` and `outcome` (`succeeded`, `cancelled` or `failed`) |
+| `/status` | Status | Latest snapshot of active IDs in `goals`, empty at server start |
+
+The client subscribes before submitting. Reuse the service call ID on a
+retry. Filter events by the returned goal ID. A client can observe other
+goals too. Events have the usual loss and queue limits. A late observer
+can read the last snapshot, which can be stale after a crash. A new server
+starts a fresh ID sequence under a new publisher boot ID.
+
+Poll `goal_fd()` and `cancel_fd()` alongside worker completion. Answer each
+`recv_goal` with `accept` or `refuse` immediately. The actuator owner decides
+which work can run together (at most 256 active goals). Report progress
+with `feedback`. Only the originating unit and UID can cancel. On
+`recv_cancel`, request a stop. Call `finish` once work has actually ended.
+It publishes the result, updates status and answers up to eight pending
+cancel calls for that goal. A client timeout or departure cannot stop the
+work. If the owner cannot confirm a stop, `refuse_cancel` answers those
+calls with an error and leaves the goal active.
+
+Use `bind_private` and `new_private` for private goal data. Only the goal
+service is private. Keep cancellation, errors, progress and results safe
+for public observers and recording. Use opaque references for private output.
+
 ## The tool
 
     lamp-bus topics                                 # body/joint_states subscribers=2 latest=yes type=lamp_msgs/JointState
@@ -524,7 +561,7 @@ so, the crate does not do it yet.**
 | Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the voice (`bus_out.rs`), the body, the ears, Controls, Expression, the eyes and the others |
 | Lifespan: a message older than its limit is dropped, not delivered | The header already carries how long a value lasts; the subscriber's library is to drop what has expired | Yes: `recv` passes an expired message over and counts it. A kept value is returned marked `expired`, not hidden, which ROS does not do |
 | The graph: any tool can list topics, their types, who publishes and who subscribes | `lamp-bus info TOPIC` and `lamp-bus hz TOPIC` beside the tools there are | Yes, and `topics` shows each type. The same from a program: `Bus::declaration`, `publishers`, `subscribers`. Nothing says when the graph changes: a tool asks again |
-| Three patterns, not one: topics for streams, services for ask-and-answer, actions for long work with progress, one result and an acknowledged cancel | Topics on the bus. A service stays a direct ask-and-answer on its own socket (the executive's is one, [tools.md](tools.md)), and publishes each call as an event so that it can be watched. A task handed to an agent takes the shape of an action: an id made by the asker, accepted or refused, progress, one result, cancel acknowledged, its status latched | Topics only |
+| Topics, services and actions | Topics publish to listeners. A service pairs request and reply events. An action combines goal and cancel services with feedback, one result and a latest status snapshot. Existing direct sockets remain during caller migration. | All three in the bus library |
 | Recordings store each message's type and when it was sent and received | `record` and `replay` exist; the type name is to be stored with each topic | Yes: a recording holds each topic's declaration and each message's type and send time, and `replay` declares the topic again. The time a message was received is not stored |
 | People (ROS4HRI, REP-155): a permanent id for a person, passing ids for a face or a voice present now, lists of who is here, and engagement as five levels | The same shape for what the eyes and the voice know of people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
 | Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | The ring's light, with `LAMP_LIGHT_REQUESTS=on` (#940); not the servos or the speaker yet |
