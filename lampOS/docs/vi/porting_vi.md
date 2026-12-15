@@ -1,6 +1,6 @@
 # Thêm robot mới vào lampOS
 
-Sao chép hai tệp trong [mẫu chỉ có giọng nói](../../../robots/_template/)
+Sao chép hai tệp trong [mẫu chỉ có giọng nói](https://github.com/autonomous-ai/lampOS/tree/lamp-voice/robots/_template)
 vào thư mục mới theo [hướng dẫn chuyển nền tảng](../porting.md#2-write-both-files).
 Trong `robot.toml`, đặt `id` trùng tên thư mục và giữ bảng `[voice]`.
 Tên bắt đầu bằng chữ thường ASCII hoặc chữ số. Chỉ mẫu có mã `_template`

@@ -20,7 +20,7 @@ live privacy permission for conversation. Add ears for separate listening.
 
 ## 2. Write both files
 
-Copy the [voice-only template](../../robots/_template/) into a new folder.
+Copy the [voice-only template](https://github.com/autonomous-ai/lampOS/tree/lamp-voice/robots/_template) into a new folder.
 The reader reserves the exact ID `_template` for this example. Give the copy
 an ID matching its folder and a display name matching its introduction.
 
