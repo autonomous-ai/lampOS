@@ -14545,6 +14545,28 @@ not a name!
     }
 
     #[test]
+    fn skill_refusals_never_hide_an_unknown_need_behind_missing_air() {
+        let dir = tempfile::tempdir().unwrap();
+        needing(dir.path(), "air-first", r#"["air", "typo"]"#);
+        needing(dir.path(), "air-last", r#"["typo", "air"]"#);
+        needing(dir.path(), "air-only", r#"["air"]"#);
+        let markers = tempfile::tempdir().unwrap();
+        let parts = Parts::read(markers.path(), None);
+        let listed = package::refusals_with_parts(dir.path(), &parts).unwrap();
+        let reasons: serde_json::Value = serde_json::from_str(&listed).unwrap();
+        for name in ["air-first", "air-last"] {
+            assert_eq!(
+                reasons[name],
+                serde_json::json!({"other":"unknown part typo"})
+            );
+        }
+        assert_eq!(
+            reasons["air-only"],
+            serde_json::json!({"missing_part":"air"})
+        );
+    }
+
+    #[test]
     fn skill_refusals_distinguish_missing_air_from_invalid_skills() {
         let dir = tempfile::tempdir().unwrap();
         needing(dir.path(), "dusty", r#"["air"]"#);

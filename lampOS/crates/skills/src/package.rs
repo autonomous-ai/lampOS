@@ -4298,10 +4298,21 @@ pub(super) fn refusals_with_parts(skills: &Path, parts: &super::Parts) -> Result
     for (folder, skill) in load_each(skills) {
         let reason = match skill {
             Err(why) => SkillRefusal::Other(why),
-            Ok(skill) => match parts.missing(&skill.needs) {
-                Some(part) => SkillRefusal::MissingPart(part.to_owned()),
-                None => continue,
-            },
+            Ok(skill) => {
+                let Some(part) = parts.missing(&skill.needs) else {
+                    continue;
+                };
+                // A missing sensor must not hide an unknown requirement later
+                // in the list. Legacy lamps ignore unknown names without markers.
+                if let Some(unknown) = skill.needs.iter().find(|need| {
+                    !super::NEED_PARTS.contains(&need.as_str())
+                        && parts.missing(std::slice::from_ref(need)).is_some()
+                }) {
+                    SkillRefusal::Other(format!("unknown part {unknown}"))
+                } else {
+                    SkillRefusal::MissingPart(part.to_owned())
+                }
+            }
         };
         let name = folder
             .file_name()

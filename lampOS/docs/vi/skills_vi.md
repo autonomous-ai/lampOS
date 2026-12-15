@@ -15,7 +15,8 @@ Bản cập nhật sản phẩm yêu cầu trình cập nhật cấp 16. Đèn c
 trước nếu cần. Khi chỉ thiếu bộ phận đã biết, đèn ghi tên kỹ năng và bộ phận
 rồi tiếp tục cập nhật. Nếu có lỗi khác khiến kỹ năng đang dùng không nạp
 được, đèn từ chối và chỉ nêu các lỗi đó. Thông báo dạng văn bản của phiên
-bản cũ không được miễn kiểm tra.
+bản cũ không được miễn kiểm tra. Tên bộ phận không xác định mà đèn không
+đáp ứng vẫn chặn cập nhật dù đứng sau tên cảm biến bị thiếu.
 
 ## Tạo bằng giọng nói (#1685, `LAMP_MAKE_SKILL=on`, bật trong sản phẩm)
 

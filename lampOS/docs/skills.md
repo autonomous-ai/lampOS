@@ -967,6 +967,7 @@ A skill that passes loading but lacks a part gives, for example,
 `{"room-humidity":{"missing_part":"air"}}`. Load errors give
 `{"dance":{"other":"reason"}}`. Updater 16 reports newly skipped skills
 for known missing parts and proceeds if nothing else blocks the switch.
+An unmet unknown requirement blocks in any position, even after a missing sensor.
 
 `deploy/units/lamp-skills.service` stays the template for a lamp set up by hand.
 The product unit passes `--zone system`, the zone setup saved (#820), across
