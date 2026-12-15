@@ -11105,9 +11105,10 @@ async fn spoken(
     // And a write read back and waiting for its "send", with what it holds
     // (#5962): never asked for again.
     // A plain no to a task read back drops it at once (#6582).
-    // A name-only event vetoes a write even if the recognizer supplied
-    // words that the current language does not recognize as a greeting.
-    let name_only = marks.called.load(Ordering::Acquire)
+    // The coordinator can signal a call before the full transcript arrives.
+    // When the name introduces more words, let the shared matcher judge
+    // the entire line. Keep the detector veto for an unrecognized greeting.
+    let name_only = (marks.called.load(Ordering::Acquire) && name_call_rest(&text).is_none())
         || called
         || text.trim().is_empty()
         || name_alone(&text)
