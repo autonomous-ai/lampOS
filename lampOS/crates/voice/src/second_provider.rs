@@ -774,12 +774,6 @@ pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<
     value.filter(|_| !simple)
 }
 
-/// Where the worker reads whether a reply to a line told
-/// `worker::CONVERSATION_ALONE` that opens with the words "not for me" is
-/// taken as `not_for_me` ([`Engine::declining_in_words`]): `on`, and nothing
-/// else.
-pub const NOT_FOR_ME_WORDS_ENVIRONMENT: &str = "LAMP_NOT_FOR_ME_WORDS";
-
 /// Where the worker reads whether a line that cut the one before it short
 /// is asked with that one's words when the same person said both: `on`,
 /// and nothing else ([`Engine::joining_cut_words`]). On lamp-4ace on 21 Oct
@@ -788,14 +782,6 @@ pub const NOT_FOR_ME_WORDS_ENVIRONMENT: &str = "LAMP_NOT_FOR_ME_WORDS";
 /// Queue #2602 at 17:22); a person who paused mid-request lost its first
 /// half the same way (Eighth's long request).
 pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "LAMP_JOIN_CUT_WORDS";
-
-/// Where the worker reads whether the join of cut words reads the voice
-/// prints made for the linked services (`LAMP_SAME_VOICE_FOR=services`), or,
-/// where none are made (the private room, no services), prints of its own:
-/// `on`, and nothing else (#8003: on lamp-9adf on 19 Nov one person's 21 s
-/// request said in the dark was heard as five lines, and only the last was
-/// asked). Only with [`JOIN_CUT_WORDS_ENVIRONMENT`].
-pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "LAMP_JOIN_SAME_VOICE";
 
 #[cfg(test)]
 thread_local! {
@@ -5906,7 +5892,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_NOT_FOR_ME_WORDS=on` ([`NOT_FOR_ME_WORDS_ENVIRONMENT`]): on a
+    /// In scripted conversations, on a
     /// line told `worker::CONVERSATION_ALONE`, a reply that is "not for me",
     /// whole or with the refusal's own clause after it
     /// ([`crate::not_speech::opens_not_for_me`]), ends as the `not_for_me`
@@ -12755,12 +12741,6 @@ struct Kept {
 /// Where the worker reads [`Engine::journaling_short_lines`]: `on`, and
 /// nothing else.
 pub const SHORT_LINE_TEXT_ENVIRONMENT: &str = "LAMP_SHORT_LINE_TEXT";
-
-/// Where the worker reads whether, right after a start, a line's room not
-/// yet known only for want of history is taken as quiet for a join when the
-/// ears show it is ([`worker::Heeding::showing_the_first_seconds_quiet`]):
-/// `on`, and nothing else.
-pub const FIRST_SECONDS_QUIET_ENVIRONMENT: &str = "LAMP_FIRST_SECONDS_QUIET";
 
 /// Round 1 of a spoken turn's chat begun on the line's early words
 /// (`LAMP_SECOND_PREPARED`, #1712, the first builder at 17:02: the route's
