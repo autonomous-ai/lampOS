@@ -2315,6 +2315,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamp-body-file"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "lamp-bridge"
 version = "0.1.0"
 dependencies = [
