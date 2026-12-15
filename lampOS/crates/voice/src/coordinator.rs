@@ -995,6 +995,7 @@ impl SetupInputProof {
 }
 
 struct Reply {
+    source: crate::speak_now::Source,
     owner: TurnOwner,
     cloud: CloudRequest,
     local_input_ended: bool,
@@ -1462,19 +1463,16 @@ impl Reply {
         &self,
         arbiter: &crate::speak_now::Arbiter,
         snapshot: Snapshot,
-        lamp_began: Option<u64>,
     ) -> std::result::Result<(), &'static str> {
         use crate::speak_now::Source;
+        // A ticket may make a sound unsolicited, but never promotes a
+        // lamp-written invitation to an answer. Due alarms keep their slot.
         let source = if self.reminder.is_some() {
             Source::Reminder
-        } else if self.input_sequence == 0 && !self.news.is_empty() {
-            Source::News
-        } else if self.say.as_ref().is_some_and(|ticket| ticket.unasked())
-            || lamp_began == Some(self.owner.turn())
-        {
+        } else if self.source == Source::Answer && self.say.as_ref().is_some_and(|t| t.unasked()) {
             Source::Unasked
         } else {
-            Source::Answer
+            self.source
         };
         let night = matches!(source, Source::Unasked | Source::News) && sleep_line_quiet_hours();
         arbiter.may_start(
@@ -11556,7 +11554,7 @@ fn conversation_with_gate_inner(
             && current.awaiting_start()
             && speaker_pending.is_none()
             && (current.has_speaker_chunk() || current.notice.has_chunk())
-            && let Err(why) = current.may_begin(&arbiter, snapshot, lamp_began)
+            && let Err(why) = current.may_begin(&arbiter, snapshot)
         {
             cancel_reply(owner, reply, trace, why)?;
             provider_queue.clear();
@@ -12249,6 +12247,7 @@ fn conversation_with_gate_inner(
                             )?;
                         }
                         snapshot = commit_written_turn(
+                            crate::speak_now::Source::Answer,
                             owner,
                             reply,
                             &mut provider_queue,
@@ -12425,6 +12424,7 @@ fn conversation_with_gate_inner(
                     {
                         asking.done();
                         snapshot = commit_written_turn(
+                            crate::speak_now::Source::Answer,
                             owner,
                             reply,
                             &mut provider_queue,
@@ -12516,6 +12516,7 @@ fn conversation_with_gate_inner(
                     "lamp-voice: a care turn was cut and nothing followed: the lamp says it's still here (LAMP_CARE_LINE)"
                 );
                 snapshot = commit_written_turn(
+                    crate::speak_now::Source::Unasked,
                     owner,
                     reply,
                     &mut provider_queue,
@@ -12582,6 +12583,7 @@ fn conversation_with_gate_inner(
                     "lamp-voice: request {turn} was said to the lamp by name and got nothing: the model is told its name was heard"
                 );
                 snapshot = commit_written_turn(
+                    crate::speak_now::Source::Answer,
                     owner,
                     reply,
                     &mut provider_queue,
@@ -12656,6 +12658,7 @@ fn conversation_with_gate_inner(
             && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
         {
             snapshot = commit_written_turn(
+                crate::speak_now::Source::Unasked,
                 owner,
                 reply,
                 &mut provider_queue,
@@ -13101,6 +13104,7 @@ fn conversation_with_gate_inner(
                     crate::local_time::hello_told_here,
                 );
                 snapshot = commit_written_turn(
+                    crate::speak_now::Source::Answer,
                     owner,
                     reply,
                     &mut provider_queue,
@@ -13288,6 +13292,7 @@ fn conversation_with_gate_inner(
                     Some(prompt) => {
                         let said = control_turns.prompt(ticket);
                         snapshot = commit_written_turn(
+                            crate::speak_now::Source::Answer,
                             owner,
                             reply,
                             &mut provider_queue,
@@ -13510,21 +13515,15 @@ fn conversation_with_gate_inner(
                     walk.take_invitation(offer.invitation, monotonic_us()),
                     unasked_session(&cloud, unasked_paused),
                 ) {
+                    let (invitation_source, invitation_basis) = invitation_origin(offer.step);
                     snapshot = commit_written_turn(
+                        invitation_source,
                         owner,
                         reply,
                         &mut provider_queue,
                         &words,
                         false,
-                        match offer.step {
-                            lamp_msgs::OnboardingStep::Privacy => "onboarding_privacy_invitation",
-                            lamp_msgs::OnboardingStep::HowYouSound => "onboarding_near_call_prompt",
-                            lamp_msgs::OnboardingStep::GivingWay => {
-                                "onboarding_giving_way_invitation"
-                            }
-                            // Only read, never offered by this voice.
-                            lamp_msgs::OnboardingStep::Unknown => "onboarding_invitation",
-                        },
+                        invitation_basis,
                         provider_session,
                         rig.playout_start,
                         trace,
@@ -13573,6 +13572,7 @@ fn conversation_with_gate_inner(
                 && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
             {
                 snapshot = commit_written_turn(
+                    crate::speak_now::Source::Unasked,
                     owner,
                     reply,
                     &mut provider_queue,
@@ -13913,12 +13913,13 @@ fn conversation_with_gate_inner(
             if let Some(name) = watch.asked() {
                 eprintln!("lamp-voice: a face added from a photo is at the lamp; asking them once");
                 snapshot = commit_written_turn(
+                    PHOTO_PROMPT.0,
                     owner,
                     reply,
                     &mut provider_queue,
                     &crate::photo_faces::turn(&name, crate::language::at_start()),
                     false,
-                    "photo_face_ask",
+                    PHOTO_PROMPT.1,
                     provider_session,
                     rig.playout_start,
                     trace,
@@ -13980,6 +13981,7 @@ fn conversation_with_gate_inner(
                 ),
             }
             snapshot = commit_written_turn(
+                crate::speak_now::Source::Unasked,
                 owner,
                 reply,
                 &mut provider_queue,
@@ -14036,6 +14038,7 @@ fn conversation_with_gate_inner(
         {
             eprintln!("lamp-voice: telling a long make's news to its person at the lamp (#6811)");
             snapshot = commit_written_turn(
+                crate::speak_now::Source::Unasked,
                 owner,
                 reply,
                 &mut provider_queue,
@@ -14200,6 +14203,7 @@ fn conversation_with_gate_inner(
                     "landed_ms":news.landed_us(clock).map(|landed| clock.saturating_sub(landed) / 1_000)}),
             )?;
             snapshot = commit_written_turn(
+                crate::speak_now::Source::News,
                 owner,
                 reply,
                 &mut provider_queue,
@@ -14292,6 +14296,7 @@ fn conversation_with_gate_inner(
                     "at_pause":true,"since_turn_ms":clock.saturating_sub(last_turn_us) / 1_000}),
             )?;
             snapshot = commit_written_turn(
+                crate::speak_now::Source::News,
                 owner,
                 reply,
                 &mut provider_queue,
@@ -16653,6 +16658,7 @@ fn commit_reminder_turn(
     // replace that unsent item with the reminder-only provider purpose before
     // any flush can run. Ordinary Written bytes and behavior are unchanged.
     let snapshot = commit_written_turn(
+        crate::speak_now::Source::Reminder,
         owner,
         reply,
         provider_queue,
@@ -16914,6 +16920,7 @@ fn start_timed_fixture(
         json!({"kind":"fixture_timed_start","at_us":clock,"due_us":due,"provider_session":session}),
     )?;
     commit_written_turn(
+        crate::speak_now::Source::Answer,
         owner,
         reply,
         provider_queue,
@@ -16959,8 +16966,25 @@ fn tell_air_said(worker: &mut Worker, at_us: u64) -> bool {
     }
 }
 
+const PHOTO_PROMPT: (crate::speak_now::Source, &str) =
+    (crate::speak_now::Source::Unasked, "photo_face_ask");
+
+fn invitation_origin(step: lamp_msgs::OnboardingStep) -> (crate::speak_now::Source, &'static str) {
+    (
+        crate::speak_now::Source::Unasked,
+        match step {
+            lamp_msgs::OnboardingStep::Privacy => "onboarding_privacy_invitation",
+            lamp_msgs::OnboardingStep::HowYouSound => "onboarding_near_call_prompt",
+            lamp_msgs::OnboardingStep::GivingWay => "onboarding_giving_way_invitation",
+            // Only read, never offered by this voice.
+            lamp_msgs::OnboardingStep::Unknown => "onboarding_invitation",
+        },
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn commit_written_turn(
+    source: crate::speak_now::Source,
     owner: &mut Controller,
     reply: &mut Option<Reply>,
     provider_queue: &mut VecDeque<ProviderInput>,
@@ -16998,6 +17022,7 @@ fn commit_written_turn(
         quoted: false,
     });
     let current = Reply {
+        source,
         owner: turn,
         cloud: CloudRequest::new(provider_session)?,
         local_input_ended: true,
@@ -17242,6 +17267,7 @@ fn commit_admitted_input(
     let marked = marks.len();
     provider_queue.extend(marks);
     let mut current = Reply {
+        source: crate::speak_now::Source::Answer,
         owner: turn,
         cloud: CloudRequest::new(provider_session)?,
         local_input_ended: false,
@@ -17357,6 +17383,7 @@ fn commit_offline_input(
                 else {"the internet cannot be reached: listened to, never sent"}}),
     )?;
     let mut current = Reply {
+        source: crate::speak_now::Source::Answer,
         owner: turn,
         cloud: CloudRequest::local_only(),
         local_input_ended: false,
@@ -17503,6 +17530,7 @@ fn commit_own_line(
             "boundary":"no sound was heard: the lamp says the internet is back"}),
     )?;
     let current = Reply {
+        source: crate::speak_now::Source::Unasked,
         owner: turn,
         cloud: CloudRequest::local_only(),
         local_input_ended: true,
@@ -17622,6 +17650,7 @@ fn continue_after_early_end(
     let marked = marks.len();
     provider_queue.extend(marks);
     let mut current = Reply {
+        source: crate::speak_now::Source::Answer,
         owner: turn,
         cloud: CloudRequest::new(provider_session)?,
         local_input_ended: false,
@@ -20483,6 +20512,7 @@ mod tests {
         (
             owner,
             Reply {
+                source: crate::speak_now::Source::Answer,
                 owner: turn,
                 cloud: submitted_request(),
                 local_input_ended: true,
@@ -22295,6 +22325,7 @@ mod tests {
         let permit = controller.issue_output(now(), plan, 100_000).unwrap();
         let playback = controller.playback_started(now(), permit).unwrap();
         reply = Some(Reply {
+            source: crate::speak_now::Source::Answer,
             owner: successor,
             cloud: submitted_request(),
             local_input_ended: true,
@@ -22649,6 +22680,7 @@ mod tests {
         let permit = owner.issue_output(now(), plan, 100_000).unwrap();
         let playback = owner.playback_started(now(), permit).unwrap();
         reply = Some(Reply {
+            source: crate::speak_now::Source::Answer,
             owner: turn,
             cloud: submitted_request(),
             local_input_ended: true,

@@ -55,6 +55,18 @@ impl Test {
 
     /// As [`Self::writing`], the say asked by `skill`.
     fn writing_for(skill: &str, written: &str) -> Self {
+        Self::writing_origin(
+            skill,
+            written,
+            (crate::speak_now::Source::Answer, "skill_says"),
+        )
+    }
+
+    fn writing_origin(
+        skill: &str,
+        written: &str,
+        (source, basis): (crate::speak_now::Source, &'static str),
+    ) -> Self {
         let directory = SessionDirectory::create().unwrap();
         let (channels, peer) = pair(&directory, "speaker");
         let (mut provider, mut provider_peer) = pair(&directory, "provider");
@@ -75,12 +87,13 @@ impl Test {
         let mut queue = VecDeque::new();
         let mut trace = SessionState::default();
         let snapshot = commit_written_turn(
+            source,
             &mut owner,
             &mut reply,
             &mut queue,
             written,
             false,
-            "skill_says",
+            basis,
             1,
             PlayoutStart::default(),
             &mut trace,
@@ -1765,6 +1778,7 @@ fn a_skill_sound_is_refused_while_a_reply_or_a_candidate_is_open() {
     let mut reply = None;
     let mut queue = VecDeque::new();
     commit_written_turn(
+        crate::speak_now::Source::Answer,
         &mut owner,
         &mut reply,
         &mut queue,
@@ -1877,6 +1891,7 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
     let mut owner = resting_owner();
     let mut reply = None;
     commit_written_turn(
+        crate::speak_now::Source::Answer,
         &mut owner,
         &mut reply,
         &mut VecDeque::new(),
@@ -2584,4 +2599,43 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
     assert!(held_past_its_wait(&held, hold, 1_000 + SKILL_WAITS_US));
     assert!(!held_past_its_wait(&held, None, 1_000 + SKILL_WAITS_US));
     assert!(!held_past_its_wait(&None, hold, 1_000 + SKILL_WAITS_US));
+}
+
+#[test]
+fn speak_now_rechecks_photo_and_onboarding_when_night_begins_before_playback() {
+    use crate::speak_now::{Arbiter, Source};
+    use lamp_msgs::OnboardingStep;
+    let arbiter = Arbiter::default();
+    for origin in [
+        PHOTO_PROMPT,
+        invitation_origin(OnboardingStep::Privacy),
+        invitation_origin(OnboardingStep::HowYouSound),
+        invitation_origin(OnboardingStep::GivingWay),
+        invitation_origin(OnboardingStep::Unknown),
+    ] {
+        let mut test = Test::writing_origin("onboarding", "Invitation", origin);
+        let reply = test.reply.as_mut().unwrap();
+        if origin == PHOTO_PROMPT {
+            reply.say = None;
+        } else {
+            assert!(!reply.say.as_ref().unwrap().unasked());
+        }
+        assert!(reply.awaiting_start());
+        assert!(reply.may_begin(&arbiter, test.snapshot).is_ok());
+        TEST_QUIET_HOURS.with(|hours| hours.set(true));
+        let night = reply.may_begin(&arbiter, test.snapshot);
+        TEST_QUIET_HOURS.with(|hours| hours.set(false));
+        assert_eq!(night, Err("quiet_hours"), "{origin:?}");
+    }
+    for source in [Source::Answer, Source::Reminder] {
+        let test = Test::writing_origin("reminders", "Requested", (source, "skill_says"));
+        TEST_QUIET_HOURS.with(|hours| hours.set(true));
+        let night = test
+            .reply
+            .as_ref()
+            .unwrap()
+            .may_begin(&arbiter, test.snapshot);
+        TEST_QUIET_HOURS.with(|hours| hours.set(false));
+        assert_eq!(night, Ok(()));
+    }
 }
