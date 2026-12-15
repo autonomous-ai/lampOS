@@ -98,8 +98,8 @@ and the wait ends as a failed cleanup. A previous runtime
 error cannot hide a shutdown failure. The combined error retains both causes
 and does not expose a restartable physical- or software-mute token.
 
-**A short gap ridden inside a conversation** (`LAMP_PRIVACY_GAP_RIDE=on`,
-off unless set, Controls route only; #2602, the first builder's (B), lamp-75c9
+**A short gap ridden inside a conversation** (always on in a continuous
+conversation, Controls route only; #2602, the first builder's (B), lamp-75c9
 on 21 Oct 16:33:06). A lapse of the switch's freshness after the microphone was
 allowed no longer ends the conversation at once (`privacy_gap.rs`):
 - **The worker's own expiry:** the conversation passes `--gap-ride` to its

@@ -2045,12 +2045,8 @@ fn the_product_rides_a_short_privacy_gap() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PRIVACY_RIDES_STALL=on",
-        "Environment=LAMP_PRIVACY_GAP_RIDE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_PRIVACY_RIDES_STALL=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// The privacy light's look from the app (`LAMP_PRIVACY_LIGHT`, #8696) is

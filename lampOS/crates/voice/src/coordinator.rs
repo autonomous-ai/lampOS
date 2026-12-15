@@ -1575,8 +1575,8 @@ struct Rig {
     /// read closes the cycle as a mute does, for the service to wait and read
     /// again, never ending it (#795).
     privacy_controls: bool,
-    /// While a gap in the switch's readings is ridden
-    /// (`LAMP_PRIVACY_GAP_RIDE=on`, #2602): the capture's and the camera's
+    /// While a gap in the switch's readings is ridden (#2602): the capture's
+    /// and the camera's
     /// authority aren't renewed, so their leases lapse and capture closes
     /// the microphone as on a stall.
     capture_held: bool,
@@ -5042,7 +5042,7 @@ fn spawn_rig(
         privacy_route
             .as_ref()
             .map(|(root, route)| (root.as_path(), *route)),
-        lifetime.continuous() && crate::privacy_gap::enabled_from_environment(),
+        lifetime.continuous(),
     )?;
     let privacy_arguments: Vec<&str> = privacy_arguments.iter().map(String::as_str).collect();
     let mut later_tick = |second: Option<&mut second::Route>| -> io::Result<()> {
@@ -5869,8 +5869,6 @@ thread_local! {
     static TEST_PASS_HELD_STEPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// And how many it was held up.
     static TEST_PASS_HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    /// A loop test's `LAMP_PRIVACY_GAP_RIDE=on` (#2602), as `TEST_FULL_LOOK`.
-    static TEST_PRIVACY_GAP_RIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_PRIVACY_RIDES_STALL=on` (#5611), as `TEST_FULL_LOOK`.
     static TEST_PRIVACY_RIDES_STALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (#7224), as
@@ -6195,25 +6193,18 @@ fn conversation_with_gate_inner(
     let mut privacy_sequence = 0u64;
     let mut onboarding_privacy_receipt: Option<crate::wire::PrivacyReceipt> = None;
     let mut permitted = false;
-    // A gap in the switch's readings ridden with the capture's lease let
-    // lapse (`LAMP_PRIVACY_GAP_RIDE=on`, #2602), on the Controls route only;
-    // and from when frames are taken again after one (none read before).
-    #[cfg(test)]
-    let gap_ride_on = crate::privacy_gap::enabled_from_environment()
-        || TEST_PRIVACY_GAP_RIDE.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let gap_ride_on = crate::privacy_gap::enabled_from_environment();
-    // And a lapse seen after the voice's own stall, with
+    // A gap in the switch's readings is ridden with the capture's lease let
+    // lapse (#2602), on the Controls route only. And a lapse seen after the
+    // voice's own stall, with
     // `LAMP_PRIVACY_RIDES_STALL=on` (#5611), on the same route only.
     #[cfg(test)]
     let rides_stall_on = crate::privacy_gap::rides_stall_from_environment()
         || TEST_PRIVACY_RIDES_STALL.with(std::cell::Cell::get);
     #[cfg(not(test))]
     let rides_stall_on = crate::privacy_gap::rides_stall_from_environment();
-    let mut gap_ride = crate::privacy_gap::GapRide::new(
-        gap_ride_on && rig.privacy_controls && lifetime.continuous(),
-    )
-    .riding_stalls(rides_stall_on && rig.privacy_controls && lifetime.continuous());
+    let mut gap_ride =
+        crate::privacy_gap::GapRide::new(rig.privacy_controls && lifetime.continuous())
+            .riding_stalls(rides_stall_on && rig.privacy_controls && lifetime.continuous());
     let mut frames_from_us = 0u64;
     // The retention heartbeat's own start while capture waits for a device
     // gone mid-run, and from its reopen (#8269). No frame is dropped by it.
@@ -7350,7 +7341,7 @@ fn conversation_with_gate_inner(
         let starting = !permitted
             && session_instant().saturating_duration_since(privacy_started)
                 < Duration::from_micros(crate::privacy::PRIVACY_START_STALE_US);
-        // With `LAMP_PRIVACY_GAP_RIDE=on`, a lapse after the microphone was
+        // In a continuous conversation a lapse after the microphone was
         // allowed is ridden for up to a second below (#2602): not the end
         // here.
         if lifetime.continuous()
@@ -8266,8 +8257,8 @@ fn conversation_with_gate_inner(
         }
         if permitted && !can_open {
             // A lapse, not a closed switch (that was the mute above): with
-            // `LAMP_PRIVACY_GAP_RIDE=on` the conversation stays for up to a
-            // second (#2602). From this moment no frame is taken, the turn
+            // a ride the conversation stays for up to a second (#2602). From
+            // this moment no frame is taken, the turn
             // in flight is cut, nothing new begins and the capture's and
             // the camera's authority aren't renewed, so their leases lapse
             // and capture closes the microphone as on a stall.
