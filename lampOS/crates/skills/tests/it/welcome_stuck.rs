@@ -48,7 +48,7 @@ fn second(engine: &mut Engine, at: u64, voice: &str, faces: Option<&[u8]>) -> bo
 #[test]
 fn an_arrival_after_a_say_that_expired_is_greeted() {
     let dir = tempfile::tempdir().unwrap();
-    let mut engine = Engine::new(vec![lamp_copy(dir.path())], true);
+    let mut engine = Engine::new(vec![lamp_copy(dir.path())]);
     let mut hellos = Vec::new();
     for at in 0..400 {
         let faces = match at {
@@ -74,7 +74,7 @@ fn an_arrival_after_a_say_that_expired_is_greeted() {
 #[test]
 fn a_chance_let_go_after_its_wait_says_so() {
     let dir = tempfile::tempdir().unwrap();
-    let mut engine = Engine::new(vec![lamp_copy(dir.path())], true);
+    let mut engine = Engine::new(vec![lamp_copy(dir.path())]);
     let mut said = Vec::new();
     for at in 0..400u64 {
         let faces = match at {
@@ -149,7 +149,7 @@ light = {{ dim = 1 }}
         ),
     )
     .unwrap();
-    let mut engine = Engine::new(vec![load(&folder).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&folder).unwrap()]);
     assert!(
         engine
             .observe(
@@ -174,7 +174,6 @@ light = {{ dim = 1 }}
         let run = &runs[0];
         assert_eq!(run.skill, "drop-mask");
         assert!(run.calls.is_empty(), "a blocked chance takes no action");
-        assert!(run.ask.is_none());
         assert!(!run.queue);
         assert_eq!(run.events.len(), 1);
         let event = &run.events[0];

@@ -175,7 +175,7 @@ fn play_calls(
     yes: bool,
 ) -> (Vec<(u64, String)>, Vec<(u64, String, Call)>) {
     let names: Vec<String> = skills.iter().map(|skill| skill.name.clone()).collect();
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let names: Vec<&str> = if yes {
         names.iter().map(String::as_str).collect()
     } else {
@@ -531,7 +531,7 @@ fn a_rise_kept_past_three_minutes_is_dropped_never_said_after_the_turn() {
 /// on a change (`Engine::privacy`).
 #[test]
 fn the_reactions_add_no_subscription_to_the_privacy_lease() {
-    let engine = Engine::new(seen(&SEEN), true);
+    let engine = Engine::new(seen(&SEEN));
     let topics = engine.topics();
     assert!(
         !topics.iter().any(|topic| topic == "voice/privacy"),
@@ -590,7 +590,7 @@ fn drops_kept_false_or_left_out_changes_nothing() {
     // slide's closing too, said once both hold.
     for edit in ["drops_kept = false\n", ""] {
         let drink = drink_with(|toml| toml.replace("drops_kept = true\n", edit)).unwrap();
-        let mut engine = Engine::new(vec![drink], true);
+        let mut engine = Engine::new(vec![drink]);
         assert!(!engine.reads_privacy(), "{edit:?}");
         assert!(engine.topics().iter().any(|topic| topic == "voice/privacy"));
         let _yes = seen_more_yes(&mut engine, &["seen-drink"]);
@@ -678,7 +678,7 @@ fn a_line_never_heard_costs_nothing() {
     // drink at 12 and 14 still has its line; and a "stop that" at 76
     // stops eating, the one heard last, not the drink.
     let sightings = [(10, "drank"), (12, "drank"), (14, "drank"), (74, "ate")];
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _yes = seen_more_yes(&mut engine, &SEEN);
     let mut stopped = None;
     let said = play_on(
@@ -720,7 +720,7 @@ fn a_line_never_heard_costs_nothing() {
     assert!(eat && !drink, "{calls:?}");
     // Heard, the drink at 10 rests its kind: the drinks at 12 and 14 say
     // nothing.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _yes = seen_more_yes(&mut engine, &SEEN);
     let said = play_on(&mut engine, &Sitting::of(80, &sightings), |_, _, _| {});
     assert_eq!(named(&said), [(10, "seen-drink"), (74, "seen-eat")]);
@@ -779,7 +779,7 @@ fn drink_past_its_wait(
         talks: &talks,
         ..Sitting::of(expires + minutes, &sightings)
     };
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let _yes = seen_more_yes(&mut engine, &["seen-drink"]);
     let mut drops = Vec::new();
     let said = play_on(&mut engine, &sitting, |_, at, runs| {
@@ -843,7 +843,7 @@ fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
     ];
 
     // The yes, with no seen_more line kept.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _state = seen_more_yes(&mut engine, &[]);
     for name in SEEN {
         assert!(!engine.hears_more(name), "{name} before the yes");
@@ -857,14 +857,14 @@ fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
     assert_eq!(named(&said), every);
 
     // Without it, none.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _state = seen_more_yes(&mut engine, &[]);
     assert!(engine.set_desk_noticing(false).is_none());
     let said = play_on(&mut engine, &sitting, |_, _, _| {});
     assert!(said.is_empty(), "{said:?}");
 
     // Taken back at 15 minutes: the drink's line, nothing after.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _state = seen_more_yes(&mut engine, &[]);
     engine.set_desk_noticing(true);
     let said = play_on(&mut engine, &sitting, |engine, at, _| {
@@ -881,7 +881,7 @@ fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
         &["seen-drink".to_owned()].into_iter().collect(),
     )
     .unwrap();
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     engine.keep_off_in(state.path()).unwrap();
     engine.set_desk_noticing(true);
     let said = play_on(&mut engine, &sitting, |_, _, _| {});
@@ -902,7 +902,7 @@ fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
     pushed.pushed_by = Some("a computer".into());
     for skill in [renamed, installable, pushed] {
         let name = skill.name.clone();
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         // Named in no journal line with LAMP_SEEN_JOURNAL_LABELS off: it
         // names humans/doing_more (lamp_skills::journal).
         assert!(lamp_skills::journal::hidden_now().contains(&name), "{name}");
@@ -912,7 +912,7 @@ fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
         let said = play_on(&mut engine, &sitting, |_, _, _| {});
         assert!(said.is_empty(), "{name}: {said:?}");
         // Its own yes, as before.
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         let _state = seen_more_yes(&mut engine, &[&name]);
         engine.set_desk_noticing(true);
         let said = play_on(&mut engine, &sitting, |_, _, _| {});

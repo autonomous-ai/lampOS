@@ -738,24 +738,15 @@ in `/etc/lampOS/policy/jev.key`, readable by root alone, and systemd hands
 the service its own copy (`LoadCredential`); the log is in
 `/var/lib/lampos-policy`, which only the service's user can enter.
 
-**The hello on a home lamp** (the first builder, 30 Oct, on the launch
-testers' findings and on #4625): the product unit passes `--zone system
---hello --act hello --gate --hello-by-rule --rules`, so Welcome back's hello, which
-lamp-skills asks on `skills/ask` even with `LAMP_SKILLS_ASK=skip`
-([skills.md](skills.md)), is decided here by the hard rules alone (talking,
-twenty minutes since the last hello, one an hour to each person, kept
-rules): a pass is `say_now` at once, with no wait for the model. The judge
-is still asked for each pass, in shadow, off the answer's path, and its
-answer is only written down ([below](#by-the-hard-rules-alone-4625)). Every
-other question stays off; `--gate` also makes the moment question, which
-the product's skills do not ask under `skip`. `--rules` (5 Nov, the lead's call): the hello
-obeys what the people at the lamp kept about speaking first
-(`memory/rules`, #813: a setup "no hello", "quiet after ten" by the
-`--zone` time); before it, a kept rule held nothing in the product and the
-hello still came (`hello.rs`). With no rule kept nothing changes; with
-`--gate` it also holds the moment question's news and unprompted asks, never
-a reminder the person set (`moment::REMINDER`). The option test in
-`main.rs` reads both product units' `ExecStart` and wants `--rules`.
+**The hello on a home lamp** (#10683): the product unit passes no `--hello`,
+`--gate`, `--hello-by-rule` or `--rules`, and nothing asks on `skills/ask`.
+Welcome back's hello is a moment the brain decides at the voice, told as
+facts when it last greeted this person (one hello an hour to the same
+person) and that the rules they kept about speaking first hold
+([skills.md](skills.md#a-moment-is-the-brains-to-decide-10683)). The hello,
+gate and moment questions below stay in the code, reached by no product
+unit. The option test in `main.rs` reads both product units' `ExecStart`
+and wants none of them.
 
 **On a home lamp** (#811) the product unit asks Jev through V1's route, the
 campaign-api proxy (`--endpoint
@@ -2088,7 +2079,8 @@ sound 6 s and 30 s after the turn began, and a turn cancelled before it),
 their first sound 1 s and 30 s after the person was listened to: none
 counted, and the rule says hello; two turns the lamp began itself: two).
 
-**Asked by a skill: the gate (#939, `--gate`).** The Policy is the one
+**Asked by a skill: the gate (#939, `--gate`).** No product part asks it
+since #10683: lamp-skills publishes nothing on `skills/ask`. As built, the Policy is the one
 gate for everything the lamp starts itself (`docs/skills.md` on
 `lamp-voice`): a skill asks on `skills/ask` (`lamp_msgs::SkillAsk`, an
 event: the ask's number, the skill's name, the act, the person if known,
@@ -2164,8 +2156,8 @@ and for a hello its minutes away and seconds there), and is answered by a
   other asks wait before it, so it is never let go late behind them (the
   reviewer on #1099). Tests: `moment::tests::a_reminder_is_said_by_the_rule_alone_and_held_only_while_someone_talks`,
   `moment::tests::a_reminder_is_decided_at_once_behind_a_question_out_and_another_ask`.
-  With `LAMP_REMINDER_WAITS_FOR_POLICY=on` (an environment variable, read at
-  the start; off unless set), "talking" for a reminder is a natural pause.
+  (`LAMP_REMINDER_WAITS_FOR_POLICY`, removed with the gate's askers in
+  #10683, read nowhere now.) With it, "talking" for a reminder was a natural pause.
   It is held only while the voice listens, thinks or speaks, or within 3 s
   after it stopped or a line was heard (`moment::REMINDER_QUIET`), so a
   one-person desk hears it at the first real pause. News and anything

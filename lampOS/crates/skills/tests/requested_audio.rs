@@ -98,7 +98,7 @@ fn validates_and_packs_while_off_but_never_advertises_or_runs_media() {
             .len(),
         1
     );
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     assert!(engine.tool("play_fixture", &json!({}), 1).is_err());
     assert!(
         engine
@@ -330,7 +330,7 @@ fn requested_audio_refuses_exact_and_ranked_confirmation_tables() {
             )
             .unwrap();
             let skill = load(&path).unwrap();
-            let mut engine = Engine::new(vec![skill], true);
+            let mut engine = Engine::new(vec![skill]);
             let runs = engine.observe("air/state", 1_000_000, br#"{"pm2_5":200}"#, None);
             assert_eq!(runs.len(), 1);
             assert_eq!(runs[0].calls.len(), 1);
@@ -371,7 +371,7 @@ fn requested_audio_refuses_fully_granted_rise_triggers() {
         // legal here. Their working rise must not authorize media.
         fs::write(path.join("skill.toml"), ordinary).unwrap();
         let skill = load(&path).unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         assert!(
             engine
                 .observe("air/state", 1_000_000, br#"{"pm2_5":20}"#, None)
@@ -445,7 +445,7 @@ fn requested_audio_refuses_history_that_an_ordinary_tool_can_tell() {
     fs::write(path.join("skill.toml"), ordinary).unwrap();
     let skill = load(&path).unwrap();
     assert_eq!(skill.history.as_ref().unwrap().within_us, 3_600_000_000);
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     assert_eq!(engine.topics(), ["room/presence"]);
     assert!(
         engine
@@ -572,7 +572,7 @@ say = "Say what you see."
     .unwrap();
     let skill = load(&path).unwrap();
     for permitted in [false, true] {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         let found = json!({"place":"found"});
         assert_eq!(
             engine
@@ -641,7 +641,7 @@ fn requested_audio_refuses_valid_nudge_limits_and_stop_settings() {
         let skill = load(&path).unwrap();
         assert_eq!(skill.triggers.len(), 1);
         assert!(skill.requested_audio().is_none());
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         assert!(engine.tool("play_fixture", &json!({}), 1).is_ok());
 
         // These controls limit autonomous nudges. A recording must not
@@ -706,7 +706,7 @@ fn requested_audio_refuses_fully_granted_shows_and_choice_steps() {
     fs::write(path.join("skill.toml"), control).unwrap();
     let show = load(&path).unwrap();
     assert!(show.requested_audio().is_none());
-    let calls = Engine::new(vec![show], true)
+    let calls = Engine::new(vec![show])
         .tool("play_fixture", &json!({}), 1)
         .unwrap()
         .calls;
@@ -760,7 +760,7 @@ fn disabled_media_reserves_its_tool_without_advertisement_or_authority() {
                 .is_empty()
         );
     }
-    let mut engine = Engine::new(vec![live.clone()], true);
+    let mut engine = Engine::new(vec![live.clone()]);
     assert!(
         engine
             .tool_with_requested_audio("play_fixture", &json!({}), 1, true)
@@ -1439,7 +1439,6 @@ impl Service {
             .env("LAMP_REQUESTED_AUDIO", switch)
             .env("LAMP_SKILL_ROUTINES", if limits { "on" } else { "off" })
             .env("LAMP_OUTPUT_CAPS", if limits { "on" } else { "off" })
-            .env("LAMP_SKILLS_ASK", "skip")
             .env(package::ANY_ASKER, if voice { "on" } else { "" })
             .stdin(Stdio::null())
             .stdout(Stdio::null())

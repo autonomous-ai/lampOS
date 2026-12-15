@@ -1067,7 +1067,7 @@ fn a_made_evening_dim_runs_at_ten_past_ten() {
         .unwrap();
         let on = skills.join(name);
         let installed = fs::read_to_string(on.join("skill.toml")).unwrap();
-        let mut engine = lamp_skills::Engine::new(vec![lamp_skills::load(&on).unwrap()], true);
+        let mut engine = lamp_skills::Engine::new(vec![lamp_skills::load(&on).unwrap()]);
         engine.clock(0, 0, AT_22_10_MS);
         let mut ran = false;
         for at in 0..120u64 {
@@ -1375,7 +1375,7 @@ fn a_made_face_skill_greets_once_through_a_glance_away() {
     );
     assert!(!toml.contains("absent_for"));
     let greetings = |skill: lamp_skills::Skill| {
-        let mut engine = lamp_skills::Engine::new(vec![skill], true);
+        let mut engine = lamp_skills::Engine::new(vec![skill]);
         let mut at_s = Vec::new();
         for at in 0..260u64 {
             let faces = match at {

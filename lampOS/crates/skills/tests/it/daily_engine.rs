@@ -69,7 +69,7 @@ fn disabled_skills_are_validated_but_never_started_or_offered() {
     let (loaded, errors) = load_all(root.path());
     assert!(loaded.is_empty());
     assert!(errors.is_empty());
-    let mut engine = Engine::new(vec![off], true);
+    let mut engine = Engine::new(vec![off]);
     clock(&mut engine, 0, 0, 360);
     assert!(engine.clock_tick(0).is_empty());
     assert!(engine.skills().is_empty());
@@ -155,7 +155,7 @@ fn routine_quiet_time_restarts_after_a_stale_voice_heartbeat() {
         morning()
     );
     let loaded = manifest(root.path(), &text);
-    let mut engine = Engine::new(vec![loaded], true)
+    let mut engine = Engine::new(vec![loaded])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     clock(&mut engine, 0, 0, 360);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
@@ -182,7 +182,7 @@ fn generic_routines_subscribe_to_the_voice_their_final_gate_requires() {
         root.path(),
         "[trigger]\ntopic = \"clock/local\"\nfield = \"known\"\nequals = true\n[ask]\npolicy = \"nudge\"\n[[do]]\nrest = { op = \"cancel\" }\n",
     );
-    let mut engine = Engine::new(vec![loaded], true);
+    let mut engine = Engine::new(vec![loaded]);
     assert!(engine.topics().contains(&"voice/state".into()));
     assert!(calls(engine.clock_tick(0)).is_empty());
 }
@@ -191,7 +191,7 @@ fn generic_routines_subscribe_to_the_voice_their_final_gate_requires() {
 fn a_daily_chance_requires_both_a_sane_clock_and_a_durable_journal() {
     let root = private_root();
     let loaded = skill(root.path(), "", morning());
-    let mut engine = Engine::new(vec![loaded.clone()], true);
+    let mut engine = Engine::new(vec![loaded.clone()]);
     assert!(calls(engine.clock_tick(0)).is_empty());
     engine.clock(0, 0, 360 * 60_000);
     assert!(calls(engine.clock_tick(0)).is_empty(), "unset epoch clock");
@@ -204,7 +204,7 @@ fn a_daily_chance_requires_both_a_sane_clock_and_a_durable_journal() {
     }));
     assert!(calls(refused).is_empty());
     let journal = crate::journal(root.path().join("daily.json"));
-    let mut engine = Engine::new(vec![loaded], true).with_daily_journal(journal);
+    let mut engine = Engine::new(vec![loaded]).with_daily_journal(journal);
     clock(&mut engine, 0, 0, 360);
     assert_eq!(calls(engine.clock_tick(0)).len(), 1);
 }
@@ -216,7 +216,7 @@ fn corrected_dates_run_once_after_a_future_claim_restart_and_reload() {
     let path = root.path().join("daily.json");
     {
         let mut engine =
-            Engine::new(vec![loaded.clone()], true).with_daily_journal(crate::journal(&path));
+            Engine::new(vec![loaded.clone()]).with_daily_journal(crate::journal(&path));
         clock(&mut engine, 0, 0, 360);
         assert_eq!(calls(engine.clock_tick(0)).len(), 1);
         clock(&mut engine, 1, 20_000, 300);
@@ -228,7 +228,7 @@ fn corrected_dates_run_once_after_a_future_claim_restart_and_reload() {
     }
     {
         let mut engine =
-            Engine::new(vec![loaded.clone()], true).with_daily_journal(crate::journal(&path));
+            Engine::new(vec![loaded.clone()]).with_daily_journal(crate::journal(&path));
         clock(&mut engine, 0, 0, 370);
         assert!(
             calls(engine.clock_tick(0)).is_empty(),
@@ -243,7 +243,7 @@ fn corrected_dates_run_once_after_a_future_claim_restart_and_reload() {
             "the corrected next date was never used"
         );
     }
-    let mut engine = Engine::new(vec![loaded], true).with_daily_journal(crate::journal(&path));
+    let mut engine = Engine::new(vec![loaded]).with_daily_journal(crate::journal(&path));
     for (index, day) in [0, 1, 20_000].into_iter().enumerate() {
         let now = (index * 2) as u64;
         clock(&mut engine, now, day, 300);
@@ -265,9 +265,7 @@ fn an_unsynchronized_clock_neither_spends_a_day_nor_approves_pending_output() {
     let root = private_root();
     let loaded = skill(root.path(), "", morning());
     let path = root.path().join("daily.json");
-    let mut engine = Engine::new(vec![loaded], false)
-        .asking_the_policy()
-        .with_daily_journal(crate::journal(&path));
+    let mut engine = Engine::new(vec![loaded]).with_daily_journal(crate::journal(&path));
     assert!(engine.needs_daily_clock());
     let local = lamp_local_time::LocalTime::Offset(0);
     let wall = MIDNIGHT + 360 * 60_000;
@@ -282,7 +280,6 @@ fn an_unsynchronized_clock_neither_spends_a_day_nor_approves_pending_output() {
         .clock_tick(2)
         .pop()
         .expect("a synchronized date can ask once");
-    assert!(run.ask.is_some());
     assert!(engine.still(&run, 2).is_some());
     engine.clock_in_with_trust(&local, 3, wall, false);
     assert!(
@@ -305,13 +302,13 @@ fn an_unsynchronized_clock_neither_spends_a_day_nor_approves_pending_output() {
 fn disabled_daily_skills_and_ordinary_quiet_hours_keep_their_existing_behavior() {
     let root = private_root();
     let disabled = skill(root.path(), "enabled = false", morning());
-    let disabled = Engine::new(vec![disabled], true);
+    let disabled = Engine::new(vec![disabled]);
     assert!(!disabled.needs_daily_clock());
     let ordinary = manifest(
         root.path(),
         "[trigger]\ntopic = \"fixture/state\"\nfield = \"ready\"\nequals = true\n[quiet]\nfrom = \"22:00\"\nto = \"08:00\"\n[ask]\npolicy = \"nudge\"\n[[do]]\nbody = { gesture = \"stretching\" }\n",
     );
-    let mut engine = Engine::new(vec![ordinary], true);
+    let mut engine = Engine::new(vec![ordinary]);
     assert!(!engine.needs_daily_clock());
     let local = lamp_local_time::LocalTime::Offset(0);
     engine.clock_in_with_trust(&local, 0, MIDNIGHT + 6 * 3_600_000, false);
@@ -329,12 +326,10 @@ fn the_daily_claim_precedes_a_policy_answer_and_is_not_replayed_after_refusal() 
     let loaded = skill(root.path(), "", morning());
     let path = root.path().join("daily.json");
     let run = {
-        let mut engine = Engine::new(vec![loaded.clone()], false)
-            .asking_the_policy()
-            .with_daily_journal(crate::journal(&path));
+        let mut engine =
+            Engine::new(vec![loaded.clone()]).with_daily_journal(crate::journal(&path));
         clock(&mut engine, 0, 0, 360);
         let run = engine.clock_tick(0).pop().unwrap();
-        assert!(run.ask.is_some());
         clock(&mut engine, 1, 0, 600);
         assert!(
             engine.still(&run, 1).is_none(),
@@ -343,7 +338,7 @@ fn the_daily_claim_precedes_a_policy_answer_and_is_not_replayed_after_refusal() 
         run
     };
     assert!(!run.calls.is_empty());
-    let mut restarted = Engine::new(vec![loaded], true).with_daily_journal(crate::journal(path));
+    let mut restarted = Engine::new(vec![loaded]).with_daily_journal(crate::journal(path));
     clock(&mut restarted, 0, 0, 361);
     assert!(calls(restarted.clock_tick(0)).is_empty());
 }
@@ -356,7 +351,7 @@ fn a_missing_camera_is_not_absence_and_time_outside_the_window_does_not_count() 
         "",
         "topic = \"humans/faces/tracked\"\npresent = false\nfor = \"2s\"\nrearm = \"ends\"\nduring = { from = \"23:00\", to = \"06:00\" }",
     );
-    let mut engine = Engine::new(vec![loaded], true);
+    let mut engine = Engine::new(vec![loaded]);
     let empty = br#"{"faces":[]}"#;
     clock(&mut engine, 0, 0, 1379);
     assert!(calls(engine.observe(Faces::TOPIC, 0, empty, None)).is_empty());
@@ -378,7 +373,7 @@ fn a_gap_in_the_empty_face_stream_restarts_the_absence_duration() {
         "",
         "topic = \"humans/faces/tracked\"\npresent = false\nfor = \"2s\"\nrearm = \"ends\"",
     );
-    let mut engine = Engine::new(vec![loaded], true);
+    let mut engine = Engine::new(vec![loaded]);
     let empty = br#"{"faces":[]}"#;
     assert!(calls(engine.observe(Faces::TOPIC, 0, empty, None)).is_empty());
     assert!(calls(engine.observe(Faces::TOPIC, 3_000_000, empty, None)).is_empty());
@@ -397,7 +392,7 @@ fn clock_triggers_use_no_external_topic_and_an_expired_clock_cannot_start_them()
         "",
         "topic = \"clock/local\"\nfield = \"known\"\nequals = true\nduring = { from = \"06:00\", to = \"10:00\" }",
     );
-    let mut engine = Engine::new(vec![loaded], true);
+    let mut engine = Engine::new(vec![loaded]);
     clock(&mut engine, 0, 0, 360);
     assert!(
         engine
@@ -414,12 +409,11 @@ fn an_ordinary_pending_policy_run_revalidates_across_an_unrelated_reload() {
     let root = private_root();
     let trigger = "topic = \"room/presence\"\nfield = \"present\"\nequals = true";
     let loaded = skill(root.path(), "", trigger);
-    let mut engine = Engine::new(vec![loaded.clone()], false).asking_the_policy();
+    let mut engine = Engine::new(vec![loaded.clone()]);
     let run = engine
         .observe("room/presence", 0, br#"{"present":true}"#, Some(1_000))
         .pop()
         .unwrap();
-    assert!(run.ask.is_some());
     assert_eq!(run.calls, [Call::Gesture("stretching".into())]);
 
     let mut unrelated = loaded.clone();
@@ -465,14 +459,13 @@ fn windowed_and_routine_policy_runs_keep_their_definition_fence() {
                 "[trigger]\ntopic = \"room/presence\"\nfield = \"present\"\nequals = true\n{window}\n[ask]\npolicy = \"nudge\"\n[[do]]\n{step}\n"
             ),
         );
-        let mut engine = Engine::new(vec![loaded.clone()], false).asking_the_policy();
+        let mut engine = Engine::new(vec![loaded.clone()]);
         clock(&mut engine, 0, 0, 360);
         engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
         let run = engine
             .observe("room/presence", 0, br#"{"present":true}"#, Some(1_000))
             .pop()
             .unwrap();
-        assert!(run.ask.is_some());
         assert!(!run.calls.is_empty());
         assert_eq!(engine.still(&run, 1), Some(run.calls.clone()));
         assert!(engine.replace(vec![loaded]).is_empty());
@@ -500,8 +493,7 @@ fn a_pending_daily_ask_cannot_be_rebound_to_a_reordered_trigger() {
         )
     };
     let loaded = manifest(root.path(), &definition(&immediate, &delayed));
-    let mut engine = Engine::new(vec![loaded], false)
-        .asking_the_policy()
+    let mut engine = Engine::new(vec![loaded])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     clock(&mut engine, 0, 0, 360);
     let mut pending = engine.clock_tick(0);
@@ -511,7 +503,6 @@ fn a_pending_daily_ask_cannot_be_rebound_to_a_reordered_trigger() {
         "the delayed trigger has not held for an hour"
     );
     let run = pending.pop().unwrap();
-    assert!(run.ask.is_some());
     assert_eq!(run.calls, [Call::Gesture("stretching".into())]);
     assert_eq!(engine.still(&run, 1), Some(run.calls.clone()));
 
@@ -528,10 +519,7 @@ fn a_pending_daily_ask_cannot_be_rebound_to_a_reordered_trigger() {
     clock(&mut engine, 2, 1, 300);
     // Only the line saying the held watch left its window.
     let left = engine.clock_tick(2);
-    assert!(
-        left.iter()
-            .all(|run| run.calls.is_empty() && run.ask.is_none())
-    );
+    assert!(left.iter().all(|run| run.calls.is_empty()));
     assert!(
         reasons(left)
             .iter()
@@ -558,12 +546,11 @@ fn a_missing_journal_reports_once_across_ticks_and_reload_until_one_is_installed
              [[do]]\nbody = {{ gesture = \"stretching\" }}\n"
         ),
     );
-    let mut engine = Engine::new(vec![loaded.clone()], true);
+    let mut engine = Engine::new(vec![loaded.clone()]);
     clock(&mut engine, 0, 0, 360);
     let first = engine.clock_tick(0);
     assert_eq!(first.len(), 1);
     assert!(first[0].calls.is_empty());
-    assert!(first[0].ask.is_none());
     assert_eq!(first[0].events.len(), 1);
     assert_eq!(first[0].events[0].allowed, Some(false));
     assert!(first[0].events[0].why.contains("writable journal"));
@@ -597,8 +584,7 @@ fn a_storage_fault_withholds_pending_daily_output_and_is_not_retried() {
     let root = private_root();
     let daily = morning().replace("rearm = \"ends\"\n", "");
     let loaded = skill(root.path(), "", &daily);
-    let mut engine = Engine::new(vec![loaded], false)
-        .asking_the_policy()
+    let mut engine = Engine::new(vec![loaded])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     clock(&mut engine, 0, 0, 360);
     let run = engine.clock_tick(0).pop().unwrap();
@@ -611,7 +597,6 @@ fn a_storage_fault_withholds_pending_daily_output_and_is_not_retried() {
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].events[0].allowed, Some(false));
     assert!(failed[0].calls.is_empty());
-    assert!(failed[0].ask.is_none());
     assert!(engine.still(&run, 1).is_none());
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     clock(&mut engine, 2, 1, 360);
@@ -634,7 +619,7 @@ fn bedtime_keeps_a_chance_that_matured_while_the_voice_was_listening() {
             if wait { "wait = \"15m\"\n" } else { "" }
         );
         let loaded = manifest(root.path(), &text);
-        let mut engine = Engine::new(vec![loaded], true)
+        let mut engine = Engine::new(vec![loaded])
             .with_daily_journal(crate::journal(root.path().join("daily.json")));
         let empty = br#"{"faces":[]}"#;
         let mut fired = Vec::new();
@@ -834,7 +819,7 @@ fn spoken_to_at_0650_a_face_at_0710_is_not_greeted() {
     // At 05:50, before the window opened, it does not count.
     for (heard_at, greets) in [(6 * 60 + 50, false), (5 * 60 + 50, true)] {
         let root = private_root();
-        let mut engine = Engine::new(vec![bedtime_morning(root.path())], true)
+        let mut engine = Engine::new(vec![bedtime_morning(root.path())])
             .with_daily_journal(crate::journal(root.path().join("daily.json")));
         assert!(engine.topics().contains(&"voice/heard".into()));
         clock(&mut engine, us(heard_at, 0), 0, heard_at);
@@ -869,7 +854,7 @@ fn spoken_to_at_0650_a_face_at_0710_is_not_greeted() {
 #[test]
 fn two_faces_in_one_morning_greet_once() {
     let root = private_root();
-    let mut engine = Engine::new(vec![bedtime_morning(root.path())], true)
+    let mut engine = Engine::new(vec![bedtime_morning(root.path())])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     morning_minute(&mut engine, 7 * 60 + 9, false);
     let (made, _) = morning_minute(&mut engine, 7 * 60 + 10, true);
@@ -917,7 +902,7 @@ fn bedtime_watch(root: &Path, daily: bool) -> Engine {
         "[[trigger]]\nname = \"bedtime\"\ntopic = \"humans/faces/tracked\"\npresent = false\nfor = \"15m\"\nrearm = \"ends\"\nduring = {{ from = \"23:00\", to = \"06:00\" }}\n{}[ask]\npolicy = \"nudge\"\n[[do]]\non = \"bedtime\"\nbody = {{ gesture = \"stretching\" }}\n",
         if daily { "once_per_day = true\n" } else { "" }
     );
-    Engine::new(vec![manifest(root, &text)], true)
+    Engine::new(vec![manifest(root, &text)])
         .with_daily_journal(crate::journal(root.join("daily.json")))
 }
 
@@ -1182,8 +1167,8 @@ fn a_rested_night_and_a_first_face_greet_once_with_the_morning() {
         } else {
             vec![welcome, bedtime]
         };
-        let mut engine = Engine::new(skills, true)
-            .with_daily_journal(crate::journal(root.path().join("daily.json")));
+        let mut engine =
+            Engine::new(skills).with_daily_journal(crate::journal(root.path().join("daily.json")));
         engine.rested(Some(TODAY - 1));
         let (greetings, said) = desk(&mut engine, (MORNING - 6, MORNING + 3), MORNING, resting);
         assert_eq!(greetings, vec!["bedtime-morning"], "{said:?}");
@@ -1207,10 +1192,10 @@ fn a_rested_night_and_a_first_face_greet_once_with_the_morning() {
 #[test]
 fn a_dropped_morning_lets_welcome_back_greet_after_it() {
     let root = private_root();
-    let mut engine = Engine::new(
-        vec![bedtime_morning(root.path()), welcome_back(root.path())],
-        true,
-    )
+    let mut engine = Engine::new(vec![
+        bedtime_morning(root.path()),
+        welcome_back(root.path()),
+    ])
     .with_daily_journal(crate::journal(root.path().join("daily.json")));
     engine.rested(Some(TODAY - 1));
     let voice = |second: u64| -> &'static [u8] {
@@ -1244,10 +1229,10 @@ fn a_dropped_morning_lets_welcome_back_greet_after_it() {
 fn without_a_rested_night_welcome_back_does_not_wait() {
     for rested in [None, Some(TODAY - 2), Some(TODAY)] {
         let root = private_root();
-        let mut engine = Engine::new(
-            vec![bedtime_morning(root.path()), welcome_back(root.path())],
-            true,
-        )
+        let mut engine = Engine::new(vec![
+            bedtime_morning(root.path()),
+            welcome_back(root.path()),
+        ])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
         engine.rested(rested);
         let (greetings, said) = desk(&mut engine, (MORNING - 6, MORNING + 3), MORNING, resting);
@@ -1270,7 +1255,7 @@ fn without_bedtime_morning_welcome_back_does_not_wait() {
     assert_eq!(notes, vec![note]);
     let bedtime = bedtime_morning(root.path());
     assert!(lamp_skills::yield_notes(&[bedtime, welcome.clone()]).is_empty());
-    let mut engine = Engine::new(vec![welcome], true)
+    let mut engine = Engine::new(vec![welcome])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     engine.rested(Some(TODAY - 1));
     let (greetings, said) = desk(&mut engine, (MORNING - 6, MORNING + 3), MORNING, resting);
@@ -1326,8 +1311,8 @@ fn a_face_the_morning_never_holds_for_is_greeted_by_welcome_back_at_once() {
         } else {
             vec![welcome, bedtime]
         };
-        let mut engine = Engine::new(skills, true)
-            .with_daily_journal(crate::journal(root.path().join("daily.json")));
+        let mut engine =
+            Engine::new(skills).with_daily_journal(crate::journal(root.path().join("daily.json")));
         engine.rested(Some(TODAY - 1));
         let far = |minute, _| if minute >= MORNING { FAR } else { EMPTY };
         let (greetings, said) = desk_with(&mut engine, (MORNING - 6, MORNING + 3), far, resting);
@@ -1360,10 +1345,10 @@ fn a_face_the_morning_never_holds_for_is_greeted_by_welcome_back_at_once() {
 fn welcome_backs_hello_after_a_dropped_morning_claims_the_morning() {
     let root = private_root();
     let path = root.path().join("daily.json");
-    let mut engine = Engine::new(
-        vec![bedtime_morning(root.path()), welcome_back(root.path())],
-        true,
-    )
+    let mut engine = Engine::new(vec![
+        bedtime_morning(root.path()),
+        welcome_back(root.path()),
+    ])
     .with_daily_journal(crate::journal(&path));
     engine.rested(Some(TODAY - 1));
     let voice = |second: u64| -> &'static [u8] {
@@ -1402,19 +1387,19 @@ fn a_restart_after_the_morning_greets_nobody_twice() {
     for face_at in [MORNING + 3, MORNING + 5] {
         let root = private_root();
         let path = root.path().join("daily.json");
-        let mut engine = Engine::new(
-            vec![bedtime_morning(root.path()), welcome_back(root.path())],
-            true,
-        )
+        let mut engine = Engine::new(vec![
+            bedtime_morning(root.path()),
+            welcome_back(root.path()),
+        ])
         .with_daily_journal(crate::journal(&path));
         engine.rested(Some(TODAY - 1));
         let (greetings, said) = desk(&mut engine, (MORNING - 6, MORNING + 2), MORNING, resting);
         assert_eq!(greetings, vec!["bedtime-morning"], "{said:?}");
         drop(engine);
-        let mut engine = Engine::new(
-            vec![bedtime_morning(root.path()), welcome_back(root.path())],
-            true,
-        )
+        let mut engine = Engine::new(vec![
+            bedtime_morning(root.path()),
+            welcome_back(root.path()),
+        ])
         .with_daily_journal(crate::journal(&path));
         engine.rested(Some(TODAY - 1));
         let (greetings, said) = desk(&mut engine, (MORNING + 3, MORNING + 30), face_at, resting);
@@ -1428,16 +1413,16 @@ fn a_restart_after_the_morning_greets_nobody_twice() {
 fn a_restart_before_the_morning_still_greets_with_it() {
     let root = private_root();
     let path = root.path().join("daily.json");
-    let engine = Engine::new(
-        vec![bedtime_morning(root.path()), welcome_back(root.path())],
-        true,
-    )
+    let engine = Engine::new(vec![
+        bedtime_morning(root.path()),
+        welcome_back(root.path()),
+    ])
     .with_daily_journal(crate::journal(&path));
     drop(engine);
-    let mut engine = Engine::new(
-        vec![welcome_back(root.path()), bedtime_morning(root.path())],
-        true,
-    )
+    let mut engine = Engine::new(vec![
+        welcome_back(root.path()),
+        bedtime_morning(root.path()),
+    ])
     .with_daily_journal(crate::journal(&path));
     engine.rested(Some(TODAY - 1));
     let (greetings, said) = desk(&mut engine, (MORNING - 6, MORNING + 3), MORNING, resting);
@@ -1452,7 +1437,7 @@ fn a_restart_before_the_morning_still_greets_with_it() {
 #[test]
 fn welcome_back_says_each_dropped_chance_once_with_its_gate() {
     let root = private_root();
-    let mut engine = Engine::new(vec![welcome_back(root.path())], true);
+    let mut engine = Engine::new(vec![welcome_back(root.path())]);
     let face = |second: u64| {
         [
             (0, 5),
@@ -1504,7 +1489,7 @@ fn welcome_back_says_each_dropped_chance_once_with_its_gate() {
 #[test]
 fn welcome_back_counts_away_from_the_last_visit_not_a_glimpse() {
     let root = private_root();
-    let mut engine = Engine::new(vec![welcome_back(root.path())], true);
+    let mut engine = Engine::new(vec![welcome_back(root.path())]);
     let face = |second: u64| {
         [(600, 899), (906, 1199), (2400, 2401), (2406, 2600)]
             .iter()
@@ -1536,7 +1521,7 @@ fn welcome_back_counts_away_from_the_last_visit_not_a_glimpse() {
 #[test]
 fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
     let root = private_root();
-    let mut engine = Engine::new(vec![skill(root.path(), "", morning())], true)
+    let mut engine = Engine::new(vec![skill(root.path(), "", morning())])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     clock(&mut engine, 0, 0, 360);
     assert_eq!(calls(engine.clock_tick(0)).len(), 1);
@@ -1553,7 +1538,7 @@ fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
         root.path(),
         "[permissions]\ntopics = [\"clock/local\", \"voice/heard\"]\nbody = true\n[trigger]\ntopic = \"clock/local\"\nfield = \"known\"\nequals = true\nrearm = \"ends\"\nduring = { from = \"06:00\", to = \"10:00\" }\nunless_heard = true\n[ask]\npolicy = \"nudge\"\n[[do]]\nbody = { gesture = \"stretching\" }\n",
     );
-    let mut engine = Engine::new(vec![heard], true);
+    let mut engine = Engine::new(vec![heard]);
     clock(&mut engine, us(390, 0), 0, 390);
     engine.observe(
         "voice/heard",
@@ -1607,7 +1592,7 @@ const BACK: &str = "They are back at their desk. Say only a hello and their name
 #[test]
 fn morning_arrivals_get_one_plain_hello_each() {
     let root = private_root();
-    let mut engine = Engine::new(vec![welcome_back_present(root.path())], true)
+    let mut engine = Engine::new(vec![welcome_back_present(root.path())])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     let said = hellos(&mut engine, (MORNING - 6, MORNING + 3), MORNING);
     assert_eq!(said, vec![BACK]);
@@ -1619,7 +1604,7 @@ fn morning_arrivals_get_one_plain_hello_each() {
 #[test]
 fn with_the_switch_a_first_arrival_after_noon_is_the_plain_hello() {
     let root = private_root();
-    let mut engine = Engine::new(vec![welcome_back_present(root.path())], true)
+    let mut engine = Engine::new(vec![welcome_back_present(root.path())])
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     let said = hellos(&mut engine, (13 * 60 - 6, 13 * 60 + 3), 13 * 60);
     assert_eq!(said, vec![BACK]);
@@ -1641,8 +1626,7 @@ fn on_days(days: &str, from: &str, to: &str) -> String {
 /// A fresh engine's one tick at `minute` of `day`: whether it ran.
 fn runs_at(loaded: &Skill, root: &Path, day: u64, minute: u64) -> bool {
     let path = root.join(format!("daily-{day}-{minute}.json"));
-    let mut engine =
-        Engine::new(vec![loaded.clone()], true).with_daily_journal(crate::journal(path));
+    let mut engine = Engine::new(vec![loaded.clone()]).with_daily_journal(crate::journal(path));
     clock(&mut engine, 0, day, minute);
     !calls(engine.clock_tick(0)).is_empty()
 }
@@ -1670,8 +1654,8 @@ fn a_weekday_trigger_runs_on_monday_at_seven_and_not_on_saturday() {
     );
     assert_eq!(words.triggers[0].days, loaded.triggers[0].days);
     // One engine through a week: once each weekday, never at the weekend.
-    let mut engine = Engine::new(vec![loaded], true)
-        .with_daily_journal(crate::journal(root.path().join("week.json")));
+    let mut engine =
+        Engine::new(vec![loaded]).with_daily_journal(crate::journal(root.path().join("week.json")));
     let mut ran = Vec::new();
     for day in 0..7u64 {
         let now = day * 2;

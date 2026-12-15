@@ -2124,7 +2124,7 @@ pub struct Permissions {
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
 /// and `sleep`, the night's sleep (#940, Night sleep): the creature's own,
-/// so its runs ask nobody, the Policy or `LAMP_SKILLS_ASK`, and its steps
+/// so its runs are no moment for the brain, and its steps
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
 /// as a reflex, and the skill has nothing else.
@@ -2657,7 +2657,9 @@ pub struct Skill {
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
     conditions: Vec<Condition>,
-    /// The Policy's question; empty for a skill started by its tool alone.
+    /// Its `[ask] policy`, kept as read: no gate asks it since #10683 (a
+    /// moment is the brain's at the voice); empty for a skill started by its
+    /// tool alone.
     pub policy: String,
     /// The function the model may call to run the steps, described to it
     /// with the skill's description.
@@ -3199,7 +3201,6 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
             Some(false),
         )],
         calls: Vec::new(),
-        ask: None,
         queue: false,
         from: None,
     }
@@ -7711,20 +7712,16 @@ pub struct Run {
     pub skill: String,
     pub events: Vec<SkillEvent>,
     pub calls: Vec<Call>,
-    /// With the Policy asked (`LAMP_SKILLS_ASK=policy`): the question for
-    /// `skills/ask` (#958's `SkillAsk` without its number), and the calls
-    /// wait for its answer.
-    pub ask: Option<Value>,
     /// The run is one item's, from a trigger with `each`: with the skill's
     /// last run under way it waits its turn, where any other is let go.
     pub queue: bool,
     /// The trigger that held, by its place in the skill, and with `each`
-    /// the item's name: what [`Engine::still`] asks again of the Policy's
-    /// answer. None for a tool's run and an end.
+    /// the item's name: what [`Engine::still`] asks again when a queued
+    /// run's turn comes. None for a tool's run and an end.
     pub from: Option<(usize, Option<String>)>,
     /// What held its trigger, as the engine said it, kept when its events are
     /// published (they are taken then) so it travels with the run, queued or
-    /// asked of the Policy, to the `lamp/did` it is told on (#7757).
+    /// not, to the `lamp/did` it is told on (#7757).
     pub held: Option<String>,
 }
 
@@ -7739,7 +7736,6 @@ impl Run {
             skill: skill.to_owned(),
             events,
             calls,
-            ask: None,
             queue: false,
             from: None,
         }
@@ -7792,8 +7788,6 @@ pub struct Engine {
     /// The newest thing heard on `voice/heard`, its pieces joined as the
     /// voice joins them. An event topic: the bus keeps no latest of it.
     heard: Heard,
-    skip_ask: bool,
-    ask_policy: bool,
     /// The local time: minutes east of UTC, and one moment on both clocks.
     clock: Option<(i32, u64, u64)>,
     /// The runs each skill with `most_a_day` started: its day and how many.
@@ -8125,7 +8119,6 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
         skill: skill.name.clone(),
         events: vec![event(&skill.name, SkillStage::Answered, why, Some(false))],
         calls: Vec::new(),
-        ask: None,
         queue: false,
         from: None,
     }
@@ -8141,11 +8134,9 @@ fn event(skill: &str, stage: SkillStage, why: String, allowed: Option<bool>) -> 
 }
 
 impl Engine {
-    /// `skip_ask`: act without asking the Policy (`LAMP_SKILLS_ASK=skip`),
-    /// but for a skill whose `[ask]` is the Policy's `hello`, which is
-    /// asked still ([`asks_anyway`]). Without it, or `asking_the_policy`,
-    /// nothing a skill starts is done.
-    pub fn new(skills: Vec<Skill>, skip_ask: bool) -> Self {
+    /// Every trigger that holds acts: the brain decides a moment at the
+    /// voice (#10683); no Policy is asked here.
+    pub fn new(skills: Vec<Skill>) -> Self {
         // A skill that names `humans/doing_more` is kept out of the journal
         // ([`journal`]).
         journal::hide(
@@ -8172,8 +8163,6 @@ impl Engine {
             holding: HashMap::new(),
             tool_ran: HashMap::new(),
             heard: Heard::default(),
-            skip_ask,
-            ask_policy: false,
             clock: None,
             day_runs: HashMap::new(),
             group_day: HashMap::new(),
@@ -8701,15 +8690,9 @@ impl Engine {
             return Yield::No;
         }
         let dropped = judged.is_some_and(|(on, _)| *on == day);
-        // What cannot take its chance is not waited for: off, snoozed, or a
-        // run that would not act.
-        let acts = self.skip_ask
-            || self.ask_policy
-            || skill.kind == SkillKind::Addon
-            || skill.permissions.grants("sleep");
-        let able = acts
-            && !self.off.contains(name)
-            && self.snoozed.get(name).is_none_or(|until| now_us >= *until);
+        // What cannot take its chance is not waited for: off or snoozed.
+        let able =
+            !self.off.contains(name) && self.snoozed.get(name).is_none_or(|until| now_us >= *until);
         // Waited for only while its trigger holds with its chance still to
         // come, in its `for` or its `wait` (the reviewer's P2 on #2757): a
         // face it never holds for is not waited for until 11:00.
@@ -8892,7 +8875,6 @@ impl Engine {
                             skill: skill.name.clone(),
                             events: Vec::new(),
                             calls: vec![Call::Ends],
-                            ask: None,
                             queue: false,
                             from: None,
                         });
@@ -9180,7 +9162,6 @@ impl Engine {
                     None,
                 )],
                 calls: vec![Call::Say(note)],
-                ask: None,
                 queue: false,
                 from: None,
                 generation: None,
@@ -9277,18 +9258,10 @@ impl Engine {
                 None,
             )],
             calls: vec![Call::Say(note)],
-            ask: None,
             queue: false,
             from: None,
             generation: None,
         })
-    }
-
-    /// Ask the Policy's gate (#958, `lamp-policy --gate`) on `skills/ask`
-    /// and act only on its `say_now` (`LAMP_SKILLS_ASK=policy`).
-    pub fn asking_the_policy(mut self) -> Self {
-        self.ask_policy = true;
-        self
     }
 
     /// Without a writable journal, once-per-day triggers stay quiet.
@@ -9403,24 +9376,6 @@ impl Engine {
             if nudge.ignored >= nudge.after {
                 nudge.ignored = 0;
                 nudge.resting_until_us = next_morning_us(clock, now_us);
-            }
-        }
-    }
-
-    /// A run asked of the Policy was made at `now_us`, its answer `say_now`
-    /// and its trigger still holding: with `[rest]`, whether it is noticed
-    /// is watched for from now (#1685). Without the Policy asked, a run is
-    /// watched for as it is started.
-    pub fn made(&mut self, skill: &str, now_us: u64) {
-        if let Some(skill) = self.skills.iter().find(|known| known.name == skill) {
-            if skill.rest.is_some()
-                && let Some(spent) = self.unwritten.get_mut(&skill.name)
-            {
-                spent.nudge = Some(self.nudges.get(&skill.name).copied());
-            }
-            nudged(&mut self.nudges, seen!(self, skill), skill, now_us);
-            if skill.reads_a_service() {
-                read_made(&mut self.reads, self.clock, &skill.name, now_us);
             }
         }
     }
@@ -9762,7 +9717,6 @@ impl Engine {
                         skill: skill.name.clone(),
                         events: Vec::new(),
                         calls: vec![Call::Ends],
-                        ask: None,
                         queue: false,
                         from: None,
                     });
@@ -9912,7 +9866,6 @@ impl Engine {
                 skill: name.clone(),
                 events: Vec::new(),
                 calls: vec![Call::Ends],
-                ask: None,
                 queue: false,
                 from: None,
             });
@@ -10283,7 +10236,7 @@ impl Engine {
             })
     }
 
-    /// A run asked of the Policy, when its answer comes: its calls made
+    /// A queued run, when its turn comes: its calls made
     /// again at `now_us` (a look at where the face is now), if one of its
     /// triggers still holds on its topic's newest value that lasts and its
     /// conditions hold. `None`: the trigger is gone (nobody there any more).
@@ -10562,7 +10515,6 @@ impl Engine {
                             Some(false),
                         )],
                         calls: Vec::new(),
-                        ask: None,
                         queue: false,
                         from: None,
                     });
@@ -10608,7 +10560,6 @@ impl Engine {
                     skill: skill.name.clone(),
                     events: Vec::new(),
                     calls: vec![Call::Ends],
-                    ask: None,
                     queue: false,
                     from: None,
                 });
@@ -10751,8 +10702,6 @@ impl Engine {
                                 .scheduled_run(Some(trigger))
                                 .then_some(&self.generation),
                             held,
-                            (self.skip_ask, self.ask_policy),
-                            question(skill),
                             || {
                                 calls_with(
                                     seen!(self, skill),
@@ -11253,7 +11202,6 @@ impl Engine {
                                 Some(false),
                             )],
                             calls: Vec::new(),
-                            ask: None,
                             queue: false,
                             from: None,
                         });
@@ -11290,7 +11238,6 @@ impl Engine {
                                 Some(false),
                             )],
                             calls: Vec::new(),
-                            ask: None,
                             queue: false,
                             from: None,
                         });
@@ -11587,10 +11534,6 @@ impl Engine {
                 {
                     continue;
                 }
-                let acts = self.skip_ask
-                    || self.ask_policy
-                    || skill.kind == SkillKind::Addon
-                    || skill.permissions.grants("sleep");
                 // Spoken to since the window opened today (the first
                 // builder's ruling on bedtime-morning): no greeting, and a
                 // daily trigger's day is spent, said once.
@@ -11606,7 +11549,7 @@ impl Engine {
                                 .at_us
                                 .is_some_and(|at| now_us.saturating_sub(at) < opened_us)
                         });
-                if spoken && !(trigger.once_per_day && acts) {
+                if spoken && !trigger.once_per_day {
                     let opens = trigger
                         .during
                         .as_ref()
@@ -11621,7 +11564,7 @@ impl Engine {
                     );
                     continue;
                 }
-                if trigger.once_per_day && acts {
+                if trigger.once_per_day {
                     if self.daily_faulted {
                         dropped(
                             &mut self.dropped,
@@ -11675,7 +11618,6 @@ impl Engine {
                                     Some(false),
                                 )],
                                 calls: Vec::new(),
-                                ask: None,
                                 queue: false,
                                 from: None,
                             });
@@ -11706,7 +11648,6 @@ impl Engine {
                                     Some(false),
                                 )],
                                 calls: Vec::new(),
-                                ask: None,
                                 queue: false,
                                 from: Some((index, None)),
                             });
@@ -11717,7 +11658,7 @@ impl Engine {
                 // This hello is the morning's moment (the first builder on
                 // #2757): the trigger it yields to has that day claimed, as
                 // its own greeting would, so a later face is not given it.
-                if acts && let Some((other, name, day)) = claims {
+                if let Some((other, name, day)) = claims {
                     let claimed = match &mut self.daily {
                         Some(journal) => journal.claim(other, name, day),
                         None => Err(std::io::Error::other("no daily journal")),
@@ -11744,7 +11685,6 @@ impl Engine {
                             skill: other.clone(),
                             events: vec![event(other, SkillStage::Answered, why, Some(false))],
                             calls: Vec::new(),
-                            ask: None,
                             queue: false,
                             from: None,
                         });
@@ -11758,152 +11698,140 @@ impl Engine {
                     When::Present => format!("{topic} has held for {} s", held_us / 1_000_000),
                     When::Changes => format!("{topic} selected values changed or became eligible"),
                 };
-                let mut question = question(skill);
-                if question["act"] == "hello" {
-                    question["away_min"] = json!(watch.away_us / 60_000_000);
-                    question["there_s"] = json!(held_us / 1_000_000);
+                // A write's start, as it was before: given back if the
+                // write waits for the owner's yes (#6066), or if a note
+                // that may end unsaid does (#6543), or if a `[stop]
+                // group`'s line is never heard (#6543: the seen
+                // reactions' rest counts from a line heard).
+                if skill.writes_a_service() || skill.may_end_unsaid() || stop_group(skill).is_some()
+                {
+                    self.unwritten.insert(
+                        skill.name.clone(),
+                        Spent {
+                            at_us: now_us,
+                            index,
+                            since_us: watch.since_us,
+                            ran_us: watch.ran_us,
+                            day: self.day_runs.get(&skill.name).copied(),
+                            group_ran: self.group_ran.get(&skill.name).copied(),
+                            group: skill
+                                .budget
+                                .as_ref()
+                                .filter(|_| counted)
+                                .map(|(group, _)| group.clone()),
+                            nudge: None,
+                            disarmed: rearm_line.is_some(),
+                        },
+                    );
                 }
-                if acts {
-                    // A write's start, as it was before: given back if the
-                    // write waits for the owner's yes (#6066), or if a note
-                    // that may end unsaid does (#6543), or if a `[stop]
-                    // group`'s line is never heard (#6543: the seen
-                    // reactions' rest counts from a line heard).
-                    if skill.writes_a_service()
-                        || skill.may_end_unsaid()
-                        || stop_group(skill).is_some()
-                    {
-                        self.unwritten.insert(
-                            skill.name.clone(),
-                            Spent {
-                                at_us: now_us,
-                                index,
-                                since_us: watch.since_us,
-                                ran_us: watch.ran_us,
-                                day: self.day_runs.get(&skill.name).copied(),
-                                group_ran: self.group_ran.get(&skill.name).copied(),
-                                group: skill
-                                    .budget
-                                    .as_ref()
-                                    .filter(|_| counted)
-                                    .map(|(group, _)| group.clone()),
-                                nudge: None,
-                                disarmed: rearm_line.is_some(),
-                            },
-                        );
+                watch.ran_us = Some(now_us);
+                watch.said.clear();
+                instead = trigger.instead_of.as_ref();
+                // Its own run is its own: no word's hand-over after it.
+                watch.stood_in_us = None;
+                if trigger.stands_in_for_group {
+                    stood_in_for.push(skill.name.clone());
+                    self.word_windows.remove(&skill.name);
+                } else if trigger.name.as_ref().is_some_and(|name| {
+                    skill.triggers.iter().any(|word| {
+                        word.stands_in_for_group
+                            && word
+                                .follows
+                                .as_ref()
+                                .is_some_and(|(other, _)| other == name)
+                    })
+                }) {
+                    // A window for the word opens; a second since it
+                    // last ran means the first closed without it.
+                    let windows = self.word_windows.entry(skill.name.clone()).or_insert(0);
+                    *windows = windows.saturating_add(1).min(2);
+                }
+                // Counted as the cooldown is: when the run is started,
+                // or asked of the Policy (#1685).
+                if nudge && skill.most_a_day.is_some() {
+                    let count = self.day_runs.entry(skill.name.clone()).or_insert((day, 0));
+                    if count.0 != day {
+                        *count = (day, 0);
                     }
-                    watch.ran_us = Some(now_us);
-                    watch.said.clear();
-                    instead = trigger.instead_of.as_ref();
-                    // Its own run is its own: no word's hand-over after it.
-                    watch.stood_in_us = None;
-                    if trigger.stands_in_for_group {
-                        stood_in_for.push(skill.name.clone());
-                        self.word_windows.remove(&skill.name);
-                    } else if trigger.name.as_ref().is_some_and(|name| {
-                        skill.triggers.iter().any(|word| {
-                            word.stands_in_for_group
-                                && word
-                                    .follows
-                                    .as_ref()
-                                    .is_some_and(|(other, _)| other == name)
-                        })
-                    }) {
-                        // A window for the word opens; a second since it
-                        // last ran means the first closed without it.
-                        let windows = self.word_windows.entry(skill.name.clone()).or_insert(0);
-                        *windows = windows.saturating_add(1).min(2);
-                    }
-                    // Counted as the cooldown is: when the run is started,
-                    // or asked of the Policy (#1685).
-                    if nudge && skill.most_a_day.is_some() {
-                        let count = self.day_runs.entry(skill.name.clone()).or_insert((day, 0));
+                    count.1 += 1;
+                }
+                if !nudge {
+                    // A word after a nudge: its say is not the nudge's.
+                    self.unsaid_from.remove(&skill.name);
+                    self.apart_day_from.remove(&skill.name);
+                }
+                if let Some((group, _)) = skill.budget.as_ref().filter(|_| counted) {
+                    if group_per_day(&self.skills, group).is_some() {
+                        let count = self.group_day.entry(group.clone()).or_insert((day, 0));
                         if count.0 != day {
                             *count = (day, 0);
                         }
                         count.1 += 1;
                     }
-                    if !nudge {
-                        // A word after a nudge: its say is not the nudge's.
-                        self.unsaid_from.remove(&skill.name);
-                        self.apart_day_from.remove(&skill.name);
+                    let began = self.group_runs.entry(group.clone()).or_default();
+                    began.retain(|at| now_us.saturating_sub(*at) < HOUR_US);
+                    began.push_back(now_us);
+                    self.group_ran.insert(skill.name.clone(), now_us);
+                    self.unsaid_from.insert(skill.name.clone(), now_us);
+                    if let Some(waits) = self.budget_waits.get_mut(group) {
+                        waits.remove(&skill.name);
+                        waits.retain(|_, (_, last)| {
+                            now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
+                        });
                     }
-                    if let Some((group, _)) = skill.budget.as_ref().filter(|_| counted) {
-                        if group_per_day(&self.skills, group).is_some() {
-                            let count = self.group_day.entry(group.clone()).or_insert((day, 0));
-                            if count.0 != day {
-                                *count = (day, 0);
-                            }
-                            count.1 += 1;
-                        }
-                        let began = self.group_runs.entry(group.clone()).or_default();
-                        began.retain(|at| now_us.saturating_sub(*at) < HOUR_US);
-                        began.push_back(now_us);
-                        self.group_ran.insert(skill.name.clone(), now_us);
-                        self.unsaid_from.insert(skill.name.clone(), now_us);
-                        if let Some(waits) = self.budget_waits.get_mut(group) {
-                            waits.remove(&skill.name);
-                            waits.retain(|_, (_, last)| {
-                                now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
-                            });
-                        }
-                    } else if nudge && stop_group(skill).is_some() {
-                        // A `[stop] group`'s function (#7401) still stops
-                        // the one that came last, and a run never heard is
-                        // not that one ([`Engine::unsaid`]).
-                        self.group_ran.insert(skill.name.clone(), now_us);
-                        self.unsaid_from.insert(skill.name.clone(), now_us);
-                    }
-                    // Its `apart` group's mark, by `[stop] apart` or by
-                    // `[apart]` (#9053).
-                    if nudge
-                        && counted
-                        && skill.budget.is_none()
-                        && let Some((group, _)) = &skill.apart
-                    {
-                        self.apart_ran
-                            .insert(group.clone(), (skill.name.clone(), now_us));
-                        // A new line: held by this mark, unless never heard.
-                        self.unheard_own.remove(&skill.name);
-                        if apart_per_day_of(&self.skills, group).is_some() {
-                            let count = self
-                                .group_day
-                                .entry(apart_day_key(group))
-                                .or_insert((day, 0));
-                            if count.0 != day {
-                                *count = (day, 0);
-                            }
-                            count.1 += 1;
-                            self.apart_day_from
-                                .insert(skill.name.clone(), (group.clone(), now_us));
-                        }
-                        if let Some(waits) = self.apart_waits.get_mut(group) {
-                            waits.remove(&skill.name);
-                            waits.retain(|_, (_, last)| {
-                                now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
-                            });
-                        }
-                    }
-                    // Asked of the Policy, a run is watched for once it is
-                    // made ([`Engine::made`]): a no shows nothing to ignore.
-                    if nudge && !(self.ask_policy || asks_anyway(skill, self.skip_ask)) {
-                        if let Some(spent) = self.unwritten.get_mut(&skill.name) {
-                            spent.nudge = Some(self.nudges.get(&skill.name).copied());
-                        }
-                        nudged(&mut self.nudges, seen!(self, skill), skill, now_us);
-                    }
-                    // Its end is told even if the Policy says no: with no
-                    // run holding anything, the program lets it pass.
-                    watch.open = skill.holds_until_ends();
+                } else if nudge && stop_group(skill).is_some() {
+                    // A `[stop] group`'s function (#7401) still stops
+                    // the one that came last, and a run never heard is
+                    // not that one ([`Engine::unsaid`]).
+                    self.group_ran.insert(skill.name.clone(), now_us);
+                    self.unsaid_from.insert(skill.name.clone(), now_us);
                 }
+                // Its `apart` group's mark, by `[stop] apart` or by
+                // `[apart]` (#9053).
+                if nudge
+                    && counted
+                    && skill.budget.is_none()
+                    && let Some((group, _)) = &skill.apart
+                {
+                    self.apart_ran
+                        .insert(group.clone(), (skill.name.clone(), now_us));
+                    // A new line: held by this mark, unless never heard.
+                    self.unheard_own.remove(&skill.name);
+                    if apart_per_day_of(&self.skills, group).is_some() {
+                        let count = self
+                            .group_day
+                            .entry(apart_day_key(group))
+                            .or_insert((day, 0));
+                        if count.0 != day {
+                            *count = (day, 0);
+                        }
+                        count.1 += 1;
+                        self.apart_day_from
+                            .insert(skill.name.clone(), (group.clone(), now_us));
+                    }
+                    if let Some(waits) = self.apart_waits.get_mut(group) {
+                        waits.remove(&skill.name);
+                        waits.retain(|_, (_, last)| {
+                            now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
+                        });
+                    }
+                }
+                // A run is watched for as it is started.
+                if nudge {
+                    if let Some(spent) = self.unwritten.get_mut(&skill.name) {
+                        spent.nudge = Some(self.nudges.get(&skill.name).copied());
+                    }
+                    nudged(&mut self.nudges, seen!(self, skill), skill, now_us);
+                }
+                // Its end is told: with no run holding anything, the
+                // program lets it pass.
+                watch.open = skill.holds_until_ends();
                 let run = decide(
                     skill,
                     skill
                         .scheduled_run(Some(trigger))
                         .then_some(&self.generation),
                     held,
-                    (self.skip_ask, self.ask_policy),
-                    question,
                     || {
                         calls_with(
                             seen!(self, skill),
@@ -11917,9 +11845,8 @@ impl Engine {
                         )
                     },
                 );
-                // Made now, its ask skipped: a read is under way from here.
-                // Asked of the Policy, from its yes ([`Engine::made`]).
-                if run.ask.is_none() && !run.calls.is_empty() && skill.reads_a_service() {
+                // Made now: a read is under way from here.
+                if !run.calls.is_empty() && skill.reads_a_service() {
                     read_made(&mut self.reads, self.clock, &skill.name, now_us);
                 }
                 runs.push(Run {
@@ -11964,7 +11891,6 @@ impl Engine {
                             Some(false),
                         )],
                         calls: Vec::new(),
-                        ask: None,
                         queue: false,
                         from: None,
                     });
@@ -12112,7 +12038,6 @@ impl Engine {
                 args,
                 now_us,
             ),
-            ask: None,
             queue: false,
             from: None,
         })
@@ -12189,7 +12114,6 @@ impl Engine {
                 None,
             )],
             calls,
-            ask: None,
             queue: false,
             from: None,
         };
@@ -12281,107 +12205,50 @@ impl Admission {
     }
 }
 
-/// What the Policy is asked of a skill the lamp starts itself: its act, a
-/// hello, news of work, a reminder the person set, or anything else.
-fn question(skill: &Skill) -> Value {
-    let act = match skill.policy.as_str() {
-        "hello" | "news" | "reminder" => skill.policy.as_str(),
-        _ => "unprompted",
-    };
-    json!({ "skill": skill.name, "act": act })
-}
-
-/// Whether a skill is asked of the Policy with `LAMP_SKILLS_ASK=skip`: one
-/// whose `[ask]` is the Policy's `hello` (Welcome back), so that its hard
-/// rules, among them one hello an hour to the same person, hold on every
-/// lamp (the first builder, 30 Oct, on the launch testers' findings). Every
-/// other skill acts at once under skip, as before.
-pub fn asks_anyway(skill: &Skill, skip_ask: bool) -> bool {
-    skip_ask && skill.policy == HELLO
-}
-
-/// The Policy's question asked even with `LAMP_SKILLS_ASK=skip`
-/// ([`asks_anyway`]).
-pub const HELLO: &str = "hello";
-
-/// A trigger held: with `(skip_ask, ask_policy)`, the Policy is asked
-/// `question` and the calls wait for its answer, or the ask is skipped and
-/// they are made, or neither, and nothing is done. The calls are made only
-/// when the run may go ahead.
+/// A trigger held: its calls are made. Nothing is asked here: a moment's
+/// say is the brain's to decide at the voice (#10683, `lamp_voice::say`).
 fn decide(
     skill: &Skill,
     generation: Option<&Arc<()>>,
     held: String,
-    (skip_ask, ask_policy): (bool, bool),
-    question: Value,
     made: impl FnOnce() -> Vec<Call>,
 ) -> Run {
-    // An add-on asks nobody here: what it proposes goes to its judge, which
-    // keeps or drops each proposal (`docs/addons.md`). Nor does the night's
-    // sleep (#940): it is the creature's own, as the built-in one was.
-    let unasked = match (skill.kind, skill.permissions.grants("sleep")) {
-        (SkillKind::Addon, _) => Some("an add-on: its proposals go to the judge on addon/proposal"),
-        (_, true) => Some("the lamp's own sleep: asked of nobody"),
-        _ => None,
+    // What it is answered: an add-on's proposals go to their judge
+    // (`docs/addons.md`); the night's sleep (#940) is the creature's own.
+    let mut events = vec![event(&skill.name, SkillStage::Triggered, held, None)];
+    let why = match (skill.kind, skill.permissions.grants("sleep")) {
+        (SkillKind::Addon, _) => "an add-on: its proposals go to the judge on addon/proposal",
+        (_, true) => "the lamp's own sleep: asked of nobody",
+        _ => {
+            // Its moment is the brain's: asked of it at the voice, as a turn.
+            events.push(event(&skill.name, SkillStage::Asked, ASKED_OF.into(), None));
+            BRAIN_DECIDES
+        }
     };
-    if let Some(why) = unasked {
-        let events = vec![
-            event(&skill.name, SkillStage::Triggered, held, None),
-            event(&skill.name, SkillStage::Answered, why.into(), Some(true)),
-        ];
-        return Run {
-            held: None,
-            generation: generation.cloned(),
-            skill: skill.name.clone(),
-            events,
-            calls: made(),
-            ask: None,
-            queue: false,
-            from: None,
-        };
-    }
-    let mut events = vec![
-        event(&skill.name, SkillStage::Triggered, held, None),
-        event(
-            &skill.name,
-            SkillStage::Asked,
-            format!("policy {}", skill.policy),
-            None,
-        ),
-    ];
-    let run = |events, calls, ask| Run {
+    events.push(event(
+        &skill.name,
+        SkillStage::Answered,
+        why.into(),
+        Some(true),
+    ));
+    Run {
         held: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,
-        calls,
-        ask,
+        calls: made(),
         queue: false,
         from: None,
-    };
-    if ask_policy || asks_anyway(skill, skip_ask) {
-        return run(events, made(), Some(question));
     }
-    if !skip_ask {
-        events.push(event(
-            &skill.name,
-            SkillStage::Answered,
-            "LAMP_SKILLS_ASK is not set: nothing the lamp starts itself is done \
-             (LAMP_SKILLS_ASK=policy asks the Policy's gate, skip acts without asking)"
-                .into(),
-            Some(false),
-        ));
-        return run(events, Vec::new(), None);
-    }
-    events.push(event(
-        &skill.name,
-        SkillStage::Answered,
-        "the ask is skipped (LAMP_SKILLS_ASK=skip): LAMP_SKILLS_ASK=policy asks the Policy's gate"
-            .into(),
-        Some(true),
-    ));
-    run(events, made(), None)
 }
+
+/// Whom a trigger's run is asked of: the brain, at the voice (#10683).
+pub const ASKED_OF: &str = "the brain, as a moment turn at the voice";
+
+/// What a trigger's run is answered: nothing gates it here; its moment is
+/// the brain's (#10683).
+pub const BRAIN_DECIDES: &str =
+    "no gate here: a moment's say is the brain's to decide at the voice";
 
 /// Whether `args` are what the skill's tool takes: its choice, one of its
 /// values, and its flag, true or false, each optional; nothing else.
@@ -13162,7 +13029,7 @@ fn replay_skill(
     // reaches the skill only with the live grant kept in `SEEN_MORE_FILE`
     // (#7529, [`Engine::reread_seen_more`]).
     let name = skill.name.clone();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     engine.seen_more.insert(name);
     engine.set_energy(energy);
     let messages = read_recordings(recording)?;
@@ -14256,10 +14123,9 @@ not a name!
         )
         .unwrap();
         let skill = load(&folder).unwrap();
-        let mut engine = Engine::new(vec![skill], false);
+        let mut engine = Engine::new(vec![skill]);
         let run = engine.run_now(name, 1_000_000).unwrap();
         assert_eq!(run.skill, name);
-        assert!(run.ask.is_none());
         assert!(
             matches!(run.calls.as_slice(), [Call::ServiceRead(_)]),
             "{:?}",
@@ -14534,7 +14400,7 @@ not a name!
              [[do]]\nsay = { text = \"The moon is up.\" }\n",
         );
         let skill = load(&moon).unwrap();
-        let mut engine = Engine::new(vec![skill], false);
+        let mut engine = Engine::new(vec![skill]);
         let run = engine.run_now("moon-time", 1_000_000).unwrap();
         let said: Vec<&Words> = run
             .calls
@@ -14566,7 +14432,7 @@ not a name!
              [[do]]\nsay = { text = \"The moon is up.\" }\n",
         );
         lamp_voice::made_skill::set_asks_here(Some(false));
-        let mut engine = Engine::new(vec![load(&plain).unwrap()], false);
+        let mut engine = Engine::new(vec![load(&plain).unwrap()]);
         let run = engine.run_now("moon-glow", 1_000_000).unwrap();
         assert!(
             matches!(run.calls.as_slice(), [Call::Words(words)] if words.priority == SAY_PRIORITY),
@@ -14618,14 +14484,13 @@ not a name!
             json!({"desk-glow": ["desk glow on"], "test-note": ["send my test note"]})
         );
         assert!(file["tools"].as_array().unwrap().is_empty(), "{file}");
-        let mut engine = Engine::new(vec![skill, glow], false);
+        let mut engine = Engine::new(vec![skill, glow]);
         let run = engine.run_now("test-note", 1_000_000).unwrap();
         assert!(
             matches!(run.calls.as_slice(), [Call::ServiceWrite(_)]),
             "{:?}",
             run.calls
         );
-        assert!(run.ask.is_none(), "the Policy is not asked: they asked");
         let run = engine.run_now("desk-glow", 1_000_000).unwrap();
         assert!(!run.calls.is_empty());
         // A task for the lamp's agent, started by words: handed over as a
@@ -14639,7 +14504,7 @@ not a name!
         );
         std::fs::create_dir_all(task.join("scripts")).unwrap();
         std::fs::write(task.join("scripts/main.py"), "print('photo')\n").unwrap();
-        let mut engine = Engine::new(vec![load(&task).unwrap()], false);
+        let mut engine = Engine::new(vec![load(&task).unwrap()]);
         let run = engine.run_now("mail-photo", 1_000_000).unwrap();
         assert!(
             matches!(run.calls.as_slice(), [Call::Task(_)]),
@@ -14943,22 +14808,12 @@ not a name!
         .unwrap();
         service_write::set_on_here(None);
         for policy in [false, true] {
-            let mut engine = Engine::new(vec![waiting.clone(), approved.clone()], !policy);
-            if policy {
-                engine = engine.asking_the_policy();
-            }
+            let mut engine = Engine::new(vec![waiting.clone(), approved.clone()]);
             let ran = |engine: &mut Engine, second: u64, presence: &str| -> Vec<String> {
                 let now = second * 1_000_000;
                 let runs = engine.observe("room/presence", now, presence.as_bytes(), None);
                 let mut ran = Vec::new();
-                for run in runs
-                    .into_iter()
-                    .filter(|run| !run.calls.is_empty() || run.ask.is_some())
-                {
-                    // Asked of the Policy, its yes makes it.
-                    if run.ask.is_some() {
-                        engine.made(&run.skill, now);
-                    }
+                for run in runs.into_iter().filter(|run| !run.calls.is_empty()) {
                     // The write came back "not sent: waiting for the
                     // owner's yes".
                     if run.skill == "back-at-desk-email" {
@@ -15025,14 +14880,14 @@ not a name!
         assert_eq!(ask(&may).unwrap()["may_end_unsaid"], true);
         assert!(ask(&plain).unwrap().get("may_end_unsaid").is_none());
         for (skill, gives_back) in [(may, true), (plain, false)] {
-            let mut engine = Engine::new(vec![skill.clone()], true);
+            let mut engine = Engine::new(vec![skill.clone()]);
             let ran = |engine: &mut Engine, second: u64, present: bool| -> Vec<String> {
                 let now = second * 1_000_000;
                 let message = format!(r#"{{"present":{present}}}"#);
                 engine
                     .observe("room/presence", now, message.as_bytes(), None)
                     .into_iter()
-                    .filter(|run| !run.calls.is_empty() || run.ask.is_some())
+                    .filter(|run| !run.calls.is_empty())
                     .map(|run| run.skill)
                     .collect()
             };
@@ -15086,11 +14941,11 @@ not a name!
              [[do]]\nsay = { note = \"Ask if they want a sip of water.\", may_end_unsaid = true }\n",
         ))
         .unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         let ran = engine
             .observe("room/presence", 0, br#"{"present":true}"#, None)
             .into_iter()
-            .filter(|run| !run.calls.is_empty() || run.ask.is_some())
+            .filter(|run| !run.calls.is_empty())
             .count();
         assert_eq!(ran, 1);
         engine.kept("sip");
@@ -15114,7 +14969,7 @@ not a name!
              [[do]]\nsay = { text = \"Hello there.\" }\n",
         );
         let ran = |intent: ControlIntent, gesture: &str, source: &str| {
-            let mut engine = Engine::new(vec![load(&folder).unwrap()], true);
+            let mut engine = Engine::new(vec![load(&folder).unwrap()]);
             let message = serde_json::json!({
                 "source": source,
                 "gesture": gesture,
@@ -15129,7 +14984,7 @@ not a name!
                     None,
                 )
                 .into_iter()
-                .filter(|run| !run.calls.is_empty() || run.ask.is_some())
+                .filter(|run| !run.calls.is_empty())
                 .count()
         };
         assert_eq!(ran(ControlIntent::Stop, "tap", "button"), 0);

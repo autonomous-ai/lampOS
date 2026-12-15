@@ -1,10 +1,7 @@
 # lampOS skills: physical skills, each a folder in /var/lib/lampOS/skills (lampOS/docs/skills.md).
 # Template: replace every @NAME@ (README.md here). Off unless installed and enabled.
-# LAMP_SKILLS_ASK=skip acts without asking the Policy, but for Welcome back's hello: a skill whose
-# [ask] is the Policy's hello is asked still, on skills/ask (lamp-policy --hello --act hello --gate),
-# for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the
-# launch testers' findings); unanswered, it is not said. Without LAMP_SKILLS_ASK every skill is asked
-# about and refused, and nothing is done.
+# Every trigger acts, asking nobody: a skill's note is a moment the brain decides at the voice (#10683),
+# Welcome back's hello among them, told the hello's rules as facts.
 # Type=simple until it calls the keeper's helper.
 [Unit]
 Description=lampOS skills (lamp-skills)
@@ -20,7 +17,6 @@ User=@LAMP_USER@
 Group=@LAMP_USER@
 Slice=lampos-parts.slice
 Nice=10
-Environment=LAMP_SKILLS_ASK=skip
 # LAMP_UTC_OFFSET_MINUTES: the lamp's zone, written by the install and by setup (lampOS/docs/install.md);
 # a skill's quiet hours need it (#1021).
 EnvironmentFile=/etc/lampOS/zone.env

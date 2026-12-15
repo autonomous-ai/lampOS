@@ -82,21 +82,14 @@ profile's exclusion:
   (`lamp-actions::server`'s light test and `lamp-memory::health`'s
   `the_environment_alone_does_not_enable_reporting_or_create_bus_data` left
   on 2026-10-17, below);
-- two tests of `lamp-skills::it`'s `skills::` (one binary since #1806),
-  named exactly, that run the real
+- one test of `lamp-skills::it`'s `skills::` (one binary since #1806),
+  named exactly, that runs the real
   program on the host's clock by design (#1806, Seventh's choice on
-  2026-10-19): `asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait`
-  (the production 2.5 s give-up, and the late answer after it passed over)
-  and `a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go`
-  (a real one-second re-publication during a 1.5 s hold). They took 4.5 s
-  and 3.6 s on ARM64. The reading pose's checks of a skill's definition,
+  2026-10-19): `a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go`
+  (a real one-second re-publication during a 1.5 s hold). It took 3.6 s on
+  ARM64. The Policy's give-up test went with the gate (#10683). The reading pose's checks of a skill's definition,
   which need no clock, are a test of their own outside the group,
   `a_reading_pose_needs_a_known_mood_and_a_for_of_at_most_two_minutes`;
-- one more of `lamp-skills::it`'s `skills::`, named exactly,
-  `asking_the_policy_a_hello_made_and_not_noticed_rests` (#1829, the
-  reviewer's P3 on 2026-10-19): it skips the program's clock for the run
-  itself, but waits up to 20 s of real time for the program to start and
-  subscribe, and once missed that under a load of about 30;
 - two tests of `lamp-voice`'s `hand_controls`, named exactly, that count
   the input pump's real wakes for a second by design (#1806, #1569 row 35,
   2026-10-19): `with_the_wait_an_idle_pump_wakes_five_times_a_second_and_stops_at_once`

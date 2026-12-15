@@ -6833,6 +6833,8 @@ Ghi chú của một kỹ năng mà không ai yêu cầu (trigger giữ: Welcome
 - **Im lặng** được trả lời `{"outcome":"unsaid","why":"the brain chose silence"}` (`say::BRAIN_SILENT`). lamp-skills tính khoảnh khắc đó là đã quyết (`lamp_skills::brain_silent`): lần bắt đầu vẫn bị tiêu, không bao giờ được trả lại để hỏi bộ não lần nữa.
 - **Đo lường** (n trên N): tuyến thứ hai ghi một dòng mỗi khoảnh khắc, `lamp-voice: moment <skill>: the brain spoke | stayed silent | called <tool>`, từ các lệnh gọi của chính lượt và âm thanh trả lời đầu tiên.
 
+- **Không còn cổng hỏi** (#10683): một lần chạy do trigger bắt đầu không hỏi ai: không còn `LAMP_SKILLS_ASK`, không còn `skills/ask`, không còn cổng của Policy (`lamp-policy` trong sản phẩm chạy không có `--hello`, `--gate`, `--hello-by-rule` hay `--rules`). Sự kiện của nó là `triggered`, `asked` (`the brain, as a moment turn at the voice`) và `answered` (`lamp_skills::BRAIN_DECIDES`). `LAMP_REMINDER_WAITS_FOR_POLICY` cũng bị bỏ cùng cổng.
+
 Bảng đầy đủ ở [skills.md](../skills.md).
 
 ## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`LAMP_SKILL_SAY_WAITS=on`, #8773, bật trong sản phẩm)

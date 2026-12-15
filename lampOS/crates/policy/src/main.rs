@@ -793,9 +793,9 @@ mod tests {
             " hello=true hello_by_rule=true gate=true act=hello"
         );
         assert!(!gating.hello_by_rule);
-        // Both product units obey the rules people kept about speaking
-        // first: without --rules a setup "no hello" held nothing and the
-        // hello still came (#813's keep_rule, hello.rs).
+        // #10683: neither product unit asks the hello, the gate or the
+        // rules: a moment is the brain's to decide at the voice, told the
+        // hello's rules as facts.
         for unit in [
             include_str!("../../../deploy/product/lamp-policy.service"),
             include_str!("../../../deploy/units/lamp-policy.service"),
@@ -815,9 +815,10 @@ mod tests {
                 .join(" ");
             let product = of(&line).unwrap().unwrap();
             assert!(
-                product.rules && product.hello && product.hello_by_rule && product.gate,
+                !product.rules && !product.hello && !product.hello_by_rule && !product.gate,
                 "{line}"
             );
+            assert_eq!(questions(&product), "", "{line}");
         }
         let only = of("--log-dir /d --key-file /k --progress")
             .unwrap()

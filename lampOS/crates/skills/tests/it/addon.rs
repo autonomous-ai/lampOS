@@ -365,7 +365,6 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
         command.arg(flag).arg(path);
     }
     command
-        .env_remove("LAMP_SKILLS_ASK")
         .env_remove(lamp_skills::ADDONS_ENVIRONMENT)
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     if on {
@@ -538,7 +537,6 @@ fn a_say_decided_told(
         command.arg(flag).arg(path);
     }
     command
-        .env_remove("LAMP_SKILLS_ASK")
         .env(lamp_skills::ADDONS_ENVIRONMENT, "on")
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     let mut running = Running(command.spawn().unwrap());
@@ -756,7 +754,6 @@ fn a_fifth_say(drop_the_four: bool) -> String {
         command.arg(flag).arg(path);
     }
     command
-        .env_remove("LAMP_SKILLS_ASK")
         .env(lamp_skills::ADDONS_ENVIRONMENT, "on")
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     let mut running = Running(command.spawn().unwrap());

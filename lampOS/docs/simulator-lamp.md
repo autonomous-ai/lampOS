@@ -266,9 +266,8 @@ the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built
 Either says once at start, in its journal, a `LAMP_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
 making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.
 
-Policy: the real `lamp-policy` runs beside `lamp-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
-answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
-rules), so the virtual lamp says its hello on arrival when a lamp would. Every other skill acts at once and asks nothing (`LAMP_SKILLS_ASK=skip`, as on a lamp).
+Policy: the real `lamp-policy` runs beside `lamp-skills` with the product unit's arguments (no `--hello`, `--gate` or `--rules` since #10683): it gates
+nothing, every question in shadow. Every skill acts at once and asks nothing; a moment, Welcome back's hello among them, is the brain's to decide at the voice.
 The judge model, which a lamp asks in shadow, is not here: its key is the product's alone, the key file is a placeholder (in the container's private folder, never
 a key, never sent) and the judge's address is a closed port on this computer, so nothing leaves it; the judge's question fails and is logged. The decisions are
 on `policy/decisions`, the log in the container's private folder.

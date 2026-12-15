@@ -46,7 +46,7 @@ struct Seen {
 fn run(seconds: u64, co2: impl Fn(u64) -> Option<u16>) -> Seen {
     let skill =
         load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/stuffy-air")).unwrap();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     // A midnight, UTC (the offset given is 0).
     let midnight_ms = 1_792_022_400_000;
     let mut seen = Seen::default();

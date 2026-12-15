@@ -3424,27 +3424,12 @@ impl Says {
     /// whose time ran out are answered `expired` first. Onboarding must use
     /// [`Self::take_onboarding`] so it cannot bypass invitation matching.
     pub fn take_from(&mut self, source: Source, task: Option<u64>, now_us: u64) -> Option<Ticket> {
-        self.take_from_since(source, task, 0, now_us)
-    }
-
-    /// [`Self::take_from`], only an ask read at `since_us` or later: with
-    /// `LAMP_REMINDER_WAITS_FOR_POLICY`, a reminder the Policy held takes its
-    /// own skill's ask, sent once the Policy let it go, never an older one
-    /// left from another reminder (Seventh on #9186).
-    pub fn take_from_since(
-        &mut self,
-        source: Source,
-        task: Option<u64>,
-        since_us: u64,
-        now_us: u64,
-    ) -> Option<Ticket> {
         self.expire(now_us);
         if source == Source::Onboarding {
             return None;
         }
         let waiting = self.waiting.remove(self.next_of_waiting(|waiting| {
-            waiting.asked_at_us >= since_us
-                && waiting.request.words == Words::From(source)
+            waiting.request.words == Words::From(source)
                 && waiting.request.task.is_none_or(|asked| Some(asked) == task)
         })?);
         Some(Ticket {

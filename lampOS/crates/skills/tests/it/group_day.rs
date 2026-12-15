@@ -81,7 +81,7 @@ fn rearm(engine: &mut Engine, at_s: u64) {
 }
 
 fn clocked(skills: Vec<lamp_skills::Skill>) -> Engine {
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     engine.clock(0, 0, LATE_MS);
     engine
 }
@@ -181,21 +181,21 @@ fn a_follow_up_counts_toward_its_group_only_when_the_group_says_so() {
     let skills = with_word(dir.path(), 1, "");
     assert!(!skills[0].budget_follows_count);
     // Before: the first spends the hour, the word still comes.
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     assert_eq!(stuffy(&mut engine, 0), ["eyes"]);
     assert_eq!(resting(&mut engine, 1), ["eyes"]);
     // Counted: the hour the first spent holds the word back.
-    let mut engine = Engine::new(with_word(dir.path(), 1, "follows_count = true"), true);
+    let mut engine = Engine::new(with_word(dir.path(), 1, "follows_count = true"));
     assert_eq!(stuffy(&mut engine, 0), ["eyes"]);
     assert!(resting(&mut engine, 1).is_empty());
 
     // Two an hour: the word spends the second, so the sip waits; not
     // counted, the sip has it.
-    let mut engine = Engine::new(with_word(dir.path(), 2, ""), true);
+    let mut engine = Engine::new(with_word(dir.path(), 2, ""));
     assert_eq!(stuffy(&mut engine, 0), ["eyes"]);
     assert_eq!(resting(&mut engine, 1), ["eyes"]);
     assert_eq!(air(&mut engine, "air/outdoor", 2, 1_200), ["sip"]);
-    let mut engine = Engine::new(with_word(dir.path(), 2, "follows_count = true"), true);
+    let mut engine = Engine::new(with_word(dir.path(), 2, "follows_count = true"));
     assert_eq!(stuffy(&mut engine, 0), ["eyes"]);
     assert_eq!(resting(&mut engine, 1), ["eyes"]);
     assert!(air(&mut engine, "air/outdoor", 2, 1_200).is_empty());
@@ -210,10 +210,11 @@ fn a_follow_up_counts_toward_its_group_only_when_the_group_says_so() {
     assert_eq!(resting(&mut engine, 1), ["eyes"]);
     assert!(air(&mut engine, "air/outdoor", 2, 1_200).is_empty());
     // A gap, with the word counted, holds it back too.
-    let mut engine = Engine::new(
-        with_word(dir.path(), 6, "gap = \"5m\"\nfollows_count = true"),
-        true,
-    );
+    let mut engine = Engine::new(with_word(
+        dir.path(),
+        6,
+        "gap = \"5m\"\nfollows_count = true",
+    ));
     assert_eq!(stuffy(&mut engine, 0), ["eyes"]);
     assert!(resting(&mut engine, 1).is_empty());
 }

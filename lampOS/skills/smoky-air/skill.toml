@@ -35,9 +35,8 @@ cooldown = "30m"
 # (docs/skills.md, "A say's priority, the voice's turns, and sleep").
 
 [ask]
-# The design's own act (§4). The Policy has no `warning` yet, so with
-# `LAMP_SKILLS_ASK=policy` it is asked as `unprompted`; the product skips
-# the ask.
+# The design's own act (§4). Nothing asks it since #10683; its exact line is
+# no moment for the brain, so it is always said.
 policy = "warning"
 
 [[do]]

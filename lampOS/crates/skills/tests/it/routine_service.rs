@@ -159,7 +159,6 @@ rest = {{ op = "wake" }}
         command
             .env_clear()
             .env("LAMP_SKILL_ROUTINES", "on")
-            .env("LAMP_SKILLS_ASK", "skip")
             // As the product unit passes it (#2157): by environment, not flag.
             .env("LAMP_SKILLS_DAILY_FILE", private.join("daily.json"))
             .arg("--trust-clock")

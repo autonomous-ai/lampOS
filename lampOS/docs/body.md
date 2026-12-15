@@ -2465,11 +2465,8 @@ What the body does with the request:
   to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
   outside stands a folded lamp up at any hour. What keeps a sleeping lamp
-  down at night is only the Policy's unprompted question ("not late at
-  night or early in the morning", `crates/policy/src/moment.rs`), which a
-  skill such as Stretch break is asked under `LAMP_SKILLS_ASK=policy` with
-  the hour known (`lamp-policy --utc-offset-minutes` or `--zone`). With
-  `LAMP_SKILLS_ASK=skip`, nothing does.
+  down at night is only a skill's own `[quiet]` hours: no Policy is asked
+  before a skill's run since #10683.
 - Each gesture asked, taken or dropped, is one journal line with why; one
   refused by the anti-tip rule is `dropped: it would tip`, besides its own
   line ("Not tipping over" below), and the gesture it was making when the

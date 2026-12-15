@@ -28,7 +28,7 @@ What the voice's hello did, and where it went:
 | at most one hello in 20 minutes | Welcome back's `cooldown = "20m"` |
 | nothing said to the lamp or by it for 30 s | Welcome back's two `voice/state` conditions: resting for 5 s, and the lamp not speaking for 30 s (#1140, [skills.md](skills.md)) |
 | the keeper's pause | the say service's gates (below) |
-| the Policy asked first (`LAMP_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, through `lamp-skills`' ask (`LAMP_SKILLS_ASK=policy`) |
+| the Policy asked first (`LAMP_HELLO_ASKS_POLICY`, `voice/arrival`) | nothing asks the Policy (#10683): Welcome back's note is a moment the brain decides at the voice, told the hello's rules as facts ([skills.md](skills.md#a-moment-is-the-brains-to-decide-10683)) |
 | by the name typed at setup | the name is in the model's instruction (`person::told`, below), and the skill's note says "their name if you know it" |
 | by a known face's name | told with Welcome back's note while someone is at the lamp, by its `who = true` permission, which no other skill has: "(The person at the lamp now is NAME: you know their face.)" (`person::at_the_lamp`, `known_faces::note`) |
 | one beat warmer for someone Mood calls `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |

@@ -4306,7 +4306,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   in the group `lampos`), Welcome back the lamp's one hello (the voice's
   own removed, #2825), its reminders and task news waiting for their
   skills (`LAMP_SCHEDULE_SPEAK=skill`, `LAMP_TASK_NEWS=skill`), and
-  `LAMP_SKILLS_ASK=skip` until the Policy's gate (#939). Only in tests: no
+  every trigger acting unasked, its moment the brain's at the voice (#10683). Only in tests: no
   lamp has run the product unit with them yet, and Reminders and Task news
   have not run as skills on any lamp.
 - Bedtime and Morning (#1672): an installed skill, enabled since #5753.

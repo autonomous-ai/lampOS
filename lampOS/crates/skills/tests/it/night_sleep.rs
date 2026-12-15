@@ -144,7 +144,7 @@ impl Night {
             let skill = load(&path).unwrap();
             assert!(skill.enabled);
             // Not skipping the ask: night sleep asks nobody.
-            let mut engine = Skills::new(vec![skill], false);
+            let mut engine = Skills::new(vec![skill]);
             engine.clock(0, START, MIDNIGHT_MS + START_MINUTE * 60_000);
             engine
         });

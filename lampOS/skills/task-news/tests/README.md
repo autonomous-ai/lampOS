@@ -24,14 +24,6 @@ lamp-skills`, which runs every skill's cases).
 
 **What the replay does not show:**
 
-- **A done the Policy declines.** The replay skips the ask. It is covered in
-  `crates/skills/tests/it/skills.rs`,
-  `task_news_the_policy_declines_does_nothing_and_asks_once_a_task`: the
-  recording of `two-done-in-a-row` through `Engine::new(.., false)`, the
-  program's answer with `LAMP_SKILLS_ASK` not set: four asks of `news`, each
-  answered no, nothing done. With the gate asked (`LAMP_SKILLS_ASK=policy`,
-  #958), its answer starts an item's run only while that item still holds:
-  `an_items_run_asked_of_the_policy_goes_ahead_only_while_its_item_holds`.
 - **Two in a row on the lamp.** The replay lists each run's calls; that the
   program makes the second wait for the first, rather than letting it go as
   it does any other skill's second run, is

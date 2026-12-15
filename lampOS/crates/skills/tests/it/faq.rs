@@ -31,7 +31,7 @@ fn told_of(args: Value, beside: &[&str], off: &[&str]) -> Value {
             .iter()
             .map(|name| load(&root().join("skills").join(name)).unwrap()),
     );
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     if !off.is_empty() {
         let state = tempfile::tempdir().unwrap();
         std::fs::write(state.path().join("off"), off.join("\n") + "\n").unwrap();
@@ -373,7 +373,7 @@ fn a_product_lamp_tells_each_named_skill_as_its_install_leaves_it() {
         .filter(|skill| skill.enabled)
         .map(|skill| skill.name.clone())
         .collect();
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let faq = faq();
     let knowledge = faq.knowledge.as_ref().unwrap();
     let mut checked = 0;
@@ -512,7 +512,7 @@ fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
             .too_long("Answer from the notes below.", false)
             .is_none()
     );
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     for at_s in (0..800_u64).step_by(2) {
         let phase = at_s % 20;
         let someone = phase < 10;
@@ -583,7 +583,7 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
     }
     assert!(!fits(low + 1) && fits(low));
     let skill = load(&dir).unwrap();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     let run = engine
         .tool("a_help", &json!({"topic":"one"}), 1_000_000)
         .unwrap();

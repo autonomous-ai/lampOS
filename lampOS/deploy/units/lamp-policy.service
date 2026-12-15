@@ -20,18 +20,10 @@ Nice=5
 LoadCredential=jev.key:/etc/lampOS/policy/jev.key
 StateDirectory=lampos-policy
 # --zone system: the hour of its decisions in the lamp's own zone, as setup points /etc/localtime (#820).
-# --hello --act hello --gate: the Policy's hello gate answers Welcome back's ask on skills/ask, asked
-# even with LAMP_SKILLS_ASK=skip; acting, its say_now alone says the hello (the first builder, 30 Oct,
-# on the launch testers' findings). --hello-by-rule: the hello is decided by the hard rules alone
-# (never over talk, twenty minutes between hellos, one an hour to each person), a pass is say_now at
-# once with no wait for the model; the judge is asked only in shadow, logged, never acting (the first
-# builder, 30 Oct, on #4625, as #4305 took Jev out of what the lamp does). Every other question stays
-# off or in shadow.
-# --rules: the hello, and with --gate a skill's unprompted ask or news, obey what the people at the lamp
-# asked at setup or later about speaking first (memory/rules, #813: "no hello", "quiet after ten" by
-# the --zone time); without it a kept rule held nothing and the hello still came (hello.rs). No rule
-# kept: nothing changes. A reminder the person set is never held by a rule (moment::REMINDER).
-ExecStart=/opt/lampOS/policy/@POLICY_SHA256@/lamp-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file ${CREDENTIALS_DIRECTORY}/jev.key --log-dir /var/lib/lampos-policy --bus-root /run/lampos-bus
+# No --hello, --gate or --rules since #10683: a moment, Welcome back's hello among them, is the brain's to
+# decide at the voice, told the hello's rules as facts; nothing asks on skills/ask. Every question here
+# is in shadow.
+ExecStart=/opt/lampOS/policy/@POLICY_SHA256@/lamp-policy --zone system --key-file ${CREDENTIALS_DIRECTORY}/jev.key --log-dir /var/lib/lampos-policy --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

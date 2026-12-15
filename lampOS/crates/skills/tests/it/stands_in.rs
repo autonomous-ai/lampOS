@@ -60,7 +60,7 @@ fn says_of(skills: Vec<Skill>, messages: &[Recorded]) -> Vec<(String, u64)> {
 /// Each run made, with the second it was made from the case's first
 /// message, with these skills loaded.
 fn runs_of(skills: Vec<Skill>, messages: &[Recorded]) -> Vec<(lamp_skills::Run, u64)> {
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let first_us = messages.first().map_or(0, |message| message.header.at_us);
     engine.clock(0, first_us, TEN_O_CLOCK_MS);
     let mut made = Vec::new();

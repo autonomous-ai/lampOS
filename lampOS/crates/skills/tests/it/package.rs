@@ -1412,7 +1412,7 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
         )
     };
     let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let mut running = lamp_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
 
     let (answer, ok) = ask("{\"off\": \"desk-tutor\"}\n");
@@ -1425,7 +1425,7 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
     assert!(running.reread_off());
     assert!(running.stopped("desk-tutor", 0));
     let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut started = lamp_skills::Engine::new(loaded, true);
+    let mut started = lamp_skills::Engine::new(loaded);
     assert_eq!(started.keep_off_in(&state).unwrap(), ["desk-tutor"]);
 
     let (answer, ok) = ask("{\"on\": \"desk-tutor\"}\n");
@@ -1478,7 +1478,7 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
         .unwrap()
     };
     let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let mut running = lamp_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
     let on = running.tool("check_my_work", &serde_json::json!({}), 0);
     assert_ne!(on.err().as_deref(), Some(lamp_skills::TOOL_TURNED_OFF));
@@ -1531,7 +1531,7 @@ fn a_hand_install_under_a_granted_name_takes_its_camera_yes_away() {
     package::install(&skills, Some(&state), &packed).unwrap();
     assert_eq!(fs::read_to_string(&camera).unwrap(), "other\n");
     let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let mut running = lamp_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
     assert_eq!(
         running.picture_refused("desk-tutor").as_deref(),
@@ -1583,7 +1583,7 @@ fn the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back() {
     };
     let camera = state.join(lamp_skills::CAMERA_FILE);
     let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let mut running = lamp_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
     let not_yet = Some("the owner hasn't said yes to its camera");
     assert_eq!(running.picture_refused("desk-tutor").as_deref(), not_yet);
@@ -1627,7 +1627,7 @@ fn the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back() {
     assert_eq!(fs::read_to_string(&camera).unwrap(), "from-the-store\n");
     // With no state folder no yes is kept, so none is given.
     let (loaded, _) = lamp_skills::load_all(&skills);
-    let bare = lamp_skills::Engine::new(loaded, true);
+    let bare = lamp_skills::Engine::new(loaded);
     assert_eq!(bare.picture_refused("desk-tutor").as_deref(), not_yet);
     assert_eq!(bare.picture_refused("point-light"), None);
 }
@@ -1670,7 +1670,7 @@ fn the_owners_seen_more_yes_is_kept_across_a_restart_and_taken_back_by_a_remove(
     };
     let started = || {
         let (loaded, _) = lamp_skills::load_all(&skills);
-        let mut running = lamp_skills::Engine::new(loaded, true);
+        let mut running = lamp_skills::Engine::new(loaded);
         running.keep_off_in(&state).unwrap();
         running
     };

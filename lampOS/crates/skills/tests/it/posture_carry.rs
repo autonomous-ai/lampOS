@@ -44,7 +44,7 @@ fn skills(dir: &Path) -> Vec<lamp_skills::Skill> {
 /// A program started at `at_s`, its off file and carries in `state`, its
 /// holds in `runtime`, as the program's start reads them.
 fn started(dir: &Path, state: &Path, runtime: &Path, at_s: u64) -> Engine {
-    let mut engine = Engine::new(skills(dir), true);
+    let mut engine = Engine::new(skills(dir));
     engine.keep_off_in(state).unwrap();
     engine
         .keep_holds_in(runtime.join(holds::FILE), BOOT.into(), at_s * 1_000_000)
@@ -55,7 +55,7 @@ fn started(dir: &Path, state: &Path, runtime: &Path, at_s: u64) -> Engine {
 /// A build from before the carry: its holds kept, its off file written by
 /// `sit-back`'s stop called with `how`, at 100 s.
 fn before(dir: &Path, state: &Path, runtime: &Path, how: &str) {
-    let mut engine = Engine::new(skills(dir), true);
+    let mut engine = Engine::new(skills(dir));
     engine
         .keep_holds_in(runtime.join(holds::FILE), BOOT.into(), 0)
         .unwrap();

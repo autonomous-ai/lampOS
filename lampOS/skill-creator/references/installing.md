@@ -60,8 +60,8 @@ them, but a clean folder is the one to install.)
 
 The runtime looks at the folder every two seconds and loads every skill again
 when a file other than a test changed; cooldowns are kept across a reload.
-Until the Policy's gate is built (#939), a lamp runs `lamp-skills` with
-`LAMP_SKILLS_ASK=skip` or nothing a skill starts is done.
+Every trigger acts; a skill's note is a moment the brain decides at the
+voice (#10683).
 
 Then check it loaded: the runtime writes what it loaded, and why it refused
 a skill (a key it does not know, a topic that does not exist), to its journal.
