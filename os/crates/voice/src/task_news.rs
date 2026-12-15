@@ -689,22 +689,21 @@ pub fn kept_here(request: u64, text: String) -> String {
 }
 
 /// What `person` asked their agent for in the tasks `request` told what
-/// became of ([`kept_here`]), when each was started on their own yes
-/// (`task_stop::asked_by`): the asker's own line only. None when any is
-/// another's or nobody's (the owner's scope given another person's task
-/// news), or not known here (started before a restart): its line stays
-/// short-term, as before.
-pub fn asked_in(request: u64, person: &str) -> Option<String> {
+/// became of ([`kept_here`]), each with the request they asked it in, when
+/// each was started on their own yes (`task_stop::asked_by`): the asker's
+/// own line only. None when any is another's or nobody's (the owner's scope
+/// given another person's task news), or not known here (started before a
+/// restart): its line stays short-term, as before.
+pub fn asked_in(request: u64, person: &str) -> Option<Vec<(String, u64)>> {
     let tasks = KEPT.lock().ok().and_then(|kept| {
         kept.iter()
             .find(|(kept, _)| *kept == request)
             .map(|(_, tasks)| tasks.clone())
     })?;
-    let asked: Option<Vec<String>> = tasks
+    tasks
         .iter()
         .map(|(store, id)| crate::task_stop::asked_by(store, *id, person))
-        .collect();
-    asked.map(|asked| asked.join("; "))
+        .collect()
 }
 
 /// What became of one `told` for the tasks part.
@@ -8107,9 +8106,14 @@ mod tests {
             "s10672",
             3,
             Some("p-owner"),
-            "Claude Code: sum up my inbox",
+            ("Claude Code: sum up my inbox", 77),
         );
-        crate::task_stop::keep_handed_by("s10672", 4, Some("p-guest"), "Codex: fix the build");
+        crate::task_stop::keep_handed_by(
+            "s10672",
+            4,
+            Some("p-guest"),
+            ("Codex: fix the build", 77),
+        );
         assert_eq!(
             kept_here(MINE, note_told(&news("s10672:3:4", &[]))),
             "(Nobody has spoken. News.)"
@@ -8126,8 +8130,8 @@ mod tests {
         let broken = "(Agent task news: s10672:x.) (Nobody has spoken. News.)";
         assert_eq!(kept_here(PLAIN, broken.into()), broken);
         assert_eq!(
-            asked_in(MINE, "p-owner").as_deref(),
-            Some("Claude Code: sum up my inbox")
+            asked_in(MINE, "p-owner"),
+            Some(vec![("Claude Code: sum up my inbox".to_owned(), 77)])
         );
         // Another person's task news in the owner's scope stays short-term.
         assert_eq!(asked_in(THEIRS, "p-owner"), None);

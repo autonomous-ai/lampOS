@@ -2127,7 +2127,7 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
         "s10672l",
         8,
         Some("p-owner"),
-        "Claude Code: sum up my inbox",
+        ("Claude Code: sum up my inbox", 77),
     );
     let mut rig = LiveRig::start_with(
         quick_policy(),
@@ -2163,8 +2163,8 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
         "{written}"
     );
     assert_eq!(
-        crate::task_news::asked_in(news, "p-owner").as_deref(),
-        Some("Claude Code: sum up my inbox")
+        crate::task_news::asked_in(news, "p-owner"),
+        Some(vec![("Claude Code: sum up my inbox".to_owned(), 77)])
     );
     dial.service.send(idle_complete()).await;
     rig.stop().await;

@@ -10,6 +10,14 @@ use crate::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+/// #10672: one task an agent's news tells (`append_linked`'s `asks`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentAsk {
+    asked: String,
+    handoff_id: u64,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Extra {
@@ -44,11 +52,12 @@ enum Extra {
         /// `bad_request`. Absent, as before.
         #[serde(default)]
         category: Option<String>,
-        /// With `category`, what the person asked the agent for: the words
-        /// an episode's task line may take from the news. Without it,
-        /// `bad_request`.
+        /// With `category`, one for each task the news tells: what the
+        /// person asked the agent for (the words an episode's task line may
+        /// take from the news), and `handoff_id`, their exchange they asked
+        /// it in. At least one with `category`, at most 8, none without it.
         #[serde(default)]
-        asked: Option<String>,
+        asks: Vec<AgentAsk>,
     },
     /// #2849 (the first builder's yes, 23 Oct 09:37): the room's lines
     /// `speaker` said, and what was made only from them, removed
@@ -1106,19 +1115,24 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             keeper,
             keeper_ids,
             category,
-            asked,
+            asks,
         } => {
             if category
                 .as_deref()
                 .is_some_and(|category| category != pai_msgs::known::AGENT_TASK)
-                || (category.is_none() && asked.is_some())
+                || category.is_some() == asks.is_empty()
+                || asks.len() > 8
             {
                 return Err(Error::new(
                     "bad_request",
-                    "an exchange's category is agent_task or none, and asked goes with it",
+                    "an exchange's category is agent_task with 1 to 8 asks, or none without any",
                 ));
             }
-            let agent_task = category.map(|_| asked.unwrap_or_default());
+            let asks: Vec<(String, u64)> = asks
+                .into_iter()
+                .map(|ask| (ask.asked, ask.handoff_id))
+                .collect();
+            let agent_task = category.map(|_| asks.as_slice());
             if keeper.is_none() && !keeper_ids.is_empty() {
                 return Err(Error::new(
                     "bad_request",
@@ -1126,7 +1140,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 ));
             }
             let keeper = keeper.as_deref().map(|keeper| (keeper, &keeper_ids[..]));
-            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper,agent_task.as_deref())?})
+            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper,agent_task)?})
         }
         Extra::ForgetSaid { person, speaker } => {
             if one(person)?.as_str() != Person::EVERYONE {

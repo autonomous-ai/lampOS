@@ -2721,28 +2721,34 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   `PAI_NIGHTLY_ANY_QUIET=on`, và hỏi lại ở mỗi lần nhìn khi chưa có câu
   trả lời; memory cũ trả `unknown_op`. Chỉ id của người đã biết mới chiếm
   một trong 32 chỗ.
-- `append_linked {…, category, asked}` (#10672): `category` `agent_task`
+- `append_linked {…, category, asks}` (#10672): `category` `agent_task`
   (`lamp_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
   giao cho agent đã ra sao (xong, dừng, đang chờ họ, hoặc chưa tới được
-  agent), và `asked`, điều họ đã nhờ ("<agent>: <việc>", tối đa 600 byte).
-  Giữ ở `category` của lượt và trong bảng `agent_asks(rid, asked)` (xoá theo
-  lượt, `user_version` giữ nguyên), không bao giờ kể ra. Đêm chỉ đọc lượt đó
-  trong phạm vi riêng của một người đã biết (`p-`; không bao giờ của phòng
-  hay phạm vi quy tắc); prompt giữ nó thành một dòng việc trong episode.
-  Trong mã, `nightly_apply` bỏ (`lamp_words`) episode có từ riêng chỉ tin
-  báo nói mà không gì khác trong khoảng của nó có (lời người đó nói, điều đã
-  giữ), không nằm trong `asked` hay các từ về việc đã ra sao
-  (`nightly::TASK_WORDS`); và bỏ fact, dòng hồ sơ, pattern, kế hoạch hay cảm
-  xúc lấy từ như vậy từ bất kỳ tin báo nào trong lô, dù nó dẫn bản ghi nào:
-  câu trả lời của agent (thư, tệp, trang web) không bao giờ thành điều về
-  người đó. `category` khác, hoặc `asked` không có `category`: `bad_request`,
-  không ghi gì. Voice chỉ gửi khi mỗi việc mà lượt đó báo đều do chính người
-  có phạm vi ấy đồng ý bắt đầu (`task_news::asked_in`); tin việc của người
-  khác kể trong phạm vi chủ đèn, việc bắt đầu trước khi khởi động lại, và
-  lượt của phòng thì không đánh dấu, chỉ ngắn hạn như trước. Hai worker (route
-  thứ hai và Live) đều gỡ thẻ của ghi chú trước khi đọc, nên mô hình nhận ghi
-  chú như cũ. Memory cũ từ chối các trường này và voice gửi lại lượt đó một
-  lần không có chúng.
+  agent), và `asks`, 1 đến 8 `{asked, handoff_id}`, mỗi việc một: điều họ đã
+  nhờ ("<agent>: <việc>", tối đa 600 byte) và id lượt trao đổi của chính họ
+  khi nhờ. Giữ ở `category` của lượt và trong bảng
+  `agent_asks(rid, handoff, asked)` (xoá theo lượt, `user_version` giữ
+  nguyên), không bao giờ kể ra. Đêm chỉ đọc lượt đó trong phạm vi riêng của
+  một người đã biết (`p-`; không bao giờ của phòng hay phạm vi quy tắc), và
+  chỉ khi mọi lượt nhờ vẫn còn, còn hiệu lực và nói sau mọi dấu quên của
+  ngày đó (`nightly::NIGHT_READS`, kiểm lại lúc apply): điều nhờ đã quên
+  không bao giờ quay lại qua tin báo; tin như vậy không được đọc. Prompt giữ
+  nó thành một dòng việc trong episode. Trong mã, `nightly_apply` bỏ
+  (`lamp_words`) mọi episode, fact, dòng hồ sơ, pattern, kế hoạch hay cảm
+  xúc lấy một từ riêng mà một tin báo trong lô đã nói, không gì khác trong lô
+  có (lời người đó nói, điều đã giữ), không nằm trong điều nhờ hay các từ về
+  việc đã ra sao (`nightly::TASK_WORDS`), dù nó dẫn hay bao bản ghi nào: câu
+  trả lời của agent (thư, tệp, trang web) không bao giờ thành điều về người
+  đó. `category` khác, `asks` không có `category`, `category` không có
+  `asks`, quá 8, hoặc `handoff_id` không phải lượt của người đó:
+  `bad_request`, không ghi gì. Voice chỉ gửi khi mỗi việc mà lượt đó báo đều
+  do chính người có phạm vi ấy đồng ý bắt đầu và writer đã ghi lượt nhờ của
+  họ (`task_news::asked_in`); tin việc của người khác kể trong phạm vi chủ
+  đèn, việc bắt đầu trước khi khởi động lại, và lượt của phòng thì không
+  đánh dấu, chỉ ngắn hạn như trước. Hai worker (route thứ hai và Live) đều
+  gỡ thẻ của ghi chú trước khi đọc, nên mô hình nhận ghi chú như cũ. Memory
+  từ chối (bản cũ, hoặc lượt nhờ đã bị quên) thì voice gửi lại lượt đó một
+  lần không có các trường này.
 - `search`/`recall` với `nightly:true` thêm `nightly:[…]`, các mục hiện tại
   khớp truy vấn, trong ngày hay khoảng ngày theo ngày của mục, tối đa 8 và
   4.096 byte. Không có trường này, câu trả lời giữ nguyên từng byte.

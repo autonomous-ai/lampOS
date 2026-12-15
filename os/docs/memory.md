@@ -6332,25 +6332,30 @@ longer, in its asker's scope only:
   route's and the Live one's, take the tag off before anything reads the
   note, so the model is told it as before, and keep those tasks for the
   request (`task_news::kept_here`).
-- The Days writer marks the line `category: agent_task`, with what was
-  asked (`asked`, "<agent>: <task>"), only when every task it tells was
+- The Days writer marks the line `category: agent_task`, with `asks`
+  (what was asked, "<agent>: <task>", and the memory id of the person's
+  own exchange they asked it in), only when every task it tells was
   started on the yes of the person whose scope the line is in
   (`task_news::asked_in`, from `task_stop`'s record of whose yes started
-  each task, the owner's, heard). Another person's task news told in the
-  owner's scope, a task started before a restart, and the room's line go
-  unmarked and stay short-term, as before. An older memory that refuses
-  the mark gets the line once more without it.
-- The night reads a marked line there only (`nightly::NIGHT_READS`, the
-  one rule for both `nightly_prepare` and `nightly_pending`; never the
-  room's, never another said-only line), and its prompt keeps it as an
-  episode's task line: what they asked the agent for and whether it
-  finished.
+  each task, the owner's, heard, and in which request) and this writer
+  wrote that hand-off exchange in their scope. Another person's task news
+  told in the owner's scope, a task started before a restart, a hand-off
+  not written, and the room's line go unmarked and stay short-term, as
+  before. A memory that refuses the mark (an older one, or a hand-off
+  forgotten since) gets the line once more without it.
+- The night reads a marked line there only, and only while every hand-off
+  it was asked in is still there, active and said after any forget mark of
+  its day (`nightly::NIGHT_READS`, the one rule for `nightly_prepare`,
+  `nightly_pending` and the apply's check; never the room's, never another
+  said-only line): a forgotten ask never comes back through its news; such
+  news is not read at all. Its prompt keeps it as an episode's task line:
+  what they asked the agent for and whether it finished.
 - What the agent came back with is never kept as the person's, in code:
-  an episode whose topic or gist takes a word only the news said, nobody
-  in its range heard and that is not the ask's nor a word of what became
-  of the task, and any fact, profile line, pattern, plan or feeling taking
-  such a word from anywhere in the night's batch, whatever it cites, are
-  dropped `lamp_words`.
+  any episode, fact, profile line, pattern, plan or feeling taking a word
+  a news of the night's batch said, that nothing else in the batch holds
+  (a heard line, a kept thing) and that is neither the ask's nor a word of
+  what became of the task, is dropped `lamp_words`, whatever it cites or
+  covers.
 
 No switch. Tests:
 `nightly::tests::nightly_pending_names_a_day_of_agent_task_news_alone_and_not_one_of_a_lamp_remark`,
@@ -6359,6 +6364,8 @@ No switch. Tests:
 `nightly::tests::an_agents_returned_content_is_never_kept_as_a_fact_about_the_person`,
 `nightly::tests::a_task_line_is_kept_from_the_news_alone_in_the_words_of_the_ask`,
 `nightly::tests::a_fact_of_the_agents_answer_is_dropped_whatever_it_cites`,
+`nightly::tests::an_episode_over_the_hand_off_alone_never_carries_the_answer`,
+`nightly::tests::a_forgotten_hand_off_never_comes_back_through_its_news`,
 `nightly::tests::an_exchange_category_other_than_agent_task_is_refused`,
 `task_news::tests::only_what_became_of_a_task_is_tagged_and_kept_for_its_asker_alone`,
 `remember::tests::agent_task_news_is_marked_only_in_its_askers_scope`,

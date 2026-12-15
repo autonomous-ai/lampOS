@@ -830,7 +830,8 @@ impl Days {
     /// some, marks the exchange as the lamp's news of what became of work
     /// handed to the person's agent (#10672, `category`
     /// [`pai_msgs::known::AGENT_TASK`]), which the night reads in a known
-    /// person's own scope (`nightly::NIGHT_READS`), with what they asked for
+    /// person's own scope (`nightly::NIGHT_READS`) while the exchange they
+    /// asked it in is not forgotten: each task's ask and that hand-off's id
     /// (`agent_asks`).
     #[allow(clippy::too_many_arguments)]
     pub fn append_keeper(
@@ -842,7 +843,7 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
         keeper: Option<(&str, &[u64])>,
-        agent_task: Option<&str>,
+        agent_task: Option<&[(String, u64)]>,
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
@@ -862,7 +863,11 @@ impl Days {
                 on: None,
                 speaker,
                 keeper: keeper.as_ref().map(|(keeper, ids)| (keeper, *ids)),
-                agent_task: agent_task.map(|asked| store::tidy(asked, store::HEARD_BYTES)),
+                agent_task: agent_task.map(|asks| {
+                    asks.iter()
+                        .map(|(asked, handoff)| (store::tidy(asked, store::HEARD_BYTES), *handoff))
+                        .collect()
+                }),
             },
         )
     }
@@ -1281,17 +1286,23 @@ impl Days {
             )?;
         }
         insert_record(&tx, &record, &self.local, self.now)?;
-        // An agent's task news (#10672): marked, with what was asked, in
-        // the entry's transaction.
-        if let Some(asked) = &agent_task {
+        // An agent's task news (#10672): marked, with what was asked and
+        // the person's own exchange it was asked in, in the entry's
+        // transaction; a hand-off that is no exchange of theirs refuses it.
+        if let Some(asks) = &agent_task {
             tx.execute(
                 "UPDATE entries SET category=?3 WHERE person=?1 AND id=?2",
                 params![person.as_str(), id, pai_msgs::known::AGENT_TASK],
             )?;
-            tx.execute(
-                "INSERT INTO agent_asks(rid,asked) SELECT rid,?3 FROM entries WHERE person=?1 AND id=?2",
-                params![person.as_str(), id, asked],
-            )?;
+            for (asked, handoff) in asks {
+                let linked = tx.execute(
+                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked) SELECT n.rid,h.rid,?4 FROM entries n JOIN entries h ON h.person=n.person AND h.id=?3 AND h.kind='exchange' AND h.rid!=n.rid WHERE n.person=?1 AND n.id=?2",
+                    params![person.as_str(), id, handoff, asked],
+                )?;
+                if linked == 0 {
+                    return Err(bad("a hand-off ID is not an exchange of this person"));
+                }
+            }
         }
         // An exchange linked to a kept thing said again (#4753) is the line
         // that said it: the time is recorded now, with this line its origin.
@@ -4195,7 +4206,7 @@ struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
-    agent_task: Option<String>,
+    agent_task: Option<Vec<(String, u64)>>,
 }
 fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
     Said {

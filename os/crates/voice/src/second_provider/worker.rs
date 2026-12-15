@@ -19797,7 +19797,7 @@ mod tests {
             "s10672r",
             8,
             Some("p-owner"),
-            "Claude Code: sum up my inbox",
+            ("Claude Code: sum up my inbox", 77),
         );
         let mut command = ProviderInput::Written {
             request: 10_672_201,
@@ -19815,8 +19815,8 @@ mod tests {
         };
         assert_eq!(text, "(Nobody has spoken. News.)");
         assert_eq!(
-            crate::task_news::asked_in(10_672_201, "p-owner").as_deref(),
-            Some("Claude Code: sum up my inbox")
+            crate::task_news::asked_in(10_672_201, "p-owner"),
+            Some(vec![("Claude Code: sum up my inbox".to_owned(), 77)])
         );
     }
 
