@@ -873,10 +873,10 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Clock::default(),
         ),
     };
-    {
-        let mut out = io::stdout().lock();
-        writeln!(out, "{reply}")?;
-        out.flush()?;
+    // A caller gone before the reply (it timed out, or its link dropped)
+    // never stops what follows: a change written still gets its restart.
+    if !change::reply_sent(&mut io::stdout().lock(), &reply) {
+        eprintln!("lamp-setup: change: the reply was not taken; the change goes on");
     }
     // What was changed, never the value: the journal is not the person's.
     match (&done, reply.get("refused")) {

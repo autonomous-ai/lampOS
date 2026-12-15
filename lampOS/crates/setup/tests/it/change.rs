@@ -1328,6 +1328,26 @@ fn lamp_skills_may_ask_only_the_turn_off() {
     }
 }
 
+/// A caller gone before the reply (Reviewer 3's P2 on #10737): the reply's
+/// failed write is told as not taken, never an error that skips the restart.
+#[test]
+fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
+    struct Gone;
+    impl std::io::Write for Gone {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+    let reply = serde_json::json!({"done": {"language": "es"}});
+    assert!(!change::reply_sent(&mut Gone, &reply));
+    let mut taken = Vec::new();
+    assert!(change::reply_sent(&mut taken, &reply));
+    assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
+}
+
 /// lamp-voice may ask the language or the voice, one of them, as the
 /// person at the lamp asked out loud, and no other change.
 #[test]

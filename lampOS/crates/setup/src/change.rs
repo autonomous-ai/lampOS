@@ -1215,6 +1215,13 @@ pub fn turn_off_asker_may(line: &str) -> bool {
     Power::of(line) == Some(Power::Shutdown)
 }
 
+/// Write `reply` as one line to the caller: whether it was taken. A failed
+/// write or flush (the caller gone) is never an error: what the change
+/// wrote still gets its restart (Reviewer 3's P2 on #10737).
+pub fn reply_sent(out: &mut impl io::Write, reply: &Value) -> bool {
+    writeln!(out, "{reply}").is_ok() && out.flush().is_ok()
+}
+
 /// What the voice (`keys::VOICE_UNIT`) may ask the helper: the language or
 /// the voice, one of them, as the app's `language.set` and `voice.set` send
 /// them, and nothing else. The value is checked again as any change is.
