@@ -8,6 +8,9 @@
 # A body that stopped itself three times in ten minutes stays stopped until someone has looked.
 [Unit]
 Description=lampOS body (lamp-body)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/body
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done

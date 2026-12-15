@@ -947,8 +947,23 @@ Setup, its reset and the waking face start the same binary, `/opt/lampOS/setup/c
 ## The install command
 
 ```text
-lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off]
+lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 ```
+
+For a new robot add `--robot robots/<id>/robot.toml` from a trusted local
+checkout. Keep the product stopped during provisioning. The installer checks
+the [schema and folder](robot-file.md) and writes the same bytes to
+`/etc/lampOS/robot.toml` (up to 64 KiB). A bare install preserves the
+installed profile. Only a machine without one defaults to the standalone
+Lamp profile. The installer copies no legacy persona or executable.
+Provision a robot's body program separately.
+
+The installer removes stale known markers and writes one empty file per
+declared part in `/etc/lampOS/parts/` before writing units. Lamp gets all
+eight. A reinstall repairs missing markers. Files are replaced individually
+under the install lock. If interrupted, repeat the same command with the
+same source before starting services. Ordinary channel updates keep the
+local selection. Hardware conditions and health take effect on startup.
 
 The product unit it writes follows the CDN feed,
 `https://cdn.autonomous.ai/lampos/stable/` (#6589). A lamp installed before
