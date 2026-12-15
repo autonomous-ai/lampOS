@@ -244,7 +244,10 @@ Services: the actions part (light and volume, and the schedule tools;
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
 camera, taken from `pai-voice.service` alone, eyes.md "When the camera is
 open"; not `who.sock`, the faces it knows, which the eyes take from the voice,
-pai-cloud and the developer kit's bridge alone, eyes.md "Who is there"), the body (`mood.sock`: its clips and a mood;
+pai-cloud and the developer kit's bridge alone, eyes.md "Who is there";
+of it the program is told only who is known at the lamp, the name, its
+id and its age, for a watch and a hello, `{"known_subscribe":true}`,
+eyes.md "Who is known, asked", #10152), the body (`mood.sock`: its clips and a mood;
 a look at a face on `body/gaze_command` where pai-body can name pai-skills as its sender (`pai-skills.service` as `pai`, on a lamp), else on the body's `gaze.sock` (the simulator, the virtual lamp, a Mac; #10709)).
 
 What is missing for skills:
