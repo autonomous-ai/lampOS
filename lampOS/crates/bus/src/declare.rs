@@ -1,8 +1,8 @@
 //! What a topic carries, said once by whoever publishes it.
 //!
-//! ROS checks, when a subscriber connects, that both ends mean the same
-//! message: they "must agree on the layout". Here nothing connects, so the
-//! agreement is a file. A publisher that declares its topic writes
+//! Publishers and subscribers must agree on the message layout. They
+//! never connect directly, so a file records the agreement before a
+//! subscriber reads the first message. A publisher declaring a topic writes
 //! `<topic>/declaration`, one line of JSON: the type's name and version, the
 //! topic's kind, how often a message is promised and how long one lasts. A
 //! second publisher that says another type or kind is refused, and so is a

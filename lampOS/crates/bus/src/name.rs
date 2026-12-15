@@ -4,7 +4,7 @@
 //! of a socket's file name, so both are checked here, as text, before
 //! anything is asked of the filesystem.
 //!
-//! The rule for a topic is ROS's: lower-case tokens with underscores, joined
+//! A topic consists of lower-case tokens with underscores, joined
 //! by `/`, grouped by the part the data comes from and named for the data
 //! (`mic2/audio`, `body/joint_states`). One separator and one alphabet, so
 //! that a name can be guessed and never has two spellings.
@@ -78,7 +78,7 @@ pub fn source(name: &str) -> io::Result<()> {
 
 /// What a message is: the package it is defined in, lower-case tokens as in
 /// a topic, then the type's own name, which begins with a capital, joined by
-/// `/` (`lamp_msgs/JointState`). ROS's shape for the same thing. It travels
+/// `/` (`lamp_msgs/JointState`). The full type name travels
 /// in every header and is the name two programs have to agree on.
 pub fn type_name(name: &str) -> io::Result<()> {
     const RULE: &str = "a type: a package of [a-z][a-z0-9_]{0,31} tokens, then /, then \

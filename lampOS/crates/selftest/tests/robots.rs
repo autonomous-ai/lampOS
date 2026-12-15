@@ -24,7 +24,7 @@ fn every_robot_is_compliant() {
         let expected: &[Part] = match robot.id.as_str() {
             "lamp" => &Part::ALL,
             "reachy-mini" => &[Part::Voice, Part::Ears, Part::Eyes, Part::Body],
-            "unitree-go2w" => &[Part::Voice],
+            "_template" | "unitree-go2w" => &[Part::Voice],
             _ => continue,
         };
         assert_eq!(robot.parts().count(), expected.len(), "{}", robot.id);
@@ -34,7 +34,7 @@ fn every_robot_is_compliant() {
         found.push(robot.id);
     }
     found.sort();
-    assert_eq!(found, ["lamp", "reachy-mini", "unitree-go2w"]);
+    assert_eq!(found, ["_template", "lamp", "reachy-mini", "unitree-go2w"]);
 }
 
 #[test]

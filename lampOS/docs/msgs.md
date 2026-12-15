@@ -18,11 +18,11 @@ and nothing else: no process, no socket, no clock.
   here, so `lamp-bus logs` uses the exact type without a `msgs -> bus -> msgs`
   dependency cycle.
 - JSON. Each type is a small flat structure sent as one JSON object, with
-  ROS's field names and units where ROS has the type: SI units, angles in
+  SI units following the usual robotics convention, angles in
   radians, times in seconds.
 - A field this version does not know is ignored, so that a newer publisher
-  does not break an older subscriber. ROS refuses any difference in a
-  definition; one team on one machine can do with less. The bounded local
+  does not break an older subscriber. The bus checks the type name
+  without requiring identical field lists. The bounded local
   required-face protocol below is deliberately stricter and rejects unknown
   fields; it is not a bus topic.
 - A field that may be absent is an `Option`, left out when there is nothing
@@ -96,7 +96,7 @@ publishers declare them with their own `declaration()`.
 | `RoomActivity` | `room/activity` | latest | 1 s, each good for 3 s | What the face at the desk shows, against the person's own sitting (#1678, [eyes.md](eyes.md#what-the-person-at-the-desk-is-doing-lamp_activityon-1678)): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `LAMP_EYES_YAWN` was deleted). Said by the eyes with `LAMP_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it |
 | `StoodUp` | `room/stood_up` | event | none | Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left out near the middle). It lasts 5 s (`StoodUp::LASTS`, `expires_ms`), so a reader that keeps the newest value lets it go and the next departure starts anew. Said once by the eyes with `LAMP_ACTIVITY=on`. For a reader that watches them go (#1669). `activity_topics()` lists it |
 | `Light` | `light/command`, `light/state`, `light/test`, `light/drawn` | latest | 1 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app ([cloud.md](cloud.md)) |
-| `Diagnostic` | `diagnostics` | event | 1 s | ROS's `DiagnosticStatus`: ok, warn, error or stale, a name, a message, a few keys and values |
+| `Diagnostic` | `diagnostics` | event | 1 s | Health level: ok, warn, error or stale, a name, a message, a few keys and values |
 | `Health` | `lamp/health` | latest | 5 s, means nothing after 15 s | How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported |
 | `BoardState` | `board/state` | latest | 5 s, means nothing after 15 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | `BoardHeat` | `board/heat` | latest | 5 s, means nothing after 15 s | How hot the board is for the work that can wait (#7879, [health.md](health.md#the-boards-heat)): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where that zone's board slows itself down (its second passive trip point, or 90). Said by lamp-health from each reading of the board, always, as data; no part reads it yet. A reader with none, one run out or one that fails `check()` takes the board for ok. `heat_topics()` lists it, apart from the first topics |

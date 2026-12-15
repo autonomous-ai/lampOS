@@ -6,9 +6,9 @@
 //! once a second for as long as it publishes or says that it is alive. The
 //! file is empty until the publisher drops a message for a subscriber; then
 //! it says each such subscriber's total, one `<subscriber> <count>` a line.
-//! That is ROS's liveliness with a lease: a publisher "has to indicate that
-//! it is alive" within one, and a file whose time is older than the lease is
-//! a dead publisher's. Whoever lists the publishers removes those.
+//! A liveliness lease bounds how long a publisher can go without
+//! refreshing its file. When the file is older than the lease, the
+//! program listing publishers removes the stale entry.
 //!
 //! The time is the wall clock's, the only one two processes share. A clock
 //! that is stepped by more than the lease makes every publisher look dead

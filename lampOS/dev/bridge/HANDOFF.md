@@ -658,7 +658,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
   frame only while a client subscribes to `camera/jpeg`, at most 5 a second,
   and sends it as the camera made it, at full size: what any program deployed
   under the unit could read from that folder anyway. The PM ruled yes
-  (c7719145864, ruling 2: the kit is fully open, as ROS is, and developer
+  (c7719145864, ruling 2: the kit is fully open and developer
   mode is its only switch), with the three conditions above, and the unit's
   comment says why and names their tests.
 - Limits: 64 connections (page loads included), 256 topics, 192

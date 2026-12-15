@@ -317,7 +317,7 @@ của bootstrap, và màu trắng setup-needed đều đi qua HAL. OS giữ máy
 và gửi *tên trạng thái* xuống HAL (`POST /led/status`: booting/error/ota/connectivity/
 wifi_connecting/hal_down/agent_down/hardware/ready_flash/ota_progress/ota_error/ota_success/setup); HAL tra
 màu/effect/speed từ `STATUS_LED_PRESETS`, override per-device qua section `status_led` trong
-`presets.json` (xem [ROBOT-SPEC.md § Per-device presets](../../../contract/ROBOT-SPEC.md#per-device-presets-presetsjson)).
+`presets.json` (xem [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson)).
 Trạng thái solid từ `/led/status` lưu thêm `source: "status:<name>"` trong
 sidecar LED. Khi `/led/off` không transient gặp `source: "status:setup"`, HAL
 hiểu đây là dọn cue setup: xoá cue đã lưu rồi restore đèn nghỉ đã cấu hình,
@@ -479,7 +479,7 @@ Mỗi emotion preset có LED color riêng:
 
 Một thiết bị có thể ghi đè các giá trị emotion/scene/aim này (và kích thước vòng LED) mà
 không đổi bảng mặc định dùng chung, qua file `robots/<type>/presets.json`. Đây là cơ chế
-nền tảng — xem [ROBOT-SPEC.md § Per-device presets](../../../contract/ROBOT-SPEC.md#per-device-presets-presetsjson).
+nền tảng — xem [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson).
 
 ### Trạng thái thoại LIVE
 

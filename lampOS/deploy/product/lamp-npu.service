@@ -56,7 +56,10 @@ StateDirectoryMode=0700
 RuntimeDirectory=lampos-npu
 RuntimeDirectoryMode=0700
 ProtectSystem=strict
-# The bus is only read (the privacy lease and the board's heat); nothing outside its own folders is written.
+# It serves on the bus (#10823), so the bus root is writable to it, as in the other parts' units: the reader of
+# its requests binds a socket there and it makes its reply topic. Build 21180 never installed without this line:
+# the part exited at start with a read-only file system. Nothing else outside its own folders is written.
+ReadWritePaths=/run/lampos-bus
 # What the eyes keep as the same user (frames, faces, the known name, photos) and lamp-control's state are
 # not this part's. The eyes' runtime folder is made at boot by lampos.conf and kept across the eyes' stop, so this
 # hide always applies (#10243).

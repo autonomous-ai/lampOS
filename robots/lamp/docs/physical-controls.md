@@ -20,7 +20,7 @@ Lamp supports mechanical buttons, TTP223 touchpads and an optional MPR121 capaci
 | TTP223 | not wired | Four candidate header pins on gpiochip0 — pin 27 / PB5 / line 37 (T1), pin 29 / PD0 / line 96 (T2), pin 31 / PD1 / line 97 (T3), pin 33 / PD2 / line 98 (T4) — of which only two carry pads, varying per unit. `robots/lamp/ttp223.json` lists all four with `"detect": true`; HAL finds the wired pair at startup. **Pull-up, active-LOW** (pads rest HIGH; a touch is the falling edge). |
 
 Mechanical button wiring belongs to the device: `robots/lamp/gpio_button.json`
-and `robots/intern-v2/gpio_button.json` each declare a `boards` map keyed by
+and [`robots/intern-v2/gpio_button.json`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/intern-v2/gpio_button.json) each declare a `boards` map keyed by
 `raspberry_pi_4`, `raspberry_pi_5`, and `orangepi_sun60`. Entries accept the
 original flat `chip`, `line`, `debounce_ns` shape or a `buttons` list. Lamp's
 OrangePi entry is:
