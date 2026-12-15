@@ -1658,7 +1658,8 @@ impl<P: Persistence> Engine<P> {
             })?;
         let agent = crate::runtime::engine_named(&agent.trim().to_ascii_lowercase())
             .filter(|engine| {
-                *engine == target.engine || self.computer_agents(computer).contains(engine)
+                !engine.lamp_only()
+                    && (*engine == target.engine || self.computer_agents(computer).contains(engine))
             })
             .ok_or_else(|| {
                 err(
@@ -1717,6 +1718,7 @@ impl<P: Persistence> Engine<P> {
                     .filter_map(|name| crate::runtime::engine_named(name))
                     .filter(|engine| {
                         !engine.cloud()
+                            && !engine.lamp_only()
                             && known
                                 .refusal(*engine)
                                 .is_none_or(|(code, _)| code == crate::readiness::COMPUTER_OFFLINE)
@@ -8022,6 +8024,47 @@ mod tests {
             engine.handle(&set, &clock(0), false).unwrap_err().code,
             "untrusted"
         );
+    }
+
+    /// #10676: Gemini CLI is a lamp's own engine only: a computer whose
+    /// Harness reports `gemini` offers no Gemini agent there (so a named
+    /// "have Gemini do it on my computer" is not routed to it, as the
+    /// prepare routes only to [`Engine::computer_agents`]), and it is no
+    /// remote default; that computer's other agents are as before.
+    #[test]
+    fn gemini_is_never_a_computers_agent_or_remote_default() {
+        use crate::readiness::{Computer, EngineKnown, Reading};
+        use EngineKind::Openclaw;
+        let installed = EngineKnown {
+            installed: Some(Reading {
+                value: true,
+                read_ms: 0,
+            }),
+            ..EngineKnown::default()
+        };
+        let mut engine = lamp_engine_rig(vec![Openclaw], Some(Openclaw));
+        engine.set_readiness(BTreeMap::from([(
+            "desk".to_owned(),
+            Computer {
+                engines: BTreeMap::from([
+                    ("gemini".to_owned(), installed.clone()),
+                    ("hermes".to_owned(), installed),
+                ]),
+                ..Computer::default()
+            },
+        )]));
+        let agents = engine.computer_agents("desk");
+        assert!(!agents.contains(&EngineKind::Gemini), "{agents:?}");
+        assert!(agents.contains(&EngineKind::Hermes), "{agents:?}");
+        assert_eq!(
+            engine
+                .remote_default_for("desk", "gemini")
+                .unwrap_err()
+                .code,
+            AGENT_NOT_THERE
+        );
+        assert!(engine.remote_default_for("desk", "hermes").is_ok());
+        assert!(EngineKind::Gemini.lamp_only() && !EngineKind::Codex.lamp_only());
     }
 
     /// #8697: a remote default is refused for the lamp's own target, a

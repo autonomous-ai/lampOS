@@ -7145,6 +7145,13 @@ and the install (part 2) are needed for a real run.
 
 #### Gemini CLI runs directly (#10676)
 
+Gemini CLI is a lamp's own engine only, never a computer target: a
+computer whose Harness reports `gemini` offers no Gemini agent, takes no
+Gemini remote default, and a named "have Gemini do it on my computer" is
+not routed there (`EngineKind::lamp_only`, filtered in
+`Engine::computer_agents` and `remote_default_for`; test:
+`engine::tests::gemini_is_never_a_computers_agent_or_remote_default`).
+
 Gemini CLI, installed on the app's tap (lamp-update's `gemini_install`,
 docs/install.md, "Gemini CLI on the lamp"), takes the same direct path as
 Codex and Claude Code above, with no switch (the owner's no-new-flags

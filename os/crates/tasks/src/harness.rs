@@ -141,7 +141,9 @@ pub enum EngineKind {
     /// Gemini CLI (#10676), installed on the lamp by the app's tap
     /// (lamp-update's `gemini_install`) and run by lamp-tasks itself, one
     /// headless process per turn (`crate::direct`), as Codex and Claude
-    /// Code are there. No permission modes are sent to Harness for it.
+    /// Code are there. A lamp's own engine only, never a computer target
+    /// ([`EngineKind::lamp_only`]). No permission modes are sent to Harness
+    /// for it.
     Gemini,
 }
 
@@ -196,6 +198,14 @@ impl EngineKind {
     /// [`crate::runtime::lamp_order`]).
     pub fn on_lamp(self) -> bool {
         matches!(self, Self::Hermes | Self::Openclaw)
+    }
+
+    /// Whether the agent is a lamp's own engine only, never a computer's
+    /// target, its remote default or a named agent routed to a computer
+    /// (Gemini CLI, #10676: a computer's Harness may report `gemini`, but
+    /// work is never handed to it there).
+    pub fn lamp_only(self) -> bool {
+        matches!(self, Self::Gemini)
     }
 
     /// Whether the agent has Harness's permission modes. Devin, Hermes and
