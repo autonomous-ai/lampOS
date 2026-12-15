@@ -4833,33 +4833,44 @@ impl HandOvers {
         self,
         stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> std::io::Result<std::thread::JoinHandle<()>> {
+        self.start_shared(stop).map(|(thread, _)| thread)
+    }
+
+    pub(crate) fn start_shared(
+        self,
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> std::io::Result<(std::thread::JoinHandle<()>, SkillPort)> {
         let (listener, binding) = crate::runtime::bind(&self.socket)?;
         self.runner.stop_on(stop.clone());
         self.runner.prepare();
+        let port = SkillPort {
+            this: std::sync::Arc::new(self),
+            running: Default::default(),
+            running_direct: Default::default(),
+            lanes: Default::default(),
+        };
+        let socket = port.clone();
         let served = std::thread::Builder::new()
             .name("tasks-skill-task".into())
             .spawn(move || {
                 let _binding = binding;
-                self.accept(&listener, &stop);
+                Self::accept(socket, &listener, &stop);
             })?;
-        Ok(served)
+        Ok((served, port))
     }
 
-    /// The accept loop: never waits on a line or a run, each connection
-    /// read and answered on a thread of its own.
     fn accept(
-        self,
+        port: SkillPort,
         listener: &std::os::unix::net::UnixListener,
         stop: &std::sync::atomic::AtomicBool,
     ) {
-        use std::sync::Arc;
-        use std::sync::atomic::{AtomicBool, AtomicUsize};
-        let this = Arc::new(self);
-        let running = Arc::new(AtomicBool::new(false));
-        // A `run` step's own place (#8158): one at a time, beside a task's.
-        let running_direct = Arc::new(AtomicBool::new(false));
-        // What runs in each place now, for a cancel line (#8475).
-        let lanes = Arc::new(Lanes::default());
+        use std::sync::{Arc, atomic::AtomicUsize};
+        let SkillPort {
+            this,
+            running,
+            running_direct,
+            lanes,
+        } = port;
         let open = Arc::new(AtomicUsize::new(0));
         while !stop.load(Ordering::Acquire) {
             let stream = match listener.accept() {
@@ -4969,6 +4980,24 @@ impl HandOvers {
         }
         let place = Place(running);
         let (line, notice) = getting_ready_asked(line, stream);
+        let answered = self.execute(line, notice, lane);
+        drop(place);
+        // The outcome's code only: never the line, the task's words or the
+        // token.
+        match answered["ok"].as_bool() {
+            Some(true) => eprintln!("[lamp-tasks] skill task: the run ended"),
+            _ if answered[STOPPED] == true => {
+                eprintln!("[lamp-tasks] skill task: the run was stopped by a cancel")
+            }
+            _ => eprintln!(
+                "[lamp-tasks] skill task: refused {}",
+                answered["error"].as_str().unwrap_or("?")
+            ),
+        }
+        write_answer(stream, &answered);
+    }
+
+    fn execute(&self, line: Vec<u8>, notice: Option<Notice>, lane: &Lane) -> Value {
         // Each runner kept in this place's lane while it runs (#8475), so a
         // cancel line finds the run, whichever runner it goes through.
         let main = Laned {
@@ -4999,23 +5028,9 @@ impl HandOvers {
             direct: direct_runner.as_ref().map(|direct| direct as &dyn Runner),
             judge: Some(&crate::watch_judge::holds),
         };
-        let answered = with_getting_ready(notice, || {
+        with_getting_ready(notice, || {
             answer_agent(&line, &self.skills, &*self.tokens, &main, &agent)
-        });
-        drop(place);
-        // The outcome's code only: never the line, the task's words or the
-        // token.
-        match answered["ok"].as_bool() {
-            Some(true) => eprintln!("[lamp-tasks] skill task: the run ended"),
-            _ if answered[STOPPED] == true => {
-                eprintln!("[lamp-tasks] skill task: the run was stopped by a cancel")
-            }
-            _ => eprintln!(
-                "[lamp-tasks] skill task: refused {}",
-                answered["error"].as_str().unwrap_or("?")
-            ),
-        }
-        write_answer(stream, &answered);
+        })
     }
 
     /// A cancel line's answer (#8475), at once: every run in `lanes` is
@@ -5461,6 +5476,9 @@ pub fn swept_without_harness(project: &Path, runs: &Path, end: &dyn Fn(&str)) ->
         Err("no Harness here".to_owned())
     })
 }
+
+mod bus;
+pub(crate) use bus::{SkillJob, SkillPort};
 
 #[cfg(test)]
 mod tests {
@@ -6881,6 +6899,46 @@ mod tests {
         let mut answer = String::new();
         let _ = BufReader::new(std::io::Read::take(stream, 8_192)).read_line(&mut answer);
         answer
+    }
+
+    #[test]
+    fn bus_tasks_and_socket_contend_for_one_skill_slot() {
+        use std::sync::{Arc, atomic::AtomicBool};
+        let dir = private();
+        let socket = dir.path().join("skill-task.sock");
+        let (runner, began, release) = held(4);
+        let tokens = Arc::new(SharedTokens::default());
+        let stop = Arc::new(AtomicBool::new(false));
+        let (handle, port) = HandOvers {
+            socket: socket.clone(),
+            skills: PathBuf::from(SKILLS),
+            tokens: tokens.clone(),
+            runner: Arc::new(runner),
+            caller: |_| true,
+            net: None,
+            held: None,
+            work: None,
+            keys: None,
+            direct: None,
+        }
+        .start_shared(stop.clone())
+        .unwrap();
+        let body = serde_json::from_slice(&line(|_| {})).unwrap();
+        let job = port.reserve(body).unwrap();
+        assert!(began.try_recv().is_err());
+        job.begin();
+        began.recv_timeout(Duration::from_secs(5)).unwrap();
+        let busy: Value = serde_json::from_str(&hand(&socket, &line(|_| {}))).unwrap();
+        assert_eq!(busy["error"], "busy");
+        release.send(()).unwrap();
+        assert_eq!(
+            job.answer.recv_timeout(Duration::from_secs(5)).unwrap(),
+            json!({"ok":true,"id":4})
+        );
+        drop(job);
+        assert_eq!(tokens.ended.lock().unwrap().len(), 1);
+        stop.store(true, Ordering::Release);
+        handle.join().unwrap();
     }
 
     #[test]

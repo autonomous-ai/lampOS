@@ -1,4 +1,5 @@
 //! Bounded local sockets, one durable owner and one independent Harness worker.
+mod bus_tasks;
 use crate::{
     engine::{
         CLOSE_TRIES, CheckJob, Clock as ClockSample, CloseJob, Engine, Error as EngineError,
@@ -2036,6 +2037,7 @@ struct Work {
 }
 #[derive(Clone)]
 struct Report {
+    actions: BTreeMap<u64, (&'static str, Option<u64>)>,
     updated: Instant,
     summary: Value,
     requests: u64,
@@ -3807,6 +3809,7 @@ fn owner<C: Clock>(
             .map_err(|_| io::Error::other("Tasks report lock poisoned"))? = Report {
             updated: Instant::now(),
             summary: engine.summary(),
+            actions: engine.action_states(),
             requests,
             cli_busy: busy,
             status: status.clone(),
@@ -5889,6 +5892,7 @@ pub fn serve<C: Clock>(
     // the lamp's default agent can be read.
     let no_harness: crate::skill_task::NoHarnessSlot = Arc::default();
     // Joined at the stop, so a skill's run is ended before the process exits.
+    let mut skill_port = None;
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
     // OpenClaw's gateway spoken to directly (`crate::direct`), connected
@@ -5960,9 +5964,10 @@ pub fn serve<C: Clock>(
                 starts,
                 one_session.clone(),
             )
-            .start(stop.clone())
+            .start_shared(stop.clone())
             {
-                Ok(served) => {
+                Ok((served, port)) => {
+                    skill_port = Some(port);
                     eprintln!(
                         "tasks: a skill's tasks are taken on {}",
                         crate::skill_task::HAND_OVER_SOCKET
@@ -6090,7 +6095,7 @@ pub fn serve<C: Clock>(
             });
         });
     }
-    let served = serve_with_adapter(config, clock, stop, move |session| {
+    let served = serve_with_port(config, clock, stop, skill_port, move |session| {
         // The update hold (#5229): held, or lifted on a lamp following the
         // lamp-voice feed, the canary (#6300), decided once for every
         // writer below.
@@ -6265,6 +6270,16 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     stop: Arc<AtomicBool>,
     make_adapter: impl FnOnce(&str) -> io::Result<A>,
 ) -> io::Result<()> {
+    serve_with_port(config, clock, stop, None, make_adapter)
+}
+
+fn serve_with_port<C: Clock, A: Adapter>(
+    config: Config,
+    clock: C,
+    stop: Arc<AtomicBool>,
+    port: Option<crate::skill_task::SkillPort>,
+    make_adapter: impl FnOnce(&str) -> io::Result<A>,
+) -> io::Result<()> {
     if !config.enabled {
         return Ok(());
     }
@@ -6355,6 +6370,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     let current = Arc::new(Mutex::new(Report {
         updated: Instant::now(),
         summary: engine.summary(),
+        actions: engine.action_states(),
         requests: 0,
         cli_busy: false,
         status: None,
@@ -6616,6 +6632,25 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 })?,
         );
     }
+    // Registering the declarations can take seconds on a busy disk.
+    // Keep socket startup and status publishing independent of that I/O.
+    let task_bus = {
+        let app_enabled = app.is_some();
+        let watch = config.watch;
+        let report = current.clone();
+        let sender = owner_tx.clone();
+        let stopped = stop.clone();
+        thread::Builder::new()
+            .name("tasks-bus".into())
+            .spawn(move || -> io::Result<()> {
+                let mut bridge = bus_tasks::Bridge::bind(&bus, app_enabled, watch, port)?;
+                while !stopped.load(Ordering::Acquire) {
+                    bridge.tick(&sender, &report);
+                    thread::sleep(TICK);
+                }
+                Ok(())
+            })?
+    };
     let mut last_publish: Option<Instant> = None;
     let mut last_ready = None;
     let mut errors = 0u64;
@@ -6823,7 +6858,9 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         // A worker that ended because the service was asked to stop has
         // not failed: the stop can come between this loop's check and
         // here. One that failed on its own still says so when joined.
-        if !stop.load(Ordering::Acquire) && (owner.is_finished() || cli.is_finished()) {
+        if !stop.load(Ordering::Acquire)
+            && (owner.is_finished() || cli.is_finished() || task_bus.is_finished())
+        {
             failure = Some(io::Error::other("Tasks worker stopped"));
         }
         if failure.is_some() {
@@ -6837,6 +6874,9 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     for worker in workers {
         let _ = worker.join();
     }
+    task_bus
+        .join()
+        .map_err(|_| io::Error::other("Tasks bus worker panicked"))??;
     let shutdown = Instant::now();
     while (!owner.is_finished() || !cli.is_finished()) && shutdown.elapsed() < SHUTDOWN_WAIT {
         thread::sleep(Duration::from_millis(5));
