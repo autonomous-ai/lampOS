@@ -16966,10 +16966,12 @@ fn tell_air_said(worker: &mut Worker, at_us: u64) -> bool {
     }
 }
 
-const PHOTO_PROMPT: (crate::speak_now::Source, &str) =
+pub(crate) const PHOTO_PROMPT: (crate::speak_now::Source, &str) =
     (crate::speak_now::Source::Unasked, "photo_face_ask");
 
-fn invitation_origin(step: lamp_msgs::OnboardingStep) -> (crate::speak_now::Source, &'static str) {
+pub(crate) fn invitation_origin(
+    step: lamp_msgs::OnboardingStep,
+) -> (crate::speak_now::Source, &'static str) {
     (
         crate::speak_now::Source::Unasked,
         match step {
