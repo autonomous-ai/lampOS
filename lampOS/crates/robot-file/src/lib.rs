@@ -1,9 +1,18 @@
-//! Schema 1 of robots/<id>/robot.toml. Each part is declared by its table.
+//! One robot profile: hardware facts in robot.toml and instructions in ROBOT.md.
 use serde::Deserialize;
-use std::{collections::BTreeMap, fs, io, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{self, Read},
+    path::Path,
+};
 
 pub const ROBOT_PATH: &str = "/etc/lampOS/robot.toml";
 
+pub const WORDS_PATH: &str = "/etc/lampOS/ROBOT.md";
+/// Leave 12 KiB of the 16 KiB voice instruction for parts and runtime context.
+pub const MAX_WORDS_BYTES: usize = 4096;
+pub const MAX_ROBOT_BYTES: usize = 64 * 1024;
 pub const PARTS_DIR: &str = "/etc/lampOS/parts";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -52,7 +61,9 @@ pub struct RobotFile {
     pub schema: u8,
     pub id: String,
     pub name: String,
-    pub describe: String,
+    /// Exact UTF-8 text from the sibling ROBOT.md, including its final newline.
+    #[serde(skip)]
+    pub words: String,
     pub limits: Option<BTreeMap<String, f64>>,
     pub voice: Voice,
     pub ears: Option<Ears>,
@@ -124,8 +135,45 @@ fn spi_device(path: &str) -> bool {
         .is_some_and(|(bus, device)| digits(bus) && digits(device))
 }
 
+/// No links, device streams or unbounded reads on the startup path.
+fn read_text(path: &Path, limit: usize) -> io::Result<Option<String>> {
+    use rustix::fs::{Mode, OFlags, open};
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = match open(path, flags, Mode::empty()) {
+        Ok(fd) => File::from(fd),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} must be a regular file", path.display()),
+        ));
+    }
+    let mut text = String::new();
+    file.take(limit as u64 + 1).read_to_string(&mut text)?;
+    if text.len() > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} exceeds {limit} bytes", path.display()),
+        ));
+    }
+    Ok(Some(text))
+}
+
 impl RobotFile {
-    pub fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str, words: &str) -> Result<Self, String> {
+        if text.len() > MAX_ROBOT_BYTES {
+            return Err(format!("robot.toml exceeds {MAX_ROBOT_BYTES} bytes"));
+        }
+        if words.len() > MAX_WORDS_BYTES || words.trim().is_empty() || words.contains('\0') {
+            return Err(format!(
+                "ROBOT.md must be nonblank, NUL-free and at most {MAX_WORDS_BYTES} UTF-8 bytes"
+            ));
+        }
+        if !words.contains("robot.toml") {
+            return Err("ROBOT.md must refer to robot.toml".into());
+        }
         // Serde can decode a struct from a positional array. Only tables
         // declare hardware, including empty and inline tables.
         let table = text.parse::<toml::Table>().map_err(|e| e.to_string())?;
@@ -135,31 +183,37 @@ impl RobotFile {
                 return Err(format!("{name} must be a table"));
             }
         }
-        let file: Self = table
+        let mut file: Self = table
             .try_into()
             .map_err(|e: toml::de::Error| e.to_string())?;
         file.validate()?;
+        file.words = words.to_owned();
         Ok(file)
     }
 
     pub fn read(path: &Path) -> Result<Self, String> {
-        Self::read_at(path).map_err(|e| format!("{}: {e}", path.display()))
+        Self::optional(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .ok_or_else(|| format!("{} and ROBOT.md are missing", path.display()))
     }
 
-    fn read_at(path: &Path) -> io::Result<Self> {
-        Self::parse(&fs::read_to_string(path)?)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
-    }
-
+    /// Only a machine with neither file is a legacy installation.
     pub fn installed() -> io::Result<Option<Self>> {
         Self::optional(Path::new(ROBOT_PATH))
     }
 
     fn optional(path: &Path) -> io::Result<Option<Self>> {
-        match Self::read_at(path) {
-            Ok(file) => Ok(Some(file)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e),
+        let facts = read_text(path, MAX_ROBOT_BYTES)?;
+        let words = read_text(&path.with_file_name("ROBOT.md"), MAX_WORDS_BYTES)?;
+        match (facts, words) {
+            (None, None) => Ok(None),
+            (Some(text), Some(words)) => Self::parse(&text, &words)
+                .map(Some)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "robot.toml and ROBOT.md are both required",
+            )),
         }
     }
 
@@ -210,9 +264,6 @@ impl RobotFile {
         if !plain(&self.name) {
             return Err("invalid name".into());
         }
-        if !plain(&self.describe) || self.describe.chars().count() > 512 {
-            return Err("describe must be a short description (1–512 characters)".into());
-        }
         if let Some(limits) = &self.limits {
             for (name, value) in limits {
                 if !plain(name) || !value.is_finite() {
@@ -255,33 +306,36 @@ impl RobotFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    const WORDS: &str = "You are a desktop robot. See robot.toml for my parts.\n";
+    fn parse(text: &str) -> Result<RobotFile, String> {
+        RobotFile::parse(text, WORDS)
+    }
     const MINIMAL: &str = r#"
 id = "reachy-mini"
 name = "Reachy Mini"
-describe = "You are a desktop robot."
 [voice]
 "#;
 
     #[test]
     fn product_lamp_declares_every_part() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/robots/lamp");
-        let lamp = RobotFile::read_robot(&dir).unwrap();
+        let lamp = parse(&std::fs::read_to_string(dir.join("robot.toml")).unwrap()).unwrap();
         assert_eq!(lamp.parts().collect::<Vec<_>>(), Part::ALL);
         for part in Part::ALL {
             assert_eq!(part.as_str(), format!("{part:?}").to_lowercase());
         }
         assert_eq!(lamp.light.unwrap().pixels, Some(32));
-        assert!(RobotFile::optional(&dir.join("absent")).unwrap().is_none());
+
         assert!(RobotFile::optional(&dir).is_err());
     }
 
     #[test]
     fn voice_is_required_and_sufficient() {
-        let robot = RobotFile::parse(MINIMAL).unwrap();
+        let robot = parse(MINIMAL).unwrap();
         assert_eq!(robot.parts().collect::<Vec<_>>(), [Part::Voice]);
         assert!(robot.check_folder(Path::new("robots/reachy-mini")).is_ok());
         assert!(robot.check_folder(Path::new("robots/lamp")).is_err());
-        assert!(RobotFile::parse(&MINIMAL.replace("[voice]", "[eyes]")).is_err());
+        assert!(parse(&MINIMAL.replace("[voice]", "[eyes]")).is_err());
     }
 
     #[test]
@@ -297,7 +351,7 @@ speed = 1
 angle = 0.5
 "#
         );
-        let robot = RobotFile::parse(&text).unwrap();
+        let robot = parse(&text).unwrap();
         assert_eq!(
             robot.parts().collect::<Vec<_>>(),
             [Part::Voice, Part::Eyes, Part::Body]
@@ -317,12 +371,11 @@ angle = 0.5
             "[voice]\n[[eyes]]",
         ] {
             assert!(
-                RobotFile::parse(&format!("{header}{declaration}")).is_err(),
+                parse(&format!("{header}{declaration}")).is_err(),
                 "{declaration}"
             );
         }
-        let inline =
-            RobotFile::parse(&format!("{header}voice = {{}}\nears = {{device='mic'}}")).unwrap();
+        let inline = parse(&format!("{header}voice = {{}}\nears = {{device='mic'}}")).unwrap();
         assert_eq!(inline.ears.unwrap().device.as_deref(), Some("mic"));
     }
 
@@ -330,21 +383,16 @@ angle = 0.5
     fn reject_schema_drift_and_invalid_settings() {
         for top in [
             "schema = 2",
+            "describe = 'old words'",
+            "words = 'inline'",
             "parts = ['voice']",
             "soul = 'SOUL.md'",
             "extra = true",
         ] {
-            assert!(
-                RobotFile::parse(&format!("{top}\n{MINIMAL}")).is_err(),
-                "{top}"
-            );
+            assert!(parse(&format!("{top}\n{MINIMAL}")).is_err(), "{top}");
         }
-        for (from, to) in [
-            ("reachy-mini", "../a"),
-            ("Reachy Mini", " "),
-            ("You are a desktop robot.", ""),
-        ] {
-            assert!(RobotFile::parse(&MINIMAL.replace(from, to)).is_err());
+        for (from, to) in [("reachy-mini", "../a"), ("Reachy Mini", " ")] {
+            assert!(parse(&MINIMAL.replace(from, to)).is_err());
         }
         for extra in [
             "[voice]",
@@ -358,10 +406,49 @@ angle = 0.5
             "[light]\nspi='/dev/spidev.2'",
             "[wings]",
         ] {
-            assert!(
-                RobotFile::parse(&format!("{MINIMAL}{extra}")).is_err(),
-                "{extra}"
-            );
+            assert!(parse(&format!("{MINIMAL}{extra}")).is_err(), "{extra}");
+        }
+    }
+
+    #[test]
+    fn missing_pair_is_legacy_but_a_half_pair_is_an_error() {
+        use std::fs;
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("reachy-mini");
+        fs::create_dir(&dir).unwrap();
+        let facts = dir.join("robot.toml");
+        let words = dir.join("ROBOT.md");
+        assert!(RobotFile::optional(&facts).unwrap().is_none());
+        assert!(RobotFile::read_robot(&dir).is_err());
+        fs::write(&facts, MINIMAL).unwrap();
+        assert!(RobotFile::optional(&facts).is_err());
+        fs::write(&words, WORDS).unwrap();
+        assert_eq!(RobotFile::read_robot(&dir).unwrap().words, WORDS);
+        fs::remove_file(&facts).unwrap();
+        assert!(RobotFile::optional(&facts).is_err());
+        fs::write(&facts, MINIMAL).unwrap();
+        for bad in [vec![0xff], vec![b'x'; MAX_WORDS_BYTES + 1]] {
+            fs::write(&words, bad).unwrap();
+            assert!(RobotFile::read(&facts).is_err());
+        }
+        fs::remove_file(&words).unwrap();
+        std::os::unix::fs::symlink(&facts, &words).unwrap();
+        assert!(RobotFile::read(&facts).is_err());
+    }
+
+    #[test]
+    fn words_are_bounded_in_bytes_and_refer_to_the_facts() {
+        let full = format!("robot.toml{}", "é".repeat((MAX_WORDS_BYTES - 10) / 2));
+        assert_eq!(full.len(), MAX_WORDS_BYTES);
+        assert_eq!(RobotFile::parse(MINIMAL, &full).unwrap().words, full);
+        for bad in [
+            "",
+            "  \n",
+            "No pointer",
+            "robot.toml\0",
+            &format!("{full}x"),
+        ] {
+            assert!(RobotFile::parse(MINIMAL, bad).is_err());
         }
     }
 }
