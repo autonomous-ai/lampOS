@@ -1,26 +1,32 @@
 //! What feeds the subscriptions: one bus subscriber for each subscribed
 //! topic, shared by every client that subscribes to it, and one reader of
-//! the eyes' newest frame. Each runs on a thread of its own while any
+//! the eyes' newest frame (`camera/image`'s, [`camera_topic`]). Each runs on a thread of its own while any
 //! client holds it, and ends within its next wait once the last lets go.
 //! And the channels the bridge's own code publishes on ([`Made`]), which
 //! need no thread.
+//!
+//! The camera's reader looks only while the kit is on ([`KitGate`]) and the
+//! lamp is not private ([`private`]), and sends a frame only while the ring
+//! says it shows the camera's mark ([`Mark`]): the PM's conditions for
+//! letting the bridge's unit see `camera/image`'s folder (c7719145864 on the
+//! PR, ruling 2), as lamp-control's camera stream holds to them.
 //!
 //! A feed keeps the newest kept (`latest`) value it has had, and a client
 //! joins under the lock the feed tells under ([`Feed::join`]): the client
 //! is given that value, then everything the feed has after it, so no value
 //! falls between the two and none comes twice or out of order.
-use crate::channels;
+use crate::{camera_topic, channels};
 use base64::Engine as _;
-use lamp_bus::{Bus, Header, Kind, Message, Now, Subscriber};
+use lamp_bus::{Bus, Header, Kind, Message, Now, Publisher, Subscriber};
+use lamp_msgs::{Claim, MarkKind, MicrophonePrivacy, Priority, RingMark, RingMarkDrawn};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    fs,
-    io::{self, Read as _},
-    path::{Path, PathBuf},
+    fmt, fs, io,
+    path::PathBuf,
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak,
-        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -42,8 +48,6 @@ pub const MOST_FEEDS: usize = 256;
 /// A feed's thread's stack: it reads into the heap, and parses no more than
 /// a sound block's header or a frame's `camera/image`.
 const FEED_STACK: usize = 256 * 1024;
-/// The largest frame read, as lamp-control's (`camera::FRAME_MAX`).
-const MOST_FRAME_BYTES: u64 = 256 * 1024;
 
 /// A message's publisher, its instance and its count.
 pub type Key = (String, String, u64);
@@ -279,10 +283,15 @@ impl Feeds {
         })
     }
 
-    /// The feed of the camera's newest frame.
+    /// The feed of the camera's newest frame, with the ring's mark asked on
+    /// the bus while it runs ([`Mark`]): none if the mark can't be asked or
+    /// the ring's word on it can't be read, so no frame is ever sent without.
     pub fn camera(&self, camera: Camera) -> io::Result<Arc<Feed>> {
         self.hold(Held::Camera, |_| {
-            Ok(Box::new(move |told, stop| watch(&camera, told, stop)))
+            let mut mark = Mark::on(&camera.bus, camera.clock_id.clone())?;
+            Ok(Box::new(move |told, stop| {
+                watch(&camera, &mut mark, told, stop);
+            }))
         })
     }
 
@@ -405,18 +414,214 @@ fn follow(mut subscriber: Subscriber, told: &Told, stop: &Stop) {
 #[derive(Clone, Debug)]
 pub struct Camera {
     pub bus: Bus,
-    /// The eyes' sight file (`lamp-eyes --sight-file`), read while the eyes
-    /// publish no `camera/image`.
-    pub sight: PathBuf,
-    /// How often the frame is looked at: 200 ms, about 5 frames a second.
+    /// The eyes' folder for `camera/image`'s file (`RUN/lampos-eyes-image`,
+    /// [`camera_topic::FOLDER`]): a message's frame is read only from its
+    /// `camera.jpg`.
+    pub folder: PathBuf,
+    /// How often the frame is looked at: 200 ms, at most 5 frames a second.
     pub every: Duration,
-    /// A frame older than this is the camera closed or stalled (2 s, as
-    /// lamp-control's `camera::FRESH`).
+    /// A frame captured longer ago than this when it is looked at is stale
+    /// (1 s, [`camera_topic::FRESH`]).
     pub fresh: Duration,
     /// A file written at each look while a client is subscribed, so a
     /// virtual lamp opens its simulated camera for it ([`WANTED`]). None on a
     /// lamp: nothing is written.
     pub wanted: Option<PathBuf>,
+    /// Whether the kit is on, asked first at each look: off, nothing is read,
+    /// sent or asked of the ring.
+    pub kit: KitGate,
+    /// The boot's monotonic clock the ring's mark is asked on, and the ring's
+    /// word that it drew it is heard on (`/proc/sys/kernel/random/boot_id`).
+    pub clock_id: String,
+    /// The frames' files opened so far by this camera's looks, as
+    /// lamp-control counts its own (`camera_topic::Topic::reads`).
+    pub reads: Arc<AtomicU64>,
+}
+
+impl Camera {
+    /// How many times a look opened a frame's file.
+    #[cfg(test)]
+    fn reads(&self) -> u64 {
+        self.reads.load(Ordering::Relaxed)
+    }
+}
+
+/// Whether the developer kit is on now: the app's Connect SDK switch, which
+/// the organiser CLI writes too, validated as lamp-control and lamp-setup
+/// validate it (`lamp_msgs::kit`). Read at every look of the camera, so a
+/// switch turned off stops `camera/jpeg` within a look, whatever the unit
+/// does.
+#[derive(Clone)]
+pub struct KitGate(Arc<dyn Fn() -> bool + Send + Sync>);
+
+impl KitGate {
+    /// A gate that is `on` when it says so: for tests.
+    pub fn new(on: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(on))
+    }
+
+    /// The lamp's own switch, root's
+    /// `/etc/systemd/system/lamp-control.service.d/developer.conf`
+    /// (`lamp_msgs::kit::on`): what the product's unit reads.
+    pub fn lamp() -> Self {
+        Self::new(lamp_msgs::kit::on)
+    }
+
+    /// The switch in the file `flag` (`--kit-flag`), validated as the lamp's
+    /// is but owned by this process's user, as lamp-control reads a
+    /// simulator's (`lamp_msgs::kit::read`).
+    pub fn flag(flag: PathBuf) -> Self {
+        Self::new(move || {
+            lamp_msgs::kit::read(&flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
+        })
+    }
+
+    /// Whether the kit is on now. Missing, unreadable or untrusted is off.
+    pub fn on(&self) -> bool {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for KitGate {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("KitGate")
+    }
+}
+
+/// A privacy lease said this long ago or more leaves the lamp private:
+/// lamp-control's `watch::PRIVACY_LAPSE_US`, a voice that stalls stops
+/// renewing it.
+pub const PRIVACY_LAPSE_US: u64 = 1_000_000;
+
+/// Whether the lamp is private now, as lamp-control's watch judges it
+/// (`watch.rs`, `kept_of` and `lapse`), from `voice/privacy`'s kept lease:
+/// private when it says capture is not permitted or the switch is closed,
+/// or when it was said [`PRIVACY_LAPSE_US`] ago or more by its header's
+/// time (this boot's monotonic clock). A lamp whose voice never said one,
+/// with no privacy worker, is not private; a lease that can't be read is.
+pub fn private(bus: &Bus) -> bool {
+    let kept = match bus.latest(MicrophonePrivacy::TOPIC) {
+        Ok(Some(kept)) => kept,
+        Ok(None) => return false,
+        Err(_) => return true,
+    };
+    if bus.now().monotonic_us.saturating_sub(kept.header.at_us) >= PRIVACY_LAPSE_US {
+        return true;
+    }
+    kept.json().map_or(true, |payload| {
+        payload["permitted"] == false || payload["physical_muted"] == true
+    })
+}
+
+/// The camera's mark's asker, as its claim names it and the ring says it
+/// drew it: `camera/jpeg`, the bridge's.
+pub const MARK_SOURCE: &str = "bridge:camera";
+/// The mark is asked again this often while the feed runs...
+pub const MARK_EVERY: Duration = Duration::from_secs(1);
+/// ...to hold this far ahead, so one lost renewal leaves no gap; and so the
+/// mark lapses this long at most after the last client lets go
+/// (lamp-control's `camera::MARK_EVERY` and `MARK_HOLDS`).
+pub const MARK_HOLDS: Duration = Duration::from_secs(2);
+/// A frame goes only while the ring said it drew the mark this recently
+/// (lamp-control's `camera::MARK_SHOWN_WITHIN`).
+pub const MARK_SHOWN_WITHIN: Duration = Duration::from_secs(1);
+/// Words read from `light/mark_drawn` in one look at most.
+const MOST_WORDS: usize = 64;
+
+/// The ring's mark while `camera/jpeg` runs, on the bus, as lamp-control asks
+/// it for a computer's camera stream: `light/mark` (`lamp_msgs::RingMark`,
+/// kind camera, [`MARK_SOURCE`], priority skill) every [`MARK_EVERY`],
+/// [`MARK_HOLDS`] ahead; and `light/mark_drawn`, the ring's word that it
+/// drew it. It fails closed, as lamp-control's does: no word from the ring
+/// since the first ask and within [`MARK_SHOWN_WITHIN`], no frame, so the
+/// first second is held back while the ring starts drawing, and a ring that
+/// never draws it leaves the camera unread while the mark is still asked.
+pub struct Mark {
+    asks: Publisher,
+    said: Subscriber,
+    clock_id: String,
+    /// The first ask, on this boot's monotonic clock: a word from before it
+    /// is not this feed's.
+    first_us: Option<u64>,
+    asked_us: Option<u64>,
+    /// The ring's newest word for this mark since the first ask.
+    drawn_us: Option<u64>,
+    failing: bool,
+}
+
+impl Mark {
+    /// The mark on `bus`, on the boot's clock `clock_id`: its publisher
+    /// declared as lamp-control declares its own, and the ring's word heard.
+    pub fn on(bus: &Bus, clock_id: String) -> io::Result<Self> {
+        Ok(Self {
+            asks: bus.publisher_declared(RingMark::TOPIC, &RingMark::declaration(), NAME)?,
+            said: bus.subscribe_typed(RingMarkDrawn::TOPIC, NAME, RingMarkDrawn::TYPE)?,
+            clock_id,
+            first_us: None,
+            asked_us: None,
+            drawn_us: None,
+            failing: false,
+        })
+    }
+
+    /// Ask the ring for the mark at `now_us`, if [`MARK_EVERY`] has passed
+    /// since the last ask.
+    fn ask(&mut self, now_us: u64) {
+        let every = MARK_EVERY.as_micros() as u64;
+        if self
+            .asked_us
+            .is_some_and(|asked| now_us.saturating_sub(asked) < every)
+        {
+            return;
+        }
+        let mark = RingMark {
+            claim: Claim {
+                source: MARK_SOURCE.to_owned(),
+                priority: Priority::Skill,
+                clock_id: self.clock_id.clone(),
+                until_us: now_us.saturating_add(MARK_HOLDS.as_micros() as u64),
+            },
+            kind: MarkKind::Camera,
+            blink: false,
+        };
+        match self.asks.publish_json(now_us, &mark) {
+            Ok(_) => {
+                self.failing = false;
+                self.first_us.get_or_insert(now_us);
+                self.asked_us = Some(now_us);
+            }
+            Err(error) => {
+                if !self.failing {
+                    eprintln!("lamp-bridge: the ring's camera mark was not asked: {error}");
+                }
+                self.failing = true;
+            }
+        }
+    }
+
+    /// Whether the ring said, at or after the first ask and within
+    /// [`MARK_SHOWN_WITHIN`] of `now_us`, that it drew this mark: its own
+    /// word only (`RingMarkDrawn::SOURCE`, as lamp-control hears it), for
+    /// [`MARK_SOURCE`], on this boot's clock.
+    fn shown(&mut self, now_us: u64) -> bool {
+        for _ in 0..MOST_WORDS {
+            let Ok(Some(message)) = self.said.recv(Duration::ZERO) else {
+                break;
+            };
+            if message.header.source == RingMarkDrawn::SOURCE
+                && let Ok(drawn) = message.parse::<RingMarkDrawn>()
+                && drawn.source == MARK_SOURCE
+                && drawn.clock_id == self.clock_id
+                && self.first_us.is_some_and(|first| drawn.at_us >= first)
+            {
+                self.drawn_us = Some(self.drawn_us.map_or(drawn.at_us, |at| at.max(drawn.at_us)));
+            }
+        }
+        let _ = self.said.notices();
+        let within = MARK_SHOWN_WITHIN.as_micros() as u64;
+        self.drawn_us
+            .is_some_and(|drawn| now_us.saturating_sub(drawn) <= within)
+    }
 }
 
 /// The virtual lamp's container alone sets this (its entrypoint), to a file
@@ -430,102 +635,75 @@ pub fn wanted_file(environment: impl Fn(&str) -> Option<std::ffi::OsString>) -> 
         .filter(|path| path.is_absolute())
 }
 
-/// The newest frame, each new one once.
-fn watch(camera: &Camera, told: &Told, stop: &Stop) {
+/// The newest frame, each new one once, while the kit is on, the lamp is not
+/// private and the ring shows the camera's mark ([`look`]). Once the last
+/// client lets go the mark is asked no more, and lapses within
+/// [`MARK_HOLDS`].
+fn watch(camera: &Camera, mark: &mut Mark, told: &Told, stop: &Stop) {
     let mut last = None;
     while !stop.now() {
-        if let Some(wanted) = &camera.wanted {
-            let _ = fs::write(wanted, b"");
-        }
-        if let Some(frame) = newest(camera, &mut last) {
+        if let Some(frame) = look(camera, mark, &mut last) {
             let _ = told.sender.send(Arc::new(frame));
         }
         thread::sleep(camera.every);
     }
 }
 
-/// The file that holds the newest frame, and when the frame was taken if
-/// the eyes said: the file `camera/image` names, while its kept value is a
-/// JPEG and current, else the sight file. A stamp that is no time this
-/// clock can hold is not taken: the file's own time stands for it.
-fn frame_file(camera: &Camera) -> (PathBuf, Option<SystemTime>) {
-    let named = camera
+/// One look: the kit first, off and nothing is read, sent or asked of the
+/// ring; then privacy, private and nothing is read or sent and the mark is
+/// not renewed; then the mark asked, and the frame read and sent only
+/// within [`MARK_SHOWN_WITHIN`] of the ring's word that it drew it. The kit
+/// and privacy are asked again once the frame is read, as lamp-control asks
+/// before a frame leaves.
+fn look(camera: &Camera, mark: &mut Mark, last: &mut Option<u64>) -> Option<Frame> {
+    if !camera.kit.on() || private(&camera.bus) {
+        return None;
+    }
+    if let Some(wanted) = &camera.wanted {
+        let _ = fs::write(wanted, b"");
+    }
+    let now_us = lamp_bus::monotonic_us();
+    mark.ask(now_us);
+    if !mark.shown(now_us) {
+        return None;
+    }
+    let frame = newest(camera, last).ok()?;
+    (camera.kit.on() && !private(&camera.bus)).then_some(frame)
+}
+
+/// The frame `camera/image`'s kept message names, as a
+/// `foxglove.CompressedImage` of the file's own bytes, as the camera made it
+/// (nothing decoded or encoded again: [`camera_topic`] says why), if the
+/// message and its file pass every check ([`camera_topic::read`]) and its
+/// capture stamp is not the one sent last (`last`); else why not. A frame
+/// refused is tried again at the next look: one caught replaced comes with
+/// its own message.
+fn newest(camera: &Camera, last: &mut Option<u64>) -> Result<Frame, String> {
+    let kept = camera
         .bus
         .latest(lamp_msgs::ImageRef::TOPIC)
-        .ok()
-        .flatten()
-        .filter(|kept| !kept.expired)
-        .and_then(|kept| kept.parse::<lamp_msgs::ImageRef>().ok())
-        .filter(|image| image.check().is_ok() && image.encoding == "jpeg")
-        .and_then(|image| Some((in_eyes_folder(&camera.sight, &image.path)?, image.stamp)));
-    match named {
-        Some((path, stamp)) => {
-            let taken = (stamp.is_finite() && stamp > 0.0)
-                .then(|| Duration::try_from_secs_f64(stamp).ok())
-                .flatten()
-                .and_then(|since| UNIX_EPOCH.checked_add(since));
-            (path, taken)
-        }
-        None => (camera.sight.clone(), None),
+        .map_err(|error| error.to_string())?
+        .ok_or("no message")?;
+    if kept.expired {
+        return Err("expired".into());
     }
+    let said = camera_topic::Said::of(&kept).ok_or("not an ImageRef")?;
+    let stamp = said.image.stamp.to_bits();
+    if *last == Some(stamp) {
+        return Err("sent already".into());
+    }
+    let now_us = camera.bus.now().monotonic_us;
+    camera.reads.fetch_add(1, Ordering::Relaxed);
+    let jpeg = camera_topic::read(&camera.folder, &said, now_us, camera.fresh)?;
+    *last = Some(stamp);
+    Ok(compressed_image(said.captured_unix_us(), &jpeg))
 }
 
-/// `path` as a file in the eyes' own runtime folder (the sight file's,
-/// `/run/lampos-eyes`), every link in it followed: none outside it, or one
-/// that is not there, is taken.
-fn in_eyes_folder(sight: &Path, path: &str) -> Option<PathBuf> {
-    let folder = sight.parent()?.canonicalize().ok()?;
-    let real = Path::new(path).canonicalize().ok()?;
-    (real.starts_with(&folder) && real != folder).then_some(real)
-}
-
-/// The newest frame as a `foxglove.CompressedImage`, if it is whole, fresh
-/// and not the one sent last. A frame caught mid-write is tried again at
-/// the next look.
-fn newest(camera: &Camera, last: &mut Option<(PathBuf, SystemTime, u64)>) -> Option<Frame> {
-    let (path, taken) = frame_file(camera);
-    let meta = fs::metadata(&path).ok()?;
-    if !meta.is_file() || meta.len() == 0 || meta.len() > MOST_FRAME_BYTES {
-        return None;
-    }
-    let modified = meta.modified().ok()?;
-    let seen = (path.clone(), modified, meta.len());
-    if last.as_ref() == Some(&seen) {
-        return None;
-    }
-    if SystemTime::now()
-        .duration_since(modified)
-        .is_ok_and(|age| age > camera.fresh)
-    {
-        return None;
-    }
-    // Read through the opened file, at most one byte past the most: a file
-    // that grew after its size was looked at is not taken whole.
-    let file = fs::File::open(&path).ok()?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let mut jpeg = Vec::new();
-    file.take(MOST_FRAME_BYTES + 1)
-        .read_to_end(&mut jpeg)
-        .ok()?;
-    if jpeg.len() as u64 > MOST_FRAME_BYTES || !is_whole_jpeg(&jpeg) {
-        return None;
-    }
-    *last = Some(seen);
-    let at = taken.unwrap_or(modified);
-    Some(compressed_image(at, &jpeg))
-}
-
-/// As lamp-control checks the eyes' frame: a JPEG's start and end markers.
-fn is_whole_jpeg(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0xff, 0xd8]) && bytes.ends_with(&[0xff, 0xd9])
-}
-
-/// `foxglove.CompressedImage` in JSON: the JPEG in base64, which a browser
-/// shows as `data:image/jpeg;base64,…`.
-fn compressed_image(at: SystemTime, jpeg: &[u8]) -> Frame {
-    let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
+/// `foxglove.CompressedImage` in JSON, taken `at_unix_us` (microseconds
+/// since 1970): the JPEG in base64, which a browser shows as
+/// `data:image/jpeg;base64,…`.
+fn compressed_image(at_unix_us: u64, jpeg: &[u8]) -> Frame {
+    let since = Duration::from_micros(at_unix_us);
     let payload = json!({
         "timestamp": {"sec": since.as_secs(), "nsec": since.subsec_nanos()},
         "frame_id": "camera",
@@ -559,7 +737,10 @@ pub fn now_ns() -> u64 {
 mod tests {
     use super::*;
     use lamp_bus::Declaration;
-    use std::time::Instant;
+    use std::{path::Path, time::Instant};
+
+    /// The boot's clock id the tests' marks and the ring's words are on.
+    const CLOCK: &str = "lbr-test-boot";
 
     /// A scratch bus root of a test's own.
     struct Root(PathBuf);
@@ -729,71 +910,139 @@ mod tests {
         assert!(taken_back > 0, "never taken back");
     }
 
-    #[test]
-    fn a_frame_is_sent_once_whole_and_fresh() {
-        let root = Root::new("camera");
-        let camera = Camera {
-            bus: root.bus(),
-            sight: root.0.join("sight.jpg"),
+    /// The eyes' folder for `camera/image`'s file under `root`, made, and a
+    /// camera that reads it on `bus`.
+    fn camera_of(root: &Root, bus: &Bus) -> Camera {
+        let folder = root.0.join(camera_topic::FOLDER);
+        fs::create_dir_all(&folder).unwrap();
+        Camera {
+            bus: bus.clone(),
+            folder,
             every: Duration::from_millis(10),
-            fresh: Duration::from_secs(2),
+            fresh: camera_topic::FRESH,
             wanted: None,
-        };
-        let mut last = None;
-        assert!(
-            newest(&camera, &mut last).is_none(),
-            "no file: the camera is closed"
-        );
-        fs::write(&camera.sight, [0xff, 0xd8, 1, 2]).unwrap();
-        assert!(newest(&camera, &mut last).is_none(), "caught mid-write");
-        fs::write(&camera.sight, [0xff, 0xd8, 1, 2, 0xff, 0xd9]).unwrap();
-        let frame = newest(&camera, &mut last).expect("a whole frame");
-        let sent = json_of(&frame);
-        assert_eq!(sent["format"], "jpeg");
-        assert_eq!(sent["frame_id"], "camera");
-        assert_eq!(sent["data"], "/9gBAv/Z");
-        assert!(sent["timestamp"]["sec"].as_u64().unwrap() > 0);
-        assert!(newest(&camera, &mut last).is_none(), "the same frame once");
+            kit: KitGate::new(|| true),
+            clock_id: CLOCK.to_owned(),
+            reads: Arc::default(),
+        }
     }
 
-    #[test]
-    fn a_capture_stamp_no_clock_can_hold_falls_back_to_the_files_time() {
-        let root = Root::new("stamp");
-        let bus = root.bus();
-        let frame = root.0.join("frame.jpg");
-        fs::write(&frame, [0xff, 0xd8, 7, 0xff, 0xd9]).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                lamp_msgs::ImageRef::TOPIC,
-                &lamp_msgs::ImageRef::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        let camera = Camera {
-            bus: bus.clone(),
-            sight: root.0.join("sight.jpg"),
-            every: Duration::from_millis(10),
-            fresh: Duration::from_secs(2),
-            wanted: None,
-        };
-        for (n, stamp) in [1e30, f64::MAX, 1e300].into_iter().enumerate() {
-            eyes.publish_json(
-                n as u64 + 1,
+    fn eyes(bus: &Bus, source: &str) -> lamp_bus::Publisher {
+        bus.publisher_declared(
+            lamp_msgs::ImageRef::TOPIC,
+            &lamp_msgs::ImageRef::declaration(),
+            source,
+        )
+        .unwrap()
+    }
+
+    /// `camera/image` said now for `path`, captured 5 ms before: its stamp.
+    fn say(publisher: &mut lamp_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64()
+            - 0.005;
+        publisher
+            .publish_json(
+                lamp_bus::monotonic_us(),
                 &lamp_msgs::ImageRef {
-                    path: frame.display().to_string(),
-                    width: 1,
-                    height: 1,
+                    path: path.display().to_string(),
+                    width: size.0,
+                    height: size.1,
                     encoding: "jpeg".into(),
                     stamp,
                 },
             )
             .unwrap();
-            let mut last = None;
-            let sent =
-                json_of(&newest(&camera, &mut last).expect("the frame, with its file's time"));
-            let sec = sent["timestamp"]["sec"].as_u64().unwrap();
-            assert!(sec > 1_700_000_000 && sec < 4_000_000_000, "{stamp}: {sec}");
-        }
+        stamp
+    }
+
+    fn sent_jpeg(frame: &Frame) -> Vec<u8> {
+        base64::engine::general_purpose::STANDARD
+            .decode(json_of(frame)["data"].as_str().unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn a_camera_frame_is_sent_once_as_the_camera_made_it_with_its_capture_time() {
+        let root = Root::new("camera");
+        let bus = root.bus();
+        let camera = camera_of(&root, &bus);
+        let file = camera.folder.join(camera_topic::FILE);
+        let mut last = None;
+        assert_eq!(
+            newest(&camera, &mut last).err().as_deref(),
+            Some("no message"),
+            "no frame without a message"
+        );
+        let full = camera_topic::test_frame(1_280, 960);
+        fs::write(&file, &full).unwrap();
+        let mut publisher = eyes(&bus, camera_topic::EYES_SOURCE);
+        let stamp = say(&mut publisher, &file, (1_280, 960));
+        let frame = newest(&camera, &mut last).expect("the eyes' frame");
+        let sent = json_of(&frame);
+        assert_eq!(sent["format"], "jpeg");
+        assert_eq!(sent["frame_id"], "camera");
+        // The camera's own bytes, at its own 1280 by 960.
+        let jpeg = sent_jpeg(&frame);
+        assert_eq!(jpeg, full);
+        assert_eq!(camera_topic::jpeg_size(&jpeg), Some((1_280, 960)));
+        // The capture's time, to the microsecond.
+        let at = sent["timestamp"]["sec"].as_f64().unwrap()
+            + sent["timestamp"]["nsec"].as_f64().unwrap() / 1e9;
+        assert!((at - stamp).abs() < 2e-6, "{at} {stamp}");
+        // The bus's JSON reads a float to within a unit of its last place.
+        let at_us = frame.at_ns / 1_000;
+        assert!(at_us.abs_diff((stamp * 1e6) as u64) <= 1, "{at_us} {stamp}");
+        assert_eq!(
+            newest(&camera, &mut last).err().as_deref(),
+            Some("sent already"),
+            "the same frame once"
+        );
+        // The next frame, at another size the camera runs at: as it is too.
+        let small = camera_topic::test_frame(320, 240);
+        fs::write(&file, &small).unwrap();
+        say(&mut publisher, &file, (320, 240));
+        assert_eq!(sent_jpeg(&newest(&camera, &mut last).unwrap()), small);
+    }
+
+    #[test]
+    fn a_frame_of_another_publisher_or_named_elsewhere_is_never_sent() {
+        let root = Root::new("others");
+        let bus = root.bus();
+        let camera = camera_of(&root, &bus);
+        let file = camera.folder.join(camera_topic::FILE);
+        let frame = camera_topic::test_frame(640, 480);
+        fs::write(&file, &frame).unwrap();
+        let mut last = None;
+        // Not the eyes': refused, though its file is the eyes' own.
+        let mut fixture = eyes(&bus, "fixture");
+        say(&mut fixture, &file, (640, 480));
+        assert_eq!(
+            newest(&camera, &mut last).err().as_deref(),
+            Some("not the eyes' frame")
+        );
+        // The eyes', naming a file outside their folder.
+        let outside = root.0.join(camera_topic::FILE);
+        fs::write(&outside, &frame).unwrap();
+        let mut publisher = eyes(&bus, camera_topic::EYES_SOURCE);
+        say(&mut publisher, &outside, (640, 480));
+        assert_eq!(
+            newest(&camera, &mut last).err().as_deref(),
+            Some("not the eyes' file")
+        );
+        // The eyes' folder hidden (`InaccessiblePaths=`): nothing.
+        say(&mut publisher, &file, (640, 480));
+        let hidden = Camera {
+            folder: root.0.join("hidden"),
+            ..camera.clone()
+        };
+        assert_eq!(
+            newest(&hidden, &mut last).err().as_deref(),
+            Some("no folder")
+        );
+        assert!(newest(&camera, &mut last).is_ok());
     }
 
     #[test]
@@ -808,10 +1057,13 @@ mod tests {
         );
         let camera = |wanted: Option<PathBuf>| Camera {
             bus: root.bus(),
-            sight: root.0.join("sight.jpg"),
+            folder: root.0.join(camera_topic::FOLDER),
             every: Duration::from_millis(10),
-            fresh: Duration::from_secs(2),
+            fresh: camera_topic::FRESH,
             wanted,
+            kit: KitGate::new(|| true),
+            clock_id: CLOCK.to_owned(),
+            reads: Arc::default(),
         };
         let names = || {
             let mut names: Vec<_> = fs::read_dir(&root.0)
@@ -852,5 +1104,437 @@ mod tests {
         fs::remove_file(&file).unwrap();
         thread::sleep(Duration::from_millis(100));
         assert!(!file.exists());
+    }
+
+    /// The ring's stand-in: hears `light/mark` and, while it draws
+    /// (`draws`), says on `light/mark_drawn` every 100 ms, as the ring's own
+    /// source, that it drew each mark still held, as the voice's ring worker
+    /// says it every 250 ms at most. Every mark it hears is kept, with when.
+    struct Ring {
+        draws: Arc<AtomicBool>,
+        marks: Arc<Mutex<Vec<(Instant, Header, RingMark)>>>,
+        /// When it first said it drew a mark.
+        first_said: Arc<Mutex<Option<Instant>>>,
+        stop: Arc<AtomicBool>,
+        thread: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Ring {
+        fn start(bus: &Bus, draws: bool) -> Self {
+            let mut asked = bus
+                .subscribe_typed(RingMark::TOPIC, "ring", RingMark::TYPE)
+                .unwrap();
+            let mut said = bus
+                .publisher_declared(
+                    RingMarkDrawn::TOPIC,
+                    &RingMarkDrawn::declaration(),
+                    RingMarkDrawn::SOURCE,
+                )
+                .unwrap();
+            let draws = Arc::new(AtomicBool::new(draws));
+            let marks: Arc<Mutex<Vec<(Instant, Header, RingMark)>>> = Arc::default();
+            let first_said: Arc<Mutex<Option<Instant>>> = Arc::default();
+            let stop = Arc::new(AtomicBool::new(false));
+            let thread = thread::spawn({
+                let (draws, marks, first_said, stop) = (
+                    draws.clone(),
+                    marks.clone(),
+                    first_said.clone(),
+                    stop.clone(),
+                );
+                move || {
+                    let mut held: HashMap<String, u64> = HashMap::new();
+                    let mut said_us = 0u64;
+                    while !stop.load(Ordering::Acquire) {
+                        while let Ok(Some(message)) = asked.recv(Duration::from_millis(10)) {
+                            if let Ok(mark) = message.parse::<RingMark>() {
+                                held.insert(mark.claim.source.clone(), mark.claim.until_us);
+                                marks.lock().unwrap().push((
+                                    Instant::now(),
+                                    message.header.clone(),
+                                    mark,
+                                ));
+                            }
+                        }
+                        let now_us = lamp_bus::monotonic_us();
+                        held.retain(|_, until| *until > now_us);
+                        if draws.load(Ordering::Acquire) && now_us - said_us >= 100_000 {
+                            said_us = now_us;
+                            for source in held.keys() {
+                                let word = RingMarkDrawn {
+                                    source: source.clone(),
+                                    clock_id: CLOCK.to_owned(),
+                                    at_us: now_us,
+                                };
+                                said.publish_json(now_us, &word).unwrap();
+                                first_said.lock().unwrap().get_or_insert_with(Instant::now);
+                            }
+                        }
+                    }
+                }
+            });
+            Self {
+                draws,
+                marks,
+                first_said,
+                stop,
+                thread: Some(thread),
+            }
+        }
+
+        fn marks(&self) -> Vec<(Instant, Header, RingMark)> {
+            self.marks.lock().unwrap().clone()
+        }
+
+        fn first_said(&self) -> Option<Instant> {
+            *self.first_said.lock().unwrap()
+        }
+    }
+
+    impl Drop for Ring {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Release);
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// A thread of its own saying a `camera/image` frame every 40 ms, its
+    /// file written in `folder` first, as the eyes do, until it is dropped.
+    struct Eyes {
+        stop: Arc<AtomicBool>,
+        thread: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Eyes {
+        fn start(bus: &Bus, folder: &Path) -> Self {
+            let mut publisher = eyes(bus, camera_topic::EYES_SOURCE);
+            let file = folder.join(camera_topic::FILE);
+            let frame = camera_topic::test_frame(64, 48);
+            let stop = Arc::new(AtomicBool::new(false));
+            let thread = thread::spawn({
+                let stop = stop.clone();
+                move || {
+                    while !stop.load(Ordering::Acquire) {
+                        let new = file.with_extension("jpg.new");
+                        fs::write(&new, &frame).unwrap();
+                        fs::rename(&new, &file).unwrap();
+                        say(&mut publisher, &file, (64, 48));
+                        thread::sleep(Duration::from_millis(40));
+                    }
+                }
+            });
+            Self {
+                stop,
+                thread: Some(thread),
+            }
+        }
+    }
+
+    impl Drop for Eyes {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Release);
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// The voice's privacy lease, said every 10 ms as `permitted` (and the
+    /// switch open, or closed when not), until it is dropped.
+    struct Lease {
+        stop: Arc<AtomicBool>,
+        thread: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Lease {
+        fn start(bus: &Bus, permitted: bool) -> Self {
+            let mut publisher = lease_publisher(bus);
+            let stop = Arc::new(AtomicBool::new(false));
+            let thread = thread::spawn({
+                let stop = stop.clone();
+                move || {
+                    while !stop.load(Ordering::Acquire) {
+                        say_lease(&mut publisher, lamp_bus::monotonic_us(), permitted);
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                }
+            });
+            Self {
+                stop,
+                thread: Some(thread),
+            }
+        }
+    }
+
+    impl Drop for Lease {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Release);
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    fn lease_publisher(bus: &Bus) -> lamp_bus::Publisher {
+        bus.publisher_declared(
+            MicrophonePrivacy::TOPIC,
+            &MicrophonePrivacy::declaration(),
+            "voice",
+        )
+        .unwrap()
+    }
+
+    /// One lease said at `at_us`, shaped as `MicrophonePrivacy` is where the
+    /// gate reads it.
+    fn say_lease(publisher: &mut lamp_bus::Publisher, at_us: u64, permitted: bool) {
+        publisher
+            .publish_json(
+                at_us,
+                &json!({"permitted": permitted, "physical_muted": !permitted, "no_slide": false}),
+            )
+            .unwrap();
+    }
+
+    /// The first frame given within `within`, if any.
+    fn frame_within(
+        receiver: &mut broadcast::Receiver<Arc<Frame>>,
+        within: Duration,
+    ) -> Option<Arc<Frame>> {
+        let deadline = Instant::now() + within;
+        while Instant::now() < deadline {
+            match receiver.try_recv() {
+                Ok(frame) => return Some(frame),
+                Err(broadcast::error::TryRecvError::Lagged(_)) => {}
+                Err(_) => thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        None
+    }
+
+    /// A camera feed on `camera` held, and a client of it.
+    fn subscribed(feeds: &Feeds, camera: &Camera) -> (Arc<Feed>, broadcast::Receiver<Arc<Frame>>) {
+        let feed = feeds.camera(camera.clone()).unwrap();
+        let (receiver, _) = feed.join(&camera.bus.now());
+        (feed, receiver)
+    }
+
+    /// Condition (a) of the PM's ruling (c7719145864, ruling 2): with the kit
+    /// off and the eyes saying frames, no frame's file is opened, no frame
+    /// goes and no mark is asked; turned on, frames flow.
+    #[test]
+    fn with_the_kit_off_no_frame_is_opened_or_sent_and_no_mark_asked_until_it_is_on() {
+        let root = Root::new("kit");
+        let bus = root.bus();
+        let on = Arc::new(AtomicBool::new(false));
+        let camera = Camera {
+            kit: KitGate::new({
+                let on = on.clone();
+                move || on.load(Ordering::Acquire)
+            }),
+            ..camera_of(&root, &bus)
+        };
+        let ring = Ring::start(&bus, true);
+        let _eyes = Eyes::start(&bus, &camera.folder);
+        let feeds = Feeds::default();
+        let (_feed, mut frames) = subscribed(&feeds, &camera);
+        assert!(frame_within(&mut frames, Duration::from_millis(600)).is_none());
+        assert_eq!(camera.reads(), 0, "a frame's file was opened");
+        assert!(ring.marks().is_empty(), "the mark was asked");
+        on.store(true, Ordering::Release);
+        assert!(frame_within(&mut frames, Duration::from_secs(5)).is_some());
+        assert!(camera.reads() > 0);
+        assert!(!ring.marks().is_empty());
+        // Off again: nothing more is opened.
+        on.store(false, Ordering::Release);
+        thread::sleep(Duration::from_millis(50));
+        let reads = camera.reads();
+        while frames.try_recv().is_ok() {}
+        assert!(frame_within(&mut frames, Duration::from_millis(300)).is_none());
+        assert_eq!(camera.reads(), reads);
+    }
+
+    /// A kit flag as the app writes it, owned by this user and in folders
+    /// as the lamp's are, reads on; anything else off.
+    #[test]
+    fn a_kit_flag_is_on_only_when_valid() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = Root::new("flag");
+        let parent = root.0.join("kit-switch");
+        let folder = parent.join("on");
+        fs::create_dir_all(&folder).unwrap();
+        for path in [&parent, &folder] {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let flag = folder.join("developer.conf");
+        let gate = KitGate::flag(flag.clone());
+        assert!(!gate.on(), "no file");
+        fs::write(&flag, lamp_msgs::kit::ON).unwrap();
+        fs::set_permissions(&flag, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(gate.on());
+        fs::write(&flag, "[Service]\nEnvironment=LAMP_CONTROL=off\n").unwrap();
+        assert!(!gate.on(), "another content");
+    }
+
+    /// Condition (b): the not-private check, as lamp-control's watch makes
+    /// it. A lease that says private, or one said more than a second ago,
+    /// opens nothing and sends nothing; no lease ever (no privacy worker)
+    /// is not private.
+    #[test]
+    fn a_private_or_stale_lease_opens_and_sends_nothing_and_no_lease_is_not_private() {
+        // No lease ever: frames flow.
+        let root = Root::new("never");
+        let bus = root.bus();
+        let camera = camera_of(&root, &bus);
+        let _ring = Ring::start(&bus, true);
+        let _eyes = Eyes::start(&bus, &camera.folder);
+        assert!(!private(&bus));
+        let feeds = Feeds::default();
+        let (_feed, mut frames) = subscribed(&feeds, &camera);
+        assert!(frame_within(&mut frames, Duration::from_secs(5)).is_some());
+
+        let root = Root::new("private");
+        let bus = root.bus();
+        let camera = camera_of(&root, &bus);
+        let ring = Ring::start(&bus, true);
+        let _eyes = Eyes::start(&bus, &camera.folder);
+        // Private, the lease renewed.
+        let lease = Lease::start(&bus, false);
+        thread::sleep(Duration::from_millis(50));
+        assert!(private(&bus));
+        let feeds = Feeds::default();
+        let (_feed, mut frames) = subscribed(&feeds, &camera);
+        assert!(frame_within(&mut frames, Duration::from_millis(500)).is_none());
+        assert_eq!(camera.reads(), 0, "opened while private");
+        assert!(ring.marks().is_empty(), "the mark asked while private");
+        // A lease that says not private, but was said 2 s ago: the voice
+        // stalled.
+        drop(lease);
+        say_lease(
+            &mut lease_publisher(&bus),
+            lamp_bus::monotonic_us() - 2_000_000,
+            true,
+        );
+        assert!(private(&bus));
+        assert!(frame_within(&mut frames, Duration::from_millis(500)).is_none());
+        assert_eq!(camera.reads(), 0, "opened under a stale lease");
+        // Renewed and not private: frames flow.
+        let _lease = Lease::start(&bus, true);
+        assert!(frame_within(&mut frames, Duration::from_secs(5)).is_some());
+        assert!(camera.reads() > 0);
+    }
+
+    /// Condition (c): the ring shows the camera's mark while a client reads.
+    /// The mark is asked each second while the feed is held, as lamp-control
+    /// asks it, and no more once the last client lets go.
+    #[test]
+    fn the_camera_mark_is_asked_each_second_while_subscribed_and_stops_after() {
+        let root = Root::new("mark");
+        let bus = root.bus();
+        let camera = camera_of(&root, &bus);
+        let ring = Ring::start(&bus, true);
+        let _eyes = Eyes::start(&bus, &camera.folder);
+        let feeds = Feeds::default();
+        let (feed, mut frames) = subscribed(&feeds, &camera);
+        assert!(frame_within(&mut frames, Duration::from_secs(5)).is_some());
+        thread::sleep(Duration::from_millis(2_300));
+        let marks = ring.marks();
+        assert!(marks.len() >= 3, "{} marks", marks.len());
+        for (_, header, mark) in &marks {
+            assert_eq!(header.source, NAME);
+            assert_eq!(header.type_name.as_deref(), Some(RingMark::TYPE));
+            assert_eq!(mark.kind, MarkKind::Camera);
+            assert!(!mark.blink);
+            assert_eq!(mark.claim.source, MARK_SOURCE);
+            assert_eq!(mark.claim.priority, Priority::Skill);
+            assert_eq!(mark.claim.clock_id, CLOCK);
+            assert_eq!(
+                mark.claim.until_us - header.at_us,
+                MARK_HOLDS.as_micros() as u64
+            );
+        }
+        // About a second apart.
+        for pair in marks.windows(2) {
+            let gap = pair[1].0 - pair[0].0;
+            assert!(gap >= Duration::from_millis(900), "{gap:?}");
+        }
+        // Declared as lamp-control declares it.
+        assert_eq!(
+            bus.declaration(RingMark::TOPIC).unwrap(),
+            Some(RingMark::declaration())
+        );
+        drop(feed);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while feeds.running() > 0 {
+            assert!(Instant::now() < deadline, "the feed never ended");
+            thread::sleep(Duration::from_millis(5));
+        }
+        let asked = ring.marks().len();
+        thread::sleep(Duration::from_millis(1_500));
+        assert_eq!(ring.marks().len(), asked, "asked after the last let go");
+    }
+
+    /// Condition (c), failing closed: a ring that never says it drew the
+    /// mark leaves the camera unopened and nothing sent while the mark is
+    /// still asked; once it says so, frames flow, none before its word.
+    #[test]
+    fn without_the_ring_s_word_nothing_is_opened_or_sent_and_with_it_frames_flow() {
+        let root = Root::new("drawn");
+        let bus = root.bus();
+        let camera = camera_of(&root, &bus);
+        let ring = Ring::start(&bus, false);
+        let _eyes = Eyes::start(&bus, &camera.folder);
+        let feeds = Feeds::default();
+        let (_feed, mut frames) = subscribed(&feeds, &camera);
+        assert!(frame_within(&mut frames, Duration::from_millis(1_600)).is_none());
+        assert_eq!(camera.reads(), 0, "opened with no word from the ring");
+        assert!(ring.marks().len() >= 2, "it stopped asking");
+        ring.draws.store(true, Ordering::Release);
+        assert!(frame_within(&mut frames, Duration::from_secs(5)).is_some());
+        let received = Instant::now();
+        assert!(ring.first_said().is_some_and(|said| said <= received));
+        assert!(camera.reads() > 0);
+    }
+
+    /// Only the ring's own word counts: one said by another publisher, for
+    /// another asker or on another boot's clock is none.
+    #[test]
+    fn a_word_not_the_ring_s_or_not_this_mark_s_is_no_word() {
+        let root = Root::new("words");
+        let bus = root.bus();
+        let mut mark = Mark::on(&bus, CLOCK.to_owned()).unwrap();
+        let now_us = lamp_bus::monotonic_us();
+        mark.ask(now_us);
+        let word = |source: &str, clock_id: &str| RingMarkDrawn {
+            source: source.to_owned(),
+            clock_id: clock_id.to_owned(),
+            at_us: now_us,
+        };
+        let mut stray = bus
+            .publisher_declared(RingMarkDrawn::TOPIC, &RingMarkDrawn::declaration(), "stray")
+            .unwrap();
+        let mut ring = bus
+            .publisher_declared(
+                RingMarkDrawn::TOPIC,
+                &RingMarkDrawn::declaration(),
+                RingMarkDrawn::SOURCE,
+            )
+            .unwrap();
+        stray
+            .publish_json(now_us, &word(MARK_SOURCE, CLOCK))
+            .unwrap();
+        ring.publish_json(now_us, &word("control:c_1", CLOCK))
+            .unwrap();
+        ring.publish_json(now_us, &word(MARK_SOURCE, "another-boot"))
+            .unwrap();
+        thread::sleep(Duration::from_millis(50));
+        assert!(!mark.shown(now_us));
+        ring.publish_json(now_us, &word(MARK_SOURCE, CLOCK))
+            .unwrap();
+        thread::sleep(Duration::from_millis(50));
+        assert!(mark.shown(now_us));
+        // Said over a second ago: the ring is not drawing it now.
+        assert!(!mark.shown(now_us + MARK_SHOWN_WITHIN.as_micros() as u64 + 1));
     }
 }

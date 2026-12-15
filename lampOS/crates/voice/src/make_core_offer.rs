@@ -358,10 +358,9 @@ pub fn before_make(
     }))
 }
 
-/// [`before_make`] on the lamp: the product's places with the voice's
-/// skills folder `skills`, the make's own chat as the judge, the manage
-/// helper's socket.
-pub fn before_make_here(args: &Value, request: u64, skills: Option<&Path>) -> Option<Value> {
+/// [`before_make`] on the lamp: the product's places, the make's own chat
+/// as the judge, the manage helper's socket.
+pub fn before_make_here(args: &Value, request: u64) -> Option<Value> {
     let present = std::env::var(skill_about::PRESENT_ENVIRONMENT)
         .ok()
         .as_deref()
@@ -373,7 +372,7 @@ pub fn before_make_here(args: &Value, request: u64, skills: Option<&Path>) -> Op
         &TURNED,
         || {
             skill_about::skills(
-                &skill_about::Places::product(skills),
+                &skill_about::Places::product(),
                 lamp_ipc::monotonic_us(),
                 present,
             )

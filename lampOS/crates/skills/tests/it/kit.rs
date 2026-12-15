@@ -271,6 +271,7 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
         let mut helper = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env_clear()
             .env(package::ANY_ASKER, "on")
+            .env("LAMP_BUS_ROOT", lamp.dir.path().join("bus"))
             .arg("asked")
             .arg("--dir")
             .arg(&lamp.skills)
@@ -310,6 +311,57 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     fs::write(&connect_sdk, lamp_msgs::kit::ON).unwrap();
     fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(listed(), on);
+    // Both commands read the same last health as the running service.
+    let needs_air = format!("needs = [\"air\", \"voice\"]\n{TEXTS}");
+    let sha = staged(&lamp, "desk-texts", &needs_air);
+    assert!(install(&lamp, &sha).get("done").is_some());
+    skill(
+        &lamp.skills,
+        "air-check",
+        &needs_air.replace("desk_texts", "air_check"),
+    );
+    let bus = lamp_bus::Bus::new(lamp.dir.path().join("bus")).unwrap();
+    let cli = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+            .env("LAMP_BUS_ROOT", bus.root())
+            .arg("list")
+            .arg("--dir")
+            .arg(&lamp.skills)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(listed()["done"][0]["on"], true);
+    assert!(!cli().contains("not loaded"));
+    let mut health = bus
+        .publisher_declared(
+            lamp_msgs::Health::TOPIC,
+            &lamp_msgs::Health::declaration(),
+            "health",
+        )
+        .unwrap();
+    health
+        .publish_json(
+            1,
+            &lamp_msgs::Health {
+                level: lamp_msgs::Level::Ok,
+                message: String::new(),
+                items: vec![lamp_msgs::HealthItem {
+                    name: "air".into(),
+                    level: lamp_msgs::Level::Ok,
+                    message: "not fitted: no air sensor has answered since start".into(),
+                    age_ms: 0,
+                }],
+                missing: Vec::new(),
+                quiet_ms: 0,
+            },
+        )
+        .unwrap();
+    let result = listed();
+    assert_eq!(result["done"][0]["on"], false);
+    assert_eq!(result["done"][0]["loads"], "needs air");
+    assert!(cli().contains("not loaded: needs air"));
     // Anything else there is no switch: one another could write, or other words.
     fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o666)).unwrap();
     assert_eq!(listed(), off);

@@ -18,6 +18,7 @@ lamp-air = { path = "../air" }
 lamp-bus = { path = "../bus" }
 lamp-ipc = { path = "../ipc" }
 lamp-msgs = { path = "../msgs" }
+lamp-robot-file = { path = "../robot-file" }
 serde.workspace = true
 serde_json.workspace = true
 

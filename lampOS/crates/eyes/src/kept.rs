@@ -1,11 +1,10 @@
-//! The newest frame, kept in one private file for the voice service.
-//!
-//! A person asks the lamp what it sees. The voice service gives the model one
-//! picture with what was said (`lamp-voice`, `--eyes-sight`), and this is
-//! where it finds it: the frame the eyes last looked at, replaced whole about
-//! six times a second while the camera is open and removed the moment it
-//! closes. One file, never a history, readable by its owner only. The file's
-//! modification time is how old the picture is.
+//! The newest frame, kept in one file: `camera/image`'s
+//! ([`crate::camera_image`], #9416), replaced whole with each frame said while
+//! the camera is open and removed the moment it closes. One file, never a
+//! history; its owner's alone unless it is [`Kept::shared`]. The file's
+//! modification time is when the frame was put in place. It once kept the
+//! eyes' sight file too, which the voice read (`--sight-file`): every reader
+//! takes `camera/image` now, and that file is gone (#10152).
 use std::{
     fs,
     io::{self, Write},
@@ -13,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// A frame larger than this is not kept: the voice service would refuse it.
+/// A frame larger than this is not kept, unless [`Kept::up_to`] says more.
 pub const MOST_BYTES: usize = 64 * 1024;
 
 /// A kept file's mode: its owner's alone.
@@ -382,7 +381,7 @@ mod tests {
             std::thread::current().id()
         ));
         fs::create_dir_all(&directory).unwrap();
-        let path = directory.join("sight.jpg");
+        let path = directory.join("frame.jpg");
         let mut kept = Kept::new(path.clone());
         kept.forget();
         assert!(!path.exists());
