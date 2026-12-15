@@ -843,11 +843,29 @@ fn did_ended(skill: &str, last: &str) {
 /// A run's own end, from its thread: where how it went is known, so told
 /// (#7757) before the event is published. A refusal never comes this way:
 /// it is published where it is made and tells nothing of the run under way.
-fn publish_finished(out: &mut Publisher, event: SkillEvent) {
+/// A run in `hiding` (#1671, [`Runner::hides_moves`]) is told whole to
+/// `robot/did` and the journal, which stay on the lamp, and said
+/// [`pai_skills::HIDDEN_DONE`] on `skills/events`, which leaves it.
+fn publish_finished(out: &mut Publisher, mut event: SkillEvent, hiding: &RefCell<HashSet<String>>) {
     if event.stage == SkillStage::Done {
         did_ended(&event.skill, &event.why);
+        if hiding.borrow_mut().remove(&event.skill) {
+            eprintln!("pai-skills: skill:{}: done: {}", event.skill, event.why);
+            event.why = pai_skills::HIDDEN_DONE.into();
+        }
     }
     publish(out, event);
+}
+
+/// The skills that read what stays on the lamp (#1671,
+/// `Skill::reads_what_stays_on_the_lamp`): a run one of their triggers held
+/// hides what it did ([`Runner::hides_moves`]).
+fn hidden_skills(skills: &[pai_skills::Skill]) -> HashSet<String> {
+    skills
+        .iter()
+        .filter(|skill| skill.reads_what_stays_on_the_lamp())
+        .map(|skill| skill.name.clone())
+        .collect()
 }
 
 fn publish(out: &mut Publisher, mut event: SkillEvent) {
@@ -1459,6 +1477,8 @@ fn serve(
         unplug: RefCell::default(),
         made: RefCell::default(),
         lively: RefCell::default(),
+        hidden: RefCell::default(),
+        hiding: RefCell::default(),
         energy: Cell::new(1),
         tasks: RefCell::new(Tasks {
             of: HashMap::new(),
@@ -1564,7 +1584,7 @@ fn serve(
             let skill = event.skill.clone();
             let unwritten = pai_skills::service_write::waiting(&event.why);
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
-            publish_finished(&mut out, event);
+            publish_finished(&mut out, event, &runner.hiding);
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
             if unwritten && engine.unwritten(&skill) {
@@ -1758,6 +1778,7 @@ fn serve(
                     .filter(|skill| skill.triggers.iter().any(|trigger| trigger.lively))
                     .map(|skill| skill.name.clone())
                     .collect();
+                *runner.hidden.borrow_mut() = hidden_skills(&skills);
                 // A pushed skill's folder is the developer folder's. A fixed
                 // write's too, when it runs through the lamp's agent.
                 let writes_handed = pai_skills::service_write::agent();
@@ -2222,7 +2243,16 @@ impl Runs {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
                     let skill = run.skill.clone();
-                    let begun = start(run.skill, calls, run.held, &mut self.busy, out, runner);
+                    let hides = runner.hides_moves(&run);
+                    let begun = start(
+                        run.skill,
+                        calls,
+                        run.held,
+                        hides,
+                        &mut self.busy,
+                        out,
+                        runner,
+                    );
                     self.begun.insert(skill, begun);
                     return;
                 }
@@ -2256,7 +2286,16 @@ fn start_or_queue(
         // say began is kept for when it is done ([`Runs::unsaid`]).
         let starts = !runs.busy.contains(&run.skill);
         let skill = run.skill.clone();
-        let begun = start(run.skill, calls, run.held, &mut runs.busy, out, runner);
+        let hides = runner.hides_moves(&run);
+        let begun = start(
+            run.skill,
+            calls,
+            run.held,
+            hides,
+            &mut runs.busy,
+            out,
+            runner,
+        );
         if starts {
             runs.begun.insert(skill, begun);
         }
@@ -2316,6 +2355,13 @@ struct Runner {
     /// The skills with a `lively` trigger, as of the last load, and the
     /// energy level last read (#6893, the energy level; else 1).
     lively: RefCell<HashSet<String>>,
+    /// The skills that read what stays on the lamp, as of the last load
+    /// (#1671, [`hidden_skills`]).
+    hidden: RefCell<HashSet<String>>,
+    /// Of those, the skills whose run under way hides what it did: its
+    /// `Done` is said [`pai_skills::HIDDEN_DONE`] on `skills/events`
+    /// ([`publish_finished`]).
+    hiding: RefCell<HashSet<String>>,
     energy: Cell<u8>,
     /// The skills with a `do.task` (#6305), as of the last load, and where
     /// their tasks are handed over.
@@ -2885,6 +2931,13 @@ fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs
 }
 
 impl Runner {
+    /// Whether `run` hides what it did (#1671): a run a trigger held, of a
+    /// skill that reads what stays on the lamp. A run no trigger held (a
+    /// tool's, one its owner asked for by voice, an end) is said as ever.
+    fn hides_moves(&self, run: &Run) -> bool {
+        run.from.is_some() && self.hidden.borrow().contains(&run.skill)
+    }
+
     /// The sockets for a run of `skill`, held to what it may use.
     fn sockets_for(&self, skill: &str) -> Sockets {
         let mut sockets = self.sockets.clone();
@@ -2969,10 +3022,14 @@ fn unix_ms() -> u64 {
 /// Starts one run of `skill`, unless its last is still under way.
 /// Starts a run on its own thread: what it gives says when its body and
 /// light have been made (or the run is over), for a call's answer to wait on.
+/// With `hides` ([`Runner::hides_moves`]) its moves and light go out as
+/// [`pai_skills::UNNAMED`]'s and its `Done` is said
+/// [`pai_skills::HIDDEN_DONE`] (#1671).
 fn start(
     skill: String,
     calls: Vec<Call>,
     held: Option<String>,
+    hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
     runner: &Runner,
@@ -3126,6 +3183,11 @@ fn start(
         runner.ends.borrow_mut().insert(skill.clone(), end);
         ended
     });
+    // Its Done, from here on its own thread's, is said as HIDDEN_DONE
+    // ([`publish_finished`]): one run of a skill is under way at a time.
+    if hides {
+        runner.hiding.borrow_mut().insert(skill.clone());
+    }
     std::thread::spawn(move || {
         // A light relative to the person's, or never brighter than it, is
         // made from the light shown as the run began (#1672, #3691); with
@@ -3225,7 +3287,7 @@ fn start(
             &sockets,
             &bus,
             before,
-            (glows.as_ref(), asks_body),
+            (glows.as_ref(), asks_body, hides),
             (made, end),
         );
         let _ = finished.send(SkillEvent {
@@ -3653,6 +3715,7 @@ fn run_now_call(
         .iter()
         .any(|call| matches!(call, Call::Words(words) if words.exact));
     let _ = reply.send(json!({ "ran": skill, "says": says }));
+    let hides = runner.hides_moves(&run);
     for event in run.events {
         publish(out, event);
     }
@@ -3660,7 +3723,15 @@ fn run_now_call(
     if asked_aloud {
         pai_skills::task::named_ask(&skill);
     }
-    let _ = start(run.skill, run.calls, run.held, &mut runs.busy, out, runner);
+    let _ = start(
+        run.skill,
+        run.calls,
+        run.held,
+        hides,
+        &mut runs.busy,
+        out,
+        runner,
+    );
     pai_skills::task::forget_named_ask(&skill);
 }
 
@@ -3994,6 +4065,7 @@ fn tool_call(
     if !looks {
         let _ = reply.send(told.clone());
     }
+    let hides = runner.hides_moves(&run);
     for event in run.events {
         publish(out, event);
     }
@@ -4044,7 +4116,7 @@ fn tool_call(
         if asked_aloud {
             pai_skills::task::named_ask(&skill);
         }
-        let made = start(run.skill, made, None, busy, out, runner);
+        let made = start(run.skill, made, None, hides, busy, out, runner);
         // Taken by its task's hand-over as it began; one the start never
         // reached goes now, never left for a later run of the skill.
         pai_skills::task::forget_named_ask(&skill);
@@ -4970,6 +5042,9 @@ struct Played {
     /// The run's last clip sent.
     last: Option<Sent>,
     stopped: Option<String>,
+    /// Its moves are sent under `pai_skills::UNNAMED` (#1671): `body/gesture`
+    /// says the name sent, and leaves the lamp through the bridge.
+    hides: bool,
 }
 
 /// A clip sent to the body, for the next to wait on: when it was sent, its
@@ -5059,8 +5134,9 @@ fn perform(
     bus: &Bus,
     before: Option<Light>,
     // How the light is asked, and, with `PAI_BODY_REQUESTS=on`, that its
-    // gestures and moves say they are this skill's (#940).
-    (glows, asks_body): (Option<&Glows>, bool),
+    // gestures and moves say they are this skill's (#940); with `hides`
+    // (#1671), its moves and light go out as `pai_skills::UNNAMED`'s.
+    (glows, asks_body, hides): (Option<&Glows>, bool, bool),
     // Told once the body and the light are made, and, for a dim held until
     // its trigger ends, told that end.
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
@@ -5082,9 +5158,10 @@ fn perform(
     let mut said = Vec::new();
     let asker = asks_body.then_some(skill);
     // Asked of the ring, a light is never the person's to give back.
+    let lit_as = if hides { pai_skills::UNNAMED } else { skill };
     let mut glow = glows
         .filter(|_| calls.iter().any(is_light))
-        .map(|glows| Glow::new(glows, skill, before.clone()));
+        .map(|glows| Glow::new(glows, lit_as, before.clone()));
     if glow.is_none() && before.is_none() && calls.iter().any(is_light) {
         said.push(
             "light: left alone, since the light shown is not known and could not be given back"
@@ -5150,7 +5227,10 @@ fn perform(
         left: before.clone(),
         ..Changed::default()
     };
-    let mut played = Played::default();
+    let mut played = Played {
+        hides,
+        ..Played::default()
+    };
     if let Some(refused) = opening.iter().find_map(|call| sockets.may.refuses(call)) {
         said.push(refused);
         return said.join("; ");
@@ -5355,6 +5435,17 @@ fn act(
     said: &mut Vec<String>,
 ) {
     for call in calls {
+        // A run that hides what it did sends its moves under one neutral
+        // name (#1671): the body says on `body/gesture` the name it was sent,
+        // and the clip is waited on by that name ([`is_clip`]).
+        let unnamed = match call {
+            Call::Move(clip) if played.hides => Some(Call::Move(pai_body::moves::Move {
+                name: pai_skills::UNNAMED.into(),
+                ..clip.clone()
+            })),
+            _ => None,
+        };
+        let call = unnamed.as_ref().unwrap_or(call);
         // Not made, nor counted as made: nothing to wait on or give back.
         if let Some(refused) = sockets.may.refuses(call) {
             said.push(refused);
@@ -7990,6 +8081,8 @@ mod tests {
             }),
             proposals: None,
             lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
             energy: Cell::new(1),
         };
         // A window from this minute, two long: a minute's turn stays in it.
@@ -8813,7 +8906,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, false),
+                (None, false, false),
                 (made, None),
             );
             assert!(outcome.contains("refused"), "{outcome}");
@@ -8970,7 +9063,7 @@ mod tests {
             &sockets,
             bus,
             None,
-            (None, false),
+            (None, false, false),
             (made, None),
         )
     }
@@ -9453,6 +9546,8 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::default(),
             local_time: None,
@@ -9751,7 +9846,7 @@ mod tests {
                 &moved,
                 &bus,
                 None,
-                (None, false),
+                (None, false, false),
                 (made, None),
             );
             assert!(said.contains("refused") && said.contains("speak"), "{said}");
@@ -9846,7 +9941,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, false),
+                (None, false, false),
                 (made, None),
             );
             let (told, over_at) = played.join().unwrap();
@@ -9905,6 +10000,8 @@ mod tests {
                     unplug: RefCell::default(),
                     made: RefCell::default(),
                     lively: RefCell::default(),
+                    hidden: RefCell::default(),
+                    hiding: RefCell::default(),
                     energy: Cell::new(1),
                     tasks: RefCell::default(),
                     local_time: None,
@@ -9954,6 +10051,7 @@ mod tests {
                         light("warm"),
                     ],
                     None,
+                    false,
                     &mut HashSet::new(),
                     &mut out,
                     &runner,
@@ -10095,6 +10193,8 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::new(tasks),
             local_time: None,
@@ -10118,6 +10218,7 @@ mod tests {
             "study".into(),
             vec![task()],
             None,
+            false,
             &mut HashSet::new(),
             &mut out,
             &runner,
@@ -10156,6 +10257,8 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::default(),
             local_time: None,
@@ -10206,6 +10309,8 @@ mod tests {
             unplug: RefCell::default(),
             made: RefCell::default(),
             lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
             energy: Cell::new(1),
             tasks: RefCell::default(),
             local_time: None,
@@ -10240,7 +10345,7 @@ mod tests {
         let ended = |out: &mut Publisher| loop {
             let event = done.recv_timeout(Duration::from_secs(5)).unwrap();
             let last = event.stage == SkillStage::Done;
-            publish_finished(out, event);
+            publish_finished(out, event, &runner.hiding);
             if last {
                 break;
             }
@@ -11257,5 +11362,166 @@ mod tests {
         // first holding run is told.
         assert_eq!(watch_version(&folder, "90k"), a);
         assert_eq!(run(&a).0, holds());
+    }
+
+    /// The feelings skill's run as a trigger held it (#1671): its move goes
+    /// to the body as `unnamed`, its light is asked as `skill:unnamed`, and
+    /// `skills/events` is told only `HIDDEN_DONE`, its whole line, the real
+    /// breath with it, kept for the journal and `robot/did`. The same skill's
+    /// run no trigger held (its owner's by voice, a tool's), and a skill that
+    /// reads nothing that stays, are said as ever. `hidden_skills` is what the
+    /// program keeps as of each load.
+    #[test]
+    fn a_feelings_run_hides_what_it_did_and_a_voice_run_does_not() {
+        let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let feelings = pai_skills::load(&skills_dir.join("feelings")).unwrap();
+        let welcome = pai_skills::load(&skills_dir.join("welcome-back")).unwrap();
+        let hidden = hidden_skills(&[feelings.clone(), welcome]);
+        assert_eq!(hidden, HashSet::from(["feelings".to_owned()]));
+        let root = tempfile::Builder::new()
+            .prefix("hidden-run-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path().join("bus")).unwrap();
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let mut events = bus.subscribe(SkillEvent::TOPIC, "events").unwrap();
+        let mut ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+        let mut shown = bus
+            .publisher_declared(Light::TOPICS[1], &Light::declaration(), "actions")
+            .unwrap();
+        let glows = Glows {
+            bus: bus.clone(),
+            out: Arc::new(Mutex::new(
+                bus.publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+                    .unwrap(),
+            )),
+            clock_id: "boot-test".into(),
+            every: Duration::from_secs(5),
+            pulses: Arc::default(),
+        };
+        let (_woken, waker) = wake_pipe().unwrap();
+        let (finished, done) = waking(&Arc::new(waker));
+        let runner = Runner {
+            sockets: nowhere(root.path(), feelings.permissions.clone()),
+            finished,
+            bus: bus.clone(),
+            glows: Some(glows),
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            hidden: RefCell::new(hidden),
+            hiding: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::new(Tasks {
+                of: HashMap::new(),
+                state: None,
+                socket: None,
+                say: root.path().join("say.sock"),
+            }),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::new(HashMap::from([(
+                "feelings".to_owned(),
+                feelings.permissions.clone(),
+            )])),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                known_file: None,
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+            proposals: None,
+        };
+        // A run its trigger held hides what it did; one no trigger held, or
+        // another skill's, does not.
+        let mut run = pai_skills::Run::made("feelings", Vec::new(), Vec::new());
+        assert!(!runner.hides_moves(&run), "a run no trigger held");
+        run.from = Some((1, None));
+        assert!(runner.hides_moves(&run), "a run its trigger held");
+        let mut other = pai_skills::Run::made("welcome-back", Vec::new(), Vec::new());
+        other.from = Some((0, None));
+        assert!(
+            !runner.hides_moves(&other),
+            "a skill that reads nothing that stays"
+        );
+        let next_done = || loop {
+            let event = done.recv_timeout(Duration::from_secs(30)).unwrap();
+            if event.stage == SkillStage::Done {
+                break event;
+            }
+        };
+        let mut said_done = |out: &mut Publisher, event: SkillEvent| {
+            publish_finished(out, event, &runner.hiding);
+            loop {
+                let message = events.recv(Duration::from_secs(2)).unwrap().unwrap();
+                let event: SkillEvent = message.parse().unwrap();
+                if event.stage == SkillStage::Done {
+                    break event.why;
+                }
+            }
+        };
+        // Lively as its recorded case makes it: the perk and a quicker breath
+        // from the light shown.
+        let lively = pai_skills::replayed_calls(
+            &skills_dir.join("feelings"),
+            "lively-perks-and-breathes-quicker",
+        )
+        .unwrap();
+        shown
+            .publish_json(1, &json!({"on": true, "colour": "white", "level": 3}))
+            .unwrap();
+        let _ = start(
+            "feelings".into(),
+            lively.clone(),
+            None,
+            true,
+            &mut HashSet::new(),
+            &mut out,
+            &runner,
+        );
+        let whole = next_done();
+        assert!(whole.why.contains("move unnamed"), "{}", whole.why);
+        assert!(
+            whole.why.contains("breathing every 4000 ms"),
+            "{}",
+            whole.why
+        );
+        assert!(!whole.why.contains("perk"), "{}", whole.why);
+        assert_eq!(said_done(&mut out, whole), pai_skills::HIDDEN_DONE);
+        assert!(runner.hiding.borrow().is_empty());
+        let mut sources = HashSet::new();
+        while let Ok(Some(message)) = ring.recv(Duration::ZERO) {
+            let request: LightRequest = message.parse().unwrap();
+            sources.insert(request.claim.source);
+        }
+        assert_eq!(sources, HashSet::from(["skill:unnamed".to_owned()]));
+        // The perk again, as its owner asked by voice: named as ever.
+        let perk: Vec<Call> = lively
+            .into_iter()
+            .filter(|call| matches!(call, Call::Move(_)))
+            .collect();
+        let _ = start(
+            "feelings".into(),
+            perk,
+            None,
+            false,
+            &mut HashSet::new(),
+            &mut out,
+            &runner,
+        );
+        let whole = next_done();
+        assert!(whole.why.contains("move perk"), "{}", whole.why);
+        let why = whole.why.clone();
+        assert_eq!(said_done(&mut out, whole), why);
     }
 }

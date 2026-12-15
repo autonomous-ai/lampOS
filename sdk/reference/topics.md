@@ -662,9 +662,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MoodState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 2.5 s · **Seen** none in 4 s
 
-The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client: the bridge takes it out of every state it sends (#1671).
-
-The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`. `mood_topics()` lists it
+The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client: the bridge takes it out of every state it sends (#1671). `mood_topics()` lists it
 
 Fields of `MoodState` (`crates/msgs/src/mood.rs`):
 
