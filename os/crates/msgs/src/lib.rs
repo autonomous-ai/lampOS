@@ -576,8 +576,9 @@ pub struct Face {
     /// `,mesh`, the gaze model with `,gaze`), the median of its gaze's
     /// angles from the camera over the last second: `true` at 10 degrees or
     /// less, `false` at 18 or more (docs/eyes.md, "Whether a face looks at
-    /// the lamp", #10529). Absent is unknown (between, too few looks, or
-    /// not read), not away.
+    /// the lamp", #10529), each gaze voted from the look after it. Absent
+    /// is unknown (between, too few looks, or not read), not away. The
+    /// voice does not read it yet: no line is held on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the

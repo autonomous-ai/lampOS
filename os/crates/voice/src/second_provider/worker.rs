@@ -24947,10 +24947,11 @@ mod tests {
         assert!(judged(true, true).is_some(), "on: the line is held");
     }
 
-    /// `LAMP_SAID_TO_ME` with the eyes' pitch and gaze (#7442): a question
-    /// said facing the lamp and seen speaking is held with the head down to
-    /// a phone (40 degrees) or the eyes looking away, and answered level and
-    /// looking, or with neither given; its name answers it head down.
+    /// `LAMP_SAID_TO_ME` with the eyes' pitch (#7442): a question said
+    /// facing the lamp and seen speaking is held with the head down to a
+    /// phone (40 degrees), and answered level, or with neither given; its
+    /// name answers it head down. The eyes' `looking` is not read (#10529):
+    /// a line looked away from is answered as one with no gaze said.
     #[test]
     fn with_said_to_me_a_head_down_or_looking_away_is_not_said_to_the_lamp() {
         use pai_msgs::SpeakingState::{No, Yes};
@@ -24975,7 +24976,11 @@ mod tests {
         let ask = "Can you call Ada back?";
         let down = Some(40f32.to_radians());
         assert!(judged((down, None), ask).is_some(), "head down");
-        assert!(judged((None, Some(false)), ask).is_some(), "looking away");
+        assert_eq!(
+            judged((None, Some(false)), ask),
+            None,
+            "looking away: not read"
+        );
         assert_eq!(
             judged((Some(0.05), Some(true)), ask),
             None,
@@ -24990,9 +24995,10 @@ mod tests {
     }
 
     /// #7721 (lamp-74ff, 18 Nov): in a conversation's window, Jay talks
-    /// at his phone head down (40 degrees) or with his eyes away: held. Said
-    /// facing, or with the pose unread, or naming the lamp, or answering the
-    /// lamp's own question: answered.
+    /// at his phone head down (40 degrees): held. Said facing, or with the
+    /// pose unread, or naming the lamp, or answering the lamp's own
+    /// question: answered. His eyes away are not read (#10529): answered as
+    /// with the pose unread.
     #[test]
     fn with_said_to_me_a_head_down_line_in_a_conversation_is_held() {
         use pai_msgs::SpeakingState::{No, Yes};
@@ -25016,9 +25022,10 @@ mod tests {
         let line = "Tell Ada I'm running late now";
         let down = Some(40f32.to_radians());
         assert!(judged((down, None), false, line).is_some(), "head down");
-        assert!(
-            judged((None, Some(false)), false, line).is_some(),
-            "looking away"
+        assert_eq!(
+            judged((None, Some(false)), false, line),
+            None,
+            "looking away: not read"
         );
         assert_eq!(
             judged((Some(0.05), Some(true)), false, line),
@@ -25057,7 +25064,9 @@ mod tests {
     fn with_asked_looks_only_the_first_line_soon_after_the_question_skips_its_look() {
         use pai_msgs::SpeakingState::{No, Yes};
         const S: u64 = 1_000_000;
-        let away = (None, Some(false));
+        // Away by the head, down at 40 degrees: the eyes' `looking` is not
+        // read (#10529), so a line only read looking away is let in.
+        let away = (Some(40f32.to_radians()), None);
         let looking = (Some(0.05), Some(true));
         let talk = "Then we ship it on Monday";
         // One heeding through `lines`, the lamp's question having ended

@@ -3456,11 +3456,16 @@ and it is never said.
   89.4%, and the three-way call `false` of a face looking at the lamp on 16
   of its 483 looks (12 voted at once). Only the gaze's numbers and the vote are kept; no point,
   picture or angle is said or written.
-- **Who reads it.** The voice's said-to-me rule holds a line out of a
-  conversation that the speaker said looking away (second-voice.md): only
-  on two or more of the line's looks reading `false`, more than read
-  `true`. Skills see `looking` only with the face-expressions yes
-  (`Faces::for_skills`).
+- **Who reads it.** Not the voice yet: its said-to-me rule reads no
+  `looking` (`speaking_faces`), so no line is held on it and every verdict
+  is as before (second-voice.md). A line held on it is its own later
+  change, measured per line on a lamp against both voice goals: laid over
+  lamp-6baf's photo stretches, real lines up to 6.7 s long would be held
+  as looking away on 3.5% of those said looking at the lamp and 82% of
+  those said looking away, with the hold on two or more looks read `false`
+  and more than read `true` (lamp-vision-evals
+  `data/look-at-lamp-20261215/scripts/line_holds.py`). Skills see
+  `looking` only with the face-expressions yes (`Faces::for_skills`).
 
 ### Whether a face is speaking (`LAMP_EYES_SPEAKING=on`, #720)
 
