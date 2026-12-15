@@ -3679,9 +3679,10 @@ and within `npu::EXPRESSION_WAIT` (400 ms, off the look)
   breaker open): the read is Blendshape V2's kind, its `mood` `happy` for a
   smile, else `none`, and a yawn still reads `tired`. Nothing of the mood
   falls back to the CPU.
-- **Its breaker** opens after 3 failures in a row for
-  `npu::EXPRESSION_COOL_OFF` (5 minutes; the model comes once, when the
-  Store has it), and says "Blendshape V2's read alone"; a try after it that
+- **Its breaker** opens after 3 failures in a row and says "Blendshape V2's
+  read alone": for `npu::EXPRESSION_COOL_OFF` (5 minutes) when pai-npu has
+  no model (`unavailable`; the model comes once, when the Store has it), for
+  the usual 30 s for any other failure (a late answer); a try after it that
   fails with the same word (`unavailable` while the Store has no model) is
   not said again, so a lamp waiting for the model says so once
   (`Breaker::standing_in`). A new word is said, and so is the close.
