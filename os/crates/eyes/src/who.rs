@@ -1708,6 +1708,12 @@ pub enum Ask {
     /// [`pai_msgs::known::KNOWN_ASK`], #10152): in place of the `known`
     /// file and its siblings.
     Known,
+    /// `{"known_subscribe":true}`: [`Self::Known`]'s answer at once, then
+    /// again on each change or renewal and at least every second, on a
+    /// connection the eyes keep ([`crate::known_now::Subscribers`],
+    /// [`pai_msgs::known::KNOWN_SUBSCRIBE`]), so a reader hears a change as
+    /// soon as the old file showed it.
+    KnownSubscribe,
     /// `{"tellable_check":[ids]}`: whether each memory id is still someone
     /// who said yes to being named, answered a yes or no and no name
     /// ([`pai_msgs::known::tellable_ask`], #2562, #10152): in place of the
@@ -1788,6 +1794,17 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
     }
     if let Ok(Known { known: true }) = serde_json::from_slice(line) {
         return Some(Ask::Known);
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct KnownSubscribe {
+        known_subscribe: bool,
+    }
+    if let Ok(KnownSubscribe {
+        known_subscribe: true,
+    }) = serde_json::from_slice(line)
+    {
+        return Some(Ask::KnownSubscribe);
     }
     // A yes to being named checked (#2562, #10152): ids alone, at least one
     // and no more than the eyes keep people, each the shape the eyes give.
@@ -6483,6 +6500,10 @@ mod tests {
         assert_eq!(ask_of(br#"{"waiting":true}"#), None);
         assert_eq!(ask_of(br#"{"who":true}"#), Some(Ask::Who));
         assert_eq!(ask_of(br#"{"known":true}"#), Some(Ask::Known));
+        assert_eq!(
+            ask_of(pai_msgs::known::KNOWN_SUBSCRIBE.as_bytes()),
+            Some(Ask::KnownSubscribe)
+        );
         let id = pai_msgs::known::person_id("A");
         assert_eq!(
             ask_of(format!(r#"{{"tellable_check":["{id}"]}}"#).as_bytes()),
@@ -6493,6 +6514,8 @@ mod tests {
             &br#"{"who":false}"#[..],
             br#"{"known":false}"#,
             br#"{"known":true,"who":true}"#,
+            br#"{"known_subscribe":false}"#,
+            br#"{"known_subscribe":true,"known":true}"#,
             br#"{"tellable_check":[]}"#,
             br#"{"tellable_check":["A"]}"#,
             br#"{"tellable_check":"p-be9688998f085098"}"#,

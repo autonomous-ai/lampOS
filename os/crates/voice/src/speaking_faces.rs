@@ -1470,10 +1470,10 @@ fn face_in(named: &crate::eyes_known::Named) -> Option<String> {
 /// (0.5 s) after their last check (`who::recognise_due_near`), a print
 /// takes 152 ms on the lamp (eyes.md), then the one known is kept
 /// (`keep_held`) or let go: 0.5 s, a look and the print, with margin, 1 s.
-/// And this process hears it at most [`crate::eyes_known::HEARD_WITHIN`]
-/// later, as it asks (#10152).
-pub const FOLLOW_DECIDED_WITHIN: Duration =
-    Duration::from_secs(1).saturating_add(crate::eyes_known::HEARD_WITHIN);
+/// The eyes push each change to this process at the turn of their loop
+/// that made it (#10152, [`crate::eyes_known`]), as the file was written
+/// then, so nothing is added for hearing it.
+pub const FOLLOW_DECIDED_WITHIN: Duration = Duration::from_secs(1);
 
 /// The known person and face (`known`, as [`SpeakingFaces::known_with_boot`]
 /// read it at the line's end `to`), once the eyes' print has decided a
@@ -2478,6 +2478,72 @@ mod tests {
         assert_eq!(face, None);
         assert!(!theirs);
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
+    }
+
+    /// #10152, the review's P2 on #10686: the eyes push each change, so an
+    /// unsure hold set just before the line ends is seen at its end (an ask
+    /// every 250 ms could leave the one held named for 0.75 s and tie the
+    /// line to them). The print never comes: the wait ends at the 1 s bound
+    /// and the line is the room's. The print keeps them: theirs.
+    #[tokio::test]
+    async fn an_unsure_hold_pushed_just_before_the_line_ends_is_seen_at_its_end() {
+        assert_eq!(FOLLOW_DECIDED_WITHIN, Duration::from_secs(1));
+        let named = |name: Option<&str>| pai_msgs::known::KnownAnswer {
+            name: name.map(str::to_owned),
+            face: name.map(|_| "f1".to_owned()),
+            age_ms: name.map(|_| 0),
+            ..pai_msgs::known::KnownAnswer::default()
+        };
+        let unsure = pai_msgs::known::KnownAnswer {
+            unsure: Some(pai_msgs::known::KnownUnsure {
+                name: "Lan".to_owned(),
+                id: None,
+                face: Some("f1".to_owned()),
+                age_ms: 0,
+            }),
+            ..pai_msgs::known::KnownAnswer::default()
+        };
+        for kept in [false, true] {
+            let (eyes, file, from, _) = held_seen(if kept { "pushed-kept" } else { "pushed" });
+            let push = crate::eyes_known::PushEyes::at(if kept { "line-kept" } else { "line" });
+            let known = push.socket.clone();
+            push.push(&named(Some("Lan")));
+            crate::eyes_known::watch_for_test(&known);
+            assert!(crate::eyes_known::until(
+                || eyes.known_with_boot(&known).is_some(),
+                Duration::from_secs(3)
+            ));
+            // The hold, 20 ms before the line ends.
+            push.push(&unsure);
+            std::thread::sleep(Duration::from_millis(20));
+            let to = Instant::now();
+            // The print that keeps them, 150 ms after the line's end.
+            let printed = async {
+                if kept {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    push.push(&named(Some("Lan")));
+                }
+            };
+            let ((face, theirs), ()) = tokio::join!(
+                printed_pair(&eyes, &known, from, to, FOLLOW_DECIDED_WITHIN),
+                printed
+            );
+            let past = Instant::now().saturating_duration_since(to);
+            if kept {
+                assert_eq!(face.as_deref(), Some("b/f1"));
+                assert!(theirs);
+                assert!(past < FOLLOW_DECIDED_WITHIN, "{past:?}");
+            } else {
+                assert_eq!(face, None, "never the one held");
+                assert!(!theirs);
+                assert!(
+                    past >= FOLLOW_DECIDED_WITHIN
+                        && past < FOLLOW_DECIDED_WITHIN + Duration::from_millis(300),
+                    "{past:?}"
+                );
+            }
+            std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+        }
     }
 
     /// #5738: no print at the bound (nobody near, or a face turned away):

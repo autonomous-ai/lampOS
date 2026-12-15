@@ -154,10 +154,11 @@ const BRAMBLE_AGAIN: [f32; 2] = [0.8, 0.6];
 const SOMEONE_ELSE: [f32; 2] = [0.1, 0.995];
 
 /// The eyes naming Bramble with their face's passing id `f1` beside it, as
-/// they answer the voice's ask once the face is saved (`{"known":true}` on
-/// their who socket, #10152): a stand-in on its own thread, each answer just
-/// written, so a slow run's second save still finds it fresh. Read by the
-/// writer for whose face said the saving line.
+/// they push it to the voice's subscription once the face is saved
+/// (`{"known_subscribe":true}` on their who socket, #10152): a stand-in on
+/// its own thread, each heartbeat just written, so a slow run's second save
+/// still finds it fresh. Read by the writer for whose face said the saving
+/// line.
 fn eyes_know_bramble() {
     static EYES: std::sync::Once = std::sync::Once::new();
     let dir = std::env::temp_dir().join(format!("lamp-ff-known-{}", std::process::id()));
@@ -172,10 +173,16 @@ fn eyes_know_bramble() {
                 let mut line = String::new();
                 let _ =
                     std::io::BufRead::read_line(&mut std::io::BufReader::new(&stream), &mut line);
-                let _ = std::io::Write::write_all(
-                    &mut stream,
-                    b"{\"name\":\"Bramble\",\"face\":\"f1\",\"age_ms\":0,\"names_rev\":0}\n",
-                );
+                std::thread::spawn(move || {
+                    while std::io::Write::write_all(
+                        &mut stream,
+                        b"{\"name\":\"Bramble\",\"face\":\"f1\",\"age_ms\":0,\"names_rev\":0}\n",
+                    )
+                    .is_ok()
+                    {
+                        std::thread::sleep(pai_msgs::known::SUBSCRIBE_HEARTBEAT);
+                    }
+                });
             }
         });
     });

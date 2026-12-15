@@ -5978,7 +5978,7 @@ house, so the owner's first words begin with "remember my face".
 
 **A keep in a line admitted before the eyes named anyone** (#2807). A
 line's scope is taken from the face cache when the line starts, and the
-cache is filled from the eyes' last answer to `{"known":true}` every 200 ms. Right after a voice
+cache is filled from the eyes' last answer (pushed to the voice's `{"known_subscribe":true}`) every 200 ms. Right after a voice
 restart, or just after a face is remembered, a known person's first line can
 start before the cache has their face, so it is admitted as the room's. On
 lamp-c0a4 on 23 October such a first line ("my sister's wedding is this

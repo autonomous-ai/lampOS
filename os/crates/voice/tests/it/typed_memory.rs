@@ -36,8 +36,9 @@ fn a_text_keeps_and_reads_the_rooms_memory_not_the_person_at_the_lamp() {
             }
         });
     }
-    // Sam is at the lamp, as the eyes answer the voice's ask of them
-    // (`{"known":true}` on their who socket, #10152).
+    // Sam is at the lamp, as the eyes push it to the voice's subscription
+    // (`{"known_subscribe":true}` on their who socket, #10152): at once,
+    // then each heartbeat, just seen.
     let who = dir.join("who.sock");
     let eyes = UnixListener::bind(&who).unwrap();
     std::thread::spawn(move || {
@@ -47,8 +48,12 @@ fn a_text_keeps_and_reads_the_rooms_memory_not_the_person_at_the_lamp() {
             if BufReader::new(&stream).read_line(&mut line).is_err() {
                 continue;
             }
-            assert_eq!(line.trim(), pai_msgs::known::KNOWN_ASK);
-            let _ = writeln!(stream, r#"{{"name":"Sam","age_ms":0,"names_rev":0}}"#);
+            assert_eq!(line.trim(), pai_msgs::known::KNOWN_SUBSCRIBE);
+            std::thread::spawn(move || {
+                while writeln!(stream, r#"{{"name":"Sam","age_ms":0,"names_rev":0}}"#).is_ok() {
+                    std::thread::sleep(pai_msgs::known::SUBSCRIBE_HEARTBEAT);
+                }
+            });
         }
     });
     let known = pai_voice::known_faces::known_of(&who);

@@ -2137,9 +2137,8 @@ fn dispatch(
         if let (Some(mut question), Some((asks, _))) = (run.ask.take(), &mut asking.gate) {
             // A hello is asked for whom it is, as the memory knows them, so
             // that the Policy holds one an hour to each person (the first
-            // builder, 30 Oct): a known face's id, as the eyes say now (asked,
-            // bounded, or a watch's last answer), never its name; none for a
-            // face not known.
+            // builder, 30 Oct): a known face's id, as the eyes last pushed it
+            // (#10152), never its name; none for a face not known.
             if question["act"] == pai_skills::HELLO
                 && let Some(person) = runner
                     .watching
@@ -2828,14 +2827,12 @@ fn watch_call(
 }
 
 /// While a watch is on: the ring's word on its mark, its time limit, the
-/// known face at the lamp and the privacy switch, looked at. The eyes are
-/// asked who is known on their own thread while any watch is on, and its
-/// last answer is read here: the loop never waits on them.
+/// known face at the lamp and the privacy switch, looked at. Who is known
+/// is the last answer the eyes pushed to this program's subscription
+/// (#10152): the loop never waits on them.
 fn watch_look(out: &mut Publisher, runner: &Runner) {
     let mut watching = runner.watching.borrow_mut();
-    let on = watching.watches.any_on();
-    watching.eyes.keep_asking(on);
-    if !on {
+    if !watching.watches.any_on() {
         return;
     }
     let (now_us, minute) = (clock::now_us(), local_minute(runner));
@@ -2843,8 +2840,9 @@ fn watch_look(out: &mut Publisher, runner: &Runner) {
     outs.extend(watching.watches.tick(now_us));
     let known = watching
         .eyes
-        .last()
-        .and_then(|heard| heard.name(KNOWN_FRESH, Instant::now()).map(str::to_owned));
+        .now()
+        .name(KNOWN_FRESH, Instant::now())
+        .map(str::to_owned);
     outs.extend(watching.watches.known(known.as_deref(), now_us, minute));
     outs.extend(privacy_now(&mut watching, runner));
     watched(outs, &mut watching, out, runner);
