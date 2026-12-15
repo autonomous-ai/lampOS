@@ -7262,12 +7262,10 @@ fn conversation_with_gate_inner(
         .flatten();
     let mut news_held: Option<(String, u64)> = None;
     let mut gesture_cue = crate::body_link::Cue::seeded(monotonic_us());
-    // The character's energy level, read as the body reads it, under its
-    // switch (`LAMP_BODY_ENERGY=on`, #6893): above 1 an answer with no
-    // gesture of its own may get a small fill. Off, level 1: as before.
-    let mut energy = lamp_body::energy_in::enabled_from_environment()
-        .then(|| lamp_bus::Bus::from_environment().ok())
-        .flatten()
+    // The character's energy level, read as the body reads it (#6893): above
+    // 1 an answer with no gesture of its own may get a small fill.
+    let mut energy = lamp_bus::Bus::from_environment()
+        .ok()
         .map(lamp_body::energy_in::EnergyIn::on);
     leases.keep(rig, owner, &mut stalls)?;
     // What the voice is doing, heard and said, for whoever listens on the

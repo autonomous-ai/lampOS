@@ -37,7 +37,7 @@ export type Reach = { low: number[]; high: number[] };
 /** What any lamp takes today (moves.rs FARTHEST each side; the base's yaw is 250 on a lamp given a `--reach`, and 150
     on one that was not: docs/body.md, "Moves from files"). */
 export const TODAY: Reach = { low: [200, 200, 250, 350, 350], high: [200, 200, 250, 350, 350] };
-/** What a lamp takes once it is on its own hardware's ranges (`LAMP_BODY_APP_REACH` with the lamp's reach map): 90% of
+/** What a lamp takes once it is on its own hardware's ranges (the app's reach with the lamp's reach map): 90% of
     each joint's range from the standing pose, each side (moves.rs Reach::of_hardware, body.rs app_reach_of). The numbers
     are the reference lamp's, lamp-75c9. The head and the base are docs/body.md's ("Moves from files": yaw 1,075 down and
     1,127 up, roll 1,032 and 998, pitch 398 up and 1,016 down). The arm is worked out as app_reach_of does it, from its

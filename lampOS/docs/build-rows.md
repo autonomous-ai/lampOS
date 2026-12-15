@@ -54,7 +54,7 @@ Each quality item's threshold is stated in numbers with its test (#8567); until 
 | Speaks English, Japanese, Chinese or Korean, the owner’s choice in setup or the app | 0.75 | #3975 #4473 #4474 | seventh | 6 Nov 17:3x, up from 0.70: language changed from the app on 52e6 at 10441, ja and ko walks played at 9424 (rows 7/11 and 9/11), kept through an update. |
 | Talks with you naturally: turns, answers, web answers, the time | 0.90 | #694 #7332 #7433 #8003 #7678 | nine, seventh, first | 22 Nov 13:0x, up from 0.88: on stable 15500 the lamp says no live figure (a price, rate, score or the weather) it did not look up, and says so when it cannot look it up (#8224, #7605 closed). |
 | Hears its name, a bare “Lamp” too | 1.00 | #694 #725 | nine | Built; |
-| Eye contact: turns to you and to its name, looks away to think, nods | 0.80 | #715 #7301 | fifth, seventh | 19 Nov 09:1x, up from 0.75: the body sways at rest and stays up after talk for customers (LAMP_BODY_PRESENCE on in lamp-body, #7428; |
+| Eye contact: turns to you and to its name, looks away to think, nods | 0.80 | #715 #7301 | fifth, seventh | 19 Nov 09:1x, up from 0.75: the body sways at rest and stays up after talk for customers (presence on in lamp-body, #7428; |
 | Always alive: breathing, small drift, a glance at a bang | 1.00 | #710 #714 #715 | fifth, second | Built |
 | Moves with its words while it speaks | 1.00 | #933 #1067 #1365 #2030 | unowned (#7570) | 20 Oct 09:4x, built: #1759 (with #1067’s sway) merged into lamp-voice after its try on lamp-52e6 with the lead, so every lamp nods and sways while it speaks, sparse as the lead chose. |
 | Never tips itself over | 1.00 | #1072 #704 | hw-first | Built with V1’s limits; |

@@ -3394,7 +3394,7 @@ fn lamp_74ff_replay_lifted(from: Duration, lift: u8) -> (Vec<(Duration, usize, u
 }
 
 /// lamp-74ff's elbow standing as it did on 16 Nov (`LAMP_74FF_WARMTH` from
-/// 6 s on, and `then`), under the strain guard with `LAMP_BODY_SEAT_COOLS`:
+/// 6 s on, and `then`), under the strain guard with the seat's cooling:
 /// what each step said, and each line its seat would say (`SeatSay`, out
 /// of the quiet hours). The elbow is [`LAMP_74FF_LIFT`] warmer, as
 /// [`lamp_74ff_replay`] plays it.
@@ -4322,7 +4322,7 @@ fn gesture_run_glancing(
     )
 }
 
-/// [`gesture_run_over`], with `LAMP_BODY_APP_REACH` on for a lamp whose servos
+/// [`gesture_run_over`], with the app's reach on for a lamp whose servos
 /// store `ranges` (`LAMP_75C9_RANGES`) when given.
 fn gesture_run_app(
     clip: &'static Clip,
@@ -6497,24 +6497,12 @@ fn with_the_mapped_app_reach_a_yaw_move_past_a_configured_reach_below_250_is_dro
     );
 }
 
-/// A map alone or an app reach switch alone preserves the default bounds.
+/// A map not read and holding keeps a sent move to today's reach as it is taken.
 #[test]
 fn move_admission_uses_app_reach_only_with_a_guarding_map() {
     use crate::moves::{Reach, admission_reach};
-    assert_eq!(admission_reach(Some("on"), false, 250), Reach::today(250));
-    assert_eq!(admission_reach(Some("on"), true, 250), Reach::ANY);
-    assert_eq!(admission_reach(None, true, 250), Reach::today(250));
-}
-
-/// #7513's switch-on: the switch alone takes nothing; the body takes the app's reach only with the
-/// lamp's reach map read and holding.
-#[test]
-fn the_app_reach_needs_the_reach_map_on() {
-    use crate::moves::app_reach_enabled;
-    assert!(app_reach_enabled(Some("on"), true));
-    assert!(!app_reach_enabled(Some("on"), false));
-    assert!(!app_reach_enabled(Some("off"), true));
-    assert!(!app_reach_enabled(None, true));
+    assert_eq!(admission_reach(false, 250), Reach::today(250));
+    assert_eq!(admission_reach(true, 250), Reach::ANY);
 }
 
 /// The same on a body: with the base's servo storing the whole turn, a sway of 1,000 counts (played
@@ -7173,7 +7161,7 @@ fn it_does_not_shift_while_talked_to_folded_or_held() {
     assert_eq!(report.idles, 0, "{report:?}");
 }
 
-/// Under `LAMP_BODY_PRESENCE` (`presence`, #7301) or not: spoken to for two
+/// Under presence (`presence`, #7301) or not: spoken to for two
 /// seconds, then left at rest for `minutes`, asked `asked` at each time,
 /// its awake window the product unit's 90 s and its energy switch as
 /// given; a servo's temperature from a time if given. Its shifts, when it
@@ -7460,7 +7448,7 @@ fn at_level_five_someone_there_sees_a_shift_every_ten_to_thirty_seconds() {
     );
 }
 
-/// Held by lamp-control's lease: under `LAMP_BODY_PRESENCE` no shift at
+/// Held by lamp-control's lease: under presence no shift at
 /// rest, even with nothing else asked of it (usage: "While held, no shift
 /// at rest"). With the switch off (`run_at_rest`'s `Limits` leave
 /// `presence` false) it shifts while held as before #7301, exactly as an
@@ -21089,7 +21077,7 @@ fn a_new_energy_level_waits_level_patience_for_a_head_turning_under_its_pace() {
     );
 }
 
-/// `LAMP_BODY_ENERGY` (#6893): off, a step of the follower is the one it
+/// the energy level (#6893): off, a step of the follower is the one it
 /// always was, to the bit; on, its acceleration changes by at most `JERK`
 /// times `acceleration` a second, and it still arrives and settles.
 #[test]
@@ -21138,11 +21126,7 @@ fn the_follower_is_as_before_off_and_its_acceleration_slews_under_energy() {
     }
     assert!((at + 40.0).abs() < 1.0, "{at}");
     assert!(most < 215.0, "{most}");
-    // Only the exact value turns it on, and the body's own limits leave it off.
-    assert!(crate::energy_in::enabled(Some("on")));
-    for value in [None, Some("1"), Some("ON"), Some("on "), Some("true")] {
-        assert!(!crate::energy_in::enabled(value));
-    }
+    // The body's own limits leave it off.
     assert!(!Limits::FOLDED.energy && limits.clip_ceiling().is_none());
     assert_eq!(energy.clip_ceiling(), Some(1_000.0));
 }
@@ -21718,7 +21702,7 @@ fn a_spoken_nod_grows_with_the_energy_level_inside_expressions_reach() {
     assert!(most <= EXPRESSION_REACH[0] as u16 && most >= 58, "{most}");
 }
 
-/// A gesture's head roll at `level` with `LAMP_BODY_ENERGY=on`: a step of
+/// A gesture's head roll at `level` with the energy level: a step of
 /// 130 counts in 100 ms (1,300 a second, `FASTEST`'s) asked at 8 s while it
 /// speaks; each step's head roll goal.
 fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
@@ -21800,7 +21784,7 @@ fn a_gestures_roll_at_level_five_plays_under_the_servos_speed() {
 }
 
 /// The built-in nod asked at 8 s while it speaks, at `level` with
-/// `LAMP_BODY_ENERGY=on` (#8153): the report and the elbow's goal each step
+/// the energy level (#8153): the report and the elbow's goal each step
 /// from then on.
 fn nodded_at(level: u8) -> (BodyReport, Vec<u16>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(14));
@@ -21915,7 +21899,7 @@ enum RestScene {
 
 /// #7344: standing, the shoulder reads 990 from 30 s to 31 s and the lamp
 /// sits down for the load, under the strain guard with
-/// `LAMP_BODY_STRAIN_REST_COOLS` as `rest_cools` says. When it was seen and
+/// the rest's cooling as `rest_cools` says. When it was seen and
 /// how far it stood, each step, to 240 s.
 fn strain_rest(rest_cools: bool, scene: RestScene) -> (BodyReport, Vec<(Duration, f32)>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(240));
@@ -22005,7 +21989,7 @@ fn folded_within(seen: &[(Duration, f32)], from: u64, to: u64) -> bool {
 
 /// Sixth's trace on #7344: talked to at 0 s, it sits down for the load at
 /// 30 s and, with the talk's window still open, stands again at about 91 s
-/// with nobody asking. With `LAMP_BODY_STRAIN_REST_COOLS` the rest ends
+/// with nobody asking. With the rest's cooling the rest ends
 /// folded: a line in its minute (60 s) is not taken, the window running out
 /// on its own is not either, and the next new line (200 s) stands it.
 #[test]
@@ -22335,7 +22319,7 @@ fn a_new_energy_level_never_cuts_a_gesture_asked_of_it() {
 
 /// #7749 (the first builder's 02:14): a shift at rest eased out for a new
 /// level only slows. From a hold and mid-motion, `settle` (its arm at the
-/// 1.2 sag of `LAMP_BODY_PRESENCE`) and `look_up`: no joint moves more a
+/// 1.2 sag of presence) and `look_up`: no joint moves more a
 /// step than the clip's own pace or the speed it had, and it is home
 /// within 4 s, so with energy_in's 1 s read a level lands within 5 s.
 #[test]
@@ -22503,7 +22487,7 @@ fn a_gesture_under_way_ends_as_the_lamp_begins_to_keep_still() {
     );
 }
 
-/// #7513, `LAMP_BODY_REACH_MAP=shadow`: with the lamp's map given, a standing lamp writes exactly the goals it writes without it (the
+/// #7513, a reach map that only says: with the lamp's map given, a standing lamp writes exactly the goals it writes without it (the
 /// shadow only says), and it reaches the full height where the shadow judges.
 #[test]
 fn the_reach_map_shadow_changes_no_goal() {
@@ -22544,28 +22528,6 @@ fn the_reach_map_shadow_changes_no_goal() {
     assert_eq!(with, without, "the shadow changed a goal");
 }
 
-#[test]
-fn the_product_unit_turns_the_reach_map_on() {
-    let unit = include_str!("../../../../deploy/product/lamp-body.service");
-    assert_eq!(
-        unit.lines()
-            .filter(|line| line.contains("LAMP_BODY_REACH_MAP"))
-            .collect::<Vec<_>>(),
-        ["Environment=LAMP_BODY_REACH_MAP=on"],
-        "the product unit sets the reach map on, in one line with no comment naming it"
-    );
-    let census = include_str!("../../../../docs/switches.md");
-    let row = census
-        .lines()
-        .find(|line| line.starts_with("| `lamp-body` LAMP_BODY_REACH_MAP"))
-        .expect("docs/switches.md lists LAMP_BODY_REACH_MAP");
-    assert!(
-        row.contains("`shadow` or `on`; off unless set, on in the product"),
-        "the census says it is on in the product: {row}"
-    );
-    assert!(!row.contains("off in the product"), "{row}");
-}
-
 /// A map of one run for every shoulder and elbow: the head's pitch may be `run` (counts), 48 in from each end under the shadow's margin.
 fn flat_map(run: (f64, f64)) -> &'static crate::reach_map::ReachMap {
     let axis = |from: f64, step: f64, count: usize| -> Vec<f64> {
@@ -22587,7 +22549,7 @@ fn flat_map(run: (f64, f64)) -> &'static crate::reach_map::ReachMap {
     Box::leak(Box::new(crate::reach_map::ReachMap::parse(&text).unwrap()))
 }
 
-/// #7513, `LAMP_BODY_REACH_MAP=on`: a held look down past the map's edge is held at the edge the map
+/// #7513, a holding reach map: a held look down past the map's edge is held at the edge the map
 /// says, 48 counts in; the same run without the refusing mode, or with the map in shadow, goes past it.
 #[test]
 fn the_reach_map_on_holds_a_look_at_the_maps_edge_and_the_shadow_does_not() {
@@ -22660,7 +22622,7 @@ fn the_reach_map_on_holds_a_look_at_the_maps_edge_and_the_shadow_does_not() {
     );
 }
 
-/// #8928's must-fix 1: with `LAMP_BODY_REACH_MAP=on` and a map whose edge sits just past where the lamp stands, a safety move (the
+/// #8928's must-fix 1: with a holding reach map and a map whose edge sits just past where the lamp stands, a safety move (the
 /// owner's pause folding a standing lamp, a stop from the head) and a hand held on the head play exactly as with no map: not one goal
 /// differs, whatever the map says of the poses on the way.
 #[test]
@@ -22717,7 +22679,7 @@ fn the_reach_map_on_never_holds_a_pause_fold_a_stop_or_a_hand() {
     }
 }
 
-/// Seventh's P2 on #9088: with `LAMP_BODY_REACH_MAP=on` and a map that holds nothing (every pose inside), a nod on a standing
+/// Seventh's P2 on #9088: with a holding reach map and a map that holds nothing (every pose inside), a nod on a standing
 /// lamp leaves each step's wanted (`Glimpse::wanted`, what a hand's hold and the arrival judge against) and goals exactly as with
 /// no map. Before, the map's step wrote the pitch's goal (the wanted plus the nod's offset) to the wanted at every step.
 #[test]
@@ -22767,7 +22729,7 @@ fn the_reach_map_on_inside_the_map_leaves_a_gestures_wanted_as_without_the_map()
     );
 }
 
-/// #8939's honest limit, a guard's sit-down with `LAMP_BODY_REACH_MAP=on`: a held look down past the map's edge is held at the
+/// #8939's honest limit, a guard's sit-down with a holding reach map: a held look down past the map's edge is held at the
 /// edge; the strain guard (a long strain of the elbow) or the heat guard (the elbow at 70) then sits the lamp down. A sit-down is a
 /// safety move, so the map lets go of the head at once. It lets go eased: the head's pitch never steps farther in one step than
 /// the same run takes without the map. Before, the held goal went the whole way past the edge in one step (114 counts, at full

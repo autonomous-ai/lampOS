@@ -894,7 +894,7 @@ impl Engine {
     }
 
     /// The character's energy level (`character/energy`, read under
-    /// `LAMP_BODY_ENERGY=on`, #6893): above 1 a pause nod may come sooner
+    /// the energy level, #6893): above 1 a pause nod may come sooner
     /// after the last (`lamp_body::energy::pause_cooldown_us`, never under
     /// 3 s); 1, the catalogue's own.
     pub fn set_energy(&mut self, level: u8) {

@@ -364,10 +364,8 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     if rest_requests {
         service = service.with_rest_requests(&bus)?;
     }
-    // The character's energy level, under the body's own switch (#6893).
-    if lamp_body::energy_in::enabled_from_environment() {
-        service = service.with_energy(&bus);
-    }
+    // The character's energy level (#6893).
+    service = service.with_energy(&bus);
     // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);
     eprintln!(

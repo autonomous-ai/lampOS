@@ -12,7 +12,7 @@ the tool, as `[[call_tool]]` in `expect.toml`.
 | `pose-normal` | `set_pose(pose = "normal")`: the note, and the stand at 100 |
 
 That the stand is published on `body/stand_asked` only with
-`LAMP_BODY_POSE_ASK=on` is the program's (`crates/skills/tests/it/skills.rs`,
+the asked stand is the program's (`crates/skills/tests/it/skills.rs`,
 `a_stand_is_published_only_with_the_pose_ask_switch_on`), and that the body
 takes it, the body's (`crates/body/src/stand_in.rs`). Whether the arm gets
 there and holds through a conversation is for a lamp (#4135).

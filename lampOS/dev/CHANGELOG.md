@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.107 · not released
+
+- The body's nine on/off switches are gone and their behaviour is always on; the reference and catalog descriptions no longer name them.
+
 ## 0.1.106 · not released
 
 - The kit's topic reference no longer says seen activity needs a switch: it is on every lamp, after the owner's yes.

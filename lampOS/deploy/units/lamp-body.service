@@ -32,7 +32,7 @@ RuntimeDirectory=lampos-body
 RuntimeDirectoryMode=0755
 # $BODY_POSES: this lamp's measured poses, as the product unit takes them. The confirmed ones in
 # /etc/lampOS/body/lamp.env (the factory's, after its watched stand) win over the seated ones
-# lamp-body-measure.service read (no stand). --gaze-socket without --gaze runs with gaze off.
+# lamp-body-measure.service read (no stand). --gaze-socket without --gaze takes the product's turn.
 EnvironmentFile=-/var/lib/lampos-body/measured.env
 EnvironmentFile=-/etc/lampOS/body/lamp.env
 ExecStart=/opt/lampOS/body/@BODY_SHA256@/lamp-body --device @SERVO_DEVICE@ --unit-id @UNIT_ID@ --lock-directory @MOTOR_LOCK_DIR@ --mood-socket /run/lampos-body/mood.sock --gaze-socket /run/lampos-body/gaze.sock $BODY_POSES

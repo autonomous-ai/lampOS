@@ -374,7 +374,7 @@ const GESTURE_WAIT: Duration = Duration::from_secs(3);
 const PAUSE_ENDED: &str = "ended: paused";
 const GESTURE_STEP: [f32; 5] = [24.0, 34.0, 26.0, 21.0, 21.0];
 
-/// One step of letting go of the reach map's hold (`LAMP_BODY_REACH_MAP=on`): the head's pitch and the arm's shoulder and elbow
+/// One step of letting go of the reach map's hold (a holding reach map): the head's pitch and the arm's shoulder and elbow
 /// goals go from where each was last written toward this step's goal by at most a clip's own step (`GESTURE_STEP`), each joint
 /// `free` to ease (one a hand or a stall holds takes its goal as asked). True while some joint is still short of its goal.
 fn reach_release(
@@ -465,43 +465,6 @@ pub fn gesture_pause_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-pub use crate::moves::{APP_REACH, app_reach_from};
-
-/// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501): a long strain sits the arm
-/// down, a fast warming is said, and a second hot or strained sit-down
-/// within an hour keeps the lamp seated until a person or a health check
-/// lets it stand (`Limits::strain_guard`). Off: the body as before.
-pub const STRAIN_GUARD: &str = "LAMP_BODY_STRAIN_GUARD";
-
-/// Whether a value of [`STRAIN_GUARD`] turns the guard on.
-pub fn strain_guard_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// `LAMP_BODY_SEAT_COOLS=on` (#7281), under the strain guard: a lamp seated
-/// for heat stands again by itself once the joint that seated it has read
-/// under [`StrainGuard::COOL`] for [`StrainGuard::COOL_FOR`], once an hour
-/// (`StrainGuard::cools`). Off: a hot seat waits for a person, as before.
-pub const SEAT_COOLS: &str = "LAMP_BODY_SEAT_COOLS";
-
-/// Whether a value of [`SEAT_COOLS`] turns it on.
-pub fn seat_cools_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// `LAMP_BODY_STRAIN_REST_COOLS=on` (#7344), under the strain guard: a lamp
-/// that sat down for a strain rests folded until a person asks it up once
-/// its minute is over, and one that sat down hot until its joint has read
-/// under [`StrainGuard::COOL`] for [`StrainGuard::COOL_FOR`] first; a talk
-/// window, someone in the room or a lease still held never stands it. Off:
-/// it may stand again after its minute, as before.
-pub const STRAIN_REST_COOLS: &str = "LAMP_BODY_STRAIN_REST_COOLS";
-
-/// Whether a value of [`STRAIN_REST_COOLS`] turns it on.
-pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// The longest a fold for safety (tired, seated, put to sleep: a fold the lamp must make) waits for a head a computer held far down
 /// to come back inside today's reach before the arm goes down: the head's own way back at the pose's speed, never more. An ordinary
 /// sit-down waits until the head is in. See [`far_head_holds_fold`].
@@ -588,7 +551,7 @@ pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, s
 /// this many times `Limits::acceleration` a second (#6893, design sec. 3).
 const JERK: f32 = 6.0;
 
-/// The strain guard's bounds (`LAMP_BODY_STRAIN_GUARD`, #4501): an arm
+/// The strain guard's bounds (the strain guard, #4501): an arm
 /// joint over `load` for `seconds` while standing sits the lamp down.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct StrainGuard {
@@ -900,14 +863,14 @@ const COMPANY_SIGHTS: u8 = 6;
 /// goes on; and a call this soon after the last one is let go.
 const CALLED_FOR: Duration = Duration::from_secs(2);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
-/// Under `LAMP_BODY_PRESENCE` (#7301): someone at the lamp keeps a
+/// Under presence (#7301): someone at the lamp keeps a
 /// standing lamp up only this long after the last talk or arrival. After
 /// it the lamp folds calmly at the end of its window, the person still
 /// there, and stands again when spoken to: a sway for hours at the edge of
 /// someone's sight is a reason to turn it off (the first builder, 15:42).
 /// lamp-74ff's elbow took 30 to 40 minutes to heat standing (#7289).
 pub const QUIET_STAND: Duration = Duration::from_secs(15 * 60);
-/// Under `LAMP_BODY_PRESENCE`: for this long after an arrival or the end
+/// Under presence: for this long after an arrival or the end
 /// of talk the shifts at rest come at two energy levels above the owner's,
 /// for this long again at one above, then at the owner's own.
 pub const LIVELY_FOR: Duration = Duration::from_secs(2 * 60);
@@ -1021,12 +984,12 @@ pub struct Asked {
     /// gesture is taken under the lease as before.
     pub lively: bool,
     /// The energy level the character keeps (`crate::energy`, #6893), 0 or
-    /// 1 for today. Only with `LAMP_BODY_ENERGY=on`; taken only once the
+    /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
     pub energy: u8,
     /// Someone is at the lamp, or was within `presence_in::GRACE_S`
     /// (`room/presence`, `crate::presence_in`, #7301). Only with
-    /// `LAMP_BODY_PRESENCE=on`; taken only under [`Limits::presence`].
+    /// presence; taken only under [`Limits::presence`].
     pub present: bool,
     /// The lamp keeps still for someone (`{"quiet":true}` on the mood
     /// socket, the voice's care hold, `LAMP_CARE_LINE`, #7689): no shift at
@@ -1439,34 +1402,34 @@ pub struct Limits {
     /// a move on it is admitted to `moves::YAW_REACH_DEFAULT` (`gesture_yaw_reach`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub yaw_unset: bool,
-    /// `LAMP_BODY_APP_REACH=on` with the lamp's reach map read and holding (`reach_refuse`;
+    /// the app's reach with the lamp's reach map read and holding (`reach_refuse`;
     /// [`crate::moves::app_reach_enabled`]): a move's reach of the shoulder, the elbow and the
     /// head's pitch is 90% of the hardware's ([`APP_REACH`], [`app_reach_mapped`]), the roll's and
     /// the yaw's today's until the map covers them; needs `own_ranges`. Off: as before.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub app_reach: bool,
-    /// `LAMP_BODY_REACH_MAP=shadow` (#7513): the lamp's own reach map, read at start; the body only says when the pose it is about to
+    /// a reach map that only says (#7513): the lamp's own reach map, read at start; the body only says when the pose it is about to
     /// write is outside it ([`crate::reach_map::Shadow`]). Nothing is held. `None` is the body as before.
     #[serde(skip)]
     pub reach_map: Option<&'static crate::reach_map::ReachMap>,
-    /// `LAMP_BODY_REACH_MAP=on` (#7513): with the map, a goal that would put the pose outside it (every joint at its own goal) holds
+    /// a holding reach map (#7513): with the map, a goal that would put the pose outside it (every joint at its own goal) holds
     /// the WHOLE pose where it was last written ([`crate::reach_map::ReachMap::refused`]): refuse-only, never a goal the body would not
     /// have written, no joint frozen while the others go on; from a pose already outside only a goal no farther from the safe poses
     /// passes (the lamp is not trapped); nothing is held for a safety move or a hand, and a hold lets go eased (`reach_release`). It is
     /// also what lets the app's wide reach in ([`crate::moves::app_reach_enabled`]). Off: the map only says ([`Limits::reach_map`], shadow).
     #[serde(skip)]
     pub reach_refuse: bool,
-    /// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501), with its bounds; `None`
+    /// the strain guard (#4390, #4501), with its bounds; `None`
     /// is the body as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strain_guard: Option<StrainGuard>,
-    /// `LAMP_BODY_ENERGY=on` (#6893): gestures stretched to `servo_speed`
+    /// the energy level (#6893): gestures stretched to `servo_speed`
     /// ([`Limits::clip_ceiling`]) and the pose follower jerk-limited
     /// ([`follow_step`]). Off: as before. Read by the one reader of the
     /// switch, [`crate::energy_in::enabled`], as the level is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub energy: bool,
-    /// `LAMP_BODY_PRESENCE=on` (#7301): someone at the lamp keeps a standing
+    /// presence (#7301): someone at the lamp keeps a standing
     /// lamp up for a bounded time, its shifts at rest come every 20 to 60 s
     /// and sag its arm, livelier for a few minutes after an arrival or
     /// talk. Off: as before. Read by the one reader of the switch,
@@ -2502,7 +2465,7 @@ fn gesture_yaw_reach(limits: &Limits) -> f32 {
     }
 }
 
-/// What a move may take each joint on a lamp on `LAMP_BODY_APP_REACH` (the
+/// What a move may take each joint on a lamp on the app's reach (the
 /// person, 14:04 on 10 Nov): 90% of the hardware's range from the pose each
 /// side, pitch, roll, yaw, shoulder, elbow. The head and the base from the
 /// servos' own stored ranges (`ranges`, by `Joint::index`: yaw, shoulder,
@@ -6105,7 +6068,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             ));
         }
     }
-    // The app's reach (`LAMP_BODY_APP_REACH`): the head's pitch is held no
+    // The app's reach: the head's pitch is held no
     // nearer its up stop than the servo's own stored limit less the margin,
     // not the floor tuned for lamp-4ace's head; a gesture is played to each
     // side's reach (never less than `GESTURE_REACH`), and the arm's ease
@@ -7442,9 +7405,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // glance took the head out of rest. The glance is laid on that, and
     // the head goes back to it; the base is left as it is.
     let mut glance_from: Option<[f32; 3]> = None;
-    // The reach-map shadow's memory (`LAMP_BODY_REACH_MAP=shadow`): it speaks on a change.
+    // The reach-map shadow's memory (a reach map that only says): it speaks on a change.
     let mut reach_shadow = crate::reach_map::Shadow::default();
-    // `LAMP_BODY_REACH_MAP=on`: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
+    // a holding reach map: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
     let mut reach_releasing = false;
     // Whether Expression asked a glance on the last step.
     let mut glanced = false;
@@ -8257,7 +8220,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Under `Limits::presence` (#7301): livelier for a while after talk
         // or an arrival, two energy levels above the owner's and then one,
         // in the waits and the arm's sag only, never the speed or the stand.
-        // With `LAMP_BODY_ENERGY` off the owner's level is 1, and these
+        // With the energy level off the owner's level is 1, and these
         // minutes still come.
         if limits.presence {
             let since = stirred_at.map_or(Duration::MAX, |at| now.saturating_sub(at));
@@ -8461,7 +8424,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             (1.0 - stand).max(0.0) * up.seconds
                         }
                     });
-                    // #8153: under `LAMP_BODY_ENERGY` a built-in clip is
+                    // #8153: under the energy level a built-in clip is
                     // played at the level's size and pace, and everything
                     // below (its window, the reach, the anti-tip check)
                     // takes it as played.
@@ -9478,7 +9441,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if limp_base && let Some(last) = report.last {
             goals[2] = last[Joint::BaseYaw.index()].position;
         }
-        // Under `LAMP_BODY_REACH_MAP=shadow|on`: the pose about to be written is judged against the lamp's own map, once per change said
+        // Under the reach map: the pose about to be written is judged against the lamp's own map, once per change said
         // in the journal (only at full height: the folded pose and the way up are not the map's, and not on a step that lets go again,
         // which writes nothing). `on` also holds a goal that would put the pose outside where its joint was last written (the other
         // joints at their goals, per pose), unless the lamp is outside already: `ReachMap::refused`. Shadow holds nothing.

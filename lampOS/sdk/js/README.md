@@ -119,7 +119,7 @@ so the camera's window stays open for as long as the page is. It is off unless a
 On a real lamp (`examples/twin/try.js --real`) the shoulder's and the elbow's slider range is what the body takes, not the servos' span.
 Without the app's reach that is from its fold to its stand (`get('body')`: `stands`, `folded_counts`, `stand_counts`): a holder's pose
 above the stand is cut to the stand, so the page draws it "not yet" and says the cut on every step. With it (`get('body')`'s `app_reach`
-true: `LAMP_BODY_APP_REACH` under the lamp's reach map, #9088) a holder's pose takes the arm past the stand, `min_deg`/`max_deg` are that
+true: the app's reach under the lamp's reach map, #9088) a holder's pose takes the arm past the stand, `min_deg`/`max_deg` are that
 reach, and the page draws no stand cap.
 
 ## Check a lamp against the fake: conformance

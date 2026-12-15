@@ -9,7 +9,7 @@
 //! idle waits (`Limits::at`, `crate::idle`), the head's roll standing
 //! (`Limits::at`), the listening lean (`crate::body::mood_lean`) and a spoken
 //! nod's size (`crate::body`), a built-in clip's size and pace ([`livelier`],
-//! #8153); under `LAMP_BODY_PRESENCE` (#7301) also the
+//! #8153); under presence (#7301) also the
 //! size of a shift's arm sag (`idle_size`), and for a few minutes after an
 //! arrival or talk the shifts' waits and size are a level or two livelier
 //! than the owner's (`crate::body::LIVELY_FOR`), that switch's own, so with
@@ -43,7 +43,7 @@ pub struct Energy {
     /// How much each wait between shifts at rest is scaled.
     pub idle_share: f64,
     /// How much a shift at rest's arm offsets are scaled under
-    /// `LAMP_BODY_PRESENCE` (#7301, `crate::idle::sag`); the head's never.
+    /// presence (#7301, `crate::idle::sag`); the head's never.
     pub idle_size: f32,
     /// How much a built-in clip asked of the body is scaled, joint by joint,
     /// never past the gesture's reach nor V1's swing ([`livelier`], #8153).
@@ -152,7 +152,7 @@ pub fn stand_seconds(base: f32, level: u8) -> f32 {
 /// at 2 to 4 the clip itself as before #8201, a joint lowered only where it
 /// would move farther or faster than the level above, or played as level 1
 /// where that would take it more than 10% under level 1 (`under_five`). The
-/// body plays it only under `LAMP_BODY_ENERGY`, so each step is stretched under the
+/// body plays it only under the energy level, so each step is stretched under the
 /// servo's speed (`Limits::clip_ceiling`), and checks it against V1's
 /// anti-tip rule as played. Level 1, and any other clip (a move from a
 /// file, a shift at rest, the call's glance), is the clip itself. Each is

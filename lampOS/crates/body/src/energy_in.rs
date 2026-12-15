@@ -1,27 +1,16 @@
 //! The energy level the character keeps, read from `character/energy`
-//! (#6893, `crate::energy`). Read only with `LAMP_BODY_ENERGY=on`, from the
+//! (#6893, `crate::energy`). Read from the
 //! topic's kept value at most once a second. A level outside 1 to 5 or a
 //! message that does not read is not taken; a publisher gone keeps the last
-//! level taken, not 1. Off, or nothing said yet: level 1, today.
+//! level taken, not 1. Nothing said yet: level 1.
 //! The message is `lamp_msgs::Energy`, said by `lamp-cloud`.
 
 use lamp_bus::{Bus, Message};
 use lamp_msgs::Energy;
 use std::time::{Duration, Instant};
 
-/// The switch, the body's alone: off unless exactly `on`.
-pub const SWITCH: &str = "LAMP_BODY_ENERGY";
 pub const TOPIC: &str = Energy::TOPIC;
 const LOOK_EVERY: Duration = Duration::from_secs(1);
-
-/// Whether the switch's value turns it on: only `on`.
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
-}
 
 /// The level `message` says, if it says one from 1 to 5.
 pub fn level_in(message: &Message) -> Option<u8> {
@@ -84,14 +73,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
-    }
-
-    #[test]
-    fn only_on_turns_it_on() {
-        assert!(enabled(Some("on")));
-        for value in [None, Some("off"), Some("1"), Some("ON"), Some("")] {
-            assert!(!enabled(value), "{value:?}");
-        }
     }
 
     /// not a `lamp_msgs::Energy` leaves the last one taken.

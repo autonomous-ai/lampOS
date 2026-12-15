@@ -503,7 +503,7 @@ pub struct Service {
     /// nothing is asked of the body or the light.
     pause: lamp_body::pause_in::PauseIn,
     paused: bool,
-    /// With `LAMP_BODY_ENERGY=on` (#6893), the character's energy level,
+    /// The character's energy level (#6893),
     /// read as the body reads it.
     energy: Option<lamp_body::energy_in::EnergyIn>,
     rest: Option<(Subscriber, Publisher)>,
@@ -690,8 +690,7 @@ impl Service {
     }
 
     /// Read the character's energy level (`character/energy`, #6893): above
-    /// 1 a pause nod may come sooner after the last. Off unless
-    /// `LAMP_BODY_ENERGY=on`.
+    /// 1 a pause nod may come sooner after the last.
     pub fn with_energy(mut self, bus: &Bus) -> Self {
         self.energy = Some(lamp_body::energy_in::EnergyIn::on(bus.clone()));
         self
