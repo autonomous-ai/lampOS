@@ -1627,7 +1627,7 @@ readlink /etc/localtime
 | `/etc/localtime` | a link to the phone's zone under `/usr/share/zoneinfo`, **when the request carried a zone the lamp's zone data has**; else as install left it | kept (decided on #806, 17 Oct 23:39) |
 | `/etc/timezone` | the phone's zone, on the same condition | kept |
 | `/etc/lampOS/zone.env` | `LAMP_ZONE` and today's offset, 644, on the same condition and only for a zone the parts' own zone data has too; else as install wrote it | kept |
-| `/etc/lampOS/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, and with it the voice's `/var/lib/lampOS/voice/language-said`, so the first start after a reset announces no change |
+| `/etc/lampOS/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, and with it the voice's `/var/lib/lampOS/voice/language-said`, so the first start after a reset announces no change, and `/var/lib/lampOS/voice/language-asked` (the out-loud changes' send times, numbers only, #10737) |
 | `/etc/lampOS/setup/backend.json` (the app's link) | 600 root, **only when the app's request carried a whole link** | wiped |
 | `/etc/lampOS/setup/reports.json` (the answer on reports, #1683) | 644 root, at every setup, a no included, unless the write failed | wiped |
 | `/etc/lampOS/setup/wifi-setup.json` (Wi-Fi joins counted, #6256 F8) | 644 root, after each join, only with `LAMP_REPORT_COUNTERS=on` | wiped |
