@@ -9054,6 +9054,7 @@ impl ToolProgram {
         let running = Running(
             Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
                 .env("LAMP_SKILLS_ANY_ASKER", "on")
+                .args(["--boot-id", "boot-test"])
                 .args([
                     "--dir".as_ref(),
                     root.join("skills").as_os_str(),
@@ -9343,7 +9344,7 @@ topics = ["humans/faces/tracked"]
 [[do]]
 body = { look_at = "face" }
 "#;
-    let program = ToolProgram::with("face_me", face_me, &[]);
+    let program = ToolProgram::with("face-me", face_me, &[]);
     let bus = Bus::new(program._dir.path().join("bus")).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
