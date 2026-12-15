@@ -1654,7 +1654,7 @@ order is kept. A written turn is the same from the chat on.
     gets no extra wait. A call's wait that ran out (`--call-wait-ms`) is
     not held again;
   - **the journal says each held end, counts only**: `lamp-voice: request
-    N: unfinished words (joining|filler|say_trigger) held its end N ms, more speech
+    N: unfinished words (joining|filler|say_trigger|clock_opener) held its end N ms, more speech
     came: yes|no`; the endpoint record has `unfinished_wait_ms`, and its
     `includes_silence_wait_ms` counts the hold.
 
@@ -1687,7 +1687,9 @@ order is kept. A written turn is the same from the chat on.
   "?" (inside quotes too) inside the phrase's words and a word after it
   ("When I say night, lights off."); a "." there is not taken, since the
   service ends a segment's words with one. A last word with a class of its own keeps it. The rule is
-  English only, and the one rule here that reads more than the last word.
+  English only, and one of the two rules here that read more than the
+  last word (the other is the clock opener below,
+  `unfinished_words::only_a_clock`, #10680).
   Why: on 11 Dec 15 of 23 phrase-ask tries (f31–f42) were cut at the comma
   (`kit-10046-report/gap-1211-hermes-rest.md:24`), a pause of 0.28–0.44 s
   on the say clips measured (s05, s13, f33, w03;
@@ -1716,6 +1718,44 @@ order is kept. A written turn is the same from the chat on.
   the light when I say party." never told; the same with each result a
   segment of its own; "Win I", not final, then "When I say ocean," told
   `say_trigger`).
+- **A line that opens with a clock is unfinished too** (#10680, no switch:
+  the fix is the product's behaviour). The line's words so far (all its
+  segments, as above) that, past a greeting, the lamp's name or a filler,
+  open with "every", "everyday", "each", "at", "daily", "weekday" or a
+  plural day ("Sundays", "Weekdays") and go on with clock words only (`unfinished_words::CLOCK_WORDS`:
+  parts of the day, days, "around", "noon", "midnight", "hour", "am"/"pm",
+  "o'clock", "half", "past", number words, and numbers as the service
+  writes them, "8", "6:30", "3pm"; fillers aside) are told as class
+  `clock_opener` (`unfinished_words::only_a_clock`), and the detector holds
+  a due end there by the same wait and bound as above. The first word that
+  is not a clock word ("Every morning at eight, read") makes the line
+  whole; a clock word after anything else ("Remind me every morning at
+  eight", "Turn the light off at ten pm") is not this rule's, and a last
+  "?" is finished. A last word with a class of its own keeps it. The rule
+  is English only: a clock said in another language is not held. Why: on
+  14 Dec s01 ("Every morning at eight, read me my new emails.") and s06
+  ("Every hour, tell me if Anna emailed me.") on Finn (Hermes) were cut at
+  the comma, a pause of 0.30 and 0.34 s on their clips
+  (`kit-10046-report/gap-1214-hermes-gmail.md:36`), and round 1 saw only
+  the act (`forced=none`, `service_read`, no make;
+  `kit-10046c-jade/out-10046-b028-live-1214-070828` try-2-s01, try-7-s06).
+  On the art they split on 7 of 11 s01 and 4 of 6 s06 tries
+  (`kit-10046-report/gap-1214-hermes-gmail.md:66`). That the 1.3 s bound
+  covers this pause is not measured on a lamp, and the kit's clips are a
+  TTS voice (ElevenLabs, kit-10046/clips/render.sh): a person's pause may
+  differ. The 1.06–1.33 s gap mark on those splits ("began N ms after
+  them") is the worker's clock, not the pause. Its cost: a person who
+  truly stops after a clock phrase ("At noon.", "Every day.", or "At
+  eight." said in answer to the lamp's own question) is answered at most
+  1.3 s later; a pause inside the ask costs nothing more, since speech
+  lets the hold go at once. OpenClaw's f27 miss on 14 Dec is not this:
+  one request, heard 6 of the clip's 8 words (±3), no cut, and the model
+  answered with words. Tests:
+  `a_line_opened_by_a_clock_is_unfinished` (the corpus clock asks' first
+  halves, and the words before them) and
+  `a_clock_ask_with_its_act_is_finished` in `unfinished_words`; the first
+  case of `words_naming_a_phrase_are_told_only_when_they_open_the_line` on
+  the worker.
 - **With `LAMP_SECOND_EARLY_FINALIZE=on` a line's words are asked for at a
   pause** (off unless set; the first builder on #1722, 20 Oct 07:20 and
   07:36). On lamp-4ace Deepgram never ends a line itself: the lamp's quiet
