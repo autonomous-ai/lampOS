@@ -4732,8 +4732,6 @@ fn provider_arguments(
     arguments.extend(crate::not_speech::unclear_arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
     arguments.extend(crate::config::patience_arguments_from_environment());
-    arguments.extend(crate::cut_in_told::arguments_from_environment());
-    arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
     // The faint floor, for the share of each line's sound over it in the
     // journal (#8776).
@@ -5794,8 +5792,6 @@ thread_local! {
     static TEST_STALL_IN_PASS: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
     /// A loop test's `LAMP_MISHEARD_HUM=on` (#828), as `TEST_FULL_LOOK`.
     static TEST_MISHEARD_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_HOLDING_ANSWER=on`, without changing process-wide flags.
-    static TEST_HOLDING_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes keep a frame (`TEST_FULL_LOOK`) but the look is no
     /// full look: no still is asked, and a look's turn takes the newest frame.
     static TEST_LOOK_NOT_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -6668,10 +6664,6 @@ fn conversation_with_gate_inner(
     // was answering when it was made: the look's turn goes to that session
     // on that route, or the look is dropped.
     let mut look_held: Option<(u64, u64, bool)> = None;
-    // The turn whose held look is a skill's search: never parked, since the
-    // route keeps no ask for it and lets its note go as a line begins (the
-    // Reviewer-lead's P2 on #9684).
-    let mut look_search: Option<u64> = None;
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -6782,11 +6774,6 @@ fn conversation_with_gate_inner(
     leases.keep(rig, owner, &mut stalls)?;
     let mut second_look =
         crate::second_look::SecondLook::default().with_the_note(crate::called::on());
-    #[cfg(test)]
-    let holding_on = crate::holding_answer::on() || TEST_HOLDING_ANSWER.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let holding_on = crate::holding_answer::on();
-    let mut holding_answer = holding::Continuation::new(holding_on);
     // `LAMP_LOOK_SAYS_AT_ONCE`: the spoken line whose look phrase the second
     // route said at once, as it tells it (`LookAtOnce`): its look is its
     // words' until its ask joins it ([`renew_words_look`]); and a line whose
@@ -7811,7 +7798,6 @@ fn conversation_with_gate_inner(
                 answer_opening = None;
                 second_look =
                     crate::second_look::SecondLook::default().with_the_note(crate::called::on());
-                holding_answer.clear();
                 care_still.clear();
                 look_note.clear();
                 last_turn_us = monotonic_us();
@@ -8605,7 +8591,6 @@ fn conversation_with_gate_inner(
                                 .as_ref()
                                 .is_some_and(second::Route::second_active);
                             look_held = Some((request, session, by_second));
-                            look_search = search.then_some(request);
                             // A skill's look on the second route is a
                             // search's: a new one if the person asked it,
                             // or one going on in its own written turn.
@@ -8630,15 +8615,7 @@ fn conversation_with_gate_inner(
                 | ProviderOutput::LookCarried { .. }
                 | ProviderOutput::LookPutBack { .. }
                     if agent_output => {}
-                ProviderOutput::HoldingAnswer { request, session } => {
-                    holding_answer.observed(
-                        request,
-                        session,
-                        rig.provider.boot,
-                        reply.as_ref(),
-                        look_wanted,
-                    );
-                }
+                ProviderOutput::HoldingAnswer { .. } => {}
                 // A call's line whose words were the lamp's name alone
                 // (#3923): its speech's start goes to the step, which counts
                 // it only while its name part listens for a call.
@@ -9319,7 +9296,6 @@ fn conversation_with_gate_inner(
                 }
             }
             last_capture = Some(frame.read_completed_at_us);
-            holding_answer.observe_capture(&frame);
             session_clock.capture_retained();
             owner.set_capture(
                 now(),
@@ -11269,7 +11245,6 @@ fn conversation_with_gate_inner(
             if let Some(bus) = bus_out.as_mut() {
                 bus.reply_ended(turn, !played_whole, monotonic_us());
             }
-            holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
             if !sound_finished
                 && let Some(score) = second_look.finished(turn, said_nothing, monotonic_us())
@@ -11902,7 +11877,6 @@ fn conversation_with_gate_inner(
                 last_speech_us,
                 last_capture_us: last_capture,
                 session: unasked_session(&cloud, unasked_paused),
-                worker: rig.provider.boot,
                 snapshot: &snapshot,
                 admission: &admission,
                 playback: &playback_mask,
@@ -11934,36 +11908,6 @@ fn conversation_with_gate_inner(
                 )?;
                 last_publish = monotonic_us();
             }
-        }
-        // A holding phrase is not the promised answer. Ask once on the
-        // same connection, after playback and one second of fresh quiet.
-        // The same ownership, capture and speaker gates as a reminder
-        // apply; a new turn or a lost session drops the opportunity.
-        let holding_now_us = monotonic_us();
-        if let Some(started) = holding::start(
-            &mut holding_answer,
-            holding::Gates {
-                at_us: holding_now_us,
-                cycle_started_us: reminder_cycle_started_us,
-                last_speech_us,
-                last_capture_us: last_capture,
-                session: unasked_session(&cloud, unasked_paused),
-                worker: rig.provider.boot,
-                snapshot: &snapshot,
-                admission: &admission,
-                playback: &playback_mask,
-                speaker_pending: speaker_pending.is_some(),
-                submission_draining,
-            },
-            owner,
-            reply,
-            &mut provider_queue,
-            rig.playout_start_now(),
-            trace,
-            |state| rig.publish(state),
-        )? {
-            snapshot = started;
-            last_publish = monotonic_us();
         }
         // A second look at something said to the lamp by name that got
         // nothing, as soon as the lamp is at rest. Someone who has spoken
@@ -18204,7 +18148,6 @@ mod tests {
     mod failure_notice;
     mod fixture_at;
     mod hand_controls;
-    mod holding_answer;
     mod pilot_faults;
     mod playout_continuity;
     mod playout_start;

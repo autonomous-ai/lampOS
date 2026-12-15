@@ -113,7 +113,7 @@ async fn a_music_call_followed_by_one_moment_is_not_a_holding_answer() {
         ..Script::default()
     });
     let boot = lamp_turn_owner::BootId::new([71; 16]).unwrap();
-    let mut engine = music_engine(script.clone(), settings, boot).holding_answers(true);
+    let mut engine = music_engine(script.clone(), settings, boot);
     engine.submit(start(47));
     engine.submit(audio(47, 1));
     engine.submit(end(47));
@@ -196,7 +196,7 @@ async fn the_written_holding_continuation_has_no_music_capability() {
         ),
         ..Script::default()
     });
-    let mut engine = music_engine(script.clone(), settings, boot).holding_answers(true);
+    let mut engine = music_engine(script.clone(), settings, boot);
     engine.submit(written(48, crate::holding_answer::NOTE));
     let outputs = music_outputs(&mut engine).await;
     let seen = tokio::time::timeout(Duration::from_secs(3), peer)
@@ -438,7 +438,7 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
         ..Script::default()
     });
     let boot = lamp_turn_owner::BootId::new([74; 16]).unwrap();
-    let mut engine = music_engine(script.clone(), settings, boot).holding_answers(true);
+    let mut engine = music_engine(script.clone(), settings, boot);
     engine.submit(start(50));
     engine.submit(audio(50, 1));
     engine.submit(end(50));

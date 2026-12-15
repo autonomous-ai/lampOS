@@ -552,7 +552,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_RULES", "on"),
     ("LAMP_MEMORY_DAYS", "on"),
     ("LAMP_MEMORY_PERSONAL_NEEDS_FACE", "on"),
-    ("LAMP_MEMORY_KEEP_ASKED", "on"),
     ("LAMP_MEMORY_OBSERVE", "on"),
     ("LAMP_MEMORY_EVENTS", "on"),
     ("LAMP_MEMORY_THREADS", "on"),
@@ -622,8 +621,7 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
 /// sign-in or status, and `LAMP_TASK_NEWS`), the same values, for a virtual lamp whose real lamp-tasks serves `DIR/tasks` (`--tasks-outside`). `LAMP_TASKS_DIR` (the
 /// folder of lamp-tasks' sockets) and `LAMP_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
 /// A test below reads the unit and fails when one of these differs from it.
-const TASKS_SWITCHES: &[(&str, &str)] =
-    &[("LAMP_TASKS_AFTER_NEWS", "on"), ("LAMP_TASK_NEWS", "skill")];
+const TASKS_SWITCHES: &[(&str, &str)] = &[("LAMP_TASK_NEWS", "skill")];
 
 /// Whether `lamp-sim run` was told the real lamp-skills, lamp-actions and lamp-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
 /// passes it when it starts them, so an image without them does not): the voice's skills and schedule switches are set only then.
@@ -652,7 +650,6 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
 const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_SCHEDULE_TOOLS", "on"),
     ("LAMP_SCHEDULE_SPEAK", "skill"),
-    ("LAMP_TIMER_ASKS_HOW_LONG", "on"),
 ];
 
 /// Timers and reminders for the real voice: the product's switches, the lamp-schedule socket (`DIR/schedule/call.sock`, the container runs lamp-schedule there)
@@ -724,7 +721,6 @@ const NAME_SWITCHES: &[&str] = &[
 #[cfg(test)]
 const NAME_NOT_A_CALL: &[&str] = &[
     "LAMP_NAMES",
-    "LAMP_NAMES_RENAME_ASKED",
     "LAMP_NAMES_RENAME_YES",
     "LAMP_NAME_LEARN_FIX",
     "LAMP_NAME_NOTE",

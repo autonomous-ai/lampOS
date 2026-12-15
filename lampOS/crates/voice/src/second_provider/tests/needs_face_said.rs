@@ -197,7 +197,6 @@ fn the_refused_line_asks_nothing_and_claims_no_keep() {
     );
     assert!(!REFUSED_LINE.to_lowercase().contains("face"));
     assert!(!REFUSED_LINE.contains('?'));
-    assert_eq!(crate::remember::keep_claim(REFUSED_LINE), None);
     assert!(!REFUSED_LINE.to_lowercase().contains("got it"));
 }
 

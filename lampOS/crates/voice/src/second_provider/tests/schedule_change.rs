@@ -303,8 +303,6 @@ fn turn_on_with(
     )
     .announcing(false)
     .saying_at_once(true)
-    .checking_action_claims(true)
-    .checking_worded_claims(true)
     .holding_calls(Arc::new(move |request, name| {
         hold.lock().is_ok_and(|rule| rule.holds_call(request, name))
     }));
@@ -468,7 +466,7 @@ fn a_set_held_with_no_cancel_sets_nothing_and_claims_nothing() {
 /// its cancel and set. The words come before the calls run, so they wait
 /// for them: when the cancel found nothing, the set is held, the words are
 /// never said, and the request ends in silence; when it took the
-/// five-minute timer away, the set runs and the words are said.
+/// five-minute timer away, the set runs and only the result round can confirm it.
 #[test]
 fn a_swap_said_beside_its_cancel_and_set_waits_for_them() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -484,13 +482,13 @@ fn a_swap_said_beside_its_cancel_and_set_waits_for_them() {
             heard,
             vec![
                 saying_beside(
-                    SWAPPED,
+                    "I already changed it.",
                     vec![
                         call("c1", "cancel_reminder", json!({"id": cancels})),
                         call("c2", "set_timer", ten_minutes()),
                     ],
                 ),
-                vec![Ok(ChatEvent::Done)],
+                saying(SWAPPED),
             ],
         );
         let ran = if cancels == 7 {
@@ -620,8 +618,6 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
     )
     .announcing(false)
     .saying_at_once(true)
-    .checking_action_claims(true)
-    .checking_worded_claims(true)
     .holding_calls(Arc::new(move |request, name| {
         held.lock().is_ok_and(|rule| rule.holds_call(request, name))
     }));
@@ -770,8 +766,6 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
     )
     .announcing(false)
     .saying_at_once(true)
-    .checking_action_claims(true)
-    .checking_worded_claims(true)
     .holding_calls(Arc::new(move |request, name| {
         held.lock().is_ok_and(|rule| rule.holds_call(request, name))
     }))
