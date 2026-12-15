@@ -344,6 +344,12 @@ pub const DEADLINE: Duration = Duration::from_millis(3_500);
 const READ_AGAIN: Duration = Duration::from_secs(30);
 /// Who gets the work when the switch is off: as it always was.
 const CLAUDE_CODE: &str = "Claude Code";
+/// Gemini CLI (#10676), the lamp's agent when the app's tap installed it
+/// and the owner made it the default.
+const GEMINI_CLI: &str = "Gemini CLI";
+/// Grok (#10734, xAI's Grok Build), the same: the lamp's agent when the
+/// app's tap installed it and the owner made it the default.
+const GROK: &str = "Grok";
 /// Who does the work on the lamp itself when `lamp-tasks` runs Hermes there
 /// ([`LAMP_TARGET`], #5978), the lamp's default engine (`LAMP_LAMP_ENGINE`
 /// unset, #6498).
@@ -484,8 +490,13 @@ pub fn agent_names() -> Vec<&'static str> {
 /// `herms` once plain, or "her mes"; "air mess" is said to the model, never
 /// taken. OpenClaw (#6226), the lamp's other own engine, may come as
 /// "open claw", "open clause" or "open close", and with a Vietnamese
-/// accent as "open clow", "open clau" or "open klaw".
-const KINDS: [Kind; 7] = [
+/// accent as "open clow", "open clau" or "open klaw". Gemini CLI (#10676),
+/// a lamp's own engine only (the app's tap), never a computer target, is
+/// "Gemini" or "Gemini CLI",
+/// "C L I" spelled out; alone, "Gemini" counts only after an asking word,
+/// as every single-word form. Grok (#10734), the same kind of engine, is
+/// "Grok" or "Grok Build"; alone, "Grok" counts only after an asking word.
+const KINDS: [Kind; 9] = [
     Kind {
         engine: "claude",
         name: CLAUDE_CODE,
@@ -563,6 +574,20 @@ const KINDS: [Kind; 7] = [
             "open klaw",
         ],
     },
+    Kind {
+        engine: "gemini",
+        name: GEMINI_CLI,
+        sounds: "\"Gemini\" or \"Gemini CLI\", which can sound like \"Gemini C L I\"",
+        close: &["geminicli", "gemini"],
+        heard: &["gemini cli", "gemini c l i", "geminicli"],
+    },
+    Kind {
+        engine: "grok",
+        name: GROK,
+        sounds: "\"Grok\" or \"Grok Build\"",
+        close: &["grokbuild", "grok"],
+        heard: &["grok build"],
+    },
 ];
 
 /// The lamp's own target, an engine on the lamp itself (OpenClaw by default)
@@ -637,13 +662,15 @@ pub(crate) fn lamp_agent_name() -> Option<&'static str> {
 /// How the person calls the Harness engines whose names are not just their
 /// id with a capital (#6492). Only for saying a name: never which engines
 /// may run, which is whatever Harness reports on the lamp.
-const DISPLAY_NAMES: [(&str, &str); 6] = [
+const DISPLAY_NAMES: [(&str, &str); 8] = [
     ("hermes", HERMES),
     ("openclaw", OPENCLAW),
     ("claude", CLAUDE_CODE),
     ("codex", "Codex"),
     ("opencode", "OpenCode"),
     ("devin", "Devin"),
+    ("gemini", GEMINI_CLI),
+    ("grok", GROK),
 ];
 
 /// How many names of engines outside [`DISPLAY_NAMES`] are kept: a lamp has
@@ -12088,6 +12115,41 @@ pub(crate) mod tests {
         }
     }
 
+    /// #10676: "Gemini" alone names Gemini CLI only after an asking word,
+    /// so the zodiac sign names nobody.
+    #[test]
+    fn gemini_is_named_only_when_asked() {
+        let kinds: Vec<&'static Kind> = KINDS
+            .iter()
+            .filter(|kind| kind.engine == "gemini")
+            .collect();
+        let named = |heard: &str| -> Vec<&str> {
+            kinds_in_words(&kinds, heard)
+                .into_iter()
+                .map(|kind| kind.name)
+                .collect()
+        };
+        assert_eq!(named("Ask Gemini to tidy the notes"), ["Gemini CLI"]);
+        assert!(named("My sign is Gemini").is_empty());
+    }
+
+    /// #10734: "Grok" alone names Grok only after an asking word; "Grok
+    /// Build" names it anywhere.
+    #[test]
+    fn grok_is_named_only_when_asked() {
+        let kinds: Vec<&'static Kind> = KINDS.iter().filter(|kind| kind.engine == "grok").collect();
+        let named = |heard: &str| -> Vec<&str> {
+            kinds_in_words(&kinds, heard)
+                .into_iter()
+                .map(|kind| kind.name)
+                .collect()
+        };
+        assert_eq!(named("Ask Grok to tidy the notes"), ["Grok"]);
+        assert_eq!(named("the notes, on Grok Build please"), ["Grok"]);
+        assert!(named("I grok what you mean").is_empty());
+        assert_eq!(name_of("grok"), Some("Grok"));
+    }
+
     /// The heard words of a request name the staff: two words said
     /// together anywhere, one word only after "ask", "get", "have" or
     /// "tell"; nobody for "the cloud", "tell Claude I'm late" or "which
@@ -14253,7 +14315,9 @@ pub(crate) mod tests {
                 "OpenCode",
                 "Devin",
                 "Hermes",
-                "OpenClaw"
+                "OpenClaw",
+                "Gemini CLI",
+                "Grok"
             ])
         );
         let hint = who["description"].as_str().unwrap();

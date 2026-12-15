@@ -1322,6 +1322,12 @@ pub fn read_targets_or_newer(path: &Path) -> io::Result<Result<BTreeMap<String, 
         {
             return Err(invalid("invalid target alias"));
         }
+        // Gemini CLI and Grok are the lamp's own engines only (#10676,
+        // #10734): never a computer's, whether written by hand or from the
+        // machines.
+        if target.engine.lamp_only() && name != LAMP_TARGET {
+            return Err(invalid("a lamp-only engine is a target only as the lamp"));
+        }
         target
             .validate()
             .map_err(|_| invalid("invalid configured target"))?;
@@ -7710,6 +7716,25 @@ mod tests {
         fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
     }
 
+    /// #10676, #10734: a computer target on Gemini CLI or Grok, by hand or
+    /// from the machines, is refused; the lamp's own target may be on it.
+    #[test]
+    fn a_lamp_only_engine_is_never_a_computers_target() {
+        for (name, kind) in [("gemini", EngineKind::Gemini), ("grok", EngineKind::Grok)] {
+            let dir = root();
+            let path = dir.path().join("targets.json");
+            let mut value = targets();
+            value["targets"]["coding"]["engine"] = json!(name);
+            write_targets(&path, &value);
+            assert!(read_targets(&path).is_err(), "{name}");
+            let target = value["targets"]["coding"].take();
+            value["targets"] = json!({});
+            value["targets"][LAMP_TARGET] = target;
+            write_targets(&path, &value);
+            assert_eq!(read_targets(&path).unwrap()[LAMP_TARGET].engine, kind);
+        }
+    }
+
     #[test]
     fn configuration_is_private_bounded_strict_and_has_explicit_targets() {
         let dir = root();
@@ -8912,6 +8937,58 @@ mod tests {
         assert_eq!(lamp_order(&on), [Codex, Hermes]);
         assert_eq!(lamp_default(&on), Some(Codex));
         crate::direct::set_test_root(None);
+    }
+
+    /// #10676, #10734: Gemini CLI and Grok, with no switch, are among the
+    /// lamp's direct engines (`main`'s `LampSide::direct`): each offered and
+    /// taken as the app's default (`engines.default`) once lamp-update's
+    /// namespaced `/usr/local/bin/<engine>` is here, before Harness reports
+    /// it; with no wrapper, or a plain one, refused `engine_not_installed`.
+    #[test]
+    fn gemini_is_offered_as_the_default_once_its_namespaced_wrapper_is_here() {
+        use crate::direct::tests::{FENCED_SCRIPT, PLAIN_TAP_CODEX, fenced_wrapper, put_fenced};
+        use EngineKind::Hermes;
+        use std::os::unix::fs::PermissionsExt;
+        for (name, kind) in [("gemini", EngineKind::Gemini), ("grok", EngineKind::Grok)] {
+            let root = tempfile::tempdir().unwrap();
+            crate::direct::set_test_root(Some(root.path().to_path_buf()));
+            let bin = root.path().join("usr/local/bin");
+            fs::create_dir_all(&bin).unwrap();
+            let side = LampSide {
+                bin: bin.clone(),
+                wrapped: true,
+                direct: vec![kind],
+                ..LampSide::with_order(PathBuf::new(), vec![Hermes])
+            };
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join(ENGINE_DEFAULT_FILE);
+            let asked = Request::AppEngineDefault {
+                engine: name.into(),
+            };
+            assert_eq!(lamp_order(&side), [Hermes], "{name}: no wrapper");
+            assert_eq!(
+                app_engine_default_operation(&asked, Some(&side), &file)
+                    .unwrap_err()
+                    .code,
+                ENGINE_NOT_INSTALLED
+            );
+            put_fenced(
+                root.path(),
+                kind,
+                &PLAIN_TAP_CODEX.replace("codex", name),
+                FENCED_SCRIPT,
+            );
+            fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(lamp_order(&side), [Hermes], "{name}: a plain wrapper");
+            put_fenced(root.path(), kind, &fenced_wrapper(kind), FENCED_SCRIPT);
+            fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(lamp_order(&side), [Hermes, kind]);
+            assert!(app_engine_default_operation(&asked, Some(&side), &file).is_ok());
+            assert_eq!(read_engine_default(&file), Some(kind));
+            assert_eq!(lamp_order(&side), [kind, Hermes]);
+            assert_eq!(lamp_default(&side), Some(kind));
+            crate::direct::set_test_root(None);
+        }
     }
 
     /// #6226: the lamp's own machine is the target `lamp` with OpenClaw

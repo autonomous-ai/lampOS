@@ -173,7 +173,13 @@ fn persistence_kept<P: Persistence>(persistence: &P) -> Option<String> {
 /// 9: a task's launch may be attempted past its `expires_monotonic_ms`,
 /// within [`QUEUED_MS`] (#8105's hold): a build before refuses the store.
 /// Only a state holding such a task is written as 9, by the same rule.
-const SCHEMA: u32 = 9;
+///
+/// 10: a target's engine may be `gemini` (#10676). Only a state holding a
+/// Gemini CLI task is written as 10, by the same rule.
+///
+/// 11: a target's engine may be `grok` (#10734). Only a state holding a
+/// Grok task is written as 11, by the same rule.
+const SCHEMA: u32 = 11;
 /// The oldest `schema` this build reads and writes: a state with no Devin
 /// task.
 const OLDEST_SCHEMA: u32 = 1;
@@ -1044,7 +1050,8 @@ fn task_label(store_id: &str, id: u64) -> String {
 
 impl State {
     /// The `schema` this state is written with: the lowest that reads every
-    /// task in it: 8 with a task given on untold (#7600), 7 with an OpenClaw task, 6 with a task joined on another
+    /// task in it: 11 with a Grok task (#10734), 10 with a Gemini CLI task (#10676), 9 with a launch
+    /// attempted past its expiry (#8105), 8 with a task given on untold (#7600), 7 with an OpenClaw task, 6 with a task joined on another
     /// machine, 5 with a task whose launch names a session, 4 with a
     /// Hermes task, 3 with a Devin Cloud one, 2 with a Devin one, else
     /// [`OLDEST_SCHEMA`].
@@ -1052,6 +1059,12 @@ impl State {
         self.tasks
             .iter()
             .map(|task| {
+                if task.launch.target.engine == EngineKind::Grok {
+                    return 11;
+                }
+                if task.launch.target.engine == EngineKind::Gemini {
+                    return 10;
+                }
                 if task
                     .dispatch
                     .attempted
@@ -1651,7 +1664,8 @@ impl<P: Persistence> Engine<P> {
             })?;
         let agent = crate::runtime::engine_named(&agent.trim().to_ascii_lowercase())
             .filter(|engine| {
-                *engine == target.engine || self.computer_agents(computer).contains(engine)
+                !engine.lamp_only()
+                    && (*engine == target.engine || self.computer_agents(computer).contains(engine))
             })
             .ok_or_else(|| {
                 err(
@@ -1710,6 +1724,7 @@ impl<P: Persistence> Engine<P> {
                     .filter_map(|name| crate::runtime::engine_named(name))
                     .filter(|engine| {
                         !engine.cloud()
+                            && !engine.lamp_only()
                             && known
                                 .refusal(*engine)
                                 .is_none_or(|(code, _)| code == crate::readiness::COMPUTER_OFFLINE)
@@ -2158,13 +2173,13 @@ impl<P: Persistence> Engine<P> {
                             .collect::<Vec<_>>()
                             .into();
                     }
-                    // The lamp's Codex or Claude Code taking a make on its
-                    // direct path (#9646, #9647, `crate::direct::takes_runs`,
+                    // The lamp's Codex, Claude Code, Gemini CLI or Grok taking a make on its
+                    // direct path (#9646, #9647, #10676, #10734, `crate::direct::takes_runs`,
                     // as the make socket picks it): only then does the voice
                     // hand it a make. Absent otherwise, so every other lamp's
                     // answer is as before.
                     if alias == crate::runtime::LAMP_TARGET
-                        && matches!(engine, EngineKind::Codex | EngineKind::Claude)
+                        && crate::direct::per_turn(engine)
                         && crate::direct::takes_runs(engine, false)
                     {
                         told["direct"] = true.into();
@@ -2447,13 +2462,13 @@ impl<P: Persistence> Engine<P> {
                 // why, rather than after the person's yes. A session the
                 // person named is already running there (#5535): its
                 // engine's sign-in is not asked about. Nor is it for the
-                // lamp's own Codex or Claude Code on its direct session
-                // (#9646, #9647): installed by the app's tap, its login is
+                // lamp's own Codex, Claude Code, Gemini CLI or Grok on its direct session
+                // (#9646, #9647, #10676, #10734): installed by the app's tap, its login is
                 // kept only in its namespace, so Harness's look of the lamp
                 // says it signed out; the session's own fence gate decides
                 // where it runs, and a real logout is learned only at run time.
                 let direct_here = *target == crate::runtime::LAMP_TARGET
-                    && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
+                    && crate::direct::per_turn(target_value.engine)
                     && crate::direct::takes_runs(target_value.engine, false);
                 if let Some((code, message)) = self
                     .readiness
@@ -4683,6 +4698,26 @@ mod tests {
             attempted_at(past).is_err(),
             "attempted past its queued life"
         );
+    }
+
+    /// #10734: a store holding a Grok task is written as schema 11, one
+    /// with a Gemini CLI task as 10 (#10676), one with neither as before:
+    /// only a store that needs it is out of an older build's reach.
+    #[test]
+    fn a_store_holding_a_grok_task_is_written_as_schema_11() {
+        let (mut engine, _) = opened();
+        accepted(&mut engine, 0);
+        let mut state = engine.state.clone();
+        let before = state.schema_needed();
+        assert!(before < 10, "{before}");
+        for (kind, schema) in [
+            (EngineKind::Grok, 11),
+            (EngineKind::Gemini, 10),
+            (EngineKind::Codex, before),
+        ] {
+            state.tasks[0].launch.target.engine = kind;
+            assert_eq!(state.schema_needed(), schema, "{kind:?}");
+        }
     }
 
     /// #8601's family (lamp-ee17, task 85): a task whose agent's run is
@@ -7959,6 +7994,55 @@ mod tests {
         );
     }
 
+    /// #10676: Gemini CLI is a lamp's own engine only: a computer whose
+    /// Harness reports `gemini` offers no Gemini agent there (so a named
+    /// "have Gemini do it on my computer" is not routed to it, as the
+    /// prepare routes only to [`Engine::computer_agents`]), and it is no
+    /// remote default; that computer's other agents are as before.
+    #[test]
+    fn gemini_is_never_a_computers_agent_or_remote_default() {
+        use crate::readiness::{Computer, EngineKnown, Reading};
+        use EngineKind::Openclaw;
+        let installed = EngineKnown {
+            installed: Some(Reading {
+                value: true,
+                read_ms: 0,
+            }),
+            ..EngineKnown::default()
+        };
+        let mut engine = lamp_engine_rig(vec![Openclaw], Some(Openclaw));
+        engine.set_readiness(BTreeMap::from([(
+            "desk".to_owned(),
+            Computer {
+                engines: BTreeMap::from([
+                    ("gemini".to_owned(), installed.clone()),
+                    ("grok".to_owned(), installed.clone()),
+                    ("hermes".to_owned(), installed),
+                ]),
+                ..Computer::default()
+            },
+        )]));
+        let agents = engine.computer_agents("desk");
+        assert!(!agents.contains(&EngineKind::Gemini), "{agents:?}");
+        // Grok the same (#10734).
+        assert!(!agents.contains(&EngineKind::Grok), "{agents:?}");
+        assert!(agents.contains(&EngineKind::Hermes), "{agents:?}");
+        assert_eq!(
+            engine
+                .remote_default_for("desk", "gemini")
+                .unwrap_err()
+                .code,
+            AGENT_NOT_THERE
+        );
+        assert_eq!(
+            engine.remote_default_for("desk", "grok").unwrap_err().code,
+            AGENT_NOT_THERE
+        );
+        assert!(engine.remote_default_for("desk", "hermes").is_ok());
+        assert!(EngineKind::Gemini.lamp_only() && !EngineKind::Codex.lamp_only());
+        assert!(EngineKind::Grok.lamp_only());
+    }
+
     /// #8697: a remote default is refused for the lamp's own target, a
     /// computer not among the targets, or an agent that computer is not
     /// known to have; nothing is kept. The computer's own engine (Codex on
@@ -10077,6 +10161,8 @@ mod tests {
             EngineKind::DevinCloud,
             EngineKind::Hermes,
             EngineKind::Openclaw,
+            EngineKind::Gemini,
+            EngineKind::Grok,
         ];
         for value in engine {
             match value {
@@ -10086,7 +10172,9 @@ mod tests {
                 | EngineKind::Devin
                 | EngineKind::DevinCloud
                 | EngineKind::Hermes
-                | EngineKind::Openclaw => {}
+                | EngineKind::Openclaw
+                | EngineKind::Gemini
+                | EngineKind::Grok => {}
             }
         }
         let vocabulary = [
@@ -10100,10 +10188,10 @@ mod tests {
         assert_eq!(
             (SCHEMA, vocabulary.as_str()),
             (
-                9,
+                11,
                 "dispatch: prepared queued attempting accepted pending not_sent uncertain cancelled invalidated; \
                  read: requested attempting finished failed; speech: claimed spoken uncertain; \
-                 close: attempting closed refused left failed handed_on; engine: codex claude opencode devin devin-cloud hermes openclaw"
+                 close: attempting closed refused left failed handed_on; engine: codex claude opencode devin devin-cloud hermes openclaw gemini grok"
             ),
             "a new stored value needs a `schema` bump (see SCHEMA): raise it, then write this line again"
         );

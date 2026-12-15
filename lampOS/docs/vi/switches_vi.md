@@ -1527,6 +1527,52 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
 
+## Gemini CLI cài khi bấm trong ứng dụng (#10676, không có công tắc)
+
+Không có công tắc riêng (quy tắc không thêm công tắc mới của người phụ trách
+sản phẩm, #10584): chỉ khi người dùng bấm cài trong ứng dụng (lệnh
+`engines.install` cho `gemini`) và OpenClaw đang bật (Node của nó chạy npm),
+lamp-update cài Gemini CLI ở vòng cập nhật kế tiếp: `@google/gemini-cli` 0.73.0
+và `@lydell/node-pty-linux-arm64` 1.1.0 bằng `npm ci` từ lockfile của bản build
+(kiểm SHA-256 và sha512), vào `/var/lib/lampos-gemini`, cùng `/usr/local/bin/gemini`
+chỉ chạy bên trong namespace riêng `/usr/local/lib/lampos/gemini-ns`. Không vòng
+nào tự cài. Nó đăng nhập qua bộ chuyển tiếp của đèn, không cần khoá cá nhân
+(#10688): namespace của nó đọc token của bộ chuyển tiếp, như của Codex và
+Claude Code, và đưa vào `GEMINI_API_KEY`; home của nó là một tmpfs mới mỗi
+lần chạy. Vòng cập nhật chỉ gỡ nó khi lamp-update
+không có Harness (`LAMP_HARNESS_AT_ONBOARDING` tắt), vì chỉ khi đó
+OpenClaw mới tắt; vòng đó gỡ mọi engine của nút bấm đang có (Codex, Claude
+Code và Gemini CLI như nhau) và, khi không còn engine nào,
+`lamp-skill-start-dir.service`, theo thiết kế; khi công tắc đó bật (mặc định của sản phẩm) thì không có gì gỡ nó, và khôi phục cài
+đặt gốc vẫn giữ chương trình (`npm/`) và tệp cài đặt. Nút gỡ trong ứng dụng
+(`engines.uninstall`, #9648) chưa có. Gói giải nén 98.895.589 B
+(`dist.unpackedSize` của npm cho 0.73.0); mức trống tối thiểu 2 GiB chưa đo
+trên đèn. Chỉ có code; ROW (cài bằng nút bấm
+trên đèn thử) chưa chạy.
+
+Chi tiết: [install.md](../install.md) mục "Gemini CLI on the lamp".
+
+## Grok cài khi bấm trong ứng dụng (#10734, không có công tắc)
+
+Không có công tắc riêng (quy tắc không thêm công tắc mới, #10584), như Gemini
+CLI: chỉ khi người dùng bấm cài trong ứng dụng (lệnh `engines.install` cho
+`grok`) và OpenClaw đang bật, lamp-update cài Grok (Grok Build của xAI) ở
+vòng cập nhật kế tiếp: một tệp nhị phân, `grok-1.0.98-linux-aarch64`
+(179.488.168 B), được `curl` tải với quyền `lampos` từ `https://x.ai/cli/` và
+chỉ được giữ khi kích thước và SHA-256 đúng với giá trị bản build tự ghim
+(xAI không công bố checksum; byte nào khác đều bị xoá, lỗi `pin_mismatch`),
+vào `/var/lib/lampos-grok`, cùng `/usr/local/bin/grok` chỉ chạy bên trong
+namespace riêng `/usr/local/lib/lampos/grok-ns`. Không vòng nào tự cài. Nó
+đăng nhập qua route Chat Completions sẵn có của bộ chuyển tiếp, không cần
+khoá xAI: namespace của nó đưa token của bộ chuyển tiếp vào
+`LAMP_HERMES_TOKEN`, được `env_key` trong config gọi tên, và bỏ
+`XAI_API_KEY`. Vòng cập nhật chỉ gỡ nó khi lamp-update không có Harness
+(`LAMP_HARNESS_AT_ONBOARDING` tắt); khôi phục cài đặt gốc vẫn giữ tệp nhị phân
+và config. Mức trống tối thiểu 2 GiB chưa đo trên đèn. Chỉ có code; ROW
+chưa chạy.
+
+Chi tiết: [install.md](../install.md) mục "Grok on the lamp".
+
 ## Chờ phần còn lại sau "When I say X," (#10046, thuộc `unfinished_words`)
 
 Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy

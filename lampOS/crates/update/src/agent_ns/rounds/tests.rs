@@ -691,7 +691,7 @@ fn a_failed_look_keeps_the_wrapper_and_is_said_once() {
     assert!(wrapper::ours(root.path(), "codex"));
 }
 
-/// #9646, #9647: Codex or Claude Code installed on the app's tap keeps its
+/// #9646, #9647, #10676: an agent installed on the app's tap keeps its
 /// own installer's wrapper with the switch on, Harness saying it is
 /// installed: never written over by this namespace's, said once. With
 /// that wrapper gone, the engine is written as before.
@@ -702,7 +702,12 @@ fn a_tap_installs_wrapper_is_never_written_over() {
         fs::write(at(root.path(), tap.wrapper), tap.wrapper_text).unwrap();
     }
     let mut before = Said::default();
-    let said = look(&[("codex", "installed"), ("claude", "installed")]);
+    let said = look(&[
+        ("codex", "installed"),
+        ("claude", "installed"),
+        ("gemini", "installed"),
+        ("grok", "installed"),
+    ]);
     let (written, lines) = run(root.path(), &said, &mut before, &mut wrapper_found);
     assert!(written.is_empty(), "{written:?}");
     for tap in crate::tap_install::ENGINES {
@@ -711,7 +716,7 @@ fn a_tap_installs_wrapper_is_never_written_over() {
             tap.wrapper_text
         );
     }
-    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines.len(), 4, "{lines:?}");
     let (_, again) = run(root.path(), &said, &mut before, &mut wrapper_found);
     assert!(again.is_empty(), "said once: {again:?}");
     // The tap install's wrapper gone: written as any engine's.

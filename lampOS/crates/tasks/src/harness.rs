@@ -138,6 +138,20 @@ pub enum EngineKind {
     /// 0.6.52 it was `--message "<prompt>"` (Harness CLI 0.6.11 and up).
     /// Like Hermes, a target only on the lamp itself.
     Openclaw,
+    /// Gemini CLI (#10676), installed on the lamp by the app's tap
+    /// (lamp-update's `gemini_install`) and run by lamp-tasks itself, one
+    /// headless process per turn (`crate::direct`), as Codex and Claude
+    /// Code are there. A lamp's own engine only, never a computer target
+    /// ([`EngineKind::lamp_only`]). No permission modes are sent to Harness
+    /// for it.
+    Gemini,
+    /// Grok (xAI's Grok Build CLI, #10734), as Gemini CLI: installed on the
+    /// lamp by the app's tap (lamp-update's `grok_install`), run by
+    /// lamp-tasks itself, one headless process per turn (`crate::direct`),
+    /// a lamp's own engine only ([`EngineKind::lamp_only`]). Harness hands
+    /// it no first prompt, and no permission modes are sent to Harness for
+    /// it.
+    Grok,
 }
 
 impl EngineKind {
@@ -150,6 +164,8 @@ impl EngineKind {
             Self::DevinCloud => "devin-cloud",
             Self::Hermes => "hermes",
             Self::Openclaw => "openclaw",
+            Self::Gemini => "gemini",
+            Self::Grok => "grok",
         }
     }
 
@@ -164,6 +180,8 @@ impl EngineKind {
             Self::DevinCloud => "Devin Cloud",
             Self::Hermes => "Hermes",
             Self::Openclaw => "OpenClaw",
+            Self::Gemini => "Gemini CLI",
+            Self::Grok => "Grok",
         }
     }
 
@@ -191,14 +209,30 @@ impl EngineKind {
         matches!(self, Self::Hermes | Self::Openclaw)
     }
 
+    /// Whether the agent is a lamp's own engine only, never a computer's
+    /// target, its remote default or a named agent routed to a computer
+    /// (Gemini CLI, #10676, and Grok, #10734: a computer's Harness may
+    /// report `gemini` or `grok`, but work is never handed to it there).
+    pub fn lamp_only(self) -> bool {
+        matches!(self, Self::Gemini | Self::Grok)
+    }
+
     /// Whether the agent has Harness's permission modes. Devin, Hermes and
     /// OpenClaw have none: Harness leaves the mode out for them and refuses one they are
     /// sent (`INVALID_PERMISSION_MODE`; openharness `cli/src/lib/newCommand.ts`,
-    /// `PERMISSION_MODES`), so they open in their own default.
+    /// `PERMISSION_MODES`), so they open in their own default. Gemini CLI
+    /// (#10676) and Grok (#10734) are sent none either: lamp-tasks runs
+    /// them directly, and a mode Harness may not take is never risked for
+    /// them.
     fn has_modes(self) -> bool {
         !matches!(
             self,
-            Self::Devin | Self::DevinCloud | Self::Hermes | Self::Openclaw
+            Self::Devin
+                | Self::DevinCloud
+                | Self::Hermes
+                | Self::Openclaw
+                | Self::Gemini
+                | Self::Grok
         )
     }
 

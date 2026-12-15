@@ -212,6 +212,8 @@ fn agent(engine: &str) -> &str {
     match engine {
         "claude" => "Claude Code",
         "codex" => "Codex",
+        "gemini" => "Gemini CLI",
+        "grok" => "Grok",
         // Devin Cloud's name on the bus (#1854).
         "devin_cloud" => "Devin",
         other => other,
@@ -1054,6 +1056,8 @@ mod tests {
     fn devin_cloud_is_told_as_devin() {
         assert_eq!(agent("devin_cloud"), "Devin");
         assert_eq!(agent("claude"), "Claude Code");
+        assert_eq!(agent("gemini"), "Gemini CLI");
+        assert_eq!(agent("grok"), "Grok");
     }
 
     #[test]

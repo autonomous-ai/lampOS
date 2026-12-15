@@ -3372,6 +3372,8 @@ pub(crate) fn process_direct(
     let quiet: lamp_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
     let session: Box<dyn DirectSession> = match engine {
         EngineKind::Codex => Box::new(lamp_agent_gateway::codex::session(cfg).with_logger(quiet)),
+        EngineKind::Gemini => Box::new(lamp_agent_gateway::gemini::session(cfg).with_logger(quiet)),
+        EngineKind::Grok => Box::new(lamp_agent_gateway::grok::session(cfg).with_logger(quiet)),
         _ => Box::new(lamp_agent_gateway::claude::session(cfg).with_logger(quiet)),
     };
     let stop = Arc::new(AtomicBool::new(false));
@@ -3494,7 +3496,14 @@ pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script:
 /// plain one is refused, lamp-update's namespaced one is let through.
 #[test]
 fn the_lamps_codex_and_claude_sessions_are_gated_on_the_namespaced_wrapper() {
-    for engine in [EngineKind::Codex, EngineKind::Claude] {
+    // Gemini CLI's (#10676) and Grok's (#10734) the same, with no switch of
+    // their own.
+    for engine in [
+        EngineKind::Codex,
+        EngineKind::Claude,
+        EngineKind::Gemini,
+        EngineKind::Grok,
+    ] {
         let root = tempfile::tempdir().unwrap();
         set_test_root(Some(root.path().to_path_buf()));
         let gate = process_config(engine)
@@ -3524,7 +3533,12 @@ fn the_lamps_codex_and_claude_sessions_are_gated_on_the_namespaced_wrapper() {
 /// switch never puts an agent outside a namespace on a skill's run.
 #[test]
 fn codex_and_claude_take_runs_only_through_the_namespaced_wrapper() {
-    for engine in [EngineKind::Codex, EngineKind::Claude] {
+    for engine in [
+        EngineKind::Codex,
+        EngineKind::Claude,
+        EngineKind::Gemini,
+        EngineKind::Grok,
+    ] {
         let root = tempfile::tempdir().unwrap();
         set_test_root(Some(root.path().to_path_buf()));
         let wrapper = fenced_wrapper(engine);
@@ -3805,7 +3819,12 @@ fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrappe
 /// keeps it closed, in words naming the wrapper.
 #[test]
 fn the_fence_gate_closes_on_the_plain_tap_wrapper() {
-    for engine in [EngineKind::Codex, EngineKind::Claude] {
+    for engine in [
+        EngineKind::Codex,
+        EngineKind::Claude,
+        EngineKind::Gemini,
+        EngineKind::Grok,
+    ] {
         let root = tempfile::tempdir().unwrap();
         set_test_root(Some(root.path().to_path_buf()));
         let why = fence_gate(engine).unwrap_err();
@@ -3821,4 +3840,66 @@ fn the_fence_gate_closes_on_the_plain_tap_wrapper() {
         assert_eq!(fence_gate(engine), Ok(()));
         set_test_root(None);
     }
+}
+
+/// #10676: Gemini CLI is a direct per-turn engine: its slot,
+/// label and gateway engine are its own, every per-turn check reads it
+/// ([`per_turn`]), and a skill run's words tell it to wait for the
+/// launcher in the foreground, as Codex's and Claude Code's.
+#[test]
+fn gemini_is_a_direct_per_turn_engine() {
+    assert!(ENGINES.contains(&EngineKind::Gemini));
+    assert!(per_turn(EngineKind::Gemini));
+    assert!(!per_turn(EngineKind::Hermes) && !per_turn(EngineKind::Openclaw));
+    assert!(slot(EngineKind::Gemini).is_some());
+    assert_eq!(label(EngineKind::Gemini), "Gemini CLI");
+    assert_eq!(
+        engine_kind(lamp_agent_gateway::Engine::Gemini),
+        EngineKind::Gemini
+    );
+    assert_eq!(
+        process_config(EngineKind::Gemini).unwrap().work_dir,
+        Path::new("/var/lib/lampos-gemini/work")
+    );
+    assert!(
+        skill_words(EngineKind::Gemini, "run it", Duration::from_secs(60))
+            .ends_with(FOREGROUND_WORDS)
+    );
+    assert_eq!(
+        lamp_agent_gateway::gemini::LAUNCHER,
+        crate::skill_start::LAUNCHER
+    );
+}
+
+/// #10734: Grok is a direct per-turn engine as Gemini CLI: its slot,
+/// label and gateway engine are its own, every per-turn check reads it
+/// ([`per_turn`]), its work root is lamp-update's `grok_install::WORK`,
+/// and a skill run's words tell it to wait for the launcher in the
+/// foreground.
+#[test]
+fn grok_is_a_direct_per_turn_engine() {
+    assert!(ENGINES.contains(&EngineKind::Grok));
+    assert!(per_turn(EngineKind::Grok));
+    assert!(slot(EngineKind::Grok).is_some());
+    assert!(!std::ptr::eq(
+        slot(EngineKind::Grok).unwrap(),
+        slot(EngineKind::Gemini).unwrap()
+    ));
+    assert_eq!(label(EngineKind::Grok), "Grok");
+    assert_eq!(
+        engine_kind(lamp_agent_gateway::Engine::Grok),
+        EngineKind::Grok
+    );
+    assert_eq!(
+        process_config(EngineKind::Grok).unwrap().work_dir,
+        Path::new("/var/lib/lampos-grok/work")
+    );
+    assert!(
+        skill_words(EngineKind::Grok, "run it", Duration::from_secs(60))
+            .ends_with(FOREGROUND_WORDS)
+    );
+    assert_eq!(
+        lamp_agent_gateway::grok::LAUNCHER,
+        crate::skill_start::LAUNCHER
+    );
 }

@@ -84,14 +84,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--reply-named" => reply_named = true,
             "--engines-from-machines" => engines_from_machines = true,
             "--targets-from-machines" => {
-                let engine = args
-                    .next()
-                    .ok_or("--targets-from-machines needs claude, codex or opencode")?;
+                // A computer's engine; Gemini CLI and Grok are the lamp's own
+                // only (`EngineKind::lamp_only`, #10676, #10734), so each is
+                // refused here as `read_targets` refuses it for a computer.
+                const NEEDS: &str = "--targets-from-machines needs claude, codex, opencode, devin, devin-cloud, hermes or openclaw (never gemini or grok, the lamp's own only)";
+                let engine = args.next().ok_or(NEEDS)?;
                 from_machines = Some(
                     serde_json::from_value::<lamp_tasks::harness::EngineKind>(
                         serde_json::Value::String(engine),
                     )
-                    .map_err(|_| "--targets-from-machines needs claude, codex or opencode")?,
+                    .ok()
+                    .filter(|engine| !engine.lamp_only())
+                    .ok_or(NEEDS)?,
                 );
             }
             "--dir" => dir = Some(PathBuf::from(args.next().ok_or("--dir needs a path")?)),
@@ -200,11 +204,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             // The work folder is under `lampos`'s (Harness's) home.
             lamp: lamp_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)).map(
                 |side| lamp_tasks::runtime::LampSide {
-                    // Codex and Claude Code are the lamp's engines while their
-                    // wrapper is here (#9646, #9647).
+                    // Codex, Claude Code, Gemini CLI and Grok are the lamp's
+                    // engines while their wrapper is here (#9646, #9647,
+                    // #10676, #10734).
                     direct: vec![
                         lamp_tasks::harness::EngineKind::Codex,
                         lamp_tasks::harness::EngineKind::Claude,
+                        lamp_tasks::harness::EngineKind::Gemini,
+                        lamp_tasks::harness::EngineKind::Grok,
                     ],
                     ..side
                 },

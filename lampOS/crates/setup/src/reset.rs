@@ -548,6 +548,17 @@ pub struct AgentFolder {
 ///   exactly the install's text: a person's sessions, history, logins and
 ///   anything else go; the work root `work` (`codex_install::WORK`,
 ///   `claude_install::WORK`: each spoken turn's folder, #9671) kept,
+///   emptied;
+/// - Gemini CLI's folder (`gemini_install::PLACE`, #10676), as theirs:
+///   `npm` and `home` kept, `home` only with its settings
+///   `.gemini/settings.json` written again as the install's text (no sign-in is
+///   kept there: Gemini CLI signs in with the forwarder token its
+///   namespace gives it, #10688, its home a fresh tmpfs each run; anything
+///   else goes), `work` kept, emptied;
+/// - Grok's folder (`grok_install::PLACE`, #10734), the same: `bin` (its
+///   one binary) and `home` kept, `home` only with its `config.toml`
+///   written again as the install's text (Grok signs in with the forwarder
+///   token its namespace gives it, never a key on disk), `work` kept,
 ///   emptied.
 ///
 /// Beside them, the Hermes a pin change moved aside
@@ -555,7 +566,7 @@ pub struct AgentFolder {
 /// whole: it holds the old Hermes's sessions, memories and keys; so is the
 /// one a pin bump cut off before its rename left staged
 /// (`hermes_install::STAGE`), with the person's state carried into it.
-pub const AGENT_FOLDERS: [AgentFolder; 12] = [
+pub const AGENT_FOLDERS: [AgentFolder; 17] = [
     AgentFolder {
         folder: "/var/lib/lampos-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
@@ -640,6 +651,31 @@ pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
         folder: "/var/lib/lampos-claude/home",
         keep: &[".claude.json"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-gemini",
+        keep: &["npm", "home"],
+        empty: &["work"],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-gemini/home",
+        keep: &[".gemini"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: lamp_update::gemini_install::SETTINGS_DIR,
+        keep: &["settings.json"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-grok",
+        keep: &["bin", "home"],
+        empty: &["work"],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-grok/home",
+        keep: &["config.toml"],
         empty: &[],
     },
 ];
@@ -974,7 +1010,7 @@ fn walk_agents(
             },
         )?);
     }
-    // Codex's and Claude Code's one file each, as their install writes it.
+    // Codex's, Claude Code's, Gemini CLI's and Grok's one file each, as their install writes it.
     for (folder, name, cut) in [
         (
             lamp_update::codex_install::HOME,
@@ -984,6 +1020,14 @@ fn walk_agents(
         ),
         (lamp_update::claude_install::HOME, ".claude.json", |_| {
             Some(lamp_update::claude_install::SEED_TEXT.as_bytes().to_vec())
+        }),
+        (
+            lamp_update::gemini_install::SETTINGS_DIR,
+            "settings.json",
+            |_| Some(lamp_update::gemini_install::CONFIG_TEXT.as_bytes().to_vec()),
+        ),
+        (lamp_update::grok_install::HOME, "config.toml", |_| {
+            Some(lamp_update::grok_install::CONFIG_TEXT.as_bytes().to_vec())
         }),
     ] {
         removed += usize::from(kept.cut(

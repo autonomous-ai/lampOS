@@ -252,7 +252,7 @@ lamp says so.
 | `quiet.set` (`{"on": false}`, or `{"on": true, "from": "HH:MM", "to": "HH:MM"}`) | with `LAMP_SETTINGS_CHANGE=on`, as the other settings changes: the owner's quiet hours, off by default. On, the lamp keeps quiet from `from` to `to` local each day (across midnight when `to` comes first; the two times differ). Answered `starting`, then setup's change helper keeps it (`{"quiet_hours": "HH:MM-HH:MM"}` writes `/etc/lampOS/setup/quiet-hours`, `{"quiet_hours": "off"}` removes it) and its result follows, `{"on", "from", "to"}`; anything else is refused with nothing asked. Nothing restarts: every part reads the file at each check (`lamp_local_time::quiet_window`) |
 | `quiet.get` (`{}`) | with the same switch: the owner's quiet hours as kept, answered at once, `{"on", "from", "to"}`; off says the window the app offers, 22:00 to 07:00, so a switch turned on starts there |
 | `update.now` (`{}`) | with `LAMP_UPDATE_NOW=on` (#7517, "Update now" below): the owner's Update now. Between rounds it starts one; a round waiting for its quiet moment (`update.status`'s `round.waiting` `quiet`) is taken over. Either way the switch waits for no quiet moment, only the voice's moment to say so (`round.waiting` `give_way`, at most 10 s). `update.status`'s object with `"check": "started"`, or `failure` with `the lamp is being set up; it updates by itself once setup is done` (the walk under way), `a round is running` (any other moment of a round, or a second tap), `the lamp could not mark the ask; try again`, or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
-| `engines.install` (`{"engine": "hermes"}`, `"openclaw"`, `"codex"` or `"claude"`) | always (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes, OpenClaw, Codex and Claude Code), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
+| `engines.install` (`{"engine": "hermes"}`, `"openclaw"`, `"codex"`, `"claude"`, `"gemini"` or `"grok"`) | always (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes, OpenClaw, Codex, Claude Code, Gemini CLI and Grok), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.default` (`{"engine": "<engine>"}`, any engine Harness reports on the lamp) | always, as `engines.install` (#6492, "The lamp's default agent" below): the owner's choice of the lamp's default agent, handed to lamp-tasks (`app_engine_default`). `{"default": "<engine>", "chosen_in_app": true, "gateway"?, "gateway_reason"?, "gateway_at_unix_ms"?}` (the gateway's fields as `update.status` gives them, #9210), or `failure` with lamp-tasks' code and a `message` the app shows: `engine_unknown` (an empty or missing name, refused here before lamp-tasks is asked, or a name lamp-tasks does not know; "That isn't an agent this lamp knows."), `engine_not_installed` ("That engine isn't installed on the lamp."), `engine_default_unsaved` (lamp-tasks could not keep it), or `unreachable` and other codes ("The lamp could not be reached just now. Try again in a moment."). Without the switches, V1's "not on this lamp" |
 | `mic.set` | `{"muted": false}` clears a sleep or the voice's software mute (#9036): lamp-cloud asks the voice's say socket `{"skill":"app","listen":true}` and answers `{"asked": true}` once the voice took the ask: that reply means only that the ask was served, not that the lamp is open; the app learns the outcome from `mic.get` (or `voice/mute`) once the clear is saved at the voice's next poll. Only lamp-cloud may ask it: the voice takes `skill: "app"` only from a peer in `lamp-cloud.service`'s cgroup (`say::Caller::Cloud`), since its user `lampos` is the skills' too; a voice not running, or one with no software mute, is the error. It never opens the privacy switch. Anything else, `{"muted": true}` among it, is refused: "the app can only unmute this lamp; its privacy switch is moved by hand" (controls.md, "The app's `mic.set`") |
 | `device.soft_reset` | refused until the owner says otherwise: a destructive act from anywhere is the owner's call |
@@ -951,10 +951,16 @@ ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS,
 `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`:
 https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895) and
 OpenClaw is on (under Harness, always since #10300; `docs/install.md`,
-"Codex and Claude Code on the lamp").
+"Codex and Claude Code on the lamp"). `gemini` (#10676) is said the same
+way, from `gemini-install.json`, but with no switch (the owner's
+no-new-flags rule, #10584): only OpenClaw on, so it is `off` only on a
+`serve` with no Harness (`LAMP_HARNESS_AT_ONBOARDING` off;
+`docs/install.md`, "Gemini CLI on the lamp"; its ROW is owed); `grok`
+(#10734) the same, from `grok-install.json` (`docs/install.md`, "Grok on
+the lamp"; its ROW is owed).
 Otherwise one Harness says installed stays as Harness says it, and one
 Harness says anything else of is `off`; lamp-cloud answers a tap for a
-`codex` or `claude` that is `off` with `no such agent on this lamp`
+`codex`, `claude`, `gemini` or `grok` that is `off` with `no such agent on this lamp`
 (`update::TAP_ONLY`), as for an engine the lamp does not have. Each
 is installed only on a tap: with no tap a missing one stays
 `not_installed`, a failed one `failed`, and no round tries again. Their
@@ -1004,8 +1010,8 @@ missing one. lamp-cloud reads the kept status first: only an agent whose
 this lamp`, `not installable from the app on this build` (one with no
 installer in this build, as every engine but Hermes and OpenClaw: the list
 is Harness's, the installers are this build's; lamp-cloud's `INSTALLABLE`
-and lamp-update's `engines::INSTALLABLE` are `hermes`, `openclaw`, `codex`
-and `claude`) or `the
+and lamp-update's `engines::INSTALLABLE` are `hermes`, `openclaw`, `codex`,
+`claude`, `gemini` and `grok`) or `the
 agent is not missing or failed`. It says one
 `update/engine_install` (`lamp_msgs::EngineInstallAsk`, a stream nothing
 keeps), at most one a minute (`EngineInstallAsk::AGAIN_AFTER`, `asked less
@@ -1014,9 +1020,9 @@ check` when no running lamp-update reads it; the reply is
 `{"install": "started"}`. `lamp-update serve` (with its own switch on)
 hears it beside the app's checks: a tap for Hermes, on and missing or
 failed, ends the wait between rounds (one said during a round is kept), and
-the status says `waiting`; a tap for OpenClaw, Codex or Claude Code the
+the status says `waiting`; a tap for OpenClaw, Codex, Claude Code, Gemini CLI or Grok the
 same, each agent with its own minute (Codex and Claude Code only with their
-switch `tap`; else refused by lamp-cloud as above, or dropped with a line). An unknown engine, an agent off, or one not missing is dropped
+switch `tap`, Gemini CLI and Grok with no switch, #10676, #10734; else refused by lamp-cloud as above, or dropped with a line). An unknown engine, an agent off, or one not missing is dropped
 with a journal line. A tap for OpenClaw opens `Window::Asked` for the next
 round's OpenClaw step in the same way, which takes its turn after Hermes's
 in Harness's one-shot. The next round's Hermes step then
@@ -3813,6 +3819,7 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   Hermes' own ports (8642, 8645).
 - **What:** only `POST /v1/deepseek/chat/completions`, to
   `<relay>/chat/completions`, `POST /v1/deepseek/responses` (Codex, below),
+  Claude Code's and Gemini CLI's paths (below),
   and `GET /v1/deepseek/models`, to `<relay>/models`, with the voice's key
   as the bearer. The answer is sent
   back as it comes (chunked, so a streamed Server-Sent Events answer reaches
@@ -3871,6 +3878,70 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   is answered here, not upstream, as a guess: a token per four bytes of
   the system, messages and tools (Claude Code reads it for its context
   meter only).
+- **Gemini CLI** (Google's Gemini API, `lamp_cloud::hermes_llm::gemini`,
+  #10676): with `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:7741/v1/deepseek`
+  and the token as `GEMINI_API_KEY` (sent as `x-goog-api-key`; it, the
+  bearer or `x-api-key` holding the token is enough), Gemini CLI signs in
+  with no key of the person's own. Its paths carry the model, so they are
+  matched by the prefix `/v1/deepseek/v1beta/models/`: `POST
+  …/{model}:generateContent` (one JSON answer; Gemini CLI 0.73.0's model
+  router classifier) and `POST …/{model}:streamGenerateContent?alt=sse`
+  (the turn) are made a chat for `deepseek-flash` and sent as one, on the
+  same path as any chat (the relay or the person's own model, the
+  fallback, the bounds and the journal line); `POST …/{model}:countTokens`
+  (Gemini CLI asks it only for a turn carrying media) is answered here as
+  a guess, a token per four bytes of the contents, system instruction and
+  tools. Another method under the prefix is 404, another HTTP method 405.
+  Taken from the request: `systemInstruction`; `contents`' `text`,
+  `functionCall` and `functionResponse` parts (a call with no `id` gets
+  one, and its response is matched to it by name); a model turn's
+  `thought` text as DeepSeek's `reasoning_content`; `tools`'
+  `functionDeclarations` (`parametersJsonSchema`, else `parameters` with
+  Gemini's upper-case types made JSON Schema's; Google's own tools such as
+  search are dropped); `toolConfig`'s mode (`ANY` as `required`, or the one
+  allowed function; `NONE` as `none`); `generationConfig`'s `temperature`,
+  `topP`, `stopSequences` and `maxOutputTokens` (capped at 8192). A
+  `responseMimeType` of `application/json` (the classifier's) asks the
+  chat for `response_format: json_object`, its `responseJsonSchema` or
+  `responseSchema` written into the system message. Media parts are a
+  one-line note; `topK`, `thinkingConfig`, `candidateCount` and safety
+  settings are not passed. The answer: Gemini's `GenerateContentResponse`,
+  `candidates[0].content.parts` with the text as it comes and the
+  reasoning as `thought` parts; the function calls whole, with
+  `finishReason` (`stop` and `tool_calls` as `STOP`, `length` as
+  `MAX_TOKENS`, `content_filter` as `SAFETY`) and `usageMetadata`, in the
+  last chunk; the model asked said back as `modelVersion`. The reasoning
+  of a turn that calls a function is kept in the first call's
+  `thoughtSignature` (Gemini CLI keeps it in its history), so it goes
+  back as `reasoning_content`. A stream is `data:` lines; else one JSON.
+  U+2028 and U+2029 go out escaped (`\u2028`, `\u2029`): the SDK's
+  line regex `.` stops at them, so a raw one would stall the stream.
+  An upstream refusal is Google's error JSON (`code`, `message`,
+  `status`) with its status; an error in the stream, a cut answer or one
+  ending with no `finish_reason` is Google's `error` JSON sent bare, with
+  no `data:` (`@google/genai` 1.30.0 throws an API error for a read that
+  is that JSON alone, and throws an incomplete segment for one left in
+  its buffer; a `data:` line holding it would read as an empty answer, a
+  finished turn after a tool result), so it is never a finished turn. A
+  stream cut only after its `finish_reason` was all received and ends as
+  a finished one.
+  `streamGenerateContent` is always answered as Server-Sent Events, its
+  query dropped: one asked without `alt=sse` gets SSE too, not Google's
+  JSON array (Gemini CLI always asks `alt=sse`). Not served: the key as a
+  `?key=` query, and Gemini's other methods (embeddings, cached contents,
+  files, the model list). **Context:** Gemini CLI compresses its history
+  only at `model.compressionThreshold` (default 0.5) of its model's
+  context, 1,048,576 tokens for any Gemini model name, about 524K tokens,
+  while DeepSeek's chat holds about 128K (`HERMES_CONTEXT_TOKENS`,
+  `crates/tasks/src/direct.rs`) and the forwarder takes a body
+  of at most 2 MiB; so a long session's request would be refused before
+  Gemini CLI compresses. The lamp's Gemini CLI settings (`settings.json`,
+  #10685) set `"model": {"compressionThreshold": 0.1}` (about 104,858
+  tokens, under DeepSeek's context with room for the 8,192-token answer);
+  this route does not set it. Tests: `hermes_llm::gemini::tests`,
+  `gemini_clis_stream_goes_as_a_chat_and_comes_back_as_geminis`,
+  `gemini_clis_generate_content_is_one_json_answer`,
+  `gemini_count_tokens_is_answered_here_and_wrong_asks_are_refused`.
 - **Billing:** Hermes' requests go on the voice's key, so the relay bills
   and attributes them to the lamp exactly as it does the voice's own
   DeepSeek turns; it can't tell the two apart.

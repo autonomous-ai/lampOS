@@ -3379,7 +3379,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      as `lampos` with `RuntimeDirectory=lampos-skill-start`, 0755, kept
      past a stop, before lamp-tasks) and starts it while the folder is
      missing, so lamp-tasks' skill-start server binds on a lamp that runs
-     neither gateway. Once neither agent is there the unit is taken out;
+     neither gateway. Once no agent of the tap's is there the unit is taken out;
      the empty folder stays until the next boot.
    - **Model route:** lamp-cloud's forwarder,
      `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's
@@ -3428,6 +3428,141 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      skill-start folder on a tap-only lamp; the config pinned read-only
      and the home fresh; only the folder a turn starts in writable, links
      and `..` resolved).
+
+   **Gemini CLI on the lamp** (#10676, step 1 of Gemini as the brain:
+   install on the app's tap; `crates/update/src/gemini_install.rs`, one
+   more `tap_install` engine). Installed, removed, recorded, refreshed and
+   namespaced exactly as Codex and Claude Code above; only what differs:
+   - **No switch** (the owner's no-new-flags rule, #10584;
+     `Engine::switch` empty, `tap_install::switched_on`): the person's tap
+     is its one gate, with OpenClaw on for its Node. Never installed by a
+     round on its own. With no switch to turn off, a round takes it out
+     (the same one-shot removal) only when OpenClaw is off for that `serve`,
+     which happens only with no Harness: `LAMP_HARNESS_AT_ONBOARDING` off
+     (`main.rs`: Harness is `on = acts && wanted.on`, OpenClaw needs it, and
+     every tap engine needs OpenClaw). That round takes out EVERY tap engine
+     there, Codex, Claude Code and Gemini CLI alike, switch or no switch,
+     and once none is left, `lamp-skill-start-dir.service` and its wants
+     link (`tap_install::after_round_off`); this is the product's design,
+     not Gemini's alone. With it on (the product default), nothing takes Gemini CLI out, and a
+     factory reset keeps its program (`npm/`) and settings (`setup.md`). An
+     uninstall from the app needs a new `engines.uninstall` (#9648), not
+     built here. Its ROW
+     (install by tap on a test lamp) is owed before it ships. The app's
+     `engines.install` for `gemini` (Harness's engine id) marks it pending;
+     lamp-cloud's `update::INSTALLABLE` and `update::TAP_ONLY` name it, and
+     `engines` lists it for the app (`not_installed` until a tap), as Codex
+     and Claude Code. `engines.default` takes `gemini` as any engine
+     (lamp-cloud keeps no list; lamp-tasks decides).
+   - **Pinned:** `@google/gemini-cli` 0.73.0 (the bundle, entry
+     `bundle/gemini.js`; 98,895,589 B unpacked, the npm registry's
+     `dist.unpackedSize` for 0.73.0)
+     and `@lydell/node-pty-linux-arm64` 1.1.0, the prebuilt linux-arm64
+     build of its terminal library (no install script needed), from
+     `crates/update/gemini/`'s lockfile (its other optional packages,
+     `node-pty`, `@github/keytar` and the other platforms' builds, are
+     left unbuilt or skipped by `--ignore-scripts` and npm's platform
+     check; Gemini CLI runs without them). Run by OpenClaw's Node, shown
+     read-only, as Codex's. Same floors (2 GiB of disk: a floor above the
+     package's 98,895,589 B unpacked, by the registry's `dist.unpackedSize`
+     for 0.73.0; the install itself not yet measured on a lamp).
+   - **Where:** `/var/lib/lampos-gemini` (`npm/`, `home/`, `work/`),
+     `/usr/local/bin/gemini`, `/usr/local/lib/lampos/gemini-ns`; records
+     `gemini-install.json`, `gemini-ask.json`, `gemini.lock`. It came with
+     its namespace, so it has no earlier wrapper to replace.
+   - **Signs in through the lamp's forwarder, no personal key** (the Lead
+     on #10676; the route is #10688, which this needs): its namespace reads
+     lamp-cloud's forwarder token before `/var/lib` is hidden, exactly as
+     Codex's and Claude Code's, and gives it as `GEMINI_API_KEY`
+     (`Engine::token_env`), never in a file; `GOOGLE_GEMINI_BASE_URL` is
+     the forwarder (`http://127.0.0.1:7741/v1/deepseek`), whose route checks
+     `x-goog-api-key` against that token as Codex's and Claude Code's check
+     their bearer; `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT` and
+     `GOOGLE_GENAI_USE_VERTEXAI` are unset. With no token the namespace
+     fails (`no forwarder token`), as theirs. Its settings are its user
+     settings, `home/.gemini/settings.json` (root's text, written from the
+     script into the fresh home, its `.gemini` made first, and bound
+     read-only; Gemini CLI makes the rest of `.gemini` as it runs). Not
+     system settings (`GEMINI_CLI_SYSTEM_SETTINGS_PATH`): Gemini CLI 0.73.0
+     skips a system settings file not owned by uid 0
+     (`core/src/utils/security.ts`), and inside the namespace's user
+     namespace root's file is not, so the sign-in was lost, the auth type
+     fell to the gateway one `GOOGLE_GEMINI_BASE_URL` implies, which its
+     `validateAuthMethod` (`cli/src/config/auth.ts`) has no case for, and
+     `gemini -p` exited 41 before any request (#10685's ROW on Finn). They
+     select the API-key sign-in (`security.auth.selectedType`
+     `gemini-api-key`), set `model.compressionThreshold` to 0.1, and turn
+     off auto-update and its notice, usage statistics and telemetry;
+     `GEMINI_TELEMETRY_ENABLED=false` too. Why 0.1: Gemini CLI takes the
+     model for a Gemini one with about a million tokens of context and
+     compresses the conversation at that fraction of it, about 105K
+     tokens, under the ~128K DeepSeek has behind the forwarder (#10688's
+     review).
+   - **Runs tasks** (step 2): lamp-tasks' direct Gemini CLI engine
+     (`EngineKind::Gemini`, `lamp_agent_gateway::gemini`; docs/tasks.md,
+     "Gemini CLI runs directly") runs each turn through this wrapper, so
+     once installed the app may make it the lamp's default agent. An
+     uninstall tap is #9648's, as for Codex and Claude Code.
+
+   **Grok on the lamp** (#10734, xAI's official Grok Build CLI, the same
+   shape as Gemini CLI's step 1; `crates/update/src/grok_install.rs`, one
+   more `tap_install` engine). Installed, removed, recorded, refreshed and
+   namespaced exactly as Gemini CLI above; only what differs:
+   - **One binary, not npm** (`tap_install::Binary`, `Engine::binary`):
+     Grok Build 1.0.98 (built 1 Dec 2026), the statically linked
+     `grok-1.0.98-linux-aarch64`, 179,488,168 B, from
+     `https://x.ai/cli/grok-1.0.98-linux-aarch64` (the place xAI's own
+     `install.sh` fetches it). It needs no Node. xAI publishes no checksum
+     or signature for it (`.sha256` and `.sig` are 404), so the build pins
+     its size and **a SHA-256 of our own**,
+     `3b8c74a2131245730738765e2a15699f594f067e74cfd4121352062cd4915a20`,
+     taken on the Mac Studio at 2026-12-15T08:24:06Z from that URL and from
+     its mirror
+     `https://storage.googleapis.com/grok-build-public-artifacts/cli/grok-1.0.98-linux-aarch64`,
+     both the same bytes (`grok_install::SHA256` says where and when). The
+     one-shot runs `curl -q` (https only, at most the pinned size) **as
+     `lampos`** into `bin/grok-1.0.98-linux-aarch64.download`, then root
+     reads it back by descriptor with no link followed: a regular file of
+     exactly the pinned size and SHA-256 is made 0755, synced and renamed
+     to `bin/grok-1.0.98-linux-aarch64` (the name must then still be that
+     file), and anything else in `bin/` (an earlier version's binary) is
+     taken out; it stays `lampos`'s, as an npm agent's tree does. **Any
+     mismatch is taken out and the
+     install fails `pin_mismatch`**, with no wrapper written; a failed fetch
+     is `installer`. A round finds it there by its size alone (the hash was
+     checked when it was fetched). A new version needs a new hash taken the
+     same way. Same floors (2 GiB of disk: a floor, the install itself not
+     yet measured on a lamp).
+   - **No switch**, as Gemini CLI: the person's tap is its one gate, with
+     OpenClaw on; taken out by a round only with no Harness
+     (`LAMP_HARNESS_AT_ONBOARDING` off). The app's `engines.install` for
+     `grok` marks it pending; lamp-cloud's `update::INSTALLABLE` and
+     `update::TAP_ONLY` name it, and `engines` lists it for the app
+     (`not_installed` until a tap).
+   - **Where:** `/var/lib/lampos-grok` (`bin/`, `home/`, `work/`),
+     `/usr/local/bin/grok`, `/usr/local/lib/lampos/grok-ns`; records
+     `grok-install.json`, `grok-ask.json`, `grok.lock`. No earlier wrapper.
+   - **Signs in through the lamp's forwarder, no xAI key** (the Lead on
+     #10734): its namespace reads lamp-cloud's forwarder token before
+     `/var/lib` is hidden, as Codex's, and gives it as `LAMP_HERMES_TOKEN`
+     only. Its config, `home/config.toml` (root's, written from the
+     script's own text into the fresh home and bound read-only;
+     `GROK_HOME` is that home), has one model, `[model.lamp]`, on the
+     forwarder's existing Chat Completions route (`base_url`
+     `http://127.0.0.1:7741/v1/deepseek`, `api_backend`
+     `chat_completions`, so `/v1/deepseek/chat/completions` with the
+     bearer, the route Hermes uses; no new route), its key named by
+     `env_key = "LAMP_HERMES_TOKEN"`, `context_window` 128000 (DeepSeek's
+     behind the forwarder), made the default (`[models] default`), with
+     auto-update and telemetry off. **The token is never put in
+     `XAI_API_KEY`:** Grok sends that key to xAI (its global fallback and
+     its model-list fetch), so the namespace unsets it and its old name
+     `GROK_CODE_XAI_API_KEY`. `GROK_TELEMETRY_ENABLED=false`,
+     `GROK_DISABLE_AUTOUPDATER=1` and `GROK_MEMORY=0` too. With no token the
+     namespace fails (`no forwarder token`). Through the forwarder the
+     model is DeepSeek's: Grok is the harness only.
+   - **Runs tasks:** lamp-tasks' direct Grok engine (`EngineKind::Grok`,
+     `lamp_agent_gateway::grok`; docs/tasks.md, "Grok runs directly").
 
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the

@@ -34,6 +34,8 @@ pub mod fetch;
 pub mod first_update;
 pub mod fixed_copy;
 pub mod gateway_keeper;
+pub mod gemini_install;
+pub mod grok_install;
 pub mod harness_install;
 mod head_touch;
 pub mod heat;
