@@ -9,7 +9,6 @@ mod local_comparison;
 mod local_fit;
 mod local_model;
 mod local_timing;
-mod pictures;
 mod policy;
 mod program;
 mod progress;

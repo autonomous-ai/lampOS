@@ -414,12 +414,11 @@ conversation, the lamp speaking, the name's score: `busy false false
 disagreement on it (Fourth's conditions on #705). Its line says `certain`
 and no failure, leaves out `asked` and `state`, and the model's health line
 is not moved by it. The cost: those questions' model answers are no longer
-logged for fitting, and with `--images` they get no picture question
-either. A rule
-decision carries no `follows_lamp`, so the voice reads its `stay_quiet` as
-the plain one; `--agreement` counts a following `stay_quiet` as a
-disagreement, so no such kind is named. Only the single asker: with
-`judges` the switch does nothing. The start line says `rule_decides=N`.
+logged for fitting. A rule decision carries no `follows_lamp`, so the
+voice reads its `stay_quiet` as the plain one; `--agreement` counts a
+following `stay_quiet` as a disagreement, so no such kind is named. Only
+the single asker: with `judges` the switch does nothing. The start line
+says `rule_decides=N`.
 Off unless set. Tests: `tests/it/policy.rs`,
 `a_kind_the_rule_decides_is_not_asked_and_others_are` and
 `a_rule_decision_leaves_the_models_health_as_it_was`; `main.rs`,
@@ -1472,148 +1471,40 @@ repeats it. Run it with the room quiet: lamp-policy's own askings would
 break the quiet spells. Tests: `the_connection_probe_asks_seven_ways_with_its_waits`
 and `the_probe_asks_only_what_went_to_a_judge_on_the_day`.
 
-## The lamp's picture with the question (#871, `--images`)
+## The lamp's picture with the question (#871, `--images`): gone (#10152)
 
-`lamp-policy --images MODEL [--sight-file ABSOLUTE_PATH]`, off unless set,
-shadow. As the policy sends each attention question, it hands the same
-utterance to a thread of its own, if that thread is free. **Only when the
-eyes see someone** is anything asked: what they see now, their newest list
-at most 2 s old, looked at when the asking begins and again at the moment
-the picture would be taken, never only when the utterance ended (the
-reviewer on #873: a question that waited in the queue while the person
-left, or a list gone stale, sends nothing; the utterance's own `seen` is
-still written in the line). on lamp-4ace on 2026-10-16 at 03:47 to 03:53, with nobody
-at the desk, `picture_person` came back 0.26 to 0.51 thirteen times while
-the eyes saw no face each time, so whether anyone is there is the eyes' to
-say (the first builder on #871). Otherwise the line says `no_face`, or
-`eyes_unknown` when the eyes said nothing fresh, and nothing is asked. The thread asks
-`MODEL` (`typesafe/jev-1.14`) twice at once, on two connections:
-- **without** the picture: the seven questions as sent on the day;
-- **with** the picture: the state with `picture` last, the seven questions,
-  and six about the picture, each its own simple question:
-  - `picture_person`: is anyone in the picture at all (first: on an empty
-    desk on lamp-4ace at 02:28 the others were answered near chance,
-    "two people talking" 0.62 to 0.69);
-  - `picture_faces_lamp`: is a person looking toward the camera;
-  - `picture_absorbed`: typing, reading, on a call, in headphones;
-  - `picture_talking_to_another`: two people facing each other;
-  - `picture_asks_with_a_look`: a wave, or a look that asks;
-  - `picture_away`: nobody at the desk, or asleep.
+`lamp-policy --images MODEL [--sight-file ABSOLUTE_PATH]` was a shadow
+from October. As each attention question was sent, it asked an images
+model (`typesafe/jev-1.14`) the same question twice at once, without the
+eyes' frame and with it and six questions about it, and wrote both to
+`pictures-YYYY-MM-DD.jsonl`. Nothing acted on it. Its picture was the
+eyes' private still, `/run/lampos-eyes/sight.jpg`, which #10152 retires:
+whatever reads pictures takes them from the bus topic `camera/image`. No
+product unit passed `--images`, so the shadow is gone, with its
+`--sight-file`, the picture's six questions and the decision client's
+way of sending a picture (TypeSafe's `assets` and its
+`TypeSafe-Danger-Zone-Images` header). A unit line that still names
+`--images` or `--sight-file` is refused at start as an unknown option
+(test: `main.rs`, `anything_else_is_refused_with_the_reason`). lamp-4ace's pinned unit still names both,
+for its pinned build.
 
-It writes one line for both to `pictures-YYYY-MM-DD.jsonl` in the log's
-folder. Nothing acts on it, and the decision is never late for it: an
-utterance that comes while the thread is still asking is passed over. Each
-picture question is a sign for later, one among the name, the room, the
-microphone's rise and the eyes' own count of faces turned to the lamp; none
-decides alone.
+What it showed on lamp-4ace (the first builder on #871):
+- 2026-10-16 at 02:28, nobody at the desk: the questions that take a
+  person for granted were answered near chance, "two people talking"
+  0.62 to 0.69, so they were read only given a person in the picture;
+- 03:47 to 03:53, nobody at the desk: `picture_person` came back 0.26 to
+  0.51 thirteen times while the eyes saw no face each time, so whether
+  anyone is there was left to the eyes.
 
-**The picture, and when it may leave the lamp.** It is the eyes' newest
-frame (`/run/lampos-eyes/sight.jpg`, written only with `lamp-eyes
---sight-file`), sent by the voice's rule ([eyes.md](eyes.md)):
-- the eyes keep the file only while the voice permits the camera, which is
-  exactly while the microphone may listen, so a muted lamp, or one whose
-  privacy switch is on, has none;
-- a frame older than 1 s, or larger than 64 KiB, is not taken, as the
-  voice's `sight` takes none.
-
-- the picture is taken at the moment the request is written, after any
-  slow looking up or connecting, and again if it has to go on another
-  connection: what is sent is the frame the eyes keep then, at most 1 s
-  old, never one copied before (the reviewer on #873). If they keep none
-  then (the camera was closed, so the microphone was), nothing is written
-  and the line says `withdrawn`. The line's `age_ms` is the age of the
-  frame actually sent.
-
-TypeSafe takes 256 to 1,568 pixels a side and 78,400 in all, so the eyes'
-320 by 240 frame is made 640 by 480 (each pixel repeated) and encoded
-again. It goes as one of TypeSafe's `assets` with the
-`TypeSafe-Danger-Zone-Images: true` header, which only that request carries.
-The picture is written nowhere. The line says only whether one was sent,
-its size, the eyes' size and its age, or why not (`no_face`,
-`eyes_unknown`, `no_frame`, `stale`, `too_large`, `not_a_jpeg`,
-`unreadable`, `withdrawn`, `not_written`).
-
-**Sent** means some of a request with a frame in it left the lamp, in any
-try, whatever came after (the reviewer on #873). A request written whole
-on a kept connection that the service then closed with no answer was sent,
-even if the next try, on a new connection, was withdrawn because the
-camera had been closed meanwhile. So `picture` also has:
-- `delivery`: `answered` if the service answered a request with the frame
-  (it arrived), else `uncertain` (written, whole or in part, and whether it
-  arrived is not known);
-- `tries`: each try at writing it, `{"written": "whole", "answered": ...}`
-  or `{"written": "part", "request_bytes_written": N, ...}`;
-- `withdrawn`: true if the asking then ended because no frame might go.
-The size and age are those of the last frame that went. `not_written`
-means a frame was taken and not a byte of its request went.
-
-**The line:**
-- `at_unix_ms`: when the question was sent;
-- `context`: what was heard, in words, as in the decisions log, in the same
-  private folder;
-- `seen`: the eyes' counts;
-- `picture`;
-- `without` and `with`: each has `by`, `took_ms`, its answers, and the
-  `choice` and `probability` the same weights make of its seven answers,
-  or why it failed.
-
-**Counted, asking nothing:**
+The lines such a build wrote are still counted, asking nothing:
 
     lamp-policy-replay --pictures --log-dir /var/lib/lampos-policy --days 2026-10-16 [--labels ABSOLUTE_FILE]
 
-The summary says how often a frame was sent, its `delivery` (answered or
-uncertain), how often the asking was withdrawn after one went
-(`withdrawn_after_sending`), and why none was sent. For each asking,
-without the picture and with it, it gives how often it answered and
-failed (by kind), `took_ms` p50/p95, and how often it did what should have
-happened. Both are counted right on the same lines: a frame sent and both
-chose. A line where either made no choice is in neither's right, and why
-is in that asking's `failed`, so one is never counted on lines the other
-is not. For each picture question, it says how
-often its yes (0.5 or more) went with what should have happened, beside
-the eyes' own `facing`; and again in `signs_given_a_person` for the four
-that take a person for granted (faces the lamp, asks with a look, absorbed,
-talking to another), only where `picture_person` was yes. `picture_person`
-says how often the picture had a person in it, how often the eyes saw a
-face, and how often the two agreed. Labels can be written by a scene's clock: each
-label is given once, to the line nearest it within 3 s, whether or not a
-frame was sent with that line, so a decision nobody labelled never counts as
-labelled. A label equally near two lines is given to neither, and two labels
-that disagree on one line are both dropped. Two labels at the very same
-moment that disagree are refused when the file is read, whichever comes
-first; the same label twice at one moment is one label. The summary's `labels` says how
-many were given, matched, unmatched, ambiguous and conflicting.
-
-**Not shown:**
-- No picture was sent to the service from the Mac. Whether the decisions
-  endpoint the policy uses (OpenRouter's) passes `assets` and the header on
-  to TypeSafe is for the lamp's first run to show: a `refused` in every
-  `with` would say no.
-- On lamp-4ace the eyes' `--sight-file` has been off since 2026-10-13
-  ([eyes.md](eyes.md)): without it every line says `no_frame`.
-- The file is the eyes' user's and mode 0600: the policy has to run as
-  that user to read it.
-
-Tests:
-- `crates/policy/src/pictures/tests.rs`: the voice's rule for a frame, the
-  frame made as large as the service takes, the state and the thirteen
-  questions, whether anyone is in the picture first; the picture told as sent if any try went; and the reviewer's
-  case on #873, a request with the picture written whole on a kept
-  connection the service closed unanswered, then withdrawn on a new one
-  where nothing was written, told as sent, `uncertain`, withdrawn.
-- `crates/policy/src/decide/tests.rs`,
-  `what_became_of_each_request_with_pictures_is_told`: written whole on a
-  closed kept connection and unanswered, then answered on a new one.
-- `crates/policy/src/replay/tests.rs`,
-  `a_picture_that_went_is_counted_and_both_askings_are_counted_on_the_same_lines`.
-- `crates/policy/tests/it/pictures.rs`: the two askings against a played
-  service, only one with the picture and the header, the line without the
-  picture, nothing asked with no frame, and the thread passing over what
-  comes while it asks.
-- `crates/policy/tests/it/program.rs`,
-  `with_images_the_question_is_asked_again_with_the_eyes_frame_beside_the_decision`:
-  the program itself, the decision published as before and the picture's
-  line beside it.
+The summary says how often a frame was sent and why not, each asking's
+answers, failures and `took_ms` (both counted on the same lines), and how
+often each picture question's yes went with a label, each label given to
+the line nearest it within 3 s. Test: `crates/policy/src/replay/tests.rs`,
+`a_picture_that_went_is_counted_and_both_askings_are_counted_on_the_same_lines`.
 
 ## Progress news: "say this progress now?" (#732)
 

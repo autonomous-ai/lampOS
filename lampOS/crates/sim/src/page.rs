@@ -6,8 +6,8 @@
 //! before.
 //!
 //! The camera is `--camera`'s rule with the browser's in place of the host's: the page opens it only while the lamp wants a picture (a
-//! computer's camera mark, or the kit asking), and only after the person turned it on there; the pictures are `DIR/sight.jpg` (0600),
-//! removed when it closes, when the page goes, when the lamp ends and at the next start. With lamp-sim's own MuJoCo world the
+//! computer's camera mark, or the kit asking), and only after the person turned it on there; the pictures are `DIR/sight.jpg` (0600, which
+//! the stand-in eyes say on `camera/image`, eyes.rs), removed when it closes, when the page goes, when the lamp ends and at the next start. With lamp-sim's own MuJoCo world the
 //! pictures go to the room's front wall instead (`DIR/screen-feed.sock`), in memory only, and the lamp's head camera sees them there.
 //!
 //! Who may use it: the websocket answers only a page that sends the run's token as its first message. The token is in the link's fragment
@@ -144,8 +144,6 @@ struct Eyes {
     asked: Option<Instant>,
     wanted: bool,
     page: Option<(u64, mpsc::SyncSender<Message>)>,
-    /// The newest picture, as the page gave it, for the kit's own file.
-    newest: Option<(Vec<u8>, Instant)>,
     /// When the page's camera last gave a picture, to the wall or to `sight.jpg`.
     seen: Option<Instant>,
 }
@@ -156,12 +154,11 @@ static EYES: Mutex<Eyes> = Mutex::new(Eyes {
     asked: None,
     wanted: false,
     page: None,
-    newest: None,
     seen: None,
 });
 /// The largest picture a page may send.
 const MOST_PICTURE: usize = 512 * 1024;
-/// A picture older than this is not shown to the kit as the lamp's.
+/// A picture older than this is not the page's camera giving pictures now.
 const PICTURE_FRESH: Duration = Duration::from_secs(2);
 
 fn wanted_line(wanted: bool) -> Message {
@@ -203,7 +200,6 @@ impl Wall {
 impl Eyes {
     fn forget(&mut self) {
         self.seen = None;
-        self.newest = None;
         if let Some(wall) = &mut self.wall {
             wall.send(&[]);
         }
@@ -241,7 +237,6 @@ impl Eyes {
             wall.send(jpeg);
         } else if let Some((sight, warp)) = &self.sight {
             camera::sight_from(jpeg, sight, warp.as_ref());
-            self.newest = Some((jpeg.to_vec(), now));
         }
     }
 
@@ -255,16 +250,12 @@ impl Eyes {
 
 /// The lamp's picture goes to `sight`; one left by an earlier run is removed.
 pub fn sight_at(sight: &Path, warp: Option<Warp>) {
-    // The kit's copy too, if a lamp that could not clean up left one.
-    if let Some(dir) = sight.parent() {
-        crate::kit_stand_ins::forget_kit_picture(&dir.join("kit-run").join("lampos-eyes"));
-    }
     let mut eyes = locked(&EYES);
     eyes.sight = Some((sight.to_owned(), warp));
     eyes.forget();
 }
 
-/// With a MuJoCo world: the pictures go to the wall behind `socket`. `sight.jpg` and the kit's picture are the world's own then.
+/// With a MuJoCo world: the pictures go to the wall behind `socket`. `sight.jpg`, and so every reader's picture, is the world's own then.
 pub fn wall_at(socket: &Path) {
     locked(&EYES).wall = Some(Wall {
         socket: socket.to_owned(),
@@ -277,7 +268,8 @@ pub fn camera_step(marked: bool) {
     locked(&EYES).step(marked, Instant::now());
 }
 
-/// Whether a page is open: only then is there a camera to look through.
+/// Whether a page is open: only then is there a camera to look through. The stand-in eyes say the developer kit's test card only while
+/// none is (eyes.rs `Frames::with_card`): a page that is open gives the person's camera, or nothing until it does.
 pub fn connected() -> bool {
     locked(&EYES).page.is_some()
 }
@@ -285,16 +277,6 @@ pub fn connected() -> bool {
 /// Whether the page's camera is giving pictures now: the real eyes (`--faces`, `--full`) decide who is in view only then.
 pub fn camera_live() -> bool {
     locked(&EYES).camera_live(Instant::now())
-}
-
-/// What the developer kit's programs see with `--page`.
-#[derive(Debug, PartialEq)]
-pub enum KitSees {
-    /// No page holds a camera: the stand-in's test picture.
-    TestPicture,
-    /// A page does, and has not sent a picture yet: nothing, so a program's first frame is the person's camera, not the test picture.
-    Nothing,
-    Picture(Vec<u8>),
 }
 
 impl Eyes {
@@ -305,20 +287,6 @@ impl Eyes {
                 .seen
                 .is_some_and(|at| now.duration_since(at) < PICTURE_FRESH)
     }
-
-    fn kit_sees(&self, now: Instant) -> KitSees {
-        match (&self.page, &self.newest) {
-            (None, _) => KitSees::TestPicture,
-            (Some(_), Some((jpeg, at))) if now.duration_since(*at) < PICTURE_FRESH => {
-                KitSees::Picture(jpeg.clone())
-            }
-            (Some(_), _) => KitSees::Nothing,
-        }
-    }
-}
-
-pub fn kit_sees() -> KitSees {
-    locked(&EYES).kit_sees(Instant::now())
 }
 
 /// Waits until the page says it finished `id`, its asker stops it (the page is told), the page goes, or `most` passes.
@@ -963,7 +931,6 @@ mod tests {
             asked: None,
             wanted: false,
             page: None,
-            newest: None,
             seen: None,
         };
         let sight = dir.join("sight.jpg");
@@ -985,7 +952,6 @@ mod tests {
         heard.read_exact(&mut plain).unwrap();
         assert_eq!(plain, [0; 4]);
         assert_eq!(std::fs::read(&sight).unwrap(), b"the world's own view");
-        assert_eq!(eyes.newest, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1002,7 +968,6 @@ mod tests {
             asked: None,
             wanted: false,
             page: None,
-            newest: None,
             seen: None,
         };
         eyes.forget();
@@ -1042,16 +1007,15 @@ mod tests {
 
         // A page that goes takes its picture with it.
         eyes.step(true, now);
-        assert_eq!(eyes.kit_sees(now), KitSees::Nothing);
         assert!(!eyes.camera_live(now), "no picture from this page yet");
         eyes.picture(1, &jpeg, now);
-        assert_eq!(eyes.kit_sees(now), KitSees::Picture(jpeg.to_vec()));
+        assert!(sight.exists());
         assert!(eyes.camera_live(now));
         assert!(!eyes.camera_live(now + PICTURE_FRESH));
         eyes.gone(1);
         assert!(!eyes.camera_live(now), "the page went");
-        assert_eq!(eyes.kit_sees(now), KitSees::TestPicture);
-        assert!(!sight.exists() && eyes.newest.is_none());
+        assert!(eyes.page.is_none(), "no page holds a camera");
+        assert!(!sight.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

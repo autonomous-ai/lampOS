@@ -55,6 +55,9 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "crypt
 lamp-skills = { path = "../skills" }
 
 [dev-dependencies]
+# The camera's test frames (`camera_topic::synthetic`), pure Rust, as the voice
+# and lamp-eyes pin it.
+jpeg-encoder = "=0.7.1"
 # The end-to-end test's client: TLS pinned to the lamp's certificate.
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 # `express`'s table is checked against the feelings skill's own `[[do]]` and
