@@ -12017,6 +12017,7 @@ pub(crate) mod tests {
         );
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
+        let sent_us = monotonic_us();
         dial.service
             .send(json!({"toolCall":{"functionCalls":[{"id":"c8","name":"use_skill","args":{"skill":"check_my_work"}}]}}))
             .await;
@@ -12028,9 +12029,25 @@ pub(crate) mod tests {
                     crate::use_skill::RAN: "This call has already run check_my_work. Do not call use_skill for check_my_work again in this turn."}}
             ]}})
         );
+        // The skill receives the spoken request context even when it
+        // asks for a look. Only its response reaches the model above.
+        let wire = skill.join().unwrap();
+        let context: lamp_msgs::RequestedAudioContext =
+            serde_json::from_value(wire["requested_audio_context"].clone()).unwrap();
+        context.check().unwrap();
+        assert!((sent_us..=monotonic_us()).contains(&context.issued_us));
+        let expected = lamp_msgs::RequestedAudioContext {
+            worker_boot: crate::process::boot_text(BootId::new([9; 16]).unwrap()),
+            provider_session: dial.session.get(),
+            request,
+            privacy_generation: rig.snapshot.microphone_generation(),
+            call_id: "c8".into(),
+            issued_us: context.issued_us,
+        };
         assert_eq!(
-            skill.join().unwrap(),
-            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{}})
+            wire,
+            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{},
+                "requested_audio_context":expected})
         );
         let asked = loop {
             match rig.output().await {
