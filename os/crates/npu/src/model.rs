@@ -160,7 +160,8 @@ impl ModelManifest {
 }
 
 /// The heads this build reads for `op`: `pose`'s ([`crate::head::HEADS`]),
-/// and the eyes' (`faces`, `mesh` and `print`, #8964), whose raw outputs
+/// and the eyes' (`faces`, `mesh` and `print`, #8964, and `expression`,
+/// #1671), whose raw outputs
 /// the eyes decode; none for any other op.
 pub fn heads_for(op: &str) -> &'static [&'static str] {
     match op {
@@ -168,6 +169,7 @@ pub fn heads_for(op: &str) -> &'static [&'static str] {
         crate::faces::OP => &[crate::faces::HEAD],
         crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
         crate::faces::PRINT_OP => &[crate::faces::PRINT_HEAD],
+        crate::faces::EXPRESSION_OP => &[crate::faces::EXPRESSION_HEAD],
         crate::faces::ASD_VISUAL_OP => &[crate::faces::ASD_VISUAL_HEAD],
         crate::faces::ASD_AUDIO_OP => &[crate::faces::ASD_AUDIO_HEAD],
         crate::faces::GAZE_OP => &[crate::faces::GAZE_HEAD],
