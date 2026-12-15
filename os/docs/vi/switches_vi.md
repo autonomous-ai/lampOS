@@ -1589,8 +1589,10 @@ lamp-update cài Gemini CLI ở vòng cập nhật kế tiếp: `@google/gemini-
 và `@lydell/node-pty-linux-arm64` 1.1.0 bằng `npm ci` từ lockfile của bản build
 (kiểm SHA-256 và sha512), vào `/var/lib/lampos-gemini`, cùng `/usr/local/bin/gemini`
 chỉ chạy bên trong namespace riêng `/usr/local/lib/lampos/gemini-ns`. Không vòng
-nào tự cài. Không nhận token của bộ chuyển tiếp: người dùng tự đăng nhập bằng
-tài khoản Google hoặc khoá của mình. Vòng cập nhật chỉ gỡ nó khi lamp-update
+nào tự cài. Nó đăng nhập qua bộ chuyển tiếp của đèn, không cần khoá cá nhân
+(#10688): namespace của nó đọc token của bộ chuyển tiếp, như của Codex và
+Claude Code, và đưa vào `GEMINI_API_KEY`; home của nó là một tmpfs mới mỗi
+lần chạy. Vòng cập nhật chỉ gỡ nó khi lamp-update
 không có Harness (Harness tắt, hoặc trước khi người dùng đăng nhập), vì chỉ khi đó
 OpenClaw mới tắt; trên đèn đã đăng nhập thì không có gì gỡ nó, và khôi phục cài
 đặt gốc vẫn giữ chương trình (`npm/`) và tệp cài đặt. Nút gỡ trong ứng dụng
