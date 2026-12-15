@@ -11033,7 +11033,7 @@ handed over or answered, nor a tool's arguments (the Lead's ruling 2 on
 after it happened; one worker thread, started at `serve`'s start, owns the
 three publishers and does every write. A full queue, a slow bus or none
 (the worker not started) drops the copy and never waits (the worker says
-the dropped count in the journal when it changes): the turn is handed over
+the dropped count in the journal at the next quiet second after it changes): the turn is handed over
 and answered as before
 (`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
 A failure to declare the topics at start leaves the mirrors off and the
