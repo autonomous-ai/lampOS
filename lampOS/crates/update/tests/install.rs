@@ -10668,3 +10668,59 @@ fn reject_bad_robot_inputs_before_installing_product_files() {
     assert!(!lamp.on("/opt/lampOS/voice/current").exists());
     assert!(!lamp.on("/etc/systemd/system/lamp-voice.service").exists());
 }
+
+#[test]
+fn morning_robot_profiles() {
+    use lamp_robot_file::{PARTS_DIR, ROBOT_PATH, WORDS_PATH};
+    let robots = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../robots");
+    for (id, wanted) in [
+        ("reachy-mini", &["body", "ears", "eyes", "voice"][..]),
+        ("unitree-go2w", &["voice"][..]),
+    ] {
+        let mut lamp = Lamp::new(188, &[]);
+        let dir = robots.join(id);
+        if id == "reachy-mini" {
+            let unit = "lampos-reachy-media.service";
+            let dest = lamp.on("/etc/systemd/system");
+            fs::create_dir_all(&dest).unwrap();
+            fs::copy(dir.join("reachy").join(unit), dest.join(unit)).unwrap();
+        }
+        install_robot(&mut lamp, &dir.join("robot.toml")).unwrap();
+        for (src, dst) in [("robot.toml", ROBOT_PATH), ("ROBOT.md", WORDS_PATH)] {
+            assert_eq!(
+                fs::read(dir.join(src)).unwrap(),
+                fs::read(lamp.on(dst)).unwrap()
+            );
+        }
+        let markers = lamp.on(PARTS_DIR);
+        let mut names = Vec::new();
+        for entry in fs::read_dir(&markers).unwrap() {
+            let entry = entry.unwrap();
+            assert!(fs::read(entry.path()).unwrap().is_empty());
+            names.push(entry.file_name().into_string().unwrap());
+        }
+        names.sort();
+        println!("{id} markers {names:?}");
+        assert_eq!(names, wanted);
+        let enable = lamp
+            .host
+            .calls
+            .iter()
+            .find(|c| c.starts_with("enable "))
+            .unwrap();
+        println!("{id} {enable}");
+        let (mut skills, errors) =
+            lamp_skills::load_all_with(&lamp.on("/var/lib/lampOS/skills"), None);
+        println!("{id} enabled {} errors {errors:?}", skills.len());
+        let parts = lamp_skills::Parts::read(&markers, None);
+        let skipped = parts.keep_by_needs(&mut skills);
+        let mut kept: Vec<_> = skills.iter().map(|s| s.name.as_str()).collect();
+        kept.sort();
+        println!(
+            "{id} loaded {} {kept:?} filtered {}",
+            kept.len(),
+            skipped.len()
+        );
+        assert!(errors.is_empty());
+    }
+}
