@@ -397,9 +397,11 @@ impl Breaker {
     }
 
     /// For an op with no CPU model (the expression read, #1671): `alone`
-    /// stands in while it is open, for `cool_off` each time, and a failed
-    /// try after it is said only when its word changes, so a lamp whose
-    /// Store has no model yet says so once, not every cool-off.
+    /// stands in while it is open; a model pai-npu doesn't have
+    /// (`unavailable`) keeps it open for `cool_off` each time, any other
+    /// failure for [`COOL_OFF`] as the others; and a failed try after it is
+    /// said only when its word changes, so a lamp whose Store has no model
+    /// yet says so once, not every cool-off.
     pub fn standing_in(mut self, alone: &'static str, cool_off: Duration) -> Self {
         self.alone = alone;
         self.cool_off = cool_off;
@@ -435,7 +437,15 @@ impl Breaker {
                 if self.probing || (self.open_until.is_none() && self.in_a_row >= BREAK_AFTER) {
                     let again = self.probing;
                     self.probing = false;
-                    self.open_until = Some(now + self.cool_off);
+                    // A standing-in op waits long only for a model pai-npu
+                    // doesn't have; a late answer (behind two faces'
+                    // Light-ASD runs) costs the usual cool-off.
+                    let cool_off = if self.quiet && failure.word() != "unavailable" {
+                        COOL_OFF
+                    } else {
+                        self.cool_off
+                    };
+                    self.open_until = Some(now + cool_off);
                     if !again {
                         self.open_since = Some(now);
                         self.opened += 1;
@@ -455,7 +465,7 @@ impl Breaker {
                         },
                         failure.word(),
                         self.alone,
-                        self.cool_off.as_secs_f32()
+                        cool_off.as_secs_f32()
                     ));
                 }
                 None

@@ -1758,14 +1758,13 @@ fn the_expression_breaker_names_its_stand_in_and_says_a_kept_refusal_once() {
     }
     at += EXPRESSION_COOL_OFF;
     assert!(breaker.allows(at));
+    // A late answer is said, and keeps it open only the usual 30 s.
     let late = Failure::Failed("late".to_owned());
-    assert!(
-        breaker
-            .answered(Some(&late), at)
-            .unwrap()
-            .contains("the NPU failed again (failed)")
-    );
-    at += EXPRESSION_COOL_OFF;
+    assert!(breaker.answered(Some(&late), at).unwrap().ends_with(
+        "the NPU failed again (failed): Blendshape V2's read alone for 30 s (breaker open)"
+    ));
+    assert!(!breaker.allows(at + COOL_OFF - Duration::from_millis(1)));
+    at += COOL_OFF;
     assert!(breaker.allows(at));
     assert!(
         breaker

@@ -389,7 +389,9 @@ beside `--faces-model PATH` it comes by path, for development.
   (`faces-expression`, at most `EXPRESSION_QUEUE`, 1, waiting; one more is
   `busy`), where its model is checked and loaded too
   (`Faces::preload_expression`), so neither its 7.4 MB load (at the start,
-  once the Store's fetch ends, or a retry) nor its run ever holds a look.
+  once the Store's fetch ends, or a retry) nor its run ever makes a look
+  wait: a look that comes while it holds the NPU (about 9 ms each 2 s) is
+  answered `busy` and made on the CPU, as behind Light-ASD.
   It waits for the NPU there, behind a Light-ASD encoder's run (about
   0.3 s), within the eyes' 400 ms; the watchdog keeps its own clock for
   it.
@@ -675,9 +677,10 @@ The eyes fall back to their CPU models for every op and every failure
 and its journal lines), but two kinds that have no CPU path. A failed
 `palm` or `hand` ask leaves that look without hands, behind the same kind
 of breaker. For `expression` the seems read is Blendshape V2's alone, its
-breaker opening after 3 failures for 5 minutes each time
-(`EXPRESSION_COOL_OFF`), a refusal kept at each try said once (eyes.md,
-"The mood"). The table gives pai-npu's side of each failure.
+breaker opening after 3 failures, for 5 minutes each time while pai-npu
+answers `unavailable` (`EXPRESSION_COOL_OFF`) and 30 s for any other
+failure, a refusal kept at each try said once (eyes.md, "The mood"). The
+table gives pai-npu's side of each failure.
 
 | What fails | What pai-npu does | What the eyes do | How long |
 |---|---|---|---|

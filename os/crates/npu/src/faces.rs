@@ -1952,7 +1952,7 @@ impl Faces {
                 Err(TryLockError::WouldBlock) => {
                     return Err(Refused::new(
                         "busy",
-                        "the NPU is running Light-ASD's encoder: a look is never queued behind it",
+                        "the NPU is running Light-ASD's encoder or the expression read: a look is never queued behind it",
                         Some(ASD_BUSY_RETRY),
                     ));
                 }
