@@ -4621,13 +4621,37 @@ gone ([switches.md](switches.md)). What happens:
      me shorter answers", "switch to Spanish", "greet me", "say hi back",
      "always call me boss", "remind me to …", "note that …", "set a timer …".
      A `DOUBT` word or a take-back in the act, a second sentence and a line
-     heard with no comma are asked as before. Clock asks ("every morning, …")
-     are never read here. Misses that fail safe (asked as before): other
+     heard with no comma are asked as before. A standing clock opener set off
+     by a comma reads the same as the phrase trigger (#10680, kit-10046's f27
+     on lamp-9adf on 14 Dec: "Every Sunday at ten am, hum something
+     cheerful." heard as 6 of 8 words, within the kit's ±3, `forced=none
+     standing=n`, and OpenClaw answered in words, no call;
+     `make_skill_asked::standing_clock`): clauses of only clock words
+     (`clock_words`, the list the clock opener's hold in `unfinished_words`
+     reads too) with a repeat (`clock_words::repeats`: "hourly", "daily",
+     "everyday", "weekday(s)", "Sundays", or "every"/"each" before day,
+     morning, evening, night, hour(s), minute(s), week or a day's name, so
+     "every other day", "every two hours", "every 30 minutes"), and clock
+     words or digits ("at ten am", "at 8:30 pm", "at half past five", "around
+     eight", "at noon"; "10 a.m." is not a sentence's end; "Every Sunday, at
+     ten am, …" folds both clauses into the opener), then the same act:
+     "Every day at five, play a tune", "At nine each weekday, sum up my
+     inbox", "Hourly, tell me if Litecoin drops under thirty". A one-off time
+     ("at five, …", "tomorrow at five, …", "on Sunday at ten, …") is never
+     read (the corpus's o09, s09, s21, s32 and s38 are left to the model on
+     purpose), nor a clock opener before an act outside the list ("…, remind
+     me to stretch", "…, wake me up", "…, set a timer …", "…, tell me to
+     stretch"): set_reminder's, repeat_reminder's, set_timer's or the
+     model's, as before. A clock opener before "tell me" and a word that is
+     no greeting is a fetch and forced: "Every day at noon, tell me lunch
+     time" makes a skill, not a reminder. Not yet measured on a lamp. Misses that fail safe (asked as before): other
      greetings before the opening, a `DOUBT` word inside the act ("stop the
      music", "make sure …", "…, not spam"), "keep the light bright", "tell me
      good news", "give me the …", "get me the …", "look at my calendar",
-     "make it" before anything but a colour, a bare "switch", a timer, and
-     any verb not listed. The journal does not keep the heard words, so
+     "make it" before anything but a colour, a bare "switch", a timer, any
+     verb not listed, and an act whose verb speech to text drops as a filler
+     ("hum": f27 heard as 6 of 8 words and f36 as 8 of 9, likely without it,
+     unverified). The journal does not keep the heard words, so
      whether speech to text sets that comma off is unverified; a line heard
      without one is not forced. It acts only where `make_skill` is declared
      (offered), as the always-on make force above does. Round 1's line ends
