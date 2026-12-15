@@ -105,7 +105,7 @@ pub struct KnownV2 {
 
 impl KnownAnswer {
     /// The answer as the skills are given it: the name, its id and its age
-    /// alone, as they read the known file (#10152): never the face, the
+    /// alone, as they read the known answer (#10152): never the face, the
     /// hold, the one held unsure or the v2 record.
     pub fn for_skills(self) -> Self {
         Self {
@@ -146,37 +146,6 @@ pub struct TellableAnswer {
 /// that can't be checked.
 pub fn tellable_answer(line: &str) -> bool {
     serde_json::from_str::<TellableAnswer>(line.trim()).is_ok_and(|answer| answer.tellable)
-}
-
-/// The eyes' old file of names that may be said to others, `tellable`
-/// beside the known file, read by pai-skills and pai-cloud until they ask
-/// [`tellable_ask`] instead.
-pub fn tellable_of(known: &std::path::Path) -> std::path::PathBuf {
-    known.with_file_name("tellable")
-}
-
-/// The names in the old `tellable` file at `path`: none when there is no
-/// file, it can't be read, or it is larger than twenty names could be.
-pub fn tellable_in(path: &std::path::Path) -> Vec<String> {
-    const MOST_NAME_BYTES: usize = 160;
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    if text.len() > MOST_TELLABLE * (MOST_NAME_BYTES + 1) {
-        return Vec::new();
-    }
-    text.lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty() && name.len() <= MOST_NAME_BYTES)
-        .take(MOST_TELLABLE)
-        .map(str::to_owned)
-        .collect()
-}
-
-/// Whether each of `named` is still in the old `tellable` file beside the
-/// known file at `known` (#2562).
-pub fn still_tellable(known: Option<&std::path::Path>, named: &[String]) -> bool {
-    known.is_some_and(|known| tellable_among(&tellable_in(&tellable_of(known)), named))
 }
 
 /// Whether each of `named`, [`person_id`]s, is the id of one of `names`,
@@ -258,8 +227,10 @@ pub fn unique_id(base: &str, taken: &[&str]) -> String {
         .unwrap_or_else(|| base.to_owned())
 }
 
-/// The `known` file's text for this person: the name, and the id on the
-/// line after it when there is one.
+/// One known person's text, the name and the id on the line after it when
+/// there is one: the form the eyes' `known` file had, kept by the voice as
+/// the mark a change of whom the eyes name is read by
+/// (`known_faces::KnownMark`, #2807).
 pub fn known_text(name: &str, id: Option<&str>) -> String {
     match id {
         Some(id) => format!("{name}\n{id}"),
@@ -267,10 +238,10 @@ pub fn known_text(name: &str, id: Option<&str>) -> String {
     }
 }
 
-/// The name and, when there is one, the id in a `known` file's text: the
+/// The name and, when there is one, the id in [`known_text`]'s form: the
 /// first line is the name, trimmed; a second line, if any, must be an id
 /// ([`is_person_id`]), else nothing is read. No name, or a third line, is
-/// nothing. Each reader keeps its own bounds on the name.
+/// nothing.
 pub fn read_known(text: &str) -> Option<(&str, Option<&str>)> {
     let mut lines = text.trim_end().lines();
     let name = lines.next()?.trim();
@@ -390,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn the_known_file_is_the_name_alone_or_the_name_then_the_id() {
+    fn the_known_text_is_the_name_alone_or_the_name_then_the_id() {
         let id = person_id("Minh");
         assert_eq!(known_text("Sam", None), "Sam");
         assert_eq!(known_text("Sam", Some(&id)), format!("Sam\n{id}"));
