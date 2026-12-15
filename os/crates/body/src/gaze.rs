@@ -82,6 +82,10 @@ const STILL_US: u64 = 400_000;
 /// middle value is what counts: on lamp-4ace one look in sixty put a face
 /// at the far corner of the picture, and the mean of three moved the head.
 const SIGHTS: u8 = 3;
+/// Sights taken before the lamp began to listen are still where the person
+/// is while the newest is no older than this: the eyes look every 250 to
+/// 600 ms.
+const FRESH_US: u64 = 1_500_000;
 /// The share of what they show that one correction takes out. Under one, so
 /// that a gain set too high still settles.
 const SHARE: f32 = 0.7;
@@ -157,8 +161,14 @@ impl Gaze {
             None => {}
         }
         let attending = matches!(mood, Mood::Listening | Mood::Speaking);
-        // Sights are kept only for a correction that could be made now.
-        if !still || !awake || !attending {
+        // Sights are kept while the head is still, listened to or not, so
+        // the turn to somebody who begins to talk is made at once and not
+        // after the listening pose and three new looks. Nothing moves until
+        // the lamp listens or speaks.
+        let stale = self
+            .face_at
+            .is_none_or(|at| now_us.saturating_sub(at) > FRESH_US);
+        if !still || !awake || stale {
             self.forget();
         }
         if awake && attending && self.sights >= SIGHTS {
@@ -448,6 +458,52 @@ mod tests {
         assert!(Looking::new([342, 200], [500, 150]).is_ok());
         assert!(Looking::new([342, 200], [501, 150]).is_err());
         assert!(Looking::new([342, 200], [300, 201]).is_err());
+    }
+
+    #[test]
+    fn a_person_seen_before_they_talk_is_turned_to_as_the_lamp_begins_to_listen() {
+        let face = Some(Seen {
+            face: Some(Sight {
+                x: 0.6,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        });
+        let rest = |gaze: &mut Gaze, now: &mut u64| {
+            for _ in 0..5 {
+                *now += 250_000;
+                assert_eq!(
+                    gaze.step(face, Mood::Resting, true, 5_000_000, *now),
+                    [0.0; 2],
+                    "a resting lamp does not turn"
+                );
+            }
+        };
+        // The first tick of listening, with no new look yet.
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        rest(&mut gaze, &mut now);
+        now += 20_000;
+        let offset = gaze.step(None, Mood::Listening, true, 5_000_000, now);
+        assert!((offset[0] - 342.0 * 0.6 * SHARE).abs() < 0.01, "{offset:?}");
+        // The eyes said nothing since: where they were is not known.
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        rest(&mut gaze, &mut now);
+        now += FRESH_US + 1;
+        assert_eq!(
+            gaze.step(None, Mood::Listening, true, 5_000_000, now),
+            [0.0; 2]
+        );
+        // The head moved since: the looks showed another place.
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        rest(&mut gaze, &mut now);
+        now += 20_000;
+        gaze.step(None, Mood::Resting, true, 0, now);
+        now += 20_000;
+        assert_eq!(
+            gaze.step(None, Mood::Listening, true, 20_000, now),
+            [0.0; 2]
+        );
     }
 }
 
