@@ -7296,6 +7296,8 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
     let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _thread = crate::provider_worker::tests::one_thread();
+    let back = "Claude Code will write a short story. Shall I start it?";
     let directory = std::env::temp_dir().join(format!("second-yes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
@@ -7342,7 +7344,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
         heard: Mutex::new(
             [
                 Ok("Ask Claude Code to write a short story.".to_owned()),
-                Ok("Yes. Please start it.".to_owned()),
+                Ok("Yes.".to_owned()),
             ]
             .into(),
         ),
@@ -7356,7 +7358,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
                     )])),
                     Ok(ChatEvent::Done),
                 ],
-                vec![text("Shall I start it?"), Ok(ChatEvent::Done)],
+                vec![text(back), Ok(ChatEvent::Done)],
                 vec![
                     Ok(ChatEvent::ToolCalls(vec![call(
                         "c2",
@@ -7394,6 +7396,13 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
                 engine.submit(audio(request, 1));
                 engine.submit(end(request));
                 assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+                if request == 1 {
+                    let now = Instant::now();
+                    let mut thread = crate::thread::THREAD.lock().unwrap();
+                    *thread = crate::thread::Thread::new();
+                    thread.person(task, true, now);
+                    thread.lamp(request, back, now);
+                }
             }
         });
     let _ = std::fs::remove_dir_all(&directory);

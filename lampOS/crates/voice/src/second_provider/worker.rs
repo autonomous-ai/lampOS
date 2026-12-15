@@ -5367,6 +5367,8 @@ async fn run_call(
             )),
         }
     };
+    #[cfg(test)]
+    let running = crate::consent::in_worker(running);
     if made {
         return made_running(request, running, move || {
             if queue_slot {
