@@ -1797,10 +1797,6 @@ fn worker_command(
             role,
             var(crate::lamp_lines_owner::ENVIRONMENT).as_deref(),
         ))
-        .envs(services_told_worker_environment(
-            role,
-            var(crate::services_told::ENVIRONMENT).as_deref(),
-        ))
         .envs(tasks_told_worker_environment(
             role,
             var(crate::task_news::TOLD_ENVIRONMENT).as_deref(),
@@ -1838,17 +1834,10 @@ fn worker_command(
             role,
             var(crate::made_skill::WRITES_ENVIRONMENT).as_deref(),
         ))
-        .envs(skill_state_told_worker_environment(
+        .envs(present_worker_environment(
             role,
-            var(crate::skill_about::ENVIRONMENT).as_deref(),
+            var(crate::skill_about::PRESENT_ENVIRONMENT).as_deref(),
         ))
-        .envs(
-            skill_state_told_worker_environment(
-                role,
-                var(crate::skill_about::PRESENT_ENVIRONMENT).as_deref(),
-            )
-            .map(|_| (crate::skill_about::PRESENT_ENVIRONMENT, "on")),
-        )
         .envs(made_scripts_worker_environment(
             role,
             var(crate::made_skill::SCRIPTS_ENVIRONMENT).as_deref(),
@@ -1876,10 +1865,6 @@ fn worker_command(
         .envs(made_asks_worker_environment(
             role,
             var(crate::made_skill::ASKS_ENVIRONMENT).as_deref(),
-        ))
-        .envs(made_off_said_worker_environment(
-            role,
-            var(crate::made_skill::OFF_SAID_ENVIRONMENT).as_deref(),
         ))
         .envs(onboarding_worker_environment(
             role,
@@ -2009,12 +1994,12 @@ fn made_code_at_once_worker_environment(
 // two routes whose `make_skill` answers it; and `LAMP_NUDGES_PRESENT`'s
 // exact `on` beside it, so a skill's `[present]` is read as lamp-skills
 // reads it.
-fn skill_state_told_worker_environment(
+fn present_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::skill_about::ENVIRONMENT, "on"))
+        .then_some((crate::skill_about::PRESENT_ENVIRONMENT, "on"))
 }
 
 // An agent skill added from a file (`upload_agent::on`), passed the same
@@ -2064,17 +2049,6 @@ fn made_asks_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::made_skill::ASKS_ENVIRONMENT, "on"))
-}
-
-// A made skill turned off and on by voice (#7445,
-// `made_skill::off_said_on`), passed the same narrow way: the exact `on`,
-// to the two routes whose `make_skill` offers and takes it.
-fn made_off_said_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::made_skill::OFF_SAID_ENVIRONMENT, "on"))
 }
 
 // A make with nothing of what was heard refused (#7621,
@@ -2728,18 +2702,6 @@ fn lamp_lines_owner_worker_environment(
         .then_some((crate::lamp_lines_owner::ENVIRONMENT, "on"))
 }
 
-// The owner's line told what the app's Connectors linked (#5523), to both
-// routes' workers, which tell it beside the owner's line. Only the exact
-// value `on`.
-fn services_told_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    value
-        .filter(|value| matches!(role, "provider" | "second") && *value == "on")
-        .map(|_| (crate::services_told::ENVIRONMENT, "on"))
-}
-
 // The file of task news already told (#2762), to the two workers that read
 // it as the coordinator does: the second route's text news
 // (`task_news::ForTexts::for_tasks`) and both routes' task tools
@@ -2864,24 +2826,6 @@ fn second_route_worker_environment(
         crate::day_tally::SWITCH,
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
-        // A timer or reminder whose length or time was not heard is asked (#8182).
-        // A claimed action no call made is never said as it is (#5215).
-        crate::action_claim::ENVIRONMENT,
-        // And one worded its own way (#5215).
-        crate::action_claim::WORDED_ENVIRONMENT,
-        // A made skill with code not on is never said to be on (#7270).
-        crate::made_not_on::ENVIRONMENT,
-        // And a light act told as under way (#7285).
-        crate::action_claim::DOING_ENVIRONMENT,
-        // And a made skill said removed, off or on (#7683).
-        crate::action_claim::SKILL_ENVIRONMENT,
-        // A keep claimed anywhere in a reply, read whole (#7878).
-        crate::remember::WHOLE_ENVIRONMENT,
-        // And a wellbeing nudge said stopped, snoozed or off (#7878).
-        crate::action_claim::NUDGE_ENVIRONMENT,
-        // A live figure said with no lookup behind it (#7605).
-        crate::live_fact::ENVIRONMENT,
-        crate::live_fact::SEEN_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
         // A plain due reminder said as a fixed line (#9784).
         // An empty answer to a line said by name asked again (#3704).
@@ -2892,10 +2836,6 @@ fn second_route_worker_environment(
         // An ask cut by a line let out that only declines is answered (#5961).
         crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
-        // A don't-know about the person recalls their kept things first (C57).
-        crate::dont_know::ENVIRONMENT,
-        // That recall's bound, a number of ms or `hits` the worker reads.
-        crate::dont_know::WITHIN_MS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
         // An unsure line is not kept, and nothing is asked (#7739).
@@ -2946,11 +2886,9 @@ fn second_route_worker_environment(
         crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
         crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
         crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-        crate::look_told::CANT_TELL_ENVIRONMENT,
         // A forced look's phrase is said as its round is asked.
         crate::look_at_once::ENVIRONMENT,
         // A picture round says it is still looking at 5 s and waits to 12 s.
-        crate::second_provider::LOOK_WAITS_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         crate::speaking_faces::ENVIRONMENT,
         crate::speaking_faces::EYES_ENVIRONMENT,
@@ -2971,10 +2909,6 @@ fn second_route_worker_environment(
         // held face forget lasts through a spelling question (#5141).
         // A known face giving another name calls remember_my_face, which
         // asks before renaming (#5485).
-        // A face rename's yes judged by its guards, and held for (#5485).
-        crate::known_faces::RENAME_YES_ENVIRONMENT,
-        // The owner's name kept on the paths that lost it on lamp-74ff (#7331).
-        crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
         // A new face past setup kept with nothing asked (the first builder 18:50).
         // A new face's save past the face question on a known file kept
         // only for a face the eyes know (#7704).
@@ -2998,7 +2932,6 @@ fn second_route_worker_environment(
         crate::care_line::FILE_ENVIRONMENT,
         // Each turn told the light as `light/state` says it now (lamp-52e6,
         // 4 Nov: "what colour is the light?" guessed "White").
-        crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
     ]
@@ -3221,20 +3154,9 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
-            crate::action_claim::ENVIRONMENT,
-            crate::action_claim::WORDED_ENVIRONMENT,
-            crate::made_not_on::ENVIRONMENT,
-            crate::action_claim::DOING_ENVIRONMENT,
-            crate::action_claim::SKILL_ENVIRONMENT,
-            crate::remember::WHOLE_ENVIRONMENT,
-            crate::action_claim::NUDGE_ENVIRONMENT,
-            crate::live_fact::ENVIRONMENT,
-            crate::live_fact::SEEN_ENVIRONMENT,
             crate::cut_in_wordless::ENVIRONMENT,
             crate::cut_in_prompt_log::ENVIRONMENT,
             crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
-            crate::dont_know::ENVIRONMENT,
-            crate::dont_know::WITHIN_MS_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
@@ -3277,9 +3199,7 @@ mod tests {
             crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
             crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
             crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-            crate::look_told::CANT_TELL_ENVIRONMENT,
             crate::look_at_once::ENVIRONMENT,
-            crate::second_provider::LOOK_WAITS_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
@@ -3289,12 +3209,9 @@ mod tests {
             crate::said_to_me::FOLLOW_UPS,
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
-            crate::known_faces::RENAME_YES_ENVIRONMENT,
-            crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
             crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
             crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
-            crate::light_told::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
@@ -3348,10 +3265,6 @@ mod tests {
                 ["provider", "second"].as_slice(),
             ),
             (
-                crate::skill_about::ENVIRONMENT,
-                ["provider", "second"].as_slice(),
-            ),
-            (
                 crate::skill_about::PRESENT_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
@@ -3381,10 +3294,6 @@ mod tests {
             ),
             (
                 crate::made_skill::ASKS_ENVIRONMENT,
-                ["provider", "second"].as_slice(),
-            ),
-            (
-                crate::made_skill::OFF_SAID_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
         ] {
@@ -3978,34 +3887,6 @@ mod tests {
         }
     }
 
-    /// #5523: what the app linked is told by both routes' workers, so the
-    /// switch goes to the provider and second workers only, and only as `on`.
-    #[test]
-    fn the_services_told_switch_reaches_both_routes_alone() {
-        let on = std::ffi::OsStr::new("on");
-        for role in ["provider", "second"] {
-            assert_eq!(
-                services_told_worker_environment(role, Some(on)),
-                Some((crate::services_told::ENVIRONMENT, "on"))
-            );
-            assert_eq!(services_told_worker_environment(role, None), None);
-            for unfit in ["off", "", "ON", "on "] {
-                assert_eq!(
-                    services_told_worker_environment(role, Some(std::ffi::OsStr::new(unfit))),
-                    None,
-                    "{unfit:?}"
-                );
-            }
-        }
-        for role in ["capture", "speaker", "ring", "camera", "privacy"] {
-            assert_eq!(
-                services_told_worker_environment(role, Some(on)),
-                None,
-                "{role}"
-            );
-        }
-    }
-
     /// The a0ae name-forget report (2 Nov): the at-desk switch goes to the
     /// provider and second workers only, and only as `on`.
     #[test]
@@ -4101,8 +3982,6 @@ mod tests {
                     crate::follows_face::ENVIRONMENT,
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
-                    crate::light_told::ENVIRONMENT,
-                    crate::services_told::ENVIRONMENT,
                     crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
@@ -4129,8 +4008,6 @@ mod tests {
                     "150"
                 } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
                     "250"
-                } else if name == crate::dont_know::WITHIN_MS_ENVIRONMENT {
-                    "400"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
                     "640"
                 } else if name == crate::person::ENVIRONMENT {
@@ -4161,20 +4038,10 @@ mod tests {
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
-                    || name == crate::action_claim::ENVIRONMENT
-                    || name == crate::action_claim::WORDED_ENVIRONMENT
-                    || name == crate::made_not_on::ENVIRONMENT
-                    || name == crate::action_claim::DOING_ENVIRONMENT
-                    || name == crate::action_claim::SKILL_ENVIRONMENT
-                    || name == crate::remember::WHOLE_ENVIRONMENT
-                    || name == crate::action_claim::NUDGE_ENVIRONMENT
-                    || name == crate::live_fact::ENVIRONMENT
-                    || name == crate::live_fact::SEEN_ENVIRONMENT
                     || name == crate::cut_in_wordless::ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
                     || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
-                    || name == crate::dont_know::ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
                     || name == crate::remember::guest::ENVIRONMENT
@@ -4217,9 +4084,7 @@ mod tests {
                     || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
                     || name == crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT
                     || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
-                    || name == crate::look_told::CANT_TELL_ENVIRONMENT
                     || name == crate::look_at_once::ENVIRONMENT
-                    || name == crate::second_provider::LOOK_WAITS_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
@@ -4229,8 +4094,6 @@ mod tests {
                     || name == crate::said_to_me::FOLLOW_UPS
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
-                    || name == crate::known_faces::RENAME_YES_ENVIRONMENT
-                    || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
                     || name == crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT
                     || name == crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
@@ -4310,7 +4173,6 @@ mod tests {
                     "LAMP_PERSON_NAME=/etc/lampOS/person/name",
                     "LAMP_PERSON_NAME_OWNER_ONLY=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
-                    "LAMP_SERVICES_TOLD=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TOLD_DATES=on",
                 ],
@@ -4319,9 +4181,6 @@ mod tests {
                 "second",
                 vec![
                     "CREDENTIALS_DIRECTORY=/run/credentials/lamp-voice.service",
-                    "LAMP_ACTION_CLAIM_CHECKED=on",
-                    "LAMP_ACTION_CLAIM_DOING=on",
-                    "LAMP_ACTION_CLAIM_WORDED=on",
                     "LAMP_APP_TRIGGERS=on",
                     "LAMP_ATTACHMENTS=on",
                     "LAMP_CARE_LINE=on",
@@ -4345,26 +4204,19 @@ mod tests {
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
-                    "LAMP_KEEP_CLAIM_WHOLE=on",
                     "LAMP_KEEP_QUIETLY=on",
                     "LAMP_KEEP_QUIETLY_ONE_FACE=on",
                     "LAMP_KERNEL_CLOCK=on",
                     "LAMP_LAMP_LINES_OWNER=on",
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
                     "LAMP_LEDGER_REFENCE=on",
-                    "LAMP_LIGHT_TOLD=on",
-                    "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ANSWER_OUTLASTS=on",
                     "LAMP_LOOK_BEFORE_WORDS=on",
                     "LAMP_LOOK_CARRIES_STILL=on",
-                    "LAMP_LOOK_FIGURES_SEEN=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
                     "LAMP_LOOK_OUTLASTS_WORDLESS=on",
                     "LAMP_LOOK_SAYS_AT_ONCE=on",
-                    "LAMP_LOOK_SAYS_CANT_TELL=on",
                     "LAMP_LOOK_TOLD=on",
-                    "LAMP_LOOK_WAITS_LONGER=on",
-                    "LAMP_MADE_NOT_ON_TOLD=on",
                     "LAMP_MAKE_AGENT_FIRST=on",
                     "LAMP_MAKE_AGENT_GUIDE=on",
                     "LAMP_MAKE_AGENT_ONE_PATH=on",
@@ -4376,8 +4228,6 @@ mod tests {
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
-                    "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
-                    "LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_EXCHANGE_WAIT=on",
@@ -4416,13 +4266,10 @@ mod tests {
                     "LAMP_MEMORY_THREADS=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
-                    "LAMP_NAMES_RENAME_YES=on",
-                    "LAMP_NAME_LEARN_FIX=on",
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
-                    "LAMP_NUDGE_CLAIM_CHECKED=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_OWNER_PLACE=on",
@@ -4446,7 +4293,6 @@ mod tests {
                     "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
-                    "LAMP_SERVICES_TOLD=on",
                     "LAMP_SERVICE_CONTACTS=on",
                     "LAMP_SERVICE_READ_IDS_KEPT=on",
                     "LAMP_SERVICE_RECORDS=on",
@@ -4462,7 +4308,6 @@ mod tests {
                     "LAMP_SHORT_LINE_TEXT=on",
                     "LAMP_SIMPLE_CALL=on",
                     "LAMP_SKILL_ASK_SPEECH=on",
-                    "LAMP_SKILL_CLAIM_CHECKED=on",
                     "LAMP_SKILL_KEYTERM=on",
                     "LAMP_SPEAKING_READ_LOOKS=on",
                     "LAMP_STOP_WORDS_KEYTERM=on",

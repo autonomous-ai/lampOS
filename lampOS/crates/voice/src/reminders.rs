@@ -122,10 +122,6 @@ pub(crate) fn cannot_ring(
     (sets && fresh()).then(|| serde_json::json!({ "error": CANNOT_RING }))
 }
 
-/// Whether a call was told [`cannot_ring`]'s refusal: nothing was set.
-pub(crate) fn is_cannot_ring(told: &serde_json::Value) -> bool {
-    told["error"] == CANNOT_RING
-}
 pub const LEASE_US: u64 = 750_000;
 /// Due this long ago or more, a reminder is said only when someone is at the
 /// lamp, once and gently, as something asked for earlier, and is then

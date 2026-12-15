@@ -1365,12 +1365,8 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
         checked: settings.names_checked,
         remember_speaker: settings.remember_speaker,
         at_setup: false,
-        // A rename's yes judged by its guards (`LAMP_NAMES_RENAME_YES`,
-        // #5485): only with names checked.
-        rename_yes: settings.names_checked && crate::known_faces::rename_yes_on(),
-        // A name the face paths lost on lamp-74ff kept (`LAMP_NAME_LEARN_FIX`,
-        // #7331): only with names checked.
-        name_learn_fix: settings.names_checked && crate::known_faces::name_learn_fix_on(),
+        rename_yes: settings.names_checked,
+        name_learn_fix: settings.names_checked,
         // A new face past setup kept with nothing asked (`LAMP_FACE_NO_ASK`,
         // the first builder 18:50): only with names checked.
         face_no_ask: settings.names_checked && crate::known_faces::face_no_ask_on(),

@@ -350,35 +350,23 @@ pub fn set_asks_here(on: Option<bool>) {
     ASKS_HERE.with(|here| here.set(on));
 }
 
-/// The switch for a made skill turned off and back on by voice (#7445: on
-/// lamp-9adf "turn off the coffee time skill" was asked "Remove coffee
-/// time?", since `make_skill` had only a remove for it): `on` only, off
-/// unless set, on in the product's `lamp-voice.service`. On, `make_skill` takes `turn_off` or
-/// `turn_on`, the name as heard, given alone, and its description tells a
-/// turn-off, a pause or a stop from a remove, so the model never reaches
-/// for the remove to turn one off (`crate::made_turn`): the owner's alone,
-/// set as the app's switch sets it, through the manage helper's own
-/// `{"off": NAME}` and `{"on": NAME}`. Off, the function's description and
-/// parameters, and every answer, are byte for byte as before. Read by the
-/// voice alone: set it in `lamp-voice`.
-pub const OFF_SAID_ENVIRONMENT: &str = "LAMP_MADE_SKILL_OFF_SAID";
-
+#[cfg(test)]
 thread_local! {
-    /// [`OFF_SAID_ENVIRONMENT`] as a test of this thread sets it.
+    /// Override for tests.
     static OFF_SAID_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 /// Whether a made skill may be turned off and on by voice in this process.
 pub fn off_said_on() -> bool {
+    #[cfg(test)]
     if let Some(on) = OFF_SAID_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(OFF_SAID_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
-/// [`off_said_on`] for the calling thread alone, for tests; `None` reads
-/// the environment again. The product never calls it.
-#[doc(hidden)]
+/// Override voice skill controls for tests. None restores the product default.
+#[cfg(test)]
 pub fn set_off_said_here(on: Option<bool>) {
     OFF_SAID_HERE.with(|here| here.set(on));
 }
@@ -13552,15 +13540,6 @@ const NOT_MADE_TOLD: &str = "Tell the person this, in the language of the conver
                              remove, or turn a skill off or on calls make_skill again. Add \
                              nothing else: ";
 
-/// Whether `note` is the lamp's note of a skill made: it opens on
-/// [`ALREADY_DONE`] and isn't [`not_made_in_their_language`]'s note of
-/// one not made. `LAMP_ACTION_CLAIM_CHECKED` counts only these as the
-/// turn's make (#7128).
-pub fn tells_made(note: &str) -> bool {
-    note.strip_prefix(ALREADY_DONE)
-        .is_some_and(|told| !told.starts_with(NOT_MADE_TOLD))
-}
-
 /// What the lamp says when a kept skill couldn't be put on: why, in the
 /// plain words [`put_on`] gives.
 pub fn not_on_line(why: &str) -> String {
@@ -17514,9 +17493,6 @@ light = { colour = "green", level = 3, for = "20s" }
         assert!(note.starts_with(ALREADY_DONE), "{note}");
         assert!(note.contains("call no tool"), "{note}");
         assert!(in_their_language("I made x, and it's on.").starts_with(ALREADY_DONE));
-        assert!(!tells_made(&note), "{note}");
-        assert!(tells_made(&in_their_language("I made x, and it's on.")));
-        assert!(!tells_made("I made x, and it's on."));
     }
 
     /// Fourteen on lamp-9adf, 17 Nov 21:37–21:57: one make not made ("I
@@ -17525,7 +17501,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// made skill's turn-off was answered "CloudFact was never actually
     /// made" with no call. The note of a make not made tells it as that one
     /// make's outcome, never as making, removing or turning skills off or on
-    /// not working, and still opens on what [`tells_made`] reads.
+    /// not working.
     #[test]
     fn a_make_not_made_is_told_as_that_one_makes_outcome() {
         let line = not_made_line("I can't do that yet: hearing what is said");
@@ -17542,7 +17518,6 @@ light = { colour = "green", level = 3, for = "20s" }
             "{note}"
         );
         assert!(note.ends_with(&format!("\"{line}\"")), "{note}");
-        assert!(!tells_made(&note), "{note}");
     }
 
     /// With reads on, a read refused as unsaid goes back with lines that

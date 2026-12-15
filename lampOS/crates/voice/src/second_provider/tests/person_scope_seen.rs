@@ -84,10 +84,6 @@ thread_local! {
     /// the memory's route marks it (`tools::ONE_FACE_KEPT`), for the bare
     /// forget after it (`LAMP_ONE_FACE_FORGETS_ON_YES`); none, as before.
     static KEEP_MARKS: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
-    /// A don't-know's search (`LAMP_MEMORY_DONT_KNOW_RECALLS`) the next
-    /// [`lines_known`] on this thread is given, once.
-    static DONT_KNOW_FOUND: std::cell::RefCell<Option<crate::second_provider::Remembered>> =
-        const { std::cell::RefCell::new(None) };
     /// `LAMP_PERSON_SCOPE_ONE_FACE_READS` ([`Engine::reading_by_one_face`])
     /// for the next [`lines_known`] on this thread, once.
     static ONE_FACE_READS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -828,9 +824,6 @@ async fn lines_known(
         .reading_carried(CARRIED_MEMORY.with(|on| on.replace(false)))
         .keeping_session_person(session_on)
         .reading_carried_where_heard(!CARRIED_UNHEARD.with(|unheard| unheard.replace(false)));
-    if let Some(found) = DONT_KNOW_FOUND.with(|found| found.borrow_mut().take()) {
-        engine = engine.recalling_before_a_dont_know(found);
-    }
     if let Some((hears, another)) = past_silent {
         engine = engine.carrying_past_silent_where_heard(true, hears, another);
     }
@@ -3534,6 +3527,7 @@ async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
                 face_yes: false,
             });
         }
+        crate::consent::exchange(1, 2, "Yes.");
         let taken = take_held_forget(
             &engine.shared,
             2,
@@ -3602,6 +3596,7 @@ async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
             ));
         }
         // A line theirs by one face alone has no forget asker.
+        crate::consent::exchange(1, 2, "Yes.");
         let taken = take_held_forget(
             &engine.shared,
             2,
@@ -3638,47 +3633,41 @@ async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
 enum OneFaceTaken {
     PlainYes,
     ModelsCall,
+    Unconfirmed,
     OnlyNo,
     SaidNo,
     AskedAgain,
 }
 
-/// Thirteen's P2 on #6673, under the first builder's leg (e) ruling (no yes
-/// word list): a yes, and any answer that is not a no, to "Shall I forget
-/// what you kept about …?", in English or Vietnamese, leaves the held
-/// one-face forget to the model's call on that line (`Taken::Agrees`,
-/// carrying exactly the held call). #8165: a no keeps it whatever the
-/// model calls (`Taken::OnForget` with the said-no note), a negated forget
-/// word ("No, don't forget it.") among them, and a line that says forget and
-/// takes it back is asked once more. Run through
-/// `take_held_forget` in the private room, on a line theirs by one face.
+/// A refusal keeps the memory. Only an affirmative answer can
+/// authorize the held action, even when the model also calls forget.
 #[tokio::test]
 async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it() {
     let script = Arc::new(Script::default());
     let (engine, _, _) = scripted(script);
     let asker = (7, crate::remember::person_id("A"));
     crate::person::set_private_room_for_test(Some(true));
-    use OneFaceTaken::{AskedAgain, ModelsCall, OnlyNo, PlainYes, SaidNo};
+    use OneFaceTaken::{AskedAgain, ModelsCall, OnlyNo, PlainYes, SaidNo, Unconfirmed};
     for (said, want) in [
         ("Yes.", PlainYes),
         ("Yes please.", PlainYes),
         ("Yeah, go ahead.", PlainYes),
         ("Okay lamp, please do.", PlainYes),
-        ("Loan. Yes.", ModelsCall),
+        ("Loan. Yes.", Unconfirmed),
         ("C\u{f3}.", ModelsCall),
-        ("Yes, forget it.", ModelsCall),
-        ("Yes, please forget that.", ModelsCall),
-        ("Sure, forget it.", ModelsCall),
-        ("Sure, go ahead and forget it.", ModelsCall),
-        ("\u{1eea}, qu\u{ea}n \u{111}i.", ModelsCall),
-        ("V\u{e2}ng, qu\u{ea}n \u{111}i \u{1ea1}.", ModelsCall),
-        ("C\u{f3}, qu\u{ea}n \u{111}i.", ModelsCall),
-        ("Forget it.", ModelsCall),
-        ("Qu\u{ea}n \u{111}i.", ModelsCall),
+        ("Yes, forget it.", Unconfirmed),
+        ("Yes, please forget that.", Unconfirmed),
+        ("Sure, forget it.", Unconfirmed),
+        ("Sure, go ahead and forget it.", Unconfirmed),
+        ("\u{1eea}, qu\u{ea}n \u{111}i.", Unconfirmed),
+        ("V\u{e2}ng, qu\u{ea}n \u{111}i \u{1ea1}.", Unconfirmed),
+        ("C\u{f3}, qu\u{ea}n \u{111}i.", Unconfirmed),
+        ("Forget it.", Unconfirmed),
+        ("Qu\u{ea}n \u{111}i.", Unconfirmed),
         ("No problem, go ahead.", ModelsCall),
-        ("No, just forget it.", ModelsCall),
-        ("No no, delete it.", ModelsCall),
-        ("No, I don't need it.", ModelsCall),
+        ("No, just forget it.", Unconfirmed),
+        ("No no, delete it.", Unconfirmed),
+        ("No, I don't need it.", Unconfirmed),
         ("No.", OnlyNo),
         ("No, keep it.", OnlyNo),
         ("No, no, keep it.", OnlyNo),
@@ -3695,11 +3684,11 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
             "No, don't keep it, forget it. No wait, don't delete it.",
             AskedAgain,
         ),
-        // Not a no in words: the model's to judge, as today.
-        ("Keep it.", ModelsCall),
-        ("Wait.", ModelsCall),
-        ("Forget it?", ModelsCall),
-        ("Yes, what's the weather?", ModelsCall),
+        // An unclear reply grants nothing.
+        ("Keep it.", Unconfirmed),
+        ("Wait.", Unconfirmed),
+        ("Forget it?", Unconfirmed),
+        ("Yes, what's the weather?", Unconfirmed),
     ] {
         let now = Instant::now();
         if let Ok(mut hold) = engine.shared.held_forget.lock() {
@@ -3716,6 +3705,7 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                 face_yes: false,
             });
         }
+        crate::consent::exchange(1, 2, said);
         let taken = take_held_forget(
             &engine.shared,
             2,
@@ -3749,6 +3739,7 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                     SaidNo
                 }
             }
+            Taken::Nothing => Unconfirmed,
             _ => panic!("{said:?}: dropped for another reason"),
         };
         assert_eq!(got, want, "{said:?}");
@@ -4790,15 +4781,9 @@ async fn a_line_the_model_answers_with_no_forget_is_told_nothing() {
     }
 }
 
-/// Leg (e) of #7960's ROW (lamp-06c1, 19 Nov: "Lamp, yes." heard as
-/// "Loan. Yes." was no plain yes, and the forget was lost), the first
-/// builder's ruling: no yes word list. While the one-face forget is held,
-/// the model's `forget` on the next line, naming nothing else, is their
-/// yes: the held forget runs exactly, by its kept id and words, never the
-/// model's raw call.
+/// A model call cannot supply consent missing from the admitted reply.
 #[tokio::test]
-async fn the_models_forget_on_a_misheard_yes_runs_the_held_forget_exactly() {
-    let a = crate::remember::person_id("A");
+async fn a_misheard_reply_cannot_release_the_held_forget() {
     let got = asked_once_chats(
         "ask-once-loan-yes",
         vec![
@@ -4810,11 +4795,8 @@ async fn the_models_forget_on_a_misheard_yes_runs_the_held_forget_exactly() {
         None,
     )
     .await;
-    assert_eq!(
-        forgets_ran(&got),
-        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-    );
-    assert_eq!(got.calls, [Some(a)], "in A's scope only");
+    assert!(forgets_ran(&got).is_empty());
+    assert!(got.calls.is_empty());
 }
 
 /// The same ruling: a "No." or a line on something else, which the model
@@ -5003,18 +4985,16 @@ async fn a_no_and_a_forget_said_together_is_asked_once_more() {
     );
 }
 
-/// #8165: a yes, a misheard "Lamp, yes.", a pleasantry's no ("No problem,
-/// go ahead.") and a no that forgets ("No, just forget it.") still run the
-/// one-face forget on the model's call.
+/// The matcher accepts a pleasantry but requires unambiguous agreement.
 #[tokio::test]
-async fn a_yes_and_lamp_yes_still_run_the_one_face_forget() {
-    for (at, said) in [
-        "Yes.",
-        "Lamp, yes.",
-        "No problem, go ahead.",
-        "No, just forget it.",
-        "No, get rid of it.",
-        "No, drop it.",
+async fn a_one_face_forget_requires_an_unambiguous_reply() {
+    for (at, (said, agreed)) in [
+        ("Yes.", true),
+        ("Lamp, yes.", true),
+        ("No problem, go ahead.", true),
+        ("No, just forget it.", false),
+        ("No, get rid of it.", false),
+        ("No, drop it.", false),
     ]
     .into_iter()
     .enumerate()
@@ -5030,6 +5010,10 @@ async fn a_yes_and_lamp_yes_still_run_the_one_face_forget() {
             None,
         )
         .await;
+        if !agreed {
+            assert!(forgets_ran(&got).is_empty(), "{said:?}");
+            continue;
+        }
         assert_eq!(
             forgets_ran(&got),
             [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})],
@@ -5461,6 +5445,7 @@ async fn a_plain_yes_from_a_later_session_or_with_a_but_runs_nothing_in_code() {
         "a later session runs nothing"
     );
     held_umbrella(&engine, &asker, now);
+    crate::consent::exchange(1, 2, "Yes, but keep the umbrella.");
     let taken = take_held_forget(
         &engine.shared,
         2,
@@ -5470,7 +5455,10 @@ async fn a_plain_yes_from_a_later_session_or_with_a_but_runs_nothing_in_code() {
         true,
         now,
     );
-    assert!(matches!(taken, Taken::Agrees(_)), "the model's call");
+    assert!(
+        matches!(taken, Taken::Nothing),
+        "a correction cannot grant a forget"
+    );
     crate::person::set_private_room_for_test(None);
 }
 
@@ -5531,6 +5519,7 @@ async fn a_plain_yes_after_the_hold_was_replaced_runs_only_the_new_one() {
         4,
         Some("Shall I forget what you kept about your coffee?"),
     );
+    crate::consent::exchange(4, 5, "Yes.");
     match take_held_forget(
         &engine.shared,
         5,
@@ -6102,65 +6091,6 @@ async fn another_voice_heard_takes_the_face_in_view_hits_back() {
         ))],
         "no other voice: the face's hits"
     );
-}
-
-/// Heron's P2 on #5508 (`LAMP_MEMORY_DONT_KNOW_RECALLS`): a line no face
-/// was seen speaking, A's face in view and silent, in A's conversation going
-/// on, is carried (`LAMP_CONVERSATION_CARRIES`), and an off-camera guest
-/// beside A looks the same. Its don't-know, "I don't have a time for your
-/// yoga class" (lamp-06c1, 5 Nov, S14, request 75), searches nothing of A's:
-/// the guest is never told A's kept class time. The room's line the same.
-#[tokio::test]
-async fn a_carried_lines_dont_know_searches_nothing_of_theirs() {
-    let first = "I don't have a time for your yoga class — that's not something you've told me. When is it?";
-    let kept = "- My yoga class is at seven in the morning.";
-    for (what, going_on) in [("carried", Some(true)), ("room's", None)] {
-        let searched: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
-        let seen = searched.clone();
-        DONT_KNOW_FOUND.with(|found| {
-            *found.borrow_mut() = Some(Arc::new(
-                move |_, words: &str, lease: Option<&ScopeLease>| {
-                    let person = lease
-                        .and_then(ScopeLease::scope)
-                        .and_then(|scope| scope.person().map(str::to_owned));
-                    seen.lock().unwrap().push(person.clone());
-                    // Nobody's for the room's, as `worker::dont_know_whose`.
-                    (person.is_some() && words.contains("yoga")).then(|| kept.to_owned())
-                },
-            ));
-        });
-        let chats = vec![
-            vec![text(first), Ok(ChatEvent::Done)],
-            vec![text("Seven in the morning."), Ok(ChatEvent::Done)],
-        ];
-        let got = one_line_with(
-            what,
-            "What time is my yoga class?",
-            chats,
-            vec![("f1", false)],
-            BOOT,
-            true,
-            true,
-            None,
-            going_on,
-            true,
-        )
-        .await;
-        let said: String = got
-            .labels
-            .iter()
-            .filter_map(|label| label.strip_prefix("said:"))
-            .collect();
-        if going_on.is_some() {
-            assert!(got.held, "{what}: told from the conversation as it stood");
-        }
-        assert!(
-            searched.lock().unwrap().iter().all(Option::is_none),
-            "{what}: nobody's kept things searched"
-        );
-        assert_eq!(said, first, "{what}: said as it came");
-        assert_eq!(got.rounds.len(), 1, "{what}: never asked again");
-    }
 }
 
 /// One line no face was seen speaking, A's face silent in view, in A's
@@ -8332,6 +8262,7 @@ fn take_face_yes(
     crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
     let at = Instant::now();
     let (engine, path) = held_for_face_yes(what, name, args, speakers, at);
+    crate::consent::exchange(1, 2, said);
     let taken = take_held_forget(
         &engine.shared,
         2,

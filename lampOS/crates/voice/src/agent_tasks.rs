@@ -194,7 +194,7 @@ pub fn is_task_tool(name: &str) -> bool {
 /// [`START`]'s parameter that names who does the work.
 pub const WHO: &str = "who";
 /// A yes counts this long after the task was prepared.
-pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
+pub const CONFIRM_WITHIN: Duration = crate::consent::WRITE;
 /// The longest task text the tasks part takes (lamp-tasks'
 /// `MAX_PROMPT_BYTES`, 2,000 since #2813: a made skill's repair carries its
 /// brief, the request and the check's lines; #7245, 18 Nov: 3,000, the
@@ -3521,7 +3521,7 @@ fn read_back_heard(pending: &Pending, read_back: Option<(&str, Duration, bool)>)
 ///
 /// - [`may_confirm`]'s rule, heard: a later request than the prepare,
 ///   within [`CONFIRM_WITHIN`], and not typed in the app;
-/// - the words are a whole plain yes (`services::plain_yes`, the one
+/// - the words are a whole plain yes (`consent::task_yes`, the one
 ///   deterministic test, no word added): "Yes, but make it six fruits." is
 ///   the model's to judge;
 /// - no session was named for it ([`REPLY_NAMED_FLAG`]): which session a
@@ -3542,7 +3542,7 @@ fn yes_in_code(
     !crate::messages::is_text(request)
         && may_confirm(pending, request, true, now)
         && pending.session.is_none()
-        && crate::services::plain_yes(words)
+        && plain_yes(words)
         && read_back_heard(pending, read_back)
 }
 
@@ -3626,70 +3626,8 @@ fn same_work(waiting: &str, task: &str) -> bool {
             && dropped_from_ask(waiting, task).is_none())
 }
 
-/// Lower-case words of letters and digits; an apostrophe stays inside one.
-pub(crate) fn plain_words(text: &str) -> Vec<String> {
-    text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
-        .map(|word| {
-            word.trim_matches(|c: char| c == '\'' || c == '’')
-                .to_lowercase()
-        })
-        .filter(|word| !word.is_empty())
-        .collect()
-}
-
-/// Whether `words` are a plain yes and nothing else: "Yes.", "Yeah, go
-/// ahead.", "Okay lamp, please do.", "Hey Lamp, yes please." Any other
-/// word ("yes and also make it longer", "yes, but to Codex"), a question
-/// ("Yes?") or more than six words is not. Kept small on purpose: a line this misreads costs a second
-/// yes, one it takes wrongly would start work on the person's computer.
-fn plain_yes(words: &str) -> bool {
-    plain_yes_with(words, &[], &[])
-}
-
-/// [`plain_yes`] with `more_yes` words and `more_phrases` also taken as a
-/// yes, lower case: the one deterministic plain-yes test, shared with a
-/// linked-service send after a read in its request
-/// (`services::plain_yes`, which adds the read-back's own "send it" and
-/// "gửi đi"). With none, exactly [`plain_yes`].
-pub(crate) fn plain_yes_with(words: &str, more_yes: &[&str], more_phrases: &[&[&str]]) -> bool {
-    const YES: [&str; 7] = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay"];
-    const PHRASES: [&[&str]; 3] = [&["go", "ahead"], &["do", "it"], &["please", "do"]];
-    const BESIDE: [&str; 3] = ["please", "lamp", "hey"];
-    if words.trim_end().ends_with('?') {
-        return false;
-    }
-    let words = plain_words(words);
-    if words.is_empty() || words.len() > 6 {
-        return false;
-    }
-    let starts = |at: usize, phrase: &[&str]| {
-        words.len() - at >= phrase.len()
-            && phrase
-                .iter()
-                .zip(&words[at..])
-                .all(|(said, got)| said == got)
-    };
-    let mut yes = false;
-    let mut at = 0;
-    while at < words.len() {
-        if let Some(phrase) = PHRASES
-            .iter()
-            .chain(more_phrases)
-            .find(|phrase| starts(at, phrase))
-        {
-            yes = true;
-            at += phrase.len();
-        } else if YES.contains(&words[at].as_str()) || more_yes.contains(&words[at].as_str()) {
-            yes = true;
-            at += 1;
-        } else if BESIDE.contains(&words[at].as_str()) {
-            at += 1;
-        } else {
-            return false;
-        }
-    }
-    yes
-}
+use crate::consent::task_yes as plain_yes;
+pub(crate) use crate::consent::{plain_words, plain_yes_with};
 
 /// Whether the lamp's `line` ends with a question.
 pub(crate) fn asks(line: &str) -> bool {
@@ -5271,6 +5209,42 @@ fn run_for_asked(
                     true,
                 );
             }
+            // The model and the pre-chat fast path need the same evidence.
+            // A spoken yes cannot grant a task whose read-back was cut or omitted.
+            if !same_turn && !crate::messages::is_text(request) {
+                let back = crate::thread::THREAD
+                    .lock()
+                    .ok()
+                    .and_then(|thread| thread.answered_last_but_cut(request, Instant::now()));
+                if !read_back_heard(
+                    &pending,
+                    back.as_ref()
+                        .map(|(line, ago, cut)| (line.as_str(), *ago, *cut)),
+                ) {
+                    return (
+                        json!({"error": "Read the whole task back and ask for confirmation."}),
+                        true,
+                    );
+                }
+            }
+            use crate::consent::{Kind, Pending as Confirmation};
+            let confirmation = if same_turn {
+                Confirmation::read_back(Kind::Task, CONFIRM_WITHIN, pending)
+            } else {
+                Confirmation::new(
+                    Kind::Task,
+                    pending.request,
+                    pending.at,
+                    CONFIRM_WITHIN,
+                    pending,
+                )
+            };
+            let Some(pending) = confirmation.take(request, Instant::now()) else {
+                return (
+                    json!({"error": "Not started. Ask for confirmation again."}),
+                    true,
+                );
+            };
             let Some(status) = ask(
                 &place.directory.join("request.sock"),
                 &json!({"op":"status"}),
@@ -9409,6 +9383,22 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
+    fn task_reply(asked: u64, request: u64, words: &str) {
+        let pending = PENDING.lock().unwrap().clone().unwrap();
+        let now = Instant::now();
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        *thread = crate::thread::Thread::new();
+        thread.person(&pending.text, true, now);
+        thread.lamp(
+            asked,
+            &format!("{} will do this. {}. Proceed?", pending.who, pending.text),
+            now,
+        );
+        thread.line_of(request, words);
+        drop(thread);
+        crate::consent::exchange(asked, request, words);
+    }
+
     #[test]
     fn a_task_is_prepared_on_the_request_socket_and_started_only_on_the_voice_socket_after_a_yes() {
         let _one = ONE_AT_A_TIME
@@ -9475,6 +9465,7 @@ pub(crate) mod tests {
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, deadline);
         assert!(told.get("error").is_some(), "{told}");
         // The next thing the person said can.
+        task_reply(3, 4, "Yes.");
         let (told, answered) = run(&place, &call(CONFIRM, json!({})), 4, true, deadline);
         assert!(answered && told["handing_over"] == json!(true), "{told}");
         assert_eq!(seen.recv().unwrap()["op"], "status");
@@ -9550,6 +9541,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(told["prepared"] == json!(true), "{told}");
+        crate::consent::typed(text + 1, "Yes.");
         let (told, _) = run(
             &place,
             &call(CONFIRM, json!({})),
@@ -9567,6 +9559,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(told["prepared"] == json!(true), "{told}");
+        task_reply(20, 21, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 21, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let nowhere = directory.join("no-typed-file");
@@ -9646,6 +9639,7 @@ pub(crate) mod tests {
         let first = seen.recv().unwrap();
         assert_eq!(first["op"], "prepare");
         assert_eq!(seen.recv().unwrap(), first, "asked again exactly");
+        task_reply(3, 4, "Yes.");
         let (told, answered) = run(&place, &call(CONFIRM, json!({})), 4, true, DEADLINE);
         assert!(answered && told["handing_over"] == json!(true), "{told}");
         assert_eq!(seen.recv().unwrap()["op"], "status");
@@ -11225,10 +11219,15 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         let calls = [(call(START, start), 3), (call(CONFIRM, json!({})), 4)];
         let told: Vec<Value> = calls
             .iter()
-            .map(|(call, request)| match staff {
-                // As the provider worker runs it, staff and all.
-                None => run(&place, call, *request, true, deadline).0,
-                Some(staff) => run_for(&place, staff, call, *request, true, deadline).0,
+            .map(|(call, request)| {
+                if call.name == CONFIRM {
+                    task_reply(3, 4, "Yes.");
+                }
+                match staff {
+                    // As the provider worker runs it, staff and all.
+                    None => run(&place, call, *request, true, deadline).0,
+                    Some(staff) => run_for(&place, staff, call, *request, true, deadline).0,
+                }
             })
             .collect();
         let sent = (0..4)
@@ -13307,6 +13306,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         assert!(next.starts_with(REPLACED_NEXT), "{next}");
         assert!(next.ends_with(CORRECTED_NEXT), "{next}");
         // The yes starts the tea, never the coffee.
+        task_reply(2, 3, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -13482,6 +13482,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
             PEER_WAIT,
         );
         assert!(prepared["prepared"] == json!(true), "{prepared}");
+        task_reply(3, 4, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 4, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let ops = seen
@@ -16605,6 +16606,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         HEARD_HERE.with(|here| here.set(None));
         assert!(told["prepared"] == json!(true), "{told}");
         // The yes starts the plants, never the fruits.
+        task_reply(2, 3, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -16625,10 +16627,9 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    /// Heron's P3 on #6572: a question while a task waits, answered with no
-    /// START, takes nothing away: the yes after it starts the task waiting.
+    /// An intervening question consumes the opportunity to confirm.
     #[test]
-    fn a_question_while_a_task_waits_leaves_its_yes() {
+    fn a_question_while_a_task_waits_ends_its_yes() {
         let _one = ONE_AT_A_TIME
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -16646,11 +16647,6 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
                 (
                     "request.sock",
                     json!({"ok":true,"id":7,"prepared_digest":"fruits","revision":1}),
-                ),
-                ("request.sock", status),
-                (
-                    "voice.sock",
-                    json!({"ok":true,"id":7,"queued":true,"revision":2}),
                 ),
             ],
         );
@@ -16674,17 +16670,11 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         let question = "What's the weather going to be like in Hanoi today?";
         assert!(new_ask(question));
         assert!(pending_note(2, question, Instant::now(), |_| {}).is_some());
-        // Answered in words, no START; then "Yes.": the fruits start.
+        task_reply(2, 3, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
-        assert!(told["handing_over"] == json!(true), "{told}");
-        let sent: Vec<Value> = seen.try_iter().collect();
-        let ops: Vec<&str> = sent
-            .iter()
-            .map(|line| line["op"].as_str().unwrap())
-            .collect();
-        assert_eq!(ops, ["status", "prepare", "status", "confirm"]);
-        assert_eq!(sent[3]["id"], 7);
-        assert!(PENDING.lock().unwrap().is_none());
+        assert!(told["error"].is_string(), "{told}");
+        assert_eq!(seen.try_iter().count(), 2);
+        *PENDING.lock().unwrap() = None;
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -16745,6 +16735,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
             person: Some("p-0123456789abcdef".into()),
             lease: None,
         };
+        task_reply(1, 3, "Yes.");
         let (told, _) = run_asked(&place, &call(CONFIRM, json!({})), 3, &owner, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let rows = crate::service_records::linked::waiting();
@@ -16764,11 +16755,9 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    /// Heron's P2 on #6572: a yes said at length is no new ask. Each line
-    /// starts the task waiting, with one yes ([`ONE_YES_FLAG`]) and without, and
-    /// nothing is cancelled.
+    /// A model call cannot promote a non-plain reply to a grant.
     #[test]
-    fn a_yes_said_at_length_starts_the_waiting_task() {
+    fn a_model_confirm_still_needs_a_plain_answer() {
         let _one = ONE_AT_A_TIME
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -16799,11 +16788,6 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
                             "request.sock",
                             json!({"ok":true,"id":7,"prepared_digest":"fruits","revision":1}),
                         ),
-                        ("request.sock", status),
-                        (
-                            "voice.sock",
-                            json!({"ok":true,"id":7,"queued":true,"revision":2}),
-                        ),
                     ],
                 );
                 let place = Place {
@@ -16820,19 +16804,12 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
                 let note = pending_note(2, line, Instant::now(), |_| {}).unwrap();
                 assert!(note.contains("If they say yes now"), "{line}: {note}");
                 HEARD_HERE.with(|here| here.set(Some(line)));
+                task_reply(1, 2, line);
                 let (told, _) = run(&place, &call(CONFIRM), 2, true, PEER_WAIT);
                 HEARD_HERE.with(|here| here.set(None));
-                assert!(told["handing_over"] == json!(true), "{line}: {told}");
-                let ops: Vec<String> = seen
-                    .try_iter()
-                    .map(|sent| sent["op"].as_str().unwrap().to_owned())
-                    .collect();
-                assert_eq!(
-                    ops,
-                    ["status", "prepare", "status", "confirm"],
-                    "{line} {one_yes}"
-                );
-                assert!(PENDING.lock().unwrap().is_none());
+                assert!(told["error"].is_string(), "{line}: {told}");
+                assert_eq!(seen.try_iter().count(), 2);
+                *PENDING.lock().unwrap() = None;
                 std::fs::remove_dir_all(directory).unwrap();
             }
         }
@@ -16885,7 +16862,8 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         let handed =
             |request, stage| lamp_msgs::VoiceDecision::handed(request, 7, Some("claude"), stage);
         assert_eq!(decided_here(), [handed(1, lamp_msgs::HandStage::Prepared)]);
-        HEARD_HERE.with(|here| here.set(Some("Yes, go ahead and start it now.")));
+        HEARD_HERE.with(|here| here.set(Some("Yes.")));
+        task_reply(1, 2, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM), 2, true, PEER_WAIT);
         HEARD_HERE.with(|here| here.set(None));
         assert!(told["handing_over"] == json!(true), "{told}");
@@ -16960,6 +16938,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
             PEER_WAIT,
         );
         assert_eq!(told["next"], ALREADY_YES, "{told}");
+        crate::consent::exchange(8, 9, "Yes.");
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 9, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let ops: Vec<String> = seen
@@ -17049,7 +17028,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
 
     /// #7027: what code takes as the person's yes to a read-back, on a
     /// later request than the prepare: a whole plain yes
-    /// (`services::plain_yes`), heard, within [`CONFIRM_WITHIN`], with the
+    /// (`consent::task_yes`), heard, within [`CONFIRM_WITHIN`], with the
     /// lamp's line just before it the read-back, said whole, uncut, and
     /// asking. Anything else is left to the model, as before.
     #[test]
@@ -17193,6 +17172,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         // With task rows on, the person whose yes it was is the row's.
         crate::service_records::on_for_test(true);
         crate::service_records::task_rows::on_for_test(true);
+        crate::consent::exchange(8, 9, "Yes.");
         let note = yes_taken(&place, 9, "Yes.", Some("p-0123456789abcdef"))
             .expect("the yes is taken in code");
         let rows = crate::service_records::linked::waiting();
@@ -17305,6 +17285,7 @@ description: "Prepare the requested task for Claude Code. Supply the work the pe
         );
         assert!(told["prepared"] == json!(true), "{told}");
         HEARD_IN_TEST.with(|words| *words.borrow_mut() = Some("Yes.".to_owned()));
+        task_reply(3, 4, "Yes.");
         let (told, _) = run(
             &place,
             &call(START, json!({"task": museum})),

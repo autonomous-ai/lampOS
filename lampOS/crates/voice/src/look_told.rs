@@ -27,18 +27,8 @@ pub const TOLD_ENVIRONMENT: &str = "LAMP_LOOK_TOLD";
 /// kept only while `process.rs` still names it in its pass list.
 pub const KEPT_ENVIRONMENT: &str = "LAMP_LOOK_KEPT_WITH_ASK";
 
-/// The switch for the look's can't-tell note ([`CANT_TELL_NOTE`]) after the
-/// route's own look turn: `on`, and nothing else.
-pub const CANT_TELL_ENVIRONMENT: &str = "LAMP_LOOK_SAYS_CANT_TELL";
-
-/// Whether [`CANT_TELL_ENVIRONMENT`] is on in this process.
-pub fn cant_tell_on() -> bool {
-    switch(std::env::var(CANT_TELL_ENVIRONMENT).ok().as_deref())
-}
-
 /// Said after any look turn of the route's own (a look call's or one the
-/// words began; never a skill's) that has a picture, with
-/// [`CANT_TELL_ENVIRONMENT`]: it names a thing only when it sees enough of
+/// words began; never a skill's) that has a picture, when it names a thing only when it sees enough of
 /// it to be sure; glare, ripples, blur, a reflection or only part of it in
 /// view, it says what it looks like and that it isn't sure; and what it
 /// can't make out at all it says first. On lamp-6baf's 9 Dec 19:31 look run

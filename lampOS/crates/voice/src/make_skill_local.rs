@@ -5726,6 +5726,36 @@ pub fn answer(
             "next": "Ask them, in a few words, what the skill should do and when. Call nothing now."
         });
     }
+    // Voice-originated creations, including queued calls, pass here before
+    // the maker, the package store or the installation helper is reached.
+    let description = call.args[REQUEST].as_str().unwrap_or_default().trim();
+    let operation = match call.args[crate::made_change::CHANGE].as_str() {
+        Some(target) => format!("change the skill {target}"),
+        None => "create this skill".to_owned(),
+    };
+    let name = call.args[GIVEN_NAME]
+        .as_str()
+        .map(|name| format!(" called {name}"))
+        .unwrap_or_default();
+    let description = description.trim_end_matches(['.', '!', '?']);
+    let question = format!("{description}. Should I {operation}{name}?");
+    let Some(asked) =
+        crate::consent::skill_creation(request, &call.args, &question, std::time::Instant::now())
+    else {
+        return json!({
+            "made": false,
+            "error": "The skill needs spoken confirmation before it can be made.",
+            "say": question,
+            "next": "Ask exactly the question in say, then wait. Only after a plain yes, repeat the same tool call with unchanged arguments."
+        });
+    };
+    let original = crate::thread::THREAD
+        .lock()
+        .ok()
+        .and_then(|thread| thread.heard_in_own_line(asked));
+    let Some(original) = original else {
+        return json!({"error": NOT_ASKED_ALOUD});
+    };
     let now_unix_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
@@ -5758,11 +5788,27 @@ pub fn answer(
                 request_words,
                 || crate::services::owners_yes_of(request, heard, owner_for_make(lease)),
                 crate::make_no_asks::turned_off_here().as_ref(),
-                |words| make_in(request, words, &keeping, own_chat, now_unix_ms),
+                |words| {
+                    make_in_heard(
+                        request,
+                        Some(original),
+                        words,
+                        &keeping,
+                        own_chat,
+                        now_unix_ms,
+                    )
+                },
                 now_unix_ms,
             ),
             None => named_make(given, || {
-                make_in(request, request_words, &keeping, own_chat, now_unix_ms)
+                make_in_heard(
+                    request,
+                    Some(original),
+                    request_words,
+                    &keeping,
+                    own_chat,
+                    now_unix_ms,
+                )
             }),
         }
     })
@@ -6103,12 +6149,38 @@ pub(crate) mod tests {
             &format!("I made leaving mail: when you get up, it {SAID}."),
         );
         assert_eq!(not_owners_yes_refused(&id, || true), None);
+        crate::consent::exchange(6, 7, "Yes.");
         let told = yes::approve(&id, 7, true, true, now, |_| {
             Ok(json!({"approved": 1, "public": []}))
         });
         assert_eq!(told["approved"], true, "{told}");
         // Nothing waiting: not asked whose it is.
         assert_eq!(not_owners_yes_refused(&id, || panic!("asked whose")), None);
+    }
+
+    #[test]
+    fn a_question_about_a_skill_cannot_install_the_models_proposal() {
+        let call = lamp_gemini::ToolCall {
+            id: "model-made-id".into(),
+            name: crate::made_skill::MAKE.into(),
+            args: json!({"request": "Turn on the light every morning", "given_name": "daily light"}),
+        };
+        crate::consent::begin_worker();
+        crate::consent::addressed(
+            501,
+            7,
+            None,
+            "What would a daily light skill do?",
+            std::time::Instant::now(),
+        );
+        for _ in 0..2 {
+            let told = answer(&call, 501, true, None, None);
+            assert_eq!(told["made"], false);
+            assert!(told["say"].as_str().unwrap().contains("daily light"));
+        }
+        crate::consent::addressed(502, 7, None, "Yes.", std::time::Instant::now());
+        // The tool result alone is not a spoken read-back.
+        assert_eq!(answer(&call, 502, true, None, None)["made"], false);
     }
 
     /// Thirteen's P2 on #5985: with no spoken yes, a `make_skill` call in a
@@ -8366,6 +8438,7 @@ light = { dim = 1 }
         let writes = made_skill::writes_of(&keeping.directory, &sha256);
         assert_eq!(writes[0]["text"], "I'm leaving now.");
         let mut approved = None;
+        crate::consent::exchange(7, 9, "Yes.");
         let told = crate::skill_write_yes::approve(&id, 9, true, true, now, |asks| {
             approved = Some(asks.clone());
             Ok(json!({"approved": 1, "public": []}))
@@ -8508,6 +8581,7 @@ light = { dim = 1 }
             .to_owned();
         let writes = made_skill::writes_of(&keeping.directory, &sha256);
         let mut approved = None;
+        crate::consent::exchange(20, 22, "Yes.");
         let told = crate::skill_write_yes::approve(&id, 22, true, true, now, |asks| {
             approved = Some(asks.clone());
             Ok(json!({"approved": 1, "public": []}))
@@ -8875,6 +8949,7 @@ light = { dim = 1 }
             first["next"].as_str().unwrap().split('"').nth(1).unwrap(),
         );
         let mut approved = false;
+        crate::consent::exchange(20, 31, "Yes.");
         let told = crate::skill_write_yes::approve(&id, 31, true, true, now, |_| {
             approved = true;
             Ok(json!({"approved": 1, "public": []}))
@@ -12958,8 +13033,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // The skills made, listed (lamp-9adf, 15 Nov): named with every
         // switch on, its parameter beside remove.
         assert!(
-            all.description
-                .contains("to list those they made, made alone"),
+            all.description.contains("list: made"),
             "{}",
             all.description
         );
@@ -13177,6 +13251,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // as it went on, with exactly the grants said back.
         let folder = "cd".repeat(32);
         let kept = std::cell::RefCell::new(None);
+        crate::consent::exchange(7, 9, "Yes.");
         let agreed = crate::skill_write_yes::approve(&id, 9, true, true, now, |asks| {
             assert!(asks.code && asks.writes.is_empty(), "{asks:?}");
             assert_eq!(asks.grants, Some(vec!["camera".to_owned()]));
