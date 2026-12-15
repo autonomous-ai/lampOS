@@ -17485,6 +17485,11 @@ async fn answer(
     let own = written
         .then(|| crate::onboarding::own_words(&said).map(str::to_owned))
         .flatten()
+        // A spoken bulk request gets directions only, with no model or tool round.
+        .or_else(|| {
+            (everything_now == Some(true))
+                .then(|| shared.fixed(crate::speaker_memory::REMOVE_IN_APP).to_owned())
+        })
         // A made skill's line (#7937): its words as written, no chat asked.
         // Asked of the model beside the conversation, "Here is your daily
         // brief." was answered as the chat's next line (lamp-9adf, 19 Nov).
@@ -17620,7 +17625,7 @@ async fn answer(
             let whose = if quoted {
                 "a made skill's line"
             } else {
-                "the onboarding walk's own line"
+                "a fixed lamp response"
             };
             eprintln!(
                 "lamp-voice second: request {request} is {whose}; its words are said, no chat asked"

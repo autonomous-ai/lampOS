@@ -41,6 +41,7 @@ const WROTE: &str = "(the lamp wrote) ";
 
 /// What the engine ran and what the model was told over `turns`.
 struct Ran {
+    events: Vec<String>,
     /// Each forget run, by name and arguments.
     forgets: Vec<(String, Value)>,
     /// What each chat round was asked.
@@ -114,7 +115,10 @@ async fn run_full(
     use crate::speaking_faces::{SpeakingFaces, known_face_of};
     use std::sync::atomic::{AtomicBool, Ordering};
     let mut chats = VecDeque::new();
-    for (who, _, lamp, _) in turns {
+    for (who, said, lamp, _) in turns {
+        if !said.starts_with(WROTE) && crate::remember::everything_asked(said) == Some(true) {
+            continue;
+        }
         match lamp {
             Lamp::Says(line) => chats.push_back(vec![text(line), Ok(ChatEvent::Done)]),
             Lamp::Keeps(kept, line) => {
@@ -224,6 +228,7 @@ async fn run_full(
     );
     // Strictly after it, beyond a coarse file clock's tick.
     std::thread::sleep(Duration::from_millis(20));
+    let mut events = Vec::new();
     let mut frame = 0u64;
     for (at, (who, said, _, after)) in turns.iter().enumerate() {
         let request = at as u64 + first;
@@ -304,13 +309,13 @@ async fn run_full(
                 });
             }
             engine.submit(end(request));
-            turn_within(&mut engine, each_event).await;
+            events.extend(turn_within(&mut engine, each_event).await);
             done.store(true, Ordering::Release);
             frame = feeder.join().unwrap();
             engine.retire_through(request);
             continue;
         }
-        turn(&mut engine).await;
+        events.extend(turn(&mut engine).await);
         engine.retire_through(request);
     }
     let _ = std::fs::remove_file(known_face_of(&path));
@@ -333,6 +338,7 @@ async fn run_full(
     let marked = marked.lock().unwrap().clone();
     let released = released.lock().unwrap().clone();
     Ran {
+        events,
         forgets,
         asked,
         lines,
@@ -639,6 +645,23 @@ async fn a_bulk_call_never_marks_the_face() {
     }
 }
 
+#[tokio::test]
+async fn forget_everything_directs_the_speaker_to_the_app_in_one_sentence() {
+    let ran = run(&[("A", "Forget everything.", Lamp::Says("Done."), 0)]).await;
+    assert!(ran.calls.is_empty() && ran.asked.is_empty());
+    let spoken: Vec<_> = ran
+        .events
+        .iter()
+        .filter_map(|e| e.strip_prefix("said:"))
+        .collect();
+    assert_eq!(
+        spoken,
+        [
+            "In the app, open the lamp's list of faces, choose your name, and remove both your face and your memories."
+        ]
+    );
+}
+
 /// A misheard exception must never turn into a wipe.
 #[tokio::test]
 async fn a_spoken_forget_everything_never_runs() {
@@ -690,15 +713,8 @@ async fn a_spoken_forget_everything_never_runs() {
                 .collect::<Vec<_>>()
         );
     }
-    // The caller gets a refusal, never a pending action.
     let ran = run(&[ask]).await;
-    assert_eq!(
-        ran.asked[1].last().cloned().unwrap(),
-        Message::tool(
-            "c1",
-            json!({"error":"Choose one memory to forget."}).to_string()
-        )
-    );
+    assert!(ran.asked.is_empty() && ran.calls.is_empty());
     assert!(crate::remember::asks_about_forgetting(
         "Shall I forget everything I know about you, including your name?",
         EVERYTHING
@@ -1032,7 +1048,7 @@ async fn a_forget_they_asked_for_just_before_runs_on_the_call() {
     let ran = run(&[asked, held]).await;
     assert!(ran.forgets.is_empty());
     assert_eq!(
-        ran.asked[2].last().cloned().unwrap(),
+        ran.asked[1].last().cloned().unwrap(),
         Message::tool(
             "c1",
             json!({"error":"Choose one memory to forget."}).to_string()
