@@ -3253,7 +3253,8 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   four chances out (other, thumbs-up, index up, open palm): 6,208
   multiply-adds on the CPU, on landmarks the NPU already made (cost below).
   It was trained by `lamp-vision-evals/tools/gestures/classifier.py` on
-  4,805 HaGRID hands (none of a person in HaGRID's dev or test stills below)
+  4,687 HaGRID hands (none of a person in HaGRID's dev or test stills below
+  or in the gestures kit's played stills)
   and 13,967 hands of half the desk video below (nobody gesturing), all
   through the lamp's palm and landmark path; `export_rust.py` wrote its
   weights into `hands/pose_net/weights.rs`. The fingers' rules for these
@@ -3320,19 +3321,18 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   recordings of people at its desk (seated, working, head down, in dim
   light, covering their face, arriving, an empty seat). The thumbs-up and
   the index up (the pose net, with `classifier.py score --lamp`, which
-  judges as this section says): said on 146 of 167 thumbs-ups (87.4%) and
-  142 of 157 index fingers up (90.4%) of HaGRID's test stills with a near
+  judges as this section says): said on 148 of 167 thumbs-ups (88.6%) and
+  141 of 157 index fingers up (89.8%) of HaGRID's test stills with a near
   face, the raised hand unchanged (306 of 330). On the half of the desk
   video the net never learnt from (2.3 hours: AMI's IS1009a 55 minutes,
-  half of HMDB's clips 29, half of the lamp's recordings 53), one thumbs-up
-  (0.44 an hour), no index up, no raised hand. The 0.95 was chosen on that
-  same half, and so few hours bound little: with none seen, the true rate is
-  under 1.3 an hour (95%), with one under 2.1; the lamp's own runs and longer
-  desk recordings are the real check. The CPU around the asks
+  half of HMDB's clips 29, half of the lamp's recordings 53), no thumbs-up,
+  no index up, no raised hand. The 0.95 was chosen on that same half, and so
+  few hours bound little: with none seen, the true rate is under 1.3 an hour
+  (95%); the lamp's own runs and longer desk recordings are the real check. The CPU around the asks
   (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the rules
   and the net) took 1.4 to 1.6 ms a searching look on the office Mac, about
   0.6% of a core at four looks a second; nothing with nobody near. The net
-  alone (`examples/pose_net_cost.rs`) takes 0.41 µs a hand on the Mac;
+  alone (`examples/pose_net_cost.rs`) takes 0.4 to 0.5 µs a hand on the Mac;
   6,208 multiply-adds would take a few µs on one of the A733's little cores,
   under 0.01% of a core at two hands a look and four looks a second. While the hands are on,
   each look decodes its frame at its full size (`Picture::from_jpeg_full`),
