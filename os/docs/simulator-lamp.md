@@ -5,6 +5,31 @@ Design for the first builder's yes, by sim-1 and sim-2. Built since: `lamp-sim`,
 Goal: a lamp that runs on a desktop, looks and moves like the real one, and is
 indistinguishable to the SDK (Python, JS) and lamp-mcp.
 
+## CI for robots with fewer parts
+
+Run the same test as **lampOS robots beyond the lamp** from the repository root:
+
+```sh
+docker buildx build --load --target robot-test -f os/tools/virtual-lamp/Dockerfile -t lampos-robot:test .
+docker run --rm --init --network none lampos-robot:test
+```
+
+The [fixture](../tools/virtual-lamp/robot/voice-ears/robot.toml) declares voice and ears.
+The test stages empty markers from the installed robot reader and uses
+`systemd-analyze condition` on the product units' hardware triggers. Voice,
+name, Phonon and ears must be selected. The container supervises processes
+directly, without running systemd or installing a product release.
+
+The health service starts with all eight hardware candidates. Before any
+audio reports arrive, only voice and ears may be missing. Both must then
+report OK. The simulator feeds silence to the real ears service and checks
+`ears/level`. The test compares the skills CLI with every bundled manifest
+and checks the running service's tools. A question goes to the offline
+think stand-in and its answer to the simulator's say socket. The test
+checks `voice/line` and spoken completion with the speaker silent. It tests
+neither recognition nor acoustic quality. The published images and the
+full lamp's hardware smoke test do not use this target.
+
 ## Decided by the first builder (PM), 10 Nov 17:20, on #5385
 - The body is the real `lamp-body` on a simulated servo bus (a small crate, `crates/sim`), not a
   copy of the body core in lamp-sim: one body, no second copy to drift. `lamp-body`'s runtime

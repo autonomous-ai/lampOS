@@ -1,0 +1,6 @@
+id = "voice-ears"
+name = "Desk Robot"
+describe = "You can hear and speak. You have no camera, light or moving parts."
+
+[voice]
+[ears]
