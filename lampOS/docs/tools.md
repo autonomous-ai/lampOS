@@ -341,7 +341,8 @@ and none of the skills' own (`crate::use_skill`):
     it never runs on a reply, its answer may ask for a look, and the request
     counts as one in which the lamp acted.
   - **A shared stop's scope, from the person's words** (#7473, the owner's
-    call): a shared stop offering kinds (`wellbeing_nudges`) called with
+    call): a shared stop offering kinds (`wellbeing_nudges`; never the seen
+    reactions' `seen_remarks`, whose kinds name what the lamp saw, #10682) called with
     `snooze`, `off` or `on` for a line a person said, through `use_skill` or
     by its own name, goes to the skills' socket with the `kind` or `all` that
     turn's own words set (`stop_scope`, its word map in `KIND_WORDS`), over

@@ -257,6 +257,58 @@ fn the_seen_reactions_ship_with_a_rest_a_short_wait_and_one_function_to_stop_the
     assert_eq!(functions, ["seen_remarks"], "{tools}");
 }
 
+/// kit-10682 run 1 (#10682, k33-k36): `seen_remarks` offered no kind, so
+/// "stop commenting when you see me celebrate" stopped all four, and its
+/// `about`, "Remarks: snooze, off or on.", never said what the remarks
+/// are, so the model took keep_rule or wellbeing_nudges for "stop saying I
+/// look tired". Each reaction's kind is its own name, so the journal,
+/// which hides those names (the privacy read on #8375), names no kind.
+#[test]
+fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
+    let tools = tools_file(&seen(&SEEN));
+    let stop = &tools["tools"][0];
+    assert_eq!(
+        stop["parameters"]["properties"]["kind"]["enum"],
+        serde_json::json!(SEEN),
+        "{tools}"
+    );
+    let about = stop["description"].as_str().unwrap();
+    for word in SEEN.iter().copied().chain([
+        "drink",
+        "eat",
+        "tired",
+        "celebrat",
+        "stop_looking_at_my_desk",
+    ]) {
+        assert!(about.contains(word), "{word}: {about}");
+    }
+    assert!(about.ends_with(lamp_skills::STOP_KIND_LEAD), "{about}");
+    for kind in SEEN {
+        let mut engine = Engine::new(seen(&SEEN), true);
+        let run = engine
+            .tool(
+                "seen_remarks",
+                &serde_json::json!({"how": "off", "kind": kind}),
+                0,
+            )
+            .unwrap();
+        for name in SEEN {
+            assert_eq!(engine.stopped(name, 0), name == kind, "{kind}: {name}");
+        }
+        let hidden = SEEN.iter().map(|name| (*name).to_owned()).collect();
+        for event in &run.events {
+            let line = lamp_skills::journal::redact(
+                &format!("lamp-skills: {} Triggered: {}", event.skill, event.why),
+                &hidden,
+                false,
+            );
+            for word in ["drink", "eat", "tired", "celebrat"] {
+                assert!(!line.contains(word), "{word}: {line}");
+            }
+        }
+    }
+}
+
 /// Nothing seen leaves the lamp through the reactions (#7668, the first
 /// builder's condition): each may read its five topics, speak and turn,
 /// and nothing else (no service, write, message, camera, history, search

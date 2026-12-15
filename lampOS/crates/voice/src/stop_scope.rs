@@ -32,8 +32,8 @@
 //! line (`Thread::hold_line` falls back to the newest words heard) adds a
 //! kind only as "the dinner nudges" would; the journal line names it.
 //!
-//! A clear scope replaces the model's; a call the person did not speak is
-//! as the model made it. Whole words, any case, **English only for now**: a
+//! A clear scope replaces the model's; a call the person did not speak, or
+//! the seen reactions' `seen_remarks` (#10682), is as the model made it. Whole words, any case, **English only for now**: a
 //! line in another language reads as nothing, so a Vietnamese lamp keeps
 //! the model's call until the owner has reviewed the map and its words are
 //! added. `lamp-skills` does what the call then carries.
@@ -271,9 +271,13 @@ pub fn may_be_stop(call: &ToolCall) -> bool {
 /// `call` of a shared stop among `skills` offering kinds, its scope set by
 /// `heard` ([`read`]), with a journal line saying what the words set and
 /// what the model sent; `None` when it is no such call, nothing was heard,
-/// the words give no clear scope, or the model already sent the same.
+/// the words give no clear scope, the model already sent the same, or it
+/// is the seen reactions' `seen_remarks`.
 pub fn scoped(call: &ToolCall, skills: &[Tool], heard: Option<&str>) -> Option<(ToolCall, String)> {
-    if !may_be_stop(call) {
+    // The seen reactions' remarks are not read (#10682): their kinds are
+    // the reactions' names, which say what the lamp saw, and this journal
+    // does not hide them as lamp-skills' does (the privacy read on #8375).
+    if !may_be_stop(call) || call.name == crate::seen_yes::REMARKS {
         return None;
     }
     let skill = skills.iter().find(|skill| skill.name == call.name)?;
@@ -630,6 +634,24 @@ mod tests {
             assert_eq!(read(heard, &EVERY), None, "{heard}");
             let sent = json!({"how":"off","all":true});
             assert_eq!(set(heard, sent.clone()), sent, "{heard}");
+        }
+    }
+
+    /// kit-10682 (#10682): the seen reactions' `seen_remarks` offers its
+    /// kinds, each a reaction's own name, which lamp-skills' journal hides
+    /// and this one does not; the words are never read for it, so no line
+    /// here names what the lamp saw, and its call is as the model sent it.
+    #[test]
+    fn the_seen_remarks_words_are_not_read() {
+        let mut seen = stop(&["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"]);
+        seen.name = "seen_remarks".into();
+        for heard in ["stop all of them", "stop the remarks about everything"] {
+            let mut sent = call(json!({"how":"off","kind":"seen-drink"}));
+            sent.name = "seen_remarks".into();
+            assert!(
+                scoped(&sent, &[seen.clone()], Some(heard)).is_none(),
+                "{heard}"
+            );
         }
     }
 

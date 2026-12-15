@@ -7739,7 +7739,7 @@ nudge', 'no more eye nudges'), give that kind: never all, and never the one
 that came last.", và lời của `kind` bảo đưa loại mỗi khi người dùng gọi tên
 một loại, số ít hay số nhiều (#7473: trên lamp-06c1, chỉ được nghe `about`,
 mô hình dừng cái sau cùng cho "snooze only the eyes nudges", 3 trên 3);
-không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt.
+không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt. Bốn phản ứng khi thấy cũng khai loại (kit-10682 lượt 1, #10682: không có loại, "stop commenting when you see me celebrate" dừng cả bốn, và chỉ được nghe "Remarks: snooze, off or on." mô hình chọn `keep_rule` hay `wellbeing_nudges` cho "stop saying I look tired"): loại của mỗi cái là chính tên nó, `seen-celebrate`, `seen-drink`, `seen-eat` và `seen-tired`, nên nhật ký của lamp-skills, vốn ẩn các tên ấy ("Journal names", lượt đọc quyền riêng tư trên #8375), không ghi loại nào trong dòng của một lời gọi; `about` của chúng nói mỗi cái nhận xét về gì (uống, ăn, ngáp, vươn vai hay trông mệt, ăn mừng) và dùng nó, không phải `keep_rule` hay `wellbeing_nudges`, cho những lời nhận xét đó.
 
 **Đèn đọc lời người nói** (#7473, quyết định của chủ sản phẩm, 19/11: trên
 lamp-06c1 mô hình không đưa `kind` lẫn `all`, 0 trên 7), đọc chặt để một câu
@@ -7791,7 +7791,9 @@ trên Live (`Thread::hold_line` lấy lời nghe mới nhất) chỉ thêm loạ
 như "the dinner nudges", và nhật ký ghi điều đã đặt.
 
 Một phạm vi rõ thì thay phạm vi của mô hình. Câu không ai nói, cách
-`[stop.done]` và hàm dừng không có loại thì như mô hình gửi. **Hiện chỉ đọc
+`[stop.done]`, hàm dừng không có loại và `seen_remarks` của các phản ứng khi thấy
+(#10682: loại của nó gọi tên điều đèn thấy, và nhật ký của giọng nói không ẩn
+chúng) thì như mô hình gửi. **Hiện chỉ đọc
 tiếng Anh**: câu bằng ngôn ngữ khác không khớp gì, nên đèn tiếng Việt giữ lời
 gọi của mô hình; từ tiếng Việt sẽ thêm sau khi chủ sản phẩm duyệt bảng từ.
 Nhật ký ghi "the heard words set kind=… all=… (the model sent kind=… all=…)".
@@ -8257,7 +8259,7 @@ nhắn, không camera, không lịch sử hay tìm kiếm), và mọi lệnh g�
 về khuôn mặt hoặc một câu (`nothing_the_reactions_see_leaves_the_lamp_through_them`);
 điều rời khỏi đèn vẫn là của riêng lamp-seen, không đổi khi bật. Nhịp clip
 vẫn là tối đa một đợt mỗi phút. Một hàm `[stop]`, `seen_remarks`, dùng chung nhờ
-`[stop] group = "seen-remarks"`; một câu không ai nghe thấy không phải là
+`[stop] group = "seen-remarks"`, với tên của mỗi phản ứng là `[stop] kind` của nó (#10682), nên "stop commenting when you see me celebrate" chỉ dừng Seen celebrating (test `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`); một câu không ai nghe thấy không phải là
 câu gần nhất. Của ai: lamp-seen không kiểm tra người lạ
 ([seen.md](../seen.md), "No stranger check"): cổng mở với bất kỳ khuôn mặt nào
 ở bàn, kể cả một vị khách bên cạnh chủ đèn, nên điều thấy có thể là của khách
@@ -8265,8 +8267,7 @@ và một câu có thể được nói khi có khách trong khung hình; bốn k
 quy tắc nào về người khác trong khung hình (không có `faces_at_most`), và chưa
 có quy tắc chủ đèn riêng cho tới khi `humans/familiar` nói ai là chủ. Chưa
 thể diễn đạt: kết quả "không nói gì" (một ghi chú luôn được nói), số đếm
-trong lời (ghi chú không có chỗ cho số), tắt theo loại (hàm chung tắt cái
-gần nhất hoặc tất cả). Các ca trong `tests/` của mỗi thư mục; bốn kỹ năng
+trong lời (ghi chú không có chỗ cho số). Các ca trong `tests/` của mỗi thư mục; bốn kỹ năng
 cùng nhau, khoảng nghỉ, một lần tăng giữa lượt nói, một lần tăng quá muộn bị
 bỏ, nắp riêng tư, một lời nhận xét vào ban đêm và một câu không ai nghe:
 `crates/skills/tests/it/seen.rs`. Khóa `[[while]]` mới
