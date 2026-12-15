@@ -105,14 +105,13 @@ fn cloud(
 /// What came of a line heard as `text` whose answer calls `function`: what
 /// the service was answered, the asks `lamp-cloud` took, what the
 /// executive was asked, whether any of the line's sound was played, the
-/// line's request and its call's id, and what else the service was sent
+/// call's id, and what else the service was sent
 /// after the call's answer.
 struct Came {
     answer: serde_json::Value,
     asks: Vec<ReportsRequest>,
     executive: Vec<serde_json::Value>,
     played: bool,
-    request: u64,
     id: String,
     later: Vec<serde_json::Value>,
 }
@@ -173,7 +172,6 @@ async fn line_with(
         asks: asks.try_iter().collect(),
         executive: desk.asked.try_iter().collect(),
         played,
-        request,
         id,
         later,
     }

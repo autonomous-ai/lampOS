@@ -1727,27 +1727,6 @@ mod tests {
         crate::made_skill::set_writes_here(None);
     }
 
-    /// A fake lamp-skills call socket in a folder of its own, answering one
-    /// line with `answer`: the folder, and the line it was asked.
-    fn skills_answering(test: &str, answer: Value) -> (PathBuf, std::thread::JoinHandle<Value>) {
-        use std::io::{BufRead as _, Write as _};
-        let folder = std::env::temp_dir().join(format!("run-stop-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let listener =
-            std::os::unix::net::UnixListener::bind(folder.join(crate::tools::CALL_SOCKET)).unwrap();
-        let served = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            std::io::BufReader::new(&stream)
-                .read_line(&mut line)
-                .unwrap();
-            writeln!(&stream, "{answer}").unwrap();
-            serde_json::from_str(&line).unwrap()
-        });
-        (folder, served)
-    }
-
     /// in hand at 1 s it waits for that turn to end quietly.
     #[test]
     fn a_runs_name_line_is_said_once_from_its_skill_name() {
