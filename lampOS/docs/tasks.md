@@ -11309,6 +11309,10 @@ gateway's error (the Lead's ruling on #10724: no words on brain topics):
   in place of its ten-second read while the topic is live; a message the
   bus dropped for it wakes the read too. The words stay on the tasks
   part's socket.
+- **Never a skill's:** both topics are in `lamp-skills`' `NEVER_READ`
+  ([skills.md](skills.md)). The engines and the tasks handed to them are
+  the owner's brain state, and a skill whose run hands work to a brain
+  would be woken by its own hand-over and result on `brain/events`.
 
 ## The voice's side of progress news (#752)
 

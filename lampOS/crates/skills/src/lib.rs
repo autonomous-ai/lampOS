@@ -139,8 +139,11 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// skill's runs make: its start and its tool calls (`brain/calls`), its
 /// brain's model calls (`cloud/model_calls`), stops (`brain/cut`) and
 /// approvals (`tasks/approvals`); and `brain/config`, the brain's setup by
-/// its files, is no skill's business.
-pub const NEVER_READ: [&str; 12] = [
+/// its files, is no skill's business. So are `brain/events` and
+/// `tasks/engines`: a task handed to a brain and the engines' readiness are
+/// the owner's brain state, and a skill whose run hands work to a brain would
+/// be woken by its own hand-over.
+pub const NEVER_READ: [&str; 14] = [
     "tasks/step",
     "voice/decision",
     "lamp/did",
@@ -153,6 +156,8 @@ pub const NEVER_READ: [&str; 12] = [
     lamp_msgs::TaskApproval::TOPIC,
     lamp_msgs::ModelCall::TOPIC,
     lamp_msgs::BrainConfig::TOPIC,
+    "brain/events",
+    "tasks/engines",
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

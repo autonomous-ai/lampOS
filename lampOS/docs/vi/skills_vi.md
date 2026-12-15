@@ -8019,7 +8019,7 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `lamp-seen` sẽ phát 
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
 `voice/decision` (các tool mà một lượt nói đã gọi), `lamp/did` (đèn đã làm gì
 và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với model: các
-tool theo thứ tự gọi và thời gian từng chặng, #9211) cùng các bản sao của
+tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events` và `tasks/engines` (việc giao cho brain và độ sẵn sàng của các engine, #10724) cùng các bản sao của
 bộ não `brain/turn`, `brain/reply` và `tasks/run` (#10724, chính `do.task` của
 một kỹ năng tạo ra cả ba, nên kỹ năng bị chúng kích sẽ bị chính lượt chạy
 của mình kích), các biên nhận của những gì lượt chạy của kỹ năng tạo ra
