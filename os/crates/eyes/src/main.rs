@@ -23,7 +23,7 @@ work and a frame it cannot take is dropped and counted, never waited for; it sto
 90 minutes or 8 GB. For measuring vision (docs/vision-eval.md); a test flag: no unit
 lampOS deploys passes it (off unless given).
 The camera needs --usb unless robot.toml supplies [eyes] usb or driver = \"rpicam\".
-The latter runs rpicam-vid at 1280x720 without USB discovery or reset. Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (pai_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce; a no with close_receipt N asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each is taken only from\nlamp-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nLAMP_BUS=on (camera/image, below) and LAMP_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nLAMP_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith LAMP_EYES_SPEAKING_HEARD=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith LAMP_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/lampOS/eyes/models/silero_vad_16k_op15.onnx or LAMP_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith LAMP_EYES_SPEAKING_ASD=on too (with LAMP_EYES_NPU's ,asd and LAMP_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to lamp-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (LAMP_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it.\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_BUS=on and LAMP_EYES_SPEAKING=on, as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (#1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith LAMP_EYES_NPU=shadow, each look also sends its 320x256 picture to lamp-npu's faces socket\n(/run/lampos-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with LAMP_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by lamp-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by lamp-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), lamp-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nLAMP_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With ,gaze too (with ,mesh and on),\nthe largest face is meshed a second time by lamp-npu, cut from the frame at its own size, and its patch read by\nlamp-npu's gaze model on the same socket: its gaze, voted over its last second, is its looking on\nhumans/faces/tracked (true at 10 degrees from the camera or less, false at 18 or more); with no answer from the\nmodel, from the mesh alone, never on the CPU (#10529). With LAMP_EYES_MESH_SMALL_SKIP=on (with\nLAMP_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
+The latter runs rpicam-vid at 1280x720 without USB discovery or reset. Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (pai_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce; a no with close_receipt N asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each is taken only from\nlamp-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nLAMP_BUS=on (camera/image, below) and LAMP_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nLAMP_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith LAMP_EYES_SPEAKING_HEARD=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith LAMP_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/lampOS/eyes/models/silero_vad_16k_op15.onnx or LAMP_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith LAMP_EYES_SPEAKING_ASD=on too (with LAMP_EYES_NPU's ,asd and LAMP_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to lamp-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (LAMP_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it.\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_BUS=on and LAMP_EYES_SPEAKING=on, as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (#1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith LAMP_EYES_NPU=shadow, each look also sends its 320x256 picture to lamp-npu's faces socket\n(/run/lampos-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with LAMP_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by lamp-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by lamp-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), lamp-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nLAMP_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With ,gaze too (it needs on and ,mesh;\nwithout ,gaze nothing of this runs), after each look has said its faces and told the body, a thread of its own\nhas the largest face meshed again by lamp-npu's gaze_mesh (the mesh's model on its own budget), cut from the\nframe at its own size, and its patch read by lamp-npu's gaze model: its gaze, voted over its last second, is its\nlooking on humans/faces/tracked from the next look (true at 10 degrees from the camera or less, false at 18 or\nmore); with no answer from the model, from the mesh alone; no mesh from the NPU, no gaze, never the CPU (#10529). With LAMP_EYES_MESH_SMALL_SKIP=on (with\nLAMP_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Usb {
@@ -998,9 +998,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // 39 of them the lips (#3158). A seems read due on the face it meshed
     // takes the same points.
     let mut mesh = load_mesh()?;
-    // Whether the largest face looks at the lamp (`gaze`): read only with the
-    // NPU's mesh `on`, from the same face cut from the frame at its own size.
-    let mut gaze_reader: Box<dyn pai_eyes::gaze::Reader> = Box::new(pai_eyes::gaze::Fused);
     // With --seems and/or --seems-blendshapes, how the near face seems
     // (#1671), each reader on its own: the reads, and how many there were
     // and how long they took, for the journal once a minute. With both, the
@@ -1441,6 +1438,24 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // `faces` too; unset (`None`), each look runs the CPU detector alone,
     // exactly as before.
     let mut npu = pai_eyes::npu::Npu::from_environment();
+    // With LAMP_EYES_NPU's `,gaze` (`on,mesh`) and the bus: whether the
+    // largest face looks at the lamp, read on a thread of its own after each
+    // look has said its faces and told the body (`gaze_worker`), from the
+    // face cut again from the frame at its own size; never the CPU's mesh.
+    let mut gaze_worker = match npu.as_ref() {
+        Some(npu) if npu.reads_gaze() && bus_out.is_some() => {
+            match pai_eyes::gaze_worker::Worker::start(pai_eyes::npu::SOCKET.into()) {
+                Ok(worker) => Some(worker),
+                Err(error) => {
+                    eprintln!(
+                        "lamp-eyes: the gaze's thread did not start, no gaze is read: {error}"
+                    );
+                    None
+                }
+            }
+        }
+        _ => None,
+    };
     // With LAMP_EYES_SPEAKING_ASD=on (#9157): Light-ASD reads the near faces
     // while a line is heard, on a thread of its own, its MFCCs the eyes' own,
     // made from mic2/audio on the speech detector's thread; with any part it
@@ -1537,6 +1552,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     let (mut frames, mut looks, mut with_face, mut unreadable) = (0u32, 0u32, 0u32, 0u32);
     let mut spent = Duration::ZERO;
+    // Each look's time since the last report, for its p50 and p95.
+    let mut look_times: Vec<Duration> = Vec::new();
     let mut reported_at = Instant::now();
     // How the camera is, for the lamp's health.
     let mut camera = pai_eyes::bus_out::Camera::Closed;
@@ -2516,12 +2533,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             let full_mouth = mouth_full_look && arguments.full_look.is_some() && mesh.is_some();
             // The gaze's crop is cut from the frame at its own size, which the
             // picture is shrunk from: keeping it costs no second decode.
-            let gaze_on = mesh.is_some()
-                && bus_out.is_some()
-                && npu.as_ref().is_some_and(|npu| npu.reads_gaze());
+            let gaze_on = gaze_worker.is_some();
             let (decoded, full_frame) = if full_crop || full_mouth || gaze_on {
                 match Picture::from_jpeg_full(&frame[..used]) {
-                    Ok((picture, full)) => (Ok(picture), Some(full)),
+                    // Shared with the gaze's thread, never copied.
+                    Ok((picture, full)) => (Ok(picture), Some(std::sync::Arc::new(full))),
                     Err(error) => (Err(error), None),
                 }
             } else {
@@ -2529,6 +2545,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             };
             // Set when this look sends nothing (an answer's held face is gone).
             let mut quiet = false;
+            // The largest face for the gaze's thread, once the look is told:
+            // its passing id, the look's time and its box.
+            let mut gaze_offer: Option<(u32, u64, pai_eyes::faces::Face)> = None;
             let found = decoded.and_then(|picture| {
                 // With `,asd`: the next look due at this cadence, or at
                 // four a second if slower (nobody followed: someone
@@ -2596,8 +2615,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             now_us,
                         );
                         let mut opens = vec![None; faces.len()];
-                        // Each face's gaze angle from the camera, where read.
-                        let mut gazes = vec![None; faces.len()];
                         // Only the largest face gets a mouth mesh.
                         let heights: Vec<f32> = faces.iter().map(|face| face.height).collect();
                         // Each meshed face's points this look, for a
@@ -2606,7 +2623,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // The frame at its own size the mouths are cut
                         // from, with `--full-look`, and how many of its
                         // pixels a detector pixel is.
-                        let mouth_frame = full_frame.as_ref().filter(|_| full_mouth);
+                        let mouth_frame = full_frame.as_deref().filter(|_| full_mouth);
                         let mesh_scale = mouth_frame.map_or(1.0, |frame| 1.0 / frame.scale);
                         if let Some(mesh) = mesh.as_mut()
                             && let Some(index) = pai_eyes::mesh::largest_face(&heights)
@@ -2654,33 +2671,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     Err(error) => eprintln!("lamp-eyes: mouth not read: {error}"),
                                 }
                             }
-                            // Whether it looks at the lamp (`gaze`): the same face
-                            // cut from the frame at its own size, meshed by the
-                            // NPU alone (never the CPU's), read into its angle
-                            // from the camera; the bus votes it into `looking`.
-                            if gaze_on
-                                && let (Some(frame), Some(npu)) = (full_frame.as_ref(), npu.as_mut())
-                                && let Some(input) = pai_eyes::mesh::crop_full(frame, face)
-                                && let Some(landmarks) =
-                                    npu.gaze_landmarks(pai_eyes::npu::eye_distance(face), input)
-                            {
-                                // With `,gaze`, the NPU's gaze model on the face's
-                                // patch too; without an answer, the mesh alone.
-                                let model = npu
-                                    .asks_gaze_model()
-                                    .then(|| pai_eyes::gaze::features(&landmarks))
-                                    .flatten()
-                                    .and_then(|x| pai_eyes::gaze::patch(frame, face, x.head_yaw))
-                                    .and_then(|patch| npu.gaze_angles(&patch));
-                                gazes[index] = gaze_reader
-                                    .read(&pai_eyes::gaze::Look {
-                                        landmarks: &landmarks,
-                                        face,
-                                        frame,
-                                        model,
-                                    })
-                                    .map(|reading| reading.angle_deg());
-                            }
                         }
                         if let Some(bus) = bus_out.as_mut() {
                             let now = pai_ipc::monotonic_us();
@@ -2690,7 +2680,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             if let Some((moved, age_ms)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
                             }
-                            bus.saw(&faces, &opens, &gazes, picture.filled, now);
+                            // The gazes read beside the looks since the last,
+                            // into their faces' votes.
+                            if let Some(worker) = gaze_worker.as_ref() {
+                                bus.gazed(&worker.reads());
+                            }
+                            bus.saw(&faces, &opens, picture.filled, now);
+                            if gaze_on
+                                && let Some(index) = pai_eyes::mesh::largest_face(&heights)
+                                && let Some(id) = bus.id_at(index)
+                            {
+                                gaze_offer = Some((id, now, faces[index]));
+                            }
                             if asd.is_some() {
                                 // As shares of the frame: the read scales them
                                 // by the size each frame decodes at.
@@ -2850,7 +2851,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     )
                                 });
                             let print = near
-                                .and_then(|(_, (face, _))| match full_frame.as_ref().filter(|_| full_crop) {
+                                .and_then(|(_, (face, _))| match full_frame.as_deref().filter(|_| full_crop) {
                                     Some(full) => pai_eyes::who::align_full(full, &face.marks),
                                     None => align(&picture, &face.marks),
                                 })
@@ -3246,6 +3247,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .map_err(|error| error.to_string())
             });
             spent += looked_at.elapsed();
+            look_times.push(looked_at.elapsed());
             // With --record on: the name held after this look, then its line.
             if let (Some(recorder), Some(mut record)) = (recorder.as_mut(), look_record.take()) {
                 record.known = who
@@ -3267,6 +3269,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     if !quiet {
                         tell(Seen { face });
                     }
+                    // Only now, the look said and told: the gaze's work runs
+                    // beside the next wait, never before the body's datagram.
+                    if let (Some(worker), Some((id, at_us, face)), Some(frame)) =
+                        (gaze_worker.as_ref(), gaze_offer.take(), full_frame.as_ref())
+                    {
+                        worker.offer(pai_eyes::gaze_worker::Offer {
+                            id,
+                            at_us,
+                            face,
+                            frame: frame.clone(),
+                            given: Instant::now(),
+                        });
+                    }
                 }
                 Err(_) => {
                     unreadable += 1;
@@ -3275,11 +3290,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         if reported_at.elapsed() >= REPORT_EVERY {
             eprintln!(
-                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look",
+                "lamp-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look (p50 {}, p95 {})",
                 spent.as_secs_f32() * 1e3 / (looks + unreadable).max(1) as f32,
+                pai_eyes::npu::ms(pai_eyes::npu::percentile(&look_times, 0.5)),
+                pai_eyes::npu::ms(pai_eyes::npu::percentile(&look_times, 0.95)),
             );
             (frames, looks, with_face, unreadable) = (0, 0, 0, 0);
             spent = Duration::ZERO;
+            look_times.clear();
+            if let Some(line) = gaze_worker
+                .as_mut()
+                .and_then(|worker| worker.report(Instant::now()))
+            {
+                eprintln!("lamp-eyes: {line}");
+            }
             reported_at = Instant::now();
         }
         std::thread::sleep(Duration::from_millis(5));

@@ -95,8 +95,6 @@ pub struct Ids {
     /// Each tracked face's gazes of the last moment, for its `looking`
     /// ([`gaze::Votes`]); forgotten with its id.
     gaze: gaze::Votes,
-    /// The next look's gaze angles, by the detector's index ([`Ids::gazed`]).
-    gazes: Vec<Option<f32>>,
 }
 
 /// Whether passing ids are followed across a new track: both the hold and
@@ -120,11 +118,12 @@ fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
 }
 
 impl Ids {
-    /// The next look's gaze angles (degrees from the ray to the camera), by
-    /// the detector's index: `None` where no gaze was read. Its message
-    /// votes them into each face's `looking`.
-    pub fn gazed(&mut self, gazes: &[Option<f32>]) {
-        self.gazes = gazes.to_vec();
+    /// Gazes the gaze worker read since the last look (`gaze_worker`), each
+    /// at its own look's time, into their faces' votes.
+    pub fn gazed(&mut self, reads: &[gaze::Read]) {
+        for read in reads {
+            self.gaze.saw(read);
+        }
     }
 
     /// The ids of these boxes, in their order.
@@ -308,14 +307,8 @@ fn message_observed(
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
-    // Each face's gaze of this look into its vote; a track gone takes its
-    // gazes with it.
-    let gazes = std::mem::take(&mut ids.gazes);
-    for (index, id) in numbers.iter().enumerate() {
-        ids.gaze
-            .saw(*id, gazes.get(index).copied().flatten(), now_us);
-    }
-    ids.gaze.keep_only(&numbers);
+    // A track gone takes its gazes with it.
+    ids.gaze.keep_only(&numbers, now_us);
     // LAMP_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
     // to be someone at the lamp, if exactly one is.
     if let Some(mouths) = ids.mouths.as_mut() {
@@ -366,7 +359,7 @@ fn message_observed(
             }
             Face {
                 pitch: None,
-                looking: ids.gaze.looking(id),
+                looking: ids.gaze.looking(id, now_us),
                 speaking,
                 follows: ids.followed(id).map(|old| format!("f{old}")),
                 id: format!("f{id}"),
@@ -781,16 +774,20 @@ impl BusOut {
         }
     }
 
+    /// Gazes read since the last look, for the next look's `looking`
+    /// ([`Ids::gazed`]).
+    pub fn gazed(&mut self, reads: &[gaze::Read]) {
+        self.ids.gazed(reads);
+    }
+
     /// One look: what the detector found in it.
     pub fn saw(
         &mut self,
         found: &[faces::Face],
         opens: &[Option<f32>],
-        gazes: &[Option<f32>],
         filled: (usize, usize),
         now_us: u64,
     ) {
-        self.ids.gazed(gazes);
         let mut diagnostic = None;
         let seen = message_observed(
             found,
@@ -1066,44 +1063,56 @@ mod tests {
         assert_eq!(turned(-0.95).faces[0].facing, Some(false));
     }
 
-    /// The largest face's gazes, voted over its last moment, are its
-    /// `looking`; no gaze read is no `looking`, and a new track starts again.
+    /// The face's gazes, voted over its last moment, are its `looking`; no
+    /// gaze read is no `looking`, and a new track starts again.
     #[test]
     fn a_tracked_face_says_where_its_eyes_look_from_its_vote() {
         let mut ids = Ids::default();
         let one = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
-        let look = |ids: &mut Ids, gaze: Option<f32>, at: u64| {
-            ids.gazed(&[gaze]);
+        let id = message(&one, &[], PICTURE, &mut ids, 0).faces[0].id.clone();
+        let number: u32 = id[1..].parse().unwrap();
+        // The worker's gaze of each look arrives by the next.
+        let look = |ids: &mut Ids, gaze: Option<(f32, u64)>, at: u64| {
+            if let Some((angle_deg, at_us)) = gaze {
+                ids.gazed(&[gaze::Read {
+                    id: number,
+                    at_us,
+                    angle_deg,
+                }]);
+            }
             message(&one, &[], PICTURE, ids, at).faces[0].looking
         };
         // One gaze is too few; two at 4 and 6 degrees: looking.
-        assert_eq!(look(&mut ids, Some(4.0), 0), None);
-        assert_eq!(look(&mut ids, Some(6.0), 250_000), Some(true));
-        // A look with no gaze read keeps the vote as it was.
-        assert_eq!(look(&mut ids, None, 500_000), Some(true));
+        assert_eq!(look(&mut ids, Some((4.0, 0)), 250_000), None);
+        assert_eq!(look(&mut ids, Some((6.0, 250_000)), 500_000), Some(true));
+        // A look whose gaze wasn't read keeps the vote of the moment.
+        assert_eq!(look(&mut ids, None, 750_000), Some(true));
         // Turned away for most of the moment: away.
         for at in [750_000, 1_000_000, 1_250_000] {
-            look(&mut ids, Some(30.0), at);
+            look(&mut ids, Some((30.0, at)), at + 250_000);
         }
-        assert_eq!(look(&mut ids, Some(28.0), 1_500_000), Some(false));
+        assert_eq!(
+            look(&mut ids, Some((28.0, 1_500_000)), 1_750_000),
+            Some(false)
+        );
         // Between the lines: unknown.
         for at in [2_600_000, 2_850_000] {
-            look(&mut ids, Some(14.0), at);
+            look(&mut ids, Some((14.0, at)), at + 250_000);
         }
-        assert_eq!(look(&mut ids, Some(13.0), 3_100_000), None);
-        // The face gone past its track, then back as a new id: no vote yet.
-        ids.gazed(&[]);
-        message(&[], &[], PICTURE, &mut ids, 3_200_000);
-        assert_eq!(look(&mut ids, Some(3.0), 9_000_000), None);
-        // The gazes are said only once: a message after has none.
+        assert_eq!(look(&mut ids, Some((13.0, 3_100_000)), 3_350_000), None);
+        // No gaze for a second: no `looking`.
+        assert_eq!(look(&mut ids, None, 4_500_000), None);
+        // A look without the face: its gazes go with its track.
+        message(&[], &[], PICTURE, &mut ids, 4_600_000);
+        assert!(ids.gaze.looking(number, 4_600_000).is_none());
         assert_eq!(
-            message(&one, &[], PICTURE, &mut ids, 9_100_000).faces[0].looking,
+            message(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
             None
         );
     }
 
     #[test]
-    fn tracked_faces_omit_pitch_and_say_no_look_unread() {
+    fn tracked_faces_omit_pitch_and_eye_direction() {
         let faces = [
             face(240.0, 120.0, 160.0, 200.0, 0.0),
             face(40.0, 100.0, 120.0, 150.0, 0.0),
@@ -1274,13 +1283,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
-        out.saw(
-            &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
-            &[],
-            &[],
-            PICTURE,
-            5,
-        );
+        out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, 5);
         out.tick(6);
         let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
         let seen: Faces = latest.parse().unwrap();
@@ -1289,7 +1292,7 @@ mod tests {
         assert_eq!(latest.header.expires_ms, Some(2_000));
         // With the bus gone nothing fails.
         std::fs::remove_dir_all(&root).unwrap();
-        out.saw(&[], &[], &[], PICTURE, 7);
+        out.saw(&[], &[], PICTURE, 7);
         out.tick(2_000_000);
         out.report(Camera::Open, 0, 0, 2_000_000);
     }
@@ -1307,13 +1310,7 @@ mod tests {
         // The camera open: a look four times a second, each followed by a tick.
         for look in 0..8u64 {
             let at = 1_000_000 + look * 250_000;
-            out.saw(
-                &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
-                &[],
-                &[],
-                PICTURE,
-                at,
-            );
+            out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, at);
             out.tick(at + 1);
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
@@ -1452,7 +1449,7 @@ mod tests {
             }
         };
         // Without the switch, nothing is said.
-        out.saw(&[], &[], &[], PICTURE, 1_000_000);
+        out.saw(&[], &[], PICTURE, 1_000_000);
         out.tick(1_000_000);
         take(&mut hears);
         out.say_presence(&bus).unwrap();
@@ -1462,7 +1459,7 @@ mod tests {
         // topic's messages.
         for look in 0..50u64 {
             let at = 2 * s + look * s / 2;
-            out.saw(&[], &[], &[], PICTURE, at);
+            out.saw(&[], &[], PICTURE, at);
             out.tick(at);
             take(&mut hears);
         }
@@ -1478,12 +1475,12 @@ mod tests {
                 },
             )
             .unwrap();
-        out.saw(&[], &[], &[], PICTURE, 27 * s);
+        out.saw(&[], &[], PICTURE, 27 * s);
         out.tick(27 * s);
         take(&mut hears);
         // A face at 28 s.
         let seen = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
-        out.saw(&seen, &[], &[], PICTURE, 28 * s);
+        out.saw(&seen, &[], PICTURE, 28 * s);
         out.tick(28 * s);
         take(&mut hears);
         // The looks stop: after 5 s nothing more is said.
@@ -1547,7 +1544,7 @@ mod tests {
         let s = 1_000_000u64;
         let mut last = None;
         let mut look = |out: &mut BusOut, at: u64, last: &mut Option<RoomPresence>| {
-            out.saw(&[], &[], &[], PICTURE, at);
+            out.saw(&[], &[], PICTURE, at);
             out.tick(at);
             while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
                 *last = Some(message.parse::<RoomPresence>().unwrap());
@@ -1604,7 +1601,7 @@ mod tests {
             let at = s + look * s / 2;
             // 29 of 480 tall, at the picture's right, a pixel back and forth.
             let x = 540.0 + (look % 2) as f32;
-            out.saw(&[face(x, 200.0, 24.0, 29.0, 0.0)], &[], &[], PICTURE, at);
+            out.saw(&[face(x, 200.0, 24.0, 29.0, 0.0)], &[], PICTURE, at);
             out.tick(at);
             while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
                 last = Some(message.parse::<RoomPresence>().unwrap());
@@ -1629,7 +1626,6 @@ mod tests {
         out.saw(
             &[face(240.0, 400.0, 160.0, 200.0, 0.0)],
             &[],
-            &[],
             PICTURE,
             1_000_000,
         );
@@ -1641,7 +1637,6 @@ mod tests {
                 face(240.0, 500.0, 300.0, 400.0, 0.0),
                 face(40.0, 100.0, 80.0, 96.0, 0.0),
             ],
-            &[],
             &[],
             PICTURE,
             2_000_000,
@@ -1674,13 +1669,7 @@ mod tests {
         // Seated 30 s, a face 120 of 480 tall, a look every 500 ms.
         for look in 0..60u64 {
             let at = look * s / 2;
-            out.saw(
-                &[face(260.0, 180.0, 96.0, 120.0, 0.0)],
-                &[],
-                &[],
-                PICTURE,
-                at,
-            );
+            out.saw(&[face(260.0, 180.0, 96.0, 120.0, 0.0)], &[], PICTURE, at);
             out.tick(at);
             while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
                 assert_eq!(message.header.expires_ms, Some(3_000));
@@ -1697,18 +1686,12 @@ mod tests {
         for (k, top) in [180.0, 140.0, 100.0, 60.0].into_iter().enumerate() {
             let at = 30 * s + k as u64 * s / 4;
             let tall = 120.0 * (1.0 - 0.06 * k as f32);
-            out.saw(
-                &[face(260.0, top, tall * 0.8, tall, 0.0)],
-                &[],
-                &[],
-                PICTURE,
-                at,
-            );
+            out.saw(&[face(260.0, top, tall * 0.8, tall, 0.0)], &[], PICTURE, at);
             out.tick(at);
         }
         for look in 0..8u64 {
             let at = 31 * s + look * s / 2;
-            out.saw(&[], &[], &[], PICTURE, at);
+            out.saw(&[], &[], PICTURE, at);
             out.tick(at);
         }
         let up = stood.recv(Duration::ZERO).unwrap().expect("stood up");
@@ -1746,13 +1729,7 @@ mod tests {
             let mut asked = 0;
             for look in 0..120u64 {
                 let at = look * s / 2;
-                out.saw(
-                    &[face(260.0, 180.0, 96.0, 120.0, 0.0)],
-                    &[],
-                    &[],
-                    PICTURE,
-                    at,
-                );
+                out.saw(&[face(260.0, 180.0, 96.0, 120.0, 0.0)], &[], PICTURE, at);
                 out.tick(at);
                 if out.activity_wants_print(at).is_some() {
                     asked += 1;
@@ -1995,7 +1972,6 @@ mod tests {
                 output.saw(
                     &looks,
                     &[Some(talking[look as usize % talking.len()])],
-                    &[],
                     PICTURE,
                     look * 250_000,
                 );
@@ -2021,7 +1997,7 @@ mod tests {
         let far = face(500.0, 40.0, 30.0, 40.0, 0.0);
         let at_bar = face(20.0, 0.0, 40.0, 48.0, 0.0);
         let under = face(100.0, 400.0, 40.0, 47.0, 0.0);
-        output.saw(&[far, near, at_bar, under], &[None; 4], &[], PICTURE, 0);
+        output.saw(&[far, near, at_bar, under], &[None; 4], PICTURE, 0);
         let ids: Vec<u32> = (0..4).map(|index| output.id_at(index).unwrap()).collect();
         assert_eq!(
             output.near_faces(),
@@ -2032,12 +2008,12 @@ mod tests {
         );
         // The near face moved a little: the same id, its new box.
         let moved = face(250.0, 124.0, 160.0, 200.0, 0.0);
-        output.saw(&[far, moved], &[None; 2], &[], PICTURE, 250_000);
+        output.saw(&[far, moved], &[None; 2], PICTURE, 250_000);
         assert_eq!(output.near_faces(), vec![(ids[1], edges(&moved, PICTURE))]);
         // Gone from the look, though its id is kept a while: none near.
-        output.saw(&[far], &[None], &[], PICTURE, 500_000);
+        output.saw(&[far], &[None], PICTURE, 500_000);
         assert!(output.near_faces().is_empty());
-        output.saw(&[], &[], &[], PICTURE, 750_000);
+        output.saw(&[], &[], PICTURE, 750_000);
         assert!(output.near_faces().is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }

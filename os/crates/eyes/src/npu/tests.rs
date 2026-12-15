@@ -1882,3 +1882,149 @@ fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
     assert!(!print::may_ask(false, true));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A stand-in lamp-npu for one op: checks each ask's line and its bytes'
+/// size, keeps the bytes and answers `answer()`.
+fn stand_in_for(
+    dir: &Path,
+    expected: Value,
+    size: usize,
+    answer: impl Fn() -> (Value, Vec<u8>) + Send + 'static,
+) -> (PathBuf, Arc<Mutex<Vec<Vec<u8>>>>) {
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let kept = sent.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
+            assert_eq!(asked, expected);
+            let mut bytes = vec![0u8; size];
+            reader.read_exact(&mut bytes).unwrap();
+            kept.lock().unwrap().push(bytes);
+            let (line, bytes) = answer();
+            let mut writer = &stream;
+            writeln!(writer, "{line}").unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    (socket, sent)
+}
+
+/// The gaze's two asks, as lamp-npu's `faces::gaze_ask_line` and
+/// `faces::gaze_mesh_ask_line` read them (lamp-npu's tests send these very
+/// lines to its parser): a patch's bytes in, two f32 out; a crop's bytes
+/// in, the mesh's points out under the gaze's own op.
+#[test]
+fn the_gaze_asks_send_their_bytes_and_read_their_answers() {
+    assert_eq!(
+        gaze_ask_line(),
+        json!({"op": "gaze", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
+    );
+    assert_eq!(
+        gaze_mesh_ask_line(),
+        json!({"op": "gaze_mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
+    );
+    let dir = tempfile_dir();
+    let (socket, sent) = stand_in_for(&dir, gaze_ask_line(), crate::gaze::PATCH_BYTES, || {
+        let bytes: Vec<u8> = [0.25f32, -0.5]
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect();
+        (
+            json!({"ok": true, "op": "gaze", "shape": [1, 2], "bytes": 8}),
+            bytes,
+        )
+    });
+    let patch: Vec<u8> = (0..crate::gaze::PATCH_BYTES)
+        .map(|n| (n % 251) as u8)
+        .collect();
+    let answer = ask_gaze(&socket, &patch, Duration::from_secs(5)).unwrap();
+    assert_eq!(answer.angles, [0.25, -0.5]);
+    assert_eq!(sent.lock().unwrap()[0], patch);
+    // A patch of another size is never sent.
+    assert!(ask_gaze(&socket, &patch[1..], Duration::from_secs(5)).is_err());
+    assert_eq!(sent.lock().unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile_dir();
+    let (socket, sent) = stand_in_for(&dir, gaze_mesh_ask_line(), 196_608, || {
+        let bytes: Vec<u8> = (0..1434i16).flat_map(|n| (n * 16).to_le_bytes()).collect();
+        (
+            json!({"ok": true, "op": "gaze_mesh", "tensors": [{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}], "bytes": bytes.len()}),
+            bytes,
+        )
+    });
+    let crop = crop();
+    let answer = ask_gaze_mesh(&socket, &crop, Duration::from_secs(5)).unwrap();
+    assert_eq!((answer.landmarks[0], answer.landmarks[3]), (0.0, 0.375));
+    assert_eq!(sent.lock().unwrap()[0], crop_bytes(&crop));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A gaze answer is two finite angles within a half turn, in 8 bytes, or
+/// it is refused; so is a refusal, a missing socket and a silent one.
+#[test]
+fn a_gaze_answer_of_another_shape_or_value_is_refused() {
+    let two = |a: f32, b: f32| -> Vec<u8> { [a, b].iter().flat_map(|n| n.to_le_bytes()).collect() };
+    let shaped = json!({"shape": [1, 2]});
+    assert_eq!(gaze_of(&shaped, &two(0.1, -0.2)), Ok([0.1, -0.2]));
+    assert!(gaze_of(&json!({"shape": [2]}), &two(0.1, -0.2)).is_err());
+    assert!(gaze_of(&shaped, &two(0.1, -0.2)[..4]).is_err());
+    assert!(gaze_of(&shaped, &two(f32::NAN, 0.0)).is_err());
+    assert!(gaze_of(&shaped, &two(0.0, 4.0)).is_err());
+    let patch = vec![0u8; crate::gaze::PATCH_BYTES];
+    assert!(matches!(
+        ask_gaze(
+            Path::new("/nonexistent/faces.sock"),
+            &patch,
+            Duration::from_millis(10)
+        ),
+        Err(Failure::Failed(_))
+    ));
+    let dir = tempfile_dir();
+    let (socket, _) = stand_in_for(&dir, gaze_ask_line(), crate::gaze::PATCH_BYTES, || {
+        (
+            json!({"ok": false, "code": "unavailable", "why": "loading"}),
+            Vec::new(),
+        )
+    });
+    let refused = ask_gaze(&socket, &patch, Duration::from_secs(5)).unwrap_err();
+    assert!(
+        matches!(&refused, Failure::Refused(code) if code == "unavailable"),
+        "{refused:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    // Silent: the ask's wait is all it costs.
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let _listener = UnixListener::bind(&socket).unwrap();
+    let began = Instant::now();
+    assert!(ask_gaze(&socket, &patch, Duration::from_millis(100)).is_err());
+    assert!(began.elapsed() < Duration::from_secs(2));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The gaze is read beside the look only with `,gaze`, `on` and the NPU's
+/// mesh: never in shadow, never without the mesh.
+#[test]
+fn the_gaze_is_read_only_with_gaze_on_and_the_npus_mesh() {
+    let npu = |mode: Mode, mesh: bool, gaze: bool| {
+        let mut npu = Npu::new(
+            mode,
+            Box::new(|_| Err(Failure::Failed("unused".into()))),
+            Instant::now(),
+        );
+        if mesh {
+            npu = npu.with_mesh(Box::new(|_| Err(Failure::Failed("unused".into()))));
+        }
+        npu.with_gaze(gaze).reads_gaze()
+    };
+    assert!(npu(Mode::On, true, true));
+    assert!(!npu(Mode::On, true, false));
+    assert!(!npu(Mode::On, false, true));
+    assert!(!npu(Mode::Shadow, true, true));
+}

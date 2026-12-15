@@ -143,8 +143,9 @@ pub struct Switch {
     /// so the same line serves both units; the eyes' read that asks them
     /// is its own switch (`LAMP_EYES_SPEAKING_ASD`).
     pub asd: bool,
-    /// `,gaze`: lamp-npu serves the gaze model, which the eyes ask for the
-    /// largest face's gaze with `,mesh` `on` ([`Npu::gaze_angles`]).
+    /// `,gaze`: lamp-npu serves the gaze model and the gaze's mesh, which
+    /// the eyes' gaze worker asks for the largest face with `,mesh` `on`
+    /// ([`crate::gaze_worker`]).
     pub gaze: bool,
 }
 
@@ -213,7 +214,7 @@ pub enum Failure {
 
 impl Failure {
     /// The word the journal counts it under.
-    fn word(&self) -> &str {
+    pub fn word(&self) -> &str {
         match self {
             Self::Refused(code) => code,
             Self::Failed(_) => "failed",
@@ -341,7 +342,7 @@ impl Breaker {
 
 /// `ask` through `breaker`: not asked while it is open; its lines to the
 /// journal.
-fn through<T>(
+pub(crate) fn through<T>(
     breaker: &mut Breaker,
     ask: impl FnOnce() -> Result<T, Failure>,
 ) -> Result<T, Failure> {
@@ -851,11 +852,34 @@ pub fn landmarks_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String>
 
 /// Asks the socket at `socket` for one crop's landmarks, within `wait`.
 pub fn ask_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
+    ask_mesh_as(socket, &mesh_ask_line(), crop, wait)
+}
+
+/// The ask's line for the gaze's mesh crop (`gaze_mesh`, lamp-npu's
+/// `faces::gaze_mesh_ask_line`): the mouth's line under the gaze's own op.
+pub fn gaze_mesh_ask_line() -> Value {
+    let mut line = mesh_ask_line();
+    line["op"] = json!("gaze_mesh");
+    line
+}
+
+/// [`ask_mesh`] for the gaze's crop, on lamp-npu's `gaze_mesh`: the same
+/// model with its own budget, so the gaze never spends the mouth's.
+pub fn ask_gaze_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
+    ask_mesh_as(socket, &gaze_mesh_ask_line(), crop, wait)
+}
+
+fn ask_mesh_as(
+    socket: &Path,
+    line: &Value,
+    crop: &[f32],
+    wait: Duration,
+) -> Result<MeshAnswer, Failure> {
     let began = Instant::now();
     if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
         return Err(Failure::Failed(format!("a crop of {} numbers", crop.len())));
     }
-    let (answer, bytes) = exchange(socket, &mesh_ask_line(), &crop_bytes(crop), wait)?;
+    let (answer, bytes) = exchange(socket, line, &crop_bytes(crop), wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
@@ -958,7 +982,8 @@ pub fn pairs(one: &[Face], other: &[Face]) -> Vec<(usize, usize, f32)> {
 }
 
 /// The value at `share` (0.5, 0.95) of `times`, by nearest rank, in ms.
-fn percentile(times: &[Duration], share: f64) -> Option<f64> {
+/// The `share` (0.5, 0.95) of `times` by nearest rank, in milliseconds.
+pub fn percentile(times: &[Duration], share: f64) -> Option<f64> {
     if times.is_empty() {
         return None;
     }
@@ -968,7 +993,8 @@ fn percentile(times: &[Duration], share: f64) -> Option<f64> {
     Some(sorted[rank - 1].as_secs_f64() * 1e3)
 }
 
-fn ms(value: Option<f64>) -> String {
+/// Milliseconds to one place, `-` for none.
+pub fn ms(value: Option<f64>) -> String {
     value.map_or("-".to_owned(), |ms| format!("{ms:.1}"))
 }
 
@@ -1113,15 +1139,6 @@ pub struct MeshAgreement {
     pub npu_faces: u64,
     pub fallbacks: u64,
     pub failures: BTreeMap<String, u64>,
-    /// `on`: the gaze's crops from the frame at its own size the NPU meshed
-    /// ([`Npu::gaze_landmarks`]), and those it did not answer (never the
-    /// CPU's: no gaze is read that look).
-    pub gaze_faces: u64,
-    pub gaze_unanswered: u64,
-    /// With `,gaze`: the patches the gaze model read ([`Npu::gaze_angles`]),
-    /// and those it did not answer (the gaze then from the mesh alone).
-    pub gaze_model_faces: u64,
-    pub gaze_model_unanswered: u64,
 }
 
 impl MeshAgreement {
@@ -1169,13 +1186,8 @@ impl MeshAgreement {
         );
         match mode {
             Mode::On => format!(
-                "{ENVIRONMENT}=on,mesh, last minute: {} faces meshed by the NPU, {} fell back to the CPU (NPU failed: {failures}), {gated}; {npu}, {cpu}; gaze: {} crops meshed by the NPU, {} not answered; {} patches read by the gaze model, {} not answered",
-                self.npu_faces,
-                self.fallbacks,
-                self.gaze_faces,
-                self.gaze_unanswered,
-                self.gaze_model_faces,
-                self.gaze_model_unanswered
+                "{ENVIRONMENT}=on,mesh, last minute: {} faces meshed by the NPU, {} fell back to the CPU (NPU failed: {failures}), {gated}; {npu}, {cpu}",
+                self.npu_faces, self.fallbacks
             ),
             _ => {
                 let (drift, mouth) = if self.compared == 0 {
@@ -1230,9 +1242,9 @@ pub struct Npu {
     mesh_said_at: Instant,
     /// With `,print`: the print's asker, mode and counts.
     pub print: Option<print::Prints>,
-    /// With `,gaze` (and `,mesh`): the gaze model's asker and its breaker.
-    gaze: Option<GazeAsker>,
-    pub gaze_breaker: Breaker,
+    /// `,gaze` in the switch: the gaze worker runs beside the look
+    /// ([`Npu::reads_gaze`]).
+    gaze: bool,
     /// With `,mesh` and [`MESH_SMALL_SKIP_ENVIRONMENT`]: faces under
     /// [`MESH_LEAST_EYES_PX`] are not meshed ([`Npu::skips_mesh`]).
     skips_small: bool,
@@ -1314,15 +1326,10 @@ impl Npu {
                 .skipping_small(skip_small);
             if switch.gaze && switch.mode == Mode::On {
                 eprintln!(
-                    "lamp-eyes: {ENVIRONMENT} ,gaze: the largest face's gaze read from its mesh and the NPU's gaze model, from the frame at its own size; the mesh alone when the model gives none, never the CPU"
+                    "lamp-eyes: {ENVIRONMENT} ,gaze: the largest face's gaze read from its mesh and the NPU's gaze model, from the frame at its own size, on a thread of its own after each look; the mesh alone when the model gives none, never the CPU"
                 );
-                npu.with_gaze(Box::new({
-                    let socket = socket.clone();
-                    move |patch| ask_gaze(&socket, patch, WAIT)
-                }))
-            } else {
-                npu
             }
+            npu.with_gaze(switch.gaze)
         } else {
             npu
         };
@@ -1358,49 +1365,16 @@ impl Npu {
             mesh_agreement: MeshAgreement::default(),
             mesh_said_at: now,
             print: None,
-            gaze: None,
-            gaze_breaker: Breaker::new("gaze"),
+            gaze: false,
             skips_small: false,
             next_look: None,
         }
     }
 
-    /// Whether a look's gaze asks the NPU's gaze model too (`,gaze`, and
-    /// its breaker not open): the patch is cut only then.
-    pub fn asks_gaze_model(&self) -> bool {
-        self.reads_gaze() && self.gaze.is_some() && !self.gaze_breaker.is_open(Instant::now())
-    }
-
-    /// With the gaze model asked of the NPU too (`,gaze`).
-    pub fn with_gaze(mut self, asker: GazeAsker) -> Self {
-        self.gaze = Some(asker);
+    /// With `,gaze` in the switch ([`Npu::reads_gaze`]).
+    pub fn with_gaze(mut self, on: bool) -> Self {
+        self.gaze = on;
         self
-    }
-
-    /// The gaze model's pitch and yaw (radians) for one face's patch
-    /// (`gaze::patch`): only while the gaze is read ([`Npu::reads_gaze`])
-    /// with `,gaze`; none when it does not answer (counted), and the gaze
-    /// is then read from the mesh alone. Never the CPU's.
-    pub fn gaze_angles(&mut self, patch: &[u8]) -> Option<[f32; 2]> {
-        if !self.reads_gaze() {
-            return None;
-        }
-        let asker = self.gaze.as_mut()?;
-        match through(&mut self.gaze_breaker, || asker(patch)) {
-            Ok(answer) => {
-                self.mesh_agreement.gaze_model_faces += 1;
-                Some(answer.angles)
-            }
-            Err(failure) => {
-                *self
-                    .mesh_agreement
-                    .failures
-                    .entry(format!("gaze {}", failure.word()))
-                    .or_default() += 1;
-                self.mesh_agreement.gaze_model_unanswered += 1;
-                None
-            }
-        }
     }
 
     /// With [`MESH_SMALL_SKIP_ENVIRONMENT`] on: faces under
@@ -1442,7 +1416,6 @@ impl Npu {
     pub fn cool_off(mut self, cool_off: Duration) -> Self {
         self.breaker.cool_off = cool_off;
         self.mesh_breaker.cool_off = cool_off;
-        self.gaze_breaker.cool_off = cool_off;
         if let Some(prints) = self.print.as_mut() {
             prints.breaker.cool_off = cool_off;
         }
@@ -1528,38 +1501,10 @@ impl Npu {
         }
     }
 
-    /// Whether a look's gaze may be read: the mesh asked of the NPU, `on`
-    /// (`gaze`, docs/eyes.md "Whether a face looks at the lamp").
+    /// Whether the gaze is read beside the look ([`crate::gaze_worker`]):
+    /// the mesh asked of the NPU, `on`, and `,gaze` in the switch.
     pub fn reads_gaze(&self) -> bool {
-        self.mesh.is_some() && self.mode == Mode::On
-    }
-
-    /// The landmarks of the gaze's crop (`mesh::crop_full`, the face cut
-    /// from the frame at its own size), its eyes `eyes_px` apart in the
-    /// picture: the NPU's alone. Under [`MESH_LEAST_EYES_PX`], not `on`, or
-    /// unanswered (counted), none: a gaze is never meshed on the CPU, which
-    /// would cost a look about 150 ms.
-    pub fn gaze_landmarks(&mut self, eyes_px: f32, crop: Vec<f32>) -> Option<Vec<f32>> {
-        if !self.reads_gaze() || eyes_px.is_nan() || eyes_px < MESH_LEAST_EYES_PX {
-            return None;
-        }
-        let asker = self.mesh.as_mut()?;
-        match through(&mut self.mesh_breaker, || asker(&crop)) {
-            Ok(answer) => {
-                Agreement::time(&mut self.mesh_agreement.npu_times, answer.took);
-                self.mesh_agreement.gaze_faces += 1;
-                Some(answer.landmarks)
-            }
-            Err(failure) => {
-                *self
-                    .mesh_agreement
-                    .failures
-                    .entry(failure.word().to_owned())
-                    .or_default() += 1;
-                self.mesh_agreement.gaze_unanswered += 1;
-                None
-            }
-        }
+        self.gaze && self.mesh.is_some() && self.mode == Mode::On
     }
 
     /// Every [`MESH_REPORT_EVERY`], the mesh's journal line, and its counts

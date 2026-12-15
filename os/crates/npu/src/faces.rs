@@ -66,7 +66,11 @@
 //! ETH-XGaze takes it). The answer is two little-endian f32, the gaze's
 //! pitch and yaw in radians in the patch's own camera, `(0, 0)` straight
 //! into it. Its own pinned file and heat budget (`Config::gaze_each`); the
-//! same peer check, privacy rule, framing and thread as `faces`.
+//! same peer check, privacy rule, framing and thread as `faces`. Beside it,
+//! `gaze_mesh` is `mesh` on the face cut from the frame at its own size for
+//! the gaze ([`gaze_mesh_ask_line`]): the mesh's model and Store folder, its
+//! own net and budget (`Config::gaze_mesh_each`), so the gaze never spends
+//! the mouth's.
 //!
 //! Only `lamp-eyes.service` run as `lampos` may ask, as the kernel names
 //! the connector (`SO_PEERCRED` and its cgroup); any other is closed
@@ -205,6 +209,11 @@ pub const GAZE_BYTES: usize = 3 * GAZE_SIDE * GAZE_SIDE;
 pub const GAZE_LAYOUT: &str = "rgb_interleaved";
 /// Its answer: the gaze's pitch and yaw, sent as two f32.
 pub const GAZE_ANSWER_SHAPE: [usize; 2] = [1, 2];
+/// The gaze's mesh (`gaze_mesh`): Face Mesh V2, the mesh's own pinned
+/// model and Store folder, on the face the eyes cut from the frame at its
+/// own size for the gaze, with its own budget and net apart from the
+/// mouth's `mesh`; served with `,gaze` beside `,mesh`.
+pub const GAZE_MESH_OP: &str = "gaze_mesh";
 
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
@@ -308,6 +317,11 @@ pub fn print_ask_line() -> Value {
     json!({"op": PRINT_OP, "width": PRINT_SIDE, "height": PRINT_SIDE, "layout": PRINT_LAYOUT, "bytes": PRINT_BYTES})
 }
 
+/// The ask's line for a gaze's mesh crop of [`MESH_BYTES`].
+pub fn gaze_mesh_ask_line() -> Value {
+    json!({"op": GAZE_MESH_OP, "width": MESH_SIDE, "height": MESH_SIDE, "layout": MESH_LAYOUT, "bytes": MESH_BYTES})
+}
+
 /// The ask's line for a gaze patch of [`GAZE_BYTES`].
 pub fn gaze_ask_line() -> Value {
     json!({"op": GAZE_OP, "width": GAZE_SIDE, "height": GAZE_SIDE, "layout": GAZE_LAYOUT, "bytes": GAZE_BYTES})
@@ -349,9 +363,14 @@ pub struct Spec {
     /// two are served on a thread of their own and wait for the NPU.
     pub first: bool,
     /// How many runs the heat budget lets through in each of its windows:
-    /// two for the visual encoder (one each for up to two faces a second)
-    /// and for the mesh (a look's mouth and gaze crops), one for any other.
+    /// two for the visual encoder (one each for up to two faces a second),
+    /// one for any other.
     pub per_window: usize,
+    /// An op asked beside the looks, not by them (`gaze`, `gaze_mesh`): its
+    /// model is loaded on a thread of its own ([`Faces::preload_aside`]),
+    /// never on the socket's, so its load (about a second) never holds a
+    /// look; until then its asks are `unavailable`.
+    pub aside: bool,
 }
 
 /// How an ask's bytes become the model's input.
@@ -395,6 +414,7 @@ pub const DETECTOR: Spec = Spec {
     answer: Answered::Tensors,
     first: true,
     per_window: 1,
+    aside: false,
 };
 
 /// Face Mesh V2's: the eyes' 256 square crop, interleaved.
@@ -414,7 +434,15 @@ pub const MESH: Spec = Spec {
     outputs: MESH_OUTPUTS,
     answer: Answered::Tensors,
     first: true,
-    per_window: 2,
+    per_window: 1,
+    aside: false,
+};
+
+/// The gaze's mesh: [`MESH`]'s crop and answer under its own op.
+pub const GAZE_MESH: Spec = Spec {
+    op: GAZE_MESH_OP,
+    aside: true,
+    ..MESH
 };
 
 /// SFace's: the eyes' aligned face, f32 values on the wire, half floats in
@@ -436,6 +464,7 @@ pub const PRINT: Spec = Spec {
     answer: Answered::Tensors,
     first: true,
     per_window: 1,
+    aside: false,
 };
 
 /// Light-ASD's visual encoder's: one second of a face, 25 normalised grey
@@ -459,6 +488,7 @@ pub const ASD_VISUAL: Spec = Spec {
     },
     first: false,
     per_window: 2,
+    aside: false,
 };
 
 /// Light-ASD's audio encoder's: the same second's 13 x 100 MFCCs as f32 on
@@ -476,6 +506,7 @@ pub const ASD_AUDIO: Spec = Spec {
     },
     first: false,
     per_window: 1,
+    aside: false,
 };
 
 /// The gaze's: the face's 224 square patch, interleaved, its answer two f32.
@@ -498,6 +529,7 @@ pub const GAZE: Spec = Spec {
     },
     first: true,
     per_window: 1,
+    aside: true,
 };
 
 /// How far past 0 and 255 an aligned face's value may be and still be
@@ -580,12 +612,12 @@ pub struct Config {
     /// (the tests pin a file of their own).
     pub model_bytes: u64,
     pub model_sha256: String,
-    /// The mesh's own budget at ok, warm and hot: two crops each 100 ms,
-    /// 250 ms and 1 s, 20, 8 and 2 a second as before, so a look's two
-    /// crops of one face (the mouth's, from the picture, and the gaze's,
-    /// from the frame at its own size) go together ([`MESH`]'s
-    /// `per_window`).
+    /// The mesh's own budget at ok, warm and hot: 20, 8 and 2 a second.
     pub mesh_each: [Duration; 3],
+    /// The gaze's mesh's own budget (`gaze_mesh`, the same model on the face
+    /// cut from the frame at its own size), apart from the mouth's: one
+    /// crop each 250 ms, 1 s and 4 s, as the gaze's.
+    pub gaze_mesh_each: [Duration; 3],
     /// The mesh model's size and SHA-256: [`MESH_MODEL_BYTES`] and
     /// [`MESH_MODEL_SHA256`].
     pub mesh_bytes: u64,
@@ -634,9 +666,14 @@ impl Default for Config {
             model_bytes: MODEL_BYTES,
             model_sha256: MODEL_SHA256.to_owned(),
             mesh_each: [
-                Duration::from_millis(100),
+                Duration::from_millis(50),
+                Duration::from_millis(125),
+                Duration::from_millis(500),
+            ],
+            gaze_mesh_each: [
                 Duration::from_millis(250),
                 Duration::from_secs(1),
+                Duration::from_secs(4),
             ],
             mesh_bytes: MESH_MODEL_BYTES,
             mesh_sha256: MESH_MODEL_SHA256.to_owned(),
@@ -933,6 +970,9 @@ pub struct Faces {
     /// Light-ASD's visual and audio encoders (#9157), both or neither.
     asd: Option<(Slot, Slot)>,
     gaze: Option<Slot>,
+    /// The gaze's mesh: the mesh's model under its own op and budget, with
+    /// `gaze` and `mesh` both served; a Store model through the mesh's slot.
+    gaze_mesh: Option<Slot>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
     /// The NPU, one network at a time: a look's op takes it only if it is
@@ -943,6 +983,10 @@ pub struct Faces {
     /// clock, and its deadline; and the one on Light-ASD's thread.
     running: Mutex<Option<(Instant, Duration)>>,
     asd_running: Mutex<Option<(Instant, Duration)>>,
+    /// The load under way on the aside thread ([`Spec::aside`]), and that
+    /// thread's nudge: none until [`serve`] starts it.
+    aside_running: Mutex<Option<(Instant, Duration)>>,
+    aside: Mutex<Option<SyncSender<()>>>,
     pub counts: Counts,
 }
 
@@ -1069,7 +1113,7 @@ impl Faces {
             (config.model_bytes, config.model_sha256.clone()),
             config.each,
         );
-        let mesh = mesh_model.map(|origin| {
+        let mesh = mesh_model.clone().map(|origin| {
             Slot::new(
                 MESH,
                 origin,
@@ -1101,6 +1145,19 @@ impl Faces {
                 ),
             )
         });
+        // The gaze's mesh, with the gaze and the mouth's mesh both served:
+        // the mesh's file and pin, its own budget and net.
+        let gaze_mesh = mesh_model
+            .clone()
+            .filter(|_| gaze_model.is_some())
+            .map(|origin| {
+                Slot::new(
+                    GAZE_MESH,
+                    origin,
+                    (config.mesh_bytes, config.mesh_sha256.clone()),
+                    config.gaze_mesh_each,
+                )
+            });
         let gaze = gaze_model.map(|origin| {
             Slot::new(
                 GAZE,
@@ -1117,26 +1174,52 @@ impl Faces {
             print,
             asd,
             gaze,
+            gaze_mesh,
             from_store,
             npu: Mutex::new(()),
             running: Mutex::new(None),
             asd_running: Mutex::new(None),
+            aside_running: Mutex::new(None),
+            aside: Mutex::new(None),
             counts: Counts::default(),
         })
     }
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`, `gaze`), on the socket's own
-    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs.
+    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
+    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs, and the
+    /// gaze's [`Faces::preload_aside`], on theirs.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         self.preload_slots(
             std::iter::once(&self.detector)
                 .chain(self.mesh.as_ref())
-                .chain(self.print.as_ref())
-                .chain(self.gaze.as_ref()),
+                .chain(self.print.as_ref()),
             now,
         )
+    }
+
+    /// The models asked beside the looks ([`Spec::aside`]: `gaze` and
+    /// `gaze_mesh`), on their own thread: a load of one never holds a look.
+    pub fn preload_aside(&self, now: Instant) -> Result<(), Refused> {
+        self.preload_slots(self.gaze.iter().chain(self.gaze_mesh.as_ref()), now)
+    }
+
+    /// Whether an op is asked beside the looks here.
+    pub fn serves_aside(&self) -> bool {
+        self.gaze.is_some() || self.gaze_mesh.is_some()
+    }
+
+    /// Asks the aside thread to load what it has not: true if there is one.
+    fn nudge_aside(&self) -> bool {
+        match &*self.aside.lock().expect("aside") {
+            Some(nudge) => {
+                // One nudge waiting is enough.
+                let _ = nudge.try_send(());
+                true
+            }
+            None => false,
+        }
     }
 
     /// Light-ASD's two models, if it is served: on its own thread, so their
@@ -1195,14 +1278,22 @@ impl Faces {
             }
             let model = match &slot.origin {
                 Origin::Path(path) => path.clone(),
+                // The gaze's mesh is the mesh's Store model: its file, kept
+                // and fetched through the mesh's slot alone.
+                Origin::Store if slot.spec.op == GAZE_MESH_OP => {
+                    let mesh = self.mesh.as_ref().ok_or_else(|| {
+                        Refused::new("unavailable", "gaze_mesh: no mesh model is served", None)
+                    })?;
+                    self.kept_or_fetched(mesh, now)?
+                }
                 Origin::Store => self.kept_or_fetched(slot, now)?,
             };
             let pinned = check_model(&model, slot.pin.0, &slot.pin.1);
             let loaded = pinned.map_err(LoadError::Failed).and_then(|()| {
-                *self.clock(slot).lock().expect("running") =
+                *self.load_clock(slot).lock().expect("running") =
                     Some((Instant::now(), crate::service::LOAD_DEADLINE));
                 let loaded = self.backend.load(&model);
-                *self.clock(slot).lock().expect("running") = None;
+                *self.load_clock(slot).lock().expect("running") = None;
                 let loaded = loaded?;
                 let input = loaded.input();
                 if input != slot.spec.input {
@@ -1242,8 +1333,10 @@ impl Faces {
     /// SHA-256 are checked again and it is the pinned one. None kept, or
     /// one that fails (removed), and no fetch under way or waiting: a fetch
     /// is started on its own thread. Meanwhile `unavailable`, with when to
-    /// ask again; this thread never reads the folder while a fetch writes
-    /// it, since only this thread starts one and it waits for its end.
+    /// ask again; no thread reads the folder while a fetch writes it, since
+    /// a fetch is started only under the slot's `fetching` lock, after the
+    /// read, and the next read waits for its end (the socket's thread, and
+    /// the aside thread for the gaze's mesh, which is the mesh's model).
     fn kept_or_fetched(&self, slot: &Slot, now: Instant) -> Result<PathBuf, Refused> {
         let op = slot.spec.op;
         let from = self
@@ -1337,6 +1430,13 @@ impl Faces {
                     None,
                 )
             })?,
+            Some(GAZE_MESH_OP) => self.gaze_mesh.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "gaze_mesh: not served here (no ,gaze and ,mesh in LAMP_EYES_NPU, or no --faces-gaze-model and --faces-mesh-model)",
+                    None,
+                )
+            })?,
             Some(GAZE_OP) => self.gaze.as_ref().ok_or_else(|| {
                 Refused::new(
                     "bad_request",
@@ -1359,7 +1459,7 @@ impl Faces {
             _ => {
                 return Err(Refused::new(
                     "bad_request",
-                    "op: faces, mesh, print, gaze, asd_visual or asd_audio",
+                    "op: faces, mesh, print, gaze, gaze_mesh, asd_visual or asd_audio",
                     None,
                 ));
             }
@@ -1475,6 +1575,19 @@ impl Faces {
                 last.pop_front();
             }
         }
+        // An op asked beside the looks is loaded on its own thread, never
+        // here: until then, `unavailable` (with no aside thread, as in a
+        // test that asks without serving, it is loaded here).
+        if slot.spec.aside && net.is_none() && self.nudge_aside() {
+            return Err(Refused::new(
+                "unavailable",
+                format!(
+                    "the {} model is not loaded yet: it loads beside the looks",
+                    slot.spec.op
+                ),
+                Some(ASIDE_RETRY),
+            ));
+        }
         let loaded = self.loaded(slot, &mut net, now)?;
         // Light-ASD's encoders wait for the NPU: at most a look's run, a few
         // milliseconds; at start, or after a look's model failed to load,
@@ -1544,7 +1657,7 @@ impl Faces {
     /// How long the run or load under way has taken, once past its
     /// deadline: the watchdog's cue.
     pub fn hung(&self, now: Instant) -> Option<Duration> {
-        [&self.running, &self.asd_running]
+        [&self.running, &self.asd_running, &self.aside_running]
             .into_iter()
             .filter_map(|clock| {
                 let (started, deadline) = (*clock.lock().expect("running"))?;
@@ -1562,7 +1675,21 @@ impl Faces {
             &self.asd_running
         }
     }
+
+    /// The watchdog's clock for the thread that loads `slot`'s model: the
+    /// aside thread's for an op asked beside the looks.
+    fn load_clock(&self, slot: &Slot) -> &Mutex<Option<(Instant, Duration)>> {
+        if slot.spec.aside {
+            &self.aside_running
+        } else {
+            self.clock(slot)
+        }
+    }
 }
+
+/// How long an op asked beside the looks is told to wait while its model
+/// loads on its own thread.
+pub const ASIDE_RETRY: Duration = Duration::from_secs(1);
 
 /// How long a look told `busy` behind Light-ASD's encoder is told to wait.
 pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
@@ -1697,6 +1824,22 @@ pub fn serve_within(
     may: May,
     wait: Duration,
 ) {
+    // The models asked beside the looks load on a thread of their own, at
+    // once and again whenever an ask finds one not loaded.
+    if faces.serves_aside() {
+        let (nudge, nudged) = std::sync::mpsc::sync_channel::<()>(1);
+        *faces.aside.lock().expect("aside") = Some(nudge);
+        let worker = faces.clone();
+        std::thread::Builder::new()
+            .name("faces-aside".to_owned())
+            .spawn(move || {
+                let _ = worker.preload_aside(Instant::now());
+                for () in nudged {
+                    let _ = worker.preload_aside(Instant::now());
+                }
+            })
+            .expect("the aside thread");
+    }
     let asd = faces.serves_asd().then(|| {
         let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(ASD_QUEUE);
         let (worker, worker_conditions) = (faces.clone(), conditions.clone());

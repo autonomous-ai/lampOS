@@ -869,7 +869,7 @@ fn without_its_model_mesh_is_refused_unrun() {
 }
 
 #[test]
-fn the_mesh_has_its_own_heat_budget_two_crops_a_window_twenty_eight_and_two_a_second() {
+fn the_mesh_has_its_own_heat_budget_twenty_eight_and_two_a_second() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, _, _) = both(dir.path(), MESH_INPUT);
     let at = Instant::now();
@@ -879,7 +879,6 @@ fn the_mesh_has_its_own_heat_budget_two_crops_a_window_twenty_eight_and_two_a_se
             heat: level,
         }
     };
-    let ms = Duration::from_millis;
     let mesh = |when, level| faces.ask(&faces::mesh_ask_line(), &crop(), when, &heat(level));
     // A detection just before does not use the mesh's budget, nor the reverse.
     assert!(
@@ -887,21 +886,30 @@ fn the_mesh_has_its_own_heat_budget_two_crops_a_window_twenty_eight_and_two_a_se
             .ask(&faces::ask_line(), &frame(), at, &heat(HeatLevel::Ok))
             .is_ok()
     );
-    // A look's two crops of one face go together; a third within the
-    // window waits.
     assert!(mesh(at, HeatLevel::Ok).is_ok());
-    assert!(mesh(at + ms(5), HeatLevel::Ok).is_ok());
-    assert_eq!(mesh(at + ms(40), HeatLevel::Ok).unwrap_err().code, "rate");
-    assert!(mesh(at + ms(100), HeatLevel::Ok).is_ok());
-    // Warm: two each 250 ms.
     assert_eq!(
-        mesh(at + ms(200), HeatLevel::Warm).unwrap_err().code,
+        mesh(at + Duration::from_millis(40), HeatLevel::Ok)
+            .unwrap_err()
+            .code,
         "rate"
     );
-    assert!(mesh(at + ms(255), HeatLevel::Warm).is_ok());
-    // Hot: two each second.
-    assert_eq!(mesh(at + ms(755), HeatLevel::Hot).unwrap_err().code, "rate");
-    assert!(mesh(at + ms(1_100), HeatLevel::Hot).is_ok());
+    assert!(mesh(at + Duration::from_millis(50), HeatLevel::Ok).is_ok());
+    let warm = at + Duration::from_millis(50);
+    assert_eq!(
+        mesh(warm + Duration::from_millis(100), HeatLevel::Warm)
+            .unwrap_err()
+            .code,
+        "rate"
+    );
+    assert!(mesh(warm + Duration::from_millis(125), HeatLevel::Warm).is_ok());
+    let hot = warm + Duration::from_millis(125);
+    assert_eq!(
+        mesh(hot + Duration::from_millis(400), HeatLevel::Hot)
+            .unwrap_err()
+            .code,
+        "rate"
+    );
+    assert!(mesh(hot + Duration::from_millis(500), HeatLevel::Hot).is_ok());
 }
 
 const GAZE_INPUT: Input = Input {
@@ -924,6 +932,214 @@ fn gaze_outputs() -> Vec<Tensor> {
             .flat_map(|value| value.to_le_bytes())
             .collect(),
     }]
+}
+
+/// The detector, the mouth's mesh and the gaze model, all by path, each
+/// with its own pin and stand-in: the gaze's mesh comes with them.
+fn with_gaze_and_mesh(dir: &Path, gaze_load: Duration) -> (Arc<Faces>, Fake, Fake) {
+    let (path, config) = model(dir);
+    let (mesh_path, gaze_path) = (dir.join("mesh.nb"), dir.join("gaze.nb"));
+    let (mesh_bytes, gaze_bytes) = (
+        b"a stand-in for the converted face mesh".to_vec(),
+        b"a stand-in for the converted gaze model".to_vec(),
+    );
+    std::fs::write(&mesh_path, &mesh_bytes).unwrap();
+    std::fs::write(&gaze_path, &gaze_bytes).unwrap();
+    let hex = |bytes: &[u8]| -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    };
+    let config = Config {
+        mesh_bytes: mesh_bytes.len() as u64,
+        mesh_sha256: hex(&mesh_bytes),
+        gaze_bytes: gaze_bytes.len() as u64,
+        gaze_sha256: hex(&gaze_bytes),
+        ..config
+    };
+    let (mesh, gaze) = (
+        Fake::new(MESH_INPUT, mesh_outputs()),
+        Fake {
+            load_delay: gaze_load,
+            ..Fake::new(GAZE_INPUT, gaze_outputs())
+        },
+    );
+    let settings = Settings::with_gaze_path(
+        Settings::from_flags(
+            Some("/run/unused.sock"),
+            Some(path.to_str().unwrap()),
+            Some(mesh_path.to_str().unwrap()),
+            None,
+            Wanted::OFF,
+        )
+        .unwrap(),
+        Some(gaze_path.to_str().unwrap()),
+    )
+    .unwrap()
+    .unwrap();
+    let faces = Faces::from_settings(
+        config,
+        &settings,
+        Box::new(ByPath(vec![
+            (path, fake()),
+            (mesh_path, mesh.clone()),
+            (gaze_path, gaze.clone()),
+        ])),
+        None,
+    )
+    .unwrap();
+    (faces, mesh, gaze)
+}
+
+#[test]
+fn the_gazes_mesh_is_the_mesh_under_its_own_op_and_budget_apart_from_the_mouths() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, mesh, _) = with_gaze_and_mesh(dir.path(), Duration::ZERO);
+    assert_eq!(
+        faces::gaze_mesh_ask_line(),
+        json!({"op": "gaze_mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
+    );
+    let at = Instant::now();
+    let ask = |line: &Value, when| faces.ask(line, &crop(), when, &|| OPEN);
+    // A look's mouth and its gaze's crop go together, each on its own budget.
+    let (line, bytes) = ask(&faces::mesh_ask_line(), at)
+        .map(|a| (a.line, a.bytes))
+        .unwrap();
+    assert_eq!(line["op"], "mesh");
+    assert_eq!(bytes, mesh_outputs()[0].data);
+    let (line, bytes) = ask(&faces::gaze_mesh_ask_line(), at + Duration::from_millis(5))
+        .map(|a| (a.line, a.bytes))
+        .unwrap();
+    assert_eq!(line["op"], "gaze_mesh");
+    assert_eq!(bytes, mesh_outputs()[0].data);
+    // The next look's mouth, 50 ms on, is never refused for the gaze's crop.
+    assert!(ask(&faces::mesh_ask_line(), at + Duration::from_millis(50)).is_ok());
+    // The gaze's mesh: one crop each 250 ms at ok.
+    assert_eq!(
+        ask(
+            &faces::gaze_mesh_ask_line(),
+            at + Duration::from_millis(100)
+        )
+        .unwrap_err()
+        .code,
+        "rate"
+    );
+    assert!(
+        ask(
+            &faces::gaze_mesh_ask_line(),
+            at + Duration::from_millis(255)
+        )
+        .is_ok()
+    );
+    // Each op its own net from the same pinned file: the mouth's two runs
+    // and the gaze's two.
+    assert_eq!(mesh.runs.load(Ordering::SeqCst), 4);
+    assert_eq!(mesh.loads.load(Ordering::SeqCst), 2);
+    // Without the gaze model, no gaze's mesh is served.
+    let other = tempfile::tempdir().unwrap();
+    let (plain, _, _) = both(other.path(), MESH_INPUT);
+    assert_eq!(
+        plain
+            .ask(
+                &faces::gaze_mesh_ask_line(),
+                &crop(),
+                Instant::now(),
+                &|| OPEN
+            )
+            .unwrap_err()
+            .code,
+        "bad_request"
+    );
+}
+
+/// The eyes' own gaze asks (`pai_eyes::npu`), sent as the eyes send them,
+/// are read and answered by this socket: the two sides' lines, sizes and
+/// answers can't drift apart (#10797's review).
+#[test]
+fn the_eyes_gaze_asks_are_read_and_answered_by_this_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, _, _) = with_gaze_and_mesh(dir.path(), Duration::ZERO);
+    assert_eq!(pai_eyes::npu::gaze_ask_line(), faces::gaze_ask_line());
+    assert_eq!(
+        pai_eyes::npu::gaze_mesh_ask_line(),
+        faces::gaze_mesh_ask_line()
+    );
+    assert_eq!(
+        faces.frame_bytes(&pai_eyes::npu::gaze_ask_line()).unwrap(),
+        pai_eyes::gaze::PATCH_BYTES
+    );
+    assert_eq!(
+        faces
+            .frame_bytes(&pai_eyes::npu::gaze_mesh_ask_line())
+            .unwrap(),
+        faces::MESH_BYTES
+    );
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let patch = vec![128u8; pai_eyes::gaze::PATCH_BYTES];
+    let crop = vec![0.5f32; faces::MESH_BYTES];
+    // The aside thread loads the two models as the socket starts: until
+    // then the asks are `unavailable`.
+    let began = Instant::now();
+    let (angles, landmarks) = loop {
+        let angles = pai_eyes::npu::ask_gaze(&socket, &patch, Duration::from_secs(5));
+        let landmarks = pai_eyes::npu::ask_gaze_mesh(&socket, &crop, Duration::from_secs(5));
+        if let (Ok(angles), Ok(landmarks)) = (angles, landmarks) {
+            break (angles, landmarks);
+        }
+        assert!(began.elapsed() < Duration::from_secs(5), "never answered");
+        std::thread::sleep(Duration::from_millis(260));
+    };
+    assert_eq!(angles.angles, [0.25, -0.5]);
+    assert_eq!(landmarks.landmarks.len(), 1434);
+    assert_eq!(
+        (landmarks.landmarks[0], landmarks.landmarks[3]),
+        (0.0, 3.0 / 128.0)
+    );
+}
+
+/// The gaze model's load (about a second on the lamp) is on the aside
+/// thread: a look asked meanwhile is answered at once, and the gaze's asks
+/// are `unavailable` until it is loaded, never waiting on the socket.
+#[test]
+fn a_gaze_model_loading_never_holds_a_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, _, gaze) = with_gaze_and_mesh(dir.path(), Duration::from_millis(1_500));
+    faces.preload(Instant::now()).unwrap();
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let began = Instant::now();
+    std::thread::sleep(Duration::from_millis(100));
+    let asked = Instant::now();
+    let (line, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert!(
+        asked.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        asked.elapsed()
+    );
+    let asked = Instant::now();
+    let (line, _) = ask(&socket, &faces::gaze_ask_line(), &patch()).unwrap();
+    assert!(
+        asked.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert_eq!(line["ok"], false, "{line}");
+    assert!(
+        line["code"] == "unavailable" || line["code"] == "busy",
+        "{line}"
+    );
+    assert_eq!(gaze.runs.load(Ordering::SeqCst), 0);
+    // Loaded: the next gaze ask (past its budget's 250 ms) is answered.
+    loop {
+        std::thread::sleep(Duration::from_millis(260));
+        let (line, _) = ask(&socket, &faces::gaze_ask_line(), &patch()).unwrap();
+        if line["ok"] == true {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(5), "{line}");
+    }
+    assert_eq!(gaze.loads.load(Ordering::SeqCst), 1);
 }
 
 /// The detector and the gaze model, each with its own pin and stand-in.
@@ -960,6 +1176,8 @@ fn patch() -> Vec<u8> {
 fn a_gaze_patch_in_gives_its_two_numbers_out_on_the_same_socket() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, gaze) = with_gaze(dir.path());
+    // Loaded before the socket is served (the aside thread's work).
+    faces.preload_aside(Instant::now()).unwrap();
     let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::gaze_ask_line(),

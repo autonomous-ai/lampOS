@@ -3391,26 +3391,40 @@ someone else at the place begins a new sitting.
 
 ### Whether a face looks at the lamp (`,gaze`, #10529)
 
-Each look, the largest face's `looking` on `humans/faces/tracked` says
-whether its eyes look at the lamp, as a pet notices your eyes
+The largest face's `looking` on `humans/faces/tracked` says whether its
+eyes look at the lamp, as a pet notices your eyes
 (`crates/eyes/src/gaze.rs`). It needs `LAMP_EYES_NPU` `on` with `,mesh`
-(the product's); without them it is never said.
+and `,gaze` (the product's) and the bus; without them nothing of it runs
+and it is never said.
 
-- **The gaze.** The same face the mouth's mesh reads is cut again, from
-  the frame at its own size (`mesh::crop_full`, about 80 px between the
-  eyes at the desk where the picture has 20), and meshed by lamp-npu's
-  `mesh` alone: never on the CPU, which would cost a look about 150 ms; a
-  face under `MESH_LEAST_EYES_PX` (12 px in the picture) or a crop the NPU
-  doesn't answer gives no gaze that look (counted in the mesh's minute
-  line: `gaze: N crops meshed by the NPU, M not answered`). lamp-npu's mesh
-  budget lets a look's two crops of one face go together (npu.md,
-  `mesh`). From the mesh: the head's pose (its steady points fitted to
-  MediaPipe's canonical face) and where each iris sits between its eye's
-  corners and lids. With `,gaze`, the face's patch (224 square, normalised
-  as ETH-XGaze takes a face: a camera turned to look straight at the face's
-  centre, brought to 0.6 m) goes to lamp-npu's `gaze` too (npu.md), an
-  ETH-XGaze ResNet-18 (the product owner's decision of 15 Dec 2026), and
-  its two angles join the mesh's. A linear map, fitted on MPIIFaceGaze,
+- **Beside the look, never in it** (`crates/eyes/src/gaze_worker.rs`).
+  After a look has said its faces on the bus and sent the body its
+  datagram, it offers its largest face and the frame at its own size (the
+  look's own decode, shared, never copied) to the gaze's thread, and goes
+  on. Only the newest offer is kept; one taken more than 120 ms after its
+  look is dropped (counted), so the gaze's asks fall between looks, never
+  on the next one's `faces`. The gaze read comes back by the next look,
+  which votes it at its own look's time: a face's first `looking` comes a
+  look later than if the look waited for it, and no look waits for it.
+- **The gaze.** On that thread the face is cut again, from the frame at
+  its own size (`mesh::crop_full`, about 80 px between the eyes at the desk
+  where the picture has 20), and meshed by lamp-npu's `gaze_mesh` alone:
+  the mesh's model on its own op and heat budget, one crop each 250 ms, so
+  it never spends the mouth's `mesh` (npu.md). Never on the CPU; a face
+  under `MESH_LEAST_EYES_PX` (12 px in the picture) or a crop the NPU
+  doesn't answer gives no gaze that look. From the mesh: the head's pose
+  (its steady points fitted to MediaPipe's canonical face) and where each
+  iris sits between its eye's corners and lids. Then the face's patch (224
+  square, normalised as ETH-XGaze takes a face: a camera turned to look
+  straight at the face's centre, brought to 0.6 m) goes to lamp-npu's
+  `gaze` (npu.md), an ETH-XGaze ResNet-18 (the product owner's decision of
+  15 Dec 2026), and its two angles join the mesh's. The thread has its own
+  breakers, `gaze_mesh` and `gaze` (three failures in a row, 30 s), apart
+  from the look's: a failing gaze never sends the faces or the mouth's
+  mesh to the CPU. Each minute the journal says `gaze, last minute: N
+  crops meshed by the NPU, M not answered; P patches read by the gaze
+  model, Q not answered; L offers too late, S faces too small; a gaze p50
+  A p95 B ms; NPU failed: …`. A linear map, fitted on MPIIFaceGaze,
   gives the gaze's angle from the ray to the camera; the mesh's alone when
   the model doesn't answer or isn't fetched yet. The camera's focal length
   is its datasheet's 78 degrees across (`gaze::FOCAL_SHARE`; no measured
@@ -3418,10 +3432,11 @@ whether its eyes look at the lamp, as a pet notices your eyes
   gaze was measured on lamp-4ace, disagrees): on MPIIFaceGaze a focal
   length 30% off either way moved the fused reader's score by 0.3 points at
   most (86.0 to 88.6%).
-- **The vote.** Each passing id keeps its gaze angles of the last second
-  (`gaze::Votes`, in memory, forgotten with the id) and says the median's
-  call: `true` at 10 degrees or less, `false` at 18 or more, nothing
-  between or with fewer than two angles in the second.
+- **The vote.** Each passing id keeps its gaze angles, each at its own
+  look's time (`gaze::Votes`, in memory, forgotten with the id), and each
+  look says the median's call over the second before it: `true` at 10
+  degrees or less, `false` at 18 or more, nothing between or with fewer
+  than two angles in the second.
 - **How right** (lamp-vision-evals `data/look-at-lamp-20261215/`,
   MPIIFaceGaze, 15 people each held out in turn; truth looking under 10
   degrees from the camera, away from 20): `facing` alone calls every face
@@ -3435,7 +3450,11 @@ whether its eyes look at the lamp, as a pet notices your eyes
   vote's median against one line (13.5 degrees for the mesh alone, 14.25
   fused): `facing` read 53.7% per look, the mesh alone 83.6%, the fused
   reader 90.3% (looking 410 of 483 looks, away 471 of 492; 90.6% per
-  second). Only the gaze's numbers and the vote are kept; no point,
+  second), each look voting its own gaze. Voted from the next look on, as
+  the gaze's thread gives it (`score_replay.py` with `LATE=1`): the mesh
+  alone 83.4% per look and 83.3% per second, the fused reader 89.9% and
+  89.4%, and the three-way call `false` of a face looking at the lamp on 16
+  of its 483 looks (12 voted at once). Only the gaze's numbers and the vote are kept; no point,
   picture or angle is said or written.
 - **Who reads it.** The voice's said-to-me rule holds a line out of a
   conversation that the speaker said looking away (second-voice.md): only

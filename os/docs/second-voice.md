@@ -6263,7 +6263,11 @@ after a take-over, but now for every turn:
   median `pitch` and the most-read `looking` over its looks (away only
   when at least two looks read `looking` false and more read it false than
   true, `speaking_faces::AWAY_LOOKS_LEAST`: the eyes say each look's
-  `looking` from their own vote over the face's last second, #10529), so
+  `looking` from their own vote over the face's last second, #10529; laid
+  over lamp-6baf's photo stretches, real lines up to 6.7 s long were held as
+  looking away on 3.5% of those said looking at the lamp and 82% of those
+  said looking away, lamp-vision-evals
+  `data/look-at-lamp-20261215/scripts/line_holds.py`), so
   one level look among many down is still down
   (`SpeakingFaces::speaker_pose_between`); the eyes' lost marks (pitch 90
   degrees, `said_to_me::LOST_DEG`) are no pitch, and a pose unread lets the

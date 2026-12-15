@@ -175,24 +175,41 @@ fn main() -> Result<()> {
         handle.join().map_err(|_| "a worker panicked")??;
     }
     // The votes, in the looks' order, as the bus keeps them: one face, its
-    // vote begun again when no face was seen.
+    // vote begun again when no face was seen, and each look's gaze voted
+    // from the next look on (the eyes read it on the gaze's thread).
     let (mut votes_head, mut votes_fused) = (gaze::Votes::default(), gaze::Votes::default());
     let mut out = std::io::BufWriter::new(std::fs::File::create(out)?);
     let reads = reads.lock().map_err(|_| "poisoned")?;
+    let mut pending: (Option<gaze::Read>, Option<gaze::Read>) = (None, None);
     for read in reads.values() {
-        if read.eyes_px.is_none() {
-            votes_head.keep_only(&[]);
-            votes_fused.keep_only(&[]);
+        if let Some(head) = pending.0.take() {
+            votes_head.saw(&head);
         }
-        votes_head.saw(1, read.head_iris, read.at_us);
-        votes_fused.saw(1, read.fused, read.at_us);
+        if let Some(fused) = pending.1.take() {
+            votes_fused.saw(&fused);
+        }
+        if read.eyes_px.is_none() {
+            votes_head.keep_only(&[], read.at_us);
+            votes_fused.keep_only(&[], read.at_us);
+        } else {
+            votes_head.keep_only(&[1], read.at_us);
+            votes_fused.keep_only(&[1], read.at_us);
+        }
+        let of = |angle: Option<f32>| {
+            angle.map(|angle_deg| gaze::Read {
+                id: 1,
+                at_us: read.at_us,
+                angle_deg,
+            })
+        };
+        pending = (of(read.head_iris), of(read.fused));
         let line = serde_json::json!({
             "at_unix_ms": read.at_unix_ms,
             "eyes_px": read.eyes_px,
             "head_iris_deg": read.head_iris,
             "fused_deg": read.fused,
-            "looking_head_iris": read.eyes_px.and(votes_head.looking(1)),
-            "looking_fused": read.eyes_px.and(votes_fused.looking(1)),
+            "looking_head_iris": read.eyes_px.and(votes_head.looking(1, read.at_us)),
+            "looking_fused": read.eyes_px.and(votes_fused.looking(1, read.at_us)),
         });
         writeln!(out, "{line}")?;
     }

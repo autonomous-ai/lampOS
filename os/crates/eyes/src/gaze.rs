@@ -18,8 +18,10 @@
 //! today (`facing`), 84.8% with the mesh alone and 87.6% fused, at the
 //! desk's distance.
 //!
-//! [`Votes`] keeps each passing id's gazes of the last [`WINDOW_US`] and
-//! says, from their median angle, `true` at [`LOOKING_AT_MOST_DEG`] or
+//! The eyes read it on the gaze's own thread after each look
+//! (`gaze_worker`). [`Votes`] keeps each passing id's gazes, each at its own
+//! look's time ([`Read`]), and says at a look, from the median angle of
+//! those of the [`WINDOW_US`] before it, `true` at [`LOOKING_AT_MOST_DEG`] or
 //! less, `false` at [`AWAY_FROM_DEG`] or more, and nothing between: the
 //! measure puts looking under 10 degrees and away from 20, and the reader's
 //! error (about 6.5 degrees) makes the band between unknown. Nothing is
@@ -547,29 +549,31 @@ pub struct Votes {
 }
 
 impl Votes {
-    /// One look's gaze angle for the face with passing id `id`, if read.
-    pub fn saw(&mut self, id: u32, angle_deg: Option<f32>, now_us: u64) {
-        let window = self.kept.entry(id).or_default();
-        if let Some(angle) = angle_deg.filter(|angle| angle.is_finite()) {
-            window.push_back((now_us, angle));
+    /// A gaze read of the face with passing id `id`, at `at_us` (the look's
+    /// time; the gaze worker answers a look or so later). Not a number: none.
+    pub fn saw(&mut self, read: &Read) {
+        if !read.angle_deg.is_finite() {
+            return;
         }
-        while window
-            .front()
-            .is_some_and(|(at, _)| now_us.saturating_sub(*at) > WINDOW_US)
-        {
-            window.pop_front();
-        }
+        let window = self.kept.entry(read.id).or_default();
+        window.push_back((read.at_us, read.angle_deg));
+        // In the look's order, so the oldest goes first.
+        window.make_contiguous().sort_by_key(|(at, _)| *at);
     }
 
-    /// Whether the face with passing id `id` looks at the lamp now: the
-    /// median of its gazes in the window, `None` with fewer than
-    /// [`LEAST_READINGS`] or between the two lines.
-    pub fn looking(&self, id: u32) -> Option<bool> {
+    /// Whether the face with passing id `id` looks at the lamp at `now_us`:
+    /// the median of its gazes of the [`WINDOW_US`] before, `None` with
+    /// fewer than [`LEAST_READINGS`] or between the two lines.
+    pub fn looking(&self, id: u32, now_us: u64) -> Option<bool> {
         let window = self.kept.get(&id)?;
-        if window.len() < LEAST_READINGS {
+        let mut angles: Vec<f32> = window
+            .iter()
+            .filter(|(at, _)| *at <= now_us && now_us - *at <= WINDOW_US)
+            .map(|(_, angle)| *angle)
+            .collect();
+        if angles.len() < LEAST_READINGS {
             return None;
         }
-        let mut angles: Vec<f32> = window.iter().map(|(_, angle)| *angle).collect();
         angles.sort_by(f32::total_cmp);
         let half = angles.len() / 2;
         let median = if angles.len() % 2 == 1 {
@@ -586,10 +590,28 @@ impl Votes {
         }
     }
 
-    /// Only these ids are in view: every other track's gazes go.
-    pub fn keep_only(&mut self, ids: &[u32]) {
+    /// Only these ids are in view at `now_us`: every other track's gazes
+    /// go, and every gaze older than the window.
+    pub fn keep_only(&mut self, ids: &[u32], now_us: u64) {
         self.kept.retain(|id, _| ids.contains(id));
+        for window in self.kept.values_mut() {
+            while window
+                .front()
+                .is_some_and(|(at, _)| now_us.saturating_sub(*at) > WINDOW_US)
+            {
+                window.pop_front();
+            }
+        }
     }
+}
+
+/// One gaze the gaze worker read: the face's passing id, its look's time and
+/// the gaze's angle from the ray to the camera.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Read {
+    pub id: u32,
+    pub at_us: u64,
+    pub angle_deg: f32,
 }
 
 #[cfg(test)]
@@ -846,37 +868,45 @@ mod tests {
     fn the_vote_is_the_median_of_the_moment_and_unknown_between_the_lines() {
         const MS: u64 = 1_000;
         let mut votes = Votes::default();
-        votes.saw(1, Some(5.0), 0);
+        let saw = |votes: &mut Votes, id: u32, angle: f32, at_ms: u64| {
+            votes.saw(&Read {
+                id,
+                at_us: at_ms * MS,
+                angle_deg: angle,
+            });
+        };
+        saw(&mut votes, 1, 5.0, 0);
         // One gaze is too few.
-        assert_eq!(votes.looking(1), None);
-        votes.saw(1, Some(30.0), 250 * MS);
-        votes.saw(1, Some(6.0), 500 * MS);
+        assert_eq!(votes.looking(1, 0), None);
+        saw(&mut votes, 1, 30.0, 250);
+        saw(&mut votes, 1, 6.0, 500);
         // Median 6: looking, a glance away not enough to say otherwise.
-        assert_eq!(votes.looking(1), Some(true));
-        votes.saw(1, Some(25.0), 750 * MS);
-        votes.saw(1, Some(22.0), 1_000 * MS);
+        assert_eq!(votes.looking(1, 500 * MS), Some(true));
+        saw(&mut votes, 1, 25.0, 750);
+        saw(&mut votes, 1, 22.0, 1_000);
         // 5, 6, 22, 25 and 30 within the second: median 22, away.
-        assert_eq!(votes.looking(1), Some(false));
-        votes.saw(1, Some(14.0), 1_600 * MS);
-        votes.saw(1, Some(12.0), 1_700 * MS);
-        // 25, 22, 14, 12 within the second before: median 18: away, on the line.
-        assert_eq!(votes.looking(1), Some(false));
-        votes.saw(1, Some(14.0), 2_100 * MS);
+        assert_eq!(votes.looking(1, 1_000 * MS), Some(false));
+        // A gaze read late (the worker's) counts at its own look's time.
+        saw(&mut votes, 1, 12.0, 1_700);
+        saw(&mut votes, 1, 14.0, 1_600);
+        // 25, 22, 14, 12 within the second before 1.7 s: median 18, away.
+        assert_eq!(votes.looking(1, 1_700 * MS), Some(false));
+        saw(&mut votes, 1, 14.0, 2_100);
         // 14, 12, 14: between the lines, unknown.
-        assert_eq!(votes.looking(1), None);
-        // A look with no reading keeps the window moving.
-        votes.saw(1, None, 3_000 * MS);
-        assert_eq!(votes.looking(1), None);
-        // Another face's gazes are its own; a track gone is forgotten.
-        votes.saw(2, Some(3.0), 3_000 * MS);
-        votes.saw(2, Some(4.0), 3_100 * MS);
-        assert_eq!(votes.looking(2), Some(true));
-        votes.keep_only(&[1]);
-        assert_eq!(votes.looking(2), None);
-        assert!(votes.kept.contains_key(&1));
+        assert_eq!(votes.looking(1, 2_100 * MS), None);
+        // A second with no gaze read: too few.
+        assert_eq!(votes.looking(1, 3_000 * MS), None);
+        // Another face's gazes are its own; a track gone is forgotten, and
+        // so is a gaze older than the window.
+        saw(&mut votes, 2, 3.0, 3_000);
+        saw(&mut votes, 2, 4.0, 3_100);
+        assert_eq!(votes.looking(2, 3_100 * MS), Some(true));
+        votes.keep_only(&[1], 3_200 * MS);
+        assert_eq!(votes.looking(2, 3_200 * MS), None);
+        assert!(votes.kept.get(&1).is_some_and(|window| window.is_empty()));
         // A reading that is not a number is no reading.
-        votes.saw(3, Some(f32::NAN), 0);
-        votes.saw(3, Some(f32::NAN), 10);
-        assert_eq!(votes.looking(3), None);
+        saw(&mut votes, 3, f32::NAN, 0);
+        saw(&mut votes, 3, f32::NAN, 10);
+        assert_eq!(votes.looking(3, 10 * MS), None);
     }
 }
