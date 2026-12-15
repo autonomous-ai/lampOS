@@ -2744,10 +2744,6 @@ fn the_rename_switches_are_on_in_the_product() {
     );
     for (name, want) in [
         (
-            lamp_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
-            "LAMP_NAMES_RENAME_ASKED",
-        ),
-        (
             lamp_voice::known_faces::RENAME_YES_ENVIRONMENT,
             "LAMP_NAMES_RENAME_YES",
         ),

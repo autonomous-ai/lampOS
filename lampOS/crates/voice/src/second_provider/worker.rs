@@ -1731,16 +1731,6 @@ pub fn chat_tools(
     );
     let mut told = time_elsewhere(lamp, places);
     told.extend(search.iter().cloned());
-    // A standing ask is make_skill's, never a search alone
-    // (`LAMP_MAKE_STANDING_TOLD`, #10046), while make_skill is declared.
-    if tools.make_skill && crate::skill_recurring::standing_on() {
-        crate::skill_recurring::tell(
-            &mut told,
-            super::net::search::NAME,
-            crate::skill_recurring::SEARCH_TOLD,
-            crate::second_provider::MOST_DESCRIPTION_BYTES,
-        );
-    }
     if look {
         told.push(look_beside(&told));
         core.insert(crate::second_provider::LOOK_CALL.to_owned());
@@ -1946,66 +1936,12 @@ pub(crate) fn look_tool() -> lamp_gemini::Tool {
     look_tool_with(crate::look_told::told_on())
 }
 
-/// [`look_tool`], with its arguments when `told`; its description names
-/// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
-/// ([`look_description`]), and garbled ones with `LAMP_LOOK_ODD_WORDS`
-/// beside it ([`look_description_with`]).
 pub(crate) fn look_tool_with(told: bool) -> lamp_gemini::Tool {
     lamp_gemini::Tool {
         name: crate::second_provider::LOOK_CALL.into(),
-        description: look_description_with(
-            crate::look_told::about_on(),
-            crate::look_told::odd_words_on(),
-        ),
+        description: "Inspect the current view for a visual question. This never moves your head. Supply the person’s question and any context they provided when available.".into(),
         parameters: told.then(crate::look_told::parameters),
         silent: false,
-    }
-}
-
-/// The look's description as it was: what they see, something shown, how
-/// something looks.
-pub(crate) const LOOK_DESCRIPTION: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
-
-/// With `LAMP_LOOK_ASKED_ABOUT` (`about`), the look's description also names
-/// a question about a thing in view that only seeing it answers. On
-/// lamp-6baf (7 Dec, the look set's run) 2 of 11 colour and count questions
-/// looked, against 11 of 12 on 4 Dec: "I can't tell the colour of something
-/// I haven't looked at". Run offline on the set's 100 questions through the
-/// route's model, 3 times each: looks for colour and count questions went
-/// from 73 % to 98 %, reading from 76 % to 89 %, all 87 look questions from
-/// 90 % to 98 %, and the 13 that need no look stayed at 0 %.
-pub(crate) const LOOK_DESCRIPTION_ASKED_ABOUT: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, asks how they or something looks, or asks about something in front of you that only seeing it can answer, such as what it is, what colour it is, how many there are, what it says or what it costs. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
-
-/// The look's description, [`LOOK_DESCRIPTION_ASKED_ABOUT`] when `about`.
-pub(crate) fn look_description(about: bool) -> &'static str {
-    if about {
-        LOOK_DESCRIPTION_ASKED_ABOUT
-    } else {
-        LOOK_DESCRIPTION
-    }
-}
-
-/// Told after [`LOOK_DESCRIPTION_ASKED_ABOUT`] with `LAMP_LOOK_ODD_WORDS`.
-/// On lamp-6baf's look runs (11 Dec) the model answered look questions the
-/// ears had garbled without a look: "Can you re this for me?", "Can you
-/// count? These for me?", "Can we read this link for me?", "how many are
-/// there?", "what's the Wi-Fi password?". Replayed offline, text only, 5
-/// runs a line through the route's model
-/// (`docs/verification/look-odd-words-replay-20261211`): those garbled
-/// misses looked 25 of 35 against 12, should-look scenes 94.9 % against
-/// 93.5 % (n=1055), false looks on no-look scenes 1.9 % against 1.3 %
-/// (n=155) and on 7 Dec's room lines 10.9 % against 8.7 % (n=275).
-pub(crate) const LOOK_ODD_WORDS_NOTE: &str = " Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
-
-/// The look's description: [`look_description`], with
-/// [`LOOK_ODD_WORDS_NOTE`] after it when `odd_words` and `about` are both
-/// on; otherwise [`look_description`] byte for byte.
-pub(crate) fn look_description_with(about: bool, odd_words: bool) -> String {
-    let description = look_description(about);
-    if about && odd_words {
-        format!("{description}{LOOK_ODD_WORDS_NOTE}")
-    } else {
-        description.to_owned()
     }
 }
 
@@ -3148,102 +3084,6 @@ pub fn serve(
     // Read here, before `tools` is handed on: a face rename held for its
     // yes needs names checked and the eyes (`LAMP_NAMES_RENAME_YES`).
     let renames_checked = tools.names_checked && tools.who.is_some();
-    // A known face, alone at the lamp, giving another name must call
-    // remember_my_face, so the lamp asks before renaming them (#5485).
-    let rename = (crate::known_faces::rename_asked_on() && tools.names_checked)
-        .then(|| tools.who.as_deref().map(crate::known_faces::known_file_of))
-        .flatten()
-        .zip(
-            files
-                .bus_root
-                .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok()),
-        )
-        .map(|(known, bus)| {
-            eprintln!(
-                "lamp-voice second: a known face alone at the lamp giving another name must call {} in its first round, which asks before renaming ({})",
-                crate::known_faces::REMEMBER,
-                crate::known_faces::RENAME_ASKED_ENVIRONMENT
-            );
-            rename_asks(known, bus)
-        });
-    // A line that plainly asks the lamp to keep something must call
-    // remember, so the lamp never says it kept what it didn't
-    // (`LAMP_MEMORY_KEEP_ASKED`).
-    let keep = crate::remember::asked::on().then(|| {
-        eprintln!(
-            "lamp-voice second: a line that plainly asks the lamp to keep something must call {} in its first round ({})",
-            crate::remember::REMEMBER,
-            crate::remember::asked::ENVIRONMENT
-        );
-        crate::remember::asked::force()
-    });
-    // A line that plainly asks for a timer or a reminder must call the
-    // function that sets it (`LAMP_SCHEDULE_ASKED`).
-    let set = crate::tools::schedule_asked::on().then(|| {
-        eprintln!(
-            "lamp-voice second: a line that plainly asks for a timer or a reminder must call {} or {} in its first round ({})",
-            crate::tools::schedule_asked::TIMER,
-            crate::tools::schedule_asked::REMINDER,
-            crate::tools::schedule_asked::ENVIRONMENT
-        );
-        crate::tools::schedule_asked::force()
-    });
-    // A line that is only a plain question about the person's reminders must
-    // call list_reminders (`LAMP_REMINDERS_ASKED`).
-    let list = crate::tools::reminders_asked::on().then(|| {
-        eprintln!(
-            "lamp-voice second: a line that is only a plain question about the person's reminders must call {} in its first round ({})",
-            crate::tools::reminders_asked::LIST,
-            crate::tools::reminders_asked::ENVIRONMENT
-        );
-        crate::tools::reminders_asked::force()
-    });
-    let set = first_force(set, list);
-    // A line that is only a plain ask for a light scene or a light show, or
-    // only a plain question about the lamp itself, must call its skill
-    // (`LAMP_SKILL_ASKED`, #5744, #5745).
-    let skill = crate::tools::skill_asked::on().then(|| {
-        eprintln!(
-            "lamp-voice second: a line that plainly asks for a light scene or a light show, or plainly asks about the lamp itself, must call {}, {} or {} in its first round ({})",
-            crate::tools::skill_asked::SCENE,
-            crate::tools::skill_asked::SHOW,
-            crate::tools::skill_asked::HELP,
-            crate::tools::skill_asked::ENVIRONMENT
-        );
-        let offered: Option<crate::tools::skill_asked::Offered> = tools
-            .use_skill
-            .then(|| Arc::new(crate::tools::skill_asked::offered_now(tools.clone())) as _);
-        crate::tools::skill_asked::force(offered)
-    });
-    let set = first_force(set, skill);
-    // A line that plainly asks about something in front of the lamp must
-    // call take_a_look, whatever picture the conversation holds already
-    // (`LAMP_LOOK_ASKED_FORCED`): only where the model looks by its call.
-    // Whether the request asked now is a person's spoken line: the look's
-    // force reads only those (the review's P3 on #9903).
-    let look_spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let look = look_force(crate::look_asked::on(), look_by_call, look_spoken.clone());
-    let set = first_force(set, look);
-    // A line that plainly asks the lamp to make a skill must call
-    // make_skill, so a script skill is never refused in the model's own
-    // words (`LAMP_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
-    let make = (crate::tools::make_skill_asked::on() && tools.make_skill).then(|| {
-        eprintln!(
-            "lamp-voice second: a line that plainly asks the lamp to make a skill must call {} in its first round ({})",
-            crate::made_skill::MAKE,
-            crate::tools::make_skill_asked::ENVIRONMENT
-        );
-        // A phrase trigger ask is read as one too (#10046).
-        if crate::tools::make_skill_asked::trigger_on() {
-            eprintln!(
-                "lamp-voice second: a line that opens \"when I say X,\" with a lamp act after it must call {} in its first round ({})",
-                crate::made_skill::MAKE,
-                crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
-            );
-        }
-        crate::tools::make_skill_asked::force()
-    });
     // The person's line right after a skill's task said back, or a made
     // skill's remove asked (#6960), must call make_skill, the call that
     // takes its approve_id and their answer (#6835 gap 2): code decides
@@ -3257,47 +3097,13 @@ pub fn serve(
         );
         crate::skill_write_yes::approve_force()
     });
-    // A line that takes a voice make under way back ("Stop. Don't make
-    // it.") must call make_skill, the call that drops it (#7912). Wherever
-    // make_skill is, as a make's note is.
-    let task_yes = first_force(
-        tools.make_skill.then(|| {
-            eprintln!(
-                "lamp-voice second: a line that takes a make under way back must call {} in its first round (#7912)",
-                crate::made_skill::MAKE
-            );
-            crate::make_skill_local::making_force()
-        }),
-        task_yes,
-    );
     // The walk's bounded blue try must call the light even when the
     // transcription is imperfect (lamp-9adf run 17).
     let task_yes = first_force(
         crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::try_force),
         task_yes,
     );
-    // The first line after the lamp's own news that asks for new
-    // agent-shaped work is handed over: its first round must call
-    // start_agent_task (#8701). Last of all: a plainer force wins.
-    let after_news = tools
-        .tasks
-        .as_ref()
-        .filter(|_| crate::agent_tasks::after_news_on())
-        .map(|_| {
-            eprintln!(
-                "lamp-voice second: the first line after the lamp's news that asks for new work (research, compare, find, plan, write) must call {} in its first round ({})",
-                crate::agent_tasks::START,
-                crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
-            );
-            after_news_asks()
-        });
-    let net = match first_force(
-        first_force(
-            task_yes,
-            first_force(rename, first_force(make, first_force(keep, set))),
-        ),
-        after_news,
-    ) {
+    let net = match task_yes {
         Some(force) if !agent => net.forcing(force),
         _ => net,
     };
@@ -3359,7 +3165,6 @@ pub fn serve(
     crate::nightly::chapters_from_environment();
     // For what memory holds that fits a turn's words (#2176 row 5c).
     let (hits_socket, hits_who) = (socket.clone(), who.clone());
-    // Told after the character with `LAMP_TASKS_ASKED=on`, as the Live route is (#854).
     let tasks = tools.tasks.clone();
     // What a Live session is told of the moment, with `--session-fact` and
     // `--room-facts`: the room as Gemini's worker publishes it.
@@ -3415,7 +3220,7 @@ pub fn serve(
     // Spoken turns only: a text is typed, not heard (#1712).
     let forget_character = provider.instruction_without_person(false)?;
     let [character, forget_character] = [character, forget_character].map(|character| {
-        let character = spoken_character(&character, look_by_call, tools.memory.is_some());
+        let character = crate::tool_choice::instruction(&format!("{character}{SPOKEN_NOTE}"));
         // Nothing said beside a call the acting part answers at once
         // (`LAMP_SECOND_SAY_WITH_CALL`, #2135).
         let character = crate::confirmation::with_instructions(character);
@@ -3804,26 +3609,8 @@ pub fn serve(
     // The tasks part, for a heard plain no to a task read back (#6582), and
     // a heard plain yes to it (#7027).
     let tasks_declined = tools.tasks.clone();
-    // The agent a line's words name for the work, with the tasks part: a
-    // round 1 that hands nothing over is asked again once (#6547 (1b)).
-    let named_agent = tools.tasks.clone();
     let declines = tools.decline;
-    // A skill the heard words ask what it uses, by name, read back in code
-    // with the voice's own `make_skill` (V2 on #6413).
-    let reads_back_by_words = tools.make_skill;
-    // A skill the heard words plainly ask for by its name, called in code
-    // as round 1 with the skills as they are offered now (#6772): with a
-    // skills' folder and `LAMP_SKILL_NAMED=on`. The start says it once.
     let tools_for_asks = tools.clone();
-    let skills_named = (crate::skill_named::on()
-        && !crate::tools::every_skills_folder(&tools).is_empty())
-    .then(|| {
-        eprintln!(
-            "lamp-voice second: a spoken line that plainly asks for an installed skill by its name calls it in round 1, in code ({})",
-            crate::skill_named::ENVIRONMENT
-        );
-        tools.clone()
-    });
     // A plain ask for news, a score, a price, hours or the weather starts
     // its search from the words heard, while the model's first round runs
     // (#1712).
@@ -4270,11 +4057,6 @@ pub fn serve(
     ));
     if !agent && look_by_call {
         engine = engine.looking_by_call();
-        // The look's force reads only a person's spoken line
-        // (`LAMP_LOOK_ASKED_FORCED`).
-        if crate::look_asked::on() {
-            engine = engine.telling_spoken_turns(look_spoken.clone());
-        }
         // What the person asked and told it goes beside the look's picture
         // (`LAMP_LOOK_TOLD`), and the look is kept with its question in the
         // asker's scope (`LAMP_LOOK_KEPT_WITH_ASK`).
@@ -4302,30 +4084,6 @@ pub fn serve(
                 "lamp-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (LAMP_LOOK_BEFORE_WORDS)"
             );
             engine = engine.looking_before_words(true);
-        }
-        // The look's phrase said as the round the look's force makes call
-        // it is asked, not after the call (`LAMP_LOOK_SAYS_AT_ONCE`,
-        // lamp-6baf's look runs of 11 Dec: first sound p50 4.2 s after the
-        // question, the phrase waiting 1.6 s on the model's round).
-        let says_at_once = crate::look_at_once::on(
-            std::env::var(crate::look_at_once::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        );
-        if crate::look_at_once::wanted(says_at_once, crate::look_asked::on(), look_by_call) {
-            eprintln!(
-                "lamp-voice second: a spoken line the look's force makes call {} hears \"{}\" as its round is asked, not after the call ({})",
-                crate::second_provider::LOOK_CALL,
-                crate::second_provider::LOOKING,
-                crate::look_at_once::ENVIRONMENT
-            );
-            engine = engine.saying_looks_at_once(true);
-        } else if says_at_once {
-            eprintln!(
-                "lamp-voice second: {} does nothing without {}",
-                crate::look_at_once::ENVIRONMENT,
-                crate::look_asked::ENVIRONMENT
-            );
         }
         if crate::sight::look_outlasts_wordless_on() {
             eprintln!(
@@ -4528,9 +4286,6 @@ pub fn serve(
         );
         engine = engine.not_keeping_unsure(true);
     }
-    if reads_back_by_words {
-        engine = engine.reading_back_by_words(Arc::new(crate::make_skill_local::read_back_heard));
-    }
     // A called skill's recording plays for a line holding its own ask to
     // play (#5749), the skills' files read only for such a refusal.
     if !crate::tools::every_skills_folder(&tools_for_asks).is_empty() {
@@ -4539,15 +4294,6 @@ pub fn serve(
                 .remove(function)
                 .unwrap_or_default()
         }));
-    }
-    if let Some(settings) = skills_named {
-        let named = Arc::new(crate::skill_named::Heard::new(settings));
-        let made = named.clone();
-        let read = named.clone();
-        engine = engine
-            .calling_skills_named(Arc::new(move |heard: &str| named.heard(heard)))
-            .knowing_made_names(Arc::new(move |said: &str| made.names_made(said)))
-            .knowing_made_read(Arc::new(move |made: &str| read.reads_made(made)));
     }
     // With the setup walk: a line that spells the person's name while "who
     // you are" is open is told the read-back to say, the name as a word
@@ -4589,11 +4335,6 @@ pub fn serve(
                 crate::agent_tasks::OPEN_WORK_DEADLINE,
                 request,
             )
-        }));
-    }
-    if let Some(place) = named_agent {
-        engine = engine.catching_named_agents(Arc::new(move |words: &str| {
-            crate::agent_tasks::named_for_work(&place, words)
         }));
     }
     // A look reads the eyes' look file with the Live route's bounds: a full
@@ -5025,16 +4766,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.name_fired_for(request))
             }));
         }
-        // And as it began, for the look's force alone
-        // (`LAMP_LOOK_ASKED_FORCED`).
-        if crate::look_asked::on() {
-            let heeding = heeding.clone();
-            engine = engine.knowing_the_name_led(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.name_led_for(request))
-            }));
-        }
         // The name heard in a wordless piece counts for the line going on from
         // it without its sound sent again (#1712).
         {
@@ -5066,11 +4797,11 @@ pub fn serve(
         }
         // A made skill's said start, in a line let out only as the
         // conversation going on, needs a face seen speaking it or one in
-        // view (`LAMP_MADE_SKILL_SAID`, #7448). The catalogs are read only
+        // view. The catalogs are read only
         // for such a line.
         if crate::made_skill::said_on() {
             eprintln!(
-                "lamp-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view (LAMP_MADE_SKILL_SAID, #7448)"
+                "lamp-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view"
             );
             let heeding = heeding.clone();
             engine = engine.holding_said_starts(Arc::new(move |request, name, args| {
@@ -5784,91 +5515,6 @@ pub(crate) fn few_tools(
         });
     }
     given
-}
-
-/// What makes a spoken turn's first round call `start_agent_task`, with
-/// `LAMP_TASKS_AFTER_NEWS=on` (#8701): the last message is the person's,
-/// told [`AFTER_NEWS_NOTE`] since the lamp last spoke or called (code puts
-/// it there only on the first line after the lamp's own news,
-/// [`Heeding::after_news_note_for`]), and its words ask for new
-/// agent-shaped work ([`crate::agent_tasks::new_work_after_news`]). With
-/// the note alone, on lamp-ee17 on 27 Nov, such asks were answered by the
-/// model 2 times in 5, once with its own `web_search`. A reply or a
-/// follow-up about the news, a plain question and a round after a call are
-/// asked as before; the same words on any other line are not forced.
-pub(crate) fn after_news_asks() -> crate::second_provider::net::Force {
-    Arc::new(|messages: &[Message]| {
-        let (last, before) = messages.split_last()?;
-        if last.role != "user" {
-            return None;
-        }
-        let noted = before
-            .iter()
-            .rev()
-            .take_while(|message| !matches!(message.role, "assistant" | "tool"))
-            .any(|message| message.role == "system" && message.words() == Some(AFTER_NEWS_NOTE));
-        (noted && crate::agent_tasks::new_work_after_news(last.words()?)).then_some(
-            crate::second_provider::net::Forced {
-                name: crate::agent_tasks::START,
-                only: None,
-                fields: None,
-            },
-        )
-    })
-}
-
-/// What makes a spoken turn's first round call `remember_my_face` when a
-/// known face gives another name, with `LAMP_NAMES_RENAME_ASKED=on` and
-/// names checked (#5485): the last message is the person's, and
-/// [`crate::known_faces::gives_another_name`] holds for the eyes' known
-/// file (`known`) and their newest fresh look on `bus`, both read when the
-/// round is asked. The eyes
-/// answer such a call with `known_as`, the model asks them first, and their
-/// yes (`LAMP_NAMES_RENAME_YES`) or a later call with `replace` renames.
-pub(crate) fn rename_asks(
-    known: std::path::PathBuf,
-    bus: lamp_bus::Bus,
-) -> crate::second_provider::net::Force {
-    Arc::new(move |messages: &[Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        crate::known_faces::gives_another_name(
-            last.words()?,
-            crate::known_faces::known_now(&known).as_deref(),
-            crate::known_faces::faces_in_view(&bus),
-        )
-        .then_some(crate::second_provider::net::Forced {
-            name: crate::known_faces::REMEMBER,
-            only: None,
-            fields: None,
-        })
-    })
-}
-
-/// The look's force for spoken turns' chat (`LAMP_LOOK_ASKED_FORCED`,
-/// `on`): a line that plainly asks about something in front of the lamp
-/// must call take_a_look, whatever picture the conversation holds already
-/// ([`crate::look_asked::force`]), read only while `spoken` says the route
-/// asks a person's line. Only where the model looks by its call
-/// (`look_by_call`); without it the journal says so and nothing is forced.
-pub(crate) fn look_force(
-    on: bool,
-    look_by_call: bool,
-    spoken: Arc<std::sync::atomic::AtomicBool>,
-) -> Option<crate::second_provider::net::Force> {
-    if on && !look_by_call {
-        eprintln!(
-            "lamp-voice second: {} does nothing without the full look the model calls",
-            crate::look_asked::ENVIRONMENT
-        );
-    }
-    (on && look_by_call).then(|| {
-        eprintln!(
-            "lamp-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
-            crate::second_provider::LOOK_CALL,
-            crate::look_asked::ENVIRONMENT
-        );
-        crate::look_asked::force(spoken)
-    })
 }
 
 /// One force of two, the first that names a function for the messages: a
@@ -6818,10 +6464,6 @@ pub(crate) struct Heeding {
     /// the name note counts a hearing, whether or not a note was given
     /// (#3504 finding N4, [`Self::name_fired_for`]).
     fired: Option<u64>,
-    /// The request judged last whose line lamp-name heard the name in as it
-    /// began: from [`crate::called::BEFORE_US`] before its start to
-    /// [`NAME_STARTS_WITHIN_US`] into it ([`Self::name_led_for`]).
-    led: Option<u64>,
     /// The request last let out only as the conversation going on.
     alone: Option<u64>,
     /// The request last let out as the first thing said after the lamp's
@@ -8126,7 +7768,6 @@ impl Heeding {
             name_note: None,
             noted: None,
             fired: None,
-            led: None,
             alone: None,
             after_news: None,
             unasked: None,
@@ -9794,14 +9435,6 @@ impl Heeding {
         self.fired == Some(request)
     }
 
-    /// Whether lamp-name heard the name in `request`'s line as it began
-    /// ([`NAME_STARTS_WITHIN_US`] into it at most), with or without a note:
-    /// the look's force passes over a leading word heard as another
-    /// (`LAMP_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
-    pub(crate) fn name_led_for(&self, request: u64) -> bool {
-        self.led == Some(request)
-    }
-
     /// The note `request` earned when it was judged, if any.
     pub(crate) fn name_note_for(&self, request: u64) -> Option<&'static str> {
         self.noted
@@ -9821,12 +9454,6 @@ impl Heeding {
                 && *at <= ended_us
         });
         self.fired = heard.then_some(request);
-        let led = signs.names.iter().any(|(at, score)| {
-            *score >= crate::called::LEAST_SCORE
-                && at.saturating_add(crate::called::BEFORE_US) >= began_us
-                && *at <= began_us.saturating_add(NAME_STARTS_WITHIN_US)
-        });
-        self.led = led.then_some(request);
         let Some((needs_face, heard_as)) = self.name_note else {
             return;
         };
@@ -21042,21 +20669,19 @@ mod tests {
                 crate::agent_tasks::FLAG,
                 "/run/lampos-tasks",
                 crate::agent_tasks::WHO_FLAG,
-                crate::agent_tasks::LEAD_IN_FLAG,
-                crate::agent_tasks::ASKED_FLAG,
             ]),
         )
         .unwrap();
         let place = files.tools.tasks.expect("the tasks part");
         assert_eq!(place.directory, Path::new("/run/lampos-tasks"));
-        assert!(place.who && place.lead_in && place.asked);
+        assert!(place.who);
         let (_, _, files, _) = parse_flags(
             dir,
             &strings(&["--tools", crate::agent_tasks::FLAG, "/run/lampos-tasks"]),
         )
         .unwrap();
         let place = files.tools.tasks.expect("the tasks part");
-        assert!(!place.who && !place.lead_in && !place.asked);
+        assert!(!place.who);
     }
 
     /// The model, services scope and following flag all reach the worker.
@@ -27526,13 +27151,6 @@ mod tests {
         assert!(!heeding.name_fired_for(1), "the last request judged only");
         heeding.note_the_name(3, line, &signs(Vec::new()));
         assert!(!heeding.name_fired_for(3), "not heard");
-        // As the line began (`LAMP_LOOK_ASKED_FORCED`'s skip): within a
-        // second of its start, not later in it.
-        heeding.note_the_name(4, line, &signs(vec![(10_200_000, heard)]));
-        assert!(heeding.name_led_for(4), "heard as it began");
-        heeding.note_the_name(5, line, &signs(vec![(11_500_000, heard)]));
-        assert!(heeding.name_fired_for(5), "heard in its line");
-        assert!(!heeding.name_led_for(5), "not as it began");
         let spoken = super::spoken_character("CHARACTER", false, true);
         assert!(
             spoken.contains("never by a word heard at the start of what they said"),
@@ -29198,44 +28816,6 @@ mod tests {
         assert!(bound <= DEEPSEEK_MOST_FUNCTIONS, "{bound}");
     }
 
-    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
-    /// a spoken turn's `web_search` is told a standing ask is
-    /// `make_skill`'s; with no make, or off, it is as the search declares it.
-    #[test]
-    fn a_standing_ask_is_told_make_skills_beside_the_search_with_its_switch() {
-        let search = crate::second_provider::net::search::Search::deepseek("k")
-            .unwrap()
-            .declarations();
-        let searched = |make_skill: bool| {
-            let settings = crate::tools::Settings {
-                make_skill,
-                ..crate::tools::Settings::default()
-            };
-            chat_tools(&settings, &search, false)
-                .into_iter()
-                .find(|tool| tool.name == crate::second_provider::net::search::NAME)
-                .unwrap()
-                .description
-        };
-        let declared = search
-            .iter()
-            .find(|tool| tool.name == crate::second_provider::net::search::NAME)
-            .unwrap()
-            .description
-            .clone();
-        crate::skill_recurring::set_standing_here(Some(false));
-        assert_eq!(searched(true), declared);
-        crate::skill_recurring::set_standing_here(Some(true));
-        let told = searched(true);
-        let unmade = searched(false);
-        crate::skill_recurring::set_standing_here(None);
-        assert_eq!(
-            told,
-            format!("{declared}{}", crate::skill_recurring::SEARCH_TOLD)
-        );
-        assert_eq!(unmade, declared);
-    }
-
     #[test]
     fn a_spoken_turns_look_is_never_the_one_the_bound_cuts() {
         let tool = |name: &str| lamp_gemini::Tool {
@@ -30800,218 +30380,6 @@ mod memory_observer {
         assert!(request.contains("untrusted history"), "{request}");
         assert!(request.contains("\\\"job\\\":\\\"j7\\\""), "{request}");
         assert!(!request.contains("\"tools\""), "{request}");
-    }
-
-    /// `LAMP_LOOK_ASKED_FORCED` (#9903, the fifth review's P3): the spoken
-    /// chat with its functions declared as the worker declares them with
-    /// the full look ([`crate::second_provider::worker::chat_tools`]) and
-    /// the look's force built as the worker builds it
-    /// ([`crate::second_provider::worker::look_force`]) sends `take_a_look`
-    /// as the `tool_choice` of a person's plain visual question. A line that
-    /// asks nothing, a round after a call, a note the lamp wrote, and a
-    /// worker without the look by call or the switch send none.
-    #[test]
-    fn the_workers_spoken_chat_sends_the_look_forced_for_a_plain_visual_question() {
-        use super::super::net::{Chat, Declare, Message};
-        let settings = crate::tools::Settings::default();
-        let looked: Declare =
-            Arc::new(move || crate::second_provider::worker::chat_tools(&settings, &[], true));
-        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let chat = Chat::deepseek("deepseek-chat", "k", looked, false).unwrap();
-        chat.forcing(
-            crate::second_provider::worker::look_force(true, true, spoken.clone())
-                .expect("forced with the look by call"),
-        );
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        let asked = |said: &str| vec![Message::system("You are a lamp."), Message::user(said)];
-        let look = Some(serde_json::json!({
-            "type": "function",
-            "function": {"name": crate::second_provider::LOOK_CALL}
-        }));
-        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), look);
-        assert_eq!(choice(&chat, &asked("Hey Lamp, how much is this?")), look);
-        assert_eq!(choice(&chat, &asked("Hey Lamp, what time is it?")), None);
-        let mut after = asked("Hey Lamp, what is this?");
-        after.push(Message::tool("1", "{\"ok\": true}"));
-        assert_eq!(choice(&chat, &after), None);
-        spoken.store(false, std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), None);
-        assert!(crate::second_provider::worker::look_force(true, false, spoken.clone()).is_none());
-        assert!(crate::second_provider::worker::look_force(false, true, spoken).is_none());
-    }
-
-    /// `LAMP_TASKS_AFTER_NEWS` (#8701): on lamp-ee17 on 27 Nov, with only
-    /// the note, two long asks said right after the lamp's news were
-    /// answered by the model, once with its own `web_search`. Forced, the
-    /// first round of such a line must call `start_agent_task`. The same
-    /// words with no note (any other line), a note from an earlier line, a
-    /// follow-up about the news, a plain question and a round after a call
-    /// are asked as before, with no `tool_choice`.
-    #[test]
-    fn new_work_said_right_after_the_news_makes_the_first_round_call_start_agent_task() {
-        use super::super::net::{Chat, Message};
-        let place = crate::agent_tasks::Place {
-            directory: "/run/t".into(),
-            target: crate::agent_tasks::DEFAULT_TARGET.into(),
-            who: false,
-            lead_in: false,
-            asked: false,
-            needs: None,
-            staff_note: false,
-            named_only: false,
-            correct: false,
-            questions: false,
-            now: false,
-            one_yes: false,
-            reply_named: false,
-            harness_status: false,
-            stop: false,
-            sign_in: false,
-            sign_in_app: false,
-        };
-        let tools = crate::agent_tasks::tools(&place);
-        let declare: super::super::net::Declare = Arc::new(move || tools.clone());
-        let plain = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(super::after_news_asks());
-        let news = [
-            Message::system("You are a lamp."),
-            Message::user("(Nobody has spoken. News from work you handed over.)"),
-            Message::assistant("Claude Code says the report is done."),
-        ];
-        let after_news = |said: &str| {
-            let mut messages = news.to_vec();
-            messages.push(Message::system(super::AFTER_NEWS_NOTE));
-            messages.push(Message::system("(For you to know: the room is quiet.)"));
-            messages.push(Message::user(said));
-            messages
-        };
-        let other_line = |said: &str| {
-            let mut messages = news.to_vec();
-            messages.push(Message::user(said));
-            messages
-        };
-        let start = Some(serde_json::json!(
-            {"type": "function", "function": {"name": "start_agent_task"}}
-        ));
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        // The two asks lamp-ee17 answered itself, and the issue's trip.
-        let asks = [
-            "Hey Lamp, compare three robot vacuums under 300 dollars and tell me which to buy.",
-            "Hey Lamp, find this week's main AI news and summarise it in five points.",
-            "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.",
-        ];
-        for ask in asks {
-            assert_eq!(choice(&forcing, &after_news(ask)), start, "{ask}");
-            // Not after the news: unchanged, word for word.
-            assert_eq!(choice(&forcing, &other_line(ask)), None, "{ask}");
-            assert_eq!(
-                plain.wire(&other_line(ask)).2,
-                forcing.wire(&other_line(ask)).2,
-                "{ask}"
-            );
-            // A note told an earlier line: this one is not after the news.
-            let mut later = after_news("Thanks.");
-            later.push(Message::assistant("You're welcome."));
-            later.push(Message::user(ask));
-            assert_eq!(choice(&forcing, &later), None, "{ask}");
-            // The round after the call is the model's.
-            let mut called = after_news(ask);
-            called.push(Message::tool("c1", "{\"ok\": true}"));
-            assert_eq!(choice(&forcing, &called), None, "{ask}");
-            // Off: never forced.
-            assert_eq!(choice(&plain, &after_news(ask)), None, "{ask}");
-        }
-        // A follow-up about the news and a short plain question after it.
-        for said in [
-            "What did it say about Spain?",
-            "Read me the rest.",
-            "What was the answer again?",
-            "What time is it?",
-            "Thanks, that's great.",
-        ] {
-            assert_eq!(choice(&forcing, &after_news(said)), None, "{said}");
-            assert_eq!(
-                plain.wire(&after_news(said)).2,
-                forcing.wire(&after_news(said)).2,
-                "{said}"
-            );
-        }
-    }
-
-    /// `LAMP_NAMES_RENAME_ASKED` (#5485): "Call me Tove." from the one face
-    /// at the lamp, known as Kess, forces the first round to call
-    /// remember_my_face, which asks before renaming. Their own name, an
-    /// unknown face, two faces and a round after a call are asked as before.
-    #[test]
-    fn a_known_face_giving_another_name_makes_the_first_round_call_remember_my_face() {
-        use super::super::net::{Chat, Message};
-        let root = std::env::temp_dir().join(format!("lvr-rename-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        let mut look = |count: usize| {
-            let face = |n: usize| lamp_msgs::Face {
-                pitch: None,
-                looking: None,
-                id: format!("f{n}"),
-                xmin: 0.4,
-                ymin: 0.0,
-                xmax: 0.7,
-                ymax: 0.3,
-                confidence: 0.9,
-                yaw: None,
-                facing: None,
-                speaking: None,
-                follows: None,
-            };
-            eyes.publish_json(
-                crate::scenario_clock::monotonic_us(),
-                &lamp_msgs::Faces {
-                    faces: (0..count).map(face).collect(),
-                },
-            )
-            .unwrap();
-        };
-        let known = crate::known_faces::known_file_of(&root.join("who.sock"));
-        let declared = crate::known_faces::tools_checked(true);
-        let declare: super::super::net::Declare = Arc::new(move || declared.clone());
-        let asks = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(crate::second_provider::worker::rename_asks(
-            known.clone(),
-            lamp_bus::Bus::new(&root).unwrap(),
-        ));
-        let turn = |words: &str| vec![Message::system("You are a lamp."), Message::user(words)];
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        let remember =
-            Some(serde_json::json!({"type": "function", "function": {"name": "remember_my_face"}}));
-        let another = turn("Call me Tove.");
-        look(1);
-        std::fs::write(&known, "Kess\n").unwrap();
-        assert_eq!(choice(&forcing, &another), remember);
-        // As before the switch: nothing forced.
-        assert_eq!(choice(&asks, &another), None);
-        assert_eq!(choice(&forcing, &turn("I'm Kess.")), None);
-        let mut after_a_call = another.clone();
-        after_a_call.push(Message::tool("1", "{\"error\": \"known_as\"}"));
-        assert_eq!(choice(&forcing, &after_a_call), None);
-        look(2);
-        assert_eq!(choice(&forcing, &another), None);
-        look(1);
-        std::fs::remove_file(&known).unwrap();
-        assert_eq!(choice(&forcing, &another), None);
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// Both forces at once: each line is forced to its own function, the

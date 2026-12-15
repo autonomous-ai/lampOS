@@ -103,11 +103,11 @@ async fn a_quick_recall_turn_says_no_line() {
 async fn a_slow_desk_time_or_reminder_list_is_said_over_once() {
     for names in [
         &[crate::desk_time::NAME][..],
-        &[crate::tools::reminders_asked::LIST][..],
+        &["list_reminders"][..],
         &[
             crate::remember::RECALL,
             crate::desk_time::NAME,
-            crate::tools::reminders_asked::LIST,
+            "list_reminders",
         ][..],
     ] {
         let (said, noted) = recall_turn(true, names, 2_500, 0).await;
@@ -135,7 +135,7 @@ async fn no_recall_line_for_other_calls_or_off() {
         (
             "reminder list beside another tool",
             true,
-            &[crate::tools::reminders_asked::LIST, "get_weather"][..],
+            &["list_reminders", "get_weather"][..],
         ),
         ("off", false, &["recall"][..]),
         ("desk time off", false, &[crate::desk_time::NAME][..]),

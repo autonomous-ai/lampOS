@@ -1,6 +1,4 @@
 //! What the acting tool returned for the speaker.
-pub(crate) const NOT_DONE_LINE: &str = "Sorry, I didn't do that. Could you ask me again?";
-
 use crate::second_provider::{SHORT_DONE_TOGETHER, net, spoken_clock};
 use serde_json::Value;
 

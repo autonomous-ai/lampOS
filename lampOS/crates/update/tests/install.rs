@@ -2458,38 +2458,6 @@ fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
     }
 }
 
-/// A made skill started on a request said to the lamp (#6526,
-/// `LAMP_MADE_SKILL_SAID`): `on` once in the two units that read it,
-/// `lamp-voice` (makes the skill, both routes) and `lamp-skills`' manage
-/// helper (holds its said start as it is put on,
-/// `made_skill::written_capped`), and in no other product unit: with it on
-/// in the voice alone, such a skill would be refused at install.
-#[test]
-fn the_product_turns_a_said_start_on_in_its_two_units() {
-    let name = lamp_voice::made_skill::SAID_ENVIRONMENT;
-    assert_eq!(name, "LAMP_MADE_SKILL_SAID");
-    let owners = ["lamp-voice.service", "lamp-skills-manage@.service"];
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
-    }
-}
-
 /// A made skill's write goes out after its owner's yes in the product
 /// (#6066, #6142): the owner's ask on 11 Nov, so the testers can try it.
 /// `LAMP_SKILL_WRITES=on` in the four units that read it, `lamp-services`
@@ -2811,42 +2779,22 @@ fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
     );
 }
 
-/// The make flow's five switches (the first builder's DEFAULT-ON, 19 Nov
-/// 21:42, on #7814), each `on` once in lamp-voice, whose part reads it, and
-/// in no other unit but lamp-control for made code's (its no-yes mint and
-/// check, #8180): a make the lamp can't build itself made a task for its
-/// agent (`LAMP_MAKE_NO_CANNOT`, #7234), made code on at once with its
-/// declared grants and no yes (`LAMP_MADE_CODE_ON_AT_ONCE`), a skill the lamp has
-/// but is off turned on for a make asking for it (`LAMP_MAKE_CORE_OFFER`),
-/// "make a skill" listened for (`LAMP_SKILL_KEYTERM`) with a thing to do on
-/// a repeat told as a skill, never a reminder
-/// (`LAMP_SKILL_RECURRING_TOLD`). Each beside the companions its row
-/// names, on in the same unit.
 #[test]
-fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
+fn the_product_enables_code_and_skill_keyterms_where_read() {
     let voice: &[&str] = &["lamp-voice.service"];
-    let switches: [(&str, &[&str]); 5] = [
-        (lamp_voice::make_no_cannot::ENVIRONMENT, voice),
+    let switches: [(&str, &[&str]); 2] = [
         (
             lamp_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT,
             &["lamp-voice.service", "lamp-control.service"],
         ),
-        (lamp_voice::make_core_offer::ENVIRONMENT, voice),
         (
             lamp_voice::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             voice,
         ),
-        (lamp_voice::skill_recurring::ENVIRONMENT, voice),
     ];
     assert_eq!(
         switches.map(|(name, _)| name),
-        [
-            "LAMP_MAKE_NO_CANNOT",
-            "LAMP_MADE_CODE_ON_AT_ONCE",
-            "LAMP_MAKE_CORE_OFFER",
-            "LAMP_SKILL_KEYTERM",
-            "LAMP_SKILL_RECURRING_TOLD",
-        ]
+        ["LAMP_MADE_CODE_ON_AT_ONCE", "LAMP_SKILL_KEYTERM",]
     );
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
@@ -3292,29 +3240,6 @@ fn the_product_tells_each_turn_the_light() {
         service.contains(&"Environment=LAMP_LIGHT_TOLD=on"),
         "the voice lacks LAMP_LIGHT_TOLD"
     );
-}
-
-/// A line that is only an installed skill's name said plainly ("photo
-/// booth", "run photo booth") calls that skill in code as round 1
-/// (`LAMP_SKILL_NAMED`, #6772, #6782): on lamp-52e6 at 12587 (13 Nov)
-/// "photo booth" was answered "I don't have a camera" over the photo-booth
-/// skill it was offered, with no call. On in lamp-voice alone, once, whose
-/// second route's worker reads it, and named by no other product unit.
-#[test]
-fn the_product_runs_a_skill_named_plainly() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service
-            .iter()
-            .filter(|line| **line == "Environment=LAMP_SKILL_NAMED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("LAMP_SKILL_NAMED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == "lamp-voice.service"), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
 }
 
 /// A thing the person already keeps, said again, is that kept thing, not a

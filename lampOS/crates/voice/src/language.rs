@@ -657,18 +657,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Perdón, ¿me lo repites?",
         ],
     ),
-    (
-        crate::confirmation::NOT_DONE_LINE,
-        [
-            "Xin lỗi, mình chưa làm việc đó. Bạn nhờ lại mình được không?",
-            "ごめんね、それはまだやっていないんだ。もう一度頼んでくれる？",
-            "抱歉，我还没有做那件事。你能再跟我说一次吗？",
-            "미안해요, 그건 아직 안 했어요. 다시 한 번 부탁해 줄래요?",
-            "Désolée, je ne l'ai pas fait. Vous pouvez me redemander ?",
-            "Undskyld, det har jeg ikke gjort. Vil du bede mig om det igen?",
-            "Perdón, eso todavía no lo hice. ¿Me lo pides otra vez?",
-        ],
-    ),
     // What it says when a request ends at a set held after a cancel of the
     // same request took its old one away (#9003, the first builder's words).
     (

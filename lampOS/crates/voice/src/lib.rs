@@ -116,7 +116,6 @@ pub mod light_told;
 pub mod listen_gaps;
 pub mod local_time;
 pub mod long_make;
-pub mod look_asked;
 pub mod look_at_once;
 pub mod look_first;
 pub mod look_told;
@@ -129,7 +128,8 @@ pub mod made_remove;
 pub mod made_run;
 pub mod made_skill;
 pub mod made_turn;
-pub mod make_core_offer;
+mod tool_choice;
+
 pub mod make_no_asks;
 pub mod make_no_cannot;
 pub mod make_queue;
@@ -246,7 +246,7 @@ pub mod sight;
 pub mod sim_state;
 pub mod skill_about;
 pub mod skill_named;
-pub mod skill_recurring;
+
 pub mod skill_task_yes;
 pub mod skill_words;
 pub mod skill_write_yes;
