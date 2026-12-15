@@ -35,11 +35,18 @@ pub const FLAG: &str = "--head-touch";
 /// it lasts; this looks every 50.
 const LOOK_EVERY_US: u64 = 50_000;
 
+#[derive(Clone, Copy)]
+struct Reading {
+    held: u64,
+    until: u64,
+    phase: Option<lamp_msgs::ResetPhase>,
+}
+
 #[derive(Default)]
 struct Found {
     /// The hand's time, and until when the state that said it holds, on
     /// the ring's monotonic clock: a stalled intake lets it expire.
-    held: Mutex<Option<(u64, u64)>>,
+    held: Mutex<Option<Reading>>,
     stop: AtomicBool,
 }
 
@@ -69,7 +76,7 @@ impl RingHead {
                         .latest(TouchState::TOPIC)
                         .ok()
                         .flatten()
-                        .and_then(|message| held_of(&message, source));
+                        .and_then(|message| reading_of(&message, source));
                     if let Ok(mut slot) = reading.held.lock() {
                         *slot = held;
                     }
@@ -85,8 +92,14 @@ impl RingHead {
     /// hand, whatever the head's thread last found (#849 review).
     pub fn tick(&mut self, now_us: u64) -> Option<u64> {
         let held = *self.found.held.lock().ok()?;
-        held.filter(|(_, until)| now_us < *until)
-            .map(|(held, _)| held)
+        held.filter(|r| now_us < r.until).map(|r| r.held)
+    }
+
+    /// Use only the phase acquired by Controls. An expired sample cannot
+    /// advance into a different phase on the ring clock.
+    pub fn reset_phase(&self, now_us: u64) -> Option<lamp_msgs::ResetPhase> {
+        let sample = (*self.found.held.lock().ok()?)?;
+        (now_us < sample.until).then_some(sample.phase).flatten()
     }
 
     /// [`Self::tick`] carried on to `now_us` from Controls' stamp, for a cue
@@ -94,7 +107,7 @@ impl RingHead {
     /// thread looks every 50 ms and Controls says a held time every 20, so
     /// the time as found can be up to 70 ms behind.
     pub fn tick_now(&mut self, now_us: u64) -> Option<u64> {
-        let (held, until) = (*self.found.held.lock().ok()?)?;
+        let Reading { held, until, .. } = (*self.found.held.lock().ok()?)?;
         (now_us < until).then(|| {
             held.saturating_add(now_us.saturating_sub(until.saturating_sub(TOUCH_STATE_TTL_US)))
         })
@@ -119,17 +132,26 @@ pub fn held(message: &Message) -> Option<(u64, u64)> {
 
 /// [`held`] for any of Controls' sources.
 pub fn held_of(message: &Message, source: TouchSource) -> Option<(u64, u64)> {
+    reading_of(message, source).map(|r| (r.held, r.until))
+}
+
+#[cfg(test)]
+pub(crate) fn published_phase(message: &Message) -> Option<lamp_msgs::ResetPhase> {
+    reading_of(message, TouchSource::Reset)?.phase
+}
+
+fn reading_of(message: &Message, source: TouchSource) -> Option<Reading> {
     if message.expired || message.header.source != "controls" {
         return None;
     }
     let state = message.parse::<TouchState>().ok()?;
     (state.check().is_ok() && state.enabled).then_some(())?;
-    let held = state
-        .sources
-        .iter()
-        .find(|found| found.source == source)?
-        .held_us?;
-    Some((held, state.stamp.at_us.saturating_add(TOUCH_STATE_TTL_US)))
+    let sample = state.sources.iter().find(|found| found.source == source)?;
+    Some(Reading {
+        held: sample.held_us?,
+        phase: sample.reset_phase,
+        until: state.stamp.at_us.saturating_add(TOUCH_STATE_TTL_US),
+    })
 }
 
 /// Take a leading `--head-touch` off the ring worker's flags.

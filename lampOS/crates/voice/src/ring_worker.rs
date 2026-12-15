@@ -117,15 +117,15 @@ pub fn setup_press_cue() -> [lamp_ring::Rgb; PIXEL_COUNT] {
 
 /// While held, show setup's white from 1 s to under 4 s, then blink
 /// red until the 5 s factory reset threshold and stay red thereafter.
-pub fn reset_warning(held: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+pub fn reset_warning(
+    phase: Option<lamp_msgs::ResetPhase>,
+) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
     use lamp_expression::status::{Reset, STATUS};
-    Some(
-        match STATUS.reset(held?, lamp_controls::touch::RESET_HOLD_US)? {
-            Reset::Setup => setup_press_cue(),
-            Reset::Red => reset_warning_lit(),
-            Reset::Dark => [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT],
-        },
-    )
+    Some(match STATUS.reset(phase?) {
+        Reset::Setup => setup_press_cue(),
+        Reset::Red => reset_warning_lit(),
+        Reset::Dark => [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT],
+    })
 }
 
 /// The power button's sleep hold (#9036, #9208): released from 2 s to 5 s,
@@ -682,7 +682,7 @@ fn service(
         mut night,
         mut update,
         mut button,
-        mut reset,
+        reset,
         mut marks,
     } = senses;
     // How far the button's sleep cue has been said for this hold (#9208).
@@ -869,8 +869,10 @@ fn service(
                         if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                             say(line);
                         }
-                        let warning =
-                            warning(pressed, reset.as_mut().and_then(|reset| reset.tick(at)));
+                        let warning = warning(
+                            pressed,
+                            reset.as_ref().and_then(|reset| reset.reset_phase(at)),
+                        );
                         // The sleep cue under the ring's hard cap only, past
                         // the ambient ceiling, to be seen in room light.
                         let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
@@ -990,7 +992,10 @@ fn service(
             if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                 say(line);
             }
-            let warning = warning(pressed, reset.as_mut().and_then(|reset| reset.tick(at)));
+            let warning = warning(
+                pressed,
+                reset.as_ref().and_then(|reset| reset.reset_phase(at)),
+            );
             // The sleep cue under the ring's hard cap only (as above).
             let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
                 (None, Some(cue)) => (
@@ -1130,7 +1135,10 @@ fn rest_wins(warning: Option<[lamp_ring::Rgb; PIXEL_COUNT]>, unplugging: bool) -
 /// [`reset_warning`] while the reset button is held (`reset`), else
 /// [`shutdown_warning`] while the primary button is held (`held`, as
 /// Controls last said) in the shutdown's window, or `None`.
-fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+fn warning(
+    held: Option<u64>,
+    reset: Option<lamp_msgs::ResetPhase>,
+) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
     reset_warning(reset).or_else(|| {
         held.filter(|&held| lamp_msgs::shutdown_hold(held))
             .map(|_| shutdown_warning())
@@ -1836,9 +1844,9 @@ mod reset_warning_tests {
             "above the ambient ceiling of 30, so it is seen"
         );
         // As the loop takes them: the reset's red first, then the sleep cue.
-        let reset = warning(None, Some(5_000_000));
+        let reset = warning(None, lamp_msgs::reset_phase(5_000_000));
         assert_eq!(
-            warning(None, Some(5_000_000)).or_else(|| sleep_cue(3_000_000)),
+            warning(None, lamp_msgs::reset_phase(5_000_000)).or_else(|| sleep_cue(3_000_000)),
             reset
         );
         // At 5 s the amber shutdown warning takes priority.
@@ -1867,7 +1875,7 @@ mod reset_warning_tests {
         );
     }
     use lamp_controls::{input::Level, touch::*};
-    use lamp_msgs::{ClockStamp, TouchSource, TouchState};
+    use lamp_msgs::{ClockStamp, TouchState};
 
     /// Setup's white from 1 s to 4 s, the red blinking from 4 s and
     /// lit from 5 s; nothing under 1 s.
@@ -1884,16 +1892,23 @@ mod reset_warning_tests {
         assert_ne!(white[0], SLEEP_CUE);
         assert_ne!(white, shutdown_warning());
         for (held, shown) in [
+            (Some(990_000), None),
             (Some(999_999), None),
             (Some(1_000_000), Some(white)),
             (Some(2_500_000), Some(white)),
+            (Some(3_990_000), Some(white)),
             (Some(3_999_999), Some(white)),
             (Some(4_000_000), Some(red)),
             (Some(4_500_000), Some(dark)),
+            (Some(4_990_000), Some(dark)),
             (Some(5_000_000), Some(red)),
             (Some(60_000_000), Some(red)),
         ] {
-            assert_eq!(warning(None, held), shown, "{held:?}");
+            assert_eq!(
+                warning(None, held.and_then(lamp_msgs::reset_phase)),
+                shown,
+                "{held:?}"
+            );
         }
     }
 
@@ -1902,15 +1917,15 @@ mod reset_warning_tests {
     #[test]
     fn the_reset_red_wins_over_the_shutdown_amber() {
         assert_eq!(
-            warning(Some(6_000_000), Some(6_000_000)),
+            warning(Some(6_000_000), lamp_msgs::reset_phase(6_000_000)),
             Some(reset_warning_lit())
         );
         assert_eq!(
-            warning(Some(6_000_000), Some(1_000_000)),
+            warning(Some(6_000_000), lamp_msgs::reset_phase(1_000_000)),
             Some(setup_press_cue())
         );
         assert_eq!(
-            rest_wins(warning(None, Some(5_000_000)), true),
+            rest_wins(warning(None, lamp_msgs::reset_phase(5_000_000)), true),
             RestWins::Warning(reset_warning_lit())
         );
     }
@@ -1945,7 +1960,7 @@ mod reset_warning_tests {
         state.unwrap()
     }
 
-    fn reset_held(state: &TouchState, tag: &str) -> Option<u64> {
+    fn reset_held(state: &TouchState, tag: &str) -> Option<lamp_msgs::ResetPhase> {
         let root = std::path::PathBuf::from(format!("/tmp/lrr-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = lamp_bus::Bus::new(&root).unwrap();
@@ -1954,7 +1969,7 @@ mod reset_warning_tests {
             .unwrap();
         said.publish_json(1, state).unwrap();
         let message = bus.latest(TouchState::TOPIC).unwrap().unwrap();
-        let held = crate::ring_head::held_of(&message, TouchSource::Reset).map(|(held, _)| held);
+        let held = crate::ring_head::published_phase(&message);
         drop(said);
         std::fs::remove_dir_all(root).unwrap();
         held
@@ -1966,7 +1981,7 @@ mod reset_warning_tests {
         // Released 1.5 s (armed), then held 3 s.
         let state = reset_state(|at| at >= 1_500_000, 4_500_000);
         let held = reset_held(&state, "held");
-        assert_eq!(held, Some(3_000_000));
+        assert_eq!(held, Some(lamp_msgs::ResetPhase::Setup));
         assert!(warning(None, held).is_some());
     }
 

@@ -635,6 +635,9 @@ pub struct TouchSourceState {
     pub began_us: Option<u64>,
     /// Advances only when an actual acquisition proves continued contact.
     pub held_us: Option<u64>,
+    /// Present only during a qualified pinhole phase. Older producers omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_phase: Option<crate::ResetPhase>,
     /// Current acquired logical levels; strip bits include only configured
     /// working electrodes. Acquisitions/recordings retain the full raw mask.
     /// Motion and event masks use separately filtered evidence.
@@ -649,6 +652,12 @@ pub struct TouchSourceState {
 impl TouchSourceState {
     pub fn check(&self, at_us: u64) -> Result<(), Invalid> {
         control_name(&self.name)?;
+        if self.reset_phase.is_some()
+            && (self.source != TouchSource::Reset
+                || self.reset_phase != self.held_us.and_then(crate::reset_phase))
+        {
+            return Err(Invalid("reset phase".into()));
+        }
         if let Some(session) = &self.reader_session_id {
             control_name(session)?;
         }

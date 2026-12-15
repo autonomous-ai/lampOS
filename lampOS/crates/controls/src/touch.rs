@@ -87,7 +87,7 @@ impl Default for HeadTiming {
 }
 pub const BUTTON_DEBOUNCE_US: u64 = 200_000;
 pub const PRIMARY_HOLD_US: u64 = 2_000_000;
-pub const RESET_HOLD_US: u64 = 5_000_000;
+pub use lamp_msgs::RESET_HOLD_US;
 /// The reset button arms only after it has read released this long running:
 /// a line that rests pressed (a pad driving it low) and lifts briefly never
 /// arms, so two short lifts 5 s apart are never a reset (the reviewer on
@@ -1283,6 +1283,7 @@ impl TouchEngine {
             contact_id: None,
             began_us: None,
             held_us: None,
+            reset_phase: None,
             active_mask: None,
             active_names: Vec::new(),
             position: None,
@@ -1342,6 +1343,9 @@ impl TouchEngine {
                 .observed_us
                 .filter(|_| state.armed)
                 .and_then(|at| self.head.held(at));
+        }
+        if source == TouchSource::Reset {
+            state.reset_phase = state.held_us.and_then(lamp_msgs::reset_phase);
         }
         state
     }

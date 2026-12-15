@@ -15,6 +15,36 @@ pub fn setup_press(held_us: u64) -> bool {
     (SETUP_PRESS_FROM_US..SETUP_PRESS_UNDER_US).contains(&held_us)
 }
 
+/// The pinhole's qualified contact on controls/touch_state. No colour or
+/// display policy crosses the bus.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResetPhase {
+    Setup,
+    GapFirstHalf,
+    GapSecondHalf,
+    Reset,
+}
+pub const RESET_HOLD_US: u64 = 5_000_000;
+
+/// One clock for both release classification and feedback while held.
+pub fn reset_phase(held_us: u64) -> Option<ResetPhase> {
+    if held_us >= RESET_HOLD_US {
+        Some(ResetPhase::Reset)
+    } else if held_us >= SETUP_PRESS_UNDER_US {
+        let mid = SETUP_PRESS_UNDER_US + (RESET_HOLD_US - SETUP_PRESS_UNDER_US) / 2;
+        Some(if held_us < mid {
+            ResetPhase::GapFirstHalf
+        } else {
+            ResetPhase::GapSecondHalf
+        })
+    } else if setup_press(held_us) {
+        Some(ResetPhase::Setup)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,7 +9,6 @@ pub struct Status {
     pub keep_every_us: u64,
     pub request_refresh: Duration,
     pub request_hold_us: u64,
-    pub reset_blink_us: u64,
     pub sleep_window_us: (u64, u64),
     pub sleep_rgb: [u8; 3],
 }
@@ -21,7 +20,6 @@ pub const STATUS: Status = Status {
     keep_every_us: 1_000_000,
     request_refresh: Duration::from_secs(10),
     request_hold_us: 15_000_000,
-    reset_blink_us: 500_000,
     sleep_window_us: (2_000_000, 5_000_000),
     sleep_rgb: [8, 24, 64],
 };
@@ -32,19 +30,13 @@ pub enum Reset {
     Dark,
 }
 impl Status {
-    pub fn reset(&self, held: u64, reset_at: u64) -> Option<Reset> {
-        if lamp_msgs::setup_press(held) {
-            return Some(Reset::Setup);
+    pub fn reset(&self, phase: lamp_msgs::ResetPhase) -> Reset {
+        use lamp_msgs::ResetPhase as Phase;
+        match phase {
+            Phase::Setup => Reset::Setup,
+            Phase::GapFirstHalf | Phase::Reset => Reset::Red,
+            Phase::GapSecondHalf => Reset::Dark,
         }
-        let from = lamp_msgs::SETUP_PRESS_UNDER_US;
-        let elapsed = held.checked_sub(from)?;
-        Some(
-            if held >= reset_at || (elapsed / self.reset_blink_us).is_multiple_of(2) {
-                Reset::Red
-            } else {
-                Reset::Dark
-            },
-        )
     }
 }
 #[cfg(test)]
@@ -52,10 +44,20 @@ mod tests {
     use super::*;
     #[test]
     fn setup_and_reset_do_not_overlap() {
-        assert_eq!(STATUS.reset(999_999, 5_000_000), None);
-        assert_eq!(STATUS.reset(1_000_000, 5_000_000), Some(Reset::Setup));
-        assert_eq!(STATUS.reset(4_000_000, 5_000_000), Some(Reset::Red));
-        assert_eq!(STATUS.reset(4_500_000, 5_000_000), Some(Reset::Dark));
-        assert_eq!(STATUS.reset(5_000_000, 5_000_000), Some(Reset::Red));
+        for (us, cue) in [
+            (990_000, None),
+            (1_000_000, Some(Reset::Setup)),
+            (3_990_000, Some(Reset::Setup)),
+            (4_000_000, Some(Reset::Red)),
+            (4_500_000, Some(Reset::Dark)),
+            (4_990_000, Some(Reset::Dark)),
+            (5_000_000, Some(Reset::Red)),
+        ] {
+            assert_eq!(
+                lamp_msgs::reset_phase(us).map(|phase| STATUS.reset(phase)),
+                cue,
+                "{us}"
+            );
+        }
     }
 }

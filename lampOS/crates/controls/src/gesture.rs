@@ -1,9 +1,7 @@
 //! Classify already qualified contacts. No device I/O, timers, or action
 //! selection. GPIO and strip readers retain their own freshness fences.
 
-use crate::touch::{
-    HEAD_SLEEP_US, HEAD_STROKE_US, PET_ALONE_MIN_US, PRIMARY_HOLD_US, RESET_HOLD_US,
-};
+use crate::touch::{HEAD_SLEEP_US, HEAD_STROKE_US, PET_ALONE_MIN_US, PRIMARY_HOLD_US};
 use lamp_msgs::{HEAD_PET_SWAPS, HEAD_PET_WITHIN_US, SHUTDOWN_HOLD_US};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,12 +28,11 @@ pub fn released(duration_us: u64) -> Gesture {
 
 /// The recessed button has a dead band between its two deliberate presses.
 pub fn reset(duration_us: u64) -> Option<Gesture> {
-    if duration_us >= RESET_HOLD_US {
-        Some(Gesture::LongHold)
-    } else if lamp_msgs::setup_press(duration_us) {
-        Some(Gesture::Tap)
-    } else {
-        None
+    use lamp_msgs::ResetPhase;
+    match lamp_msgs::reset_phase(duration_us)? {
+        ResetPhase::Reset => Some(Gesture::LongHold),
+        ResetPhase::Setup => Some(Gesture::Tap),
+        ResetPhase::GapFirstHalf | ResetPhase::GapSecondHalf => None,
     }
 }
 
