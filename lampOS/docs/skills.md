@@ -2,6 +2,8 @@
 
 The product ignores `LAMP_MAKE_NO_ASKS`. References below to that setting describe earlier releases. Current voice requests follow the normal skill confirmation and conflict checks.
 
+The lamp checks the skill request before asking for confirmation. If it exceeds 7,500 characters after whitespace normalization, the lamp asks for a shorter request. A queued request reports this failure once with the skill label.
+
 A physical skill is something the lamp can do in the room: it notices
 something with its senses and answers with its body, its light and its
 voice. A skill made for Claude Code or Codex acts in software; a lamp skill

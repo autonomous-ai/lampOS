@@ -5728,7 +5728,11 @@ pub fn answer(
     }
     // Voice-originated creations, including queued calls, pass here before
     // the maker, the package store or the installation helper is reached.
-    let description = call.args[REQUEST].as_str().unwrap_or_default().trim();
+    let description =
+        match made_skill::checked_request(call.args[REQUEST].as_str().unwrap_or_default()) {
+            Ok(description) => description,
+            Err(why) => return json!({"error": why, "next": "Tell them that in a few words."}),
+        };
     let operation = match call.args[crate::made_change::CHANGE].as_str() {
         Some(target) => format!("change the skill {target}"),
         None => "create this skill".to_owned(),
