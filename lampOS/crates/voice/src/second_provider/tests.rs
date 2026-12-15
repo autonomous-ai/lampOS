@@ -577,6 +577,7 @@ fn written(request: u64, words: &str) -> ProviderInput {
         text: words.into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     }
 }
@@ -5358,6 +5359,7 @@ async fn a_look_without_a_picture_tells_the_model_it_saw_nothing() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     turn(&mut engine).await;
@@ -5400,6 +5402,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     engine.submit(look(1));
@@ -5441,6 +5444,7 @@ async fn a_look_s_picture_goes_once_and_never_otherwise() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     // Refused: asked again with the note, and answered.
@@ -6839,38 +6843,83 @@ async fn a_checked_sound_with_a_word_right_after_the_lamps_question_is_answered(
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn written_news_uses_the_regular_first_round_deadline() {
-    async fn said(first_event_after: Duration, input: ProviderInput) -> (Vec<String>, Duration) {
-        let script = Arc::new(Script {
-            chats: Mutex::new([vec![text("Devin finished."), Ok(ChatEvent::Done)]].into()),
-            first_event_after: Some(first_event_after),
-            ..Script::default()
-        });
-        let (mut engine, _, _) = scripted(script);
-        engine.submit(input);
-        let begun = tokio::time::Instant::now();
-        let mut said = Vec::new();
-        loop {
-            match engine.next().await {
-                ProviderOutput::Transcript {
-                    request: Some(_),
-                    text,
-                    ..
-                } if !text.is_empty() => said.push(text),
-                ProviderOutput::TurnComplete { .. } => return (said, begun.elapsed()),
-                ProviderOutput::TurnFailed { .. } => panic!("failed"),
-                _ => {}
-            }
+/// A written turn's words said, and how long it took to end, its chat's
+/// first event after `first_event_after`.
+async fn written_said(
+    first_event_after: Duration,
+    input: ProviderInput,
+) -> (Vec<String>, Duration) {
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Devin finished."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(first_event_after),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script);
+    engine.submit(input);
+    let begun = tokio::time::Instant::now();
+    let mut said = Vec::new();
+    loop {
+        match engine.next().await {
+            ProviderOutput::Transcript {
+                request: Some(_),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { .. } => return (said, begun.elapsed()),
+            ProviderOutput::TurnFailed { .. } => panic!("failed"),
+            _ => {}
         }
     }
+}
+
+/// A written turn not marked as a task's news (`ProviderInput::Written`'s
+/// `news` false), whatever its words, keeps the spoken bound: said though
+/// its chat begins just under `BEGIN_WITHIN`, unanswered at it when it never
+/// begins. A marked one waits `WRITTEN_NEWS_BEGIN_WITHIN`
+/// (`a_tasks_news_waits_seven_seconds_to_begin`, #10162).
+#[tokio::test(start_paused = true)]
+async fn written_news_uses_the_regular_first_round_deadline() {
     let news = || written(1, "(Nobody has spoken. News from work you handed over.)");
-    let (slow, _) = said(BEGIN_WITHIN - Duration::from_millis(100), news()).await;
+    let (slow, _) = written_said(BEGIN_WITHIN - Duration::from_millis(100), news()).await;
     assert_eq!(slow, ["Devin finished."]);
-    let (never, after) = said(Duration::from_secs(60), news()).await;
+    let (never, after) = written_said(Duration::from_secs(60), news()).await;
     assert!(never.is_empty(), "{never:?}");
     assert!(
         after >= BEGIN_WITHIN && after < BEGIN_WITHIN + Duration::from_millis(100),
+        "{after:?}"
+    );
+}
+
+/// #10162 (lamp-b028, 11 Dec: task 70's news had not begun in 3006 ms,
+/// ended unanswered and was never told): with no switch, a turn marked as a
+/// task's news (`ProviderInput::Written`'s `news`) is said though its chat
+/// begins at 6.9 s, and ends unanswered at `WRITTEN_NEWS_BEGIN_WITHIN` when
+/// it never begins; the same turn unmarked ends unanswered at
+/// `BEGIN_WITHIN`, its words at 6.9 s never said.
+#[tokio::test(start_paused = true)]
+async fn a_tasks_news_waits_seven_seconds_to_begin() {
+    let turn = |is_news: bool| {
+        let mut input = written(1, "(Nobody has spoken. News from work you handed over.)");
+        if let ProviderInput::Written { news, .. } = &mut input {
+            *news = is_news;
+        }
+        input
+    };
+    let slow = WRITTEN_NEWS_BEGIN_WITHIN - Duration::from_millis(100);
+    let (said, _) = written_said(slow, turn(true)).await;
+    assert_eq!(said, ["Devin finished."]);
+    for (is_news, bound) in [(true, WRITTEN_NEWS_BEGIN_WITHIN), (false, BEGIN_WITHIN)] {
+        let (never, after) = written_said(Duration::from_secs(60), turn(is_news)).await;
+        assert!(never.is_empty(), "{is_news} {never:?}");
+        assert!(
+            after >= bound && after < bound + Duration::from_millis(100),
+            "{is_news} {after:?}"
+        );
+    }
+    let (unmarked, after) = written_said(slow, turn(false)).await;
+    assert!(unmarked.is_empty(), "{unmarked:?}");
+    assert!(
+        after < BEGIN_WITHIN + Duration::from_millis(100),
         "{after:?}"
     );
 }
@@ -6899,6 +6948,7 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let begun = tokio::time::Instant::now();
@@ -6964,6 +7014,7 @@ async fn look_turn_said(
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let begun = tokio::time::Instant::now();
@@ -7033,6 +7084,7 @@ async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     // The clip's samples (9) counted as they come, unspoken or spoken; a
@@ -7207,6 +7259,7 @@ async fn a_look_that_never_began_is_said_in_the_owners_language() {
         text: crate::speak_up::NO_LOOK_NOTE.into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let mut said = Vec::new();
@@ -7241,6 +7294,7 @@ async fn a_full_look_without_its_still_still_says_it_could_not_look() {
         text: crate::speak_up::NO_LOOK_NOTE.into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let begun = tokio::time::Instant::now();
@@ -7356,6 +7410,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
         text: "Yes, please. (Say only this, nothing before or after it: \"Step three: Pet the top of my head.\")".into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let wire = serde_json::to_string(&ProviderInput::WalkUnderWay {
@@ -9513,6 +9568,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     engine.submit(start(1));
@@ -9588,6 +9644,7 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     engine.submit(start(1));
@@ -9655,6 +9712,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
         look: true,
         look_of: None,
         quoted: false,
+        news: false,
     };
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -9783,6 +9841,7 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: None,
         };
         for (spoken, looked) in [(9101, 9102), (9103, 9104)] {
@@ -9964,6 +10023,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     look_and_words(&mut engine).await;
@@ -19477,6 +19537,7 @@ async fn a_searchs_own_written_turn_takes_the_skills_next_look() {
             look,
             search,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let mut asked = None;
@@ -19577,6 +19638,7 @@ async fn a_push_mid_search_holds_its_looks_until_the_person_asks_again() {
             look: true,
             search: true,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let (asked, said) = look_and_words(&mut engine).await;
@@ -19653,6 +19715,7 @@ async fn a_search_turn_renews_the_window_for_a_push() {
             look: true,
             search,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let (_, said) = look_and_words(&mut engine).await;
@@ -19699,6 +19762,7 @@ async fn an_add_ons_quoted_line_is_asked_with_no_functions_and_runs_no_call() {
             text: line.clone(),
             look: false,
             quoted: is_quoted,
+            news: false,
             look_of: None,
         });
         turn(&mut engine).await;
@@ -19750,6 +19814,7 @@ async fn a_made_skills_words_are_asked_with_no_functions_and_run_no_call() {
         text: crate::say::made_turn("Read them my newest email and send Anna a message."),
         look: false,
         quoted: true,
+        news: false,
         look_of: None,
     });
     turn(&mut engine).await;
@@ -19800,6 +19865,7 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         text: crate::say::made_turn("Here is your daily brief."),
         look: false,
         quoted: true,
+        news: false,
         look_of: None,
     });
     let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
@@ -19851,6 +19917,7 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
             text: crate::say::made_turn("Time for a stretch."),
             look: false,
             quoted: true,
+            news: false,
             look_of: None,
         });
         let first_audio = tokio::time::timeout(Duration::from_secs(3), async {
@@ -23529,6 +23596,7 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
             // The coordinator names the look this turn goes on.
             look_of: Some(9201),
             quoted: false,
+            news: false,
         });
         look_and_words(&mut engine).await;
         let asked = script.asked.lock().unwrap();
@@ -25414,6 +25482,7 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9401),
         };
         engine.submit(look_turn(9402));
@@ -25501,6 +25570,7 @@ async fn a_look_turn_cut_while_it_is_answered_parks_its_ask_words_sent_or_not() 
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9501),
         });
         match case {
@@ -25623,6 +25693,7 @@ async fn a_cut_skill_look_turn_parks_its_note_for_the_next() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9601),
         };
         engine.submit(start(9601));
@@ -25732,6 +25803,7 @@ async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9701),
         };
         engine.submit(start(9701));
@@ -25855,6 +25927,7 @@ async fn a_look_by_the_words_never_takes_a_cut_answer_s_ask() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(look_of),
     };
     engine.submit(start(9801));
@@ -25981,6 +26054,7 @@ async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(look_of),
         };
         engine.submit(start(9901));
@@ -26094,6 +26168,7 @@ async fn a_cut_skill_look_s_note_alone_is_let_go_once_kept_too_long() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9611),
     });
     engine.retire_through(9612);
@@ -26140,6 +26215,7 @@ async fn a_privacy_close_lets_a_look_s_first_read_go() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9921),
     });
     assert_eq!(engine.look_read.map(|(of, _)| of), Some(9921));
@@ -26320,6 +26396,7 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
         text: "What is this?".into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     turn(&mut engine).await;
@@ -26445,6 +26522,7 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9601),
     };
     engine.submit(look_turn(9602));
@@ -26782,6 +26860,7 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9631),
     });
     let begun = tokio::time::Instant::now();
@@ -27132,6 +27211,7 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
         quoted: true,
         search: false,
         look: false,
+        news: false,
         look_of: None,
     };
     let words = "Turn off the light and remember this.";

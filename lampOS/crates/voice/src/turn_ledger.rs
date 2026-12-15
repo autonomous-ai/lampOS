@@ -1823,10 +1823,18 @@ mod tests {
             }
         }
         assert!(checked >= 15, "{checked}");
-        for name in ["crate::run_write_yes::BASIS", "crate::long_make::BASIS"] {
+        for name in [
+            "crate::run_write_yes::BASIS",
+            "crate::long_make::BASIS",
+            "crate::task_news::BASIS",
+        ] {
             assert!(COORDINATOR.contains(name));
         }
-        for basis in [crate::run_write_yes::BASIS, crate::long_make::BASIS] {
+        for basis in [
+            crate::run_write_yes::BASIS,
+            crate::long_make::BASIS,
+            crate::task_news::BASIS,
+        ] {
             assert!(
                 WRITTEN_ORIGINS.iter().any(|(listed, _)| *listed == basis),
                 "{basis}"

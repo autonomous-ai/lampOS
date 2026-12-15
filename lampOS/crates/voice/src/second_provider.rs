@@ -249,6 +249,17 @@ pub fn begin_limits(in_china: bool) -> (Duration, Duration) {
 /// first builder, 21:25). Past it, after "Let me look.", the lamp says
 /// [`COULD_NOT_LOOK`] rather than nothing.
 pub const LOOK_BEGIN_WITHIN: Duration = Duration::from_secs(5);
+/// A task's news (`ProviderInput::Written`'s `news`) may begin this late,
+/// with no switch; every other turn keeps its own bound (3 s
+/// [`BEGIN_WITHIN`], 5 s in China, a look 5 s). Nobody asked
+/// and nobody waits for news, so [`BEGIN_WITHIN`]'s reason doesn't hold,
+/// and a news turn given up is news lost: on lamp-75c9 on 20 Oct at 18:19
+/// "Devin finished" began past 3 s, ended unanswered, and was never told
+/// (`no_audio_answer`); on lamp-b028 on 11 Dec task 70's news the same at
+/// 3006 ms (#10162). Once its chat has begun, nothing on this route bounds
+/// its first audio (the provider file's 8 s no-reply wait,
+/// `config::PATIENT_NO_REPLY_MS`, is a Live session's).
+pub const WRITTEN_NEWS_BEGIN_WITHIN: Duration = Duration::from_secs(7);
 /// What the lamp says when a look's first round has not begun within
 /// [`LOOK_BEGIN_WITHIN`]: after "Let me look.", silence reads as broken.
 pub const COULD_NOT_LOOK: &str = "I couldn't get a good look.";
@@ -9212,6 +9223,7 @@ impl Engine {
                 search,
                 quoted,
                 look_of,
+                news,
                 ..
             } => {
                 // A look turn sent on for a cut answer takes what that turn
@@ -9466,6 +9478,7 @@ impl Engine {
                             looking,
                             search,
                             quoted,
+                            news,
                         },
                         None,
                         picture,
@@ -16340,11 +16353,14 @@ enum Asker {
     /// The lamp wrote it (a hello, a "Sorry?", a skill's say), or a look
     /// with `looking`; with `search`, a skill's search's own turn
     /// (`ProviderInput::Written`'s `search`); with `quoted`, an add-on's
-    /// line, asked with no functions and running none (#2530 part 2).
+    /// line, asked with no functions and running none (#2530 part 2); with
+    /// `news`, a finished task's news (`ProviderInput::Written`'s `news`),
+    /// whose first round waits [`WRITTEN_NEWS_BEGIN_WITHIN`] (#10162).
     Written {
         looking: bool,
         search: bool,
         quoted: bool,
+        news: bool,
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
@@ -21930,7 +21946,8 @@ async fn answer(
         Asker::Written {
             looking: false,
             search: false,
-            quoted: false
+            quoted: false,
+            ..
         }
     );
     let mut fixed = written
@@ -23333,6 +23350,9 @@ async fn answer(
                         CUE_AFTER
                     } else if looking {
                         LOOK_BEGIN_WITHIN
+                    } else if matches!(asked, Asker::Written { news: true, .. }) {
+                        // A task's news: given up, it is never told (#10162).
+                        WRITTEN_NEWS_BEGIN_WITHIN
                     } else {
                         shared.begin.0
                     };
@@ -28410,6 +28430,7 @@ mod requested_audio_tests {
                     look: false,
                     search: false,
                     quoted: false,
+                    news: false,
                     look_of: None,
                 });
             } else {
@@ -28612,6 +28633,7 @@ mod requested_audio_tests {
                     look: false,
                     search: false,
                     quoted: false,
+                    news: false,
                     look_of: None,
                 });
             } else {
