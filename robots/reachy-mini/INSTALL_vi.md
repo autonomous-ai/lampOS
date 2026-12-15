@@ -6,7 +6,7 @@ với quyền root. Trình cài dùng môi trường Python riêng.
 
 ## Chuẩn bị
 
-Dùng mã nguồn tin cậy có `robot.toml`, `body/main.py` và `body/motion.py`.
+Dùng mã nguồn tin cậy có `robot.toml`, `ROBOT.md`, `body/main.py` và `body/motion.py`.
 Kênh phát hành có chữ ký và `lamp-update` arm64 cùng phiên bản đều phải hỗ trợ
 `--robot`, các tệp đánh dấu bộ phận, cơ chế giữ nguyên cấu hình máy Pollen
 và trình điều khiển rpicam. Không dùng bản chỉ dành cho Lamp.
@@ -33,7 +33,7 @@ sudo systemctl status lampos.target lamp-voice lamp-ears lamp-eyes lamp-body
 ```
 
 Trình cập nhật xác thực chữ ký, cài chương trình, tài khoản, mô hình và dịch vụ,
-chép cấu hình vào `/etc/lampOS/robot.toml` và đồng bộ `/etc/lampOS/parts/`.
+chép `robot.toml` và `ROBOT.md` vào `/etc/lampOS/` và đồng bộ `/etc/lampOS/parts/`.
 Giữ dịch vụ bàn giao thiết bị để trình cập nhật nhận diện máy Pollen và giữ
 nguyên DNS, đồng hồ, DHCP và sysstat.
 

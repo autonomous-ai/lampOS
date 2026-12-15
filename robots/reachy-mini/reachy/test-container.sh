@@ -4,7 +4,7 @@ set -euo pipefail
 [[ -f /run/.containerenv || -f /.dockerenv ]] || exit 1
 [[ ! -d /run/systemd/system && ! -e /etc/lampOS && ! -e /opt/lampOS ]] || exit 1
 cd /src/robots/reachy-mini
-[[ -f body/main.py && -f body/motion.py && -f robot.toml ]] || exit 1
+[[ -f body/main.py && -f body/motion.py && -f robot.toml && -f ROBOT.md ]] || exit 1
 mkdir -p /tmp/tools /run/lock /var/lib/lampos-setup
 export PATH=/tmp/tools:$PATH
 # Fixture for the signed install boundary. Use the real product units.
@@ -28,6 +28,9 @@ root = Path("/etc/lampOS")
 profile = Path(sys.argv[9])
 assert profile.parts[-2:] == ("reachy-mini", "robot.toml")
 shutil.copy(profile, root)
+shutil.copy(profile.with_name("ROBOT.md"), root)
+if Path("/tmp/wrong-words").exists():
+    (root / "ROBOT.md").write_text("Unrelated instructions")
 parts = root / "parts"
 parts.mkdir(exist_ok=True)
 for name in ("voice", "eyes", "ears", "body"):
@@ -76,7 +79,12 @@ run() { ./install.sh /tmp/tools file:///fixture/ /tmp/key; }
 run
 if grep -q '^start ' /tmp/calls; then exit 1; fi
 touch /var/lib/lampos-setup/done
+touch /tmp/wrong-words
+if run; then exit 1; fi
+if grep -q '^start ' /tmp/calls; then exit 1; fi
+rm /tmp/wrong-words
 run
+cmp ROBOT.md /etc/lampOS/ROBOT.md
 grep -qx 'start lampos.target' /tmp/calls
 grep -q 'body/main.py' /etc/systemd/system/lamp-body.service.d/reachy.conf
 cmp body/motion.py /opt/lampOS/robots/reachy-mini/body/motion.py
@@ -108,9 +116,16 @@ mkdir -p /tmp/robots/reachy-mini
 ln -s /src/lampOS /tmp/lampOS
 cp -R install.sh reachy /tmp/robots/reachy-mini/
 cd /tmp/robots/reachy-mini
-printf 'id="reachy-mini"\nname="Reachy"\ndescribe="Test"\n[voice]\n' >robot.toml
+printf 'id="reachy-mini"\nname="Reachy"\n[voice]\n' >robot.toml
 mv /tmp/fail /tmp/recovered
+before=$(grep -c '^daemon-reload' /tmp/calls)
+if run; then exit 1; fi
+printf '  \n' >ROBOT.md
+if run; then exit 1; fi
+[[ $(grep -c '^daemon-reload' /tmp/calls) == "$before" ]]
+printf 'Voice only.\n' >ROBOT.md
 run
+cmp ROBOT.md /etc/lampOS/ROBOT.md
 [[ $(ls /etc/lampOS/parts) == voice ]]
 touch /etc/lampOS/parts/light
 if run; then exit 1; fi

@@ -6,7 +6,7 @@ v1 or change Pollen's Python environment. See [Tiếng Việt](INSTALL_vi.md).
 
 ## Prepare a build
 
-Use a trusted checkout with the Reachy `robot.toml`, `body/main.py` and
+Use a trusted checkout with the Reachy `robot.toml`, `ROBOT.md`, `body/main.py` and
 `body/motion.py`. The signed channel **and** its matching arm64
 `lamp-update` must include the robot installer, marker-aware units, the
 Pollen host protections in this change and the rpicam driver. An older
@@ -36,7 +36,7 @@ sudo systemctl status lampos.target lamp-voice lamp-ears lamp-eyes lamp-body
 ```
 
 The updater verifies the signed channel, installs product units, users, models
-and binaries, copies the profile to `/etc/lampOS/robot.toml` and reconciles
+and binaries, copies `robot.toml` and `ROBOT.md` to `/etc/lampOS/` and reconciles
 `/etc/lampOS/parts/`. The installer checks the results. The media unit
 identifies a Pollen host to the updater, including later boots and rounds.
 Keep it installed to leave DNS, clock, DHCP and sysstat under Pollen's control.

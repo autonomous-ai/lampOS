@@ -46,12 +46,18 @@ help=$("$bin/lamp-update" --help)
 parts=$(python3 - "$profile" "$etc/robot.toml" <<'PY'
 import pathlib, sys, tomllib
 source, installed = map(pathlib.Path, sys.argv[1:])
+words = source.with_name("ROBOT.md")
+if not words.is_file() or words.is_symlink() or words.stat().st_size > 4096:
+    sys.exit('expected a regular ROBOT.md of at most 4096 bytes')
+instructions = words.read_text(encoding='utf-8')
+if not instructions.strip() or '\0' in instructions:
+    sys.exit('invalid ROBOT.md')
 r = tomllib.loads(source.read_text())
 if installed.exists() and tomllib.loads(installed.read_text()).get('id') != 'reachy-mini':
     sys.exit('another robot is installed')
 if r.get('id') != 'reachy-mini' or not isinstance(r.get('voice'), dict):
     sys.exit('expected Reachy Mini with voice')
-if set(r) - set('schema id name describe limits voice ears eyes body'.split()):
+if set(r) - set('schema id name limits voice ears eyes body'.split()):
     sys.exit('unsupported Reachy part')
 if 'eyes' in r and (r['eyes'].get('driver') != 'rpicam' or 'usb' in r['eyes']):
     sys.exit('expected rpicam eyes')
@@ -120,6 +126,7 @@ systemctl daemon-reload
 "$bin/lamp-update" install --channel-url "$channel" --key-file "$etc/update/key.pub" \
     --setup off --robot "$profile"
 cmp "$profile" "$etc/robot.toml"
+cmp "$here/ROBOT.md" "$etc/ROBOT.md"
 arm64 /opt/lampOS/controls/current/lamp-controls
 grep -q -- ' --controls-mute /var/lib/lampOS/voice/mute/record.json ' "$units/lamp-voice.service" ||
     die "voice lacks its persistent mute record"
