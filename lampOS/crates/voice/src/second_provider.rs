@@ -10033,7 +10033,9 @@ async fn spoken(
     // it is, not told it was a call and answered with "Yes?" (lamp-4ace,
     // 25 Oct: the name heard in "Nice. And what was my sister's name
     // again?" was told as a call, and the model answered "May.").
-    let called = called && !whole_already(&text);
+    // A short answer after the name may not count as a whole sentence.
+    // Even a final call mark must not give that answer a call-only note.
+    let called = called && !whole_already(&text) && name_call_rest(&text).is_none();
     let empty = text.trim().is_empty();
     // A line of no words, even one asked as the name ("Lamp."), or one that
     // was a call of the lamp's name alone (`called` and `only_the_name`:
