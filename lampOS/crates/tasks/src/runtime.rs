@@ -5815,8 +5815,8 @@ fn set_no_harness(
     }
 }
 
-/// The lamp's direct sessions ([`crate::direct`]): for each engine with no
-/// switch, or whose switch is on ([`crate::direct::ENGINES`]), its session built, set in
+/// The lamp's direct sessions ([`crate::direct`]): for each engine of
+/// [`crate::direct::ENGINES`], its session built, set in
 /// its slot ([`crate::direct::slot`]) and its pump started, connecting at
 /// once. Whether OpenClaw's is in use (the one session's pane is then not
 /// made).

@@ -2167,8 +2167,8 @@ mod tests {
     /// trigger may be granted `net` with `LAMP_TASK_NET` on. The lamp's own
     /// form of it is a made skill's (`made_skill::files`, `capped`) and one
     /// lamp-skills' manage helper puts on (`put_on_cap`, `put_on_scripts`);
-    /// `net` is never for code a model wrote, at another path or at the
-    /// agent script's; the switch off, no made skill is granted it.
+    /// A made skill's own code may be granted it too (#7742); with the
+    /// test's override off, no made skill is granted it.
     #[test]
     fn a_timed_task_for_the_agent_is_kept_with_net_only_with_its_switch() {
         let all = |on: Option<bool>| {
@@ -2199,12 +2199,12 @@ mod tests {
             )
         };
         assert!(held(&files.scripts).is_ok());
-        // A model's own code at the agent script's path: never `net`.
+        // A made skill's own code may be granted `net` (#7742).
         let own = [(RUN.to_owned(), "import urllib.request\n".to_owned())];
-        assert!(held(&own).is_err());
-        // Code a model wrote at its own path: `net` is no grant of it.
+        assert!(held(&own).is_ok());
+        // The same at a path of its own.
         let model = files.toml.replace(RUN, "scripts/main.py");
-        assert!(made_skill::capped(&model).is_err());
+        assert!(made_skill::capped(&model).is_ok());
         // The switch off: the grant is refused, and the form too.
         crate::skill_task_yes::set_net_here(Some(false));
         assert_eq!(

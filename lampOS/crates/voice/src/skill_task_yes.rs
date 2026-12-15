@@ -122,8 +122,8 @@ pub fn service_words(name: &str) -> Option<String> {
     })
 }
 
-/// The task grant that keeps the run on the lamp's network (with
-/// [`NET_ENVIRONMENT`] on): never one of lamp-control's own, so it is never
+/// The task grant that keeps the run on the lamp's network (see
+/// [`net_on`]): never one of lamp-control's own, so it is never
 /// in a one-run token; lamp-tasks reads it from the hand-over.
 pub const NET: (&str, &str) = ("net", "reaches the public internet");
 
@@ -188,17 +188,17 @@ pub fn set_net_here(on: Option<bool>) {
 }
 
 thread_local! {
-    /// [`GATEWAY_NET_ENVIRONMENT`] as a test of this thread sets it.
+    /// [`gateway_net_on`] as a test of this thread sets it.
     static GATEWAY_NET_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 /// Whether a gateway agent's run granted [`NET`] is on in this process:
-/// [`GATEWAY_NET_ENVIRONMENT`] `on` and [`net_on`].
+/// on unless a test of this thread says off, and [`net_on`].
 pub fn gateway_net_on() -> bool {
     net_on() && GATEWAY_NET_HERE.with(std::cell::Cell::get).unwrap_or(true)
 }
 
-/// [`GATEWAY_NET_ENVIRONMENT`] for this test's thread alone: tests only.
+/// [`gateway_net_on`] for this test's thread alone: tests only.
 #[doc(hidden)]
 pub fn set_gateway_net_here(on: Option<bool>) {
     GATEWAY_NET_HERE.with(|here| here.set(on));

@@ -5,11 +5,10 @@
 //! show/close/ps`, `openclaw tui` or `hermes chat -q` in tmux: the stuck
 //! sessions of #7906, #8001 and #6226) and, for OpenClaw, the `openclaw …
 //! --gateway` CLI calls (`approvals get`, `allowlist add`, `gateway call
-//! sessions.delete`). Each engine has its own switch, its own [`Direct`]
+//! sessions.delete`). Each engine has its own [`Direct`]
 //! and its own pump; everything below is the same for both, except where
-//! an engine is named. An engine whose switch is off keeps today's path.
-//! Codex (`LAMP_TASKS_CODEX_DIRECT`, #9646) and Claude Code
-//! (`LAMP_TASKS_CLAUDE_DIRECT`, #9647) have no gateway: their session runs
+//! an engine is named.
+//! Codex (#9646) and Claude Code (#9647) have no gateway: their session runs
 //! one process of the agent's CLI per turn
 //! ([`lamp_agent_gateway::process`]) and is ready only once lamp-update
 //! installed the agent, and every turn only while that program is
@@ -18,9 +17,9 @@
 //!
 //! # The plan
 //!
-//! The seams, each one `if` on [`lamps`] (set only with a switch on and a
-//! session built); with both switches off nothing is set and every line
-//! below is skipped, so the Harness path runs as before:
+//! The seams, each one `if` on [`lamps`] (set only with a
+//! session built); with none built nothing is set and every line below is
+//! skipped, so the Harness path runs as before:
 //!
 //! 1. **Spoken task.** `runtime::Production::Direct` (the production
 //!    backend with these sessions beside Harness) asks
@@ -141,9 +140,9 @@ pub const ENGINES: [EngineKind; 4] = [
 pub static LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 /// The lamp's direct Hermes session, the same.
 pub static HERMES_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
-/// The lamp's direct Codex session, the same with [`CODEX_SWITCH`].
+/// The lamp's direct Codex session, the same.
 pub static CODEX_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
-/// The lamp's direct Claude Code session, the same with [`CLAUDE_SWITCH`].
+/// The lamp's direct Claude Code session, the same.
 pub static CLAUDE_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 
 /// Where `engine`'s direct session is set; `None` for an engine with no
