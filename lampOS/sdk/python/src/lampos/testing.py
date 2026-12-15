@@ -1865,7 +1865,7 @@ class FakeLamp:
     async def _account_request(self, ws, request: dict) -> None:
         """`account.request`, as lamp-control's app_account.rs answers it: the grant with a list, only method, path and
         body, a method and a plain path the list names (never rewritten: refused whole), a body only where the method
-        takes one and at most 16 KiB, then the backend's answer unless it is a redirect or over 64 KiB."""
+        takes one and at most 16 KiB, then the backend's answer unless it is a redirect or over 48 KiB."""
         id_ = request["id"]
         if not self.account_list:
             await self._refuse(ws, id_, "no_grant", "not granted: account")
@@ -1893,8 +1893,8 @@ class FakeLamp:
         if 300 <= answered["status"] < 400:
             await self._refuse(ws, id_, "unavailable", "a redirect is never followed")
             return
-        if len(json.dumps(answered.get("body"), separators=(",", ":"), ensure_ascii=False).encode()) > 64 * 1024:
-            await self._refuse(ws, id_, "unavailable", "the answer is over 65536 bytes")
+        if len(json.dumps(answered.get("body"), separators=(",", ":"), ensure_ascii=False).encode()) > 48 * 1024:
+            await self._refuse(ws, id_, "unavailable", "the answer is over 49152 bytes")
             return
         await self._ok(ws, id_, status=answered["status"], body=answered.get("body"))
 

@@ -57,7 +57,7 @@ manifest says only `"grants": ["account"]`; an `account` field is refused as unk
   the fixed list's calls, by method and path. A path is never rewritten: one with a `%` (so any encoding, and a double one),
   `..` or a dot segment, `//`, `?`, `#`, `;`, `:`, `@`, `\`, a space, a control or non-ASCII character is refused whole.
   A `GET` or `DELETE` has no body; a body is at most 16 KiB.
-- **An answer** is at most 64 KiB, and a redirect is never followed or handed to the app.
+- **An answer** is at most 48 KiB, and a redirect is never followed or handed to the app.
 - The checks are `lamp_skills::app_account` (`fixed_for`, `check_request`, `check_answer`). The fixed list
   is `FIXED_CALLS` (the paths are the server team's, #10720 c7729929700). The call
   itself, with the lamp's key and a `X-Lamp-App: <app id>` header so the server can count and stop one app alone, is not

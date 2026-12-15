@@ -3,10 +3,10 @@
 //! here, with the manifest's list the peer was read with, never the app's word: the grant, the shape (`id`, `op`,
 //! `method`, `path` and an optional `body`, no other field and so no header), then
 //! [`lamp_skills::app_account::check_request`]. A checked request goes to the backend function and what comes back is
-//! checked again ([`lamp_skills::app_account::check_answer`]: never a redirect, at most 64 KiB) before the app sees it.
+//! checked again ([`lamp_skills::app_account::check_answer`]: never a redirect, at most 48 KiB) before the app sees it.
 //!
-//! The backend function is `lamp-cloud`'s call with the lamp's key, which the app never holds. It is not wired yet (it
-//! waits for the cloud team's word on a per-app limit, #10592), so the product answers `unavailable`.
+//! The call itself is `lamp-cloud`'s, with the lamp's key which the app never holds, reached over the bus by
+//! [`crate::account_bridge`]; with no bridge (no bus) the product answers `unavailable`.
 use crate::app_socket::AppPeer;
 use crate::protocol::{Error, ErrorCode};
 use lamp_skills::app_account::{Checked, Request, check_answer, check_request};
@@ -32,16 +32,18 @@ fn refuse(re: u64, code: ErrorCode, why: &str) -> Value {
     crate::protocol::refused(Some(re), &Error::new(code, why))
 }
 
-/// The answer to app `app`'s `account.request` `frame`: `None` is a frame with no id, the door's to refuse. `backend`
-/// makes a checked request; with none the answer is `unavailable`.
-pub fn answer(
-    app: &AppPeer,
-    frame: &Map<String, Value>,
-    backend: Option<&dyn Fn(&Checked) -> Made>,
-) -> Option<Value> {
+/// What the door does with an `account.request`: refuse it with `Reply`, or make `Call` (the frame's id, then the
+/// checked request) and [`finish`] it with what comes back.
+pub enum Step {
+    Reply(Value),
+    Call(u64, Checked),
+}
+
+/// Judges app `app`'s `account.request` `frame` before any call: `None` is a frame with no id, the door's to refuse.
+pub fn prepare(app: &AppPeer, frame: &Map<String, Value>) -> Option<Step> {
     let re = frame.get("id").and_then(Value::as_u64)?;
     if app.account.is_empty() {
-        return Some(refuse(re, ErrorCode::NoGrant, NOT_GRANTED));
+        return Some(Step::Reply(refuse(re, ErrorCode::NoGrant, NOT_GRANTED)));
     }
     let mut fields = frame.clone();
     fields.remove("id");
@@ -49,32 +51,47 @@ pub fn answer(
     let request: Request = match serde_json::from_value(Value::Object(fields)) {
         Ok(request) => request,
         Err(error) => {
-            return Some(refuse(
+            return Some(Step::Reply(refuse(
                 re,
                 ErrorCode::BadRequest,
                 &format!("account.request takes method, path and body: {error}"),
-            ));
+            )));
         }
     };
-    let checked = match check_request(&app.account, &request) {
-        Ok(checked) => checked,
-        Err(why) => return Some(refuse(re, ErrorCode::BadRequest, &why)),
-    };
-    let Some(backend) = backend else {
-        return Some(refuse(re, ErrorCode::Unavailable, NOT_ON));
-    };
-    let (status, bytes) = match backend(&checked) {
+    Some(match check_request(&app.account, &request) {
+        Ok(checked) => Step::Call(re, checked),
+        Err(why) => Step::Reply(refuse(re, ErrorCode::BadRequest, &why)),
+    })
+}
+
+/// The reply to the app for a call made: the backend's status and JSON, checked again (never a redirect, at most
+/// 48 KiB), or `unavailable` with why not.
+pub fn finish(re: u64, made: Made) -> Value {
+    let (status, bytes) = match made {
         Ok(made) => made,
-        Err(why) => return Some(refuse(re, ErrorCode::Unavailable, &why)),
+        Err(why) => return refuse(re, ErrorCode::Unavailable, &why),
     };
     if let Err(why) = check_answer(status, bytes.len()) {
-        return Some(refuse(re, ErrorCode::Unavailable, &why));
+        return refuse(re, ErrorCode::Unavailable, &why);
     }
     let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    Some(crate::protocol::ok(
-        re,
-        json!({"status": status, "body": body}),
-    ))
+    crate::protocol::ok(re, json!({"status": status, "body": body}))
+}
+
+/// The answer to app `app`'s `account.request` `frame` with a synchronous `backend` (a test's): `None` is a frame with
+/// no id; with no backend the answer is `unavailable`.
+pub fn answer(
+    app: &AppPeer,
+    frame: &Map<String, Value>,
+    backend: Option<&dyn Fn(&Checked) -> Made>,
+) -> Option<Value> {
+    Some(match prepare(app, frame)? {
+        Step::Reply(reply) => reply,
+        Step::Call(re, checked) => match backend {
+            None => refuse(re, ErrorCode::Unavailable, NOT_ON),
+            Some(backend) => finish(re, backend(&checked)),
+        },
+    })
 }
 
 #[cfg(test)]

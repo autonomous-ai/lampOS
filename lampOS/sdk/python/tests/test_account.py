@@ -171,7 +171,7 @@ def test_a_redirect_or_an_answer_over_64_kib_is_never_handed_back():
             fake.account_backend = lambda *_, status=status: {"status": status, "body": {"location": "https://evil.example"}}
             with pytest.raises(BY_CODE["unavailable"]):
                 await lamp.account("GET", "/radio-drama/x")
-        fake.account_backend = lambda *_: {"status": 200, "body": {"text": "x" * (64 * 1024)}}
+        fake.account_backend = lambda *_: {"status": 200, "body": {"text": "x" * (48 * 1024)}}
         with pytest.raises(BY_CODE["unavailable"]):
             await lamp.account("GET", "/radio-drama/x")
 

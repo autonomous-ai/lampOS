@@ -19,6 +19,10 @@ export declare const topics: {
   readonly addon_proposal: Topic<"addon/proposal", AddonProposal>;
   /** The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… */
   readonly air_state: Topic<"air/state", AirState>;
+  /** The backend's answer to an `AppAccountRequest` (`id` echoed): `status` and the JSON `body` (at most 48 KiB, `null` when empty or a redirect), or `why` in a fixed phrase with no key and no address;… */
+  readonly app_account_answer: Topic<"app_account/answer", AppAccountAnswer>;
+  /** A built-in app's account call (#10720): `id`, `app`, `method` and `path` of the app's fixed list (no body), said by `lamp-control` after it judged the app's `account.request`, taken by `lamp-cloud`… */
+  readonly app_account_request: Topic<"app_account/request", AppAccountRequest>;
   /** A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most… */
   readonly apps_call: Topic<"apps/call", AppCall>;
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */
@@ -299,7 +303,7 @@ export declare const topics: {
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
-  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`… */
+  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking`… */
   readonly world_state: Topic<"world/state", WorldState>;
 };
 
@@ -406,6 +410,12 @@ export type AirFeel = "fresh" | "fine" | "stuffy" | "very_stuffy" | "unknown";
 
 /** What the air sensor read last (`air/state`). */
 export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: number | null; pm10?: number | null; humidity?: number | null; temperature?: number | null; co2_ppm?: number | null; feel: AirFeel };
+
+/** The backend's answer to a call, or why there is none. */
+export type AppAccountAnswer = { id: string; status: number; body?: unknown; why?: string | null };
+
+/** One call an app asks for: its name, a method and a path of the app's fixed list (`lamp_skills::app_account`). */
+export type AppAccountRequest = { id: string; app: string; method: string; path: string };
 
 /** A call the model made, as checked by the voice (`apps/call`): `call` is the voice's own id for it, unique and never reused (the app's idempotency key), `name` the tool's own name and `args` its che… */
 export type AppCall = { call: string; app: string; name: string; args: unknown };

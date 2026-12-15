@@ -290,6 +290,8 @@ pub struct Shared {
     /// Where the installed apps are (`crate::app_yes::APPS_DIR` unless the
     /// app socket was served from another place).
     apps_dir: Mutex<PathBuf>,
+    /// The bus link that makes an app's account calls through `lamp-cloud` (`crate::account_bridge`); none without a bus.
+    account: Mutex<Option<Arc<crate::account_bridge::Bridge>>>,
     /// Told when an app takes a turn the voice offered it (`apps/took`,
     /// [`crate::app_triggers`]): none until the bus side is started.
     took_sink: Mutex<Option<TookSink>>,
@@ -592,6 +594,7 @@ impl Shared {
             task_yes: Mutex::new(None),
             apps: Mutex::default(),
             apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
+            account: Mutex::new(None),
             took_sink: Mutex::new(None),
             called_sink: Mutex::new(None),
             remember_on: Mutex::new(|| false),
@@ -1000,6 +1003,7 @@ impl Shared {
                 task_yes: Mutex::new(None),
                 apps: Mutex::default(),
                 apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
+                account: Mutex::new(None),
                 took_sink: Mutex::new(None),
                 called_sink: Mutex::new(None),
                 remember_on: Mutex::new(|| false),
@@ -1443,6 +1447,11 @@ impl Shared {
                 sink(&app, turn);
             }
         }
+    }
+
+    /// The bus link for an app's account calls.
+    pub fn set_account_bridge(&self, bridge: Arc<crate::account_bridge::Bridge>) {
+        *self.account.lock().expect("account") = Some(bridge);
     }
 
     /// How a turn an app took is told to the voice (`apps/took`).
@@ -2399,15 +2408,24 @@ async fn connection<S>(
                                 ),
                             )
                         } else {
-                            crate::app_account::answer(&app, &frame, None).unwrap_or_else(|| {
-                                crate::protocol::refused(
+                            match crate::app_account::prepare(&app, &frame) {
+                                None => crate::protocol::refused(
                                     None,
                                     &crate::protocol::Error::new(
                                         crate::protocol::ErrorCode::BadRequest,
                                         "an op has an id and a name",
                                     ),
-                                )
-                            })
+                                ),
+                                Some(crate::app_account::Step::Reply(reply)) => reply,
+                                Some(crate::app_account::Step::Call(re, checked)) => {
+                                    let bridge = shared.account.lock().expect("account").clone();
+                                    let made = match bridge {
+                                        Some(bridge) => bridge.call(&app.name, &checked).await,
+                                        None => Err(crate::app_account::NOT_ON.to_owned()),
+                                    };
+                                    crate::app_account::finish(re, made)
+                                }
+                            }
                         };
                         if socket.send(Message::text(reply.to_string())).await.is_err() {
                             break;

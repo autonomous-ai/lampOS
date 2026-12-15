@@ -1456,7 +1456,7 @@ export class FakeLamp {
 
   // `account.request`, as lamp-control's app_account.rs answers it: the grant with a list, only method, path and body, a
   // method and a plain path the list names (never rewritten: refused whole), a body only where the method takes one and
-  // at most 16 KiB, then the backend's answer unless it is a redirect or over 64 KiB.
+  // at most 16 KiB, then the backend's answer unless it is a redirect or over 48 KiB.
   accountRequest(ws, request) {
     const { id, method, path, body } = request;
     if (this.accountList.length === 0) return this.refuse(ws, id, 'no_grant', 'not granted: account');
@@ -1474,7 +1474,7 @@ export class FakeLamp {
     this.accountCalls.push({ method, path, body: sent });
     const answered = this.accountBackend(method, path, sent);
     if (answered.status >= 300 && answered.status < 400) return this.refuse(ws, id, 'unavailable', 'a redirect is never followed');
-    if (Buffer.byteLength(JSON.stringify(answered.body ?? null)) > 64 * 1024) return this.refuse(ws, id, 'unavailable', 'the answer is over 65536 bytes');
+    if (Buffer.byteLength(JSON.stringify(answered.body ?? null)) > 48 * 1024) return this.refuse(ws, id, 'unavailable', 'the answer is over 49152 bytes');
     return this.ok(ws, id, { status: answered.status, body: answered.body ?? null });
   }
 

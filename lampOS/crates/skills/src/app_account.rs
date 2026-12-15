@@ -52,7 +52,7 @@ pub const MOST_PATH: usize = 120;
 /// The most bytes of a request's body, as the app sent it.
 pub const MOST_BODY: usize = 16 * 1024;
 /// The most bytes of an answer handed back to the app.
-pub const MOST_ANSWER: usize = 64 * 1024;
+pub const MOST_ANSWER: usize = 48 * 1024;
 /// The methods an app may name.
 pub const METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 /// A segment, in any case and with `-` and `_` and one trailing `s` taken off, that no path may hold: the account

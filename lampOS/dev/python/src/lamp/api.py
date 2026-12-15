@@ -26,6 +26,10 @@ class topics:
     """A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s`…"""
     air_state = Topic("air/state")
     """The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm…"""
+    app_account_answer = Topic("app_account/answer")
+    """The backend's answer to an `AppAccountRequest` (`id` echoed): `status` and the JSON `body` (at most 48 KiB, `null` when empty or a redirect), or `why` in a fixed phrase with no key and no address;…"""
+    app_account_request = Topic("app_account/request")
+    """A built-in app's account call (#10720): `id`, `app`, `method` and `path` of the app's fixed list (no body), said by `lamp-control` after it judged the app's `account.request`, taken by `lamp-cloud`…"""
     apps_call = Topic("apps/call")
     """A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most…"""
     apps_called = Topic("apps/called")
@@ -307,7 +311,7 @@ class topics:
     voice_turn_time = Topic("voice/turn_time")
     """One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, 'Report counters')"""
     world_state = Topic("world/state")
-    """One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_vie`…"""
+    """One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking`…"""
 
 
 class services:

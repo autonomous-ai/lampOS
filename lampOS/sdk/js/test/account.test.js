@@ -103,13 +103,13 @@ test('there are no headers or query to send: the frame takes method, path and bo
   });
 });
 
-test('a redirect or an answer over 64 KiB is never handed back', async () => {
+test('a redirect or an answer over 48 KiB is never handed back', async () => {
   await withApp({}, async (fake, lamp) => {
     for (const status of [301, 302, 303, 307, 308]) {
       fake.accountBackend = () => ({ status, body: { location: 'https://evil.example' } });
       await assert.rejects(lamp.account('GET', '/radio-drama/x'), byCode.unavailable, String(status));
     }
-    fake.accountBackend = () => ({ status: 200, body: { text: 'x'.repeat(64 * 1024) } });
+    fake.accountBackend = () => ({ status: 200, body: { text: 'x'.repeat(48 * 1024) } });
     await assert.rejects(lamp.account('GET', '/radio-drama/x'), byCode.unavailable);
   });
 });
