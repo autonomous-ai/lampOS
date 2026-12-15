@@ -117,9 +117,9 @@ pub(crate) fn reachy() {
             r#"
 id = "reachy-mini"
 name = "Reachy Mini"
-describe = "You can turn your head."
 [voice]
 "#,
+            "You can turn your head. See robot.toml for my parts.",
         )
         .unwrap(),
     ));
@@ -140,9 +140,9 @@ mod tests {
                 r#"
 id = "lamp"
 name = "Autonomous Lamp"
-describe = "You are a lamp."
 [voice]
 "#,
+                "You are a lamp. See robot.toml for my parts.",
             )
             .unwrap(),
         ));
