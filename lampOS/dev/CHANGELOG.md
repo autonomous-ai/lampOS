@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.109 · not released
+
+- `camera/jpeg` sends the camera's own frame (1280 x 960 on the product), not a 320 x 240 one: `lamp.thumbnail`'s notes say so, and that a larger frame takes longer.
+
 ## 0.1.108 · not released
 
 - The `world/state` description no longer names `LAMP_WORLD`: lamp-world runs on every lamp.
