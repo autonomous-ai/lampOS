@@ -173,9 +173,39 @@ class Brain(unittest.TestCase):
             self.assertTrue(any("on a code line" in l for l in self.bus(source)), source)
 
     def test_a_url_or_a_test_helper_before_the_topic_is_fine(self):
-        for source in ('impl S {\nlet u = "http://x"; const T: &str = "tasks/status";\n}',
-                       '#[cfg(test)]\nfn h() {}\nimpl S {\nconst T: &str = "tasks/status";\n}'):
+        for source in ('impl S {\nlet u = "http://x"; const TOPIC: &str = "tasks/status";\n}',
+                       '#[cfg(test)]\nfn h() {}\nimpl S {\nconst TOPIC: &str = "tasks/status";\n}'):
             self.assertFalse(any("on a code line" in l for l in self.bus(source)), source)
+
+    def test_a_partial_topic_does_not_count(self):
+        source = ('impl Status {\npub const TOPIC: &str = "tasks/turn";\n}\n'
+                  'fn go() { bus.publisher_declared(Status::TOPIC); }')
+        for transport in ("turn", "tasks/tur"):
+            row = f"e\tp\tout\t{transport}\tbus\ta.rs:{transport} && a.rs:publisher_declared\n"
+            self.assertTrue(any("on a code line" in l for l in self.why(row, {"a.rs": source})), transport)
+
+    def test_the_topic_must_be_the_types_own_topic_constant(self):
+        for source in ('impl Status {\nfn note() { let shown = "tasks/status"; }\n}',
+                       'impl Status {\npub const TOPIC: &str = "d";\npub const NEXT: &str = "tasks/status";\n}',
+                       'impl Status {\npub const TOPIC: &str = "d";\n#[cfg(test)]\nfn t() { "tasks/status"; }\n}',
+                       '#[cfg(all(test, feature = "x"))]\nmod t {\nimpl Status {\n'
+                       'pub const TOPIC: &str = "tasks/status";\n}\n}'):
+            self.assertTrue(any("on a code line" in l for l in self.bus(source)), source)
+        # a test file's own impl does not count
+        row = "e\tp\tout\ttasks/status\tbus\tx/tests.rs:\"tasks/status\" && b.rs:publisher_declared\n"
+        self.assertTrue(any("on a code line" in l for l in self.why(row, {"x/tests.rs": self.GOOD, "b.rs": self.GOOD})))
+
+    def test_a_brace_in_a_literal_does_not_keep_an_impl_open(self):
+        for body in ('log("{");', 'format!("{{");', "let c = '{';"):
+            source = f'impl Status {{\nfn f() {{ {body} }}\n}}\npub const TOPIC: &str = "tasks/status";'
+            self.assertTrue(any("not in an impl" in l for l in self.bus(source)), source)
+
+    def test_a_test_mod_cut_ends_at_the_mod(self):
+        for before in ('#[cfg(test)]\nmod t {\nfn x() { "}"; }\n}\n', '#[cfg(test)]\nmod tests;\n',
+                       'impl Other {\nfn f() { "tasks/status"; }\n}\n'):
+            self.assertEqual(self.bus(before + self.GOOD), [], before)
+        # a not(test) mod is real code
+        self.assertEqual(self.bus('#[cfg(all(feature = "x", not(test)))]\nmod m {\n' + self.GOOD + '\n}\n'), [])
 
     def test_a_bus_row_needs_a_publisher_anchor(self):
         rows = "e\tp\tout\ttasks/status\tbus\ta.rs:\"tasks/status\"\n"
@@ -186,7 +216,12 @@ class Brain(unittest.TestCase):
         # a publisher in a comment, and one for another type's topic
         self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "// bus.publisher_declared(Status::TOPIC")))
         self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "bus.publisher_declared(Other::TOPIC")))
-        self.assertTrue(any("not in an impl" in l for l in self.bus('const T: &str = "tasks/status";')))
+        self.assertTrue(any("Status::TOPIC" in l for l in self.bus(
+            self.GOOD, "bus.publisher_declared(Other::TOPIC, 1);\nbus.subscribe(Status::TOPIC);")))
+        self.assertEqual(self.bus(self.GOOD, "bus.publisher_declared(lamp_msgs::Status::TOPIC, 1)"), [])
+        self.assertTrue(any("Status::TOPIC" in l
+                            for l in self.bus(self.GOOD, "bus.publisher_declared(Status::TOPIC_X")))
+        self.assertTrue(any("not in an impl" in l for l in self.bus('const TOPIC: &str = "tasks/status";')))
         # the type on the line after the call still counts
         self.assertEqual(self.bus(self.GOOD, "bus.publisher_declared(\n    Status::TOPIC,\n"), [])
 
@@ -200,7 +235,10 @@ class Brain(unittest.TestCase):
                               ('impl dyn Tr {\nconst T: &str = "x";\n}', "Tr"),
                               ('impl<F: Fn() -> u8> Z<F> {\nconst T: &str = "x";\n}', "Z"),
                               ('impl Tr for (A, B) {\nconst T: &str = "x";\n}', None)):
-            self.assertEqual(C.owner_type(source, '"x"'), owner, source)
+            line = next(n for n, text in enumerate(source.splitlines()) if '"x"' in text)
+            self.assertEqual(C.owner_type(source, line), owner, source)
+        source = 'impl A {}\nimpl S { const T: &str = "x"; }'
+        self.assertEqual(C.owner_type(source, 1, source.splitlines()[1].index('"x"')), "S")
 
     def test_a_duplicate_row_fails(self):
         why = self.why("e\tp\tin\tHTTP\tnot\ta.rs:KEY\ne\tp\tin\tHTTP2\tnot\ta.rs:KEY\n")

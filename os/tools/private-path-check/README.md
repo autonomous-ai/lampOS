@@ -53,10 +53,11 @@ the lamp and its brain (each engine lamp-tasks runs: OpenClaw, Hermes, Codex,
 Claude Code, and the Harness path to a person's computer), with its transport,
 its state (`bus`, `not`, or `out` by a ruling) and code anchors
 (`file:string`), each of which must still be in the code, so a stale row fails.
-A `bus` row counts only when one anchor has `"<transport>"` in quotes on a
-code line (not in a comment, block comment or `#[cfg(test)]` mod) and a
-`publisher_declared` anchor names the same type's `::TOPIC` (the `impl` that
-holds the topic constant); two rows may not share engine, path and direction;
+A `bus` row counts only when one anchor is the topic constant
+`const TOPIC: &str = "<transport>"` on a code line (not in a comment, block
+comment, `#[cfg(test)]` / `#[cfg(all(test, ..))]` mod or test file) inside an
+`impl X`, and a `publisher_declared` anchor calls `publisher_declared(X::TOPIC`
+(a path before `X` is fine); two rows may not share engine, path and direction;
 an `out` row cites `ruled c<id>` with an id listed in `brain-rulings.tsv`.
 It prints `bus n/83` overall and per engine. The agent adapter (#10528) is not
 adopted (Leo, 15 Dec), so it has no rows. The Lead's rulings: a mirror and a
@@ -71,4 +72,5 @@ the topic is read only while lamp-peek monitors, so it is no live product
 traffic. Anchors in `not` rows may still be doc comments (they do not change the count).
 
 Not in CI and no may-only-shrink rule yet: run it by hand on each step's head
-and post the line on #10724.
+and post the line on #10724. It prints the goal line before any problems, even
+when it exits 1: post only a line from an exit-0 run.

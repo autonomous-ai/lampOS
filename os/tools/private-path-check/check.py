@@ -24,7 +24,7 @@ Exit 0 when it passes, 1 when it doesn't, 2 on an error.
     check.py --brain [--repo DIR]
 
 The goal "brain data over bus topics" (#10724): checks brain-paths.tsv beside this script, one row per path of data
-between the lamp and its brain, against the code (every anchor still there; a bus row has its quoted topic on a code line and a publisher_declared anchor; an out row cites its ruling; no duplicate row), and
+between the lamp and its brain, against the code (every anchor still there; a bus row has its `const TOPIC` on a code line in an impl and a publisher_declared anchor of that type; an out row cites its ruling; no duplicate row), and
 prints bus n / all rows not ruled out, overall and per engine.
 """
 import argparse
@@ -185,9 +185,9 @@ def brain_rows(text):
 
 
 def brain_problems(rows, read, rulings=None):
-    """Stale anchors; a bus row needs its topic quoted on a code line and a publisher anchor of the same type;
-    no duplicate row; an out row cites a listed ruling. read(file) gives the text or None; rulings is the set of
-    comment ids brain-rulings.tsv lists (None: the file's)."""
+    """Stale anchors; a bus row needs `const TOPIC: &str = "<topic>"` on a code line in an impl X and a
+    publisher_declared(X::TOPIC anchor; no duplicate row; an out row cites a listed ruling. read(file) gives the
+    text or None; rulings is the set of comment ids brain-rulings.tsv lists (None: the file's)."""
     rulings = brain_rulings() if rulings is None else rulings
     why = []
     seen = set()
@@ -205,14 +205,18 @@ def brain_problems(rows, read, rulings=None):
                 why.append(f"{name}: {string!r} no longer in {file}: update the row")
         if row["state"] == "bus":
             quoted = f'"{row["transport"]}"'
-            topics = [(f, s) for f, s in row["anchors"] if quoted in s and code_line(read(f), s, quoted)]
+            topic = re.compile(r"\bconst\s+TOPIC\s*:\s*&(?:'static\s+)?str\s*=\s*" + re.escape(quoted))
+            topics = [(f, n) for f, s in row["anchors"] if quoted in s and not skipped("/" + f)
+                      for n in [topic_line(read(f), s, topic)] if n is not None]
             if not topics:
-                why.append(f"{name}: state bus, but no anchor has {quoted} on a code line")
+                why.append(f"{name}: state bus, but no anchor has `const TOPIC: &str = {quoted}` on a code line "
+                           f"(not a test file)")
                 continue
-            owner = owner_type(read(topics[0][0]), quoted)
+            owner = owner_type(read(topics[0][0]), *topics[0][1])
+            publisher = re.compile(rf"publisher_declared\(\s*(?:\w+::)*{owner}::TOPIC\b") if owner else None
             if owner is None:
                 why.append(f"{name}: {quoted} is not in an impl block, so its publisher cannot be tied to it")
-            elif not any("publisher_declared" in s and f"{owner}::TOPIC" in code_window(read(f), s)
+            elif not any("publisher_declared" in s and publisher.search(code_window(read(f), s))
                          for f, s in row["anchors"]):
                 why.append(f"{name}: state bus, but no publisher_declared anchor names {owner}::TOPIC")
         if row["state"] == "out":
@@ -228,11 +232,14 @@ def brain_rulings():
             if line.strip() and not line.startswith("#")}
 
 
+TEST_CFG = re.compile(r"#\[cfg\((?:test|(?:all|any)\([^\]]*(?<!not\()\btest\b[^\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*"
+                      r"(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*")
+
+
 def code_only(text):
-    """text with comments blanked, newlines kept: // to the line's end (not after ':'), and /* ... */ across lines,
-    and the #[cfg(test)] mod cut away."""
-    text = re.split(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\b", text or "")[0]
-    out, i, block = [], 0, False
+    """text with comments and test mods blanked, newlines kept: // to the line's end (not after ':'), /* ... */
+    across lines, and each #[cfg(test)] / #[cfg(all(test, ..))] mod to its `;` or closing brace."""
+    text, out, i, block = text or "", [], 0, False
     while i < len(text):
         if block:
             end = text.find("*/", i)
@@ -247,18 +254,37 @@ def code_only(text):
         else:
             out.append(text[i])
             i += 1
-    return "".join(out)
+    code = "".join(out)
+    for found in reversed(list(TEST_CFG.finditer(code))):
+        stop = found.end() + 1 if code[found.end():found.end() + 1] == ";" else closing(code, found.end())
+        code = code[:found.start()] + re.sub(r"[^\n]", "", code[found.start():stop]) + code[stop:]
+    return code
 
 
-def code_line(text, string, needle=None):
-    """True when the line of text holding string has needle (default string) in its code, not in a comment or the
-    #[cfg(test)] mod. ponytail: a string literal holding // or /* ends the code early."""
+def no_strings(code):
+    """code with the insides of "..." and '.' literals blanked to spaces, the same length.
+    ponytail: raw strings r#"..."# are not handled."""
+    blank = lambda m: m.group(0)[0] + re.sub(r"[^\n]", " ", m.group(0)[1:-1]) + m.group(0)[-1]
+    return re.sub(r"'(?:\\.|[^'\\\n])'", blank, re.sub(r'"(?:\\.|[^"\\])*"', blank, code))
+
+
+def closing(code, start):
+    """The index just past the brace that closes the first { at or after start (braces in literals ignored);
+    len(code) when it never closes."""
+    plain, depth = no_strings(code), 0
+    for end in range(plain.find("{", start) if "{" in plain[start:] else len(code), len(code)):
+        depth += (plain[end] == "{") - (plain[end] == "}")
+        if depth == 0:
+            return end + 1
+    return len(code)
+
+
+def topic_line(text, string, topic):
+    """(line number, column) of topic in the first line holding string whose code matches it, or None.
+    ponytail: a string literal holding // or /* ends the code early."""
     raw, code = (text or "").splitlines(), code_only(text).splitlines()
-    return any(string in line and needle_in(code, n, needle or string) for n, line in enumerate(raw))
-
-
-def needle_in(code, n, needle):
-    return n < len(code) and needle in code[n]
+    return next(((n, found.start()) for n, line in enumerate(raw) if string in line and n < len(code)
+                 for found in [topic.search(code[n])] if found), None)
 
 
 def code_window(text, string):
@@ -270,22 +296,19 @@ def code_window(text, string):
     return ""
 
 
-def owner_type(text, quoted):
-    """The type of the innermost `impl X {` / `impl<T> Tr for X<T> where .. {` block holding quoted, or None."""
+def owner_type(text, line, column=0):
+    """The type of the innermost `impl X {` / `impl<T> Tr for X<T> where .. {` block holding that line and column
+    of text, or None."""
     code = code_only(text)
-    at = code.find(quoted)
+    plain = no_strings(code)
+    at = sum(len(l) + 1 for l in code.split("\n")[:line]) + column
     best = None
-    for found in re.finditer(r"^[ \t]*(?:unsafe[ \t]+)?impl\b", code, re.M):   # a block starts its line
-        start = code.find("{", found.end())
+    for found in re.finditer(r"^[ \t]*(?:unsafe[ \t]+)?impl\b", plain, re.M):   # a block starts its line
+        start = plain.find("{", found.end())
         if start < 0 or start > at:
             continue
-        depth, end = 0, start
-        for end in range(start, len(code)):
-            depth += (code[end] == "{") - (code[end] == "}")
-            if depth == 0:
-                break
-        if end >= at and (best is None or start > best[0]):
-            best = (start, code[found.end():start])
+        if closing(code, start) > at and (best is None or start > best[0]):
+            best = (start, plain[found.end():start])
     if best is None:
         return None
     head = re.sub(r"\bwhere\b.*", "", best[1].replace("->", "  "), flags=re.S).strip()
