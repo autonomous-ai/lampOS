@@ -1100,7 +1100,8 @@ fn the_eyes_gaze_asks_are_read_and_answered_by_this_socket() {
 
 /// The gaze model's load (about a second on the lamp) is on the aside
 /// thread: a look asked meanwhile is answered at once, and the gaze's asks
-/// are `unavailable` until it is loaded, never waiting on the socket.
+/// are `busy` until it is loaded (never counted against the eyes' breaker),
+/// never waiting on the socket.
 #[test]
 fn a_gaze_model_loading_never_holds_a_look() {
     let dir = tempfile::tempdir().unwrap();
@@ -1125,10 +1126,7 @@ fn a_gaze_model_loading_never_holds_a_look() {
         asked.elapsed()
     );
     assert_eq!(line["ok"], false, "{line}");
-    assert!(
-        line["code"] == "unavailable" || line["code"] == "busy",
-        "{line}"
-    );
+    assert_eq!(line["code"], "busy", "{line}");
     assert_eq!(gaze.runs.load(Ordering::SeqCst), 0);
     // Loaded: the next gaze ask (past its budget's 250 ms) is answered.
     loop {
@@ -1140,6 +1138,29 @@ fn a_gaze_model_loading_never_holds_a_look() {
         assert!(began.elapsed() < Duration::from_secs(5), "{line}");
     }
     assert_eq!(gaze.loads.load(Ordering::SeqCst), 1);
+}
+
+/// A gaze model that fails to load is `unavailable` until its retry, which
+/// the eyes count toward their gaze breaker; while it was still loading it
+/// was `busy`, which they don't.
+#[test]
+fn a_gaze_model_that_failed_to_load_is_unavailable_until_its_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, _, gaze) = with_gaze_and_mesh(dir.path(), Duration::ZERO);
+    gaze.fails_first
+        .lock()
+        .unwrap()
+        .push_back(LoadError::Failed("no /dev/vipcore".into()));
+    // The load fails on the aside thread, as the socket starts.
+    faces.preload_aside(Instant::now()).unwrap_err();
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (line, _) = ask(&socket, &faces::gaze_ask_line(), &patch()).unwrap();
+    assert_eq!(line["code"], "unavailable", "{line}");
+    assert!(
+        line["why"].as_str().unwrap().contains("no /dev/vipcore"),
+        "{line}"
+    );
+    assert_eq!(gaze.runs.load(Ordering::SeqCst), 0);
 }
 
 /// The detector and the gaze model, each with its own pin and stand-in.

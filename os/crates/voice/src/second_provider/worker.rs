@@ -24903,7 +24903,9 @@ mod tests {
     /// time and the line as 3.1 s ending at request 156's, 28 s on. With 74ff's
     /// switch (`LAMP_SAID_TO_ME`), off it is named
     /// by that hearing and let through as on 74ff; with
-    /// `LAMP_SAID_TO_ME_NAME_IN_LINE` it is held.
+    /// `LAMP_SAID_TO_ME_NAME_IN_LINE` it is held. The voice reads no
+    /// `looking` since #10529, so the line is held here by a head down (40
+    /// degrees) in place of 74ff's eyes away.
     #[test]
     fn lamp_74ff_request_156_a_hearing_28_s_before_names_it_only_with_the_switch_off() {
         use pai_msgs::SpeakingState::Yes;
@@ -24912,7 +24914,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             // 14:23:12 is 0; request 156's sound runs 24.9 s to 28 s.
             let said = (now_us + 24_900_000, now_us + 28_000_000);
-            let pose = (Some((-7f32).to_radians()), Some(false));
+            let pose = (Some(40f32.to_radians()), None);
             // Eight looks in the line's sound, each seen speaking.
             turned_face_looks_posed(&eyes, now, 25_000, &[Some(Yes)], &mut 0, pose);
             turned_face_looks_posed(&eyes, now, 27_000, &[Some(Yes)], &mut 5, pose);

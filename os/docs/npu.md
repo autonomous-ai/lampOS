@@ -472,8 +472,9 @@ at the lamp").
   numbers out.
 - **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
   after the run, one thread and one frame in flight, the watchdog. **Its own
-  heat budget:** one patch each 250 ms at `ok`, 1 s at `warm` and 4 s at
-  `hot`; the eyes' gaze thread asks one after a look for its largest face
+  heat budget:** one patch each 200 ms at `ok` (under the looks' 250 ms, so
+  a look's jitter never meets it), 1 s at `warm` and 4 s at `hot`; the
+  eyes' gaze thread asks one after a look for its largest face
   (eyes.md, "Whether a face looks at the lamp"), and with no answer reads
   its gaze from the mesh alone, never on the CPU.
 - **Loaded beside the looks:** `gaze` and `gaze_mesh` are asked beside the
@@ -482,15 +483,21 @@ at the lamp").
   whenever an ask finds one not loaded (a Store model fetched later, a
   load that failed), never on the socket's thread: a load of about a
   second never holds a look's `faces`, `mesh` or `print`. Until it is
-  loaded their asks are `unavailable` (`retry_ms` 1000), or `busy` while
-  the load holds the net; its own watchdog clock ends a load past its
-  deadline as the socket's does.
+  loaded their asks are `busy` (`retry_ms` 1000) while its load or Store
+  fetch is under way or due, which the eyes' breakers never count, so a
+  lamp-npu restart with a face in view doesn't keep the gaze off; and
+  `unavailable` after a load or fetch failed, until it is tried again. Its
+  own watchdog clock ends a load past its deadline as the socket's does.
+  The runs themselves stay on the socket's thread, one ask at a time: on
+  a thread of their own they would hold the NPU while a look's `faces`
+  came, and a look never waits for the NPU (`busy`, the CPU's look). The
+  eyes end every gaze ask by 200 ms after its look instead (eyes.md).
 - **`gaze_mesh`, the gaze's mesh:** with `,gaze` beside `,mesh` (or
   `--faces-gaze-model` beside `--faces-mesh-model`) the socket also answers
   `gaze_mesh`: `mesh`'s crop, answer, model and Store folder under its own
   op, for the face the eyes cut from the frame at its own size for the gaze
   (`{"op":"gaze_mesh","width":256,"height":256,"layout":"rgb_interleaved","bytes":196608}`).
-  It has its own net and its own budget, one crop each 250 ms, 1 s and 4 s,
+  It has its own net and its own budget, one crop each 200 ms, 1 s and 4 s,
   so the gaze never spends the mouth's `mesh` budget (50, 125 and 500 ms).
   A Store model comes through the mesh's own fetch and kept file.
 - **Measured** on lamp-6baf, 15 Dec, by `vpm_run` (lamp-vision-evals
@@ -517,7 +524,7 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model`, `--faces-gaze-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule); for `gaze`, the mesh's gaze alone | nothing |
-| the gaze's model or the gaze's mesh not loaded yet (it loads on its own thread) | refuses `gaze` or `gaze_mesh` `unavailable` at once, `retry_ms` 1000, or `busy` while the load holds its net; nudges the aside thread to load it | no gaze that look (`gaze_mesh`), or the mesh's gaze alone (`gaze`); the gaze's own breaker opens after 3 `unavailable` (`busy` doesn't count), never the look's | until loaded |
+| the gaze's model or the gaze's mesh not loaded yet (it loads on its own thread) | refuses `gaze` or `gaze_mesh` `busy` at once, `retry_ms` 1000, while its load or Store fetch is under way or due, nudging the aside thread to load it; `unavailable` after a load or fetch failed, until it is tried again | no gaze that look (`gaze_mesh`), or the mesh's gaze alone (`gaze`); `busy` never counts toward the gaze's own breakers, and 3 `unavailable` open them, never the look's | until loaded |
 | Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[lamp-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `LAMP_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until lamp-npu restarts |
 
 ## Models and heads

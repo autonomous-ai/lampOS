@@ -11,9 +11,13 @@
 //! never sends the mouth's mesh or the faces to the CPU. Never the CPU here
 //! either: a crop the NPU doesn't mesh gives no gaze, and a patch the model
 //! doesn't read gives the mesh's gaze alone. An offer taken later than
-//! [`LATE`] after its look is dropped (counted), so a slow thread never asks
-//! the socket while the next look does. Only the newest offer is kept
+//! [`LATE`] after its look is dropped (counted), and every ask ends by
+//! [`DEADLINE`] after its look (its wait the time left, the model's ask not
+//! made with too little), so the gaze's asks are off lamp-npu's socket
+//! before the next look's, 250 ms on. Only the newest offer is kept
 //! (`latest`); the frame is the look's own, shared, never copied or kept.
+//! The counts are kept apart during the asks and added under the lock at
+//! the end, so the look's minute report never waits for an ask.
 use crate::{
     faces::Face,
     gaze::{self, Reader},
@@ -32,6 +36,12 @@ use std::{
 /// An offer this long after its look is dropped: the next look is due 250
 /// ms after the last, and the gaze's asks take about 10 ms.
 pub const LATE: Duration = Duration::from_millis(120);
+/// Every ask of an offer ends by this long after its look: each waits at
+/// most the time left ([`npu::WAIT`] at most), and one with under
+/// [`LEAST_ASK`] left is not made (counted).
+pub const DEADLINE: Duration = Duration::from_millis(200);
+/// The least time left worth an ask: about a crop's ask on the lamp.
+pub const LEAST_ASK: Duration = Duration::from_millis(10);
 /// How often the journal says the gaze's counts.
 pub const REPORT_EVERY: Duration = Duration::from_secs(60);
 
@@ -46,20 +56,35 @@ pub struct Offer {
     pub given: Instant,
 }
 
-/// Asks the NPU for a crop's points (`gaze_mesh`).
-pub type MeshAsk = Box<dyn FnMut(&[f32]) -> Result<MeshAnswer, Failure> + Send>;
-/// Asks the NPU for a patch's two angles (`gaze`).
-pub type ModelAsk = Box<dyn FnMut(&[u8]) -> Result<GazeAnswer, Failure> + Send>;
+/// Asks the NPU for a crop's points (`gaze_mesh`), waiting at most the
+/// time given.
+pub type MeshAsk = Box<dyn FnMut(&[f32], Duration) -> Result<MeshAnswer, Failure> + Send>;
+/// Asks the NPU for a patch's two angles (`gaze`), waiting at most the time
+/// given.
+pub type ModelAsk = Box<dyn FnMut(&[u8], Duration) -> Result<GazeAnswer, Failure> + Send>;
+
+/// How long an ask of `offer` may wait: the time left before its
+/// [`DEADLINE`], at most [`npu::WAIT`]; none under [`LEAST_ASK`].
+fn left(offer: &Offer) -> Option<Duration> {
+    DEADLINE
+        .checked_sub(offer.given.elapsed())
+        .filter(|left| *left >= LEAST_ASK)
+        .map(|left| left.min(npu::WAIT))
+}
 
 /// What the journal says each minute.
 #[derive(Debug, Default)]
 pub struct Counts {
     pub crops: u64,
     pub crops_unanswered: u64,
+    /// Of those, the ones lamp-npu refused over the gaze mesh's budget.
+    pub crops_rate: u64,
     pub patches: u64,
     pub patches_unanswered: u64,
-    /// Offers taken too late to ask, and faces too small to mesh.
+    /// Offers taken too late to ask, patches with too little time left
+    /// before the [`DEADLINE`], and faces too small to mesh.
     pub late: u64,
+    pub patches_late: u64,
     pub small: u64,
     /// From the offer taken to the angle read.
     pub times: Vec<Duration>,
@@ -67,6 +92,22 @@ pub struct Counts {
 }
 
 impl Counts {
+    /// `other`'s counts added to these.
+    pub fn add(&mut self, other: Counts) {
+        self.crops += other.crops;
+        self.crops_unanswered += other.crops_unanswered;
+        self.crops_rate += other.crops_rate;
+        self.patches += other.patches;
+        self.patches_unanswered += other.patches_unanswered;
+        self.late += other.late;
+        self.patches_late += other.patches_late;
+        self.small += other.small;
+        self.times.extend(other.times);
+        for (why, count) in other.failures {
+            *self.failures.entry(why).or_default() += count;
+        }
+    }
+
     pub fn line(&self) -> String {
         let failures = if self.failures.is_empty() {
             "none".to_owned()
@@ -87,12 +128,14 @@ impl Counts {
             format!("{:.1}", times[index].as_secs_f64() * 1e3)
         };
         format!(
-            "gaze, last minute: {} crops meshed by the NPU, {} not answered; {} patches read by the gaze model, {} not answered; {} offers too late, {} faces too small; a gaze p50 {} p95 {} ms; NPU failed: {failures}",
+            "gaze, last minute: {} crops meshed by the NPU, {} not answered ({} over its budget); {} patches read by the gaze model, {} not answered; {} offers too late, {} patches past the deadline, {} faces too small; a gaze p50 {} p95 {} ms; NPU failed: {failures}",
             self.crops,
             self.crops_unanswered,
+            self.crops_rate,
             self.patches,
             self.patches_unanswered,
             self.late,
+            self.patches_late,
             self.small,
             at(0.5),
             at(0.95)
@@ -122,13 +165,23 @@ impl Gazer {
         }
     }
 
-    /// The gaze of one offer, if read.
+    /// The gaze of one offer, if read. Its counts are kept apart during
+    /// the asks and added under the lock only at the end.
     pub fn read(&mut self, offer: &Offer) -> Option<gaze::Read> {
         let began = Instant::now();
-        let mut counts = self
-            .counts
+        let mut counts = Counts::default();
+        let read = self.read_counted(offer, &mut counts);
+        if read.is_some() {
+            counts.times.push(began.elapsed());
+        }
+        self.counts
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .add(counts);
+        read
+    }
+
+    fn read_counted(&mut self, offer: &Offer, counts: &mut Counts) -> Option<gaze::Read> {
         if offer.given.elapsed() > LATE {
             counts.late += 1;
             return None;
@@ -138,14 +191,19 @@ impl Gazer {
             return None;
         }
         let crop = mesh::crop_full(&offer.frame, &offer.face)?;
+        let Some(wait) = left(offer) else {
+            counts.late += 1;
+            return None;
+        };
         let mesh = &mut self.mesh;
-        let landmarks = match npu::through(&mut self.mesh_breaker, || mesh(&crop)) {
+        let landmarks = match npu::through(&mut self.mesh_breaker, || mesh(&crop, wait)) {
             Ok(answer) => {
                 counts.crops += 1;
                 answer.landmarks
             }
             Err(failure) => {
                 counts.crops_unanswered += 1;
+                counts.crops_rate += u64::from(failure == Failure::Refused("rate".into()));
                 *counts
                     .failures
                     .entry(format!("gaze_mesh {}", failure.word()))
@@ -154,12 +212,19 @@ impl Gazer {
             }
         };
         let features = gaze::features(&landmarks)?;
-        let angles = match (
-            self.model.as_mut(),
-            gaze::patch(&offer.frame, &offer.face, features.head_yaw),
-        ) {
-            (Some(model), Some(patch)) => {
-                match npu::through(&mut self.model_breaker, || model(&patch)) {
+        let patch = self
+            .model
+            .is_some()
+            .then(|| gaze::patch(&offer.frame, &offer.face, features.head_yaw))
+            .flatten();
+        let angles = match (self.model.as_mut(), patch) {
+            (Some(model), Some(patch)) => match left(offer) {
+                // Too little time left before the next look: the mesh alone.
+                None => {
+                    counts.patches_late += 1;
+                    None
+                }
+                Some(wait) => match npu::through(&mut self.model_breaker, || model(&patch, wait)) {
                     Ok(answer) => {
                         counts.patches += 1;
                         Some(answer.angles)
@@ -172,8 +237,8 @@ impl Gazer {
                             .or_default() += 1;
                         None
                     }
-                }
-            }
+                },
+            },
             _ => None,
         };
         let reading = self.reader.read(&gaze::Look {
@@ -182,7 +247,6 @@ impl Gazer {
             frame: &offer.frame,
             model: angles,
         })?;
-        counts.times.push(began.elapsed());
         Some(gaze::Read {
             id: offer.id,
             at_us: offer.at_us,
@@ -204,9 +268,9 @@ impl Worker {
     pub fn start(socket: PathBuf) -> std::io::Result<Self> {
         let mesh_socket = socket.clone();
         let gazer = Gazer::new(
-            Box::new(move |crop| npu::ask_gaze_mesh(&mesh_socket, crop, npu::WAIT)),
-            Some(Box::new(move |patch| {
-                npu::ask_gaze(&socket, patch, npu::WAIT)
+            Box::new(move |crop, wait| npu::ask_gaze_mesh(&mesh_socket, crop, wait)),
+            Some(Box::new(move |patch, wait| {
+                npu::ask_gaze(&socket, patch, wait)
             })),
         );
         Self::with(gazer)
@@ -234,16 +298,20 @@ impl Worker {
         self.done.try_iter().flatten().collect()
     }
 
-    /// Every [`REPORT_EVERY`], the journal's line, and its counts begin again.
+    /// Every [`REPORT_EVERY`], the journal's line, and its counts begin
+    /// again. Called on the look's thread: it never waits for the lock (the
+    /// gaze's thread holds it only to add a read's counts), and with it
+    /// held the line comes at a later look.
     pub fn report(&mut self, now: Instant) -> Option<String> {
         if now.saturating_duration_since(self.said_at) < REPORT_EVERY {
             return None;
         }
+        let mut counts = match self.counts.try_lock() {
+            Ok(counts) => counts,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        };
         self.said_at = now;
-        let mut counts = self
-            .counts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let line = counts.line();
         *counts = Counts::default();
         Some(line)
@@ -314,7 +382,7 @@ mod tests {
 
     fn answered() -> MeshAsk {
         let points = points();
-        Box::new(move |_| {
+        Box::new(move |_, _| {
             Ok(MeshAnswer {
                 landmarks: points.clone(),
                 took: Duration::from_millis(5),
@@ -328,7 +396,7 @@ mod tests {
         let seen = asked.clone();
         let mut gazer = Gazer::new(
             answered(),
-            Some(Box::new(move |patch: &[u8]| {
+            Some(Box::new(move |patch: &[u8], _| {
                 assert_eq!(patch.len(), gaze::PATCH_BYTES);
                 seen.fetch_add(1, Ordering::SeqCst);
                 Ok(GazeAnswer {
@@ -344,13 +412,13 @@ mod tests {
         let counts = gazer.counts.lock().unwrap();
         assert_eq!((counts.crops, counts.patches), (1, 1));
         assert!(counts.line().starts_with(
-            "gaze, last minute: 1 crops meshed by the NPU, 0 not answered; 1 patches read"
+            "gaze, last minute: 1 crops meshed by the NPU, 0 not answered (0 over its budget); 1 patches read"
         ));
     }
 
     #[test]
     fn no_mesh_from_the_npu_is_no_gaze_never_the_cpu_and_its_breaker_is_its_own() {
-        let mut gazer = Gazer::new(Box::new(|_| Err(Failure::Failed("hung".into()))), None);
+        let mut gazer = Gazer::new(Box::new(|_, _| Err(Failure::Failed("hung".into()))), None);
         for _ in 0..3 {
             assert_eq!(gazer.read(&offer(Instant::now())), None);
         }
@@ -367,7 +435,9 @@ mod tests {
     fn a_model_that_fails_leaves_the_meshs_gaze_and_opens_only_its_own_breaker() {
         let mut gazer = Gazer::new(
             answered(),
-            Some(Box::new(|_: &[u8]| Err(Failure::Failed("loading".into())))),
+            Some(Box::new(|_: &[u8], _| {
+                Err(Failure::Failed("loading".into()))
+            })),
         );
         let mesh_alone = Gazer::new(answered(), None)
             .read(&offer(Instant::now()))
@@ -392,7 +462,7 @@ mod tests {
         let seen = asked.clone();
         let points = points();
         let mut gazer = Gazer::new(
-            Box::new(move |_| {
+            Box::new(move |_, _| {
                 seen.fetch_add(1, Ordering::SeqCst);
                 Ok(MeshAnswer {
                     landmarks: points.clone(),
@@ -431,5 +501,103 @@ mod tests {
                 .unwrap()
                 .contains("0 crops meshed")
         );
+    }
+
+    /// Every ask ends by the deadline after its look: each waits at most
+    /// the time left, and the model is not asked with too little left (the
+    /// mesh's gaze then); lamp-npu's `rate` on the mesh is counted.
+    #[test]
+    fn each_ask_waits_only_the_time_left_before_the_next_look() {
+        let waits = Arc::new(Mutex::new(Vec::new()));
+        let (kept, mesh_points) = (waits.clone(), points());
+        let slow = Duration::from_millis(60);
+        let model_asked = Arc::new(AtomicUsize::new(0));
+        let asked = model_asked.clone();
+        let mut gazer = Gazer::new(
+            Box::new(move |_, wait| {
+                kept.lock().unwrap().push(wait);
+                std::thread::sleep(slow);
+                Ok(MeshAnswer {
+                    landmarks: mesh_points.clone(),
+                    took: slow,
+                })
+            }),
+            Some(Box::new(move |_: &[u8], _| {
+                asked.fetch_add(1, Ordering::SeqCst);
+                Ok(GazeAnswer {
+                    angles: [0.0, 0.0],
+                    took: Duration::ZERO,
+                })
+            })),
+        );
+        // Offered 50 ms ago: the mesh may wait the 150 ms left; 60 ms on,
+        // about 90 left, the model is asked.
+        let read = gazer.read(&offer(Instant::now() - Duration::from_millis(50)));
+        assert!(read.is_some());
+        let first = waits.lock().unwrap()[0];
+        assert!(first <= DEADLINE - Duration::from_millis(50), "{first:?}");
+        assert!(first > Duration::from_millis(100), "{first:?}");
+        assert_eq!(model_asked.load(Ordering::SeqCst), 1);
+        // Offered 100 ms ago, with a 95-ms mesh: 5 ms or less left, the
+        // model not asked, the mesh's gaze alone, counted.
+        let mut slower = Gazer::new(
+            Box::new({
+                let points = points();
+                move |_, _| {
+                    std::thread::sleep(Duration::from_millis(95));
+                    Ok(MeshAnswer {
+                        landmarks: points.clone(),
+                        took: Duration::ZERO,
+                    })
+                }
+            }),
+            Some(Box::new(|_: &[u8], _| {
+                panic!("asked with too little time left")
+            })),
+        );
+        assert!(
+            slower
+                .read(&offer(Instant::now() - Duration::from_millis(100)))
+                .is_some()
+        );
+        assert_eq!(slower.counts.lock().unwrap().patches_late, 1);
+        // lamp-npu's `rate` on the gaze's mesh, counted as such.
+        let mut rated = Gazer::new(Box::new(|_, _| Err(Failure::Refused("rate".into()))), None);
+        assert_eq!(rated.read(&offer(Instant::now())), None);
+        let counts = rated.counts.lock().unwrap();
+        assert_eq!((counts.crops_unanswered, counts.crops_rate), (1, 1));
+        assert!(counts.line().contains("1 not answered (1 over its budget)"));
+        assert!(
+            !rated.mesh_breaker.is_open(Instant::now()),
+            "rate never opens it"
+        );
+    }
+
+    /// The look's minute report never waits for the gaze's thread: the
+    /// counts' lock is not held through an ask, however long it takes.
+    #[test]
+    fn the_minute_report_never_waits_for_a_slow_ask() {
+        let points = points();
+        let mut worker = Worker::with(Gazer::new(
+            Box::new(move |_, _| {
+                std::thread::sleep(Duration::from_millis(400));
+                Ok(MeshAnswer {
+                    landmarks: points.clone(),
+                    took: Duration::ZERO,
+                })
+            }),
+            None,
+        ))
+        .unwrap();
+        worker.offer(offer(Instant::now()));
+        std::thread::sleep(Duration::from_millis(50));
+        let began = Instant::now();
+        let line = worker.report(Instant::now() + REPORT_EVERY);
+        assert!(
+            began.elapsed() < Duration::from_millis(50),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(line.is_some());
     }
 }

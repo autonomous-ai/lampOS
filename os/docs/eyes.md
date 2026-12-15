@@ -3402,15 +3402,20 @@ and it is never said.
   datagram, it offers its largest face and the frame at its own size (the
   look's own decode, shared, never copied) to the gaze's thread, and goes
   on. Only the newest offer is kept; one taken more than 120 ms after its
-  look is dropped (counted), so the gaze's asks fall between looks, never
-  on the next one's `faces`. The gaze read comes back by the next look,
+  look is dropped (counted), and every ask of it ends by 200 ms after its
+  look (each waits only the time left, and the model is not asked with
+  under 10 ms left: the mesh's gaze then, counted), so the gaze's asks are
+  off lamp-npu's socket before the next look's, 250 ms on. Its counts are
+  added under their lock only once a read is done, so the look's minute
+  report never waits for an ask. The gaze read comes back by the next look,
   which votes it at its own look's time: a face's first `looking` comes a
   look later than if the look waited for it, and no look waits for it.
 - **The gaze.** On that thread the face is cut again, from the frame at
   its own size (`mesh::crop_full`, about 80 px between the eyes at the desk
   where the picture has 20), and meshed by lamp-npu's `gaze_mesh` alone:
-  the mesh's model on its own op and heat budget, one crop each 250 ms, so
-  it never spends the mouth's `mesh` (npu.md). Never on the CPU; a face
+  the mesh's model on its own op and heat budget, one crop each 200 ms at
+  `ok` (under the looks' 250 ms, so a look's jitter never meets it), so it
+  never spends the mouth's `mesh` (npu.md). Never on the CPU; a face
   under `MESH_LEAST_EYES_PX` (12 px in the picture) or a crop the NPU
   doesn't answer gives no gaze that look. From the mesh: the head's pose
   (its steady points fitted to MediaPipe's canonical face) and where each
@@ -3421,10 +3426,12 @@ and it is never said.
   15 Dec 2026), and its two angles join the mesh's. The thread has its own
   breakers, `gaze_mesh` and `gaze` (three failures in a row, 30 s), apart
   from the look's: a failing gaze never sends the faces or the mouth's
-  mesh to the CPU. Each minute the journal says `gaze, last minute: N
-  crops meshed by the NPU, M not answered; P patches read by the gaze
-  model, Q not answered; L offers too late, S faces too small; a gaze p50
-  A p95 B ms; NPU failed: …`. A linear map, fitted on MPIIFaceGaze,
+  mesh to the CPU; lamp-npu's `busy` while a model loads, and its `rate`,
+  never count toward them. Each minute the journal says `gaze, last
+  minute: N crops meshed by the NPU, M not answered (R over its budget); P
+  patches read by the gaze model, Q not answered; L offers too late, D
+  patches past the deadline, S faces too small; a gaze p50 A p95 B ms; NPU
+  failed: …`. A linear map, fitted on MPIIFaceGaze,
   gives the gaze's angle from the ray to the camera; the mesh's alone when
   the model doesn't answer or isn't fetched yet. The camera's focal length
   is its datasheet's 78 degrees across (`gaze::FOCAL_SHARE`; no measured

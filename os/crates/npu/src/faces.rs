@@ -616,7 +616,8 @@ pub struct Config {
     pub mesh_each: [Duration; 3],
     /// The gaze's mesh's own budget (`gaze_mesh`, the same model on the face
     /// cut from the frame at its own size), apart from the mouth's: one
-    /// crop each 250 ms, 1 s and 4 s, as the gaze's.
+    /// crop each 200 ms, 1 s and 4 s, as the gaze's (under the looks' 250 ms
+    /// at ok, so a look's jitter never meets it).
     pub gaze_mesh_each: [Duration; 3],
     /// The mesh model's size and SHA-256: [`MESH_MODEL_BYTES`] and
     /// [`MESH_MODEL_SHA256`].
@@ -643,8 +644,9 @@ pub struct Config {
     pub asd_visual_sha256: String,
     pub asd_audio_bytes: u64,
     pub asd_audio_sha256: String,
-    /// The gaze's own budget at ok, warm and hot: one patch each 250 ms,
-    /// 1 s and 4 s (the eyes ask one a look, at most four a second).
+    /// The gaze's own budget at ok, warm and hot: one patch each 200 ms,
+    /// 1 s and 4 s (the eyes ask one a look, at most four a second, 250 ms
+    /// apart give or take a look's jitter).
     pub gaze_each: [Duration; 3],
     /// The gaze model's size and SHA-256: [`GAZE_MODEL_BYTES`] and
     /// [`GAZE_MODEL_SHA256`].
@@ -671,7 +673,7 @@ impl Default for Config {
                 Duration::from_millis(500),
             ],
             gaze_mesh_each: [
-                Duration::from_millis(250),
+                Duration::from_millis(200),
                 Duration::from_secs(1),
                 Duration::from_secs(4),
             ],
@@ -694,7 +696,7 @@ impl Default for Config {
             asd_audio_bytes: ASD_AUDIO_MODEL_BYTES,
             asd_audio_sha256: ASD_AUDIO_MODEL_SHA256.to_owned(),
             gaze_each: [
-                Duration::from_millis(250),
+                Duration::from_millis(200),
                 Duration::from_secs(1),
                 Duration::from_secs(4),
             ],
@@ -1579,14 +1581,7 @@ impl Faces {
         // here: until then, `unavailable` (with no aside thread, as in a
         // test that asks without serving, it is loaded here).
         if slot.spec.aside && net.is_none() && self.nudge_aside() {
-            return Err(Refused::new(
-                "unavailable",
-                format!(
-                    "the {} model is not loaded yet: it loads beside the looks",
-                    slot.spec.op
-                ),
-                Some(ASIDE_RETRY),
-            ));
+            return Err(self.aside_refusal(slot, now));
         }
         let loaded = self.loaded(slot, &mut net, now)?;
         // Light-ASD's encoders wait for the NPU: at most a look's run, a few
@@ -1674,6 +1669,47 @@ impl Faces {
         } else {
             &self.asd_running
         }
+    }
+
+    /// Why an op asked beside the looks is not run, its model not loaded:
+    /// `busy` while its load or its Store fetch is under way or due, so the
+    /// eyes' breaker never counts it (an ask after lamp-npu starts, with a
+    /// face in view, would otherwise keep the gaze off for its cool-off);
+    /// `unavailable`, counted, after a load or fetch failed, until it is
+    /// tried again.
+    fn aside_refusal(&self, slot: &Slot, now: Instant) -> Refused {
+        let op = slot.spec.op;
+        if let Some((why, retry_at)) = slot.failed.lock().expect("failed").clone()
+            && now < retry_at
+        {
+            return Refused::new(
+                "unavailable",
+                format!("the {op} model is unavailable: {why}"),
+                Some(retry_at - now),
+            );
+        }
+        // A Store model's fetch: the gaze's mesh's is the mesh's.
+        let fetch = match (&slot.origin, op) {
+            (Origin::Store, GAZE_MESH_OP) => self.mesh.as_ref(),
+            (Origin::Store, _) => Some(slot),
+            _ => None,
+        };
+        if let Some(fetch) = fetch
+            && let Fetching::Waiting { why, retry_at, .. } =
+                &*fetch.fetching.lock().expect("fetching")
+            && now < *retry_at
+        {
+            return Refused::new(
+                "unavailable",
+                format!("the {op} model is unavailable: {why}"),
+                Some(*retry_at - now),
+            );
+        }
+        Refused::new(
+            "busy",
+            format!("the {op} model is not loaded yet: it loads beside the looks"),
+            Some(ASIDE_RETRY),
+        )
     }
 
     /// The watchdog's clock for the thread that loads `slot`'s model: the
