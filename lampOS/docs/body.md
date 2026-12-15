@@ -2385,6 +2385,43 @@ Whether a folded lamp-52e6 should have its own window: #710's answer is a
 lamp's own `--pitch-window` (#719, task 38), in lamp-52e6's unit since
 2026-10-14 20:43.
 
+## Who may ask: `senders` (goal 9)
+
+The body reads requests (a mood, a gesture, a move sent whole) from the mood
+socket and from the bus topic `body/request`. Neither is trusted by what its
+payload says: the socket passes each sender's credentials (`SO_PASSCRED`) and the
+topic's subscriber is told the sender the kernel named for each datagram
+(`Bus::subscribe_passing_senders`, docs/bus.md). The sender's unit is read from
+its cgroup; the cache is keyed by the process id and its start time, so an id
+given to another process is looked up again (a lamp's 5.15 kernel has no
+`SO_PASSPIDFD`).
+
+| Sender | A mood or a named gesture | A move sent whole | Priority it may claim | `replace` |
+|---|---|---|---|---|
+| root (`lamp-voice` runs as root today, and so does every root tool: they get the voice's rights, no more) | yes | no | conversation | no |
+| `lamp-voice` as `lampos`, should it ever | yes | no | conversation | no |
+| `lamp-control`, `lamp-skills` as `lampos` | yes | yes | conversation (what a request with no priority gets today) | yes |
+| `lamp-addons` as `lampos` | yes | no | idle | no |
+| anyone else, or no sender named | no | no | | |
+
+A request from a sender that cannot be named (no credentials, a unit that cannot
+be read, a kept value on the topic) is dropped and counted, never let through.
+A claim above the sender's ceiling (the payload's `priority` or `replace`) is
+lowered to it. The journal says what was turned away as one line a minute, as
+numbers and never a payload: `requests turned away in the last minute: 2 no
+sender named, 1 sender's user not served, 3 claims lowered to the sender's
+ceiling`. `source` in a payload is a label for the journal, never a right.
+
+One step reads at most 32 requests from the socket and 16 from the topic, each
+side leaving the other its share, so a stop, a hand on the lamp and a let-go in
+the same step wait for at most that many judged requests: under a flood of 2,000
+topic requests and 500 datagrams one step's intake took about 0.8 ms on a
+development box (the step is 20 ms).
+
+`--accept-own-user on` (the virtual lamp) lets in the user the body runs as with
+no unit; on a laptop, which names no sender, an unnamed datagram is then that
+user's. The body exits with it as root or as the lamp's user.
+
 ## Gestures
 
 Not yet run on a lamp. This is what the code does against simulated servos.
@@ -3178,6 +3215,7 @@ four rows, "Without it" is what `off` leaves.
 | `--lease-holder-uid N` | with `--lease-socket`: a caller running as user id N (above 0) may hold the body too, whatever its unit; for the virtual lamp only | only `lamp-control.service` as `lampos`, or root | a user id above 0, given once, and only with `--lease-socket` |
 | `--hold-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: while the file's first word is `held`, the head's pitch is taken as held by a hand (see "Test input: --hold-from" under "Giving way to a hand") | off: only a joint that gave way is a hand. No product unit passes it | an absolute file; `held`, or anything else for no hand |
 | `--reach-map-owner-self on` | with the reach map: the map file may be owned by this body's own user instead of root (still never writable by anyone else); for the virtual lamp only (`lamp-sim` writes its own map), no product unit passes it, pinned by `nothing_deployed_passes_a_test_flag` | root's file only | on or off |
+| `--accept-own-user on` | the mood socket and `body/request` also let in requests from the user the body runs as, with no unit named ("Who may ask" below); for the virtual lamp only (`lamp-sim` passes it). The body exits with it as root or as the lamp's user, so no product unit can carry it | off: root, and `lampos` as one of the four parts |
 | `--sleep-from ABSOLUTE_FILE` | a test input, for a lamp's ROW of a fold for safety with no person there: while the file's first word is `asleep`, the lamp is taken as put to sleep by a hand on its head (it folds; the lease is lost `asleep`), as `LAMP_HEAD_TOUCH`'s sleep does; another word or no file is not | not put to sleep by a test | an absolute file |
 | `--miss-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: each write of the file whose first words are `miss N` (N from 1 to 25) makes the next N reads of the servos fail where a read with no reply fails (see "Test input: --miss-from" under "Giving way to a hand") | off: only the wire misses a read. No product unit passes it | an absolute file; `miss N`, or anything else for no miss |
 | `--head-stall-load LOAD` | the head pitch's stall bound, this lamp's own (see "Giving way to a hand": a head that holds more than 100 to stand) | 100 | 100 to 230 |

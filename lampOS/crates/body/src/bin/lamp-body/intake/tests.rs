@@ -390,3 +390,216 @@ fn first_and_repeated_socket_intake_latency() {
         timings.last().unwrap().as_micros()
     );
 }
+
+/// A door that judges who sent each request, on a real socket that passes
+/// credentials, and a bus beside it, all under a scratch folder.
+struct Judged {
+    door: Door,
+    path: PathBuf,
+    bus: Bus,
+    _root: Scratch,
+}
+
+fn ourselves() -> u32 {
+    rustix::process::geteuid().as_raw()
+}
+
+impl Judged {
+    /// `own`: the user let in as the developer's own; the lamp's user is one
+    /// no test process runs as.
+    fn new(own: Option<u32>) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let root = Scratch(PathBuf::from(format!(
+            "/tmp/body-senders-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )));
+        std::fs::create_dir_all(&root.0).unwrap();
+        let path = root.0.join("mood.sock");
+        let socket = lamp_ipc::caller::bind_passing_credentials(&path).unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let door = Door::judging(
+            socket,
+            Reporter::default(),
+            crate::senders::Judge::new(Some(u32::MAX - 1), own),
+        );
+        let bus = Bus::new(root.0.join("bus")).unwrap();
+        Self {
+            door,
+            path,
+            bus,
+            _root: root,
+        }
+    }
+
+    fn send(&self, bytes: &[u8]) {
+        let _ = UnixDatagram::unbound().unwrap().send_to(bytes, &self.path);
+    }
+
+    fn heard(&self, buffer: &mut [u8]) -> Heard {
+        let moves = lamp_body::moves::Loaded::default();
+        let mut sent = lamp_body::moves::Sent::default();
+        self.door
+            .mood(buffer, &moves, &mut sent, false, None)
+            .unwrap()
+            .heard
+    }
+}
+
+const LISTENING: &[u8] = br#"{"mood":"listening","level":3}"#;
+
+#[test]
+fn a_user_the_body_does_not_serve_is_dropped_and_counted_never_let_through() {
+    let test = Judged::new(None);
+    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    test.send(LISTENING);
+    assert!(
+        matches!(test.heard(&mut buffer), Heard::Dropped(why) if why.contains("does not serve"))
+    );
+    let line = test
+        .door
+        .said(Instant::now() + Duration::from_secs(61))
+        .unwrap();
+    assert!(line.contains("1 sender's user not served"), "{line}");
+    assert!(!line.contains("listening"), "a count, never the payload");
+}
+
+#[test]
+fn the_developers_own_user_is_let_in_when_the_body_was_told_to() {
+    let test = Judged::new(Some(ourselves()));
+    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    test.send(LISTENING);
+    assert!(matches!(
+        test.heard(&mut buffer),
+        Heard::Mood(Mood::Listening, 3)
+    ));
+    assert_eq!(
+        test.door.said(Instant::now() + Duration::from_secs(61)),
+        None
+    );
+}
+
+#[test]
+fn a_request_on_the_topic_is_judged_by_its_senders_credentials() {
+    for (own, served) in [(None, false), (Some(ourselves()), true)] {
+        let test = Judged::new(own);
+        let mut requests = Requests::on(&test.bus).unwrap();
+        let mut publisher = test
+            .bus
+            .publisher(Requests::TOPIC, lamp_bus::Kind::Event, "voice")
+            .unwrap();
+        publisher
+            .publish_bytes(1, lamp_bus::JSON, LISTENING)
+            .unwrap();
+        let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+        let (length, peer) = requests.next(&mut buffer).unwrap().unwrap();
+        assert_eq!(
+            peer,
+            Some(Peer {
+                pid: std::process::id(),
+                uid: ourselves()
+            }),
+            "the kernel's word for who published"
+        );
+        let moves = lamp_body::moves::Loaded::default();
+        let mut sent = lamp_body::moves::Sent::default();
+        let heard = test
+            .door
+            .mood_from(&buffer[..length], peer, &moves, &mut sent, false, None)
+            .unwrap()
+            .heard;
+        assert_eq!(matches!(heard, Heard::Mood(Mood::Listening, 3)), served);
+    }
+}
+
+/// A value the topic kept (a file) names no sender: dropped, never let in.
+#[test]
+fn a_request_that_comes_with_no_sender_named_is_dropped() {
+    let test = Judged::new(Some(ourselves()));
+    let mut publisher = test
+        .bus
+        .publisher(Requests::TOPIC, lamp_bus::Kind::Latest, "voice")
+        .unwrap();
+    publisher
+        .publish_bytes(1, lamp_bus::JSON, LISTENING)
+        .unwrap();
+    // Subscribing after: the value comes from the kept file.
+    let mut requests = Requests::on(&test.bus).unwrap();
+    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let (length, peer) = requests.next(&mut buffer).unwrap().unwrap();
+    assert_eq!(peer, None);
+    let moves = lamp_body::moves::Loaded::default();
+    let mut sent = lamp_body::moves::Sent::default();
+    let heard = test
+        .door
+        .mood_from(&buffer[..length], peer, &moves, &mut sent, false, None)
+        .unwrap()
+        .heard;
+    assert!(matches!(heard, Heard::Dropped(_)));
+}
+
+/// A flood on the topic and on the socket: one step's intake reads at most
+/// its bound from each, so what else a step does (a stop, a hand on the
+/// lamp, a let-go) waits for at most that many judged requests, and the rest
+/// of the flood is left for later steps.
+#[test]
+fn a_flood_on_the_topic_and_the_socket_is_bounded_per_step() {
+    let test = Judged::new(Some(ourselves()));
+    let mut requests = Requests::on(&test.bus).unwrap();
+    let mut publisher = test
+        .bus
+        .publisher(Requests::TOPIC, lamp_bus::Kind::Event, "voice")
+        .unwrap();
+    for seq in 1..=2_000u64 {
+        let _ = publisher.publish_bytes(seq, lamp_bus::JSON, LISTENING);
+    }
+    for _ in 0..500 {
+        test.send(LISTENING);
+    }
+    let moves = lamp_body::moves::Loaded::default();
+    let mut sent = lamp_body::moves::Sent::default();
+    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let mut steps = Vec::new();
+    for _ in 0..5 {
+        let (mut from_socket, mut from_topic) = (0, 0);
+        let started = Instant::now();
+        let mut socket_done = false;
+        for round in 0..(SOCKET_EACH_STEP + TOPIC_EACH_STEP) {
+            let socket = round < SOCKET_EACH_STEP && !socket_done;
+            if socket {
+                match test.door.mood(&mut buffer, &moves, &mut sent, false, None) {
+                    Ok(_) => from_socket += 1,
+                    Err(_) => socket_done = true,
+                }
+            } else {
+                match requests.next(&mut buffer).unwrap() {
+                    Some((length, peer)) => {
+                        test.door
+                            .mood_from(&buffer[..length], peer, &moves, &mut sent, false, None)
+                            .unwrap();
+                        from_topic += 1;
+                    }
+                    None => break,
+                }
+            }
+        }
+        steps.push(started.elapsed());
+        assert_eq!(
+            (from_socket, from_topic),
+            (SOCKET_EACH_STEP, TOPIC_EACH_STEP)
+        );
+    }
+    steps.sort_unstable();
+    eprintln!(
+        "body intake under a flood of 2,000 topic requests and 500 datagrams: one step's intake, judged, 5 steps: median={}us max={}us",
+        steps[2].as_micros(),
+        steps[4].as_micros()
+    );
+    // The body's step is 20 ms: a whole flooded step's intake, judged, takes
+    // a small part of it.
+    assert!(
+        steps[4] < Duration::from_millis(10),
+        "a flooded step's intake took {:?}",
+        steps[4]
+    );
+}
