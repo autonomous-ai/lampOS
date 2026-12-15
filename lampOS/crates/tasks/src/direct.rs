@@ -1768,6 +1768,13 @@ impl Direct {
                     began.elapsed().as_millis(),
                     crate::one_session::nth(turns)
                 );
+                crate::brain_bus::turn(
+                    self.engine,
+                    agent,
+                    turn.kind,
+                    turn.message.len(),
+                    began.elapsed(),
+                );
             }
             Err(error) => self.send_failed(agent, &turn.task_id, error),
         }
@@ -2103,16 +2110,38 @@ impl Direct {
             }
             Err(error) => Some((End::Failed(error.to_string()), None)),
         };
+        // Its copy on the bus (`brain_bus`): a queue tried, never waited on.
         if let Some(run) = inner.find_mut(agent) {
+            let kind = run.kind;
             match ended {
                 Some((end, last)) => {
+                    let (outcome, bytes) = match &end {
+                        End::Answered(text) => ("answered", text.len()),
+                        End::Failed(why) if why == lamp_agent_gateway::DROPPED => ("lost", 0),
+                        End::Failed(_) => ("failed", 0),
+                        End::Aborted => ("aborted", 0),
+                        End::Stopped => ("stopped", 0),
+                        End::Abandoned => ("abandoned", 0),
+                    };
                     run.progress = last.or(progress).or(run.progress.take());
+                    let took = run
+                        .sent_at
+                        .and_then(|at| at.elapsed().ok())
+                        .unwrap_or_default();
+                    let tools = run
+                        .progress
+                        .as_ref()
+                        .map_or(0, |progress| progress.tools_done);
+                    crate::brain_bus::reply(self.engine, agent, kind, outcome, bytes, took, tools);
                     // A cancel's end stays the one told.
                     run.end.get_or_insert(end);
                 }
                 None => {
-                    if progress.is_some() {
-                        run.progress = progress;
+                    if let Some(progress) = progress {
+                        if crate::brain_bus::run_changed(run.progress.as_ref(), &progress) {
+                            crate::brain_bus::run(self.engine, agent, kind, &progress);
+                        }
+                        run.progress = Some(progress);
                     }
                 }
             }

@@ -5679,7 +5679,7 @@ fn random_id() -> io::Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
+pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
     let at_us = (now.tv_sec.max(0) as u64)
         .saturating_mul(1_000_000)
@@ -6378,6 +6378,11 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // The brain's hops mirrored on the bus (#10724 step 3), off every
+    // turn's path: a failure here leaves them off, never the part.
+    if let Err(error) = crate::brain_bus::start(&bus) {
+        eprintln!("tasks: brain mirrors off: {error}");
+    }
     let mut diagnostic =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "tasks")?;
     // Without `--progress` the topic is not touched at all.
