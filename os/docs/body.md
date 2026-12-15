@@ -1863,9 +1863,14 @@ The camera is in the head, so turning toward a face moves the picture too.
 The gaze (`src/gaze.rs`) therefore works in small corrections with stillness
 between them:
 
-- A sight counts only if no joint has been asked to move for 0.4 s, the lamp
-  is listening or speaking, and it is not folded or folding. A picture taken
-  while the head moved shows where the face was.
+- A sight counts only if no joint has been asked to move for 0.4 s and the
+  lamp is not folded or folding. A picture taken while the head moved shows
+  where the face was.
+- The head turns only while the lamp is listening or speaking. Sights are
+  also taken while it rests or thinks, so when it begins to listen it turns
+  at once from what it already saw, with the listening pose, if the newest
+  sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
+  after the pose had settled. Not yet run on a lamp.
 - After three such sights in a row with a face in them it takes the middle
   one, across and down separately (their mean until 2026-10-13, when one
   stray face at the corner of a picture moved lamp-4ace's head).
