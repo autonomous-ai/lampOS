@@ -1,5 +1,6 @@
 //! How light the camera's picture is (`eyes/light`): the eyes say it while
-//! they look, once a second and at once when it changes much, so the lamp
+//! they look, once each second of the clock and at once when it changes
+//! much, so the lamp
 //! knows the room's light without anyone reading a picture. One number: the
 //! mean luma of the picture each look is made from; no picture, no place, no
 //! person. The eyes use it themselves for their second look at a dark
@@ -23,8 +24,8 @@ impl EyesLight {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "eyes/light";
 
-    /// The newest replaces the last: once a second while the eyes look, and
-    /// at once when the light changes much; nothing while the camera is
+    /// The newest replaces the last: once each second of the clock while the
+    /// eyes look, and at once when the light changes much; nothing while the camera is
     /// shut, so the last runs out in 3 s.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

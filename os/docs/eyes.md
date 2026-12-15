@@ -951,15 +951,31 @@ second row and column. In office light the camera holds it near 120.
   face; Q lifted, G found a face`.
 - **The light on the bus**, with `LAMP_BUS=on`: `eyes/light`
   (`pai_msgs::EyesLight`, `{"luma": 23.4}`, [msgs.md](msgs.md)) at the
-  first look after the camera opens, then once a second, and at once when
-  the luma moves by a fifth or more (at least 3 levels) from what was last
-  said. Nothing is said while the camera is shut, and the last value runs
+  first look after the camera opens, then at the first look of each second
+  of the clock, and at once when the luma moves by a fifth or more (at least
+  3 levels) from what was last said. So each second the eyes look has it. Nothing is said while the camera is shut, and the last value runs
   out in 3 s. One number: no picture, place or person.
-- **What it costs** (`examples/dark_cost.rs`, on a loaded M1 Max, p50; it
-  runs on a lamp too, and the lamp is about 3 to 5 times slower): every
-  look, the luma and whether the light is due, 26 us; a lifted look, the
-  lift besides, 52 us. No detector run and no NPU ask is added. That is
-  about 0.01% of a core here at 4 looks a second, under 0.1% on the lamp.
+- **What it costs** (`examples/dark_cost.rs`, p50; the dim light kit runs
+  it on the lamp):
+
+  | Work | lamp-6baf | This Mac (loaded) |
+  |---|---|---|
+  | Every look: the luma, and whether the light is due | 91 us | 24 us |
+  | A lifted look, besides: the lifted copy | 0.7 ms as first written (a copy, then a pass); now one pass | 0.03 ms |
+  | Saying `eyes/light`, once a second | not yet measured there | 0.35 ms |
+
+  - No detector run and no NPU ask is added: a lifted look takes a plain
+    look's place.
+  - **In normal light** that is about 0.3 ms of a second at 3 looks a
+    second, plus the saying: well under 0.1% of a core.
+  - **In the dark,** at most 4 lifted looks a second add about 3 ms: about
+    0.3% of a core.
+  - **Measured against the base** on lamp-6baf (15 Dec 16:35, a lit room,
+    so no lifted look ran): +0.3 and +0.9 points of a core with no face in
+    view, and +4.1 to +8.2 with a face. The base's block ran first and the
+    branch's second, so the board's warming and the room's speech (which
+    drives Light-ASD) fell on the branch alone. The kit now runs base,
+    branch, branch, base, and keeps the board's temperature and clock.
 - **What it gains** (lamp-vision-evals `data/dim-light-20261215`, the
   eyes' own path offline, YuNet under tract standing in for the NPU's):
   - **Desk recordings darkened in software** (150 seconds with someone at

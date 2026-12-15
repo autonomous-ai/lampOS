@@ -2563,7 +2563,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 // look, one detector run, as before.
                 let light = pai_eyes::dark::luma(&picture);
                 if let Some(out) = light_out.as_mut() {
-                    let _ = out.looked(pai_ipc::monotonic_us(), light);
+                    let now_s = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |since| since.as_secs());
+                    let _ = out.looked(pai_ipc::monotonic_us(), now_s, light);
                 }
                 let lifted = if lift.now(light) {
                     pai_eyes::dark::lifted(&picture, light)

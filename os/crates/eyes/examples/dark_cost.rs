@@ -5,7 +5,9 @@
 //!
 //! - every look: the picture's luma (`dark::luma`), and whether its light is
 //!   due on `eyes/light` (`dark::light_due`);
-//! - a lifted look, besides: the lifted copy (`dark::lifted`).
+//! - a lifted look, besides: the lifted copy (`dark::lifted`);
+//! - saying the light on `eyes/light` (`dark::LightOut`), once a second,
+//!   here on a bus of its own in the temporary folder, with nobody listening.
 //!
 //! No detector run and no NPU ask is added: a lifted look takes the plain
 //! look's place.
@@ -58,4 +60,18 @@ fn main() {
         std::hint::black_box(dark::lifted(&dim, luma));
     });
     println!("a lifted look: luma and the lifted copy: p50 {p50:.1} us, p95 {p95:.1} us");
+
+    let folder = std::env::temp_dir().join(format!("dark-cost-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let bus = pai_bus::Bus::new(folder.join("bus")).expect("a bus");
+    let mut out = dark::LightOut::on(&bus).expect("eyes/light");
+    let mut at = 0u64;
+    let (p50, p95) = time(rounds, || {
+        at += 1;
+        out.looked(at * 1_000_000, at, 40.0).expect("said");
+    });
+    println!("saying eyes/light: p50 {p50:.1} us, p95 {p95:.1} us");
+    drop(out);
+    let _ = std::fs::remove_dir_all(&folder);
 }

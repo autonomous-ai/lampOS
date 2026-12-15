@@ -14,8 +14,8 @@
 //! after a miss.
 //!
 //! The light is also said on `eyes/light` ([`LightOut`],
-//! [`pai_msgs::EyesLight`]): once a second while the eyes look, and at once
-//! when it changes much. One number; no picture.
+//! [`pai_msgs::EyesLight`]): once each second of the clock while the eyes
+//! look, and at once when it changes much. One number; no picture.
 use crate::{
     faces::Face,
     picture::{HEIGHT, Picture, WIDTH},
@@ -90,17 +90,22 @@ pub fn lifted_faces(found: Vec<Face>, filled: (usize, usize)) -> Vec<Face> {
 /// The picture lifted, or none if it is not dark: every value multiplied by
 /// [`gain`], rounded and held at 255, so each stays a whole number from 0
 /// to 255 as the NPU's bytes need (`npu::frame_bytes`). The spare rows stay
-/// black.
+/// black. One pass makes the copy, each value multiplied, rounded and held
+/// (a copy, then a pass over it, took 0.79 ms on lamp-6baf).
 pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
     if !is_dark(luma) {
         return None;
     }
     let by = gain(luma);
-    let mut lifted = picture.clone();
-    for value in &mut lifted.planes {
-        *value = (*value * by).round().min(255.0);
-    }
-    Some(lifted)
+    let planes = picture
+        .planes
+        .iter()
+        .map(|value| (value * by).round().min(255.0))
+        .collect();
+    Some(Picture {
+        planes,
+        filled: picture.filled,
+    })
 }
 
 /// Which picture the next look is made from: the plain one, or, after a
@@ -206,22 +211,23 @@ impl Counts {
     }
 }
 
-/// When the light is said again: a second after it last was.
-pub const SAY_EVERY_US: u64 = 1_000_000;
 /// At once when it moves this far from what was last said: a fifth of it,
 /// and at least this many levels.
 pub const CHANGE_SHARE: f32 = 0.2;
 pub const CHANGE_LEAST: f32 = 3.0;
 
-/// Whether the light is due to be said at `now_us`, after `said` (when, and
-/// what) since the camera opened: the first look, a second on, or a real
-/// change.
-pub fn light_due(said: Option<(u64, f32)>, now_us: u64, luma: f32) -> bool {
+/// Whether the light is due to be said in the clock's second `now_s`, after
+/// `said` (the second it was last said in, and what) since the camera
+/// opened: the first look, the first look of each new second of the clock,
+/// or a real change. Once each second of the clock, not each second since
+/// the last: at 3 looks a second, a second since the last fell 1.33 s on
+/// about half the times, and one second in seven went without (lamp-6baf,
+/// 15 Dec).
+pub fn light_due(said: Option<(u64, f32)>, now_s: u64, luma: f32) -> bool {
     match said {
         None => true,
-        Some((at_us, last)) => {
-            now_us.saturating_sub(at_us) >= SAY_EVERY_US
-                || (luma - last).abs() >= (CHANGE_SHARE * last).max(CHANGE_LEAST)
+        Some((at_s, last)) => {
+            now_s != at_s || (luma - last).abs() >= (CHANGE_SHARE * last).max(CHANGE_LEAST)
         }
     }
 }
@@ -260,16 +266,17 @@ impl LightOut {
             .ok()
     }
 
-    /// A look was made at a picture of this luma, at `now_us`: said if due.
-    pub fn looked(&mut self, now_us: u64, luma: f32) -> io::Result<()> {
-        if !light_due(self.said, now_us, luma) {
+    /// A look was made at a picture of this luma, at `now_us` (monotonic),
+    /// in the clock's second `now_s`: said if due.
+    pub fn looked(&mut self, now_us: u64, now_s: u64, luma: f32) -> io::Result<()> {
+        if !light_due(self.said, now_s, luma) {
             return Ok(());
         }
         let light = pai_msgs::EyesLight {
             luma: (luma.clamp(0.0, 255.0) * 10.0).round() / 10.0,
         };
         self.out.publish_json(now_us, &light)?;
-        self.said = Some((now_us, luma));
+        self.said = Some((now_s, luma));
         Ok(())
     }
 
@@ -431,18 +438,18 @@ mod tests {
     }
 
     #[test]
-    fn the_light_is_said_at_once_then_each_second_or_on_a_real_change() {
+    fn the_light_is_said_once_each_second_of_the_clock_or_on_a_real_change() {
         assert!(light_due(None, 0, 120.0));
-        let said = Some((1_000_000, 100.0));
-        assert!(!light_due(said, 1_500_000, 104.0));
-        assert!(light_due(said, 2_000_000, 100.0));
+        let said = Some((1_000, 100.0));
+        assert!(!light_due(said, 1_000, 104.0), "the same second");
+        assert!(light_due(said, 1_001, 100.0), "the next second");
         // A fifth of 100 is a real change; less is not.
-        assert!(light_due(said, 1_200_000, 79.0));
-        assert!(!light_due(said, 1_200_000, 81.0));
+        assert!(light_due(said, 1_000, 79.0));
+        assert!(!light_due(said, 1_000, 81.0));
         // In the dark a change of three levels is.
-        let dark = Some((1_000_000, 8.0));
-        assert!(light_due(dark, 1_100_000, 11.0));
-        assert!(!light_due(dark, 1_100_000, 10.0));
+        let dark = Some((1_000, 8.0));
+        assert!(light_due(dark, 1_000, 11.0));
+        assert!(!light_due(dark, 1_000, 10.0));
     }
 
     #[test]
@@ -465,8 +472,8 @@ mod tests {
     }
 
     /// The light said on eyes/light, as the eyes say it: at the first look,
-    /// rounded to a tenth, then not again within the second unless it moves
-    /// much, and nothing when the camera closes (the last runs out).
+    /// rounded to a tenth, then not again within the clock's second unless
+    /// it moves much, and nothing when the camera closes (the last runs out).
     #[test]
     fn the_light_is_said_on_the_bus() {
         let directory = std::env::temp_dir().join(format!(
@@ -483,21 +490,21 @@ mod tests {
         let mut out = LightOut::on(&bus).unwrap();
         assert_eq!(said(), None);
         let at = pai_ipc::monotonic_us();
-        out.looked(at, 23.46).unwrap();
+        out.looked(at, 5_000, 23.46).unwrap();
         assert_eq!(said(), Some(23.5));
-        out.looked(at + 200_000, 24.0).unwrap();
+        out.looked(at + 200_000, 5_000, 24.0).unwrap();
         assert_eq!(
             said(),
             Some(23.5),
-            "within the second, a small change waits"
+            "within the clock's second, a small change waits"
         );
-        out.looked(at + 300_000, 12.0).unwrap();
+        out.looked(at + 300_000, 5_000, 12.0).unwrap();
         assert_eq!(said(), Some(12.0), "a real change at once");
-        out.looked(at + 1_400_000, 12.5).unwrap();
-        assert_eq!(said(), Some(12.5), "a second on");
+        out.looked(at + 400_000, 5_001, 12.5).unwrap();
+        assert_eq!(said(), Some(12.5), "the next second of the clock");
         out.closed();
         assert_eq!(said(), Some(12.5), "said until it runs out");
-        out.looked(at + 1_500_000, 12.4).unwrap();
+        out.looked(at + 500_000, 5_001, 12.4).unwrap();
         assert_eq!(said(), Some(12.4), "the first look after an open, at once");
         drop(out);
         std::fs::remove_dir_all(&directory).unwrap();
