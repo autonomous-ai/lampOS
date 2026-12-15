@@ -37,8 +37,9 @@ the lamp said up to 800 (`said`, `SAID_BYTES`). These copies are kept beside
 the excerpts in RAM only, never in the file. A cut answer hands on only what
 was played; an answer given up puts the person's whole line back for the next
 answer; a forget drops them with the rest. Until 15 December 2026 the journal
-got the 300- and 400-byte excerpts: on the 14-15 December corpus night 54 of 4,137 stored
-answers were exactly 400 bytes and none longer, and a "what do you know about
+got the 300- and 400-byte excerpts: in the kit-corpus17f row batches of 10-15 December (192 runs,
+`kit-corpus17f/out-rowbatch-*/answers.tsv`) 54 of 4,137 stored answers were exactly
+400 bytes, 23 more 397-399, and none longer, and a "what do you know about
 me" answer lost its last facts mid-word, so a later recall never had them.
 
 ### The latest spoken turn in second-route chat (8 December 2026)

@@ -63,7 +63,8 @@ const LAMP_BYTES: usize = 400;
 /// past the [`LAMP_BYTES`] a new session is told. Cut at [`LAMP_BYTES`], a
 /// long answer ("what do you know about me") lost its end from memory, so a
 /// later recall never had it (54 of 4,137 stored answers were exactly 400
-/// bytes on the 14-15 Dec corpus night, none longer). The memory's
+/// bytes, 23 more 397-399, none longer, in the kit-corpus17f row batches of
+/// 10-15 Dec, 192 runs: `kit-corpus17f/out-rowbatch-*/answers.tsv`). The memory's
 /// `pai_memory::store::SAID_BYTES`, tested against, never linked.
 const SAID_BYTES: usize = 800;
 /// The same for what the person said: the memory's own bound on an
@@ -4320,7 +4321,7 @@ mod tests {
 
     /// The memory is handed what the lamp said up to its own bound
     /// ([`SAID_BYTES`]), not the [`LAMP_BYTES`] a new session is told: on
-    /// the 14-15 Dec corpus night a "what do you know about me" answer was
+    /// the 10-15 Dec corpus row batches a "what do you know about me" answer was
     /// stored cut mid-word at byte 400, its last facts gone from memory.
     /// A cut answer hands on only what was played, and past the bound the
     /// rest is left out as the memory would.

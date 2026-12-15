@@ -13,8 +13,9 @@ trong RAM cạnh bản trích, không ghi vào tệp, và không bao giờ là b
 byte của chat. Câu trả lời bị cắt chỉ chuyển phần đã phát; câu trả lời bị bỏ
 dở trả nguyên lời người nói lại cho câu trả lời sau; lệnh quên xóa chúng cùng
 phần còn lại. Trước ngày 15 tháng 12 năm 2026, nhật ký nhận bản trích 300 và
-400 byte: đêm corpus 14-15/12 có 54
-trên 4.137 câu trả lời lưu đúng 400 byte và không câu nào dài hơn, và một câu
+400 byte: trong các đợt row batch kit-corpus17f 10-15/12 (192 lần chạy,
+`kit-corpus17f/out-rowbatch-*/answers.tsv`) có 54 trên 4.137 câu trả lời lưu đúng
+400 byte, 23 câu khác 397-399 byte và không câu nào dài hơn, và một câu
 trả lời "bạn biết gì về tôi" mất các ý cuối giữa chừng một từ, nên lần nhớ lại
 sau không bao giờ có chúng. Riêng tuyến thoại thứ hai giữ thêm trong
 RAM một lượt người dùng đã được chấp nhận và một lượt vừa được trả lời; mỗi
