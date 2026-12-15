@@ -1,5 +1,5 @@
 {
- "made_by": "lamp-vision-evals/tools/gestures/export_rust.py on clf-v2.npz: HaGRID test-split hands (the lamp's palm and landmark path, float64), their landmarks in the picture's pixels and the net's chances (other, thumbs_up, index_up, open_palm)",
+ "made_by": "lamp-vision-evals/tools/gestures/export_rust.py on clf-v3.npz: HaGRID test-split hands (the lamp's palm and landmark path, float64), their landmarks in the picture's pixels and the net's chances (other, thumbs_up, index_up, open_palm)",
  "cases": [
   {
    "id": "477750bf-f8b5-472c-b003-15ebaa727ec1",
@@ -112,9 +112,9 @@
     ]
    ],
    "chances": [
-    0.999524,
+    0.998751,
     0.0,
-    0.000476,
+    0.001249,
     0.0
    ]
   },
@@ -229,9 +229,9 @@
     ]
    ],
    "chances": [
-    1.0,
+    0.999998,
     0.0,
-    0.0,
+    2e-06,
     0.0
    ]
   },
@@ -463,8 +463,8 @@
     ]
    ],
    "chances": [
-    0.003401,
-    0.996599,
+    0.000115,
+    0.999885,
     0.0,
     0.0
    ]
@@ -580,8 +580,8 @@
     ]
    ],
    "chances": [
-    4.4e-05,
-    0.999956,
+    0.0,
+    1.0,
     0.0,
     0.0
    ]
@@ -697,8 +697,8 @@
     ]
    ],
    "chances": [
-    0.013241,
-    0.986759,
+    0.000921,
+    0.999079,
     0.0,
     0.0
    ]
@@ -814,9 +814,9 @@
     ]
    ],
    "chances": [
-    0.000168,
-    2.8e-05,
-    0.999804,
+    6.4e-05,
+    1.6e-05,
+    0.999921,
     0.0
    ]
   },
@@ -931,9 +931,9 @@
     ]
    ],
    "chances": [
-    1e-06,
-    1e-06,
-    0.999998,
+    0.0,
+    0.0,
+    1.0,
     0.0
    ]
   },
@@ -1048,9 +1048,9 @@
     ]
    ],
    "chances": [
-    2e-06,
     1e-06,
-    0.999997,
+    1e-06,
+    0.999999,
     0.0
    ]
   },
@@ -1165,10 +1165,10 @@
     ]
    ],
    "chances": [
-    0.007212,
+    0.014396,
     0.0,
     0.0,
-    0.992788
+    0.985604
    ]
   },
   {
@@ -1282,10 +1282,10 @@
     ]
    ],
    "chances": [
-    7.6e-05,
+    0.001577,
     0.0,
     0.0,
-    0.999924
+    0.998423
    ]
   },
   {
@@ -1399,10 +1399,10 @@
     ]
    ],
    "chances": [
-    9e-06,
+    0.000514,
     0.0,
     0.0,
-    0.999991
+    0.999486
    ]
   }
  ]

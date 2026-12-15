@@ -1,10 +1,9 @@
 //! The hand pose net: a thumbs-up and an index finger held up, read from a
 //! hand's 21 landmarks (the NPU's, [`super::Hand`]) on the CPU. The finger
 //! rules ([`super::fingers`]) said these two 1.75 and 10.5 times an hour on
-//! the desk's nobody-gesturing video, over the 1 an hour bar; this net says
-//! them 0.44 and 0 times an hour on the half of it it never learnt from
-//! (`docs/eyes.md`, "Gestures"). A raised hand's open palm stays the
-//! rules'.
+//! the desk's nobody-gesturing video, over the 1 an hour bar; this net said
+//! neither on the half of it it never learnt from (`docs/eyes.md`,
+//! "Gestures"). A raised hand's open palm stays the rules'.
 //!
 //! A small net, 63 numbers in, two hidden layers (64 and 32, ReLU) and 4
 //! chances out (other, thumbs-up, index up, open palm), 6,208
@@ -12,20 +11,22 @@
 //! made, so nothing new runs on the NPU. It was trained by
 //! `lamp-vision-evals/tools/gestures/classifier.py` on HaGRID's hands and
 //! half the desk video's, through the lamp's own palm and landmark path,
-//! with no person of HaGRID's test split among them; `export_rust.py`
-//! wrote its weights into [`weights`].
+//! with no person of HaGRID's dev or test stills, nor of the gestures kit's
+//! material, among them; `export_rust.py` wrote its weights into
+//! [`weights`] (generated, so rustfmt leaves it as written).
 //!
 //! Numbers only: landmarks in, chances out.
 use super::{Hand, Pose};
 
+#[rustfmt::skip]
 mod weights;
 
 /// What the net tells apart, in the order of its chances.
 pub const CLASSES: [&str; 4] = ["other", "thumbs_up", "index_up", "open_palm"];
 
 /// A thumbs-up or an index up is the hand's pose only when the net gives
-/// it at least this chance (chosen on the desk video's held-out half: no
-/// index up and one thumbs-up there in 2.3 hours).
+/// it at least this chance (chosen on the desk video's held-out half:
+/// neither there in 2.3 hours).
 pub const LEAST_SURE: f32 = 0.95;
 
 /// The net's 63 inputs: the 21 points from the wrist (x, y and depth), in
