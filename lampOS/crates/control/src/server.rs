@@ -2384,6 +2384,37 @@ async fn connection<S>(
                         quiet_until = tokio::time::Instant::now() + quiet;
                         continue;
                     }
+                    // An app's Autonomous API call for its owner (`account.request`): judged here against its
+                    // manifest's list. No backend is wired yet, so a checked one is answered `unavailable`.
+                    if let Some(app) = session.app_peer().cloned()
+                        && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
+                        && crate::app_account::is_ours(&frame)
+                    {
+                        let reply = if session.client().is_none() {
+                            crate::protocol::refused(
+                                frame.get("id").and_then(Value::as_u64),
+                                &crate::protocol::Error::new(
+                                    crate::protocol::ErrorCode::NoHello,
+                                    "say hello first",
+                                ),
+                            )
+                        } else {
+                            crate::app_account::answer(&app, &frame, None).unwrap_or_else(|| {
+                                crate::protocol::refused(
+                                    None,
+                                    &crate::protocol::Error::new(
+                                        crate::protocol::ErrorCode::BadRequest,
+                                        "an op has an id and a name",
+                                    ),
+                                )
+                            })
+                        };
+                        if socket.send(Message::text(reply.to_string())).await.is_err() {
+                            break;
+                        }
+                        quiet_until = tokio::time::Instant::now() + quiet;
+                        continue;
+                    }
                     // An app's live context line (`apps.context`): judged
                     // here, told to the voice on the bus, answered once told.
                     if let Some(app) = session.app_peer().cloned()
