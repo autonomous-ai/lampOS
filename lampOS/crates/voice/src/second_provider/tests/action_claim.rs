@@ -215,12 +215,15 @@ fn a_timer_claimed_with_no_call_is_held_and_asked_again() {
         true,
         heard,
         saying("Timer set. It rings at 9:39 am."),
-        vec![calling("set_timer")],
+        vec![
+            calling("set_timer"),
+            saying("Timer set. It rings at 7:52 am."),
+        ],
     );
-    assert_eq!(went.said, said(&["Timer set. It rings at 7:52 am."]));
+    assert_eq!(went.said, said(&["Timer set.", " It rings at 7:52 am."]));
     assert_eq!(
         (went.asked, went.ran.as_slice()),
-        (2, ["set_timer".to_owned()].as_slice())
+        (3, ["set_timer".to_owned()].as_slice())
     );
     assert!(told_claim(&went), "{:?}", went.notes);
     // Off: said as it came, and nothing asked again.
@@ -228,7 +231,10 @@ fn a_timer_claimed_with_no_call_is_held_and_asked_again() {
         false,
         heard,
         saying("Timer set. It rings at 9:39 am."),
-        vec![calling("set_timer")],
+        vec![
+            calling("set_timer"),
+            saying("Timer set. It rings at 7:52 am."),
+        ],
     );
     assert_eq!(went.said, said(&["Timer set.", " It rings at 9:39 am."]));
     assert_eq!((went.asked, went.ran.len()), (1, 0));
@@ -325,14 +331,10 @@ fn a_step_word_claimed_twice_with_no_call_says_it_was_not_done() {
             "{word}"
         );
         assert_eq!((went.asked, went.ran.len()), (2, 0), "{word}");
-        // Off: the step word is held and asked again as before, and the
-        // second goes unsaid: nothing at all.
-        let went = claimed(false, heard, saying(word), vec![saying(word)]);
-        assert_eq!(
-            (went.said.len(), went.asked, went.ran.len()),
-            (0, 2, 0),
-            "{word}"
-        );
+        // Without a claim check, output does not retry a step word.
+        let went = claimed(false, heard, saying(word), vec![]);
+        assert_eq!(went.said, said(&[word]));
+        assert_eq!((went.asked, went.ran.len()), (1, 0));
     }
     // A claim, then a step word: one ask again for the turn, then the line.
     let went = claimed(true, "Louder.", saying("Done."), vec![saying("Louder.")]);
@@ -353,7 +355,7 @@ fn a_step_word_claimed_twice_with_no_call_says_it_was_not_done() {
         true,
         "Louder.",
         saying("Louder."),
-        vec![calling("volume_up")],
+        vec![calling("volume_up"), saying("Louder.")],
     );
     assert_eq!(went.said, said(&["Louder."]));
     assert_eq!(went.ran, ["volume_up"]);
@@ -368,7 +370,12 @@ fn a_step_word_claimed_twice_with_no_call_says_it_was_not_done() {
 fn a_change_promised_with_no_call_is_held_and_asked_again() {
     let heard = "Lamp, make it a bit warmer.";
     let promise = "I'll warm it up a touch.";
-    let went = claimed(true, heard, saying(promise), vec![calling("light_warmer")]);
+    let went = claimed(
+        true,
+        heard,
+        saying(promise),
+        vec![calling("light_warmer"), saying("Warmer.")],
+    );
     assert_eq!(went.said, said(&["Warmer."]), "{went:?}");
     assert_eq!(went.ran, ["light_warmer"], "{went:?}");
     assert!(told_claim(&went), "{went:?}");
@@ -379,7 +386,12 @@ fn a_change_promised_with_no_call_is_held_and_asked_again() {
         "{went:?}"
     );
     assert_eq!((went.asked, went.ran.len()), (2, 0));
-    let went = claimed(false, heard, saying(promise), vec![calling("light_warmer")]);
+    let went = claimed(
+        false,
+        heard,
+        saying(promise),
+        vec![calling("light_warmer"), saying("Warmer.")],
+    );
     assert_eq!(went.said, said(&[promise]), "{went:?}");
     assert_eq!((went.asked, went.ran.len()), (1, 0));
     // Not a promise of a change: never this guard's ask. "I'll tell you
@@ -434,13 +446,13 @@ fn a_cut_in_warm_ask_answered_in_words_alone_gets_its_call() {
         "Sure, warming it up.",
         "I'm warming it up now.",
     ] {
-        // After the call's own line, a round for anything else asked.
-        let rounds = vec![calling("light_warmer"), vec![Ok(ChatEvent::Done)]];
+        // The model sees the result before confirming it.
+        let rounds = vec![calling("light_warmer"), saying("Warmer.")];
         let went = doing(true, CUT_IN_WARMER, saying(reply), rounds);
         assert_eq!(went.ran, ["light_warmer"], "{reply}: {went:?}");
         assert_eq!(went.said, said(&["Warmer."]), "{reply}: {went:?}");
         assert!(told_claim(&went), "{reply}: {went:?}");
-        let rounds = vec![calling("light_warmer"), vec![Ok(ChatEvent::Done)]];
+        let rounds = vec![calling("light_warmer"), saying("Warmer.")];
         let off = doing(false, CUT_IN_WARMER, saying(reply), rounds);
         assert_eq!(off.said, said(&[reply]), "{reply}: {off:?}");
         assert_eq!((off.asked, off.ran.len()), (1, 0), "{reply}");
@@ -655,8 +667,21 @@ fn it_turned_off_beside_a_cancel_is_said_as_it_came() {
 fn a_claim_beside_its_call_is_untouched() {
     let mut beside = vec![text("Brighter.")];
     beside.extend(calling("light_brighter"));
-    let on = claimed(true, "Make it brighter.", beside.clone(), vec![]);
-    assert_eq!(on, claimed(false, "Make it brighter.", beside, vec![]));
+    let on = claimed(
+        true,
+        "Make it brighter.",
+        beside.clone(),
+        vec![vec![Ok(ChatEvent::Done)]],
+    );
+    assert_eq!(
+        on,
+        claimed(
+            false,
+            "Make it brighter.",
+            beside,
+            vec![vec![Ok(ChatEvent::Done)]]
+        )
+    );
     assert_eq!(on.said, said(&["Brighter."]));
     assert_eq!(on.ran, ["light_brighter"]);
     // The word after the call, without the answer at once.
@@ -857,16 +882,19 @@ fn a_timer_claimed_in_other_words_with_no_call_is_held_and_asked_again() {
         let went = worded(
             "Lamp, set a timer to one minute.",
             saying(claim),
-            vec![calling("set_timer")],
+            vec![
+                calling("set_timer"),
+                saying("Timer set. It rings at 7:52 am."),
+            ],
         );
         assert_eq!(
             went.said,
-            said(&["Timer set. It rings at 7:52 am."]),
+            said(&["Timer set.", " It rings at 7:52 am."]),
             "{claim}"
         );
         assert_eq!(
             (went.asked, went.ran.as_slice()),
-            (2, ["set_timer".to_owned()].as_slice()),
+            (3, ["set_timer".to_owned()].as_slice()),
             "{claim}"
         );
         assert!(told_claim(&went), "{claim}: {:?}", went.notes);
@@ -972,15 +1000,17 @@ fn explanations_and_questions_are_said_without_an_action_retry() {
             let run =
                 |enabled| turn_with(true, enabled, true, heard, events(), vec![saying(&words)]);
             let went = run(true);
-            assert_eq!(went, run(false), "{words}, streamed={streamed}");
-            let spoken: String = went
-                .said
-                .iter()
-                .map(|part| part.strip_prefix("said:").unwrap())
-                .collect();
-            assert_eq!(spoken, words, "{words}");
-            assert_eq!((went.asked, went.ran.len()), (1, 0), "{words}");
-            assert!(!told_claim(&went), "{words}: {:?}", went.notes);
+            // Holding a possible claim can change packet boundaries, never the words.
+            for went in [run(false), went] {
+                let spoken: String = went
+                    .said
+                    .iter()
+                    .map(|part| part.strip_prefix("said:").unwrap())
+                    .collect();
+                assert_eq!(spoken, words, "{words}");
+                assert_eq!((went.asked, went.ran.len()), (1, 0), "{words}");
+                assert!(!told_claim(&went), "{words}: {:?}", went.notes);
+            }
         }
     }
 }
@@ -1191,12 +1221,15 @@ fn a_request_asked_as_a_question_is_still_judged_by_the_worded_claims() {
     let went = worded(
         "Lamp, can you set a timer for one minute?",
         saying("Timer set for one minute."),
-        vec![calling("set_timer")],
+        vec![
+            calling("set_timer"),
+            saying("Timer set. It rings at 7:52 am."),
+        ],
     );
-    assert_eq!(went.said, said(&["Timer set. It rings at 7:52 am."]));
+    assert_eq!(went.said, said(&["Timer set.", " It rings at 7:52 am."]));
     assert_eq!(
         (went.asked, went.ran.as_slice()),
-        (2, ["set_timer".to_owned()].as_slice())
+        (3, ["set_timer".to_owned()].as_slice())
     );
     assert!(told_claim(&went), "{:?}", went.notes);
     let claim = "I've kept the light on until ten.";
@@ -1290,8 +1323,24 @@ fn a_timers_length_said_stands_only_beside_a_set_that_carried_it() {
     // claims they are said, in its place.
     let mut beside = vec![text(claim)];
     beside.extend(set(300));
-    let went = |worded_on: bool| turn_with(true, worded_on, true, heard, beside.clone(), vec![]);
-    assert_eq!(went(true).said, said(&["Timer set. It rings at 7:52 am."]));
+    let went = |worded_on: bool| {
+        turn_with(
+            true,
+            worded_on,
+            true,
+            heard,
+            beside.clone(),
+            vec![if worded_on {
+                saying("Timer set. It rings at 7:52 am.")
+            } else {
+                vec![Ok(ChatEvent::Done)]
+            }],
+        )
+    };
+    assert_eq!(
+        went(true).said,
+        said(&["Timer set.", " It rings at 7:52 am."])
+    );
     assert_eq!(went(true).ran, ["set_timer"]);
     assert_eq!(went(false).said, said(&[claim]));
 }
