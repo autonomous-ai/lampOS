@@ -5,14 +5,20 @@
 //! raised hand). `docs/eyes.md`, "The body in view".
 //!
 //! - **Only while someone may be at the lamp**: the eyes' own `room/presence`
-//!   says `someone` (a face or a voice within 20 s), the camera open. With
-//!   nobody there nothing is decoded, asked or said.
+//!   says `someone` (a face or a voice within 20 s), the camera open; or a
+//!   sure body ([`sure`]: both shoulders) was said within [`HOLD`] and a face
+//!   or voice within [`MOST_HELD`], so a person who turned their back and is
+//!   silent is still followed ([`open`]). With nobody there nothing is
+//!   fitted, asked or said.
 //! - **On each look's own picture** (320 by 240 of the detector's planes,
 //!   [`from_picture`]), at most one each period ([`Bodies::EVERY`], 100 ms),
 //!   so at the look's own rate (2 to 4 a second): no frame is decoded for it.
 //!   Fitted into MoveNet's 192 by 192 on a thread of its own with room for
-//!   one picture: one the thread has no room for is dropped, never waited
-//!   for. A frame decoded for it alone would cost its whole entropy decode
+//!   one picture (the look copies it, about a megabyte of floats): one the
+//!   thread has no room for is dropped, never waited for. After a refusal
+//!   nothing is offered for as long as lamp-npu asks (`retry_ms`), after a
+//!   failure for a wait doubled each time ([`back_off`]): with no model, no
+//!   NPU or no lamp-npu, at most one ask each [`MOST_BACK_OFF`]. A frame decoded for it alone would cost its whole entropy decode
 //!   ([`input`], `examples/body_cost.rs`): about 1.6 ms of the Mac's CPU at
 //!   74 KB, more for larger frames, so ten a second would be over the eyes'
 //!   3% budget on the lamp.
@@ -22,8 +28,13 @@
 use crate::picture::{HEIGHT as PICTURE_HEIGHT, Picture, WIDTH as PICTURE_WIDTH};
 use pai_msgs::{Bodies, Body, Keypoint};
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
-    sync::mpsc::{self, SyncSender, TrySendError},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, SyncSender, TrySendError},
+    },
     time::{Duration, Instant},
 };
 
@@ -177,24 +188,86 @@ pub const WAIT: Duration = Duration::from_millis(300);
 /// A journal line at most this often, with the counts since the last.
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 
-/// One look's picture for the body's thread, and its frame's capture time
-/// on the wall clock (`camera_image::stamp`).
+/// How long a sure body keeps the body's runs going with no face or voice,
+/// as long as `room/presence`'s someone lasts after a face.
+pub const HOLD: Duration = Duration::from_secs(20);
+/// A sure body keeps them going at most this long after the last face or
+/// voice: a coat on a chair is not run on all night.
+pub const MOST_HELD: Duration = Duration::from_secs(600);
+/// The longest wait after failures in a row (or a refusal's `retry_ms`).
+pub const MOST_BACK_OFF: Duration = Duration::from_secs(600);
+
+/// A body sure enough to keep the runs going with no face or voice ([`open`]):
+/// both shoulders at least 0.3 sure and 0.15 of the frame apart. On recorded
+/// looks with no face (the presence kit's `offline/body-rules.txt`), none of
+/// 2,022 with nobody there was (lamp-6baf's desk 832, AMI's seats 1,190); 36
+/// of 64 with someone at lamp-6baf were.
+pub fn sure(body: &Body) -> bool {
+    let (left, right) = match body.keypoints.as_slice() {
+        [_, _, _, _, _, left, right, ..] => (left, right),
+        _ => return false,
+    };
+    left.score >= 0.3 && right.score >= 0.3 && (left.x - right.x).abs() >= 0.15
+}
+
+/// Whether the body runs on a frame captured at `at_us` (the camera's
+/// monotonic µs): someone at the lamp; or a sure body said from a frame within
+/// [`HOLD`] before it (`sure_us`), and someone within [`MOST_HELD`]
+/// (`someone_us`). A clock gone back (a new camera) holds nothing.
+pub fn open(someone: bool, at_us: u64, someone_us: Option<u64>, sure_us: Option<u64>) -> bool {
+    let within = |since: Option<u64>, most: Duration| {
+        since.is_some_and(|since| at_us >= since && at_us - since < most.as_micros() as u64)
+    };
+    someone || (within(sure_us, HOLD) && within(someone_us, MOST_HELD))
+}
+
+/// How long nothing is offered after a run that failed, `in_a_row` failures
+/// so far: what lamp-npu asked (`retry_ms`), or with none 1 s, doubled with
+/// each failure in a row; at most [`MOST_BACK_OFF`].
+pub fn back_off(retry: Option<Duration>, in_a_row: u32) -> Duration {
+    retry
+        .unwrap_or_else(|| Duration::from_secs(1 << in_a_row.clamp(1, 10).saturating_sub(1)))
+        .min(MOST_BACK_OFF)
+}
+
+/// One look's picture for the body's thread, its frame's capture time on the
+/// wall clock (`camera_image::stamp`) and on the camera's monotonic clock.
 pub struct Job {
     pub picture: Picture,
     pub stamp: f64,
+    pub at_us: u64,
+}
+
+/// What the body's thread tells the looks, in the camera's monotonic µs of
+/// the frames it ran on (0 for none).
+#[derive(Debug, Default)]
+struct Shared {
+    /// The last frame whose body was [`sure`].
+    sure_us: AtomicU64,
+    /// No frame captured before this is offered: a refusal's or a failure's
+    /// wait ([`back_off`]).
+    not_before_us: AtomicU64,
 }
 
 /// The body's thread, and what was last offered to it.
 pub struct Worker {
     jobs: SyncSender<Job>,
     offered_us: Option<u64>,
+    /// The last frame `room/presence` said someone at.
+    someone_us: Option<u64>,
+    shared: Arc<Shared>,
 }
 
 /// Whether a frame captured at `at_us` (the camera's monotonic µs) is
-/// offered: someone at the lamp, and a period since the last frame offered.
-pub fn due(someone: bool, at_us: u64, offered_us: Option<u64>) -> bool {
+/// offered: the body's runs [`open`], a period since the last frame offered,
+/// and no wait after a failure (`not_before_us`, 0 for none) left. A clock
+/// gone back (a new camera) ends a wait.
+pub fn due(open: bool, at_us: u64, offered_us: Option<u64>, not_before_us: u64) -> bool {
     let every = Bodies::EVERY.as_micros() as u64;
-    someone && offered_us.is_none_or(|last| at_us >= last.saturating_add(every) || at_us < last)
+    let gone_back = offered_us.is_some_and(|last| at_us < last);
+    open && (gone_back
+        || (offered_us.is_none_or(|last| at_us >= last.saturating_add(every))
+            && at_us >= not_before_us))
 }
 
 impl Worker {
@@ -218,33 +291,45 @@ impl Worker {
             .map_err(|error| eprintln!("lamp-eyes: {} is not said: {error}", Bodies::TOPIC))
             .ok()?;
         let (jobs, taken) = mpsc::sync_channel::<Job>(1);
+        let shared = Arc::new(Shared::default());
+        let told = shared.clone();
         std::thread::Builder::new()
             .name("bodies".to_owned())
-            .spawn(move || run(&socket, out, taken))
+            .spawn(move || run(&socket, out, taken, &told))
             .map_err(|error| eprintln!("lamp-eyes: the body's thread: {error}"))
             .ok()?;
         eprintln!(
-            "lamp-eyes: {}: MoveNet (lamp-npu's pose) on each look's own picture, at most one each {} ms, while room/presence says someone",
+            "lamp-eyes: {}: MoveNet (lamp-npu's pose) on each look's own picture, at most one each {} ms, while room/presence says someone or a sure body was seen within {} s",
             Bodies::TOPIC,
-            Bodies::EVERY.as_millis()
+            Bodies::EVERY.as_millis(),
+            HOLD.as_secs()
         );
         Some(Self {
             jobs,
             offered_us: None,
+            someone_us: None,
+            shared,
         })
     }
 
-    /// The look's picture of the frame captured at `at_us`, if a run is
-    /// [`due`]: copied and handed to the thread, or dropped if it is still
-    /// on the last (never a wait).
+    /// The look's picture of the frame captured at `at_us`, `someone` what
+    /// `room/presence` says, if a run is [`due`]: copied and handed to the
+    /// thread, or dropped if it is still on the last (never a wait).
     pub fn offer(&mut self, someone: bool, at_us: u64, stamp: f64, picture: &Picture) -> bool {
-        if !due(someone, at_us, self.offered_us) {
+        if someone {
+            self.someone_us = Some(at_us);
+        }
+        let sure_us = Some(self.shared.sure_us.load(Ordering::Relaxed)).filter(|&us| us > 0);
+        let open = open(someone, at_us, self.someone_us, sure_us);
+        let not_before_us = self.shared.not_before_us.load(Ordering::Relaxed);
+        if !due(open, at_us, self.offered_us, not_before_us) {
             return false;
         }
         self.offered_us = Some(at_us);
         match self.jobs.try_send(Job {
             picture: picture.clone(),
             stamp,
+            at_us,
         }) {
             Ok(()) => true,
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
@@ -252,9 +337,17 @@ impl Worker {
     }
 }
 
-/// The thread: each frame made MoveNet's input, asked of lamp-npu and said.
-fn run(socket: &std::path::Path, mut out: pai_bus::Publisher, jobs: mpsc::Receiver<Job>) {
-    let (mut runs, mut said_n, mut failed, mut bodies_seen) = (0u32, 0u32, 0u32, 0u32);
+/// The thread: each frame made MoveNet's input, asked of lamp-npu and said;
+/// a sure body and any wait after a failure told to the looks (`shared`).
+fn run(
+    socket: &std::path::Path,
+    mut out: pai_bus::Publisher,
+    jobs: mpsc::Receiver<Job>,
+    shared: &Shared,
+) {
+    let (mut runs, mut said_n, mut bodies_seen, mut sure_n) = (0u32, 0u32, 0u32, 0u32);
+    let mut failed: BTreeMap<String, u32> = BTreeMap::new();
+    let mut in_a_row = 0u32;
     let mut worked = Duration::ZERO;
     let mut since = Instant::now();
     for job in jobs {
@@ -263,10 +356,14 @@ fn run(socket: &std::path::Path, mut out: pai_bus::Publisher, jobs: mpsc::Receiv
         let made = from_picture(&job.picture);
         // The fit is this process's work; the ask waits on lamp-npu.
         worked += began.elapsed();
-        match made.map_err(crate::npu::Failure::Failed).and_then(|input| {
-            crate::npu::ask_pose(socket, &input.rgb, WAIT).map(|pose| (input, pose))
-        }) {
+        match made
+            .map_err(|why| (crate::npu::Failure::Failed(why), None))
+            .and_then(|input| {
+                crate::npu::ask_pose(socket, &input.rgb, WAIT).map(|pose| (input, pose))
+            }) {
             Ok((input, pose)) => {
+                in_a_row = 0;
+                shared.not_before_us.store(0, Ordering::Relaxed);
                 let message = said(
                     &input,
                     job.stamp,
@@ -276,20 +373,42 @@ fn run(socket: &std::path::Path, mut out: pai_bus::Publisher, jobs: mpsc::Receiv
                         .map(|(score, points)| (*score, points.as_slice())),
                 );
                 bodies_seen += u32::from(!message.bodies.is_empty());
+                if message.bodies.iter().any(sure) {
+                    sure_n += 1;
+                    shared.sure_us.store(job.at_us, Ordering::Relaxed);
+                }
                 if out.publish_json(pai_ipc::monotonic_us(), &message).is_ok() {
                     said_n += 1;
                 }
             }
-            Err(_) => failed += 1,
+            Err((failure, retry)) => {
+                in_a_row = in_a_row.saturating_add(1);
+                *failed.entry(failure.word().to_owned()).or_default() += 1;
+                let wait = back_off(retry, in_a_row);
+                shared.not_before_us.store(
+                    job.at_us.saturating_add(wait.as_micros() as u64),
+                    Ordering::Relaxed,
+                );
+            }
         }
         if since.elapsed() >= REPORT_EVERY {
+            let failures = if failed.is_empty() {
+                "none failed".to_owned()
+            } else {
+                failed
+                    .iter()
+                    .map(|(word, n)| format!("{n} {word}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
             eprintln!(
-                "lamp-eyes: {}, last minute: {runs} runs, {said_n} said ({bodies_seen} with a body), {failed} failed, {:.2} ms fitting a run",
+                "lamp-eyes: {}, last minute: {runs} runs, {said_n} said ({bodies_seen} with a body, {sure_n} sure), {failures}, {:.2} ms fitting a run",
                 Bodies::TOPIC,
                 worked.as_secs_f64() * 1e3 / f64::from(runs.max(1))
             );
-            (runs, said_n, failed, bodies_seen, worked, since) =
+            (runs, said_n, bodies_seen, sure_n, worked, since) =
                 (0, 0, 0, 0, Duration::ZERO, Instant::now());
+            failed.clear();
         }
     }
 }
@@ -350,18 +469,89 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_is_offered_only_while_someone_is_there_and_once_a_period() {
-        assert!(!due(false, 1_000_000, None), "nobody there");
-        assert!(due(true, 1_000_000, None));
+    fn a_frame_is_offered_only_while_open_once_a_period_and_past_a_wait() {
+        assert!(!due(false, 1_000_000, None, 0), "nobody there");
+        assert!(due(true, 1_000_000, None, 0));
         assert!(
-            !due(true, 1_040_000, Some(1_000_000)),
+            !due(true, 1_040_000, Some(1_000_000), 0),
             "the next frame, 40 ms on"
         );
-        assert!(due(true, 1_100_000, Some(1_000_000)), "a period on");
+        assert!(due(true, 1_100_000, Some(1_000_000), 0), "a period on");
         assert!(
-            due(true, 500_000, Some(1_000_000)),
+            due(true, 500_000, Some(1_000_000), 0),
             "a clock gone back (a new camera)"
         );
+        // After a failure: nothing until its wait is over, a new camera aside.
+        assert!(!due(true, 1_100_000, Some(1_000_000), 3_000_000));
+        assert!(due(true, 3_000_000, Some(1_000_000), 3_000_000));
+        assert!(due(true, 500_000, Some(1_000_000), 3_000_000));
+        assert!(!due(false, 3_000_000, Some(1_000_000), 0));
+    }
+
+    fn body(left: (f32, f32), right: (f32, f32)) -> Body {
+        let mut keypoints = vec![
+            Keypoint {
+                x: 0.5,
+                y: 0.5,
+                score: 0.1,
+            };
+            17
+        ];
+        keypoints[5] = Keypoint {
+            x: left.0,
+            y: 0.6,
+            score: left.1,
+        };
+        keypoints[6] = Keypoint {
+            x: right.0,
+            y: 0.6,
+            score: right.1,
+        };
+        Body {
+            score: 0.3,
+            keypoints,
+        }
+    }
+
+    #[test]
+    fn a_body_is_sure_with_both_shoulders_seen_and_apart() {
+        assert!(sure(&body((0.6, 0.5), (0.4, 0.5))));
+        assert!(!sure(&body((0.6, 0.5), (0.4, 0.2))), "one shoulder unsure");
+        assert!(!sure(&body((0.52, 0.5), (0.45, 0.5))), "side on, or far");
+        let mut short = body((0.6, 0.5), (0.4, 0.5));
+        short.keypoints.truncate(5);
+        assert!(!sure(&short));
+    }
+
+    #[test]
+    fn a_sure_body_keeps_the_runs_going_for_a_while_and_never_all_night() {
+        let s = 1_000_000;
+        // Someone: open, whatever the body.
+        assert!(open(true, 100 * s, Some(100 * s), None));
+        // A face gone 30 s, a sure body 5 s ago: still open (a back turned).
+        assert!(open(false, 130 * s, Some(100 * s), Some(125 * s)));
+        // No sure body within 20 s: closed.
+        assert!(!open(false, 130 * s, Some(100 * s), Some(109 * s)));
+        assert!(!open(false, 130 * s, Some(100 * s), None));
+        // A sure body, but no face or voice for 10 minutes: closed.
+        assert!(!open(false, 701 * s, Some(100 * s), Some(700 * s)));
+        assert!(!open(false, 130 * s, None, Some(125 * s)));
+        // A clock gone back (a new camera) holds nothing.
+        assert!(!open(false, 50 * s, Some(100 * s), Some(125 * s)));
+    }
+
+    #[test]
+    fn after_a_failure_lamp_npus_wait_or_one_doubled_up_to_ten_minutes() {
+        let ms = Duration::from_millis;
+        assert_eq!(back_off(Some(ms(36)), 1), ms(36));
+        assert_eq!(back_off(Some(ms(2_000)), 7), ms(2_000));
+        assert_eq!(back_off(Some(Duration::from_secs(1_800)), 1), MOST_BACK_OFF);
+        assert_eq!(back_off(None, 1), Duration::from_secs(1));
+        assert_eq!(back_off(None, 2), Duration::from_secs(2));
+        assert_eq!(back_off(None, 4), Duration::from_secs(8));
+        assert_eq!(back_off(None, 10), Duration::from_secs(512));
+        assert_eq!(back_off(None, 40), Duration::from_secs(512));
+        assert_eq!(back_off(None, 0), Duration::from_secs(1));
     }
 
     #[test]

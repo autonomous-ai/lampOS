@@ -136,7 +136,9 @@ ways (`faces::Settings`):
   its frame. A run longer than 2 s has hung, and the watchdog ends the
   process as for `pose`. The model is loaded when the service starts and
   kept while it runs, so VIPLite's `vip_init` and `vip_destroy` pair on that
-  one thread.
+  one thread. Light-ASD's asks and the eyes' body (`pose`, below) are
+  handed to threads of their own, so a look is never read or run behind
+  them.
 
 One ask per connection:
 
@@ -473,14 +475,40 @@ line `{"op":"pose","width":192,"height":192,"layout":"rgb_interleaved",
 "bytes":110592}` and then MoveNet's input as the eyes fit it from a frame;
 the answer, one line with `bytes` 0, the service's own `pose` answer
 (`pose`: the person's `score` and 17 `keypoints` in the input's pixels, or
-`null`; `model`; `ms`). It is no slot of this socket: the input goes
-straight to the service's `pose` path (`Service::pose_rgb`, no JPEG to
-decode), the same Store model, privacy check before and after the run,
-watchdog and heat budget as an app's `pose`, as the client `eyes`, so at
-`ok` 15 a second at most, 5 at `warm` and 1 at `hot` (`rate` past that);
-the eyes ask with each look, 2 to 4 a second.
-The model is fetched at the first ask, as at an app's, and let go 3 minutes
-after the last. Only lamp-eyes may ask, as for every op of the socket.
+`null`; `model`; `ms`).
+
+- **Never on the socket's thread:** its line is checked there (another
+  shape is `bad_request`, a socket served without the service's `pose` is
+  `unavailable`), then the ask is handed to a thread of its own,
+  `faces-pose` (`faces::serve_posing`), which reads its bytes and runs it.
+  One more may wait for that thread (`faces::POSE_QUEUE`); past that it is
+  `busy` at once (`retry_ms` 100), and `unavailable` if the thread has
+  stopped. A body can wait on the service (MoveNet's first load when
+  someone comes, an app's run, a model swap): a look is never read or run
+  behind it (`a_look_is_answered_at_once_while_a_slow_body_runs`: three
+  looks answered under 150 ms while a body takes 800 ms).
+- **The service's own `pose`:** it is no slot of this socket; the input
+  goes to the service's `pose` path (`Service::pose_rgb`, no JPEG to
+  decode): the same Store model, privacy check before and after the run,
+  watchdog and heat budget as an app's `pose`, as the client `eyes`, so at
+  `ok` 15 a second at most, 5 at `warm` and 1 at `hot` (`rate` past that);
+  the eyes ask with each look, 2 to 4 a second. Its runs share apps' `all`
+  budget, 20 a second at `ok`, 6 at `warm` and 2 at `hot` among every
+  client: an app asking often makes some of the eyes' runs `busy`, and the
+  eyes' runs some of an app's (`the_eyes_fitted_picture_keeps_the_apps_rules`).
+- **MoveNet on every lamp:** the eyes ask whenever someone may be at the
+  lamp, so every lamp with the NPU's faces on fetches the Store's `pose`
+  model at the first presence after it starts, not only one with a
+  pose-using app; it is loaded at the first ask and let go 3 minutes after
+  the last, then loaded again at the next (on the body's thread: no look
+  waits for it).
+- **Cost** on lamp-npu's CPU, apart from MoveNet's run on the NPU (about
+  6 ms): 0.54 ms a run on the Mac (`examples/pose_rgb_cost.rs`, the median
+  of 2,000: the input copied, cut to MoveNet's input and its four maps
+  decoded), so about 0.9 ms on the lamp at its 1.66 times the Mac's, 0.2 to
+  0.4% of a core at the eyes' 2 to 4 a second.
+
+Only lamp-eyes may ask, as for every op of the socket.
 
 ## Models and heads
 

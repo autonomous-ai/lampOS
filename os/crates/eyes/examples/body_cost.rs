@@ -4,8 +4,9 @@
 //! frames (the look's decode itself is not added). For comparison, each
 //! frame of a capture decoded by libjpeg-turbo's DCT scaling (a quarter of 1280 by 960)
 //! and fitted into MoveNet's 192 by 192 (`pai_eyes::bodies::input`), the
-//! whole of the eyes' added work but the socket's write and read. Numbers
-//! only: no frame is kept or shown.
+//! whole of the eyes' added work but the socket's write and read. And the
+//! look's copy of its picture for the body's thread, on the look's own
+//! thread. Numbers only: no frame is kept or shown.
 //!
 //! ```text
 //! cargo run --release -p pai-eyes --example body_cost -- FRAMES.bin
@@ -84,6 +85,20 @@ fn main() {
             }
         }
     }
+    // The look's copy of its picture for the body's thread (its planes, about
+    // a megabyte of floats), on the look's own thread.
+    let mut copy_cpu = Vec::new();
+    for pass in 0..2 {
+        for picture in &pictures {
+            let c0 = cpu_us();
+            let copy = std::hint::black_box(picture.clone());
+            let c1 = cpu_us();
+            drop(copy);
+            if pass == 1 {
+                copy_cpu.push(c1 - c0);
+            }
+        }
+    }
     let p = |v: &mut Vec<f64>, q: f64| {
         v.sort_by(f64::total_cmp);
         v[((v.len() - 1) as f64 * q) as usize]
@@ -110,5 +125,12 @@ fn main() {
         p(&mut look_fit_cpu, 0.5),
         p(&mut look_fit_cpu, 0.95),
         mean_look
+    );
+    let mean_copy = copy_cpu.iter().sum::<f64>() / copy_cpu.len() as f64;
+    println!(
+        "the look's copy of its picture for the body's thread: CPU p50 {:.0} us, p95 {:.0}, mean {:.0} us a run",
+        p(&mut copy_cpu, 0.5),
+        p(&mut copy_cpu, 0.95),
+        mean_copy
     );
 }

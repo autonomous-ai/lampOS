@@ -20,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -87,7 +87,11 @@ fn frame() -> Vec<u8> {
 
 /// Asks over `socket`: the answer's line and the bytes after it.
 fn ask(socket: &Path, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
-    let mut stream = UnixStream::connect(socket).unwrap();
+    ask_on(UnixStream::connect(socket).unwrap(), line, frame)
+}
+
+/// [`ask`] on a connection already made.
+fn ask_on(mut stream: UnixStream, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
@@ -570,6 +574,89 @@ fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
     assert_eq!(given.lock().unwrap().len(), 1);
     // The detector's own net never ran for it.
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+}
+
+/// The body runs on a thread of its own: while one takes 800 ms in the
+/// service (a first load of MoveNet, an app's run, a model swap), a look is
+/// read, run and answered as ever, well under the eyes' 150 ms; one more body
+/// waits for that thread, and the one after it is `busy` at once.
+#[test]
+fn a_look_is_answered_at_once_while_a_slow_body_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let detector = fake();
+    let faces = Faces::new(config, path, Box::new(detector.clone()));
+    faces.preload(Instant::now()).unwrap();
+    let running = Arc::new(AtomicUsize::new(0));
+    let counted = running.clone();
+    let pose: faces::Pose = Arc::new(move |_rgb, _now, _conditions| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(800));
+        Ok(json!({"ok": true, "pose": null, "model": "movenet-lightning-i16-1"}))
+    });
+    let socket = dir.path().join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let serving = faces.clone();
+    std::thread::spawn(move || {
+        faces::serve_posing(
+            listener,
+            serving,
+            Arc::new(|| OPEN),
+            anyone(),
+            faces::WAIT,
+            Some(pose),
+        )
+    });
+    // Connected here, so the socket takes them in this order.
+    let body = |socket: &Path| {
+        let stream = UnixStream::connect(socket).unwrap();
+        std::thread::spawn(move || {
+            ask_on(
+                stream,
+                &faces::pose_ask_line(),
+                &vec![7u8; faces::POSE_BYTES],
+            )
+            .unwrap()
+        })
+    };
+    let first = body(&socket);
+    let started = Instant::now();
+    while running.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(running.load(Ordering::SeqCst), 1, "the first body runs");
+    for look in 0..3 {
+        // The detector's own budget: one frame each 100 ms at `ok`.
+        if look > 0 {
+            std::thread::sleep(Duration::from_millis(120));
+        }
+        let asked = Instant::now();
+        let (look, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+        let took = asked.elapsed();
+        assert_eq!(look["ok"], true, "{look}");
+        assert_eq!(bytes.len(), 53_760);
+        assert!(took < Duration::from_millis(150), "a look waited {took:?}");
+    }
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 3);
+    assert!(
+        started.elapsed() < Duration::from_millis(800),
+        "the looks were all asked while the body ran"
+    );
+    // A second body waits for the thread; a third is told `busy` at once.
+    let second = body(&socket);
+    let asked = Instant::now();
+    let (third, _) = ask(
+        &socket,
+        &faces::pose_ask_line(),
+        &vec![7u8; faces::POSE_BYTES],
+    )
+    .unwrap();
+    assert_eq!(third["code"], "busy", "{third}");
+    assert_eq!(third["retry_ms"], 100, "{third}");
+    assert!(asked.elapsed() < Duration::from_millis(150));
+    assert_eq!(first.join().unwrap().0["ok"], true);
+    assert_eq!(second.join().unwrap().0["ok"], true);
+    assert_eq!(running.load(Ordering::SeqCst), 2);
 }
 
 /// Without the service's `pose` (a socket served without it), the body's ask

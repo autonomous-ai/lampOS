@@ -207,7 +207,7 @@ pub enum Failure {
 
 impl Failure {
     /// The word the journal counts it under.
-    fn word(&self) -> &str {
+    pub fn word(&self) -> &str {
         match self {
             Self::Refused(code) => code,
             Self::Failed(_) => "failed",
@@ -675,8 +675,25 @@ fn exchange_gated(
     wait: Duration,
     go_on: &dyn Fn() -> bool,
 ) -> Result<(Value, Vec<u8>), Failure> {
+    exchange_retry(socket, line, bytes, wait, go_on).map_err(|(failure, _)| failure)
+}
+
+/// How long lamp-npu asked its asker to wait before the next, on a refusal
+/// (`retry_ms`), when it said.
+fn retry_of(answer: &Value) -> Option<Duration> {
+    answer["retry_ms"].as_u64().map(Duration::from_millis)
+}
+
+/// [`exchange_gated`], a refusal with lamp-npu's `retry_ms` beside it.
+fn exchange_retry(
+    socket: &Path,
+    line: &Value,
+    bytes: &[u8],
+    wait: Duration,
+    go_on: &dyn Fn() -> bool,
+) -> Result<(Value, Vec<u8>), (Failure, Option<Duration>)> {
     let began = Instant::now();
-    let failed = |why: String| Failure::Failed(why);
+    let failed = |why: String| (Failure::Failed(why), None);
     let stream =
         connect_now(socket).map_err(|error| failed(format!("{}: {error}", socket.display())))?;
     let until = began + wait;
@@ -684,7 +701,7 @@ fn exchange_gated(
         .set_write_timeout(Some(wait))
         .map_err(|error| failed(error.to_string()))?;
     if !go_on() {
-        return Err(Failure::Withdrawn);
+        return Err((Failure::Withdrawn, None));
     }
     let mut writer = &stream;
     let wrote = writeln!(writer, "{line}").and_then(|()| writer.write_all(bytes));
@@ -708,9 +725,10 @@ fn exchange_gated(
             .and_then(|_| serde_json::from_str::<Value>(answer.trim_end()).ok())
             .filter(|answer| answer["ok"] != true);
         return Err(match refused {
-            Some(answer) => {
-                Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned())
-            }
+            Some(answer) => (
+                Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned()),
+                retry_of(&answer),
+            ),
             None => failed(format!("ask: {error}")),
         });
     }
@@ -724,8 +742,9 @@ fn exchange_gated(
     let answer: Value = serde_json::from_str(answer.trim_end())
         .map_err(|_| failed("an answer not JSON".to_owned()))?;
     if answer["ok"] != true {
-        return Err(Failure::Refused(
-            answer["code"].as_str().unwrap_or("refused").to_owned(),
+        return Err((
+            Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned()),
+            retry_of(&answer),
         ));
     }
     let length = answer["bytes"]
@@ -755,15 +774,20 @@ pub const POSE_SIDE: usize = 192;
 
 /// Asks the socket at `socket` for the body in one input (192 by 192, red,
 /// green and blue interleaved: `crate::bodies::input`), within `wait`:
-/// lamp-npu's `pose` op, its service's MoveNet.
-pub fn ask_pose(socket: &Path, rgb: &[u8], wait: Duration) -> Result<Pose, Failure> {
-    let failed = |why: &str| Failure::Failed(why.to_owned());
+/// lamp-npu's `pose` op, its service's MoveNet. A failure carries how long
+/// lamp-npu asked to wait before the next (`retry_ms`), when it said.
+pub fn ask_pose(
+    socket: &Path,
+    rgb: &[u8],
+    wait: Duration,
+) -> Result<Pose, (Failure, Option<Duration>)> {
+    let failed = |why: &str| (Failure::Failed(why.to_owned()), None);
     if rgb.len() != 3 * POSE_SIDE * POSE_SIDE {
         return Err(failed("an input of the wrong size"));
     }
     let line = serde_json::json!({"op": "pose", "width": POSE_SIDE, "height": POSE_SIDE,
         "layout": "rgb_interleaved", "bytes": rgb.len()});
-    let (answer, _) = exchange(socket, &line, rgb, wait)?;
+    let (answer, _) = exchange_retry(socket, &line, rgb, wait, &|| true)?;
     let model = answer["model"]
         .as_str()
         .ok_or_else(|| failed("no model named"))?

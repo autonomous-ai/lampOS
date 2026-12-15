@@ -1594,7 +1594,7 @@ Who is at the desk, what they are doing, and how the room is.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`humans/bodies/tracked`](#topic-humans-bodies-tracked) | `lamp_msgs/Bodies` | latest | at least every 100 ms; each good for 1 s | not seen on the lamp read | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… |
+| [`humans/bodies/tracked`](#topic-humans-bodies-tracked) | `lamp_msgs/Bodies` | latest | each good for 1 s | not seen on the lamp read | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… |
 | [`humans/doing`](#topic-humans-doing) | `lamp_msgs/HumanDoing` | latest | at least every 30 s; each good for 90 s | none in 4 s | What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… |
 | [`humans/doing_more`](#topic-humans-doing_more) | `lamp_msgs/HumanDoingMore` | latest | at least every 30 s; each good for 90 s | none in 4 s | The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… |
 | [`humans/doing_seen`](#topic-humans-doing_seen) | `lamp_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
@@ -1613,12 +1613,12 @@ Who is at the desk, what they are doing, and how the room is.
 
 ### `humans/bodies/tracked`
 
-**Type** `lamp_msgs/Bodies` v1 · **Kind** latest · **Rate** at least every 100 ms; each good for 1 s · **Seen** not seen on the lamp read
+**Type** `lamp_msgs/Bodies` v1 · **Kind** latest · **Rate** each good for 1 s · **Seen** not seen on the lamp read
 
 The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (lamp-npu's `pose`, asked on their faces socket with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, through `pose`'s own heat budget; nothing otherwise (eyes.md, "The body in view"). `bodies_topics()` lists it
 
-- **Published by:** Eyes: MoveNet on the NPU (lamp-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone; the eyes, MoveNet on the NPU (lamp-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone (eyes.md, "The body in view")
-- **Listened to by:** the eyes' gestures (a wave, a raised hand, as they are built); the eyes' presence for a person whose face is out of view (to come); a skill naming it in `[permissions] topics`
+- **Published by:** Eyes: MoveNet on the NPU (lamp-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone or a sure body was seen within 20 s; the eyes, MoveNet on the NPU (lamp-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone or a sure body was seen within 20 s (eyes.md, "The body in view")
+- **Listened to by:** the eyes' gestures (a wave, a raised hand, as they are built); the eyes' presence for a person whose face is out of view (to come); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md)
 
 Fields of `Bodies` (`crates/msgs/src/bodies.rs`):
 

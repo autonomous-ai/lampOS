@@ -1871,7 +1871,8 @@ fn the_bodys_ask_is_pose_with_its_input_and_its_answer_is_read() {
         json!({"ok": true, "op": "pose", "bytes": 0, "model": "m", "pose": null}),
         json!({"ok": true, "op": "pose", "bytes": 0, "model": "m", "pose": {"score": 0.62, "keypoints":
             (0..17).map(|_| json!({"x": 400.0, "y": 20.0, "score": 0.5})).collect::<Vec<_>>()}}),
-        json!({"ok": false, "code": "rate", "why": "at most one pose each 66 ms now"}),
+        json!({"ok": false, "code": "rate", "why": "at most one pose each 66 ms now", "retry_ms": 36}),
+        json!({"ok": false, "code": "unavailable", "why": "no model source is set on this lamp"}),
     ]));
     let given = answers.clone();
     std::thread::spawn(move || {
@@ -1907,10 +1908,19 @@ fn the_bodys_ask_is_pose_with_its_input_and_its_answer_is_read() {
     );
     assert!(matches!(
         ask_pose(&socket, &input, Duration::from_secs(2)),
-        Err(Failure::Failed(_))
+        Err((Failure::Failed(_), None))
     ));
-    assert!(
-        matches!(ask_pose(&socket, &input, Duration::from_secs(2)), Err(Failure::Refused(code)) if code == "rate")
+    // A refusal, with lamp-npu's wait when it says one.
+    assert_eq!(
+        ask_pose(&socket, &input, Duration::from_secs(2)).unwrap_err(),
+        (
+            Failure::Refused("rate".to_owned()),
+            Some(Duration::from_millis(36))
+        )
+    );
+    assert_eq!(
+        ask_pose(&socket, &input, Duration::from_secs(2)).unwrap_err(),
+        (Failure::Refused("unavailable".to_owned()), None)
     );
     // An input of another size is never sent.
     assert!(ask_pose(&socket, &input[..10], Duration::from_secs(2)).is_err());

@@ -105,7 +105,8 @@ fn the_topic_is_kept_ten_a_second_and_good_for_one() {
     let declared = Bodies::declaration();
     assert_eq!(declared.type_name, "lamp_msgs/Bodies");
     assert_eq!(declared.kind, Kind::Latest);
-    assert_eq!(declared.period_ms, Some(100));
+    // With the looks, none while nobody is there: no period promised.
+    assert_eq!(declared.period_ms, None);
     assert_eq!(declared.lifespan_ms, Some(1_000));
     assert_eq!(bodies_topics(), vec![(Bodies::TOPIC, declared.clone())]);
     assert_eq!(declaration_of(Bodies::TOPIC), Some(declared));

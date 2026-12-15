@@ -3396,14 +3396,31 @@ face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
 - **Only while someone may be at the lamp:** the eyes' own `room/presence`
-  says `someone` (a face or a voice within 20 s), the camera open. With
-  nobody there nothing is fitted, asked or said.
+  says `someone` (a face or a voice within 20 s), the camera open; or a
+  sure body was said from a frame within 20 s (`bodies::HOLD`) and a face
+  or voice came within 10 minutes (`bodies::MOST_HELD`), so a person who
+  turned their back and is silent is still followed (`bodies::open`). A
+  body is sure with both shoulders at least 0.3 sure and 0.15 of the frame
+  apart (`bodies::sure`): on the presence kit's recorded looks with no face
+  (`offline/body-rules.txt`), none of 2,022 with nobody there (lamp-6baf's
+  desk 832, AMI's seats 1,190) and 36 of 64 with someone at lamp-6baf.
+  Replayed on those looks (`offline/tools/body_gate.py`), the hold runs the
+  body on no more looks with nobody there than before (lamp-6baf 240 of 832
+  with no face, AMI 796 of 2,378: the 20 s after each leaving) and, with
+  someone there and no face in view, on 2,704 of AMI's 6,263 looks against
+  2,672 (lamp-6baf's 70 such looks were all within 20 s of a face). A silent
+  person turned away whose shoulders are not both seen is followed only
+  for `someone`'s 20 s. With nobody there nothing is fitted, asked or
+  said.
 - **On each look's own picture, no second decode:** the 320 by 240 the
   look already decoded for its faces (the detector's planes,
   `bodies::from_picture`), at most one each 100 ms (`Bodies::EVERY`), so at
-  the looks' own rate, 2 to 4 a second. It is copied to a thread of its own
-  that holds one; one it has no room for is dropped, never waited for, so a
-  look never waits on it.
+  the looks' own rate, 2 to 4 a second. It is copied (the picture's planes,
+  about a megabyte of floats, 0.03 ms of the look's own thread on the Mac)
+  to a thread of its own that holds one; one it has no room for is
+  dropped, never waited for. lamp-npu runs it on a thread of its own too,
+  so a look's own faces ask is never read or run behind a body
+  ([npu.md](npu.md), "`pose` on the faces socket").
 - **MoveNet's input made there:** the picture fitted, bilinear, into 192 by
   192 centred on black (`bodies::fit`).
 - **Run on the NPU:** lamp-npu's `pose` op on the eyes' own faces socket
@@ -3412,22 +3429,34 @@ face is out of view: standing at the desk, a back turned) and the gestures
   ([npu.md](npu.md), "`pose` on the faces socket"). Its keypoints come back
   in the input's pixels and are taken back to shares of the frame here
   (`Input::back`). A run's ask has 300 ms; a refusal or a failure says
-  nothing for that picture.
+  nothing for that picture, and nothing more is offered for as long as
+  lamp-npu asked (its `retry_ms`: 2 s while the model is fetched, the rest
+  of its rate or the NPU's share), or with no wait said, 1 s doubled with
+  each failure in a row up to 512 s (`bodies::back_off`): with no model
+  source, no NPU or no lamp-npu, an ask about each 8.5 minutes, never 2 to 4
+  a second.
 - **On** wherever the eyes ask the NPU for their faces (`LAMP_EYES_NPU=on`,
   the product's) and say `room/presence` (`LAMP_PRESENCE=on`) on the bus:
   no switch of its own. A minute line in the journal counts runs, said,
-  with a body, failed, and the time a run's fit took.
+  with a body and sure, the failures by kind (lamp-npu's code, or
+  `failed`), and the time a run's fit took.
 - **Cost, measured on the Mac** (`examples/body_cost.rs`, 300 of
   lamp-6baf's camera frames, the thread's own CPU time): the fit of a look's
   picture, 0.40 ms a run (p95 0.43). The lamp's processor took about 1.66
   times the Mac's for a frame's decode (4.39 against 2.65 ms, above), so
-  about 0.7 ms a run there: 0.3% of a core at 4 a second, 0.15% at 2.
-  A frame decoded for the body alone, to run faster than the looks, would
+  about 0.7 ms a run there: 0.3% of a core at 4 a second, 0.15% at 2. The
+  look's copy of its picture adds 0.03 ms a run on the Mac (p95 0.05).
+  lamp-npu's side, apart from MoveNet's run on the NPU (about 6 ms): 0.54
+  ms a run on the Mac, so about 0.9 ms on the lamp, 0.2 to 0.4% of a core
+  at 2 to 4 a second (`crates/npu/examples/pose_rgb_cost.rs`: the input
+  taken, cut and its maps decoded; the median of 2,000 runs). A frame
+  decoded for the body alone, to run faster than the looks, would
   cost the frame's whole entropy decode at a quarter of its size
   (`asd::decode_rgb_scaled`): 1.6 ms of the Mac's CPU at 74 KB a frame and
   more for larger ones, so ten a second would be 3 to 5% of a core on the
   lamp. The gestures' wave, which needs 8 to 10 a second, is its own case.
-  On the lamp, the presence kit's `bodies.sh` measures it.
+  On the lamp, the presence kit's `bodies.sh` measures both parts' CPU and
+  a look's time at each arrival, the first being MoveNet's first load.
 
 ### Whether a face is speaking (`LAMP_EYES_SPEAKING=on`, #720)
 
