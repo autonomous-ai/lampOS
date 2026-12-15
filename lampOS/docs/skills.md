@@ -4611,25 +4611,32 @@ gone ([switches.md](switches.md)). What happens:
      purpose), nor a clock opener before an act outside the list ("…, remind
      me to stretch", "…, wake me up", "…, set a timer …", "…, tell me to
      stretch"): set_reminder's, repeat_reminder's, set_timer's or the
-     model's, as before. Behind a clock opener "tell me" is a fetch only
-     before "if", "whether", "who", "which", "any", "new", "next", "how
-     many" or "how much" (`FETCHED`), or before "my", "the" or an owner's
-     "'s" (never "there's", "here's", "he's", "she's", "it's", "that's",
-     "let's", "who's": `NOT_OWNING`; "what's" is one) with a fetch noun
+     model's, as before. Behind a clock opener "tell me" is a fetch only in
+     one of two shapes (`make_skill_asked::clock_fetch`); anything else is
+     left to the model. A clause: "if", "whether", "who", "which", "how many"
+     or "how much" (`FETCHED`) first, and no "to" after it ("tell me which
+     emails are urgent"; never "tell me which pills to take"). An object:
+     "my", "the", "any", "new", "next" (`OBJECT_OPENS`) or an owner's "'s"
+     (never "there's", "here's", "he's", "she's", "it's", "that's", "let's",
+     "who's": `NOT_OWNING`; "what's" is one) first, a fetch noun
      (`FETCH_NOUNS`: inbox, email, calendar, agenda, schedule, meeting(s),
      weather, forecast, news, headlines, price, stock, score, tasks,
-     appointments, to do list and the like) in the next three words, and no
-     "is", "are", "goes", "go", "comes", "starts", "ends", "closes",
-     "expires", "due", "over" or "now" after "tell me" (`NEWS_SAID`); and an
-     act holding "remind", "reminds", "reminder to" or "reminder that"
-     (`REMINDING`) is never forced, while "read me my reminders" still is.
-     So "Every day at noon, tell me lunch time", "…, tell me the trash goes
-     out", "…, tell me my pills", "…, tell me when to leave", "…, tell me
-     there's a meeting", "…, tell me the meeting is over", "…, tell me a
-     joke" and "…, tell me a reminder to drink water" stay
-     repeat_reminder's or the model's. A
-     reminder worded with a fetch noun ("…, tell me the news at nine") is
-     still forced: a wrong make, not measured. English only: a
+     appointments, to do list and the like) in the next three words, and after
+     it only words of a time it is for or another fetch ("for", "of", "the",
+     "this", "today", "tomorrow", "tonight", "now", "week", "morning",
+     "afternoon", "evening", "day", "and", "my", "new": `FETCH_TAIL`) or fetch
+     nouns, to the end ("tell me the weather for today", "tell me my meetings
+     and new emails"). Any other word after the noun, a verb above all, leaves
+     the line to the model ("tell me my meeting starts at ten", "tell me the
+     mail went out", "tell me my meeting at ten", "tell me the news at nine";
+     "tell me the price of Bitcoin" too, a fetch missed safely). An act
+     holding "remind", "reminds", "reminder" or "reminders" (`REMINDING`) is
+     never forced, but for "my reminders" after "read" or "list" ("read me my
+     reminders"). So "Every day at noon, tell me lunch time", "…, tell me the
+     trash goes out", "…, tell me my pills", "…, tell me when to leave", "…,
+     tell me who to call", "…, tell me there's a meeting", "…, tell me a
+     joke", "…, read me a reminder for my pills" and "…, tell me a reminder to
+     drink water" stay repeat_reminder's or the model's. English only: a
      clock said in another language is never read. Not yet measured on a
      lamp. Misses that fail safe (asked as before): other
      greetings before the opening, a `DOUBT` word inside the act ("stop the
