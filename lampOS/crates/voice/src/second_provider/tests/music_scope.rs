@@ -80,6 +80,9 @@ fn no_answer(outputs: &[ProviderOutput]) {
 /// a valid reply, then waits for a one-shot release before writing it.
 async fn prepared_music_for(speaker: &str, revoke: bool) {
     let narrowed = speaker != "f1";
+    // Private reads may prepare immediately. A shared-room read waits
+    // for the speaker so no personal prompt goes to the model prematurely.
+    crate::person::set_private_room_for_test(Some(!narrowed));
     let expected_call = if narrowed { ROOM_CALL } else { PERSONAL_CALL };
     let directory = crate::process::SessionDirectory::create().unwrap();
     let known = directory.path.join("known");
@@ -124,12 +127,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
         .await
         .expect("the local Skills peer finishes within its bound");
     })));
-    let [prepared, confirmation] = music_rounds(PERSONAL_CALL);
-    let mut chats = VecDeque::from([prepared]);
-    if narrowed {
-        chats.push_back(music_rounds(ROOM_CALL)[0].clone());
-    }
-    chats.push_back(confirmation);
+    let chats = VecDeque::from(music_rounds(expected_call));
     let began = Arc::new(tokio::sync::Notify::new());
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(WORDS.to_owned())].into()),
@@ -185,12 +183,21 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
         .lease();
     assert_eq!(lease.scope().unwrap().person(), Some(person.as_str()));
     engine.submit(audio(67, 1));
-    tokio::time::timeout(WITHIN, began.notified())
-        .await
-        .expect("the personal chat begins before final input");
     let mut personal = context_for(Some(&person)).messages();
     personal.push(Message::user(WORDS));
-    assert_eq!(*script.asked.lock().unwrap(), [personal.clone()]);
+    if narrowed {
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), began.notified())
+                .await
+                .is_err()
+        );
+        assert!(script.asked.lock().unwrap().is_empty());
+    } else {
+        tokio::time::timeout(WITHIN, began.notified())
+            .await
+            .expect("the private chat begins before final input");
+        assert_eq!(*script.asked.lock().unwrap(), [personal.clone()]);
+    }
     assert_eq!(calls.load(Ordering::Relaxed), 0);
     no_answer(&std::iter::from_fn(|| engine.try_output()).collect::<Vec<_>>());
     show_speaker(&eyes, speaker);
@@ -230,7 +237,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
         json!({"op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
             "requested_audio_context":offered.context}),
     );
-    let before_reply = 1 + usize::from(narrowed);
+    let before_reply = 1;
     {
         let chats = script.asked.lock().unwrap();
         assert_eq!(chats.len(), before_reply, "no follow-up before the reply");
@@ -238,8 +245,8 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
             let mut room = context_for(None).messages();
             room.push(Message::user(WORDS));
             assert_eq!(
-                chats[1], room,
-                "fresh room context drops the prepared personal history and preference"
+                chats[0], room,
+                "the first chat already excludes personal history and preference"
             );
         }
     }
@@ -309,11 +316,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
             ))
         );
         if narrowed {
-            assert!(
-                !serde_json::to_string(&chats[1..])
-                    .unwrap()
-                    .contains("private")
-            );
+            assert!(!serde_json::to_string(&*chats).unwrap().contains("private"));
         } else {
             assert_eq!(chats[0], personal, "the prepared personal round is reused");
         }
@@ -323,6 +326,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
     let model = serde_json::to_string(&*script.asked.lock().unwrap()).unwrap();
     assert!(!model.contains("requested_audio") && !model.contains("relaxing.wav"));
     drop(engine);
+    crate::person::set_private_room_for_test(None);
     for path in [
         known_face_of(&known),
         known,
@@ -334,7 +338,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
 }
 
 #[tokio::test]
-async fn another_speaking_face_discards_prepared_personal_music_for_fresh_room_context() {
+async fn another_speaking_face_gets_only_room_context_from_the_first_music_chat() {
     prepared_music_for("f2", false).await;
 }
 
