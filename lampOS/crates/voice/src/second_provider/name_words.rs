@@ -101,6 +101,15 @@ fn words(heard: &str) -> Vec<(String, bool, bool)> {
 
 /// What `heard`, a line's words as the speech to text wrote them, began with.
 pub fn began_with(heard: &str) -> Began {
+    if let Some(robot) = crate::call_name::robot() {
+        return if robot.called(heard) {
+            Began::GreetingLamp
+        } else if heard.trim().is_empty() {
+            Began::NoWords
+        } else {
+            Began::Other
+        };
+    }
     let mut words = words(heard);
     if words.is_empty() {
         return Began::NoWords;

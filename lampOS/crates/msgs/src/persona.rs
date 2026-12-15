@@ -72,21 +72,6 @@ pub const CAMERA_CHAT_INSTRUCTION: &str = concat!(
     words!(pause),
 );
 
-/// Keep the live instruction's reviewed rules on every body. Split the
-/// template before inserting either value so neither can rewrite the other.
-pub fn robot_instruction(camera: bool, name: &str, describe: &str) -> String {
-    let template = if camera {
-        CAMERA_CHAT_INSTRUCTION
-    } else {
-        CHAT_INSTRUCTION
-    };
-    let (intro, rules) = template
-        .split_once(words!(body))
-        .expect("live instruction has a body");
-    let intro = intro.replacen("Lamp", name.trim(), 1);
-    format!("{intro}{} {rules}", describe.trim())
-}
-
 const FAST_INSTRUCTION: &str = concat!(
     words!(identity),
     ". ",
@@ -156,24 +141,6 @@ mod tests {
         ] {
             assert_eq!(instruction.len(), length);
             assert_eq!(format!("{:x}", Sha256::digest(instruction)), sha256);
-        }
-    }
-
-    #[test]
-    fn robot_replaces_only_the_name_and_body_in_both_live_instructions() {
-        for (camera, template) in [(false, CHAT_INSTRUCTION), (true, CAMERA_CHAT_INSTRUCTION)] {
-            assert_eq!(robot_instruction(camera, "Lamp", words!(body)), template);
-            let description = "I have a turning head and two antennas. Lamp is beside me.";
-            let instruction = robot_instruction(camera, "Reachy Mini", description);
-            assert_eq!(
-                instruction,
-                template
-                    .replacen("You are Lamp,", "You are Reachy Mini,", 1)
-                    .replacen(words!(body), &format!("{description} "), 1)
-            );
-            assert!(!instruction.contains(words!(body)));
-            assert!(instruction.contains(words!(functions_and_camera)));
-            assert_eq!(instruction.contains(words!(camera_evidence)), camera);
         }
     }
 

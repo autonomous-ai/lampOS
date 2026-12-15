@@ -30,4 +30,6 @@ jobs:
           persist-credentials: false
       - name: Check every v2 robot and the passive runtime check
         working-directory: lampOS
-        run: cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest
+        run: |
+          cargo test --locked -p lamp-robot-file
+          cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest

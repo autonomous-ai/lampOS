@@ -142,7 +142,7 @@ fn extend(
         let term = term.split_whitespace().collect::<Vec<_>>().join(" ");
         let lower = term.to_lowercase();
         if valid(&term)
-            && lower != NAME.to_lowercase()
+            && lower != crate::call_name::name().to_lowercase()
             && !kept.iter().any(|other| other.to_lowercase() == lower)
         {
             kept.push(term);

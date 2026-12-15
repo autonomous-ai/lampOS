@@ -79,6 +79,17 @@ has not been measured.
 | `--online` | `on` to publish `lamp/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, a voice not reporting or stale, or saying `closed` while it waits with its microphones off (#1371), is unknown), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
 | `--reach-probe` | With `--online on`, test TCP connectivity every 30 seconds and retry every 5 seconds after failure. Each probe has a four-second deadline. Health publishes the verdict on `lamp/online`, including between conversations ([offline.md](offline.md)). | `off` outside the product unit |
 
+At startup, if `/etc/lampOS/robot.toml` exists, `serve` checks the part markers
+under `/etc/lampOS/parts/` before applying `--expect`. Voice, ears, eyes, body,
+light, air, expression and controls each need their own marker. The name
+listener shares the voice marker because it uses the voice microphone.
+For example, on a robot with no eyes marker, a silent camera cannot cause
+a missing report. With no markers, the product still checks board, policy,
+actions, memory, schedule and tasks. The Harness check for tasks still applies.
+Actual reports are always considered. Older lamps without a robot file keep
+every expectation. If checking the files fails with a permissions error,
+`serve` logs the error and exits with 1.
+
 Every path is absolute. A wrong option prints the usage and exits with 2.
 A bus that cannot be subscribed to exits with 1 before anything is listened
 to. After that nothing ends it but being killed. It cannot catch a signal
@@ -542,8 +553,8 @@ expires like that of a `serve` that has stopped.
 
 ## On the lamp
 
-A record of 14 Oct. The product's `lamp-health.service` now expects 14
-parts and judges `skin` alone, with `--online on`
+A record of 14 Oct. On a lamp with all markers, `lamp-health.service`
+expects 14 parts and judges `skin` alone, with `--online on`
 (`deploy/product/lamp-health.service`).
 
 On lamp-4ace since 03:16 on 2026-10-14, as `lamp-health.service` under

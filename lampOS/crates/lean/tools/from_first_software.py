@@ -2,11 +2,11 @@
 # Run from the repository root with the lean check's example built (docs/lean.md, "lamp-4ace, 14 October"):
 #   python3.12 -I lampOS/crates/lean/tools/from_first_software.py . lampOS/deploy/lamp-4ace/lean-first-software.json \
 #     "$CARGO_TARGET_DIR/release/examples/check"
-# Standard library only; it imports the first software's own tipping function from hal/ to compare against it.
+# Standard library only; it imports the first software's own tipping function from the adjacent reference module to compare against it.
 import importlib.util, json, math, random, subprocess, sys, xml.etree.ElementTree as ET
 wt, out, check = sys.argv[1:4]
 urdf_path = wt + "/robots/lamp/urdf/lamp.urdf"
-spec = importlib.util.spec_from_file_location("v1stab", wt + "/hal/drivers/motors/recording_stability.py")
+spec = importlib.util.spec_from_file_location("v1stab", wt + "/lampOS/crates/lean/tools/recording_stability.py")
 v1 = importlib.util.module_from_spec(spec); sys.modules["v1stab"] = v1; spec.loader.exec_module(v1)
 geo = v1.parse_urdf(open(urdf_path).read())
 # The first software's motor calibration as kept on lamp-4ace (dated 2026-08-21): zero degrees is the middle of each range.
