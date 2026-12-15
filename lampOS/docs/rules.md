@@ -23,8 +23,13 @@ Tests in pending rows are acceptance cases. No real-person runs are claimed here
 | `speak_now` | Arbitrate unsolicited speech and ringing | Pending | Pending | Pending |
 | `body_skills` | Choose a body behaviour | Pending | Pending | Pending |
 | `safety` | Enforce physical limits | Pending | Pending | Pending |
-| `light_skills` | Choose a light behaviour | Pending | Pending | Pending |
-| `status` | Show the current status | Pending | Pending | Pending |
+| `light_skills` | Choose eye, ring and motion behaviours at existing frame boundaries | 3 s away before arrival, no extra ticks | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738887595) | Compare virtual ring frames and motion traces |
+| `status` | Map status to light or sound and restore after expiry | Slow cue uses sound only at 1.5 s first, 1 s later | [Pending](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738887595) | Darkness, expiry, restore and slow cue |
+
+The [conversation proof](https://github.com/autonomous-ai/lampOS/issues/10529#issuecomment-7738861701)
+plans eight checks for each group covering a call, tool use, follow-up within
+20 s, room speech after 21 s, interruption, stop, confirmation and a ringing
+reminder. These checks exercise the components without owning any decisions.
 
 ## Build check
 
