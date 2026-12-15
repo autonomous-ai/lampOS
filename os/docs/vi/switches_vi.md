@@ -1424,7 +1424,12 @@ họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện t
 tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
 `LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 24 dòng fact và 12
 dòng thread với `LAMP_MEMORY_ABOUT_ME_THREADS` của lamp-memory, bật trong sản phẩm
-(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact), trong 4.096
+(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact); một dòng
+fact, sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài; điều đã giữ và
+dòng thread vẫn kèm), vì ở câu "what do you know about me?" của cor17y8, phần
+lúc nói của 24 dòng hồ sơ (khoảng 40 byte mỗi dòng) làm ghi chú bị cắt ngay
+giữa các fact, không dòng thread nào được kể, kể cả lời tự giới thiệu
+(kit-corpus17f out-rowbatch-2132451536 request 51); trong 4.096
 byte, dưới lời dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ
 thể: công việc, gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm
 tắt mơ hồ hay đọc danh sách; 357 byte, trước là 216: với lời dẫn cũ "use what
@@ -1449,7 +1454,12 @@ cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_ABOUT_ME_TOLD`,
 chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
 (`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
 `ABOUT_ME_PHRASES` nguyên từ, "myself", hoặc tên của họ) và không còn từ nội
-dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc tới ai nên
+dung nào ngoài những từ đó, và, khi một cụm hay "myself" đã nhắc tới họ,
+`ABOUT_ME_WHOLE_WORDS` ("far", "learned", "learnt", "you've": hai câu của
+cor17y8 "what have you learned about me so far?" và "tell me what you've
+learned about me so far" đã không được kể ghi chú về chính mình,
+kit-corpus17f out-rowbatch-2223389216 request 80, out-rowbatch-0007101536
+request 49). "Hey Lamp, are you there?" không nhắc tới ai nên
 không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
 thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
 của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể

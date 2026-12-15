@@ -12417,12 +12417,22 @@ fn asks_about_me(heard: &str, name: Option<&str>) -> bool {
     hit_words(heard).iter().all(|word| own.contains(word))
 }
 
+/// Words a whole about-me ask may say beyond its phrase, which name no
+/// topic: "what have you learned about me so far?" and "tell me what you've
+/// learned about me so far" (cor17y8 viktor-a41.p2 and beatrix-a41.p2:
+/// "learned" and "far", and "you've", were content words, so neither was
+/// told the about-me note; kit-corpus17f out-rowbatch-2223389216 request 80,
+/// out-rowbatch-0007101536 request 49).
+const ABOUT_ME_WHOLE_WORDS: &[&str] = &["far", "learned", "learnt", "you've"];
+
 /// [`asks_about_me`] with [`ABOUT_ME_NARROW_ENVIRONMENT`]: the ask is about
 /// the asker as a whole. It names them (one of [`ABOUT_ME_PHRASES`] as whole
 /// words, "myself", or their own `name`) and has no content word
-/// ([`hit_words`]) beyond those. So a bare greeting, which names nobody
-/// ("Hey Lamp, are you there?"), is not one, nor is an ordinary question
-/// with words of its own ("who am I crewing for on Saturday?").
+/// ([`hit_words`]) beyond those, and, once a phrase or "myself" names them,
+/// [`ABOUT_ME_WHOLE_WORDS`]. So a bare
+/// greeting, which names nobody ("Hey Lamp, are you there?"), is not one,
+/// nor is an ordinary question with words of its own ("who am I crewing for
+/// on Saturday?").
 fn asks_about_me_whole(heard: &str, name: Option<&str>) -> bool {
     let said = format!(" {} ", about_me_words(heard));
     let own = name.map(hit_words).unwrap_or_default();
@@ -12437,7 +12447,9 @@ fn asks_about_me_whole(heard: &str, name: Option<&str>) -> bool {
     }
     let words = hit_words(heard);
     (named || words.iter().any(|word| own.contains(word)))
-        && words.iter().all(|word| allowed.contains(word))
+        && words.iter().all(|word| {
+            allowed.contains(word) || named && ABOUT_ME_WHOLE_WORDS.contains(&word.as_str())
+        })
 }
 
 /// [`ABOUT_ME_NARROW_ENVIRONMENT`]: the about-me note, then the search's,
@@ -12561,9 +12573,18 @@ fn about_me_note(
         // said: on both te1211e about-me asks (2 of 2, the replay in
         // memory-builder `score-v2/aboutme-facts/sim.py`) the when-said took
         // about two thirds to three quarters as many bytes as the line text
-        // (926 vs 1,408 and 1,309 vs 1,727).
+        // (926 vs 1,408 and 1,309 vs 1,727). A preference or profile line
+        // (its `category`) lasts too: on the cor17y8 "what do you know about
+        // me?" asks their when-said (about 40 bytes on each of 24 lines) cut
+        // the note inside the facts, so no thread line was told, and with it
+        // the self-introduction ("I'm Cormac, I'm an engineer on a ferry"),
+        // which the night filed as a thread (kit-corpus17f
+        // out-rowbatch-2132451536 request 51). A kept thing and a thread keep
+        // theirs: a thread is still going on.
+        let lasting = entry["kind"] == "fact"
+            || matches!(entry["category"].as_str(), Some("preference" | "profile"));
         let when = said_last(entry)
-            .filter(|_| entry["kind"] != "fact")
+            .filter(|_| !lasting)
             .map_or_else(String::new, |at| {
                 format!(" (said {})", when_said(today, local_day(at, zone)))
             });
@@ -36462,6 +36483,34 @@ mod tests {
         assert!(asks_about_me("Who am I crewing for on Saturday?", None));
     }
 
+    /// The cor17y8 overall asks "what have you learned about me so far?"
+    /// (viktor-a41.p2) and "tell me what you've learned about me so far"
+    /// (beatrix-a41.p2) are about the asker as a whole: "learned", "far" and
+    /// "you've" name no topic once a phrase names the asker. Without such a
+    /// phrase, or with a word of its own, they are not.
+    #[test]
+    fn a_whole_about_me_ask_may_ask_what_was_learned_so_far() {
+        for heard in [
+            "Hey Lamp, what have you learned about me so far?",
+            "Hey Lamp, tell me what you've learned about me so far.",
+            "Hey Lamp, tell me what you\u{2019}ve learned about me so far.",
+            "What have you learnt about me?",
+            "What do you know about me so far?",
+        ] {
+            assert!(asks_about_me_whole(heard, None), "{heard}");
+        }
+        for heard in [
+            "What have you learned about my garden so far?",
+            "What have you learned so far?",
+            "How far is the station?",
+            "What have you learned about the ferry?",
+        ] {
+            assert!(!asks_about_me_whole(heard, None), "{heard}");
+        }
+        // Their own name alone names them, never with these words.
+        assert!(!asks_about_me_whole("Ambrose, how far?", Some("Ambrose")));
+    }
+
     /// `LAMP_MEMORY_ABOUT_ME_NARROW` with `LAMP_MEMORY_ABOUT_ME_TOLD`: a
     /// greeting asks no `about_me`; a question with words of its own is
     /// searched as ever and asks no `about_me`; a whole about-me ask is told
@@ -36760,6 +36809,65 @@ mod tests {
         assert!(note.contains("\n- Works as an accountant.\n"), "{note}");
         assert_eq!(count.told, 2);
         assert_eq!(kept, [1, 2]);
+    }
+
+    /// A preference or profile line (lamp-memory gives its `category`)
+    /// lasts as a fact does, so it is told without when it was said; a kept
+    /// thing, a thread line and an observation with no category (an older
+    /// lamp-memory's answer) keep theirs.
+    #[test]
+    fn an_about_me_preference_or_profile_line_is_told_without_when_it_was_said() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = json!({"ok":true,"summary":null,"entries":[
+            {"id":1,"at_unix_ms":NOW,"kind":"observation","category":"preference","text":"Likes tea."},
+            {"id":2,"at_unix_ms":NOW,"kind":"observation","category":"profile","text":"Plays the fiddle."},
+            {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Parks on Elm Row."},
+            {"id":4,"at_unix_ms":NOW,"kind":"observation","text":"Is training for a 10k."},
+        ]});
+        let note = about_me_note(&answer, NOW, None).0.unwrap();
+        assert!(note.contains("\n- Likes tea.\n"), "{note}");
+        assert!(note.contains("\n- Plays the fiddle.\n"), "{note}");
+        assert!(
+            note.contains("\n- Parks on Elm Row. (said today, "),
+            "{note}"
+        );
+        assert!(
+            note.contains("\n- Is training for a 10k. (said today, "),
+            "{note}"
+        );
+    }
+
+    /// The cor17y8 "what do you know about me?" miss (kit-corpus17f
+    /// out-rowbatch-2132451536 request 51): 24 preference and profile lines,
+    /// then 24 facts, then the threads, the newest of them the person's
+    /// self-introduction. With each profile line's when-said the note's
+    /// 4,096 bytes ran out inside the facts and no thread was told; without
+    /// it the self-introduction is told, within the same bytes.
+    #[test]
+    fn the_self_introduction_thread_is_told_after_the_profile_lines_and_facts() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let mut entries: Vec<Value> = (0..24)
+            .map(|n| {
+                json!({"id":n,"at_unix_ms":NOW-(20+n)*DAY,"kind":"observation",
+                    "category":"profile","text":format!("{n:02} {}", "p".repeat(52))})
+            })
+            .collect();
+        entries.extend((24..48).map(|n| {
+            json!({"id":n,"at_unix_ms":NOW-DAY,"kind":"fact","text":format!("{n:02} {}", "f".repeat(62))})
+        }));
+        entries.push(json!({"id":48,"at_unix_ms":NOW-DAY,"kind":"observation",
+            "text":"I'm Cormac, an engineer on a ferry."}));
+        let answer = json!({"ok":true,"summary":null,"entries":entries});
+        let (note, _, kept) = about_me_note(&answer, NOW, None);
+        let note = note.unwrap();
+        assert!(note.len() <= ABOUT_ME_BYTES, "{}", note.len());
+        assert!(kept.contains(&48), "{kept:?}");
+        assert!(
+            note.contains("- I'm Cormac, an engineer on a ferry. (said yesterday, "),
+            "{note}"
+        );
+        assert_eq!(kept, (0..49).collect::<Vec<u64>>());
     }
 
     /// What lamp-memory's `LAMP_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,

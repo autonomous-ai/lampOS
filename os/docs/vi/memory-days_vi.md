@@ -3069,7 +3069,9 @@ voice).
   (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, với
   `LAMP_MEMORY_ABOUT_ME_MORE=on` trong môi trường của lamp-memory, 6 dòng đầu
   như cũ) điều đã giữ còn hiệu lực và quan sát loại
-  `preference` hay `profile` của chính người đó, mới nhất trước, không có sự
+  `preference` hay `profile` của chính người đó (mỗi quan sát như vậy kèm cả
+  `"category"` của nó, giọng nói đọc trường này để kể dòng đó không kèm lúc
+  nói), mới nhất trước, không có sự
   thật nào của ứng dụng; với `LAMP_MEMORY_ABOUT_ME_THREADS=on` trong môi
   trường của lamp-memory, sau đó thêm tối đa 24
   (`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu
