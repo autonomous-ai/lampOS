@@ -27,9 +27,26 @@ ABOUT = """
 """
 
 
+# Only the front page shows the compact diagram. Both guides link to the full examples.
+BUS_OVERVIEW = """```text
+TOPICS    lamp-eyes   ─▶ room/presence ─▶ anyone listening            Share news without waiting.
+SERVICES  lamp-voice  ─▶ schedule/call ─▶ lamp-schedule ─▶ answer     Ask once and wait for one reply.
+ACTIONS   lamp-skills ─▶ voice/say     ─▶ accepted, feedback, result  Follow work and ask it to stop.
+```
+"""
+
+
 def build(guide: str) -> str:
     """The front page: the banner GIF, then the start page with its links made relative to the root."""
-    body = LINK.sub(lambda match: f"](lampOS/dev/{match.group(1)})", guide)
+    def root_link(match: re.Match[str]) -> str:
+        target = match.group(1)
+        if target.startswith("../"):
+            return f"](lampOS/{target[3:]})"
+        return f"](lampOS/dev/{target})"
+
+    body = LINK.sub(root_link, guide)
+    heading = "## How your lamp works\n\n"
+    body = body.replace(heading, heading + BUS_OVERVIEW, 1)
     body = re.sub(r"^# ", "## ", body, count=1)
     return f"![The lamp, moving and lighting up]({GIF})\n\n{INTRO}\n{body.rstrip()}\n{ABOUT}"
 
