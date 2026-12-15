@@ -3124,6 +3124,7 @@ dependencies = [
  "lamp-gemini",
  "lamp-local-time",
  "lamp-msgs",
+ "lamp-robot-file",
  "lamp-skills",
  "lamp-voice",
  "libc",

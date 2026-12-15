@@ -1495,6 +1495,133 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
+const HARDWARE_UNITS: [(&str, &str); 15] = [
+    ("lamp-voice.service", "voice"),
+    ("lamp-name.service", "voice"),
+    ("lamp-phonon.service", "voice"),
+    ("lamp-ears.service", "ears"),
+    ("lamp-eyes.service", "eyes"),
+    ("lamp-eyes-camera.socket", "eyes"),
+    ("lamp-eyes-camera@.service", "eyes"),
+    ("lamp-seen.service", "eyes"),
+    ("lamp-body.service", "body"),
+    ("lamp-body-port.service", "body"),
+    ("lamp-waking.service", "light"),
+    ("lamp-air.service", "air"),
+    ("lamp-air-clock.service", "air"),
+    ("lamp-expression.service", "expression"),
+    ("lamp-controls.service", "controls"),
+];
+
+/// Check the product's actual path conditions in a temporary root. Ordinary
+/// conditions are mandatory. At least one of the triggers must also pass.
+fn hardware_start_allowed(root: &Path, name: &str) -> bool {
+    let text = PRODUCT
+        .iter()
+        .find_map(|(unit, text)| (*unit == name).then_some(*text))
+        .unwrap();
+    let mut trigger = false;
+    let mut ordinary = true;
+    let mut conditions = Vec::new();
+    for line in section(text, "Unit")
+        .into_iter()
+        .filter(|line| line.starts_with("Condition"))
+    {
+        let value = line
+            .strip_prefix("ConditionPathExists=")
+            .expect("unexpected product condition");
+        let path = value.trim_start_matches('|').trim_start_matches('!');
+        let local = root.join(path.strip_prefix('/').unwrap());
+        let pass = local.try_exists().unwrap() != value.contains('!');
+        if value.starts_with('|') {
+            trigger |= pass;
+        } else {
+            ordinary &= pass;
+        }
+        conditions.push(line.replace(path, local.to_str().unwrap()));
+    }
+    let allowed = ordinary && trigger;
+    // Also check the real systemd parser on Linux hosts that provide it.
+    let analyze = Path::new("/usr/bin/systemd-analyze");
+    if analyze.is_file() {
+        let output = std::process::Command::new(analyze)
+            .arg("condition")
+            .args(&conditions)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.success(),
+            allowed,
+            "{name}: {conditions:?} {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    allowed
+}
+
+#[test]
+fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an_update() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    // Already set up, including the optional voice that Phonon needs.
+    for path in [
+        "var/lib/lampos-setup/done",
+        "etc/lampOS/voice/own/phonon.voice",
+    ] {
+        let file = root.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, []).unwrap();
+    }
+    assert!(!root.join("etc/lampOS/robot.toml").exists());
+    let markers = root.join("etc/lampOS/parts");
+    assert!(!markers.exists());
+    for (name, _) in HARDWARE_UNITS {
+        assert!(hardware_start_allowed(root, name), "{name}");
+    }
+    // A declared profile turns on the marker requirement for each unit.
+    fs::write(root.join("etc/lampOS/robot.toml"), SMALL_ROBOT).unwrap();
+    fs::create_dir(&markers).unwrap();
+    for (name, part) in HARDWARE_UNITS {
+        let marker = markers.join(part);
+        assert!(!hardware_start_allowed(root, name), "{name}");
+        fs::write(&marker, []).unwrap();
+        assert!(hardware_start_allowed(root, name), "{name}");
+        fs::remove_file(marker).unwrap();
+    }
+}
+
+/// A round can carry new units to a lamp that predates robot files (#10751).
+/// Its parts must still start. Once installed, only the matching marker
+/// satisfies the alternative. Setup and other ordinary conditions still apply.
+#[test]
+fn every_hardware_unit_waits_for_its_own_part_or_a_legacy_lamp() {
+    let hardware = HARDWARE_UNITS;
+    for (name, part) in hardware {
+        let text = PRODUCT
+            .iter()
+            .find_map(|(unit, text)| (*unit == name).then_some(*text))
+            .unwrap_or_else(|| panic!("missing product unit {name}"));
+        // systemd ORs all trigger conditions, so an extra one could
+        // start the service even without the part.
+        let triggers: Vec<_> = section(text, "Unit")
+            .into_iter()
+            .filter(|line| line.starts_with("Condition") && line.contains("=|"))
+            .collect();
+        let marker = format!("ConditionPathExists=|/etc/lampOS/parts/{part}");
+        assert_eq!(triggers.len(), 2, "{name}: {triggers:?}");
+        assert!(
+            triggers.contains(&"ConditionPathExists=|!/etc/lampOS/robot.toml"),
+            "{name}"
+        );
+        assert!(triggers.contains(&marker.as_str()), "{name}");
+    }
+    for (name, text) in PRODUCT {
+        if !hardware.iter().any(|(unit, _)| unit == name) {
+            assert!(!text.contains("/etc/lampOS/parts/"), "{name}");
+        }
+    }
+}
+
 /// Nothing of the lamp starts before setup has finished, on any boot
 /// (#806). systemd checks a unit's condition only when its own job runs,
 /// after the jobs it pulls in are queued, so the target's condition holds
@@ -10275,4 +10402,86 @@ fn the_product_voice_unit_names_no_9303_switch() {
         !voice.contains("LAMP_ONE_FACE_FORGETS_ON_YES"),
         "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
     );
+}
+
+const SMALL_ROBOT: &str = r#"schema = 1
+id = "test-bot"
+name = "Test Bot"
+describe = "You are a small desktop robot."
+[voice]
+[light]
+pixels = 16
+"#;
+
+fn install_robot(lamp: &mut Lamp, path: &Path) -> Result<install::Installed, String> {
+    install::install_with_robot(
+        &lamp.config,
+        Some(path),
+        &mut lamp.channel,
+        &mut lamp.host,
+        &mut |_| {},
+    )
+}
+
+#[test]
+fn install_selects_and_preserves_the_local_robot_and_reconciles_its_markers() {
+    use lamp_robot_file::{PARTS_DIR, Part, ROBOT_PATH};
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let markers = lamp.on(PARTS_DIR);
+    for part in Part::ALL {
+        assert!(fs::read(markers.join(part.as_str())).unwrap().is_empty());
+    }
+    let dir = lamp.on("/robots/test-bot");
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("robot.toml");
+    fs::write(&source, SMALL_ROBOT).unwrap();
+    install_robot(&mut lamp, &source).unwrap();
+    assert_eq!(
+        fs::read_to_string(lamp.on(ROBOT_PATH)).unwrap(),
+        SMALL_ROBOT
+    );
+    assert_eq!(fs::read_dir(&markers).unwrap().count(), 2);
+    fs::remove_file(&source).unwrap();
+    fs::remove_file(markers.join("voice")).unwrap();
+    fs::write(markers.join("eyes"), []).unwrap();
+    fs::write(markers.join("light"), "stale").unwrap();
+    lamp.install().unwrap();
+    assert!(!markers.join("eyes").exists());
+    for part in ["voice", "light"] {
+        assert!(fs::read(markers.join(part)).unwrap().is_empty());
+    }
+    assert!(lamp.install().unwrap().changed.is_empty());
+}
+
+#[test]
+fn reject_bad_robot_inputs_before_installing_product_files() {
+    let mut lamp = Lamp::new(188, &[]);
+    let dir = lamp.on("/robots/test-bot");
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("robot.toml");
+    fs::write(&source, SMALL_ROBOT.replace("test-bot", "lamp")).unwrap();
+    assert!(
+        install_robot(&mut lamp, &source)
+            .unwrap_err()
+            .contains("does not match")
+    );
+    for bad in [
+        SMALL_ROBOT.replace("[voice]", ""),
+        SMALL_ROBOT.replace("[light]", "[bad]"),
+        "x".repeat(65537),
+    ] {
+        fs::write(&source, bad).unwrap();
+        assert!(
+            install_robot(&mut lamp, &source)
+                .unwrap_err()
+                .contains("robot.toml")
+        );
+    }
+    fs::remove_file(&source).unwrap();
+    std::os::unix::fs::symlink("/dev/null", &source).unwrap();
+    assert!(install_robot(&mut lamp, &source).is_err());
+    assert!(!lamp.on("/etc/lampOS/robot.toml").exists());
+    assert!(!lamp.on("/opt/lampOS/voice/current").exists());
+    assert!(!lamp.on("/etc/systemd/system/lamp-voice.service").exists());
 }
