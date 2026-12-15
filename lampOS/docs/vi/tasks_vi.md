@@ -6900,3 +6900,21 @@ không có cờ khi parser cũ trả đúng phản hồi từ chối, giữ guar
 log rằng lời báo đã xin có thể lặp. Với `say` thiếu/false, bridge từ chối nhận
 việc, không gửi lại hoặc confirm. Cần cập nhật cả Tasks và Voice để dùng hợp
 đồng kit chỉ trả chữ; không tự hạ cấp thành việc có lời nói.
+
+## Tác nhân mặc định của robot
+
+Khi khởi động, lamp-tasks đọc `/etc/lampOS/robot.toml`. Reachy Mini dùng
+bảng sau để ưu tiên Codex.
+
+```toml
+[agent]
+default = "codex"
+```
+
+Các giá trị hợp lệ là `codex`, `claude`, `hermes` và `openclaw`. Bảng này
+không cài phần mềm và không tạo dấu cho bộ phận phần cứng. Trong số các
+tác nhân đủ điều kiện, lựa chọn trong ứng dụng được ưu tiên trước, rồi
+đến lựa chọn của robot, sau cùng là thứ tự của bản dựng. Nếu thiếu tệp
+hoặc không đọc được tệp, thứ tự của bản dựng vẫn áp dụng sau lựa chọn
+trong ứng dụng. Lamp không có bảng này nên vẫn ưu tiên Hermes. Khởi động
+lại lamp-tasks sau khi sửa tệp.

@@ -14498,10 +14498,11 @@ not a name!
 
     #[test]
     fn declared_parts_select_the_exact_bundled_skills_and_list_the_reason() {
+        const BUNDLED: usize = 58;
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 50);
+        assert_eq!(all.len(), BUNDLED);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14517,6 +14518,7 @@ not a name!
                 "bedtime-morning",
                 "faq",
                 "head-pat",
+                "hold-to-sleep",
                 "light-show",
                 "onboarding"
             ])
@@ -14547,7 +14549,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 50);
+        assert_eq!(skills.len(), BUNDLED);
         let bus = lamp_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
