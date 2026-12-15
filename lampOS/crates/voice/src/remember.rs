@@ -9601,6 +9601,7 @@ impl NoteRead {
         held.adopted = true;
         say(resumed);
         say(said);
+        say(held.opened.as_ref().map(note_ids_line));
         // Counts only, said after the context is let go (#2186).
         if let Some((room, someone, theirs)) = held.counted {
             eprintln!("{}", room_told_line(room, someone, theirs));
@@ -11190,8 +11191,7 @@ thread_local! {
 }
 
 /// Whether the told lines record what they leave out
-/// ([`journal_told_traced`]): only with [`LOOKUP_DEBUG_ENVIRONMENT`] on,
-/// so with it off they cost nothing.
+/// ([`journal_told_traced`]): only in tests, so on a lamp they cost nothing.
 fn told_trace_on() -> bool {
     #[cfg(test)]
     if TOLD_TRACE_FOR_TEST.with(std::cell::Cell::get) {
@@ -11214,8 +11214,10 @@ fn told_drop_texts(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String
         .collect()
 }
 
-#[cfg(test)]
-fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
+/// The line naming the ids a turn's hits told: ids only, never an entry's
+/// text. The corpus scorer counts a turn grounded when the asked fact's entry
+/// was told, not only recalled. Always journalled.
+pub fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
     format!(
         "request {request}: told ids journal=[{}] kept=[{}]",
         ids_list(&ids.journal),
@@ -11223,27 +11225,23 @@ fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
     )
 }
 
-#[cfg(test)]
 fn ids_list(ids: &[u64]) -> String {
     ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
 }
 
-/// With `switch` ([`LOOKUP_DEBUG_ENVIRONMENT`]'s value) `on`, the line naming
-/// the ids an opened session's note put into the context ([`take_opened`]):
-/// the room's and the person's. Ids only, never the note's text or a person
-/// id. The corpus scorer counts an answer told by the note as grounded.
-#[cfg(test)]
-fn note_ids_line(switch: Option<&str>, opened: &Opened) -> Option<String> {
-    (switch == Some("on")).then(|| {
-        format!(
-            "lamp-voice provider: note ids room=[{}] theirs=[{}]",
-            ids_list(&opened.ids),
-            opened
-                .theirs
-                .as_ref()
-                .map_or(String::new(), |(_, ids)| ids_list(ids))
-        )
-    })
+/// The line naming the ids an opened session's note put into the context
+/// ([`take_opened`]): the room's and the person's. Ids only, never the note's
+/// text or a person id. The corpus scorer counts an answer told by the note
+/// as grounded. Always journalled.
+fn note_ids_line(opened: &Opened) -> String {
+    format!(
+        "lamp-voice provider: note ids room=[{}] theirs=[{}]",
+        ids_list(&opened.ids),
+        opened
+            .theirs
+            .as_ref()
+            .map_or(String::new(), |(_, ids)| ids_list(ids))
+    )
 }
 
 /// The kept list's part of [`hits_note_counted`]: the lines told under
@@ -13052,7 +13050,7 @@ fn journal_told_up_to(
 }
 
 /// [`journal_told_up_to`], with each entry of the answer it leaves out
-/// pushed to `dropped` with the rule that left it out ([`told_drop_lines`]):
+/// pushed to `dropped` with the rule that left it out (`told_drop_texts`):
 /// "kind" (not an exchange, nor a noticed promise, thread or preference),
 /// "noticed-no-word", "noticed-private", "conversation-going-on",
 /// "keep-window", "overall-question-or-secret", "private", "kept-told" (it
@@ -13148,7 +13146,7 @@ fn journal_told_traced(
             let id = entry.get("id")?.as_u64()?;
             let at = entry.get("at_unix_ms")?.as_u64()?;
             let day = local_day(at, zone);
-            // Left out, named for [`told_drop_lines`].
+            // Left out, named for `told_drop_texts` (tests).
             macro_rules! drop_as {
                 ($rule:expr) => {{
                     if trace {
@@ -15543,6 +15541,9 @@ impl DaysClient {
         };
         say(resumed);
         say(said);
+        if accepted.is_ok() {
+            say(Some(note_ids_line(&opened)));
+        }
         if let Err(cause) = accepted {
             let _ = self.jobs.try_send(DaysJob::Close(name.clone(), None));
             if opened.theirs.is_some() {
@@ -18707,7 +18708,8 @@ impl ExchangeParts {
     /// (#10058): counted, said with counts only, and its place in the queue
     /// marked by a [`DaysJob::Lost`], so only the conversation it lands in
     /// skips its tidy-up. With the queue full, no marker either: kept as
-    /// [`HandOns::unmarked`].
+    /// [`HandOns::unmarked`]. The request and the reason are journalled too
+    /// ([`exchange_lost_text`]).
     fn lose(
         &self,
         why: &str,
@@ -18740,6 +18742,14 @@ impl ExchangeParts {
             *unmarked = Some((Instant::now(), whose));
         }
         eprintln!("{NOT_JOURNALLED} (why={why} marked={marked} lost={lost})");
+        let text = match why {
+            "busy" => "the context was busy",
+            "held" => "journalling held back",
+            "too_long" => "too long",
+            "queue_full" => "the write queue was full",
+            why => why,
+        };
+        eprintln!("lamp-voice provider: {}", exchange_lost_text(request, text));
     }
 }
 
@@ -21614,8 +21624,10 @@ fn legacy_exchange(
     match lease {
         Some(_) => bounded_exchange_scoped(socket, line, budget, lease),
         None => {
+            let started = Instant::now();
             let answer =
                 crate::tools::exchange(socket, &crate::history_forget::asking(line), budget);
+            log_lookup(line, answer.as_ref(), started.elapsed().min(budget));
             let answer = answer?;
             // `LAMP_HISTORY_FORGET` (#7771), as [`exchange_guarded`].
             crate::history_forget::answered(socket, line, &answer);
@@ -21699,7 +21711,10 @@ fn exchange_guarded(
     most: usize,
     guard: Option<&dyn Fn() -> bool>,
 ) -> Option<Value> {
-    exchange_unlogged(socket, line, budget, lease, most, guard)
+    let started = Instant::now();
+    let answer = exchange_unlogged(socket, line, budget, lease, most, guard);
+    log_lookup(line, answer.as_ref(), started.elapsed().min(budget));
+    answer
 }
 
 /// Where the voice reads whether a finished exchange waits for a busy
@@ -21735,8 +21750,9 @@ fn context_for_exchange(
     None
 }
 
-#[cfg(test)]
-fn exchange_lost_text(request: Option<u64>, why: &str) -> String {
+/// The line saying a finished exchange was not handed on, and why: the
+/// request number and a fixed reason, never its words. Always journalled.
+pub(crate) fn exchange_lost_text(request: Option<u64>, why: &str) -> String {
     let request = request.map_or_else(|| "-".to_owned(), |request| request.to_string());
     format!("exchange not kept: request {request}: {why}")
 }
@@ -21745,6 +21761,19 @@ fn exchange_lost_text(request: Option<u64>, why: &str) -> String {
 /// run's drop-in and removed at its put-back; never logged.
 pub const LOOKUP_SALT_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_SALT";
 
+/// [`lookup_line`] journalled, always: ids and term counts only, the terms
+/// hashed only with [`LOOKUP_SALT_ENVIRONMENT`] set.
+fn log_lookup(line: &Value, answer: Option<&Value>, took: Duration) {
+    if let Some(logged) = lookup_line(
+        line,
+        answer,
+        took,
+        &std::env::var(LOOKUP_SALT_ENVIRONMENT).unwrap_or_default(),
+    ) {
+        eprintln!("lamp-voice provider: {logged}");
+    }
+}
+
 /// One memory lookup (a `search` or a `recall`: a turn's hits, the recall
 /// tool, a don't-know's search) as a journal line: its op, whose scope
 /// (theirs or the room's, never a person id), how many terms were asked
@@ -21752,7 +21781,6 @@ pub const LOOKUP_SALT_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_SALT";
 /// entry ids answered in the memory's rank order, then how long the
 /// exchange `took` in ms (a cut one's is its bound). Ids only, never an
 /// entry's text: entries are customer words. `None` for any other op.
-#[cfg(test)]
 fn lookup_line(line: &Value, answer: Option<&Value>, took: Duration, salt: &str) -> Option<String> {
     let op = line["op"]
         .as_str()
@@ -35750,7 +35778,84 @@ mod tests {
         );
     }
 
-    /// The told lines' drops ([`told_drop_lines`]): none recorded with
+    /// `name`'s body in `source`, from its `fn name(` line to the closing
+    /// brace at the same indent, comment lines dropped, whitespace removed.
+    fn fn_body_code(source: &str, name: &str) -> String {
+        let sig = format!("fn {name}(");
+        let mut lines = source.lines().skip_while(|line| !line.contains(&sig));
+        let first = lines.next().unwrap_or_else(|| panic!("no {sig}"));
+        let end = format!("{}}}", &first[..first.len() - first.trim_start().len()]);
+        lines
+            .take_while(|line| *line != end)
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .flat_map(str::split_whitespace)
+            .collect()
+    }
+
+    /// `name` in `source` still makes `call` (whitespace ignored): the
+    /// ids-only journal lines are said from the real paths, not only
+    /// formatted (853e1bd57c cut every call and left the formatters' tests
+    /// green; #10869).
+    #[track_caller]
+    fn assert_calls(source: &str, name: &str, call: &str) {
+        let call: String = call.split_whitespace().collect();
+        assert!(
+            fn_body_code(source, name).contains(&call),
+            "{name} no longer calls {call}"
+        );
+    }
+
+    #[test]
+    fn every_lookup_is_journalled_with_ids_only() {
+        for name in ["legacy_exchange", "exchange_guarded"] {
+            assert_calls(
+                include_str!("remember.rs"),
+                name,
+                "log_lookup(line, answer.as_ref(), started.elapsed().min(budget));",
+            );
+        }
+    }
+
+    #[test]
+    fn the_told_ids_line_is_said_on_the_second_route() {
+        assert_calls(
+            include_str!("second_provider/worker.rs"),
+            "serve",
+            r#"eprintln!("lamp-voice second: {}", crate::remember::told_ids_text(request, &ids));"#,
+        );
+    }
+
+    #[test]
+    fn the_note_ids_line_is_said_from_both_opens() {
+        let source = include_str!("remember.rs");
+        assert_calls(
+            source,
+            "adopt",
+            "say(held.opened.as_ref().map(note_ids_line));",
+        );
+        assert_calls(
+            source,
+            "open_fresh_session_why",
+            "if accepted.is_ok() { say(Some(note_ids_line(&opened))); }",
+        );
+    }
+
+    #[test]
+    fn a_lost_exchange_is_journalled_with_its_reason() {
+        assert_calls(
+            include_str!("remember.rs"),
+            "lose",
+            r#"eprintln!("lamp-voice provider: {}", exchange_lost_text(request, text));"#,
+        );
+        assert_calls(
+            include_str!("thread.rs"),
+            "record_lamp",
+            r#"eprintln!("lamp-voice provider: {}", crate::remember::exchange_lost_text(Some(request), "its answer opened with a function's name",));"#,
+        );
+    }
+
+    /// The told lines' drops (`told_drop_texts`): none recorded with
     /// the debug switch off; with it, a line their own search left out
     /// (here the conversation going on) but the room's lines then told is
     /// no drop.
@@ -35861,7 +35966,7 @@ mod tests {
             told_ids_text(8, &ToldIds::default()),
             "request 8: told ids journal=[] kept=[]"
         );
-        // The opened note's ids, only with LAMP_MEMORY_LOOKUP_DEBUG on.
+        // The opened note's ids, always (the kit's strict scoring reads them).
         let opened = Opened {
             room: json!({}),
             ids: vec![3, 9],
@@ -35870,11 +35975,16 @@ mod tests {
             their_words: vec![],
         };
         assert_eq!(
-            note_ids_line(Some("on"), &opened).as_deref(),
-            Some("lamp-voice provider: note ids room=[3,9] theirs=[21]")
+            note_ids_line(&opened),
+            "lamp-voice provider: note ids room=[3,9] theirs=[21]"
         );
-        assert_eq!(note_ids_line(None, &opened), None);
-        assert_eq!(note_ids_line(Some("off"), &opened), None);
+        assert_eq!(
+            note_ids_line(&Opened {
+                theirs: None,
+                ..opened
+            }),
+            "lamp-voice provider: note ids room=[3,9] theirs=[]"
+        );
         let journal_note = told_lines_note(false, false);
         assert_eq!(
             note,
