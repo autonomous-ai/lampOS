@@ -2158,13 +2158,13 @@ impl<P: Persistence> Engine<P> {
                             .collect::<Vec<_>>()
                             .into();
                     }
-                    // The lamp's Codex or Claude Code taking a make on its
-                    // direct path (#9646, #9647, `crate::direct::takes_runs`,
+                    // The lamp's Codex, Claude Code or OpenCode taking a make on its
+                    // direct path (#9646, #9647, #10733, `crate::direct::takes_runs`,
                     // as the make socket picks it): only then does the voice
                     // hand it a make. Absent otherwise, so every other lamp's
                     // answer is as before.
                     if alias == crate::runtime::LAMP_TARGET
-                        && matches!(engine, EngineKind::Codex | EngineKind::Claude)
+                        && crate::direct::per_turn(engine)
                         && crate::direct::takes_runs(engine, false)
                     {
                         told["direct"] = true.into();
@@ -2447,13 +2447,13 @@ impl<P: Persistence> Engine<P> {
                 // why, rather than after the person's yes. A session the
                 // person named is already running there (#5535): its
                 // engine's sign-in is not asked about. Nor is it for the
-                // lamp's own Codex or Claude Code on its direct session
-                // (#9646, #9647): installed by the app's tap, its login is
+                // lamp's own Codex, Claude Code or OpenCode on its direct session
+                // (#9646, #9647, #10733): installed by the app's tap, its login is
                 // kept only in its namespace, so Harness's look of the lamp
                 // says it signed out; the session's own fence gate decides
                 // where it runs, and a real logout is learned only at run time.
                 let direct_here = *target == crate::runtime::LAMP_TARGET
-                    && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
+                    && crate::direct::per_turn(target_value.engine)
                     && crate::direct::takes_runs(target_value.engine, false);
                 if let Some((code, message)) = self
                     .readiness

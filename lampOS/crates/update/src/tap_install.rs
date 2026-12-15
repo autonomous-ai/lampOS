@@ -1,6 +1,7 @@
 //! The agents installed only on the app's tap (#9646 Codex, #9647 Claude
-//! Code, part 2; docs/install.md, "Codex and Claude Code on the lamp"):
-//! what [`crate::codex_install`] and [`crate::claude_install`] share, each
+//! Code, part 2, #10733 OpenCode; docs/install.md, "Codex and Claude Code
+//! on the lamp" and "OpenCode on the lamp"): what [`crate::codex_install`],
+//! [`crate::claude_install`] and [`crate::opencode_install`] share, each
 //! an [`Engine`] of constants. Shaped like [`crate::openclaw_install`]
 //! (#6226), with three differences:
 //!
@@ -8,7 +9,8 @@
 //!   or its carried switch file `/etc/lampOS/update.env`
 //!   (crate::switches::update_switches, the environment winning), is off
 //!   unless [`TAP`] exactly; the product's unit and that file set it `tap`
-//!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false. With it `tap`, a round never installs the
+//!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false;
+//!   OpenCode has none ([`switched_on`], #10584): a tap alone. With it `tap`, a round never installs the
 //!   agent on its own: only the app's `update/engine_install` for it
 //!   (`crate::engines::Asks`, marking it pending) has the next round's
 //!   step ([`after_round`]) ask Harness's one-shot, in
@@ -99,8 +101,8 @@ pub struct Pin {
     pub integrity: &'static str,
 }
 
-/// One agent installed on the tap: everything that differs between Codex
-/// and Claude Code.
+/// One agent installed on the tap: everything that differs between Codex,
+/// Claude Code and OpenCode.
 pub struct Engine {
     /// Its name among the engines, as the app reads it and Harness's engine
     /// id: also the command the wrapper is.
@@ -108,7 +110,11 @@ pub struct Engine {
     /// As said in the journal.
     pub title: &'static str,
     /// Its switch, in lamp-update's environment or its carried switch file
-    /// (crate::switches::update_switches): [`TAP`] exactly, else off.
+    /// (crate::switches::update_switches): [`TAP`] exactly, else off. `""`
+    /// for none (OpenCode, #10733): always on ([`switched_on`]), so only
+    /// the person's tap installs it, and it is taken out only on a `serve`
+    /// with no Harness (`LAMP_HARNESS_AT_ONBOARDING` off), which is what
+    /// turns OpenClaw off there.
     pub switch: &'static str,
     /// Where the install is, in lamp-update's records (0600).
     pub record: &'static str,
@@ -305,7 +311,7 @@ pub const START_DIR: &str = hermes_gateway::START_SOCKET_DIR;
 pub const LAUNCHER_DIR: &str = hermes_gateway::LAUNCHER_DIR;
 
 /// The unit that makes [`START_DIR`] at each boot while an agent of the
-/// tap's is there ([`keep_start_dir`]): a lamp with Codex or Claude Code
+/// tap's is there ([`keep_start_dir`]): a lamp with a tap's agent
 /// alone may run neither OpenClaw's nor Hermes's gateway, whose units are
 /// otherwise the folder's only makers. Written by a round (its sandbox
 /// writes `/etc/systemd/system`, never `/run`), enabled by [`START_WANTS`].
@@ -317,9 +323,9 @@ pub const START_WANTS: &str =
 /// (`lampos`'s, 0755, kept past a stop), and nothing run.
 pub const START_UNIT_TEXT: &str = "\
 # lamp-skill-start-dir: the folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, /run/lampos-skill-start, made
-# at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; lampOS/docs/install.md, \"Codex and
-# Claude Code on the lamp\"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update; taken
-# out once neither is there (the folder then stays, empty, until the next boot).
+# at each boot while Codex, Claude Code or OpenCode from the app's tap is there (#9646 #9647 #10733; lampOS/docs/install.md,
+# \"Codex and Claude Code on the lamp\"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update;
+# taken out once none is there (the folder then stays, empty, until the next boot).
 [Unit]
 Description=lampOS skill-start socket folder (lamp-skill-start-dir)
 Before=lamp-tasks.service
@@ -596,10 +602,19 @@ pub fn stopped(records: &Path, engine: &Engine, error: &str, now_unix_ms: u64) -
 }
 
 /// The tap agents this build has, in the order the one-shot installs them.
-pub const ENGINES: [&Engine; 2] = [
+pub const ENGINES: [&Engine; 3] = [
     &crate::codex_install::ENGINE,
     &crate::claude_install::ENGINE,
+    &crate::opencode_install::ENGINE,
 ];
+
+/// Each of [`ENGINES`] on as far as its switch goes: `switched`
+/// (crate::switches::UpdateSwitches::taps) for one with a switch, always
+/// for one with none (OpenCode, #10733: the person's tap is its only gate,
+/// under the owner's no-new-flags rule, #10584).
+pub fn switched_on(switched: [bool; 3]) -> [bool; 3] {
+    std::array::from_fn(|at| ENGINES[at].switch.is_empty() || switched[at])
+}
 
 /// The engine named `name`, if this build installs it on a tap.
 pub fn named(name: &str) -> Option<&'static Engine> {

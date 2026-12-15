@@ -46,6 +46,7 @@ pub mod judge;
 pub mod manifest;
 pub mod models;
 pub mod openclaw_install;
+pub mod opencode_install;
 pub mod own;
 pub mod preinstall;
 pub mod product_skills;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{claude_install, codex_install, engines, judge::UnitState};
+use crate::{claude_install, codex_install, engines, judge::UnitState, opencode_install};
 use std::{cell::RefCell, path::PathBuf};
 
 /// What a round asked systemd, in order: Harness's one-shot started in
@@ -256,13 +256,25 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
     for value in [None, Some("on"), Some("off"), Some("TAP"), Some("")] {
         assert!(!on(value), "{value:?}");
     }
-    const { assert!(!codex_install::PRODUCT_DEFAULT && !claude_install::PRODUCT_DEFAULT) };
+    const {
+        assert!(
+            !codex_install::PRODUCT_DEFAULT
+                && !claude_install::PRODUCT_DEFAULT
+                && !opencode_install::PRODUCT_DEFAULT
+        )
+    };
     assert_eq!(codex_install::SWITCH, "LAMP_CODEX_ON_LAMP");
     assert_eq!(claude_install::SWITCH, "LAMP_CLAUDE_ON_LAMP");
+    // OpenCode has no switch (#10733, #10584): always on as far as a
+    // switch goes, so the person's tap alone installs it.
+    assert_eq!(opencode_install::ENGINE.switch, "");
+    assert_eq!(switched_on([false; 3]), [false, false, true]);
+    assert_eq!(switched_on([true, false, false]), [true, false, true]);
     // The product's lamp-update unit sets each `tap` exactly once and names
     // it in no other line.
     let unit = include_str!("../../../../deploy/product/lamp-update.service");
-    for engine in ENGINES {
+    assert!(!unit.contains("OPENCODE"));
+    for engine in ENGINES.into_iter().filter(|e| !e.switch.is_empty()) {
         let set = format!("Environment={}={TAP}", engine.switch);
         assert_eq!(unit.lines().filter(|line| *line == set).count(), 1, "{set}");
         assert_eq!(
@@ -417,6 +429,7 @@ fn the_lockfiles_pin_each_package_by_its_integrity() {
     }
     assert_eq!(codex_install::VERSION, "0.174.0");
     assert_eq!(claude_install::VERSION, "2.1.337");
+    assert_eq!(opencode_install::VERSION, "1.19.6");
 }
 
 /// The model route: the lamp's forwarder, with the token only in the
@@ -427,7 +440,11 @@ fn the_lockfiles_pin_each_package_by_its_integrity() {
 fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     let base = "http://127.0.0.1:7741/v1/deepseek";
     for engine in ENGINES {
-        assert!(ns_text(engine, Shown::default()).contains(hermes_install::TOKEN));
+        assert!(
+            ns_text(engine, Shown::default()).contains(hermes_install::TOKEN),
+            "{}",
+            engine.name
+        );
         assert!(!engine.wrapper_text.contains("hermes-token"));
         assert!(engine.wrapper_text.starts_with("#!/bin/sh\n"));
         assert!(engine.wrapper_text.ends_with("\"$@\"\n"));
@@ -467,6 +484,56 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     ] {
         assert!(claude.contains(word), "{word}");
     }
+    // OpenCode (#10733): the forwarder's chat route (Hermes's, no new one)
+    // through its one provider, the token read as Codex's and given as
+    // LAMP_HERMES_TOKEN, named in its config only as `{env:…}`; its own
+    // calls off the lamp turned off.
+    let opencode = ns_text(&opencode_install::ENGINE, Shown::default());
+    for word in [
+        "fail \"no forwarder token at /var/lib/lampos-cloud/hermes-token\"",
+        "\nLAMP_HERMES_TOKEN=$T\nexport LAMP_HERMES_TOKEN\nunset T\n",
+        &format!("export OPENCODE_CONFIG={} ", opencode_install::CONFIG),
+        " OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_LSP_DOWNLOAD=1 OPENCODE_DISABLE_DEFAULT_PLUGINS=1 OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS=1800000 npm_config_offline=true\n",
+        "\nPWD=$(pwd -P) && export PWD || fail \"no folder for opencode\"\n",
+        &format!(" {}", opencode_install::PROGRAM),
+    ] {
+        assert!(opencode.contains(word), "{word}");
+    }
+    let config: serde_json::Value = serde_json::from_str(opencode_install::CONFIG_TEXT).unwrap();
+    assert_eq!(
+        config["provider"]["lamp"]["options"],
+        serde_json::json!({"baseURL": base, "apiKey": "{env:LAMP_HERMES_TOKEN}"})
+    );
+    assert_eq!(
+        config["provider"]["lamp"]["npm"],
+        "@ai-sdk/openai-compatible"
+    );
+    assert_eq!(config["enabled_providers"], serde_json::json!(["lamp"]));
+    assert_eq!(config["model"], "lamp/deepseek-flash");
+    assert_eq!(config["small_model"], "lamp/deepseek-flash");
+    assert_eq!(config["autoupdate"], false);
+    assert_eq!(config["share"], "disabled");
+    assert_eq!(
+        config["permission"],
+        serde_json::json!({"grep": "deny", "glob": "deny", "skill": "deny", "webfetch": "deny", "websearch": "deny"})
+    );
+    // A skill's run may run the launcher alone.
+    let skill = &config["agent"][opencode_install::SKILL_AGENT];
+    assert_eq!(skill["mode"], "primary");
+    assert_eq!(
+        skill["permission"],
+        serde_json::json!({"*": "deny", "bash": {
+            "*": "deny",
+            "/usr/local/lib/lampos/skill-start": "allow",
+            "/usr/local/lib/lampos/skill-start *": "allow",
+        }})
+    );
+    // The glibc build's own binary, never the npm stub nor the musl twin.
+    assert_eq!(
+        opencode_install::ENGINE.pins[1].key,
+        "node_modules/opencode-linux-arm64"
+    );
+    assert!(opencode_install::PROGRAM.ends_with("/node_modules/opencode-linux-arm64/bin/opencode"));
     assert!(!runs_long_step(&["npm".into(), "ci".into()]));
 }
 
@@ -595,6 +662,10 @@ fn a_tap_waits_its_turn_behind_another_install() {
     assert_eq!(
         named("claude").map(|engine| engine.title),
         Some("Claude Code")
+    );
+    assert_eq!(
+        named("opencode").map(|engine| engine.title),
+        Some("OpenCode")
     );
     assert!(named("hermes").is_none());
 }
@@ -919,7 +990,9 @@ fn the_install_writes_the_namespace_and_the_work_folder() {
 /// ci), and the round after finds it present.
 #[test]
 fn a_plain_old_wrapper_is_replaced_on_the_next_round() {
-    for engine in ENGINES {
+    // OpenCode (#10733) came with its namespace: no earlier wrapper.
+    assert!(opencode_install::ENGINE.old_wrappers.is_empty());
+    for engine in ENGINES.into_iter().filter(|e| !e.old_wrappers.is_empty()) {
         let lamp = Lamp::new();
         let mut systemd = Fake::default();
         round(&lamp, engine, true, &mut systemd);
@@ -1088,6 +1161,15 @@ fn the_agents_config_is_pinned_read_only_and_its_home_fresh() {
     assert_eq!(
         claude_install::ENGINE.seeds,
         &[(claude_install::SEED, claude_install::SEED_TEXT)]
+    );
+    // OpenCode's config is root's text, pinned, in its home.
+    assert_eq!(
+        opencode_install::ENGINE.config,
+        &[(opencode_install::CONFIG, opencode_install::CONFIG_TEXT)]
+    );
+    assert_eq!(
+        opencode_install::CONFIG,
+        format!("{}/opencode.json", opencode_install::HOME)
     );
 }
 

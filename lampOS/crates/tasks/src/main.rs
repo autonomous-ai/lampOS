@@ -200,11 +200,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             // The work folder is under `lampos`'s (Harness's) home.
             lamp: lamp_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)).map(
                 |side| lamp_tasks::runtime::LampSide {
-                    // Codex and Claude Code are the lamp's engines while their
-                    // wrapper is here (#9646, #9647).
+                    // Codex, Claude Code and OpenCode are the lamp's engines
+                    // while their wrapper is here (#9646, #9647, #10733).
                     direct: vec![
                         lamp_tasks::harness::EngineKind::Codex,
                         lamp_tasks::harness::EngineKind::Claude,
+                        lamp_tasks::harness::EngineKind::Opencode,
                     ],
                     ..side
                 },

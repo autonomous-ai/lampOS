@@ -1,4 +1,4 @@
-//! The process runner against a fake `codex` / `claude`: a shell script
+//! The process runner against a fake `codex` / `claude` / `opencode`: a shell script
 //! that prints a recorded stream (`tests/fixtures`) and then does what the
 //! test needs (sleeps, ignores SIGTERM, starts a child of its own).
 
@@ -13,6 +13,8 @@ const CODEX: &str = include_str!("../../tests/fixtures/codex-0.165/tool-and-answ
 const CODEX_FAILED: &str = include_str!("../../tests/fixtures/codex-0.165/failed.jsonl");
 const CLAUDE: &str = include_str!("../../tests/fixtures/claude-2.1.293/tool-and-answer.jsonl");
 const CLAUDE_FAILED: &str = include_str!("../../tests/fixtures/claude-2.1.293/failed.jsonl");
+const OPENCODE: &str = include_str!("../../tests/fixtures/opencode-1.19.6/tool-and-answer.jsonl");
+const OPENCODE_FAILED: &str = include_str!("../../tests/fixtures/opencode-1.19.6/failed.jsonl");
 
 /// A fake program in its own folder: prints `stream`, then runs `then`.
 /// Its arguments are kept in `args` there.
@@ -104,6 +106,48 @@ fn a_claude_answer_is_its_result() {
     };
     assert_eq!(text, "Done: hi");
     assert_eq!(progress.last_tool.unwrap().name, "Bash");
+}
+
+/// #10733: OpenCode's stream says no end of its own: a stub `opencode`
+/// that exits 0 after its words is answered with the words after its last
+/// tool, its arguments one `run` with the words last after `--`; one that
+/// exits 1 after an error fails with that error's words.
+#[test]
+fn an_opencode_answer_is_its_words_at_a_clean_exit() {
+    let (dir, cfg) = fake(OPENCODE, "exit 0");
+    let mut s = quiet(crate::opencode::session(cfg));
+    s.ready(Duration::ZERO).unwrap();
+    let run = s.send(&turn("t1")).unwrap();
+    let Outcome::Answered { text, progress } = s.wait(&run, Duration::from_secs(5)).unwrap() else {
+        panic!("not answered")
+    };
+    assert_eq!(text, "Done: hi");
+    assert_eq!(progress.tools_done, 1);
+    assert_eq!(progress.last_tool.unwrap().name, "bash");
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        [
+            "run", "--format", "json", "--", "New", "task", "t1:", "say", "hi"
+        ]
+    );
+
+    let (_dir, cfg) = fake(OPENCODE_FAILED, "exit 1");
+    let mut s = quiet(crate::opencode::session(cfg));
+    let run = s.send(&turn("t2")).unwrap();
+    let Outcome::Failed { why, .. } = s.wait(&run, Duration::from_secs(5)).unwrap() else {
+        panic!("not failed")
+    };
+    assert_eq!(why, "Unauthorized: the forwarder token was refused");
+
+    // Words, then a failed exit with no error said: no answer.
+    let (_dir, cfg) = fake(OPENCODE, "exit 3");
+    let mut s = quiet(crate::opencode::session(cfg));
+    let run = s.send(&turn("t3")).unwrap();
+    let Outcome::Failed { why, .. } = s.wait(&run, Duration::from_secs(5)).unwrap() else {
+        panic!("not failed")
+    };
+    assert!(why.starts_with("the agent ended with no answer"), "{why}");
 }
 
 #[test]
@@ -257,6 +301,11 @@ fn the_lamps_work_root_is_not_the_config_home() {
     assert_eq!(
         Config::lamp("claude").work_dir,
         Path::new("/var/lib/lampos-claude/work")
+    );
+    // lamp-update's `opencode_install::WORK` (#10733).
+    assert_eq!(
+        Config::lamp("opencode").work_dir,
+        Path::new("/var/lib/lampos-opencode/work")
     );
     let (dir, mut cfg) = fake(CODEX, "");
     cfg.work_dir = dir.path().join("work");

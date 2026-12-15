@@ -3379,7 +3379,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      as `lampos` with `RuntimeDirectory=lampos-skill-start`, 0755, kept
      past a stop, before lamp-tasks) and starts it while the folder is
      missing, so lamp-tasks' skill-start server binds on a lamp that runs
-     neither gateway. Once neither agent is there the unit is taken out;
+     neither gateway. Once no agent of the tap's is there the unit is taken out;
      the empty folder stays until the next boot.
    - **Model route:** lamp-cloud's forwarder,
      `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's
@@ -3428,6 +3428,83 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      skill-start folder on a tap-only lamp; the config pinned read-only
      and the home fresh; only the folder a turn starts in writable, links
      and `..` resolved).
+
+   **OpenCode on the lamp** (#10733, the same shape as Gemini CLI's step 1,
+   #10676: install on the app's tap; `crates/update/src/opencode_install.rs`,
+   one more `tap_install` engine). Installed, removed, recorded, refreshed
+   and namespaced exactly as Codex and Claude Code above; only what differs:
+   - **No switch** (the owner's no-new-flags rule, #10584;
+     `Engine::switch` empty, `tap_install::switched_on`): the person's tap
+     is its one gate, with OpenClaw on for the Node npm runs on. Never
+     installed by a round on its own. With no switch to turn off, a round
+     takes it out (the same one-shot removal) only when OpenClaw is off for
+     that `serve`, which happens only with no Harness:
+     `LAMP_HARNESS_AT_ONBOARDING` off (`main.rs`). With it on (the product
+     default), nothing takes it out, and a factory reset keeps its program
+     (`npm/`) and config (`setup.md`). An uninstall from the app needs
+     `engines.uninstall` (#9648), not built here. The app's
+     `engines.install` for `opencode` (Harness's engine id) marks it
+     pending; lamp-cloud's `update::INSTALLABLE` and `update::TAP_ONLY` name
+     it, and `engines` lists it for the app (`not_installed` until a tap).
+     `engines.default` takes `opencode` as any engine (lamp-cloud keeps no
+     list; lamp-tasks decides). On a computer, OpenCode stays a Harness
+     target as before (the Lead on #10733); only the lamp's own runs direct.
+   - **Pinned:** `opencode-ai` 1.19.6 (npm's latest on 15 Dec, published
+     17 Nov) and its glibc linux-arm64 build `opencode-linux-arm64` 1.19.6
+     (the Lead on #10733: never the `-musl` one), from
+     `crates/update/opencode/`'s lockfile. With `--ignore-scripts`, the
+     package's own `bin/opencode.exe` stays the stub its postinstall would
+     replace, so the program is the native
+     `npm/node_modules/opencode-linux-arm64/bin/opencode` itself (no Node at
+     run time; npm still runs on OpenClaw's). The glibc build unpacks to
+     212,651,141 B (the npm registry's `dist.unpackedSize`); npm's lockfile
+     has no `libc` field, so its musl twin may be unpacked beside it,
+     unused. Same floors (2 GiB of disk); the install itself is not yet
+     measured on a lamp (its ROW is owed).
+   - **Where:** `/var/lib/lampos-opencode` (`npm/`, `home/`, `work/`),
+     `/usr/local/bin/opencode`, `/usr/local/lib/lampos/opencode-ns`; records
+     `opencode-install.json`, `opencode-ask.json`, `opencode.lock`. It came
+     with its namespace, so it has no earlier wrapper to replace.
+   - **Signs in through the lamp's forwarder, no personal key, on the
+     route Hermes already uses** (no new route): its namespace reads
+     lamp-cloud's forwarder token before `/var/lib` is hidden, exactly as
+     Codex's, and gives it as `LAMP_HERMES_TOKEN`, never in a file. Its
+     config, `home/opencode.json` (root's, written from the script's own
+     text into the fresh home and bound read-only, named by
+     `OPENCODE_CONFIG`; `OPENCODE_DISABLE_PROJECT_CONFIG` so no folder's
+     own config is read), has one provider, `lamp`, on
+     `@ai-sdk/openai-compatible` (bundled in OpenCode, nothing fetched),
+     `baseURL` the forwarder (`http://127.0.0.1:7741/v1/deepseek`, so it
+     posts to `/v1/deepseek/chat/completions` with a bearer token, the
+     route Hermes uses) and `apiKey` `{env:LAMP_HERMES_TOKEN}`; model
+     `lamp/deepseek-flash` (128K context, 8K out), no other provider
+     (`enabled_providers`). With no token the namespace fails
+     (`no forwarder token`), as Codex's.
+   - **No calls of its own off the lamp:** `OPENCODE_DISABLE_AUTOUPDATE`,
+     `OPENCODE_DISABLE_MODELS_FETCH` (models.dev),
+     `OPENCODE_DISABLE_LSP_DOWNLOAD`, `OPENCODE_DISABLE_DEFAULT_PLUGINS`,
+     `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS`, and
+     `npm_config_offline=true` (OpenCode
+     installs its plugin package into its config folder at each start,
+     here a fresh home); in the config `autoupdate` false, `share`
+     `disabled`, `lsp` and `formatter` false (either may fetch a program),
+     the `grep`, `glob` and `skill` tools denied (each may download ripgrep
+     from GitHub on a lamp with none; the shell's own `grep` and `find`
+     stay), and `webfetch` and `websearch` denied (a skill's run reaches the
+     web only through skill-start's fence). Its shell's commands are bounded
+     at 30 min (`OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS`, as Claude
+     Code's; OpenCode's own default is 2 min).
+     `PWD` is set to the folder it starts in: OpenCode takes its project
+     folder from `PWD`, not the working folder.
+   - **Runs tasks:** lamp-tasks' direct OpenCode engine
+     (`EngineKind::Opencode`, `lamp_agent_gateway::opencode`; docs/tasks.md,
+     "OpenCode runs directly") runs each turn through this wrapper, so once
+     installed the app may make it the lamp's default agent. A skill's run
+     starts as the config's `lamp-skill` agent, which may run only the
+     skill-start launcher.
+   - **Tests:** the same `tap_install::tests` as Codex's and Claude Code's,
+     for all three, plus OpenCode's own: no switch (`switched_on`), its pins
+     and version, its model route and config, no earlier wrapper.
 
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the
