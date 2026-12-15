@@ -342,19 +342,26 @@ beside `--faces-model PATH` it comes by path, for development.
   that folder's README, "The expression".
 - **The ask.** `expression_ask_line()`: `{"op": "expression", "width": 224,
   "height": 224, "layout": "rgb_interleaved", "bytes": 150528}`, then the
-  near face as the eyes cut it for the print (`who::align`), enlarged to 224
+  near face as the eyes cut it for the print (`who::align`, or
+  `who::align_full` from the full frame), enlarged to 224
   square and sent as red, green and blue bytes interleaved, as the mesh's
   crop is. The model's ImageNet normalisation is a pre-process node inside
   the `.nb`.
 - **The answer.** The one tensor, `[1, 8]`, int16 at fl 10, sent raw with
   its quantisation as the other ops' (`Answered::Tensors`): the eight
-  scores, which the eyes make shares and read (eyes.md, "The product's
-  reader").
+  scores, which the eyes make shares and read (eyes.md, "The mood: the
+  expression model beside Blendshape V2").
 - **Its budget.** At most 2 a second at `ok`, 1 at `warm` and one each 4 s at
   `hot` (`Config::expression_each`): the eyes ask at most one every 2 s.
-  Same peer check, privacy rule, framing and thread as `faces`; a look's
-  op (`Spec::first`), so while Light-ASD runs it is answered `busy` and the
-  eyes read without it.
+  Same peer check, privacy rule and framing as `faces`, but not a look's
+  op (`Spec::first` false): served on a thread of its own
+  (`faces-expression`, at most `EXPRESSION_QUEUE`, 1, waiting; one more is
+  `busy`), where its model is checked and loaded too
+  (`Faces::preload_expression`), so neither its 7.4 MB load (at the start,
+  once the Store's fetch ends, or a retry) nor its run ever holds a look.
+  It waits for the NPU there, behind a Light-ASD encoder's run (about
+  0.3 s), within the eyes' 400 ms; the watchdog keeps its own clock for
+  it.
 - **Until the Store has it**, the op is answered `unavailable` (the fetch
   waits and tries again as the others do), and the eyes' read is Blendshape
   V2's alone, as before: nothing about the mood falls back to the CPU.
@@ -564,11 +571,15 @@ model's answer); the model runs only where it is given by path.
   0.9 degrees at p95 and 6.6 at worst; adding those errors to MPIIFaceGaze's
   reads moved the fused reader's score at the desk from 88.3% to 88.2%.
 
-### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `asd_visual`, `asd_audio`)
+### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `asd_visual`, `asd_audio`, `expression`)
 
 The eyes fall back to their CPU models for every op and every failure
 (eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
-and its journal lines). The table gives pai-npu's side of each failure.
+and its journal lines), but `expression`, which has no CPU model: for it
+the seems read is Blendshape V2's alone, its breaker opening after 3
+failures for 5 minutes each time (`EXPRESSION_COOL_OFF`), a refusal kept
+at each try said once (eyes.md, "The mood"). The table gives pai-npu's
+side of each failure.
 
 | What fails | What pai-npu does | What the eyes do | How long |
 |---|---|---|---|

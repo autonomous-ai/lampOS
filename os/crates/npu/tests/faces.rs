@@ -1118,6 +1118,12 @@ fn an_expression_face_in_gives_its_eight_scores_out_on_the_same_socket() {
             (expression_path, expression.clone()),
         ])),
     );
+    // A look's preload leaves the expression model to its own thread: its
+    // load never holds a look.
+    assert!(faces.preload(Instant::now()).is_ok());
+    assert_eq!(detector.loads.load(Ordering::SeqCst), 1);
+    assert_eq!(expression.loads.load(Ordering::SeqCst), 0);
+    assert!(faces.serves_expression());
     let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::expression_ask_line(),
@@ -1135,6 +1141,7 @@ fn an_expression_face_in_gives_its_eight_scores_out_on_the_same_socket() {
     );
     assert_eq!(answer, expression_outputs()[0].data);
     assert_eq!(expression.runs.load(Ordering::SeqCst), 1);
+    assert_eq!(expression.loads.load(Ordering::SeqCst), 1);
     // Where it is not served, it is refused and nothing runs.
     let other = tempfile::tempdir().unwrap();
     let (path, config) = model(other.path());
