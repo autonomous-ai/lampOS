@@ -394,7 +394,6 @@ async fn a_line_begun_with_the_name_is_never_held_as_a_short_sound() {
             "{unnamed}"
         );
     }
-    assert_eq!(NAME_FIRST_MORE, 3, "the name's carry is unchanged");
 }
 
 /// #7698 (lamp-06c1, 18 Nov): a short sound with a word in it, not heard as
@@ -761,10 +760,7 @@ async fn three_pieces_in_the_grace_reach_the_model_as_one_line() {
 
 /// #9070: the joined chain still carries the make to the model: its line
 /// holds "make a skill" with what the skill does, and round 1 is offered
-/// `make_skill` (`make_offered=y`), on the route's own services. The
-/// joined line has three sentences, so `LAMP_MAKE_SKILL_ASKED` does not
-/// force the call (`make_ask=n`: its rule is one sentence): whether to
-/// make it is the model's, with all the words.
+/// `make_skill` (`make_offered=y`). The model sees the full request.
 #[tokio::test(start_paused = true)]
 async fn the_joined_chain_still_carries_make_a_skill_to_the_model() {
     let run = desk_check(true).await;
@@ -781,12 +777,8 @@ async fn the_joined_chain_still_carries_make_a_skill_to_the_model() {
         "{said:?}"
     );
     let services = Script::default();
-    let line = crate::second_provider::round_one_line(
-        3,
-        last,
-        |name| services.declares(last, &[], name),
-        None,
-    );
+    let line =
+        crate::second_provider::round_one_line(3, |name| services.declares(last, &[], name), None);
     assert!(line.contains("make_offered=y"), "{line}");
     eprintln!("{line}");
 }

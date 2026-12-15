@@ -174,9 +174,9 @@ pub async fn run(
             "no tasks part in the environment (LAMP_TASKS_DIR): the hand-over isn't declared",
         ));
     };
-    if !(place.who && place.asked) {
+    if !place.who {
         return Err(io::Error::other(
-            "the probe asks with LAMP_TASKS_WHO=on and LAMP_TASKS_ASKED=on, as lamp-4ace has them",
+            "the probe asks with LAMP_TASKS_WHO=on, as lamp-4ace has them",
         ));
     }
     place.staff_note = crate::staff_note::take(&crate::staff_note::arguments_from_environment()).0;
@@ -212,12 +212,11 @@ pub async fn run(
         crate::local_time::told_asked_here(settings.clock, places),
         Some(&place),
     );
-    let note = crate::agent_tasks::session_note(&place).map_or(0, |note| note.len());
     let history = std::env::var(HISTORY_ENVIRONMENT).is_ok_and(|value| value == "on");
     let staff = worker::staff_noting(place);
     let default = "Claude Code";
     println!(
-        "handover {label}: {count} functions, start_agent_task's description {} B, the note {note} B, staff_note={}, history={history}, named_ask=false, {} lines, {runs} runs each",
+        "handover {label}: {count} functions, start_agent_task's description {} B, staff_note={}, history={history}, named_ask=false, {} lines, {runs} runs each",
         start.map_or("absent".to_owned(), |len| len.to_string()),
         crate::staff_note::take(&crate::staff_note::arguments_from_environment()).0,
         LINES.len()

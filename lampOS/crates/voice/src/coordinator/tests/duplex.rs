@@ -112,12 +112,12 @@ pub(super) struct Harness {
 
 impl Harness {
     /// The duplex harness with a yield's first words kept, or not, as the
-    /// session loop sets them up with `LAMP_FIRST_WORDS=kept` (#828).
+    /// session loop sets them up in duplex mode (#828).
     pub(super) fn keeping_first_words(kept: bool, blocks: usize) -> Self {
         let mut harness = Self::new(TurnTaking::Duplex, blocks);
         harness.first_words = kept;
         if kept {
-            harness.detector.keep_first_words(true);
+            harness.detector.duplex_history(true);
             harness.mask.keep_first_words();
             harness.hold = Hold::DUPLEX.keeping_first_words();
             harness.admission = InputAdmission::with_hold(harness.hold);
@@ -271,7 +271,7 @@ impl Harness {
             // Issued no later than the block it judges.
             authority: self.owner.snapshot(MonoTime::from_micros(at)).unwrap(),
         };
-        let (heard, yielded) = hear_capture_block(
+        let (heard, signal) = hear_capture_block(
             &mut self.mask,
             &self.reply,
             &mut self.heard_reply,
@@ -283,7 +283,7 @@ impl Harness {
             &mut self.trace,
         )
         .unwrap();
-        let observation = ObservedAudio {
+        let mut observation = ObservedAudio {
             sequence: self.sequence,
             captured_at_us: at,
             samples: self
@@ -296,11 +296,9 @@ impl Harness {
                 .unwrap_or([self.sequence as i16; 160]),
         };
         self.reads.push(at);
-        if yielded {
-            self.detector.reach_back();
-        } else if reaches_past_reply(self.first_words, echo.as_ref()) {
-            self.detector.reach_back_to_onset();
-        }
+        // The separate stop listener must still hear a quiet stop under playback.
+        let samples = observation.samples;
+        let evidence_score = crate::sentence::filter(&mut observation, signal, score);
         if self.first_words {
             let sounding = echo.as_ref().is_some_and(|echo| {
                 echo.render_quiet_blocks < Hearing::EVALUATED.clear_after_blocks
@@ -311,7 +309,7 @@ impl Harness {
                 reply_sounding(&self.mask, &self.reply, at),
             ));
         }
-        let samples = observation.samples;
+
         let (update, _) = observe_prospective_heard(
             &mut self.mask,
             &mut self.detector,
@@ -320,7 +318,7 @@ impl Harness {
             observation,
             self.last_read,
             heard,
-            echo.is_some().then_some(score),
+            evidence_score,
             at,
         )
         .unwrap();
@@ -412,7 +410,6 @@ impl Harness {
                 &mut self.provider_queue,
                 accepted,
                 1,
-                false,
                 false,
                 false,
                 None,
@@ -854,7 +851,7 @@ fn first_words_older_than_the_provider_takes_are_dropped_before_the_commit() {
     // Blocks 31 to 92, 40 ms apart (the detector takes no gap over 50 ms):
     // first words under the lamp, then a breath, 2.5 s in all.
     h.gap_us = 40_000;
-    h.blocks(52, 0.9, Some(evidence(0, OWN)));
+    h.blocks(52, 0.45, Some(evidence(0, OVER)));
     h.blocks(10, 0.1, Some(evidence(0, OWN)));
     h.gap_us = 0;
     while h.events("duplex_yield").is_empty() {
@@ -893,13 +890,7 @@ fn committed_sequence(h: &Harness) -> u64 {
         .unwrap()
 }
 
-/// #828, step 2: with `LAMP_FIRST_WORDS=kept`, a person who begins under
-/// the lamp's voice keeps their first words. The duplex rule takes them for
-/// the lamp's own sound until they speak plainly over it, and without the
-/// switch the request begins 300 ms before that onset, as "Lamp, stop.
-/// What is two plus two?" was sent as its tail on lamp-4ace (16 October).
-/// With it, the request begins 200 ms before the earliest speech-like block
-/// of the last 1.6 s, and the decision is as before.
+/// Quiet speech under playback precedes a clear interruption.
 #[test]
 fn with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lamp() {
     let request = |kept: bool| {
@@ -907,8 +898,8 @@ fn with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lam
         // The lamp alone, its own sound scored low by the detector.
         h.blocks(100, 0.1, Some(evidence(0, OWN)));
         // Blocks 101 to 140: the person's first words, under the lamp's
-        // voice, which the rule hears as the lamp's own.
-        h.blocks(40, 0.9, Some(evidence(0, OWN)));
+        // voice, quiet enough to stay below the yield threshold.
+        h.blocks(40, 0.45, Some(evidence(0, OVER)));
         // A breath, then plainly over the lamp until it yields.
         h.blocks(10, 0.1, Some(evidence(0, OWN)));
         while h.events("duplex_yield").is_empty() {
@@ -946,28 +937,20 @@ fn with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lam
     assert_eq!(usual.last(), kept.last());
 }
 
-/// #1722 (the first builder at 06:56): "Hey Lamp, ask Codex to write a haiku
-/// about coffee." begun as the lamp's story ends. The duplex rule takes the
-/// name, said under the lamp's last words, for the lamp's own sound, and the
-/// line starts only once the lamp has been quiet 300 ms, with the 300 ms
-/// before that: on lamp-4ace its request heard 8 of the 10 words, held for no
-/// name, in 3 of 4 hand-overs. With first words kept the request
-/// begins 200 ms before the onset its name made. The lamp's own last words,
-/// left by the canceller under the onset's bar, aren't reached back to, even
-/// scored where a yield's reach would take them.
+/// A quiet name immediately before the render falls silent stays in the line.
 #[test]
-fn with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_name() {
+fn duplex_history_a_line_begun_under_the_lamps_last_words_keeps_its_name() {
     let request = |kept: bool, residue: f32| {
         let mut h = Harness::keeping_first_words(kept, 400);
         // Blocks 1 to 100: the lamp's last words, as the canceller leaves
         // them to the detector.
         h.blocks(100, residue, Some(evidence(0, OWN)));
         // Blocks 101 to 140: "Hey Lamp," under the lamp's last sound.
-        h.blocks(40, 0.9, Some(evidence(0, OWN)));
+        h.blocks(40, 0.45, Some(evidence(0, OVER)));
         // The lamp falls quiet while the person goes on, and is let start
         // once it has been quiet 300 ms.
         for quiet in 1..=29 {
-            h.block(0.9, Some(evidence(quiet, None)));
+            h.block(0.45, Some(evidence(quiet, OVER)));
         }
         let clear = h.blocks(6, 0.9, Some(evidence(30, None)));
         let accepted = clear[5]
@@ -977,8 +960,7 @@ fn with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_na
         assert!(accepted.audio.windows(2).all(|pair| pair[1] == pair[0] + 1));
         assert_eq!(h.provider_queue.len(), 1 + accepted.audio.len());
         assert!(h.provider_queue.len() < provider_queue_bound(h.hold));
-        // The stale alignment after the last word now yields on all boards.
-        assert_eq!(h.events("duplex_yield").len(), 1);
+        assert!(h.events("duplex_yield").is_empty());
         (accepted.audio.clone(), accepted.trigger_sequence)
     };
     let lead = crate::activity::REACH_LEAD_BLOCKS as u64;
@@ -995,7 +977,7 @@ fn with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_na
     // The lamp's last words scored 0.6: over a yield's bar (0.35), under an
     // onset's (0.8). The line still begins at the name, not in them.
     let (residue, _) = request(true, 0.6);
-    assert_eq!(residue[0], 101 - lead);
+    assert_eq!(residue[0], 101, "never reach through matched playback");
 }
 
 /// The reviewer's P3 on #2096: the canceller leaves the lamp's own last words
@@ -1003,7 +985,7 @@ fn with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_na
 /// the one that ends a line (600 ms, as on lamp-4ace), they aren't this
 /// line's, and it begins at its name, not in them.
 #[test]
-fn with_the_reply_end_reach_the_lamps_words_before_a_pause_are_not_taken() {
+fn duplex_history_the_lamps_words_before_a_pause_are_not_taken() {
     let mut h = Harness::keeping_first_words(true, 400);
     let detector = std::mem::take(&mut h.detector);
     h.detector = detector.with_end_silence(60).unwrap();
@@ -1012,9 +994,9 @@ fn with_the_reply_end_reach_the_lamps_words_before_a_pause_are_not_taken() {
     // Blocks 31 to 91: a pause in them, 610 ms.
     h.blocks(61, 0.1, Some(evidence(0, OWN)));
     // Blocks 92 to 131: "Hey Lamp," under the lamp's last sound.
-    h.blocks(40, 0.9, Some(evidence(0, OWN)));
+    h.blocks(40, 0.45, Some(evidence(0, OVER)));
     for quiet in 1..=29 {
-        h.block(0.9, Some(evidence(quiet, None)));
+        h.block(0.45, Some(evidence(quiet, OVER)));
     }
     let clear = h.blocks(6, 0.9, Some(evidence(30, None)));
     let accepted = clear[5]
@@ -1036,7 +1018,7 @@ fn with_the_reply_end_reach_the_lamps_words_before_a_pause_are_not_taken() {
 /// before with first words kept, though words said under that sound are still
 /// in the pre-roll: only a line begun as the lamp's sound ends reaches back.
 #[test]
-fn with_the_reply_end_reach_a_line_long_after_the_lamps_sound_starts_as_before() {
+fn duplex_history_a_line_long_after_the_lamps_sound_starts_as_before() {
     let request = |kept: bool| {
         let mut h = Harness::keeping_first_words(kept, 100);
         h.blocks(50, 0.1, Some(evidence(0, OWN)));
@@ -1150,7 +1132,7 @@ fn a_bare_stop_a_second_after_the_answer_is_let_in() {
 /// starts, and for a yield's start reaching back, none.
 #[test]
 fn a_soft_starts_lead_goes_with_its_start() {
-    let start = |kept: bool, yielded: bool| {
+    let start = |kept: bool| {
         let mut h = Harness::keeping_first_words(kept, 100);
         h.reply.as_mut().unwrap().pcm.clear();
         h.blocks(50, 0.1, Some(evidence(0, OWN)));
@@ -1158,12 +1140,8 @@ fn a_soft_starts_lead_goes_with_its_start() {
             h.block(0.1, Some(evidence(quiet, None)));
         }
         let mut line = h.blocks(5, 0.95, Some(evidence(101, None)));
-        // A yield's start reaches back, taken for the block that starts it.
-        if yielded {
-            h.detector.reach_back();
-        }
         line.push(h.block(0.95, Some(evidence(101, None))));
-        assert_eq!(h.detector.began_ordinarily(), !yielded);
+        assert!(h.detector.began_ordinarily());
         let accepted = line[5].accepted.as_ref().expect("the line was not let in");
         let lead = h
             .provider_queue
@@ -1177,11 +1155,10 @@ fn a_soft_starts_lead_goes_with_its_start() {
         let usual = accepted.trigger_sequence + 1 - crate::activity::PRE_ROLL_BLOCKS as u64;
         (lead, read(usual) - read(accepted.audio[0]))
     };
-    let (lead, kept) = start(true, false);
+    let (lead, kept) = start(true);
     assert!(kept > 0);
     assert_eq!(lead, kept);
-    assert_eq!(start(false, false).0, 0);
-    assert_eq!(start(true, true).0, 0);
+    assert_eq!(start(false).0, 0);
 }
 
 /// [`soft_lead_us`]: from the line's first block to its usual start, at
@@ -1214,24 +1191,6 @@ fn a_soft_lead_is_counted_only_for_an_ordinary_start() {
     let longer = frames(50, 80 + pre_roll);
     let trigger = longer.last().unwrap().sequence;
     assert_eq!(soft_lead_us(&longer, trigger, true), lead * 10_000);
-}
-
-/// #1722: a start can reach back only with first words kept and echo
-/// evidence showing less than 640 ms of quiet.
-#[test]
-fn a_start_reaches_past_the_reply_only_as_the_lamps_sound_ends() {
-    use lamp_audio::evidence::QUIET_BLOCKS_CEILING;
-    assert!(reaches_past_reply(true, Some(&evidence(30, None))));
-    assert!(reaches_past_reply(
-        true,
-        Some(&evidence(QUIET_BLOCKS_CEILING - 1, None))
-    ));
-    assert!(!reaches_past_reply(
-        true,
-        Some(&evidence(QUIET_BLOCKS_CEILING, None))
-    ));
-    assert!(!reaches_past_reply(true, None));
-    assert!(!reaches_past_reply(false, Some(&evidence(30, None))));
 }
 
 /// The words a yield gives back, as the relay does: only once they are

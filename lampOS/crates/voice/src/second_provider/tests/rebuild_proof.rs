@@ -374,7 +374,7 @@ async fn name_pause_request() {
         ..Script::default()
     });
     let mut detector = TurnDetector::default().with_end_silence(60).unwrap();
-    detector.keep_first_words(true);
+    detector.duplex_history(true);
     let mut rule = Heeding::new(true, false, None, None);
     rule.as_the_only_voice(true, false);
     rule.hearing_only_said_to_me();
@@ -385,11 +385,6 @@ async fn name_pause_request() {
     let mut engine = engine
         .announcing(false)
         .taking_simple_calls()
-        .carrying_the_name(true)
-        .telling_one_speaker(
-            Arc::new(|_, _| Joined::Same("one person")),
-            Arc::new(|_, _| {}),
-        )
         .heeding(Arc::new(move |id, window, heard, _, _| {
             judge.lock().unwrap().heed_with_detection(
                 id,

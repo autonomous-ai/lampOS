@@ -18,9 +18,6 @@ enum Lamp {
     /// A `remember` of this text with a line in the same round, then the
     /// line again.
     KeepsAsking(&'static str, &'static str),
-    /// A call, then a line, then another round's line: the round asked
-    /// again.
-    CallsAskedAgain(&'static str, &'static str, &'static str),
 }
 
 impl Lamp {
@@ -28,9 +25,7 @@ impl Lamp {
     fn name(&self) -> &'static str {
         match self {
             Lamp::Says(_) => "",
-            Lamp::Calls(name, _)
-            | Lamp::CallsWithStale(name, _)
-            | Lamp::CallsAskedAgain(name, ..) => name,
+            Lamp::Calls(name, _) | Lamp::CallsWithStale(name, _) => name,
             Lamp::Keeps(..) | Lamp::KeepsAsking(..) => crate::remember::REMEMBER,
         }
     }
@@ -138,12 +133,6 @@ async fn run_full(
                 ]);
                 chats.push_back(vec![text(line), Ok(ChatEvent::Done)]);
             }
-            Lamp::CallsAskedAgain(name, line, again) => {
-                let calls = vec![call("c1", name, json!({"name": who}))];
-                chats.push_back(vec![Ok(ChatEvent::ToolCalls(calls)), Ok(ChatEvent::Done)]);
-                chats.push_back(vec![text(line), Ok(ChatEvent::Done)]);
-                chats.push_back(vec![text(again), Ok(ChatEvent::Done)]);
-            }
             Lamp::Calls(name, line) | Lamp::CallsWithStale(name, line) => {
                 let mut calls = vec![call("c1", name, json!({"name": who}))];
                 if matches!(lamp, Lamp::CallsWithStale(_, _)) {
@@ -211,7 +200,6 @@ async fn run_full(
     let cache = Arc::new(FaceCache::default());
     let (engine, _, now) = scripted(script.clone());
     let eyes = Arc::new(SpeakingFaces::default());
-    let carries = CARRIES.with(|on| on.replace(false));
     let mut engine = engine
         .with_memory_scope(
             lamp_turn_owner::BootId::new([12; 16]).unwrap(),
@@ -225,13 +213,9 @@ async fn run_full(
         )
         .announcing(false)
         .undoing_doubted_keeps(doubt_undoes)
-        .not_keeping_unsure(UNSURE.with(|on| on.replace(false)))
-        .judging_call_words(CALL_WORDS.with(|on| on.replace(false)))
-        .checking_live_facts(LIVE.with(|on| on.replace(false)))
-        .carrying_the_name(carries);
+        .not_keeping_unsure(UNSURE.with(|on| on.replace(false)));
     let called_at = CALLED_AT.with(|at| at.replace(None));
-    // A line begun with the name waits up to 2.5 s with the name's carry.
-    let each_event = Duration::from_secs(if carries { 4 } else { 2 });
+    let each_event = Duration::from_secs(2);
     if sight.is_some() {
         engine = engine.confirming_forgets_by_sight(eyes.clone(), path.clone());
     }
@@ -368,18 +352,9 @@ thread_local! {
     /// `LAMP_MEMORY_UNSURE_NOT_KEPT` ([`Engine::not_keeping_unsure`], #7739)
     /// for the next [`run_full`] on this thread, once.
     static UNSURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_CALL_WORDS_OVER_WAIT` ([`Engine::judging_call_words`], #8073)
-    /// for the next [`run_full`] on this thread, once.
-    static CALL_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_SECOND_NAME_CARRIES` ([`Engine::carrying_the_name`]), on in
-    /// the product, for the next [`run_full`] on this thread, once.
-    static CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The turn, by its place in the next [`run_full`]'s turns, that the
     /// coordinator ends as only the lamp's name (`Called`), once.
     static CALLED_AT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-    /// `LAMP_LIVE_FACT_CHECKED` ([`Engine::checking_live_facts`], #7605)
-    /// for the next [`run_full`] on this thread, once.
-    static LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 const FACE: &str = crate::known_faces::FORGET;
@@ -2386,6 +2361,7 @@ fn taken_said(
             face_yes: false,
         });
     }
+    crate::consent::exchange(1, 2, said);
     take_held_forget(
         &engine.shared,
         2,
@@ -2629,90 +2605,28 @@ fn another_persons_yes_note_never_names_the_held_thing() {
     }
 }
 
-/// #8073: "Lamp, yes." while a held forget waits for its yes, its comma
-/// gap under the call's 200 ms pause, so the coordinator ends it as only
-/// the lamp's name (`Called`), with the name's carry on as in the product.
-/// With `LAMP_CALL_WORDS_OVER_WAIT` its words past the name are the
-/// answer: asked as they are, never told `CALLED_NOTE`; the yes runs the
-/// forget once, "Lamp, no." runs none. A bare "Lamp." is still a call.
-/// With the switch off, "Lamp, no." is told the model as a call (the fix's
-/// bite); "Lamp, yes." off still runs the forget in code, as a plain yes
-/// does, and the model is then told the forget's outcome, not the call.
+/// Only the name alone leaves the pending question open.
 #[tokio::test]
 async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     let called = Message::system(crate::provider_worker::CALLED_NOTE);
     let asks = Lamp::Calls(EVERYTHING, "Shall I forget everything about you?");
     let ask = ("A", "Forget everything about me.", asks, 0);
-    for (said, on, told_a_call, runs) in [
-        ("Lamp, yes.", true, false, 1),
-        ("Lamp, no.", true, false, 0),
-        ("Lamp.", true, true, 0),
-        ("Lamp, no.", false, true, 0),
-        ("Lamp, yes.", false, false, 1),
+    for (said, told_a_call, runs) in [
+        ("Lamp, yes.", false, 1),
+        ("Lamp, no.", false, 0),
+        ("Lamp.", true, 0),
     ] {
-        CALL_WORDS.with(|switch| switch.set(on));
         CALLED_AT.with(|at| at.set(Some(1)));
-        CARRIES.with(|carries| carries.set(true));
         let ran = run(&[ask, ("A", said, Lamp::Says("Okay."), 5)]).await;
         let answer = ran.asked.last().unwrap();
         assert_eq!(
             answer.last(),
             Some(&Message::user(said)),
-            "{said} {on}: asked with its words"
+            "{said}: asked with its words"
         );
-        assert_eq!(
-            answer.contains(&called),
-            told_a_call,
-            "{said} {on}: {answer:?}"
-        );
-        assert_eq!(ran.forgets.len(), runs, "{said} {on}");
+        assert_eq!(answer.contains(&called), told_a_call, "{said}: {answer:?}");
+        assert_eq!(ran.forgets.len(), runs, "{said}");
     }
-}
-
-/// #7605's order: the take-back is said before a held live figure's
-/// block, which asks again (`continue`) or ends the turn. A round that
-/// doubts the keep just before it and also gives a made-up price says the
-/// take-back, then the round asked again; the price is never said. Were
-/// the live block first, its ask again would skip the take-back.
-#[tokio::test]
-async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
-    let taken_back = crate::remember::doubted::TAKEN_BACK_LINE;
-    let again = "Sorry, I couldn't find the gold price.";
-    let lamp = Lamp::CallsAskedAgain(
-        crate::remember::REMEMBER,
-        "Was that 'rhinodulus' right? Gold is around $4,050 an ounce today.",
-        again,
-    );
-    UNSURE.with(|on| on.set(true));
-    LIVE.with(|on| on.set(true));
-    let ran = run_full(
-        &[("A", "My favorite flower is a rhinodulus.", lamp, 0)],
-        Some(&[(&["A"], true)]),
-        9951,
-        true,
-        json!({"remembered": true}),
-    )
-    .await;
-    let said: Vec<&str> = ran
-        .events
-        .iter()
-        .filter_map(|event| event.strip_prefix("said:"))
-        .map(str::trim)
-        .collect();
-    assert!(
-        !said.iter().any(|piece| piece.contains("4,050")),
-        "{said:?}"
-    );
-    let back = said.iter().position(|piece| *piece == taken_back);
-    let after = said.iter().position(|piece| *piece == again);
-    assert!(
-        back.is_some() && after.is_some() && back < after,
-        "{said:?}"
-    );
-    assert!(
-        format!("{:?}", ran.asked).contains(crate::live_fact::NOTE_OPENS),
-        "asked again for the figure"
-    );
 }
 
 /// A single face never authorizes a forget in the product.

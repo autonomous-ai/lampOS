@@ -51,31 +51,6 @@ pub const ENVIRONMENT: &str = "LAMP_ATTENTION";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--attention";
 
-/// Where the coordinator reads whether a request that continues one the lamp
-/// ended early, within a second of that end or after an end sent early,
-/// keeps what the rule knew of it (#782). `on` only.
-///
-/// Why: the 400 ms early end (`--endpoint smart-turn-fast`) ends a turn at a
-/// pause the person goes on after, and the rest comes as a new request.
-/// On lamp-4ace on 2026-10-15, 9 of 84 such ends in the played scenes fell
-/// at a comma inside a line, and two more were ended by the 600 ms window
-/// just after "Hey Lamp,". The name was then said 1.5 s or more before the
-/// new request began, so it did not count for it, and in a busy room the
-/// rest was held as not said to the lamp (as on 2026-10-14 at 13:32, four
-/// times). With this, the continuation keeps the first part's name, its
-/// surest score, the text heard so far and whether it was close.
-pub const CUT_KEEPS_NAME_ENVIRONMENT: &str = "LAMP_CUT_KEEPS_NAME";
-
-/// Whether the voice's environment says `LAMP_CUT_KEEPS_NAME=on`, read once.
-pub fn cut_keeps_name() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| keeps_name(std::env::var(CUT_KEEPS_NAME_ENVIRONMENT).ok().as_deref()))
-}
-
-fn keeps_name(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 worker_global! {
     /// The newest request the lamp began itself, in writing: a hello, a look.
     /// Nothing was said to it, so nothing can have been said to someone else.
@@ -1719,52 +1694,6 @@ pub fn answers(function: &str) -> bool {
     function != HEARD_MY_NAME && function != crate::tools::NOT_FOR_ME
 }
 
-/// The calls that withdraw the person's consent, done even when the rule
-/// holds their line's answer (the first builder on #1722, 16:44; #1683):
-/// today only [`crate::reports_stop::NAME`]. Each one only reduces what
-/// leaves the lamp and never adds to it. Done for a colleague's line, its
-/// cost is all of a stop's (`cloud.md`, "The person's choice"): every
-/// report waiting is deleted, one `stopped` is sent, and sharing stays off
-/// until the person turns it back on in the app. Since the answer is held,
-/// nobody is told at the time. If it were
-/// not done, a person who asks to stop sharing and is held would have to
-/// ask twice. Asked again at this cost (Third's read of #1880), the first
-/// builder kept it and made it visible (#1722, 18:44): `lamp-cloud` keeps
-/// the stop as the voice's, held, and when, for the app to show, and the
-/// voice tells it only when asked about reports
-/// ([`crate::reports_stop::STATE_NAME`]). A call that adds to what
-/// leaves the lamp, or changes the lamp, is never put here: it stays held
-/// with its answer. The answer itself stays held either way.
-pub const DONE_THOUGH_HELD: &[&str] = &[crate::reports_stop::NAME];
-
-/// Whether a call for this function is done though its line's answer is
-/// held ([`DONE_THOUGH_HELD`]).
-pub fn done_though_held(function: &str) -> bool {
-    DONE_THOUGH_HELD.contains(&function)
-}
-
-/// The words a held line must have, as whole words in any case, to be
-/// asked about [`DONE_THOUGH_HELD`] at all (the first builder on #1925,
-/// 21:32). A held line is talk the lamp judged not for it, in a busy room
-/// people talking to each other (37 such lines in 44 minutes on the first
-/// arm of 19 October), and asking means sending its words to the chat and
-/// paying a round. A stop names what is sent: "stop sending reports",
-/// "stop sharing", "don't send my data". A line with none of these is not
-/// asked and is sent nowhere, as before; a line with one is asked once and
-/// the model decides, so "report to your manager" is asked and the model
-/// calls nothing. Checked on the heard words before anything goes.
-pub const HELD_ASKED_WORDS: &[&str] = &["report", "reports", "sharing", "sending", "data"];
-
-/// Whether a held line's heard words have one of [`HELD_ASKED_WORDS`]
-/// as a whole word, in any case.
-pub fn held_line_names_reports(said: &str) -> bool {
-    said.split(|c: char| !c.is_alphanumeric()).any(|word| {
-        HELD_ASKED_WORDS
-            .iter()
-            .any(|w| word.eq_ignore_ascii_case(w))
-    })
-}
-
 /// Whether an answer is played, and why, for the record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verdict {
@@ -1789,17 +1718,8 @@ pub fn hearing_counts_for_line(at_us: u64, began_us: u64, ended_us: u64) -> bool
 /// How soon after the line before ended a line must begin for its opening
 /// words to be read as that line's last words repeated
 /// (`LAMP_NAME_REPEAT_NOT_A_CALL=on`, [`Attention::not_calling_on_a_repeat`],
-/// #3923). The second route puts the last 1.5 s of an unanswered line's
-/// sound ([`crate::second_provider::KEPT_SAMPLES`]) in front of the next
-/// line's speech to text when that line begins within
-/// [`crate::second_provider::CARRY_AFTER_END`] of its end, or within
-/// [`crate::second_provider::KEEP_AFTER_END`] when it goes on from it, and
-/// its words are not back yet: those words are then written twice. Never
-/// past [`crate::second_provider::KEEP_AFTER_END`], when that sound is let
-/// go, so this is that bound: no repeat of this kind begins later. Measured
-/// from the line before's last sound to the line's first, its pre-roll
-/// with it, so a carried line reads sooner here than the carry's own clock.
-pub const REPEAT_WITHIN_US: u64 = crate::second_provider::KEEP_AFTER_END.as_micros() as u64;
+/// #3923). Measured from the previous line's last sound to the next start.
+pub const REPEAT_WITHIN_US: u64 = 2_000_000;
 
 /// With `LAMP_NAME_REPEAT_NOT_A_CALL=on`, the fewest of a line's opening
 /// words, the lamp's name first, that must repeat the line before's closing
@@ -2846,7 +2766,7 @@ impl Attention {
     }
 
     /// The line in hand, let out by a rule other than [`Self::first_output`]'s
-    /// (`LAMP_SIMPLE_CALL`'s one rule lets a line begun within 20 s of the
+    /// (the call rule's one rule lets a line begun within 20 s of the
     /// lamp's words out as the conversation going on, #8892), takes the
     /// lamp's news's one reply as [`AFTER_NEWS`] would: begun after the news
     /// and within its reply window, not the lamp's own turn, and not a noise
@@ -2976,7 +2896,7 @@ impl Attention {
 
     /// The score of lamp-name's hearing of the name for the line last
     /// judged, if one counted and began within [`HEY_AT_THE_START_US`] of
-    /// its start: the hearing [`Self::simple_called`] takes as the call.
+    /// its start: the hearing [crate::for_me::admit] takes as the call.
     /// Read by the words shadow (`LAMP_NAME_WORDS_SHADOW`, #9697).
     pub fn heard_at_the_start(&self) -> Option<f32> {
         self.named_near_the_start.then_some(self.start_score)
@@ -2984,7 +2904,7 @@ impl Attention {
 
     /// `LAMP_NAME_WORDS` (#9697): the words rule made the hearing in the
     /// line's window, of `score`, a call: the line is named at its start
-    /// for [`Self::simple_called`], as when lamp-name heard it at its bar.
+    /// for [crate::for_me::admit], as when lamp-name heard it at its bar.
     pub fn named_by_the_words_rule(&mut self, score: f32) {
         self.named_near_the_start = true;
         self.start_score = self.start_score.max(score);
@@ -2992,14 +2912,9 @@ impl Attention {
 
     /// `LAMP_NAME_WORDS` (#9697): the words rule made lamp-name's hearing at
     /// the line's start no call. A tap or a computer's turn still calls it
-    /// ([`Self::simple_called`]).
+    /// ([crate::for_me::admit]).
     pub fn name_turned_down_by_the_words_rule(&mut self) {
         self.named_near_the_start = false;
-    }
-
-    /// A direct greeting can also call the lamp without a detector score.
-    pub fn simple_called(&self, heard: &str) -> bool {
-        self.tapped || self.opened || self.named_near_the_start || explicit_greeting(heard)
     }
 
     /// Whether the line last judged was a turn the lamp began itself.
@@ -5032,10 +4947,6 @@ mod tests {
         let mut none = Attention::default();
         none.continued_at(1, 1, 10_000_000);
         assert_eq!(none.window(), Some((10_000_000, None)));
-        assert!(keeps_name(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!keeps_name(value), "{value:?}");
-        }
     }
 
     #[test]
@@ -5738,7 +5649,7 @@ mod tests {
     /// takes its one reply whatever rule let it out. A line a computer's turn
     /// opened (as a tap, or a wake by the name, it returns as a call before
     /// the news is weighed) is let out as [`OPENED`], not [`AFTER_NEWS`]; and
-    /// #8892's `LAMP_SIMPLE_CALL` lets out a line by its own rule. Either way
+    /// #8892's the call rule lets out a line by its own rule. Either way
     /// [`Attention::let_out_after_news`] marks it after the news: the next
     /// line is not, nor a noise, nor a line begun past the news's window.
     #[test]
@@ -7982,41 +7893,6 @@ mod tests {
         attention.heard("Lamp");
         assert_eq!(attention.heard.len(), MOST_HEARD_BYTES);
         assert!(attention.heard.chars().all(|c| c == 'é'));
-    }
-
-    /// A stop to sharing names what is sent, so it is asked (#1925).
-    #[test]
-    fn a_stop_to_sharing_names_reports() {
-        for said in [
-            "Stop sending reports.",
-            "Lamp, stop sharing!",
-            "Don't send my data",
-            "STOP THE REPORTS",
-        ] {
-            assert!(held_line_names_reports(said), "{said}");
-        }
-    }
-
-    /// Busy-room talk with none of the words is not asked, and a part of a
-    /// word is not the word.
-    #[test]
-    fn busy_room_talk_without_the_words_is_not_asked() {
-        for said in [
-            "Send me the file.",
-            "Can you share your screen?",
-            "The reporter called back.",
-            "Is the database up?",
-            "",
-        ] {
-            assert!(!held_line_names_reports(said), "{said}");
-        }
-    }
-
-    /// "report to your manager" has `report`: it is asked once, and the
-    /// model decides, which is meant to call nothing.
-    #[test]
-    fn report_to_your_manager_is_asked_and_left_to_the_model() {
-        assert!(held_line_names_reports("Report to your manager first."));
     }
 
     /// #2002's P1: the piece a pause after the name leaves, heard as the

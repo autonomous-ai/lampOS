@@ -232,12 +232,13 @@ impl GiveWay {
         }
     }
 
-    /// The line a heard line is answered with while the round gives way:
+    /// Only automatic updates can supply an onboarding announcement.
+    /// Owner restarts yield once through the coordinator, without replacing an answer.
     /// told to the worker as the first update's hold is.
     /// Auto update with its switch off: none.
     pub(super) fn active_line(&self) -> Option<String> {
         self.round
-            .filter(|_| !self.silent())
+            .filter(|_| self.auto && self.tell)
             .and_then(|_| Self::line())
     }
 
@@ -372,7 +373,7 @@ mod tests {
             0,
         );
         assert!(way.owed(true), "Update now's line is not this switch's");
-        assert!(way.active_line().is_some());
+        assert!(way.active_line().is_none());
         let mut watching = switching(auto, None, 9);
         watching.now = "watching".into();
         way.take(Some(&watching), false, 0);
@@ -508,9 +509,9 @@ mod tests {
         assert!(!way.owed(true));
         assert_eq!(way.active_line(), None);
         way.take(Some(&switching(now, give, 7)), false, 0);
-        // Nobody near: not owed, but a line heard is still answered with it.
+        // Owner restarts never substitute an answer.
         assert!(!way.owed(false));
-        assert!(way.active_line().is_some());
+        assert!(way.active_line().is_none());
         assert!(way.owed(true));
         way.said();
         assert!(!way.owed(true), "said once a round");

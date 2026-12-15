@@ -282,9 +282,9 @@ fn run() -> Result<()> {
             let rounds:usize=rounds.parse().ok().filter(|rounds|(1..=20).contains(rounds)).ok_or("ROUNDS is a number from 1 to 20")?;
             let thinking:Option<u32>=match rest { [flag,tokens] if flag=="--thinking"=>Some(tokens.parse().map_err(|_|"--thinking takes a number of tokens")?), []=>None, _=>return Err("provider-check CONFIG --tool-turns|--hand-overs ROUNDS [--thinking TOKENS]".into()) };
             // The functions and their answers as with the lead-in (#799) and with work asked of the staff handed over every time (#854), as always.
-            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
+            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
             // With the switch, each session is told after the persona what a lamp's would be (#854).
-            let note=lamp_voice::agent_tasks::session_note(&place).unwrap_or_default();
+            let note=String::new();
             // The lamp's own light functions, as the actions part declares them, so a step warmer is told apart from the colour warm (#6456).
             let light=lamp_actions::catalog(false,true).into_iter().map(|function|lamp_gemini::Tool{name:function.name.into(),description:function.description.into(),parameters:function.parameters,silent:false});
             let (tools,note,computer)=if flag=="--hand-overs" {
@@ -303,7 +303,7 @@ fn run() -> Result<()> {
                 let light:Vec<lamp_gemini::Tool>=light.filter(|tool|!tools.iter().any(|known|known.name==tool.name)).collect();
                 tools.extend(light);
                 let after=lamp_voice::session_tools::told_after(&tools,&settings).unwrap_or_default();
-                let note=format!("{}{after}",lamp_voice::agent_tasks::session_note(&place).unwrap_or_default());
+                let note=after;
                 (tools,note,computer)
             } else {
                 (lamp_voice::tools::declared(&lamp_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()}).into_iter().chain(light).chain(lamp_voice::agent_tasks::tools(&place)).collect(),note,"")
@@ -350,7 +350,7 @@ fn run() -> Result<()> {
                                 match tokio::time::timeout_at(deadline,connection.next_event()).await {
                                     Ok(Some(Event::ToolCall{call,..})) => {
                                         if timed { timeline.call(&call.name,&call.args,since()); }
-                                        let answer=stand_in(&call.name,&call.args,true);
+                                        let answer=stand_in(&call.name,&call.args);
                                         if input.try_tool_response(&call.id,&call.name,&answer).is_ok() && timed { timeline.answered(since()); }
                                     }
                                     Ok(Some(Event::Audio{pcm,..})) => if timed { timeline.audio(pcm.len(),since()); },
@@ -375,9 +375,8 @@ fn run() -> Result<()> {
                 Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
             })?;
             let mut summary=summary_of(&results,script);
-            summary["asked_switch"]=serde_json::json!(true);
             summary["thinking_budget"]=serde_json::json!(thinking.map_or("as in CONFIG".to_owned(),|tokens|tokens.to_string()));
-            summary["lead_in"]=serde_json::json!(true);
+
             println!("{summary}");
             // #6547: the routes as a table, a line a request, then the totals by class.
             print!("{}",lamp_voice::tool_turns::table(&summary,script));

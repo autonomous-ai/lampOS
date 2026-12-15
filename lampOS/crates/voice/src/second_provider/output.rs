@@ -40,9 +40,7 @@ impl Speaker {
             }
             if answer.requested_audio.is_some() {
                 *self = Self::Recording;
-            } else if call.id == crate::skill_named::CALL_ID
-                && crate::made_run::speaks_itself(&answer.told)
-            {
+            } else if crate::made_run::speaks_itself(&answer.told) {
                 *self = Self::Skill;
             }
         } else if answer.requested_audio.is_some() {
@@ -90,23 +88,17 @@ pub(crate) fn after_open_bracket(tag: &str, ended: bool) -> Option<Tag<'_>> {
     }
 }
 
-pub(super) fn first(split: &mut Sentences, checking_numbers: bool) -> Option<String> {
+pub(super) fn first(split: &mut Sentences) -> Option<String> {
     // A period at the stream boundary can still be a decimal point or
     // abbreviation. Let the sentence reader resolve it on the next event
     // or at end of stream instead of slicing a complete line into two.
-    if !checking_numbers && split.pending().ends_with('.') {
+    if split.pending().ends_with('.') {
         return None;
     }
-    if checking_numbers {
-        split
-            .clause_unless(crate::live_fact::is_number)
-            .or_else(|| split.words_before(FIRST_WORDS, crate::live_fact::is_number))
-    } else {
-        split
-            .at_mark()
-            .or_else(|| split.clause())
-            .or_else(|| split.words(FIRST_WORDS))
-    }
+    split
+        .at_mark()
+        .or_else(|| split.clause())
+        .or_else(|| split.words(FIRST_WORDS))
 }
 
 /// Filter before any transcript or synthesis. Hold only an undecided
@@ -317,13 +309,6 @@ pub(super) struct Queue<'a> {
     /// Trusted context alone may authorize an exact walk quote. The
     /// person's spoken or typed words in `line` never grant that exemption.
     pub(super) walk_notes: String,
-    /// A made skill with code not on, whose claim to be on is never said
-    /// (`LAMP_MADE_NOT_ON_TOLD`, #7270).
-    pub(super) made_not_on: Option<crate::made_not_on::Guard>,
-    /// The round's words, held to its end while a `make_skill` turn's
-    /// candidates wait for the model's choice (`LAMP_MADE_SKILL_OFF_SAID`,
-    /// [`crate::made_turn::unchosen_note`]); `None`, said as they come.
-    pub(super) choice_held: Option<Vec<String>>,
     /// The person's line, for a turn they spoke (`Asker::Spoken`) alone, and
     /// the reply watched for a claim to have stopped looking with desk
     /// noticing on and no stop called ([`crate::seen_yes::ClaimWatch`],
@@ -366,22 +351,7 @@ impl Queue<'_> {
     /// [`ProviderOutput::MakeWaiting`] go just after its last audio, in
     /// order, from the saying half (#7371).
     pub(super) async fn push_ending(&mut self, text: String, ends: bool) -> Result<(), Stop> {
-        // `LAMP_MADE_SKILL_OFF_SAID` (#7562): a round after a turn's
-        // candidates waits for its end, when its calls say whether it chose.
         if self.speaker.handoff().is_some() {
-            return Ok(());
-        }
-        let walks_own = walk_owns_reply(&self.walk_notes, &text, self.own_words);
-        if !walks_own && let Some(held) = self.choice_held.as_mut() {
-            held.push(text);
-            return Ok(());
-        }
-        // `LAMP_MADE_NOT_ON_TOLD` (#7270): a claim that a made skill not on
-        // is on, and the rest of its round, wait for the round's end.
-        if !walks_own
-            && let Some(guard) = self.made_not_on.as_mut()
-            && guard.judge(&text, Instant::now()) == crate::made_not_on::Judged::Held
-        {
             return Ok(());
         }
         let Some(text) = walk_reply_piece(
@@ -510,7 +480,6 @@ impl Playback<'_> {
     pub(super) async fn say(
         &self,
         mut queued: mpsc::Receiver<(String, Packets, bool)>,
-        mut round_waited: tokio::sync::watch::Receiver<bool>,
     ) -> Result<String, Stop> {
         let Self {
             shared,
@@ -529,28 +498,10 @@ impl Playback<'_> {
         let mut after = false;
         // The answer's words, for a holding answer's check.
         let mut whole = String::new();
-        // When the answer's audio given so far ends, for the gap's wait
-        // sound ([`GAP_CUE_AFTER`]); spent once it sounded, once a reply.
-        let gap_cues = shared
-            .cues
-            .as_deref()
-            .filter(|_| asked == Asker::Spoken && !agent);
-        let mut audio_end: Option<tokio::time::Instant> = None;
-        let mut gap_spent = false;
         // The answer's pieces handed to the speaker, for their journal line.
         let mut pieces_said = 0;
         loop {
-            let next = match (gap_cues, audio_end.filter(|_| !gap_spent)) {
-                (Some(cues), Some(end)) => tokio::select! {
-                    next = queued.recv() => next,
-                    () = round_still_out(end + GAP_CUE_AFTER, &mut round_waited) => {
-                        gap_spent = true;
-                        gap_cue(shared, request, cues).await?;
-                        continue;
-                    }
-                },
-                _ => queued.recv().await,
-            };
+            let next = queued.recv().await;
             let Some((text, mut packets, ends)) = next else {
                 break;
             };
@@ -600,20 +551,7 @@ impl Playback<'_> {
             let mut played = false;
             let mut piece_samples = 0;
             loop {
-                // Its first audio, too, is the next audio the gap's sound
-                // waits for: the piece's words may come in time and its
-                // audio not (row-8646).
-                let packet = match (gap_cues, audio_end.filter(|_| !gap_spent && !played)) {
-                    (Some(cues), Some(end)) => tokio::select! {
-                        packet = packets.recv() => packet,
-                        () = round_still_out(end + GAP_CUE_AFTER, &mut round_waited) => {
-                            gap_spent = true;
-                            gap_cue(shared, request, cues).await?;
-                            continue;
-                        }
-                    },
-                    _ => packets.recv().await,
-                };
+                let packet = packets.recv().await;
                 let Some(packet) = packet else {
                     break;
                 };
@@ -621,11 +559,6 @@ impl Playback<'_> {
                 played = true;
                 if answering {
                     piece_samples += samples.len();
-                    let now = tokio::time::Instant::now();
-                    let length = Duration::from_micros(
-                        samples.len() as u64 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE),
-                    );
-                    audio_end = Some(audio_end.map_or(now, |end| end.max(now)) + length);
                 }
                 for part in samples.chunks(PACKET_SAMPLES) {
                     let audio = ProviderOutput::Audio {
@@ -706,10 +639,7 @@ impl Playback<'_> {
                 }
                 // Each packet's words, as long as it plays, after the one
                 // before it or from now.
-                // Also kept for the echo's tail (`LAMP_SECOND_OWN_ECHO`).
-                // And for a stop said just after it (`LAMP_SPOKEN_STOP_ENDS`).
-                if answering && (shared.did.is_some() || shared.own_echo || shared.spoken_stop_ends)
-                {
+                if answering {
                     let until = shared.said_through(samples.len(), monotonic_us());
                     if let Some(did) = &shared.did {
                         did(Did::Said(request, until));
@@ -799,12 +729,9 @@ mod tests {
     fn first_words_need_no_timer_and_leave_the_rest_in_order() {
         let mut split = Sentences::default();
         assert!(split.push("One two three fou").is_empty());
-        assert_eq!(first(&mut split, false), None);
+        assert_eq!(first(&mut split), None);
         assert!(split.push("r five").is_empty());
-        assert_eq!(
-            first(&mut split, false).as_deref(),
-            Some("One two three four")
-        );
+        assert_eq!(first(&mut split).as_deref(), Some("One two three four"));
         assert_eq!(split.finish().as_deref(), Some("five"));
     }
 
@@ -818,7 +745,7 @@ mod tests {
                 Speaker::App,
             ),
             (
-                crate::skill_named::CALL_ID,
+                "skill-call",
                 "fixture",
                 serde_json::json!({"ran":true,"says":true}),
                 Speaker::Skill,

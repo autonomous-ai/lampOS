@@ -22,6 +22,7 @@ async fn first_piece() -> (Vec<String>, Vec<String>) {
     });
     let (engine, _, _) = scripted(script.clone());
     let mut engine = engine.announcing(false);
+    check_startup_clips(&engine, &script).await;
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));

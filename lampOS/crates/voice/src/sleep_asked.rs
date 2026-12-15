@@ -9,10 +9,6 @@
 use lamp_gemini::Tool;
 use serde_json::{Value, json};
 
-/// `on` for the function to be declared. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_SLEEP_ASKED";
-/// The provider worker's flag for it.
-pub const FLAG: &str = "--sleep-asked";
 /// The function the model calls.
 pub const NAME: &str = "go_to_sleep";
 /// What the lamp says as it goes to sleep, before the microphones close.
@@ -40,32 +36,6 @@ pub fn during_onboarding(request: u64) -> bool {
     DURING_ONBOARDING
         .lock()
         .is_ok_and(|marked| *marked == Some(request))
-}
-
-/// Whether the switch is on in this process's environment.
-pub fn switched_on() -> bool {
-    std::env::var(ENVIRONMENT).as_deref() == Ok("on")
-}
-
-/// The provider worker's flag, with the switch `on`.
-pub fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-/// The worker's flag kept only with head sleep (`HandControls::head_sleep`):
-/// without it the lamp would say "Tap my head to wake me" and stay awake
-/// (#3835). Said once in the journal when the switch is on and it is dropped.
-pub fn only_with_head_sleep(arguments: &mut Vec<String>, head_sleep: bool) {
-    if !head_sleep && arguments.iter().any(|argument| argument == FLAG) {
-        arguments.retain(|argument| argument != FLAG);
-        eprintln!(
-            "lamp-voice: {ENVIRONMENT}=on, but head sleep is off (head reader and durable mute): go_to_sleep is not declared"
-        );
-    }
 }
 
 pub fn is_tool(name: &str) -> bool {
@@ -104,25 +74,6 @@ fn told_in(onboarding: bool, language: Option<crate::language::Language>) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_on_declares_it() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for value in [None, Some("off"), Some("ON"), Some("1"), Some("")] {
-            assert!(arguments(value).is_empty(), "{value:?}");
-        }
-    }
-
-    #[test]
-    fn it_is_declared_only_where_a_tap_can_wake_it() {
-        let given = || vec!["--other".to_owned(), FLAG.to_owned()];
-        let mut with = given();
-        only_with_head_sleep(&mut with, true);
-        assert_eq!(with, given());
-        let mut without = given();
-        only_with_head_sleep(&mut without, false);
-        assert_eq!(without, ["--other"]);
-    }
 
     #[test]
     fn the_model_is_told_the_line_or_not_now() {

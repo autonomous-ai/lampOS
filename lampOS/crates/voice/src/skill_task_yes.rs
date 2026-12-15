@@ -15,8 +15,8 @@
 //!   whether lamp-control keeps a yes for exactly that ([`agreed_by`]).
 //! - **The yes covers exactly that, and lamp-control keeps it.** The yes
 //!   is taken as a made skill's write yes is ([`crate::skill_write_yes`]:
-//!   said whole and uncut first, a later heard line, the echo held, the
-//!   route with the echo judge). The voice reads the skill on the lamp
+//!   said whole and uncut first, a later heard line on the
+//!   second route). The voice reads the skill on the lamp
 //!   again, and only while its folder still has the SHA-256 and the grants
 //!   said back does it ask lamp-control to record the yes
 //!   (`{"task_yes_record": {"name", "sha256", "grants"}}` on its owner's
@@ -574,8 +574,7 @@ pub const QUIET_HOURS: &str = "the lamp's quiet hours: kept for later";
 pub const AGREED_ALREADY: &str = "its task is agreed already";
 /// Why not: no skill of that name has a `do.task` on the lamp.
 pub const NO_TASK: &str = "no skill of that name has a task on the lamp";
-/// Why a task's ask is refused on the Live route, which has no echo judge
-/// and so can't take a yes.
+/// Why a task's ask is refused on the Live route.
 pub const SECOND_ROUTE_ONLY: &str = "a task's yes is taken on the second route only";
 /// Why not: another skill's task ask is kept for its turn. The voice waits
 /// for one yes at a time, so a second ask said now would end the first's
@@ -1555,6 +1554,7 @@ mod tests {
         assert_eq!(early["error"], skill_write_yes::NOT_SAID_WHOLE);
         skill_write_yes::lamp_said(5, &line(&booth(false)));
         let mut kept = None;
+        crate::consent::exchange(5, 6, "Yes.");
         let told = skill_write_yes::approve(&id, 6, true, true, now, |asks| {
             kept = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -1675,6 +1675,7 @@ mod tests {
         assert!(skill_write_yes::answer_awaited(11, now));
         assert!(skill_write_yes::approve_forced_now(now));
         let mut kept = None;
+        crate::consent::exchange(10, 11, "Yes.");
         let told = skill_write_yes::approve(&id, 11, true, true, now, |asks| {
             kept = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -1699,6 +1700,7 @@ mod tests {
         assert!(!skill_write_yes::waits(&first));
         assert_eq!(quoted(&told), whole);
         skill_write_yes::lamp_said(22, &whole);
+        crate::consent::exchange(22, 23, "Yes.");
         let told =
             skill_write_yes::approve(&id, 23, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
@@ -1733,7 +1735,7 @@ mod tests {
         assert_eq!(told["task_waits_for_yes"], true);
     }
 
-    /// Unheard, on a route with no echo judge, or not the owner's line,
+    /// Unheard, on the Live route, or not the owner's line,
     /// nothing waits; a name with no task falls through to the made
     /// skills' read-back.
     #[test]
@@ -2077,6 +2079,7 @@ mod tests {
         // The owner's yes: not refused, and it approves exactly this.
         assert!(crate::make_skill_local::not_owners_yes_refused(&id, || true).is_none());
         let mut approved = None;
+        crate::consent::exchange(5, 6, "Yes.");
         let told = skill_write_yes::approve(&id, 6, true, true, now, |asks| {
             approved = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -2121,6 +2124,7 @@ mod tests {
         // yes is taken.
         skill_write_yes::lamp_said(5, &line(&booth(false)));
         assert!(skill_write_yes::waiting_note(6, now).unwrap().contains(&id));
+        crate::consent::exchange(5, 6, "Yes.");
         let told =
             skill_write_yes::approve(&id, 6, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
@@ -2306,6 +2310,7 @@ mod tests {
         );
         // The first's yes: approved, the wait over.
         skill_write_yes::lamp_said(5, &line(&booth(false)));
+        crate::consent::exchange(5, 7, "Yes.");
         let approved = skill_write_yes::approve(&id, 7, true, true, now, |asks| {
             assert_eq!(asks.skill, "photo-booth");
             Ok(json!({"approved": 1}))

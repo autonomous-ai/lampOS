@@ -868,18 +868,9 @@ impl Thread {
 
     /// The line of `request`'s words are told (`second_provider`, before
     /// they go out as the person's): a write waiting for its "send" counts
-    /// it with its request, the only kind of line it takes off when held as
-    /// the lamp's echo ([`Self::own_echo_held`]).
+    /// it once per request.
     pub fn line_heard(&mut self, request: u64, now: Instant) {
         crate::services::line_began(Some(request), now);
-    }
-
-    /// The line of `request` was held as the lamp's own words heard back
-    /// (`second_provider`, `own_echo`): a write waiting for its "send" does
-    /// not count it as the person's (`crate::services`), if it counted it
-    /// with its request ([`Self::line_heard`]).
-    pub fn own_echo_held(&mut self, request: u64) {
-        crate::services::own_echo_held(request);
     }
 
     /// The words heard in the line `request` answers, as far as the thread

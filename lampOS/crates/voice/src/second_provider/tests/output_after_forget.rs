@@ -65,12 +65,20 @@ fn turn_noted_with(
         tools,
         Arc::new(Instant::now),
     )
-    .announcing(false);
+    .announcing(false)
+    .for_limit_language(None);
     let labels = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(async {
+            check_startup_clips(&engine, &script).await;
+            for line in [
+                crate::spoken_stop::LINE,
+                crate::make_skill_local::WONT_MAKE_LINE,
+            ] {
+                assert_eq!(speech.try_recv().unwrap(), line);
+            }
             engine.submit(start(1));
             engine.submit(audio(1, 1));
             engine.submit(end(1));
@@ -127,72 +135,50 @@ fn said(lines: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn a_forget_reopens_keep_offers_and_checks_new_unbacked_claims() {
-    assert!(crate::remember::offers_a_keep(
-        "Would you like me to remember your preference?"
-    ));
-    assert!(crate::remember::claims_a_keep("I've remembered that.", true) == Some(true));
-    assert!(
-        crate::remember::claims_a_keep("I've saved that timer for five minutes.", true)
-            == Some(true)
+fn a_forget_reopens_keep_offers_without_a_second_judge() {
+    let offer = "Would you like me to remember your preference?";
+    let (went, _) = turn_noted_with(
+        "Remember that preference, then forget it.",
+        calling(&["remember"]),
+        vec![calling(&["forget"]), vec![text(offer), Ok(ChatEvent::Done)]],
+        |name| match name {
+            "remember" => json!({"remembered":true}),
+            "forget" => json!({"forgotten":true}),
+            _ => unreachable!(),
+        },
     );
-    for (prior, reply, later, expected_rounds, expected_said) in [
-        (
-            "remember",
-            "Would you like me to remember your preference?",
-            None,
-            3,
-            "Would you like me to remember your preference?",
-        ),
-        (
-            "remember",
-            "I've remembered that.",
-            Some("I have not kept anything new."),
-            4,
-            "I have not kept anything new.",
-        ),
-        (
-            "set_timer",
-            "I've saved that timer for five minutes.",
-            None,
-            3,
-            "I've saved that timer for five minutes.",
-        ),
-    ] {
-        let mut following = vec![calling(&["forget"]), vec![text(reply), Ok(ChatEvent::Done)]];
-        if let Some(later) = later {
-            following.push(vec![text(later), Ok(ChatEvent::Done)]);
-        }
-        let (went, _) = turn_noted_with(
-            "Remember that preference, set a timer, then forget the preference.",
-            calling(&[prior]),
-            following,
-            |name| match name {
-                "remember" => json!({"remembered": true}),
-                "forget" => json!({"forgotten": true}),
-                _ => told(name),
-            },
-        );
-        assert_eq!(went.asked, expected_rounds, "{prior}: {went:?}");
-        assert_eq!(went.ran, 2, "{went:?}");
-        assert_eq!(went.said, said(&[expected_said]), "{prior}: {went:?}");
-    }
+    assert_eq!(went.ran, 2);
+    assert_eq!(went.asked, 3);
+    assert_eq!(went.said, said(&[offer]));
 }
 
 #[test]
-fn a_forget_gives_the_fresh_context_its_own_keep_claim_correction() {
-    let mut first = vec![text("I've remembered that.")];
-    first.extend(calling(&["forget"]));
-    let (went, _) = turn_noted_with(
-        "Forget that preference.",
-        first,
-        vec![
-            vec![text("I've remembered that."), Ok(ChatEvent::Done)],
-            vec![text("I have not kept anything new."), Ok(ChatEvent::Done)],
-        ],
-        |_| json!({"forgotten": true}),
-    );
-    assert_eq!(went.asked, 3, "{went:?}");
-    assert_eq!(went.ran, 1, "{went:?}");
-    assert_eq!(went.said, said(&["I have not kept anything new."]));
+fn words_streamed_after_call_start_cannot_preempt_its_result() {
+    for (heard, name, expected, rounds) in [
+        ("Make it brighter.", "light_brighter", "Brighter.", 1),
+        (
+            "Make it cooler.",
+            "light_cooler",
+            "I'm already as cool as I go.",
+            1,
+        ),
+        (
+            "Make it warmer.",
+            "light_warmer",
+            "I couldn't change it.",
+            2,
+        ),
+    ] {
+        let mut first = vec![Ok(ChatEvent::Calling(name.to_owned())), text("All done!")];
+        first.extend(calling(&[name]));
+        first.insert(first.len() - 1, text("It worked!"));
+        let (went, _) = turn_noted_with(
+            heard,
+            first,
+            vec![vec![text("I couldn't change it."), Ok(ChatEvent::Done)]],
+            told,
+        );
+        assert_eq!(went.said, said(&[expected]), "{name}");
+        assert_eq!((went.ran, went.asked), (1, rounds));
+    }
 }

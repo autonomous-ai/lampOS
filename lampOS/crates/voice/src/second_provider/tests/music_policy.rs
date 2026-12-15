@@ -1,5 +1,4 @@
-//! Requested recordings still wait for the Policy and never acquire the
-//! held-consent path's exception for stopping reports.
+//! Held lines never dispatch music or change report consent.
 use super::*;
 use crate::policy_holds::Verdict;
 use crate::second_provider::policy::{Desk, Turn};
@@ -318,9 +317,7 @@ async fn held_reports_never_dispatch_music_or_supply_its_private_context() {
                 ..Default::default()
             });
             let (engine, calls) = recording_engine(script.clone());
-            let mut engine = engine
-                .heeding(Arc::new(|_, _, _, _, _| Some("a busy room")))
-                .doing_though_held(true);
+            let mut engine = engine.heeding(Arc::new(|_, _, _, _, _| Some("a busy room")));
             engine.submit(start(REQUEST));
             engine.submit(audio(REQUEST, 1));
             engine.submit(end(REQUEST));
@@ -338,30 +335,8 @@ async fn held_reports_never_dispatch_music_or_supply_its_private_context() {
                 calls.audio.lock().unwrap().is_empty(),
                 "the held-consent exception never receives a Music context"
             );
-            let expected: Vec<_> = report_position
-                .map(|_| (crate::reports_stop::NAME.to_owned(), json!({}), true))
-                .into_iter()
-                .collect();
-            assert_eq!(
-                *calls.scoped.lock().unwrap(),
-                expected,
-                "only reports_stop runs, regardless of the Music call's position"
-            );
-            assert_eq!(
-                *script.told_only.lock().unwrap(),
-                [crate::attention::DONE_THOUGH_HELD]
-            );
-            let asked = script.asked.lock().unwrap();
-            assert_eq!(asked.len(), 1, "the held round has no continuation");
-            assert_eq!(
-                &asked[0][asked[0].len() - 2..],
-                [Message::system(HELD_NOTE), Message::user(REPORTS)]
-            );
-            assert!(
-                !serde_json::to_string(&*asked)
-                    .unwrap()
-                    .contains("requested_audio")
-            );
+            assert!(calls.scoped.lock().unwrap().is_empty());
+            assert!(script.asked.lock().unwrap().is_empty());
         }
     }
 }
