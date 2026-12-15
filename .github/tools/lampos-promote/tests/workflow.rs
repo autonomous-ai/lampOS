@@ -2,32 +2,24 @@
 #[test]
 fn promotion_is_manual_separate_and_branch_protected() {
     let workflow = include_str!("../../../workflows/lampos-arm64.yml");
-    // The ARM64 job never runs for a promotion. It needs the runner choice
-    // (route), which is skipped on lamp-voice's pushes, so it and publish
-    // check results themselves instead of the implicit success().
-    let arm64 = workflow
-        .split("\n  arm64:\n")
-        .nth(1)
-        .unwrap()
-        .split("\n    steps:\n")
-        .next()
-        .unwrap();
-    assert!(arm64.contains("needs: [route, reuse]\n"));
-    assert!(arm64.contains(
-        "if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == '' }}"
-    ));
-    // The release job, beside the build (#6556), is skipped the same way.
-    let release = workflow
-        .split("\n  arm64-release:\n")
-        .nth(1)
-        .unwrap()
-        .split("\n    steps:\n")
-        .next()
-        .unwrap();
-    assert!(release.contains("needs: [route, reuse]\n"));
-    assert!(release.contains(
-        "if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == '' }}"
-    ));
+    // Promotion and reuse skip both build jobs. Pushes and trains skip ask,
+    // while an ordinary PR needs a successful, ready decision.
+    for job in ["arm64", "arm64-release"] {
+        let header = workflow
+            .split_once(&format!("\n  {job}:\n"))
+            .unwrap()
+            .1
+            .split_once("\n    steps:\n")
+            .unwrap()
+            .0;
+        assert!(header.contains("needs: [route, reuse, ask]\n"), "{job}");
+        assert!(header.contains(concat!(
+            "if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''\n",
+            "      && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' ",
+            "&& needs.ask.outputs.ready == 'yes')) }}\n",
+        )), "{job}");
+        assert!(header.contains("name: lampOS — build and test on Linux ARM64 ("));
+    }
     let publish = workflow
         .split("\n  publish:\n")
         .nth(1)
