@@ -147,8 +147,39 @@ struct Gru {
     b_hh: Vec<f32>,
 }
 
+/// Lanes [`dot`] sums in: two NEON registers of four.
+const LANES: usize = 8;
+
+/// a . b, summed in [`LANES`] lanes, then the lanes pairwise. A single
+/// running sum waits on each add before the next can start; the lanes don't
+/// wait on one another, so the compiler keeps them in vector registers and
+/// the multiplies and adds go at the core's width. The order of the sum is
+/// not a running sum's, so the last bits may differ: the head's scores move
+/// by under a millionth (`the_batched_head_matches_the_step_by_step_one`).
 fn dot(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
+    let mut lanes = [0.0f32; LANES];
+    let (whole_a, whole_b) = (a.chunks_exact(LANES), b.chunks_exact(LANES));
+    let (rest_a, rest_b) = (whole_a.remainder(), whole_b.remainder());
+    for (x, y) in whole_a.zip(whole_b) {
+        // Each lane by its own index: optimised, the compiler makes them two
+        // vector multiplies and adds; unoptimised (the tests' build), they
+        // still run without an iterator a number, faster than the running
+        // sum's 2.4 times where a zip of zips was 3 times slower.
+        lanes[0] += x[0] * y[0];
+        lanes[1] += x[1] * y[1];
+        lanes[2] += x[2] * y[2];
+        lanes[3] += x[3] * y[3];
+        lanes[4] += x[4] * y[4];
+        lanes[5] += x[5] * y[5];
+        lanes[6] += x[6] * y[6];
+        lanes[7] += x[7] * y[7];
+    }
+    let mut sum = ((lanes[0] + lanes[4]) + (lanes[1] + lanes[5]))
+        + ((lanes[2] + lanes[6]) + (lanes[3] + lanes[7]));
+    for (x, y) in rest_a.iter().zip(rest_b) {
+        sum += x * y;
+    }
+    sum
 }
 
 fn sigmoid(x: f32) -> f32 {
@@ -180,32 +211,48 @@ fn gelu(x: f32) -> f32 {
 }
 
 impl Gru {
-    fn step(&self, x: &[f32], h: &[f32]) -> Vec<f32> {
+    /// Every frame's input projection, `b_ih + W_ih x`, at once: `xs` and
+    /// the result frame-major, `hidden` and `3 hidden` numbers a frame. The
+    /// inputs don't depend on the state, so they need not wait for the
+    /// steps: each of `W_ih`'s rows is read once and used for every frame
+    /// while it is in the cache, where the steps read the whole matrix
+    /// again for each frame.
+    fn inputs(&self, xs: &[f32]) -> Vec<f32> {
         let n = self.hidden;
-        let mut gi = self.b_ih.clone();
-        let mut gh = self.b_hh.clone();
-        for row in 0..3 * n {
-            gi[row] += dot(&self.w_ih[row * n..(row + 1) * n], x);
-            gh[row] += dot(&self.w_hh[row * n..(row + 1) * n], h);
+        let gates = 3 * n;
+        let frames = xs.len() / n;
+        let mut gi = vec![0.0; frames * gates];
+        for (row, (weights, bias)) in self.w_ih.chunks_exact(n).zip(&self.b_ih).enumerate() {
+            for (frame, x) in xs.chunks_exact(n).enumerate() {
+                gi[frame * gates + row] = bias + dot(weights, x);
+            }
         }
-        (0..n)
-            .map(|j| {
+        gi
+    }
+
+    /// The GRU over the frames of `xs` (frame-major, `hidden` numbers a
+    /// frame) from a state of zeros: each frame's state, frame-major.
+    fn run(&self, xs: &[f32]) -> Vec<f32> {
+        let n = self.hidden;
+        let gi = self.inputs(xs);
+        let mut out = vec![0.0; xs.len()];
+        let mut h = vec![0.0; n];
+        let mut gh = vec![0.0; 3 * n];
+        for (gi, next) in gi.chunks_exact(3 * n).zip(out.chunks_exact_mut(n)) {
+            for ((slot, weights), bias) in
+                gh.iter_mut().zip(self.w_hh.chunks_exact(n)).zip(&self.b_hh)
+            {
+                *slot = bias + dot(weights, &h);
+            }
+            for (j, value) in next.iter_mut().enumerate() {
                 let reset = sigmoid(gi[j] + gh[j]);
                 let update = sigmoid(gi[n + j] + gh[n + j]);
                 let new = (gi[2 * n + j] + reset * gh[2 * n + j]).tanh();
-                (1.0 - update) * new + update * h[j]
-            })
-            .collect()
-    }
-
-    fn run(&self, xs: &[Vec<f32>]) -> Vec<Vec<f32>> {
-        let mut h = vec![0.0; self.hidden];
-        xs.iter()
-            .map(|x| {
-                h = self.step(x, &h);
-                h.clone()
-            })
-            .collect()
+                *value = (1.0 - update) * new + update * h[j];
+            }
+            h.copy_from_slice(next);
+        }
+        out
     }
 }
 
@@ -347,27 +394,23 @@ impl Head {
                 visual.len()
             ));
         }
-        let xs: Vec<Vec<f32>> = audio
-            .chunks_exact(n)
-            .zip(visual.chunks_exact(n))
-            .map(|(a, v)| a.iter().zip(v).map(|(a, v)| a + v).collect())
-            .collect();
-        let mut ys: Vec<Vec<f32>> = self
-            .forward
-            .run(&xs)
-            .into_iter()
-            .map(|y| y.into_iter().map(gelu).collect())
-            .collect();
-        ys.reverse();
-        let mut zs = self.backward.run(&ys);
-        zs.reverse();
-        Ok(zs
-            .iter()
-            .map(|z| {
-                let z: Vec<f32> = z.iter().copied().map(gelu).collect();
-                dot(&self.fc_w[n..2 * n], &z) + self.fc_b[1]
-            })
-            .collect())
+        let frames = audio.len() / n;
+        let xs: Vec<f32> = audio.iter().zip(visual).map(|(a, v)| a + v).collect();
+        // Forward in time, GELU, then the frames turned round for the
+        // backward GRU.
+        let ys = self.forward.run(&xs);
+        let mut back = Vec::with_capacity(ys.len());
+        for y in ys.chunks_exact(n).rev() {
+            back.extend(y.iter().copied().map(gelu));
+        }
+        let mut zs = self.backward.run(&back);
+        zs.iter_mut().for_each(|z| *z = gelu(*z));
+        // The backward GRU's k-th output is the frame `frames - 1 - k`'s.
+        let mut scores = vec![0.0; frames];
+        for (score, z) in scores.iter_mut().rev().zip(zs.chunks_exact(n)) {
+            *score = dot(&self.fc_w[n..2 * n], z) + self.fc_b[1];
+        }
+        Ok(scores)
     }
 }
 
