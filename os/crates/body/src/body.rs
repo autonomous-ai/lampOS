@@ -7245,6 +7245,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut idle_due: Option<Duration> = None;
     let mut idler = idle::Idler::new(standing.map_or(0, |up| up.idle_seed));
     idler.alive = limits.presence;
+    // No move twice the same way in a row (`crate::vary`).
+    let mut varier = crate::vary::Varier::new(standing.map_or(0, |up| up.idle_seed));
     // Under `Limits::presence` (#7301): when the lamp was last talked with
     // or someone last arrived, whether someone was there the step before,
     // and how much a shift's arm offsets are scaled (`energy::idle_size`).
@@ -8265,7 +8267,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // An arm a hand holds is not swayed into the hand.
                     let arm_free = stalls[3..].iter().all(|stall| stall.hold.is_none());
                     let tilts = limits.stand_roll > limits.roll;
-                    playing = Some((idler.pick(tilts, arm_free), now));
+                    let shift = idler.pick(tilts, arm_free);
+                    playing = Some((varier.shift(shift).0, now));
                     report.idles += 1;
                     idle_due = None;
                 }
@@ -8428,8 +8431,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // played at the level's size and pace, and everything
                     // below (its window, the reach, the anti-tip check)
                     // takes it as played.
+                    // A built-in one also varies from its last play.
                     let clip = if stretch.is_some() && from_outside(clip) {
-                        crate::energy::livelier(clip, energy)
+                        varier.asked(clip, crate::energy::livelier(clip, energy)).0
                     } else {
                         clip
                     };

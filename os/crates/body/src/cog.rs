@@ -330,6 +330,26 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{failed:?}");
+        // Every variant a repeat may play (`crate::vary`), the largest too.
+        for (lamp, stand, _) in LAMPS {
+            for clip in clips::ALL {
+                for level in 1..=5 {
+                    for variant in 0..4 {
+                        let base = crate::energy::livelier(clip, level);
+                        let played = crate::vary::made(base, &crate::vary::ASKED, variant);
+                        let (_, mm) = worst_frame(stand, played.frames);
+                        let (_, back) = back_frame(stand, played.frames);
+                        if mm > L5_MM || back > LOOK_MM {
+                            failed.push(format!(
+                                "{lamp} {} level {level} variant {variant}: {mm} back {back}",
+                                clip.name
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{failed:?}");
         // Each cap is the largest such gain, to 0.01: a hundredth more fails.
         for (name, cap) in crate::energy::CLIP_SIZE_CAP {
             let clip = clips::named(name).unwrap();

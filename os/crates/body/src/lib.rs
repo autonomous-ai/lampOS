@@ -66,6 +66,7 @@ pub mod trajectory;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
+pub mod vary;
 
 /// The most a lamp may raise its head's pitch stall bound to
 /// (`--head-stall-load`, `body::Limits::head_stall_load`): under the head's
