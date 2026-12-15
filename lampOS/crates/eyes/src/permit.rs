@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use lamp_bus::{Bus, Subscriber};
+use lamp_bus::{Bus, Header, Now, StampClock, Subscriber};
 use lamp_msgs::CameraPermit;
 
 /// A permission older than this has run out.
@@ -99,10 +99,11 @@ impl CloseReceipt {
 
 /// The newest permission heard, if it has not been taken back.
 ///
-/// A thread of its own waits on the topic and stamps each permission when it
-/// arrives. A permission is as old as when it came, not as when the eyes got
-/// round to it: one that queued up while the camera was blocked opening has
-/// aged all that time and cannot renew a permission that has run out.
+/// A thread of its own waits on the topic and stamps each permission with
+/// when the voice gave it ([`given_at`]): not when the eyes got round to it,
+/// nor when it reached them. One that queued up while the camera was blocked
+/// opening, or in the socket's queue, has aged all that time and cannot
+/// renew a permission that has run out.
 #[derive(Debug, Default)]
 pub struct Permit {
     at: Arc<Mutex<Option<Instant>>>,
@@ -118,6 +119,21 @@ pub struct Permit {
 /// Receipts asked for kept for the loop at most: an older one is dropped
 /// when another comes.
 pub const HEARD: usize = 8;
+
+/// When a grant read at `arrived` was given: by its header's stamp, when the
+/// header says it is this boot's monotonic clock (the voice's always is), so
+/// a grant that waited in a queue has aged all that while and lasts
+/// [`STALE`] from its sending, never from its reading; by `arrived` for a
+/// header that names no such clock. `None` for one older than this
+/// process's clock can say, which has long run out.
+pub fn given_at(header: &Header, now: &Now<'_>, arrived: Instant) -> Option<Instant> {
+    if header.stamp_clock(now) != StampClock::Monotonic {
+        return Some(arrived);
+    }
+    arrived.checked_sub(Duration::from_micros(
+        now.monotonic_us.saturating_sub(header.at_us),
+    ))
+}
 
 impl Permit {
     /// Hears the grant on `subscriber` from now on, from whoever it takes it
@@ -137,22 +153,31 @@ impl Permit {
                     let message = match subscriber.recv(WAIT) {
                         Ok(message) => message,
                         Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                        Err(_) => break,
+                        Err(error) => {
+                            eprintln!(
+                                "lamp-eyes: the camera's grant can't be read any more ({error}): nothing renews it, and the camera closes once the last one runs out"
+                            );
+                            break;
+                        }
                     };
+                    let arrived = Instant::now();
                     refused.store(subscriber.refused(), Ordering::Relaxed);
                     // Anything but a grant (an expired one, another type, a
                     // payload that does not read as one) says nothing.
-                    let Some(grant) =
-                        message.and_then(|message| message.parse::<CameraPermit>().ok())
-                    else {
+                    let Some(message) = message else {
                         continue;
                     };
+                    let Ok(grant) = message.parse::<CameraPermit>() else {
+                        continue;
+                    };
+                    let given = given_at(&message.header, &subscriber.now(), arrived);
                     {
                         let mut at = at.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                         if !grant.allowed || at.is_none_or(|at| at.elapsed() >= STALE) {
                             hold.fetch_add(1, Ordering::Relaxed);
                         }
-                        *at = grant.allowed.then(Instant::now);
+                        // A yes too old for this clock is no grant at all.
+                        *at = if grant.allowed { given } else { None };
                     }
                     if let Some(close) = grant.close_receipt {
                         let mut receipts = receipts
@@ -261,9 +286,14 @@ mod tests {
     }
 
     fn say(voice: &mut Publisher, allowed: bool, close_receipt: Option<u64>) {
+        say_at(voice, allowed, close_receipt, lamp_bus::monotonic_us());
+    }
+
+    /// A grant stamped as given at `at_us` on this boot's monotonic clock.
+    fn say_at(voice: &mut Publisher, allowed: bool, close_receipt: Option<u64>, at_us: u64) {
         voice
             .publish_json(
-                lamp_bus::monotonic_us(),
+                at_us,
                 &CameraPermit {
                     allowed,
                     close_receipt,
@@ -344,6 +374,62 @@ mod tests {
         until("heard", || permit.held().is_some());
         assert_ne!(permit.held(), Some(second));
         assert_eq!(permit.refused(), 0);
+    }
+
+    /// A yes lasts 1.5 s from when the voice gave it, by its stamp, not from
+    /// when the eyes read it: one read 1.4 s after it was given, still inside
+    /// its lifespan, is taken (a new hold), and has run out 0.1 s later. Read
+    /// as fresh, it would have held the camera up to 2.9 s after it was given.
+    #[test]
+    fn a_grant_is_as_old_as_its_stamp_not_its_reading() {
+        let root = Root::new();
+        let permit = eyes_hearing(&root, 0, VOICE_UNIT);
+        let mut voice = root.voice();
+        if root.bus().this_boot().is_none() {
+            return; // no boot id here: no stamp on this clock to age by.
+        }
+        let given = lamp_bus::monotonic_us().saturating_sub(1_400_000);
+        say_at(&mut voice, true, None, given);
+        until("taken", || permit.hold.load(Ordering::Relaxed) == 1);
+        assert_eq!(permit.refused(), 0);
+        std::thread::sleep(Duration::from_millis(250));
+        assert!(!permit.holds(), "a yes given 1.65 s ago still holds");
+        assert_eq!(permit.held(), None);
+        // A yes given now holds, as always, as another hold.
+        say(&mut voice, true, None);
+        until("held", || permit.holds());
+        assert_eq!(permit.held(), Some(2));
+    }
+
+    /// The stamp is what ages a grant only when it is this boot's monotonic
+    /// clock; a header that says no clock (an older voice, a tool) is aged
+    /// from its reading, as before.
+    #[test]
+    fn a_grant_with_no_monotonic_stamp_is_aged_from_its_reading() {
+        let header = |clock: Option<&str>| Header {
+            topic: CameraPermit::TOPIC.into(),
+            kind: lamp_bus::Kind::Latest,
+            enc: lamp_bus::JSON.into(),
+            type_name: Some(CameraPermit::TYPE.into()),
+            source: "voice".into(),
+            boot: "0123456789abcdef".into(),
+            seq: 1,
+            at_us: 1_000_000,
+            at_unix_ms: 1,
+            expires_ms: Some(1_500),
+            clock: clock.map(str::to_owned),
+        };
+        let now = Now {
+            unix_ms: 2,
+            monotonic_us: 2_400_000,
+            boot_id: Some("this-boot"),
+        };
+        let arrived = Instant::now();
+        assert_eq!(given_at(&header(None), &now, arrived), Some(arrived));
+        assert_eq!(
+            given_at(&header(Some("this-boot")), &now, arrived),
+            arrived.checked_sub(Duration::from_millis(1_400))
+        );
     }
 
     #[test]
