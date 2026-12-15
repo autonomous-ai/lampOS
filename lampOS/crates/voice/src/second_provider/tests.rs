@@ -43,6 +43,7 @@ mod pause_chat;
 mod pause_join;
 mod person_scope_seen;
 mod rebuild_proof;
+mod short_done;
 
 mod recall_line;
 mod remember_speaker;
