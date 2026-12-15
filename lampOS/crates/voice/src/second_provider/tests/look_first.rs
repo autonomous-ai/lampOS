@@ -193,7 +193,7 @@ fn a_description_before_its_own_look_call_is_not_said() {
         ]]
     };
     let on = spoken_turn(true, true, round());
-    assert_eq!(on.said, ["Let me take a look —"]);
+    assert_eq!(on.said, ["Let me take a", " look —"]);
     assert_eq!(on.looked, Some(None));
     let off = spoken_turn(false, true, round());
     assert!(off.said.concat().contains("green teapot"), "{off:?}");

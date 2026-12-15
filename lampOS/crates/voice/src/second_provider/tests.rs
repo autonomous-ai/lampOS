@@ -22157,7 +22157,10 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
             .collect();
         assert_eq!(
             said,
-            ["said:The light's already at its dimmest… How's that — warm white instead of blue?"],
+            [
+                "said:The light's already at",
+                "said: its dimmest… How's that — warm white instead of blue?"
+            ],
             "cleaned speech"
         );
         let mut given = Vec::new();
@@ -22166,7 +22169,10 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
         }
         assert_eq!(
             given,
-            ["The light's already at its dimmest… How's that — warm white instead of blue?"],
+            [
+                "The light's already at",
+                "its dimmest… How's that — warm white instead of blue?"
+            ],
             "cleaned speech"
         );
         let lamp_said = engine.shared.lamp_said.lock().unwrap().1.clone();

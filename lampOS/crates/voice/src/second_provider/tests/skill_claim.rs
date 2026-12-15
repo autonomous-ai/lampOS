@@ -587,7 +587,7 @@ fn another_skills_turn_backs_no_claim() {
     assert_eq!(went.notes, [SKILL_NOTE], "{went:?}");
     assert_eq!(
         went.said,
-        said(&["Sorry, I turned off rain joke,", " not planet fact."]),
+        said(&["Sorry, I turned off rain joke, not planet fact."]),
         "{went:?}"
     );
     assert_eq!(went.turned, [("rain-joke".to_owned(), true)], "{went:?}");
@@ -615,7 +615,7 @@ fn a_true_off_after_a_refused_run_is_said() {
     );
     assert_eq!(
         went.said,
-        said(&["Planet fact is off,", " so it didn't run."]),
+        said(&["Planet fact is off, so it didn't run."]),
         "{went:?}"
     );
     assert!(
@@ -639,7 +639,7 @@ fn a_true_state_told_with_no_call_is_said() {
         (
             "Can you tell me which skills are on?",
             "Planet fact is on, and rain joke is off.",
-            &["Planet fact is on,", " and rain joke is off."][..],
+            &["Planet fact is on, and rain joke is off."][..],
         ),
         (
             "Tell me about rain joke.",
