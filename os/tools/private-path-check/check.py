@@ -214,7 +214,7 @@ def brain_problems(rows, read):
 def code_line(text, string, needle=None):
     """True when string is on a code line of text: not a comment line, not after a trailing //, not in the
     #[cfg(test)] part. ponytail: a topic inside a block comment's later lines is not seen."""
-    text = re.split(r"#\[cfg\(test\)\]\s*mod\b", text or "")[0]
+    text = re.split(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\b", text or "")[0]
     for line in text.splitlines():
         at = line.find(needle or string)
         if string in line and at >= 0 and not line.lstrip().startswith(("//", "/*", "#", "*")) and (not (comment := re.search(r"(?<!:)//", line)) or at < comment.start()):

@@ -176,6 +176,10 @@ class Brain(unittest.TestCase):
         self.assertTrue(C.code_line('#[cfg(test)]\nfn h() {}\nbus.pub("a/b");', 'bus.pub("a/b")', '"a/b"'))
         self.assertFalse(C.code_line('#[cfg(test)]\nmod tests {\nbus.pub("a/b");', 'bus.pub("a/b")', '"a/b"'))
 
+    def test_a_test_mod_with_attributes_or_visibility_is_cut(self):
+        for head in ('#[cfg(test)]\n#[allow(dead_code)]\nmod tests {', '#[cfg(test)]\npub(crate) mod t {'):
+            self.assertFalse(C.code_line(head + '\nbus.pub("a/b");', 'bus.pub("a/b")', '"a/b"'), head)
+
     def test_a_comment_publisher_does_not_count(self):
         rows = C.brain_rows("e\tp\tout\ttasks/status\tbus\ta.rs:\"tasks/status\" && a.rs:publisher_declared\n")
         why = C.brain_problems(rows, {"a.rs": '"tasks/status"\n// publisher_declared'}.get)
