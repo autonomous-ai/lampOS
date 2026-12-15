@@ -712,7 +712,6 @@ impl DeclineMusic {
         typed_with(crate::tools::Settings {
             decline: true,
             skills: Some(self.home.path.clone()),
-            requested_audio: true,
             use_skill: wrapped,
             ..Default::default()
         })
@@ -1044,7 +1043,6 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
         let mut options = typed_with(crate::tools::Settings {
             decline: true,
             reports_stop: true,
-            requested_audio: true,
             ..Default::default()
         });
         // ReportsStop is excluded from Policy's parked-action set. Keep that

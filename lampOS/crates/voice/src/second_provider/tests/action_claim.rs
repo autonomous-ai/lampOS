@@ -37,7 +37,7 @@ struct Went {
 
 /// One turn: `heard` asked with round 1's `first` events and the rounds
 /// `later`, as the product runs
-/// (`LAMP_SECOND_SAY_WITH_CALL` on), the claim switch `on`.
+/// the claim switch `on`.
 fn claimed(
     on: bool,
     heard: &str,
@@ -93,7 +93,7 @@ fn went_doing(
     on: bool,
     worded_on: bool,
     doing_on: bool,
-    product: bool,
+    _product: bool,
     heard: &str,
     written: bool,
     first: Vec<net::Result<ChatEvent>>,
@@ -142,7 +142,6 @@ fn went_doing(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .saying_at_once(product)
     .checking_action_claims(on)
     .checking_worded_claims(worded_on)
     .checking_doing_claims(doing_on);
@@ -1287,7 +1286,7 @@ fn a_timers_length_said_stands_only_beside_a_set_that_carried_it() {
     assert_eq!(went(true), went(false));
     assert!(went(true).notes.is_empty(), "{:?}", went(true).notes);
     // The words beside a set for five minutes: not said, the set runs and
-    // its own line is said (`LAMP_SECOND_SAY_WITH_CALL`). Without the worded
+    // its own line is said. Without the worded
     // claims they are said, in its place.
     let mut beside = vec![text(claim)];
     beside.extend(set(300));
@@ -1519,7 +1518,7 @@ fn a_kept_lights_claim_after_a_greeting_beside_a_kept_rule_is_held() {
 fn named_turn(
     on: bool,
     worded_on: bool,
-    product: bool,
+    _product: bool,
     heard: &str,
     first: Vec<net::Result<ChatEvent>>,
     later: Vec<Vec<net::Result<ChatEvent>>>,
@@ -1543,7 +1542,6 @@ fn named_turn(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .saying_at_once(product)
     .checking_action_claims(on)
     .checking_worded_claims(worded_on)
     .answering_named_to_a_face(Arc::new(|_| true));
@@ -1958,7 +1956,6 @@ fn unplug_turn(
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .saying_at_once(true)
     .checking_action_claims(true);
     let labels = tokio::runtime::Builder::new_current_thread()
         .enable_all()

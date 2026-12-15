@@ -46,6 +46,7 @@ mod name_words_rule;
 mod needs_face_said;
 mod not_for_me_words;
 mod nudge_claim;
+mod output_after_forget;
 mod pause_chat;
 mod pause_join;
 mod person_scope_seen;
@@ -57,7 +58,6 @@ mod round_one_forced;
 mod schedule_change;
 mod sent_write;
 mod setup_input;
-mod short_done;
 mod short_sound_name;
 mod skill_claim;
 mod skill_named_words;
@@ -2687,17 +2687,14 @@ async fn a_call_narrated_as_words_is_never_said() {
             vec!["said:She's coming on Sunday."],
             1,
         ),
-        // Alone, another function: asked once more, and that is said.
+        // A narrated call alone contributes no speech and no extra tool round.
         (
-            vec![
-                vec![
-                    text("Calling recall about what we played."),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text("A capitals quiz."), Ok(ChatEvent::Done)],
-            ],
-            vec!["said:A capitals quiz."],
-            2,
+            vec![vec![
+                text("Calling recall about what we played."),
+                Ok(ChatEvent::Done),
+            ]],
+            vec![],
+            1,
         ),
         // Ordinary words that begin so are said.
         (
@@ -2734,12 +2731,6 @@ async fn a_call_narrated_as_words_is_never_said() {
         );
         let asked = script.asked.lock().unwrap();
         assert_eq!(asked.len(), rounds, "{labels:?}");
-        // The round asked again is told why, and never given the narration.
-        if rounds == 2 {
-            let again = format!("{:?}", asked[1]);
-            assert!(again.contains("only described a function call"), "{again}");
-            assert!(!again.contains("Calling recall"), "{again}");
-        }
     }
 }
 
@@ -4421,12 +4412,6 @@ async fn memory_told_on_the_early_words_keeps_the_prepared_round() {
         1,
         "asked once, early"
     );
-}
-
-#[test]
-fn first_piece_length_depends_on_the_voice() {
-    assert_eq!(first_words_for(false), 4);
-    assert_eq!(first_words_for(true), 6);
 }
 
 /// When the early words stand for round 1 (`Prepared::misfit`): the same
@@ -9170,7 +9155,7 @@ async fn a_held_said_start_is_not_run_and_the_model_is_told_so() {
 
 /// #1712: with the first words cut, the answer's first piece is said once
 /// that many words have come, before its sentence ends; the rest of the
-/// sentence follows. Without it, the whole sentence.
+/// sentence follows. A sentence delivered whole stays together.
 #[tokio::test]
 async fn the_first_words_are_said_before_the_first_sentence_ends() {
     let pieces = || {
@@ -9189,11 +9174,19 @@ async fn the_first_words_are_said_before_the_first_sentence_ends() {
             ]
             .into(),
         ),
-        chats: Mutex::new([pieces(), pieces()].into()),
+        chats: Mutex::new(
+            [
+                pieces(),
+                vec![
+                    text("It is warm and sunny in Hanoi today."),
+                    Ok(ChatEvent::Done),
+                ],
+            ]
+            .into(),
+        ),
         ..Script::default()
     });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.cutting_first_words(4);
+    let (mut engine, _, _) = scripted(script.clone());
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
@@ -14017,7 +14010,7 @@ async fn an_offer_to_keep_is_not_cut_early_into_first_words() {
             ..Script::default()
         });
         let (engine, _, _) = scripted(script);
-        let mut engine = engine.cutting_first_words(4);
+        let mut engine = engine;
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
@@ -14084,7 +14077,7 @@ async fn a_step_word_opening_a_reply_in_the_walk_is_held_to_its_clause() {
             ..Script::default()
         });
         let (engine, _, _) = scripted(script);
-        let mut engine = engine.cutting_first_words(4);
+        let mut engine = engine;
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
@@ -20070,7 +20063,6 @@ async fn requested_music_through_the_installed_runner_keeps_its_offer_private() 
         let settings = crate::tools::Settings {
             skills: Some(directory.path.clone()),
             use_skill: wrapped,
-            requested_audio: true,
             ..Default::default()
         };
         let script = Arc::new(Script {
@@ -20251,7 +20243,6 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
                 sign_in_app: false,
             }),
             make_skill,
-            requested_audio: true,
             ..Default::default()
         };
         assert_eq!(
@@ -20883,10 +20874,7 @@ async fn more_then_decline_remains_unanswered_with_requested_audio_off_or_on() {
             ),
             ..Default::default()
         });
-        let settings = crate::tools::Settings {
-            requested_audio,
-            ..Default::default()
-        };
+        let settings = crate::tools::Settings::default();
         let boot = lamp_turn_owner::BootId::new([36; 16]).unwrap();
         let mut engine = Engine::new(
             script.clone(),
@@ -22129,69 +22117,6 @@ async fn carried_music_after_unclear_handoff_cancels_pending_call_without_anothe
     assert!(legacy.lock().unwrap().is_empty());
 }
 
-/// `LAMP_SECOND_SPEECH_TAGS` (#2901): the voice is given one listed tag a
-/// reply, none when it reads none, and the lamp's words never carry one; a
-/// tag cut across the chat's pieces is said whole. Off, a reply is said and
-/// written as the chat wrote it, as before the switch.
-#[test]
-fn speech_tags_reach_only_the_voice_and_only_with_the_switch() {
-    for (tags, voice, words) in [
-        (
-            Some(true),
-            vec!["[laughs] Ha, good one.", "Ok then."],
-            vec!["said:Ha, good one.", "said: Ok then."],
-        ),
-        (
-            Some(false),
-            vec!["Ha, good one.", "Ok then."],
-            vec!["said:Ha, good one.", "said: Ok then."],
-        ),
-        // Off, no tag reaches the voice or the words either (29e7 item 5).
-        (
-            None,
-            vec!["Ha, good one.", "Ok then."],
-            vec!["said:Ha, good one.", "said: Ok then."],
-        ),
-    ] {
-        let (ready, mut spoken) = mpsc::unbounded_channel();
-        let script = Arc::new(Script {
-            chats: Mutex::new(
-                [vec![
-                    text("[lau"),
-                    text("ghs] Ha, good one. [sighs] [hums] Ok then."),
-                    Ok(ChatEvent::Done),
-                ]]
-                .into(),
-            ),
-            speech_ready: Some(ready),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.announcing(false).speaking_tags(tags);
-        let labels = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async {
-                engine.submit(written(1, "Tell me a joke."));
-                turn(&mut engine).await
-            });
-        let said: Vec<&str> = labels
-            .iter()
-            .map(String::as_str)
-            .filter(|label| label.starts_with("said:"))
-            .collect();
-        assert_eq!(said, words, "{tags:?}");
-        let mut given = Vec::new();
-        while let Ok(text) = spoken.try_recv() {
-            given.push(text);
-        }
-        assert_eq!(given, voice, "{tags:?}");
-        let lamp_said = engine.shared.lamp_said.lock().unwrap().1.clone();
-        assert!(!lamp_said.contains('['), "{tags:?} {lamp_said}");
-    }
-}
-
 /// 29e7 item 5 (lamp-29e7, from `lamp_last_said`): tool text, a closing
 /// tag and a stage direction whose `[` came in an earlier piece were
 /// spoken and kept as the lamp's. None of it reaches the voice, the lamp's
@@ -22199,7 +22124,7 @@ fn speech_tags_reach_only_the_voice_and_only_with_the_switch() {
 /// tags switch.
 #[test]
 fn tool_text_tags_and_stage_directions_are_never_said() {
-    for tags in [None, Some(true)] {
+    {
         let (ready, mut spoken) = mpsc::unbounded_channel();
         let script = Arc::new(Script {
             chats: Mutex::new(
@@ -22216,7 +22141,7 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
             ..Script::default()
         });
         let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.announcing(false).speaking_tags(tags);
+        let mut engine = engine.announcing(false);
         let labels = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -22233,7 +22158,7 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
         assert_eq!(
             said,
             ["said:The light's already at its dimmest… How's that — warm white instead of blue?"],
-            "{tags:?}"
+            "cleaned speech"
         );
         let mut given = Vec::new();
         while let Ok(text) = spoken.try_recv() {
@@ -22242,13 +22167,13 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
         assert_eq!(
             given,
             ["The light's already at its dimmest… How's that — warm white instead of blue?"],
-            "{tags:?}"
+            "cleaned speech"
         );
         let lamp_said = engine.shared.lamp_said.lock().unwrap().1.clone();
         assert_eq!(
             lamp_said.trim(),
             "The light's already at its dimmest… How's that — warm white instead of blue?",
-            "{tags:?}"
+            "cleaned speech"
         );
     }
 }
@@ -23310,107 +23235,28 @@ async fn a_keep_its_own_round_doubts_is_not_run() {
     }
 }
 
-/// #4338 (lamp-3e83, 29 Oct: ElevenLabs' first sound timed out and one
-/// sentence of the answer was never said, with nothing to tell): a piece
-/// the voice could not start twice is said with the next piece, as one,
-/// in order; the turn ends as ever.
+/// Output never joins failed words to a later sentence or plays past a gap.
 #[tokio::test]
-async fn a_piece_not_started_twice_is_said_with_the_next_one() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [vec![
-                text("The first one is here. The second one is lost. The third one follows."),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        unsaid: &["The second one is lost."],
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.announcing(false);
-    engine.submit(written(1, "Tell me three things."));
-    let joined = "The second one is lost. The third one follows.";
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:1".to_owned(),
-            "said:The first one is here.".into(),
-            format!("audio:{}", "The first one is here.".len()),
-            "said: The second one is lost.".into(),
-            "said: The third one follows.".into(),
-            format!("audio:{}", joined.len()),
-            "generated".into(),
-            "complete".into(),
-        ]
-    );
-}
-
-/// #4338: the answer's last piece not started twice has nothing to go
-/// with; the turn ends as ever, and every piece before it was said.
-#[tokio::test]
-async fn a_last_piece_not_started_twice_ends_the_turn_as_ever() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [vec![
-                text("The first one is here. The last one is lost."),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        unsaid: &["The last one is lost."],
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.announcing(false);
-    engine.submit(written(1, "Tell me two things."));
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:1".to_owned(),
-            "said:The first one is here.".into(),
-            format!("audio:{}", "The first one is here.".len()),
-            "said: The last one is lost.".into(),
-            "generated".into(),
-            "complete".into(),
-        ]
-    );
-}
-
-/// #4338, Tests' P3 on #4345: a joined piece that can't be started either is
-/// carried again, into the piece after it, so nothing is dropped while a
-/// piece is still to come; it fails as `UNSAID`, never the whole turn.
-#[tokio::test]
-async fn a_joined_piece_not_started_either_goes_on_into_the_next() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [vec![
-                text("One is here. Two is lost. Three is lost too. Four comes last."),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        unsaid: &["Two is lost.", "Two is lost. Three is lost too."],
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine.announcing(false);
-    engine.submit(written(1, "Tell me four things."));
-    let joined = "Two is lost. Three is lost too. Four comes last.";
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:1".to_owned(),
-            "said:One is here.".into(),
-            format!("audio:{}", "One is here.".len()),
-            "said: Two is lost.".into(),
-            "said: Three is lost too.".into(),
-            "said: Four comes last.".into(),
-            format!("audio:{}", joined.len()),
-            "generated".into(),
-            "complete".into(),
-        ]
-    );
+async fn a_synthesis_failure_stops_the_ordered_answer() {
+    for line in ["One. Two.", "One. Two. Three."] {
+        let script = Arc::new(Script {
+            chats: Mutex::new([vec![text(line), Ok(ChatEvent::Done)]].into()),
+            unsaid: &["Two."],
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script);
+        let mut engine = engine.announcing(false);
+        engine.submit(written(1, "Count."));
+        let labels = turn(&mut engine).await;
+        assert!(labels.iter().any(|s| s == "said:One."), "{labels:?}");
+        assert_eq!(
+            labels.iter().filter(|s| s.starts_with("audio:")).count(),
+            1,
+            "{labels:?}"
+        );
+        assert!(labels.last().unwrap().starts_with("failed:"), "{labels:?}");
+        assert!(!labels.iter().any(|s| s.contains("Three.")), "{labels:?}");
+    }
 }
 
 /// Heron's P2 on #5404: a lone face is named by the one-face count only
@@ -27009,7 +26855,7 @@ async fn agent_reply_admitted_speech_and_written_words_each_reach_the_adapter_on
         ..Script::default()
     });
     let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.holding_answers(true).speaking_tags(Some(true));
+    let mut engine = engine.holding_answers(true);
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
@@ -27100,7 +26946,7 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
         ..Script::default()
     });
     let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).speaking_tags(Some(true));
+    let mut engine = engine.announcing(false);
     let quote = |request, text: String| ProviderInput::Written {
         request,
         text,

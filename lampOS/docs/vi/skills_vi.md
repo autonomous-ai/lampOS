@@ -8423,3 +8423,13 @@ một vùng không phân biệt được với đặt tay yên. Ba lần đổi 
 vẫn kích hoạt hai kỹ năng `head-pat` và `head-pat-wiggle`. Đẩy đầu đèn
 hủy lần chạm. Nút chính từ 5 đến 15 giây yêu cầu tắt nguồn. Nút chìm
 từ 1 đến dưới 4 giây mở thiết lập, từ 5 giây yêu cầu đặt lại.
+### Một lượt chỉ có một nguồn phát lời (#10529)
+
+Nếu ứng dụng hoặc kỹ năng tự nói đã nhận lượt, giọng nói không đọc thêm
+một câu trả lời. Bản ghi do người dùng yêu cầu và lời xác nhận dùng chung
+quyền phát của lượt đó. Không cần bật thêm công tắc. Văn bản truyền dần
+được lọc chỉ dẫn sân khấu và cú pháp gọi công cụ trước khi đọc. Đoạn đầu
+có thể bắt đầu ở ranh giới mệnh đề hoặc sau bốn từ hoàn chỉnh. Các đoạn
+sau phát theo thứ tự. Nếu đoạn đến trọn câu và kết thúc bằng dấu chấm,
+bộ tách câu đợi sự kiện kế tiếp hoặc kết thúc luồng để phân biệt dấu chấm
+với dấu thập phân. Khi dừng, hệ thống bỏ ngay âm thanh đang chờ.

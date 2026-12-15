@@ -16964,12 +16964,7 @@ fn start_timed_fixture(
     .map(Some)
 }
 
-/// Why an add-on's quoted say may not be taken by the provider in `role`,
-/// if so (#2530 part 2): only the second route asks a turn with no
-/// functions declared, so only it takes one. Any other say is taken.
-fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
-    (quoted && role != "second").then_some("add-on says need the second route")
-}
+use crate::second_provider::output::quoted_refused;
 
 /// Whether a say answered `spoken` as the skill `spoken` tells the provider
 /// workers that the air's note is told (`Control::AirSaid`, #8773): the
@@ -19044,9 +19039,8 @@ fn cut_after_speaker_lapse<T>(
     eprintln!(
         "lamp-voice: the speaker was held up (its authority lapsed, or it underran); its answer is cut, the voice goes on"
     );
+    crate::second_provider::output::discard(provider_queue, speaker_pending);
     cancel_reply(owner, reply, trace, SPEAKER_LAPSED)?;
-    provider_queue.clear();
-    *speaker_pending = None;
     Ok(true)
 }
 

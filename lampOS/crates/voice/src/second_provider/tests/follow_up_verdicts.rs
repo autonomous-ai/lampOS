@@ -66,7 +66,6 @@ async fn a_held_line_carries_the_cut_answer_without_repeating_its_verdict() {
             (request == 1).then_some(worker::CONVERSATION_ALONE)
         }))
         .noting_whether_called(Arc::new(|_, _| Some(worker::CONVERSATION_ALONE)))
-        .cutting_first_words(4)
         .heeding(Arc::new(|request, _, _, _, _| {
             (request == 2).then_some("held by the one rule")
         }));

@@ -12675,7 +12675,7 @@ fn sitting_told(note: &str, told: Option<String>) -> String {
 /// Each is in the tools' names' order, whatever order `skills` is in, so
 /// the voice's cut past its bound, the last first, is by name.
 pub fn tools_file(skills: &[Skill]) -> Value {
-    tools_file_with_requested_audio(skills, requested_audio::from_environment())
+    tools_file_with_requested_audio(skills, true)
 }
 
 /// [`tools_file`] with requested audio said by the caller, for

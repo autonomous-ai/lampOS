@@ -1,6 +1,6 @@
 //! Requested audio authorization, without a playback path in Skills.
 //!
-//! The ordinary loader validates packages even with the switch off. A
+//! The ordinary loader validates packages before admission. A
 //! runtime authority keeps at most 16 loaded audio definitions and offers.
 //! Its caller scans the definitions every 2 s, outside the authority lock;
 //! authorization fails closed 3 s after the last successful scan. Each scan
@@ -27,20 +27,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_REQUESTED_AUDIO";
 pub const MOST_DEFINITIONS: usize = 16;
 pub const MOST_OFFERS: usize = 16;
 pub const SCAN_FRESH_US: u64 = 3_000_000;
 pub const MOST_CONFIRMATION_BYTES: usize = 240;
 pub const MOST_DEFINITION_BYTES: u64 = 64 * 1024;
-
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-pub fn from_environment() -> bool {
-    enabled(std::env::var(ENVIRONMENT).ok().as_deref())
-}
 
 /// Fixed checked asset, never selected by model arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
