@@ -370,6 +370,33 @@ class Readme(unittest.TestCase):
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
 
 
+class TextLane(unittest.TestCase):
+    def test_the_real_filters_and_both_sides_of_renames(self):
+        docs = [{"filename": "lampOS/docs/joining.md"}, {"filename": "goals/dashboard.html"}]
+        self.assertTrue(G.text_only(docs, 2))
+        self.assertFalse(G.text_only([], 0))
+        self.assertFalse(G.text_only(docs, 3))
+        for path in ("lampOS/docs/switches.md", "lampOS/docs/install.md", "lampOS/dev/README.md",
+                     "lampOS/skills/move/SKILL.md", "lampOS/goals/x.html", "code.py"):
+            with self.subTest(path=path):
+                self.assertFalse(G.text_only(docs + [{"filename": path}], 3))
+                self.assertFalse(G.text_only([dict(docs[0], previous_filename=path)], 1))
+
+    def test_only_the_read_is_waived(self):
+        from unittest.mock import patch
+        request = dict(pr(), changed_files=1)
+        change = {"filename": "lampOS/docs/joining.md"}
+        compare = {"files": [change], "merge_base_commit": {"sha": OLD}}
+        with patch.object(G, "api", lambda path: compare if "/compare/" in path else request), \
+                patch.object(G, "comments", return_value=[]) as comments:
+            self.assertTrue(G.gate(1)[0])
+            comments.return_value = [note(1, f"HOLD {HEAD}\n{THEIRS}")]
+            self.assertIn("HOLD", G.gate(1)[1])
+            comments.return_value = []
+            change["filename"] = "lampOS/docs/switches.md"
+            self.assertIn("no READ-OK", G.gate(1)[1])
+
+
 class Trains(unittest.TestCase):
     def test_a_train_is_this_repositorys_branch(self):
         request = pr(ref="first/train-tk")
