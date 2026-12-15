@@ -32,3 +32,5 @@ rendering the stop and cancellation clips. Neither render gates listening.
 Host tests in `sentence`, `coordinator::tests::endpoint_session` and
 `coordinator::tests::duplex` exercise these boundaries. Timings are measured
 in capture blocks. Room echo, accents and device latency need separate trials.
+
+A name-only event blocks skill write confirmation for that turn even if the transcript is in another language. A later explicit answer can still confirm.
