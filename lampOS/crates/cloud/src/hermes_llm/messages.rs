@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 pub const MOST_TOKENS: u64 = 8192;
 /// The most of an upstream answer held at once: a pending stream line, or
 /// a whole JSON answer.
-const MOST_HELD: usize = 8 * 1024 * 1024;
+pub(super) const MOST_HELD: usize = 8 * 1024 * 1024;
 
 /// What the caller asked, for the answer: the model said back and whether
 /// to stream.
@@ -505,7 +505,7 @@ impl Reply {
 }
 
 /// A whole chat answer as one chunk, its message as the delta.
-fn whole(answer: Value) -> Value {
+pub(super) fn whole(answer: Value) -> Value {
     if answer.get("error").is_some() {
         return answer;
     }

@@ -1406,6 +1406,7 @@ fn engine_name(engine: &str) -> String {
         "hermes" => "Hermes",
         "claude" => "Claude",
         "codex" => "Codex",
+        "gemini" => "Gemini CLI",
         "opencode" => "OpenCode",
         "devin" => "Devin",
         "devin_cloud" => "Devin Cloud",
