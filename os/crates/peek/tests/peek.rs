@@ -359,6 +359,7 @@ fn with_the_camera_closed_no_box_is_drawn() {
             1,
             &RoomPresence {
                 someone: true,
+                someone_now: None,
                 nobody_s: 0,
                 by: None,
             },

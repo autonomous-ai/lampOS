@@ -201,6 +201,7 @@ mod tests {
         readings.presence(
             &RoomPresence {
                 someone: true,
+                someone_now: None,
                 nobody_s: 0,
                 by: Some(SeenBy::Face),
             },
@@ -302,6 +303,7 @@ mod tests {
         readings.presence(
             &RoomPresence {
                 someone: false,
+                someone_now: None,
                 nobody_s: 30,
                 by: None,
             },

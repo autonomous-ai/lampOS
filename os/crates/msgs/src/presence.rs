@@ -2,8 +2,12 @@
 //! `docs/presence.md`): a face the eyes saw or a voice the lamp heard
 //! lately, or nobody, and for how long. One signal for every reader: the
 //! light going out when nobody is there, and the news sent to the app
-//! instead of into an empty room (#1673). Counts and times only: no
-//! picture, no face and nobody's identity.
+//! instead of into an empty room (#1673). Two readings of the same
+//! evidence: `someone`, held [`RoomPresence::SOMEONE_WITHIN_S`] so a reader
+//! that acts on a leaving stays calm through a glance away, and
+//! `someone_now`, held only [`RoomPresence::NOW_WITHIN_S`], the lamp's
+//! exact reading of the moment (the presence goal's signal). Counts and
+//! times only: no picture, no face and nobody's identity.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -20,6 +24,11 @@ pub struct RoomPresence {
     /// A face was seen, or a voice heard, within
     /// [`RoomPresence::SOMEONE_WITHIN_S`].
     pub someone: bool,
+    /// The same evidence within [`RoomPresence::NOW_WITHIN_S`] only:
+    /// whether someone is at the lamp now, not held through a pause. Absent
+    /// from an older eyes' message. Never true while `someone` is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub someone_now: Option<bool>,
     /// How long nobody has been at the lamp, in whole seconds: since the
     /// last face seen or voice heard, or, with neither since the eyes began
     /// looking, since they began. 0 while someone is there.
@@ -44,8 +53,8 @@ impl RoomPresence {
     pub const TYPE: &str = "lamp_msgs/RoomPresence";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "room/presence";
-    /// Said this often while the eyes look, and at once when `someone`
-    /// changes.
+    /// Said this often while the eyes look, and at once when `someone` or
+    /// `someone_now` changes.
     pub const EVERY: Duration = Duration::from_secs(1);
     /// A value means nothing this long after it was said: three periods, so
     /// one late message never reads as not known.
@@ -54,6 +63,12 @@ impl RoomPresence {
     /// looked away or paused, not someone who left: the voice's Arrival
     /// forgives the same 20 s (`crates/voice/src/speak_up.rs`).
     pub const SOMEONE_WITHIN_S: u32 = 20;
+    /// `someone_now`'s window: a face or voice within this long is someone
+    /// at the lamp now. Past it, nobody is seen now, though `someone` may
+    /// still hold: on the lamp's desk sessions a seated person's face was
+    /// missing for longer than this in 1 of 3,526 seconds, and someone who
+    /// left read nobody about 17 s sooner than by `someone`.
+    pub const NOW_WITHIN_S: u32 = 5;
 
     /// The newest replaces the one before, once a second, each good for
     /// three.
@@ -68,6 +83,11 @@ impl RoomPresence {
         if !self.someone && self.by.is_some() {
             return Err(Invalid(
                 "nobody is at the lamp, and by says what showed someone".into(),
+            ));
+        }
+        if !self.someone && self.someone_now == Some(true) {
+            return Err(Invalid(
+                "nobody is at the lamp, and someone_now says someone is".into(),
             ));
         }
         if self.someone && self.nobody_s != 0 {

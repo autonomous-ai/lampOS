@@ -16432,6 +16432,7 @@ light = { colour = "green", level = 3, for = "20s" }
                 pai_msgs::RoomPresence::TOPIC,
                 json(serde_json::to_value(pai_msgs::RoomPresence {
                     someone: true,
+                    someone_now: None,
                     nobody_s: 0,
                     by: Some(pai_msgs::SeenBy::Face),
                 })),

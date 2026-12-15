@@ -13,8 +13,9 @@
 //! list is left to run out.
 //!
 //! With `LAMP_PRESENCE=on` as well (#1677), whether anyone is at the lamp,
-//! on `room/presence` ([`crate::away`]): the faces of each look and the
-//! voice's lines on `voice/heard`, said once a second while the eyes look.
+//! on `room/presence` ([`crate::away`]): the faces of each look that count
+//! (sure or near, [`crate::away::face_counts`]) and the voice's lines on
+//! `voice/heard`, said once a second while the eyes look.
 use crate::{
     activity::{Judge, Look},
     away::Away,
@@ -782,11 +783,14 @@ impl BusOut {
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
             // The faces as published, clamped to the picture, so the
-            // journal's height matches `humans/faces/tracked`.
+            // journal's height matches `humans/faces/tracked`; only those
+            // the detector is sure of or that are near count.
             let tallest = seen
                 .faces
                 .iter()
-                .map(|face| face.ymax - face.ymin)
+                .map(|face| (face.ymax - face.ymin, face.confidence))
+                .filter(|(tall, confidence)| crate::away::face_counts(*confidence, *tall))
+                .map(|(tall, _)| tall)
                 .max_by(f32::total_cmp);
             presence.away.looked(now_us, tallest);
         }
@@ -1425,6 +1429,7 @@ mod tests {
             said.first(),
             Some(&RoomPresence {
                 someone: false,
+                someone_now: Some(false),
                 nobody_s: 0,
                 by: None,
             })
@@ -1437,6 +1442,7 @@ mod tests {
             said[before_voice - 1],
             RoomPresence {
                 someone: false,
+                someone_now: Some(false),
                 nobody_s: 24,
                 by: None,
             }
@@ -1510,6 +1516,7 @@ mod tests {
             last,
             Some(RoomPresence {
                 someone: true,
+                someone_now: Some(true),
                 nobody_s: 0,
                 by: Some(pai_msgs::SeenBy::Voice),
             })
@@ -1541,6 +1548,41 @@ mod tests {
             }
         }
         assert_eq!(last.map(|now| now.someone), Some(true), "{last:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A far face the detector is unsure of shows nobody at the lamp, now or
+    /// held; one it is sure of, or a near one, does (`away::face_counts`).
+    #[test]
+    fn only_a_sure_or_near_face_is_someone() {
+        let root = std::path::PathBuf::from(format!("/tmp/lsn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.say_presence_by(&bus, false).unwrap();
+        let s = 1_000_000u64;
+        // 24 of 480 tall: 0.05 of the picture.
+        let far = |score: f32| faces::Face {
+            score,
+            ..face(500.0, 100.0, 20.0, 24.0, 0.0)
+        };
+        let someone = |out: &BusOut, at: u64| {
+            let now = out.presence.as_ref().unwrap().away.now(at).unwrap();
+            (now.someone, now.someone_now)
+        };
+        out.saw(&[far(0.62)], &[], PICTURE, s);
+        assert_eq!(someone(&out, s), (false, Some(false)), "an unsure far face");
+        out.saw(&[far(0.78)], &[], PICTURE, 2 * s);
+        assert_eq!(someone(&out, 2 * s), (true, Some(true)), "a sure far face");
+        // Near (0.20 of the picture), however unsure, on a judge begun again.
+        out.presence.as_mut().unwrap().away = Away::default();
+        let near = faces::Face {
+            score: 0.61,
+            ..face(240.0, 120.0, 80.0, 96.0, 0.0)
+        };
+        out.saw(&[near], &[], PICTURE, 10 * s);
+        assert_eq!(someone(&out, 10 * s), (true, Some(true)), "a near face");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
