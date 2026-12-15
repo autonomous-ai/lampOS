@@ -50,6 +50,7 @@ fn state() -> TouchState {
             active: Some(true),
             contact_id: Some(1),
             began_us: Some(1_000_000),
+            reset_phase: None,
             held_us: Some(100_000),
             active_mask: Some(3),
             active_names: vec!["pad37".into(), "pad96".into()],

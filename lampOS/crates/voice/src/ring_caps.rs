@@ -1,4 +1,4 @@
-//! Optional output ceilings, separate from light requests and their priorities.
+//! Output ceilings, separate from light requests and their priorities.
 //! One accepted Actions snapshot is retained through bus silence; receipt of a
 //! frame never refreshes it. These restrictions grant no output authority.
 use lamp_bus::{Bus, Message};
@@ -14,30 +14,9 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_OUTPUT_CAPS";
-pub const FLAG: &str = "--output-caps";
 /// At most one bounded latest-value read per 20 ms, on an intake thread.
 /// A tighter accepted limit blanks the ring in that same worker pass.
 pub const LOOK_EVERY_US: u64 = 20_000;
-
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.into()]
-    } else {
-        Vec::new()
-    }
-}
-
-pub fn take(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == FLAG => (true, rest),
-        _ => (false, flags),
-    }
-}
 
 /// Bounded, deterministic intake state. It starts dark and can loosen only
 /// through a valid full snapshot or a known wall deadline of an admitted cap.
@@ -344,17 +323,6 @@ mod tests {
         // A later explicit full release still works with an unset wall clock.
         assert!(caps.accept(&message(&snapshot(2, 2, 200, None)), 200, 0));
         assert_eq!(caps.ceiling(40, 0), 40);
-    }
-
-    #[test]
-    fn the_switch_is_off_by_default_and_forwarded_as_one_explicit_flag() {
-        for value in [None, Some("off"), Some("true"), Some("")] {
-            assert!(arguments(value).is_empty());
-        }
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        let flags = [FLAG.into(), "--next".into()];
-        assert_eq!(take(&flags), (true, &flags[1..]));
-        assert_eq!(take(&flags[1..]), (false, &flags[1..]));
     }
 
     #[test]

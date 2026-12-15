@@ -44,7 +44,8 @@ Environment=LAMP_BUS=on
 Environment=LAMP_EXPRESSION_BODY=on
 # A hand held on the head puts the lamp to sleep (#711): while the voice says so (voice/mute), the
 # body folds now, whoever is in front of it (#1362).
-Environment=LAMP_HEAD_TOUCH=on
+# Reader version for the updater's pairing check.
+X-LampOS-HeadReader=1
 # A long strain or a fast-warming joint sits the arm down; twice within an hour seats it until a head hold (#4501, #4899).
 # A lamp seated hot stands again by itself once cool (50 for 5 min), once an hour; a seat says one line (#7281).
 # A strain sit-down's rest ends folded until someone asks it up, a hot one once it has cooled (#7344, body.md).
@@ -71,7 +72,7 @@ EnvironmentFile=/etc/lampOS/body/lamp.env
 # 120.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/lampos-eyes-image
-ExecStart=/opt/lampOS/body/current/lamp-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/lampos-locks/motor --mood-socket /run/lampos-body/mood.sock --gaze-socket /run/lampos-body/gaze.sock --lease-socket /run/lampos-body/lease.sock --reach 150,15,1,250 --speed 300 --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
+ExecStart=/opt/lampOS/body/current/lamp-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/lampos-locks/motor --mood-socket /run/lampos-body/mood.sock --gaze-socket /run/lampos-body/gaze.sock --lease-socket /run/lampos-body/lease.sock --reach 150,15,1,250 --speed 300 --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 $BODY_POSES
 Restart=on-failure
 RestartSec=15s
 KillMode=mixed

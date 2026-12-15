@@ -1615,6 +1615,7 @@ mod head {
                 active: Some(contact.is_some()),
                 contact_id: contact.map(|(id, _)| id),
                 began_us: contact.map(|(_, held)| self.now - held),
+                reset_phase: None,
                 held_us: contact.map(|(_, held)| held),
                 active_mask: Some(u16::from(contact.is_some())),
                 active_names: if contact.is_some() {

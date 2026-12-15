@@ -54,25 +54,12 @@ let-go writes nothing to a lamp it finds up.
 `--dry-run` does everything but the poweroff: the lamp says its line, is paused, stopped, let
 go and lit, and then starts again every `lamp*` unit that was active before its stop and is not after (`systemctl list-units --state=active lamp*` read before and after, then one `systemctl start`; an accepted connection's `@` instance is left to its socket), said as `dry run: started again ...`. The stop ends more than `lampos.target`'s parts: the reset's writers and starters (`reset::WRITERS`, `reset::STARTERS`), `lamp-update.service` among them (WantedBy `multi-user.target`), which `systemctl restart lampos.target` never brought back after a dry run on a real lamp. A real power-off reads and starts nothing. `systemctl stop lampos.target` warns that `lampos-setup-done.path` can start the target again: before a power-off that does not matter.
 
-## The switch
+## Who can ask
 
-`LAMP_SHUTDOWN` (`on` exactly; off unless set; `switches.md`) is for the ways
-a person asks: `lamp-cloud` reads it for the app (below); the button's, below; the voice's
-comes with a later change. The runner itself is not behind it: it is only ever started by
-one of those, or by hand. The product sets it on in every unit whose part reads it (#4867).
-For the button it is set on three units: Controls
-(`lamp-controls.service`), the voice (`lamp-voice.service`, which hands it to
-its ring worker, and to its provider worker so a model with no
-`prepare_to_unplug` says to turn it off from the app first, #4595, unplug.md) and setup's watcher (`lamp-setup-reset.service`).
-The product sets it on in all four, those three and `lamp-cloud.service`
-(#4867); before that it was off in all four until the button's 5 to 15 s
-hold, beside the 2 to 5 s sleep on the same button, was checked on a
-product lamp (#3697). The app's Turn off was shown
-on lamp-0c89 (#3698) and was on with it in #4633; it is on again with the
-switch (#4867). Setup's
-`the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_none`
-fails if the product sets it in some of those units and not the others, or
-if a part that reads it has no unit listed.
+The button, app and voice use the same shutdown request. The product
+always recognizes these requests. Only the enabled setup watcher can
+accept one and start the runner. The ring shows the warning while the
+button is in its release window.
 
 ## The request
 
@@ -91,9 +78,7 @@ root) is the only privileged part that runs, so it is the one that listens.
   parse.
 - `ShutdownRequest::accept` (in `lamp-msgs`) takes any source the same way:
   valid, from that source's publisher, this boot's clock, younger than 2 s
-  (`SHUTDOWN_REQUEST_TTL_US`). The watcher adds its own checks: its
-  `LAMP_SHUTDOWN` on, and `--enable`. Off, a valid request is logged
-  (`… not acted on, LAMP_SHUTDOWN is not on`) and nothing happens.
+  (`SHUTDOWN_REQUEST_TTL_US`). The watcher also requires `--enable`.
 - An accepted request starts `lamp-setup shutdown` (the detached runner
   above) unless the runner is still at work: its unit `lamp-setup-shutdown`
   loaded (`systemctl show -p LoadState`), when it is logged `already turning
@@ -108,12 +93,12 @@ The primary button (the one whose short press is Stop, or wakes a sleeping
 lamp as a head tap does (#9036, controls.md), and whose 2 s hold
 puts the lamp to sleep, as in V1), released by hold time (HAL-5.7):
 
-| Held, then released | `LAMP_SHUTDOWN` off | `LAMP_SHUTDOWN=on` |
-|---|---|---|
-| under 2 s | Stop; on a sleeping lamp, a wake | Stop; on a sleeping lamp, a wake |
-| 2 s to under 5 s | sleep | sleep |
-| 5 s to 15 s | sleep | **turn off**: no sleep; one `lamp/shutdown_request` from `button` |
-| over 15 s | sleep | nothing (cancelled, V1's 5 to 10 s window, widened) |
+| Held, then released | Result |
+|---|---|
+| under 2 s | Stop or wake |
+| 2 s to under 5 s | Sleep |
+| 5 s to 15 s | Turn off via one `lamp/shutdown_request` from `button` |
+| over 15 s | Cancel |
 
 **Touch it, press it, or replug it, and it's back; the privacy switch is the
 only thing that stays** (#9036, controls.md). A head tap or a short press
@@ -127,7 +112,7 @@ Nothing happens before the release. Controls' touch path publishes the hold
 on `controls/touch` as `TouchIntent::Shutdown` (not retained in
 `controls/touch_state`'s `latest`) and, from an enabled Controls, the request.
 Its legacy engine, which gives the voice its hold (a sleep, #9036) in touch mode, asks no sleep
-for a hold of 5 s or more with the switch on.
+for a hold of 5 s or more.
 
 While the button is held from 5 s to 15 s, the ring shows the warning: the
 whole ring in the setup light's amber (`SetupLook::Failed`, no channel over
@@ -137,8 +122,7 @@ countdown) and draws through its usual authority: a resting frame only while
 the lamp may listen, so a lamp that is muted shows no warning. Past 15 s the
 warning goes, as the hold no longer asks anything.
 Before 5 s, from 2 s, the ring shows the sleep hold's cue instead: a steady
-soft blue (#9208, ring-choreography.md "The button's sleep cue"). The ring
-reads the button for that cue with the switch off too.
+soft blue (#9208, ring-choreography.md "The button's sleep cue").
 
 `lamp-setup-reset.service` needs its reset plan to start
 (`ConditionPathExists=/etc/lampOS/setup/reset-plan.json`); without it the
@@ -180,15 +164,14 @@ Still to come:
    use is the product's unplug: a confirmed fold asks, and only a spoken
    yes (`first_stand::is_yes`) sends the helper's request (unplug.md, step 7).
 
-The button (and later the voice) asks through [the request](#the-request); every way is behind `LAMP_SHUTDOWN`.
+The button and voice both use [the request](#the-request).
 
 ## Not yet seen on a lamp
 
 Host tests only (`lamp-setup`'s `shutdown`, its watcher on a real bus and its
 change helper's answer under a held update lock, `lamp-body`'s let-go against
 simulated servos, `lamp-cloud`'s `system.shutdown` against a stand-in helper
-answering with the helper's own code, Controls' holds of 1, 3, 6 and 20 s with
-the switch on and off, the ring's warning window). Not seen on a lamp: the
+answering with the helper's own code, Controls' holds of 1, 3, 6 and 20 s, the ring's warning window). Not seen on a lamp: the
 button held 6 s turning a lamp off, the amber while held, and how soon after
 the release the runner starts. On a lamp still to see: the app's `success`
 before the lamp goes down, and the helper's `systemd-run` from its sandboxed

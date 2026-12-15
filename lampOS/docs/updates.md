@@ -3619,8 +3619,7 @@ own unit, and the first stand's record, read so a lamp that stood never asks
 again. Not kept, and why: setup's reset plan is a build's own setting, and
 install keeps every SHA-256 it has had (`install::RESET_PLAN`);
 lamp-policy's `--log-dir` is written and never read back; the output caps
-are on in the product (`LAMP_OUTPUT_CAPS` in the `lamp-actions`,
-`lamp-skills` and `lamp-voice` units), and their fixture is still owed. The other parts follow,
+run in Actions, Skills and Voice, and their fixture is still owed. The other parts follow,
 by harm.
 
 **Published Controls single-implementation replay check** (#2809): the

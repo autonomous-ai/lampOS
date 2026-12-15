@@ -318,8 +318,6 @@ pub struct Settings {
     pub devices: bool,
     /// The conversation's watches ([`crate::watches`], `LAMP_WATCH=on`, #7761).
     pub watch: bool,
-    /// Typed local recording offers for an explicitly spoken request.
-    pub requested_audio: bool,
     /// The person at the lamp may change its language (and, with
     /// [`Self::voice_asked`], its voice) by voice
     /// ([`crate::language_asked`]): on a lamp with root's change helper.
@@ -339,10 +337,6 @@ pub struct Settings {
     /// The person at the desk may ask how long they have sat there
     /// ([`crate::desk_time`], `LAMP_DESK_TIME=on`, #7694).
     pub desk_time: bool,
-    /// The app's off button turns the lamp off (`LAMP_SHUTDOWN=on`,
-    /// shutdown.md): only then is a model with no `prepare_to_unplug` told
-    /// to say so ([`crate::without_a_tool`], #4595).
-    pub shutdown_from_app: bool,
     /// What touching this lamp's head does, for the one line the model is
     /// told of it ([`crate::without_a_tool::Head`], #8635): set from the
     /// worker's `--head-touch` and `--head-sleep`, never by these flags.
@@ -408,15 +402,11 @@ pub fn arguments_from_environment() -> Vec<String> {
             .ok()
             .as_deref(),
     ));
-    flags.extend(crate::requested_audio::arguments_from_environment());
     flags.extend(crate::language_asked::arguments(
         Path::new(crate::language_asked::SOCKET),
         std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT)
             .ok()
             .as_deref(),
-    ));
-    flags.extend(crate::without_a_tool::arguments(
-        std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
     flags.extend(crate::seen_yes::arguments_or(
         std::env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
@@ -643,12 +633,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
-        && flag == crate::requested_audio::FLAG
-    {
-        settings.requested_audio = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
         && flag == crate::language_asked::FLAG
     {
         settings.language_asked = true;
@@ -658,12 +642,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::language_asked::VOICE_FLAG
     {
         settings.voice_asked = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::without_a_tool::SHUTDOWN_FLAG
-    {
-        settings.shutdown_from_app = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -2151,11 +2129,7 @@ fn run_spoken_call_inner(
         return ("nobody", ToolAnswer::plain(unavailable()), false);
     }
     let context = context.filter(|context| {
-        settings.requested_audio
-            && heard
-            && context.request == request
-            && context.call_id == call.id
-            && context.check().is_ok()
+        heard && context.request == request && context.call_id == call.id && context.check().is_ok()
     });
     let result = if let Route::UseSkill(_) = route
         && let Some(asked) = crate::skill_about::asked(call)
@@ -4131,12 +4105,10 @@ mod tests {
             seen_posture: false,
             seen_voice_offer: false,
             desk_time: true,
-            shutdown_from_app: false,
             head: crate::without_a_tool::Head::None,
             services: None,
             decline: true,
             use_skill: false,
-            requested_audio: true,
             exec: None,
             skills: None,
             memory: Some("/run/lampos-memory/memory.sock".into()),
@@ -4487,12 +4459,10 @@ mod tests {
                 seen_posture: false,
                 seen_voice_offer: false,
                 desk_time: false,
-                shutdown_from_app: false,
                 head: crate::without_a_tool::Head::None,
                 services: None,
                 decline: true,
                 use_skill: false,
-                requested_audio: false,
                 exec: Some(dir.clone()),
                 skills: None,
                 memory: Some("/run/lampos-memory/memory.sock".into()),
@@ -5140,23 +5110,17 @@ mod tests {
     }
 
     #[test]
-    fn reports_and_requested_audio_flags_are_independent_and_leave_the_session_untouched() {
+    fn reports_and_skill_flags_are_independent_and_leave_the_session_untouched() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         for use_skill in [false, true] {
             for reports_stop in [false, true] {
-                for requested_audio in [false, true] {
-                    let mut flags = crate::use_skill::arguments(use_skill.then_some("on"));
-                    flags.extend(crate::reports_stop::arguments(reports_stop.then_some("on")));
-                    if requested_audio {
-                        flags.push(crate::requested_audio::FLAG.to_owned());
-                    }
-                    flags.extend(untouched.clone());
-                    let (settings, rest) = take(&flags).unwrap();
-                    assert_eq!(settings.use_skill, use_skill, "{flags:?}");
-                    assert_eq!(settings.reports_stop, reports_stop, "{flags:?}");
-                    assert_eq!(settings.requested_audio, requested_audio, "{flags:?}");
-                    assert_eq!(rest, untouched, "{flags:?}");
-                }
+                let mut flags = crate::use_skill::arguments(use_skill.then_some("on"));
+                flags.extend(crate::reports_stop::arguments(reports_stop.then_some("on")));
+                flags.extend(untouched.clone());
+                let (settings, rest) = take(&flags).unwrap();
+                assert_eq!(settings.use_skill, use_skill, "{flags:?}");
+                assert_eq!(settings.reports_stop, reports_stop, "{flags:?}");
+                assert_eq!(rest, untouched, "{flags:?}");
             }
         }
     }
@@ -5165,7 +5129,6 @@ mod tests {
     fn requested_audio_preserves_reports_stop_route_and_its_spoken_only_guard() {
         let settings = Settings {
             reports_stop: true,
-            requested_audio: true,
             ..Default::default()
         };
         let call = call(crate::reports_stop::NAME);
@@ -5271,7 +5234,6 @@ mod tests {
         .unwrap();
         let settings = Settings {
             skills: Some(dir.clone()),
-            requested_audio: true,
             use_skill: wrapped,
             ..Default::default()
         };
@@ -5645,7 +5607,6 @@ mod tests {
             let served = scoped_reply(&socket, owner.clone(), revoke, json!({"ok":true,"id":1}));
             let settings = Settings {
                 memory: Some(socket),
-                requested_audio: true,
                 ..Default::default()
             };
             let call = ToolCall {
@@ -5699,7 +5660,6 @@ mod tests {
             .unwrap();
             let settings = Settings {
                 skills: Some(dir.clone()),
-                requested_audio: true,
                 use_skill: wrapped,
                 ..Default::default()
             };
@@ -5744,13 +5704,12 @@ mod tests {
     }
 
     #[test]
-    fn requested_audio_is_private_and_unavailable_to_legacy_off_and_non_skills_routes() {
+    fn requested_audio_is_private_and_unavailable_to_legacy_and_non_skills_routes() {
         for mode in [
             "legacy-heard",
             "legacy-written",
             "typed",
             "typed-wrapped",
-            "off",
             "executive",
             "wrong-call",
         ] {
@@ -5765,7 +5724,6 @@ mod tests {
             )
             .unwrap();
             let mut settings = Settings {
-                requested_audio: mode != "off",
                 use_skill: mode == "typed-wrapped",
                 ..Default::default()
             };
@@ -6903,7 +6861,7 @@ mod tests {
     #[test]
     fn go_to_sleep_is_the_voices_own_and_says_its_line_or_not_now() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
-        let mut flags = crate::requested_audio::arguments_from_environment();
+        let mut flags = Vec::new();
         flags.extend(untouched.clone());
         let (mut on, rest) = take(&flags).unwrap();
         on.head = crate::without_a_tool::Head::Sleep;
@@ -6932,16 +6890,14 @@ mod tests {
     }
 
     /// #6543: the seen activity functions are declared and routed with their
-    /// flags, taken after the shutdown's,
-    /// and a yes with no offer just before keeps nothing.
+    /// flags, and a yes with no offer just before keeps nothing.
     #[test]
     fn the_seen_activity_yes_is_the_voices_own_and_only_the_owners() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
-        let mut flags = crate::without_a_tool::arguments(Some("on"));
-        flags.extend(crate::seen_yes::arguments(Some("on"), Some("on")));
+        let mut flags = crate::seen_yes::arguments(Some("on"), Some("on"));
         flags.extend(untouched.clone());
         let (on, rest) = take(&flags).unwrap();
-        assert!(on.seen_activity && on.seen_posture && on.seen_voice_offer && on.shutdown_from_app);
+        assert!(on.seen_activity && on.seen_posture && on.seen_voice_offer);
         assert_eq!(rest, untouched);
         let (off, _) = take(&untouched).unwrap();
         assert!(!off.seen_activity);
@@ -7445,7 +7401,6 @@ mod tests {
             .unwrap();
             let mut settings = Settings {
                 skills: Some(own.clone()),
-                requested_audio,
                 ..Default::default()
             };
             assert_eq!(

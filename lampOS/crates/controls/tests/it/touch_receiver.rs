@@ -57,6 +57,7 @@ fn state(at: u64, sequence: u64, cumulative: u64, latest: Vec<TouchEvent>) -> To
             active: Some(false),
             contact_id: None,
             began_us: None,
+            reset_phase: None,
             held_us: None,
             active_mask: Some(0),
             active_names: Vec::new(),

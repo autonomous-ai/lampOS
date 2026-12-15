@@ -614,7 +614,7 @@ fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The caps' store is from a later build (`LAMP_OUTPUT_CAPS`; the first
+/// The caps' store is from a later build (the first
 /// builder and Jarvis, 21 Oct, for "Updates cover the whole lamp, V3 to
 /// V5"): the server still starts and answers, the caps are off with an empty
 /// snapshot for the ring (Jarvis's P2 on #2425), a cap request is refused as

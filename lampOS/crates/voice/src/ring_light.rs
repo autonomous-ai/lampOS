@@ -16,7 +16,7 @@
 //! own write receipts: a draw it refused (the privacy switch, a turn)
 //! says nothing (#812).
 //!
-//! With `LAMP_LIGHT_REQUESTS=on` (#940) the ring also takes lights asked
+//! The ring also takes lights asked
 //! for that lapse, on `light/request` ([`crate::ring_requests`]): the
 //! highest priority that holds is shown over the person's light, and the
 //! person's light again once none does. `light/state` goes on saying the
@@ -30,7 +30,7 @@
 //! the person's light is over it, is said on `light/outranked`, naming
 //! what is over it, so its asker is told it lost (#940).
 //!
-//! With `LAMP_LIGHT_KEEP=on` (the first builder on #1464) the person's light
+//! The person's light
 //! is also kept on disk ([`KEEP_PATH`]), written when it changes, at most
 //! once a second, so a lamp set warm at level 3 wakes up at level 3: the bus
 //! keeps it only in `/run`, which a restart empties. At start the bus's
@@ -78,30 +78,16 @@ pub const REACHED_AFTER_US: u64 = 350_000;
 /// most 100 ms in one step (`ring_face::LONGEST_STEP_US`), so after a stall
 /// the light is not as far along as the time says.
 const FRAMES_APART_US: u64 = 100_000;
-/// The switch for lights asked for that lapse (#940), off unless `on`.
-pub const REQUESTS_ENVIRONMENT: &str = "LAMP_LIGHT_REQUESTS";
 const REQUESTS_FLAG: &str = "--light-requests";
-/// The switch for keeping the person's light across a restart, off unless
-/// `on`, and where it is kept (the reset wipes it).
-pub const KEEP_ENVIRONMENT: &str = "LAMP_LIGHT_KEEP";
-pub const KEEP_PATH: &str = "/var/lib/lampOS/light/person.json";
+/// Persist the person's light across restarts.
+pub const KEEP_PATH: &str = lamp_expression::status::STATUS.keep_path;
 const KEEP_FLAG: &str = "--light-keep";
 /// The kept light is written at most this often.
-pub const KEEP_EVERY_US: u64 = 1_000_000;
+pub const KEEP_EVERY_US: u64 = lamp_expression::status::STATUS.keep_every_us;
 
-/// The ring worker's flag for lights asked for that lapse, with
-/// `LAMP_LIGHT_REQUESTS=on`.
-pub fn arguments_from_environment() -> Vec<String> {
-    requests_arguments(std::env::var(REQUESTS_ENVIRONMENT).ok().as_deref())
+pub fn arguments() -> Vec<String> {
+    vec![REQUESTS_FLAG.to_owned()]
 }
-
-fn requests_arguments(value: Option<&str>) -> Vec<String> {
-    match value {
-        Some("on") => vec![REQUESTS_FLAG.to_owned()],
-        _ => Vec::new(),
-    }
-}
-
 /// Take a leading `--light-requests` off the ring worker's flags.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
     match flags {
@@ -118,19 +104,9 @@ pub fn every_pulse_arguments_from_environment() -> Vec<String> {
     Vec::new()
 }
 
-/// The ring worker's flag for keeping the person's light, with
-/// `LAMP_LIGHT_KEEP=on`.
-pub fn keep_arguments_from_environment() -> Vec<String> {
-    keep_arguments(std::env::var(KEEP_ENVIRONMENT).ok().as_deref())
+pub fn keep_arguments() -> Vec<String> {
+    vec![KEEP_FLAG.to_owned(), KEEP_PATH.to_owned()]
 }
-
-fn keep_arguments(value: Option<&str>) -> Vec<String> {
-    match value {
-        Some("on") => vec![KEEP_FLAG.to_owned(), KEEP_PATH.to_owned()],
-        _ => Vec::new(),
-    }
-}
-
 /// Take a leading `--light-keep PATH` off the ring worker's flags.
 pub fn take_keep(flags: &[String]) -> (Option<&Path>, &[String]) {
     match flags {
@@ -143,7 +119,7 @@ pub fn take_keep(flags: &[String]) -> (Option<&Path>, &[String]) {
 /// a ring and the bus available. The ring
 /// worker, which owns it in a session, does not run while the microphones
 /// are off, so the app's light row found the light not running. The same
-/// light as the ring worker's, kept on disk where [`KEEP_ENVIRONMENT`] says,
+/// light as the ring worker's, kept on disk where [`KEEP_PATH`] says,
 /// with no requests; a self-test colour is read but, like everything here,
 /// never drawn. It draws nothing: whatever the wait shows on
 /// the ring (the privacy face, the asleep face, dark) stays. A bus that
@@ -151,15 +127,13 @@ pub fn take_keep(flags: &[String]) -> (Option<&Path>, &[String]) {
 pub fn while_muted_from_environment(ring: bool) -> Option<RingLight> {
     let flags = crate::bus_out::worker_arguments_from_environment();
     let root = crate::bus_out::take_root(&flags).ok()?.0;
-    let keep = std::env::var(KEEP_ENVIRONMENT).ok();
-    while_muted(ring, root.as_deref(), keep.as_deref())
+    while_muted(ring, root.as_deref(), Some(Path::new(KEEP_PATH)))
 }
 
-fn while_muted(ring: bool, root: Option<&Path>, keep: Option<&str>) -> Option<RingLight> {
+fn while_muted(ring: bool, root: Option<&Path>, keep: Option<&Path>) -> Option<RingLight> {
     if !ring {
         return None;
     }
-    let keep = (keep == Some("on")).then(|| Path::new(KEEP_PATH));
     match RingLight::on_keeping(root?, keep) {
         Ok((light, _)) => Some(light),
         Err(error) => {
@@ -1084,9 +1058,7 @@ mod tests {
 
     #[test]
     fn the_switch_is_one_flag_taken_off_the_ring_workers_flags() {
-        assert_eq!(requests_arguments(Some("on")), ["--light-requests"]);
-        assert!(requests_arguments(Some("1")).is_empty());
-        assert!(requests_arguments(None).is_empty());
+        assert_eq!(arguments(), ["--light-requests"]);
         let flags = ["--light-requests".to_owned(), "--x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));
@@ -1641,7 +1613,7 @@ mod tests {
         serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
     }
 
-    /// The first builder on #1464: with `LAMP_LIGHT_KEEP=on` a lamp set blue
+    /// The first builder on #1464: a lamp set blue
     /// at level 3 wakes up blue at level 3. The bus's value, a light asked
     /// for since, comes before the kept one; a kept file that is not a light
     /// is passed over; a burst of changes writes at most once a second and
@@ -1720,9 +1692,7 @@ mod tests {
 
     #[test]
     fn the_keep_switch_is_off_unless_on_and_its_flag_is_taken() {
-        assert!(keep_arguments(None).is_empty());
-        assert!(keep_arguments(Some("off")).is_empty());
-        let on = keep_arguments(Some("on"));
+        let on = keep_arguments();
         assert_eq!(on, ["--light-keep", KEEP_PATH]);
         let rest = ["--other".to_owned()];
         let flags: Vec<String> = on.iter().cloned().chain(rest.clone()).collect();

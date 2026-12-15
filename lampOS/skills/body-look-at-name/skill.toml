@@ -1,0 +1,11 @@
+needs = ["body"]
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+core = ["body_reflex"]
+
+[body_reflex]
+kind = "body-look-at-name"
+listen_s = 2
+cooldown_s = 10

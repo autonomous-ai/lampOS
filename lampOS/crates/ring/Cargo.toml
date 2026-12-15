@@ -1,9 +1,13 @@
 [package]
+build = "../skills/src/reflex/build.rs"
 name = "lamp-ring"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[build-dependencies]
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [dependencies]
 lamp-turn-owner = { path = "../turn-owner" }
