@@ -495,8 +495,9 @@ async fn name_pause_request() {
     );
     assert!(completed);
     assert_eq!(said, [(2, ANSWER.to_owned())]);
-    assert_eq!(audio_out.len(), 1, "one scripted speech packet");
-    assert_eq!(audio_out[0], (2, vec![ANSWER.len() as i16; 1500]));
+    // One scripted answer spans a full packet and a final partial packet.
+    let sample = ANSWER.len() as i16;
+    assert_eq!(audio_out, [(2, vec![sample; 960]), (2, vec![sample; 540])]);
     report(
         "name_pause_request",
         "Lamp. / 900 ms quiet / What is two plus two?",

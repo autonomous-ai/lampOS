@@ -3558,11 +3558,14 @@ fn the_second_route_alone_answers_a_spoken_request_and_no_gemini_worker_starts()
         ..Script::question(Live::Answer(12))
     });
     gemini.assert_clean();
+    // The second route publishes listening phases only for addressed turns.
+    TEST_NAMED_LINES.with(|named| named.set(1));
     let alone = run(Script {
         second: false,
         only: true,
         ..Script::question(Live::Answer(12))
     });
+    TEST_NAMED_LINES.with(|named| named.set(0));
     alone.assert_clean();
     assert!(alone.seen.live.is_empty(), "{:?}", alone.seen.live);
     assert!(
@@ -3572,7 +3575,17 @@ fn the_second_route_alone_answers_a_spoken_request_and_no_gemini_worker_starts()
     );
     assert!(alone.exits.contains(&("second", true)), "{:?}", alone.exits);
     whole_line(&alone.seen.second, 1);
-    assert_eq!(timeless(&gemini.seen.live), timeless(&alone.seen.second));
+    let mut second = alone.seen.second.clone();
+    let summary = second.len() - 2;
+    assert!(matches!(
+        second.remove(summary),
+        ProviderInput::Voiced {
+            request: 1,
+            blocks: 60,
+            ..
+        }
+    ));
+    assert_eq!(timeless(&gemini.seen.live), timeless(&second));
     assert_eq!(alone.played(1), vec![SECOND; 48]);
     assert_eq!(gemini.played(1), vec![LIVE; 48]);
     for kind in [
@@ -6252,6 +6265,7 @@ fn the_second_route_alone_with_its_services_refused_stays_up_past_the_startup_bu
 /// Services that refuse every call, and count each.
 #[derive(Default)]
 struct Refusing {
+    rendered: std::sync::Mutex<Vec<String>>,
     asked: std::sync::atomic::AtomicUsize,
 }
 
@@ -6285,10 +6299,11 @@ impl crate::second_provider::Services for Refusing {
     }
     fn speak(
         &self,
-        _: String,
+        line: String,
     ) -> futures_util::stream::BoxStream<'static, crate::second_provider::net::Result<Vec<i16>>>
     {
         use futures_util::StreamExt;
+        self.rendered.lock().unwrap().push(line);
         self.asked.fetch_add(1, Ordering::SeqCst);
         futures_util::stream::once(async {
             Err(crate::second_provider::net::Error::Transport("speech"))
@@ -6343,7 +6358,12 @@ fn the_second_workers_link_is_ready_before_any_service_is_asked() {
         }
         other => panic!("{other:?}"),
     }
-    assert_eq!(services.asked.load(Ordering::SeqCst), 0);
+    let fixed = [
+        crate::spoken_stop::LINE,
+        crate::make_skill_local::WONT_MAKE_LINE,
+    ];
+    assert_eq!(*services.rendered.lock().unwrap(), fixed);
+    assert_eq!(services.asked.load(Ordering::SeqCst), fixed.len());
 }
 
 /// #3755 part 3, the Reviewer-lead's P3 on #3790: with the wait sounds and
@@ -6390,12 +6410,30 @@ fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
     // No turn: only the start's renders ask the voice, once for each clip,
     // the wait sounds and the down lines both (the Reviewer-lead's P3
     // on #3814: one render dropped must fail this).
-    let clips = crate::second_provider::CUE_WORDS.len() + crate::second_provider::DOWN_LINES.len();
+    let fixed = [
+        crate::spoken_stop::LINE,
+        crate::make_skill_local::WONT_MAKE_LINE,
+    ];
+    let clips = crate::second_provider::CUE_WORDS.len()
+        + crate::second_provider::DOWN_LINES.len()
+        + fixed.len();
     let started = Instant::now();
     while services.asked.load(Ordering::SeqCst) < clips
         && started.elapsed() < Duration::from_secs(2)
     {
         std::thread::sleep(Duration::from_millis(5));
+    }
+    for line in fixed {
+        assert_eq!(
+            services
+                .rendered
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|text| *text == line)
+                .count(),
+            1
+        );
     }
     // A moment more: nothing beyond them.
     std::thread::sleep(Duration::from_millis(50));

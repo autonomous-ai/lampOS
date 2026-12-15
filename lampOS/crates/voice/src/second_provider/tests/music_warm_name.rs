@@ -1,9 +1,9 @@
 use super::*;
 
-/// A warm listener may carry the preceding name's words and time, but the
+/// An unanswered call opens admission without carrying words or audio. The
 /// recording capability still requires this request's own captured words.
 #[tokio::test]
-async fn a_warm_name_prefix_carries_words_and_time_without_reusing_music_authority_or_pcm() {
+async fn a_warm_call_opens_admission_without_reusing_words_timing_music_authority_or_pcm() {
     for (first, second, authorized) in [
         ("Lamp.", "play a quiet recording.", true),
         ("Okay.", "play a quiet recording.", false),
@@ -30,7 +30,17 @@ async fn a_warm_name_prefix_carries_words_and_time_without_reusing_music_authori
             if request == 7 {
                 Some("a short sound")
             } else {
-                (!crate::attention::called_by_name(words)).then_some("no name")
+                match crate::for_me::admit(
+                    false,
+                    false,
+                    words,
+                    window.0,
+                    None,
+                    (first == "Lamp.").then_some(1_000),
+                ) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(reason) => Some(reason),
+                }
             }
         }));
         let packet = |request, marker, at| {
@@ -79,16 +89,12 @@ async fn a_warm_name_prefix_carries_words_and_time_without_reusing_music_authori
             );
         }
         assert!(script.listener(2).packets.lock().unwrap().is_empty());
-        let carried = first == "Lamp.";
-        let whole = if carried {
-            format!("{first} {second}")
+        let judged = judged.lock().unwrap();
+        if second.is_empty() {
+            assert_eq!(judged.len(), 1, "no new words to judge");
         } else {
-            second.to_owned()
-        };
-        assert_eq!(
-            judged.lock().unwrap()[1],
-            (8, if carried { 1_000 } else { 9_000 }, whole.clone())
-        );
+            assert_eq!(judged[1], (8, 9_000, second.to_owned()));
+        }
         let offers: Vec<_> = outputs
             .iter()
             .filter_map(|output| match output {
@@ -112,16 +118,12 @@ async fn a_warm_name_prefix_carries_words_and_time_without_reusing_music_authori
             assert_eq!(offers[0].call_id, "after-name");
         }
         let asked = script.script.asked.lock().unwrap();
-        if carried {
-            assert_eq!(asked[0].last(), Some(&Message::user(whole)));
-            assert_eq!(
-                *ordinary.lock().unwrap(),
-                if authorized { vec![] } else { vec![(8, true)] }
-            );
+        if authorized {
+            assert_eq!(asked[0].last(), Some(&Message::user(second.to_owned())));
         } else {
             assert!(asked.is_empty());
-            assert!(ordinary.lock().unwrap().is_empty());
         }
+        assert!(ordinary.lock().unwrap().is_empty());
         assert!(
             !serde_json::to_string(&*asked)
                 .unwrap()

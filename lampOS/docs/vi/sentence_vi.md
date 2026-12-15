@@ -4,6 +4,9 @@
 `voice/src/sentence.rs` cho cả dịch vụ sản phẩm và cấu hình do keeper tạo.
 Có thể đo các cấu hình khác khi phát lại trong thử nghiệm.
 
+Tiến trình thứ hai phát Ready và trạng thái kết nối ban đầu trước khi
+tạo âm thanh xác nhận dừng và hủy. Việc nghe không phải chờ hai âm này.
+
 - Bộ thu âm, bộ nhận lượt và bộ nhận tên gọi so sánh số thứ tự cùng mốc
   thời gian gốc. Mất khối, thời gian lùi hoặc khoảng cách trên 50 ms sẽ
   ngắt lịch sử. Dữ liệu mới nhất phải dưới 100 ms. Bộ phát bỏ nửa gói còn

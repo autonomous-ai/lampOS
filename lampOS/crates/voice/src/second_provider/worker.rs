@@ -13820,14 +13820,13 @@ async fn run_routed(
 ) -> io::Result<()> {
     let started_us = monotonic_us();
     channels.control.send(WorkerEvent::Ready)?;
-    // The wait sounds and down lines rendered at the start, not at the
-    // first line: the first turn after a restart had none (#3755).
-    engine.render_lines();
     let (mut link, ready) = super::link::Watch::new(probe_targets, started_us, monotonic_us());
     ready.validate(monotonic_us())?;
     channels
         .control
         .send(WorkerEvent::ProviderLink { link: ready })?;
+    // Publish both readiness messages before starting any render service.
+    engine.render_lines();
     let mut gate = Gate::new(boot, monotonic_us());
     // Riding a stall closed (#5611): in this worker's cleared environment
     // only as `worker_command` passes it.
