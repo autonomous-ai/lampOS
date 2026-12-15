@@ -3554,7 +3554,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      bearer, the route Hermes uses; no new route), its key named by
      `env_key = "LAMP_HERMES_TOKEN"`, `context_window` 128000 (DeepSeek's
      behind the forwarder), made the default (`[models] default`), with
-     auto-update and telemetry off. **The token is never put in
+     auto-update and telemetry off. Nothing else goes to the forwarder
+     but that one model's chat (Kai 15 Dec, #10768): the model-list fetch
+     (`remote_fetch`, `model_list_refresh` off; it carries only
+     `XAI_API_KEY`, unset, so the forwarder answered it 401) and the
+     title, turn-summary, recap and next-prompt calls (`title_refresh`,
+     `turn_summary`, `session_recap`, `ui.prompt_suggestions` off;
+     `models.session_summary`, `prompt_suggestion`, `image_description`
+     name `lamp`), whose default is an xAI model the forwarder refuses 400.
+     **The token is never put in
      `XAI_API_KEY`:** Grok sends that key to xAI (its global fallback and
      its model-list fetch), so the namespace unsets it and its old name
      `GROK_CODE_XAI_API_KEY`. `GROK_TELEMETRY_ENABLED=false`,
