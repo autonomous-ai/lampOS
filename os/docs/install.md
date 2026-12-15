@@ -3459,8 +3459,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      is its one gate, with OpenClaw on for its Node. Never installed by a
      round on its own. With no switch to turn off, a round takes it out
      (the same one-shot removal) only when OpenClaw is off for that `serve`,
-     which happens only with no Harness: Harness off, or before the person's
-     sign-in (`main.rs`). On a signed-in lamp nothing takes it out, and a
+     which happens only with no Harness: `LAMP_HARNESS_AT_ONBOARDING` off
+     (`main.rs`). With it on (the product default), nothing takes it out, and a
      factory reset keeps its program (`npm/`) and settings (`setup.md`). An
      uninstall from the app needs a new `engines.uninstall` (#9648), not
      built here. Its ROW

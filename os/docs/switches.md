@@ -693,8 +693,8 @@ its own. It signs in through the lamp's forwarder with no personal key
 (#10688): its namespace reads the forwarder token, as Codex's and Claude
 Code's, and gives it as `GEMINI_API_KEY`; its home is a fresh tmpfs each
 run. A round takes it out only when lamp-update has no
-Harness (Harness off, or before the person's sign-in), as only then is
-OpenClaw off; on a signed-in lamp nothing takes it out, and a factory reset
+Harness (`LAMP_HARNESS_AT_ONBOARDING` off), as only then is
+OpenClaw off; with it on (the product default) nothing takes it out, and a factory reset
 keeps its program (`npm/`) and settings. A Remove in the app
 (`engines.uninstall`, #9648) is not built yet. The package unpacks to
 98,895,589 B (the npm registry's `dist.unpackedSize` for 0.73.0); the 2 GiB
