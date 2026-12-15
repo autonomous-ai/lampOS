@@ -221,7 +221,7 @@ pai.call("memory/call", {"op": "status"})
 
 ## `eyes/who`
 
-Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.
+Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes take these four from the kit only while Connect SDK is on, and answer any other request from it `{"error":"authority"}` ([who may ask](../../os/docs/eyes.md#who-is-there)). The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.
 
 Socket: `/run/lampos-eyes/who.sock`
 

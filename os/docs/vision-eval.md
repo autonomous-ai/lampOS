@@ -316,9 +316,14 @@ with the room as it is then: the "Ghosts" row is read from it.
    own, and `--known-file` left out so the voice is told no participant's
    name. It restarts the eyes and waits for the journal to say they are
    recording (`vision-session-test.sh` checks it with stand-ins).
-3. Run the session as the eyes' user, so it can reach the socket and the
-   folder: `sudo -u lampos lamp-vision-eval session --people … --who-socket
-   /run/lampos-eyes/eval-who.sock` (with `--remember` on day 1).
+3. Run the session as root, so it can reach the socket and the folder, and
+   the eyes take its remembering: by hand they take a request from root in
+   a login session alone, `sudo` over ssh (their who socket's caller check,
+   eyes.md "Who is there"; as
+   `lampos` each remember is answered `{"error":"authority"}`):
+   `sudo lamp-vision-eval session --people … --who-socket
+   /run/lampos-eyes/eval-who.sock` (with `--remember` on day 1). Its
+   `timeline.jsonl` is then root's (0600), in the eyes' recording folder.
 4. `sudo tools/vision-session.sh stop` removes the drop-in and restarts the
    eyes: the product build is back, and it warns while recordings or the
    session's people file are still on the lamp. `status` says which runs

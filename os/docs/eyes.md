@@ -1335,8 +1335,9 @@ this room" until someone asks to be recognised.
     `{"error":"storage"}`, health counts it as one).
   - `{"list":true}` answers the names (`people`), and never a face from a
     photo still waiting for its yes. `{"list":true,"waiting":true}`, which
-    only lamp-cloud asks for the owner's own page (`face.list`, #2192),
-    names those too (`waiting`). They are never said at the lamp, counted
+    only lamp-cloud asks for the owner's own page (`face.list`, #2192), and
+    only lamp-cloud is answered ([who may ask](#who-is-there)), names those
+    too (`waiting`). They are never said at the lamp, counted
     or greeted.
   - A forget also lets go a face from a photo by that name, and one let
     go is a face forgotten (`forgot: true`). A let-go its file couldn't be
@@ -1378,6 +1379,77 @@ this room" until someone asks to be recognised.
     face kept under the same name would be given those memories.
   - `{"who":true}` answers who is at the lamp now, or `null`.
   - Remembering someone already known replaces their prints.
+- **Who may ask.** Each request on the socket is taken only from the part
+  that asks it on a product lamp, as the kernel names the connector
+  (`SO_PEERCRED` and its pid's cgroup, `pai_ipc::caller`;
+  `src/who_callers.rs`), never from anything the line says. The socket stays
+  a direct service, with this caller check (the PM's ruling, Queue
+  c7688637392).
+
+  | Request | Who may ask | Why |
+  |---|---|---|
+  | `remember` (plain, or `one_face`) | the voice; the kit's bridge | `remember_my_face`; the kit's documented `eyes/who` remember |
+  | `remember` with `photo` | lamp-cloud | the app's `faces.add_photo` |
+  | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
+  | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
+  | `forget` | the voice; lamp-cloud; the kit's bridge | `forget_my_face`; the app's `face.remove`; the kit's forget |
+  | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
+  | `list` with `waiting` | lamp-cloud | the owner's page (`face.list`) |
+  | `who` | the voice; the kit's bridge | what the known file the voice reads says; the kit's who |
+
+  - The voice is `lamp-voice.service` run as root; lamp-cloud is
+    `lamp-cloud.service` and the kit's bridge `lamp-bridge.service`, each
+    run as `lampos` (its uid read from `/etc/passwd` at start: with none,
+    neither may ask). The bridge only while the app's Connect SDK is on
+    (`pai_msgs::kit::on`, read at each of its requests, as the skills'
+    manage helper reads it; [developer-kit-product.md](developer-kit-product.md)).
+    The programs the kit deploys run in its unit, and are taken as it is.
+  - **With the developer kit on, the bridge's callers are not checked.**
+    The eyes check only that the bridge asks and that Connect SDK is on,
+    never who asked the bridge. While the kit is on, the bridge serves
+    `eyes/who` on the lamp's network (port 8765) with no pairing, so any
+    host that reaches it, or any process on the lamp that can, may
+    remember, forget, list and ask who through it. This is the kit's own
+    exposure, not widened here; with the kit off, nothing reaches the eyes
+    that way.
+  - Root by hand, a person's own root shell (`sudo` over ssh), may ask
+    anything, on positive evidence only: the caller is root in no system
+    unit, and its cgroup, read when it connected, is a login session's
+    scope, exactly `/user.slice/user-N.slice/session-M.scope`
+    (`who_callers::login_session`, as `pam_systemd` places an ssh login).
+    Root can read and write the people file anyway. It keeps `lamp-cloud
+    face-remove` (root only, cloud.md) and the identity session's
+    `lamp-vision-eval session --remember` (run as root,
+    [vision-eval.md](vision-eval.md)) working. A lamp whose ssh logins are
+    not placed in a session scope (no `pam_systemd`) takes nothing by hand.
+  - Anything else is answered `{"error":"authority"}`, the v2 frames'
+    answer, before anything is done with its request: another part running
+    as `lampos` (a skill, an agent's program, a Store app), a transient unit
+    (`systemd-run --uid=lampos`), `lampos` or anyone but root in a login
+    session, a unit run as another user than its own, root in any other
+    cgroup (another system unit, a `run-*.scope` from `systemd-run --scope`,
+    a `docker-*.scope`, `init.scope`) or one whose cgroup could not be read
+    (gone before it was read: it fails closed), or a caller the kernel could
+    not name. A line that is no request is refused from them too, and
+    answered `not_understood` to an asker as before.
+  - The journal says each caller's first refusal, once: the request's kind
+    (`list`, `forget`, …), the unit (or `no system service as uid N`) and
+    its uid, and how many were refused in all; never a name the line
+    carried. At most 16 callers are counted apart, the rest together. While
+    any are refused, once a minute: `lamp-eyes: who socket, last minute: N
+    requests refused for their caller (…)`.
+  - Each connection is taken by `accept_who` (`src/main.rs`), the socket
+    loop's only way to a request: it reads the line, hands a v2 frame on to
+    the v2 path, and checks a legacy line before handing it on. Its test
+    drives a real socket.
+  - The check is one `SO_PEERCRED` and one read of the caller's cgroup a
+    request (a second for root in no unit; and the kit's setting for the
+    bridge): 1.0 to 1.5 µs a request
+    on the development Mac (the test's 1,000 checks; `getpeereid` there, no
+    cgroup to read), against the 200 ms the eyes give a caller to send its
+    line. On a lamp, with the cgroup read: owed.
+  - The v2 frames ([above](#required-face-setup-trial-8971)) keep their
+    own check, the voice's alone, and are then refused as disabled.
 - **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,
   beside the socket), the name of the known person at the lamp is kept
   there and renewed every two seconds while they are there. The file is
@@ -1397,8 +1469,8 @@ this room" until someone asks to be recognised.
   the voice to `known` it needs to `known-face` too (the voice runs as root
   on lamp-4ace and in the product unit).
 - **Permission to name a visitor in guard mode** (#1997, #2562).
-  The eyes still accept these socket requests. The voice does not offer
-  tools to make them.
+  The eyes still accept these socket requests, from the voice (or root by
+  hand: who may ask, above). The voice does not offer tools to make them.
   - `{"visits_yes":NAME}` keeps a remembered person's yes to being named to
     others: `tell_visits` on their record, absent for no, an optional field
     that an older build drops (which only narrows). It's taken only from
