@@ -7509,6 +7509,7 @@ pub(crate) mod tests {
             &format!("I made leaving mail: when you get up, it {SAID}."),
         );
         assert_eq!(not_owners_yes_refused(&id, || true), None);
+        crate::consent::exchange(6, 7, "Yes.");
         let told = yes::approve(&id, 7, true, true, now, |_| {
             Ok(json!({"approved": 1, "public": []}))
         });
@@ -14816,8 +14817,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // The skills made, listed (lamp-9adf, 15 Nov): named with every
         // switch on, its parameter beside remove.
         assert!(
-            all.description
-                .contains("to list those they made, made alone"),
+            all.description.contains("list: made"),
             "{}",
             all.description
         );
