@@ -3446,3 +3446,31 @@ Cùng lúc, hàm nhìn nhận hai đối số tuỳ chọn do model viết,
 trước ghi chú, kèm các mục bộ nhớ (`LAMP_SECOND_MEMORY_HITS`) cho câu hỏi trong
 phạm vi người hỏi; người được giữ nhờ khoảng trống không nhận mục nào. Model tự
 phán đoán ý nghĩa, không có danh sách từ.
+
+## Dịch vụ bộ nhớ
+
+Khi có `--bus-root`, lamp-memory nhận cuộc gọi trên bus song song với các
+socket hiện có. Cả hai đường dùng chung kho dữ liệu, bộ đếm tình trạng và
+thông báo `memory/forgot`. Các chương trình đang dùng socket không cần đổi.
+
+| Dịch vụ | Tên kiểu | Đơn vị và tài khoản được phép | Nội dung |
+|---|---|---|---|
+| `memory/remember` | `lamp_msgs/Remember` | lamp-voice.service chạy bằng root | Yêu cầu riêng tư `remember` |
+| `memory/recall` | `lamp_msgs/Recall` | lamp-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
+| `memory/forget` | `lamp_msgs/Forget` | lamp-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
+| `memory/forget` | như trên | lamp-cloud.service chạy bằng lampos | Chỉ `forget_person` kèm mã người đã biết |
+| `memory/forget` | như trên | lamp-control.service chạy bằng lampos | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
+
+Phần thân dùng các trường của yêu cầu qua socket. Hai dịch vụ riêng tư cho
+phép bỏ `op`. Nếu có, `op` phải khớp với dịch vụ. Chỉ máy chủ nhận yêu cầu
+và chỉ bên gọi nhận câu trả lời. Biên nhận công khai `done` không chứa nội
+dung bộ nhớ. Dịch vụ quên công khai yêu cầu `op` rõ ràng. Chỉ gửi mã định
+danh. Câu trả lời không chứa mã lấy trang lịch sử tiếp theo. Cloud và Control
+phải qua cùng bước kiểm tra hai trường như socket chuyên dùng để quên.
+
+Dùng một `call_id` mới không chứa thông tin cá nhân cho mỗi cuộc gọi và giữ
+nguyên khi thử lại. Khi máy chủ còn giữ kết quả, yêu cầu ghi lặp lại trả
+về kết quả cũ và không ghi hay phát thông báo lần nữa. Bộ nhớ đệm chỉ tồn
+tại trong phiên chạy hiện tại. Yêu cầu qua socket và thao tác ghi trên bus
+xóa kết quả tra cứu đã lưu để lần thử lại không trả về nội dung đã quên.
+Cuộc gọi thất bại trả về mã lỗi. Hệ điều hành cung cấp đơn vị và UID bên gọi.
