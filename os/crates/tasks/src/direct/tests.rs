@@ -374,6 +374,7 @@ both_engines!(
     a_skill_do_task_whose_start_was_never_claimed_fails_closed,
     a_make_goes_through_the_kept_session,
     not_ready_then_ready_tells_getting_ready_once,
+    readiness_on_the_bus_follows_not_ready_switch_reset_and_ready,
     never_ready_is_not_sent_as_not_ready,
     lost_then_the_next_task_after_reconnect,
     lost_then_resynced_run_is_still_answered,
@@ -1005,6 +1006,70 @@ fn not_ready_then_ready_tells_getting_ready_once(engine: Engine) {
         vec![Error::NotReady("the gateway is starting".into()).to_string()]
     );
     until("sent", || lamp.fake.state().sent.len() == 1);
+}
+
+/// #10724 step 1: `tasks/engines`' readiness of a session, as codes and
+/// times, never the gateway's words: not ready with its code and since
+/// when, ready with neither, not ready again through an agent switch and
+/// a reset of the kept session.
+fn readiness_on_the_bus_follows_not_ready_switch_reset_and_ready(engine: Engine) {
+    use pai_msgs::EngineNotReady;
+    let fake = Fake::of(engine);
+    fake.state().not_ready = u32::MAX;
+    let lamp = started(fake);
+    let name = kind(engine).bus_name();
+    until("not ready read", || {
+        lamp.direct.readiness().why == Some(EngineNotReady::NotReady)
+    });
+    let down = lamp.direct.readiness();
+    assert_eq!((down.engine.as_str(), down.ready), (name.as_str(), false));
+    let since = down.since_unix_ms.expect("since when");
+    // The same stretch says the same time: nothing to publish again.
+    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(lamp.direct.readiness().since_unix_ms, Some(since));
+    lamp.fake.state().not_ready = 0;
+    until("ready", || lamp.direct.readiness().ready);
+    let up = lamp.direct.readiness();
+    assert_eq!((up.why, up.since_unix_ms), (None, None));
+    // A reset of the kept session running: not ready, `resetting`.
+    let at = Instant::now();
+    lamp.direct.lock().resetting_since = Some(at);
+    let resetting = lamp.direct.readiness();
+    assert!(!resetting.ready);
+    assert_eq!(resetting.why, Some(EngineNotReady::Resetting));
+    assert_eq!(resetting.since_unix_ms, wall_ms(at));
+    lamp.direct.lock().resetting_since = None;
+    // An agent switch to it: not ready from the switch's start until its
+    // gateway answers again.
+    lamp.fake.state().not_ready = u32::MAX;
+    lamp.direct.look_again_for_switch();
+    let switching = lamp.direct.readiness();
+    assert!(!switching.ready);
+    assert_eq!(switching.why, Some(EngineNotReady::NotReady));
+    assert!(switching.since_unix_ms.is_some());
+    lamp.fake.state().not_ready = 0;
+    until("ready after the switch", || lamp.direct.readiness().ready);
+    let json = serde_json::to_string(&lamp.direct.readiness()).unwrap();
+    assert_eq!(json, format!(r#"{{"engine":"{name}","ready":true}}"#));
+}
+
+/// Each gateway error is a code from the fixed list, never its words.
+#[test]
+fn a_gateway_error_is_a_code_never_its_words() {
+    use pai_msgs::EngineNotReady as Why;
+    for (error, code) in [
+        (
+            Error::NotReady("the gateway is starting".into()),
+            Why::NotReady,
+        ),
+        (Error::Refused("bad token for Leo".into()), Why::Refused),
+        (Error::Lost("reset by peer".into()), Why::Lost),
+        (Error::TimedOut, Why::TimedOut),
+        (Error::Busy("sessions.reset".into()), Why::Busy),
+        (Error::Unsupported("abort"), Why::Other),
+    ] {
+        assert_eq!(not_ready_code(&error), code, "{error}");
+    }
 }
 
 /// Never ready within the spoken bound: not sent, `openclaw_gateway_not_ready`,

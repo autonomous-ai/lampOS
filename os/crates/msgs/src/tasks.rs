@@ -406,10 +406,196 @@ impl TaskStep {
     }
 }
 
+/// The most engines [`TaskEngines`] lists: the lamp's own (OpenClaw,
+/// Hermes, Codex, Claude Code), with room for the next ones.
+pub const TASK_ENGINES_MOST: usize = 8;
+
+/// Why an engine's kept session is not ready, from a fixed list
+/// (lamp-tasks' `pai_agent_gateway::Error`, #10724). Never the gateway's
+/// own words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineNotReady {
+    /// Not up or not serving yet (starting, or down).
+    NotReady,
+    /// Up, but it refused the session (sign-in, protocol, scope).
+    Refused,
+    /// The connection broke.
+    Lost,
+    /// The look ran out of time.
+    TimedOut,
+    /// Serving, its kept session busy with a change.
+    Busy,
+    /// The kept session is being made again (a reset).
+    Resetting,
+    /// Any other.
+    Other,
+}
+
+/// One engine of the lamp's own, as lamp-tasks last looked at it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineReadiness {
+    /// As `tasks/status` names engines: `openclaw`, `hermes`, `codex` or
+    /// `claude`.
+    pub engine: String,
+    /// Its session is up and takes turns now.
+    pub ready: bool,
+    /// Why not, when not ready and looked at; absent when ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<EngineNotReady>,
+    /// Since when not ready, in milliseconds since 1970 UTC; absent when
+    /// ready or not looked at yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_unix_ms: Option<u64>,
+}
+
+/// The lamp's own engines' health and readiness and the engine choice
+/// (`tasks/engines`, #10724 step 1): the lamp's default agent now and, for
+/// each engine with a session in lamp-tasks, whether it is ready, why not
+/// and since when. Published by `lamp-tasks serve --progress` at start and
+/// on each change, never on a timer. Names from fixed lists and numbers only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskEngines {
+    /// The engine the lamp's work runs on (the owner's choice in the app,
+    /// else the build's), as lamp-tasks last read one; absent until one is
+    /// read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    /// Each engine with a session in lamp-tasks, in lamp-tasks' order.
+    pub engines: Vec<EngineReadiness>,
+}
+
+impl TaskEngines {
+    pub const TYPE: &str = "lamp_msgs/TaskEngines";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/engines";
+
+    /// A kept value, replaced when it changes: no period, as `tasks/status`.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self
+            .default
+            .as_deref()
+            .is_some_and(|name| !engine_named(name))
+        {
+            return Err(Invalid(
+                "an engine is 1..32 lowercase letters, digits or underscores".into(),
+            ));
+        }
+        if self.engines.len() > TASK_ENGINES_MOST {
+            return Err(Invalid(format!(
+                "{} engines: at most {TASK_ENGINES_MOST}",
+                self.engines.len()
+            )));
+        }
+        for (at, one) in self.engines.iter().enumerate() {
+            if !engine_named(&one.engine) {
+                return Err(Invalid(
+                    "an engine is 1..32 lowercase letters, digits or underscores".into(),
+                ));
+            }
+            if self.engines[..at].iter().any(|e| e.engine == one.engine) {
+                return Err(Invalid("engines are listed once each".into()));
+            }
+            if one.ready && (one.why.is_some() || one.since_unix_ms.is_some()) {
+                return Err(Invalid("a ready engine has no why and no since".into()));
+            }
+            if one.since_unix_ms.is_some_and(|ms| ms > MOST_UNIX_MS) {
+                return Err(Invalid("a time is within years 1970 through 9999".into()));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Where a task's hand-over stands (lamp-tasks' dispatch states).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HandOver {
+    Prepared,
+    Queued,
+    Attempting,
+    Accepted,
+    Pending,
+    NotSent,
+    Uncertain,
+    Cancelled,
+    Invalidated,
+}
+
+/// A task's newest result kept (an observation), without its words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskResult {
+    /// The observation's number, as `get_observation` takes it.
+    pub observation: u64,
+    /// The agent's state in it: `idle` is finished with an answer.
+    pub state: AgentState,
+    /// The answer's size in bytes; never its words.
+    pub answer_bytes: u32,
+}
+
+/// A task handed to a brain changed (`brain/events`, #10724 step 2): its
+/// store revision moved (its hand-over, a new result kept, or anything else
+/// of it). The voice reads its news on the tasks part's socket at once (the
+/// words stay there) instead of every ten seconds. Published by
+/// `lamp-tasks serve --progress` once for every task at its start and then
+/// once each change. Ids, numbers and fixed lists only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrainEvent {
+    /// The tasks part's store, as `tasks/status` names it.
+    pub store_id: String,
+    /// The task's number in it.
+    pub task: u64,
+    /// Who has the work, as `tasks/status` names it.
+    pub engine: String,
+    /// The store's revision at the task's last change: a later one is
+    /// newer.
+    pub revision: u64,
+    pub hand_over: HandOver,
+    /// The newest result kept; absent when none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<TaskResult>,
+}
+
+impl BrainEvent {
+    pub const TYPE: &str = "lamp_msgs/BrainEvent";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "brain/events";
+
+    /// One a change, as it happens: no period.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !store_named(&self.store_id) {
+            return Err(Invalid(
+                "a store_id is 32 lowercase hexadecimal characters".into(),
+            ));
+        }
+        if self.task == 0 || self.result.is_some_and(|result| result.observation == 0) {
+            return Err(Invalid(
+                "a task's and an observation's numbers are positive".into(),
+            ));
+        }
+        if !engine_named(&self.engine) {
+            return Err(Invalid(
+                "an engine is 1..32 lowercase letters, digits or underscores".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The tasks part's optional topics, apart from the first topics.
 pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TaskStatus::TOPIC, TaskStatus::declaration()),
         (TaskStep::TOPIC, TaskStep::declaration()),
+        (TaskEngines::TOPIC, TaskEngines::declaration()),
+        (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]
 }
