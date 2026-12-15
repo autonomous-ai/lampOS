@@ -15,7 +15,10 @@
 //! - `gamma`: when under 70, a power curve that takes the mean to 110;
 //! - `box`: the picture made from the frame by area means (each picture
 //!   pixel the mean of the frame's pixels it covers) instead of one sample;
-//! - `boxgain`: `box`, then `gain`.
+//! - `boxgain`: `box`, then `gain`;
+//! - `gainp`: as `gain`, but never so much that the picture's 99th
+//!   percentile goes past 240: a face lit by a screen in a dark room keeps
+//!   its shades.
 //!
 //! `base` must come first: a variant that leaves the picture as it is
 //! (`gain` and `gamma` on a picture that is not dark) is given base's faces.
@@ -63,6 +66,38 @@ fn gain(picture: &mut Picture, m: f32) {
         return;
     }
     let g = (LIFT_TO / m).min(MOST_GAIN);
+    for v in &mut picture.planes {
+        *v = (*v * g).min(255.0);
+    }
+}
+
+/// As [`gain`], the gain held so the filled picture's 99th percentile
+/// stays at or under 240.
+fn gain_capped(picture: &mut Picture, m: f32) {
+    if m >= DARK_UNDER || m <= 0.0 {
+        return;
+    }
+    let (w, h) = picture.filled;
+    let plane = WIDTH * HEIGHT;
+    let mut counts = [0u32; 256];
+    for p in 0..3 {
+        for y in 0..h {
+            for v in &picture.planes[p * plane + y * WIDTH..p * plane + y * WIDTH + w] {
+                counts[(*v as usize).min(255)] += 1;
+            }
+        }
+    }
+    let want = (0.99 * (3 * w * h) as f32) as u32;
+    let mut seen = 0;
+    let mut top = 255.0f32;
+    for (v, c) in counts.iter().enumerate() {
+        seen += c;
+        if seen > want {
+            top = (v as f32).max(1.0);
+            break;
+        }
+    }
+    let g = (LIFT_TO / m).min(MOST_GAIN).min(240.0 / top).max(1.0);
     for v in &mut picture.planes {
         *v = (*v * g).min(255.0);
     }
@@ -183,6 +218,10 @@ fn main() -> Result<()> {
                 }
                 "gamma" => {
                     gamma(&mut picture, m);
+                    m < DARK_UNDER
+                }
+                "gainp" => {
+                    gain_capped(&mut picture, m);
                     m < DARK_UNDER
                 }
                 "box" => true,
