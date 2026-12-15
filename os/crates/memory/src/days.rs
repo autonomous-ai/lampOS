@@ -1289,19 +1289,37 @@ impl Days {
         // An agent's task news (#10672): marked, with what was asked and
         // the person's own exchange it was asked in, in the entry's
         // transaction; a hand-off that is no exchange of theirs refuses it.
+        // The news is also linked as a source child of each hand-off, so a
+        // forget of the hand-off takes the news and all made from it
+        // ([`descendants`], [`crate::nightly::with_doomed`]): a forgotten ask
+        // never comes back through what the night kept of its news.
         if let Some(asks) = &agent_task {
+            let news: i64 = tx.query_row(
+                "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+                params![person.as_str(), id],
+                |r| r.get(0),
+            )?;
             tx.execute(
-                "UPDATE entries SET category=?3 WHERE person=?1 AND id=?2",
-                params![person.as_str(), id, pai_msgs::known::AGENT_TASK],
+                "UPDATE entries SET category=?2 WHERE rid=?1",
+                params![news, pai_msgs::known::AGENT_TASK],
             )?;
             for (asked, handoff) in asks {
-                let linked = tx.execute(
-                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked) SELECT n.rid,h.rid,?4 FROM entries n JOIN entries h ON h.person=n.person AND h.id=?3 AND h.kind='exchange' AND h.rid!=n.rid WHERE n.person=?1 AND n.id=?2",
-                    params![person.as_str(), id, handoff, asked],
+                let handoff: i64 = tx
+                    .query_row(
+                        "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='exchange' AND rid!=?3",
+                        params![person.as_str(), handoff, news],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .ok_or_else(|| bad("a hand-off ID is not an exchange of this person"))?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked) VALUES(?1,?2,?3)",
+                    params![news, handoff, asked],
                 )?;
-                if linked == 0 {
-                    return Err(bad("a hand-off ID is not an exchange of this person"));
-                }
+                tx.execute(
+                    "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
+                    params![news, handoff],
+                )?;
             }
         }
         // An exchange linked to a kept thing said again (#4753) is the line

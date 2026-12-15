@@ -6338,7 +6338,9 @@ longer, in its asker's scope only:
   started on the yes of the person whose scope the line is in
   (`task_news::asked_in`, from `task_stop`'s record of whose yes started
   each task, the owner's, heard, and in which request) and this writer
-  wrote that hand-off exchange in their scope. Another person's task news
+  wrote that hand-off exchange in their scope; it keeps only the newest
+  256 hand-offs it wrote (`HANDOFFS_KEPT`), and news of an older one goes
+  unmarked. Another person's task news
   told in the owner's scope, a task started before a restart, a hand-off
   not written, and the room's line go unmarked and stay short-term, as
   before. A memory that refuses the mark (an older one, or a hand-off
@@ -6348,7 +6350,9 @@ longer, in its asker's scope only:
   its day (`nightly::NIGHT_READS`, the one rule for `nightly_prepare`,
   `nightly_pending` and the apply's check; never the room's, never another
   said-only line): a forgotten ask never comes back through its news; such
-  news is not read at all. Its prompt keeps it as an episode's task line:
+  news is not read at all. The news is also a `sources` child of its
+  hand-off, so a forget of the hand-off takes the news and every item the
+  night already made from it. Its prompt keeps it as an episode's task line:
   what they asked the agent for and whether it finished.
 - What the agent came back with is never kept as the person's, in code:
   any episode, fact, profile line, pattern, plan or feeling taking a word
@@ -6366,6 +6370,7 @@ No switch. Tests:
 `nightly::tests::a_fact_of_the_agents_answer_is_dropped_whatever_it_cites`,
 `nightly::tests::an_episode_over_the_hand_off_alone_never_carries_the_answer`,
 `nightly::tests::a_forgotten_hand_off_never_comes_back_through_its_news`,
+`nightly::tests::asks_sharing_a_hand_off_keep_the_mark`,
 `nightly::tests::an_exchange_category_other_than_agent_task_is_refused`,
 `task_news::tests::only_what_became_of_a_task_is_tagged_and_kept_for_its_asker_alone`,
 `remember::tests::agent_task_news_is_marked_only_in_its_askers_scope`,

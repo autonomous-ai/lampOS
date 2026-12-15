@@ -4666,7 +4666,8 @@ mod tests {
     /// forgotten before the news comes refuses the news's mark (the voice
     /// keeps the line short-term, unmarked); one said before a forget of
     /// its day, before or after the news came, leaves the news unread by
-    /// the night, so no word of the ask reaches it.
+    /// the night, so no word of the ask reaches it; one forgotten after the
+    /// night kept an item from its news takes the news and that item.
     #[test]
     fn a_forgotten_hand_off_never_comes_back_through_its_news() {
         // Forgotten, then the news.
@@ -4712,6 +4713,71 @@ mod tests {
             );
             assert!(!input.to_string().contains("inbox"), "{input}");
         }
+
+        // Kept by the night from its news, then the hand-off forgotten: the
+        // news is a source child of the exchange it was asked in, so the
+        // forget takes the news and the episode made from it.
+        let mut s = Scratch::new("agent-task-forgot-after-night");
+        let handoff = hand_off(&mut s, NOW - 3 * DAY_MS);
+        let news = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff)["id"]
+            .as_u64()
+            .unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"episodes":[
+                {"first":news,"last":news,"topic":"inbox",
+                    "gist":"Claude Code finished: sum up my inbox.","importance":0.5}
+            ]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+        let episode = applied["ids"][0].as_u64().unwrap();
+        assert_eq!(s.active(episode), Some(true));
+        let forgot = s.ask(json!({"op":"forget","person":MAI,"id":handoff}), NOW + 20);
+        assert_eq!(forgot["ok"], true, "{forgot}");
+        for id in [handoff, news, episode] {
+            assert_eq!(s.active(id), None, "{id} stayed");
+        }
+        let asks: u64 =
+            s.1.db
+                .query_row("SELECT count(*) FROM agent_asks", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(asks, 0);
+    }
+
+    /// #10672: two tasks asked in the same exchange, or one ask sent twice,
+    /// share a hand-off: the mark is kept, each ask once, one link.
+    #[test]
+    fn asks_sharing_a_hand_off_keep_the_mark() {
+        let mut s = Scratch::new("agent-task-shared-hand-off");
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        let told = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS + 1,"said":ANSWER,
+            "source_ids":[],"category":pai_msgs::known::AGENT_TASK,
+            "asks":[
+                {"asked":ASKED,"handoff_id":handoff},
+                {"asked":ASKED,"handoff_id":handoff},
+                {"asked":"Codex: tidy my notes","handoff_id":handoff}
+            ]}),
+            NOW - DAY_MS + 1,
+        );
+        assert_eq!(told["ok"], true, "{told}");
+        let count = |sql: &str| -> u64 { s.1.db.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(count("SELECT count(*) FROM agent_asks"), 2);
+        assert_eq!(
+            count(
+                "SELECT count(*) FROM sources s JOIN agent_asks a ON a.rid=s.child AND a.handoff=s.parent"
+            ),
+            2,
+            "one link, joined to each of its two asks"
+        );
+        assert_eq!(count("SELECT count(*) FROM sources"), 1);
+        assert_eq!(
+            count("SELECT count(*) FROM entries WHERE category='agent_task'"),
+            1
+        );
     }
 
     /// #10672: an exchange's `category` is `agent_task` with its asks, or

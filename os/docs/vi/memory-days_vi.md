@@ -2712,6 +2712,8 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
   #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
   giữ cho thói quen được kể.
+  `lamp_words` gồm cả câu trả lời của agent trong lô (#10672,
+  `Apply::agent_words`).
 - `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
   những người đã biết có lượt trao đổi mà đêm đọc (`heard` không rỗng, hoặc
   tin việc của agent, `nightly::NIGHT_READS`, #10672) trong hôm nay hoặc `days_back` ngày
@@ -2728,7 +2730,10 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   nhờ ("<agent>: <việc>", tối đa 600 byte) và id lượt trao đổi của chính họ
   khi nhờ. Giữ ở `category` của lượt và trong bảng
   `agent_asks(rid, handoff, asked)` (xoá theo lượt, `user_version` giữ
-  nguyên), không bao giờ kể ra. Đêm chỉ đọc lượt đó trong phạm vi riêng của
+  nguyên; điều nhờ lặp lại hay chung một lượt nhờ vẫn giữ dấu, mỗi điều một
+  lần), không bao giờ kể ra. Tin báo còn là con `sources` của mỗi lượt nhờ,
+  nên quên lượt nhờ (`forget {id}`, hay quên theo từ của nó) xoá luôn tin báo
+  và mọi mục đêm đã làm từ nó. Đêm chỉ đọc lượt đó trong phạm vi riêng của
   một người đã biết (`p-`; không bao giờ của phòng hay phạm vi quy tắc), và
   chỉ khi mọi lượt nhờ vẫn còn, còn hiệu lực và nói sau mọi dấu quên của
   ngày đó (`nightly::NIGHT_READS`, kiểm lại lúc apply): điều nhờ đã quên
