@@ -2,13 +2,16 @@
 //! camera's own exposure runs out and the picture comes dark, and YuNet,
 //! trained on pictures in daylight, misses faces it would find in the same
 //! picture brightened. So each look's picture has its light measured, its
-//! mean luma ([`luma`]), and a look that finds no face in a dark picture
-//! ([`wants_second`]) looks once more at the same picture lifted
-//! ([`lifted`]), on the NPU only (`npu::Npu::second_look`); a face found
-//! there is the look's. A face the first look found is never given up for
-//! the second: the lifted picture alone burns out a face lit by a screen in
-//! a dark room (MPIIFaceGaze, lamp-vision-evals
-//! `data/dim-light-20261215`), so it is only ever looked at after a miss.
+//! mean luma ([`luma`]), and the looks take turns ([`Lift`]): after a look
+//! that found no face in a dark picture, the next looks at its picture
+//! lifted ([`lifted`]), and goes on lifting while that finds a face; one
+//! that finds none hands back to the plain picture. Each look is still one
+//! detector run, on the NPU or the CPU as before: lamp-npu takes one `faces`
+//! run each 100 ms, so a second ask after a miss would only be refused. A
+//! plain look's face is never given up for the lift: the lifted picture
+//! alone burns out a face lit by a screen in a dark room (MPIIFaceGaze,
+//! lamp-vision-evals `data/dim-light-20261215`), so it is only looked at
+//! after a miss.
 //!
 //! The light is also said on `eyes/light` ([`LightOut`],
 //! [`pai_msgs::EyesLight`]): once a second while the eyes look, and at once
@@ -17,7 +20,7 @@ use crate::{
     faces::Face,
     picture::{HEIGHT, Picture, WIDTH},
 };
-use std::{collections::BTreeMap, io, time::Duration, time::Instant};
+use std::{io, time::Duration, time::Instant};
 
 /// A picture whose mean luma is under this is dark: the camera's exposure
 /// holds about 120 in office light, and the misses begin under about 15.
@@ -27,17 +30,17 @@ pub const LIFT_TO: f32 = 110.0;
 /// ...by at most this much: more only lifts the camera's noise.
 pub const MOST_GAIN: f32 = 8.0;
 /// Under this the picture is black (the first frame after an open, a
-/// covered lens): there is nothing to lift, and no second look.
+/// covered lens): there is nothing to lift.
 pub const LEAST_LUMA: f32 = 1.0;
-/// A face the second look finds counts only from this share of the
-/// picture's height (19 pixels of 240): someone at the desk is about 0.2,
-/// and the lift otherwise turns up specks a tenth that size, 0.04 to 0.05
-/// tall, in empty dark pictures (lamp-vision-evals `data/dim-light-20261215`).
-pub const SECOND_LEAST_TALL: f32 = 0.08;
+/// A face a lifted look finds counts only from this share of the picture's
+/// height (19 pixels of 240): someone at the desk is about 0.2, and the lift
+/// otherwise turns up specks a fifth to a quarter of that, 0.04 to 0.05 tall,
+/// in empty dark pictures (lamp-vision-evals `data/dim-light-20261215`).
+pub const LIFTED_LEAST_TALL: f32 = 0.08;
 
 /// The picture's mean luma (BT.601: 0.299 red, 0.587 green, 0.114 blue; 0
 /// to 255) over the part the frame fills, from every second row and
-/// column: a sixteenth of the cost of every pixel, the same mean within a
+/// column: a quarter of the cost of every pixel, the same mean within a
 /// fraction of a level on a camera picture.
 pub fn luma(picture: &Picture) -> f32 {
     let (width, height) = picture.filled;
@@ -74,26 +77,20 @@ pub fn gain(luma: f32) -> f32 {
     (LIFT_TO / luma.max(LEAST_LUMA)).min(MOST_GAIN)
 }
 
-/// Whether the look's first answer asks for a second look: no face, in a
-/// dark picture.
-pub fn wants_second(luma: f32, first: &[Face]) -> bool {
-    first.is_empty() && is_dark(luma)
-}
-
-/// The second look's faces that count: those at least
-/// [`SECOND_LEAST_TALL`] of the picture's filled height.
-pub fn second_faces(found: Vec<Face>, filled: (usize, usize)) -> Vec<Face> {
-    let least = SECOND_LEAST_TALL * filled.1 as f32;
+/// A lifted look's faces that count: those at least [`LIFTED_LEAST_TALL`]
+/// of the picture's filled height.
+pub fn lifted_faces(found: Vec<Face>, filled: (usize, usize)) -> Vec<Face> {
+    let least = LIFTED_LEAST_TALL * filled.1 as f32;
     found
         .into_iter()
         .filter(|face| face.height >= least)
         .collect()
 }
 
-/// The picture lifted for a second look, or none if it is not dark: every
-/// value multiplied by [`gain`], rounded and held at 255, so each stays a
-/// whole number from 0 to 255 as the NPU's bytes need (`npu::frame_bytes`).
-/// The spare rows stay black.
+/// The picture lifted, or none if it is not dark: every value multiplied by
+/// [`gain`], rounded and held at 255, so each stays a whole number from 0
+/// to 255 as the NPU's bytes need (`npu::frame_bytes`). The spare rows stay
+/// black.
 pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
     if !is_dark(luma) {
         return None;
@@ -106,16 +103,33 @@ pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
     Some(lifted)
 }
 
-/// What a second look came to.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Second {
-    /// The NPU answered; this many faces were found.
-    Found(usize),
-    /// Not asked, or asked and not answered, and why: the NPU not in use
-    /// (`off`, `shadow`), its breaker open, it busy or failing. The CPU's
-    /// detector is never asked for a second look: 60 ms and more a look on
-    /// the lamp.
-    NotAsked(String),
+/// Which picture the next look is made from: the plain one, or, after a
+/// look that found no face in a dark picture, the same lifted, kept while it
+/// finds a face. One picture a look, one detector run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Lift {
+    next: bool,
+}
+
+impl Lift {
+    /// Whether this look, at a picture of this luma, is made from the
+    /// picture lifted: only in the dark, and only when the last look asked.
+    pub fn now(&self, luma: f32) -> bool {
+        self.next && is_dark(luma)
+    }
+
+    /// The look just made, at this luma, lifted or not, found a face or
+    /// none: whether the next is lifted. In normal light, never. A plain
+    /// look's face keeps the plain picture; a plain miss in the dark tries
+    /// the lift; a lifted face keeps the lift; a lifted miss goes back.
+    pub fn looked(&mut self, luma: f32, lifted: bool, found: bool) {
+        self.next = is_dark(luma) && (lifted == found);
+    }
+
+    /// The camera closed or reopened: the next look is plain.
+    pub fn reset(&mut self) {
+        self.next = false;
+    }
 }
 
 /// What the dark pictures came to, for the journal's minute line: numbers
@@ -125,9 +139,9 @@ pub struct Counts {
     looks: u32,
     dark: u32,
     lumas: Vec<f32>,
-    asked: u32,
-    found: u32,
-    not_asked: BTreeMap<String, u32>,
+    plain_found: u32,
+    lifted: u32,
+    lifted_found: u32,
     said_at: Instant,
 }
 
@@ -141,32 +155,29 @@ impl Counts {
             looks: 0,
             dark: 0,
             lumas: Vec::new(),
-            asked: 0,
-            found: 0,
-            not_asked: BTreeMap::new(),
+            plain_found: 0,
+            lifted: 0,
+            lifted_found: 0,
             said_at: now,
         }
     }
 
-    /// A look was made at a picture of this luma.
-    pub fn looked(&mut self, luma: f32) {
+    /// A look was made at a picture of this luma, lifted or not, and found a
+    /// face or none.
+    pub fn looked(&mut self, luma: f32, lifted: bool, found: bool) {
         self.looks += 1;
-        if is_dark(luma) {
-            self.dark += 1;
-            if self.lumas.len() < 1_024 {
-                self.lumas.push(luma);
-            }
+        if !is_dark(luma) {
+            return;
         }
-    }
-
-    /// A second look came to this.
-    pub fn second(&mut self, second: &Second) {
-        match second {
-            Second::Found(faces) => {
-                self.asked += 1;
-                self.found += u32::from(*faces > 0);
-            }
-            Second::NotAsked(why) => *self.not_asked.entry(why.clone()).or_default() += 1,
+        self.dark += 1;
+        if self.lumas.len() < 1_024 {
+            self.lumas.push(luma);
+        }
+        if lifted {
+            self.lifted += 1;
+            self.lifted_found += u32::from(found);
+        } else {
+            self.plain_found += u32::from(found);
         }
     }
 
@@ -183,22 +194,14 @@ impl Counts {
         let mut lumas = counts.lumas;
         lumas.sort_by(f32::total_cmp);
         let median = lumas.get(lumas.len() / 2).copied().unwrap_or(0.0);
-        let not_asked = if counts.not_asked.is_empty() {
-            String::new()
-        } else {
-            format!(
-                ", not asked: {}",
-                counts
-                    .not_asked
-                    .iter()
-                    .map(|(why, n)| format!("{n} {why}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        };
         Some(format!(
-            "dark pictures: {} of {} looks under {DARK_UNDER} (luma median {median:.1}); {} second looks, {} found a face{not_asked}",
-            counts.dark, counts.looks, counts.asked, counts.found
+            "dark pictures: {} of {} looks under {DARK_UNDER} (luma median {median:.1}); {} plain, {} found a face; {} lifted, {} found a face",
+            counts.dark,
+            counts.looks,
+            counts.dark - counts.lifted,
+            counts.plain_found,
+            counts.lifted,
+            counts.lifted_found
         ))
     }
 }
@@ -332,28 +335,51 @@ mod tests {
         assert_eq!(luma(&none), 0.0);
     }
 
-    /// The face a first look found is always the look's: a second look is
-    /// asked only after a miss.
+    /// A plain look's face is never given up for the lift: the next look
+    /// stays plain, at any light.
     #[test]
-    fn a_first_looks_face_is_never_given_up_for_a_second_look() {
+    fn a_plain_looks_face_keeps_the_plain_picture() {
         for luma in [0.5, 5.0, 20.0, 69.9, 70.0, 120.0] {
-            assert!(!wants_second(luma, &[face()]), "{luma}");
+            let mut lift = Lift::default();
+            lift.looked(luma, false, true);
+            assert!(!lift.now(luma), "{luma}");
         }
     }
 
+    /// The lift is only ever used in a dark picture, after a plain look
+    /// found no face; a lifted face keeps it, a lifted miss hands back.
     #[test]
-    fn a_second_look_only_when_the_picture_is_dark_and_no_face_was_found() {
-        assert!(wants_second(5.0, &[]));
-        assert!(wants_second(69.9, &[]));
-        assert!(wants_second(LEAST_LUMA, &[]));
-        // Normal light: never, and no lifted picture is made.
+    fn the_lift_comes_only_after_a_dark_miss_and_stays_while_it_finds() {
+        let mut lift = Lift::default();
+        assert!(!lift.now(20.0), "the first look is plain");
+        lift.looked(20.0, false, false);
+        assert!(lift.now(20.0), "a dark miss: the next is lifted");
+        lift.looked(20.0, true, true);
+        assert!(lift.now(18.0), "a lifted face keeps the lift");
+        lift.looked(18.0, true, false);
+        assert!(!lift.now(18.0), "a lifted miss: back to plain");
+        lift.looked(18.0, false, false);
+        assert!(lift.now(18.0));
+        // The light comes back: plain at once, whatever was asked.
+        assert!(!lift.now(90.0));
+        lift.looked(90.0, false, false);
+        assert!(!lift.now(20.0), "normal light asks no lift");
+        // Black: nothing to lift.
+        lift.looked(0.5, false, false);
+        assert!(!lift.now(0.5));
+        lift.looked(20.0, false, false);
+        lift.reset();
+        assert!(!lift.now(20.0), "a closed camera starts plain");
+    }
+
+    /// No lifted copy in normal light or for a black picture.
+    #[test]
+    fn no_lifted_picture_in_normal_light_or_for_black() {
         for luma in [70.0, 95.0, 120.0, 200.0] {
-            assert!(!wants_second(luma, &[]), "{luma}");
             assert!(lifted(&grey(luma), luma).is_none(), "{luma}");
         }
-        // Black: nothing to lift.
-        assert!(!wants_second(0.5, &[]));
         assert!(lifted(&grey(0.5), 0.5).is_none());
+        assert!(lifted(&grey(69.0), 69.0).is_some());
     }
 
     #[test]
@@ -370,16 +396,16 @@ mod tests {
     }
 
     #[test]
-    fn a_second_looks_speck_is_not_a_face_and_someone_at_the_desk_is() {
+    fn a_lifted_looks_speck_is_not_a_face_and_someone_at_the_desk_is() {
         let mut speck = face();
         speck.height = 11.0;
         let mut desk = face();
         desk.height = 48.0;
-        let kept = second_faces(vec![speck, desk], (WIDTH, 240));
+        let kept = lifted_faces(vec![speck, desk], (WIDTH, 240));
         assert_eq!(kept, vec![desk]);
         let mut edge = face();
         edge.height = 0.08 * 240.0;
-        assert_eq!(second_faces(vec![edge], (WIDTH, 240)).len(), 1);
+        assert_eq!(lifted_faces(vec![edge], (WIDTH, 240)).len(), 1);
     }
 
     #[test]
@@ -420,23 +446,60 @@ mod tests {
     }
 
     #[test]
-    fn the_minute_line_counts_dark_looks_and_second_looks_and_names_nobody() {
+    fn the_minute_line_counts_dark_looks_plain_and_lifted_and_names_nobody() {
         let start = Instant::now();
         let mut counts = Counts::new(start);
-        counts.looked(120.0);
-        counts.looked(12.0);
-        counts.looked(8.0);
-        counts.second(&Second::Found(1));
-        counts.second(&Second::Found(0));
-        counts.second(&Second::NotAsked("busy".into()));
+        counts.looked(120.0, false, true);
+        counts.looked(12.0, false, false);
+        counts.looked(12.0, true, true);
+        counts.looked(8.0, true, false);
         assert_eq!(counts.report(start + Duration::from_secs(30)), None);
         let line = counts.report(start + REPORT_EVERY).unwrap();
         assert_eq!(
             line,
-            "dark pictures: 2 of 3 looks under 70 (luma median 12.0); 2 second looks, 1 found a face, not asked: 1 busy"
+            "dark pictures: 3 of 4 looks under 70 (luma median 12.0); 1 plain, 0 found a face; 2 lifted, 1 found a face"
         );
         // A minute with no dark picture says nothing.
-        counts.looked(120.0);
+        counts.looked(120.0, false, true);
         assert_eq!(counts.report(start + 2 * REPORT_EVERY), None);
+    }
+
+    /// The light said on eyes/light, as the eyes say it: at the first look,
+    /// rounded to a tenth, then not again within the second unless it moves
+    /// much, and nothing when the camera closes (the last runs out).
+    #[test]
+    fn the_light_is_said_on_the_bus() {
+        let directory = std::env::temp_dir().join(format!(
+            "lamp-eyes-light-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let bus = pai_bus::Bus::new(directory.join("bus")).unwrap();
+        let said = || {
+            pai_msgs::EyesLight::luma_in(bus.latest(pai_msgs::EyesLight::TOPIC).unwrap().as_ref())
+        };
+        let mut out = LightOut::on(&bus).unwrap();
+        assert_eq!(said(), None);
+        let at = pai_ipc::monotonic_us();
+        out.looked(at, 23.46).unwrap();
+        assert_eq!(said(), Some(23.5));
+        out.looked(at + 200_000, 24.0).unwrap();
+        assert_eq!(
+            said(),
+            Some(23.5),
+            "within the second, a small change waits"
+        );
+        out.looked(at + 300_000, 12.0).unwrap();
+        assert_eq!(said(), Some(12.0), "a real change at once");
+        out.looked(at + 1_400_000, 12.5).unwrap();
+        assert_eq!(said(), Some(12.5), "a second on");
+        out.closed();
+        assert_eq!(said(), Some(12.5), "said until it runs out");
+        out.looked(at + 1_500_000, 12.4).unwrap();
+        assert_eq!(said(), Some(12.4), "the first look after an open, at once");
+        drop(out);
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 }

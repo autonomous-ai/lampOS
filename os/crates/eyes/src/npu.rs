@@ -1478,21 +1478,6 @@ impl Npu {
         }
     }
 
-    /// A second look at a dark picture, lifted (`dark.rs`): the NPU's faces
-    /// in `on`, through the detector's breaker; never the CPU's, which would
-    /// take 60 ms and more a look on the lamp. In `shadow` the look's faces
-    /// are the CPU's, so none is asked either. Not counted with the looks'
-    /// figures (the journal's 10 s line): `dark::Counts` says them. An error
-    /// is the word the journal counts it under.
-    pub fn second_look(&mut self, lifted: &Picture) -> Result<Vec<Face>, String> {
-        if self.mode != Mode::On {
-            return Err(format!("npu {}", self.mode.word()));
-        }
-        through(&mut self.breaker, || (self.asker)(lifted))
-            .map(|answer| answer.faces)
-            .map_err(|failure| failure.word().to_owned())
-    }
-
     fn failed(&mut self, failure: &Failure) {
         *self
             .agreement

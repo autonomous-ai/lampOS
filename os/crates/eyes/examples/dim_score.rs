@@ -19,11 +19,13 @@
 //! - `gainp`: as `gain`, but never so much that the picture's 99th
 //!   percentile goes past 240: a face lit by a screen in a dark room keeps
 //!   its shades;
-//! - `second`: the eyes' own second look at a dark picture
-//!   (`pai_eyes::dark`, as shipped): `base`, and when it has no face at the
-//!   eyes' bar of 0.6 in a dark picture, the faces of the same picture
-//!   lifted; `mean` is then the picture's luma, and `ms_pre` the luma and
-//!   the lift.
+//! - `lifted`: the eyes' own lifted picture (`pai_eyes::dark`, as
+//!   shipped): in a dark picture, the faces of the picture lifted that the
+//!   eyes count (at the bar of 0.6, at least `LIFTED_LEAST_TALL` tall); in
+//!   normal light, `base`'s. Which picture a look is made from is the eyes'
+//!   order between looks (`dark::Lift`), which the caller plays over a run
+//!   of frames; `mean` is the picture's luma, and `ms_pre` the luma and the
+//!   lift.
 //!
 //! `base` must come first: a variant that leaves the picture as it is
 //! (`gain` and `gamma` on a picture that is not dark) is given base's faces.
@@ -223,24 +225,16 @@ fn main() -> Result<()> {
         let decoded = started.elapsed();
         let base_mean = mean(&base);
         let mut base_faces: Option<String> = None;
-        let mut base_found: Vec<faces::Face> = Vec::new();
         for variant in &variants {
-            if *variant == "second" {
+            if *variant == "lifted" {
                 let started = Instant::now();
                 let light = pai_eyes::dark::luma(&base);
-                let first: Vec<faces::Face> = base_found
-                    .iter()
-                    .filter(|face| face.score >= faces::LEAST_SCORE)
-                    .copied()
-                    .collect();
-                let lifted = pai_eyes::dark::wants_second(light, &first)
-                    .then(|| pai_eyes::dark::lifted(&base, light))
-                    .flatten();
+                let lifted = pai_eyes::dark::lifted(&base, light);
                 let pre = started.elapsed();
                 let (faces_json, net) = match lifted {
                     Some(lifted) => {
                         let run = Instant::now();
-                        let found = pai_eyes::dark::second_faces(
+                        let found = pai_eyes::dark::lifted_faces(
                             find(&plan, &lifted)?
                                 .into_iter()
                                 .filter(|face| face.score >= faces::LEAST_SCORE)
@@ -256,7 +250,7 @@ fn main() -> Result<()> {
                 };
                 writeln!(
                     out,
-                    "{{\"i\":{index},\"v\":\"second\",\"mean\":{light:.2},\"faces\":[{faces_json}],\"ms_pre\":{:.4},\"ms_net\":{:.3}}}",
+                    "{{\"i\":{index},\"v\":\"lifted\",\"mean\":{light:.2},\"faces\":[{faces_json}],\"ms_pre\":{:.4},\"ms_net\":{:.3}}}",
                     pre.as_secs_f64() * 1e3,
                     net.as_secs_f64() * 1e3
                 )?;
@@ -299,9 +293,6 @@ fn main() -> Result<()> {
                     let run = Instant::now();
                     let found = find(&plan, &picture)?;
                     let net = run.elapsed();
-                    if *variant == "base" {
-                        base_found = found.clone();
-                    }
                     (boxes_of(&found, picture.filled), net)
                 }
             };

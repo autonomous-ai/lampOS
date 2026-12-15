@@ -924,26 +924,31 @@ Each look therefore measures its picture's light (`crates/eyes/src/dark.rs`):
 the mean luma (BT.601, 0 to 255) of the part the frame fills, from every
 second row and column. In office light the camera holds it near 120.
 
-- **The second look.** When a look finds no face and its picture's luma is
-  from 1 to under 70, the eyes look once more at the same picture lifted:
-  every value times 110 / luma, at most 8 times, rounded and held at 255.
-  A face found there is the look's, in the same picture's places, and all
-  that follows (the mesh, the print, the body's aim) takes it as any face.
-  Only faces at least 8% of the picture tall count from it: someone at the
-  desk is about 20%, and the lift otherwise turns up specks of 4 to 5% in
-  empty dark pictures.
-  - It runs on the NPU only, in `LAMP_EYES_NPU=on`, through the detector's
-    own breaker. With the NPU off, in `shadow`, busy, failing or its
-    breaker open, there is no second look and the first look's answer
-    stands. The CPU's detector is never asked: 60 ms and more a look.
-  - A face the first look found is never given up for the second. The
-    lifted picture alone burns out a face lit by a screen in a dark room,
-    so it is only looked at after a miss.
+- **The lifted picture, the look after a miss.** When a look finds no face
+  and its picture's luma is from 1 to under 70, the next look is made from
+  its picture lifted: every value times 110 / luma, at most 8 times,
+  rounded and held at 255 (`dark::Lift`). While a lifted look finds a face
+  the looks go on lifting; one that finds none hands back to the plain
+  picture.
+  - A face found in the lifted picture is the look's, in the same picture's
+    places, and all that follows (the mesh, the print, the body's aim)
+    takes it as any face. Only faces at least 8% of the picture tall count
+    from it: someone at the desk is about 20%, and the lift otherwise turns
+    up specks of 4 to 5% in empty dark pictures.
+  - Each look is still one picture and one detector run, on the NPU or the
+    CPU as before, in every `LAMP_EYES_NPU` mode. lamp-npu takes one
+    `faces` run each 100 ms (more apart when warm), so asking it again for
+    the same look would only be refused. The lifted copy is made only for a
+    look that uses it.
+  - A plain look's face is never given up for the lift: it keeps the plain
+    picture. The lifted picture alone burns out a face lit by a screen in a
+    dark room, so it is only looked at after a miss.
   - A black picture (luma under 1, as the first frame after an open) and
-    any picture of 70 or more get no second look and no lifted copy.
+    any picture of 70 or more are always looked at plain. A camera that
+    closes or reopens starts plain.
 - **The journal**, once a minute with a dark picture in it, numbers only:
-  `dark pictures: N of M looks under 70 (luma median L); A second looks, F
-  found a face, not asked: K busy, ...`.
+  `dark pictures: N of M looks under 70 (luma median L); P plain, F found a
+  face; Q lifted, G found a face`.
 - **The light on the bus**, with `LAMP_BUS=on`: `eyes/light`
   (`pai_msgs::EyesLight`, `{"luma": 23.4}`, [msgs.md](msgs.md)) at the
   first look after the camera opens, then once a second, and at once when
@@ -951,29 +956,26 @@ second row and column. In office light the camera holds it near 120.
   said. Nothing is said while the camera is shut, and the last value runs
   out in 3 s. One number: no picture, place or person.
 - **What it costs** (`examples/dark_cost.rs`, on a loaded M1 Max, p50; it
-  runs on a lamp too, and the lamp is about 3 to 5 times slower):
-  - every look, the luma and whether the light is due: 26 us;
-  - a second look's own work: about 0.24 ms (the lift 0.05, the NPU's bytes
-    0.02, the ask's bytes out and the answer's back 0.16, the decode 0.01),
-    besides lamp-npu's side of the ask (its NPU run about 2 ms);
-  - so in normal light about 0.01% of a core here; in the dark at most one
-    second look a look, under 0.1% here, under half a point on the lamp.
+  runs on a lamp too, and the lamp is about 3 to 5 times slower): every
+  look, the luma and whether the light is due, 26 us; a lifted look, the
+  lift besides, 52 us. No detector run and no NPU ask is added. That is
+  about 0.01% of a core here at 4 looks a second, under 0.1% on the lamp.
 - **What it gains** (lamp-vision-evals `data/dim-light-20261215`, the
   eyes' own path offline, YuNet under tract standing in for the NPU's):
   - **Desk recordings darkened in software** (150 seconds with someone at
-    the desk, in the camera's own low noise), seconds seen without it and
-    with it:
+    the desk, the looks played in order, in the camera's own low noise),
+    seconds seen without it and with it:
 
     | Mean luma | 25 | 15 | 10 | 6 |
     |---|---|---|---|---|
     | without | 148 | 145 | 140 | 79 |
-    | with | 150 | 150 | 149 | 148 |
+    | with | 150 | 149 | 148 | 146 |
 
-    With three and a half times that noise, 111 become 147 at luma 10.
-  - **DARK FACE's night photos** framed as at the desk: 1,418 of 4,000 found
-    without it, 2,643 with it.
-  - **MPIIFaceGaze's dim webcam photos** (faces lit by the screen):
-    3,649 of 3,651 without it, 3,650 with it.
+    With three and a half times that noise, 116 become 143 at luma 10.
+  - **DARK FACE's night photos** framed as at the desk, a plain look then a
+    lifted one: 1,418 of 4,000 found without it, 2,643 with it.
+  - **MPIIFaceGaze's dim webcam photos** (faces lit by the screen): 3,649
+    of 3,651 without it, 3,650 with it.
   - **Empty seconds** (75): no false face added. The only detection it adds
     there is a person passing at the picture's edge, 0.7 of it tall, that
     the office-light look scored 0.34.
